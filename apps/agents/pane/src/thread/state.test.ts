@@ -1022,6 +1022,30 @@ test("a message says no only to the Agent's own Question", () => {
   expect(declined(both)).toEqual({ item: "q2", choice: "reject" })
 })
 
+test("a message leaves an App's Question open, with its quiet line", () => {
+  const choices = [
+    { id: "once", name: "Once", allows: true, always: false },
+    { id: "deny", name: "Deny", allows: false, always: false },
+  ]
+  const asking = play(
+    event("question.asked", {
+      item: "q1",
+      turn: "u",
+      title: "Let this Task use github.com in its browser on arc?",
+      choices,
+      app: "browser",
+      note: "Once is for this Task.",
+    })
+  )
+  // Docked, as the Agent's own, but its no holds for more than this
+  // message: the Person presses it.
+  expect(askedOf(asking)?.body).toMatchObject({
+    app: "browser",
+    note: "Once is for this Task.",
+  })
+  expect(declined(asking)).toBeUndefined()
+})
+
 test("a sub-agent's plan is not the Agent's plan of its turn", () => {
   const planning = { ...EMPTY, settings: { ...EMPTY.settings, plan: true } }
   const plan = (item: string, sub?: string) =>

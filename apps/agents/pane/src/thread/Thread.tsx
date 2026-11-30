@@ -34,7 +34,7 @@ import { askerOf, byLabel } from "./subagents"
 import { tookAsk, useAskedAbout } from "./ask-about"
 import { NO_SCREENS, opensOf, type Screens, subagentOpening } from "./screens"
 import { crewAsker } from "./crew"
-import { byOther } from "./state"
+import { byApp, byOther } from "./state"
 import { opensBeside } from "./SubagentPane"
 import { SubagentScreens } from "./SubagentScreen"
 import {
@@ -830,7 +830,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
           history={history}
           placeholder={
             asking
-              ? !byOther(asking.body)
+              ? !byOther(asking.body) && !byApp(asking.body)
                 ? `Answer above, or write to say no and tell ${name} what to do instead`
                 : `Answer above, or write to ${name}`
               : planned

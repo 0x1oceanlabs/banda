@@ -516,6 +516,7 @@ dependencies = [
  "tracing",
  "ts-rs",
  "url",
+ "uuid",
  "zip",
 ]
 

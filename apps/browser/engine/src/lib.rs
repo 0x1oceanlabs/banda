@@ -17,6 +17,7 @@
 //! `browser_open` opens a tab in the window while one is open on this
 //! machine, and on the machine when none is. A tab stays where it opened.
 
+pub mod asks;
 pub mod chromium;
 pub mod driver;
 mod machine;
@@ -24,7 +25,9 @@ pub mod settings;
 mod site;
 
 use banda_kernel::host::Node;
-use banda_kernel::{Call, Kind, Module, Nothing, Picture, Refusal, Right, Tool};
+use banda_kernel::{
+    Call, Error, Kind, Module, ModuleProject, Nothing, Picture, Refusal, Right, Tool,
+};
 use machine::{Machine, Place, Work};
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
@@ -405,6 +408,21 @@ impl Browser {
     /// change holds from the next one.
     pub fn config_in(mut self, config: PathBuf) -> Self {
         self.machine.config = Some(config);
+        self
+    }
+
+    /// What writes a key of that `browser.toml`: the Person's Always and
+    /// Deny on a site, which they answer in a Task. Without it, those hold
+    /// until the engine restarts.
+    pub fn written_by(mut self, write: asks::Write) -> Self {
+        self.machine.write = Some(write);
+        self
+    }
+
+    /// What this machine is called, kept current: a Question on a site
+    /// says where it asks. Without it, "on this machine".
+    pub fn named(mut self, named: tokio::sync::watch::Receiver<banda_kernel::Named>) -> Self {
+        self.machine.named = Some(named);
         self
     }
 
@@ -860,12 +878,25 @@ impl Module for Browser {
         "browser"
     }
 
+    fn manifest(&self) -> &'static str {
+        include_str!("../../app.toml")
+    }
+
     fn migrations(&self) -> &'static [&'static str] {
         &[]
     }
 
     fn right(&self, method: &str) -> Option<Right> {
         Self::method_right(method)
+    }
+
+    /// From now on, the Project's Threads hear what their Person answers
+    /// on a site in a machine's tab (ADR 0132, decision 5).
+    async fn opened(&self, project: ModuleProject) -> Result<(), Error> {
+        let heard = project.listen(asks::HEARD, project.hears(asks::HEARD)?);
+        let (sites, write) = (self.machine.sites.clone(), self.machine.write.clone());
+        tokio::spawn(sites.follow(heard.await?, write));
+        Ok(())
     }
 
     fn kind(&self, method: &str) -> Option<Kind> {

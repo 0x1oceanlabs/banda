@@ -1,0 +1,210 @@
+//! What an App asks the Person in a Task, and how the Task's Agent hears
+//! what they chose. The road is two facts of the App's, about the Task,
+//! and the App's `app.toml` and this module's name each other nowhere
+//! else:
+//!
+//! - `<app>.asked` `{ thread, ask, title, note?, choices }`: the Task
+//!   shows an ordinary Question, docked on the composer. `ask` is an ID
+//!   the App makes, a UUID, and the Question's item takes it, so the App
+//!   knows `question.answered { item, choice }` and `question.closed
+//!   { item }` as its own by it.
+//! - the Person answers (`agents.answer`, which needs `Decide`). No
+//!   Harness waits for it: the App hears `question.answered`, and acts.
+//! - `<app>.heard` `{ thread, ask, says }`, once the App acted, its
+//!   author the Person who answered: `says` goes to the Agent as their
+//!   message, which starts its next turn. So what the App did is in place
+//!   before the Agent tries again.
+//!
+//! The Question is asked in the turn that runs, or the latest: the Agent
+//! ends its turn to wait, and the Question stays open past it
+//! (`questions.rs`). A message the Person sends meanwhile answers it
+//! nothing. What this module hears of which App, its `app.toml` declares
+//! under [`HEARD`].
+
+use crate::model::{Body, Choice, Fact, Item, ItemId, QuestionState, ThreadId};
+use crate::notes::one_line;
+use crate::{Message, Target, emit, send, store};
+use banda_kernel::{Error, Event, Fence, Listener, Tx};
+use serde::Deserialize;
+
+/// Its listener, of the Apps' `asked` and `heard`.
+pub const HEARD: &str = "app-asks";
+
+/// How long a Question's title and its quiet line may be, in characters,
+/// and each answer's name; and how many answers it offers at most, which
+/// the keys 1–9 pick.
+const TITLE: usize = 200;
+const NOTE: usize = 300;
+const NAME: usize = 40;
+const CHOICES: usize = 9;
+/// How long what the Agent is told may be.
+const SAYS: usize = 500;
+
+/// `<app>.asked`, as its App says it.
+#[derive(Deserialize)]
+struct Asked {
+    thread: ThreadId,
+    ask: ItemId,
+    title: String,
+    #[serde(default)]
+    note: Option<String>,
+    choices: Vec<Choice>,
+}
+
+/// `<app>.heard`, as its App says it.
+#[derive(Deserialize)]
+struct Heard {
+    thread: ThreadId,
+    ask: ItemId,
+    says: String,
+}
+
+/// Asks each Question an App asks, and tells the Agent what each `heard`
+/// says, one at a time, until the Project is gone: once, as the fact is
+/// acked in the same transaction. One that does not fit is skipped.
+pub async fn follow(mut heard: Listener) {
+    loop {
+        let event = match heard.next().await {
+            Ok(Some(event)) => event,
+            Ok(None) => return,
+            Err(error) => {
+                tracing::warn!(%error, "the Tasks stopped hearing what the Apps ask");
+                return;
+            }
+        };
+        let Some(project) = heard.project() else {
+            return;
+        };
+        let (ack, fence) = (heard.ack(&event), project.environment().fence());
+        let done = project.write(move |tx| {
+            tx.ack(&ack)?;
+            let skipped = if event.kind == format!("{}.asked", event.module) {
+                ask(tx, &event)?
+            } else {
+                tell(tx, &event, &fence)?
+            };
+            if let Some(why) = skipped {
+                tracing::warn!(app = %event.module, kind = %event.kind, why, "an App's ask was skipped");
+            }
+            Ok(())
+        });
+        if let Err(error) = done.await {
+            tracing::warn!(%error, "an App's ask was not written");
+        }
+    }
+}
+
+/// Writes the Question `event` asks, and its fact; or says why not, and
+/// writes nothing.
+fn ask(tx: &mut Tx<'_>, event: &Event) -> Result<Option<&'static str>, Error> {
+    let Ok(asked) = serde_json::from_value::<Asked>(event.payload.clone()) else {
+        return Ok(Some("it does not read"));
+    };
+    let Ok(title) = one_line(&asked.title, TITLE, "title") else {
+        return Ok(Some("its title is not one short line"));
+    };
+    let note = match asked.note.as_deref().map(|n| one_line(n, NOTE, "note")) {
+        Some(Ok(note)) => Some(note.to_owned()),
+        Some(Err(_)) => return Ok(Some("its note is not one short line")),
+        None => None,
+    };
+    let named = |choice: &Choice| one_line(&choice.name, NAME, "answer").is_ok();
+    let own = |(at, choice): (usize, &Choice)| {
+        !choice.id.is_empty() && asked.choices[..at].iter().all(|c| c.id != choice.id)
+    };
+    if asked.choices.is_empty()
+        || asked.choices.len() > CHOICES
+        || !asked.choices.iter().all(named)
+        || !asked.choices.iter().enumerate().all(own)
+    {
+        return Ok(Some("its answers are none, too many, unnamed or twice"));
+    }
+    let Asked { thread, ask, .. } = asked;
+    if store::thread(tx.sql(), thread)?.is_none() {
+        return Ok(Some("there is no such Task"));
+    }
+    if store::item(tx.sql(), ask)?.is_some() {
+        return Ok(Some("its ID names an entry already"));
+    }
+    let turn = match store::running(tx.sql(), thread)? {
+        Some(running) => Some(running.id),
+        None => store::latest_ended(tx.sql(), thread)?,
+    };
+    let Some(turn) = turn else {
+        return Ok(Some("its Task has had no turn"));
+    };
+    let (title, app) = (title.to_owned(), Some(event.module.clone()));
+    let fact = Fact::QuestionAsked {
+        item: ask,
+        turn,
+        title: title.clone(),
+        choices: asked.choices.clone(),
+        form: None,
+        plan: None,
+        sub: None,
+        asker: None,
+        crew: None,
+        start: None,
+        app: app.clone(),
+        note: note.clone(),
+    };
+    let item = Item {
+        id: ask,
+        turn: Some(turn),
+        author: event.author,
+        at: tx.now(),
+        body: Body::Question {
+            title,
+            choices: asked.choices,
+            form: None,
+            plan: None,
+            state: QuestionState::Open,
+            answer: None,
+            values: None,
+            sub: None,
+            crew: None,
+            start: None,
+            app,
+            note,
+        },
+    };
+    store::insert_item(tx.sql(), thread, &item, None)?;
+    store::touch_thread(tx.sql(), thread, tx.now())?;
+    emit(tx, event.author, thread, &fact)?;
+    Ok(None)
+}
+
+/// Sends what `event` says to its Task's Agent, as the message of the
+/// Person who answered; or says why not, and sends nothing. Only for a
+/// Question of the App's own in that Task that has its answer.
+fn tell(tx: &mut Tx<'_>, event: &Event, fence: &Fence) -> Result<Option<&'static str>, Error> {
+    let Ok(heard) = serde_json::from_value::<Heard>(event.payload.clone()) else {
+        return Ok(Some("it does not read"));
+    };
+    let Ok(says) = one_line(&heard.says, SAYS, "message") else {
+        return Ok(Some("what it says is not one short line"));
+    };
+    let answered = match store::item(tx.sql(), heard.ask)? {
+        Some((thread, item)) => {
+            thread == heard.thread
+                && matches!(
+                    &item.body,
+                    Body::Question { app: Some(app), state: QuestionState::Answered, .. }
+                        if *app == event.module
+                )
+        }
+        None => false,
+    };
+    if !answered {
+        return Ok(Some("it names no answered Question of its App's"));
+    }
+    let message = Message {
+        text: says.to_owned(),
+        images: Vec::new(),
+    };
+    // As the browser's Pane says the same of a tab of the window's: a
+    // message of its own turn, never into the one that runs.
+    let target = Target::Thread(heard.thread);
+    send(tx, event.author, target, message, None, false, None, fence)?;
+    Ok(None)
+}

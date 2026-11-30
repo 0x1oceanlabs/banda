@@ -147,7 +147,8 @@ function FoldedLine({ folded }: { folded: Folded }) {
  * no and Enter gives the main answer from anywhere in the Pane, by way of
  * `keys`; 1–9 pick a choice from within the drawer. A form asks one field
  * at a time. It folds to one line and opens again. A sub-agent's names who
- * asks: "Reviewer asks · 2m" (ADR 0103, decision 28).
+ * asks: "Reviewer asks · 2m" (ADR 0103, decision 28). An App's has its
+ * quiet line under what it asks: what each answer means.
  */
 export function QuestionDrawer({
   item,
@@ -172,7 +173,7 @@ export function QuestionDrawer({
   onAnswer: Answer
   keys?: React.Ref<AnswerKeys>
 }) {
-  const { title, choices, form, start } = item.body
+  const { title, choices, form, start, note } = item.body
   const [folded, setFolded] = useState(false)
   const { words, detail } = wordsOf(item.body, about, name)
   const answers = answersOf(choices)
@@ -246,6 +247,11 @@ export function QuestionDrawer({
         <>
           {!(asker && detail === words) && (
             <p className="mt-0.5 text-ui font-[550] wrap-break-word">{words}</p>
+          )}
+          {note && (
+            <p className="mt-1 text-meta wrap-break-word text-muted-foreground">
+              {note}
+            </p>
           )}
           {detail && (
             <pre className="mt-2 max-h-32 overflow-auto rounded-control bg-raised px-3 py-2 font-mono text-code break-all whitespace-pre-wrap">

@@ -89,7 +89,8 @@ fn fake_with(env: &[(&str, &str)]) -> Harness {
 /// A module as the agents module hears its notices: `say { thread,
 /// notice }` writes its fact, as git's `git.acted` when a step its card
 /// asked for is done, or the browser's `browser.lent` when the Person lends
-/// a Thread a tab.
+/// a Thread a tab. Any other method writes the fact of its name, as the
+/// browser's `browser.asked`.
 struct Telling(&'static str, &'static str);
 
 #[async_trait::async_trait]
@@ -113,13 +114,17 @@ impl banda_kernel::Module for Telling {
     async fn call(
         &self,
         call: banda_kernel::Call,
-        _: &str,
+        method: &str,
         told: Value,
     ) -> Result<Value, banda_kernel::Refusal> {
-        let (by, kind) = (call.participant(), self.1);
+        let by = call.participant();
+        let kind = match method {
+            "say" => self.1.to_owned(),
+            other => format!("{}.{other}", self.0),
+        };
         call.command(move |tx| {
             let thread = told["thread"].as_str();
-            tx.emit(kind, 1, thread, by, &told)?;
+            tx.emit(&kind, 1, thread, by, &told)?;
             Ok(())
         })
         .await?;
@@ -1476,6 +1481,108 @@ async fn a_tab_lent_to_the_thread_shows_at_once_and_goes_before_the_next_prompt(
         said.ends_with(&format!("\n- {lent}\n\nread the review")),
         "{said}"
     );
+}
+
+/// An App asks the Person in a Task, as the browser does of a site in a
+/// machine's tab (ADR 0132, decision 5): an ordinary Question that no
+/// Harness waits for and that outlives its turn, and the Agent hears what
+/// they chose once the App says it acted (`asks.rs`).
+#[tokio::test]
+async fn an_app_asks_in_a_task_and_its_agent_hears_the_answer_once_the_app_acted() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (thread, view) = world.finish(None, "hello").await;
+    let turn = view.turns[0].id;
+    let agent = Participant::Agent(world.listed(&thread).await.agent);
+    let ask = ItemId::new();
+    let choice = |id: &str, name: &str, allows: bool| json!({ "id": id, "name": name, "allows": allows, "always": false });
+    let choices = json!([
+        choice("once", "Once", true),
+        choice("always", "Always", true),
+        choice("deny", "Deny", false)
+    ]);
+    let title = "Let this Task use github.com in its browser on arc?";
+    let note = "Once is for this Task, until Banda restarts.";
+    let asks = |ask: Value, thread: Value, choices: Value| {
+        let asked = json!({ "thread": thread, "ask": ask, "title": title, "note": note, "choices": choices });
+        world.call(agent, "browser.asked", asked)
+    };
+    // One that offers no answer, or names no Task of the Project, asks
+    // nothing.
+    asks(json!(ItemId::new()), thread.clone(), json!([]))
+        .await
+        .unwrap();
+    asks(json!(ItemId::new()), json!(ItemId::new()), choices.clone())
+        .await
+        .unwrap();
+    asks(json!(ask), thread.clone(), choices.clone())
+        .await
+        .unwrap();
+    // Asked again by the same ID, it is asked once.
+    asks(json!(ask), thread.clone(), choices.clone())
+        .await
+        .unwrap();
+    let view = world.until(&thread, |v| asked(v).is_some()).await;
+    let questions: Vec<&Item> = (view.items.iter())
+        .filter(|item| matches!(item.body, Body::Question { .. }))
+        .collect();
+    assert_eq!(questions.len(), 1, "{:?}", texts(&view));
+    let question = questions[0];
+    assert_eq!(
+        (question.id, question.turn, question.author),
+        (ask, Some(turn), agent)
+    );
+    assert!(matches!(
+        &question.body,
+        Body::Question { title: t, app: Some(app), note: Some(n), .. }
+            if t == title && app == "browser" && n == note
+    ));
+    let said = world.events_of(&thread, "question.asked").await;
+    assert_eq!(said.len(), 1);
+    assert_eq!(
+        (&said[0]["item"], &said[0]["app"], &said[0]["note"]),
+        (&json!(ask), &json!("browser"), &json!(note))
+    );
+    assert_eq!(world.listed(&thread).await.asking.len(), 1, "the Task asks");
+
+    // The Agent ends its turn to wait, and another: the Question waits on.
+    let (_, view) = world.finish(Some(&thread), "go on").await;
+    assert_eq!(asked(&view), Some((ask, None)));
+    // What its App says before the answer, the Agent does not hear.
+    let heard = |says: &str| {
+        let heard = json!({ "thread": thread, "ask": ask, "says": says });
+        world.call(world.person(), "browser.heard", heard)
+    };
+    heard("too early").await.unwrap();
+
+    world.answer(ask, "once").await;
+    assert_eq!(
+        world.events_of(&thread, "question.answered").await,
+        [json!({ "item": ask, "choice": "once" })]
+    );
+    // Once its App acted, the Agent hears it as its Person's message,
+    // which starts a turn.
+    let says = "github.com: allowed once. Carry on.";
+    heard(says).await.unwrap();
+    let view = world
+        .until(&thread, |v| {
+            v.turns.len() == 3 && v.turns[2].state == TurnState::Done
+        })
+        .await;
+    let told: Vec<&Item> = (view.items.iter())
+        .filter(|item| matches!(&item.body, Body::Message { text, .. } if text == says))
+        .collect();
+    assert_eq!(told.len(), 1, "{:?}", texts(&view));
+    assert_eq!(told[0].author, world.person());
+    assert!(!texts(&view).contains(&"message: too early".to_owned()));
+    // No Harness waited for the answer, so none failed to get it: the
+    // Question keeps its answer.
+    let kept = view.items.iter().find(|item| item.id == ask).unwrap();
+    assert!(matches!(
+        &kept.body,
+        Body::Question { state: QuestionState::Answered, answer: Some(a), .. } if a == "once"
+    ));
+    assert!(world.events_of(&thread, "question.closed").await.is_empty());
 }
 
 #[tokio::test]

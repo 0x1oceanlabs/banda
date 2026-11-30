@@ -686,7 +686,17 @@ pub enum Body {
         /// (ADR 0103, decision 30).
         #[ts(optional)]
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        start: Option<CrewStart>,
+        start: Option<Box<CrewStart>>,
+        /// The App that asks, by its id, when it is no Harness: it acts
+        /// on the answer itself, and its Question outlives the turn it
+        /// was asked in (`asks.rs`).
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        app: Option<String>,
+        /// A quiet line under the title: what each answer means.
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        note: Option<String>,
     },
     /// A line from Banda about the Thread, such as a session the
     /// Harness could not continue.
@@ -1820,7 +1830,8 @@ pub enum Fact {
     ThreadUsed { thread: ThreadId, usage: Usage },
     /// A Question, the Agent's own or a sub-agent's, `sub`, which `asker`
     /// names as it asks. A sub-agent's is the Thread's entry all the same,
-    /// in its launch turn (ADR 0103, decisions 8 and 28).
+    /// in its launch turn (ADR 0103, decisions 8 and 28). An App's names
+    /// the App, `app`, and may say a quiet line, `note`.
     #[serde(rename = "question.asked")]
     QuestionAsked {
         item: ItemId,
@@ -1845,6 +1856,12 @@ pub enum Fact {
         #[ts(optional)]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         start: Option<CrewStart>,
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        app: Option<String>,
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        note: Option<String>,
     },
     #[serde(rename = "question.answered")]
     QuestionAnswered {

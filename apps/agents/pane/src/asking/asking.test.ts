@@ -213,6 +213,35 @@ test("a choice among more, or a plan's, folds to the choice", () => {
   expect(foldedOf(plan).text).toBe("You chose: Yes")
 })
 
+test("an App's question asks in its own words, and folds to its answer and them", () => {
+  // As the browser asks of a site in a machine's tab: none of its answers
+  // is under More.
+  const choices = [
+    { id: "once", name: "Once", allows: true, always: false },
+    { id: "always", name: "Always", allows: true, always: false },
+    { id: "deny", name: "Deny", allows: false, always: false },
+  ]
+  const title = "Let this Task use github.com in its browser on arc?"
+  const asked = question({ title, choices, app: "browser", note: "Once…" })
+  // Whatever call its turn made before, it is not about that.
+  expect(wordsOf(asked, "execute", "Claude Code")).toEqual({ words: title })
+  const [once, always, deny] = choices
+  expect(answersOf(choices)).toEqual({
+    main: once,
+    decline: deny,
+    others: [always],
+    kept: [],
+  })
+  const folded = (answer: string) =>
+    foldedOf({ ...asked, state: "answered", answer })
+  expect(folded("once")).toEqual({ kind: "chose", text: `Once: ${title}` })
+  expect(folded("always").text).toBe(`Always: ${title}`)
+  expect(folded("deny")).toEqual({ kind: "declined", text: `Deny: ${title}` })
+  expect(foldedOf({ ...asked, state: "closed" }).text).toBe(
+    `No longer asked: ${title}`
+  )
+})
+
 test("an answered form folds to its title, its answers opening from it", () => {
   const form = question({
     title: "How should the PR be opened?",

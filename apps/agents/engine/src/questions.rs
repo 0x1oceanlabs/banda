@@ -13,6 +13,10 @@
 //!   ([`close_lane`]); the Harness took it back ([`withdrawn`]), or its
 //!   answer never reached the Harness ([`abandoned`]).
 //!
+//! An App asks one too, through its facts (`asks.rs`): no Harness waits
+//! for that one, so its answer is kept and told, and handed to nobody,
+//! and it stays open past its turn, which ends so the Agent can wait.
+//!
 //! A secret typed into a form goes to the Harness only: neither the log
 //! nor the outbox holds it, memory does.
 
@@ -110,6 +114,8 @@ pub fn ask(
         asker,
         crew,
         start: start.clone(),
+        app: None,
+        note: None,
     };
     let body = Body::Question {
         title,
@@ -121,7 +127,9 @@ pub fn ask(
         values: None,
         sub,
         crew,
-        start,
+        start: start.map(Box::new),
+        app: None,
+        note: None,
     };
     Ok(Asked::Open(Box::new((item, body, asked))))
 }
@@ -155,7 +163,7 @@ pub(crate) fn refuse_once(choices: &[Choice]) -> Option<&str> {
 }
 
 /// A Person's answer to Question `item`: the Thread keeps it, and the
-/// outbox hands it to the Harness.
+/// outbox hands it to the Harness, or the App that asked hears its fact.
 pub fn answer(
     tx: &mut Tx<'_>,
     live: &Live,
@@ -187,6 +195,10 @@ pub fn answer(
         }
         None => (None, Values::new()),
     };
+    // No Harness waits for an App's: the App hears the fact, and acts.
+    if matches!(&found.body, Body::Question { app: Some(_), .. }) {
+        return Ok(());
+    }
     let kept_secret = !secret.is_empty();
     if kept_secret {
         live.keep_secret(item, secret);
@@ -243,7 +255,7 @@ pub fn withdrawn(tx: &mut Tx<'_>, author: Participant, item: ItemId) -> Result<(
 }
 
 /// `turn` ended, which `author` brought about: its Questions that never
-/// got an answer close.
+/// got an answer close, but an App's, which waits on.
 pub fn close_unanswered(
     tx: &mut Tx<'_>,
     author: Participant,
@@ -680,6 +692,8 @@ mod tests {
             sub: None,
             crew: None,
             start: None,
+            app: None,
+            note: None,
         }
     }
 
