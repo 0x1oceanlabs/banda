@@ -63,7 +63,17 @@ crew?: CrewId,
  * The Crew Claude asks to start, as its script's `meta` says it
  * (ADR 0103, decision 30).
  */
-start?: CrewStart, } | { "kind": "notice", text: string, } | { "kind": "moved", from: string, to: string, how: Moved, } | { "kind": "visual", visual: VisualId, title: string, height: number, 
+start?: CrewStart, 
+/**
+ * The App that asks, by its id, when it is no Harness: it acts
+ * on the answer itself, and its Question outlives the turn it
+ * was asked in (`asks.rs`).
+ */
+app?: string, 
+/**
+ * A quiet line under the title: what each answer means.
+ */
+note?: string, } | { "kind": "notice", text: string, } | { "kind": "moved", from: string, to: string, how: Moved, } | { "kind": "visual", visual: VisualId, title: string, height: number, 
 /**
  * How tall the page laid out at each of several widths, as the
  * window found when it showed; none without a window.

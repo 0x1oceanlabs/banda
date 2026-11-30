@@ -155,10 +155,29 @@ mod build {
         let program = std::env::current_exe().ok();
         let program = program.map(|at| dunce::canonicalize(&at).unwrap_or(at));
         let folders = banda_browser::driver::folders(program.as_deref(), from_checkout());
+        let config = host.places.config.clone();
+        let write = move |key: &str, value: &str| browser_set(&config, key, value);
         Browser::new()
             .chromium(banda_browser::chromium::Chromium::of(&host.places.data))
             .driven_by(host.node.cloned(), folders)
             .config_in(host.places.config.clone())
+            .written_by(std::sync::Arc::new(write))
+            .named(host.machine.named())
+    }
+
+    /// Sets `key` of the `browser.toml` in `config`, as `banda settings
+    /// set` does: where the Person's Always and Deny on a site go, which
+    /// they answer in a Task (ADR 0132, decision 5).
+    pub(super) fn browser_set(
+        config: &std::path::Path,
+        key: &str,
+        value: &str,
+    ) -> Result<(), String> {
+        let set = SETTINGS.set(config, banda_browser::SETTINGS[0].name, key, value);
+        set.map_err(|problems| {
+            let said: Vec<String> = problems.iter().map(ToString::to_string).collect();
+            said.join("\n")
+        })
     }
 
     pub fn devices(host: &HostContext<'_>) -> DevicesModule {
@@ -546,6 +565,23 @@ mod tests {
             listed,
             "in their tests alone"
         );
+    }
+
+    /// What the browser writes of the Person's Always or Deny on a site
+    /// is a key `browser.toml` takes, and reads as that rule (ADR 0132,
+    /// decision 5).
+    #[test]
+    fn the_persons_answer_on_a_site_is_written_as_browser_toml_reads_it() {
+        on_a_test_host(|host| {
+            let config = &host.places.config;
+            build::browser_set(config, "agents.sites.\"github.com\"", "deny").unwrap();
+            build::browser_set(config, "agents.sites.\"example.org\"", "allow").unwrap();
+            let text = std::fs::read_to_string(config.join("browser.toml")).unwrap();
+            let read: toml::Value = toml::from_str(&text).unwrap();
+            let sites = &read["agents"]["sites"];
+            assert_eq!(sites["github.com"].as_str(), Some("deny"), "{text}");
+            assert_eq!(sites["example.org"].as_str(), Some("allow"), "{text}");
+        });
     }
 
     /// The mode the Person sets for a Harness's new Threads through the

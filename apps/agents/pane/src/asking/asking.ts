@@ -6,7 +6,7 @@
  */
 import type { Choice, Item, ToolKind } from "@banda/contract/agents"
 import { type Said, summary } from "./form"
-import { type Asked, byOther, type QuestionBody } from "../thread/state"
+import { type Asked, byApp, byOther, type QuestionBody } from "../thread/state"
 
 /** A title without markdown's code marks: a Harness writes a command as
  * `` `pnpm test` ``. */
@@ -36,14 +36,16 @@ const ALLOWS: Partial<Record<ToolKind, string>> = {
  * mono when it asks for a tool call: "Allow Claude Code to run a
  * command?", `pnpm test`. A sub-agent's says the command its call runs,
  * in mono, whoever asks; the drawer draws it once when that is all it
- * says (ADR 0103, decision 28). Any other asks in its own words. */
+ * says (ADR 0103, decision 28). Any other asks in its own words, and so
+ * does an App, whatever call its turn made before. */
 export function wordsOf(
   question: QuestionBody,
   about: ToolKind | undefined,
   name: string
 ): { words: string; detail?: string } {
   const title = plain(question.title)
-  if (question.form || question.plan !== undefined) return { words: title }
+  if (question.form || question.plan !== undefined || byApp(question))
+    return { words: title }
   if (byOther(question)) return { words: title, detail: named(question.title) }
   const does = about && ALLOWS[about]
   if (!does) return { words: title }
@@ -117,6 +119,12 @@ export function foldedOf(question: QuestionBody): Folded {
       : { kind: "answered", text: `Answered: ${title} · nothing filled in` }
   }
   const chosen = choices.find((choice) => choice.id === answer)
+  // An App's answers are its own words for what it asked: both are said.
+  if (chosen && byApp(question))
+    return {
+      kind: chosen.allows ? "chose" : "declined",
+      text: `${plain(chosen.name)}: ${title}`,
+    }
   // Yes or no to one thing reads as what was allowed; a choice among more,
   // or how to carry out a plan, reads as the choice.
   const yesOrNo = choices.filter((c) => c.allows && !c.always).length <= 1

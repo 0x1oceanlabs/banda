@@ -40,6 +40,12 @@ pub enum SiteRule {
     Deny,
 }
 
+/// The key of `browser.toml` that holds the rule of `site`, as the window
+/// writes it (`siteKey` in the contract).
+pub(crate) fn site_key(site: &str) -> String {
+    format!("agents.sites.\"{site}\"")
+}
+
 /// What Agents may do in the browser.
 #[derive(Debug, Default, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]

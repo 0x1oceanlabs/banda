@@ -612,14 +612,21 @@ export function asked(state: ThreadState): Asked | undefined {
   return open.find((item) => !byOther(item.body)) ?? open[0]
 }
 
+/** Whether an App asks, not a Harness: it acts on the answer itself, and
+ * what it keeps of a no may hold for more than this Task. */
+export function byApp(question: Pick<QuestionBody, "app">): boolean {
+  return question.app !== undefined
+}
+
 /** The answer a message says to the Question docked, when it says one:
  * no, once, and only to the Agent's own. A sub-agent's Question stays open
- * as the message goes to the Agent (ADR 0103, decision 28). */
+ * as the message goes to the Agent (ADR 0103, decision 28), and so does an
+ * App's, whose no is the Person's to press. */
 export function declined(
   state: ThreadState
 ): { item: string; choice: string } | undefined {
   const asking = asked(state)
-  if (!asking || byOther(asking.body)) return undefined
+  if (!asking || byOther(asking.body) || byApp(asking.body)) return undefined
   const choice = declineOnce(asking.body)
   return choice === undefined ? undefined : { item: asking.id, choice }
 }

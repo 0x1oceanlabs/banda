@@ -121,8 +121,16 @@ PR.
     machine's. For a machine's tab the engine checks what main checks
     for its own, in the same words: the two switches of `browser.toml`,
     and the Person's say on the page's site (`site.rs`, which finds a
-    site as main does). A site with no rule is refused, with the
-    setting that allows it, and `browser_handoff` is refused: no Pane
-    shows a machine's tab yet, so nothing asks the Person there. A
+    site as main does). A site with no rule asks the Person in the
+    Agent's Task (`asks.rs`; ADR 0132, decision 5): the call is refused
+    at once, the fact `browser.asked` docks an ordinary Question on the
+    Task's composer, Once, Always or Deny, and the engine part hears
+    its `question.answered`. Once holds for that Agent until the engine
+    restarts; Always and Deny are written to the machine's
+    `browser.toml`. Then `browser.heard` says so, and the Task's Agent
+    gets the Person's message, in the words a window's tab says it. A
+    pass that names no Thread is refused with the setting that allows
+    the site. `browser_handoff` is refused: no Pane shows a machine's
+    tab yet, so nothing asks the Person there. A
     Banda that carries no driver, as every packed one until it is
     packed in, refuses `browser_open` with no window in words.

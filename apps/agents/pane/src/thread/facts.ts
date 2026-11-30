@@ -73,8 +73,19 @@ export function startedBy(fact: Fact, event: Event): Item | undefined {
       return at(item, { kind: "notice", text }, turn)
     }
     case "question.asked": {
-      const { item, turn, title, choices, form, plan, sub, crew, start } =
-        fact.payload
+      const {
+        item,
+        turn,
+        title,
+        choices,
+        form,
+        plan,
+        sub,
+        crew,
+        start,
+        app,
+        note,
+      } = fact.payload
       const body: Body = {
         kind: "question",
         title,
@@ -88,6 +99,9 @@ export function startedBy(fact: Fact, event: Event): Item | undefined {
         // 0103, decisions 28 and 30).
         ...(crew && { crew }),
         ...(start && { start }),
+        // The App that asks, and its quiet line.
+        ...(app && { app }),
+        ...(note && { note }),
       }
       return at(item, body, turn)
     }

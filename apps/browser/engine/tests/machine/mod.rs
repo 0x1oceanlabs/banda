@@ -464,6 +464,295 @@ async fn an_agent_uses_a_site_on_the_machine_only_once_its_person_allows_it() {
     assert!(read.await.is_ok());
 }
 
+/// The Tasks' App, as the browser hears it: `said { kind, thread, … }`
+/// writes its fact of that kind about the Thread, as its
+/// `question.answered` when the Person answers a Question.
+struct Tasks;
+
+#[async_trait::async_trait]
+impl banda_kernel::Module for Tasks {
+    fn name(&self) -> &'static str {
+        "agents"
+    }
+
+    fn migrations(&self) -> &'static [&'static str] {
+        &[]
+    }
+
+    fn right(&self, _: &str) -> Option<banda_kernel::Right> {
+        Some(banda_kernel::Right::Write)
+    }
+
+    fn kind(&self, _: &str) -> Option<banda_kernel::Kind> {
+        Some(banda_kernel::Kind::Command)
+    }
+
+    async fn call(&self, call: banda_kernel::Call, _: &str, said: Value) -> Result<Value, Refusal> {
+        let by = call.participant();
+        call.command(move |tx| {
+            let (kind, thread) = (said["kind"].as_str().unwrap(), said["thread"].as_str());
+            tx.emit(kind, 1, thread, by, &said)?;
+            Ok(())
+        })
+        .await?;
+        Ok(Value::Null)
+    }
+}
+
+/// A machine whose Agents work in Threads: with the Tasks' App to hear,
+/// and a writer of its `browser.toml`, which puts each key it is given
+/// on a line of the file.
+async fn with_tasks() -> Machine {
+    let root = tempfile::tempdir().unwrap();
+    let owner = PersonId::new();
+    let kernel = tasks_kernel(root.path(), owner).await;
+    let project = project(&kernel, owner, "Work").await;
+    Machine {
+        root,
+        owner,
+        kernel,
+        project,
+    }
+}
+
+/// The kernel of [`with_tasks`] in `root`, started, or started again.
+async fn tasks_kernel(root: &Path, owner: PersonId) -> Arc<Kernel> {
+    let driver = root.join("driver");
+    std::fs::create_dir_all(&driver).unwrap();
+    let program = driver.join("browser-driver.mjs");
+    std::fs::write(program, include_str!("driver.mjs")).unwrap();
+    let config = root.join("config");
+    std::fs::create_dir_all(&config).unwrap();
+    let file = config.join("browser.toml");
+    let write = move |key: &str, value: &str| {
+        let was = std::fs::read_to_string(&file).unwrap_or_default();
+        let now = format!("{key} = \"{value}\"\n{was}");
+        std::fs::write(&file, now).map_err(|error| error.to_string())
+    };
+    let browser = Browser::new()
+        .chromium(Chromium::at(CHROMIUM.into()))
+        .driven_by(Some(node()), vec![driver])
+        .config_in(config)
+        .written_by(Arc::new(write));
+    Kernel::builder(root.join("projects"), root.join("data"), owner)
+        .module(browser)
+        .module(Tasks)
+        .open()
+        .await
+        .unwrap()
+}
+
+impl Machine {
+    /// The Agent `by`, in the session of its Thread `thread`, reads `tab`.
+    async fn reads(&self, by: AgentId, thread: uuid::Uuid, tab: u64) -> Result<Value, Refusal> {
+        let caller = Caller::agent(by, self.project).in_thread(thread);
+        let read = json!({ "tab": tab });
+        (self
+            .kernel
+            .call(caller, "browser.snapshot", None, None, read))
+        .await
+    }
+
+    /// The browser's facts of `kind`, the first first.
+    async fn facts(&self, kind: &str) -> Vec<banda_kernel::Event> {
+        let person = Participant::Person(self.owner);
+        let log = self.kernel.follow(person, self.project).await.unwrap();
+        let filter = banda_kernel::EventFilter {
+            module: Some("browser".to_owned()),
+            subject: None,
+            kinds: Some(vec![kind.to_owned()]),
+        };
+        log.events_after(0, filter, 100).await.unwrap()
+    }
+
+    /// The Tasks' App says `kind` of the Question `item` in `thread`, as
+    /// the Person answers it with `choice`, or as it closes.
+    async fn says(&self, kind: &str, thread: uuid::Uuid, item: &Value, choice: Option<&str>) {
+        let said = json!({ "kind": kind, "thread": thread, "item": item, "choice": choice });
+        let person = Participant::Person(self.owner);
+        let command = Some(banda_kernel::CommandId::new());
+        (self.kernel)
+            .call(person, "agents.said", Some(self.project), command, said)
+            .await
+            .unwrap();
+    }
+
+    /// Waits until the browser said `browser.heard` `count` times, and
+    /// gives the last.
+    async fn heard_answers(&self, count: usize) -> banda_kernel::Event {
+        for _ in 0..500 {
+            let mut heard = self.facts("browser.heard").await;
+            if heard.len() >= count {
+                assert_eq!(heard.len(), count);
+                return heard.pop().unwrap();
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        panic!("the browser never said it heard answer {count}");
+    }
+}
+
+/// A site with no rule asks the Person in the Agent's Task, once, and the
+/// call is refused at once; their answer holds before the Agent hears of
+/// it (ADR 0132, decision 5).
+#[tokio::test]
+async fn a_site_with_no_rule_asks_the_person_in_the_task_and_their_answer_holds() {
+    let machine = with_tasks().await;
+    let tab = machine.open("https://gist.github.com/b").await;
+    let (one, other) = (AgentId::new(), AgentId::new());
+    let (thread, others) = (uuid::Uuid::now_v7(), uuid::Uuid::now_v7());
+    let asked = "Tab 100001 is on github.com, which you may not use yet: Banda asked your Person \
+                 in your Task. End your turn, and their message says what they chose.";
+    for _ in 0..2 {
+        let read = machine.reads(one, thread, tab).await;
+        refused(read, Code::Forbidden, asked);
+    }
+    let asks = machine.facts("browser.asked").await;
+    assert_eq!(asks.len(), 1, "it asks once while its Question waits");
+    let ask = &asks[0];
+    assert_eq!(ask.subject, Some(thread.to_string()));
+    assert_eq!(ask.author, Participant::Agent(one));
+    let id = ask.payload["ask"].clone();
+    let choice = |id: &str, name: &str, allows: bool| json!({ "id": id, "name": name, "allows": allows, "always": false });
+    assert_eq!(
+        ask.payload,
+        json!({
+            "thread": thread,
+            "ask": id,
+            "site": "github.com",
+            "title": "Let this Task use github.com in its browser on this machine?",
+            "note": "Once is for this Task, until Banda restarts. Always and Deny are for every Agent on this machine.",
+            "choices": [choice("once", "Once", true), choice("always", "Always", true), choice("deny", "Deny", false)],
+        })
+    );
+    // Another Agent's Thread asks for itself.
+    refused(
+        machine.reads(other, others, tab).await,
+        Code::Forbidden,
+        asked,
+    );
+    let asks = machine.facts("browser.asked").await;
+    assert_eq!(asks.len(), 2);
+    let others_id = asks[1].payload["ask"].clone();
+
+    // An answer to a Question that is not the browser's is none of its.
+    let not_its = json!(uuid::Uuid::now_v7());
+    (machine.says("question.answered", thread, &not_its, Some("once"))).await;
+    // Once: for that Agent, from before it hears so.
+    (machine.says("question.answered", thread, &id, Some("once"))).await;
+    let heard = machine.heard_answers(1).await;
+    assert_eq!(heard.subject, Some(thread.to_string()));
+    assert_eq!(heard.author, Participant::Person(machine.owner));
+    assert_eq!(
+        heard.payload,
+        json!({ "thread": thread, "ask": id, "says": "github.com: allowed once. Carry on." })
+    );
+    machine.reads(one, thread, tab).await.unwrap();
+    refused(
+        machine.reads(other, others, tab).await,
+        Code::Forbidden,
+        asked,
+    );
+    assert_eq!(machine.facts("browser.asked").await.len(), 2);
+    assert!(!machine.root.path().join("config/browser.toml").exists());
+
+    // Deny: for every Agent, in browser.toml.
+    (machine.says("question.answered", others, &others_id, Some("deny"))).await;
+    let heard = machine.heard_answers(2).await;
+    assert_eq!(
+        heard.payload["says"],
+        "github.com: denied. Carry on without it."
+    );
+    let file = machine.root.path().join("config/browser.toml");
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        "agents.sites.\"github.com\" = \"deny\"\n"
+    );
+    let denied = "The Person lets no Agent use github.com. Do not use it: carry on without it, \
+                  or tell them why you need it.";
+    for (by, thread) in [(one, thread), (other, others), (AgentId::new(), thread)] {
+        refused(
+            machine.reads(by, thread, tab).await,
+            Code::Forbidden,
+            denied,
+        );
+    }
+
+    // A Question that closed is asked again; Always is for every Agent.
+    let to = json!({ "tab": tab, "to": "https://www.example.org/" });
+    machine.said("browser.navigate", to).await;
+    let asked = asked.replace("github.com", "example.org");
+    refused(
+        machine.reads(one, thread, tab).await,
+        Code::Forbidden,
+        &asked,
+    );
+    let closed = machine.facts("browser.asked").await[2].payload["ask"].clone();
+    machine.says("question.closed", thread, &closed, None).await;
+    // The listener takes one fact at a time: the next answer it hears
+    // comes after the close.
+    (machine.says("question.answered", thread, &not_its, Some("once"))).await;
+    for _ in 0..500 {
+        refused(
+            machine.reads(one, thread, tab).await,
+            Code::Forbidden,
+            &asked,
+        );
+        if machine.facts("browser.asked").await.len() == 4 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    let asks = machine.facts("browser.asked").await;
+    assert_eq!(asks.len(), 4, "asked again once the first closed");
+    let again = asks[3].payload["ask"].clone();
+    (machine.says("question.answered", thread, &again, Some("always"))).await;
+    let heard = machine.heard_answers(3).await;
+    assert_eq!(
+        heard.payload["says"],
+        "example.org: always allowed. Carry on."
+    );
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        "agents.sites.\"example.org\" = \"allow\"\nagents.sites.\"github.com\" = \"deny\"\n"
+    );
+    // A pass that names no Thread uses it too.
+    let read = json!({ "tab": tab });
+    machine.call("browser.snapshot", read).await.unwrap();
+}
+
+/// A Question asked before the engine started again is the browser's
+/// still: its fact says so, and its answer holds.
+#[tokio::test]
+async fn an_answer_holds_for_a_question_asked_before_the_engine_started_again() {
+    let machine = with_tasks().await;
+    let tab = machine.open("https://github.com/a").await;
+    let (by, thread) = (AgentId::new(), uuid::Uuid::now_v7());
+    assert!(machine.reads(by, thread, tab).await.is_err());
+    let id = machine.facts("browser.asked").await[0].payload["ask"].clone();
+
+    let Machine {
+        root,
+        owner,
+        kernel,
+        project,
+    } = machine;
+    drop(kernel);
+    let kernel = tasks_kernel(root.path(), owner).await;
+    let machine = Machine {
+        root,
+        owner,
+        kernel,
+        project,
+    };
+    let tab = machine.open("https://github.com/a").await;
+    (machine.says("question.answered", thread, &id, Some("once"))).await;
+    let heard = machine.heard_answers(1).await;
+    assert_eq!(heard.payload["says"], "github.com: allowed once. Carry on.");
+    machine.reads(by, thread, tab).await.unwrap();
+    assert_eq!(machine.facts("browser.asked").await.len(), 1);
+}
+
 #[tokio::test]
 async fn a_machine_s_tab_is_not_handed_to_the_person_yet() {
     let machine = Machine::new().await;

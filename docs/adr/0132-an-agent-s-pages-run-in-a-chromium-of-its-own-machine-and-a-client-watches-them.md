@@ -427,7 +427,8 @@ Each with the recommended answer first.
   "Tab 100001 is on github.com, which you may not use yet. Your Person
   allows it in Settings → Browser, or with `banda settings set
   browser.toml 'agents.sites."github.com"' allow`: tell them why you need
-  it." It is one arm of `Machine::gated`, which the card's wait takes.
+  it." It is one arm of `Machine::gated`, which the card's wait takes
+  (step 4, below: now only a pass that names no Thread hears it).
 - **`browser_handoff` on a machine's tab** is refused: "Your Person cannot
   see this tab yet. Say what you need from them in your message instead."
 - **Tried:** the engine's tests, with a driver of their own that speaks
@@ -440,7 +441,6 @@ Each with the recommended answer first.
 - **Not yet:**
   - Packaging: no packed Banda carries the driver, so each refuses
     (step 3b, below, carries it).
-  - The card in the Thread that asks the Person for a site (decision 5).
   - The blocker of ads for a machine's tab (decision 4).
   - The driver stopping when no machine's tab lives (decision 3): it runs
     until the engine stops. Each Project's Chromium quits a minute after
@@ -494,3 +494,63 @@ Each with the recommended answer first.
   Windows run's lists, which only their runners run; a real page through a
   packed Banda's engine; `install.sh` against a release, as none carries
   the driver yet.
+
+### The Task asks for a site (slice 1, step 4)
+
+- **The road is general, by Roma's call on 2026-11-30:** an App asks the
+  Person a question in a Task and hears the answer, through facts, the
+  one road an App has to another (`[needs.listens]`). So the answer is
+  not a command of the browser's engine part, as decision 5 says: it is
+  `agents.answer`, which needs `Decide`, as for any Question.
+  - `<app>.asked` `{ thread, ask, title, note?, choices }`, about the
+    Task, with what else the App keeps there, as the browser its `site`.
+    The Tasks' App writes an ordinary Question, whose item takes
+    `ask` as its ID, marked with the App's id (`app`) and its quiet line
+    (`note`), in the turn that runs or the latest
+    (`apps/agents/engine/src/asks.rs`).
+  - `question.answered { item, choice }` and `question.closed { item }`,
+    which the asking App hears, and knows as its own by the ID.
+  - `<app>.heard` `{ thread, ask, says }`, once the App acted, its author
+    the Person who answered: `says` goes to the Task's Agent as their
+    message, which starts its next turn. So the rule holds before the
+    Agent tries again.
+- **An App's Question differs from a Harness's** in this alone: no
+  answer is handed to a Harness, the end of its turn does not close it,
+  the engine never answers it by the Task's mode, and a message the
+  Person writes meanwhile does not say no to it.
+- **The browser asks** (`apps/browser/engine/src/asks.rs`) from
+  `Machine::gated`, for a site with no rule, once for each Agent and
+  site while its Question waits, and refuses the call at once: "Tab
+  100001 is on github.com, which you may not use yet: Banda asked your
+  Person in your Task. End your turn, and their message says what they
+  chose." Nothing waits in a call, as in the window. The Question: "Let
+  this Task use github.com in its browser on devbox?", with "Once is for
+  this Task, until Banda restarts. Always and Deny are for every Agent on
+  devbox.", and Once, Always, Deny. A pass that names no Thread has none
+  to ask in, and hears step 3a's words.
+- **The answer.** `browser.toml`'s rule says first, then what the Person
+  answered that Agent since the engine started. Once is kept in memory,
+  by Agent and site, as the window keeps it. Always and Deny are written
+  to the machine's `browser.toml` as `agents.sites."<site>"`, by the one
+  writer of the settings files, which the engine hands the part
+  (`Browser::written_by`), and kept in memory too. The Agent is told in
+  the window's words: "github.com: allowed once. Carry on.", "… always
+  allowed. Carry on.", "… denied. Carry on without it."
+- **The drawer** shows an App's Question in its own words, the note as a
+  quiet line under them, and folds it to its answer and the words: "Once:
+  Let this Task use github.com…".
+- **Tried:** the engine's tests of each part, with the driver of step 3a
+  and a Tasks' App of the browser's tests' own; the Tasks' tests with the
+  fake agent. On devbox, by hand, a served engine with no window, the
+  fake agent and step 3a's driver, its Chromium named and never run, as
+  devbox refuses it its sandbox: `browser_open` and `browser_snapshot`
+  under a Task's pass asked in the Task, and Once pressed in a trial's
+  window, after the engine started again, sent the Agent its message.
+  **Not tried:** a real Harness; a real page; Always and Deny in a
+  window.
+- **Not yet:**
+  - Which Questions wait is kept in memory. After the engine restarts,
+    one that still waits keeps its answer's effect, as the browser knows
+    it by its `browser.asked` in the log, but the Agent's next call on
+    the site before that answer asks a second one.
+  - Nothing closes a Question whose Agent no longer needs the site.

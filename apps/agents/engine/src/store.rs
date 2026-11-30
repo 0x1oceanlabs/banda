@@ -1997,10 +1997,12 @@ fn open_word() -> Result<String, Error> {
 
 /// The Agent's own Questions of a turn that still wait for an answer. A
 /// lane's, which has its launch turn, closes as the lane ends, not with
-/// the turn (ADR 0103, decision 8).
+/// the turn (ADR 0103, decision 8); an App's waits past the turn it was
+/// asked in (`asks.rs`).
 pub fn open_questions(sql: &Connection, turn: TurnId) -> Result<Vec<Item>, Error> {
     let mut statement = sql.prepare(&format!(
         "{ITEM} WHERE turn = ?1 AND {OPEN_QUESTION} AND json_extract(body, '$.sub') IS NULL
+         AND json_extract(body, '$.app') IS NULL
          ORDER BY rowid"
     ))?;
     let rows = statement.query_map(params![turn, open_word()?], read_item)?;
@@ -3548,6 +3550,8 @@ mod tests {
                     sub: None,
                     crew: None,
                     start: None,
+                    app: None,
+                    note: None,
                 },
             };
             insert_item(&sql, summary.id, &item, None).unwrap();
@@ -3894,6 +3898,8 @@ mod tests {
             sub,
             crew: None,
             start: None,
+            app: None,
+            note: None,
         }
     }
 

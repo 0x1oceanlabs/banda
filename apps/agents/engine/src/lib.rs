@@ -26,6 +26,7 @@
 mod acp;
 mod agent_pane;
 mod aside;
+mod asks;
 mod between;
 mod changes;
 pub mod chosen_modes;
@@ -1885,6 +1886,10 @@ impl Module for Agents {
             let heard = project.listen(name, project.hears(name)?).await?;
             tokio::spawn(notices::follow(heard));
         }
+        // What an App asks the Person in a Thread, and what it says once
+        // they answered.
+        let heard = project.listen(asks::HEARD, project.hears(asks::HEARD)?);
+        tokio::spawn(asks::follow(heard.await?));
         // A put-off Thread's failed turn goes on as its time comes.
         let heard = project.listen(time_comes::LISTENER, time_comes::put_off());
         tokio::spawn(time_comes::watch(heard.await?));

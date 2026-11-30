@@ -24,6 +24,8 @@ toml.workspace = true
 tracing.workspace = true
 ts-rs.workspace = true
 url.workspace = true
+# A Question on a site takes an ID of its own (asks.rs).
+uuid = { workspace = true, features = ["v7"] }
 # Chrome for Testing's zips are deflated (ADR 0132, decision 2).
 zip = { workspace = true, features = ["deflate-flate2"] }
 

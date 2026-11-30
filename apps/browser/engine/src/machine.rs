@@ -3,11 +3,13 @@
 //! Project's machine, through the driver. The engine keeps which tabs
 //! they are and each one's Project, and checks for them what the window
 //! checks for its own (`apps/browser/desktop/src/drive.ts`): the switches
-//! of `browser.toml`, and the Person's say on each site.
+//! of `browser.toml`, and the Person's say on each site, which `asks.rs`
+//! asks for in the Agent's Task.
 //!
 //! A tab stays where it opened: a call that names a machine's tab asks
 //! the driver, and any other asks the window, as before.
 
+use crate::asks::{Sites, Write};
 use crate::chromium::Chromium;
 use crate::driver::{Driver, PROGRAM};
 use crate::settings::{self, BrowserSettings, SiteRule};
@@ -22,6 +24,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
+use tokio::sync::watch;
 
 /// The id of the first machine's tab: far above any the window gives its
 /// own, which are its pages' and count up from 1, so no id names both.
@@ -71,6 +74,12 @@ pub(crate) struct Machine {
     pub folders: Vec<PathBuf>,
     /// The folder of the machine's `browser.toml`.
     pub config: Option<PathBuf>,
+    /// What writes a key of that file, for the Person's Always and Deny.
+    pub write: Option<Write>,
+    /// What this machine is called, as a Question says where it asks.
+    pub named: Option<watch::Receiver<banda_kernel::Named>>,
+    /// What the Person said of each site, and what they are still asked.
+    pub sites: Arc<Sites>,
     state: Mutex<State>,
     /// Held while the driver starts: one starts at a time.
     starting: tokio::sync::Mutex<()>,
@@ -187,21 +196,23 @@ impl Machine {
         Ok(())
     }
 
-    /// Refuses a read or an action of the Agent `by` in the machine's tab
+    /// Refuses a read or an action of `call`'s Agent in the machine's tab
     /// `tab` on a site it may not use (ADR 0029, decision 7, B): one the
-    /// Person denied every Agent, or one they have not let Agents use
-    /// yet. The page is at `at`, or where the driver says the tab is now.
-    /// Its own computer's pages never ask, and the Person is never asked.
+    /// Person denied, or one they have not said of yet, which its Thread
+    /// then asks them (ADR 0132, decision 5). `browser.toml` says first,
+    /// then what they answered this Agent since the engine started. The
+    /// page is at `at`, or where the driver says the tab is now. Its own
+    /// computer's pages never ask, and the Person is never asked.
     async fn gated(
         &self,
         driver: &Driver,
+        call: &Call,
         tab: u32,
-        by: Participant,
         at: Option<&str>,
     ) -> Result<(), Refusal> {
-        if by.agent().is_none() {
+        let Some(agent) = call.participant().agent() else {
             return Ok(());
-        }
+        };
         let url = match at {
             Some(url) => url.to_owned(),
             None => {
@@ -215,21 +226,29 @@ impl Machine {
             return Ok(());
         };
         let site = &at.site;
-        match site::rule(&self.settings().sites, &at) {
+        let rule = site::rule(&self.settings().sites, &at);
+        match rule.or_else(|| self.sites.answered(agent, site)) {
             Some(SiteRule::Allow) => Ok(()),
             Some(SiteRule::Deny) => Err(Refusal::forbidden(format!(
                 "The Person lets no Agent use {site}. Do not use it: carry on without it, or \
                  tell them why you need it."
             ))),
-            // No Pane shows a machine's tab yet, so nothing asks the
-            // Person here. The card in the Thread that does (ADR 0132,
-            // decision 5) takes this refusal's place: the call then waits
-            // for their answer.
-            None => Err(Refusal::forbidden(format!(
-                "Tab {tab} is on {site}, which you may not use yet. Your Person allows it in \
-                 Settings → Browser, or with `banda settings set browser.toml \
-                 'agents.sites.\"{site}\"' allow`: tell them why you need it."
-            ))),
+            None => {
+                // A pass that names no Thread has none to ask in.
+                let Some(thread) = call.thread() else {
+                    return Err(Refusal::forbidden(format!(
+                        "Tab {tab} is on {site}, which you may not use yet. Your Person allows \
+                         it in Settings → Browser, or with `banda settings set browser.toml \
+                         'agents.sites.\"{site}\"' allow`: tell them why you need it."
+                    )));
+                };
+                let named = self.named.as_ref();
+                (self.sites.ask(call, agent, thread, site, named)).await?;
+                Err(Refusal::forbidden(format!(
+                    "Tab {tab} is on {site}, which you may not use yet: Banda asked your \
+                     Person in your Task. End your turn, and their message says what they chose."
+                )))
+            }
         }
     }
 
@@ -342,7 +361,7 @@ impl Machine {
         let picture = work == Work::Pictures;
         self.access(by, picture)?;
         if work != Work::Moves {
-            self.gated(driver, tab, by, None).await?;
+            self.gated(driver, call, tab, None).await?;
         }
         let mut params = params;
         params["by"] = json!(name_of(by));
@@ -355,7 +374,7 @@ impl Machine {
             // of a site the page went to meanwhile.
             self.access(by, true)?;
             let at = answer.get("url").and_then(Value::as_str);
-            self.gated(driver, tab, by, Some(at.unwrap_or_default()))
+            self.gated(driver, call, tab, Some(at.unwrap_or_default()))
                 .await?;
         }
         self.keep_named(call, &answer);

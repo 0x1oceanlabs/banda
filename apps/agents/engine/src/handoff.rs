@@ -176,7 +176,10 @@ fn line(item: &Item) -> Option<Line> {
         | Body::Messaged { .. }
         | Body::Crew { .. }
         | Body::Question { sub: Some(_), .. }
-        | Body::Question { crew: Some(_), .. } => return None,
+        | Body::Question { crew: Some(_), .. }
+        // An App's Question is not the Agent's: the Person's message
+        // after it says what they chose.
+        | Body::Question { app: Some(_), .. } => return None,
         Body::Question { title, answer, .. } => {
             let answer = answer.as_deref().unwrap_or("not answered");
             (
@@ -339,6 +342,8 @@ mod tests {
                 sub,
                 crew: None,
                 start: None,
+                app: None,
+                note: None,
             },
             ..message(false, "")
         };
