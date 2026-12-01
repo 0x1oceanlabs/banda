@@ -2045,8 +2045,11 @@ test("browser screenshots are MCP images with masked fields and live Agent setti
   await expect
     .poll(async () => (await agentCalls(window, "browser_tabs", {})).isError)
     .toBe(true)
+  // The engine reads the file as each call comes, and refuses the list
+  // at once; the window, which pictures its own tab, hears the change a
+  // moment later.
+  await expect.poll(async () => (await shot()).isError).toBe(true)
   const blocked = await shot()
-  expect(blocked.isError).toBe(true)
   expect(blocked.content).toHaveLength(1)
   await enabled.click()
   await expect.poll(() => textOf(file)).toContain("enabled = true")
