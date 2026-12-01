@@ -78,6 +78,11 @@ const ALL: &[(&str, &str)] = &[
         "Always `true`: PostHog derives no place from the address.",
     ),
     ("properties.version", "Banda's version."),
+    (
+        "properties.commit",
+        "The commit of Banda's source that version was built from.",
+    ),
+    ("properties.date", "That commit's date."),
     ("properties.channel", "`stable` or `dev`."),
     ("properties.os", "`linux`, `macos` or `windows`."),
 ];
@@ -155,6 +160,7 @@ fn sorted(value: &Value) -> Value {
 pub fn doc(panes: &[String]) -> String {
     let banda = Banda {
         version: "0.2.0".to_owned(),
+        built: Some(("4f1c2d3e5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d", "2026-11-03")),
         channel: "stable",
         os: "linux",
     };
@@ -222,6 +228,7 @@ mod tests {
         let examples = examples(
             &Banda {
                 version: "0.2.0".to_owned(),
+                built: Some(("4f1c2d3e5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d", "2026-11-03")),
                 channel: "stable",
                 os: "linux",
             },

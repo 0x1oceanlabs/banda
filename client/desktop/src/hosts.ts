@@ -981,11 +981,12 @@ const versionNamed = (version: unknown) =>
     ? version
     : null
 
-/** This window's own build, as its `banda --version` says it:
- * `banda 0.1.0-dev.1 (build 1d72…)`. */
+/** This window's own build, as its `banda --version` says it on its
+ * first line: `banda 0.761.0 (a1b2c3d, 2026-11-08) (build 1d72…)`, the
+ * commit and its date only where the build was told them. */
 export function ownOf(said: string) {
   const [, version, build] =
-    /^banda (\S+)(?: \(build (\S+)\))?/.exec(said) ?? []
+    /^banda (\S+)(?:.*\(build (\S+)\))?/.exec(said) ?? []
   return { build: buildOf(build), version: versionNamed(version) }
 }
 
@@ -994,7 +995,7 @@ type Build = ReturnType<typeof ownOf>
 /** What Test found, from the `lines` its probe printed there
  * (`probeCommand`) and the `code` it ended with: the system the machine
  * runs and its own name and icon, as `banda status` says them, else what
- * `uname` says it is; its banda's build as `--version` says it; and its
+ * `uname` says it is; its banda's build as `--version`'s first line says it; and its
  * engine while one runs, as `banda status` says. `own` is this window's
  * build. */
 export function foundIn(
@@ -1002,7 +1003,10 @@ export function foundIn(
   code: number,
   own: Build
 ): HostTest {
-  const [system, version = "", status = ""] = lines
+  // `banda --version` will say the contracts' numbers on the lines after
+  // its first (ADR 0092, decision 6), so `banda status` is the last line.
+  const [system, version = ""] = lines
+  const status = lines.length > 2 ? lines.at(-1)! : ""
   if (!/^banda \S/.test(version)) return { state: "away", why: UNEXPECTED }
   const running = Schema.decodeUnknownOption(Status)(status)
   if (code !== 0 || Option.isNone(running))

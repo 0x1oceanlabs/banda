@@ -6,8 +6,7 @@ use std::path::{Path, PathBuf};
 // the folder its things go in comes from it (src/places.rs). A checkout is
 // `local`; a name that is no channel stops the build.
 fn main() {
-    println!("cargo::rerun-if-env-changed=BANDA_CHANNEL");
-    let channel = std::env::var("BANDA_CHANNEL").unwrap_or_default();
+    let channel = said("BANDA_CHANNEL");
     // The app's bundle ID beside it, as the window's channel.ts names it:
     // macOS knows Banda's launchd job by it (src/service/launchd.rs).
     let (folder, app_id) = match channel.as_str() {
@@ -20,12 +19,21 @@ fn main() {
     println!("cargo::rustc-env=BANDA_APP_ID={app_id}");
 
     // Its version (decision 2): 0.X.Y or 0.X.Y-dev.N, or the workspace's.
-    println!("cargo::rerun-if-env-changed=BANDA_VERSION");
-    let version = std::env::var("BANDA_VERSION")
-        .ok()
+    let version = Some(said("BANDA_VERSION"))
         .filter(|v| !v.is_empty())
         .unwrap_or_else(|| std::env::var("CARGO_PKG_VERSION").unwrap());
     println!("cargo::rustc-env=BANDA_VERSION={version}");
+
+    // The commit it is built from, and that commit's date, so a rebuild
+    // says the same (ADR 0092, decision 5): scripts/package.sh hands
+    // them. A build by hand has neither.
+    let commit = said("BANDA_COMMIT");
+    let date = said("BANDA_DATE");
+    if commit.is_empty() != date.is_empty() {
+        panic!("BANDA_COMMIT and BANDA_DATE are told both or neither.");
+    }
+    println!("cargo::rustc-env=BANDA_COMMIT={commit}");
+    println!("cargo::rustc-env=BANDA_DATE={date}");
 
     // Each build is known by its build id (ADR 0086, decision 2). A Mach-O
     // always has its UUID; an ELF has a build id only when the linker is
@@ -36,6 +44,12 @@ fn main() {
 
     // One list of Apps (ADR 0062, decision 11).
     apps();
+}
+
+/// What the build's environment says of `name`, or nothing.
+fn said(name: &str) -> String {
+    println!("cargo::rerun-if-env-changed={name}");
+    std::env::var(name).unwrap_or_default()
 }
 
 /// The file an App or a platform part declares itself in (ADR 0022),

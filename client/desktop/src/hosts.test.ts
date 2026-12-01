@@ -607,6 +607,27 @@ it("Test reads what the machine is, its banda's build, and its engine while one 
     own,
     engine: null,
   })
+  // A banda of ADR 0092's step 4 says its commit on that line, and will
+  // say the contracts' numbers after it: status is the last line.
+  expect(
+    foundIn(
+      [
+        "Linux",
+        "banda 0.1756.0 (a1b2c3d, 2026-12-01) (build abc123)",
+        "protocol 1",
+        "app api 1",
+        "migrations agents 31",
+        `{"running":false}`,
+      ],
+      0,
+      own
+    )
+  ).toMatchObject({
+    state: "found",
+    banda: { build: "abc123", version: "0.1756.0" },
+    engine: null,
+  })
+  expect(foundIn(["Linux", version], 0, own).state).toBe("refused")
   // The system and the machine's own name and icon, as banda status says
   // them over uname, cleaned as the page cleans a Welcome's.
   const said = (system: unknown, named: unknown) =>
@@ -796,6 +817,15 @@ it("this window's build is read from its banda's --version", () => {
   expect(ownOf("banda 0.1.0-dev.375 (build 1d72c32048b3)")).toEqual({
     version: "0.1.0-dev.375",
     build: "1d72c32048b3",
+  })
+  expect(
+    ownOf(
+      "banda 0.1756.0 (a1b2c3d, 2026-12-01) (build 1d72c32048b3)\nprotocol 1"
+    )
+  ).toEqual({ version: "0.1756.0", build: "1d72c32048b3" })
+  expect(ownOf("banda 0.0.0-local\nprotocol 1 (build x)")).toEqual({
+    version: "0.0.0-local",
+    build: null,
   })
   expect(ownOf("something else")).toEqual({ version: null, build: null })
 })

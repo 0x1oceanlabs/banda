@@ -17,7 +17,18 @@ if [[ -z ${BANDA_VERSION:-} ]]; then
   workspace=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
   export BANDA_VERSION="$workspace-local"
 fi
-echo "== Banda $BANDA_VERSION ($BANDA_CHANNEL)"
+# A release says the commit it is packed from, and that commit's date, in
+# UTC, so packing it again says the same (ADR 0092, decision 5): `banda
+# --version` says them beside the version. Banda Local says neither: its
+# tree may hold more than its commit, and its build id tells it apart.
+BANDA_COMMIT=
+BANDA_DATE=
+if [[ $BANDA_CHANNEL != local ]]; then
+  BANDA_COMMIT=$(git rev-parse HEAD)
+  BANDA_DATE=$(TZ=UTC0 git log -1 --date=format-local:%Y-%m-%d --format=%cd)
+fi
+export BANDA_COMMIT BANDA_DATE
+echo "== Banda $BANDA_VERSION ($BANDA_CHANNEL) ${BANDA_COMMIT:0:7} $BANDA_DATE"
 
 # On macOS, the engine's line tables (Cargo.toml) stay in the objects it is
 # linked from, unless they are packed beside it, as banda.dSYM, which the

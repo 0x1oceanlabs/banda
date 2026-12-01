@@ -199,6 +199,27 @@ pub fn set_version(version: &'static str) {
     let _ = VERSION.set(version);
 }
 
+static BUILT: std::sync::OnceLock<(&'static str, &'static str)> = std::sync::OnceLock::new();
+
+/// The commit Banda was built from and that commit's date, as
+/// `2026-11-08` (ADR 0092, decision 5); none for a build by hand, or
+/// before the engine told them.
+pub fn built() -> Option<(&'static str, &'static str)> {
+    BUILT.get().copied()
+}
+
+/// What Banda was built from as a line says it beside the version,
+/// `a1b2c3d, 2026-11-08`: `banda --version` and a Problem's report.
+pub fn built_said() -> Option<String> {
+    built().map(|(commit, date)| format!("{}, {date}", commit.get(..7).unwrap_or(commit)))
+}
+
+/// Tells the modules what Banda was built from; the engine does, once, as
+/// it starts, where its build was told.
+pub fn set_built(commit: &'static str, date: &'static str) {
+    let _ = BUILT.set((commit, date));
+}
+
 static BUILD: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
 
 /// The engine's build id, in hex, as `banda --version` says it; none when

@@ -141,7 +141,8 @@ address or another: `roma@arc` and `arc` are one machine.
 Each keeps your other hosts and comments, writes the file whole, and
 keeps a change you saved meanwhile. `hostTest` is Test connection, and
 Add's Connect: it runs `uname`, `banda --version` and `banda status`
-there, which starts nothing, and says the system there and the machine's
+there, which starts nothing, reads the version on `--version`'s first
+line and the status on the last line of all, and says the system there and the machine's
 own name and icon. Where no Banda is found, it runs this build's
 `install.sh` there with `--check`, which takes nothing, and says what
 Install would put there. `hostInstall` is Install: `install.sh` there,

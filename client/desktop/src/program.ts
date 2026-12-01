@@ -7,8 +7,8 @@
  *
  * The copy is `<data>/engine/<version>/banda` (`banda.exe` on Windows,
  * `PROGRAM`), beside `version`, which
- * holds what the program's `--version` says: its version and its build
- * id, and beside the ACP adapters the app carries (`adapters/`), which the
+ * holds what the program's `--version` says: its version, a release's
+ * commit and its build id, and beside the ACP adapters the app carries (`adapters/`), which the
  * engine finds beside its program (ADR 0059): their files never run from
  * inside the AppImage either. So is the driver of the Chromium an Agent's
  * pages run in (`browser-driver/`, ADR 0132). It is written into a folder of its own, run

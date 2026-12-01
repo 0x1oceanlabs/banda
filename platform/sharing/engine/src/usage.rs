@@ -203,6 +203,8 @@ pub fn day(day: i64, counts: &Counts, locale: Option<&str>, id: &str, banda: &Ba
             "$geoip_disable": true,
             "day": date,
             "version": banda.version,
+            "commit": banda.built.map(|(commit, _)| commit),
+            "date": banda.built.map(|(_, date)| date),
             "channel": banda.channel,
             "os": banda.os,
             "locale": locale,
@@ -306,6 +308,7 @@ mod tests {
     fn a_day_goes_as_numbers_stamped_with_its_midnight() {
         let banda = Banda {
             version: "0.2.0".to_owned(),
+            built: Some(("4f1c2d3e5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d", "2026-11-03")),
             channel: "stable",
             os: "linux",
         };
@@ -326,6 +329,7 @@ mod tests {
             json!({
                 "$process_person_profile": false, "$geoip_disable": true,
                 "day": "2026-11-03", "version": "0.2.0", "channel": "stable", "os": "linux",
+                "commit": "4f1c2d3e5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d", "date": "2026-11-03",
                 "locale": "ru_UA", "country": "UA", "threads": { "claude": 4 }, "turns": 31,
                 "panes": { "agents.task": 6 }, "projects": 2, "workspaces": 3,
             })
