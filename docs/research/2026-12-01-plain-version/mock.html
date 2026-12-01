@@ -1,0 +1,765 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Which Banda this is: the plain number in the update popover</title>
+    <link rel="stylesheet" href="../../design/kit/kit.css" />
+    <style>
+      /* Only the page's own layout; everything Banda is in kit.css. */
+      body {
+        margin: 0;
+        background: var(--desk-solid);
+      }
+      .page {
+        max-width: 1384px;
+        margin: 0 auto;
+        padding: 28px 28px 64px;
+        display: grid;
+        gap: 44px;
+      }
+      h1 {
+        margin: 0 0 6px;
+        font-size: var(--heading-size);
+        font-weight: 600;
+      }
+      h2 {
+        margin: 0 0 4px;
+        font-size: var(--title-size);
+        font-weight: 600;
+        display: flex;
+        gap: 10px;
+        align-items: baseline;
+        flex-wrap: wrap;
+      }
+      h3 {
+        margin: 0 0 10px;
+        font-size: var(--ui-size);
+        font-weight: 500;
+        display: flex;
+        gap: 10px;
+        align-items: baseline;
+        flex-wrap: wrap;
+      }
+      .note {
+        margin: 0 0 12px;
+        color: var(--muted-foreground);
+        font-size: var(--ui-size);
+        line-height: 1.55;
+        max-width: 86ch;
+      }
+      .note b,
+      .note code {
+        color: var(--foreground);
+        font-weight: 500;
+      }
+      .note code {
+        white-space: nowrap;
+      }
+      .pick {
+        font-size: var(--meta-size);
+        font-weight: 500;
+        color: var(--foreground);
+        padding: 1px 8px;
+        border-radius: var(--round-radius, 999px);
+        box-shadow: inset 0 0 0 1px var(--border);
+      }
+      .later {
+        font-size: var(--meta-size);
+        color: var(--muted-foreground);
+      }
+      .variants {
+        display: grid;
+        gap: 28px;
+      }
+      .stages {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 20px 24px;
+        align-items: flex-start;
+      }
+      .stage {
+        width: 320px;
+        display: grid;
+        gap: 6px;
+      }
+      .stage > .cap {
+        font-size: var(--meta-size);
+        line-height: var(--meta-leading);
+        color: var(--muted-foreground);
+        padding-left: 2px;
+      }
+      /* The bar's right end, over a tile's ground, with the widget lit. */
+      .barend {
+        height: var(--bar-height);
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 2px;
+        padding: 0 10px;
+        color: var(--muted-foreground);
+      }
+      .barend .b-widget.is-open {
+        background: var(--hover);
+        color: var(--foreground);
+      }
+      .up {
+        position: relative;
+        display: inline-grid;
+        place-items: center;
+      }
+      .up .dot {
+        position: absolute;
+        top: -2px;
+        right: -2px;
+        width: 6px;
+        height: 6px;
+        border-radius: 999px;
+        background: var(--added);
+        box-shadow: 0 0 0 2px var(--desk-solid);
+      }
+      .tip {
+        margin-right: 6px;
+        padding: 2px 6px;
+        border-radius: var(--small-radius);
+        background: var(--foreground);
+        color: var(--background);
+        font-size: var(--meta-size);
+        line-height: var(--meta-leading);
+        white-space: nowrap;
+      }
+      /* The popover as the window draws it: 320 wide, 6 inside. */
+      .pop {
+        width: 320px;
+        margin-left: auto;
+        padding: 6px;
+        border-radius: var(--card-radius);
+        background: var(--floating);
+        color: var(--foreground);
+        box-shadow:
+          0 0 0 1px color-mix(in oklab, var(--foreground) 10%, transparent),
+          var(--float-shadow);
+        font-size: var(--ui-size);
+        line-height: var(--ui-leading);
+      }
+      .pop .head {
+        padding: 8px 10px 2px;
+      }
+      .pop .title {
+        font-weight: 600;
+      }
+      .pop .say {
+        margin-top: 2px;
+        font-size: var(--meta-size);
+        line-height: var(--meta-leading);
+        color: var(--muted-foreground);
+        font-variant-numeric: tabular-nums;
+      }
+      .pop .say a {
+        color: inherit;
+        text-decoration: none;
+      }
+      .pop .say a:hover {
+        color: var(--foreground);
+        text-decoration: underline;
+      }
+      .pop .rows {
+        margin-top: 4px;
+      }
+      .pop .row {
+        display: grid;
+        grid-template-columns: 18px minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 2px 10px;
+        min-height: 32px;
+        padding: 4px 6px 4px 10px;
+        border-radius: var(--control-radius);
+      }
+      .pop .row > .ic {
+        display: grid;
+        place-items: center;
+        color: var(--muted-foreground);
+      }
+      .pop .row > .name {
+        font-weight: 500;
+        white-space: nowrap;
+        overflow: hidden;
+      }
+      .pop .row > .name small {
+        margin-left: 4px;
+        font-size: var(--meta-size);
+        font-weight: 400;
+        color: var(--muted-foreground);
+      }
+      .pop .row > .word {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: var(--meta-size);
+        color: var(--muted-foreground);
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+      .pop .row > .word .b-icon {
+        color: var(--added);
+      }
+      .pop .row > .why {
+        grid-column: 2 / span 2;
+        font-size: var(--meta-size);
+        line-height: var(--meta-leading);
+        color: var(--muted-foreground);
+        font-variant-numeric: tabular-nums;
+      }
+      .pop .foot {
+        margin-top: 4px;
+        padding: 4px 2px 0 10px;
+        display: flex;
+        align-items: center;
+        box-shadow: inset 0 1px 0 var(--border);
+        font-size: var(--meta-size);
+        color: var(--muted-foreground);
+      }
+      .pop .foot .b-btn {
+        margin-left: auto;
+      }
+      .pop .other {
+        margin: 4px 0 0;
+        padding: 6px 10px 2px;
+        box-shadow: inset 0 1px 0 var(--border);
+        font-size: var(--meta-size);
+        line-height: var(--meta-leading);
+        color: var(--muted-foreground);
+        font-variant-numeric: tabular-nums;
+      }
+      /* The other places a Person reads which Banda this is. */
+      table.words {
+        border-collapse: collapse;
+        font-size: var(--ui-size);
+        line-height: var(--ui-leading);
+        width: 100%;
+        max-width: 980px;
+      }
+      table.words th,
+      table.words td {
+        text-align: left;
+        vertical-align: top;
+        padding: 7px 14px 7px 0;
+        box-shadow: inset 0 -1px 0 var(--border);
+      }
+      table.words th {
+        font-size: var(--meta-size);
+        font-weight: 500;
+        color: var(--muted-foreground);
+      }
+      table.words td:first-child {
+        color: var(--muted-foreground);
+        width: 26%;
+      }
+      table.words td.was {
+        color: var(--muted-foreground);
+        width: 30%;
+      }
+      table.words code {
+        font-family: var(--font-mono);
+        font-size: var(--code-size);
+      }
+      .scroll {
+        overflow-x: auto;
+      }
+      ol.asks {
+        margin: 0;
+        padding-left: 20px;
+        display: grid;
+        gap: 8px;
+        max-width: 86ch;
+        font-size: var(--ui-size);
+        line-height: 1.55;
+        color: var(--muted-foreground);
+      }
+      ol.asks b {
+        color: var(--foreground);
+        font-weight: 500;
+      }
+    </style>
+  </head>
+  <body class="b-kit">
+    <div class="page">
+      <header>
+        <h1>Какой это Banda: номер без «0.» и «.0», день коммита и PR</h1>
+        <p class="note">
+          ADR 0092, шаг 4, и ADR 0141, решение 1. Версия остаётся
+          <code>0.1763.0</code> в теге, в апдейтере и в
+          <code>banda --version</code>. Там, где Person читает, какой это Banda,
+          она пишется номером с днём коммита: <b>Banda Dev 1763 · today</b>.
+          Ниже — поповер обновлений в баре (у бара одна иконка; «подпись бара» —
+          её подсказка) в трёх вариантах, остальные места списком, и вопрос про
+          отставание Banda. Сценарий везде один: Banda Dev на arc, devbox и mac;
+          на main вышел 1763 с PR #1975 и #1984, до него стоял 1751 от 28
+          ноября.
+        </p>
+      </header>
+
+      <section id="head">
+        <h2>1. Шапка поповера</h2>
+        <p class="note">
+          Сегодня шапка — одна строка, «Banda dev.969 is ready», и под ней
+          строка машин. Нужно уместить номер, день и номера PR, не делая поповер
+          шире 320.
+        </p>
+        <div class="variants">
+          <div id="a">
+            <h3>
+              A. Номер в заголовке, день и PR — тихой строкой под ним
+              <span class="pick">Мой выбор</span>
+            </h3>
+            <p class="note">
+              Заголовок остаётся коротким и читается с одного взгляда; вторая
+              строка — то, что уточняет: когда собран и что в нём. PR — ссылки
+              на GitHub. У длинного списка первые два и «+28».
+            </p>
+            <div class="stages">
+              <div class="stage">
+                <div class="barend">
+                  <span class="tip">Banda Dev 1763 is ready</span>
+                  <span class="b-widget is-open"
+                    ><span class="up" data-up="ready"></span
+                  ></span>
+                </div>
+                <div class="pop">
+                  <div class="head">
+                    <div class="title">Banda Dev 1763 is ready</div>
+                    <div class="say">
+                      today · <a href="#">#1975</a>, <a href="#">#1984</a>
+                    </div>
+                  </div>
+                  <div class="rows">
+                    <div class="row">
+                      <span class="ic"
+                        ><i data-icon="laptop" data-size="14"></i
+                      ></span>
+                      <span class="name">arc<small>this machine</small></span>
+                      <button class="b-btn is-primary is-sm">Update</button>
+                    </div>
+                    <div class="row">
+                      <span class="ic"
+                        ><i data-icon="server" data-size="14"></i
+                      ></span>
+                      <span class="name">devbox</span>
+                      <span class="word"
+                        ><i data-icon="check" data-size="14"></i>Up to
+                        date</span
+                      >
+                    </div>
+                    <div class="row">
+                      <span class="ic"
+                        ><i data-icon="laptop" data-size="14"></i
+                      ></span>
+                      <span class="name">mac</span>
+                      <span class="word">1751</span>
+                      <span class="why">1763 is out.</span>
+                    </div>
+                  </div>
+                  <div class="foot">
+                    Checked 3 min ago
+                    <button class="b-btn is-ghost is-sm">Check now</button>
+                  </div>
+                </div>
+                <div class="cap">Версия готова на этой машине</div>
+              </div>
+
+              <div class="stage">
+                <div class="barend">
+                  <span class="tip">Banda Dev is up to date</span>
+                  <span class="b-widget is-open"
+                    ><span class="up" data-up="quiet"></span
+                  ></span>
+                </div>
+                <div class="pop">
+                  <div class="head">
+                    <div class="title">Banda Dev is up to date</div>
+                    <div class="say">
+                      1763 · today · <a href="#">#1975</a>,
+                      <a href="#">#1984</a>
+                    </div>
+                  </div>
+                  <div class="rows">
+                    <div class="row">
+                      <span class="ic"
+                        ><i data-icon="laptop" data-size="14"></i
+                      ></span>
+                      <span class="name">arc<small>this machine</small></span>
+                      <span class="word"
+                        ><i data-icon="check" data-size="14"></i>Up to
+                        date</span
+                      >
+                    </div>
+                    <div class="row">
+                      <span class="ic"
+                        ><i data-icon="server" data-size="14"></i
+                      ></span>
+                      <span class="name">devbox</span>
+                      <span class="word"
+                        ><i data-icon="check" data-size="14"></i>Up to
+                        date</span
+                      >
+                    </div>
+                    <div class="row">
+                      <span class="ic"
+                        ><i data-icon="laptop" data-size="14"></i
+                      ></span>
+                      <span class="name">mac</span>
+                      <span class="word"
+                        ><i data-icon="check" data-size="14"></i>Up to
+                        date</span
+                      >
+                    </div>
+                  </div>
+                  <div class="foot">
+                    Checked just now
+                    <button class="b-btn is-ghost is-sm">Check now</button>
+                  </div>
+                </div>
+                <div class="cap">
+                  Всё обновлено: номер уходит во вторую строку, вместо «1763 on
+                  every machine.»
+                </div>
+              </div>
+
+              <div class="stage">
+                <div class="barend">
+                  <span class="tip">Banda 1751 is ready</span>
+                  <span class="b-widget is-open"
+                    ><span class="up" data-up="ready"></span
+                  ></span>
+                </div>
+                <div class="pop">
+                  <div class="head">
+                    <div class="title">Banda 1751 is ready</div>
+                    <div class="say">
+                      28 Nov · <a href="#">#1921</a>, <a href="#">#1926</a>
+                      +28
+                    </div>
+                  </div>
+                  <div class="rows">
+                    <div class="row">
+                      <span class="ic"
+                        ><i data-icon="laptop" data-size="14"></i
+                      ></span>
+                      <span class="name">arc<small>this machine</small></span>
+                      <button class="b-btn is-primary is-sm">Update</button>
+                    </div>
+                  </div>
+                  <div class="foot">
+                    Checked 12 min ago
+                    <button class="b-btn is-ghost is-sm">Check now</button>
+                  </div>
+                </div>
+                <div class="cap">
+                  Banda (Stable, с шага 6): длинный список PR — первые два и
+                  счёт
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div id="b">
+            <h3>B. Всё в одной строке, как записано в ADR 0092</h3>
+            <p class="note">
+              «1763 — #1975, #1984» прямо в заголовке. Одной строкой меньше, но
+              заголовок жирный и длинный: три PR уже переносят его, и состояние
+              («is ready») теряется среди номеров.
+            </p>
+            <div class="stages">
+              <div class="stage">
+                <div class="barend">
+                  <span class="tip">Banda Dev 1763 is ready</span>
+                  <span class="b-widget is-open"
+                    ><span class="up" data-up="ready"></span
+                  ></span>
+                </div>
+                <div class="pop">
+                  <div class="head">
+                    <div class="title">
+                      Banda Dev 1763 is ready · today — #1975, #1984
+                    </div>
+                  </div>
+                  <div class="rows">
+                    <div class="row">
+                      <span class="ic"
+                        ><i data-icon="laptop" data-size="14"></i
+                      ></span>
+                      <span class="name">arc<small>this machine</small></span>
+                      <button class="b-btn is-primary is-sm">Update</button>
+                    </div>
+                    <div class="row">
+                      <span class="ic"
+                        ><i data-icon="server" data-size="14"></i
+                      ></span>
+                      <span class="name">devbox</span>
+                      <span class="word"
+                        ><i data-icon="check" data-size="14"></i>Up to
+                        date</span
+                      >
+                    </div>
+                    <div class="row">
+                      <span class="ic"
+                        ><i data-icon="laptop" data-size="14"></i
+                      ></span>
+                      <span class="name">mac</span>
+                      <span class="word">1751</span>
+                      <span class="why">1763 is out.</span>
+                    </div>
+                  </div>
+                  <div class="foot">
+                    Checked 3 min ago
+                    <button class="b-btn is-ghost is-sm">Check now</button>
+                  </div>
+                </div>
+                <div class="cap">Версия готова на этой машине</div>
+              </div>
+            </div>
+          </div>
+
+          <div id="c">
+            <h3>
+              C. Как A, но вместо номеров PR — их заголовки
+              <span class="later">позже, с шагом 5a</span>
+            </h3>
+            <p class="note">
+              Номер PR мало говорит, пока не откроешь GitHub; заголовок говорит
+              сразу. Но это список в поповере, который ADR 0131 сделал тихим, и
+              заметки релиза с заголовками PR появятся только с шагом 5a.
+              Показан, чтобы было с чем сравнить.
+            </p>
+            <div class="stages">
+              <div class="stage">
+                <div class="barend">
+                  <span class="tip">Banda Dev 1763 is ready</span>
+                  <span class="b-widget is-open"
+                    ><span class="up" data-up="ready"></span
+                  ></span>
+                </div>
+                <div class="pop">
+                  <div class="head">
+                    <div class="title">Banda Dev 1763 is ready</div>
+                    <div class="say">today · 2 changes</div>
+                  </div>
+                  <div class="other" style="box-shadow: none; margin: 0">
+                    #1975 banda --version says its commit and its date<br />
+                    #1984 A Dev is numbered by main's count
+                  </div>
+                  <div class="rows">
+                    <div class="row">
+                      <span class="ic"
+                        ><i data-icon="laptop" data-size="14"></i
+                      ></span>
+                      <span class="name">arc<small>this machine</small></span>
+                      <button class="b-btn is-primary is-sm">Update</button>
+                    </div>
+                    <div class="row">
+                      <span class="ic"
+                        ><i data-icon="server" data-size="14"></i
+                      ></span>
+                      <span class="name">devbox</span>
+                      <span class="word"
+                        ><i data-icon="check" data-size="14"></i>Up to
+                        date</span
+                      >
+                    </div>
+                    <div class="row">
+                      <span class="ic"
+                        ><i data-icon="laptop" data-size="14"></i
+                      ></span>
+                      <span class="name">mac</span>
+                      <span class="word">1751</span>
+                      <span class="why">1763 is out.</span>
+                    </div>
+                  </div>
+                  <div class="foot">
+                    Checked 3 min ago
+                    <button class="b-btn is-ghost is-sm">Check now</button>
+                  </div>
+                </div>
+                <div class="cap">Версия готова на этой машине</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="words">
+        <h2>2. Остальные места</h2>
+        <p class="note">
+          Одна функция пишет все эти слова из версии и
+          <code>BANDA_DATE</code>; день — «today», пока он сегодняшний, иначе «1
+          Dec», а прошлого года — «1 Dec 2026». Время нигде не тикает: день
+          меняется сам в полночь.
+        </p>
+        <div class="scroll">
+          <table class="words">
+            <tr>
+              <th>Где</th>
+              <th>Сейчас</th>
+              <th>Станет</th>
+            </tr>
+            <tr>
+              <td>Подсказка иконки в баре</td>
+              <td class="was">Banda dev.969 is ready</td>
+              <td>Banda Dev 1763 is ready</td>
+            </tr>
+            <tr>
+              <td>Строка машины, отстала</td>
+              <td class="was">dev.960 — «dev.969 is out.»</td>
+              <td>1751 — «1763 is out.»</td>
+            </tr>
+            <tr>
+              <td>Подсказка строки машины</td>
+              <td class="was">dev.960 → dev.969</td>
+              <td>1751 · 28 Nov → 1763 · today</td>
+            </tr>
+            <tr>
+              <td>Banda обновился</td>
+              <td class="was">Updated to dev.969</td>
+              <td>Updated to 1763</td>
+            </tr>
+            <tr>
+              <td>Settings → Updates, строка машины</td>
+              <td class="was">dev.960 → dev.969. Updates when idle.</td>
+              <td>1751 → 1763. Updates when idle.</td>
+            </tr>
+            <tr>
+              <td>Settings → Problems, отчёт</td>
+              <td class="was">Banda 0.1.0-dev.969</td>
+              <td>
+                Banda Dev 1763 · 1 Dec, и строкой ниже для Agent:
+                <code>0.1763.0 (c0e3041)</code>
+              </td>
+            </tr>
+            <tr>
+              <td>Меню трея и строки меню</td>
+              <td class="was">Banda Dev dev.969</td>
+              <td>Banda Dev 1763</td>
+            </tr>
+            <tr>
+              <td>Заголовок релиза на GitHub</td>
+              <td class="was">Banda Dev 0.1.0-dev.969</td>
+              <td>Banda Dev 1763 · 1 Dec (тег <code>v0.1763.0</code>)</td>
+            </tr>
+            <tr>
+              <td>Сборка из checkout</td>
+              <td class="was">0.1.0</td>
+              <td>Banda Local, без номера и дня</td>
+            </tr>
+          </table>
+        </div>
+      </section>
+
+      <section id="behind">
+        <h2>
+          3. Насколько Banda отстал от Banda Dev
+          <span class="later">позже, с шагом 6</span>
+        </h2>
+        <p class="note">
+          ADR 0141 оставил это мокапу: Banda двигается только по слову Ромы, и
+          Banda Dev может напоминать, где стоит Banda. Сейчас Stable ещё нет,
+          так что строить нечего; вопрос только в том, нужна ли строка.
+        </p>
+        <div class="stages">
+          <div class="stage" id="behind-a">
+            <h3>
+              D1. Ничего <span class="pick">Мой выбор, пока нет Stable</span>
+            </h3>
+            <div class="pop">
+              <div class="head">
+                <div class="title">Banda Dev is up to date</div>
+                <div class="say">
+                  1763 · today · <a href="#">#1975</a>, <a href="#">#1984</a>
+                </div>
+              </div>
+              <div class="rows">
+                <div class="row">
+                  <span class="ic"
+                    ><i data-icon="laptop" data-size="14"></i
+                  ></span>
+                  <span class="name">arc<small>this machine</small></span>
+                  <span class="word"
+                    ><i data-icon="check" data-size="14"></i>Up to date</span
+                  >
+                </div>
+              </div>
+              <div class="foot">
+                Checked just now
+                <button class="b-btn is-ghost is-sm">Check now</button>
+              </div>
+            </div>
+          </div>
+          <div class="stage" id="behind-b">
+            <h3>D2. Тихая строка над подвалом</h3>
+            <div class="pop">
+              <div class="head">
+                <div class="title">Banda Dev is up to date</div>
+                <div class="say">
+                  1763 · today · <a href="#">#1975</a>, <a href="#">#1984</a>
+                </div>
+              </div>
+              <div class="rows">
+                <div class="row">
+                  <span class="ic"
+                    ><i data-icon="laptop" data-size="14"></i
+                  ></span>
+                  <span class="name">arc<small>this machine</small></span>
+                  <span class="word"
+                    ><i data-icon="check" data-size="14"></i>Up to date</span
+                  >
+                </div>
+              </div>
+              <div class="other">
+                Banda is at 1751 · 28 Nov, 12 Devs behind.
+              </div>
+              <div class="foot" style="box-shadow: none; margin-top: 0">
+                Checked just now
+                <button class="b-btn is-ghost is-sm">Check now</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="asks">
+        <h2>Вопросы</h2>
+        <ol class="asks">
+          <li>
+            <b>Шапка: A, B или C?</b> Мой выбор — A. Номера PR берутся из
+            заметок релиза: <code>release.mjs</code> запишет в них строку на
+            каждый PR с прошлого Dev (это кусок шага 5a, который нужен шапке уже
+            сейчас), поповер прочтёт номера оттуда.
+          </li>
+          <li>
+            <b>Что стоит в строке отставшей машины: номер или номер с днём?</b>
+            Мой выбор — только номер, «1751», как сейчас «dev.960»: день есть в
+            подсказке строки, и строка остаётся одним словом.
+          </li>
+          <li>
+            <b>Строка про отставание Banda: D1 или D2?</b> Мой выбор — D1
+            сейчас; вернуться к D2 с шагом 6, когда появится первый Stable.
+          </li>
+          <li>
+            <b>Сборка из checkout — «Banda Local» без номера?</b> Мой выбор —
+            да: её версия не названа ни одним релизом, а отличает её build id.
+          </li>
+        </ol>
+      </section>
+    </div>
+
+    <script src="../../design/kit/icons.js"></script>
+    <script>
+      // The update widget's icon, as the bar draws it: an arrow into a
+      // tray, with a green dot while a version is ready.
+      for (const el of document.querySelectorAll("[data-up]")) {
+        el.innerHTML =
+          '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>' +
+          (el.dataset.up === "ready" ? '<i class="dot"></i>' : "")
+      }
+    </script>
+  </body>
+</html>
