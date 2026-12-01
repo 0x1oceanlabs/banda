@@ -20,6 +20,13 @@
 //! reaches too, the CLI and an Agent under its pass, which have no
 //! device. A device new here starts with one empty workspace.
 //!
+//! What an Agent opens shows beside its Thread on every device that shows
+//! that Thread: `open_pane` places the Pane in this machine's own
+//! window's arrangement as ever, and in each other arrangement kept here
+//! that shows the Thread, under one ID, with an event for each that
+//! changed. `move_pane` and `close_pane` reach the Pane in each
+//! arrangement that has it, and `panes` answers for them together.
+//!
 //! An Agent arranges through its tools alone (ADR 0032): it sees its
 //! Project's Panes, and the other Projects' outlines when its Person lets it;
 //! it opens Panes of its Project that run nothing as the Person, given only
@@ -28,7 +35,8 @@
 //!
 //! An Agent's Pane is placed by each window that shows its Thread (ADR
 //! 0120, decision 6). `open_pane` says in the machine's log that the
-//! Agent asked, `pane.asked`, beside placing the Pane here. A window on
+//! Agent asked, `pane.asked`, beside placing the Pane in the arrangements
+//! this engine keeps. A window on
 //! another machine that shows the Agent's Thread follows that fact and
 //! asks its own engine to place the Pane, `place_asked`: checked there as
 //! an Agent's, placed into the Thread's Group, and once, by the position
@@ -54,8 +62,8 @@ pub use banda_tiling::model;
 use banda_tiling::{commands, placing};
 
 use banda_kernel::{
-    AgentId, Call, DeviceId, Error, Kind, Module, ModuleProject, Nothing, ProjectId, Reach,
-    Refusal, Right, Scope, Tool, Tx, Wall,
+    AgentId, Call, DeviceId, Error, Kind, Module, ModuleProject, Nothing, Participant, ProjectId,
+    Reach, Refusal, Right, Scope, Tool, Tx, Wall,
 };
 pub use commands::{
     Arrange, Fill, Height, Maximize, MoveColumn, MovePane, MoveWorkspace, OneColumn, OnePane, Open,
@@ -434,7 +442,11 @@ fn sight(wall: Option<Wall>, pane: &model::Pane) -> Sight {
 fn seen(list: &Arrangement, wall: Wall, pane: PaneId) -> Result<&model::Pane, Refusal> {
     model::panes(list)
         .find(|other| other.id == pane && sight(Some(wall), other) != Sight::Hidden)
-        .ok_or_else(|| Refusal::not_found("The workspaces show no such Pane."))
+        .ok_or_else(no_such_pane)
+}
+
+fn no_such_pane() -> Refusal {
+    Refusal::not_found("The workspaces show no such Pane.")
 }
 
 /// Drops the words a Thread's Pane an Agent opened would send first,
@@ -499,7 +511,7 @@ pub struct OpenPane {
     pub beside: Option<Beside>,
 }
 
-#[derive(Deserialize, TS, JsonSchema)]
+#[derive(Clone, Copy, Deserialize, TS, JsonSchema)]
 #[ts(export_to = "workspaces/")]
 pub struct Beside {
     /// The Pane's ID, as `panes` lists it.
@@ -511,7 +523,7 @@ pub struct Beside {
 
 impl Beside {
     /// Its place, by a Pane the caller behind `wall` sees.
-    fn place(self, list: &Arrangement, wall: Wall) -> Result<Place, Refusal> {
+    fn place(&self, list: &Arrangement, wall: Wall) -> Result<Place, Refusal> {
         seen(list, wall, self.pane)?;
         Ok(Place::Beside {
             pane: self.pane,
@@ -1052,7 +1064,7 @@ impl ForAgent {
     /// Opens it at `place`, or where the Flow says with none: one shown
     /// already stays where it is. The Pane, and whether it is a new one.
     fn open(
-        self,
+        &self,
         list: &mut Arrangement,
         place: Option<Place>,
         seed: &Seed,
@@ -1065,7 +1077,8 @@ impl ForAgent {
             thread,
             by,
         } = self;
-        if let Some(shown) = model::showing_asked(list, &facts.leads, &shows) {
+        let (grouped, scratch, thread) = (*grouped, *scratch, *thread);
+        if let Some(shown) = model::showing_asked(list, &facts.leads, shows) {
             return Ok((shown.id, false));
         }
         // A kind that opens as a Group of its own does so here too, unless
@@ -1097,8 +1110,8 @@ impl ForAgent {
             place,
             // Its new column is as wide as its kind's rule says.
             width: facts.width(&shows.kind),
-            by: Some(by),
-            ..Opening::of(shows)
+            by: Some(*by),
+            ..Opening::of(shows.clone())
         };
         let pane = model::open(list, opening, seed)?;
         if grouped && !stacks {
@@ -1113,7 +1126,14 @@ impl Workspaces {
         let wall = call.wall();
         let me = call.participant().agent();
         let whose = self.whose(&call);
-        let (_, list) = call.project().view(move |sql| load(sql, whose)).await?;
+        // Only an Agent's answer holds what other devices show.
+        let read = move |sql: &rusqlite::Connection| match wall {
+            Some(_) => all(sql, whose),
+            None => Ok(vec![(whose, load(sql, whose)?)]),
+        };
+        let (_, all) = call.project().view(read).await?;
+        let mut others = all.into_iter().map(|(_, list)| list);
+        let list = others.next().unwrap_or_default();
         let seen = |pane: &model::Pane| {
             let sight = sight(wall, pane);
             (sight != Sight::Hidden).then(|| SeenPane {
@@ -1124,7 +1144,7 @@ impl Workspaces {
                 yours: me.is_some() && pane.by == me,
             })
         };
-        Ok(list
+        let mut shown: Vec<SeenWorkspace> = list
             .iter()
             .map(|workspace| SeenWorkspace {
                 id: workspace.id,
@@ -1139,7 +1159,44 @@ impl Workspaces {
                     .collect(),
             })
             .filter(|workspace| !workspace.columns.is_empty())
-            .collect())
+            .collect();
+        // An Agent's Project's Panes that only another device's
+        // arrangement has, each once, in the first that has it: what its
+        // tools reach, they list.
+        let Some(wall) = wall else {
+            return Ok(shown);
+        };
+        let mut listed: BTreeSet<PaneId> = model::panes(&list).map(|pane| pane.id).collect();
+        for list in others {
+            for (workspace, column) in
+                (list.iter()).flat_map(|w| w.columns.iter().map(move |c| (w, c)))
+            {
+                let theirs = |pane: &&model::Pane| pane.shows.project == wall.project;
+                for pane in column.panes.iter().filter(theirs) {
+                    if !listed.insert(pane.id) {
+                        continue;
+                    }
+                    let Some(pane) = seen(pane) else { continue };
+                    let at = (shown.iter()).position(|seen| seen.id == workspace.id);
+                    let at = at.unwrap_or_else(|| {
+                        shown.push(SeenWorkspace {
+                            id: workspace.id,
+                            columns: Vec::new(),
+                        });
+                        shown.len() - 1
+                    });
+                    let columns = &mut shown[at].columns;
+                    match columns.iter_mut().find(|seen| seen.id == column.id) {
+                        Some(column) => column.panes.push(pane),
+                        None => columns.push(SeenColumn {
+                            id: column.id,
+                            panes: vec![pane],
+                        }),
+                    }
+                }
+            }
+        }
+        Ok(shown)
     }
 
     async fn open_pane(&self, call: Call, open: OpenPane) -> Result<Opened, Refusal> {
@@ -1168,15 +1225,42 @@ impl Workspaces {
         });
         let author = call.participant();
         let beside = open.beside;
-        let opening = (self.for_agent(&call, shows, call.thread(), me, None)).await;
-        let (pane, new) = self
-            .change(&call, "opened", None, Say::Whole, move |list, tx, seed| {
-                let place = beside.map(|b| b.place(list, wall)).transpose()?;
+        let thread = call.thread();
+        let opening = (self.for_agent(&call, shows, thread, me, None)).await;
+        let changing = Changing::of(&call, "opened", None, Say::Whole)?;
+        let whose = self.whose(&call);
+        let (pane, new) = call
+            .command(move |tx| {
+                let all = all_begun(tx, whose)?;
+                // A Pane to open beside is one some arrangement shows;
+                // where it is not, the Pane goes where the Flow says.
+                if let Some(beside) = &beside {
+                    anywhere(&all, wall, beside.pane)?;
+                }
+                // Beside the caller's own, each arrangement that shows the
+                // Agent's Thread (ADR 0101, call 2), as `place_asked`
+                // holds it for another machine's Agent.
+                let project = opening.shows.project;
+                let shows = |list: &Arrangement| {
+                    let place =
+                        |thread| placing::agents_place(list, &opening.facts.leads, project, thread);
+                    thread.and_then(place).is_some()
+                };
+                let all: Vec<_> = (all.into_iter().enumerate())
+                    .filter(|(at, (_, list))| *at == 0 || shows(list))
+                    .map(|(_, one)| one)
+                    .collect();
                 if let Some(said) = &said {
                     let thread = said.thread.to_string();
                     tx.emit("pane.asked", VERSION, Some(&thread), author, said)?;
                 }
-                Ok(opening.open(list, place, seed)?)
+                let mut opened = changing.each(tx, &all, |list, seed| {
+                    let place = beside.and_then(|beside| beside.place(list, wall).ok());
+                    opening.open(list, place, seed)
+                })?;
+                // The caller's own answers: another device's that refuses
+                // keeps its own as it was.
+                Ok(opened.swap_remove(0)?)
             })
             .await?;
         Ok(Opened { pane, new })
@@ -1264,27 +1348,53 @@ impl Workspaces {
     }
 
     async fn move_own(&self, call: Call, moving: MoveOwn) -> Result<Done, Refusal> {
-        let (wall, me) = walled(&call)?;
         let MoveOwn { pane, beside } = moving;
+        let wall = walled(&call)?.0;
         let facts = self.facts();
-        self.done(&call, "moved", pane, Say::Whole, move |list, _, seed| {
-            own(list, wall, me, pane)?;
+        self.its_own(&call, "moved", pane, move |list, seed| {
             let moving = MovePane {
                 pane,
                 place: beside.place(list, wall)?,
                 grouped: None,
             };
-            Ok(commands::move_pane(list, moving, &facts, seed)?)
+            commands::move_pane(list, moving, &facts, seed)
         })
         .await
     }
 
     async fn close_own(&self, call: Call, one: OnePane) -> Result<Done, Refusal> {
-        let (wall, me) = walled(&call)?;
         let pane = one.pane;
-        self.done(&call, "closed", pane, Say::Whole, move |list, _, seed| {
-            own(list, wall, me, pane)?;
-            Ok(model::close(list, pane, seed)?)
+        self.its_own(&call, "closed", pane, move |list, seed| {
+            model::close(list, pane, seed)
+        })
+        .await
+    }
+
+    /// Runs an Agent's change of a Pane it opened in every arrangement
+    /// that has it as its own. Done where any took it; where none did,
+    /// refused as the first arrangement that shows the Pane refuses it,
+    /// the caller's own with none.
+    async fn its_own(
+        &self,
+        call: &Call,
+        kind: &'static str,
+        pane: PaneId,
+        mut how: impl FnMut(&mut Arrangement, &Seed) -> Result<(), Refusal> + Send + 'static,
+    ) -> Result<Done, Refusal> {
+        let (wall, me) = walled(call)?;
+        let changing = Changing::of(call, kind, Some(pane.to_string()), Say::Whole)?;
+        let whose = self.whose(call);
+        call.command(move |tx| {
+            let all = all_begun(tx, whose)?;
+            let shown = anywhere(&all, wall, pane).unwrap_or(0);
+            let mut did = changing.each(tx, &all, |list, seed| {
+                own(list, wall, me, pane)?;
+                how(list, seed)
+            })?;
+            if did.iter().any(Result::is_ok) {
+                return Ok(Done {});
+            }
+            Ok(did.swap_remove(shown).map(|()| Done {})?)
         })
         .await
     }
@@ -1312,6 +1422,7 @@ fn own(list: &Arrangement, wall: Wall, agent: AgentId, pane: PaneId) -> Result<(
 }
 
 /// How a change's event says it.
+#[derive(Clone, Copy)]
 enum Say {
     /// The whole arrangement after it.
     Whole,
@@ -1334,6 +1445,15 @@ impl Whose {
     fn row(self) -> String {
         self.0
             .map_or_else(|| "here".to_owned(), |device| device.to_string())
+    }
+
+    /// Whose arrangement the row kept under `row` is; none for a key that
+    /// is no device's.
+    fn of_row(row: &str) -> Option<Whose> {
+        if row == "here" {
+            return Some(Whose::HERE);
+        }
+        row.parse().ok().map(|device| Whose(Some(device)))
     }
 }
 
@@ -1369,48 +1489,152 @@ impl Workspaces {
     where
         T: Serialize + DeserializeOwned + Send + 'static,
     {
-        let author = call.participant();
-        let seed = Seed::of(&call.command_id()?.to_string());
+        let changing = Changing::of(call, kind, subject, say)?;
         let whose = self.whose(call);
         call.command(move |tx| {
-            let before = load(tx.sql(), whose)?;
-            // A device's first command here makes its row, for what `how`
-            // keeps beside the arrangement.
-            tx.sql().execute(
-                "INSERT OR IGNORE INTO workspaces_arrangements (device, workspaces)
-                 VALUES (?1, ?2)",
-                [whose.row(), serde_json::to_string(&before)?],
-            )?;
-            seed.unused(&before)?;
+            let before = begun(tx, whose)?;
+            changing.seed.unused(&before)?;
             let mut list = before.clone();
-            let answer = how(&mut list, tx, &seed)?;
-            if list == before {
-                return Ok(answer);
-            }
-            tx.sql().execute(
-                "UPDATE workspaces_arrangements SET workspaces = ?2 WHERE device = ?1",
-                [whose.row(), serde_json::to_string(&list)?],
-            )?;
-            let change = match say {
-                Say::Args(pane) => Change::Args {
-                    pane,
-                    args: model::args_of(&list, pane).cloned().unwrap_or_default(),
-                },
-                Say::Whole => Change::Whole { workspaces: list },
-                Say::Aside => Change::Aside {
-                    aside: Aside::of(&load_aside(tx.sql(), whose)?),
-                    workspaces: list,
-                },
-            };
-            let said = Changed {
-                change,
-                device: whose.0,
-            };
-            tx.emit(kind, VERSION, subject.as_deref(), author, &said)?;
+            let answer = how(&mut list, tx, &changing.seed)?;
+            changing.keep(tx, whose, &before, list)?;
             Ok(answer)
         })
         .await
     }
+}
+
+/// One command's change of the arrangements: how each that changed is
+/// said, and what the command makes by.
+struct Changing {
+    kind: &'static str,
+    subject: Option<String>,
+    say: Say,
+    author: Participant,
+    seed: Seed,
+}
+
+impl Changing {
+    fn of(
+        call: &Call,
+        kind: &'static str,
+        subject: Option<String>,
+        say: Say,
+    ) -> Result<Changing, Refusal> {
+        Ok(Changing {
+            kind,
+            subject,
+            say,
+            author: call.participant(),
+            seed: Seed::of(&call.command_id()?.to_string()),
+        })
+    }
+
+    /// Keeps `list` as the arrangement of `whose` and says it, when it is
+    /// not as it stood `before`.
+    fn keep(
+        &self,
+        tx: &mut Tx<'_>,
+        whose: Whose,
+        before: &Arrangement,
+        list: Arrangement,
+    ) -> Result<(), Error> {
+        if list == *before {
+            return Ok(());
+        }
+        tx.sql().execute(
+            "UPDATE workspaces_arrangements SET workspaces = ?2 WHERE device = ?1",
+            [whose.row(), serde_json::to_string(&list)?],
+        )?;
+        let change = match self.say {
+            Say::Args(pane) => Change::Args {
+                pane,
+                args: model::args_of(&list, pane).cloned().unwrap_or_default(),
+            },
+            Say::Whole => Change::Whole { workspaces: list },
+            Say::Aside => Change::Aside {
+                aside: Aside::of(&load_aside(tx.sql(), whose)?),
+                workspaces: list,
+            },
+        };
+        let said = Changed {
+            change,
+            device: whose.0,
+        };
+        let subject = self.subject.as_deref();
+        tx.emit(self.kind, VERSION, subject, self.author, &said)?;
+        Ok(())
+    }
+
+    /// Runs the command on each of `all` in turn, inside its one change,
+    /// and keeps and says each arrangement it changed, with an event of
+    /// its own that names its device. One `how` refuses, or whose IDs the
+    /// command made already, stays as it was: each answers for itself,
+    /// in the order of `all`.
+    fn each<T>(
+        &self,
+        tx: &mut Tx<'_>,
+        all: &[(Whose, Arrangement)],
+        mut how: impl FnMut(&mut Arrangement, &Seed) -> Result<T, Refusal>,
+    ) -> Result<Vec<Result<T, Refusal>>, Error> {
+        let mut answers = Vec::with_capacity(all.len());
+        for (whose, before) in all {
+            let mut list = before.clone();
+            let unused = self.seed.unused(before);
+            let answer = unused.and_then(|()| how(&mut list, &self.seed));
+            if answer.is_ok() {
+                self.keep(tx, *whose, before, list)?;
+            }
+            answers.push(answer);
+        }
+        Ok(answers)
+    }
+}
+
+/// The arrangement of `whose` as a command finds it. A device's first
+/// command here makes its row, for what is kept beside the arrangement.
+fn begun(tx: &mut Tx<'_>, whose: Whose) -> Result<Arrangement, Error> {
+    let before = load(tx.sql(), whose)?;
+    tx.sql().execute(
+        "INSERT OR IGNORE INTO workspaces_arrangements (device, workspaces)
+         VALUES (?1, ?2)",
+        [whose.row(), serde_json::to_string(&before)?],
+    )?;
+    Ok(before)
+}
+
+/// As `all`, for a command: the row of `whose` is made.
+fn all_begun(tx: &mut Tx<'_>, whose: Whose) -> Result<Vec<(Whose, Arrangement)>, Error> {
+    begun(tx, whose)?;
+    all(tx.sql(), whose)
+}
+
+/// Every arrangement this engine keeps: the one of `whose` first, then
+/// each other one that has a row, by its key. Another's that cannot be
+/// read is left out, so it keeps no command from the rest.
+fn all(sql: &rusqlite::Connection, whose: Whose) -> Result<Vec<(Whose, Arrangement)>, Error> {
+    let mut all = vec![(whose, load(sql, whose)?)];
+    let mut rows = sql.prepare(
+        "SELECT device, workspaces FROM workspaces_arrangements WHERE device != ?1
+         ORDER BY device",
+    )?;
+    let rows = rows.query_map([whose.row()], |row| {
+        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+    })?;
+    for row in rows {
+        let (device, text) = row?;
+        if let (Some(other), Ok(list)) = (Whose::of_row(&device), parsed(&text)) {
+            all.push((other, list));
+        }
+    }
+    Ok(all)
+}
+
+/// The first of `all` that shows `pane` to a caller behind `wall`;
+/// refused when none does.
+fn anywhere(all: &[(Whose, Arrangement)], wall: Wall, pane: PaneId) -> Result<usize, Refusal> {
+    (all.iter())
+        .position(|(_, list)| seen(list, wall, pane).is_ok())
+        .ok_or_else(no_such_pane)
 }
 
 /// The arrangement of `whose`. A device that changed nothing here yet has

@@ -127,7 +127,8 @@ pub(crate) struct Whole {
 /// how many workspaces hold a Pane at `to`. Each change of the workspaces
 /// says the whole arrangement of its device after it, but a Pane's args,
 /// so a Pane opened is one an `opened` arrangement has that the one its
-/// device had before did not.
+/// device had before did not. One an Agent opened on every device that
+/// shows its Task is one Pane, as it has one ID.
 async fn arranged(
     project: &ModuleProject,
     from: i64,
@@ -182,6 +183,8 @@ pub(crate) fn opened(
     let mut last: BTreeMap<Option<DeviceId>, &Whole> =
         before.iter().map(|whole| (whole.device, whole)).collect();
     let mut counted = BTreeMap::new();
+    // The Panes counted: one shown on two devices is opened once.
+    let mut once = BTreeSet::new();
     for (kind, whole) in changes {
         let shown = last
             .insert(whole.device, whole)
@@ -189,7 +192,9 @@ pub(crate) fn opened(
             .unwrap_or_default();
         if kind == "opened" {
             for pane in panes(&whole.workspaces).filter(|p| !shown.contains(&p.id)) {
-                *counted.entry(pane.shows.kind.clone()).or_default() += 1;
+                if once.insert(pane.id) {
+                    *counted.entry(pane.shows.kind.clone()).or_default() += 1;
+                }
             }
         }
     }
@@ -336,9 +341,22 @@ mod tests {
             // change before it was another device's.
             opened_(of(None, &[("1", "agents.task"), ("3", "git.diff")])),
             opened_(of(Some(tab), &[("2", "git.diff"), ("4", "agents.task")])),
+            // What an Agent opened shows on both under one ID: one.
+            opened_(of(
+                None,
+                &[("1", "agents.task"), ("3", "git.diff"), ("5", "files.file")],
+            )),
+            opened_(of(
+                Some(tab),
+                &[("2", "git.diff"), ("4", "agents.task"), ("5", "files.file")],
+            )),
         ];
         let (panes, workspaces) = opened(&before, &changes);
-        let counted = [("agents.task".to_owned(), 1), ("git.diff".to_owned(), 2)];
+        let counted = [
+            ("agents.task".to_owned(), 1),
+            ("files.file".to_owned(), 1),
+            ("git.diff".to_owned(), 2),
+        ];
         assert_eq!(panes, counted.into());
         // One workspace with a Pane on each device.
         assert_eq!(workspaces, 2);
