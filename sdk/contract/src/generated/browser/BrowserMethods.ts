@@ -2,6 +2,7 @@
 import type { CallMethod } from "../CallMethod";
 import type { CommandMethod } from "../CommandMethod";
 import type { Nothing } from "../Nothing";
+import type { StreamMethod } from "../StreamMethod";
 import type { Act } from "./Act";
 import type { Handoff } from "./Handoff";
 import type { LentAsk } from "./LentAsk";
@@ -10,6 +11,7 @@ import type { OneTab } from "./OneTab";
 import type { Open } from "./Open";
 import type { Screenshot } from "./Screenshot";
 import type { SeenTab } from "./SeenTab";
+import type { Setup } from "./Setup";
 import type { WaitFor } from "./WaitFor";
 
 export type BrowserMethods = { 
@@ -95,4 +97,27 @@ handoff: CallMethod<Handoff, string>,
  * says it, as it keeps the tabs and their lends (ADR 0083,
  * decision 4); no Agent does.
  */
-lent: CommandMethod<LentAsk, null>, };
+lent: CommandMethod<LentAsk, null>, 
+/**
+ * How this machine's browser for Agents is set up, and where that
+ * stands (ADR 0132, decision 2), in the shape of a Harness's
+ * setup (ADR 0140): its steps in order, Allow where the system
+ * keeps Chromium's sandbox from it, then Download, each done,
+ * waiting, running, asking for the Person or failed. It is the
+ * machine's: every Project of it answers the same.
+ */
+setup: CallMethod<Nothing, Setup>, 
+/**
+ * Runs what is not done of that setup, in order, and answers at
+ * once; setup_watch says how it goes. Allow waits for the Person's
+ * password in the system's own dialog, which Banda never sees.
+ */
+setup_start: CallMethod<Nothing, Setup>, 
+/**
+ * The setup as it changes.
+ */
+setup_watch: StreamMethod<Nothing, Setup>, 
+/**
+ * Stops a setup that runs.
+ */
+setup_cancel: CallMethod<Nothing, null>, };

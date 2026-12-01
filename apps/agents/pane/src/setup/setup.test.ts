@@ -1,6 +1,7 @@
 import { expect, test } from "vitest"
 import type { Setup, SetupStep } from "@banda/contract/harnesses"
-import { headOf, rowOf, stepWord, stoppedAt } from "./setup"
+import { stepWord, stoppedAt } from "@banda/ui/lib/setup"
+import { headOf, rowOf } from "./setup"
 
 const step = (
   id: string,

@@ -1,8 +1,9 @@
 /**
  * The browser module's words for TypeScript: a tab as its tools for
  * Agents see it, name it, read it, open it, move it and act in it (ADR
- * 0029), a tab the Person lent a Thread (ADR 0083), and its `browser.toml`
- * as the look resolves it (ADR 0013, ADR 0016).
+ * 0029), a tab the Person lent a Thread (ADR 0083), its `browser.toml`
+ * as the look resolves it (ADR 0013, ADR 0016), and the setup of a
+ * machine's browser for Agents (ADR 0132).
  */
 import type { Browser } from "./generated/browser/Browser"
 import type { ModuleFile } from "./look"
@@ -25,6 +26,8 @@ export type { Shown } from "./generated/browser/Shown"
 export type { SiteRule } from "./generated/browser/SiteRule"
 export type { WaitFor } from "./generated/browser/WaitFor"
 export type { Tabs } from "./generated/browser/Tabs"
+export type { Setup } from "./generated/browser/Setup"
+export type { SetupStep } from "./generated/browser/SetupStep"
 
 /** Banda's browser, as `banda look` gives it with no `browser.toml`: for
  * before the first look and outside the desktop. */

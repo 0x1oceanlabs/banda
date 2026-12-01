@@ -131,6 +131,13 @@ PR.
     gets the Person's message, in the words a window's tab says it. A
     pass that names no Thread is refused with the setting that allows
     the site. `browser_handoff` is refused: no Pane shows a machine's
-    tab yet, so nothing asks the Person there. A
+    tab yet, so nothing asks the Person there. Where the system
+    keeps Chromium's sandbox from the fetched Chromium (Ubuntu), the
+    Person allows it once: the engine runs its setup in steps
+    (`setup.rs`, `browser.setup` and its three; ADR 0140's sheet), Allow
+    in the system's own password dialog, then Download. An Agent's call
+    there asks in its Task, "Set up" or "Not now", and Settings →
+    Browser has its row; on a machine with no screen session the step
+    stops with `banda browser setup` for a terminal. A
     Banda that carries no driver, as every packed one until it is
     packed in, refuses `browser_open` with no window in words.

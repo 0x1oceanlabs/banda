@@ -93,10 +93,11 @@ const ON_THE_HOST: [(&str, usize, &str); 23] = [
     ),
     (
         "apps/browser/engine/src/chromium.rs",
-        1,
-        "runs sudo on the Person's terminal for `banda browser setup`, to write the AppArmor \
-         profile Chromium's sandbox needs: no Project's program, and never under an Agent's \
-         pass (ADR 0132, decision 2)",
+        2,
+        "runs sudo on the Person's terminal for `banda browser setup`, and pkexec for the \
+         setup the Person starts in the window, which asks in the system's own dialog, to write \
+         the AppArmor profile Chromium's sandbox needs: no Project's program, and never under \
+         an Agent's pass (ADR 0132, decision 2)",
     ),
     (
         "apps/browser/engine/src/driver.rs",

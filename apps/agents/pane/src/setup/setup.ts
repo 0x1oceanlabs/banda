@@ -5,10 +5,7 @@
  * tests cover it; the row and the sheet only draw it.
  */
 import type { Setup, SetupStep } from "@banda/contract/harnesses"
-
-/** Who a row's colour calls: the Person, or no one, as it is broken or
- * ready. */
-export type Tone = "asks" | "failed" | "ready"
+import { stoppedAt, type Tone } from "@banda/ui/lib/setup"
 
 export type RowWords = {
   line: string
@@ -19,13 +16,6 @@ export type RowWords = {
 
 const at = (setup: Setup, state: SetupStep["state"]) =>
   setup.steps.findIndex((step) => step.state === state)
-
-/** The step that stopped a setup: the last one failed, as a later step
- * holds back more. None while it runs, or once it is ready. */
-export function stoppedAt(setup: Setup): SetupStep | undefined {
-  if (setup.running || setup.ready) return undefined
-  return setup.steps.findLast((step) => step.state === "failed")
-}
 
 /** What a Harness's row says of its setup. */
 export function rowOf(setup: Setup): RowWords {
@@ -92,21 +82,5 @@ export function headOf(setup: Setup): { title: string; says: string } {
   return {
     title: `Set up ${name}`,
     says: `${left.length === 1 ? "One step" : `${left.length} steps`}, a few minutes. Banda runs them, and asks you only to sign in.`,
-  }
-}
-
-/** What a step says of itself at its right; nothing while it waits. */
-export function stepWord(step: SetupStep): string | undefined {
-  switch (step.state) {
-    case "done":
-      return "Done"
-    case "running":
-      return "Working"
-    case "asks":
-      return "Waits for you"
-    case "failed":
-      return "Stopped"
-    default:
-      return undefined
   }
 }

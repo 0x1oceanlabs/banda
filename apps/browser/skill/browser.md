@@ -223,6 +223,13 @@ or Deny in the tab sends the Person's choice into your Task. A denied
 site refuses without asking again. `localhost`, `127.0.0.1` and `[::1]`
 do not ask. The Person can edit the saved rules in Settings → Browser.
 
+With no window of Banda open, your tabs run in a browser on your
+machine that Banda sets up once. Where it is not set up yet, a call is
+refused and your Task asks the Person to set it up: end your turn, and
+their message says when it is ready, or that it is not. Then carry on
+without the browser, or tell them what you needed it for; do not call
+again to ask again.
+
 The Person may act in the page at any time. If an answer says they acted
 since your snapshot, read a new one before acting by ref. Stop ends your
 Task's drive on that tab; while stopped, calls there refuse until the
