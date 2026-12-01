@@ -109,7 +109,6 @@ export class Popped extends Context.Service<
                 height: size(height, 360),
                 minWidth: 320,
                 minHeight: 240,
-                title: "Banda",
               }),
               (opened) => {
                 void opened.loadURL(`${PAGE}${route}`)

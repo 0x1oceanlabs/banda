@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import { resolve, win32 } from "node:path"
 import { expect, test } from "vitest"
-import { folderOf, type System } from "./channel"
+import { CHANNELS, folderOf, type System, titled } from "./channel"
 
 /** Where the engine keeps its places on Windows, which its own test reads
  * too (engine/src/places/windows.rs, ADR 0090, step 3): Banda's `folder`
@@ -75,4 +75,27 @@ test("a variable moves a place, on any system", () => {
   expect(folderOf("state", on("win32", { BANDA_STATE: moved }))).toBe(moved)
   expect(folderOf("data", on("linux", { BANDA_DATA: "/d" }))).toBe("/d")
   expect(folderOf("config", on("linux", { BANDA_CONFIG: "/c" }))).toBe("/c")
+})
+
+test("a window's title says which Banda it is, where the page signed with its own name", () => {
+  const dev = CHANNELS.dev.name
+  expect(titled("Banda", dev)).toBe("Banda Dev")
+  expect(titled("zsh · banda — Banda", dev)).toBe("zsh · banda — Banda Dev")
+  // A Pane named as the page is keeps its name.
+  expect(titled("Banda — Banda", dev)).toBe("Banda — Banda Dev")
+  expect(titled("Banda", CHANNELS.stable.name)).toBe("Banda")
+  expect(titled("Banda", CHANNELS.local.name)).toBe("Banda Local")
+  // No title yet is the app's name; one the page did not sign stays.
+  expect(titled("", dev)).toBe("Banda Dev")
+  expect(titled("MyBanda", dev)).toBe("MyBanda")
+  expect(titled("index.html", dev)).toBe("index.html")
+})
+
+test("the page signs its titles as the window reads them", () => {
+  const web = (file: string) =>
+    readFileSync(resolve(import.meta.dirname, "../../web", file), "utf8")
+  expect(web("index.html")).toContain("<title>Banda</title>")
+  expect(web("src/window/Popped.tsx")).toContain(
+    'document.title = named ? `${named} — Banda` : "Banda"'
+  )
 })
