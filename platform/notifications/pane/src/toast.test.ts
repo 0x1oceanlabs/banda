@@ -9,7 +9,7 @@ const call = (chime: Call["chime"], detail?: string): Call => ({
   chime,
   title: "slow hello",
   ...(detail ? { detail } : {}),
-  pane: { kind: "agents.thread", args: {} },
+  pane: { kind: "agents.task", args: {} },
   key: "s:t1",
   project: "s",
   since: 0,
@@ -49,7 +49,7 @@ test("a call's toast says what calls, unless detail is off, and goes there", () 
         args: {
           project: "s",
           about: "t1",
-          pane: { kind: "agents.thread", args: {} },
+          pane: { kind: "agents.task", args: {} },
         },
       },
     ],

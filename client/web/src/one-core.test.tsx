@@ -168,7 +168,7 @@ test("Threads' part of a Pane's header finds its Thread among what the Apps list
     title: "Hello",
     mark: "done",
     changed: 1,
-    pane: { kind: "agents.thread", args: { thread: "t1" } },
+    pane: { kind: "agents.task", args: { thread: "t1" } },
   }
   const stores = newStores()
   stores.items.set({ ["p1" as ProjectId]: [listed] })

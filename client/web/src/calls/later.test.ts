@@ -7,7 +7,7 @@ const thread = (id: string, later?: Listed["later"]): Listed => ({
   title: id,
   mark: "rest",
   changed: 0,
-  pane: { kind: "agents.thread", args: { thread: id } },
+  pane: { kind: "agents.task", args: { thread: id } },
   ...(later ? { later } : {}),
 })
 

@@ -8,7 +8,7 @@ const listed = (mark: MarkState, more: Partial<Listed> = {}): Listed => ({
   title: "t",
   mark,
   changed: 1,
-  pane: { kind: "agents.thread", args: { thread: "t" } },
+  pane: { kind: "agents.task", args: { thread: "t" } },
   ...more,
 })
 

@@ -22,7 +22,7 @@ const thread = (more: Partial<Listed> = {}): Listed => ({
   title: "Fix the list",
   mark: "done",
   changed: NOW - HOUR,
-  pane: { kind: "agents.thread", args: { thread: "t1" } },
+  pane: { kind: "agents.task", args: { thread: "t1" } },
   ...more,
 })
 

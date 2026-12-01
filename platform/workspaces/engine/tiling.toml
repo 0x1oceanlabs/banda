@@ -25,7 +25,7 @@
 # display = "stack"                  # "stack" or "deck": how a new column shows its Panes
 
 # A rule for one kind of Pane, in a table named by the kind: this one is
-# for a terminal, `terminal.terminal`. A Task is `agents.thread`, the
+# for a terminal, `terminal.terminal`. A Task is `agents.task`, the
 # browser `browser.browser`, the Diff `git.diff`, Files `files.tree` and a
 # file `files.file`; `banda call workspaces.list` names the kind of each
 # Pane now open. A kind with no rule opens as its App and the Flow say.

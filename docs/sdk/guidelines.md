@@ -84,12 +84,12 @@ What Apps give never talk to each other.
   platform (`projects.*`, `harnesses.*`, `problems.*`) are fine. The
   Person's keys, menus and the CLI may run any action; your code may not.
   *After* B8 for intents. *Until* then, a new cross-App act is a counted
-  case. *Today's cases:* `agents.threads` and `agents.changes` from Files
+  case. *Today's cases:* `agents.tasks` and `agents.changes` from Files
   and Git (`apps/files/pane/src/live.ts:24`, `:84`;
   `apps/git/pane/src/read.ts:160`); `terminal.terminal` from Threads
   (`apps/agents/pane/src/SignIn.tsx:220`); `browser.open` from the
   terminal (`apps/terminal/pane/src/Servers.tsx:112`);
-  `agents.thread.details` from Git's Switch branch
+  `agents.task.details` from Git's Switch branch
   (`apps/git/pane/src/index.ts`). *Check:* the architecture test counts
   where an App runs another App's action by its id, and where the Window
   calls an App's method by name; planned, the borders test and the
@@ -120,7 +120,7 @@ What Apps give never talk to each other.
   all. New code keeps it now; the cases named here are counted until B8c
   and #861. *Check:* the architecture test finds no global of a Thread's
   details card in `@banda/ui` (B4d made it Threads' action
-  `agents.thread.details`), counts the Apps that write the title field's
+  `agents.task.details`), counts the Apps that write the title field's
   store, and holds every widget's props to the engine, the Projects and
   the other machines (ADR 0120, decision 5), the window's own as a
   module's (B4f); the rest planned.

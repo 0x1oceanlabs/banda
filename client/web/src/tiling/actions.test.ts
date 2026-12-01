@@ -51,7 +51,7 @@ import { uid } from "./testing"
 import { factsOf } from "./useTiling"
 
 const thread = (id: string): PaneState => ({
-  kind: "agents.thread",
+  kind: "agents.task",
   args: { thread: id },
 })
 
@@ -215,7 +215,7 @@ test("a pick goes to the Pane that shows its thing, on any workspace, else asks 
   let state = start()
   state = open(state, "project-a", thread("t1"), right)
   // Its args since grew, as a Thread whose details card the Person hid.
-  const hid = { kind: "agents.thread", args: { thread: "t2", details: false } }
+  const hid = { kind: "agents.task", args: { thread: "t2", details: false } }
   state = open(state, "project-a", hid, right)
   state = open(state, "project-b", thread("t3"), right)
   const [first, second] = entries(state)
@@ -232,7 +232,7 @@ test("a pick goes to the Pane that shows its thing, on any workspace, else asks 
   const asked = paramsOf(picking(state, "project-a", t3, row))
   expect(asked).toMatchObject({
     project: "project-a",
-    kind: "agents.thread",
+    kind: "agents.task",
     args: t3.args,
     from: focused(state)!.id,
     on: state.list[0].id,
@@ -293,7 +293,7 @@ test("what a tile opens by a click in it the engine places into its Thread's Gro
   for (const flow of ["free", "row", "solo"] as const) {
     const window = windowIn(flow)
     const thread = window.change((w, placing) =>
-      placed(w, A, { kind: "agents.thread", args: { n: 1 } }, placing)
+      placed(w, A, { kind: "agents.task", args: { n: 1 } }, placing)
     )!
     // A click in the Thread, with no place or into its Group: asked of the
     // engine, from the Thread, by a click.
@@ -341,7 +341,7 @@ test("a Pane the window opens is drawn at once where the engine's rule puts it, 
       )
     open(A, terminal(1))
     open(A, terminal(2))
-    const three = open(A, { kind: "agents.thread", args: { n: 3 } })
+    const three = open(A, { kind: "agents.task", args: { n: 3 } })
     // It has the focus, by the ID the engine gives it.
     expect(focused(window.state)?.id).toBe(three)
     open(A, terminal(4))
@@ -401,7 +401,7 @@ test("a draft in the machine's own ID is of no Project: its Thread opens on the 
       placed(w, project, pane, placing, { again: true })
     )
   open(A, terminal(1))
-  open(NONE, { kind: "agents.thread", args: { n: 2 } })
+  open(NONE, { kind: "agents.task", args: { n: 2 } })
   open(NONE, terminal(3))
   expect(window.layout()).toEqual([[[1]], [[2], [3]], []])
   expect(window.state.list[1].project).toBeUndefined()
@@ -409,7 +409,7 @@ test("a draft in the machine's own ID is of no Project: its Thread opens on the 
 
 test("a draft moved to another Project says so and names no place: the engine has it leave a workspace that is not its Project's, in the row and solo, and take its place on a free one or in the Flow free (ADR 0102, decision 3)", () => {
   const draft = (n: number): PaneState => ({
-    kind: "agents.thread",
+    kind: "agents.task",
     args: { harness: "fake", n },
   })
   const moving = (flow: Flow) => {
@@ -477,9 +477,9 @@ test("pane.pick takes a Project and a Pane, as an Item carries it, and goes to i
     { project: "project-a" },
     { project: 1, pane },
     { project: "project-a", pane: "t1" },
-    { project: "project-a", pane: { kind: "agents.thread" } },
+    { project: "project-a", pane: { kind: "agents.task" } },
     { project: "project-a", pane: { kind: 1, args: {} } },
-    { project: "project-a", pane: { kind: "agents.thread", args: [] } },
+    { project: "project-a", pane: { kind: "agents.task", args: [] } },
   ]
   for (const args of wrong) expect(pickOf(args)).toBeUndefined()
 
@@ -605,7 +605,7 @@ test("workspace.go goes to a workspace by its place, past the ninth too, and onl
 })
 
 test("a Thread on a free workspace stands away from its Project's, in the row and solo (ADR 0102, decision 6)", () => {
-  const thread = { kind: "agents.thread", args: { thread: "t1" } }
+  const thread = { kind: "agents.task", args: { thread: "t1" } }
   const state: Workspaces = {
     list: [
       { id: "mine", project: "a", columns: [], focus: 0 },
@@ -1002,7 +1002,7 @@ test("Arrange by Project names every Project its Panes are of, as a Pane opens, 
   const placing = placingOf("row", noProjectOf(projects, "m"))
   const arranged = arranging(state, placing)
   // A Group goes as its lead says: the kinds of Pane that open grouped.
-  const leads = ["agents.thread"]
+  const leads = ["agents.task"]
   expect(arranged.command).toEqual({
     method: "workspaces.arrange",
     params: { projects: ["far", "a"], leads },
@@ -1030,7 +1030,7 @@ test("a first Pane started on an empty workspace goes as a key puts it: on an em
     const window = windowIn(flow)
     // A's workspace, emptied, and the empty one at the bottom.
     const first = window.change((w, placing) =>
-      placed(w, A, { kind: "agents.thread", args: { n: 1 } }, placing)
+      placed(w, A, { kind: "agents.task", args: { n: 1 } }, placing)
     )!
     window.change(() => ({
       command: { method: "workspaces.close", params: { pane: first } },
@@ -1055,7 +1055,7 @@ test("a first Pane started on an empty workspace goes as a key puts it: on an em
   // On the empty one at the bottom, A's Thread stays there, though A owns
   // a workspace, and the window names no place.
   row.change((w) => ({ ...w, current: 1 }))
-  const thread = { kind: "agents.thread", args: { n: 3 } }
+  const thread = { kind: "agents.task", args: { n: 3 } }
   const there = placed(row.state, A, thread, placingOf("row", []))
   expect(paramsOf(there)).not.toHaveProperty("place")
   row.change((w, placing) => placed(w, A, thread, placing))

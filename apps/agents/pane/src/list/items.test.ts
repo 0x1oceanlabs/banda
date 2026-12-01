@@ -38,7 +38,7 @@ const listed = (more: Partial<Listed> = {}): Listed => ({
   title: "посмотри шапку pane",
   mark: "rest",
   changed: 1,
-  pane: { kind: "agents.thread", args: {} },
+  pane: { kind: "agents.task", args: {} },
   ...more,
 })
 
@@ -46,7 +46,7 @@ const listed = (more: Partial<Listed> = {}): Listed => ({
  * A Window whose lists hold `item` in Project s1, in focus, and whose
  * engines answer as an engine does: `agents.rename` names it,
  * `agents.suggest_title` suggests `title`, `agents.fork` makes t2, and
- * `agents.thread` reads `view`. What each engine was asked, by its host,
+ * `agents.task` reads `view`. What each engine was asked, by its host,
  * it keeps, and what the Window was asked to run.
  */
 function fake(item: Listed, title: string | Error = "", view?: unknown) {
@@ -211,7 +211,7 @@ test("Shift+F2 with the field open puts the model's title in it, and renames not
 
 test("another host's Thread is suggested a title and renamed on its own engine", async () => {
   const item = listed({
-    pane: { kind: "agents.thread", args: { host: "arc" } },
+    pane: { kind: "agents.task", args: { host: "arc" } },
   })
   const { window, asked } = fake(item, "There")
   action("thread.suggest-title").run(window, { project: "s1", item: "t1" })
@@ -224,7 +224,7 @@ test("another host's Thread is suggested a title and renamed on its own engine",
 
 test("by its key, another host's Thread is suggested a title on its own engine, as from its header's menu: keys share the router (ADR 0106, law 3)", async () => {
   const item = listed({
-    pane: { kind: "agents.thread", args: { host: "arc" } },
+    pane: { kind: "agents.task", args: { host: "arc" } },
   })
   const { window, asked, here } = fake(item, "There")
   ;(here.pane as { host?: string }).host = "arc"
@@ -267,7 +267,7 @@ test("Mark as unread works both ways, on the Thread's host, and only on a Thread
   const arc = fake(
     listed({
       seen: true,
-      pane: { kind: "agents.thread", args: { host: "arc" } },
+      pane: { kind: "agents.task", args: { host: "arc" } },
     })
   )
   mark.run(arc.window, at)
@@ -358,7 +358,7 @@ test("Wake now wakes it; what the engine refuses, a toast says", async () => {
 
 test("another host's Thread is put off and woken on its own engine", async () => {
   const item = listed({
-    pane: { kind: "agents.thread", args: { host: "arc" } },
+    pane: { kind: "agents.task", args: { host: "arc" } },
   })
   const { window, asked } = fake(item)
   action("thread.later").run(window, { project: "s1", item: "t1", until: 9 })
@@ -508,9 +508,7 @@ test("Move asks the Thread's host to move it whole, and puts its Panes here away
   move.run(window, { ...at, to: "s1" })
   expect([sent, tops]).toEqual([[], []])
   move.run(window, { ...at, to: "s2" })
-  expect(sent).toEqual([
-    ["agents.move_thread", { thread: "t1", project: "s2" }],
-  ])
+  expect(sent).toEqual([["agents.move_task", { thread: "t1", project: "s2" }]])
   await vi.waitFor(() => expect(ran).toEqual([["pane.put-away", at]]))
   expect(said.errors).toEqual([])
   expect(tops).toEqual([])
@@ -535,11 +533,11 @@ test("Move with no Project, or one on another machine, opens Move Thread, and se
   // arc's Thread moves at once to another Project of arc's.
   const theirs = listed({
     host: "arc",
-    pane: { kind: "agents.thread", args: { host: "arc" } },
+    pane: { kind: "agents.task", args: { host: "arc" } },
   })
   const arc = fake(theirs)
   move.run(arc.window, { ...at, to: "a1" })
-  expect(arc.asked).toEqual([{ host: "arc", name: "agents.move_thread" }])
+  expect(arc.asked).toEqual([{ host: "arc", name: "agents.move_task" }])
   expect(arc.tops).toEqual([])
 })
 
@@ -562,7 +560,7 @@ test("a delete its host refuses keeps the Thread's Panes with a toast, and one w
 
 test("another host's Thread is deleted on its own engine", () => {
   const item = listed({
-    pane: { kind: "agents.thread", args: { host: "arc" } },
+    pane: { kind: "agents.task", args: { host: "arc" } },
   })
   const { window, asked } = fake(item)
   action("agents.delete-thread").run(window, { project: "s1", item: "t1" })
@@ -598,7 +596,7 @@ test("a move its host refuses keeps the Thread and its Panes where they were, wi
 
 test("another host's Thread is archived on its own engine", () => {
   const item = listed({
-    pane: { kind: "agents.thread", args: { host: "arc" } },
+    pane: { kind: "agents.task", args: { host: "arc" } },
   })
   const { window, asked } = fake(item)
   action("agents.archive-thread").run(window, {
@@ -612,7 +610,7 @@ test("another host's Thread is archived on its own engine", () => {
 test("another host's Thread the Window does not reach now is renamed, put off to Later, woken, marked, archived and deleted nowhere: each is refused at once, in that host's words, and its Panes stay", async () => {
   const item = listed({
     seen: true,
-    pane: { kind: "agents.thread", args: { host: "arc" } },
+    pane: { kind: "agents.task", args: { host: "arc" } },
   })
   const { window, asked, ran } = fake(item)
   const away = Object.assign(window, {
@@ -643,7 +641,7 @@ test("another host's Thread the Window does not reach now is renamed, put off to
   expect(ran).toEqual([])
 })
 
-/** A turn of t1, as `agents.thread` reads it: what it may do now. */
+/** A turn of t1, as `agents.task` reads it: what it may do now. */
 const turnOf = (id: string, state: string, can: { stop?: true; fork?: true }) =>
   ({ id, state, can: { stop: false, fork: false, ...can } }) as never
 

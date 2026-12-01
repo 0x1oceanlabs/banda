@@ -67,8 +67,8 @@ test("the window foresees a new column as wide as the engine gives it: its kind'
 })
 
 test("a Pane shows while the engine runs its module, or always for a module with no engine part", () => {
-  expect(kindRuns("agents.thread", [])).toBe(false)
-  expect(kindRuns("agents.thread", ["agents"])).toBe(true)
+  expect(kindRuns("agents.task", [])).toBe(false)
+  expect(kindRuns("agents.task", ["agents"])).toBe(true)
   expect(kindRuns("terminal.terminal", ["agents"])).toBe(false)
   expect(kindRuns("browser.browser", [])).toBe(true)
   expect(kindRuns("window.launcher", [])).toBe(true)

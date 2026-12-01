@@ -27,7 +27,7 @@ const call = (about: string, chime: Chime, since = 0): Call => ({
   about,
   chime,
   title: about,
-  pane: { kind: "agents.thread", args: { thread: about } },
+  pane: { kind: "agents.task", args: { thread: about } },
   since,
 })
 

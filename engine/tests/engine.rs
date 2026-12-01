@@ -202,7 +202,7 @@ fn a_script_drives_an_agent_through_the_engine_a_window_started() {
     let project = places.ok("projects.create", None, json!({ "name": "Work" }));
     let project = text(&project["id"]);
 
-    let refused = places.call("agents.thread", Some(project), json!({}));
+    let refused = places.call("agents.task", Some(project), json!({}));
     assert_eq!(refusal(&refused), "invalid");
     let nowhere = places
         .banda(&["follow", "--project", &uuid::Uuid::now_v7().to_string()])
@@ -255,7 +255,7 @@ fn a_script_drives_an_agent_through_the_engine_a_window_started() {
     );
 
     let view = places.ok(
-        "agents.thread",
+        "agents.task",
         Some(project),
         json!({ "thread": sent["thread"] }),
     );
@@ -1192,7 +1192,7 @@ fn an_agent_reaches_banda_through_banda_mcp() {
     assert_eq!(threads["threads"].as_array().unwrap().len(), 2, "{threads}");
 
     // It puts its Thread on the screen, in its Project, without the focus.
-    let shown = json!({ "kind": "agents.thread", "args": { "thread": thread } });
+    let shown = json!({ "kind": "agents.task", "args": { "thread": thread } });
     let (error, said) = mcp.call(12, "open_pane", shown);
     assert!(!error, "{said}");
     let (error, said) = mcp.call(13, "panes", json!({}));
@@ -1236,7 +1236,7 @@ fn an_agent_reaches_banda_through_banda_mcp() {
     let (error, said) = mcp.call(
         18,
         "open_pane",
-        json!({ "kind": "agents.thread", "args": asking }),
+        json!({ "kind": "agents.task", "args": asking }),
     );
     assert!(
         error && said.starts_with("Refused (forbidden): `ask` is your Person's to give"),
@@ -1335,14 +1335,14 @@ fn an_agents_banda_acts_under_its_pass() {
             .map(|p| text(&p["id"]))
             .collect();
         assert_eq!(ids, [work.as_str()], "{whose}");
-        let threads = places.as_agent(variables, &["call", "agents.threads"]);
+        let threads = places.as_agent(variables, &["call", "agents.tasks"]);
         assert!(threads.status.success(), "{whose}: {threads:?}");
         let threads: Value = serde_json::from_slice(&threads.stdout).unwrap();
         assert_eq!(threads["ok"]["threads"][0]["id"], sent["thread"], "{whose}");
 
         // Another Project is past its wall, and the Projects are not its
         // to make or add.
-        let elsewhere = ["call", "agents.threads", "--project", &home];
+        let elsewhere = ["call", "agents.tasks", "--project", &home];
         let elsewhere = places.as_agent(variables, &elsewhere);
         assert_eq!(refusal(&elsewhere), "forbidden", "{whose}");
         let followed = places.as_agent(variables, &["follow", "--project", &home]);
@@ -1580,21 +1580,13 @@ fn an_agents_banda_acts_under_its_pass() {
         json!({"harness": "temporary", "text": "hello"}),
     );
     wait_for(Duration::from_secs(10), || {
-        let view = places.ok(
-            "agents.thread",
-            Some(&home),
-            json!({"thread": old["thread"]}),
-        );
+        let view = places.ok("agents.task", Some(&home), json!({"thread": old["thread"]}));
         (view["turns"][0]["state"] == "done").then_some(())
     })
     .expect("temporary Account's Turn ended");
     let removed = places.as_agent(session, &["account", "remove", "temporary"]);
     assert!(removed.status.success(), "{removed:?}");
-    let view = places.ok(
-        "agents.thread",
-        Some(&home),
-        json!({"thread": old["thread"]}),
-    );
+    let view = places.ok("agents.task", Some(&home), json!({"thread": old["thread"]}));
     assert_eq!(
         view["thread"]["harness"], "fake",
         "the cross-scope reaction moves idle Tasks before answering"
@@ -1656,7 +1648,7 @@ fn an_agents_banda_files_opens_files_in_its_threads_group_and_the_persons_from_t
         text(&places.ok("workspaces.open", None, params)["pane"]).to_owned()
     };
     let terminal = open("terminal.terminal", json!({}));
-    let thread = open("agents.thread", json!({ "thread": sent["thread"] }));
+    let thread = open("agents.task", json!({ "thread": sent["thread"] }));
     // Every Pane the workspaces show, each with the Group of its column.
     let shown = || {
         let list = places.ok("workspaces.list", None, json!({}));
@@ -1868,7 +1860,7 @@ fn an_agent_puts_off_its_own_thread_from_its_shell_and_the_person_any() {
     );
     let elsewhere = text(&elsewhere["thread"]).to_owned();
     let later_of = |project: &str, thread: &str| {
-        let listed = places.ok("agents.threads", Some(project), json!({}));
+        let listed = places.ok("agents.tasks", Some(project), json!({}));
         let threads = listed["threads"].as_array().unwrap();
         let found = threads.iter().find(|t| t["id"] == json!(thread));
         found.expect("the Task is listed")["later"].clone()
@@ -2063,7 +2055,7 @@ fn banda_status_says_whether_the_engine_runs_and_banda_stop_quits_it() {
     let wait = json!({ "harness": "fake", "text": "wait" });
     places.ok("agents.send", Some(&work), wait);
     let working = || {
-        let threads = places.ok("agents.threads", Some(&work), json!({}));
+        let threads = places.ok("agents.tasks", Some(&work), json!({}));
         (threads["threads"][0]["latest"]["state"] == "running").then_some(())
     };
     wait_for(Duration::from_secs(30), working).expect("the Agent works");

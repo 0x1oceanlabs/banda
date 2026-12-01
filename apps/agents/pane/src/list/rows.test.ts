@@ -27,7 +27,7 @@ test("a quiet Thread lists its title, Harness, Agent and what it was asked", () 
     by: "Claude",
     harness: "claude",
     agent: "a1",
-    pane: { kind: "agents.thread", args: { thread: "t1", harness: "claude" } },
+    pane: { kind: "agents.task", args: { thread: "t1", harness: "claude" } },
   })
   expect(listed.calls).toBeUndefined()
   expect(listed.began).toBeUndefined()

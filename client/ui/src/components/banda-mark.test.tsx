@@ -290,7 +290,7 @@ const listed: Listed = {
   title: "t",
   mark: "asking",
   changed: 1,
-  pane: { kind: "agents.thread", args: {} },
+  pane: { kind: "agents.task", args: {} },
 }
 
 test("a Thread's mark draws its look when given one, and its mark until then", () => {

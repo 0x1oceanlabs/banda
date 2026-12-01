@@ -41,7 +41,7 @@ const arcOf = (page: Page) =>
  * as the engine `banda` reaches lists them. */
 function threadsOf(banda: (...args: string[]) => string, project: string) {
   const { ok } = JSON.parse(
-    banda("call", "agents.threads", "--project", project)
+    banda("call", "agents.tasks", "--project", project)
   ) as { ok: { threads: { title: string; latest?: { state: string } }[] } }
   return ok.threads.map(({ title, latest }) => [title, latest?.state])
 }

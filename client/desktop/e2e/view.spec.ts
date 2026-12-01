@@ -222,7 +222,7 @@ test("only the window in front tidies: the empty workspace the Person looks at s
   await openTerminal(page)
   await expect
     .poll(() => kept(window))
-    .toEqual([["agents.thread"], ["terminal.terminal"], []])
+    .toEqual([["agents.task"], ["terminal.terminal"], []])
 
   // A second window shows the Thread's workspace, behind the first.
   const other = await another(app)
@@ -239,11 +239,11 @@ test("only the window in front tidies: the empty workspace the Person looks at s
   // look at it still. The window behind lets it be, though it shows
   // another: its tidy would keep its own and take this one away.
   await page.keyboard.press("Alt+KeyW")
-  await expect.poll(() => kept(window)).toEqual([["agents.thread"], [], []])
+  await expect.poll(() => kept(window)).toEqual([["agents.task"], [], []])
   // It heard the terminal go, and has had the time to send its own.
   await expect(below).toHaveCount(0)
   await page.waitForTimeout(600)
-  expect(kept(window)).toEqual([["agents.thread"], [], []])
+  expect(kept(window)).toEqual([["agents.task"], [], []])
   expect(await workspaceNames(page)).toEqual([
     "Workspace 1",
     "Workspace 2",
@@ -253,5 +253,5 @@ test("only the window in front tidies: the empty workspace the Person looks at s
   // The Person goes to the second window: in front, it tidies then.
   await setFront(page, false)
   await setFront(other, true)
-  await expect.poll(() => kept(window)).toEqual([["agents.thread"], []])
+  await expect.poll(() => kept(window)).toEqual([["agents.task"], []])
 })

@@ -42,7 +42,7 @@ const arc: Shown = {
 }
 
 const thread = (id: string): PaneState => ({
-  kind: "agents.thread",
+  kind: "agents.task",
   args: { thread: id },
 })
 const terminal = (id: string): PaneState => ({
@@ -50,7 +50,7 @@ const terminal = (id: string): PaneState => ({
   args: { id },
 })
 const shows = (pane: PaneState) =>
-  pane.kind === "agents.thread" ? String(pane.args.thread) : null
+  pane.kind === "agents.task" ? String(pane.args.thread) : null
 const around: Around = {
   sidebar: true,
   front: true,

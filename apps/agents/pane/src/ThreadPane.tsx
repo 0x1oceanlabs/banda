@@ -16,7 +16,7 @@ import { linksOf } from "./thread/links"
 import { Thread } from "./thread/Thread"
 
 export const threadPane = definePane<ThreadArgs>({
-  kind: "agents.thread",
+  kind: "agents.task",
   name: "Task",
   title: (args) => args.title || "New Task",
   shows: (args) => args.thread,

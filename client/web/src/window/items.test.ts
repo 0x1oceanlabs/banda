@@ -18,7 +18,7 @@ const thread = (more: Partial<Listed> = {}): Listed => ({
   title: "Fix the list",
   mark: "idle",
   changed: 1,
-  pane: { kind: "agents.thread", args: { thread: "t1" } },
+  pane: { kind: "agents.task", args: { thread: "t1" } },
   ...more,
 })
 
@@ -44,7 +44,7 @@ test("a Thread's item actions are Threads', then the sidebar list's Archive", ()
     "thread.suggest-title",
     "agents.previous-title",
     "thread.unread",
-    "agents.thread.unseen",
+    "agents.task.unseen",
     "agents.make-project",
     "thread.later",
     "thread.wake",

@@ -8,7 +8,7 @@ const row = (id: string, changed: number, more: Partial<Listed> = {}) =>
     title: id,
     mark: "rest",
     changed,
-    pane: { kind: "agents.thread", args: {} },
+    pane: { kind: "agents.task", args: {} },
     ...more,
   }) as Listed
 

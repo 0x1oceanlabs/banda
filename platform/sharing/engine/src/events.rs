@@ -212,7 +212,7 @@ mod tests {
 
     /// The kinds of Pane the examples show.
     fn panes() -> Vec<String> {
-        ["agents.thread", "terminal.terminal"]
+        ["agents.task", "terminal.terminal"]
             .map(str::to_owned)
             .to_vec()
     }

@@ -3,7 +3,7 @@ import type { Pull } from "@banda/contract/pulls"
 import type { Listed } from "@banda/ui/pane"
 import { itemsOf, threadsIn } from "./items"
 
-const pane = { kind: "agents.thread", args: {} }
+const pane = { kind: "agents.task", args: {} }
 
 /** A pull request of `o/r`, linked to `threads`, read with its checks
  * running. */

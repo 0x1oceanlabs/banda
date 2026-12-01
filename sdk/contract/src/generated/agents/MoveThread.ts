@@ -3,7 +3,7 @@ import type { ProjectId } from "../ProjectId";
 import type { ThreadId } from "./ThreadId";
 
 /**
- * What `agents.move_thread` is asked: the Thread, and the Project it
+ * What `agents.move_task` is asked: the Thread, and the Project it
  * moves to.
  */
 export type MoveThread = { 

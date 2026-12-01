@@ -414,7 +414,7 @@ enum Listing {
 
 /// `project`'s Threads as the engine lists them.
 async fn threads(client: &mut Client, project: ProjectId) -> Result<Listing, Failure> {
-    let asked = client.ask("agents.threads", Some(project), CommandId::new(), json!({}));
+    let asked = client.ask("agents.tasks", Some(project), CommandId::new(), json!({}));
     match asked.await {
         Ok(list) => Ok(serde_json::from_value(list).map_or_else(Listing::Unread, Listing::Read)),
         Err(Failure::Refused(_)) => Ok(Listing::Refused),

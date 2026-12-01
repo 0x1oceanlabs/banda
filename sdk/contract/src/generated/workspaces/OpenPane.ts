@@ -4,7 +4,7 @@ import type { Beside } from "./Beside";
 
 export type OpenPane = { 
 /**
- * The kind: `agents.thread`, `git.diff`, `files.file`, `files.tree`,
+ * The kind: `agents.task`, `git.diff`, `files.file`, `files.tree`,
  * `browser.browser` or `apps.view`.
  */
 kind: string, 

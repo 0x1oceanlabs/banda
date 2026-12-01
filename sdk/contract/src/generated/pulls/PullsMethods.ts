@@ -40,4 +40,4 @@ unlink: CommandMethod<LinkAsk, null>,
  * Agent's own Task's when it asks. Not to check on CI: Banda
  * watches them.
  */
-list_thread: CallMethod<ThreadAsk, Array<Pull>>, };
+list_task: CallMethod<ThreadAsk, Array<Pull>>, };

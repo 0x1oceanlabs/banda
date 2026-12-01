@@ -294,7 +294,7 @@ banda_kernel::methods! {
         /// ones you opened, which alone you move and close.
         call panes(Nothing) -> Vec<SeenWorkspace>, Read, tool "panes";
         /// Opens a Pane of your Project for your Person to see: one of its
-        /// Tasks (`agents.thread`, args `{"thread": "<id>"}` alone, an ID
+        /// Tasks (`agents.task`, args `{"thread": "<id>"}` alone, an ID
         /// `tasks` lists; `send` starts a Task), the Diff (`git.diff`,
         /// args `{"scope": {"kind": "changes"}}`, or `uncommitted`,
         /// `staged`, or `{"kind": "commit", "sha": "<sha>"}`, with
@@ -345,7 +345,7 @@ const SCREEN: AgentPane = AgentPane {
 };
 
 /// A Thread's Pane.
-const THREAD: &str = "agents.thread";
+const THREAD: &str = "agents.task";
 
 /// Refuses an App's screen an Agent opens without saying which: the App
 /// and its view, by name. The screen reads; what its controls send, the
@@ -456,7 +456,7 @@ pub struct SeenPane {
 #[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "workspaces/")]
 pub struct OpenPane {
-    /// The kind: `agents.thread`, `git.diff`, `files.file`, `files.tree`,
+    /// The kind: `agents.task`, `git.diff`, `files.file`, `files.tree`,
     /// `browser.browser` or `apps.view`.
     pub kind: String,
     /// The kind's own, an object, only those that choose what it shows:

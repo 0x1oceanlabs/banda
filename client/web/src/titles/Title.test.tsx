@@ -24,7 +24,7 @@ const thread = (id: string, more: Partial<Listed> = {}): Listed => ({
   mark: "idle",
   changed: 0,
   agent: `agent ${id}`,
-  pane: { kind: "agents.thread", args: { thread: id } },
+  pane: { kind: "agents.task", args: { thread: id } },
   ...more,
 })
 

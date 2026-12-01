@@ -781,7 +781,7 @@
         {
           "code": "KeyH",
           "args": {
-            "kind": "agents.thread"
+            "kind": "agents.task"
           }
         },
         {
@@ -833,7 +833,7 @@
           "code": "KeyH",
           "shift": true,
           "args": {
-            "kind": "agents.thread"
+            "kind": "agents.task"
           }
         },
         {

@@ -22,7 +22,7 @@ export async function readThreads(
   engine: Engine,
   project: ProjectId
 ): Promise<ThreadList> {
-  return engine.call("agents.threads", {}, { project })
+  return engine.call("agents.tasks", {}, { project })
 }
 
 /**

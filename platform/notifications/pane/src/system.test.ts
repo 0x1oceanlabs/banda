@@ -16,7 +16,7 @@ const heard = (about: string, chime: Call["chime"], detail?: string) =>
     chime,
     title: about,
     ...(detail ? { detail } : {}),
-    pane: { kind: "agents.thread", args: { thread: about } },
+    pane: { kind: "agents.task", args: { thread: about } },
     key: `s:${about}`,
     project: "s",
     since: 1,
@@ -88,7 +88,7 @@ test("a call on another machine names that machine in words, after its Project, 
   // its answers name no host, as the directory places them.
   const there = (title: string): Call => ({
     ...heard(title, "asking"),
-    pane: { kind: "agents.thread", args: { thread: title } },
+    pane: { kind: "agents.task", args: { thread: title } },
     host: "arc",
   })
   // Before its first welcome here, by its key.

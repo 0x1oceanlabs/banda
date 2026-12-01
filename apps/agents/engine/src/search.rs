@@ -88,7 +88,7 @@ const CLOSE: char = '\u{3}';
 /// A message the Thread shows nowhere is left out, as the Pane's
 /// `withdrawn` in `thread/state.ts` hides it: one in no turn, whose own
 /// turns a Person all took back before any ran it. So is a sub-agent's,
-/// an entry of its lane, which `agents.thread` leaves out (ADR 0103,
+/// an entry of its lane, which `agents.task` leaves out (ADR 0103,
 /// decision 8), so a hit always names an entry its Thread shows. A
 /// condition on `agents_items` follows it, after `AND`.
 const ROWS: &str = "INSERT OR REPLACE INTO agents_search (rowid, text, item)

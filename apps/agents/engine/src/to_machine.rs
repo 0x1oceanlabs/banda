@@ -55,8 +55,8 @@ const MOST: u64 = 8 * 1024 * 1024 * 1024;
 /// How long a move that never ended keeps its files.
 const DAY: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
 
-/// What `agents.pack_thread` answers: the move, and its artefact's size
-/// and SHA-256, in hex, which `unpack_thread` is given.
+/// What `agents.pack_task` answers: the move, and its artefact's size
+/// and SHA-256, in hex, which `unpack_task` is given.
 #[derive(Clone, Debug, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "agents/")]
 pub struct Packed {
@@ -142,7 +142,7 @@ pub struct TakePiece {
     pub data: String,
 }
 
-/// What `agents.unpack_thread` is asked: the move, and the SHA-256 its
+/// What `agents.unpack_task` is asked: the move, and the SHA-256 its
 /// artefact was packed with.
 #[derive(Deserialize, TS)]
 #[ts(export_to = "agents/")]
@@ -165,14 +165,14 @@ pub struct Unpack {
     pub folder: Option<bool>,
 }
 
-/// What `agents.unpack_thread` answers: the Thread that came.
+/// What `agents.unpack_task` answers: the Thread that came.
 #[derive(Clone, Debug, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "agents/")]
 pub struct Unpacked {
     pub thread: ThreadId,
 }
 
-/// What `agents.leave_thread` is asked: the move, and the Project the
+/// What `agents.leave_task` is asked: the move, and the Project the
 /// Thread went to, as its machine names it.
 #[derive(Deserialize, TS)]
 #[ts(export_to = "agents/")]

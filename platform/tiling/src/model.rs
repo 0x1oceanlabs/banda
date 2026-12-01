@@ -1232,7 +1232,7 @@ pub(crate) mod tests {
 
     /// The kinds that lead a Group, as the window parts say: a Thread's.
     fn leads() -> Vec<String> {
-        vec!["agents.thread".into()]
+        vec!["agents.task".into()]
     }
 
     #[test]
@@ -1264,7 +1264,7 @@ pub(crate) mod tests {
             "id": WorkspaceId::new(),
             "columns": [{
                 "id": ColumnId::new(),
-                "panes": [{ "id": pane, "space": project, "kind": "agents.thread", "args": {} }],
+                "panes": [{ "id": pane, "space": project, "kind": "agents.task", "args": {} }],
             }],
             "space": project,
         }]);
@@ -1671,7 +1671,7 @@ pub(crate) mod tests {
     fn a_workspace_moves_whole_but_never_under_the_empty_one() {
         let mut list = start();
         for n in 1..=3 {
-            opened(&mut list, shown(ProjectId::new(), "agents.thread", n), None);
+            opened(&mut list, shown(ProjectId::new(), "agents.task", n), None);
         }
         let ids: Vec<WorkspaceId> = list.iter().map(|w| w.id).collect();
 
@@ -1852,9 +1852,9 @@ pub(crate) mod tests {
         let mut list = start();
         let (work, home) = (ProjectId::new(), ProjectId::new());
         let on = |project| Some(Place::Project { project });
-        opened(&mut list, shown(work, "agents.thread", 1), on(work));
-        opened(&mut list, shown(home, "agents.thread", 2), on(home));
-        opened(&mut list, shown(work, "agents.thread", 3), on(work));
+        opened(&mut list, shown(work, "agents.task", 1), on(work));
+        opened(&mut list, shown(home, "agents.task", 2), on(home));
+        opened(&mut list, shown(work, "agents.task", 3), on(work));
         assert_eq!(
             layout(&list),
             [vec![vec![1], vec![3]], vec![vec![2]], EMPTY]
@@ -1867,7 +1867,7 @@ pub(crate) mod tests {
         // owns the empty one at the bottom (ADR 0102, decision 1).
         let mut other = start();
         opened(&mut other, shown(work, "a.a", 7), None);
-        opened(&mut other, shown(work, "agents.thread", 8), on(work));
+        opened(&mut other, shown(work, "agents.task", 8), on(work));
         assert_eq!(layout(&other), [vec![vec![7]], vec![vec![8]], EMPTY]);
         assert_eq!(
             other.iter().map(|w| w.project).collect::<Vec<_>>(),
@@ -1879,7 +1879,7 @@ pub(crate) mod tests {
         close(&mut list, two, &seed()).unwrap();
         tidy(&mut list, None, &[home]);
         assert_eq!(layout(&list), [vec![vec![1], vec![3]], EMPTY, EMPTY]);
-        opened(&mut list, shown(home, "agents.thread", 4), on(home));
+        opened(&mut list, shown(home, "agents.task", 4), on(home));
         assert_eq!(
             layout(&list),
             [vec![vec![1], vec![3]], vec![vec![4]], EMPTY]
@@ -1889,7 +1889,7 @@ pub(crate) mod tests {
         close(&mut list, four, &seed()).unwrap();
         tidy(&mut list, None, &[]);
         assert_eq!(layout(&list), [vec![vec![1], vec![3]], EMPTY]);
-        opened(&mut list, shown(home, "agents.thread", 5), on(home));
+        opened(&mut list, shown(home, "agents.task", 5), on(home));
         assert_eq!(
             layout(&list),
             [vec![vec![1], vec![3]], vec![vec![5]], EMPTY]
@@ -1903,7 +1903,7 @@ pub(crate) mod tests {
         let first = |project| Some(Place::Start { project });
         let thread = opened(
             &mut list,
-            shown(work, "agents.thread", 1),
+            shown(work, "agents.task", 1),
             Some(Place::Project { project: work }),
         );
         group_pane(&mut list, thread, &seed()).unwrap();
@@ -1967,7 +1967,7 @@ pub(crate) mod tests {
         let (work, home) = (ProjectId::new(), ProjectId::new());
         // On a free workspace, `work`'s Agent's Group, a Pane of `home`
         // first in it, that the Person made fill the screen.
-        let thread = opened(&mut list, shown(work, "agents.thread", 1), None);
+        let thread = opened(&mut list, shown(work, "agents.task", 1), None);
         group_pane(&mut list, thread, &seed()).unwrap();
         let thread_column = list[0].columns[0].id;
         let at = beside(thread, Side::Left);
@@ -1999,7 +1999,7 @@ pub(crate) mod tests {
         };
         let thread = |list: &mut Arrangement, project, n, w: usize| {
             let at = free(list, w);
-            let pane = opened(list, shown(project, "agents.thread", n), at);
+            let pane = opened(list, shown(project, "agents.task", n), at);
             group_pane(list, pane, &seed()).unwrap();
         };
         // As the free Flow leaves them: a terminal of `work` loose between
@@ -2089,20 +2089,12 @@ pub(crate) mod tests {
         let (work, none) = (ProjectId::new(), ProjectId::new());
         opened(
             &mut list,
-            shown(work, "agents.thread", 1),
+            shown(work, "agents.task", 1),
             Some(Place::Project { project: work }),
         );
         // None free: the empty one at the bottom, which stays free.
-        opened(
-            &mut list,
-            shown(none, "agents.thread", 2),
-            Some(Place::Free),
-        );
-        opened(
-            &mut list,
-            shown(none, "agents.thread", 3),
-            Some(Place::Free),
-        );
+        opened(&mut list, shown(none, "agents.task", 2), Some(Place::Free));
+        opened(&mut list, shown(none, "agents.task", 3), Some(Place::Free));
         assert_eq!(
             layout(&list),
             [vec![vec![1]], vec![vec![2], vec![3]], EMPTY]
@@ -2117,7 +2109,7 @@ pub(crate) mod tests {
     fn what_a_thread_opens_goes_into_its_group_as_a_deck() {
         let mut list = start();
         let work = ProjectId::new();
-        let thread = opened(&mut list, shown(work, "agents.thread", 1), None);
+        let thread = opened(&mut list, shown(work, "agents.task", 1), None);
         opened(&mut list, shown(work, "a.a", 2), None);
         let group = Place::Group { pane: thread };
         let diff = opened(&mut list, shown(work, "git.diff", 3), Some(group.clone()));
@@ -2147,7 +2139,7 @@ pub(crate) mod tests {
         let mut list = start();
         let work = ProjectId::new();
         let thread = |list: &mut Arrangement, n, place| {
-            let pane = opened(list, shown(work, "agents.thread", n), place);
+            let pane = opened(list, shown(work, "agents.task", n), place);
             group_pane(list, pane, &seed()).unwrap();
             pane
         };
@@ -2199,7 +2191,7 @@ pub(crate) mod tests {
     fn on_thread(project: ProjectId, n: u32, thread: Uuid) -> Shown {
         Shown {
             project,
-            kind: "agents.thread".into(),
+            kind: "agents.task".into(),
             args: json!({ "n": n, "thread": thread.to_string() }),
         }
     }
@@ -2494,7 +2486,7 @@ pub(crate) mod tests {
         let thread = seed();
         let four = open(
             &mut list,
-            Opening::of(shown(work, "agents.thread", 4)),
+            Opening::of(shown(work, "agents.task", 4)),
             &thread,
         )
         .unwrap();

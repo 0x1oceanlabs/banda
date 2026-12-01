@@ -399,7 +399,7 @@ test("the move starts once, on the engine it is given, and its lists read once i
   await reading
   expect(here.asked).toEqual([
     "projects.list",
-    "agents.threads",
+    "agents.tasks",
     "agents.import_marks",
   ])
   expect(arc.asked).toEqual([])

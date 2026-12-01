@@ -3,7 +3,7 @@
 export const COMPOSER = "composer"
 
 /** A Thread's scope: its Pane, its zoom, its details and its find. */
-export const THREAD = "thread"
+export const THREAD = "task"
 
 /** A sub-agent's Pane, or its screen over its Thread: Esc there goes up
  * to the sub-agent that started the one it shows, or from a screen back

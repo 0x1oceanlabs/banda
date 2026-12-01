@@ -69,12 +69,12 @@ export type AgentsMethods = {
  * and Harness, what it was last asked, how its latest turn stands,
  * and the Questions it waits on.
  */
-threads: CallMethod<Nothing, ThreadList>, 
+tasks: CallMethod<Nothing, ThreadList>, 
 /**
  * One Task of this Project as its Person reads it: its messages and
  * replies, its turns and what each may do now, and its settings.
  */
-thread: CallMethod<OneThread, ThreadView>, 
+task: CallMethod<OneThread, ThreadView>, 
 /**
  * One sub-agent of a Thread, read only, as its Pane and its row
  * opened in place show it: its record, its own entries and the
@@ -393,17 +393,17 @@ go_on: CommandMethod<GoOn, Sent | null>,
  * Project of No project. Only a Person moves a Thread (ADR 0098,
  * decision 14).
  */
-move_thread: CommandMethod<MoveThread, null>, 
+move_task: CommandMethod<MoveThread, null>, 
 /**
  * Packs a Thread at rest into one artefact in this Project's
  * data, for a Project on another machine (ADR 0116): its rows
- * and the files they name, as `move_thread` takes them. It
+ * and the files they name, as `move_task` takes them. It
  * answers the move, and its artefact's size and SHA-256. The
- * Thread stays here until `leave_thread`. It answers the account
+ * Thread stays here until `leave_task`. It answers the account
  * the Thread runs on too, for the window to ask the other
  * machine for one of that Harness. Only a Person packs.
  */
-pack_thread: CommandMethod<OneThread, Packed>, 
+pack_task: CommandMethod<OneThread, Packed>, 
 /**
  * A piece of one of a packed move's files from byte `at`, 512 KiB
  * at most, in base64, and whether more comes after it: the
@@ -434,18 +434,18 @@ take_piece: CommandMethod<TakePiece, null>,
  * that stayed there, as Codex's, hands its next turn the
  * Thread's history (ADR 0116, decision 5).
  */
-unpack_thread: CommandMethod<Unpack, Unpacked>, 
+unpack_task: CommandMethod<Unpack, Unpacked>, 
 /**
  * Takes a packed Thread out of this Project, for the `project`
  * it was unpacked in, if it is still as it was packed and at
  * rest; else it stays, and `give_back` there takes its copy out.
  * `machine` names the machine it went to.
  */
-leave_thread: CommandMethod<Leave, null>, 
+leave_task: CommandMethod<Leave, null>, 
 /**
  * Takes the copy a move unpacked here back out, as the Thread
  * stayed where it was: only while nothing went on with it here.
- * Asked only once `leave_thread` refused: after a Thread left,
+ * Asked only once `leave_task` refused: after a Thread left,
  * its copy here is the Thread.
  */
 give_back: CommandMethod<OneMove, null>, };

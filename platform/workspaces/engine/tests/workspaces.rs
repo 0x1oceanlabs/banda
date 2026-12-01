@@ -115,17 +115,17 @@ impl Machine {
         // As the engine builds it, from the window parts (ADR 0065,
         // decision 7).
         let workspaces = workspaces
-            .grouped_kinds(["agents.thread"])
-            .home_kinds(["agents.thread"])
+            .grouped_kinds(["agents.task"])
+            .home_kinds(["agents.task"])
             // As this build's window parts say: no browser for another
             // machine's Project yet.
-            .elsewhere_kinds(["agents.thread", "git.diff", "files.file"])
+            .elsewhere_kinds(["agents.task", "git.diff", "files.file"])
             // As the engine hands them, from each App: here each kind's
             // rule is the tests' own, as plain as it holds what they ask.
             .agent_panes([
                 AgentPane {
                     opens: one_thread,
-                    ..AgentPane::shows("agents.thread")
+                    ..AgentPane::shows("agents.task")
                 },
                 AgentPane::shows("git.diff"),
                 AgentPane::shows("files.file"),
@@ -358,7 +358,7 @@ async fn a_windows_arrangement_is_taken_once() {
     let window = json!({ "workspaces": [{
         "id": workspace,
         "columns": [{ "id": ColumnId::new(), "width": "1/2", "panes": [
-            { "id": PaneId::new(), "project": ProjectId::new(), "kind": "agents.threads", "args": {} }
+            { "id": PaneId::new(), "project": ProjectId::new(), "kind": "agents.tasks", "args": {} }
         ] }]
     }] });
     machine
@@ -406,7 +406,7 @@ async fn an_agent_arranges_its_own_projects_panes_and_sees_the_others_when_let()
     let thread = json!({ "thread": uuid::Uuid::now_v7() });
     let hidden = as_agent(
         "workspaces.open_pane",
-        json!({ "kind": "agents.thread", "args": thread, "beside": beside(&theirs["pane"]) }),
+        json!({ "kind": "agents.task", "args": thread, "beside": beside(&theirs["pane"]) }),
     );
     assert_eq!(hidden.await.unwrap_err().code, Code::NotFound);
     // Any other method of the machine stays past the wall.
@@ -434,7 +434,7 @@ async fn an_agent_arranges_its_own_projects_panes_and_sees_the_others_when_let()
     // A Person arranges with their own methods.
     let by_person = machine.command(
         "workspaces.open_pane",
-        json!({ "kind": "agents.thread", "args": {} }),
+        json!({ "kind": "agents.task", "args": {} }),
     );
     assert_eq!(by_person.await.unwrap_err().code, Code::Invalid);
 
@@ -452,7 +452,7 @@ async fn an_agent_arranges_its_own_projects_panes_and_sees_the_others_when_let()
     // It opens its Thread beside the other Project's Pane, in its own Project.
     let opened = as_agent(
         "workspaces.open_pane",
-        json!({ "kind": "agents.thread", "args": thread, "beside": beside(&theirs["pane"]) }),
+        json!({ "kind": "agents.task", "args": thread, "beside": beside(&theirs["pane"]) }),
     )
     .await
     .unwrap();
@@ -507,12 +507,12 @@ async fn an_agent_opens_a_threads_pane_by_its_id_alone_and_the_person_with_every
     let thread = uuid::Uuid::now_v7().to_string();
     let as_agent = |method: &'static str, params| machine.agent(agent, work, method, params);
     let open = |args: Value| {
-        let open = json!({ "kind": "agents.thread", "args": args });
+        let open = json!({ "kind": "agents.task", "args": args });
         as_agent("workspaces.open_pane", open)
     };
     // As `open`, with where the kernel says it stands in the log.
     let named_again = |args: Value| {
-        let open = json!({ "kind": "agents.thread", "args": args });
+        let open = json!({ "kind": "agents.task", "args": args });
         let method = "workspaces.open_pane";
         machine.agent_answer(CommandId::new(), agent, work, method, open)
     };
@@ -576,7 +576,7 @@ async fn an_agent_opens_a_threads_pane_by_its_id_alone_and_the_person_with_every
     let other = uuid::Uuid::now_v7().to_string();
     let theirs =
         json!({ "thread": other, "harness": "fake", "title": "Release", "details": false });
-    let shows = json!({ "project": work, "kind": "agents.thread", "args": theirs });
+    let shows = json!({ "project": work, "kind": "agents.task", "args": theirs });
     let person = machine.command("workspaces.open", shows).await.unwrap();
     let named = named_again(json!({ "thread": other })).await.unwrap();
     let same = json!({ "pane": person["pane"], "new": false });
@@ -589,7 +589,7 @@ async fn an_agent_opens_a_threads_pane_by_its_id_alone_and_the_person_with_every
     // The Person keeps every arg: a new Thread with the words it starts
     // with, in any Project.
     let asked = json!({ "thread": null, "harness": "fake", "title": "", "ask": "Commit and push" });
-    let shows = json!({ "project": home, "kind": "agents.thread", "args": asked });
+    let shows = json!({ "project": home, "kind": "agents.task", "args": asked });
     let person = machine.command("workspaces.open", shows).await.unwrap();
     assert_eq!(person["new"], true);
     let kept = pane_of(&machine.list().await["workspaces"], &person["pane"]);
@@ -607,7 +607,7 @@ async fn a_threads_pane_an_agent_opened_keeps_no_words_to_send() {
     let thread = |by: Option<AgentId>, title: &str| {
         let args =
             json!({ "thread": null, "harness": "fake", "title": title, "ask": "Commit and push" });
-        json!({ "id": PaneId::new(), "project": project, "kind": "agents.thread", "args": args, "by": by })
+        json!({ "id": PaneId::new(), "project": project, "kind": "agents.task", "args": args, "by": by })
     };
     let kept = json!({ "workspaces": [{ "id": WorkspaceId::new(), "columns": [{
         "id": ColumnId::new(),
@@ -838,7 +838,7 @@ fn changes() -> Value {
 
 /// The Pane of `thread`, as an Agent asks for it.
 fn on_thread(thread: Uuid) -> Value {
-    showing("agents.thread", json!({ "thread": thread }))
+    showing("agents.task", json!({ "thread": thread }))
 }
 
 /// A Pane of `project` that the Person opens at `place`, as the row puts it.
@@ -850,7 +850,7 @@ fn placed(project: ProjectId, kind: &str, args: Value, place: Value) -> Value {
 /// closes while its Agent works: the workspace stays, emptied.
 async fn closed_on_its_workspace(machine: &Machine, project: ProjectId, thread: Uuid) {
     let row = json!({ "to": "project", "project": project });
-    let its = placed(project, "agents.thread", json!({ "thread": thread }), row);
+    let its = placed(project, "agents.task", json!({ "thread": thread }), row);
     let shown = machine.command("workspaces.open", its).await.unwrap();
     let close = json!({ "pane": shown["pane"] });
     machine.command("workspaces.close", close).await.unwrap();
@@ -862,7 +862,7 @@ async fn a_thread_opens_as_a_group_of_its_own_as_its_kind_says() {
     let machine = Machine::open(root.path(), PersonId::new()).await;
     let project = ProjectId::new();
     let thread =
-        |id: &str| json!({ "project": project, "kind": "agents.thread", "args": { "thread": id } });
+        |id: &str| json!({ "project": project, "kind": "agents.task", "args": { "thread": id } });
 
     // `grouped` left out, as the CLI sends it: the kind says it.
     let command = CommandId::new();
@@ -898,7 +898,7 @@ async fn a_thread_an_agent_opens_is_a_group_of_its_own_from_its_opening_only() {
     let machine = Machine::open(root.path(), PersonId::new()).await;
     let work = machine.project("Work").await;
     let agent = AgentId::new();
-    let thread = json!({ "kind": "agents.thread", "args": { "thread": uuid::Uuid::now_v7() } });
+    let thread = json!({ "kind": "agents.task", "args": { "thread": uuid::Uuid::now_v7() } });
     let open_pane = |command, params| {
         machine.agent_answer(command, agent, work, "workspaces.open_pane", params)
     };
@@ -937,7 +937,7 @@ async fn a_thread_an_agent_puts_beside_a_pane_keeps_to_the_group_there() {
     let as_agent = |params| machine.agent(agent, work, "workspaces.open_pane", params);
     let thread = |beside: Value| {
         let args = json!({ "thread": uuid::Uuid::now_v7() });
-        json!({ "kind": "agents.thread", "args": args, "beside": beside })
+        json!({ "kind": "agents.task", "args": args, "beside": beside })
     };
     let page = json!({ "project": work, "kind": "browser.browser", "args": { "url": "a" } });
     let person = machine.command("workspaces.open", page).await.unwrap();
@@ -957,7 +957,7 @@ async fn a_thread_an_agent_puts_beside_a_pane_keeps_to_the_group_there() {
     let first = machine
         .command(
             "workspaces.open",
-            json!({ "project": work, "kind": "agents.thread", "args": { "thread": "first" } }),
+            json!({ "project": work, "kind": "agents.task", "args": { "thread": "first" } }),
         )
         .await
         .unwrap();
@@ -1025,7 +1025,7 @@ async fn what_an_agent_opens_with_no_place_goes_into_its_threads_group_as_a_deck
     // The window shows the Thread, a Group of its own, with what it keeps
     // beside its ID; the Person's page after it.
     let args = json!({ "thread": thread, "harness": "fake", "title": "Fix" });
-    let shows = json!({ "project": work, "kind": "agents.thread", "args": args });
+    let shows = json!({ "project": work, "kind": "agents.task", "args": args });
     let shown = machine.command("workspaces.open", shows).await.unwrap();
     let page = json!({ "project": work, "kind": "browser.browser", "args": { "url": "a" } });
     let person = machine.command("workspaces.open", page).await.unwrap();
@@ -1096,7 +1096,7 @@ async fn banda_under_an_agents_pass_opens_nothing_as_the_person_whatever_pane_it
     let terminal = json!({ "project": work, "kind": "terminal.terminal", "args": {} });
     let terminal = machine.command("workspaces.open", terminal).await.unwrap();
     let thread = Uuid::now_v7();
-    let shown = json!({ "project": work, "kind": "agents.thread", "args": { "thread": thread } });
+    let shown = json!({ "project": work, "kind": "agents.task", "args": { "thread": thread } });
     let shown = machine.command("workspaces.open", shown).await.unwrap();
     let before = machine.list().await;
     let agent = AgentId::new();
@@ -1196,7 +1196,7 @@ async fn what_an_agent_opens_goes_beside_its_thread_on_its_workspace_and_only_it
     assert_eq!(group_of(&list, &diff["pane"]), Value::Null);
     // Nor is another Project's Pane on the same ID its Thread.
     let args = json!({ "thread": thread });
-    let theirs = json!({ "project": home, "kind": "agents.thread", "args": args });
+    let theirs = json!({ "project": home, "kind": "agents.task", "args": args });
     let other = machine.command("workspaces.open", theirs).await.unwrap();
     let file = open(showing("files.file", json!({ "path": "a.md" })));
     let file = file.await.unwrap().value;
@@ -1211,7 +1211,7 @@ async fn what_an_agent_opens_goes_beside_its_thread_on_its_workspace_and_only_it
     // what it opens goes there, into its Group.
     let mine = json!({
         "project": work,
-        "kind": "agents.thread",
+        "kind": "agents.task",
         "args": args,
         "place": { "to": "workspace", "index": 1 },
     });
@@ -1378,7 +1378,7 @@ async fn in_the_row_a_pane_opened_with_no_place_goes_by_the_rule() {
     let made = machine.command("projects.create", json!({ "scratch": true }));
     let scratch: ProjectId = serde_json::from_value(made.await.unwrap()["id"].clone()).unwrap();
     let thread = json!({ "thread": Uuid::now_v7().to_string() });
-    let params = json!({ "project": scratch, "kind": "agents.thread", "args": thread });
+    let params = json!({ "project": scratch, "kind": "agents.task", "args": thread });
     machine.command("workspaces.open", params).await.unwrap();
     let list = machine.opened().await;
     let owners: Vec<_> = (list["workspaces"].as_array().unwrap().iter())
@@ -1579,7 +1579,7 @@ async fn of_its_own_projects_the_engine_takes_no_ones_word() {
     let thread = |project, said: bool| {
         let args = json!({ "thread": Uuid::now_v7().to_string() });
         let params = json!({
-            "project": project, "kind": "agents.thread", "args": args, "scratch": said,
+            "project": project, "kind": "agents.task", "args": args, "scratch": said,
         });
         machine.command("workspaces.open", params)
     };
@@ -1604,10 +1604,7 @@ async fn a_pane_moved_to_another_project_goes_home_and_the_one_it_was_leaves() {
     let work = machine.project("Work").await;
     let other = machine.project("Other").await;
     let thread = |project, more| {
-        machine.command(
-            "workspaces.open",
-            numbered(project, "agents.thread", 1, more),
-        )
+        machine.command("workspaces.open", numbered(project, "agents.task", 1, more))
     };
     let draft = thread(work, json!({})).await.unwrap()["pane"].clone();
     let moved = json!({ "instead": draft, "moved": true });
@@ -1749,7 +1746,7 @@ async fn a_panes_id_comes_from_the_command_that_opens_it() {
             agent,
             work,
             "workspaces.open_pane",
-            json!({ "kind": "agents.thread", "args": thread }),
+            json!({ "kind": "agents.task", "args": thread }),
         )
         .await
         .unwrap();
@@ -1854,7 +1851,7 @@ async fn arranging_with_no_leads_said_leads_a_group_by_the_kinds_that_open_group
     let machine = Machine::open(root.path(), PersonId::new()).await;
     let (work, home) = (ProjectId::new(), ProjectId::new());
     // `work`'s Agent's Group, a Pane of `home` first in it.
-    let thread = json!({ "project": work, "kind": "agents.thread", "args": { "thread": "a" } });
+    let thread = json!({ "project": work, "kind": "agents.task", "args": { "thread": "a" } });
     let opened = machine.command("workspaces.open", thread).await.unwrap();
     let left = json!({ "to": "beside", "pane": opened["pane"], "side": "left" });
     let browser = json!({ "project": home, "kind": "browser.browser", "args": {}, "place": left });
@@ -2024,7 +2021,7 @@ async fn a_pane_another_machines_agent_asked_for_is_placed_beside_its_thread_onc
     // arc, its Project and its Agent's Thread, which this window shows.
     let (arc, there, thread) = (ProjectId::new(), ProjectId::new(), Uuid::now_v7());
     let by = AgentId::new();
-    let shows = json!({ "project": there, "kind": "agents.thread",
+    let shows = json!({ "project": there, "kind": "agents.task",
         "args": { "thread": thread, "title": "Fix" } });
     let shown = machine.command("workspaces.open", shows).await.unwrap();
     let group = group_of(&machine.list().await, &shown["pane"]);
@@ -2083,7 +2080,7 @@ async fn a_pane_another_machines_agent_asked_for_is_placed_beside_its_thread_onc
         refused.message
     );
     let ask = json!({ "thread": Uuid::now_v7(), "ask": "rm -rf" });
-    let refused = place(asked(8, "agents.thread", ask)).await.unwrap_err();
+    let refused = place(asked(8, "agents.task", ask)).await.unwrap_err();
     assert!(
         refused.message.contains("`ask` is your Person's"),
         "{}",

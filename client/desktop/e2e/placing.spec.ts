@@ -15,7 +15,7 @@ import {
 let window: Window
 
 /** A Thread's kind of Pane. */
-const THREAD = "agents.thread"
+const THREAD = "agents.task"
 
 test.afterEach(async () => {
   await window?.close()

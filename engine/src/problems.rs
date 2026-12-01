@@ -106,7 +106,7 @@ mod tests {
         let workspaces: Arrangement = serde_json::from_value(json!([
             { "id": "01a19cce-59f6-7e98-9259-00f0078ee133", "columns": [
                 { "id": "01a19d18-1bf4-7259-aa2f-4dd7408c298e",
-                  "panes": [pane("agents.thread", json!({ "thread": "secret" }))] },
+                  "panes": [pane("agents.task", json!({ "thread": "secret" }))] },
                 { "id": "01a19d18-1bf4-7259-aa2f-4dd7408c298f",
                   "panes": [pane("browser.browser", json!({ "url": "https://secret.test" }))] },
             ] },
@@ -116,7 +116,7 @@ mod tests {
         assert_eq!(text(&report, None), report.text, "the module's alone");
         let report = text(&report, Some(&workspaces));
         assert!(report.starts_with("# Problem 7f3a91c0de12\n"));
-        assert!(report.contains("1. agents.thread | browser.browser\n2. empty"));
+        assert!(report.contains("1. agents.task | browser.browser\n2. empty"));
         assert!(!report.contains("secret"), "no Pane's args: {report}");
     }
 }

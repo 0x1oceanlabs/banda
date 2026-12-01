@@ -278,7 +278,7 @@ function send(arc: Arc, project: string, text: string) {
  * the window's own. */
 function threadsOf(on: Pick<Arc, "banda">, project: string) {
   const { ok } = JSON.parse(
-    on.banda("call", "agents.threads", "--project", project)
+    on.banda("call", "agents.tasks", "--project", project)
   ) as {
     ok: {
       threads: {
@@ -298,7 +298,7 @@ function threadsOf(on: Pick<Arc, "banda">, project: string) {
 const keptOf = (arc: Arc, project: string, thread: string) =>
   arc.banda(
     "call",
-    "agents.thread",
+    "agents.task",
     "--project",
     project,
     "--params",
@@ -918,7 +918,7 @@ test("another machine's Thread opens from the sidebar on its engine, waits while
     .poll(() => threadsOf(arc!, banda)[0]?.later?.until ?? 0)
     .toBeGreaterThan(Date.now())
   const { ok } = JSON.parse(
-    window.banda("call", "agents.threads", "--project", local)
+    window.banda("call", "agents.tasks", "--project", local)
   ) as { ok: { threads: { title: string; later?: object }[] } }
   expect(ok.threads.map(({ title, later }) => [title, later])).toEqual([
     ["Sidebar for arc", undefined],
@@ -1046,7 +1046,7 @@ test("another machine's Thread is seen, marked unread and archived on its engine
   // This machine's engine was sent none of it: its Thread is as it was,
   // and no toast says it knows no such Thread.
   const { ok } = JSON.parse(
-    window.banda("call", "agents.threads", "--project", local)
+    window.banda("call", "agents.tasks", "--project", local)
   ) as {
     ok: { threads: { title: string; seen?: string; archived?: object }[] }
   }
@@ -1162,7 +1162,7 @@ test("a new Thread's Project picker groups the Projects by machine; one started 
     .poll(() => states(arc!, banda))
     .toContainEqual(["Started on arc", "done"])
   const ours = JSON.parse(
-    window.banda("call", "agents.threads", "--project", local)
+    window.banda("call", "agents.tasks", "--project", local)
   ) as { ok: { threads: { title: string }[] } }
   expect(ours.ok.threads.map((one) => one.title)).toEqual(["Sidebar for arc"])
   await expect(
@@ -1558,7 +1558,7 @@ test("another machine's Thread that asks has its toast name arc, and Allow and T
     await page.screenshot({ path: join(shots, "h5d-2-arc-away-refused.png") })
   }
   const { ok } = JSON.parse(
-    window.banda("call", "agents.threads", "--project", local)
+    window.banda("call", "agents.tasks", "--project", local)
   ) as { ok: { threads: { title: string }[] } }
   expect(ok.threads.map(({ title }) => title)).toEqual(["Sidebar for arc"])
   arc.down(false)

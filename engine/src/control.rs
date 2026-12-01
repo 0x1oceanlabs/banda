@@ -499,8 +499,7 @@ pub(crate) async fn working(client: &mut Client) -> Result<usize, Failure> {
         let Some(id) = project["id"].as_str().and_then(|id| id.parse().ok()) else {
             continue;
         };
-        let Ok(threads) =
-            (client.ask("agents.threads", Some(id), CommandId::new(), json!({}))).await
+        let Ok(threads) = (client.ask("agents.tasks", Some(id), CommandId::new(), json!({}))).await
         else {
             continue;
         };

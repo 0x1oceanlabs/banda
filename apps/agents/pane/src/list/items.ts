@@ -270,7 +270,7 @@ const unread: ItemAction = {
  * in focus (ADR 0094, rule 3), as the sidebar's Enter does on the card
  * already open: the Thread's Pane does it, by its scope. It has no row. */
 const unseen: ItemAction = {
-  id: "agents.thread.unseen",
+  id: "agents.task.unseen",
   section: "Tasks",
   title: "Go to where the unseen begins in the Task you look at",
   unlisted: true,
@@ -278,7 +278,7 @@ const unseen: ItemAction = {
   group: "other",
   does: "unseen",
   row: () => null,
-  run: (_, args) => void actOnTile(THREAD, "agents.thread.unseen", args),
+  run: (_, args) => void actOnTile(THREAD, "agents.task.unseen", args),
 }
 
 /** "Make a Project from it…" for a Thread in No Project (ADR 0046): the
@@ -548,7 +548,7 @@ const move: ItemAction = {
     const thread = at.listed.id as ThreadId
     const asked = { thread, project: to as ProjectId }
     reached(window, at, "Move to Project")
-      ?.commandAt("agents.move_thread", asked, at.project, newId(), {
+      ?.commandAt("agents.move_task", asked, at.project, newId(), {
         once: true,
       })
       .then(
@@ -571,7 +571,7 @@ function withView(
   const engine = reached(window, at, what)
   const thread = at.listed.id as ThreadId
   engine
-    ?.call("agents.thread", { thread }, { project: at.project })
+    ?.call("agents.task", { thread }, { project: at.project })
     .then((view) => then(engine, view))
     .catch((error: unknown) => toast.error(problem(error, what)))
 }

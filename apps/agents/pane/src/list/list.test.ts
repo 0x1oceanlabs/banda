@@ -476,14 +476,14 @@ test("the list's own read waits for no move of old marks: a Thread's writers and
       },
     } as unknown as Engine
     await threadsSource(engine, "p1" as ProjectId).read()
-    expect(asked).toEqual(["agents.threads"])
+    expect(asked).toEqual(["agents.tasks"])
   } finally {
     vi.unstubAllGlobals()
   }
 })
 
 /**
- * An engine whose `agents.threads` lists `list` and counts each read, and
+ * An engine whose `agents.tasks` lists `list` and counts each read, and
  * whose `agents.doing` says what a test gives it: a reconnect hears the
  * stream again, so its first piece then names all at work anew.
  */
@@ -592,7 +592,7 @@ test("what a Thread at work does merges into the list as agents.doing says it, a
   expect(ended[0]).not.toHaveProperty("compacting")
 
   expect(reads, "the stream never reads the list again").toEqual([
-    "agents.threads",
+    "agents.tasks",
   ])
 })
 

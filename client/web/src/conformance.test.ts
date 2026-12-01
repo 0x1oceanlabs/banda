@@ -21,7 +21,7 @@ import { KINDS, windowModule } from "./registry"
 
 /** The kinds that opened elsewhere before the kit came: only these may
  * wait for it. */
-const BEFORE_THE_KIT = ["agents.thread"]
+const BEFORE_THE_KIT = ["agents.task"]
 
 /** The terminal's Ghostty, which needs a GPU canvas the kit's page has
  * not: what the Person types reaches the Pane as Ghostty hands it. */
@@ -64,7 +64,7 @@ const PENDING: Record<string, string> = {
   // `args.host` branches and its reaches past its handles go one per
   // slice, the last in 4d. It does not mount in the kit yet either: the
   // kit's page has no CSS highlights, which its Find marks with (#1250).
-  "agents.thread": "0′, then its slices to 4d",
+  "agents.task": "0′, then its slices to 4d",
 }
 
 /** arc's git for the Diff: one file changed, read at its first event. */
@@ -97,7 +97,7 @@ function filesAnswers(method: string): JsonValue | undefined {
       inside: true,
       entries: [{ name: "a.txt", kind: "file", size: 1, modified: 1 }],
     }
-  if (method === "agents.threads") return { at: 0, threads: [] }
+  if (method === "agents.tasks") return { at: 0, threads: [] }
   if (method === "projects.list" || method === "harnesses.list") return []
   return undefined
 }
@@ -244,7 +244,7 @@ const elsewhere = [...modules, windowModule]
 
 test("only kinds that open elsewhere wait for the kit, or are given to it, each for its steps", () => {
   const ids = elsewhere.map(({ kind }) => kind)
-  expect(ids).toContain("agents.thread")
+  expect(ids).toContain("agents.task")
   for (const [kind, steps] of Object.entries(PENDING)) {
     expect(ids, kind).toContain(kind)
     expect(

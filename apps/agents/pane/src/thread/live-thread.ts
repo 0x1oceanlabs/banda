@@ -113,7 +113,7 @@ export async function readThread(
   project: ProjectId,
   thread: ThreadId
 ): Promise<Followed> {
-  const view = await engine.call("agents.thread", { thread }, { project })
+  const view = await engine.call("agents.task", { thread }, { project })
   const unknown = new Set(
     view.items.filter((item) => !knownItem(item)).map((item) => item.body.kind)
   )

@@ -54,7 +54,7 @@ test("the Sheet takes the keys, though a toast's button gives them back to the c
 test("the tiles kept from before the Sheet came are those of the kinds that come as it", () => {
   const right = { place: "right" } as const
   const panes: PaneState[] = [
-    { kind: "agents.thread", args: { thread: "t1" } },
+    { kind: "agents.task", args: { thread: "t1" } },
     { kind: "window.settings", args: { link: "" } },
     { kind: "harnesses.usage", args: {} },
     { kind: "terminal.terminal", args: {} },

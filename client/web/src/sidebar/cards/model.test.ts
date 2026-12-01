@@ -39,7 +39,7 @@ const listed = (more: Partial<Listed> = {}): Listed => ({
   said: "fix the form",
   harness: "claude",
   by: "Claude Code",
-  pane: { kind: "agents.thread", args: {} },
+  pane: { kind: "agents.task", args: {} },
   ...more,
 })
 const row = (stand: Stand, more: Partial<Listed> = {}, host?: string): Row => ({

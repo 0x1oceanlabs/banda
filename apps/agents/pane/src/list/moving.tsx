@@ -133,7 +133,7 @@ function follow(
 
 /**
  * Moves the Thread to another Project of its own machine, as
- * `agents.move_thread` does, and shows it there.
+ * `agents.move_task` does, and shows it there.
  */
 export async function moveBeside(
   window: WindowApi,
@@ -144,7 +144,7 @@ export async function moveBeside(
   const thread = listed.id as ThreadId
   try {
     await engine.commandAt(
-      "agents.move_thread",
+      "agents.move_task",
       { thread, project: to.project },
       project,
       newId(),

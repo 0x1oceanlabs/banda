@@ -973,7 +973,7 @@ export function call(window: Window, method: string, params?: object) {
 /** Work's Thread named `title`, as the engine lists it; none until it is
  * listed, and with no latest turn until its first has begun. */
 export function threadNamed(window: Window, title: string) {
-  const { threads } = call(window, "agents.threads") as {
+  const { threads } = call(window, "agents.tasks") as {
     threads: {
       id: string
       title: string

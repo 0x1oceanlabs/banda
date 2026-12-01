@@ -43,7 +43,7 @@ function machines(
         })
       case "git.status":
         return Promise.resolve({ branch: "feat/x", files: [{}, {}], ahead: 1 })
-      case "agents.pack_thread":
+      case "agents.pack_task":
         return Promise.resolve({
           move: "m",
           thread: THREAD,
@@ -157,7 +157,7 @@ test("the Thread and its folder's work are packed, carried in pieces and unpacke
       progress.push(arriving ? -1 : done / of),
   })
   expect(methods()).toEqual([
-    "m1pro agents.pack_thread",
+    "m1pro agents.pack_task",
     "m1pro git.pack_folder",
     "m1pro agents.packed",
     "devbox agents.take_piece",
@@ -166,8 +166,8 @@ test("the Thread and its folder's work are packed, carried in pieces and unpacke
     "m1pro agents.packed",
     "devbox agents.take_piece",
     "devbox git.unpack_folder",
-    "devbox agents.unpack_thread",
-    "m1pro agents.leave_thread",
+    "devbox agents.unpack_task",
+    "m1pro agents.leave_task",
     "devbox agents.send",
   ])
   const params = (method: string) =>
@@ -186,10 +186,10 @@ test("the Thread and its folder's work are packed, carried in pieces and unpacke
   ])
   // The other machine is told both machines' names, and that the folder
   // came; this one, where the Thread went.
-  expect(params("agents.unpack_thread")).toEqual([
+  expect(params("agents.unpack_task")).toEqual([
     { move: "m", sha256: "aa", from: "m1pro", on: "devbox", folder: true },
   ])
-  expect(params("agents.leave_thread")).toEqual([
+  expect(params("agents.leave_task")).toEqual([
     { move: "m", project: THERE, machine: "devbox" },
   ])
   expect(params("agents.send")).toEqual([{ thread: THREAD, text: "go on" }])
@@ -201,9 +201,9 @@ test("a Thread that moves alone carries no bundle, and says the folder did not c
   const { way, asked, methods } = machines()
   await carry(way, { kind: "stays", why: "…" })
   expect(methods().filter((asked) => asked.includes("git."))).toEqual([])
-  const unpack = asked.find(([, method]) => method === "agents.unpack_thread")
+  const unpack = asked.find(([, method]) => method === "agents.unpack_task")
   expect(unpack?.[2]).toMatchObject({ folder: false })
-  expect(methods().at(-1)).toBe("m1pro agents.leave_thread")
+  expect(methods().at(-1)).toBe("m1pro agents.leave_task")
 })
 
 test("stopped before the other machine unpacks, nothing there changes", async () => {
@@ -218,7 +218,7 @@ test("stopped before the other machine unpacks, nothing there changes", async ()
   expect(methods().filter((asked) => asked.startsWith("devbox"))).toEqual([
     "devbox agents.take_piece",
   ])
-  expect(methods()).not.toContain("m1pro agents.leave_thread")
+  expect(methods()).not.toContain("m1pro agents.leave_task")
 })
 
 test("a Thread that does not leave stays, and the other machine gives its copy back", async () => {
@@ -226,10 +226,10 @@ test("a Thread that does not leave stays, and the other machine gives its copy b
     code: "conflict",
     message: "The Task changed as it moved, and stays here: move it again.",
   })
-  const { way, methods } = machines({ "agents.leave_thread": went })
+  const { way, methods } = machines({ "agents.leave_task": went })
   await expect(carry(way, goes, { message: "go on" })).rejects.toBe(went)
   expect(methods().slice(-2)).toEqual([
-    "m1pro agents.leave_thread",
+    "m1pro agents.leave_task",
     "devbox agents.give_back",
   ])
 })
@@ -240,11 +240,11 @@ test("a Thread the other machine does not take says where its folder's work is, 
     message:
       "devbox has no Codex: add it there, or move the Task to another Harness first.",
   })
-  const { way, methods } = machines({ "agents.unpack_thread": none })
+  const { way, methods } = machines({ "agents.unpack_task": none })
   await expect(carry(way, goes)).rejects.toThrow(
     "devbox has no Codex: add it there, or move the Task to another Harness first. The folder's work is on devbox already, on feat/x."
   )
-  expect(methods()).not.toContain("m1pro agents.leave_thread")
+  expect(methods()).not.toContain("m1pro agents.leave_task")
   expect(methods()).not.toContain("devbox agents.give_back")
 })
 
@@ -257,5 +257,5 @@ test("a message that is not sent comes back with its words, after the Thread mov
   expect(failed).toBeInstanceOf(Unsent)
   expect((failed as Unsent).words).toBe("go on")
   expect((failed as Unsent).message).toBe("The Task is held.")
-  expect(methods()).toContain("m1pro agents.leave_thread")
+  expect(methods()).toContain("m1pro agents.leave_task")
 })

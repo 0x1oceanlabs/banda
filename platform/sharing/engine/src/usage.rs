@@ -268,16 +268,16 @@ mod tests {
 
     #[test]
     fn a_pane_opened_is_one_the_arrangement_did_not_have() {
-        let before = arrangement(&[("1", "agents.thread")]);
+        let before = arrangement(&[("1", "agents.task")]);
         let changes = [
             (
                 "opened".to_owned(),
-                arrangement(&[("1", "agents.thread"), ("2", "terminal.terminal")]),
+                arrangement(&[("1", "agents.task"), ("2", "terminal.terminal")]),
             ),
             // Moved: no Pane opened.
             (
                 "moved".to_owned(),
-                arrangement(&[("2", "terminal.terminal"), ("1", "agents.thread")]),
+                arrangement(&[("2", "terminal.terminal"), ("1", "agents.task")]),
             ),
             (
                 "closed".to_owned(),
@@ -285,14 +285,14 @@ mod tests {
             ),
             (
                 "opened".to_owned(),
-                arrangement(&[("2", "terminal.terminal"), ("3", "agents.thread")]),
+                arrangement(&[("2", "terminal.terminal"), ("3", "agents.task")]),
             ),
         ];
         let (panes, workspaces) = opened(Some(&before), &changes);
         assert_eq!(
             panes,
             [
-                ("agents.thread".to_owned(), 1),
+                ("agents.task".to_owned(), 1),
                 ("terminal.terminal".to_owned(), 1)
             ]
             .into()
@@ -312,7 +312,7 @@ mod tests {
         let counts = Counts {
             threads: [("claude".to_owned(), 4)].into(),
             turns: 31,
-            panes: [("agents.thread".to_owned(), 6)].into(),
+            panes: [("agents.task".to_owned(), 6)].into(),
             projects: 2,
             workspaces: 3,
         };
@@ -327,7 +327,7 @@ mod tests {
                 "$process_person_profile": false, "$geoip_disable": true,
                 "day": "2026-11-03", "version": "0.2.0", "channel": "stable", "os": "linux",
                 "locale": "ru_UA", "country": "UA", "threads": { "claude": 4 }, "turns": 31,
-                "panes": { "agents.thread": 6 }, "projects": 2, "workspaces": 3,
+                "panes": { "agents.task": 6 }, "projects": 2, "workspaces": 3,
             })
         );
         assert_eq!(

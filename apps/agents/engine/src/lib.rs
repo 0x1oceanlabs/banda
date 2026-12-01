@@ -428,10 +428,10 @@ banda_kernel::methods! {
         /// The Tasks of this Project, the latest first: each one's ID, title
         /// and Harness, what it was last asked, how its latest turn stands,
         /// and the Questions it waits on.
-        call threads(Nothing) -> ThreadList, Read, tool "tasks", was "threads";
+        call tasks(Nothing) -> ThreadList, Read, tool "tasks", was "threads";
         /// One Task of this Project as its Person reads it: its messages and
         /// replies, its turns and what each may do now, and its settings.
-        call thread(OneThread) -> ThreadView, Read, tool "read";
+        call task(OneThread) -> ThreadView, Read, tool "read";
         /// One sub-agent of a Thread, read only, as its Pane and its row
         /// opened in place show it: its record, its own entries and the
         /// Questions it asked, and the sub-agents it started (ADR 0103,
@@ -662,15 +662,15 @@ banda_kernel::methods! {
         /// fork that has not run yet, is refused; none moves into a
         /// Project of No project. Only a Person moves a Thread (ADR 0098,
         /// decision 14).
-        command move_thread(MoveThread) -> (), Write;
+        command move_task(MoveThread) -> (), Write;
         /// Packs a Thread at rest into one artefact in this Project's
         /// data, for a Project on another machine (ADR 0116): its rows
-        /// and the files they name, as `move_thread` takes them. It
+        /// and the files they name, as `move_task` takes them. It
         /// answers the move, and its artefact's size and SHA-256. The
-        /// Thread stays here until `leave_thread`. It answers the account
+        /// Thread stays here until `leave_task`. It answers the account
         /// the Thread runs on too, for the window to ask the other
         /// machine for one of that Harness. Only a Person packs.
-        command pack_thread(OneThread) -> Packed, Write;
+        command pack_task(OneThread) -> Packed, Write;
         /// A piece of one of a packed move's files from byte `at`, 512 KiB
         /// at most, in base64, and whether more comes after it: the
         /// Thread's artefact, or with `part` "folder" the bundle of its
@@ -695,15 +695,15 @@ banda_kernel::methods! {
         /// session that came along, as Claude Code's, goes on, and one
         /// that stayed there, as Codex's, hands its next turn the
         /// Thread's history (ADR 0116, decision 5).
-        command unpack_thread(Unpack) -> Unpacked, Write;
+        command unpack_task(Unpack) -> Unpacked, Write;
         /// Takes a packed Thread out of this Project, for the `project`
         /// it was unpacked in, if it is still as it was packed and at
         /// rest; else it stays, and `give_back` there takes its copy out.
         /// `machine` names the machine it went to.
-        command leave_thread(Leave) -> (), Write;
+        command leave_task(Leave) -> (), Write;
         /// Takes the copy a move unpacked here back out, as the Thread
         /// stayed where it was: only while nothing went on with it here.
-        /// Asked only once `leave_thread` refused: after a Thread left,
+        /// Asked only once `leave_task` refused: after a Thread left,
         /// its copy here is the Thread.
         command give_back(OneMove) -> (), Write;
     }
@@ -1118,14 +1118,14 @@ fn write_fact(
 
 /// The handlers of the module's methods, one each (ADR 0014).
 impl Agents {
-    async fn threads(&self, call: Call, _: Nothing) -> Result<ThreadList, Refusal> {
+    async fn tasks(&self, call: Call, _: Nothing) -> Result<ThreadList, Refusal> {
         let doing = self.live.doings().now(call.project().id());
         let listed = move |sql: &_| store::threads(sql, &doing);
         let (at, threads) = call.project().view(listed).await?;
         Ok(ThreadList { at, threads })
     }
 
-    async fn thread(
+    async fn task(
         &self,
         call: Call,
         OneThread { thread }: OneThread,
@@ -1641,11 +1641,11 @@ impl Agents {
         .await
     }
 
-    async fn move_thread(&self, call: Call, ask: MoveThread) -> Result<(), Refusal> {
-        to_project::move_thread(&self.live, &call, ask).await
+    async fn move_task(&self, call: Call, ask: MoveThread) -> Result<(), Refusal> {
+        to_project::move_task(&self.live, &call, ask).await
     }
 
-    async fn pack_thread(
+    async fn pack_task(
         &self,
         call: Call,
         OneThread { thread }: OneThread,
@@ -1661,11 +1661,11 @@ impl Agents {
         to_machine::take_piece(&call, ask).await
     }
 
-    async fn unpack_thread(&self, call: Call, ask: Unpack) -> Result<Unpacked, Refusal> {
+    async fn unpack_task(&self, call: Call, ask: Unpack) -> Result<Unpacked, Refusal> {
         to_machine::unpack(&self.live, &self.harnesses, &call, ask).await
     }
 
-    async fn leave_thread(&self, call: Call, ask: Leave) -> Result<(), Refusal> {
+    async fn leave_task(&self, call: Call, ask: Leave) -> Result<(), Refusal> {
         to_machine::leave(&self.live, &call, ask).await
     }
 

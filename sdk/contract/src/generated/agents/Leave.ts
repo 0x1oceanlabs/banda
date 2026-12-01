@@ -2,7 +2,7 @@
 import type { ProjectId } from "../ProjectId";
 
 /**
- * What `agents.leave_thread` is asked: the move, and the Project the
+ * What `agents.leave_task` is asked: the move, and the Project the
  * Thread went to, as its machine names it.
  */
 export type Leave = { move: string, project: ProjectId, 

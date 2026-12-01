@@ -122,7 +122,7 @@ export const menusLayer = (menus: Menus) =>
                     runOwn("pane.pick", {
                       project,
                       pane: {
-                        kind: "agents.thread",
+                        kind: "agents.task",
                         args: { thread, harness: "", title },
                       },
                     })

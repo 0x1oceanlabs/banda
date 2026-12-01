@@ -312,7 +312,7 @@ export function tellBack({ wait, why, machine }: Back, open?: () => void) {
 export function hearBack(window: WindowApi): () => void {
   return window.waiting.onBack((back) => {
     const { pane, project, item } = back.wait
-    if (pane.kind !== "agents.thread") return false
+    if (pane.kind !== "agents.task") return false
     const at = window.here.get().pane
     const here = at?.project === project && at.subject === item
     tellBack(

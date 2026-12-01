@@ -21,7 +21,7 @@ export function useThreads(
 ): readonly ListedThread[] {
   const source = useMemo<Source<{ at: number; threads: ListedThread[] }>>(
     () => ({
-      read: () => engine.call("agents.threads", {}, { project }),
+      read: () => engine.call("agents.tasks", {}, { project }),
       filter: {
         module: "agents",
         kinds: ["thread.started", "turn.started", "turn.ended"],

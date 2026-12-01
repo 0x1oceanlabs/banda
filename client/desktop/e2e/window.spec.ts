@@ -2738,7 +2738,7 @@ test("an Agent opens a Pane beside its Thread without the focus, marked until th
   // It sees its Project's Panes, with what they show; it opened none.
   const seen = await agentAnswers(window, "panes", {})
   const mine = seen[0].columns[0].panes[0]
-  expect(mine).toMatchObject({ kind: "agents.thread", yours: false })
+  expect(mine).toMatchObject({ kind: "agents.task", yours: false })
 
   // A browser at a web address, as its tool says: its one tab shows it.
   const site = createServer((_, response) => {
@@ -4033,7 +4033,7 @@ test("an Agent's Group, its plate, takes its state, and its handle says its Thre
   // Window: done, and not seen, as the Person is away.
   const work = projectId(window, "Work")
   const { threads } = JSON.parse(
-    window.banda("call", "agents.threads", "--project", work)
+    window.banda("call", "agents.tasks", "--project", work)
   ).ok as { threads: { id: string; title: string }[] }
   const id = threads.find((one) => one.title === "edit the notes")!.id
   const go = JSON.stringify({ thread: id, text: "go", steer: true })
@@ -4419,7 +4419,7 @@ test("Arrange by Project puts a Project's terminal first on its workspace, in no
   }
   await arrange()
   await expect.poll(arranged).toEqual({
-    kinds: [["terminal.terminal"], ["agents.thread"], ["agents.thread"]],
+    kinds: [["terminal.terminal"], ["agents.task"], ["agents.task"]],
     loose: true,
     groups: 3,
   })
@@ -5600,7 +5600,7 @@ test("a Thread that finishes behind another window sends a system notification, 
   // Nor does its host, which every window reads, hold it seen (ADR 0096).
   const work = projectId(window, "Work")
   const listed = () =>
-    JSON.parse(window.banda("call", "agents.threads", "--project", work)).ok
+    JSON.parse(window.banda("call", "agents.tasks", "--project", work)).ok
       .threads[0] as { seen?: string; latest: { turn: string } }
   expect(listed().seen).toBeUndefined()
 
@@ -5723,7 +5723,7 @@ function hostedOf(window: Window) {
   const work = projectId(window, "Work")
   return () =>
     (
-      JSON.parse(window.banda("call", "agents.threads", "--project", work))
+      JSON.parse(window.banda("call", "agents.tasks", "--project", work))
         .ok as {
         threads: {
           id: string

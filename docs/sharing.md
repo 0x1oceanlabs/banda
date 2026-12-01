@@ -102,7 +102,7 @@ An example:
     "locale": "de_DE",
     "os": "linux",
     "panes": {
-      "agents.thread": 6,
+      "agents.task": 6,
       "terminal.terminal": 3
     },
     "projects": 2,

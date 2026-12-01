@@ -120,7 +120,7 @@ fn to(thread: &CountedThread) -> String {
     let pick = serde_json::json!({
         "project": thread.project,
         "pane": {
-            "kind": "agents.thread",
+            "kind": "agents.task",
             "args": { "thread": thread.thread, "harness": "", "title": thread.title },
         },
     });
@@ -156,7 +156,7 @@ mod tests {
         let went = URL_SAFE_NO_PAD.decode(to.strip_prefix("./#go/").unwrap());
         let went: serde_json::Value = serde_json::from_slice(&went.unwrap()).unwrap();
         assert_eq!(went["project"], asks.project.to_string());
-        assert_eq!(went["pane"]["kind"], "agents.thread");
+        assert_eq!(went["pane"]["kind"], "agents.task");
         assert_eq!(went["pane"]["args"]["thread"], asks.thread.to_string());
         assert_eq!(went["pane"]["args"]["title"], "Deploy docs");
 

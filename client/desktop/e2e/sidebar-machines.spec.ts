@@ -81,7 +81,7 @@ async function seed(arc: Arc, titles: readonly string[]): Promise<string> {
 /** Ends the turn at work in arc's Thread `title`, from arc itself. */
 function finishOnArc(arc: Arc, project: string, title: string) {
   const { ok } = JSON.parse(
-    arc.banda("call", "agents.threads", "--project", project)
+    arc.banda("call", "agents.tasks", "--project", project)
   ) as { ok: { threads: { id: string; title: string }[] } }
   const thread = ok.threads.find((one) => one.title === title)!.id
   arc.banda(

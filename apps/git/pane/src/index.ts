@@ -35,7 +35,7 @@ const switchBranch: Action = {
   title: "Switch branch",
   section: "Git",
   keys: [{ code: "KeyG", mod: true, shift: true }],
-  run: (window) => window.run("agents.thread.details", { part: PICKER }),
+  run: (window) => window.run("agents.task.details", { part: PICKER }),
 }
 
 export const git = defineModule({

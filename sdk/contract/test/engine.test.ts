@@ -319,7 +319,7 @@ test("a window calls, follows and sees refusals by their code", async () => {
   })
   expect(project.name).toBe("Work")
   // Params the engine does not take, as the CLI may send.
-  const refused = client.call("agents.thread", {} as never, {
+  const refused = client.call("agents.task", {} as never, {
     project: project.id,
   })
   await expect(refused).rejects.toBeInstanceOf(Refused)

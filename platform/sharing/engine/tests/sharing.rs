@@ -491,7 +491,7 @@ async fn a_day_goes_once_it_ends_with_what_every_project_counted() {
         json!({ "turn": "t" }),
     )
     .await;
-    let shown = opened("agents.thread", &projects[0].to_string());
+    let shown = opened("agents.task", &projects[0].to_string());
     say(&kernel, owner, None, "workspaces", "opened", shown).await;
 
     // A day later, today has ended: it goes as it is heard, once.
@@ -504,7 +504,7 @@ async fn a_day_goes_once_it_ends_with_what_every_project_counted() {
     let said = &event["properties"];
     assert_eq!(said["threads"], json!({ "claude": 1, "codex": 1 }));
     assert_eq!(said["turns"], 1);
-    assert_eq!(said["panes"], json!({ "agents.thread": 1 }));
+    assert_eq!(said["panes"], json!({ "agents.task": 1 }));
     assert_eq!(
         (&said["projects"], &said["workspaces"]),
         (&json!(2), &json!(1))

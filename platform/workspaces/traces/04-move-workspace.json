@@ -14,7 +14,7 @@
         "args": {
           "n": 1
         },
-        "kind": "agents.thread",
+        "kind": "agents.task",
         "project": "a0000000-0000-4000-8000-000000000001"
       },
       "answer": {
@@ -31,7 +31,7 @@
                 {
                   "id": "a5fad45d-a70f-5986-b408-73602b48d3e7",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 1
                   }
@@ -75,7 +75,7 @@
                 {
                   "id": "a5fad45d-a70f-5986-b408-73602b48d3e7",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 1
                   }
@@ -138,7 +138,7 @@
                 {
                   "id": "a5fad45d-a70f-5986-b408-73602b48d3e7",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 1
                   }
@@ -229,7 +229,7 @@
                 {
                   "id": "a5fad45d-a70f-5986-b408-73602b48d3e7",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 1
                   }
@@ -282,7 +282,7 @@
                 {
                   "id": "a5fad45d-a70f-5986-b408-73602b48d3e7",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 1
                   }
@@ -354,7 +354,7 @@
                 {
                   "id": "a5fad45d-a70f-5986-b408-73602b48d3e7",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 1
                   }
@@ -426,7 +426,7 @@
                 {
                   "id": "a5fad45d-a70f-5986-b408-73602b48d3e7",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 1
                   }
@@ -498,7 +498,7 @@
                 {
                   "id": "a5fad45d-a70f-5986-b408-73602b48d3e7",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 1
                   }

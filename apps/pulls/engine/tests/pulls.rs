@@ -262,11 +262,7 @@ async fn the_person_links_a_pull_request_and_sees_what_it_needs() {
     assert_eq!(first["pulls"][0]["number"], 5);
 
     let thread = world
-        .call(
-            world.person(),
-            "pulls.list_thread",
-            json!({ "thread": "t1" }),
-        )
+        .call(world.person(), "pulls.list_task", json!({ "thread": "t1" }))
         .await
         .unwrap();
     assert_eq!(thread.as_array().unwrap().len(), 1);
@@ -332,7 +328,7 @@ async fn an_agent_s_gh_pr_create_links_what_it_made_once() {
 
     // The Agent's tool names its own Thread without saying it.
     let mine = world
-        .call(agent, "pulls.list_thread", json!({}))
+        .call(agent, "pulls.list_task", json!({}))
         .await
         .unwrap();
     assert_eq!(mine[0]["number"], 7);

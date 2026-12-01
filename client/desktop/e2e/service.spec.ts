@@ -69,7 +69,7 @@ test("closing the window leaves the engine and its Agent at work, and Quit Banda
   expect(statusOf(window)).toMatchObject({ running: true, pid: started.pid })
   const projects = JSON.parse(window.banda("call", "projects.list")).ok
   const threads = JSON.parse(
-    window.banda("call", "agents.threads", "--project", projects[0].id)
+    window.banda("call", "agents.tasks", "--project", projects[0].id)
   ).ok.threads
   expect(threads[0].latest.state).toBe("running")
 
