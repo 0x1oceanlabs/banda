@@ -643,9 +643,12 @@ _The engine and the driver alone. The Pane that draws it is part b._
   sets it.** `watch` carries the Pane's size, its screen's scale and
   whether it is a phone's, and the page is laid out for the watch that
   began last. Other watchers get the same picture and fit it themselves.
-  It stays when that watcher goes, and with no watcher at all: a page
-  does not flip back. A tab no Pane ever watched is 1280 by 800, as slice
-  1 opened it, and each new tab opens so.
+  When that watcher goes and others still watch, the page is laid out
+  for the one of them that began last: a desktop's Pane does not keep a
+  phone's page once the phone went, which it did until its own size
+  changed. With no watcher left it stays as it is: a page does not flip
+  back. A tab no Pane ever watched is 1280 by 800, as slice 1 opened it,
+  and each new tab opens so.
   - A phone's page is a phone's: its width and height, its scale, a
     mobile viewport and touch (`Emulation.setDeviceMetricsOverride` with
     `mobile`, `Emulation.setTouchEmulationEnabled`), after Playwright's

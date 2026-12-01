@@ -115,10 +115,12 @@ type Tab = {
   tree: string
   /** The Agent whose calls came to it last, and the step it took. */
   driver: Driving | null
-  /** Its watchers, while it has any, and what it is laid out for: the
-   * last of them to come. Each coming and going waits for the one
-   * before it, `viewed`. */
+  /** Its watchers, while it has any, each one's viewer in the order
+   * they came (`viewers`), and what it is laid out for: the last of
+   * them to come that still watches. Each coming and going waits for
+   * the one before it, `viewed`. */
   watch: Watched | undefined
+  readonly viewers: Map<number, Viewer>
   layout: Viewer | undefined
   viewed: Promise<unknown>
 }
@@ -214,6 +216,7 @@ export function browsers(options: Options, log = console.error): Calls {
       tree: "",
       driver: null,
       watch: undefined,
+      viewers: new Map(),
       layout: undefined,
       viewed: Promise.resolve(),
     }
@@ -531,16 +534,20 @@ export function browsers(options: Options, log = console.error): Calls {
     return turn
   }
 
+  /** Lays `tab`'s page out for `viewer`, unless it is so already. */
+  const laid = async (tab: Tab, viewer: Viewer) => {
+    if (JSON.stringify(viewer) === JSON.stringify(tab.layout)) return
+    await layOut(tab.page, await tab.session(), viewer)
+    tab.layout = viewer
+  }
+
   /** The watch `watch` of `tab` begins: the page is laid out for
-   * `viewer`, as for whoever came last, and stays so when they go. The
-   * screencast starts with the tab's first watcher. Not in the tab's
-   * turn: a call that waits there holds up no watcher. */
+   * `viewer`, as for whoever came last. The screencast starts with the
+   * tab's first watcher. Not in the tab's turn: a call that waits there
+   * holds up no watcher. */
   const begun = async (tab: Tab, watch: number, viewer: Viewer) => {
     const session = await tab.session()
-    if (JSON.stringify(viewer) !== JSON.stringify(tab.layout)) {
-      await layOut(tab.page, session, viewer)
-      tab.layout = viewer
-    }
+    await laid(tab, viewer)
     tab.watch ??= await watched(
       session,
       tab.dialogs,
@@ -555,6 +562,26 @@ export function browsers(options: Options, log = console.error): Calls {
     if (watching.get(watch) !== tab) return null
     tab.watch.sharpen(viewer.scale)
     tab.watch.add(watch)
+    tab.viewers.set(watch, viewer)
+    return null
+  }
+
+  /** The watch `watch` of `tab` ended. The screencast stops with the
+   * tab's last watcher, and the page stays as it is laid out. While
+   * others watch, it is laid out for the one of them that came last: a
+   * desktop's Pane does not keep a phone's page once the phone went. */
+  const ended = async (tab: Tab, watch: number) => {
+    tab.viewers.delete(watch)
+    if (!tab.watch) return null
+    if (tab.watch.remove(watch)) {
+      tab.watch = undefined
+      return null
+    }
+    const viewer = [...tab.viewers.values()].at(-1)
+    if (!viewer) return null
+    // A tab that closed meanwhile is laid out for no one.
+    await laid(tab, viewer).catch(() => {})
+    tab.watch?.sharpen(viewer.scale)
     return null
   }
 
@@ -658,10 +685,7 @@ export function browsers(options: Options, log = console.error): Calls {
         const tab = watching.get(watch)
         if (!tab) return Promise.resolve(null)
         watching.delete(watch)
-        return viewing(tab, async () => {
-          if (tab.watch?.remove(watch)) tab.watch = undefined
-          return null
-        })
+        return viewing(tab, () => ended(tab, watch))
       }
       default:
         throw invalid(`The driver has no method "${method}".`)

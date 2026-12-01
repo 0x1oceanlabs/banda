@@ -2,7 +2,8 @@
 
 /**
  * Which tab a Pane watches, and what the Pane is: the page is laid out
- * for the Pane that began to watch last, and stays so when it goes.
+ * for the Pane that began to watch last of those that still watch, and
+ * stays as it is when the last one goes.
  */
 export type Watch = { 
 /**
