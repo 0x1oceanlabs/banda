@@ -93,6 +93,27 @@ mix them up."
    - **`banda --version` names its app first:** `Banda Dev 0.1763.0 (…)`,
      so one line says which of the two answered.
 
+5. **Which Banda it is shows wherever a Person or an Agent meets it.**
+   The two already differ in what was checked on 2026-12-01: their names
+   (Banda, Banda Dev), folders (`banda`, `banda-dev`), app ids, icons
+   (black, orange), engines' services (`banda-engine`,
+   `banda-dev-engine`), doors' ports (22632, 22633), release files and
+   casks. Four places do not tell them apart yet, and each gets the
+   channel's own sign:
+   - **The window and its Panes' own windows** are titled "Banda" in
+     every channel: the title is the app's name.
+   - **The tray and the menu bar** draw one icon for all three: Banda
+     Dev's and a checkout's carry a mark in the channel's colour.
+   - **A browser and a phone** get one page, named "Banda" with the black
+     icon, from every engine: the page's name, its icon and its theme
+     colour are the engine's channel's, so two on one home screen differ.
+   - **A build from a checkout** wears Banda Dev's orange icon: it gets
+     its own, so a trial is never taken for the Dev one works in.
+
+   An Agent learns it the same way a Person does: `banda status` and
+   `banda --version` name the app, and the Banda skill says which command
+   reaches which Banda.
+
 ## Plan
 
 It is ADR 0092's plan from step 4, changed in two places. Each step is
@@ -107,6 +128,7 @@ its own PR.
   `every`, no `hold-stable`.
 - **The commands** (decision 4), a step of its own that waits for none:
   Linux first, then the cask, then Windows.
+- **The signs** (decision 5), small PRs, the icons shown to Roma first.
 - Steps 7 and 8 as written.
 
 ## What it costs
