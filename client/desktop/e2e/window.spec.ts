@@ -4042,9 +4042,9 @@ test("an Agent's Group, its plate, takes its state, and its handle says its Thre
   // It ends its turn as the Person's word goes into it, from outside the
   // Window: done, and not seen, as the Person is away.
   const work = projectId(window, "Work")
-  const { threads } = JSON.parse(
+  const { tasks: threads } = JSON.parse(
     window.banda("call", "agents.tasks", "--project", work)
-  ).ok as { threads: { id: string; title: string }[] }
+  ).ok as { tasks: { id: string; title: string }[] }
   const id = threads.find((one) => one.title === "edit the notes")!.id
   const go = JSON.stringify({ thread: id, text: "go", steer: true })
   window.banda("call", "agents.send", "--project", work, "--params", go)
@@ -5611,7 +5611,7 @@ test("a Thread that finishes behind another window sends a system notification, 
   const work = projectId(window, "Work")
   const listed = () =>
     JSON.parse(window.banda("call", "agents.tasks", "--project", work)).ok
-      .threads[0] as { seen?: string; latest: { turn: string } }
+      .tasks[0] as { seen?: string; latest: { turn: string } }
   expect(listed().seen).toBeUndefined()
 
   // The Person clicks it: the window is in front again, the Thread seen,
@@ -5735,7 +5735,7 @@ function hostedOf(window: Window) {
     (
       JSON.parse(window.banda("call", "agents.tasks", "--project", work))
         .ok as {
-        threads: {
+        tasks: {
           id: string
           title: string
           seen?: string
@@ -5743,7 +5743,7 @@ function hostedOf(window: Window) {
           latest: { turn: string; state: string }
         }[]
       }
-    ).threads
+    ).tasks
 }
 
 /** In the page, whether the sidebar's Threads list has a row with `title`,

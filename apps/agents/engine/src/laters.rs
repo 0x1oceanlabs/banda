@@ -19,8 +19,8 @@ use ts_rs::TS;
 #[ts(export_to = "agents/")]
 pub struct LaterAsk {
     /// The Task's ID, as `tasks` lists it; an Agent's own by default.
-    #[serde(default)]
-    #[ts(optional)]
+    #[serde(default, rename = "task", alias = "thread")]
+    #[ts(optional, rename = "thread")]
     pub thread: Option<ThreadId>,
     /// How long it sleeps: `30m`, `2h`, `1d`.
     #[serde(default)]
@@ -62,8 +62,8 @@ pub struct SeeWokeAsk {
 #[ts(export_to = "agents/")]
 pub struct WakeAsk {
     /// The Task's ID, as `tasks` lists it; an Agent's own by default.
-    #[serde(default)]
-    #[ts(optional)]
+    #[serde(default, rename = "task", alias = "thread")]
+    #[ts(optional, rename = "thread")]
     pub thread: Option<ThreadId>,
 }
 

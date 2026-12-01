@@ -28,7 +28,7 @@ export function threadsIn(listed: readonly Listed[]): Thread[] {
 export function itemsOf(pulls: Pulls, threads: readonly Thread[]): Listed[] {
   const linked = new Map<string, Pull[]>()
   for (const pull of pulls.pulls)
-    for (const thread of pull.threads)
+    for (const thread of pull.tasks)
       linked.set(thread, [...(linked.get(thread) ?? []), pull])
   return threads.flatMap(({ id, agent, pane }) => {
     const its = linked.get(id)

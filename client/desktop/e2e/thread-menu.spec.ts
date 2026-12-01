@@ -177,8 +177,8 @@ test("a card's menu in the sidebar: its rows by where it stands, each with its k
 
   // Fork: a Thread from its last reply, opened in a Pane. (The fake
   // Harness names a reply to fork from as it remembers.)
-  type Threads = { threads: { id: string; title: string }[] }
-  const threads = () => (call(window, "agents.tasks") as Threads).threads
+  type Threads = { tasks: { id: string; title: string }[] }
+  const threads = () => (call(window, "agents.tasks") as Threads).tasks
   const before = threads().map(({ id }) => id)
   await card("remember apples").click({ button: "right" })
   await menu.getByRole("menuitem", { name: "Fork" }).click()

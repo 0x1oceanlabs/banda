@@ -47,7 +47,7 @@ pub fn handoff(thread: ThreadId, from: &str, items: &[Item]) -> Option<History> 
     if left_out > 0 {
         text.push_str(&format!(
             " {left_out} earlier entries are left out: read the whole Task with Banda's \
-             `read` tool, thread {thread}, when you need them."
+             `read` tool, task {thread}, when you need them."
         ));
     }
     text.push_str("]\n\n<history>\n");
@@ -81,7 +81,7 @@ pub fn missed(thread: ThreadId, on: &str, items: &[Item]) -> Option<History> {
     );
     if left_out > 0 {
         text.push_str(&format!(
-            " {left_out} entries are left out: read them with Banda's `read` tool, thread \
+            " {left_out} entries are left out: read them with Banda's `read` tool, task \
              {thread}."
         ));
     }
@@ -324,7 +324,7 @@ mod tests {
         );
         assert!(history.text.len() <= BUDGET * BYTES_PER_TOKEN + 2_000);
         assert!(history.handed.left_out > 0);
-        assert!(history.text.contains(&format!("thread {thread}")));
+        assert!(history.text.contains(&format!("task {thread}")));
     }
 
     #[test]

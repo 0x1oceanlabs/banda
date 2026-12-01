@@ -103,7 +103,7 @@ export const EMPTY: ThreadState = {
  * so nothing after has them (ADR 0103, decision 10). */
 export function fromView(view: ThreadView): ThreadState {
   const { at, items, turns, settings, offer, usage, held } = view
-  const { title, harness } = view.thread
+  const { title, harness } = view.task
   const forkedFrom = view.forked_from
   return {
     at,

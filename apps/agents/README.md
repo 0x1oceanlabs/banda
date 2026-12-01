@@ -11,7 +11,7 @@ PR.
 ## What it does
 
 - **A Thread is a session with a Harness** (ADR 0006). The first message
-  starts it: `agents.send` with a `harness` and no `thread`. Its Harness is
+  starts it: `agents.send` with a `harness` and no `task`. Its Harness is
   its own from then on, and each Thread gets an Agent ID of its own. A new
   Thread starts with full access and the options its Harness last offered,
   such as its model (`agents.defaults`). Defaults a Person sets per Harness
@@ -402,7 +402,7 @@ PR.
   from it.
 - **Agents talk by writing to each other's Threads** (ADR 0019, decision
   4). The Agent of Thread A calls `send` (the `agents.send` tool, with only
-  `thread` or `harness`, and `text`); B gets a message by A's Agent and a
+  `task` or `harness`, and `text`); B gets a message by A's Agent and a
   turn opened as asked, which waits in B's queue as a Person's would, but
   never lets a held queue go on nor joins the turn that runs. The Harness
   reads a first line naming A's title and ID and that it is not its

@@ -39,7 +39,7 @@ const thread = (more: Partial<ListedThread> = {}): ListedThread => ({
 
 const list = (at: number, ...threads: ListedThread[]): ThreadList => ({
   at,
-  threads,
+  tasks: threads,
 })
 
 /** A command's answer, held until the test gives it. */
@@ -117,7 +117,7 @@ function engineIn(state: Status["state"] = "open") {
 
 /** What the list shows of Thread t1 with what is on its way to `engine`. */
 const shownOf = (engine: Engine, listed: ThreadList) =>
-  shown(listed.threads, sendingTo(engine))[0]
+  shown(listed.tasks, sendingTo(engine))[0]
 
 test("each mark goes to its host as its command, sent once", () => {
   const { engine, asked } = engineIn()

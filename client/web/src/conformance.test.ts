@@ -97,7 +97,7 @@ function filesAnswers(method: string): JsonValue | undefined {
       inside: true,
       entries: [{ name: "a.txt", kind: "file", size: 1, modified: 1 }],
     }
-  if (method === "agents.tasks") return { at: 0, threads: [] }
+  if (method === "agents.tasks") return { at: 0, tasks: [] }
   if (method === "projects.list" || method === "harnesses.list") return []
   return undefined
 }

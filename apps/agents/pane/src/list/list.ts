@@ -91,10 +91,10 @@ export function readsAgain(state: ThreadList, event: Event): boolean {
   if (fact?.kind === "marks.moved" || fact?.kind === "thread.arrived")
     return true
   if (fact && movesSubagents(fact))
-    return state.threads.some((thread) => thread.id === event.subject)
+    return state.tasks.some((thread) => thread.id === event.subject)
   return (
     fact?.kind === "thread.rewound" &&
-    state.threads.some((thread) => thread.id === fact.payload.thread)
+    state.tasks.some((thread) => thread.id === fact.payload.thread)
   )
 }
 
@@ -149,7 +149,7 @@ function applied(state: ThreadList, event: Event): ThreadList {
   switch (fact.kind) {
     case "thread.started": {
       const { thread: id, title, harness = "", agent = "" } = fact.payload
-      if (state.threads.some((thread) => thread.id === id)) return state
+      if (state.tasks.some((thread) => thread.id === id)) return state
       const at = event.at
       // Its parent, the Thread whose Agent started it, is said only here
       // (ADR 0098, decision 24).
@@ -163,7 +163,7 @@ function applied(state: ThreadList, event: Event): ThreadList {
         updated_at: at,
         asking: [],
       }
-      return { ...state, threads: [started, ...state.threads] }
+      return { ...state, tasks: [started, ...state.tasks] }
     }
     case "message.posted": {
       const message = fact.payload.text.slice(0, LISTED_MESSAGE)
@@ -283,10 +283,10 @@ function applied(state: ThreadList, event: Event): ThreadList {
     case "thread.deleted":
     case "thread.left": {
       const { thread: id } = fact.payload
-      const threads = state.threads.filter((thread) => thread.id !== id)
-      return threads.length === state.threads.length
+      const threads = state.tasks.filter((thread) => thread.id !== id)
+      return threads.length === state.tasks.length
         ? state
-        : { ...state, threads }
+        : { ...state, tasks: threads }
     }
     default:
       return state
@@ -339,17 +339,17 @@ function change(
   how: (thread: ListedThread) => ListedThread,
   moves = false
 ): ThreadList {
-  const found = state.threads.find((thread) => thread.id === event.subject)
+  const found = state.tasks.find((thread) => thread.id === event.subject)
   if (!found) return state
   const changed = how(found)
   if (!moves) {
     if (changed === found) return state
-    const threads = state.threads.map((t) => (t === found ? changed : t))
-    return { ...state, threads }
+    const threads = state.tasks.map((t) => (t === found ? changed : t))
+    return { ...state, tasks: threads }
   }
   const moved = { ...changed, updated_at: event.at }
-  const others = state.threads.filter((thread) => thread !== found)
-  return { ...state, threads: [moved, ...others] }
+  const others = state.tasks.filter((thread) => thread !== found)
+  return { ...state, tasks: [moved, ...others] }
 }
 
 /**

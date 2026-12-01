@@ -140,7 +140,7 @@ function useRecent(
     [engine, project]
   )
   const live = useLive(engine, project, source)
-  const threads = live.state === "ready" ? live.view.threads : undefined
+  const threads = live.state === "ready" ? live.view.tasks : undefined
   return useMemo(() => recentOf(threads ?? []), [threads])
 }
 

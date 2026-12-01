@@ -13,7 +13,7 @@ function pull(number: number, threads: string[], updated = 1): Pull {
     repo: "o/r",
     number,
     url: `https://github.com/o/r/pull/${number}`,
-    threads,
+    tasks: threads,
     owner: threads[0]!,
     by: "agent",
     auto_fix: true,

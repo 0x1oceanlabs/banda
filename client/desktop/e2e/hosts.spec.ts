@@ -281,7 +281,7 @@ function threadsOf(on: Pick<Arc, "banda">, project: string) {
     on.banda("call", "agents.tasks", "--project", project)
   ) as {
     ok: {
-      threads: {
+      tasks: {
         id: string
         title: string
         latest?: { state: string; turn: string }
@@ -291,7 +291,7 @@ function threadsOf(on: Pick<Arc, "banda">, project: string) {
       }[]
     }
   }
-  return ok.threads
+  return ok.tasks
 }
 
 /** What arc's engine keeps of Thread `thread` in `project`, as JSON. */
@@ -919,8 +919,8 @@ test("another machine's Thread opens from the sidebar on its engine, waits while
     .toBeGreaterThan(Date.now())
   const { ok } = JSON.parse(
     window.banda("call", "agents.tasks", "--project", local)
-  ) as { ok: { threads: { title: string; later?: object }[] } }
-  expect(ok.threads.map(({ title, later }) => [title, later])).toEqual([
+  ) as { ok: { tasks: { title: string; later?: object }[] } }
+  expect(ok.tasks.map(({ title, later }) => [title, later])).toEqual([
     ["Sidebar for arc", undefined],
   ])
 })
@@ -1048,10 +1048,10 @@ test("another machine's Thread is seen, marked unread and archived on its engine
   const { ok } = JSON.parse(
     window.banda("call", "agents.tasks", "--project", local)
   ) as {
-    ok: { threads: { title: string; seen?: string; archived?: object }[] }
+    ok: { tasks: { title: string; seen?: string; archived?: object }[] }
   }
   expect(
-    ok.threads.map(({ title, seen, archived }) => [title, seen, archived])
+    ok.tasks.map(({ title, seen, archived }) => [title, seen, archived])
   ).toEqual([["Sidebar for arc", undefined, undefined]])
   await expect(
     page
@@ -1163,8 +1163,8 @@ test("a new Thread's Project picker groups the Projects by machine; one started 
     .toContainEqual(["Started on arc", "done"])
   const ours = JSON.parse(
     window.banda("call", "agents.tasks", "--project", local)
-  ) as { ok: { threads: { title: string }[] } }
-  expect(ours.ok.threads.map((one) => one.title)).toEqual(["Sidebar for arc"])
+  ) as { ok: { tasks: { title: string }[] } }
+  expect(ours.ok.tasks.map((one) => one.title)).toEqual(["Sidebar for arc"])
   await expect(
     arcOf(page).getByRole("option").filter({ hasText: "Started on arc" })
   ).toBeVisible()
@@ -1559,8 +1559,8 @@ test("another machine's Thread that asks has its toast name arc, and Allow and T
   }
   const { ok } = JSON.parse(
     window.banda("call", "agents.tasks", "--project", local)
-  ) as { ok: { threads: { title: string }[] } }
-  expect(ok.threads.map(({ title }) => title)).toEqual(["Sidebar for arc"])
+  ) as { ok: { tasks: { title: string }[] } }
+  expect(ok.tasks.map(({ title }) => title)).toEqual(["Sidebar for arc"])
   arc.down(false)
   await stands(page, "live", 60_000)
   // Back, and heard again, as a Thread it starts now shows in its list:

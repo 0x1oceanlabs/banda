@@ -22,7 +22,7 @@ function engineWith(kinds: Record<string, string>): Engine {
   )
   const view: ThreadView = {
     at: 0,
-    thread: { title: "", harness: "fake" } as ThreadView["thread"],
+    task: { title: "", harness: "fake" } as ThreadView["task"],
     items,
     turns: [],
     settings: EMPTY.settings,

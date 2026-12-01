@@ -22,7 +22,7 @@ export function useWriters(
     [engine, project, thread]
   )
   const live = useLive(engine, project, source)
-  const threads = live.state === "ready" ? live.view.threads : undefined
+  const threads = live.state === "ready" ? live.view.tasks : undefined
   return useMemo(() => {
     const listing: {
       threads: Map<string, ListedThread>

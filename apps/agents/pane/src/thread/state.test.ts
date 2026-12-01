@@ -434,7 +434,7 @@ test("the Thread's settings and the Harness's offer follow their facts", () => {
 test("a turn Banda kept Supervised changes the Thread's settings alone, as the engine's next view has them (ADR 0014, decision 3)", () => {
   const view = {
     at: 0,
-    thread: { title: "Fix it", harness: "fake" },
+    task: { title: "Fix it", harness: "fake" },
     items: [],
     turns: [],
     settings: { mode: "full_access", plan: false, options: {} },
@@ -489,7 +489,7 @@ test("an entry of a kind this window does not know is left out of the Thread (AD
   const [message, ...rest] = known.items
   const view = {
     at: known.at,
-    thread: { title: "hi", harness: "fake" },
+    task: { title: "hi", harness: "fake" },
     items: [
       message,
       newer("s", "reminder", "Look at the routes tomorrow"),
@@ -891,7 +891,7 @@ test("a sub-agent's edits come for its turn's changes, and go with the turn", ()
   // An engine from before sub-agents says neither.
   const older = {
     at: 0,
-    thread: { title: "Fix it", harness: "fake" },
+    task: { title: "Fix it", harness: "fake" },
     items: [],
     turns: [],
     settings: EMPTY.settings,

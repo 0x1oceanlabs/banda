@@ -65,7 +65,7 @@ test("the pull requests a module lists of a Thread go on its row, and make no ro
     repo: "o/r",
     number,
     url: `https://github.com/o/r/pull/${number}`,
-    threads: ["t1"],
+    tasks: ["t1"],
     owner: "t1",
     by: "agent",
     auto_fix: true,

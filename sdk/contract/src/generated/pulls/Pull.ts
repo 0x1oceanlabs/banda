@@ -9,9 +9,9 @@ import type { Turn } from "./Turn";
  */
 export type Pull = { url: string, 
 /**
- * The Threads that link it, the first linked first.
+ * The Tasks that link it, the first linked first.
  */
-threads: Array<string>, 
+tasks: Array<string>, 
 /**
  * The Thread that works on it: the one that made it, or else the last
  * that linked it.

@@ -596,8 +596,8 @@ printf yes > "$FAKE_AGENT_HOME/signed-in"
     states: (project) => {
       const { ok } = JSON.parse(
         banda("call", "agents.tasks", "--project", project)
-      ) as { ok: { threads: { title: string; latest?: { state: string } }[] } }
-      return ok.threads.map((thread) => [thread.title, thread.latest?.state])
+      ) as { ok: { tasks: { title: string; latest?: { state: string } }[] } }
+      return ok.tasks.map((thread) => [thread.title, thread.latest?.state])
     },
     latency: (ms) => {
       writeFileSync(at("bin/latency"), String(ms))

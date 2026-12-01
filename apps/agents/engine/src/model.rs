@@ -861,6 +861,7 @@ pub struct ThreadSummary {
 pub struct ThreadView {
     #[ts(type = "number")]
     pub at: i64,
+    #[serde(rename = "task", alias = "thread")]
     pub thread: ThreadSummary,
     pub items: Vec<Item>,
     pub turns: Vec<TurnView>,
@@ -1209,6 +1210,7 @@ pub struct WhySupervised {
 pub struct ThreadList {
     #[ts(type = "number")]
     pub at: i64,
+    #[serde(rename = "tasks", alias = "threads")]
     pub threads: Vec<ListedThread>,
 }
 

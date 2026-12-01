@@ -503,7 +503,7 @@ pub(crate) async fn working(client: &mut Client) -> Result<usize, Failure> {
         else {
             continue;
         };
-        working += (threads["threads"].as_array().into_iter().flatten())
+        working += (threads["tasks"].as_array().into_iter().flatten())
             .filter(|thread| thread["latest"]["state"] == "running")
             .count();
     }
