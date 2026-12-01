@@ -150,8 +150,9 @@ PR.
     `browser.watched`, and gets the latest once it did: a slow link
     misses frames, and none queues. One screencast feeds every watcher
     of a tab, 30 frames a second at most, and stops with the last. The
-    page is laid out for the Pane that began to watch last, a phone's
-    as a phone's, and stays so when it goes. A still page is pictured
+    page is laid out for the Pane that began to watch last of those
+    that still watch, a phone's as a phone's, and stays as it is when
+    the last one goes. A still page is pictured
     once more, sharp, for a finer screen. Only the Person watches, and
     no setting for Agents stops them; dropping the stream ends the
     watch, and the tab lives on. `browser.tabs` says each tab's

@@ -720,13 +720,69 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     await calls.call("unwatch", { watch: 1 })
     await calls.call("navigate", { tab, to: "reload", by })
     await laidOut(calls, tab, "wide 390 high 844 ratio 2.27 touch")
-    // The Pane shown last sets it, and its going changes nothing.
+    // The Pane shown last sets it.
     await seen.watch(tab, 2, phone)
     await seen.watch(tab, 3, { width: 1000, height: 700 })
     await laidOut(calls, tab, "wide 1000 high 700 ratio 1.00 mouse")
-    await calls.call("unwatch", { watch: 3 })
-    await laidOut(calls, tab, "wide 1000 high 700 ratio 1.00 mouse")
   }, 30_000)
+
+  test("a watcher that goes leaves the page to the last of those who still watch, and the last one leaves it as it is", async () => {
+    fresh()
+    const calls = driver()
+    const seen = watches(calls)
+    const { tab } = await open(calls, "/layout")
+    const desk = { width: 1000, height: 700 }
+    const wide = { width: 1200, height: 600 }
+    const phone = { width: 390, height: 844, scale: 3, phone: true }
+    const DESK = "wide 1000 high 700 ratio 1.00 mouse"
+    const PHONE = "wide 390 high 844 ratio 2.27 touch"
+    /** Acks each frame `watch` gets until one is `size`. */
+    const pictured = (watch: number, size: object) => {
+      let acked = 0
+      return until(async () => {
+        const got = seen.frames(watch)
+        if (got.length === acked) return false
+        acked = got.length
+        await seen.ack(watch)
+        const { width, height } = got.at(-1)!
+        return expect.objectContaining(size).asymmetricMatch({ width, height })
+      })
+    }
+    // A desktop's Pane watches, a phone comes and goes: the page is the
+    // desktop's again, and so is its picture, with no new watch.
+    await seen.watch(tab, 1, desk)
+    await pictured(1, desk)
+    await seen.watch(tab, 2, phone)
+    await laidOut(calls, tab, PHONE)
+    await pictured(1, { width: 390, height: 844 })
+    await calls.call("unwatch", { watch: 2 })
+    await laidOut(calls, tab, DESK)
+    await pictured(1, desk)
+    // One that did not set the layout goes: nothing changes.
+    await seen.watch(tab, 3, wide)
+    await seen.watch(tab, 4, phone)
+    await calls.call("unwatch", { watch: 3 })
+    await laidOut(calls, tab, PHONE)
+    // The last of those who remain is not the first: 5, not 1.
+    await seen.watch(tab, 5, wide)
+    await seen.watch(tab, 6, phone)
+    await calls.call("unwatch", { watch: 6 })
+    await laidOut(calls, tab, "wide 1200 high 600 ratio 1.00 mouse")
+    await calls.call("unwatch", { watch: 5 })
+    await laidOut(calls, tab, PHONE)
+    await calls.call("unwatch", { watch: 4 })
+    await laidOut(calls, tab, DESK)
+    // The last watcher goes: the page stays, and a new watch of the
+    // size it had before the phone lays it out for itself.
+    await seen.watch(tab, 7, phone)
+    await calls.call("unwatch", { watch: 1 })
+    await calls.call("unwatch", { watch: 7 })
+    await calls.call("navigate", { tab, to: "reload", by })
+    await laidOut(calls, tab, PHONE)
+    await seen.watch(tab, 8, desk)
+    await laidOut(calls, tab, DESK)
+    await pictured(8, desk)
+  }, 60_000)
 
   test("a watcher sees who drives the tab, its step and where its hands go, and the tab closing", async () => {
     fresh()
