@@ -104,7 +104,8 @@ jobs:
           EVENT: ${{ github.event_name }}
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          commit=$(git rev-parse HEAD)
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
           echo "channel=dev" >> "$GITHUB_OUTPUT"
           # A Dev runs main's copy of this file on the commit whose `ci`
           # passed, which may be from before the count: nothing is built
@@ -116,10 +117,17 @@ jobs:
             exit 0
           fi
           # Main's history, to count: its commits without their trees, and
-          # no tag (ADR 0092, decision 5). The pack jobs keep shallow
-          # checkouts.
-          git fetch --quiet --no-tags --filter=tree:0 --unshallow origin \
-            +refs/heads/main:refs/remotes/origin/main
+          # no tag (ADR 0092, decision 5), in a clone of its own beside
+          # the checkout. Deepening the shallow checkout with the same
+          # filter crashed the runner's git 2.56.1 ("pack-objects ...
+          # repack local links") on the first Dev counted. The pack jobs
+          # keep shallow checkouts.
+          main=$RUNNER_TEMP/main.git
+          git clone --quiet --bare --no-tags --filter=tree:0 --single-branch \
+            --branch main "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$main"
+          export GIT_DIR=$main
+          # By the name scripts/version.mjs reads it by, as a checkout has it.
+          git update-ref refs/remotes/origin/main refs/heads/main
           # A PR's or a run by hand is Banda Local's version
           # (scripts/package.sh), and publishes nothing. It counts all the
           # same, for main's own commit, so a change to the count is tried
@@ -132,7 +140,7 @@ jobs:
           fi
           # No tag is read, so one pushed by hand changes no Dev's number
           # (ADR 0092, step 2). It says the version and whether to build.
-          node scripts/version.mjs HEAD
+          node scripts/version.mjs "$commit"
           grep -q '^build=true$' "$GITHUB_OUTPUT" && publish=true || publish=false
           echo "publish=$publish" >> "$GITHUB_OUTPUT"
 
