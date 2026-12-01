@@ -121,12 +121,8 @@ export function listedImage(): string | undefined {
   }
 }
 
-/** What a command says of its Banda: a channel's name, folder and app ID. */
-type Own = {
-  readonly name: string
-  readonly folder: string
-  readonly appId: string
-}
+/** What a command says of its Banda: its name, folder and app ID. */
+type Own = Pick<typeof channel, "name" | "folder" | "appId">
 
 /** The line by which the Banda of `appId` knows a command it wrote. */
 const ownLine = (appId: string) =>
@@ -138,7 +134,7 @@ const ownLine = (appId: string) =>
  * finds it (hosts.ts), and refuses under another name, as a link to it
  * has: `banda` is never Banda Dev.
  */
-export function commandText(own: Own, copies: string): string {
+function commandText(own: Own, copies: string): string {
   const kept = `'${copies.replaceAll("'", `'\\''`)}'`
   return `#!/bin/sh
 # ${own.name}'s command, ${own.folder} (ADR 0141, decision 4).
