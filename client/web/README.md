@@ -246,6 +246,17 @@ PR.
     (`useLookSound`); until the first look comes, the defaults play.
     Electron lets the page play sound before the first click.
 
+- **The page is one build for Banda, Banda Dev and a checkout** (ADR
+  0141, decision 5). What a browser or a phone sees of which Banda it is
+  comes from files, not from the page's code: `index.html`'s title and
+  theme colour, `public/manifest.webmanifest` and the icons are Banda's,
+  and `public/channels/<folder>/` holds Banda Dev's and a checkout's,
+  drawn by `client/desktop/icons/draw.mjs` from the channel's name and
+  colour. The build writes each of those folders its own `index.html`
+  (`vite.config.ts`), and the engine of that Banda serves its folder's
+  files first (`engine/src/page.rs`). The desktop's window loads the
+  page's own, whichever Banda it is.
+
 ## Checks
 
 - **Architecture tests.** In the window

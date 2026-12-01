@@ -28,6 +28,12 @@ same PR.
   key, `host_key`. The door serves a file's bytes and a page as the API's
   port does, and answers a plain `GET /` with one line, this machine's
   name and its host key, for a person who checks a pipe with `curl`.
+  To a browser it serves the window's page (`src/page.rs`), one build
+  for every Banda, as its own: a file is looked for first in the build's
+  `channels/<this Banda's folder>/`, which holds the first file with the
+  app's name and theme colour, the manifest and the icons of Banda Dev
+  and of a build from a checkout, so two Bandas on one home screen
+  differ (ADR 0141, decision 5).
   The API takes no request a proxy carried: one with `Forwarded`,
   `X-Forwarded-*` or `Tailscale-*`, or whose `Host` is not this
   machine's loopback, is refused, so the owner's secret is taken from no

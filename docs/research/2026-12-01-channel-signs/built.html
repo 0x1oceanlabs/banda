@@ -108,6 +108,17 @@
         </p>
         <div class="card" id="wokes"></div>
       </section>
+      <section id="page">
+        <h2>4. The page a browser or a phone gets</h2>
+        <p class="note">
+          What an engine of each channel served at its door, read with curl on
+          2026-12-01: the manifest's name and theme colour, the first file's
+          title, and its <code>apple-touch-icon.png</code> (180 px) and
+          <code>icon-192.png</code>, shown here at 60 px with a phone's corners
+          and at 18 px as a tab's.
+        </p>
+        <div class="card" id="pages"></div>
+      </section>
     </div>
     <script>
       const ICONS = "../../../client/desktop/icons"
@@ -157,6 +168,20 @@
         "</div>"
       document.getElementById("wokes").innerHTML =
         `<div class="row">${["light", "dark"].flatMap((on) => [16, 32].map((px) => woke(on, px))).join("")}</div>`
+
+      const PAGE = "../../../client/web/public"
+      const SERVED = [
+        ["Banda", "", "#141414"],
+        ["Banda Dev", "channels/banda-dev/", "#f26b1d"],
+        ["Banda Local", "channels/banda-local/", "#f5c542"],
+      ]
+      document.getElementById("pages").innerHTML = SERVED.map(
+        ([name, own, theme]) =>
+          `<div class="row"><img src="${PAGE}/${own}apple-touch-icon.png" width="60" height="60" style="border-radius:13.5px" alt="" />` +
+          `<img src="${PAGE}/${own}icon-192.png" width="18" height="18" style="border-radius:4px" alt="" />` +
+          `<span class="who">${name}</span>` +
+          `<span class="ground" style="background:${theme};color:${theme === "#141414" ? "#fff" : "#141414"}">theme_color ${theme}</span></div>`
+      ).join("")
     </script>
   </body>
 </html>
