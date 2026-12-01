@@ -1331,13 +1331,15 @@ const APPS = new Set(
 test("no page code but Threads' names a Thread's verb", () => {
   const threads = join(root, "apps/agents/pane/src")
   // What others may name of a Thread's: New Thread, an intent with B8, the
-  // facts they hear, and the Slot of its details card they fill. Any other
-  // `task.…` or `thread.…`, a template's too, is a verb.
+  // facts they hear, and the Slots they fill, of its details card and of
+  // a tool call's line. Any other `task.…` or `thread.…`, a template's
+  // too, is a verb.
   const others = new Set([
     "task.new",
     "thread.started",
     "thread.rewound",
     "thread.details",
+    "thread.call",
   ])
   const verb = (what: string) =>
     ((what.startsWith("task.") || what.startsWith("thread.")) &&
@@ -1526,6 +1528,7 @@ test("the page keeps no more stores in a module than the list holds", () => {
 const SLOT_READERS = {
   "limits.account": "platform/harnesses/pane/src/LimitsWidget.tsx",
   "pane.header": "client/web/src/tiling/PaneSlot.tsx",
+  "thread.call": "apps/agents/pane/src/entries/call.tsx",
   "thread.details": "apps/agents/pane/src/thread/Details.tsx",
 }
 
@@ -2516,6 +2519,11 @@ const DEVICE_HELPERS: Record<string, PastHandle[]> = {
   "client/ui/src/lib/file-drag-out.ts": ["@banda/ui/desktop"],
   // Decision 3: a public page opens in this device's browser.
   "client/ui/src/lib/links.ts": ["window.open"],
+  // ADR 0132, decision 1: a browser Pane is one kind for both of a tab's
+  // places. A tab of the Person's runs in this device's web view,
+  // whichever machine its Pane's Project is on; a machine's tab reaches
+  // nothing of the device, and is watched through its handles.
+  "apps/browser/pane/src/host.ts": ["@banda/ui/desktop"],
 }
 
 /** The steps of ADR 0106's plan. */

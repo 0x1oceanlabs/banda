@@ -1,0 +1,270 @@
+/**
+ * A machine's tab as a Pane watches it (ADR 0132, decision 6): the life
+ * of its watch, how its picture fits the Pane, and its words. The stream
+ * is `browser.watch` of the tab's machine; this holds one while the Pane
+ * shows the tab and none otherwise, opens another once the Pane's size
+ * rests, and acks each frame once it is drawn. Pure, with what it asks of
+ * the engine and the page handed in, so plain tests cover it.
+ */
+import type { Refusal } from "@banda/contract"
+import type {
+  Driving,
+  Point,
+  Watch,
+  Watched,
+  WatchEnd,
+} from "@banda/contract/browser"
+
+/** What a Pane is to the tab it watches: its page area in CSS pixels,
+ * its screen's scale, and whether it is a phone's. */
+export type Looks = Omit<Watch, "tab">
+
+/** One frame of a watch. */
+export type Frame = Extract<Watched, { kind: "frame" }>
+
+/** A size in CSS pixels. */
+export type Size = { width: number; height: number }
+
+/** Where a picture is drawn in its box, and how many of the box's pixels
+ * one of the page's is. */
+export type Fit = Size & { left: number; top: number; scale: number }
+
+/**
+ * `page`, a frame's size in the page's CSS pixels, fitted whole into
+ * `box` and centred: never stretched, so the box shows bars where its
+ * shape is not the page's. The watcher whose Pane set the layout fills
+ * its box; any other fits the picture it gets. None while either has no
+ * size.
+ */
+export function fit(page: Size, box: Size): Fit | null {
+  if (!(page.width > 0 && page.height > 0 && box.width > 0 && box.height > 0))
+    return null
+  const scale = Math.min(box.width / page.width, box.height / page.height)
+  const width = page.width * scale
+  const height = page.height * scale
+  return {
+    width,
+    height,
+    left: (box.width - width) / 2,
+    top: (box.height - height) / 2,
+    scale,
+  }
+}
+
+/** Where `at`, a place in the page's CSS pixels, is in the box of `fit`. */
+export function placed(at: Point, fit: Fit): Point {
+  return { x: fit.left + at.x * fit.scale, y: fit.top + at.y * fit.scale }
+}
+
+/** How a watch stands: no frame yet, frames, or over, and why. */
+export type Phase = "getting" | "live" | WatchEnd | "refused"
+
+/** What a watch says of its tab besides its picture. */
+export type Told = {
+  phase: Phase
+  url: string
+  title: string
+  /** The Agent whose call came to the tab last, and the turn its Task
+   * ran then (`turn`), by when it began: the Pane shows it only while
+   * that turn still runs (`drives`). */
+  driver: (Driving & { turn?: number }) | null
+  /** The site that Agent's Task asks the Person for, on this page. */
+  asks: string | null
+  /** Why the machine refused the watch, in its words. */
+  refused?: string
+}
+
+export const NOT_YET: Told = {
+  phase: "getting",
+  url: "",
+  title: "",
+  driver: null,
+  asks: null,
+}
+
+/** How long a Pane's size rests before the page is laid out for it: a
+ * drag of its edge opens one watch, not one a pixel. */
+export const RESTS = 250
+
+type Opened = {
+  looks: Looks
+  stop: () => void
+}
+
+/** What a watch asks of the engine and the page. */
+export type Around = {
+  /** Opens `browser.watch` for a Pane that looks so; returns how to drop
+   * it. `ended` hears the machine end or refuse it. */
+  open: (
+    looks: Looks,
+    hear: (said: Watched) => void,
+    ended: (refusal?: Refusal) => void
+  ) => () => void
+  /** Says the frame was drawn: `browser.watched`. */
+  ack: (watch: number, frame: number) => void
+  /** Draws a frame; done once it shows. */
+  draw: (frame: Frame) => Promise<void>
+  /** Hears what the watch says of its tab, each time it changes. */
+  tell: (told: Told) => void
+  /** The turn the Task of `agent` runs now, by when it began; none
+   * while it runs none. */
+  turnOf: (agent: string) => number | undefined
+  /** Runs `run` in `ms`; returns how to take it back. */
+  later: (run: () => void, ms: number) => () => void
+}
+
+const same = (a: Looks, b: Looks) =>
+  a.width === b.width &&
+  a.height === b.height &&
+  a.scale === b.scale &&
+  a.phone === b.phone
+
+/**
+ * The watch of one tab by one Pane.
+ *
+ * - `shown(looks)`: the Pane shows the tab, and looks so. The first time,
+ *   and after `hidden`, it opens a watch at once. A new size opens
+ *   another once it rested `RESTS` ms, and drops the old one then: the
+ *   page is laid out for the watch that began last.
+ * - `hidden()`: nobody sees the tab here. The watch is dropped, so
+ *   nothing streams; what it told stays, and the Pane keeps its last
+ *   picture.
+ * - A frame is drawn, then acked, which lets the next come. One of a
+ *   watch dropped meanwhile is neither.
+ * - `ended`, or a refusal, is the end: a tab that closed is not asked
+ *   for again.
+ */
+export class Watching {
+  #around: Around
+  #told: Told = NOT_YET
+  #open: Opened | null = null
+  #resting: (() => void) | null = null
+  #over = false
+
+  constructor(around: Around) {
+    this.#around = around
+  }
+
+  get told(): Told {
+    return this.#told
+  }
+
+  shown(looks: Looks): void {
+    if (this.#over) return
+    this.#resting?.()
+    this.#resting = null
+    if (!this.#open) return this.#begin(looks)
+    if (same(this.#open.looks, looks)) return
+    this.#resting = this.#around.later(() => {
+      this.#resting = null
+      this.#begin(looks)
+    }, RESTS)
+  }
+
+  hidden(): void {
+    this.#resting?.()
+    this.#resting = null
+    this.#open?.stop()
+    this.#open = null
+  }
+
+  #say(change: Partial<Told>): void {
+    this.#told = { ...this.#told, ...change }
+    this.#around.tell(this.#told)
+  }
+
+  #end(phase: Phase, refused?: string): void {
+    this.#over = true
+    this.hidden()
+    this.#say({ phase, driver: null, asks: null, refused })
+  }
+
+  /** Opens a watch for `looks`, then drops the one before it: the
+   * screencast never stops between them. */
+  #begin(looks: Looks): void {
+    const before = this.#open
+    const opened: Opened = { looks, stop: () => {} }
+    this.#open = opened
+    const mine = () => this.#open === opened
+    opened.stop = this.#around.open(
+      looks,
+      (said) => {
+        if (mine()) this.#hear(said, mine)
+      },
+      (refusal) => {
+        if (!mine()) return
+        // A tab the machine has no more is a tab that closed.
+        if (refusal?.code === "not_found") this.#end("closed")
+        else this.#end("refused", refusal?.message)
+      }
+    )
+    before?.stop()
+  }
+
+  #hear(said: Watched, mine: () => boolean): void {
+    switch (said.kind) {
+      case "page":
+        return this.#say({ url: said.url, title: said.title })
+      case "state": {
+        const driver = said.driver && {
+          ...said.driver,
+          turn: this.#around.turnOf(said.driver.agent),
+        }
+        return this.#say({ driver, asks: said.asks })
+      }
+      case "ended":
+        return this.#end(said.why)
+      case "frame":
+        void this.#around
+          .draw(said)
+          // A picture that would not draw is not shown, and the next
+          // still comes.
+          .catch(() => {})
+          .then(() => {
+            if (!mine()) return
+            this.#around.ack(said.watch, said.frame)
+            if (this.#told.phase === "getting") this.#say({ phase: "live" })
+          })
+    }
+  }
+}
+
+/**
+ * Whether the Agent a watch names drives its tab now, as the pill and the
+ * cursor say it: only while the turn its Task ran at its last step still
+ * runs (`now`, by when it began). The machine goes on naming it after the
+ * turn ended, as it hears of no turn.
+ */
+export function drives(driver: Told["driver"], now: number | undefined) {
+  return driver !== null && driver.turn !== undefined && driver.turn === now
+}
+
+/** What the empty place says before the first frame. */
+export const gettingWords = (machine: string) =>
+  `Getting the page from ${machine}`
+
+/** What the empty place says of a watch that is over. */
+export function overWords(told: Told, machine: string): string | undefined {
+  switch (told.phase) {
+    case "closed":
+      return `This tab was closed on ${machine}.`
+    case "stopped":
+      return `The browser on ${machine} stopped, and this tab closed with it.`
+    case "refused":
+      return told.refused ?? `${machine} does not show this tab.`
+    default:
+      return undefined
+  }
+}
+
+/** What a click in a tab the Person only watches says, and for how long. */
+export const ONLY_WATCH = "You can watch this tab. Acting in it comes later."
+export const SAID_FOR = 3000
+
+/** The machine's tab `browser_open` answered with, by its id; none in
+ * any other answer. The words are the engine part's own (`open` in
+ * `apps/browser/engine/src/lib.rs`), which a test holds this to. */
+export function openedTab(answer: string): number | undefined {
+  const found = /^Opened tab (\d+)\./.exec(answer)
+  return found ? Number(found[1]) : undefined
+}

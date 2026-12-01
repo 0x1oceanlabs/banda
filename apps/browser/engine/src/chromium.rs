@@ -151,10 +151,14 @@ impl Chromium {
         Arc::new(Self::pinned(data, Pin::ours(), system()))
     }
 
-    /// As [`Chromium::of`], with a pin and a system of a test's own.
+    /// As [`Chromium::of`], with a pin and a system of a test's own. Its
+    /// folder is named whole, links followed: AppArmor knows the program
+    /// by where it really is, so the profile names that path, and a data
+    /// folder reached through a link gets its sandbox too.
     pub fn pinned(data: &Path, pin: Pin, system: Option<&'static str>) -> Chromium {
+        let folder = data.join("browser");
         Chromium {
-            folder: data.join("browser"),
+            folder: dunce::canonicalize(&folder).unwrap_or(folder),
             pin,
             system,
             apparmor: AppArmor::default(),

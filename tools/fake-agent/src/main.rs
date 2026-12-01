@@ -73,7 +73,9 @@
 //!   `doing reply` say a piece of a thought or of the reply instead, and
 //!   `doing compact` compacts the context as Claude Code says it does.
 //!   Another `doing …` moves on to that; anything else ends the call and
-//!   replies.
+//!   replies. `answered` and words end the call with those words as what
+//!   it answered, as a tool of Banda's does, and the turn goes on until
+//!   the next message.
 //! - `silent` and a number: says nothing for that many seconds, then
 //!   replies.
 //! - `run`: runs the tests, printing as Codex does; `loud` far more than a
@@ -717,13 +719,29 @@ async fn doing(
         let Some(next) = steered_on(fake, session, steered).await else {
             return Ok(StopReason::Cancelled);
         };
+        let mut next = next;
         if called {
-            let done = ToolCallUpdateFields::new().status(ToolCallStatus::Completed);
+            let mut done = ToolCallUpdateFields::new().status(ToolCallStatus::Completed);
+            // What the call answered, as a tool of Banda's answers in
+            // words; the turn goes on until the next message.
+            let answered = past_machine(&next)
+                .strip_prefix("answered ")
+                .map(str::to_owned);
+            if let Some(answer) = &answered {
+                let said = ContentBlock::Text(TextContent::new(answer.clone()));
+                done = done.content(vec![ToolCallContent::Content(Content::new(said))]);
+            }
             say(
                 cx,
                 session,
                 SessionUpdate::ToolCallUpdate(ToolCallUpdate::new(id, done)),
             )?;
+            if answered.is_some() {
+                let Some(after) = steered_on(fake, session, steered).await else {
+                    return Ok(StopReason::Cancelled);
+                };
+                next = after;
+            }
         }
         words = next;
     }

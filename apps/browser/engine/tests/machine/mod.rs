@@ -982,7 +982,7 @@ async fn a_machine_s_tab_is_not_handed_to_the_person_yet() {
     refused(
         machine.call("browser.handoff", hand).await,
         Code::Conflict,
-        "Your Person cannot see this tab yet. Say what you need from them in your message instead.",
+        "Your Person can watch this tab, and cannot act in it yet. Say what you need from them in your message instead.",
     );
     assert_eq!(machine.asked(), ["open"]);
 }

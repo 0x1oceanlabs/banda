@@ -2,12 +2,15 @@ import { expect, test } from "vitest"
 import {
   afterTabKey,
   type BrowserArgs,
+  browserWatching,
   keepClosed,
   lastClosed,
+  machineTab,
   readArgs,
   showing,
   stepped,
   type Tab,
+  watchingAt,
   withChanged,
   withoutTab,
   withTab,
@@ -119,4 +122,33 @@ test("a browser an Agent opens at an address is its Project's Agents', and a tab
     url: "",
     title: "",
   })
+})
+
+test("a machine's tab is in the row as any other, and names the tab it watches", () => {
+  const args = withTab(of("ab", 0), machineTab("m", 100001, "https://m.test/"))
+  expect(ids(args)).toBe("abm:2")
+  expect(args.tabs[2]).toEqual({
+    id: "m",
+    url: "https://m.test/",
+    title: "",
+    machine: 100001,
+  })
+  expect(watchingAt(args, 100001)).toBe(2)
+  expect(watchingAt(args, 100002)).toBe(-1)
+  // Its watch says where its page went: it keeps that, and what it watches.
+  const moved = withChanged(args, {
+    ...args.tabs[2]!,
+    url: "https://m.test/next",
+    title: "Next",
+  })
+  expect(moved.tabs[2]).toMatchObject({ title: "Next", machine: 100001 })
+  // Its close button takes it out of the row alone; the last one closes
+  // the Pane.
+  expect(ids(withoutTab(args, 2))).toBe("ab:1")
+  const alone = browserWatching(100001, "https://m.test/")
+  expect(alone.tabs).toHaveLength(1)
+  expect(alone.tabs[0]).toMatchObject({ machine: 100001 })
+  expect(withoutTab(alone, 0)).toBeNull()
+  // Kept as it is across a reload of the window.
+  expect(readArgs(JSON.parse(JSON.stringify(args)), "x")).toEqual(args)
 })

@@ -715,8 +715,6 @@ _The engine and the driver alone. The Pane that draws it is part b._
   **Not tried:** a real link between two machines; a client; macOS and
   Windows.
 - **Not yet:**
-  - The Pane (part b), which draws the frames, the pill and the cursor,
-    acks each frame once drawn, and marks the machine in its tab row.
   - Who drives stays after the Agent's turn ended: the engine part
     hears of no turn. The Pane knows which Agents work, as the window's
     does (`apps/browser/pane/src/threads.ts`), and hides the pill then.
@@ -729,3 +727,117 @@ _The engine and the driver alone. The Pane that draws it is part b._
     told with the next frame.
   - Binary frames (decision 6's last point): a frame is base64 in JSON,
     a third heavier than its JPEG.
+
+### A Pane watches (slice 2, part b)
+
+_The browser Pane draws a machine's tab from its frames, on the desktop
+window and on the web client, to look at only. Roma's picks of
+2026-12-01 on the mock are named by their numbers there._
+
+- **A tab of a browser Pane may be a machine's**: it names the tab it
+  watches, `machine`, by its id as `browser.tabs` lists it, in the
+  Pane's args beside its last address and title
+  (`apps/browser/pane/src/tabs.ts`). So it comes back with the window. A
+  tab its machine has no more, as after its engine restarted, is
+  refused `not_found`, and says it closed.
+- **The Pane reaches the Project's machine through the session it is
+  given**, as every Pane does: `browser.watch`, `browser.watched` and
+  `browser.tabs` go to the machine that has the Pane's Project. For
+  that the kind opens on another machine's Project (`elsewhere`), but
+  only while all its tabs are that machine's: a Pane with a tab of this
+  device does not, so New Pane on arc still offers no browser, and an
+  arc Agent's `open_pane` still loads no page on the Mac. In such a Pane
+  no tab of the device is opened or lent. `PaneKind.elsewhere` takes a
+  function of the args for it.
+- **The watch** (`watching.ts`, `use-watch.ts`): one stream while the
+  Pane shows the tab, none otherwise, by its Tile's Configure: hidden,
+  as on another workspace, behind another tab of a Deck, or with the
+  window away, it is dropped, and the last picture stays as it is. A
+  new size opens another once it rested 250 ms, and drops the old one
+  then. It sends its page area, the screen's scale, and `phone` in the
+  phone's form. Each frame is drawn into an image, outside React, and
+  acked once decoded. Any picture is fitted whole and centred, never
+  stretched. Only the shown tab of a Pane is watched.
+- **Pick 1, the machine's mark, B**: its icon on the tab, its name in
+  the tab's tooltip ("… · on arc"), and its icon and name once at the
+  address's end, where a tab of the Person's has its lend. This
+  machine's tabs are marked too: a machine's tab is no window's.
+- **Pick 2, no Stop**: the pill has the Task's mark, its title, which
+  goes to the Task, and the step. It shows, with the glow and the
+  cursor, only while the turn the Task ran at the Agent's last step
+  still runs, as the window lists it (`drives`). The tab's own mark of
+  an Agent stops nothing either.
+- **Pick 3, a click**: "You can watch this tab. Acting in it comes
+  later.", for 3 s, where the pill is. Nothing reaches the page, by
+  pointer, wheel or key (pick 7).
+- **Pick 4, how it appears**: Threads has a Slot on a tool call's line,
+  `thread.call`, which gives the Thread and what the call answered; the
+  browser fills it (`WatchCall.tsx`). It knows its own tool's answer,
+  "Opened tab 100001.", and offers **Watch** while `browser.tabs` of
+  that machine still lists the tab: under the pointer on the desktop,
+  always on a phone. While the call's turn runs and its line is drawn,
+  so while the Task shows, the tab appears by itself, once in a
+  window's run, beside the Task by the rule a window's tab an Agent
+  opens goes by (`placing.ts`), and the Person's Pane keeps the focus.
+  On a phone it does not: Watch opens it there, the whole screen.
+- **Pick 5, the layout** is the engine's rule; the Pane only says what
+  it is, and fits what it gets.
+- **Pick 6, the close button** takes the tab out of the Pane, "Stop
+  watching": the tab lives on its machine, and Watch brings it back.
+- **The states**: "Getting the page from arc" before the first frame;
+  "This tab was closed on arc." and "The browser on arc stopped, and
+  this tab closed with it.", each with Close tab; a refusal in the
+  machine's own words; while the machine is away, the Frame's pill, and
+  the last picture dimmed. "Asks to use github.com", ringed, with
+  Answer in the Task, while the Task asks for the page's site.
+- **A machine's tab has** no back, forward or reload, an address shown
+  whole and only read, no lend and no extensions' buttons.
+- **On a phone** the Pane's row is the way back, the address, the
+  machine's mark and, with more than one, how many tabs the machine has
+  for the Project: no tabs of its own. A tab of the device there still
+  says "The browser shows pages in Banda's desktop window only."
+- **A header a Pane draws itself has the Slot's start too**: the
+  Frame gives it to `PaneHeader`, so a phone's way back stands in the
+  browser's own row.
+- **The Agent is told the truth**: `browser_open`'s words and the skill
+  say the Person can watch a machine's tab and cannot act in it yet;
+  `browser_handoff` there is still refused, "Your Person can watch this
+  tab, and cannot act in it yet. Say what you need from them in your
+  message instead."
+- **The Chromium's folder is named whole, links followed**
+  (`chromium.rs`): AppArmor knows the program by where it really is, so
+  the profile names that path. A trial or a test links its `browser`
+  folder to one the system allows.
+- **Measured** on devbox, a page that moves, watched in a trial's
+  window: 123 frames in 5 s, and nothing else in the Pane's Tile
+  changed.
+- **Tried:** the unit tests of the fit, the watch's life with a stream
+  of the test's own, the tab row's model and the words; the Pane kit;
+  `browser-watch.spec.ts`, the window watching a tab arc's Agent opened
+  on arc, on Chrome for Testing 156 with its sandbox, where
+  `BANDA_CHROMIUM` names it: by itself beside the Task, the frames,
+  arc's mark, the pill, a click, the acks, the close button, nothing
+  streaming meanwhile, Watch. By hand in a trial on devbox, its engine
+  started alone, the real page of Banda's pull requests: the window at
+  1440 and 728, light, and the web client as a phone at the engine's
+  door. **Not tried:** a real link between two machines; a real
+  Harness, whose call's line the Slot reads; macOS and Windows; a real
+  phone.
+- **Found, not fixed:** after a phone watched and went, a Pane that
+  opens a watch of the very size the page had before the phone keeps
+  getting the phone's layout until its size changes. The Pane asked
+  with the right size; the cause is in the engine or the driver.
+- **Not yet:**
+  - A tab's id comes again after its machine's engine restarted: a
+    Pane or a line that kept one may then show another tab of the
+    Project.
+  - A tab the Person stopped watching appears by itself once more
+    after the window is reloaded while its call's turn still runs.
+  - A Task scrolled away from its call's line as the tab opens gets no
+    Pane by itself; Watch is on the line.
+  - The picture of a tab not shown is not kept: a tab shown again says
+    "Getting the page" until its first frame.
+  - Each Watch on a phone opens a Pane of its own, which its way back
+    closes.
+  - Slice 3: the Person acting, Stop, the site's answer on the pill,
+    handoff, "Open on arc", closing a machine's tab.

@@ -11,8 +11,20 @@ import { newId, type ProjectId } from "@banda/contract"
  * Project's Agents names that Project, `agents`, and loads in their
  * profile, apart from the Person's; it keeps it for as long as it lives,
  * a restart too (ADR 0083, decision 4). The Person's names none.
+ *
+ * A machine's tab names the tab it watches, `machine`, as `browser.tabs`
+ * of the Pane's Project's machine lists it (ADR 0132, decision 1): it
+ * runs there, and the Pane draws it from its frames. Its address and
+ * title are what the watch said last. One the machine has no more, as
+ * after its engine restarted, says it closed.
  */
-export type Tab = { id: string; url: string; title: string; agents?: ProjectId }
+export type Tab = {
+  id: string
+  url: string
+  title: string
+  agents?: ProjectId
+  machine?: number
+}
 
 /** A browser Pane's tabs, and which one it shows. */
 export type BrowserArgs = { tabs: Tab[]; shown: number }
@@ -23,6 +35,17 @@ export const NEW_BROWSER: BrowserArgs = { tabs: [], shown: 0 }
 /** A tab with nothing in it yet: the Person's, or one of `agents`'. */
 export function blankTab(id: string, agents?: ProjectId): Tab {
   return { id, url: "", title: "", ...(agents ? { agents } : {}) }
+}
+
+/** A tab that watches the machine's tab `machine`, last seen at `url`. */
+export function machineTab(id: string, machine: number, url = ""): Tab {
+  return { id, url, title: "", machine }
+}
+
+/** Where `args` has a tab that watches the machine's tab `machine`; -1
+ * when it has none. */
+export function watchingAt(args: BrowserArgs, machine: number): number {
+  return args.tabs.findIndex((tab) => tab.machine === machine)
 }
 
 /**
@@ -155,6 +178,11 @@ export function readArgs(
   if ("tabs" in kept && Array.isArray(kept.tabs)) return kept
   const url = "url" in kept && typeof kept.url === "string" ? kept.url : ""
   return url ? browserAt(url, id, project) : NEW_BROWSER
+}
+
+/** A browser whose one tab watches the machine's tab `machine`. */
+export function browserWatching(machine: number, url?: string): BrowserArgs {
+  return { tabs: [machineTab(newId(), machine, url)], shown: 0 }
 }
 
 /** A browser that opens `url` in its one tab, `id`: the Person's, or one

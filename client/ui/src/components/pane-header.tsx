@@ -23,6 +23,9 @@ import { useKeyLabel } from "../hooks/use-key-of"
  * for a right click.
  */
 type Tile = {
+  /** What the Window and the Apps show of the Pane at its header's
+   * start, as a phone's way back and a Thread's Mark. */
+  start?: ReactNode
   /** Banda's buttons, after the Pane's own: the Pane menu's. */
   actions?: ReactNode
   /** The Pane menu's rows, which a right click on the header opens. */
@@ -120,6 +123,7 @@ function PaneHeader({
       }}
     >
       {Icon && <Icon className="size-4 shrink-0 text-muted-foreground" />}
+      {tile.start}
       {children}
       <div
         data-slot="pane-buttons"

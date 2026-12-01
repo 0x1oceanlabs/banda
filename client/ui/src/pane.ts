@@ -245,8 +245,10 @@ export type PaneKind<A extends { [key: string]: JsonValue }> = {
   /** It opens for a Project of another host of `hosts.toml` too, on that
    * host's engine, which it reaches only through the API, as a Thread
    * does (ADR 0081, decision 4). Another kind there says it is not on
-   * that host yet: it would reach this machine's files. */
-  elsewhere?: true
+   * that host yet: it would reach this machine's files. A kind that
+   * reaches that host only with some args says which, as a browser
+   * whose tabs are all that machine's (ADR 0132, decision 1). */
+  elsewhere?: true | ((args: A) => boolean)
   /** It comes as the Sheet, in from the right edge over the tiles, not as
    * a tile, as Settings and Usage do (ADR 0102, decision 5). */
   sheet?: true
