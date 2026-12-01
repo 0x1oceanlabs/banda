@@ -37,10 +37,10 @@ function FindAsk({ words, at, found }: FindProps) {
           <SquarePenIcon className="size-4 shrink-0" />
         ),
         detail: first?.name,
-        run: (window) => window.run("thread.new", start()),
+        run: (window) => window.run("task.new", start()),
         acts: harnesses.map((harness) => ({
           title: `Start on ${harness.name}`,
-          run: (window) => window.run("thread.new", start(harness.id)),
+          run: (window) => window.run("task.new", start(harness.id)),
         })),
       },
     ]

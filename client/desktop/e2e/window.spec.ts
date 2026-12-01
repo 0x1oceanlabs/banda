@@ -8428,7 +8428,7 @@ test("an Agent binds Banda's keys for its Person: Alt+M fills the column, Ctrl+A
   // A key that acts as the Person is theirs alone to bind (ADR 0083).
   const asPerson = await agentCalls(window, "keys_bind", {
     key: "Ctrl+Alt+J",
-    action: "thread.new",
+    action: "task.new",
     args: { ask: "hello" },
   })
   expect(asPerson.isError).toBe(true)

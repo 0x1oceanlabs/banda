@@ -171,7 +171,7 @@ async function suggestIntoField(window: WindowApi, at: At): Promise<void> {
 
 /** The Thread's own title, renamed: its field, or a title given. */
 const rename: ItemAction = {
-  id: "thread.rename",
+  id: "task.rename",
   section: "Tasks",
   title: "Rename the Task you look at",
   keys: [{ code: "F2" }],
@@ -201,7 +201,7 @@ const rename: ItemAction = {
 /** A title from the Thread's Harness's small model: in its field while it
  * is open, else at once, with Undo. */
 const suggest: ItemAction = {
-  id: "thread.suggest-title",
+  id: "task.suggest-title",
   section: "Tasks",
   title: "Suggest a title for the Task you look at, and rename it",
   keys: [{ code: "F2", shift: true }],
@@ -242,7 +242,7 @@ const previous: ItemAction = {
  * so it goes there (ADR 0096); a Pane that shows the Thread leaves it as
  * it is until the Person leaves the Thread and comes back. */
 const unread: ItemAction = {
-  id: "thread.unread",
+  id: "task.unread",
   section: "Tasks",
   title: "Mark the Task you look at as unread, or as read",
   keys: [{ code: "KeyU", mod: true, shift: true }],
@@ -356,7 +356,7 @@ function untilOf(args?: Args): Until | undefined {
 /** Later…: till a time, till its turn ends, or Someday; asked for none,
  * the Window's picker asks when, and wakes one that sleeps. */
 const later: ItemAction = {
-  id: "thread.later",
+  id: "task.later",
   section: "Tasks",
   title: "Move the Task you look at to Later, or wake it",
   keys: [{ code: "KeyZ", mod: true }],
@@ -388,7 +388,7 @@ const later: ItemAction = {
 
 /** Wake now, for a Thread that sleeps. */
 const wake: ItemAction = {
-  id: "thread.wake",
+  id: "task.wake",
   section: "Tasks",
   title: "Wake the Task you look at from Later",
   args: itemArgs(),
@@ -416,7 +416,7 @@ const wake: ItemAction = {
  * away is not sent, and keeps its Panes. Without `archived`, nothing.
  */
 const archive: ItemAction = {
-  id: "agents.archive-thread",
+  id: "agents.archive-task",
   section: "Tasks",
   title: "Archive a Task on its host, or bring it back",
   unlisted: true,
@@ -460,7 +460,7 @@ const archive: ItemAction = {
  * lets no Agent delete a Thread, and the window deletes as its Person.
  */
 const remove: ItemAction = {
-  id: "agents.delete-thread",
+  id: "agents.delete-task",
   section: "Tasks",
   title: "Delete a Task on its host, for good",
   unlisted: true,
@@ -516,7 +516,7 @@ function hostOf(window: WindowApi, project: string): string | undefined | null {
  * wall between Projects, where the other Project's Agents read it.
  */
 const move: ItemAction = {
-  id: "agents.move-thread",
+  id: "agents.move-task",
   section: "Tasks",
   title: "Move a Task to another Project",
   unlisted: true,
@@ -580,7 +580,7 @@ function withView(
  * card's Stop (ADR 0098, decision 14), whose row the Window draws. One
  * that ended meanwhile has nothing to stop. */
 const stop: ItemAction = {
-  id: "agents.stop-thread",
+  id: "agents.stop-task",
   section: "Tasks",
   title: "Stop the turn a Task works on",
   unlisted: true,
@@ -606,7 +606,7 @@ const stop: ItemAction = {
  * and opens the fork: the card's Fork (ADR 0098, decision 14), whose row
  * the Window draws. One with no such turn yet says so. */
 const fork: ItemAction = {
-  id: "agents.fork-thread",
+  id: "agents.fork-task",
   section: "Tasks",
   title: "Fork a Task at its last reply, and open the fork",
   unlisted: true,
@@ -643,7 +643,7 @@ const fork: ItemAction = {
  * card's Copy as Markdown (ADR 0098, decision 14), whose row the Window
  * draws. */
 const copy: ItemAction = {
-  id: "agents.copy-thread",
+  id: "agents.copy-task",
   section: "Tasks",
   title: "Copy a Task as Markdown",
   unlisted: true,

@@ -86,7 +86,7 @@ export function inScope<Context>(
 
 /** Whether `action`, given `args`, acts as the Person (ADR 0083,
  * decision 3): whatever it is given, or given one of the args that make
- * it so, as `thread.new`'s `ask`; as the engine's `Action::as_person`. */
+ * it so, as `task.new`'s `ask`; as the engine's `Action::as_person`. */
 export function actsAsPerson<Context>(
   action: Action<Context>,
   args?: Args

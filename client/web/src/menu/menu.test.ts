@@ -52,7 +52,7 @@ const action = (
 ): Action<Shell> => ({ id, title, section, run: () => {} })
 // The two an App says are usual, as the agents' and the browser's do.
 const actions = [
-  { ...action("thread.new", "New Task", "Tasks"), usual: true as const },
+  { ...action("task.new", "New Task", "Tasks"), usual: true as const },
   { ...action("browser.new", "New browser", "Panes"), usual: true as const },
   action("sidebar.toggle", "Show or hide the sidebar", "Tasks"),
 ]
@@ -558,7 +558,7 @@ describe("its branches and acts", () => {
     expect(wake.row).toMatchObject({
       kind: "item",
       id: "wake:t2",
-      action: "thread.wake",
+      action: "task.wake",
       project: "s1",
     })
     const asks = { ...t2, listed: { ...t2.listed, mark: "asking" as const } }

@@ -243,7 +243,7 @@ export type Action<Context = WindowApi> = {
   /** Its key acts as the Person: it sends words to an Agent, or runs or
    * opens something outside Banda (ADR 0083, decision 3). Only the Person
    * binds it so: `true` whatever it is given, or the args that make it
-   * so, as `thread.new`'s `ask`. */
+   * so, as `task.new`'s `ask`. */
   runsAsPerson?: true | readonly string[]
   /** Whether its key is its own now. While it is not, the key goes on to
    * the Pane, as `F2` to a terminal's program while no Thread has the

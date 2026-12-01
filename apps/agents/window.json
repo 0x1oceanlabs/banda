@@ -19,7 +19,7 @@
   ],
   "actions": [
     {
-      "id": "thread.new",
+      "id": "task.new",
       "title": "New Task",
       "section": "Tasks",
       "keys": [
@@ -324,7 +324,7 @@
       "scope": "visual"
     },
     {
-      "id": "thread.rename",
+      "id": "task.rename",
       "title": "Rename the Task you look at",
       "section": "Tasks",
       "keys": [
@@ -356,7 +356,7 @@
       }
     },
     {
-      "id": "thread.suggest-title",
+      "id": "task.suggest-title",
       "title": "Suggest a title for the Task you look at, and rename it",
       "section": "Tasks",
       "keys": [
@@ -402,7 +402,7 @@
       }
     },
     {
-      "id": "thread.unread",
+      "id": "task.unread",
       "title": "Mark the Task you look at as unread, or as read",
       "section": "Tasks",
       "keys": [
@@ -470,7 +470,7 @@
       }
     },
     {
-      "id": "thread.later",
+      "id": "task.later",
       "title": "Move the Task you look at to Later, or wake it",
       "section": "Tasks",
       "keys": [
@@ -511,7 +511,7 @@
       }
     },
     {
-      "id": "thread.wake",
+      "id": "task.wake",
       "title": "Wake the Task you look at from Later",
       "section": "Tasks",
       "keys": [],
@@ -531,7 +531,7 @@
       }
     },
     {
-      "id": "agents.archive-thread",
+      "id": "agents.archive-task",
       "title": "Archive a Task on its host, or bring it back",
       "section": "Tasks",
       "keys": [],
@@ -559,7 +559,7 @@
       }
     },
     {
-      "id": "agents.delete-thread",
+      "id": "agents.delete-task",
       "title": "Delete a Task on its host, for good",
       "section": "Tasks",
       "keys": [],
@@ -585,7 +585,7 @@
       "runsAsPerson": true
     },
     {
-      "id": "agents.move-thread",
+      "id": "agents.move-task",
       "title": "Move a Task to another Project",
       "section": "Tasks",
       "keys": [],
@@ -611,7 +611,7 @@
       "runsAsPerson": true
     },
     {
-      "id": "agents.stop-thread",
+      "id": "agents.stop-task",
       "title": "Stop the turn a Task works on",
       "section": "Tasks",
       "keys": [],
@@ -632,7 +632,7 @@
       }
     },
     {
-      "id": "agents.fork-thread",
+      "id": "agents.fork-task",
       "title": "Fork a Task at its last reply, and open the fork",
       "section": "Tasks",
       "keys": [],
@@ -653,7 +653,7 @@
       }
     },
     {
-      "id": "agents.copy-thread",
+      "id": "agents.copy-task",
       "title": "Copy a Task as Markdown",
       "section": "Tasks",
       "keys": [],

@@ -137,7 +137,7 @@ beforeEach(() => {
 test("a field's title is one line, its ends trimmed; an empty one gives back the first message's", () => {
   expect(cleanTitle("  Fix \n the   list ")).toBe("Fix the list")
   const { window, named } = fake(listed())
-  const rename = action("thread.rename")
+  const rename = action("task.rename")
   const at = { project: "s1", item: "t1" }
   rename.run(window, { ...at, title: " " })
   rename.run(window, { ...at, title: "Fix  the list" })
@@ -148,14 +148,14 @@ test("a field's title is one line, its ends trimmed; an empty one gives back the
 
 test("Rename with no title opens the field where it was asked; by its key, in the header", () => {
   const { window } = fake(listed())
-  action("thread.rename").run(window, {
+  action("task.rename").run(window, {
     project: "s1",
     item: "t1",
     from: "row",
   })
   expect(namingNow(S1, "t1")?.where).toBe("row")
   stopNaming()
-  action("thread.rename").run(window)
+  action("task.rename").run(window)
   expect(namingNow(S1, "t1")?.where).toBe("head")
 })
 
@@ -197,7 +197,7 @@ test("a suggestion refused says why", async () => {
 test("Shift+F2 with the field open puts the model's title in it, and renames nothing", async () => {
   const { window, named } = fake(listed(), "From the model")
   startNaming(S1, "t1", "head")
-  action("thread.suggest-title").run(window)
+  action("task.suggest-title").run(window)
   expect(namingNow(S1, "t1")?.asking).toBe(true)
   await vi.waitFor(() =>
     expect(namingNow(S1, "t1")?.offered).toEqual({
@@ -214,7 +214,7 @@ test("another host's Thread is suggested a title and renamed on its own engine",
     pane: { kind: "agents.task", args: { host: "arc" } },
   })
   const { window, asked } = fake(item, "There")
-  action("thread.suggest-title").run(window, { project: "s1", item: "t1" })
+  action("task.suggest-title").run(window, { project: "s1", item: "t1" })
   await vi.waitFor(() => expect(asked).toHaveLength(2))
   expect(asked).toEqual([
     { host: "arc", name: "agents.suggest_title" },
@@ -228,7 +228,7 @@ test("by its key, another host's Thread is suggested a title on its own engine, 
   })
   const { window, asked, here } = fake(item, "There")
   ;(here.pane as { host?: string }).host = "arc"
-  action("thread.suggest-title").run(window)
+  action("task.suggest-title").run(window)
   await vi.waitFor(() => expect(asked).toHaveLength(2))
   expect(asked).toEqual([
     { host: "arc", name: "agents.suggest_title" },
@@ -247,7 +247,7 @@ test("Previous title gives back the one before; a Thread never renamed has no ro
 })
 
 test("Mark as unread works both ways, on the Thread's host, and only on a Thread with a finished turn", () => {
-  const mark = action("thread.unread")
+  const mark = action("task.unread")
   const at = { project: "s1", item: "t1" }
   const sent = [true, false, undefined].flatMap((seen) => {
     const one = fake(listed({ seen }))
@@ -291,7 +291,7 @@ test("Make a Project is a row of a Thread in No Project alone, and the Window's 
 test("Threads acts on its own Items alone", () => {
   const item = listed({ pane: { kind: "files.file", args: {} } })
   const { window, named } = fake(item)
-  action("thread.rename").run(window, {
+  action("task.rename").run(window, {
     project: "s1",
     item: "t1",
     title: "x",
@@ -302,7 +302,7 @@ test("Threads acts on its own Items alone", () => {
 test("Later with a time puts it off at once, puts the Thread away, and Undo wakes it", async () => {
   const { window, sent, ran } = fake(listed({ mark: "working" }))
   const at = { project: "s1", item: "t1" }
-  action("thread.later").run(window, { ...at, until: 5_000, resume: true })
+  action("task.later").run(window, { ...at, until: 5_000, resume: true })
   await vi.waitFor(() => expect(said.toasts).toHaveLength(1))
   expect(sent).toEqual([
     ["agents.later", { thread: "t1", until: 5_000, resume: true }],
@@ -315,7 +315,7 @@ test("Later with a time puts it off at once, puts the Thread away, and Undo wake
 
 test("Later till its turn ends sends no time", async () => {
   const { window, sent } = fake(listed({ mark: "working" }))
-  action("thread.later").run(window, { project: "s1", item: "t1", done: true })
+  action("task.later").run(window, { project: "s1", item: "t1", done: true })
   await vi.waitFor(() =>
     expect(said.toasts.map((toast) => toast.words)).toEqual([
       "Later, until it's done",
@@ -327,7 +327,7 @@ test("Later till its turn ends sends no time", async () => {
 test("Later Someday sends no time but Someday, and its toast says so (ADR 0098, decision 12)", async () => {
   const { window, sent, ran } = fake(listed({ mark: "asking" }))
   const at = { project: "s1", item: "t1" }
-  action("thread.later").run(window, { ...at, someday: true })
+  action("task.later").run(window, { ...at, someday: true })
   await vi.waitFor(() =>
     expect(said.toasts.map((toast) => toast.words)).toEqual(["Later, someday"])
   )
@@ -337,8 +337,8 @@ test("Later Someday sends no time but Someday, and its toast says so (ADR 0098, 
 
 test("Later asked for no time opens the Window's picker, for the Thread named or the one in focus", () => {
   const { window, sent, ran } = fake(listed())
-  action("thread.later").run(window)
-  action("thread.later").run(window, { project: "s1", item: "t1" })
+  action("task.later").run(window)
+  action("task.later").run(window, { project: "s1", item: "t1" })
   expect(sent).toEqual([])
   expect(ran).toEqual([
     ["sidebar.later-picker", { project: "s1", item: "t1" }],
@@ -348,11 +348,11 @@ test("Later asked for no time opens the Window's picker, for the Thread named or
 
 test("Wake now wakes it; what the engine refuses, a toast says", async () => {
   const { window, sent } = fake(listed())
-  action("thread.wake").run(window, { project: "s1", item: "t1" })
+  action("task.wake").run(window, { project: "s1", item: "t1" })
   expect(sent).toEqual([["agents.wake", { thread: "t1" }]])
   // An engine that refuses all but a rename.
   const refused = fake(listed(), new Error("no"))
-  action("thread.wake").run(refused.window, { project: "s1", item: "t1" })
+  action("task.wake").run(refused.window, { project: "s1", item: "t1" })
   await vi.waitFor(() => expect(said.errors).toHaveLength(1))
 })
 
@@ -361,8 +361,8 @@ test("another host's Thread is put off and woken on its own engine", async () =>
     pane: { kind: "agents.task", args: { host: "arc" } },
   })
   const { window, asked } = fake(item)
-  action("thread.later").run(window, { project: "s1", item: "t1", until: 9 })
-  action("thread.wake").run(window, { project: "s1", item: "t1" })
+  action("task.later").run(window, { project: "s1", item: "t1", until: 9 })
+  action("task.wake").run(window, { project: "s1", item: "t1" })
   await vi.waitFor(() => expect(said.toasts).toHaveLength(1))
   expect(asked).toEqual([
     { host: "arc", name: "agents.later" },
@@ -371,8 +371,8 @@ test("another host's Thread is put off and woken on its own engine", async () =>
 })
 
 test("Later… is on while the Thread asks too, and Wake now takes its place while it sleeps", () => {
-  const later = action("thread.later")
-  const wake = action("thread.wake")
+  const later = action("task.later")
+  const wake = action("task.wake")
   const sleeping = listed({ later: { at: 0, until: 100 } })
   expect(later.row(listed(), AT)).toMatchObject({ title: "Later…" })
   expect(later.row(listed(), AT)?.off).toBeUndefined()
@@ -409,7 +409,7 @@ function held(item: Listed) {
 }
 
 test("Archive goes to the Thread's host with what the sidebar list asks, and puts the Thread away at once", async () => {
-  const archive = action("agents.archive-thread")
+  const archive = action("agents.archive-task")
   expect(archive.row(listed(), AT)).toBeNull()
   const at = { project: "s1", item: "t1" }
   const { window, sent, ran } = fake(listed())
@@ -426,7 +426,7 @@ test("Archive goes to the Thread's host with what the sidebar list asks, and put
 })
 
 test("Archive puts the Thread away on the press, and its answer, however late, closes nothing (#974)", async () => {
-  const archive = action("agents.archive-thread")
+  const archive = action("agents.archive-task")
   const at = { project: "s1", item: "t1" }
 
   // Brought back before the host answered: its Panes, opened again, stay.
@@ -455,7 +455,7 @@ test("an archive its host refuses, or whose host goes, comes back in the list wi
   for (const error of [new Error("at work"), new Lost()]) {
     said.errors = []
     const { window, ran, engine, waiting, heard } = held(listed())
-    action("agents.archive-thread").run(window, { ...at, archived: true })
+    action("agents.archive-task").run(window, { ...at, archived: true })
     expect(sendingTo(engine).t1?.archived?.to).toBe(true)
     expect(ran).toEqual([["pane.put-away", at]])
     waiting[0]!.refuse(error)
@@ -470,7 +470,7 @@ test("an archive its host refuses, or whose host goes, comes back in the list wi
 test("an archive whose host is away is not sent, and keeps the Thread's Panes, with a toast", async () => {
   const { window, sent, ran, engineOf } = fake(listed())
   Object.assign(engineOf(undefined), { status: { state: "lost" } })
-  action("agents.archive-thread").run(window, {
+  action("agents.archive-task").run(window, {
     project: "s1",
     item: "t1",
     archived: true,
@@ -481,7 +481,7 @@ test("an archive whose host is away is not sent, and keeps the Thread's Panes, w
 })
 
 test("Delete goes to the Thread's host for the Thread it names, and puts it away once the host took it", async () => {
-  const remove = action("agents.delete-thread")
+  const remove = action("agents.delete-task")
   expect(remove.row(listed(), AT)).toBeNull()
   const at = { project: "s1", item: "t1" }
   const { window, sent, ran } = fake(listed())
@@ -497,7 +497,7 @@ test("Delete goes to the Thread's host for the Thread it names, and puts it away
 })
 
 test("Move asks the Thread's host to move it whole, and puts its Panes here away once it moved", async () => {
-  const move = action("agents.move-thread")
+  const move = action("agents.move-task")
   expect(move.row(listed(), AT)?.title).toBe("Move to Project…")
   expect(move.row(listed({ archived: true }), AT)).toBeNull()
   // Its dialog takes the focus once the menu closed.
@@ -515,7 +515,7 @@ test("Move asks the Thread's host to move it whole, and puts its Panes here away
 })
 
 test("Move with no Project, or one on another machine, opens Move Thread, and sends nothing yet", () => {
-  const move = action("agents.move-thread")
+  const move = action("agents.move-task")
   const at = { project: "s1", item: "t1" }
   const { window, sent, tops } = fake(listed())
   move.run(window, at)
@@ -545,14 +545,14 @@ test("a delete its host refuses keeps the Thread's Panes with a toast, and one w
   const at = { project: "s1", item: "t1" }
   const refusal = { code: "conflict", message: "This Task is at work." }
   const refused = fake(listed(), new Refused(refusal as never))
-  action("agents.delete-thread").run(refused.window, at)
+  action("agents.delete-task").run(refused.window, at)
   await vi.waitFor(() => expect(said.errors).toEqual(["This Task is at work."]))
   expect(refused.ran).toEqual([])
 
   said.errors = []
   const { window, sent, ran, engineOf } = fake(listed())
   Object.assign(engineOf(undefined), { status: { state: "lost" } })
-  action("agents.delete-thread").run(window, at)
+  action("agents.delete-task").run(window, at)
   await vi.waitFor(() => expect(said.errors).toHaveLength(1))
   expect(sent).toEqual([])
   expect(ran).toEqual([])
@@ -563,7 +563,7 @@ test("another host's Thread is deleted on its own engine", () => {
     pane: { kind: "agents.task", args: { host: "arc" } },
   })
   const { window, asked } = fake(item)
-  action("agents.delete-thread").run(window, { project: "s1", item: "t1" })
+  action("agents.delete-task").run(window, { project: "s1", item: "t1" })
   expect(asked).toEqual([{ host: "arc", name: "agents.delete" }])
 })
 
@@ -571,7 +571,7 @@ test("a move its host refuses keeps the Thread and its Panes where they were, wi
   const atWork = "This Task is at work: move it once its turn ends."
   const refused = new Refused({ code: "conflict", message: atWork })
   const { window, ran } = fake(listed(), refused)
-  action("agents.move-thread").run(window, {
+  action("agents.move-task").run(window, {
     project: "s1",
     item: "t1",
     to: "s2",
@@ -584,7 +584,7 @@ test("a move its host refuses keeps the Thread and its Panes where they were, wi
   said.errors = []
   const away = fake(listed())
   Object.assign(away.engineOf(undefined), { status: { state: "lost" } })
-  action("agents.move-thread").run(away.window, {
+  action("agents.move-task").run(away.window, {
     project: "s1",
     item: "t1",
     to: "s2",
@@ -599,7 +599,7 @@ test("another host's Thread is archived on its own engine", () => {
     pane: { kind: "agents.task", args: { host: "arc" } },
   })
   const { window, asked } = fake(item)
-  action("agents.archive-thread").run(window, {
+  action("agents.archive-task").run(window, {
     project: "s1",
     item: "t1",
     archived: true,
@@ -619,12 +619,12 @@ test("another host's Thread the Window does not reach now is renamed, put off to
     },
   })
   const at = { project: "s1", item: "t1" }
-  action("thread.rename").run(away, { ...at, title: "New" })
-  action("thread.later").run(away, { ...at, until: 9 })
-  action("thread.wake").run(away, at)
-  action("thread.unread").run(away, at)
-  action("agents.archive-thread").run(away, { ...at, archived: true })
-  action("agents.delete-thread").run(away, at)
+  action("task.rename").run(away, { ...at, title: "New" })
+  action("task.later").run(away, { ...at, until: 9 })
+  action("task.wake").run(away, at)
+  action("task.unread").run(away, at)
+  action("agents.archive-task").run(away, { ...at, archived: true })
+  action("agents.delete-task").run(away, at)
   await vi.waitFor(() => expect(said.errors).toHaveLength(6))
   // Each names the machine and what was not sent.
   expect(new Set(said.errors)).toEqual(
@@ -646,11 +646,7 @@ const turnOf = (id: string, state: string, can: { stop?: true; fork?: true }) =>
   ({ id, state, can: { stop: false, fork: false, ...can } }) as never
 
 test("the card's Stop, Fork and Copy have no row of their own: the Window draws them (ADR 0098, decision 14)", () => {
-  for (const id of [
-    "agents.stop-thread",
-    "agents.fork-thread",
-    "agents.copy-thread",
-  ])
+  for (const id of ["agents.stop-task", "agents.fork-task", "agents.copy-task"])
     expect(action(id).row(listed(), AT)).toBeNull()
 })
 
@@ -662,7 +658,7 @@ test("Stop stops the turn that runs, on the Thread's host; one that ended has no
     turnOf("u3", "queued", { stop: true }),
   ]
   const { window, sent } = fake(listed(), "", { items: [], turns })
-  action("agents.stop-thread").run(window, at)
+  action("agents.stop-task").run(window, at)
   await vi.waitFor(() =>
     expect(sent).toEqual([["agents.stop", { turn: "u2" }]])
   )
@@ -670,7 +666,7 @@ test("Stop stops the turn that runs, on the Thread's host; one that ended has no
     items: [],
     turns: [turnOf("u1", "done", {})],
   })
-  action("agents.stop-thread").run(ended.window, at)
+  action("agents.stop-task").run(ended.window, at)
   await new Promise((done) => setTimeout(done, 0))
   expect(ended.sent).toEqual([])
   expect(said.errors).toEqual([])
@@ -685,7 +681,7 @@ test("Fork forks at its last turn that may, and opens the fork; with none, a toa
     turnOf("u3", "failed", {}),
   ]
   const { window, sent, ran } = fake(thread, "", { items: [], turns })
-  action("agents.fork-thread").run(window, at)
+  action("agents.fork-task").run(window, at)
   await vi.waitFor(() =>
     expect(ran).toEqual([
       ["agents.show", { project: "s1", thread: "t2", harness: "claude" }],
@@ -696,7 +692,7 @@ test("Fork forks at its last turn that may, and opens the fork; with none, a toa
     items: [],
     turns: [turnOf("u3", "failed", {})],
   })
-  action("agents.fork-thread").run(none.window, at)
+  action("agents.fork-task").run(none.window, at)
   await vi.waitFor(() =>
     expect(said.toasts.map(({ words }) => words)).toEqual([
       "Nothing to fork yet",
@@ -718,7 +714,7 @@ test("Copy as Markdown puts what was said in the Thread on the clipboard", async
   ]
   const thread = listed({ agent: "a1", by: "Claude Code" })
   const { window } = fake(thread, "", { items, turns: [] })
-  action("agents.copy-thread").run(window, { project: "s1", item: "t1" })
+  action("agents.copy-task").run(window, { project: "s1", item: "t1" })
   await vi.waitFor(() =>
     expect(copied.texts).toEqual([
       "# посмотри шапку pane\n\n## You\n\nhello\n\n## Claude Code\n\n**hi**\n",

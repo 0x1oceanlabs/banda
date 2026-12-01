@@ -12,7 +12,7 @@
 import type { Engine, ProjectId, ProjectSummary } from "@banda/contract"
 import { openProjects } from "@banda/ui/lib/projects"
 
-/** What `thread.new` is given to look into a Problem: its Project, none
+/** What `task.new` is given to look into a Problem: its Project, none
  * for where a New Thread starts, and what it asks. */
 export type LookInto = { project?: ProjectId; ask: string }
 

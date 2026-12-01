@@ -40,20 +40,20 @@ function fake(item: Listed) {
 
 test("a Thread's item actions are Threads', then the sidebar list's Archive", () => {
   expect(itemActionsOf(thread()).map((action) => action.id)).toEqual([
-    "thread.rename",
-    "thread.suggest-title",
+    "task.rename",
+    "task.suggest-title",
     "agents.previous-title",
-    "thread.unread",
+    "task.unread",
     "agents.task.unseen",
     "agents.make-project",
-    "thread.later",
-    "thread.wake",
-    "agents.archive-thread",
-    "agents.delete-thread",
-    "agents.move-thread",
-    "agents.stop-thread",
-    "agents.fork-thread",
-    "agents.copy-thread",
+    "task.later",
+    "task.wake",
+    "agents.archive-task",
+    "agents.delete-task",
+    "agents.move-task",
+    "agents.stop-task",
+    "agents.fork-task",
+    "agents.copy-task",
     "sidebar.archive",
   ])
 })
@@ -96,12 +96,12 @@ test("the Pane menu offers Later… or Wake now, and nothing that is off", () =>
   const ids = (listed: Listed) =>
     paneRowsOf(listed, S1, []).map(({ id, title, args }) => [id, title, args])
   const item = { project: S1, item: "t1" }
-  expect(ids(thread())).toEqual([["thread.later", "Later…", item]])
+  expect(ids(thread())).toEqual([["task.later", "Later…", item]])
   expect(ids(thread({ later: { at: 1, until: Date.now() + 60_000 } }))).toEqual(
-    [["thread.wake", "Wake now", item]]
+    [["task.wake", "Wake now", item]]
   )
   expect(ids(thread({ mark: "asking" }))).toEqual([
-    ["thread.later", "Later…", item],
+    ["task.later", "Later…", item],
   ])
 })
 
@@ -112,12 +112,12 @@ test("Archive asks the Item's App to archive it on its host, in one command; an 
   const first = fake(sleeping)
   archiving.run(first.shell)
   expect(first.ran).toEqual([
-    ["agents.archive-thread", { ...item, archived: true }],
+    ["agents.archive-task", { ...item, archived: true }],
   ])
   const archived = fake(thread({ archived: true }))
   archiving.run(archived.shell, item)
   expect(archived.ran).toEqual([
-    ["agents.archive-thread", { ...item, archived: false }],
+    ["agents.archive-task", { ...item, archived: false }],
   ])
 })
 
@@ -136,6 +136,6 @@ test("an Item whose App has no archive of its own stays as it is", () => {
 })
 
 test("with no Item in view, the action that puts one off is the first App's that does; its archive has no key, so the list's own names that", () => {
-  expect(actionDoing("later")?.id).toBe("thread.later")
-  expect(actionDoing("archive")?.id).toBe("agents.archive-thread")
+  expect(actionDoing("later")?.id).toBe("task.later")
+  expect(actionDoing("archive")?.id).toBe("agents.archive-task")
 })

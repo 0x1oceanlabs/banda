@@ -67,7 +67,7 @@ in `~/.local/share/banda/projects/`; the files a message keeps there are
 yours to read.
 
 Only the Person binds a key that acts as them, one that sends words to an
-Agent or runs or opens something outside Banda, as `thread.new` with
+Agent or runs or opens something outside Banda, as `task.new` with
 `ask`: write no such line in `keys.toml`, by a tool, a command or an edit,
 and give them the line instead (ADR 0083).
 
@@ -78,7 +78,7 @@ actions in your Person's window by its id, as its key does: `terminal.new`
 puts a terminal beside the Pane in focus, `overview.toggle` shows the
 Overview. `keys_list`, or `banda keys`, names every action; the topic
 `keys` says how to pick one. It goes through the engine, so it works
-behind the fence. What acts as your Person, as `thread.new` with `ask`,
+behind the fence. What acts as your Person, as `task.new` with `ask`,
 is refused: it stays theirs (ADR 0083).
 
 ## Writing an App

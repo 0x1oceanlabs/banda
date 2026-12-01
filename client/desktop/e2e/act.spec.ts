@@ -90,12 +90,12 @@ test("an Agent runs an action with its act tool, and what acts as its Person sta
   await expect(overview).toBeHidden()
 
   const asPerson = await agentCalls(window, "act", {
-    action: "thread.new",
+    action: "task.new",
     args: { ask: "hello again" },
   })
   expect(asPerson.isError).toBe(true)
   expect(asPerson.content[0].text).toContain(
-    "Only your Person runs thread.new with ask"
+    "Only your Person runs task.new with ask"
   )
   await expect(page.getByText("You said: hello again")).toHaveCount(0)
   // Nor does it paste what the clipboard holds into the terminal in focus.

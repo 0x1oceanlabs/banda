@@ -13,6 +13,7 @@ use crate::Problem;
 use crate::keyed::{self, Keyed, Layer};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -512,7 +513,7 @@ pub enum RunsAsPerson {
     /// `true`: whatever it is given, as `file.outside`. `false` is as if
     /// it were not set.
     Always(bool),
-    /// Given any of these args, as `thread.new` given `ask`.
+    /// Given any of these args, as `task.new` given `ask`.
     Given(Vec<String>),
 }
 
@@ -737,15 +738,27 @@ pub fn resolve(
 
 /// The id an action has now, for one it had before, which a line may
 /// still name for one stable release (ADR 0069: Settled is the archive,
-/// and a Space is a Project; ADR 0098, decision 28: Snooze is Later).
-fn renamed(id: &str) -> &str {
-    match id {
+/// and a Space is a Project; ADR 0098, decision 28: Snooze is Later; ADR
+/// 0138: a Thread is a Task, in every id that named one, as `thread.new`
+/// and `agents.thread.find`).
+fn renamed(id: &str) -> Cow<'_, str> {
+    let id = match id {
         "sidebar.settle" => "sidebar.archive",
         "space.add" => "project.add",
         "thread.snooze" => "thread.later",
         "sidebar.snooze-picker" => "sidebar.later-picker",
         _ => id,
+    };
+    let parts = || id.split_inclusive(['.', '-']);
+    let named = |part: &str| part.trim_end_matches(['.', '-']) == "thread";
+    if !parts().any(named) {
+        return Cow::Borrowed(id);
     }
+    let task = |part: &str| match named(part) {
+        true => part.replacen("thread", "task", 1),
+        false => part.to_owned(),
+    };
+    Cow::Owned(parts().map(task).collect())
 }
 
 /// The action a line of keys.toml runs by `id`, and where it is among the
@@ -1253,6 +1266,23 @@ mod tests {
         let address = serde_json::json!({ "address": "https://github.com" });
         assert_eq!(open.keys[0].args.as_ref(), address.as_object());
         assert_eq!(open.keys[0].line, Some(4));
+    }
+
+    #[test]
+    fn an_id_that_named_a_thread_is_its_tasks() {
+        for (old, now) in [
+            ("thread.new", "task.new"),
+            ("agents.thread.find", "agents.task.find"),
+            ("agents.move-thread", "agents.move-task"),
+            // An older name still leads there.
+            ("thread.snooze", "task.later"),
+            ("sidebar.settle", "sidebar.archive"),
+            // No part of these is the word itself.
+            ("threads.new", "threads.new"),
+            ("pane.close", "pane.close"),
+        ] {
+            assert_eq!(renamed(old), now, "{old}");
+        }
     }
 
     #[test]
