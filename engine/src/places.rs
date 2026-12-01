@@ -143,6 +143,7 @@ pub fn also_named(program: &Path, data: &Path) {
 }
 
 /// [`also_named`], for the Banda that keeps its things in `folder`.
+#[cfg(unix)]
 fn also_named_in(folder: &str, program: &Path, data: &Path) {
     if folder != "banda-dev" {
         return;
@@ -152,17 +153,18 @@ fn also_named_in(folder: &str, program: &Path, data: &Path) {
     if kept.is_none() || kept != copies.as_deref() {
         return;
     }
-    #[cfg(unix)]
-    {
-        let named = program.with_file_name(folder);
-        if named.symlink_metadata().is_ok() {
-            return;
-        }
-        if let Err(error) = std::os::unix::fs::symlink("banda", &named) {
-            tracing::warn!(named = %named.display(), %error, "Banda Dev's program is not there as banda-dev too");
-        }
+    let named = program.with_file_name(folder);
+    if named.symlink_metadata().is_ok() {
+        return;
+    }
+    if let Err(error) = std::os::unix::fs::symlink("banda", &named) {
+        tracing::warn!(named = %named.display(), %error, "Banda Dev's program is not there as banda-dev too");
     }
 }
+
+/// Not on Windows yet (#1978).
+#[cfg(not(unix))]
+fn also_named_in(_folder: &str, _program: &Path, _data: &Path) {}
 
 /// The app's bundle ID on macOS, as the window's `channel.ts` names it:
 /// `so.banda.app`, `so.banda.dev` or `so.banda.local` (build.rs).
