@@ -4,6 +4,10 @@
  * number in every build of it and in both apps. Before its step 4 a Dev
  * was `0.1.0-dev.N`, which every plain version is above.
  *
+ * A Person reads it without what never changes, beside the day of its
+ * commit (ADR 0141, decision 1): `saidOf` writes that, and `versionSaid`
+ * reads a Person's number back.
+ *
  * It imports nothing, so the release's scripts read it as it is
  * (`scripts/version.mjs`, `scripts/release.mjs`).
  */
@@ -86,4 +90,77 @@ export function above(a: string, b: string): boolean {
   if (!one || !other) return false
   const at = one.findIndex((part, index) => part !== other[index])
   return at !== -1 && one[at]! > other[at]!
+}
+
+/** A version's number as a Person reads it (ADR 0141, decision 1): its N
+ * alone while MAJOR is 0, `1751`; `1.123` from the launch; a PATCH only
+ * when it is not 0. A Dev from before ADR 0092's step 4 is `dev.969`, and
+ * what is no version of Banda's stays as it is, as `0.0.0-local`. */
+export function numberOf(version: string): string {
+  const found = VERSION.exec(version)
+  if (!found) return version
+  const [, major, n, patch, dev] = found
+  if (dev !== undefined) return `dev.${dev}`
+  return [
+    ...(major === "0" ? [] : [major]),
+    n,
+    ...(patch === "0" ? [] : [patch]),
+  ].join(".")
+}
+
+const MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ")
+
+/** The day `date` (`2026-12-01`, a build's `BANDA_DATE`, a day in UTC) as
+ * a Person reads it beside a version: `today`, `1 Dec`, and with its
+ * year when that is not `today`'s, `4 Mar 2026`. `today` is the reader's
+ * day in UTC too (`todayOf`). None for what is no day. */
+export function dayOf(date: string, today?: string): string | undefined {
+  const [, year, month, day] = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date) ?? []
+  const at = new Date(`${date}T00:00:00Z`)
+  // A day the calendar has not, as 2026-02-31, is no day.
+  if (Number.isNaN(at.getTime()) || at.toISOString().slice(0, 10) !== date)
+    return undefined
+  if (date === today) return "today"
+  const same = today === undefined || today.startsWith(`${year}-`)
+  return `${Number(day)} ${MONTHS[Number(month) - 1]}${same ? "" : ` ${year}`}`
+}
+
+/** The day at `now`, in ms since the epoch, as `dayOf` compares it: in
+ * UTC, as a build's date is. */
+export const todayOf = (now: number): string =>
+  new Date(now).toISOString().slice(0, 10)
+
+/** Which Banda this is, as a Person reads it (ADR 0141, decision 1): the
+ * app's name, the version's number and the day of its commit, `Banda Dev
+ * 1763 · today`. `today` is the reader's day, as `2026-12-01`; with no
+ * `date` it says the name and the number. */
+export function saidOf(
+  app: string,
+  version: string,
+  date?: string,
+  today?: string
+): string {
+  const day = date === undefined ? undefined : dayOf(date, today)
+  return `${app} ${numberOf(version)}${day ? ` · ${day}` : ""}`
+}
+
+/** The version a Person means by `said`, while Banda's MAJOR is `major`
+ * (ADR 0141, decision 1). While it is 0, `1751` is `0.1751.0` and
+ * `1751.2` is `0.1751.2`, as `numberOf` writes them; from the launch
+ * `1.123` is `1.123.0`, and a number of the years before it, `1751.2`,
+ * still reads to `0.1751.2`, as no major is that high. A version said
+ * whole, with or without its tag's `v`, is itself, a Dev from before the
+ * count too. None for anything else: a lone number from the launch on
+ * says no major. */
+export function versionSaid(said: string, major: number): string | undefined {
+  const text = said.trim().replace(/^v/, "")
+  if (isVersion(text)) return text
+  const parts = /^(0|[1-9]\d*)(?:\.(0|[1-9]\d*))?$/.exec(text)?.slice(1)
+  if (!parts) return undefined
+  const [first, second] = parts as [string, string | undefined]
+  if (second === undefined) return major === 0 ? `0.${first}.0` : undefined
+  // `0.1751`, or a major there is: the last `.0` left out.
+  if (first === "0" || (major > 0 && Number(first) <= major))
+    return `${first}.${second}.0`
+  return `0.${first}.${second}`
 }

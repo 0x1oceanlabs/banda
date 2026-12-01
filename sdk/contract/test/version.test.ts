@@ -1,7 +1,18 @@
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { expect, test } from "vitest"
-import { MOST, above, inTheWay, numbersIn, versionAt } from "../src/version"
+import {
+  MOST,
+  above,
+  dayOf,
+  inTheWay,
+  numberOf,
+  numbersIn,
+  saidOf,
+  todayOf,
+  versionAt,
+  versionSaid,
+} from "../src/version"
 
 const now = { major: 0, from: 1 }
 
@@ -54,4 +65,78 @@ test("a version at or below one that is out is in its way", () => {
   expect(inTheWay("0.1760.0", out)).toBe("0.1760.0")
   expect(inTheWay("0.1761.0", ["nightly", "0.0.0-local"])).toBeUndefined()
   expect(inTheWay("0.1761.0", [])).toBeUndefined()
+})
+
+test("a Person reads a version's number and the day of its commit", () => {
+  // ADR 0141, decision 1's table.
+  const today = "2026-12-01"
+  expect(saidOf("Banda", "0.1751.0", "2026-12-01", "2026-12-03")).toBe(
+    "Banda 1751 · 1 Dec"
+  )
+  expect(saidOf("Banda Dev", "0.1763.0", today, today)).toBe(
+    "Banda Dev 1763 · today"
+  )
+  expect(saidOf("Banda", "1.123.0", "2027-03-04", "2027-03-09")).toBe(
+    "Banda 1.123 · 4 Mar"
+  )
+  expect(saidOf("Banda", "1.123.1", "2027-03-04", "2027-03-09")).toBe(
+    "Banda 1.123.1 · 4 Mar"
+  )
+  // A day of another year says its year; a build told no date, none.
+  expect(saidOf("Banda", "0.1751.0", "2026-12-01", "2027-01-02")).toBe(
+    "Banda 1751 · 1 Dec 2026"
+  )
+  expect(saidOf("Banda Dev", "0.1763.0")).toBe("Banda Dev 1763")
+  expect(saidOf("Banda Dev", "0.1763.0", "yesterday", today)).toBe(
+    "Banda Dev 1763"
+  )
+  // With no reader's day, as a release's title: the day alone.
+  expect(saidOf("Banda Dev", "0.1763.0", today)).toBe("Banda Dev 1763 · 1 Dec")
+})
+
+test("a version's number leaves out what never changes", () => {
+  expect(numberOf("0.1751.0")).toBe("1751")
+  expect(numberOf("0.1751.2")).toBe("1751.2")
+  expect(numberOf("1.123.0")).toBe("1.123")
+  // A Dev from before the count, and what Banda does not publish.
+  expect(numberOf("0.1.0-dev.969")).toBe("dev.969")
+  expect(numberOf("0.0.0-local")).toBe("0.0.0-local")
+  // What is no day says none; the reader's day is UTC's, as a build's.
+  for (const odd of ["2026-13-01", "2026-12-00", "2026-02-31", "1 Dec"]) {
+    expect(dayOf(odd), odd).toBeUndefined()
+  }
+  expect(todayOf(Date.UTC(2026, 11, 1, 23, 30))).toBe("2026-12-01")
+  expect(dayOf("2026-12-01", todayOf(Date.UTC(2026, 11, 2, 0, 30)))).toBe(
+    "1 Dec"
+  )
+})
+
+test("a Person's number reads back to its version", () => {
+  expect(versionSaid("1751", 0)).toBe("0.1751.0")
+  expect(versionSaid(" 1751.2 ", 0)).toBe("0.1751.2")
+  // Said whole, with its tag's `v`, or without its last `.0`.
+  expect(versionSaid("0.1751.0", 0)).toBe("0.1751.0")
+  expect(versionSaid("v0.1751.0", 0)).toBe("0.1751.0")
+  expect(versionSaid("0.1751", 0)).toBe("0.1751.0")
+  expect(versionSaid("0.1.0-dev.969", 0)).toBe("0.1.0-dev.969")
+  // From the launch a Person says the major, and a number of the years
+  // before it still reads to its own version.
+  expect(versionSaid("1.123", 1)).toBe("1.123.0")
+  expect(versionSaid("1.123.1", 1)).toBe("1.123.1")
+  expect(versionSaid("0.1751", 1)).toBe("0.1751.0")
+  expect(versionSaid("1751.2", 1)).toBe("0.1751.2")
+  expect(versionSaid("123", 1)).toBeUndefined()
+  for (const odd of ["", "dev.969", "01751", "1751.", "1.2.3.4", "newest"]) {
+    expect(versionSaid(odd, 0), odd).toBeUndefined()
+  }
+  // What a Person reads is what they may say back.
+  for (const [version, major] of [
+    ["0.1751.0", 0],
+    ["0.1751.2", 0],
+    ["0.1751.2", 1],
+    ["1.123.0", 1],
+    ["1.123.1", 1],
+  ] as const) {
+    expect(versionSaid(numberOf(version), major)).toBe(version)
+  }
 })
