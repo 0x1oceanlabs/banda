@@ -262,7 +262,8 @@ function sameOr<T>(old: T[], next: T[]): T[] {
   return alike(old, next) ? old : next
 }
 
-/** The arrangement read once, then kept current by the module's events. */
+/** This device's arrangement read once, then kept current by the
+ * module's events of it. */
 export function arrangedSource(engine: Engine): Source<Arranged> {
   return {
     read: () => engine.call("workspaces.list", {}),
@@ -276,16 +277,20 @@ export function applyChange(state: Arranged, event: Event): Arranged {
   // (ADR 0120, decision 6): it changes nothing of this arrangement.
   if (event.kind === "pane.asked") return { ...state, at: event.seq }
   const changed = event.payload as Changed
+  // The arrangement is each device's (ADR 0127, decision 3): the engine
+  // names whose it read here and whose each change is, none for its
+  // machine's own window's. Another device's changes nothing here.
+  if (changed.device !== state.device) return { ...state, at: event.seq }
   // What is set aside changes only as the workspaces are set aside or
   // come back (ADR 0039, decision 2).
   const aside = "aside" in changed ? changed.aside : state.aside
   if ("workspaces" in changed) {
-    return { at: event.seq, workspaces: changed.workspaces, aside }
+    return { ...state, at: event.seq, workspaces: changed.workspaces, aside }
   }
   const workspaces = withArgs(state.workspaces, (pane) =>
     pane === changed.pane ? changed.args : undefined
   )
-  return { at: event.seq, workspaces, aside }
+  return { ...state, at: event.seq, workspaces, aside }
 }
 
 /** The arrangement a window kept, for the engine to take (decision 2),

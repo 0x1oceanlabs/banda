@@ -57,10 +57,10 @@ test("a browser as narrow as a phone has the phone's form: the list is its home,
   // back to the list. The window is never shown, so each click is said.
   await tab.locator("[data-phone-new]").dispatchEvent("click")
   await expect(list).toHaveCount(0)
-  // Beside the first Thread, which the Window still places: the phone
-  // shows the one with the focus.
+  // The one Thread of its arrangement, which is the phone's own: the
+  // desktop window's first Thread is none of it (ADR 0127, decision 3).
   const boxes = tab.getByRole("textbox", { name: "Message to Fake AI" })
-  await expect(boxes).toHaveCount(2)
+  await expect(boxes).toHaveCount(1)
   const back = tab.getByRole("button", { name: "Back to the list" })
   await back.last().dispatchEvent("click")
   await expect(list).toBeAttached()

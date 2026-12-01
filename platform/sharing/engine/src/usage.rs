@@ -12,7 +12,7 @@
 //! makes no event.
 
 use crate::exception::{Banda, TOKEN};
-use banda_kernel::{Error, Event, EventFilter, ModuleProject, Refusal, Tally};
+use banda_kernel::{DeviceId, Error, Event, EventFilter, ModuleProject, Refusal, Tally};
 use banda_workspaces::model::{Arrangement, PaneId, panes};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -114,16 +114,20 @@ pub(crate) async fn count(project: &ModuleProject, day: i64) -> Result<Counts, E
     })
 }
 
-/// An arrangement as a change of the workspaces says it whole.
+/// An arrangement as a change of the workspaces says it whole, and the
+/// device whose it is: none, this machine's own window's.
 #[derive(Deserialize)]
 pub(crate) struct Whole {
     workspaces: Arrangement,
+    #[serde(default)]
+    device: Option<DeviceId>,
 }
 
 /// From this machine's log, the Panes opened in `from..to`, by kind, and
 /// how many workspaces hold a Pane at `to`. Each change of the workspaces
-/// says the whole arrangement after it, but a Pane's args, so a Pane
-/// opened is one an `opened` arrangement has that the one before did not.
+/// says the whole arrangement of its device after it, but a Pane's args,
+/// so a Pane opened is one an `opened` arrangement has that the one its
+/// device had before did not.
 async fn arranged(
     project: &ModuleProject,
     from: i64,
@@ -138,52 +142,63 @@ async fn arranged(
         project.position_at(from).await?,
         project.position_at(to).await?,
     );
-    let mut before = None;
-    let mut at = start + 1;
-    while let Some(event) = project.event_before(at, filter.clone()).await? {
-        if let Some(found) = whole(&event) {
-            before = Some(found);
-            break;
-        }
-        at = event.seq;
-    }
     let span = usize::try_from(end - start).unwrap_or_default();
-    let events = project.events_after(start, filter, span).await?;
+    let events = project.events_after(start, filter.clone(), span).await?;
     let changes: Vec<(String, Whole)> = (events.iter())
         .filter_map(|event| Some((event.kind.clone(), whole(event)?)))
         .collect();
-    Ok(opened(before.as_ref(), &changes))
+    // What each device that arranged that day had before it; on a day
+    // none did, the last arrangement there was.
+    let mut before: Vec<Whole> = Vec::new();
+    let has = |before: &[Whole], device| before.iter().any(|whole| whole.device == device);
+    let lacks = |before: &[Whole]| {
+        before.is_empty()
+            || changes
+                .iter()
+                .any(|(_, change)| !has(before, change.device))
+    };
+    let mut at = start + 1;
+    while lacks(&before) {
+        let Some(event) = project.event_before(at, filter.clone()).await? else {
+            break;
+        };
+        at = event.seq;
+        if let Some(found) = whole(&event).filter(|found| !has(&before, found.device)) {
+            before.push(found);
+        }
+    }
+    Ok(opened(&before, &changes))
 }
 
 /// The Panes opened by kind over `changes`, each `(kind, arrangement)`,
-/// after the arrangement `before`, and how many workspaces hold a Pane
-/// after the last.
+/// after the arrangements `before`, one for each device, and how many
+/// workspaces hold a Pane after the last of each device.
 pub(crate) fn opened(
-    before: Option<&Whole>,
+    before: &[Whole],
     changes: &[(String, Whole)],
 ) -> (BTreeMap<String, u64>, u64) {
     let ids =
         |whole: &Whole| -> BTreeSet<PaneId> { panes(&whole.workspaces).map(|p| p.id).collect() };
-    let mut shown = before.map(ids).unwrap_or_default();
+    let mut last: BTreeMap<Option<DeviceId>, &Whole> =
+        before.iter().map(|whole| (whole.device, whole)).collect();
     let mut counted = BTreeMap::new();
     for (kind, whole) in changes {
+        let shown = last
+            .insert(whole.device, whole)
+            .map(ids)
+            .unwrap_or_default();
         if kind == "opened" {
             for pane in panes(&whole.workspaces).filter(|p| !shown.contains(&p.id)) {
                 *counted.entry(pane.shows.kind.clone()).or_default() += 1;
             }
         }
-        shown = ids(whole);
     }
-    let last = changes.last().map(|(_, whole)| whole).or(before);
     // The empty workspace at the bottom is no workspace.
-    let workspaces = last.map_or(0, |whole| {
-        whole
-            .workspaces
-            .iter()
-            .filter(|w| !w.columns.is_empty())
-            .count() as u64
-    });
-    (counted, workspaces)
+    let held = |whole: &&Whole| {
+        let held = whole.workspaces.iter().filter(|w| !w.columns.is_empty());
+        held.count() as u64
+    };
+    (counted, last.values().map(held).sum())
 }
 
 /// The day `day`'s counts as `day`, sent with the random `id`.
@@ -290,7 +305,7 @@ mod tests {
                 arrangement(&[("2", "terminal.terminal"), ("3", "agents.task")]),
             ),
         ];
-        let (panes, workspaces) = opened(Some(&before), &changes);
+        let (panes, workspaces) = opened(&[before], &changes);
         assert_eq!(
             panes,
             [
@@ -301,7 +316,32 @@ mod tests {
         );
         // The empty workspace at the bottom is no workspace.
         assert_eq!(workspaces, 1);
-        assert_eq!(opened(None, &[]), (BTreeMap::new(), 0));
+        assert_eq!(opened(&[], &[]), (BTreeMap::new(), 0));
+    }
+
+    #[test]
+    fn a_pane_opened_is_counted_in_its_devices_arrangement() {
+        let tab = DeviceId::new();
+        let of = |device, panes: &[(&str, &str)]| Whole {
+            device,
+            ..arrangement(panes)
+        };
+        let before = [of(None, &[("1", "agents.task")])];
+        let opened_ = |whole| ("opened".to_owned(), whole);
+        let changes = [
+            // A device new here opens its first Pane: one, not the
+            // window's too.
+            opened_(of(Some(tab), &[("2", "git.diff")])),
+            // The window opens one beside the one it had: one, though the
+            // change before it was another device's.
+            opened_(of(None, &[("1", "agents.task"), ("3", "git.diff")])),
+            opened_(of(Some(tab), &[("2", "git.diff"), ("4", "agents.task")])),
+        ];
+        let (panes, workspaces) = opened(&before, &changes);
+        let counted = [("agents.task".to_owned(), 1), ("git.diff".to_owned(), 2)];
+        assert_eq!(panes, counted.into());
+        // One workspace with a Pane on each device.
+        assert_eq!(workspaces, 2);
     }
 
     #[test]

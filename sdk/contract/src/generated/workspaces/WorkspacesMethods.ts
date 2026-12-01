@@ -190,8 +190,9 @@ close_own: CommandMethod<OnePane, Done>,
  * for another machine's Project. It goes into the Thread's Group
  * by the Flow, takes no focus and is marked. Nothing is placed
  * where the Thread is not shown, nor for a position of that
- * machine's log placed through already: the last is kept per
- * machine, so two windows that hear one fact place it once. A
+ * machine's log placed through already: each arrangement keeps
+ * the last per machine, so two windows of one device that hear
+ * one fact place it once, and each device places it in its own. A
  * window follows another machine's facts from the moment it
  * shows one of its Threads, and asks for none before it (ADR
  * 0120, decision 6).

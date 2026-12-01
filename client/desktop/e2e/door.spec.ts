@@ -75,8 +75,8 @@ test("a browser at this machine's door shows a code; the window asks the Person,
   await expect(card.getByLabel("Code")).toHaveText(/^[0-9A-Z]{4}-[0-9A-Z]{4}$/)
   const asked = (await card.getByLabel("Code").textContent())!
 
-  // The Person allows it in the window: the page is the window, on the
-  // same workspaces.
+  // The Person allows it in the window: the page is the window, on
+  // workspaces of its own (ADR 0127, decision 3).
   await expect(question).toHaveAttribute("data-devices-asking", asked)
   await expect(question.getByRole("heading")).toHaveText(
     /^The test's browser wants to join /

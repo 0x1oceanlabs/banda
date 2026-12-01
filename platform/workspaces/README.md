@@ -1,7 +1,13 @@
 # Workspaces
 
 `platform/workspaces`, a part of the platform. How this machine's Panes are
-arranged: workspaces one under another, each a Strip of columns.
+arranged: workspaces one under another, each a Strip of columns. The
+arrangement is each device's (ADR 0127, decision 3): the engine keeps one
+for each device that comes in at its door, a call reads and writes its
+caller's, and a change's event names its device, so a window follows its
+own. This machine's own window's is the one a program on the machine
+reaches too, the CLI and an Agent under its pass. A device new to the
+engine starts with one empty workspace.
 
 ## Where things are
 

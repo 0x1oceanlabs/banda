@@ -4,10 +4,10 @@
  * shows. Solo is turned on and off in the window it is done in and writes
  * no file and no arrangement, and only the window in front tidies.
  *
- * A browser tab does not come in at the door yet (it pairs with SE5), so
- * the second client here is a second window of the same app: the same
- * page on the same engine, with a controller and a view of its own. It
- * shares the first one's storage, as two windows of one device do.
+ * A second window of the same app is the same device: the same page on
+ * the same engine, with a controller and a view of its own, and the
+ * first one's storage and arrangement. A browser at the door is another
+ * device, and its arrangement is its own (part b).
  */
 import { join } from "node:path"
 import {
@@ -254,4 +254,56 @@ test("only the window in front tidies: the empty workspace the Person looks at s
   await setFront(page, false)
   await setFront(other, true)
   await expect.poll(() => kept(window)).toEqual([["agents.task"], []])
+})
+
+test("a browser at the door has an arrangement of its own: what it opens is not in the window's, nor the window's in its (ADR 0127, decision 3)", async () => {
+  test.setTimeout(120_000)
+  window = await startWindow({ files: FREE })
+  const { app, page } = window
+  const { composer } = await firstThread(page)
+  await composer.fill("hello")
+  await composer.press("Enter")
+  await expect(page.getByText("You said: hello")).toBeVisible()
+  await expect.poll(() => kept(window)).toEqual([["agents.task"], []])
+
+  // A browser, another device: a window with no desktop behind its page,
+  // at the door, allowed as the Person does.
+  const { url } = await page.evaluate(() =>
+    (
+      globalThis as unknown as {
+        banda: { engine: () => Promise<{ url: string }> }
+      }
+    ).banda.engine()
+  )
+  const door = url.replace(/^ws/, "http").replace(/\/ws$/, "/")
+  const [tab] = await Promise.all([
+    app.waitForEvent("window"),
+    app.evaluate(({ BrowserWindow }, door) => {
+      const browser = new BrowserWindow({ show: false })
+      void browser.loadURL(door)
+    }, door),
+  ])
+  const card = tab.locator('[data-pairing="asked"]')
+  await expect(card).toBeAttached()
+  const code = (await card.getByLabel("Code").textContent())!
+  window.banda("call", "devices.allow", "--params", JSON.stringify({ code }))
+
+  // It starts on a desk of its own, with a Thread of its own: the
+  // window's Thread is not on it, and its Thread is not in the window's
+  // arrangement, which is the one a program on the machine reads.
+  const boxes = (of: Page) =>
+    of.getByRole("textbox", { name: "Message to Fake AI" })
+  await expect(boxes(tab)).toHaveCount(1, { timeout: 30_000 })
+  await expect(tab.getByText("You said: hello")).toHaveCount(0)
+  await expect(boxes(page)).toHaveCount(1)
+  expect(kept(window)).toEqual([["agents.task"], []])
+
+  // A terminal the Person opens in the window is the window's alone.
+  await openTerminal(page)
+  await expect
+    .poll(() => kept(window).flat())
+    .toEqual(["agents.task", "terminal.terminal"])
+  await expect(page.locator("[data-tile]")).toHaveCount(2)
+  await page.waitForTimeout(600)
+  await expect(tab.locator("[data-tile]")).toHaveCount(1)
 })
