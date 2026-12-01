@@ -144,6 +144,9 @@ struct State {
 #[derive(Default)]
 pub(crate) struct Asks {
     state: Mutex<State>,
+    /// Counts each Question that began to wait or stopped, for those who
+    /// watch a tab (`watching.rs`).
+    changed: watch::Sender<u64>,
 }
 
 impl Asks {
@@ -156,6 +159,22 @@ impl Asks {
     pub(crate) fn answered(&self, agent: AgentId, site: &str) -> Option<SiteRule> {
         let state = self.state();
         state.answers.get(&(agent, site.to_owned())).copied()
+    }
+
+    /// Whether the Agent whose id is `agent` waits for the Person's say
+    /// on `site`.
+    pub(crate) fn asking(&self, agent: &str, site: &str) -> bool {
+        let asks = |open: &Open| matches!(open, Open::Site { agent: by, site: of } if by.to_string() == agent && of == site);
+        self.state().open.values().any(asks)
+    }
+
+    /// Tells of each Question that begins to wait, or stops.
+    pub(crate) fn changes(&self) -> watch::Receiver<u64> {
+        self.changed.subscribe()
+    }
+
+    fn changed(&self) {
+        self.changed.send_modify(|changes| *changes += 1);
     }
 
     /// Asks the Person, in the Thread `thread` of `call`'s pass, whether
@@ -179,6 +198,7 @@ impl Asks {
             let site = site.to_owned();
             state.open.insert(ask.clone(), Open::Site { agent, site });
         }
+        self.changed();
         let on = match named {
             Some(named) => format!("on {}", named.borrow().name),
             None => "on this machine".to_owned(),
@@ -201,6 +221,7 @@ impl Asks {
         });
         emitted.await.map_err(|error| {
             self.state().open.remove(&ask);
+            self.changed();
             Refusal::from(error)
         })
     }
@@ -297,6 +318,9 @@ impl Asks {
             };
             let item = event.payload["item"].as_str().unwrap_or_default();
             let waits = self.state().open.remove(item);
+            if waits.is_some() {
+                self.changed();
+            }
             let Some(project) = heard.project() else {
                 return;
             };

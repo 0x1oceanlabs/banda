@@ -4,10 +4,12 @@
 //! runs the real driver on a real Chromium, by hand.
 
 use super::{agent, answer, ask, open_with, project, window};
-use banda_browser::Browser;
 use banda_browser::chromium::{Chromium, Pin};
+use banda_browser::{Browser, Driving, WatchEnd, Watched};
 use banda_kernel::host::Node;
-use banda_kernel::{AgentId, Caller, Code, Kernel, Participant, PersonId, ProjectId, Refusal};
+use banda_kernel::{
+    AgentId, Caller, Code, Kernel, Participant, PersonId, ProjectId, Refusal, Stream,
+};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -198,8 +200,8 @@ async fn with_no_window_a_tab_opens_on_the_machine_and_its_calls_ask_the_driver(
     assert_eq!(
         machine.call("browser.tabs", Value::Null).await.unwrap(),
         json!([
-            { "id": 100_001, "url": "http://localhost:5173/b", "title": "Page", "driven": false, "lent": false },
-            { "id": 100_002, "url": "about:blank", "title": "Page", "driven": false, "lent": false },
+            { "id": 100_001, "url": "http://localhost:5173/b", "title": "Page", "driven": false, "lent": false, "place": "machine" },
+            { "id": 100_002, "url": "about:blank", "title": "Page", "driven": false, "lent": false, "place": "machine" },
         ])
     );
     // One driver did it all.
@@ -254,9 +256,11 @@ async fn with_a_window_a_tab_opens_in_it_and_each_tab_stays_where_it_opened() {
     let listing = ask(kernel, project, "browser.tabs", Value::Null);
     let asked = hear.recv().await.unwrap();
     assert_eq!(asked["method"], "browser.tabs");
-    let theirs = json!({ "id": 7, "url": "https://example.com/", "title": "Example", "driven": true, "lent": true });
+    // A window that says nothing of where its tabs are means its own.
+    let mut theirs = json!({ "id": 7, "url": "https://example.com/", "title": "Example", "driven": true, "lent": true });
     answer(kernel, machine.owner, &asked, json!([theirs])).await;
-    let ours = json!({ "id": 100_001, "url": "http://localhost/", "title": "Page", "driven": false, "lent": false });
+    theirs["place"] = json!("window");
+    let ours = json!({ "id": 100_001, "url": "http://localhost/", "title": "Page", "driven": false, "lent": false, "place": "machine" });
     assert_eq!(listing.await.unwrap().unwrap(), json!([theirs, ours]));
 
     // The window closed: its tabs went with it, the machine's did not.
@@ -1047,6 +1051,331 @@ async fn a_driver_that_ends_refuses_what_waited_and_the_next_call_starts_another
     assert_eq!(machine.open("http://localhost/").await, 100_004);
 }
 
+/// A phone's Pane, as it watches.
+fn phone(tab: u64) -> Value {
+    json!({ "tab": tab, "width": 390, "height": 844, "scale": 3, "phone": true })
+}
+
+impl Machine {
+    /// The Person watches `tab` from a phone.
+    async fn watch(&self, tab: u64) -> Result<Stream, Refusal> {
+        self.watch_in(self.project, tab).await
+    }
+
+    /// The Person watches `tab` as of `project`.
+    async fn watch_in(&self, project: ProjectId, tab: u64) -> Result<Stream, Refusal> {
+        let person = Participant::Person(self.owner);
+        (self.kernel)
+            .stream(person, "browser.watch", Some(project), phone(tab))
+            .await
+    }
+
+    /// The Person's Pane drew `frame` of `watch` of `tab`.
+    async fn drew(&self, tab: u64, watch: u32, frame: u32) -> Result<Value, Refusal> {
+        let person = Participant::Person(self.owner);
+        let seen = json!({ "tab": tab, "watch": watch, "frame": frame });
+        (self.kernel)
+            .call(person, "browser.watched", Some(self.project), None, seen)
+            .await
+    }
+
+    /// Waits until the driver was asked `method` `times` times.
+    async fn asked_times(&self, method: &str, times: usize) {
+        for _ in 0..500 {
+            if self.asked().iter().filter(|asked| *asked == method).count() == times {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        panic!(
+            "the driver was not asked {method} {times} times: {:?}",
+            self.asked()
+        );
+    }
+}
+
+/// What `watch` says next, or none once it ended.
+async fn told(watch: &mut Stream) -> Option<Watched> {
+    let within = std::time::Duration::from_secs(10);
+    let said = tokio::time::timeout(within, watch.recv()).await;
+    said.expect("the watch said nothing for 10 s")
+        .map(|said| serde_json::from_value(said).unwrap())
+}
+
+fn page(url: &str) -> Watched {
+    Watched::Page {
+        url: url.to_owned(),
+        title: "Page".to_owned(),
+    }
+}
+
+/// The Person's Pane watches a machine's tab: where it is, who drives
+/// it, and its frames, each once the one before was acked (ADR 0132,
+/// decision 6).
+#[tokio::test]
+async fn the_person_watches_a_machine_s_tab_and_acks_each_frame() {
+    let machine = Machine::new().await;
+    let by = AgentId::new();
+    let agent = Caller::agent(by, machine.project);
+    let open = json!({ "url": "http://localhost/a" });
+    (machine.kernel)
+        .call(agent.clone(), "browser.open", None, None, open)
+        .await
+        .unwrap();
+    // No setting for Agents stops the Person.
+    machine.settings("[agents]\nenabled = false\n");
+    let mut watch = machine.watch(100_001).await.unwrap();
+    let began = machine.heard().pop().unwrap();
+    assert_eq!(began["method"], "watch");
+    let id = began["params"]["watch"].as_u64().unwrap() as u32;
+    let mut asked = phone(100_001);
+    asked["watch"] = json!(id);
+    assert_eq!(began["params"], asked);
+
+    assert_eq!(told(&mut watch).await, Some(page("http://localhost/a")));
+    let driving = |step: &str| {
+        Some(Driving {
+            agent: by.to_string(),
+            step: step.to_owned(),
+            at: None,
+        })
+    };
+    let state = |driver| Watched::State { driver, asks: None };
+    assert_eq!(
+        told(&mut watch).await,
+        Some(state(driving("Opening a new tab")))
+    );
+    let frame = |frame, data: &str, width, height| Watched::Frame {
+        watch: id,
+        frame,
+        data: data.to_owned(),
+        width,
+        height,
+    };
+    assert_eq!(told(&mut watch).await, Some(frame(1, "/9j/", 390, 844)));
+
+    // The next frame comes once this one is acked, and not for another's.
+    let pending = tokio::time::timeout(std::time::Duration::from_millis(200), watch.recv());
+    assert!(pending.await.is_err(), "no frame before the ack");
+    machine.drew(100_001, id, 1).await.unwrap();
+    assert_eq!(told(&mut watch).await, Some(frame(2, "/9j/2", 2, 1)));
+    let acked = machine.heard().pop().unwrap();
+    assert_eq!(acked["method"], "watched");
+    assert_eq!(
+        acked["params"],
+        json!({ "tab": 100_001, "watch": id, "frame": 1 })
+    );
+
+    // The Agent goes on: the watcher sees its step, then the new address.
+    machine.settings("");
+    let to = json!({ "tab": 100_001, "to": "http://localhost/b" });
+    (machine.kernel)
+        .call(agent, "browser.navigate", None, None, to)
+        .await
+        .unwrap();
+    assert_eq!(told(&mut watch).await, Some(state(driving("Going there"))));
+    assert_eq!(told(&mut watch).await, Some(page("http://localhost/b")));
+
+    // The tab closes: the watch ends with why, and so does its stream.
+    let gone = json!({ "tab": 100_001, "action": "press", "key": "Gone" });
+    machine.call("browser.act", gone).await.unwrap_err();
+    assert_eq!(
+        told(&mut watch).await,
+        Some(Watched::Ended {
+            why: WatchEnd::Closed,
+            message: "Tab 100001 was closed.".to_owned()
+        })
+    );
+    assert_eq!(told(&mut watch).await, None);
+    // A watch that ended is not stopped again.
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    assert!(!machine.asked().contains(&"unwatch".to_owned()));
+}
+
+#[tokio::test]
+async fn only_the_person_watches_and_only_a_machine_s_tab_of_the_project() {
+    let machine = Machine::new().await;
+    machine.open("http://localhost/").await;
+    let asked = machine.asked();
+
+    // An Agent has its pictures.
+    let agents = (machine.kernel)
+        .stream(
+            agent(machine.project),
+            "browser.watch",
+            None,
+            phone(100_001),
+        )
+        .await;
+    let refused_as = |watch: Result<Stream, Refusal>, code, message: &str| {
+        let refused = watch.unwrap_err();
+        assert_eq!((refused.code, refused.message.as_str()), (code, message));
+    };
+    refused_as(
+        agents,
+        Code::Forbidden,
+        "Only your Person watches a tab. browser_screenshot shows you its page.",
+    );
+    let acked = (machine.kernel)
+        .call(
+            agent(machine.project),
+            "browser.watched",
+            None,
+            None,
+            json!({ "tab": 100_001, "watch": 1, "frame": 1 }),
+        )
+        .await;
+    refused(
+        acked,
+        Code::Forbidden,
+        "Only your Person watches a tab. browser_screenshot shows you its page.",
+    );
+
+    // Another Project's tab is no tab, and so is one there is not.
+    let other = project(&machine.kernel, machine.owner, "Other").await;
+    refused_as(
+        machine.watch_in(other, 100_001).await,
+        Code::NotFound,
+        NO_TAB,
+    );
+    refused_as(
+        machine.watch(100_009).await,
+        Code::NotFound,
+        "There is no tab 100009: browser_tabs lists them.",
+    );
+    refused_as(
+        machine.watch(7).await,
+        Code::NotFound,
+        "There is no tab 7: browser_tabs lists them.",
+    );
+    // A Pane has a size.
+    let person = Participant::Person(machine.owner);
+    let flat = json!({ "tab": 100_001, "width": 390, "height": 0, "scale": 3 });
+    let sizeless = (machine.kernel)
+        .stream(person, "browser.watch", Some(machine.project), flat)
+        .await;
+    refused_as(
+        sizeless,
+        Code::Invalid,
+        "A watch names its Pane's width and height, in CSS pixels, and its screen's scale.",
+    );
+
+    // A window's tab shows itself.
+    let _window = window(&machine.kernel, machine.owner).await;
+    refused_as(
+        machine.watch(7).await,
+        Code::Conflict,
+        "Tab 7 is in the window: it shows itself.",
+    );
+    refused_as(
+        machine.watch(100_009).await,
+        Code::NotFound,
+        "There is no tab 100009: browser_tabs lists them.",
+    );
+    assert_eq!(machine.asked(), asked, "the driver heard of none of it");
+}
+
+/// A Pane that goes drops its stream: the driver is told, so its
+/// screencast stops with its last watcher.
+#[tokio::test]
+async fn a_watch_whose_stream_is_dropped_stops_in_the_driver() {
+    let machine = Machine::new().await;
+    machine.open("http://localhost/").await;
+    // One that never read a thing, and one that waits for a frame.
+    let unread = machine.watch(100_001).await.unwrap();
+    let mut read = machine.watch(100_001).await.unwrap();
+    for _ in 0..3 {
+        told(&mut read).await.unwrap();
+    }
+    let ids: Vec<Value> = (machine.heard().iter())
+        .filter(|line| line["method"] == "watch")
+        .map(|line| line["params"]["watch"].clone())
+        .collect();
+    assert_eq!(ids.len(), 2);
+    assert_ne!(ids[0], ids[1]);
+    drop(unread);
+    machine.asked_times("unwatch", 1).await;
+    drop(read);
+    machine.asked_times("unwatch", 2).await;
+    let stopped: Vec<Value> = (machine.heard().iter())
+        .filter(|line| line["method"] == "unwatch")
+        .map(|line| line["params"]["watch"].clone())
+        .collect();
+    assert_eq!(stopped, ids);
+}
+
+#[tokio::test]
+async fn a_driver_that_ends_ends_its_watches() {
+    let machine = Machine::new().await;
+    machine.open("http://localhost/").await;
+    let mut watch = machine.watch(100_001).await.unwrap();
+    for _ in 0..3 {
+        told(&mut watch).await.unwrap();
+    }
+    let die = json!({ "tab": 100_001, "action": "press", "key": "Die" });
+    machine.call("browser.act", die).await.unwrap_err();
+    assert_eq!(
+        told(&mut watch).await,
+        Some(Watched::Ended {
+            why: WatchEnd::Stopped,
+            message: "Banda's browser stopped, and its tabs closed with it.".to_owned()
+        })
+    );
+    assert_eq!(told(&mut watch).await, None);
+    // Its tabs went with it: there is none to watch.
+    assert_eq!(machine.watch(100_001).await.unwrap_err().message, NO_TAB);
+}
+
+/// The watcher sees that the tab's Agent waits for the Person's say on
+/// the page's site, until they answer in its Task.
+#[tokio::test]
+async fn a_watch_says_the_site_its_agent_asks_for() {
+    let machine = with_tasks().await;
+    let tab = machine.open("http://localhost/").await;
+    let (by, thread) = (AgentId::new(), uuid::Uuid::now_v7());
+    let mut watch = machine.watch(tab).await.unwrap();
+    for _ in 0..3 {
+        told(&mut watch).await.unwrap();
+    }
+    // It goes to a site with no rule, which asks nothing yet.
+    let caller = Caller::agent(by, machine.project).in_thread(thread);
+    let to = json!({ "tab": tab, "to": "https://gist.github.com/b" });
+    (machine.kernel)
+        .call(caller, "browser.navigate", None, None, to)
+        .await
+        .unwrap();
+    let driver = Some(Driving {
+        agent: by.to_string(),
+        step: "Going there".to_owned(),
+        at: None,
+    });
+    let state = |asks: Option<&str>| {
+        Some(Watched::State {
+            driver: driver.clone(),
+            asks: asks.map(str::to_owned),
+        })
+    };
+    assert_eq!(told(&mut watch).await, state(None));
+    assert_eq!(
+        told(&mut watch).await,
+        Some(page("https://gist.github.com/b"))
+    );
+    // Its read asks in its Task.
+    machine.reads(by, thread, tab).await.unwrap_err();
+    assert_eq!(told(&mut watch).await, state(Some("github.com")));
+    // A watcher that comes now hears it with the rest.
+    let mut late = machine.watch(tab).await.unwrap();
+    assert_eq!(
+        told(&mut late).await,
+        Some(page("https://gist.github.com/b"))
+    );
+    assert_eq!(told(&mut late).await, state(Some("github.com")));
+    // The Person answers: it asks no more.
+    let id = machine.facts("browser.asked").await[0].payload["ask"].clone();
+    (machine.says("question.answered", thread, &id, Some("once"))).await;
+    assert_eq!(told(&mut watch).await, state(None));
+}
+
 #[tokio::test]
 async fn a_driver_that_does_not_answer_in_time_is_refused_as_the_window_is() {
     let machine = Machine::new().await;
@@ -1151,7 +1480,7 @@ async fn served(body: &'static str) -> String {
 /// tab does not open, and the refusal says so.
 #[tokio::test]
 #[ignore = "runs the built driver on the Chromium BANDA_CHROMIUM names"]
-async fn live_an_agent_opens_a_page_on_the_machine_and_reads_it() {
+async fn live_an_agent_opens_a_page_on_the_machine_and_its_person_watches_it() {
     let chromium = PathBuf::from(std::env::var("BANDA_CHROMIUM").unwrap());
     let dist = Path::new(env!("CARGO_MANIFEST_DIR")).join("../driver/dist");
     let browser = Browser::new()
@@ -1172,4 +1501,49 @@ async fn live_an_agent_opens_a_page_on_the_machine_and_reads_it() {
     assert!(said.contains("- button \"Go\" [ref="), "{said}");
     let tabs = machine.call("browser.tabs", Value::Null).await.unwrap();
     assert_eq!(tabs[0]["title"], "Live");
+
+    // The Person watches it from a phone: the page, who read it, and a
+    // JPEG of the page laid out for the phone.
+    let mut watch = machine.watch(100_001).await.unwrap();
+    assert_eq!(
+        told(&mut watch).await,
+        Some(Watched::Page {
+            url: at,
+            title: "Live".to_owned()
+        })
+    );
+    let Some(Watched::State { driver, asks: None }) = told(&mut watch).await else {
+        panic!("no state");
+    };
+    assert_eq!(driver.unwrap().step, "Reading the page");
+    let Some(Watched::Frame {
+        watch: id,
+        frame,
+        data,
+        width,
+        height,
+    }) = told(&mut watch).await
+    else {
+        panic!("no frame");
+    };
+    assert_eq!((frame, width, height), (1, 390, 844));
+    assert!(data.starts_with("/9j/"), "a JPEG in base64");
+    let data_len = data.len();
+    // Each acked, the still page's sharp picture comes, and is larger.
+    let (mut last, mut sharp) = (frame, 0);
+    for _ in 0..10 {
+        machine.drew(100_001, id, last).await.unwrap();
+        let Some(Watched::Frame { frame, data, .. }) = told(&mut watch).await else {
+            panic!("no sharp frame");
+        };
+        (last, sharp) = (frame, data.len());
+        if sharp > data_len {
+            break;
+        }
+    }
+    assert!(sharp > data_len, "the sharp picture is larger");
+    let read = machine
+        .said("browser.snapshot", json!({ "tab": 100_001 }))
+        .await;
+    assert!(read.contains("Banda reads this"), "{read}");
 }

@@ -48,6 +48,7 @@ const shown = (tab: number, opened: number[] = []): Shown => ({
     title: `Tab ${id}`,
     driven: false,
     lent: false,
+    place: "window" as const,
   })),
   dialog: null,
   download: null,
@@ -156,6 +157,7 @@ it.effect("an Agent lists and drives only the tabs in its reach", () =>
       title: `Tab ${id}`,
       driven: false,
       lent,
+      place: "window",
     })
     expect(listed._tag === "Success" && listed.success).toEqual([
       tab(1, false),

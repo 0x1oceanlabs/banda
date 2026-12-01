@@ -1,0 +1,327 @@
+/**
+ * A tab as its watchers see it (ADR 0132, decision 6): its page's
+ * picture as it changes, where it is, and who drives it. One screencast
+ * of the tab's Chromium feeds every watcher, runs only while one
+ * watches, and is paced by them:
+ *
+ * - A watcher has one frame in flight. It gets the next, the latest
+ *   there is, once it acked that one: a slow one misses frames, and none
+ *   waits in a queue.
+ * - Chromium sends its next frame once any watcher acked the last, so
+ *   the fastest sets how many it makes, and a slow one holds up no other.
+ *
+ * Chromium's screencast pictures a page at one pixel for each of its CSS
+ * pixels, whatever scale the page is laid out for. So once the page is
+ * still, a watcher whose screen is finer gets one sharp picture more,
+ * at its scale.
+ */
+import type { Driving, Watched as Told } from "@banda/contract/browser"
+import type { CDPSession, Page } from "playwright-core"
+import { EDGE } from "./capture"
+import type { Dialogs } from "./dialogs"
+
+/** What a watcher's Pane is: its size in CSS pixels, its screen's scale,
+ * and whether it is a phone's. */
+export type Viewer = {
+  width: number
+  height: number
+  scale: number
+  phone: boolean
+}
+
+/** What a watcher hears, as the contract has it, without what the
+ * engine adds: the watch's id on a frame, the site its Agent asks for,
+ * and an end's words. A frame is acked by its number. */
+export type Watching =
+  | Omit<Extract<Told, { kind: "frame" }>, "watch">
+  | Extract<Told, { kind: "page" }>
+  | { kind: "state"; driver: Driving | null }
+  | { kind: "ended"; why: "closed" }
+
+/** The least side a watcher lays a page out at. The longest is `EDGE`,
+ * the picture's: a longer Pane has its page laid out smaller, in the
+ * Pane's shape, so an Agent's picture of it keeps its bound, and a
+ * moving frame its weight. */
+const LEAST = 200
+/** The longest side of a sharp picture, in its own pixels: a phone's
+ * page at 2.27, a 1280 by 800 Pane's at 1.5. Measured at 150 to 160 KB
+ * and 60 to 120 ms each; three times a phone's page is 175 KB, and twice
+ * a wide Pane's 200 KB. */
+const SHARPEST = 1920
+/** A moving frame's JPEG quality, and a sharp picture's. At 1280 by 800
+ * a page of text is 80 KB at 60 and 105 KB at 80. */
+const MOVING = 60
+const SHARP = 80
+/** The least time between two frames: 30 a second at most. A page that
+ * moves gave 60 a second to a watcher beside it, 6 MB/s and most of a
+ * core of Chromium's, which nobody sees the better for. */
+const APART = 33
+/** How long a page is still before its sharp picture is taken, and how
+ * long after it Chromium's frames of that picture may come. */
+const STILL = 250
+const ECHO = 200
+
+/** `viewer` as a page is laid out for it: its sides no longer than
+ * `EDGE`, in its shape, and its scale as fine as its screen shows the
+ * page then, up to what `SHARPEST` pictures, and no less than 1. */
+export function layoutFor(viewer: Viewer): Viewer {
+  const fit = Math.min(1, EDGE / Math.max(viewer.width, viewer.height))
+  const side = (px: number) => Math.max(LEAST, Math.round(px * fit))
+  const width = side(viewer.width)
+  const height = side(viewer.height)
+  const finest = Math.max(1, SHARPEST / Math.max(width, height))
+  const scale = Math.min(Math.max(1, viewer.scale / fit), finest)
+  return { width, height, scale, phone: viewer.phone }
+}
+
+/** Lays `page` out for `viewer`, a layout of `layoutFor`: its size
+ * through Playwright, which keeps what it knows of the viewport true;
+ * then its scale, and a phone's page and touch, which only the browser
+ * sets on a page that runs. They hold across the page's navigations. */
+export async function layOut(page: Page, session: CDPSession, viewer: Viewer) {
+  const { width, height, scale, phone } = viewer
+  await page.setViewportSize({ width, height })
+  await session.send("Emulation.setDeviceMetricsOverride", {
+    width,
+    height,
+    deviceScaleFactor: scale,
+    mobile: phone,
+  })
+  await session.send("Emulation.setTouchEmulationEnabled", {
+    enabled: phone,
+    maxTouchPoints: 5,
+  })
+}
+
+type Frame = Extract<Watching, { kind: "frame" }>
+
+type Watcher = {
+  /** The frame it has not acked yet. */
+  flying: number | undefined
+  /** The last frame it was sent. */
+  seen: number
+}
+
+/** A tab's watchers, while it has any. */
+export type Watched = {
+  /** A new watcher, by its id: it hears where the page is, who drives
+   * it, and its picture, at once. */
+  add(watch: number): void
+  /** The watcher `watch` drew the frame `frame`. */
+  ack(watch: number, frame: number): void
+  /** The watcher `watch` went: whether it was the last, and the
+   * screencast stopped. */
+  remove(watch: number): boolean
+  /** Whether a sharp picture is taken for a page laid out at `scale`. */
+  sharpen(scale: number): void
+  /** Who drives the tab now. */
+  drive(driver: Driving | null): void
+  /** The tab closed: every watcher hears so. */
+  end(): void
+}
+
+/** Starts watching a tab over `session`, its own CDP session: `say`
+ * tells one watcher something. */
+export async function watched(
+  session: CDPSession,
+  dialogs: Dialogs,
+  driver: () => Driving | null,
+  say: (watch: number, event: Watching) => void
+): Promise<Watched> {
+  const watchers = new Map<number, Watcher>()
+  const all = (event: Watching) => {
+    for (const watch of watchers.keys()) say(watch, event)
+  }
+  /** The latest picture, and the number of the last one. */
+  let latest: Frame | undefined
+  let count = 0
+  /** Chromium's last frame as it sent it: one the same again is no
+   * news. */
+  let cast = ""
+  /** The frames Chromium waits for an ack of, each by its own id, and
+   * when it may next be acked. */
+  let owed: { frame: number; id: number }[] = []
+  let next = 0
+  let sharp = false
+  /** While a sharp picture is taken, and its echo comes: the frame held
+   * back, and when the wait for the echo ends. */
+  let echo:
+    { held?: Parameters<typeof take>; ends?: NodeJS.Timeout } | undefined
+  let resting: NodeJS.Timeout | undefined
+  let over = false
+
+  /** A tab that closed answers nothing more. */
+  const quiet = (sent: Promise<unknown>) => void sent.catch(() => {})
+  const paid = (sessionId: number) =>
+    quiet(session.send("Page.screencastFrameAck", { sessionId }))
+
+  /** Lets Chromium make its next frame after each one up to `frame`:
+   * one each `APART`, as it has more than one under way. */
+  const pay = (frame: number) => {
+    for (const { id } of owed.filter((each) => each.frame <= frame)) {
+      const now = Date.now()
+      const at = Math.max(now, next)
+      next = at + APART
+      if (at > now) setTimeout(() => paid(id), at - now)
+      else paid(id)
+    }
+    owed = owed.filter((each) => each.frame > frame)
+  }
+
+  /** Sends the latest picture to each watcher that has none in flight
+   * and has not seen it. */
+  const offer = () => {
+    if (!latest) return
+    for (const [watch, watcher] of watchers) {
+      if (watcher.flying !== undefined || watcher.seen >= latest.frame) continue
+      watcher.flying = watcher.seen = latest.frame
+      say(watch, latest)
+    }
+  }
+
+  /** Takes a frame of Chromium's as the latest picture. */
+  const take = (data: string, size: { width: number; height: number }) => {
+    cast = data
+    latest = { kind: "frame", frame: ++count, data, ...size }
+    offer()
+    rest()
+  }
+
+  /** The page as it is now, at the watchers' scale. A page that shows a
+   * dialog pictures nothing until it is answered.
+   *
+   * Taking it makes Chromium send frames of its own: the page as the
+   * picture had it, without its scroll bars, then as it was. So from
+   * then until the frame it had before comes again, or `ECHO` after the
+   * picture, a frame is held back; one still held then was the page's
+   * own, and is taken. */
+  const sharpened = async () => {
+    if (echo || !sharp || !latest || dialogs.current()) return
+    echo = {}
+    const { frame, width, height } = latest
+    try {
+      const { data } = await session.send("Page.captureScreenshot", {
+        format: "jpeg",
+        quality: SHARP,
+        optimizeForSpeed: true,
+      })
+      if (over || count !== frame) return
+      latest = { kind: "frame", frame: ++count, data, width, height }
+      offer()
+    } catch {
+      // A tab that closed, or went elsewhere: its next frame says.
+    } finally {
+      if (echo) echo.ends = setTimeout(echoed, ECHO)
+    }
+  }
+  const echoed = () => {
+    const held = echo?.held
+    clearTimeout(echo?.ends)
+    echo = undefined
+    if (held && !over) take(...held)
+  }
+  /** Once the page was still for `STILL`: its title is read again, as
+   * the browser tells of none a script set, and its sharp picture
+   * taken. */
+  const rest = () => {
+    clearTimeout(resting)
+    resting = setTimeout(() => {
+      session.send("Target.getTargetInfo").then(
+        ({ targetInfo }) => over || placed(targetInfo),
+        () => {}
+      )
+      void sharpened()
+    }, STILL)
+  }
+
+  type Cast = Parameters<
+    Parameters<typeof session.on<"Page.screencastFrame">>[1]
+  >[0]
+  const framed = ({ data, sessionId, metadata }: Cast) => {
+    const size = {
+      width: Math.round(metadata.deviceWidth),
+      height: Math.round(metadata.deviceHeight),
+    }
+    // The same frame again is no news, and ends a sharp picture's echo.
+    if (data === cast) {
+      if (echo) echo.held = undefined
+      if (echo?.ends) echoed()
+      return paid(sessionId)
+    }
+    if (echo) {
+      echo.held = [data, size]
+      return paid(sessionId)
+    }
+    owed.push({ frame: count + 1, id: sessionId })
+    take(data, size)
+  }
+
+  /** Where the page is, as the browser has it, which asks the page
+   * nothing: it tells of each address the page goes to. */
+  const { targetInfo: own } = await session.send("Target.getTargetInfo")
+  let at = { url: "", title: "" }
+  const placed = (info: { url: string; title: string }) => {
+    const title = info.title === "about:blank" ? "" : info.title
+    if (info.url === at.url && title === at.title) return
+    at = { url: info.url, title }
+    all({ kind: "page", ...at })
+  }
+  placed(own)
+  const changed = ({ targetInfo }: { targetInfo: typeof own }) => {
+    if (targetInfo.targetId === own.targetId) placed(targetInfo)
+  }
+  session.on("Page.screencastFrame", framed)
+  session.on("Target.targetInfoChanged", changed)
+  await session.send("Target.setDiscoverTargets", { discover: true })
+  // A frame is the page's own size, whatever its layout.
+  await session.send("Page.startScreencast", {
+    format: "jpeg",
+    quality: MOVING,
+    maxWidth: EDGE,
+    maxHeight: EDGE,
+  })
+
+  const stop = () => {
+    over = true
+    clearTimeout(resting)
+    clearTimeout(echo?.ends)
+    session.off("Page.screencastFrame", framed)
+    session.off("Target.targetInfoChanged", changed)
+    quiet(session.send("Page.stopScreencast"))
+    quiet(session.send("Target.setDiscoverTargets", { discover: false }))
+  }
+
+  return {
+    add: (watch) => {
+      watchers.set(watch, { flying: undefined, seen: 0 })
+      say(watch, { kind: "page", ...at })
+      say(watch, { kind: "state", driver: driver() })
+      offer()
+    },
+    ack: (watch, frame) => {
+      const watcher = watchers.get(watch)
+      if (watcher?.flying !== frame) return
+      watcher.flying = undefined
+      pay(frame)
+      offer()
+    },
+    remove: (watch) => {
+      watchers.delete(watch)
+      // What it had in flight holds Chromium up no more.
+      pay(count)
+      if (watchers.size) return false
+      stop()
+      return true
+    },
+    sharpen: (scale) => {
+      sharp = scale > 1
+      rest()
+    },
+    drive: (driver) => all({ kind: "state", driver }),
+    end: () => {
+      all({ kind: "ended", why: "closed" })
+      watchers.clear()
+      stop()
+    },
+  }
+}

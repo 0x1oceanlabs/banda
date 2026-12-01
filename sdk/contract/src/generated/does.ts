@@ -89,6 +89,8 @@ export const DOES = {
   "browser.setup_start": "act",
   "browser.setup_watch": "read",
   "browser.setup_cancel": "act",
+  "browser.watch": "read",
+  "browser.watched": "read",
   "files.list": "read",
   "files.stat": "read",
   "files.read": "read",

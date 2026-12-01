@@ -32,6 +32,20 @@ const shown = (id, more = {}) => ({
 
 const say = (line) => process.stdout.write(`${JSON.stringify(line)}\n`)
 
+/** Each watch that is open, by its id: the tab it watches. */
+const watches = new Map()
+/** Tells every watch of the tab `id` what happened there. */
+const tell = (id, event) => {
+  for (const [watch, tab] of watches) if (tab === id) say({ watch, event })
+}
+const placed = (id) => ({ kind: "page", url: tabs.get(id).url, title: "Page" })
+/** An Agent's call takes the tab `id` for `step`. */
+const drive = (id, params, step) => {
+  if (!params.agent) return
+  tabs.get(id).driver = { agent: params.by, step }
+  tell(id, { kind: "state", driver: tabs.get(id).driver })
+}
+
 createInterface({ input: process.stdin }).on("line", (line) => {
   const { id, method, params } = JSON.parse(line)
   note({ method, params })
@@ -49,7 +63,9 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     tabs.set(tab, {
       url: params.url ?? "about:blank",
       profile: params.profile,
+      driver: null,
     })
+    drive(tab, params, "Opening a new tab")
     return ok(shown(tab))
   }
   if (method === "tabs")
@@ -58,15 +74,44 @@ createInterface({ input: process.stdin }).on("line", (line) => {
         .filter(([, tab]) => tab.profile === params.profile)
         .map(([id, tab]) => ({ id, url: tab.url, title: "Page" }))
     )
+  // A watch that ended has nothing to ack or to stop.
+  if (method === "watched") {
+    if (watches.has(params.watch) && params.frame < 2)
+      say({
+        watch: params.watch,
+        event: { kind: "frame", frame: 2, data: "/9j/2", width: 2, height: 1 },
+      })
+    return ok(null)
+  }
+  if (method === "unwatch") {
+    watches.delete(params.watch)
+    return ok(null)
+  }
   const tab = tabs.get(params.tab)
   if (!tab) return none()
   switch (method) {
+    case "watch": {
+      watches.set(params.watch, params.tab)
+      ok(null)
+      const tell = (event) => say({ watch: params.watch, event })
+      tell(placed(params.tab))
+      tell({ kind: "state", driver: tab.driver })
+      return tell({
+        kind: "frame",
+        frame: 1,
+        data: "/9j/",
+        width: params.width,
+        height: params.height,
+      })
+    }
     case "where":
       return ok({ url: tab.url, profile: tab.profile })
     case "navigate":
       // An address that never answers: nor does the driver.
       if (params.to.includes("hang")) return
       tab.url = params.to
+      drive(params.tab, params, "Going there")
+      tell(params.tab, placed(params.tab))
       return ok(shown(params.tab))
     case "snapshot":
       // A page that takes the driver down with it.
@@ -92,6 +137,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       // A key that closes its tab under the call.
       if (params.key === "Gone") {
         tabs.delete(params.tab)
+        tell(params.tab, { kind: "ended", why: "closed" })
         return none()
       }
       // A link that opens a tab of its own.

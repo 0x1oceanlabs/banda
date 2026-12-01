@@ -35,3 +35,4 @@ export {
   shown,
 } from "./page"
 export { noTab, Refusal } from "./refusal"
+export { goingTo, opening, POINTING, READING, stepOf } from "./steps"

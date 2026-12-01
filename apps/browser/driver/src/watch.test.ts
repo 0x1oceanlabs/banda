@@ -1,0 +1,278 @@
+import { EventEmitter } from "node:events"
+import { setTimeout as sleep } from "node:timers/promises"
+import type { CDPSession } from "playwright-core"
+import { expect, test } from "vitest"
+import type { Dialogs } from "./dialogs"
+import { layoutFor, watched, type Watching } from "./watch"
+
+/** A tab's CDP session with no Chromium: what it was sent, and a frame
+ * or a new title as the test says. */
+function tab() {
+  const events = new EventEmitter()
+  const sent: [string, unknown][] = []
+  let frames = 0
+  const session = {
+    on: (name: string, heard: () => void) => events.on(name, heard),
+    off: (name: string, heard: () => void) => events.off(name, heard),
+    send: async (method: string, params?: unknown) => {
+      sent.push([method, params])
+      if (method === "Target.getTargetInfo")
+        return {
+          targetInfo: { targetId: "T", url: "https://a.test/", title: "A" },
+        }
+      if (method === "Page.captureScreenshot") return { data: "sharp" }
+      return {}
+    },
+  } as unknown as CDPSession
+  const told: [number, Watching][] = []
+  let dialog = false
+  const dialogs = { current: () => (dialog ? {} : null) } as Dialogs
+  return {
+    session,
+    dialogs,
+    told,
+    say: (watch: number, event: Watching) => void told.push([watch, event]),
+    /** Chromium's next frame, of `data`: its own id for the ack. */
+    frame: (data: string) => {
+      events.emit("Page.screencastFrame", {
+        data,
+        sessionId: ++frames,
+        metadata: { deviceWidth: 390, deviceHeight: 844 },
+      })
+      return frames
+    },
+    titled: (targetId: string, title: string) =>
+      events.emit("Target.targetInfoChanged", {
+        targetInfo: { targetId, url: "https://a.test/", title },
+      }),
+    asks: (open: boolean) => (dialog = open),
+    /** The methods it was sent, without those that only ask. */
+    did: () =>
+      sent
+        .map(([method]) => method)
+        .filter((m) => m !== "Target.getTargetInfo"),
+    /** Chromium's frames that were acked, by their ids. */
+    acked: () =>
+      sent
+        .filter(([method]) => method === "Page.screencastFrameAck")
+        .map(([, params]) => (params as { sessionId: number }).sessionId),
+    listeners: () => events.eventNames().length,
+  }
+}
+
+/** Chromium is acked a frame's time after its last ack, at the soonest. */
+const paced = () => sleep(120)
+
+/** The frames `watch` was sent, by their numbers. */
+const frames = (told: [number, Watching][], watch: number) =>
+  told.flatMap(([to, event]) =>
+    to === watch && event.kind === "frame" ? [event.frame] : []
+  )
+
+test("a watcher hears the page, who drives it and its picture at once, and the next frame only once it acked", async () => {
+  const chromium = tab()
+  const driver = { agent: "a1", step: "Reading the page" }
+  const watch = await watched(
+    chromium.session,
+    chromium.dialogs,
+    () => driver,
+    chromium.say
+  )
+  expect(chromium.did()).toEqual([
+    "Target.setDiscoverTargets",
+    "Page.startScreencast",
+  ])
+  const first = chromium.frame("one")
+  watch.add(7)
+  expect(chromium.told).toEqual([
+    [7, { kind: "page", url: "https://a.test/", title: "A" }],
+    [7, { kind: "state", driver }],
+    [7, { kind: "frame", frame: 1, data: "one", width: 390, height: 844 }],
+  ])
+  // Chromium is not acked before the watcher: it makes no frame more.
+  expect(chromium.acked()).toEqual([])
+  watch.ack(7, 1)
+  expect(chromium.acked()).toEqual([first])
+  // Two frames come while one is in flight: only the latest is sent.
+  const second = chromium.frame("two")
+  const third = chromium.frame("three")
+  expect(frames(chromium.told, 7)).toEqual([1, 2])
+  watch.ack(7, 2)
+  await paced()
+  expect(chromium.acked()).toEqual([first, second])
+  expect(chromium.told.at(-1)![1]).toMatchObject({ frame: 3, data: "three" })
+  // An ack of a frame it has not in flight counts for nothing.
+  watch.ack(7, 2)
+  watch.ack(8, 3)
+  await paced()
+  expect(chromium.acked()).toEqual([first, second])
+  watch.ack(7, 3)
+  await paced()
+  expect(chromium.acked()).toEqual([first, second, third])
+})
+
+test("the fastest watcher paces Chromium, and a slow one misses frames", async () => {
+  const chromium = tab()
+  const watch = await watched(
+    chromium.session,
+    chromium.dialogs,
+    () => null,
+    chromium.say
+  )
+  watch.add(1)
+  watch.add(2)
+  chromium.frame("one")
+  expect(frames(chromium.told, 1)).toEqual([1])
+  expect(frames(chromium.told, 2)).toEqual([1])
+  // The fast one acks each; the slow one none.
+  watch.ack(1, 1)
+  chromium.frame("two")
+  watch.ack(1, 2)
+  chromium.frame("three")
+  watch.ack(1, 3)
+  await paced()
+  expect(chromium.acked()).toEqual([1, 2, 3])
+  expect(frames(chromium.told, 1)).toEqual([1, 2, 3])
+  expect(frames(chromium.told, 2)).toEqual([1])
+  // Once it acks, it gets the latest, not those between.
+  watch.ack(2, 1)
+  expect(frames(chromium.told, 2)).toEqual([1, 3])
+  // A new watcher gets the latest at once.
+  watch.add(3)
+  expect(frames(chromium.told, 3)).toEqual([3])
+})
+
+test("the screencast stops with the last watcher, and a watcher that goes holds Chromium up no more", async () => {
+  const chromium = tab()
+  const watch = await watched(
+    chromium.session,
+    chromium.dialogs,
+    () => null,
+    chromium.say
+  )
+  watch.add(1)
+  watch.add(2)
+  const first = chromium.frame("one")
+  expect(watch.remove(1)).toBe(false)
+  await paced()
+  expect(chromium.acked()).toEqual([first])
+  expect(chromium.did()).not.toContain("Page.stopScreencast")
+  expect(watch.remove(2)).toBe(true)
+  expect(chromium.did().slice(-2)).toEqual([
+    "Page.stopScreencast",
+    "Target.setDiscoverTargets",
+  ])
+  expect(chromium.listeners()).toBe(0)
+})
+
+test("a page's new title is told, another tab's is not, and a tab that closes ends its watches", async () => {
+  const chromium = tab()
+  const watch = await watched(
+    chromium.session,
+    chromium.dialogs,
+    () => null,
+    chromium.say
+  )
+  watch.add(1)
+  chromium.told.length = 0
+  chromium.titled("other", "Elsewhere")
+  chromium.titled("T", "A")
+  chromium.titled("T", "B")
+  watch.drive({ agent: "a1", step: "Going back", at: { x: 3, y: 4 } })
+  watch.end()
+  expect(chromium.told).toEqual([
+    [1, { kind: "page", url: "https://a.test/", title: "B" }],
+    [
+      1,
+      {
+        kind: "state",
+        driver: { agent: "a1", step: "Going back", at: { x: 3, y: 4 } },
+      },
+    ],
+    [1, { kind: "ended", why: "closed" }],
+  ])
+  expect(chromium.did()).toContain("Page.stopScreencast")
+})
+
+test("a still page is pictured once more, sharp, for a finer screen; the frame that picture repeats is no news", async () => {
+  const chromium = tab()
+  const watch = await watched(
+    chromium.session,
+    chromium.dialogs,
+    () => null,
+    chromium.say
+  )
+  watch.sharpen(2)
+  watch.add(1)
+  chromium.frame("one")
+  watch.ack(1, 1)
+  await sleep(350)
+  expect(chromium.told.at(-1)![1]).toEqual({
+    kind: "frame",
+    frame: 2,
+    data: "sharp",
+    width: 390,
+    height: 844,
+  })
+  // Taking it makes Chromium send the page without its scroll bars, then
+  // as it was: neither is news, and the sharp picture stays.
+  const bare = chromium.frame("bare")
+  const again = chromium.frame("one")
+  expect(chromium.acked()).toEqual([1, bare, again])
+  watch.ack(1, 2)
+  await sleep(350)
+  expect(frames(chromium.told, 1)).toEqual([1, 2])
+  // A frame that comes with the next picture and is not followed by the
+  // one before was the page's own: it is taken, and pictured sharp.
+  chromium.frame("moved")
+  watch.ack(1, 3)
+  await sleep(350)
+  expect(chromium.told.at(-1)![1]).toMatchObject({ frame: 4, data: "sharp" })
+  chromium.frame("moved on")
+  watch.ack(1, 4)
+  await sleep(300)
+  expect(chromium.told.at(-1)![1]).toMatchObject({ frame: 5, data: "moved on" })
+  watch.ack(1, 5)
+  await sleep(600)
+  expect(frames(chromium.told, 1)).toEqual([1, 2, 3, 4, 5, 6])
+  // A page that shows a dialog is not pictured: that would wait for its
+  // answer.
+  chromium.asks(true)
+  watch.ack(1, 6)
+  chromium.frame("asks")
+  await sleep(350)
+  expect(frames(chromium.told, 1)).toEqual([1, 2, 3, 4, 5, 6, 7])
+  // At the screen's own scale, the screencast's frames are sharp.
+  watch.sharpen(1)
+  chromium.asks(false)
+  watch.ack(1, 7)
+  chromium.frame("plain")
+  await sleep(350)
+  expect(frames(chromium.told, 1)).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
+})
+
+test("a page is laid out no longer than a picture is, at a scale no finer than its sharp picture shows", () => {
+  const pane = (width: number, height: number, scale: number) =>
+    layoutFor({ width, height, scale, phone: false })
+  expect(pane(1280, 800, 1)).toEqual({
+    width: 1280,
+    height: 800,
+    scale: 1,
+    phone: false,
+  })
+  // A phone at 3 is pictured 1920 long: at 2.27.
+  const phone = layoutFor({ width: 390.4, height: 844, scale: 3, phone: true })
+  expect(phone).toMatchObject({ width: 390, height: 844, phone: true })
+  expect(phone.scale).toBeCloseTo(1920 / 844)
+  expect(pane(1280, 800, 2).scale).toBe(1.5)
+  // A longer Pane's page is laid out smaller, in its shape, and its
+  // sharp picture has the Pane's own pixels.
+  expect(pane(1920, 1080, 1)).toMatchObject({
+    width: 1280,
+    height: 720,
+    scale: 1.5,
+  })
+  expect(pane(9000, 10, 0.5)).toMatchObject({ width: 1280, height: 200 })
+  // It is never laid out coarser than its own pixels.
+  expect(pane(600, 400, 0.5).scale).toBe(1)
+})

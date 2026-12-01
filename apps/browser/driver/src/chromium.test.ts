@@ -17,6 +17,7 @@ import { setTimeout as sleep } from "node:timers/promises"
 import type { ReadTab, Screenshot, Shown } from "@banda/contract/browser"
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest"
 import { browsers, type Calls, type Options } from "./browsers"
+import type { Watching } from "./watch"
 import { serve } from "./lines"
 
 const CHROMIUM = process.env.BANDA_CHROMIUM
@@ -58,6 +59,31 @@ const PIXELS = `<title>Pixels</title><canvas></canvas><script>
   }
   image.src = "/shot.jpg"
 </script>`
+
+/** Says how it is laid out, now and each time that changes; one press
+ * of its button moves it on. */
+const LAYOUT = `<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Layout</title><p id="out"></p><button onclick="document.title = 'Pressed'; pressed.textContent = 'Pressed it'">Press</button><p id="pressed"></p><a href="/next">Next</a>
+<script>
+  const coarse = matchMedia("(pointer: coarse)")
+  const say = () => out.textContent = "wide " + innerWidth + " high " + innerHeight +
+    " ratio " + devicePixelRatio.toFixed(2) + (coarse.matches ? " touch" : " mouse")
+  addEventListener("resize", say); coarse.addEventListener("change", say); say()
+</script>`
+
+/** The size of a JPEG, in its own pixels. */
+function sizeOf(jpeg: Buffer) {
+  for (let at = 2; at < jpeg.length;) {
+    const marker = jpeg[at + 1]!
+    if (marker >= 0xc0 && marker <= 0xc3)
+      return {
+        width: jpeg.readUInt16BE(at + 7),
+        height: jpeg.readUInt16BE(at + 5),
+      }
+    at += 2 + jpeg.readUInt16BE(at + 2)
+  }
+  throw new Error("No JPEG.")
+}
 
 let server: Server
 let origin: string
@@ -119,6 +145,7 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
         response.setHeader("content-type", "text/html").end(body)
       if (pathname === "/") return html(HOME)
       if (pathname === "/next") return html("<title>Next</title>Next page")
+      if (pathname === "/layout") return html(LAYOUT)
       if (pathname === "/popup") return html("<title>Popup</title>A popup")
       if (pathname === "/pixels") return html(PIXELS)
       if (pathname === "/shot.jpg")
@@ -417,6 +444,7 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
         title: expect.any(String),
         driven: false,
         lent: false,
+        place: "machine",
       },
     ])
     expect((await snapshot(calls, tab + 1)).tree).toContain("A popup")
@@ -516,6 +544,285 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     await served
     expect(running(where.profile)).toEqual([])
   })
+
+  /** What the watches of `calls` are told, and the frames each got. */
+  const watches = (calls: Calls) => {
+    const told: [number, Watching][] = []
+    calls.hears((watch, event) => void told.push([watch, event]))
+    const of = (watch: number) =>
+      told.flatMap(([to, event]) => (to === watch ? [event] : []))
+    const frames = (watch: number) =>
+      of(watch).filter((event) => event.kind === "frame")
+    const tabs = new Map<number, number>()
+    return {
+      of,
+      frames,
+      /** The watch `watch` of `tab` begins, for a Pane of `viewer`. */
+      watch: (tab: number, watch: number, viewer: object = {}) => {
+        tabs.set(watch, tab)
+        return calls.call("watch", {
+          tab,
+          watch,
+          width: 1280,
+          height: 800,
+          scale: 1,
+          phone: false,
+          ...viewer,
+        })
+      },
+      /** Acks the last frame `watch` got, of the tab it watches. */
+      ack: (watch: number) =>
+        calls.call("watched", {
+          tab: tabs.get(watch),
+          watch,
+          frame: frames(watch).at(-1)!.frame,
+        }),
+      /** The last state `watch` was told. */
+      state: (watch: number) =>
+        of(watch).findLast((event) => event.kind === "state"),
+    }
+  }
+  /** Waits until the layout page in `tab` says it is laid out as
+   * `said`. */
+  const laidOut = async (calls: Calls, tab: number, said: string) => {
+    let now: string | undefined
+    const read = async () =>
+      (now = /wide \d+ high \d+ ratio [\d.]+ \w+/.exec(
+        (await snapshot(calls, tab)).tree
+      )?.[0])
+    await until(async () => (await read()) === said).catch(() => {})
+    expect(now).toBe(said)
+  }
+
+  test("a watcher gets a still page's picture at once, and a change's only once it acked", async () => {
+    fresh()
+    const calls = driver()
+    const seen = watches(calls)
+    const { tab } = await open(calls, "/layout")
+    await seen.watch(tab, 1)
+    await until(() => seen.frames(1).length === 1)
+    expect(seen.of(1).slice(0, 2)).toEqual([
+      { kind: "page", url: `${origin}/layout`, title: "Layout" },
+      // Its tab was opened with no word of an Agent.
+      { kind: "state", driver: null },
+    ])
+    const [first] = seen.frames(1)
+    expect(first).toMatchObject({ frame: 1, width: 1280, height: 800 })
+    expect(sizeOf(Buffer.from(first!.data, "base64"))).toEqual({
+      width: 1280,
+      height: 800,
+    })
+    // The page changes, and no frame comes before the ack.
+    const { tree } = await snapshot(calls, tab)
+    await act(calls, tab, {
+      action: "click",
+      ref: refOf(tree, 'button "Press"'),
+    })
+    await sleep(500)
+    expect(seen.frames(1)).toHaveLength(1)
+    await seen.ack(1)
+    await until(() => seen.frames(1).length === 2)
+    expect(seen.frames(1)[1]!.data).not.toBe(first!.data)
+    // A page that is still sends nothing more, and its new title is told.
+    await seen.ack(1)
+    await sleep(700)
+    expect(seen.frames(1)).toHaveLength(2)
+    expect(seen.of(1)).toContainEqual({
+      kind: "page",
+      url: `${origin}/layout`,
+      title: "Pressed",
+    })
+  })
+
+  test("two watch one tab: each gets the picture, and the slow one holds up no other", async () => {
+    fresh()
+    const calls = driver()
+    const seen = watches(calls)
+    const { tab } = await open(calls, "/layout")
+    await seen.watch(tab, 1)
+    await until(() => seen.frames(1).length === 1)
+    await seen.watch(tab, 2)
+    await until(() => seen.frames(2).length === 1)
+    await seen.ack(1)
+    const { tree } = await snapshot(calls, tab)
+    await act(calls, tab, {
+      action: "click",
+      ref: refOf(tree, 'button "Press"'),
+    })
+    await until(() => seen.frames(1).length === 2)
+    await seen.ack(1)
+    await sleep(300)
+    // The one that never acked got no more, and gets the latest once it does.
+    expect(seen.frames(2)).toHaveLength(1)
+    await seen.ack(2)
+    await until(() => seen.frames(2).length === 2)
+    expect(seen.frames(2)[1]!.frame).toBe(seen.frames(1).at(-1)!.frame)
+    // One goes: the other still watches. Both gone, a new one starts anew.
+    await calls.call("unwatch", { watch: 1 })
+    await calls.call("unwatch", { watch: 2 })
+    await calls.call("unwatch", { watch: 2 })
+    await seen.watch(tab, 3)
+    await until(() => seen.frames(3).length === 1)
+    expect(seen.frames(3)[0]!.frame).toBe(1)
+  })
+
+  test("a phone's watch lays the page out as a phone does, across its navigations, until another watcher comes", async () => {
+    fresh()
+    const calls = driver()
+    const seen = watches(calls)
+    const { tab } = await open(calls, "/layout")
+    await laidOut(calls, tab, "wide 1280 high 800 ratio 1.00 mouse")
+    const phone = { width: 390, height: 844, scale: 3, phone: true }
+    await seen.watch(tab, 1, phone)
+    // Its scale is what its sharp picture shows: 1920 pixels long.
+    await laidOut(calls, tab, "wide 390 high 844 ratio 2.27 touch")
+    // A moving frame is the page's CSS pixels; the still page's is sharp,
+    // and the last.
+    const pixels = () =>
+      sizeOf(Buffer.from(seen.frames(1).at(-1)!.data, "base64"))
+    await until(() => seen.frames(1).length === 1)
+    expect(seen.frames(1)[0]).toMatchObject({ width: 390, height: 844 })
+    expect(pixels()).toEqual({ width: 390, height: 844 })
+    let acked = 0
+    await until(async () => {
+      if (seen.frames(1).length > acked) {
+        acked = seen.frames(1).length
+        await seen.ack(1)
+      }
+      return pixels().height === 1920
+    })
+    expect(seen.frames(1).at(-1)).toMatchObject({ width: 390, height: 844 })
+    expect(pixels()).toEqual({ width: 887, height: 1920 })
+    await sleep(700)
+    expect(seen.frames(1)).toHaveLength(acked)
+    // The hands act in it, and an Agent's picture is the page's size.
+    const { tree } = await snapshot(calls, tab)
+    await act(calls, tab, {
+      action: "click",
+      ref: refOf(tree, 'button "Press"'),
+    })
+    expect((await snapshot(calls, tab)).tree).toContain("Pressed it")
+    const shot = (await calls.call("screenshot", { tab, by })) as Screenshot
+    expect(shot).toMatchObject({ width: 390, height: 844 })
+    expect(sizeOf(Buffer.from(shot.pictures[0]!.data, "base64"))).toEqual({
+      width: 390,
+      height: 844,
+    })
+    // Another document, and another site's: the layout holds.
+    await calls.call("navigate", { tab, to: `${origin}/next`, by })
+    await calls.call("navigate", {
+      tab,
+      to: `${origin.replace("127.0.0.1", "localhost")}/layout`,
+      by,
+    })
+    await laidOut(calls, tab, "wide 390 high 844 ratio 2.27 touch")
+    // It stays when the phone goes, and with no watcher at all.
+    await calls.call("unwatch", { watch: 1 })
+    await calls.call("navigate", { tab, to: "reload", by })
+    await laidOut(calls, tab, "wide 390 high 844 ratio 2.27 touch")
+    // The Pane shown last sets it, and its going changes nothing.
+    await seen.watch(tab, 2, phone)
+    await seen.watch(tab, 3, { width: 1000, height: 700 })
+    await laidOut(calls, tab, "wide 1000 high 700 ratio 1.00 mouse")
+    await calls.call("unwatch", { watch: 3 })
+    await laidOut(calls, tab, "wide 1000 high 700 ratio 1.00 mouse")
+  }, 30_000)
+
+  test("a watcher sees who drives the tab, its step and where its hands go, and the tab closing", async () => {
+    fresh()
+    const calls = driver()
+    const seen = watches(calls)
+    const agent = { by: "agent-7", agent: true }
+    const opened = (await calls.call("open", {
+      ...profile(),
+      url: `${origin}/layout`,
+      ...agent,
+    })) as Shown
+    const { tab } = opened
+    await seen.watch(tab, 1)
+    expect(seen.state(1)).toEqual({
+      kind: "state",
+      driver: {
+        agent: "agent-7",
+        step: "Opening 127.0.0.1:" + new URL(origin).port,
+      },
+    })
+    const read = (await calls.call("snapshot", { tab, ...agent })) as ReadTab
+    expect(seen.state(1)).toMatchObject({
+      driver: { step: "Reading the page" },
+    })
+    // Its hands wait for the cursor to go where they act.
+    const began = Date.now()
+    await calls.call("act", {
+      tab,
+      action: "click",
+      ref: refOf(read.tree, 'button "Press"'),
+      ...agent,
+    })
+    expect(Date.now() - began).toBeGreaterThanOrEqual(300)
+    const state = seen.state(1) as Extract<Watching, { kind: "state" }>
+    expect(state.driver).toMatchObject({
+      agent: "agent-7",
+      step: 'Clicking "Press"',
+    })
+    const at = state.driver!.at!
+    expect(at.x).toBeGreaterThan(0)
+    expect(at.x).toBeLessThan(200)
+    expect(at.y).toBeGreaterThan(0)
+    // The Person's own call shows no one driving anew.
+    await snapshot(calls, tab)
+    expect(seen.state(1)).toBe(state)
+    await calls.call("navigate", { tab, to: `${origin}/next`, ...agent })
+    const next = { kind: "page", url: `${origin}/next`, title: "Next" }
+    await until(() =>
+      seen
+        .of(1)
+        .some((event) => event.kind === "page" && event.title === "Next")
+    )
+    expect(seen.of(1)).toContainEqual(next)
+    await calls.call("close", { tab })
+    await until(() => seen.of(1).at(-1)?.kind === "ended")
+    expect(seen.of(1).at(-1)).toEqual({ kind: "ended", why: "closed" })
+    // What comes for it afterwards is nothing to refuse.
+    expect(await calls.call("watched", { tab, watch: 1, frame: 1 })).toBeNull()
+    expect(await calls.call("unwatch", { watch: 1 })).toBeNull()
+    await expect(seen.watch(tab, 2)).rejects.toThrow(`There is no tab ${tab}`)
+  })
+
+  test("the hands act while a watcher's layout changes under them", async () => {
+    fresh()
+    const calls = driver()
+    const seen = watches(calls)
+    const { tab } = await open(calls)
+    const { tree } = await snapshot(calls, tab)
+    const sizes = [
+      { width: 390, height: 844, scale: 3, phone: true },
+      { width: 1440, height: 900, scale: 2 },
+      { width: 700, height: 500 },
+    ]
+    let watch = 0
+    const flipping = (async () => {
+      for (let n = 0; n < 12; n++) {
+        await seen.watch(tab, ++watch, sizes[n % sizes.length])
+        await sleep(20)
+      }
+    })()
+    for (let n = 0; n < 8; n++) {
+      await act(calls, tab, {
+        action: "fill",
+        ref: refOf(tree, 'textbox "Name"'),
+        text: `Roma ${n}`,
+      })
+      await act(calls, tab, {
+        action: "click",
+        ref: refOf(tree, 'button "Greet"'),
+      })
+    }
+    await flipping
+    const after = await snapshot(calls, tab)
+    expect(after.tree).toContain("Roma 7")
+    expect(after.tree).toContain("Hello")
+  }, 30_000)
 
   // The program as the engine starts it: it has no way to start Chromium
   // without its sandbox, so this runs only where the system allows it.

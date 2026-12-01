@@ -19,6 +19,9 @@
 //!
 //! The machine's Chromium is set up in steps the engine runs (`setup.rs`),
 //! which the Person starts in Settings or from a Task that asks them.
+//!
+//! The Person's Pane watches a machine's tab as a stream of its frames
+//! (`watching.rs`).
 
 pub mod asks;
 pub mod chromium;
@@ -27,6 +30,7 @@ mod machine;
 pub mod settings;
 pub mod setup;
 mod site;
+mod watching;
 
 use banda_kernel::host::Node;
 use banda_kernel::{
@@ -43,6 +47,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 use ts_rs::TS;
+pub use watching::{Driving, Point, Seen, Watch, WatchEnd, Watched};
 
 /// The module's settings file in `~/.config/banda` (ADR 0016): how the
 /// browser looks and searches, which the look resolves for the window.
@@ -115,6 +120,22 @@ pub struct SeenTab {
     /// theirs, signed in to their sites, until they take it back.
     #[serde(default)]
     pub lent: bool,
+    /// Where it runs: in the window, unless it says.
+    #[serde(default)]
+    pub place: TabPlace,
+}
+
+/// Where a tab runs (ADR 0132, decision 1).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export, export_to = "browser/")]
+pub enum TabPlace {
+    /// In the window open on this machine, which shows it.
+    #[default]
+    Window,
+    /// In this machine's Chromium, with no window: a Pane shows it from
+    /// `browser.watch`.
+    Machine,
 }
 
 /// What became of a tab the Person lent a Thread (ADR 0083, decision 4).
@@ -599,6 +620,14 @@ impl Browser {
 
     /// The fact `browser.lent` about the Thread, with its line, which the
     /// agents module posts in it.
+    async fn watch(&self, call: Call, watch: Watch) -> Result<Stream, Refusal> {
+        self.machine.watch(&call, &watch).await
+    }
+
+    async fn watched(&self, call: Call, seen: Seen) -> Result<(), Refusal> {
+        self.machine.watched(&call, &seen).await
+    }
+
     async fn lent(&self, call: Call, ask: LentAsk) -> Result<(), Refusal> {
         let lent = Lent {
             notice: ask.lending.line(&ask.title),
@@ -913,6 +942,18 @@ banda_kernel::methods! {
         stream setup_watch(Nothing) -> Setup, Read;
         /// Stops a setup that runs.
         call setup_cancel(Nothing) -> (), Manage;
+        /// A machine's tab as its Person's Pane draws it (ADR 0132,
+        /// decision 6): where its page is and who drives it, first and as
+        /// they change, and its picture, a JPEG frame at a time. A frame
+        /// is acked with watched before the next comes. The page is laid
+        /// out for the Pane that began to watch last. Dropping the stream
+        /// ends the watch; the tab lives on. Only the Person watches, and
+        /// no setting for Agents stops them; a window's tab shows itself.
+        stream watch(Watch) -> Watched, Read;
+        /// The Pane drew a frame of its watch, so the latest there is
+        /// then comes next: a slow watcher misses frames, and none waits
+        /// in a queue.
+        call watched(Seen) -> (), Read;
     }
 }
 

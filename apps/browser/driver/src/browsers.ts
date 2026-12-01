@@ -11,6 +11,7 @@ import { basename, extname, join, resolve } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
 import type {
   Dialog,
+  Driving,
   ReadTab,
   Screenshot,
   SeenTab,
@@ -27,22 +28,34 @@ import { capture, captured } from "./capture"
 import {
   actOf,
   addressOf,
+  countOf,
   type Fields,
   invalid,
   tabOf,
   text,
+  viewerOf,
   waitOf,
 } from "./decode"
 import { held, waitsFor } from "./dialogs"
-import { act, timedOut, waitFor } from "./hands"
+import { act, type Pointing, timedOut, waitFor } from "./hands"
 import { keyboard } from "./keys"
 import { ANSWERING, during, go, HISTORY, read, SETTLING, shown } from "./page"
 import { messageOf, noTab, Refusal } from "./refusal"
+import { goingTo, opening, POINTING, READING, stepOf } from "./steps"
+import {
+  layoutFor,
+  layOut,
+  type Viewer,
+  type Watched,
+  watched,
+  type Watching,
+} from "./watch"
 
 /** How long a profile's Chromium runs on once its last tab closed. */
 const IDLE = 60_000
 
-/** The size every page is laid out for and pictured at. */
+/** The size a page is laid out for and pictured at, until a watcher's
+ * Pane sets its own (watch.ts). */
 const VIEWPORT = { width: 1280, height: 800 }
 
 export type Options = {
@@ -67,7 +80,13 @@ export type Calls = {
   call(method: string, params: Fields): Promise<unknown>
   /** Closes every Chromium it started. */
   close(): Promise<void>
+  /** Who hears what the watchers of its tabs are told, each by its
+   * watch's id. */
+  hears(say: Said): void
 }
+
+/** What a watch is told, as it happens. */
+export type Said = (watch: number, event: Watching) => void
 
 type Profile = {
   readonly folder: string
@@ -92,6 +111,16 @@ type Tab = {
   readonly downloading: Set<(path: string) => void>
   /** Its last call, which the next one waits for. */
   last: Promise<unknown>
+  /** The tree of its last snapshot, which names a step's elements. */
+  tree: string
+  /** The Agent whose calls came to it last, and the step it took. */
+  driver: Driving | null
+  /** Its watchers, while it has any, and what it is laid out for: the
+   * last of them to come. Each coming and going waits for the one
+   * before it, `viewed`. */
+  watch: Watched | undefined
+  layout: Viewer | undefined
+  viewed: Promise<unknown>
 }
 
 /** A name in `folder` no file has, as `name` or with a number after it,
@@ -127,6 +156,9 @@ export function browsers(options: Options, log = console.error): Calls {
   const quits = new Map<string, Promise<void>>()
   const tabs = new Map<number, Tab>()
   const pages = new WeakMap<Page, Tab>()
+  /** The tab each watch that is open watches, by the watch's id. */
+  const watching = new Map<number, Tab>()
+  let say: Said = () => {}
 
   const quit = (profile: Profile) => {
     clearTimeout(profile.quitting)
@@ -179,6 +211,11 @@ export function browsers(options: Options, log = console.error): Calls {
       session: () => (session ??= profile.context.newCDPSession(page)),
       downloading: new Set(),
       last: Promise.resolve(),
+      tree: "",
+      driver: null,
+      watch: undefined,
+      layout: undefined,
+      viewed: Promise.resolve(),
     }
     pages.set(page, tab)
     tabs.set(tab.id, tab)
@@ -186,12 +223,46 @@ export function browsers(options: Options, log = console.error): Calls {
     clearTimeout(profile.quitting)
     page.on("download", (download) => save(tab, download))
     page.on("close", () => {
-      tabs.delete(tab.id)
-      profile.tabs.delete(tab.id)
+      gone(tab)
       rest(profile)
     })
     return tab
   }
+
+  /** `tab` closed: it is no tab, and its watchers hear so. */
+  const gone = (tab: Tab) => {
+    tabs.delete(tab.id)
+    tab.profile.tabs.delete(tab.id)
+    for (const [watch, of] of watching) if (of === tab) watching.delete(watch)
+    tab.watch?.end()
+    tab.watch = undefined
+  }
+
+  /** Tells `tab`'s watchers who drives it now. */
+  const drive = (tab: Tab, driver: Driving) => {
+    tab.driver = driver
+    tab.watch?.drive(driver)
+  }
+
+  /** An Agent's call takes `tab`, for the step `step`: its cursor stays
+   * where its hands went last. A Person's call shows nothing. */
+  const steps = (tab: Tab, params: Fields, step: string) => {
+    if (params.agent !== true) return
+    const agent = text(params, "by")
+    const at = tab.driver?.agent === agent ? tab.driver.at : undefined
+    drive(tab, { agent, step, ...(at && { at }) })
+  }
+
+  /** The cursor of the Agent that drives `tab`, going to `x`, `y` as
+   * its hands do: they wait for it, unless it is there. */
+  const pointer =
+    (tab: Tab): Pointing =>
+    async (x, y) => {
+      const driver = tab.driver
+      if (!driver || (driver.at?.x === x && driver.at?.y === y)) return
+      drive(tab, { ...driver, at: { x, y } })
+      await sleep(POINTING)
+    }
 
   const start = async (folder: string, downloads: string) => {
     await quits.get(folder)
@@ -227,8 +298,7 @@ export function browsers(options: Options, log = console.error): Calls {
     // A Chromium that went by itself took its tabs with it.
     context.on("close", () => {
       clearTimeout(profile.quitting)
-      for (const id of profile.tabs.keys()) tabs.delete(id)
-      profile.tabs.clear()
+      for (const tab of [...profile.tabs.values()]) gone(tab)
       const kept = profiles.get(folder)
       void kept?.then((running) => {
         if (running === profile && profiles.get(folder) === kept)
@@ -319,6 +389,7 @@ export function browsers(options: Options, log = console.error): Calls {
     try {
       profile.downloads = downloads
       const tab = keep(profile, await profile.context.newPage())
+      steps(tab, params, opening(url))
       if (!url) return await left(tab)
       try {
         await tab.page.goto(url, { waitUntil: "commit", timeout: ANSWERING })
@@ -352,7 +423,10 @@ export function browsers(options: Options, log = console.error): Calls {
   const snapshot = async (tab: Tab): Promise<ReadTab> => {
     const { page } = tab
     const reading = await unlessDialog(tab, () => read(page))
-    if ("done" in reading) return { ...reading.done, dialog: null }
+    if ("done" in reading) {
+      tab.tree = reading.done.tree
+      return { ...reading.done, dialog: null }
+    }
     return {
       url: page.url(),
       title: await titleOf(tab),
@@ -367,7 +441,13 @@ export function browsers(options: Options, log = console.error): Calls {
     return { tab: tab.id, title: await titleOf(tab), ...shot }
   }
 
-  const acted = async (tab: Tab, what: ReturnType<typeof actOf>) => {
+  /** Does `what` in `tab`; `pointed`, its Agent's cursor goes where
+   * its hands do, for those who watch. */
+  const acted = async (
+    tab: Tab,
+    what: ReturnType<typeof actOf>,
+    pointed: boolean
+  ) => {
     const { page, dialogs, profile } = tab
     if (what.action === "dialog_accept" || what.action === "dialog_dismiss") {
       await dialogs.answer(
@@ -401,7 +481,10 @@ export function browsers(options: Options, log = console.error): Calls {
     tab.downloading.add(downloading)
     let moved: boolean
     try {
-      moved = await during(page, dialogs, () => act(page, keyboard(page), what))
+      const point = pointed && tab.watch ? pointer(tab) : undefined
+      moved = await during(page, dialogs, () =>
+        act(page, keyboard(page), what, point)
+      )
     } finally {
       tab.downloading.delete(downloading)
     }
@@ -412,6 +495,7 @@ export function browsers(options: Options, log = console.error): Calls {
           ...(await seen(other)),
           driven: false,
           lent: false,
+          place: "machine" as const,
         }))
     )
     return left(tab, { moved, opened, download })
@@ -439,6 +523,41 @@ export function browsers(options: Options, log = console.error): Calls {
     return turn
   }
 
+  /** `work` among `tab`'s watchers, once those who came or went before
+   * are done: so none comes to a screencast that stops. */
+  const viewing = <A>(tab: Tab, work: () => Promise<A>): Promise<A> => {
+    const turn = tab.viewed.then(work)
+    tab.viewed = turn.catch(() => {})
+    return turn
+  }
+
+  /** The watch `watch` of `tab` begins: the page is laid out for
+   * `viewer`, as for whoever came last, and stays so when they go. The
+   * screencast starts with the tab's first watcher. Not in the tab's
+   * turn: a call that waits there holds up no watcher. */
+  const begun = async (tab: Tab, watch: number, viewer: Viewer) => {
+    const session = await tab.session()
+    if (JSON.stringify(viewer) !== JSON.stringify(tab.layout)) {
+      await layOut(tab.page, session, viewer)
+      tab.layout = viewer
+    }
+    tab.watch ??= await watched(
+      session,
+      tab.dialogs,
+      () => tab.driver,
+      (watch, event) => say(watch, event)
+    )
+    if (tab.page.isClosed()) {
+      gone(tab)
+      throw noTab(tab.id)
+    }
+    // It stopped while that started: what stops it comes next.
+    if (watching.get(watch) !== tab) return null
+    tab.watch.sharpen(viewer.scale)
+    tab.watch.add(watch)
+    return null
+  }
+
   /** Decodes what `method` needs of `params` now, as the call comes, and
    * takes its place in its tab's turn; the work itself comes later. */
   const begin = (method: string, params: Fields): Promise<unknown> => {
@@ -451,29 +570,44 @@ export function browsers(options: Options, log = console.error): Calls {
         const to = text(params, "to")
         text(params, "by")
         if (!HISTORY.has(to)) addressOf(to)
-        return inTurn(tab, () => navigate(tab, to))
+        return inTurn(tab, () => {
+          steps(tab, params, goingTo(to))
+          return navigate(tab, to)
+        })
       }
       case "snapshot": {
         const tab = named(params)
         text(params, "by")
-        return inTurn(tab, () => snapshot(tab))
+        return inTurn(tab, () => {
+          steps(tab, params, READING)
+          return snapshot(tab)
+        })
       }
       case "screenshot": {
         const tab = named(params)
         text(params, "by")
-        return inTurn(tab, () => screenshot(tab))
+        return inTurn(tab, () => {
+          steps(tab, params, READING)
+          return screenshot(tab)
+        })
       }
       case "act": {
         const what = actOf(params)
         const tab = named(params)
         text(params, "by")
-        return inTurn(tab, () => acted(tab, what))
+        return inTurn(tab, () => {
+          steps(tab, params, stepOf(tab.tree, what))
+          return acted(tab, what, params.agent === true)
+        })
       }
       case "wait_for": {
         const wait = waitOf(params)
         const tab = named(params)
         text(params, "by")
-        return inTurn(tab, () => waited(tab, wait))
+        return inTurn(tab, () => {
+          steps(tab, params, stepOf(tab.tree, wait))
+          return waited(tab, wait)
+        })
       }
       case "tabs": {
         const folder = resolve(text(params, "profile"))
@@ -496,6 +630,39 @@ export function browsers(options: Options, log = console.error): Calls {
         const tab = named(params)
         return tab.page.close().then(() => null)
       }
+      case "watch": {
+        const tab = named(params)
+        const watch = countOf(params, "watch")
+        const viewer = layoutFor(viewerOf(params))
+        if (watching.has(watch))
+          throw invalid(`The watch ${watch} is open already.`)
+        watching.set(watch, tab)
+        return viewing(tab, () => begun(tab, watch, viewer)).catch(
+          (error: unknown) => {
+            watching.delete(watch)
+            throw tab.page.isClosed() ? noTab(tab.id) : error
+          }
+        )
+      }
+      case "watched": {
+        // A watch that ended has no frame to ack.
+        const watch = countOf(params, "watch")
+        const frame = countOf(params, "frame")
+        const tab = watching.get(watch)
+        if (tab?.id === tabOf(params)) tab.watch?.ack(watch, frame)
+        return Promise.resolve(null)
+      }
+      case "unwatch": {
+        // A watch that ended already has nothing to stop.
+        const watch = countOf(params, "watch")
+        const tab = watching.get(watch)
+        if (!tab) return Promise.resolve(null)
+        watching.delete(watch)
+        return viewing(tab, async () => {
+          if (tab.watch?.remove(watch)) tab.watch = undefined
+          return null
+        })
+      }
       default:
         throw invalid(`The driver has no method "${method}".`)
     }
@@ -513,6 +680,9 @@ export function browsers(options: Options, log = console.error): Calls {
       const starting = [...profiles.values()]
       await Promise.all(starting.map((profile) => profile.then(quit, () => {})))
       await Promise.all(quits.values())
+    },
+    hears: (heard) => {
+      say = heard
     },
   }
 }

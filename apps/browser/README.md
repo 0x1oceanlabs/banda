@@ -141,3 +141,19 @@ PR.
     stops with `banda browser setup` for a terminal. A
     Banda that carries no driver, as every packed one until it is
     packed in, refuses `browser_open` with no window in words.
+  - A Person's Pane watches a machine's tab through `browser.watch`
+    (ADR 0132, slice 2; the engine and the driver are built, the Pane is
+    next): a stream of the page's address and title, the Agent that
+    drives it with its step and its cursor, the site its Task asks
+    for, and JPEG frames from Chromium's screencast
+    (`apps/browser/engine/src/watching.rs`,
+    `apps/browser/driver/src/watch.ts`). The Pane acks each frame with
+    `browser.watched`, and gets the latest once it did: a slow link
+    misses frames, and none queues. One screencast feeds every watcher
+    of a tab, 30 frames a second at most, and stops with the last. The
+    page is laid out for the Pane that began to watch last, a phone's
+    as a phone's, and stays so when it goes. A still page is pictured
+    once more, sharp, for a finer screen. Only the Person watches, and
+    no setting for Agents stops them; dropping the stream ends the
+    watch, and the tab lives on. `browser.tabs` says each tab's
+    `place`, `window` or `machine`.

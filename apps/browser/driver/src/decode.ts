@@ -3,6 +3,7 @@
  * method needs is refused as invalid, by its name. */
 import type { Act, WaitFor } from "@banda/contract/browser"
 import { Refusal } from "./refusal"
+import type { Viewer } from "./watch"
 
 export const invalid = (message: string) =>
   new Refusal({ code: "invalid", message })
@@ -34,6 +35,25 @@ export function tabOf(from: Fields): number {
   const { tab } = from
   if (typeof tab === "number" && Number.isSafeInteger(tab)) return tab
   throw invalid('"tab" is not a tab\'s id.')
+}
+
+/** The number `name` of `from`, which counts something: a watch, a
+ * frame. */
+export function countOf(from: Fields, name: string): number {
+  const value = from[name]
+  if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0)
+    return value
+  throw invalid(`"${name}" is not a number.`)
+}
+
+/** Whom a watch lays the page out for. */
+export function viewerOf(from: Fields): Viewer {
+  const { width, height, scale, phone } = from
+  const size = (value: unknown): value is number =>
+    typeof value === "number" && Number.isFinite(value) && value > 0
+  if (!size(width) || !size(height) || !size(scale))
+    throw invalid('"width", "height" and "scale" are a watcher\'s size.')
+  return { width, height, scale, phone: phone === true }
 }
 
 const ACTIONS: readonly Act["action"][] = [

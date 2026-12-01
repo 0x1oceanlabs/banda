@@ -651,6 +651,7 @@ test("an Agent sees only its Project's Agents' tabs, which load apart from the P
       title: "Who: nobody",
       driven: false,
       lent: false,
+      place: "window",
     },
   ])
   // Banda's hands hold it once it is read, and it says so.

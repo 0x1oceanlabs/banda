@@ -608,3 +608,124 @@ browser run on Ubuntu._
   and Set up stopping with the command. **Not tried:** the real dialog,
   on an Ubuntu with a screen; the Task's Question in a window; a real
   Harness.
+
+### A watch is a stream (slice 2, part a)
+
+_The engine and the driver alone. The Pane that draws it is part b._
+
+- **`browser.watch {tab, width, height, scale, phone}`** is a stream of
+  the browser's engine part (`apps/browser/engine/src/watching.rs`), which
+  needs `Read`. It says, each as one `Watched` by its `kind`:
+  - `page {url, title}`: where the page is, first and as it changes;
+  - `state {driver, asks}`: the Agent whose call came to the tab last,
+    its step in the window's words ("Reading the page") and where its
+    hands went; and the site that Agent's Task asks the Person for, when
+    it is this page's (step 4's Question);
+  - `frame {watch, frame, data, width, height}`: the page's picture, a
+    JPEG in base64, `width` by `height` of the page's CSS pixels;
+  - `ended {why, message}`: `closed`, the tab closed, or `stopped`, the
+    machine's browser did, in the words of step 3a. The stream ends
+    after it.
+- **A stream has no way back**: the kernel's is pieces one way
+  (`kernel/src/api.rs`, `hear`), which waits only for the socket's write.
+  So the ack is a call, `browser.watched {tab, watch, frame}`, with the
+  two numbers the frame named.
+- **The pacing rule.** A watcher has one frame in flight, and gets the
+  next, the latest there is then, once it acked that one: a slow link
+  misses frames, and none waits in a queue. One screencast feeds every
+  watcher of a tab. Chromium is acked once any watcher acked the frame,
+  so the fastest sets how many frames Chromium makes and a slow one holds
+  up no other; and at most 30 times a second, which a moving page went
+  twice past, to no one's gain. The screencast starts with a tab's first
+  watcher and stops with its last: nothing runs while no Pane watches.
+- **The layout rule** (Roma's call of 2026-12-01, which settles decision
+  6's "the one who acted last" while nobody acts): **the Pane shown last
+  sets it.** `watch` carries the Pane's size, its screen's scale and
+  whether it is a phone's, and the page is laid out for the watch that
+  began last. Other watchers get the same picture and fit it themselves.
+  It stays when that watcher goes, and with no watcher at all: a page
+  does not flip back. A tab no Pane ever watched is 1280 by 800, as slice
+  1 opened it, and each new tab opens so.
+  - A phone's page is a phone's: its width and height, its scale, a
+    mobile viewport and touch (`Emulation.setDeviceMetricsOverride` with
+    `mobile`, `Emulation.setTouchEmulationEnabled`), after Playwright's
+    own `setViewportSize`, so what Playwright knows of the viewport
+    stays true. The user agent stays Chromium's own: a site that picks
+    its layout by it serves the desktop's, and a sign-in is not shown a
+    browser that changes under it.
+  - A Pane longer than 1280 CSS pixels has its page laid out smaller, in
+    the Pane's shape, and shows it larger: so an Agent's
+    `browser_screenshot` keeps its bound of 1280, and a moving frame its
+    weight.
+  - An Agent's call depends on no size: the hands find an element, bring
+    it into view and check what is under the point before they act.
+- **Chromium's screencast pictures a page at one pixel a CSS pixel**,
+  whatever scale the page is laid out for: the scale it uses is its
+  screen's, and a headless one's is 1. So decision 6's "at the Pane's
+  size times the device's scale" holds for a page that is still: 250 ms
+  after its last frame, a watcher with a finer screen gets one picture
+  more from `Page.captureScreenshot`, at the scale, up to 1920 pixels on
+  the longer side. Taking it makes Chromium send two frames of its own,
+  which the driver holds back. A page that shows a dialog is not
+  pictured so: the capture would wait for the dialog's answer.
+- **The driver's part** (`apps/browser/driver/src/watch.ts`): the requests
+  `watch {tab, watch, width, height, scale, phone}`, where the engine
+  gives the watch its id, `watched {tab, watch, frame}` and `unwatch
+  {watch}`; and a line with no `id`, `{"watch", "event"}`, for what a
+  watch is told. The words for a step moved to the driver's package
+  (`steps.ts`) from the window's main process, which takes them from
+  there. A call says `agent: true` when an Agent's, and only such a call
+  shows as driving. While a Pane watches, an Agent's hands point before
+  they act, and wait 300 ms for the cursor, as in the window.
+- **Who watches.** The Person alone: an Agent has `browser_screenshot`,
+  and its `watch` is refused, "Only your Person watches a tab.
+  browser_screenshot shows you its page." No site's rule applies, and
+  neither switch of `browser.toml`'s `[agents]`: those are for Agents. A
+  machine's tab of another Project is a tab there is not; a window's tab
+  is refused, "Tab 7 is in the window: it shows itself."
+- **A watch ends as its stream is dropped**: the engine tells the driver
+  `unwatch`. Closing a Pane's tab only stops watching, and the machine's
+  tab lives on: nothing here closes one.
+- **`browser.tabs` says where each tab is**: `place`, `window` or
+  `machine`, which the engine sets, so a Pane marks the machine without
+  reading a tab's id.
+- **Measured** on devbox, Chrome for Testing 156 with its sandbox on,
+  through the built driver, a watcher beside it that acks at once, on a
+  page of cards with text:
+
+  | | A frame | Moving, 30 a second | Still |
+  |---|---|---|---|
+  | 1280 by 800 at 1 | 72–76 KB | 3.0 MB/s on the line, 62% of a core | one frame, then nothing: 0% |
+  | 1280 by 800 at 2 | 76 KB moving, 160 KB sharp (1920 by 1200) | 3.0 MB/s, 62% | two frames: 1% |
+  | A phone, 390 by 844 at 3 | 37 KB moving, 150 KB sharp (887 by 1920) | 1.5 MB/s, 23% | two frames: 1% |
+
+  The first frame came 65 to 95 ms after `watch`. A watcher that took
+  100 ms a frame got 10 a second, 1.0 MB/s, 33% of a core. Unwatched, a
+  page that moves cost nothing. JPEG quality is 60 for a moving frame (80
+  KB at 1280 by 800; 73 at 50, 105 at 80) and 80 for a sharp one.
+- **Tried:** the driver's tests on that Chromium, sandbox on: a still
+  page's frame at once and no other; no frame before the ack; two
+  watchers; a phone's layout, across a navigation, another site and a
+  reload, and after its watcher went; the hands acting while the layout
+  changed under them twelve times; who drives, its step and its cursor;
+  a new title; the tab closing. The engine's tests with their own
+  driver: the events as the contract's types, the refusals, a dropped
+  stream, a driver that ended, the Question's site. By hand, the engine
+  part with the real driver and Chromium (the test `live_…`).
+  **Not tried:** a real link between two machines; a client; macOS and
+  Windows.
+- **Not yet:**
+  - The Pane (part b), which draws the frames, the pill and the cursor,
+    acks each frame once drawn, and marks the machine in its tab row.
+  - Who drives stays after the Agent's turn ended: the engine part
+    hears of no turn. The Pane knows which Agents work, as the window's
+    does (`apps/browser/pane/src/threads.ts`), and hides the pill then.
+  - The Person acting, Stop on the pill, the site's answer on the pill,
+    handoff, "Open on arc" and closing a machine's tab: slice 3.
+  - A page with no `<meta name="viewport">`, watched from a phone, is
+    laid out 980 wide and shown smaller, as a phone does: the cursor's
+    place is in that page's pixels, not the frame's.
+  - A script that sets the title while nothing on the page moves is
+    told with the next frame.
+  - Binary frames (decision 6's last point): a frame is base64 in JSON,
+    a third heavier than its JPEG.
