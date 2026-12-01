@@ -185,9 +185,16 @@ export function putCommand(
  * nor one a package manager owns. Not with `BANDA_DATA` either, which
  * moves the folders the command would act on, as a test does. It never
  * stops the start. */
-export function listCommand(copies: string | undefined): void {
+function listCommand(copies: string | undefined): void {
   if (process.platform !== "linux" || channel === CHANNELS.local) return
   if (!copies || process.env.BANDA_DATA) return
   const why = putCommand(copies, join(homedir(), ".local", "bin"))
   if (why) console.warn(`${channel.name} did not put its command: ${why}`)
+}
+
+/** What this Banda puts where its system looks, as it starts: its entry
+ * among the desktop's apps, and its command among the Person's. */
+export function listOwn(copies: string | undefined): void {
+  listApp()
+  listCommand(copies)
 }
