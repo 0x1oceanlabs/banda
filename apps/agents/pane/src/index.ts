@@ -40,7 +40,7 @@ import { agentsSection } from "./settings/Section"
  * decision 6).
  */
 const newThread: Action = {
-  id: "thread.new",
+  id: "task.new",
   args: takes({
     project: "the Project it starts in",
     ask: "what to write to its Agent first",

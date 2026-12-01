@@ -429,7 +429,7 @@ function Menu({
   const kept = useContext(HostsContext)
   const hereNamed = useHereNamed()
   // New Thread's key in force starts one with the words.
-  const ask = useKeyOf()("thread.new")
+  const ask = useKeyOf()("task.new")
   const group = useLookSidebar().group
   const uses = useOpened()
   const [now] = useState(Date.now)

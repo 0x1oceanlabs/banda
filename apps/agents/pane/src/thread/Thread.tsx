@@ -459,7 +459,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     putOff:
       run &&
       ((until, resume) =>
-        run("thread.later", { project, item: thread, until, resume })),
+        run("task.later", { project, item: thread, until, resume })),
     accounts: run && (() => run("settings.open", { link: "agents" })),
     signIn: (turn) => (
       <SignIn
@@ -769,7 +769,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
             thread={thread}
             later={writers.own?.later}
             turns={state?.turns ?? []}
-            onWake={() => run("thread.wake", { project, item: thread })}
+            onWake={() => run("task.wake", { project, item: thread })}
           />
         )}
         {thread && state && (

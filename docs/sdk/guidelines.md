@@ -473,7 +473,7 @@ are the same on every run, so they gate already.
   methods, facts, tables, Panes, Widgets and actions
   (`kernel/src/module.rs:40-41`). The one exception: an id a Person may
   already bind keeps its name, with an alias, when its owner changes
-  (`thread.unread` becomes the platform's; `thread.rename` stays Threads',
+  (`task.unread` becomes the platform's; `task.rename` stays Threads',
   whose App id is `agents`, later `threads`). A new id never takes
   another owner's prefix.
 - **words.2 Reserved prefixes:** `window.`, `tiling.`, `banda.`, and every

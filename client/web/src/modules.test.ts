@@ -93,12 +93,12 @@ test("the launcher and an empty workspace offer every Pane a Person can start bu
  * right (ADR 0022, decision 3): Threads' item actions among them (ADR
  * 0087, decision 12). */
 const KEPT = [
-  "thread.new",
-  "thread.rename",
-  "thread.suggest-title",
-  "thread.unread",
-  "thread.later",
-  "thread.wake",
+  "task.new",
+  "task.rename",
+  "task.suggest-title",
+  "task.unread",
+  "task.later",
+  "task.wake",
 ]
 
 /** A module's actions, its item actions with them. */
@@ -269,7 +269,7 @@ test("a terminal that typed its line is the same Pane, so its shell goes on (ADR
 test("a New Thread with no Project asked starts where Here says, not in home (ADR 0102)", () => {
   const action = modules
     .flatMap((m) => m.actions)
-    .find((one) => one.id === "thread.new")!
+    .find((one) => one.id === "task.new")!
   const opened: (ProjectId | undefined)[] = []
   const window = {
     home: "home",

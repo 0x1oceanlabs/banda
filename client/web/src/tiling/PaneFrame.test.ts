@@ -217,7 +217,7 @@ test("a Pane's own act takes its Project, and the Item it shows, where its args 
    * do not open. */
   const routing: Routing = {
     act: (id) =>
-      id === "thread.later"
+      id === "task.later"
         ? { title: "Later", at: "owner", app: "agents", here: true, takes }
         : id === "sidebar.archive"
           ? { title: "Archive", at: "window", takes }
@@ -233,15 +233,15 @@ test("a Pane's own act takes its Project, and the Item it shows, where its args 
     (action, args) => void ran.push([action, args]),
     thread({ thread: "t1", host: "arc" })
   )
-  run!("thread.later", { until: 5 })
+  run!("task.later", { until: 5 })
   run!("sidebar.archive")
   // Args that name their own go as they are.
-  run!("thread.later", { project: "r1", item: "t2" })
+  run!("task.later", { project: "r1", item: "t2" })
   // The device's does not run from arc's Pane: nothing goes out.
   run!("browser.open", { address: "x" })
   expect(ran).toEqual([
-    ["thread.later", { until: 5, project: R1, item: "t1" }],
+    ["task.later", { until: 5, project: R1, item: "t1" }],
     ["sidebar.archive", { project: R1, item: "t1" }],
-    ["thread.later", { project: R1, item: "t2" }],
+    ["task.later", { project: R1, item: "t2" }],
   ])
 })

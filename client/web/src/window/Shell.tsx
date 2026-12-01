@@ -191,7 +191,7 @@ export function Shell({
   const toggleDrawer = useCallback(
     (parts: Parts) =>
       drawer.toggle(() =>
-        parts.run("thread.new", {
+        parts.run("task.new", {
           project: home,
           place: "drawer",
           ...(drawerLook.harness && { harness: drawerLook.harness }),
@@ -313,7 +313,7 @@ export function Shell({
     quit,
     lookInto: (fingerprint) =>
       void lookingInto(engine, fingerprint)
-        .then((thread) => runAction(parts, "thread.new", thread))
+        .then((thread) => runAction(parts, "task.new", thread))
         .catch(() => undefined),
     run: (action, args, from) => void runAction(parts, action, args, from),
     engine,
@@ -342,10 +342,10 @@ export function Shell({
     const entry = drawer.take()
     if (entry) change((w) => placed(w, entry.project, entry.pane, placing))
   }, [drawer, change, placing])
-  // A new Thread is the agents module's, as its key's (`thread.new`).
+  // A new Thread is the agents module's, as its key's (`task.new`).
   const startThread = useCallback(
     (project: ProjectId, ask?: string) =>
-      parts.run("thread.new", { project, ...(ask && { ask }) }),
+      parts.run("task.new", { project, ...(ask && { ask }) }),
     [parts]
   )
   // A Project whose folder is missing finds it first (ADR 0026).

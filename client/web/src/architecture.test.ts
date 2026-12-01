@@ -689,7 +689,7 @@ test("one place answers a pick, and only the action reaches it", () => {
  * list and the boot were, for the agents App's alone. None of them names
  * an App (ADR 0087, decision 1). What is left, and what takes it:
  *
- * - `thread.new` in the Window's root, the menu and Settings' Problems,
+ * - `task.new` in the Window's root, the menu and Settings' Problems,
  *   `terminal.run` in Settings' Machines and `files.…` in the Window's
  *   actions: asked of an App by name, which go with intents (B8c, #1748).
  * - `settings/Mod.tsx`: the two keys of an App's that Settings shows as
@@ -703,15 +703,15 @@ test("one place answers a pick, and only the action reaches it", () => {
  * one that goes leaves it. Not what only tests use.
  */
 const APP_STRINGS = [
-  "web/src/menu/BandaMenu.tsx: thread.new",
+  "web/src/menu/BandaMenu.tsx: task.new",
   "web/src/settings/MachinesSettings.tsx: terminal.run",
-  "web/src/settings/Mod.tsx: thread.new",
+  "web/src/settings/Mod.tsx: task.new",
   "web/src/settings/Mod.tsx: terminal.new",
-  "web/src/settings/ProblemsSettings.tsx: thread.new",
+  "web/src/settings/ProblemsSettings.tsx: task.new",
   "web/src/settings/RemoveProject.tsx: agents.tasks",
-  "web/src/window/Shell.tsx: thread.new",
-  "web/src/window/Shell.tsx: thread.new",
-  "web/src/window/Shell.tsx: thread.new",
+  "web/src/window/Shell.tsx: task.new",
+  "web/src/window/Shell.tsx: task.new",
+  "web/src/window/Shell.tsx: task.new",
   "web/src/window/actions.ts: files.stat",
   "web/src/window/actions.ts: files.open",
   "web/src/window/actions.ts: files.peek",
@@ -727,7 +727,7 @@ const saying = sources(join(app, "web/src"), { tests: false }).flatMap((file) =>
 )
 
 test("the page's own code names an App no more than the list holds", () => {
-  expect(words).toContain("thread")
+  expect(words).toContain("task")
   expect(words).toContain("browser")
   expect(beyond(saying, APP_STRINGS)).toEqual([])
 })
@@ -1332,16 +1332,17 @@ test("no page code but Threads' names a Thread's verb", () => {
   const threads = join(root, "apps/agents/pane/src")
   // What others may name of a Thread's: New Thread, an intent with B8, the
   // facts they hear, and the Slot of its details card they fill. Any other
-  // `thread.…`, a template's too, is a verb.
+  // `task.…` or `thread.…`, a template's too, is a verb.
   const others = new Set([
-    "thread.new",
+    "task.new",
     "thread.started",
     "thread.rewound",
     "thread.details",
   ])
   const verb = (what: string) =>
-    (what.startsWith("thread.") && !others.has(what)) ||
-    /^agents\.(?:previous-title|make-project|archive-thread|delete-thread)$/.test(
+    ((what.startsWith("task.") || what.startsWith("thread.")) &&
+      !others.has(what)) ||
+    /^agents\.(?:previous-title|make-project|archive-task|delete-task)$/.test(
       what
     )
   const listing = /[{,]\s*(?:type\s+)?Listing\s*[,}]/

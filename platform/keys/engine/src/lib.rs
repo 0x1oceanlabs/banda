@@ -221,7 +221,7 @@ fn declared<'a>(manifests: &'a look::Manifests, id: &str) -> Result<&'a look::Ac
         })
 }
 
-/// `action` with the args that make it act as the Person, as `thread.new
+/// `action` with the args that make it act as the Person, as `task.new
 /// with ask`, when given `args` it does (ADR 0083, decision 3); none when
 /// it does not.
 fn as_person(action: &look::Action, args: Option<&Args>) -> Option<String> {
@@ -573,7 +573,7 @@ banda_kernel::methods! {
         /// when that Pane is of the scope. It refuses, with why, an
         /// action Banda has not, args it does not take, and what only
         /// your Person does: an action that sends words to an Agent, or
-        /// runs or opens something outside Banda, as `thread.new` with
+        /// runs or opens something outside Banda, as `task.new` with
         /// `ask` does, and what is written and sent in a field, as the
         /// Composer's Send. With no window open, it says so.
         call act(Act) -> String, Write, tool "act";
@@ -584,7 +584,7 @@ banda_kernel::methods! {
         /// why, an action Banda has not, args it does not take, a key the
         /// window's fields would type, and a key only your Person binds:
         /// one that sends words to an Agent, or runs or opens something
-        /// outside Banda, as `thread.new` with `ask` does. Tell your Person
+        /// outside Banda, as `task.new` with `ask` does. Tell your Person
         /// what changed, and that `keys_reset` undoes it.
         call bind(Bind) -> String, Write, tool "keys_bind";
         /// Frees a key, in keys.toml: it goes to the Pane, as Alt+F to a
@@ -882,9 +882,9 @@ mod tests {
         // none of them; a page, which opens in Banda; and a key freed.
         let staying = [
             bound("Alt+M", "column.maximize"),
-            bound("Ctrl+Alt+N", "thread.new"),
+            bound("Ctrl+Alt+N", "task.new"),
             given(
-                bound("Ctrl+Alt+N", "thread.new"),
+                bound("Ctrl+Alt+N", "task.new"),
                 json!({ "project": "p", "harness": "fake" }),
             ),
             given(
@@ -905,13 +905,13 @@ mod tests {
     #[test]
     fn only_the_person_binds_a_key_that_acts_as_them() {
         let agent = Participant::Agent(AgentId::new());
-        let ask = given(bound("Ctrl+Alt+H", "thread.new"), json!({ "ask": "hello" }));
+        let ask = given(bound("Ctrl+Alt+H", "task.new"), json!({ "ask": "hello" }));
         let refused = may_bind(WHOLE, agent, &ask).unwrap_err();
         assert_eq!(refused.code, Code::Forbidden);
         assert!(
             refused
                 .message
-                .starts_with("Only your Person binds a key to thread.new with ask:"),
+                .starts_with("Only your Person binds a key to task.new with ask:"),
             "{}",
             refused.message
         );
@@ -933,20 +933,14 @@ mod tests {
             ),
             // A Thread taken to another Project, where its Agents read it.
             given(
-                bound("Alt+Return", "agents.move-thread"),
+                bound("Alt+Return", "agents.move-task"),
                 json!({ "to": "p" }),
             ),
             // The action as the look finds it, spaces around its id aside.
+            given(bound("Ctrl+Alt+H", " task.new"), json!({ "ask": "hello" })),
+            given(bound("Ctrl+Alt+H", "task.new\n"), json!({ "ask": "hello" })),
             given(
-                bound("Ctrl+Alt+H", " thread.new"),
-                json!({ "ask": "hello" }),
-            ),
-            given(
-                bound("Ctrl+Alt+H", "thread.new\n"),
-                json!({ "ask": "hello" }),
-            ),
-            given(
-                bound("Ctrl+Alt+H", "\u{a0}thread.new"),
+                bound("Ctrl+Alt+H", "\u{a0}task.new"),
                 json!({ "ask": "hello" }),
             ),
         ];
@@ -1038,13 +1032,13 @@ mod tests {
         let agent = Participant::Agent(AgentId::new());
         let person = Participant::Person(PersonId::new());
         let file = json!({ "file": "/tmp/a.pdf" });
-        let ask = acted("thread.new", json!({ "ask": "hello" }));
+        let ask = acted("task.new", json!({ "ask": "hello" }));
         let refused = may_act(WHOLE, agent, &ask).unwrap_err();
         assert_eq!(refused.code, Code::Forbidden);
         assert!(
             refused
                 .message
-                .starts_with("Only your Person runs thread.new with ask: it acts as them."),
+                .starts_with("Only your Person runs task.new with ask: it acts as them."),
             "{}",
             refused.message
         );
@@ -1068,7 +1062,7 @@ mod tests {
             acted("agents.composer.send", Value::Null),
             acted("agents.composer.send-other", Value::Null),
             acted("agents.composer.plan", Value::Null),
-            acted("agents.delete-thread", thread),
+            acted("agents.delete-task", thread),
         ];
         for act in &theirs {
             let refused = may_act(WHOLE, agent, act).unwrap_err();
@@ -1092,7 +1086,7 @@ mod tests {
         assert!(may_act(WHOLE, person, &ask).is_ok());
         assert!(may_act(WHOLE, person, &acted("file.outside", file)).is_ok());
         // Given none of the args that make it so, it is an Agent's too.
-        let new = acted("thread.new", json!({ "harness": "fake" }));
+        let new = acted("task.new", json!({ "harness": "fake" }));
         assert!(may_act(WHOLE, agent, &new).is_ok());
     }
 

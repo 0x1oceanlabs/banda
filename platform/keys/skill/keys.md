@@ -12,7 +12,7 @@ write the file as the Person's editor would, and refuse a line Banda
 would not take, saying why.
 
 Only the Person binds a key that acts as them, one that sends words to an
-Agent or runs or opens something outside Banda, as `thread.new` with
+Agent or runs or opens something outside Banda, as `task.new` with
 `ask`: write no such line in `keys.toml`, by a tool, a command or an edit,
 and give them the line instead (ADR 0083).
 
@@ -54,7 +54,7 @@ is `act` with `terminal.new`; `overview.toggle` shows the Overview;
 It moves what your Person looks at, so run what they asked for, and say
 what you did. What acts as them is theirs alone: an action that sends
 words to an Agent, or runs or opens something outside Banda, as
-`thread.new` with `ask`, Paste, and what is written and sent in a field,
+`task.new` with `ask`, Paste, and what is written and sent in a field,
 as the Composer's Send, are refused; tell them what to do in the window
 instead (ADR 0083).
 

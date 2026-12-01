@@ -121,7 +121,7 @@ export function imports(source: string): string[] {
  * The first words of what the Apps under `root` declare: each App's id,
  * its folder's name in `apps/`, and the first word of each action and
  * kind of Pane its `window.json` lists, as `thread` of the agents App's
- * `thread.new`. Not a platform part's: those are Banda's own.
+ * `task.new`. Not a platform part's: those are Banda's own.
  */
 export function appWords(root: string): string[] {
   const words = new Set<string>()

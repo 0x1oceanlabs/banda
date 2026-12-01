@@ -42,7 +42,7 @@ export function ProblemsSettings({
     run && (on === undefined || theirs !== undefined)
       ? (fingerprint: string) =>
           void lookingInto(engine, fingerprint, otherwise)
-            .then((thread) => run("thread.new", thread))
+            .then((thread) => run("task.new", thread))
             .catch(() => undefined)
       : undefined
   // What was new stays marked while the section is open.

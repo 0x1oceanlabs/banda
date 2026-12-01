@@ -32,7 +32,7 @@ list: CallMethod<Nothing, Array<Listed>>,
  * when that Pane is of the scope. It refuses, with why, an
  * action Banda has not, args it does not take, and what only
  * your Person does: an action that sends words to an Agent, or
- * runs or opens something outside Banda, as `thread.new` with
+ * runs or opens something outside Banda, as `task.new` with
  * `ask` does, and what is written and sent in a field, as the
  * Composer's Send. With no window open, it says so.
  */
@@ -45,7 +45,7 @@ act: CallMethod<Act, string>,
  * why, an action Banda has not, args it does not take, a key the
  * window's fields would type, and a key only your Person binds:
  * one that sends words to an Agent, or runs or opens something
- * outside Banda, as `thread.new` with `ask` does. Tell your Person
+ * outside Banda, as `task.new` with `ask` does. Tell your Person
  * what changed, and that `keys_reset` undoes it.
  */
 bind: CallMethod<Bind, string>, 

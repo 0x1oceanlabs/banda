@@ -78,7 +78,7 @@ export function LaterLine({
   thread: ThreadId
   later: Later | undefined
   turns: readonly TurnView[]
-  /** Wakes it now, as the window does (`thread.wake`). */
+  /** Wakes it now, as the window does (`task.wake`). */
   onWake: () => void
 }) {
   // A clock only while it sleeps till a time: what it says then moves.

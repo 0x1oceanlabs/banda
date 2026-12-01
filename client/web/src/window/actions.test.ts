@@ -66,7 +66,7 @@ test("a module is given the Window's API alone, as it is when asked", () => {
   const api = windowApiOf(shell)
   for (const own of ["change", "quit", "route", "ownKeys", "toggleSidebar"])
     expect(Object.keys(api)).not.toContain(own)
-  expect(api.run("thread.new")).toBe("run")
+  expect(api.run("task.new")).toBe("run")
   home = "b"
   expect(api.home).toBe("b")
 })
@@ -284,7 +284,7 @@ test("a key's act on a Project this machine added since its list was read runs, 
   })
   // An App's act, with what the run does in the test's hands.
   const act: Action<Shell> = {
-    ...ACTIONS.find((one) => one.id === "thread.new")!,
+    ...ACTIONS.find((one) => one.id === "task.new")!,
     run: (_, args) => ran(args),
   }
   toasted.mockClear()

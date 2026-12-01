@@ -1251,9 +1251,8 @@ fn an_agent_reaches_banda_through_banda_mcp() {
     let maximize = json!({ "key": "Alt+M", "action": "column.maximize" });
     let (error, said) = mcp.call(15, "keys_bind", maximize);
     assert!(!error, "{said}");
-    let ask = json!({ "key": "Ctrl+Alt+H", "action": "thread.new", "args": { "ask": "hello" } });
-    let spaced =
-        json!({ "key": "Ctrl+Alt+H", "action": " thread.new", "args": { "ask": "hello" } });
+    let ask = json!({ "key": "Ctrl+Alt+H", "action": "task.new", "args": { "ask": "hello" } });
+    let spaced = json!({ "key": "Ctrl+Alt+H", "action": " task.new", "args": { "ask": "hello" } });
     for (id, bind) in [(16, ask.clone()), (17, spaced)] {
         let (error, said) = mcp.call(id, "keys_bind", bind);
         assert!(
@@ -1261,9 +1260,9 @@ fn an_agent_reaches_banda_through_banda_mcp() {
             "{said}"
         );
     }
-    assert!(!keys().contains("thread.new"), "{}", keys());
+    assert!(!keys().contains("task.new"), "{}", keys());
     places.ok("keys.bind", None, ask);
-    assert!(keys().contains(r#"action = "thread.new""#), "{}", keys());
+    assert!(keys().contains(r#"action = "task.new""#), "{}", keys());
 
     let (error, said) = mcp.call(9, "skill", json!({ "topic": "sidebar" }));
     assert!(!error);

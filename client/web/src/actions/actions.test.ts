@@ -160,7 +160,7 @@ test("a scope's key works with the mod still held, unless the window's takes it"
 
 test("an action acts as the Person always, or given an arg that makes it so", () => {
   const action = (runsAsPerson?: true | readonly string[]): Action<null> => ({
-    id: "thread.new",
+    id: "task.new",
     title: "New Task",
     section: "Tasks",
     runsAsPerson,

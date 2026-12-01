@@ -101,7 +101,7 @@ async fn the_window_runs_the_action_and_its_answer_is_the_caller_s() {
     assert_eq!(asking.await.unwrap(), Err(out_of_scope));
 
     // What only the Person does never reaches the window from an Agent.
-    let ask = json!({ "action": "thread.new", "args": { "ask": "hello" } });
+    let ask = json!({ "action": "task.new", "args": { "ask": "hello" } });
     let refused = (kernel.call(agent, "keys.act", None, None, ask))
         .await
         .unwrap_err();
