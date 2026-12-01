@@ -191,6 +191,16 @@ pub fn channel() -> &'static str {
     }
 }
 
+/// This Banda's name, as its app is called: what `banda --version` says
+/// first and `banda status` says in `app` (ADR 0141, decision 4).
+pub fn app_name() -> &'static str {
+    match FOLDER {
+        "banda" => "Banda",
+        "banda-dev" => "Banda Dev",
+        _ => "Banda Local",
+    }
+}
+
 const RUNNING: &str = "engine.json";
 /// The secret an engine keeps for the copy it moves onto, in its own
 /// process (ADR 0119, decision 3).

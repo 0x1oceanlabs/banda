@@ -23,9 +23,10 @@
 //!   a refusal on stderr (ADR 0108, decision 3).
 //! - `banda machine` prints what this machine is called and drawn by, its
 //!   name and icon, as its engine says them to every window.
-//! - `banda --version` prints the version, the commit it was built from
-//!   with its date, and the build id, by which the window checks its own
-//!   copy of this program (ADR 0086, decision 2); on the lines after, the
+//! - `banda --version` prints which Banda this is, its app's name, then
+//!   the version, the commit it was built from with its date, and the
+//!   build id, by which the window checks its own copy of this program
+//!   (ADR 0086, decision 2; ADR 0141, decision 4); on the lines after, the
 //!   contracts' numbers (ADR 0092, decision 6).
 //! - `banda skill` prints the Banda skill, what an Agent needs to know to
 //!   work in Banda and change it; `banda skill <topic>` prints a topic.
@@ -808,7 +809,7 @@ fn main() -> ExitCode {
     }
 }
 
-/// What `--version` says after the program's name. Its first line is the
+/// What `--version` says after its app's name. Its first line is the
 /// version, the commit it was built from with its date, and the build id
 /// last, as `0.761.0 (a1b2c3d, 2026-11-08) (build 16da2821…)`: the
 /// window runs its copy of this program once with it, and runs the copy
@@ -841,7 +842,9 @@ fn version_said(built: Option<&str>, build: Option<&str>, migrations: &[(&str, u
     .collect()
 }
 
-/// The command line, with what `--version` says ([`version_said`]).
+/// The command line, with `--version` saying its app's name first, as
+/// `Banda Dev 0.1763.0 (…)`: one line says which Banda answered (ADR 0141,
+/// decision 4), and [`version_said`] the rest.
 fn parse() -> Cli {
     use clap::{CommandFactory, FromArgMatches};
     let version = version_said(
@@ -851,7 +854,10 @@ fn parse() -> Cli {
     );
     // clap takes a version that lives as long as the program.
     let version: &'static str = Box::leak(version.into_boxed_str());
-    let matches = Cli::command().version(version).get_matches();
+    let matches = Cli::command()
+        .display_name(places::app_name())
+        .version(version)
+        .get_matches();
     Cli::from_arg_matches(&matches).unwrap_or_else(|error| error.exit())
 }
 

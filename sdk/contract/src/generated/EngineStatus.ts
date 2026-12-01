@@ -31,6 +31,14 @@ build?: string,
  */
 channel?: string, 
 /**
+ * Which Banda this is, as its app is called: `Banda`, `Banda Dev` or
+ * `Banda Local`, as `banda --version` says first (ADR 0141, decision
+ * 4). None under an Agent's pass or of another machine, where the
+ * line is what an engine said in its welcome, nor from a Banda older
+ * than this word.
+ */
+app?: string, 
+/**
  * When it began to serve, in milliseconds since the epoch.
  */
 since?: number, 
