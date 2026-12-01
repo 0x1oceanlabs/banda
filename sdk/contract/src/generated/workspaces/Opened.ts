@@ -5,7 +5,8 @@ export type Opened = {
 /**
  * The Pane: a new one's ID is derived from the command's ID
  * (`model::Seed`), so the client that sent it knows it before this
- * answer.
+ * answer. One an Agent opens that another device shows already
+ * takes the ID it has there.
  */
 pane: PaneId, 
 /**

@@ -9,7 +9,9 @@
 //! kernel's devices port, which its door asks on every connection; the
 //! module's methods list, add and remove a device, as only the Person
 //! does. A device removed keeps its record, marked, so it alone is told
-//! `revoked`, and its sessions end at once.
+//! `revoked`, and its sessions end at once; the machine's log says it,
+//! `removed` with the device for its subject, so a part that keeps
+//! something for a device lets go of it.
 //!
 //! A device this machine has not paired asks at the door, and waits there
 //! (decision 6). The askings are kept in memory only, a few at a time,
@@ -51,6 +53,12 @@ const HOST_KEY: &str = "host.key";
 
 /// The devices' file in the engine's state.
 const DEVICES: &str = "devices.json";
+
+/// The fact that a device was removed: its subject is the device's ID.
+pub const REMOVED: &str = "removed";
+
+/// The version of every event this module writes.
+pub const VERSION: u32 = 1;
 
 /// The most a device's name holds.
 const NAME_MOST: usize = 64;
@@ -664,7 +672,7 @@ banda_kernel::methods! {
         /// is answered as it is.
         command add(Add) -> PairedDevice, Manage;
         /// Removes a device: its sessions end at once, and it opens none
-        /// until it is paired again.
+        /// until it is paired again. Said in the machine's log, `removed`.
         command remove(Remove) -> (), Manage;
         /// The devices that ask at the door to be paired now, then again
         /// as one asks, is answered or runs out of time: each with the
@@ -789,9 +797,21 @@ impl DevicesModule {
         written(move || paired.add(add, by)).await
     }
 
-    async fn remove(&self, _: Call, Remove { device }: Remove) -> Result<(), Refusal> {
-        let paired = self.paired.clone();
-        written(move || paired.remove(device)).await
+    async fn remove(&self, call: Call, Remove { device }: Remove) -> Result<(), Refusal> {
+        let (paired, by) = (self.paired.clone(), call.participant());
+        // Said in the change that removes it: a removal refused says
+        // nothing.
+        call.command(move |tx| {
+            tx.emit(
+                REMOVED,
+                VERSION,
+                Some(&device.to_string()),
+                by,
+                &Value::Null,
+            )?;
+            Ok(paired.remove(device)?)
+        })
+        .await
     }
 
     async fn asking(&self, _: Call, _: Nothing) -> Result<Stream, Refusal> {
@@ -1096,6 +1116,43 @@ mod tests {
         assert_eq!(reopened.host_key(), paired.host_key());
         assert_eq!(reopened.listed(), [again]);
         assert!(reopened.device(phone.id).unwrap().removed);
+    }
+
+    #[tokio::test]
+    async fn a_removal_is_said_in_the_machines_log_and_one_refused_says_nothing() {
+        let root = tempfile::tempdir().unwrap();
+        let owner = PersonId::new();
+        let paired = Paired::open(root.path(), owner).unwrap();
+        let key = URL_SAFE_NO_PAD.encode([7u8; 32]);
+        let phone = paired.add(add(&key, "iPhone"), None).unwrap();
+        let kernel =
+            banda_kernel::Kernel::builder(root.path().join("p"), root.path().join("d"), owner)
+                .machine(root.path().join("machine"))
+                .module(DevicesModule::new(paired.clone()))
+                .open()
+                .await
+                .unwrap();
+        let person = banda_kernel::Participant::Person(owner);
+        let remove = |device: DeviceId| {
+            let command = Some(banda_kernel::CommandId::new());
+            let params = serde_json::json!({ "device": device });
+            kernel.answer(person, "devices.remove", None, command, params)
+        };
+        let unknown = remove(DeviceId::new()).await.unwrap_err();
+        assert_eq!(unknown.code, banda_kernel::Code::NotFound);
+        remove(phone.id).await.unwrap();
+        assert!(paired.device(phone.id).unwrap().removed);
+        // Removed already, it is no device to remove.
+        assert!(remove(phone.id).await.is_err());
+
+        let log = kernel.follow(person, kernel.machine().unwrap()).await;
+        let events = log.unwrap().events_after(0, Default::default(), 100).await;
+        let said: Vec<_> = (events.unwrap().into_iter())
+            .filter(|event| event.module == "devices")
+            .map(|event| (event.kind, event.subject, event.payload))
+            .collect();
+        let device = Some(phone.id.to_string());
+        assert_eq!(said, [(REMOVED.to_owned(), device, Value::Null)]);
     }
 
     #[test]

@@ -148,11 +148,12 @@ has it whole (`main` at `5291a5b6`):
      in the engine, `placing.rs`. `place` becomes the laws, then the
      first line that holds, and the tree goes in the same PR.
    - The focus and the screen (laws 1 and 2, decisions 7 and 8) are each
-     device's view, and the engine does not know the device in front
-     (ADR 0025, decision 1; #1727). Their rule is one pure function of
-     the module: the arrangement before and after, the view before and
-     what the Person did give the view after. The window runs it on its
-     own view. Until the module's code runs in the window (ADR 0088,
+     device's view, and the engine keeps none of it: it keeps each
+     device's arrangement (ADR 0127, decision 3), and not which device
+     the Person is in front of (ADR 0025, decision 1). Their rule is one
+     pure function of the module: the arrangement before and after, the
+     view before and what the Person did give the view after. The window
+     runs it on its own view. Until the module's code runs in the window (ADR 0088,
      decision 11), that function is the window's, in one file, with the
      module's tests of it as traces.
 

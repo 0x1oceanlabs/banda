@@ -674,7 +674,9 @@ export function tidied(
  * workspace: `tidied`, and none from a window that is not in front (ADR
  * 0087, decision 10; ADR 0127, decision 3). Each window keeps the
  * workspace it shows, so one behind would take away the empty workspace
- * the Person looks at on another device. Back in front, it tidies then.
+ * the Person looks at in another window of its device, which shares its
+ * arrangement. Another device's arrangement is its own, and no tidy
+ * reaches it. Back in front, it tidies then.
  */
 export function tidiedInFront(
   state: Workspaces,

@@ -344,6 +344,7 @@ pub fn open(
         instead,
         again,
         by: None,
+        id: None,
     };
     let pane = model::open(list, opening, seed)?;
     if new && grouped {

@@ -415,6 +415,10 @@ pub struct Opening {
     pub again: bool,
     /// The Agent that opens a new one.
     pub by: Option<AgentId>,
+    /// A new one's ID, when it is the Pane another arrangement shows
+    /// under it, which the caller holds unused here; left out, the
+    /// seed's.
+    pub id: Option<PaneId>,
 }
 
 impl Opening {
@@ -427,6 +431,7 @@ impl Opening {
             width: None,
             again: false,
             by: None,
+            id: None,
         }
     }
 }
@@ -436,7 +441,8 @@ impl Opening {
 /// named, unless it opens `again` or `instead`. Left with neither, it
 /// opens as a column on the right of the top workspace that shows a Pane
 /// of its Project, or else on the empty one at the bottom. `width` is a new
-/// column's; `by`, the Agent that opens a new one.
+/// column's; `by`, the Agent that opens a new one; `id`, a new one's ID in
+/// place of the seed's.
 pub fn open(list: &mut Arrangement, opening: Opening, seed: &Seed) -> Result<PaneId, Refusal> {
     let Opening {
         shown,
@@ -445,6 +451,7 @@ pub fn open(list: &mut Arrangement, opening: Opening, seed: &Seed) -> Result<Pan
         width,
         again,
         by,
+        id,
     } = opening;
     check_shown(&shown)?;
     check_width(width.as_deref())?;
@@ -457,7 +464,7 @@ pub fn open(list: &mut Arrangement, opening: Opening, seed: &Seed) -> Result<Pan
         return Ok(pane.id);
     }
     let pane = Pane {
-        id: seed.pane(),
+        id: id.unwrap_or_else(|| seed.pane()),
         shows: shown,
         by,
         height: None,

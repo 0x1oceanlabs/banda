@@ -100,11 +100,28 @@ and stories 1 and 2. The map behind it is kept outside the repository
    width as drawn or of the scroll was written. A window sends
    `workspaces.tidy` by itself only while it is in front, and one that
    comes to the front tidies then (`tidiedInFront`,
-   `client/web/src/tiling/arrange.ts`). The gate is the page's: the
-   engine knows which device a call comes from (`Call::device`), and not
-   which one the Person is in front of, so two devices that each have
-   their system's focus both tidy still. The arrangement under the
-   device's name is part b.
+   `client/web/src/tiling/arrange.ts`).
+   _Built_ (WS5, part b; #1973): the engine keeps an arrangement for
+   each device, a row of `workspaces_arrangements` by the device's ID
+   (`platform/workspaces/engine/src/lib.rs`), with its Undo, what it set
+   aside and what it placed through. A call reads and writes the one of
+   the device whose session it came in (`Call::device`). A call with no
+   device, the CLI and an Agent under its pass, reaches this machine's
+   own window's, which is kept under one fixed key however that window
+   paired itself. A device new to an engine starts with one empty
+   workspace, not a copy of another's. A change's event names its device
+   and `workspaces.list` says whose arrangement it read, so a page
+   follows its own and ignores the rest. What an Agent opens shows on
+   every device that shows its Task, under one ID, the one the Pane has
+   where a device shows it already; its `move_pane` and `close_pane`
+   reach each, and `panes` lists them together. A device removed takes
+   its arrangement with it: the devices say `removed` in the machine's
+   log, and the workspaces hear it (`removed-devices` in their
+   `app.toml`). Each device tidies its own arrangement, so no device
+   takes away the empty workspace another shows, and the engine needs no
+   fact of which device the Person is in front of (#1727). Two windows
+   of one device share one arrangement, and the page's gate
+   (`tidiedInFront`) stays for them.
 4. **The Tiling's behaviour is one file, `tiling.toml`,** read by the
    engine: the Flow, the widths, and rules that say where a kind of Pane
    opens and how wide. `flow` leaves `agents.toml`, and what is behaviour

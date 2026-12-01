@@ -23,6 +23,12 @@ use std::collections::{BTreeMap, BTreeSet};
 /// that keeps them. It hears none of them: the kernel tallies them.
 const COUNTED: &str = "day";
 
+/// The most changes of the workspaces the day's count reads back through
+/// for what a device had before the day. A device whose last change is
+/// further back is counted from an empty arrangement, as one new that day
+/// is: what it showed already counts as opened at its first `opened`.
+const BACK: usize = 2_000;
+
 /// A day, in ms.
 pub(crate) const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 
@@ -128,7 +134,9 @@ pub(crate) struct Whole {
 /// says the whole arrangement of its device after it, but a Pane's args,
 /// so a Pane opened is one an `opened` arrangement has that the one its
 /// device had before did not. One an Agent opened on every device that
-/// shows its Task is one Pane, as it has one ID.
+/// shows its Task is one Pane, as it has one ID. The workspaces are those
+/// of the devices that arranged that day, so a device removed, whose
+/// changes stopped, is counted no more.
 async fn arranged(
     project: &ModuleProject,
     from: i64,
@@ -159,7 +167,10 @@ async fn arranged(
                 .any(|(_, change)| !has(before, change.device))
     };
     let mut at = start + 1;
-    while lacks(&before) {
+    for _ in 0..BACK {
+        if !lacks(&before) {
+            break;
+        }
         let Some(event) = project.event_before(at, filter.clone()).await? else {
             break;
         };
@@ -173,7 +184,8 @@ async fn arranged(
 
 /// The Panes opened by kind over `changes`, each `(kind, arrangement)`,
 /// after the arrangements `before`, one for each device, and how many
-/// workspaces hold a Pane after the last of each device.
+/// workspaces hold a Pane after the last of each device that changed; with
+/// no change, in those `before`.
 pub(crate) fn opened(
     before: &[Whole],
     changes: &[(String, Whole)],
@@ -199,11 +211,17 @@ pub(crate) fn opened(
         }
     }
     // The empty workspace at the bottom is no workspace.
-    let held = |whole: &&Whole| {
+    let held = |whole: &Whole| {
         let held = whole.workspaces.iter().filter(|w| !w.columns.is_empty());
         held.count() as u64
     };
-    (counted, last.values().map(held).sum())
+    // What the walk back found of a device that changed nothing that day
+    // is no count of it: it may be gone.
+    let arranges = |device: &Option<DeviceId>| {
+        changes.is_empty() || changes.iter().any(|(_, whole)| whole.device == *device)
+    };
+    let last = last.iter().filter(|(device, _)| arranges(device));
+    (counted, last.map(|(_, whole)| held(whole)).sum())
 }
 
 /// The day `day`'s counts as `day`, sent with the random `id`.
@@ -360,6 +378,24 @@ mod tests {
         assert_eq!(panes, counted.into());
         // One workspace with a Pane on each device.
         assert_eq!(workspaces, 2);
+    }
+
+    #[test]
+    fn a_device_whose_changes_stopped_is_counted_no_more() {
+        let (tab, gone) = (DeviceId::new(), DeviceId::new());
+        let of = |device, panes: &[(&str, &str)]| Whole {
+            device: Some(device),
+            ..arrangement(panes)
+        };
+        // The walk back for the tab's arrangement passed a removed
+        // device's last one.
+        let before = [of(gone, &[("1", "agents.task")]), of(tab, &[])];
+        let changes = [("opened".to_owned(), of(tab, &[("2", "git.diff")]))];
+        let (panes, workspaces) = opened(&before, &changes);
+        assert_eq!(panes, [("git.diff".to_owned(), 1)].into());
+        assert_eq!(workspaces, 1);
+        // A day no device arranged counts the last arrangement there was.
+        assert_eq!(opened(&before[..1], &[]).1, 1);
     }
 
     #[test]

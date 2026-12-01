@@ -27,7 +27,7 @@ list: CallMethod<Nothing, Listed>,
 add: CommandMethod<Add, PairedDevice>, 
 /**
  * Removes a device: its sessions end at once, and it opens none
- * until it is paired again.
+ * until it is paired again. Said in the machine's log, `removed`.
  */
 remove: CommandMethod<Remove, null>, 
 /**
