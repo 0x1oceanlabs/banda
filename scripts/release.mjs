@@ -4,18 +4,21 @@
 //   node scripts/release.mjs dev <version> <commit> <files…>
 //   node scripts/release.mjs add <version> <files…>
 //
-// A Dev is a prerelease v<version> made at <commit>; only the last 20 Dev
-// releases are kept. `add` puts the Mac's or Windows' files on a release
-// already out (ADR 0033, decision 6; ADR 0090, step 6), and says
-// `added=true` to the workflow.
+// A Dev is a prerelease v<version> made at <commit>, its version counted
+// from main (scripts/version.mjs); only the last 20 Dev releases are kept.
+// `add` puts the Mac's or Windows' files on a release already out (ADR
+// 0033, decision 6; ADR 0090, step 6), and says `added=true` to the
+// workflow.
 // GITHUB_TOKEN and GITHUB_REPOSITORY come from the workflow.
 //
 // It publishes no Stable: a Stable is no longer the release of a tag
-// pushed by hand, and Banda will be promoted from a Dev once a day (ADR
-// 0092, steps 2 and 6).
+// pushed by hand, and Banda will be promoted from a Dev on Roma's word
+// (ADR 0092, step 2; ADR 0141, decision 2).
 import { execFileSync } from "node:child_process"
 import { appendFileSync, readFileSync, statSync } from "node:fs"
 import { basename } from "node:path"
+
+import { inTheWay } from "../sdk/contract/src/version.ts"
 
 const KEEP_DEV = 20
 const [channel, version, ...files] = process.argv.slice(2)
@@ -102,8 +105,8 @@ if (adding) {
   process.exit(0)
 }
 
-// A run again (the same run number, so the same tag): a release it left
-// as a draft goes; one it published is done.
+// A run again, or another build of the commit (the same version, so the
+// same tag): a release it left as a draft goes; one it published is done.
 for (const r of releases.filter((r) => r.tag_name === tag)) {
   if (!r.draft) {
     console.log(`${tag}: already published, ${r.html_url}`)
@@ -132,6 +135,16 @@ try {
 } catch (error) {
   await github("DELETE", `/repos/${repo}/releases/${release.id}`)
   throw error
+}
+// The line, read again just before it is crossed (ADR 0092, decision 10):
+// nothing goes out at or below a release that is out.
+const out = (await github("GET", `/repos/${repo}/releases?per_page=100`))
+  .filter((r) => !r.draft && r.tag_name.startsWith("v"))
+  .map((r) => r.tag_name.slice(1))
+const over = inTheWay(version, out)
+if (over) {
+  await github("DELETE", `/repos/${repo}/releases/${release.id}`)
+  throw new Error(`${version} is not above ${over}, which is out.`)
 }
 try {
   const published = await github(
@@ -166,8 +179,9 @@ try {
   process.exit(0)
 }
 
+// A Dev numbered by a run (v0.1.0-dev.N) or by main's count (v0.N.0).
 const old = releases
-  .filter((r) => r.prerelease && !r.draft && r.tag_name.includes("-dev."))
+  .filter((r) => r.prerelease && !r.draft)
   .sort((a, b) => b.created_at.localeCompare(a.created_at))
   .slice(KEEP_DEV - 1)
 for (const r of old) {

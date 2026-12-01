@@ -169,8 +169,10 @@ It builds the engine for release, the page and the window, and packs an
 AppImage on Linux or an Apple silicon app in a zip on macOS, under
 `client/desktop/dist/` (ADR 0033). On Windows, under Git Bash, it packs a
 per-user installer for x64, with the Node the adapters run on there (ADR
-0090). `BANDA_VERSION` names its version; unset, it is the workspace's
-version, marked local. A Dev's or a Stable's `banda --version` says the
+0090). `BANDA_VERSION` names its version; unset, it is Banda Local's,
+`0.0.0-local`. A release's is `MAJOR.N.0`, N counting main's commits up to
+its own, with the numbers in
+[`.github/release.toml`](.github/release.toml) (ADR 0092, decision 5). A Dev's or a Stable's `banda --version` says the
 commit it was packed from and that commit's date beside the version. The release workflow packs and publishes Dev on a
 green push to `main`
 ([`.github/workflows/release.yml`](.github/workflows/release.yml)).
@@ -180,9 +182,9 @@ Windows' installer is built by hand for now, and published nowhere
 `gh workflow run release-windows --ref <branch>`, then the run's artifact.
 It is Banda Dev, unsigned: SmartScreen warns once (More info, then Run
 anyway), and where Smart App Control is on, Windows refuses it. Its
-version is marked local, which sorts after every Dev of the same version:
-once Dev updates itself on Windows (ADR 0090, step 6), the first Dev goes
-over it by hand.
+version is Banda Local's, `0.0.0-local` and the run's number, which is no
+version Banda publishes, so it takes no update: a Dev goes over it by
+hand.
 
 The ways to bring Banda to Linux: [`docs/research/2026-11-02-linux-distribution.md`](docs/research/2026-11-02-linux-distribution.md).
 

@@ -5,18 +5,15 @@
 #
 #   scripts/package.sh [stable|dev|local]
 #
-# BANDA_VERSION names the version (0.X.Y, 0.X.Y-dev.N); unset, it is the
-# workspace's, marked local. On Linux, an AppImage; on macOS, a zip of the
+# BANDA_VERSION names the version, a release's MAJOR.N.0 (ADR 0092,
+# decision 5); unset, it is Banda Local's, 0.0.0-local, below every release. On Linux, an AppImage; on macOS, a zip of the
 # app for Apple silicon, signed ad hoc; on Windows, under Git Bash, a
 # per-user installer for x64, unsigned (ADR 0090, step 5).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 export BANDA_CHANNEL=${1:-local}
-if [[ -z ${BANDA_VERSION:-} ]]; then
-  workspace=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-  export BANDA_VERSION="$workspace-local"
-fi
+export BANDA_VERSION=${BANDA_VERSION:-0.0.0-local}
 # A release says the commit it is packed from, and that commit's date, in
 # UTC, so packing it again says the same (ADR 0092, decision 5): `banda
 # --version` says them beside the version. Banda Local says neither: its

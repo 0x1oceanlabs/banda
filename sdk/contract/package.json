@@ -22,6 +22,7 @@
     "./sharing": "./src/sharing.ts",
     "./workspaces": "./src/workspaces.ts",
     "./updates": "./src/updates.ts",
+    "./version": "./src/version.ts",
     "./look": "./src/look.ts",
     "./tokens.css": "./src/generated/look/tokens.css",
     "./sidebar": "./src/sidebar.ts",

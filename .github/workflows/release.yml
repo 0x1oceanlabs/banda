@@ -8,10 +8,14 @@
 # on its Windows runner, and each is added to the release once it is out
 # (decision 6; ADR 0090, step 6), so Linux never waits for either.
 #
+# A Dev is MAJOR.N.0, N counting main's commits up to its own (ADR 0092,
+# decision 5): the job `which` counts, with .github/release.toml's numbers,
+# and hands the version to every pack job.
+#
 # No Stable is built here, and a tag pushed by hand ships nothing (ADR 0092,
 # step 2): nothing here starts on a tag, and a run by hand publishes
 # nothing.
-# Banda will be promoted from a Dev once a day (its step 6).
+# Banda will be promoted from a Dev on Roma's word (ADR 0141, decision 2).
 #
 # A PR that changes how Banda is packed packs all three, publishing
 # nothing, as a run by hand does on any branch, to try a Mac or Windows
@@ -31,6 +35,9 @@ on:
       - .github/workflows/release.yml
       - scripts/package.sh
       - scripts/release.mjs
+      - scripts/version.mjs
+      - sdk/contract/src/version.ts
+      - .github/release.toml
       - scripts/engine.mjs
       - scripts/install.sh
       - client/desktop/electron-builder.config.mjs
@@ -80,33 +87,59 @@ jobs:
       channel: ${{ steps.which.outputs.channel }}
       version: ${{ steps.which.outputs.version }}
       commit: ${{ steps.which.outputs.commit }}
+      build: ${{ steps.which.outputs.build }}
       publish: ${{ steps.which.outputs.publish }}
     steps:
       - uses: actions/checkout@v5
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - id: node
+        run: echo "version=$(sed -n 's/^ARG NODE_VERSION=//p' ci/Dockerfile)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          package-manager-cache: false
       - id: which
         env:
           EVENT: ${{ github.event_name }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           echo "channel=dev" >> "$GITHUB_OUTPUT"
-          # A PR's or a run by hand is the workspace's version, marked
-          # local (scripts/package.sh), and publishes nothing.
-          if [[ $EVENT != workflow_run ]]; then
+          # A Dev runs main's copy of this file on the commit whose `ci`
+          # passed, which may be from before the count: nothing is built
+          # from it, and the next merge carries it.
+          if [[ ! -f scripts/version.mjs ]]; then
+            echo "::notice::This commit is from before a release was numbered by main's count: nothing is built."
+            echo "build=false" >> "$GITHUB_OUTPUT"
             echo "publish=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # Dev is the workspace's version, as no Stable has shipped (ADR
-          # 0033, decision 2). No tag is read, so one pushed by hand
-          # changes no Dev's number either (ADR 0092, step 2).
-          workspace=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-          echo "version=$workspace-dev.$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
-          echo "publish=true" >> "$GITHUB_OUTPUT"
+          # Main's history, to count: its commits without their trees, and
+          # no tag (ADR 0092, decision 5). The pack jobs keep shallow
+          # checkouts.
+          git fetch --quiet --no-tags --filter=tree:0 --unshallow origin \
+            +refs/heads/main:refs/remotes/origin/main
+          # A PR's or a run by hand is Banda Local's version
+          # (scripts/package.sh), and publishes nothing. It counts all the
+          # same, for main's own commit, so a change to the count is tried
+          # before it merges.
+          if [[ $EVENT != workflow_run ]]; then
+            GITHUB_OUTPUT=/dev/null node scripts/version.mjs origin/main
+            echo "build=true" >> "$GITHUB_OUTPUT"
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # No tag is read, so one pushed by hand changes no Dev's number
+          # (ADR 0092, step 2). It says the version and whether to build.
+          node scripts/version.mjs HEAD
+          grep -q '^build=true$' "$GITHUB_OUTPUT" && publish=true || publish=false
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
 
   linux:
     name: pack
     needs: which
+    if: needs.which.outputs.build == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     # To publish. A PR's run gets it too, packing its own branch but
@@ -186,6 +219,7 @@ jobs:
   mac:
     name: pack (macOS)
     needs: which
+    if: needs.which.outputs.build == 'true'
     runs-on: macos-15
     timeout-minutes: 45
     steps:
@@ -238,6 +272,7 @@ jobs:
   windows:
     name: pack (Windows)
     needs: which
+    if: needs.which.outputs.build == 'true'
     runs-on: windows-2025
     timeout-minutes: 60
     defaults:
