@@ -17,6 +17,14 @@
 // `tray/<sign>-light` for a light one, in dark ink. Each is a square:
 // `.png` (16 px) and `@2x.png` for Linux, and for Windows an `.ico` that
 // holds 16, 20, 24 and 32 px, for 100 to 200%.
+//
+// Banda Dev's and a checkout's mark say which Banda it is (ADR 0141,
+// decision 5; the sheet's T1): the lower tile, which no state changes, is
+// in the channel's colour (src/channel.ts). Banda's is as it was. Each of
+// the two has a folder named as its own (`banda-dev/`, `banda-local/`)
+// with the same `tray/`, and, since a mark with a colour is no template,
+// each of the menu bar's signs for a light bar and a dark one, as the hat
+// that asks has here.
 import { execFileSync } from "node:child_process"
 import {
   mkdirSync,
@@ -27,6 +35,7 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { CHANNELS, ownFolder } from "../../src/channel.ts"
 
 const here = import.meta.dirname
 
@@ -38,9 +47,11 @@ const ADDED = "#15803d"
 const DESTRUCTIVE = "#e7000b"
 const WOKE = "#f5c542"
 
-const TILES =
-  '<rect x="0" y="0" width="42" height="100" rx="15"/>' +
-  '<rect x="52" y="55" width="48" height="45" rx="15"/>'
+const TALL = '<rect x="0" y="0" width="42" height="100" rx="15"/>'
+const LOW = '<rect x="52" y="55" width="48" height="45" rx="15"/>'
+/** The tiles in `ink`, the lower one in `low`: a channel's colour. */
+const tiles = (ink, low = ink) =>
+  `<g fill="${ink}">${TALL}</g><g fill="${low}">${LOW}</g>`
 const TIP = 'transform="rotate(-8 54 45)"'
 
 /** The holes a hat's eyes make, as a mask in its own turned space. */
@@ -90,32 +101,31 @@ const HATS = {
 }
 
 /** The mark in the menu bar, 16 px, as the mock's `.bi .mk`: the tiles
- * and `hat`, tiles in `tiles`. */
-const mark = (hat, tiles, color = tiles) => ({
+ * in `ink`, the lower one in `low`, and `hat` in `color`. */
+const mark = (hat, ink, color = ink, low = ink) => ({
   size: [16, 16],
   box: [-5, -8, 110, 110],
-  body: `<g fill="${tiles}">${TILES}</g>${HATS[hat](color)}`,
+  body: `${tiles(ink, low)}${HATS[hat](color)}`,
 })
-/** Asleep, dimmed as the mock's `.bi.dim`: 18 by 20 px at the same
- * scale, for the hat's z, about the same middle, so the mark stays where
- * it was. */
-const asleep = {
+/** The mark asleep, dimmed as the mock's `.bi.dim`. */
+const dimmed = (ink, low) =>
+  `<g opacity=".5">${tiles(ink, low)}${HATS.sleep(ink)}</g>`
+/** Asleep in the menu bar: 18 by 20 px at the mark's scale, for the
+ * hat's z, about the same middle, so the mark stays where it was. */
+const asleep = (ink, low = ink) => ({
   size: [18, 20],
   box: [-5, -21.75, 123.75, 137.5],
-  body: `<g opacity=".5">${TILES}${HATS.sleep("#000")}</g>`,
-}
+  body: dimmed(ink, low),
+})
 /** A sign off macOS, 16 px, in the ink of a `bar` that is light or dark:
  * the mark as it is in the menu bar, the hat that asks in that scheme's
- * attention. Asleep is a square here too, so its mark is drawn a little
- * smaller, as the mock's (tray-linux-windows), and its z stays inside. */
-const tray = (hat, bar) =>
+ * attention, the lower tile in `low`. Asleep is a square here too, so its
+ * mark is drawn a little smaller, as the mock's (tray-linux-windows), and
+ * its z stays inside. */
+const tray = (hat, bar, low = BAR[bar]) =>
   hat === "sleep"
-    ? {
-        size: [16, 16],
-        box: [-5, -24, 126, 126],
-        body: `<g opacity=".5" fill="${BAR[bar]}">${TILES}${HATS.sleep(BAR[bar])}</g>`,
-      }
-    : mark(hat, BAR[bar], hat === "ask" ? ATTENTION[bar] : BAR[bar])
+    ? { size: [16, 16], box: [-5, -24, 126, 126], body: dimmed(BAR[bar], low) }
+    : mark(hat, BAR[bar], hat === "ask" ? ATTENTION[bar] : BAR[bar], low)
 /** A row's mark in the panel, 16 px: the hat alone, as the mock's `.am`. */
 const row = (hat, color) => ({
   size: [16, 16],
@@ -130,7 +140,7 @@ const ICONS = {
   doneTemplate: mark("done", "#000"),
   "asking-light": mark("ask", BAR.light, ATTENTION.light),
   "asking-dark": mark("ask", BAR.dark, ATTENTION.dark),
-  asleepTemplate: asleep,
+  asleepTemplate: asleep("#000"),
   // The panel's rows.
   "row-workingTemplate": row("run", "#000"),
   "row-asking": row("ask", ATTENTION.light),
@@ -147,6 +157,10 @@ const TRAY = {
   done: "done",
   asleep: "sleep",
 }
+const BARS = ["light", "dark"]
+/** The channels whose mark says which Banda it is, each by its folder. */
+const MARKED = Object.values(CHANNELS).filter(ownFolder)
+
 /** The sizes an `.ico` holds: Windows' small icon at 100, 125, 150 and
  * 200%. The first is the `.png`, the last the `@2x.png`. */
 const SIZES = [16, 20, 24, 32]
@@ -181,8 +195,10 @@ const svgOf = (name, { size: [width, height], box, body }) => {
   )
   return svg
 }
-try {
-  for (const [name, icon] of Object.entries(ICONS)) {
+/** `icons`, each by its name, as PNGs at 1x and 2x in `folder`. */
+const draw = (folder, icons) => {
+  mkdirSync(folder, { recursive: true })
+  for (const [name, icon] of Object.entries(icons)) {
     const svg = svgOf(name, icon)
     for (const [zoom, suffix] of [
       ["1", ""],
@@ -192,24 +208,47 @@ try {
         "-z",
         zoom,
         svg,
-        join(here, `${name}${suffix}.png`),
+        join(folder, `${name}${suffix}.png`),
       ])
   }
-  mkdirSync(join(here, "tray"), { recursive: true })
+}
+/** The signs off macOS in `folder`, the lower tile in `low` where a
+ * channel has a colour. */
+const drawTray = (folder, low) => {
+  mkdirSync(folder, { recursive: true })
   for (const [sign, hat] of Object.entries(TRAY))
-    for (const bar of ["light", "dark"]) {
+    for (const bar of BARS) {
       const name = `${sign}-${bar}`
-      const svg = svgOf(`tray-${name}`, tray(hat, bar))
+      const svg = svgOf(`tray-${name}`, tray(hat, bar, low))
       const pictures = SIZES.map((px) => {
         const png = join(scratch, `${name}-${px}.png`)
         execFileSync("resvg", ["-w", String(px), svg, png])
         return [px, readFileSync(png)]
       })
-      const out = join(here, "tray", name)
+      const out = join(folder, name)
       writeFileSync(`${out}.png`, pictures[0][1])
       writeFileSync(`${out}@2x.png`, pictures.at(-1)[1])
       writeFileSync(`${out}.ico`, ico(pictures))
     }
+}
+try {
+  draw(here, ICONS)
+  drawTray(join(here, "tray"))
+  for (const { folder, color } of MARKED) {
+    // The menu bar's own, in the ink of a light bar and a dark one.
+    draw(
+      join(here, folder),
+      Object.fromEntries(
+        Object.entries(TRAY).flatMap(([sign, hat]) =>
+          BARS.map((bar) => [
+            `${sign}-${bar}`,
+            hat === "sleep" ? asleep(BAR[bar], color) : tray(hat, bar, color),
+          ])
+        )
+      )
+    )
+    drawTray(join(here, folder, "tray"), color)
+  }
 } finally {
   rmSync(scratch, { recursive: true, force: true })
 }

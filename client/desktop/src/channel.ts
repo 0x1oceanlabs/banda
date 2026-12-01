@@ -43,6 +43,14 @@ export const CHANNELS = {
   },
 } as const
 
+/**
+ * The folder of what `one` has as its own where every Banda's files lie
+ * together, as the tray's marks and the page's files do, with its slash:
+ * none for Banda, whose are the ones all share (ADR 0141, decision 5).
+ */
+export const ownFolder = (one: (typeof CHANNELS)[keyof typeof CHANNELS]) =>
+  one === CHANNELS.stable ? "" : `${one.folder}/`
+
 export const channel =
   CHANNELS[(process.env.BANDA_CHANNEL ?? "local") as keyof typeof CHANNELS]
 

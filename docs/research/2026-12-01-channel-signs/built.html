@@ -84,6 +84,30 @@
         </p>
         <div class="card" id="icons"></div>
       </section>
+      <section id="tray">
+        <h2>2. The tray's and the menu bar's mark (T1)</h2>
+        <p class="note">
+          The files <code>client/desktop/icons/menu-bar/draw.mjs</code> drew for
+          Linux's tray (<code>tray/</code>, and each channel's own): the five
+          signs (rest, working, asking, done, asleep) at 16 px, then the
+          <code>@2x</code> files at 32 px, on a light bar and a dark one. The
+          lower tile is the channel's: the bar's ink for Banda, orange for Banda
+          Dev, yellow for a checkout.
+        </p>
+        <div class="card" id="trays"></div>
+      </section>
+      <section id="woke">
+        <h2>3. A checkout's yellow tile beside a Thread that woke</h2>
+        <p class="note">
+          Yellow also means "woke from Later". In the tray the two meet only
+          here: a checkout's mark in the bar, and under it, in its menu, the
+          mark of a row that woke (<code>row-woke.png</code>), a lone tipped
+          square with no tiles. The bar's mark is never yellow for a state: a
+          Thread that woke counts as "your turn", whose hat is the bar's ink.
+          Each at 16 px, then twice that.
+        </p>
+        <div class="card" id="wokes"></div>
+      </section>
     </div>
     <script>
       const ICONS = "../../../client/desktop/icons"
@@ -101,6 +125,38 @@
               `<div class="row">${[48, 24, 16].map((px) => `<div class="ground ${on}">${app(px)}</div>`).join("")}</div>`
           )
           .join("")
+
+      const BAR = `${ICONS}/menu-bar`
+      const SIGNS = ["rest", "working", "asking", "done", "asleep"]
+      const OWN = [
+        ["Banda", ""],
+        ["Banda Dev", "banda-dev/"],
+        ["Banda Local", "banda-local/"],
+      ]
+      const sign = (own, name, on, px) =>
+        `<img src="${BAR}/${own}tray/${name}-${on}${px > 16 ? "@2x" : ""}.png" width="${px}" height="${px}" alt="${name}" />`
+      document.getElementById("trays").innerHTML = OWN.map(
+        ([name, own]) =>
+          `<div class="row"><span class="who">${name}</span>` +
+          ["light", "dark"]
+            .flatMap((on) =>
+              [16, 32].map(
+                (px) =>
+                  `<div class="ground on-${on}">${SIGNS.map((one) => sign(own, one, on, px)).join("")}</div>`
+              )
+            )
+            .join("") +
+          "</div>"
+      ).join("")
+
+      const woke = (on, px) =>
+        `<div class="ground on-${on}" style="display:grid;gap:8px;justify-items:start">` +
+        `<div class="row">${sign("banda-local/", "rest", on, px)}${sign("banda-local/", "done", on, px)}<span>the bar: at rest, and with a Thread that woke</span></div>` +
+        `<div class="row"><img src="${BAR}/row-woke${px > 16 ? "@2x" : ""}.png" width="${px}" height="${px}" alt="woke" /><span>Review the plan · Woke</span></div>` +
+        `<div class="row"><img src="${BAR}/row-asking${px > 16 ? "@2x" : ""}.png" width="${px}" height="${px}" alt="asking" /><span>Fix the build · Asks you</span></div>` +
+        "</div>"
+      document.getElementById("wokes").innerHTML =
+        `<div class="row">${["light", "dark"].flatMap((on) => [16, 32].map((px) => woke(on, px))).join("")}</div>`
     </script>
   </body>
 </html>

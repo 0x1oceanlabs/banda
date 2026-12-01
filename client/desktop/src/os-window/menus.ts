@@ -28,7 +28,7 @@ import { Effect, FiberSet, Layer, Stream } from "effect"
 import { app, Menu } from "electron"
 import { type Acts, runOwn } from "../acts"
 import { BRIDGE } from "../bridge"
-import { channel } from "../channel"
+import { channel, ownFolder } from "../channel"
 import { type Commands, openDoor } from "../door"
 import { hasMenuBar } from "../menubar"
 import { Status } from "../status"
@@ -86,7 +86,13 @@ export const thisMenus = (): Menus => ({
   menuBar: (does) =>
     recordedTray
       ? recordedBar(recordedTray, does)
-      : menuBar(channel.name, app.getVersion(), does, process.platform),
+      : menuBar(
+          channel.name,
+          app.getVersion(),
+          does,
+          process.platform,
+          ownFolder(channel)
+        ),
   door: openDoor,
 })
 

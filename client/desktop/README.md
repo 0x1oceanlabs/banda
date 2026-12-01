@@ -84,6 +84,11 @@ page is one part of. A change to main changes this page in the same PR.
   `client/desktop/icons/menu-bar/draw.mjs`, which draws the five signs
   for Linux and Windows too, in `tray/`: each for a light bar and a dark
   one, a PNG at 1x and `@2x` and an `.ico` of 16, 20, 24 and 32 px;
+  Banda Dev's and a checkout's mark has its lower tile in the channel's
+  colour, drawn into a folder of its own, `banda-dev/` and
+  `banda-local/`, where every sign is a picture for a light bar and a
+  dark one, on macOS too, as a mark with a colour is no template (ADR
+  0141, decision 5);
   whether a tray host is there to show one, `os-window/tray-host.ts`
   answers, as the window closes: on Linux the session bus's
   `org.kde.StatusNotifierWatcher`, asked with `busctl`, and anything but

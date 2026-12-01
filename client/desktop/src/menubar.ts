@@ -77,19 +77,25 @@ export type Icon = { file: string; template: boolean }
  * where the mock shows it, a hat that asks. macOS colours the rest
  * itself, as templates; Linux and Windows have none, so there each sign
  * is drawn for a light bar and a dark one (`tray/`), a PNG on Linux and
- * an `.ico` on Windows. */
+ * an `.ico` on Windows.
+ *
+ * `own` is the folder of a Banda whose mark says which it is, its lower
+ * tile in the channel's colour (ADR 0141, decision 5): Banda Dev's and a
+ * checkout's, none for Banda. A mark with a colour is no template, so
+ * there every sign is a picture for the bar, on macOS too. */
 export function iconOf(
   sign: Sign,
   dark: boolean,
-  platform: NodeJS.Platform
+  platform: NodeJS.Platform,
+  own = ""
 ): Icon {
   const bar = dark ? "dark" : "light"
   if (platform !== "darwin") {
     const kind = platform === "win32" ? "ico" : "png"
-    return { file: `tray/${sign}-${bar}.${kind}`, template: false }
+    return { file: `${own}tray/${sign}-${bar}.${kind}`, template: false }
   }
-  return sign === "asking"
-    ? { file: `asking-${bar}.png`, template: false }
+  return own || sign === "asking"
+    ? { file: `${own}${sign}-${bar}.png`, template: false }
     : { file: `${sign}Template.png`, template: true }
 }
 
