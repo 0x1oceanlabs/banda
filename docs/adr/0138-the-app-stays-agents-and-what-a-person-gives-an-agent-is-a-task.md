@@ -65,10 +65,24 @@ stays with tools for developers; Session names the process, not the aim.
    columns, and events a log already holds (`thread.started`) stay as
    they are and are read for good, as ADR 0085 says of data.
 
-5. **Old names answer for one stable release** where a Person or an
-   Agent typed them: a method (`agents.threads`), a tool, an action's id
-   in `keys.toml`, a Pane kind kept in an arrangement (`agents.thread`).
-   Each step below brings what it needs for that, with its check.
+5. **What is kept on a disk is read under its old name; what machines
+   say to each other is renamed at once.** Amended on 2026-12-01, when
+   step 3 began. Roma (translated): "for now I am the only user, so for
+   me this is not critical: there is nothing much to break."
+   - Read for good, as decision 4 says of data: events a log holds, and
+     a Pane kind kept in an arrangement (`agents.thread`).
+   - A tool's old name answers (step 2, built): an Agent's session kept
+     from before may still call it.
+   - Renamed with no second name: a method, a Pane kind as a window
+     asks for it, an action's id, a field of a request or an answer, a
+     type of the contract. A window and an engine of builds on the two
+     sides of a rename do not understand each other: every machine is
+     updated before it is used again, and the window offers that (ADR
+     0120, decision 7).
+   - As first written, every old name answered for one stable release.
+     That would have had both names live in both directions for a
+     release, for nobody: there is one Person, and they update their
+     machines together.
 
 ## Plan
 
@@ -86,7 +100,9 @@ App publishes a fact (the vision's B7).
 3. **The names in code and the contract.** Methods (`agents.threads` →
    `agents.tasks`), Pane kinds (`agents.thread` → `agents.task`), new
    events (`task.started`), action ids, and the types the contract
-   carries. Old names answer and are read as decision 5 says.
+   carries, as decision 5 says. In slices: methods, Pane kinds and the
+   `agents.thread.*` actions; the other actions' ids; fields; events and
+   types.
 
 ## Consequences
 
@@ -97,5 +113,4 @@ App publishes a fact (the vision's B7).
 - Until step 3, a Person reads Task where the code and an Agent's tools
   still say thread. That is the price of trying the word first.
 - Step 3 is larger than the App's rename was: it touches every method
-  and type that names a Thread. It is not started without Roma's word
-  after step 1.
+  and type that names a Thread. Roma gave the word on 2026-12-01.
