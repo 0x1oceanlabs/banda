@@ -240,6 +240,17 @@ describe.each(["linux", "win32"] as const)(
       themeChanges()
     }
 
+    it("draws the marks of a Banda that has its own, from its folder (ADR 0141, decision 5)", () => {
+      menuBar("Banda Dev", "0.4.0-dev.457", does, platform, "banda-dev/").show(
+        status
+      )
+      expect(did().filter((one) => !/^(tooltip|menu)/.test(one))).toEqual([
+        `icon banda-dev/tray/asleep-light.${kind}`,
+        `image banda-dev/tray/asleep-light.${kind}`,
+        `image banda-dev/tray/asking-light.${kind}`,
+      ])
+    })
+
     it("is the sign alone: no number beside it, which is in the tooltip and the menu's first line", () => {
       on(platform).show(status)
       expect(did()).toEqual([

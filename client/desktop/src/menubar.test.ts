@@ -3,6 +3,7 @@ import { join } from "node:path"
 import type { EngineStatus } from "@banda/contract"
 import type { CountedAs, CountedThread } from "@banda/contract/agents"
 import { describe, expect, it } from "vitest"
+import { CHANNELS, ownFolder } from "./channel"
 import {
   hasMenuBar,
   iconOf,
@@ -153,6 +154,33 @@ describe("the menu bar icon (ADR 0086, decision 4)", () => {
     for (const file of new Set(files))
       for (const one of [file, file.replace(/\.png$/, "@2x.png")])
         expect(existsSync(join(drawn, one)), one).toBe(true)
+  })
+
+  it("Banda Dev's and a checkout's mark is their own on every system, a picture for the bar and never a template (ADR 0141, decision 5)", () => {
+    const signs: Sign[] = ["rest", "working", "asking", "done", "asleep"]
+    const drawn = join(import.meta.dirname, "../icons/menu-bar")
+    for (const own of Object.values(CHANNELS).map(ownFolder).filter(Boolean))
+      for (const platform of ["darwin", "linux", "win32"] as const)
+        for (const sign of signs)
+          for (const dark of [false, true]) {
+            const { file, template } = iconOf(sign, dark, platform, own)
+            expect(template, file).toBe(false)
+            expect(file.startsWith(own), file).toBe(true)
+            // Not Banda's own picture under another name.
+            const banda = iconOf(sign, dark, "linux").file
+            const kind = platform === "win32" ? ".ico" : ".png"
+            expect(
+              readFileSync(join(drawn, file)).equals(
+                readFileSync(join(drawn, banda.replace(/\.png$/, kind)))
+              ),
+              file
+            ).toBe(false)
+            if (platform !== "win32")
+              expect(
+                existsSync(join(drawn, file.replace(/\.png$/, "@2x.png"))),
+                file
+              ).toBe(true)
+          }
   })
 
   it("has every sign drawn for Linux and Windows, for a light bar and a dark one (icons/menu-bar/draw.mjs)", () => {

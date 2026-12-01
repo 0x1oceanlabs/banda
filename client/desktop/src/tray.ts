@@ -132,12 +132,14 @@ function barOf(platform: NodeJS.Platform): Bar {
 
 /** The menu bar icon, or the tray's on `platform`, of the Banda named
  * `name`, whose own version is `version`; shown from now on, with no
- * status yet. */
+ * status yet. `own` is the folder of that Banda's own marks, which say
+ * which Banda it is (`iconOf`): none for Banda. */
 export function menuBar(
   name: string,
   version: string,
   does: MenuBarDoes,
-  platform: NodeJS.Platform
+  platform: NodeJS.Platform,
+  own = ""
 ) {
   const mac = platform === "darwin"
   const bar = barOf(platform)
@@ -153,7 +155,7 @@ export function menuBar(
     return made
   }
   const icon = (status: EngineStatus | null) =>
-    image(iconOf(lookOf(status).sign, bar.dark(), platform))
+    image(iconOf(lookOf(status).sign, bar.dark(), platform, own))
 
   let now: EngineStatus | null = null
   const tray = new Tray(icon(now))
