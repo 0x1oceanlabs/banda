@@ -27,6 +27,10 @@ const watchLists = (listener: () => void) => {
   return () => void listening.delete(listener)
 }
 
+/** The window, while the module runs: what a part drawn in another
+ * App's Slot asks it through. */
+export const windowNow = (): WindowApi | null => shell
+
 /** The Thread of `agent` as the window lists it, and its Project. */
 export function threadOf(
   agent: string
@@ -202,6 +206,14 @@ export function useTitleOf(agent: string): string {
   return useSyncExternalStore(
     watchLists,
     () => threadOf(agent)?.listed.title ?? "An Agent"
+  )
+}
+
+/** The turn the Thread of `agent` runs now, by when it began, drawn
+ * again as the lists change; none while it runs none, or for no Agent. */
+export function useTurnOf(agent: string | undefined): number | undefined {
+  return useSyncExternalStore(watchLists, () =>
+    agent === undefined ? undefined : threadOf(agent)?.listed.began
   )
 }
 

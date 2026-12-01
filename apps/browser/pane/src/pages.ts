@@ -612,6 +612,9 @@ export type Holder = {
   project: ProjectId
   /** Opens a tab at `url`, as `how` says; the tab's ID. */
   open: (url: string, how?: Opening) => string
+  /** Shows the machine's tab `machine`, last seen at `url`: the tab that
+   * watches it, or a new one (ADR 0132, decision 6). */
+  watch: (machine: number, url?: string) => void
   show: (id: string) => void
   close: (id: string) => void
 }

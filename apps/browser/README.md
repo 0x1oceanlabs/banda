@@ -142,8 +142,7 @@ PR.
     Banda that carries no driver, as every packed one until it is
     packed in, refuses `browser_open` with no window in words.
   - A Person's Pane watches a machine's tab through `browser.watch`
-    (ADR 0132, slice 2; the engine and the driver are built, the Pane is
-    next): a stream of the page's address and title, the Agent that
+    (ADR 0132, slice 2): a stream of the page's address and title, the Agent that
     drives it with its step and its cursor, the site its Task asks
     for, and JPEG frames from Chromium's screencast
     (`apps/browser/engine/src/watching.rs`,
@@ -157,3 +156,17 @@ PR.
     no setting for Agents stops them; dropping the stream ends the
     watch, and the tab lives on. `browser.tabs` says each tab's
     `place`, `window` or `machine`.
+  - The Pane draws it (`apps/browser/pane/src/watching.ts`,
+    `use-watch.ts`): a tab of a browser Pane that names a machine's tab
+    (`Tab.machine`) has no page here, and its slot shows the frames,
+    fitted whole, to look at only. It watches only while it shows, opens
+    a new watch 250 ms after its size rested, and acks a frame once it
+    is drawn. Its tab has the machine's icon, its address the machine's
+    name; over it, the Agent's glow, cursor and pill with no Stop while
+    its turn runs, "Asks to use github.com" with Answer in the Task, and
+    a quiet line at a click. Its close button stops watching. The Pane
+    opens for another machine's Project while all its tabs are that
+    machine's. Watch, on the line of the `browser_open` that opened the
+    tab, is the browser's part of Threads' Slot `thread.call`
+    (`WatchCall.tsx`): it shows the tab beside the Task, which happens
+    by itself while the call's turn runs, but on a phone.

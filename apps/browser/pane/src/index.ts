@@ -1,26 +1,30 @@
 /** The browser's window part: its Pane, its actions, what the Banda
  * menu finds of it and its section of Settings (ADR 0013, ADR 0022). It
- * has no engine part, so it is always on. */
+ * is always on: only a machine's tab asks an engine's part, its
+ * machine's, and says so itself where that has none (ADR 0132). */
 import type { ProjectId } from "@banda/contract"
 import { BROWSER_FILE } from "@banda/contract/browser"
 import { aboutOf } from "@banda/contract/settings"
 import { defineModule, scoped, takes, zoomActions } from "@banda/ui/module"
-import { paneOf, type PaneState } from "@banda/ui/pane"
+import { paneOf } from "@banda/ui/pane"
 import { GlobeIcon } from "lucide-react"
 import { searchNow } from "./address"
 import { browserPane } from "./BrowserPane"
 import { actionOf, BROWSER, BROWSER_KEYS, LEND } from "./keys"
-import { frontHolder, holderOf, openWith } from "./pages"
+import { openWith } from "./pages"
+import { placeBeside } from "./placing"
 import { BrowserFoot } from "./SettingsFoot"
 import { webSource } from "./sources"
-import { browserAt, type KeptArgs, NEW_BROWSER, readArgs } from "./tabs"
+import { browserAt, NEW_BROWSER } from "./tabs"
 import { followThreads, waitsWatch } from "./threads"
+import { watchCall } from "./WatchCall"
 
 export const browser = defineModule({
   id: "browser",
   engine: false,
-  // Its pages are this device's: an arc page reaches it as a link, and
-  // later through a forwarded port (ADR 0106, decision 2).
+  // Its acts are this device's, as the Person's pages are: an arc page
+  // reaches it as a link, and later through a forwarded port (ADR 0106,
+  // decision 2). A machine's tab is only watched, which is no act.
   device: true,
   panes: [browserPane],
   actions: [
@@ -77,6 +81,8 @@ export const browser = defineModule({
   scopes: [{ id: BROWSER, title: "Browser" }],
   sources: [webSource],
   watches: [waitsWatch],
+  // Watch, on the line of a call that opened a machine's tab.
+  slots: [watchCall],
   // browser.toml's rows, and under them, which it draws itself: the
   // setup of the machine's browser for Agents, and the sites its Agents
   // may use.
@@ -96,26 +102,25 @@ export const browser = defineModule({
     about: aboutOf(BROWSER_FILE.name),
     Foot: BrowserFoot,
   },
-  // A tab an Agent opens goes beside its Thread (ADR 0029, decision 4):
-  // to the browser of the column right of the Thread's Pane, or a new
-  // one there; with the Thread not shown, to its Project's browser the
-  // Person was in last, or a new one. It loads in its Project's Agents'
-  // profile, which the desktop names (ADR 0083, decision 4). An
-  // extension's goes to the browser the Person was in last, in theirs.
-  // The Person's Pane keeps the focus. A Thread drives its tabs until its
-  // turn ends (`followThreads`).
+  // A tab an Agent opens in the window goes beside its Thread
+  // (`placeBeside`). It loads in its Project's Agents' profile, which the
+  // desktop names (ADR 0083, decision 4). An extension's goes to the
+  // browser the Person was in last, in theirs. A Thread drives its tabs
+  // until its turn ends (`followThreads`).
   start: (window) => {
     const following = followThreads(window)
     const opening = openWith((url, { agent, agents }) => {
-      const at = agent ? window.beside(agent) : null
-      const holder = at?.right ? browserIn(at.right) : frontHolder(at?.project)
-      if (holder) return holder.open(url, { agents })
       const args = browserAt(url, undefined, agents)
-      window.open(paneOf(browserPane, args), at?.project, {
-        focus: false,
-        ...(agent ? { beside: agent } : {}),
-      })
-      return args.tabs[0].id
+      let id = args.tabs[0].id
+      placeBeside(
+        window,
+        agent,
+        (holder) => {
+          id = holder.open(url, { agents })
+        },
+        args
+      )
+      return id
     })
     return () => {
       following()
@@ -123,10 +128,3 @@ export const browser = defineModule({
     }
   },
 })
-
-/** The browser Pane among `panes`, by its first tab's page. */
-function browserIn(panes: readonly PaneState[]) {
-  const pane = panes.find((each) => each.kind === browserPane.kind)
-  const tab = pane && readArgs(pane.args as KeptArgs, "").tabs[0]
-  return tab && holderOf(tab.id)
-}

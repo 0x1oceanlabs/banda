@@ -566,8 +566,8 @@ impl Browser {
 
     /// Hands a tab to the Person for a step that is theirs (ADR 0029,
     /// decisions 6 and 7, E): the tab asks them, and its Thread waits. A
-    /// machine's tab no Pane shows yet, so it is not handed over (ADR
-    /// 0132, slice 3).
+    /// machine's tab the Person only watches yet, so it is not handed
+    /// over (ADR 0132, slice 3).
     async fn handoff(&self, call: Call, hand: Handoff) -> Result<String, Refusal> {
         // The words round it say where it ends.
         let why = hand.why.trim().trim_end_matches('.').trim_end();
@@ -582,8 +582,8 @@ impl Browser {
         };
         if let Place::Machine(_) = self.machine.place(&call, hand.tab)? {
             return Err(Refusal::conflict(
-                "Your Person cannot see this tab yet. Say what you need from them in your \
-                 message instead.",
+                "Your Person can watch this tab, and cannot act in it yet. Say what you need \
+                 from them in your message instead.",
             ));
         }
         let () = call.ask_window("handoff", &hand, LISTING).await?;
@@ -890,8 +890,9 @@ banda_kernel::methods! {
         /// Opens a new tab in Banda's browser, blank or at an http or
         /// https address, and waits for it to load. It loads in your
         /// Project's own browser profile, apart from your Person's. With
-        /// no window of Banda open on your machine, it runs there unseen:
-        /// your Person cannot see or take that tab yet. It answers the
+        /// no window of Banda open on your machine, it runs in the
+        /// machine's own browser: your Person can watch that tab from any
+        /// of their devices, and cannot act in it yet. It answers the
         /// tab's id, address and title.
         call open(Open) -> String, Write, tool "browser_open";
         /// Takes a tab to an http or https address, or back, forward or

@@ -2,18 +2,22 @@
  * The browser's Pane (ADR 0013): one row as Helium's compact layout, the
  * tabs on top in it or on the left beside the page, as `browser.toml`
  * says, and a slot that the shown tab's page, kept in the window's layer,
- * follows.
+ * follows. A machine's tab has no page here: the slot draws it from the
+ * frames of its watch, on any client, to look at only (ADR 0132,
+ * decision 6).
  */
 import {
   type KeyboardEvent,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react"
-import { newId, type ProjectId } from "@banda/contract"
+import { type Engine, newId, type ProjectId } from "@banda/contract"
 import { BROWSER_FILE, type Browser as Settings } from "@banda/contract/browser"
+import { useMachineOf } from "@banda/core/react"
 import { BandaMark } from "@banda/ui/components/banda-mark"
 import { PageDialog } from "./PageDialog"
 import { Button } from "@banda/ui/components/button"
@@ -28,6 +32,7 @@ import {
   EmptyContent,
   EmptyDescription,
 } from "@banda/ui/components/empty"
+import { MachineMark } from "@banda/ui/components/machine-icon"
 import { PaneHeader } from "@banda/ui/components/pane-header"
 import { RingMeter } from "@banda/ui/components/ring-meter"
 import { Spinner } from "@banda/ui/components/spinner"
@@ -53,6 +58,7 @@ import { addressOf, siteOf } from "./address"
 import { Extensions, WEB_STORE } from "./Extensions"
 import type { Download, Driver, Point, SiteAnswer, Wait } from "./desktop"
 import { browserHost, downloadsNow, watchDownloads } from "./host"
+import { useMachineTabs } from "./machine-tabs"
 import {
   actionOf,
   BROWSER,
@@ -69,6 +75,7 @@ import {
   useLentTo,
   useThreadOf,
   useTitleOf,
+  useTurnOf,
 } from "./threads"
 import {
   BLANK,
@@ -89,18 +96,33 @@ import {
   blankTab,
   type KeptArgs,
   keepClosed,
+  machineTab,
   NEW_BROWSER,
   readArgs,
   showing,
   type Tab,
   type TabKey,
+  watchingAt,
   withChanged,
   withoutTab,
   withTab,
 } from "./tabs"
+import { useWatch, type Watch } from "./use-watch"
+import {
+  drives,
+  gettingWords,
+  ONLY_WATCH,
+  overWords,
+  placed,
+  SAID_FOR,
+} from "./watching"
+import { usePhone } from "@banda/ui/hooks/use-phone"
 import { useKeysIn, useMod } from "@banda/ui/hooks/use-key-of"
 import { useScope } from "@banda/ui/hooks/use-scope"
 import { zoomHandlers } from "@banda/ui/hooks/use-zoom"
+
+/** A machine's name and icon, as its mark takes them. */
+type Named = React.ComponentProps<typeof MachineMark>["named"]
 
 export const browserPane = definePane<KeptArgs>({
   kind: "browser.browser",
@@ -113,6 +135,14 @@ export const browserPane = definePane<KeptArgs>({
   icon: GlobeIcon,
   start: NEW_BROWSER,
   letter: "B",
+  // A machine's tab is its machine's, watched through the API: a Pane
+  // that holds only such tabs opens for a Project of another machine
+  // too. One with a tab of this device's does not: its pages would load
+  // here for that machine's Agents (ADR 0132, decision 1).
+  elsewhere: (kept) => {
+    const { tabs } = readArgs(kept, "")
+    return tabs.length > 0 && tabs.every((tab) => tab.machine !== undefined)
+  },
   header: false,
   closed: ({ args }) => {
     for (const tab of readArgs(args, "").tabs) drop(tab.id)
@@ -141,6 +171,7 @@ function BrowserPane({
   open,
   update,
   close,
+  runs,
 }: PaneProps<KeptArgs>) {
   // Main gives the window a page's keys in force (ADR 0071, decision 4).
   const mod = useMod()
@@ -180,6 +211,15 @@ function BrowserPane({
         const after = from === undefined ? undefined : at(from) + 1 || undefined
         change(withTab(now.current.args, tab, after, background))
         return tab.id
+      },
+      watch: (machine, url) => {
+        const { args } = now.current
+        const i = watchingAt(args, machine)
+        change(
+          i >= 0
+            ? showing(args, i)
+            : withTab(args, machineTab(newId(), machine, url))
+        )
       },
       show: (id) => {
         const i = at(id)
@@ -235,7 +275,11 @@ function BrowserPane({
   }
   return (
     <Browser
+      engine={engine}
       project={project}
+      // A Pane of another machine's Project holds no tab of this device:
+      // none is opened in it, and none lent from it.
+      device={runs?.(LEND).runs ?? true}
       tab={tab}
       tabs={tabs}
       settings={settings}
@@ -243,6 +287,9 @@ function BrowserPane({
       selected={selected}
       title={browserPane.title(args)}
       onOpen={(url) => update(withChanged(args, { ...tab, url }))}
+      onPage={(url, title) =>
+        update(withChanged(now.current.args, { ...tab, url, title }))
+      }
       onStore={() => holder.open(WEB_STORE)}
       onTabKey={(key) => change(afterTabKey(args, key, newId()))}
       onThread={(agent) => {
@@ -274,11 +321,19 @@ type TabsProps = {
   args: BrowserArgs
   onShow: (at: number) => void
   onClose: (at: number) => void
-  onNew: () => void
+  /** Opens a tab of this device; none where the Pane holds none. */
+  onNew: (() => void) | false
+  /** The machine the Pane's Project is on, which marks its tabs there. */
+  machine?: Named | undefined
+  /** The shown tab, while it is a machine's: whether its first frame is
+   * still to come, and whether an Agent drives it. */
+  watched?: { getting: boolean; driven: boolean } | undefined
 }
 
 function Browser({
+  engine,
   project,
+  device,
   tab,
   tabs,
   settings,
@@ -286,6 +341,7 @@ function Browser({
   selected,
   title,
   onOpen,
+  onPage,
   onStore,
   onTabKey,
   onThread,
@@ -293,8 +349,14 @@ function Browser({
   onSite,
   close,
 }: {
+  /** The session of the Project's machine, which a machine's tab is
+   * watched through. */
+  engine: Engine
   /** The Pane's Project, whose Threads a tab of the Person's is lent to. */
   project: ProjectId
+  /** Whether the Pane holds tabs of this device: one of this machine's
+   * Project does. */
+  device: boolean
   tab: Tab
   tabs: TabsProps
   settings: Settings
@@ -302,6 +364,8 @@ function Browser({
   selected: boolean
   title: string
   onOpen: (url: string) => void
+  /** A machine's tab says where its page is now. */
+  onPage: (url: string, title: string) => void
   onStore: () => void
   onTabKey: (key: TabKey) => void
   /** Goes to the Thread of the Agent that drives the page. */
@@ -320,8 +384,35 @@ function Browser({
   const root = useRef<HTMLDivElement>(null)
   const slot = useRef<HTMLDivElement>(null)
   const address = useRef<HTMLInputElement>(null)
-  // The page is made once its tab shows with an address to open.
-  const page = tab.url ? pageOf(tab.id, tab.url, tab.agents) : null
+  // The page is made once its tab shows with an address to open. A
+  // machine's tab has none: its machine has the page.
+  const { machine } = tab
+  const page =
+    tab.url && machine === undefined
+      ? pageOf(tab.id, tab.url, tab.agents)
+      : null
+  const watch = useWatch(engine, project, machine)
+  const { told } = watch
+  // The machine that has the Pane's Project, as the directory says.
+  const at = useMachineOf(project, undefined)?.shown
+  const phone = usePhone()
+  const count = useMachineTabs(engine, project).length
+  // The tab keeps where its machine's page went, as a page's does.
+  useEffect(() => {
+    if (machine !== undefined && told.url) onPage(told.url, told.title)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- as it is told
+  }, [machine, told.url, told.title])
+  const turn = useTurnOf(told.driver?.agent)
+  const driving =
+    (machine !== undefined && drives(told.driver, turn) && told.driver) || false
+  const place = watch.place
+  const held = useCallback(
+    (element: HTMLDivElement | null) => {
+      slot.current = element
+      place(element)
+    },
+    [place]
+  )
   // The Pane draws again on any page's change (`watchPages`).
   const state = page?.state ?? BLANK
 
@@ -351,8 +442,8 @@ function Browser({
     if (!focused) return
     if (!switched && root.current?.contains(document.activeElement)) return
     if (page && !page.state.dialog) page.focus()
-    else if (!page) address.current?.focus()
-  }, [focused, page, tab.id])
+    else if (!page && machine === undefined) address.current?.focus()
+  }, [focused, page, tab.id, machine])
 
   const open = (typed: string) => {
     const to = addressOf(typed, settings.search)
@@ -373,7 +464,7 @@ function Browser({
   const lending = popup?.tab === tab.id ? popup.is : null
   const setLending = (is: "pick" | "card" | null, byKey = false) =>
     setPopup(is ? { tab: tab.id, is, byKey } : undefined)
-  const lendable = !tab.agents && contents !== null
+  const lendable = device && !tab.agents && contents !== null
   const lend = (thread: Listed | null) => {
     setLending(null)
     if (contents === null) return
@@ -388,7 +479,7 @@ function Browser({
   // on the tab that shows.
   const lendKey = (_?: unknown, pressed?: Event) => {
     const from = pressed?.target
-    if (held.some((each) => each !== page && each.element === from))
+    if (pages.some((each) => each !== page && each.element === from))
       return false
     if (state.lent) lend(null)
     else if (lendable) setLending("pick", true)
@@ -399,8 +490,10 @@ function Browser({
   // and each of its tabs' pages, as a key may come from one out of sight.
   const does = (key: Does) => {
     if (key === "address") address.current?.focus()
-    else if (isTabKey(key)) onTabKey(key)
-    else if (page) ON_PAGE[key](page)
+    else if (isTabKey(key)) {
+      // No key opens a tab of this device where the Pane holds none.
+      if (device || (key !== "tab-new" && key !== "tab-reopen")) onTabKey(key)
+    } else if (page) ON_PAGE[key](page)
     return true
   }
   const scope = useScope(
@@ -414,16 +507,23 @@ function Browser({
     },
     { tile: true }
   )
-  const held = tabs.args.tabs.flatMap((each) => pageAt(each.id) ?? [])
-  const heldIds = held.map((each) => each.id).join(" ")
+  const pages = tabs.args.tabs.flatMap((each) => pageAt(each.id) ?? [])
+  const heldIds = pages.map((each) => each.id).join(" ")
   useEffect(() => {
-    const elements = [root.current, ...held.map((each) => each.element)]
+    const elements = [root.current, ...pages.map((each) => each.element)]
     const stops = elements.map((element) => scope(element))
     return () => stops.forEach((stop) => stop?.())
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the same pages
   }, [heldIds, scope])
 
-  const left = settings.tabs === "left"
+  // A phone has one Pane and no tabs of its own: no row of them.
+  const left = settings.tabs === "left" && !phone
+  const marked = { ...tabs, machine: at?.named, onNew: device && tabs.onNew }
+  if (machine !== undefined)
+    marked.watched = {
+      getting: told.phase === "getting",
+      driven: driving !== false,
+    }
   // The tabs going to the left or back on top size the slot inside the
   // Tile, which no Configure says: the page follows before the frame shows.
   useLayoutEffect(() => {
@@ -436,53 +536,71 @@ function Browser({
         onClose={close}
         className="gap-1 bg-tile px-1.5"
       >
-        {!left && <TabStrip {...tabs} side="top" />}
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          aria-label="Back"
-          title="Back (Ctrl+[)"
-          disabled={!state.back}
-          onClick={() => page?.back()}
-        >
-          <ArrowLeftIcon />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          aria-label="Forward"
-          title="Forward (Ctrl+])"
-          disabled={!state.forward}
-          onClick={() => page?.forward()}
-        >
-          <ArrowRightIcon />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          aria-label="Reload"
-          title="Reload (Ctrl+R)"
-          disabled={!page}
-          onClick={() => page?.reload()}
-        >
-          <RotateCwIcon
-            className={state.loading ? "animate-spin" : undefined}
-          />
-        </Button>
+        {!left && !phone && <TabStrip {...marked} side="top" />}
+        {phone ? (
+          <TabIcon state={page?.state} getting={marked.watched?.getting} />
+        ) : (
+          <>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label="Back"
+              title="Back (Ctrl+[)"
+              disabled={!state.back}
+              onClick={() => page?.back()}
+            >
+              <ArrowLeftIcon />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label="Forward"
+              title="Forward (Ctrl+])"
+              disabled={!state.forward}
+              onClick={() => page?.forward()}
+            >
+              <ArrowRightIcon />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label="Reload"
+              title="Reload (Ctrl+R)"
+              disabled={!page}
+              onClick={() => page?.reload()}
+            >
+              <RotateCwIcon
+                className={state.loading ? "animate-spin" : undefined}
+              />
+            </Button>
+          </>
+        )}
         <div
           // Beside the tabs it gives way to them; alone it fills the row.
           className={cn(
             "@container mx-1 flex h-7 items-center gap-1 rounded-control pr-1 hover:bg-muted has-[input:focus]:bg-muted",
-            left ? "min-w-32 flex-1" : "w-56 min-w-24 shrink-[4]"
+            left || phone ? "min-w-32 flex-1" : "w-56 min-w-24 shrink-[4]"
           )}
         >
           <Address
             ref={address}
             url={state.url || tab.url}
+            fixed={machine !== undefined}
             onOpen={open}
             onLeave={() => page?.focus()}
           />
-          {state.lent ? (
+          {machine !== undefined ? (
+            // Where a tab of the Person's has its lend: the machine this
+            // one is open on, said once.
+            at && (
+              <MachineMark
+                named={at.named}
+                form="full"
+                title={`This tab is open on ${at.named.name}`}
+                className="px-1 text-ui"
+              />
+            )
+          ) : state.lent ? (
             <LentChip
               agent={state.lent.agent}
               open={lending === "card"}
@@ -505,7 +623,15 @@ function Browser({
             )
           )}
         </div>
-        {browserHost() && (
+        {phone && machine !== undefined && count > 1 && (
+          <span
+            title={`${count} tabs are open on ${at?.named.name ?? "its machine"}`}
+            className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-small border px-1 text-meta text-muted-foreground tabular-nums"
+          >
+            {count}
+          </span>
+        )}
+        {browserHost() && machine === undefined && (
           <Extensions
             // An Agents' tab is no extension's (ADR 0083, decision 4).
             tab={tab.agents ? null : contents}
@@ -514,25 +640,39 @@ function Browser({
           />
         )}
         <Downloads />
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          aria-label={left ? "Tabs on top" : "Tabs on the left"}
-          title={left ? "Tabs on top" : "Tabs on the left"}
-          className="shrink-0"
-          onClick={() => void browserHost()?.tabs(left ? "top" : "left")}
-        >
-          {left ? <PanelTopIcon /> : <PanelLeftIcon />}
-        </Button>
+        {!phone && (
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label={left ? "Tabs on top" : "Tabs on the left"}
+            title={left ? "Tabs on top" : "Tabs on the left"}
+            className="shrink-0"
+            onClick={() => void browserHost()?.tabs(left ? "top" : "left")}
+          >
+            {left ? <PanelTopIcon /> : <PanelLeftIcon />}
+          </Button>
+        )}
       </PaneHeader>
       <div className="flex min-h-0 flex-1">
-        {left && <LeftTabs {...tabs} />}
+        {left && <LeftTabs {...marked} />}
         <div
-          ref={slot}
-          {...{ [HOLDS]: tab.id }}
-          className="relative min-w-0 flex-1"
+          ref={held}
+          // A machine's tab holds nothing in the window's layer.
+          {...(machine === undefined && { [HOLDS]: tab.id })}
+          className="relative min-w-0 flex-1 overflow-hidden"
         >
-          <Notice state={state} page={page} url={tab.url} />
+          {machine === undefined ? (
+            <Notice state={state} page={page} url={tab.url} />
+          ) : (
+            <Watched
+              watch={watch}
+              machine={at?.named.name ?? "its machine"}
+              away={at !== undefined && at.state.state !== "live"}
+              driving={driving}
+              onThread={onThread}
+              onClose={() => tabs.onClose(tabs.args.shown)}
+            />
+          )}
         </div>
         {page && state.dialog && contents !== null && (
           <DrawnIn element={page.over}>
@@ -613,28 +753,13 @@ function Driving({
   onThread: (agent: string) => void
   onStop: () => void
 }) {
-  const thread = useThreadOf(driver.agent)
-  const title = thread?.title ?? "An Agent"
+  const title = useTitleOf(driver.agent)
   return (
     <>
-      <div
-        aria-hidden
-        className="absolute inset-0 shadow-[inset_0_0_30px_color-mix(in_srgb,var(--primary)_40%,transparent)]"
-      />
+      <Glow />
       {driver.at && <Cursor at={driver.at} title={title} />}
       <Pill label={`${title} drives this tab`} className="pl-2 ring-border">
-        <BandaMark
-          state={thread?.mark ?? "working"}
-          variant="agent"
-          playful={0}
-          className="size-4"
-        />
-        <ThreadLink
-          title={title}
-          onClick={() => onThread(driver.agent)}
-          className="min-w-0 truncate"
-        />
-        <span className="min-w-0 truncate opacity-70">· {driver.step}</span>
+        <Drives driver={driver} onThread={onThread} />
         <Button
           variant="secondary"
           size="xs"
@@ -646,6 +771,174 @@ function Driving({
         </Button>
       </Pill>
     </>
+  )
+}
+
+/** The soft glow round a page an Agent drives. */
+function Glow() {
+  return (
+    <div
+      aria-hidden
+      className="pointer-events-none absolute inset-0 shadow-[inset_0_0_30px_color-mix(in_srgb,var(--primary)_40%,transparent)]"
+    />
+  )
+}
+
+/** Who drives a page, in its pill: its Task's mark, its title, which
+ * goes to the Task, and the step it takes. */
+function Drives({
+  driver,
+  onThread,
+}: {
+  driver: Driver
+  onThread: (agent: string) => void
+}) {
+  const thread = useThreadOf(driver.agent)
+  return (
+    <>
+      <BandaMark
+        state={thread?.mark ?? "working"}
+        variant="agent"
+        playful={0}
+        className="size-4"
+      />
+      <ThreadLink
+        title={thread?.title ?? "An Agent"}
+        onClick={() => onThread(driver.agent)}
+        className="min-w-0 truncate"
+      />
+      <span className="min-w-0 truncate opacity-70">· {driver.step}</span>
+    </>
+  )
+}
+
+/**
+ * A machine's tab, drawn from the frames of its watch (ADR 0132, decision
+ * 6), to look at only: the picture fitted whole into the Pane, never
+ * stretched, and over it what the window draws over a page an Agent
+ * drives, the glow, the cursor and the pill, with no Stop. Before the
+ * first frame, and once the tab is gone, words in its place. While its
+ * machine is away the last picture stays, dimmed, under the pill every
+ * Pane of that machine has. A click reaches no page: a quiet line says
+ * so.
+ */
+function Watched({
+  watch: { told, fit, picture },
+  machine,
+  away,
+  driving,
+  onThread,
+  onClose,
+}: {
+  watch: Watch
+  /** The name of the machine the tab is open on. */
+  machine: string
+  away: boolean
+  /** The Agent that drives the tab now, while its turn runs. */
+  driving: Driver | false
+  onThread: (agent: string) => void
+  /** Takes the tab out of the Pane. */
+  onClose: () => void
+}) {
+  const title = useTitleOf(told.driver?.agent ?? "")
+  // What a click says, until its time is up.
+  const [said, setSaid] = useState(0)
+  useEffect(() => {
+    if (!said) return
+    const timer = setTimeout(() => setSaid(0), SAID_FOR)
+    return () => clearTimeout(timer)
+  }, [said])
+  const over = overWords(told, machine)
+  if (over)
+    return (
+      <Words
+        action={
+          <Button variant="outline" size="sm" onClick={onClose}>
+            Close tab
+          </Button>
+        }
+      >
+        {over}
+      </Words>
+    )
+  const live = told.phase === "live"
+  return (
+    <div
+      data-watched={told.phase}
+      className="absolute inset-0 bg-tile"
+      onPointerDown={() => live && setSaid(Date.now())}
+    >
+      {!live && (
+        <Words>
+          <span className="flex items-center gap-2">
+            <Spinner className="size-4" />
+            {gettingWords(machine)}
+          </span>
+        </Words>
+      )}
+      <div
+        className={cn("absolute", !fit && "invisible")}
+        style={
+          fit
+            ? {
+                left: fit.left,
+                top: fit.top,
+                width: fit.width,
+                height: fit.height,
+              }
+            : undefined
+        }
+      >
+        <img
+          ref={picture}
+          alt={told.title || "The page"}
+          draggable={false}
+          className={cn(
+            "size-full select-none",
+            away && "opacity-50 grayscale"
+          )}
+        />
+        {driving && <Glow />}
+        {driving && driving.at && fit && (
+          <Cursor
+            at={placed(driving.at, { ...fit, left: 0, top: 0 })}
+            title={title}
+          />
+        )}
+      </div>
+      {said ? (
+        <Pill label="You can only watch" className="px-3 ring-border">
+          <span className="min-w-0 truncate opacity-70">{ONLY_WATCH}</span>
+        </Pill>
+      ) : told.asks && told.driver ? (
+        <Pill
+          label={`${title} asks to use ${told.asks}`}
+          className="pl-3 ring-attention/60"
+        >
+          <span className="size-1.5 shrink-0 rounded-full bg-attention" />
+          <span className="min-w-0 truncate">
+            Asks to use <b>{told.asks}</b>
+          </span>
+          <Button
+            variant="outline"
+            size="xs"
+            className="shrink-0 rounded-full"
+            onClick={() => onThread(told.driver!.agent)}
+          >
+            Answer in the Task
+          </Button>
+        </Pill>
+      ) : (
+        driving && (
+          <Pill
+            label={`${title} drives this tab`}
+            className="pr-3 pl-2 ring-border"
+          >
+            <Drives driver={driving} onThread={onThread} />
+          </Pill>
+        )
+      )}
+    </div>
   )
 }
 
@@ -914,6 +1207,8 @@ function TabStrip({
   onShow,
   onClose,
   onNew,
+  machine,
+  watched,
   side,
 }: TabsProps & { side: "top" | "left" | "titles" }) {
   const top = side === "top"
@@ -938,6 +1233,8 @@ function TabStrip({
             key={tab.id}
             tab={tab}
             shown={at === args.shown}
+            machine={tab.machine === undefined ? undefined : machine}
+            watched={at === args.shown ? watched : undefined}
             onShow={() => onShow(at)}
             onClose={() => onClose(at)}
             iconOnly={side === "left"}
@@ -951,7 +1248,7 @@ function TabStrip({
           side === "left" && "flex justify-center"
         )}
       >
-        <NewTab onNew={onNew} />
+        {onNew && <NewTab onNew={onNew} />}
       </div>
     </div>
   )
@@ -959,10 +1256,14 @@ function TabStrip({
 
 /** One tab: its site's icon, its title, and its close button on hover;
  * the Agent's mark while one drives it, or else the mark of the Thread it
- * is lent to. */
+ * is lent to. A machine's tab has its machine's icon after its title,
+ * the name in its tooltip, and its close button only stops watching: the
+ * tab lives on its machine (ADR 0132, slice 2). */
 function TabItem({
   tab,
   shown,
+  machine,
+  watched,
   onShow,
   onClose,
   iconOnly = false,
@@ -970,6 +1271,9 @@ function TabItem({
 }: {
   tab: Tab
   shown: boolean
+  /** Its machine, for a machine's tab. */
+  machine?: Named | undefined
+  watched?: TabsProps["watched"]
   onShow: () => void
   onClose: () => void
   iconOnly?: boolean
@@ -980,9 +1284,20 @@ function TabItem({
   const words = state?.title || titleOf(tab)
   const lent = state?.lent?.agent
   const lentTo = useLentTo(lent)
+  const watches = tab.machine !== undefined
   // A tab driven shows its stop, lent or not (ADR 0029, decision 4); a
-  // lent one the Thread's mark otherwise.
-  const mark = state?.dialog ? (
+  // lent one the Thread's mark otherwise. A machine's tab an Agent drives
+  // shows the mark alone: nothing stops it from here yet.
+  const mark = watches ? (
+    watched?.driven && (
+      <span
+        title="An Agent drives this tab"
+        className="flex size-5 shrink-0 items-center justify-center text-primary [&_svg]:size-3.5"
+      >
+        <BotIcon aria-label="An Agent drives this tab" />
+      </span>
+    )
+  ) : state?.dialog ? (
     <span
       className="size-1.5 shrink-0 rounded-full bg-attention"
       aria-label="Page dialog"
@@ -1001,7 +1316,13 @@ function TabItem({
       role="tab"
       aria-selected={shown}
       aria-label={words}
-      title={lentTo === undefined ? words : `${words} · lent to ${lentTo}`}
+      title={
+        machine
+          ? `${words} · on ${machine.name}`
+          : lentTo === undefined
+            ? words
+            : `${words} · lent to ${lentTo}`
+      }
       tabIndex={shown ? 0 : -1}
       onClick={onShow}
       // The middle button closes a tab, as in every browser.
@@ -1018,14 +1339,17 @@ function TabItem({
         className
       )}
     >
-      {(iconOnly && mark) || <TabIcon state={state} />}
+      {(iconOnly && mark) || (
+        <TabIcon state={state} getting={watched?.getting} />
+      )}
       {!iconOnly && <span className="min-w-0 flex-1 truncate">{words}</span>}
+      {!iconOnly && machine && <MachineMark named={machine} form="icon" />}
       {!iconOnly && mark}
       {!iconOnly && (
         <button
           type="button"
-          aria-label={`Close ${words}`}
-          title="Close tab (Ctrl+W)"
+          aria-label={watches ? `Stop watching ${words}` : `Close ${words}`}
+          title={watches ? "Stop watching (Ctrl+W)" : "Close tab (Ctrl+W)"}
           onClick={(event) => {
             event.stopPropagation()
             onClose()
@@ -1080,8 +1404,15 @@ function Driven({
   )
 }
 
-function TabIcon({ state }: { state: PageState | undefined }) {
-  if (state?.loading) return <Spinner className="size-4 shrink-0" />
+function TabIcon({
+  state,
+  getting = false,
+}: {
+  state: PageState | undefined
+  /** A machine's tab whose first frame is still to come. */
+  getting?: boolean | undefined
+}) {
+  if (state?.loading || getting) return <Spinner className="size-4 shrink-0" />
   if (state?.icon) {
     return <img src={state.icon} alt="" className="size-4 shrink-0" />
   }
@@ -1160,22 +1491,26 @@ function downloadState(download: Download): string {
 /**
  * The address: the site while the Person reads, the whole address while
  * they edit it. Enter opens what they typed; Esc goes back to the page.
+ * `fixed`, as a machine's tab has it, it is shown whole and is only read.
  */
 function Address({
   ref,
   url,
+  fixed = false,
   onOpen,
   onLeave,
 }: {
   ref: React.Ref<HTMLInputElement>
   url: string
+  fixed?: boolean
   onOpen: (typed: string) => void
   onLeave: () => void
 }) {
   const [editing, setEditing] = useState<string | null>(null)
   const onKey = (event: KeyboardEvent<HTMLInputElement>) => {
     const leaving = event.key === "Escape"
-    if (!leaving && !(event.key === "Enter" && editing?.trim())) return
+    if (!leaving && !(event.key === "Enter" && !fixed && editing?.trim()))
+      return
     event.preventDefault()
     if (!leaving) onOpen(editing!)
     setEditing(null)
@@ -1185,9 +1520,14 @@ function Address({
     <input
       ref={ref}
       aria-label="Address"
-      placeholder="Search or type an address"
+      placeholder={fixed ? "" : "Search or type an address"}
       spellCheck={false}
-      value={editing ?? (url ? siteOf(url) : "")}
+      readOnly={fixed}
+      title={fixed ? url : undefined}
+      value={
+        editing ??
+        (fixed ? url.replace(/^https?:\/\//, "") : url && siteOf(url))
+      }
       onFocus={(event) => {
         setEditing(url)
         const input = event.currentTarget

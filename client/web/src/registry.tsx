@@ -222,11 +222,18 @@ export function kindAct(pane: PaneState): Act | undefined {
   const { kind, module } = known
   return {
     title: told(() => kind.title(pane.args), kind.kind),
-    at: kind.elsewhere ? "owner" : "device",
+    at: told(() => opensElsewhere(kind, pane.args), false) ? "owner" : "device",
     ...(module.engine && { app: module.id }),
     here: true,
   }
 }
+
+/** Whether `kind` opens on its owner's machine with `args`
+ * (`PaneKind.elsewhere`). */
+const opensElsewhere = (kind: AnyPaneKind, args: PaneState["args"]) =>
+  typeof kind.elsewhere === "function"
+    ? kind.elsewhere(args)
+    : kind.elsewhere === true
 
 export function kindOf(kind: string): AnyPaneKind | undefined {
   return byKind.get(kind)?.kind

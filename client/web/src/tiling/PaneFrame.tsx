@@ -378,6 +378,8 @@ export const PaneFrame = memo(function PaneFrame({
           </DropdownMenu>
         )
     return {
+      // In whichever header the Pane has: the frame's, or its own.
+      start: <PaneSlot project={entry.project} pane={entry.pane} at="start" />,
       actions: (
         <>
           {actions}
@@ -387,7 +389,18 @@ export const PaneFrame = memo(function PaneFrame({
       menu: rows || undefined,
       onWide: placed ? () => menu.run("column.maximize") : undefined,
     }
-  }, [actions, alone, placed, popOut, entry.id, frame, menu, zoomed])
+  }, [
+    actions,
+    alone,
+    placed,
+    popOut,
+    entry.id,
+    entry.project,
+    entry.pane,
+    frame,
+    menu,
+    zoomed,
+  ])
   return (
     <section
       ref={element}
@@ -424,7 +437,6 @@ export const PaneFrame = memo(function PaneFrame({
               onClose={close}
               className={kind?.header === "bare" ? "border-b-0" : undefined}
             >
-              <PaneSlot {...slot} at="start" />
               {item && (
                 <>
                   {summary && (

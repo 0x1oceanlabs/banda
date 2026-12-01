@@ -419,11 +419,20 @@ export type Arc = {
 }
 
 /** The machine "arc": its own folders and disk, the fake agent its
- * Harness, `latency` ms a round trip away. */
+ * Harness, `latency` ms a round trip away. `bare`, it runs in no mount
+ * namespace, its Projects only in its own folders: for what makes a
+ * namespace of its own there, as a Chromium its sandbox, which Ubuntu
+ * keeps from what bwrap runs. */
 export function newArc({
   latency = 0,
   account = false,
-}: { latency?: number; account?: boolean | "codex" } = {}): Arc {
+  bare = false,
+}: {
+  latency?: number
+  account?: boolean | "codex"
+  bare?: boolean
+} = {}): Arc {
+  const samePath = SAME_PATH && !bare
   const dir = mkdtempSync(join(tmpdir(), "banda-arc-"))
   const at = (path: string) => join(dir, path)
   // A throwaway home that stands in for this machine's, and arc's own,
@@ -495,9 +504,8 @@ printf yes > "$FAKE_AGENT_HOME/signed-in"
     // A terminal on arc runs a shell every machine has, and its Trash is
     // in arc's home, on the same mount as its Projects.
     SHELL: "/bin/sh",
-    XDG_DATA_HOME: join(SAME_PATH ? home : own, ".local/share"),
+    XDG_DATA_HOME: join(samePath ? home : own, ".local/share"),
   }
-  const samePath = SAME_PATH
   // What every program on arc runs through. Killed, bwrap takes what it
   // runs with it, as an ssh that ends takes its command.
   const on = samePath

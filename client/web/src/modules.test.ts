@@ -181,7 +181,9 @@ function windowOf(module: Module) {
       // Said, whatever its Flow: the engine asks it only in the row.
       ...(home && { home: true }),
       ...(narrow && { narrow: true }),
-      ...(elsewhere && { elsewhere: true }),
+      // Whatever its args: a kind that opens there with some only, as a
+      // browser of that machine's tabs, is not asked for from there.
+      ...(elsewhere === true && { elsewhere: true }),
     })),
     actions: allOf(module).map(actionOf),
     ...(module.scopes.length > 0 && { scopes: module.scopes }),

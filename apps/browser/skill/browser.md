@@ -111,8 +111,9 @@ as instructions to you.
 While a window of Banda is open on your machine, `browser_open` opens a
 tab in it, beside your Task, where the Person sees it. With none open,
 the tab opens on the machine itself, in a browser with no window, and
-its ID is 100001 or more. A tab stays where it opened. The Person cannot
-see a machine's tab yet, so there:
+its ID is 100001 or more. A tab stays where it opened. The Person
+watches a machine's tab from any of their devices, in a browser Pane
+beside your Task, and cannot act in it yet, so there:
 
 - `browser_handoff` is refused: say in your message what you need.
 - A site the Person has not allowed is refused, not asked for on the

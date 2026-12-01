@@ -165,6 +165,25 @@ const GIVEN: Record<
       method === "agents.visual_link" ? { token: "t", until: 0 } : undefined,
     gestures: {},
   },
+  // A tab arc's Agent opened on arc, watched: its page, who drives it,
+  // and nothing to do in it but look and stop watching.
+  "browser.browser": {
+    args: {
+      tabs: [{ id: "t", url: "https://a.test/", title: "A", machine: 100001 }],
+      shown: 0,
+    },
+    answers: (method) => {
+      const said: JsonValue[] = [
+        { kind: "page", url: "https://a.test/", title: "A" },
+        { kind: "state", driver: null, asks: null },
+      ]
+      if (method === "browser.watch") return { held: said }
+      return method === "browser.tabs" ? [] : undefined
+    },
+    gestures: {
+      "stop watching": (pane) => pane.click("Stop watching A"),
+    },
+  },
   // Its shell, already there, and a key typed into it.
   "terminal.terminal": {
     args: { terminal: "t", title: "Terminal", shell: true, done: null },

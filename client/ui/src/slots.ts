@@ -3,12 +3,14 @@
  * thing that other Apps fill, as a file manager asks a provider for a
  * column. A module says in its `slots` what it puts in each, and draws it
  * there with the props the Slot gives; the Slot's owner reads who fills
- * it in one place (`useSlot`) and draws them in the modules' order. Three
+ * it in one place (`useSlot`) and draws them in the modules' order. Four
  * in v1: a Thread's details card, Threads', which Git fills; a Pane's
  * header, the Tiling's, which Threads fills with a Thread's Mark and the
- * Window with another machine's name and icon; and a spent account in the
+ * Window with another machine's name and icon; a spent account in the
  * limits widget, Harnesses', which Threads fills with the Threads that
- * wait on it. Code, until an App's view answers a Tree (V2).
+ * wait on it; and a tool call's line in a Thread, Threads', which the
+ * browser fills with Watch on a tab its tool opened. Code, until an
+ * App's view answers a Tree (V2).
  */
 import type { Engine, ProjectId } from "@banda/contract"
 import type { Limits } from "@banda/contract/harnesses"
@@ -61,6 +63,25 @@ export type SpentProps = {
   now: number
 }
 
+/**
+ * What a tool call's line in a Thread gives what fills it (ADR 0132,
+ * slice 2): the Thread, and what the call answered, as the App whose
+ * tool it was wrote it. That App knows its own answer, and draws what
+ * the Person can do with what the call made, as Watch on a tab; every
+ * other draws nothing.
+ */
+export type CallProps = {
+  /** The session of the Thread's machine. */
+  engine: Engine
+  project: ProjectId
+  /** The Thread, by its id. */
+  thread: string
+  /** What the call answered, as text; empty until it has. */
+  answer: string
+  /** Its turn runs now: what it made is new to its Person. */
+  live: boolean
+}
+
 /** Each Slot by its name, with the props it gives what fills it. */
 export type SlotProps = {
   /** A Thread's details card (ADR 0034, decision 4): Threads'. */
@@ -70,6 +91,8 @@ export type SlotProps = {
   "pane.header": HeaderProps
   /** A spent account in the limits widget: Harnesses'. */
   "limits.account": SpentProps
+  /** A tool call's line in a Thread, after its words: Threads'. */
+  "thread.call": CallProps
 }
 
 export type Slot = keyof SlotProps
