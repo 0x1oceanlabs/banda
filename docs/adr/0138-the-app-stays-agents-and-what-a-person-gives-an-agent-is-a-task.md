@@ -69,13 +69,14 @@ stays with tools for developers; Session names the process, not the aim.
    say to each other is renamed at once.** Amended on 2026-12-01, when
    step 3 began. Roma (translated): "for now I am the only user, so for
    me this is not critical: there is nothing much to break."
-   - Read for good, as decision 4 says of data: events a log holds, and
-     a Pane kind kept in an arrangement (`agents.thread`).
+   - Read for good, as decision 4 says of data: events a log holds.
    - A tool's old name answers (step 2, built): an Agent's session kept
      from before may still call it.
    - Renamed with no second name: a method, a Pane kind as a window
      asks for it, an action's id, a field of a request or an answer, a
-     type of the contract. A window and an engine of builds on the two
+     type of the contract. A Task's Pane kept in an arrangement under
+     its old kind is not read: the platform names no App to do it, and
+     the Person opens their Tasks again from the sidebar. A window and an engine of builds on the two
      sides of a rename do not understand each other: every machine is
      updated before it is used again, and the window offers that (ADR
      0120, decision 7).
