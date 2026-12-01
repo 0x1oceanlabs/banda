@@ -141,6 +141,14 @@ page is one part of. A change to main changes this page in the same PR.
   started by one runtime and stopped when it is disposed. The client
   then reconnects and follows on from the last event it delivered, so a
   Pane sees no gap.
+- **Each Banda wears its own colour** (ADR 0033, decision 1; ADR 0141,
+  decision 5). `src/channel.ts` names each channel's name, folder, app ID,
+  icon and colour: Banda black, Banda Dev orange, a build from a checkout
+  (Banda Local) yellow. The app's icons are drawn from it by
+  `client/desktop/icons/draw.mjs`, an SVG and a PNG of 512 px each, and
+  `electron-builder.config.mjs` packs the channel's as every system's.
+  A window started from a checkout, not packed, has no icon of Banda's:
+  the system gives it Electron's.
 - **A packed Banda runs its own copy of `banda`** (ADR 0086, decision
   2), never the one inside its AppImage or its app, whose folder may go
   while the program runs. Main copies it into `<data>/engine/<version>/`,

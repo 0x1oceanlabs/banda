@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { resolve, win32 } from "node:path"
 import { expect, test } from "vitest"
 import { CHANNELS, folderOf, type System, titled } from "./channel"
@@ -98,4 +98,16 @@ test("the page signs its titles as the window reads them", () => {
   expect(web("src/window/Popped.tsx")).toContain(
     'document.title = named ? `${named} — Banda` : "Banda"'
   )
+})
+
+test("each Banda has an icon of its own, its plate in the channel's colour (icons/draw.mjs)", () => {
+  const icons = Object.values(CHANNELS).map(({ icon, color }) => {
+    const drawn = resolve(import.meta.dirname, "..", icon)
+    expect(existsSync(drawn), icon).toBe(true)
+    // The plate is the SVG's first shape.
+    const svg = readFileSync(drawn.replace(/\.png$/, ".svg"), "utf8")
+    expect(/<rect [^>]*fill="(#\w+)"/.exec(svg)?.[1], icon).toBe(color)
+    return icon
+  })
+  expect(new Set(icons).size).toBe(icons.length)
 })
