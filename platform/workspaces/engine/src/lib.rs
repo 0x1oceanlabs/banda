@@ -13,6 +13,13 @@
 //! draws what the event holds; new args for a Pane, the change made most,
 //! say only those. A command that changes nothing says nothing.
 //!
+//! The arrangement is each device's (ADR 0127, decision 3): a call reads
+//! and writes the one of the device whose session it came in, and a
+//! change's event names that device, so a window follows only its own.
+//! This machine's own window's is the one a program on the machine
+//! reaches too, the CLI and an Agent under its pass, which have no
+//! device. A device new here starts with one empty workspace.
+//!
 //! An Agent arranges through its tools alone (ADR 0032): it sees its
 //! Project's Panes, and the other Projects' outlines when its Person lets it;
 //! it opens Panes of its Project that run nothing as the Person, given only
@@ -47,8 +54,8 @@ pub use banda_tiling::model;
 use banda_tiling::{commands, placing};
 
 use banda_kernel::{
-    AgentId, Call, Error, Kind, Module, ModuleProject, Nothing, ProjectId, Reach, Refusal, Right,
-    Scope, Tool, Tx, Wall,
+    AgentId, Call, DeviceId, Error, Kind, Module, ModuleProject, Nothing, ProjectId, Reach,
+    Refusal, Right, Scope, Tool, Tx, Wall,
 };
 pub use commands::{
     Arrange, Fill, Height, Maximize, MoveColumn, MovePane, MoveWorkspace, OneColumn, OnePane, Open,
@@ -96,6 +103,9 @@ pub struct Workspaces {
     /// Reads this machine's copy of the Tiling's file; none, the Flow
     /// `free` and no rule.
     tiling: Option<Box<dyn Fn() -> Tiling + Send + Sync>>,
+    /// Whether a device is this machine's own window, as the machine's
+    /// devices say; none, no device is.
+    own: Option<Box<dyn Fn(DeviceId) -> bool + Send + Sync>>,
 }
 
 impl Workspaces {
@@ -206,6 +216,21 @@ impl Workspaces {
     pub fn tiling(mut self, read: impl Fn() -> Tiling + Send + Sync + 'static) -> Self {
         self.tiling = Some(Box::new(read));
         self
+    }
+
+    /// Which devices are this machine's own window, as it paired itself:
+    /// they share one arrangement, with the programs on the machine.
+    pub fn own_window(mut self, own: impl Fn(DeviceId) -> bool + Send + Sync + 'static) -> Self {
+        self.own = Some(Box::new(own));
+        self
+    }
+
+    /// Whose arrangement `call` reads and writes: its device's, or with
+    /// none this machine's own window's, as for the window itself and for
+    /// a program on the machine (ADR 0127, decision 3).
+    fn whose(&self, call: &Call) -> Whose {
+        let own = |device: &DeviceId| self.own.as_ref().is_some_and(|own| own(*device));
+        Whose(call.device().filter(|device| !own(device)))
     }
 
     /// The kinds of Pane that open as a Group of their own, as a Thread
@@ -328,8 +353,9 @@ banda_kernel::methods! {
         /// for another machine's Project. It goes into the Thread's Group
         /// by the Flow, takes no focus and is marked. Nothing is placed
         /// where the Thread is not shown, nor for a position of that
-        /// machine's log placed through already: the last is kept per
-        /// machine, so two windows that hear one fact place it once. A
+        /// machine's log placed through already: each arrangement keeps
+        /// the last per machine, so two windows of one device that hear
+        /// one fact place it once, and each device places it in its own. A
         /// window follows another machine's facts from the moment it
         /// shows one of its Threads, and asks for none before it (ADR
         /// 0120, decision 6).
@@ -512,6 +538,11 @@ pub struct Arranged {
     pub workspaces: Arrangement,
     /// What is set aside, if anything is.
     pub aside: Option<Aside>,
+    /// The device whose arrangement it is, as each change of it names it;
+    /// left out, this machine's own window's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub device: Option<DeviceId>,
 }
 
 /// The fact `pane.asked`: an Agent opened a Pane with `open_pane`, said
@@ -597,11 +628,23 @@ impl Aside {
 }
 
 /// What the module's events hold: the arrangement after it, or, for
-/// `updated`, a Pane's new args.
+/// `updated`, a Pane's new args; and the device whose arrangement
+/// changed, left out for this machine's own window's.
+#[derive(Serialize, TS)]
+#[ts(export, export_to = "workspaces/")]
+pub struct Changed {
+    #[serde(flatten)]
+    pub change: Change,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub device: Option<DeviceId>,
+}
+
+/// What changed in an arrangement, as its event says it.
 #[derive(Serialize, TS)]
 #[serde(untagged)]
-#[ts(export, export_to = "workspaces/")]
-pub enum Changed {
+#[ts(export_to = "workspaces/")]
+pub enum Change {
     /// The arrangement after the workspaces were set aside or came back,
     /// and what is aside now.
     Aside {
@@ -647,7 +690,7 @@ impl Module for Workspaces {
     }
 
     fn migrations(&self) -> &'static [&'static str] {
-        // One row keeps the whole arrangement, and whether a window's was
+        // One row keeps a whole arrangement, and whether a window's was
         // taken.
         &[
             "CREATE TABLE workspaces_arrangement (
@@ -666,17 +709,43 @@ impl Module for Workspaces {
                machine TEXT PRIMARY KEY,
                at INTEGER NOT NULL
            )",
+            // An arrangement for each device (ADR 0127, decision 3), with
+            // its own Undo and what it placed through. The one there was
+            // is this machine's own window's. The tables they were kept
+            // in stay, empty: a module's step drops none.
+            "CREATE TABLE workspaces_arrangements (
+               device TEXT PRIMARY KEY,
+               workspaces TEXT NOT NULL,
+               taken INTEGER NOT NULL DEFAULT 0,
+               aside TEXT,
+               arranged TEXT
+           );
+           INSERT INTO workspaces_arrangements
+             SELECT 'here', workspaces, taken, aside, arranged FROM workspaces_arrangement;
+           DELETE FROM workspaces_arrangement;
+           CREATE TABLE workspaces_placed (
+               device TEXT NOT NULL,
+               machine TEXT NOT NULL,
+               at INTEGER NOT NULL,
+               PRIMARY KEY (device, machine)
+           );
+           INSERT INTO workspaces_placed SELECT 'here', machine, at FROM workspaces_asked;
+           DELETE FROM workspaces_asked;",
         ]
     }
 
-    /// The first arrangement, one empty workspace, made once, so its ID
-    /// holds from the first read.
+    /// The first arrangement of this machine's own window, one empty
+    /// workspace, made once, so its ID holds from the first read.
     async fn opened(&self, project: ModuleProject) -> Result<(), Error> {
         project
             .write(|tx| {
                 tx.sql().execute(
-                    "INSERT OR IGNORE INTO workspaces_arrangement (one, workspaces) VALUES (1, ?1)",
-                    [serde_json::to_string(&model::start_at(WorkspaceId::new()))?],
+                    "INSERT OR IGNORE INTO workspaces_arrangements (device, workspaces)
+                     VALUES (?1, ?2)",
+                    [
+                        Whose::HERE.row(),
+                        serde_json::to_string(&model::start_at(WorkspaceId::new()))?,
+                    ],
                 )?;
                 Ok(())
             })
@@ -702,44 +771,50 @@ impl Module for Workspaces {
 
 impl Workspaces {
     async fn list(&self, call: Call, _: Nothing) -> Result<Arranged, Refusal> {
+        let whose = self.whose(&call);
         let (at, (workspaces, aside)) = call
             .project()
-            .view(|sql| Ok((load(sql)?, Aside::of(&load_aside(sql)?))))
+            .view(move |sql| Ok((load(sql, whose)?, Aside::of(&load_aside(sql, whose)?))))
             .await?;
         Ok(Arranged {
             at,
             workspaces,
             aside,
+            device: whose.0,
         })
     }
 
     async fn set_aside(&self, call: Call, _: Nothing) -> Result<Done, Refusal> {
-        change(&call, "set_aside", None, Say::Aside, |list, tx, seed| {
+        let whose = self.whose(&call);
+        let how = move |list: &mut Arrangement, tx: &mut Tx<'_>, seed: &Seed| {
             if model::panes(list).next().is_none() {
                 return Ok(());
             }
-            let mut aside = load_aside(tx.sql())?;
+            let mut aside = load_aside(tx.sql(), whose)?;
             aside.extend(std::mem::replace(list, model::start_from(seed)));
             aside.retain(|w| !w.columns.is_empty());
-            keep_aside(tx, &aside)
-        })
-        .await
-        .map(|()| Done {})
+            keep_aside(tx, whose, &aside)
+        };
+        self.change(&call, "set_aside", None, Say::Aside, how)
+            .await
+            .map(|()| Done {})
     }
 
     async fn bring_back(&self, call: Call, _: Nothing) -> Result<Done, Refusal> {
-        change(&call, "brought_back", None, Say::Aside, |list, tx, seed| {
-            let aside = load_aside(tx.sql())?;
+        let whose = self.whose(&call);
+        let how = move |list: &mut Arrangement, tx: &mut Tx<'_>, seed: &Seed| {
+            let aside = load_aside(tx.sql(), whose)?;
             if aside.is_empty() {
                 return Ok(());
             }
             // The ones there are now first; a Pane shown in both, once.
             let now = std::mem::replace(list, aside);
             model::take(list, now, seed)?;
-            keep_aside(tx, &[])
-        })
-        .await
-        .map(|()| Done {})
+            keep_aside(tx, whose, &[])
+        };
+        self.change(&call, "brought_back", None, Say::Aside, how)
+            .await
+            .map(|()| Done {})
     }
 
     async fn open(&self, call: Call, mut open: Open) -> Result<Opened, Refusal> {
@@ -753,16 +828,17 @@ impl Workspaces {
             open.scratch = Some(known);
         }
         let facts = self.facts();
-        let (pane, new) = change(&call, "opened", None, Say::Whole, move |list, _, seed| {
-            Ok(commands::open(list, open, &facts, seed)?)
-        })
-        .await?;
+        let (pane, new) = self
+            .change(&call, "opened", None, Say::Whole, move |list, _, seed| {
+                Ok(commands::open(list, open, &facts, seed)?)
+            })
+            .await?;
         Ok(Opened { pane, new })
     }
 
     async fn close(&self, call: Call, one: OnePane) -> Result<Done, Refusal> {
         let pane = one.pane;
-        done(&call, "closed", pane, Say::Whole, move |list, _, seed| {
+        self.done(&call, "closed", pane, Say::Whole, move |list, _, seed| {
             Ok(model::close(list, pane, seed)?)
         })
         .await
@@ -770,7 +846,7 @@ impl Workspaces {
 
     async fn update(&self, call: Call, update: Update) -> Result<Done, Refusal> {
         let Update { pane, args } = update;
-        done(
+        self.done(
             &call,
             "updated",
             pane,
@@ -783,7 +859,7 @@ impl Workspaces {
     async fn move_pane(&self, call: Call, moving: MovePane) -> Result<Done, Refusal> {
         let facts = self.facts();
         let pane = moving.pane;
-        done(&call, "moved", pane, Say::Whole, move |list, _, seed| {
+        self.done(&call, "moved", pane, Say::Whole, move |list, _, seed| {
             Ok(commands::move_pane(list, moving, &facts, seed)?)
         })
         .await
@@ -798,7 +874,7 @@ impl Workspaces {
     async fn moving(&self, call: Call, moving: MoveColumn, whole: bool) -> Result<Done, Refusal> {
         let facts = self.facts();
         let column = moving.column;
-        done(&call, "moved", column, Say::Whole, move |list, _, seed| {
+        self.done(&call, "moved", column, Say::Whole, move |list, _, seed| {
             Ok(commands::move_column(list, moving, whole, &facts, seed)?)
         })
         .await
@@ -806,7 +882,7 @@ impl Workspaces {
 
     async fn move_workspace(&self, call: Call, moving: MoveWorkspace) -> Result<Done, Refusal> {
         let MoveWorkspace { workspace, index } = moving;
-        done(&call, "moved", workspace, Say::Whole, move |list, _, _| {
+        self.done(&call, "moved", workspace, Say::Whole, move |list, _, _| {
             Ok(model::move_workspace(list, workspace, index)?)
         })
         .await
@@ -814,7 +890,7 @@ impl Workspaces {
 
     async fn size(&self, call: Call, size: Size) -> Result<Done, Refusal> {
         let Size { column, width } = size;
-        done(&call, "sized", column, Say::Whole, move |list, _, _| {
+        self.done(&call, "sized", column, Say::Whole, move |list, _, _| {
             Ok(model::size(list, column, width)?)
         })
         .await
@@ -822,7 +898,7 @@ impl Workspaces {
 
     async fn height(&self, call: Call, height: Height) -> Result<Done, Refusal> {
         let Height { pane, height } = height;
-        done(&call, "heightened", pane, Say::Whole, move |list, _, _| {
+        self.done(&call, "heightened", pane, Say::Whole, move |list, _, _| {
             Ok(model::height(list, pane, height)?)
         })
         .await
@@ -830,7 +906,7 @@ impl Workspaces {
 
     async fn even(&self, call: Call, one: OneColumn) -> Result<Done, Refusal> {
         let column = one.column;
-        done(&call, "evened", column, Say::Whole, move |list, _, _| {
+        self.done(&call, "evened", column, Say::Whole, move |list, _, _| {
             Ok(model::even(list, column)?)
         })
         .await
@@ -838,7 +914,7 @@ impl Workspaces {
 
     async fn maximize(&self, call: Call, maximize: Maximize) -> Result<Done, Refusal> {
         let Maximize { column, full } = maximize;
-        done(&call, "maximized", column, Say::Whole, move |list, _, _| {
+        self.done(&call, "maximized", column, Say::Whole, move |list, _, _| {
             Ok(model::maximize(list, column, full)?)
         })
         .await
@@ -846,7 +922,7 @@ impl Workspaces {
 
     async fn display(&self, call: Call, show: ShowAs) -> Result<Done, Refusal> {
         let ShowAs { column, display } = show;
-        done(&call, "displayed", column, Say::Whole, move |list, _, _| {
+        self.done(&call, "displayed", column, Say::Whole, move |list, _, _| {
             Ok(model::display(list, column, display)?)
         })
         .await
@@ -854,7 +930,7 @@ impl Workspaces {
 
     async fn group(&self, call: Call, one: OneColumn) -> Result<Done, Refusal> {
         let column = one.column;
-        done(
+        self.done(
             &call,
             "grouped",
             column,
@@ -866,7 +942,7 @@ impl Workspaces {
 
     async fn regroup(&self, call: Call, regroup: Regroup) -> Result<Done, Refusal> {
         let Regroup { column, toward } = regroup;
-        done(&call, "regrouped", column, Say::Whole, move |list, _, _| {
+        self.done(&call, "regrouped", column, Say::Whole, move |list, _, _| {
             Ok(model::regroup(list, column, toward)?)
         })
         .await
@@ -878,14 +954,14 @@ impl Workspaces {
 
     async fn fill(&self, call: Call, fill: Fill) -> Result<Done, Refusal> {
         let Fill { column, fill } = fill;
-        done(&call, "filled", column, Say::Whole, move |list, _, _| {
+        self.done(&call, "filled", column, Say::Whole, move |list, _, _| {
             Ok(model::fill(list, column, fill)?)
         })
         .await
     }
 
     async fn tidy(&self, call: Call, tidy: Tidy) -> Result<Done, Refusal> {
-        change(&call, "tidied", None, Say::Whole, move |list, _, _| {
+        self.change(&call, "tidied", None, Say::Whole, move |list, _, _| {
             model::tidy(list, tidy.keep, &tidy.projects);
             Ok(())
         })
@@ -895,7 +971,8 @@ impl Workspaces {
 
     async fn arrange(&self, call: Call, arrange: Arrange) -> Result<Done, Refusal> {
         let leads = (arrange.leads).unwrap_or_else(|| self.grouped.iter().cloned().collect());
-        change(
+        let whose = self.whose(&call);
+        self.change(
             &call,
             "arranged",
             None,
@@ -911,7 +988,7 @@ impl Workspaces {
                 }
                 let after = list.clone();
                 let last = (after != before).then_some(LastArrange { before, after });
-                keep_arranged(tx, last.as_ref())
+                keep_arranged(tx, whose, last.as_ref())
             },
         )
         .await
@@ -919,22 +996,25 @@ impl Workspaces {
     }
 
     async fn unarrange(&self, call: Call, _: Nothing) -> Result<Done, Refusal> {
-        change(&call, "unarranged", None, Say::Whole, |list, tx, _| {
-            let Some(last) = load_arranged(tx.sql())? else {
+        let whose = self.whose(&call);
+        let how = move |list: &mut Arrangement, tx: &mut Tx<'_>, _: &Seed| {
+            let Some(last) = load_arranged(tx.sql(), whose)? else {
                 return Err(Refusal::conflict("There is no Arrange to undo.").into());
             };
             model::unarrange(list, last.before, &last.after)?;
-            keep_arranged(tx, None)
-        })
-        .await
-        .map(|()| Done {})
+            keep_arranged(tx, whose, None)
+        };
+        self.change(&call, "unarranged", None, Say::Whole, how)
+            .await
+            .map(|()| Done {})
     }
 
     async fn take(&self, call: Call, take: Take) -> Result<Done, Refusal> {
-        change(&call, "taken", None, Say::Whole, move |list, tx, seed| {
+        let row = self.whose(&call).row();
+        self.change(&call, "taken", None, Say::Whole, move |list, tx, seed| {
             let taken: bool = tx.sql().query_row(
-                "SELECT taken FROM workspaces_arrangement WHERE one = 1",
-                [],
+                "SELECT taken FROM workspaces_arrangements WHERE device = ?1",
+                [&row],
                 |row| row.get(0),
             )?;
             if taken {
@@ -944,8 +1024,8 @@ impl Workspaces {
                 .into());
             }
             tx.sql().execute(
-                "UPDATE workspaces_arrangement SET taken = 1 WHERE one = 1",
-                [],
+                "UPDATE workspaces_arrangements SET taken = 1 WHERE device = ?1",
+                [&row],
             )?;
             Ok(model::take(list, take.workspaces, seed)?)
         })
@@ -1032,7 +1112,8 @@ impl Workspaces {
     async fn panes(&self, call: Call, _: Nothing) -> Result<Vec<SeenWorkspace>, Refusal> {
         let wall = call.wall();
         let me = call.participant().agent();
-        let (_, list) = call.project().view(load).await?;
+        let whose = self.whose(&call);
+        let (_, list) = call.project().view(move |sql| load(sql, whose)).await?;
         let seen = |pane: &model::Pane| {
             let sight = sight(wall, pane);
             (sight != Sight::Hidden).then(|| SeenPane {
@@ -1088,15 +1169,16 @@ impl Workspaces {
         let author = call.participant();
         let beside = open.beside;
         let opening = (self.for_agent(&call, shows, call.thread(), me, None)).await;
-        let (pane, new) = change(&call, "opened", None, Say::Whole, move |list, tx, seed| {
-            let place = beside.map(|b| b.place(list, wall)).transpose()?;
-            if let Some(said) = &said {
-                let thread = said.thread.to_string();
-                tx.emit("pane.asked", VERSION, Some(&thread), author, said)?;
-            }
-            Ok(opening.open(list, place, seed)?)
-        })
-        .await?;
+        let (pane, new) = self
+            .change(&call, "opened", None, Say::Whole, move |list, tx, seed| {
+                let place = beside.map(|b| b.place(list, wall)).transpose()?;
+                if let Some(said) = &said {
+                    let thread = said.thread.to_string();
+                    tx.emit("pane.asked", VERSION, Some(&thread), author, said)?;
+                }
+                Ok(opening.open(list, place, seed)?)
+            })
+            .await?;
         Ok(Opened { pane, new })
     }
 
@@ -1126,33 +1208,35 @@ impl Workspaces {
             args,
         };
         let opening = (self.for_agent(&call, shows, Some(thread), by, scratch)).await;
-        let (pane, new) = change(&call, "opened", None, Say::Whole, move |list, tx, seed| {
-            let machine = from.to_string();
-            let kept: Option<i64> = (tx.sql())
-                .query_row(
-                    "SELECT at FROM workspaces_asked WHERE machine = ?1",
-                    [&machine],
-                    |row| row.get(0),
-                )
-                .optional()?;
-            // Placed through already: a reload or a second window places
-            // nothing twice.
-            if kept.is_some_and(|kept| at <= kept) {
-                return Ok((None, false));
-            }
-            tx.sql().execute(
-                "INSERT INTO workspaces_asked (machine, at) VALUES (?1, ?2)
-                 ON CONFLICT (machine) DO UPDATE SET at = excluded.at",
-                rusqlite::params![machine, at],
-            )?;
-            // A Thread not shown here places nothing (ADR 0101, call 2).
-            if placing::agents_place(list, &opening.facts.leads, project, thread).is_none() {
-                return Ok((None, false));
-            }
-            let (pane, new) = opening.open(list, None, seed)?;
-            Ok((Some(pane), new))
-        })
-        .await?;
+        let row = self.whose(&call).row();
+        let (pane, new) = self
+            .change(&call, "opened", None, Say::Whole, move |list, tx, seed| {
+                let machine = from.to_string();
+                let kept: Option<i64> = (tx.sql())
+                    .query_row(
+                        "SELECT at FROM workspaces_placed WHERE device = ?1 AND machine = ?2",
+                        [&row, &machine],
+                        |row| row.get(0),
+                    )
+                    .optional()?;
+                // Placed through already: a reload or a second window places
+                // nothing twice.
+                if kept.is_some_and(|kept| at <= kept) {
+                    return Ok((None, false));
+                }
+                tx.sql().execute(
+                    "INSERT INTO workspaces_placed (device, machine, at) VALUES (?1, ?2, ?3)
+                     ON CONFLICT (device, machine) DO UPDATE SET at = excluded.at",
+                    rusqlite::params![row, machine, at],
+                )?;
+                // A Thread not shown here places nothing (ADR 0101, call 2).
+                if placing::agents_place(list, &opening.facts.leads, project, thread).is_none() {
+                    return Ok((None, false));
+                }
+                let (pane, new) = opening.open(list, None, seed)?;
+                Ok((Some(pane), new))
+            })
+            .await?;
         Ok(Placed { pane, new })
     }
 
@@ -1183,7 +1267,7 @@ impl Workspaces {
         let (wall, me) = walled(&call)?;
         let MoveOwn { pane, beside } = moving;
         let facts = self.facts();
-        done(&call, "moved", pane, Say::Whole, move |list, _, seed| {
+        self.done(&call, "moved", pane, Say::Whole, move |list, _, seed| {
             own(list, wall, me, pane)?;
             let moving = MovePane {
                 pane,
@@ -1198,7 +1282,7 @@ impl Workspaces {
     async fn close_own(&self, call: Call, one: OnePane) -> Result<Done, Refusal> {
         let (wall, me) = walled(&call)?;
         let pane = one.pane;
-        done(&call, "closed", pane, Say::Whole, move |list, _, seed| {
+        self.done(&call, "closed", pane, Say::Whole, move |list, _, seed| {
             own(list, wall, me, pane)?;
             Ok(model::close(list, pane, seed)?)
         })
@@ -1237,69 +1321,113 @@ enum Say {
     Aside,
 }
 
-/// A change about one thing, which answers nothing of its own.
-async fn done(
-    call: &Call,
-    kind: &'static str,
-    subject: impl ToString,
-    say: Say,
-    how: impl FnOnce(&mut Arrangement, &mut Tx<'_>, &Seed) -> Result<(), Error> + Send + 'static,
-) -> Result<Done, Refusal> {
-    let subject = Some(subject.to_string());
-    change(call, kind, subject, say, how).await?;
-    Ok(Done {})
+/// Whose arrangement it is: a device's, or with none this machine's own
+/// window's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Whose(Option<DeviceId>);
+
+impl Whose {
+    /// This machine's own window's.
+    const HERE: Whose = Whose(None);
+
+    /// What its row is kept under.
+    fn row(self) -> String {
+        self.0
+            .map_or_else(|| "here".to_owned(), |device| device.to_string())
+    }
 }
 
-/// Runs a command on the arrangement, and keeps and says it when it
-/// changed; one no change touched says nothing of it, so the kernel
-/// answers it with no place in the log, unless `how` said a fact of its
-/// own, as `open_pane` says that its Agent asked. What it makes takes IDs derived from its
-/// command's ID, and one whose IDs the workspaces hold already ran.
-async fn change<T>(
-    call: &Call,
-    kind: &'static str,
-    subject: Option<String>,
-    say: Say,
-    how: impl FnOnce(&mut Arrangement, &mut Tx<'_>, &Seed) -> Result<T, Error> + Send + 'static,
-) -> Result<T, Refusal>
-where
-    T: Serialize + DeserializeOwned + Send + 'static,
-{
-    let author = call.participant();
-    let seed = Seed::of(&call.command_id()?.to_string());
-    call.command(move |tx| {
-        let before = load(tx.sql())?;
-        seed.unused(&before)?;
-        let mut list = before.clone();
-        let answer = how(&mut list, tx, &seed)?;
-        if list == before {
-            return Ok(answer);
-        }
-        keep(tx, &list)?;
-        let said = match say {
-            Say::Args(pane) => Changed::Args {
-                pane,
-                args: model::args_of(&list, pane).cloned().unwrap_or_default(),
-            },
-            Say::Whole => Changed::Whole { workspaces: list },
-            Say::Aside => Changed::Aside {
-                aside: Aside::of(&load_aside(tx.sql())?),
-                workspaces: list,
-            },
-        };
-        tx.emit(kind, VERSION, subject.as_deref(), author, &said)?;
-        Ok(answer)
-    })
-    .await
+impl Workspaces {
+    /// A change about one thing, which answers nothing of its own.
+    async fn done(
+        &self,
+        call: &Call,
+        kind: &'static str,
+        subject: impl ToString,
+        say: Say,
+        how: impl FnOnce(&mut Arrangement, &mut Tx<'_>, &Seed) -> Result<(), Error> + Send + 'static,
+    ) -> Result<Done, Refusal> {
+        let subject = Some(subject.to_string());
+        self.change(call, kind, subject, say, how).await?;
+        Ok(Done {})
+    }
+
+    /// Runs a command on its caller's arrangement, and keeps and says it
+    /// when it changed; one no change touched says nothing of it, so the
+    /// kernel answers it with no place in the log, unless `how` said a
+    /// fact of its own, as `open_pane` says that its Agent asked. What it
+    /// makes takes IDs derived from its command's ID, and one whose IDs
+    /// the arrangement holds already ran.
+    async fn change<T>(
+        &self,
+        call: &Call,
+        kind: &'static str,
+        subject: Option<String>,
+        say: Say,
+        how: impl FnOnce(&mut Arrangement, &mut Tx<'_>, &Seed) -> Result<T, Error> + Send + 'static,
+    ) -> Result<T, Refusal>
+    where
+        T: Serialize + DeserializeOwned + Send + 'static,
+    {
+        let author = call.participant();
+        let seed = Seed::of(&call.command_id()?.to_string());
+        let whose = self.whose(call);
+        call.command(move |tx| {
+            let before = load(tx.sql(), whose)?;
+            // A device's first command here makes its row, for what `how`
+            // keeps beside the arrangement.
+            tx.sql().execute(
+                "INSERT OR IGNORE INTO workspaces_arrangements (device, workspaces)
+                 VALUES (?1, ?2)",
+                [whose.row(), serde_json::to_string(&before)?],
+            )?;
+            seed.unused(&before)?;
+            let mut list = before.clone();
+            let answer = how(&mut list, tx, &seed)?;
+            if list == before {
+                return Ok(answer);
+            }
+            tx.sql().execute(
+                "UPDATE workspaces_arrangements SET workspaces = ?2 WHERE device = ?1",
+                [whose.row(), serde_json::to_string(&list)?],
+            )?;
+            let change = match say {
+                Say::Args(pane) => Change::Args {
+                    pane,
+                    args: model::args_of(&list, pane).cloned().unwrap_or_default(),
+                },
+                Say::Whole => Change::Whole { workspaces: list },
+                Say::Aside => Change::Aside {
+                    aside: Aside::of(&load_aside(tx.sql(), whose)?),
+                    workspaces: list,
+                },
+            };
+            let said = Changed {
+                change,
+                device: whose.0,
+            };
+            tx.emit(kind, VERSION, subject.as_deref(), author, &said)?;
+            Ok(answer)
+        })
+        .await
+    }
 }
 
-fn load(sql: &rusqlite::Connection) -> Result<Arrangement, Error> {
-    let text: String = sql.query_row(
-        "SELECT workspaces FROM workspaces_arrangement WHERE one = 1",
-        [],
-        |row| row.get(0),
-    )?;
-    parsed(&text)
+/// The arrangement of `whose`. A device that changed nothing here yet has
+/// one empty workspace, whose ID is derived from the device's, so it holds
+/// from the first read with nothing written.
+fn load(sql: &rusqlite::Connection, whose: Whose) -> Result<Arrangement, Error> {
+    let text: Option<String> = (sql)
+        .query_row(
+            "SELECT workspaces FROM workspaces_arrangements WHERE device = ?1",
+            [whose.row()],
+            |row| row.get(0),
+        )
+        .optional()?;
+    match text {
+        Some(text) => parsed(&text),
+        None => Ok(model::start_from(&Seed::of(&whose.row()))),
+    }
 }
 
 /// An arrangement as this module keeps it, each Pane's args as its kind
@@ -1350,13 +1478,8 @@ struct LastArrange {
 }
 
 /// The last Arrange by Project, if there is one to undo.
-fn load_arranged(sql: &rusqlite::Connection) -> Result<Option<LastArrange>, Error> {
-    let text: Option<String> = sql.query_row(
-        "SELECT arranged FROM workspaces_arrangement WHERE one = 1",
-        [],
-        |row| row.get(0),
-    )?;
-    let Some(text) = text else {
+fn load_arranged(sql: &rusqlite::Connection, whose: Whose) -> Result<Option<LastArrange>, Error> {
+    let Some(text) = kept_in(sql, whose, "arranged")? else {
         return Ok(None);
     };
     let mut kept: serde_json::Value = serde_json::from_str(&text)?;
@@ -1368,43 +1491,48 @@ fn load_arranged(sql: &rusqlite::Connection) -> Result<Option<LastArrange>, Erro
 
 /// Keeps `last` as the last Arrange by Project; none, when there is none
 /// to undo.
-fn keep_arranged(tx: &Tx<'_>, last: Option<&LastArrange>) -> Result<(), Error> {
+fn keep_arranged(tx: &Tx<'_>, whose: Whose, last: Option<&LastArrange>) -> Result<(), Error> {
     let kept = last.map(serde_json::to_string).transpose()?;
     tx.sql().execute(
-        "UPDATE workspaces_arrangement SET arranged = ?1 WHERE one = 1",
-        [kept],
+        "UPDATE workspaces_arrangements SET arranged = ?2 WHERE device = ?1",
+        [Some(whose.row()), kept],
     )?;
     Ok(())
 }
 
 /// The workspaces set aside; none when there are none.
-fn load_aside(sql: &rusqlite::Connection) -> Result<Arrangement, Error> {
-    let text: Option<String> = sql.query_row(
-        "SELECT aside FROM workspaces_arrangement WHERE one = 1",
-        [],
-        |row| row.get(0),
-    )?;
+fn load_aside(sql: &rusqlite::Connection, whose: Whose) -> Result<Arrangement, Error> {
+    let text = kept_in(sql, whose, "aside")?;
     Ok(text.as_deref().map(parsed).transpose()?.unwrap_or_default())
 }
 
 /// Keeps `aside` as the workspaces set aside; none, when it is empty.
-fn keep_aside(tx: &Tx<'_>, aside: &[model::Workspace]) -> Result<(), Error> {
+fn keep_aside(tx: &Tx<'_>, whose: Whose, aside: &[model::Workspace]) -> Result<(), Error> {
     let kept = (!aside.is_empty())
         .then(|| serde_json::to_string(aside))
         .transpose()?;
     tx.sql().execute(
-        "UPDATE workspaces_arrangement SET aside = ?1 WHERE one = 1",
-        [kept],
+        "UPDATE workspaces_arrangements SET aside = ?2 WHERE device = ?1",
+        [Some(whose.row()), kept],
     )?;
     Ok(())
 }
 
-fn keep(tx: &Tx<'_>, list: &Arrangement) -> Result<(), Error> {
-    tx.sql().execute(
-        "UPDATE workspaces_arrangement SET workspaces = ?1 WHERE one = 1",
-        [serde_json::to_string(list)?],
-    )?;
-    Ok(())
+/// What `whose` row keeps beside its arrangement in `column`, `aside` or
+/// `arranged`; none for a device with no row yet.
+fn kept_in(
+    sql: &rusqlite::Connection,
+    whose: Whose,
+    column: &str,
+) -> Result<Option<String>, Error> {
+    let kept: Option<Option<String>> = (sql)
+        .query_row(
+            &format!("SELECT {column} FROM workspaces_arrangements WHERE device = ?1"),
+            [whose.row()],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(kept.flatten())
 }
 
 #[cfg(test)]
@@ -1476,5 +1604,52 @@ mod tests {
             .collect();
         assert_eq!(order, [json!(1), json!(2), json!(3)]);
         assert_eq!(list[0].project, Some(project));
+    }
+
+    #[test]
+    fn the_one_arrangement_there_was_becomes_this_machines_own_windows() {
+        let sql = rusqlite::Connection::open_in_memory().unwrap();
+        let steps = Workspaces::new().migrations();
+        let (before, by_device) = steps.split_at(4);
+        for step in before {
+            sql.execute_batch(step).unwrap();
+        }
+        let kept = model::start_at(WorkspaceId::new());
+        let text = serde_json::to_string(&kept).unwrap();
+        let arranged = json!({ "before": kept, "after": kept }).to_string();
+        sql.execute(
+            "INSERT INTO workspaces_arrangement (one, workspaces, taken, aside, arranged)
+             VALUES (1, ?1, 1, ?1, ?2)",
+            [&text, &arranged],
+        )
+        .unwrap();
+        let arc = ProjectId::new().to_string();
+        sql.execute("INSERT INTO workspaces_asked VALUES (?1, 7)", [&arc])
+            .unwrap();
+        for step in by_device {
+            sql.execute_batch(step).unwrap();
+        }
+
+        assert_eq!(load(&sql, Whose::HERE).unwrap(), kept);
+        assert_eq!(load_aside(&sql, Whose::HERE).unwrap(), kept);
+        assert_eq!(
+            load_arranged(&sql, Whose::HERE).unwrap().unwrap().before,
+            kept
+        );
+        let (taken, at): (bool, i64) = sql
+            .query_row(
+                "SELECT taken, at FROM workspaces_arrangements JOIN workspaces_placed USING (device)
+                 WHERE device = 'here' AND machine = ?1",
+                [&arc],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!((taken, at), (true, 7));
+        // Another device has none of it.
+        let tab = Whose(Some(DeviceId::new()));
+        assert_eq!(load(&sql, tab).unwrap().len(), 1);
+        assert_ne!(load(&sql, tab).unwrap(), kept);
+        assert_eq!(load_aside(&sql, tab).unwrap(), []);
+        assert!(load_arranged(&sql, tab).unwrap().is_none());
     }
 }

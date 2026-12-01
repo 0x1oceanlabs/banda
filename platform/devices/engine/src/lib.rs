@@ -241,6 +241,12 @@ impl Paired {
         URL_SAFE_NO_PAD.encode(self.host_key())
     }
 
+    /// Whether `device` is this machine's own window, as it paired itself.
+    pub fn here(&self, device: DeviceId) -> bool {
+        let known = self.0.known.lock().unwrap();
+        known.iter().any(|one| one.id == device && one.here)
+    }
+
     /// The devices paired now, the oldest first.
     fn listed(&self) -> Vec<PairedDevice> {
         let known = self.0.known.lock().unwrap();

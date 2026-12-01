@@ -325,9 +325,12 @@ mod build {
     /// of Pane (ADR 0110,
     /// decision 5; ADR 0127, decision 4).
     /// The kinds of Pane an Agent may open are those each App says
-    /// ([`agent_panes`](super::agent_panes)).
+    /// ([`agent_panes`](super::agent_panes)). Which device is this
+    /// machine's own window the devices say: its arrangement is the one a
+    /// program on the machine reaches too (ADR 0127, decision 3).
     pub fn workspaces(host: &HostContext<'_>) -> Workspaces {
         let config = host.places.config.clone();
+        let devices = host.devices.clone();
         Workspaces::new()
             .grouped_kinds(crate::modules::grouped_kinds())
             .home_kinds(crate::modules::home_kinds())
@@ -335,6 +338,7 @@ mod build {
             .elsewhere_kinds(crate::modules::elsewhere_kinds())
             .agent_panes(super::agent_panes())
             .tiling(move || banda_workspaces::tiling::read(&config))
+            .own_window(move |device| devices.here(device))
     }
 }
 

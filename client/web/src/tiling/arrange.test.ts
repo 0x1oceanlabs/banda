@@ -1,5 +1,6 @@
 import type { Engine, Event, ProjectId } from "@banda/contract"
 import type { PaneState } from "@banda/ui/pane"
+import type { Arranged } from "@banda/contract/workspaces"
 import { describe, expect, test } from "vitest"
 import {
   applyChange,
@@ -449,6 +450,36 @@ describe("applyChange", () => {
     const asked = { thread: "t", project: "p", kind: "git.diff", args: {} }
     const said = { ...event(4, { ...asked, pane: id }), kind: "pane.asked" }
     expect(applyChange(before, said)).toEqual({ ...before, at: 4 })
+  })
+
+  test("another device's change changes nothing here: the arrangement is each device's (ADR 0127, decision 3)", () => {
+    const kept = keptOf(arranged())
+    const id = kept[0].columns[0].panes[0].id
+    // A browser's tab, whose arrangement the engine keeps under its
+    // device, beside the machine's own window's, which names none.
+    const own: Arranged = { at: 3, workspaces: kept, aside: null }
+    const tab: Arranged = { ...own, device: "tab" }
+    const aside = { workspaces: 1, panes: 2 }
+    for (const [mine, theirs] of [
+      [tab, undefined],
+      [tab, "phone"],
+      [own, "tab"],
+    ] as const) {
+      const changes = [
+        { workspaces: [], device: theirs },
+        { workspaces: [], aside, device: theirs },
+        { pane: id, args: { x: "y" }, device: theirs },
+      ]
+      for (const change of changes)
+        expect(applyChange(mine, event(4, change))).toEqual({ ...mine, at: 4 })
+      // Its own is heard, and it stays its own after.
+      const emptied = { workspaces: [], device: mine.device }
+      expect(applyChange(mine, event(6, emptied))).toEqual({
+        ...mine,
+        at: 6,
+        workspaces: [],
+      })
+    }
   })
 
   test("hears what is set aside only as the workspaces are set aside or come back", () => {
