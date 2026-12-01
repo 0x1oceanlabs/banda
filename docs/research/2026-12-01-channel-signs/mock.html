@@ -1,0 +1,671 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>
+      Which Banda it is: the icons of Banda, Banda Dev and a checkout
+    </title>
+    <link rel="stylesheet" href="../../design/kit/kit.css" />
+    <style>
+      /* Only the page's own layout; everything Banda is in kit.css. The
+         colours written here are the icon files' own and the systems'
+         bars and wallpapers, which no theme has. */
+      body {
+        margin: 0;
+        background: var(--desk-solid);
+      }
+      .page {
+        max-width: 1384px;
+        margin: 0 auto;
+        padding: 28px 28px 64px;
+        display: grid;
+        gap: 44px;
+      }
+      h1 {
+        margin: 0 0 6px;
+        font-size: 20px;
+        font-weight: 600;
+      }
+      h2 {
+        margin: 0 0 4px;
+        font-size: 16px;
+        font-weight: 600;
+        display: flex;
+        gap: 10px;
+        align-items: baseline;
+        flex-wrap: wrap;
+      }
+      h3 {
+        margin: 18px 0 8px;
+        font-size: var(--text-ui);
+        font-weight: 500;
+        display: flex;
+        gap: 10px;
+        align-items: baseline;
+        flex-wrap: wrap;
+      }
+      .note {
+        margin: 0 0 12px;
+        color: var(--muted-foreground);
+        font-size: 13px;
+        line-height: 1.55;
+        max-width: 84ch;
+      }
+      .note b {
+        color: var(--foreground);
+        font-weight: 500;
+      }
+      .pick {
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--foreground);
+        padding: 1px 8px;
+        border-radius: var(--r-round);
+        box-shadow: inset 0 0 0 1px var(--border);
+      }
+      .card {
+        background: var(--background);
+        border-radius: var(--r-card);
+        box-shadow: inset 0 0 0 1px var(--border);
+        padding: 18px;
+      }
+      .cap {
+        font-size: var(--text-meta);
+        line-height: var(--text-meta-lh);
+        color: var(--muted-foreground);
+        text-align: center;
+      }
+      .cap b {
+        display: block;
+        color: var(--foreground);
+        font-weight: 500;
+      }
+
+      /* 1. The app's icon: large, then side by side as a dock shows them. */
+      .icons {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 22px 28px;
+        align-items: flex-end;
+      }
+      .icons figure {
+        margin: 0;
+        display: grid;
+        gap: 8px;
+        justify-items: center;
+        width: 112px;
+      }
+      .icons .gap {
+        width: 1px;
+        align-self: stretch;
+        background: var(--border);
+      }
+      .docks {
+        display: grid;
+        gap: 12px;
+        margin-top: 18px;
+      }
+      .docks > div {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px;
+      }
+      .dock {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 12px;
+        border-radius: var(--r-card);
+      }
+      .dock.small {
+        gap: 12px;
+        padding: 8px 12px;
+        border-radius: var(--r-control);
+      }
+      .dock .sep {
+        width: 1px;
+        height: 28px;
+        margin: 0 4px;
+      }
+      .on-dark {
+        background: #1c1c1f;
+        color: rgba(255, 255, 255, 0.92);
+      }
+      .on-dark .sep {
+        background: rgba(255, 255, 255, 0.16);
+      }
+      .on-light {
+        background: #e8e8ec;
+        color: rgba(0, 0, 0, 0.84);
+      }
+      .on-light .sep {
+        background: rgba(0, 0, 0, 0.14);
+      }
+
+      /* 2. The tray and the menu bar. */
+      .trays {
+        display: grid;
+        grid-template-columns: 96px repeat(2, minmax(0, 1fr));
+        gap: 10px 14px;
+        align-items: center;
+      }
+      .trays .who {
+        font-size: var(--text-ui);
+        font-weight: 500;
+      }
+      .trays .head {
+        font-size: var(--text-meta);
+        color: var(--muted-foreground);
+      }
+      .bar {
+        border-radius: var(--r-control);
+        padding: 0 12px 10px;
+        min-width: 0;
+      }
+      .bar .real {
+        height: 28px;
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 14px;
+        font-size: 12px;
+        font-weight: 500;
+      }
+      .bar .zoom {
+        display: flex;
+        gap: 14px;
+        justify-content: space-between;
+        padding-top: 6px;
+      }
+      .bar .zoom div {
+        display: grid;
+        gap: 4px;
+        justify-items: center;
+        font-size: 11px;
+      }
+      .bar .zoom span {
+        opacity: 0.6;
+      }
+
+      /* 3. The phone. */
+      .phones {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        gap: 18px;
+      }
+      .phone {
+        width: 318px;
+        border-radius: 34px;
+        padding: 14px 18px 22px;
+        font-family: -apple-system, "SF Pro Text", var(--font-sans, inherit);
+      }
+      .phone .status {
+        display: flex;
+        justify-content: space-between;
+        font-size: 13px;
+        font-weight: 600;
+        padding: 0 8px 18px;
+      }
+      .phone .home {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 6px;
+        justify-items: center;
+      }
+      .phone .app {
+        display: grid;
+        gap: 6px;
+        justify-items: center;
+        font-size: 11px;
+        line-height: 13px;
+        white-space: nowrap;
+      }
+      .phone .app svg {
+        border-radius: 13.5px;
+      }
+      .phone .app .blank {
+        width: 60px;
+        height: 60px;
+        border-radius: 13.5px;
+      }
+      .wall-dark {
+        background: linear-gradient(160deg, #26324a, #101218 70%);
+        color: #fff;
+      }
+      .wall-dark .blank {
+        background: rgba(255, 255, 255, 0.14);
+      }
+      .wall-light {
+        background: linear-gradient(160deg, #dfe7f5, #f6efe6 70%);
+        color: #111;
+      }
+      .wall-light .blank {
+        background: rgba(0, 0, 0, 0.1);
+      }
+      .opened {
+        width: 318px;
+        border-radius: 22px;
+        overflow: hidden;
+        box-shadow: inset 0 0 0 1px var(--border);
+        background: var(--background);
+      }
+      .opened .status {
+        display: flex;
+        justify-content: space-between;
+        font-size: 12px;
+        font-weight: 600;
+        padding: 8px 18px;
+      }
+      .opened .tab {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 14px;
+        font-size: var(--text-ui);
+      }
+      .opened .tab svg {
+        border-radius: 4px;
+      }
+      table {
+        border-collapse: collapse;
+        font-size: var(--text-meta);
+        margin-top: 14px;
+      }
+      td,
+      th {
+        text-align: left;
+        padding: 4px 18px 4px 0;
+        font-weight: 400;
+      }
+      th {
+        color: var(--muted-foreground);
+      }
+      td code {
+        font-family: var(--font-mono);
+        font-size: 11.5px;
+      }
+      .sw {
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        border-radius: 3px;
+        margin-right: 6px;
+        box-shadow: inset 0 0 0 1px var(--border);
+        vertical-align: -1px;
+      }
+      ol {
+        margin: 0;
+        padding-left: 20px;
+        font-size: 13px;
+        line-height: 1.6;
+        max-width: 84ch;
+      }
+      ol li {
+        margin-bottom: 6px;
+      }
+      @media (max-width: 800px) {
+        .trays {
+          grid-template-columns: 1fr;
+        }
+        .trays .head {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body class="b-kit">
+    <div class="page">
+      <header>
+        <h1>Which Banda it is: Banda, Banda Dev and a checkout</h1>
+        <p class="note">
+          ADR 0141, решение 5. Три сборки будут стоять рядом: Banda для работы,
+          Banda Dev для тестов, и пробные из checkout. Здесь три места, где их
+          пока не отличить: значок сборки из checkout, трей и строка меню,
+          значок на домашнем экране телефона. Заголовок окна (имя приложения)
+          выбора не требует и собран отдельным PR. Ничего из показанного ниже
+          ещё не построено.
+        </p>
+      </header>
+
+      <section id="icon">
+        <h2>1. Значок сборки из checkout</h2>
+        <p class="note">
+          Сегодня Banda Local носит оранжевый значок Banda Dev. Три варианта
+          своего значка. В ряду ниже они стоят так, как в доке и на панели
+          задач: 48, 24 и 16 px, на тёмном и на светлом.
+        </p>
+        <div class="card">
+          <div class="icons" id="icons"></div>
+          <div class="docks" id="docks"></div>
+        </div>
+        <p class="note" style="margin-top: 12px">
+          <b>A, негатив Dev</b> <span class="pick">Мой выбор</span>: светлая
+          плитка, оранжевый знак. Видно родство с Dev (checkout всегда ближе к
+          Dev, чем к Banda), а фон третий: чёрный, оранжевый, светлый
+          различаются и в 16 px, и без цвета. Цена: на светлом доке край плитки
+          почти не виден, знак держится на оранжевом. <b>B, контур</b>: чёрная
+          плитка, знак обведён оранжевым, как чертёж. Красиво крупно, но в 16–24
+          px контур сливается, и в тёмном доке его легко принять за чёрную
+          Banda. <b>C, жёлтый</b>: свой цвет, как знак стройки. Но жёлтый в
+          Banda уже значит «проснулся из Later», а рядом с оранжевым в мелком
+          размере их путают.
+        </p>
+      </section>
+
+      <section id="tray">
+        <h2>2. Трей и строка меню</h2>
+        <p class="note">
+          Знак в трее рисуется чернилами панели, а его шляпа говорит состояние:
+          квадрат (покой), круг (работа), оранжевый треугольник (спрашивает),
+          улыбка (готово), сон. У Banda всё остаётся как есть. У Banda Dev и у
+          checkout знак несёт метку цвета канала: у Dev сплошную, у checkout
+          пустую (контур), как в значке A. Вверху каждой панели значки в
+          настоящем размере, 16 px, ниже те же в 40 px.
+        </p>
+
+        <div id="t1">
+          <h3>
+            T1. Нижняя плитка цвета канала <span class="pick">Мой выбор</span>
+          </h3>
+          <p class="note">
+            Ничего не добавлено: знак того же размера, шляпа по-прежнему одна
+            говорит состояние, а нижняя плитка, которая никогда не меняется,
+            говорит канал. Цена: когда Dev спрашивает, оранжевых пятна два
+            (треугольник и плитка); состояние читается по форме шляпы.
+          </p>
+          <div class="card"><div class="trays" data-tray="tile"></div></div>
+        </div>
+
+        <div id="t2">
+          <h3>T2. Точка в углу</h3>
+          <p class="note">
+            Привычный бейдж, как у уведомлений. Но точка в трее у людей значит
+            «есть новое», а здесь она горит всегда; и в 16 px она съедает нижнюю
+            плитку.
+          </p>
+          <div class="card"><div class="trays" data-tray="dot"></div></div>
+        </div>
+
+        <div id="t3">
+          <h3>T3. Черта под знаком</h3>
+          <p class="note">
+            Знак целый, канал отдельно под ним. Но знак приходится уменьшить до
+            13 px, чтобы черта поместилась, и он становится мельче соседних
+            значков трея; пунктир checkout в 16 px почти не отличить от
+            сплошной.
+          </p>
+          <div class="card"><div class="trays" data-tray="line"></div></div>
+        </div>
+
+        <p class="note" style="margin-top: 12px">
+          На macOS чёрные значки строки меню сейчас шаблоны: система сама красит
+          их. Значок с цветной меткой шаблоном быть не может, так что у Dev и
+          checkout на Mac будут две картинки, для светлой и для тёмной строки,
+          как уже сделано для «спрашивает». У Banda шаблоны остаются.
+        </p>
+      </section>
+
+      <section id="phone">
+        <h2>3. Телефон и браузер</h2>
+        <p class="note">
+          Страница одна для всех каналов; имя, значок и цвет темы отдаёт движок
+          по своему каналу. На домашнем экране значок занимает всю плитку
+          (система сама скругляет углы), имя под ним: Banda, Banda Dev, Banda
+          Local. Checkout здесь с значком A. Справа открытая страница: полоса
+          статуса берёт цвет темы (Android), вкладка браузера берёт имя.
+        </p>
+        <div class="card">
+          <div class="phones" id="phones"></div>
+          <table>
+            <tr>
+              <th>Канал</th>
+              <th><code>name</code>, <code>short_name</code>, заголовок</th>
+              <th><code>theme_color</code></th>
+              <th>значок</th>
+            </tr>
+            <tr>
+              <td>stable</td>
+              <td>Banda</td>
+              <td>
+                <span class="sw" style="background: #141414"></span
+                ><code>#141414</code>
+              </td>
+              <td>чёрный, как сейчас</td>
+            </tr>
+            <tr>
+              <td>dev</td>
+              <td>Banda Dev</td>
+              <td>
+                <span class="sw" style="background: #f26b1d"></span
+                ><code>#f26b1d</code>
+              </td>
+              <td>оранжевый</td>
+            </tr>
+            <tr>
+              <td>local</td>
+              <td>Banda Local</td>
+              <td>
+                <span class="sw" style="background: #f4f4f4"></span
+                ><code>#f4f4f4</code>
+              </td>
+              <td>вариант, выбранный в п. 1</td>
+            </tr>
+          </table>
+        </div>
+      </section>
+
+      <section id="questions">
+        <h2>Вопросы</h2>
+        <ol>
+          <li>
+            Значок checkout: A, B или C? <b>Мой выбор: A</b>, негатив Dev:
+            третий фон, который не спутать ни с чёрным, ни с оранжевым.
+          </li>
+          <li>
+            Метка в трее: T1, T2 или T3? <b>Мой выбор: T1</b>, нижняя плитка:
+            ничего не добавлено и знак не уменьшен.
+          </li>
+          <li>
+            У checkout метка пустая (контур), а не свой цвет: так checkout и Dev
+            одна семья, а различает их заливка, как в значке A. Если нужен свой
+            цвет, это C (жёлтый) в обоих местах. <b>Мой выбор: контур.</b>
+          </li>
+          <li>
+            Цвет темы на телефоне красит полосу статуса на Android: у Dev она
+            станет оранжевой на всё время работы. Так решено в ADR 0141, и это
+            самый сильный знак «ты в Dev». Если это слишком громко, оставим цвет
+            темы тёмным у всех, а различать будут значок и имя.
+            <b>Мой выбор: как в ADR, цвет канала.</b>
+          </li>
+        </ol>
+      </section>
+    </div>
+
+    <script>
+      // The icon files' own colours (client/desktop/icons/*.svg).
+      const BLACK = "#141414"
+      const PAPER = "#f4f4f4"
+      const ORANGE = "#f26b1d"
+      const YELLOW = "#f5c542"
+
+      /** The app's icon, as banda.svg draws it: a ground and three tiles.
+       * `bleed` fills the square, as a phone's icon does. */
+      const icon = ({ ground, tiles, outline }, px, bleed = false) => {
+        const ink = outline
+          ? `fill="none" stroke="${tiles}" stroke-width="22"`
+          : `fill="${tiles}"`
+        const plate = bleed
+          ? `<rect width="512" height="512" fill="${ground}"/>`
+          : `<rect x="16" y="16" width="480" height="480" rx="112" fill="${ground}"/>`
+        return (
+          `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="${px}" height="${px}">${plate}` +
+          `<rect x="120" y="112" width="120" height="288" rx="44" ${ink}/>` +
+          `<rect x="276" y="112" width="120" height="120" rx="40" ${ink} transform="rotate(-8 336 172)"/>` +
+          `<rect x="276" y="280" width="120" height="120" rx="40" ${ink}/></svg>`
+        )
+      }
+      const ICONS = {
+        stable: { name: "Banda", ground: BLACK, tiles: PAPER },
+        dev: { name: "Banda Dev", ground: ORANGE, tiles: "#ffffff" },
+        a: { name: "A · negative", ground: PAPER, tiles: ORANGE },
+        b: { name: "B · outline", ground: BLACK, tiles: ORANGE, outline: true },
+        c: { name: "C · yellow", ground: YELLOW, tiles: BLACK },
+      }
+
+      const figure = (key, note) =>
+        `<figure>${icon(ICONS[key], 112)}<figcaption class="cap"><b>${ICONS[key].name}</b>${note}</figcaption></figure>`
+      document.getElementById("icons").innerHTML =
+        figure("stable", "as it is") +
+        figure("dev", "as it is; Local too, today") +
+        '<span class="gap"></span>' +
+        figure("a", "Banda Local") +
+        figure("b", "Banda Local") +
+        figure("c", "Banda Local")
+
+      const row = (px) =>
+        ["stable", "dev"].map((key) => icon(ICONS[key], px)).join("") +
+        '<span class="sep"></span>' +
+        ["a", "b", "c"].map((key) => icon(ICONS[key], px)).join("")
+      document.getElementById("docks").innerHTML = ["on-dark", "on-light"]
+        .map(
+          (on) =>
+            `<div><div class="dock ${on}">${row(48)}</div>` +
+            `<div class="dock small ${on}">${row(24)}</div>` +
+            `<div class="dock small ${on}">${row(16)}</div></div>`
+        )
+        .join("")
+
+      // The tray's mark, as client/desktop/icons/menu-bar/draw.mjs draws it.
+      const BAR = { light: "rgba(0,0,0,.84)", dark: "rgba(255,255,255,.92)" }
+      const ATTENTION = { light: "#e5590a", dark: "#ff8a3d" }
+      const TALL = '<rect x="0" y="0" width="42" height="100" rx="15"/>'
+      const LOW = '<rect x="52" y="55" width="48" height="45" rx="15"/>'
+      const TIP = 'transform="rotate(-8 54 45)"'
+      const mask = (id, eyes) =>
+        `<mask id="${id}" maskUnits="userSpaceOnUse" x="-20" y="-40" width="160" height="160">` +
+        `<rect x="-20" y="-40" width="160" height="160" fill="#fff"/>${eyes}</mask>`
+      const EYES = {
+        run: '<ellipse cx="70.5" cy="21" rx="3.6" ry="5.2"/><ellipse cx="83" cy="21" rx="3.6" ry="5.2"/>',
+        ask: '<ellipse cx="71" cy="25.5" rx="3.3" ry="4.8"/><ellipse cx="82" cy="25.5" rx="3.3" ry="4.8"/>',
+        done: '<path d="M65 25 q4.6 -7 9.2 0 M78 25 q4.6 -7 9.2 0" fill="none" stroke="#000" stroke-width="3.6" stroke-linecap="round"/>',
+        sleep:
+          '<path d="M65 23 h9 M78 23 h9" fill="none" stroke="#000" stroke-width="3.6" stroke-linecap="round"/>',
+      }
+      const SQUARE = '<rect x="52" y="0" width="48" height="45" rx="15"'
+      const TRIANGLE =
+        '<path d="M76 6 L92 35 L60 35 Z" stroke-width="17" stroke-linejoin="round"'
+      let masks = 0
+      const hatOf = (hat, color) => {
+        if (hat === "rest") return `<g ${TIP}>${SQUARE} fill="${color}"/></g>`
+        const id = `e${masks++}`
+        const defs = `<defs>${mask(id, EYES[hat])}</defs>`
+        if (hat === "run")
+          return `${defs}<g ${TIP}><circle cx="76" cy="22.5" r="23.5" mask="url(#${id})" fill="${color}"/></g>`
+        if (hat === "ask")
+          return `${defs}<g ${TIP}>${TRIANGLE} mask="url(#${id})" fill="${color}" stroke="${color}"/></g>`
+        const z =
+          hat === "sleep"
+            ? `<path d="M98 -20 h12 l-12 13 h12" fill="none" stroke="${color}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>`
+            : ""
+        return `${defs}<g ${TIP}>${SQUARE} mask="url(#${id})" fill="${color}"/></g>${z}`
+      }
+
+      /** What each variant adds for a channel: `solid` for Banda Dev,
+       * hollow for a checkout, nothing for Banda. */
+      const SIGNS = {
+        tile: (ink, solid) => ({
+          low: solid
+            ? `<g fill="${ORANGE}">${LOW}</g>`
+            : `<rect x="57" y="60" width="38" height="35" rx="10" fill="none" stroke="${ORANGE}" stroke-width="10"/>`,
+        }),
+        dot: (ink, solid) => {
+          const id = `d${masks++}`
+          return {
+            cut: id,
+            defs: `<mask id="${id}" maskUnits="userSpaceOnUse" x="-20" y="-40" width="160" height="160"><rect x="-20" y="-40" width="160" height="160" fill="#fff"/><circle cx="88" cy="88" r="25"/></mask>`,
+            over: solid
+              ? `<circle cx="88" cy="88" r="17" fill="${ORANGE}"/>`
+              : `<circle cx="88" cy="88" r="12.5" fill="none" stroke="${ORANGE}" stroke-width="9"/>`,
+          }
+        },
+        line: (ink, solid) => ({
+          shrink: 'transform="translate(10 -8) scale(.8)"',
+          over: `<path d="M12 96 H88" stroke="${ORANGE}" stroke-width="11" stroke-linecap="round" ${solid ? "" : 'stroke-dasharray="14 22"'}/>`,
+        }),
+      }
+
+      /** A tray's sign: `variant`'s, for `channel`, with `hat`, on a `bar`
+       * that is light or dark, `px` wide. */
+      const tray = (variant, channel, hat, bar, px) => {
+        const ink = BAR[bar]
+        const sign =
+          channel === "stable" ? {} : SIGNS[variant](ink, channel === "dev")
+        const tiles = `<g fill="${ink}">${TALL}${sign.low ?? LOW}</g>`
+        const top = hatOf(hat, hat === "ask" ? ATTENTION[bar] : ink)
+        const body =
+          `${sign.defs ?? ""}<g ${sign.shrink ?? ""}>` +
+          `<g ${sign.cut ? `mask="url(#${sign.cut})"` : ""}>${tiles}</g>${top}</g>${sign.over ?? ""}`
+        const box = hat === "sleep" ? "-5 -24 126 126" : "-5 -8 110 110"
+        const dim = hat === "sleep" ? ' opacity=".5"' : ""
+        return `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="${box}"><g${dim}>${body}</g></svg>`
+      }
+      const HATS = [
+        ["rest", "rest"],
+        ["run", "working"],
+        ["ask", "asks"],
+        ["done", "done"],
+        ["sleep", "asleep"],
+      ]
+      const CHANNELS = [
+        ["stable", "Banda"],
+        ["dev", "Banda Dev"],
+        ["local", "Banda Local"],
+      ]
+      for (const grid of document.querySelectorAll("[data-tray]")) {
+        const variant = grid.dataset.tray
+        const cell = (channel, bar) =>
+          `<div class="bar on-${bar}"><div class="real">` +
+          HATS.map(([hat]) => tray(variant, channel, hat, bar, 16)).join("") +
+          `<span>Tue 1 Dec 22:40</span></div><div class="zoom">` +
+          HATS.map(
+            ([hat, word]) =>
+              `<div>${tray(variant, channel, hat, bar, 40)}<span>${word}</span></div>`
+          ).join("") +
+          "</div></div>"
+        grid.innerHTML =
+          '<span class="head"></span><span class="head">A light bar</span><span class="head">A dark bar</span>' +
+          CHANNELS.map(
+            ([channel, name]) =>
+              `<span class="who">${name}</span>${cell(channel, "light")}${cell(channel, "dark")}`
+          ).join("")
+      }
+
+      // The phone: the home screen on two wallpapers, and the page open.
+      const PHONE = [
+        ["stable", "Banda", ICONS.stable],
+        ["dev", "Banda Dev", ICONS.dev],
+        ["local", "Banda Local", ICONS.a],
+      ]
+      const home = (wall) =>
+        `<div class="phone ${wall}"><div class="status"><span>22:40</span><span>5G</span></div><div class="home">` +
+        PHONE.map(
+          ([, name, art]) =>
+            `<div class="app">${icon(art, 60, true)}<span>${name}</span></div>`
+        ).join("") +
+        '<div class="app"><span class="blank"></span><span>Notes</span></div></div></div>'
+      const light = (color) => color === PAPER
+      const opened = PHONE.map(
+        ([, name, art]) =>
+          `<div class="opened"><div class="status" style="background:${art.ground};color:${light(art.ground) ? "#111" : "#fff"}"><span>22:40</span><span>5G</span></div>` +
+          `<div class="tab">${icon(art, 18, true)}<span>${name}</span></div></div>`
+      ).join("")
+      document.getElementById("phones").innerHTML =
+        home("wall-dark") +
+        home("wall-light") +
+        `<div style="display:grid;gap:10px;align-content:start">${opened}</div>`
+    </script>
+  </body>
+</html>
