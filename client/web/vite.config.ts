@@ -1,7 +1,7 @@
 import tailwindcss from "@tailwindcss/vite"
 import react from "@vitejs/plugin-react"
 import { execFile } from "node:child_process"
-import { readdirSync, readFileSync, writeFileSync } from "node:fs"
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { promisify } from "node:util"
 import { normalizePath, type Plugin } from "vite"
@@ -94,11 +94,57 @@ function tilingModel(): Plugin {
   }
 }
 
+/**
+ * The page's first file for Banda Dev and a build from a checkout (ADR
+ * 0141, decision 5): the built `index.html` with that Banda's name as its
+ * title and its colour as the theme's, as its manifest in
+ * `public/channels/<folder>/` says them (drawn by
+ * client/desktop/icons/draw.mjs), written beside that manifest in the
+ * build. The page stays one build: the engine of each Banda serves its
+ * own folder's files first (engine/src/page.rs).
+ */
+function channelPages(): Plugin {
+  const own = join(import.meta.dirname, "public/channels")
+  return {
+    name: "banda:channel-pages",
+    apply: "build",
+    writeBundle({ dir }) {
+      if (!dir) return
+      const index = readFileSync(join(dir, "index.html"), "utf8")
+      const title = /<title>[^<]*<\/title>/
+      const theme = /(<meta name="theme-color" content=")[^"]*/
+      if (!title.test(index) || !theme.test(index))
+        this.error("index.html has no title or no theme-color to change.")
+      for (const entry of readdirSync(own, { withFileTypes: true })) {
+        // Not a file a system left there.
+        if (!entry.isDirectory()) continue
+        const folder = entry.name
+        const said = JSON.parse(
+          readFileSync(join(own, folder, "manifest.webmanifest"), "utf8")
+        ) as { name: string; theme_color: string }
+        mkdirSync(join(dir, "channels", folder), { recursive: true })
+        writeFileSync(
+          join(dir, "channels", folder, "index.html"),
+          index
+            .replace(title, `<title>${said.name}</title>`)
+            .replace(theme, `$1${said.theme_color}`)
+        )
+      }
+    },
+  }
+}
+
 // The desktop loads the built page from app://banda, so every path is
 // relative; in development it loads the dev server instead.
 export default defineConfig({
   base: "./",
-  plugins: [react(), tailwindcss(), placesOnly(), tilingModel()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    placesOnly(),
+    tilingModel(),
+    channelPages(),
+  ],
   // One React for the page, whichever package asks for it: `@banda/core`
   // has it as a peer, and a second copy would give each its own contexts
   // and hooks (ADR 0089).

@@ -11,6 +11,13 @@
 //! `BANDA_PAGE_FILES` names another folder. An engine with no page
 //! answers `GET /` with its one line, as before.
 //!
+//! The page is one build for Banda, Banda Dev and a build from a checkout,
+//! and each engine serves it as its own (ADR 0141, decision 5): a file is
+//! looked for first in `channels/<this Banda's folder>/` of the page's
+//! folder, where the build keeps what differs, the first file with the
+//! app's name and its colour, the manifest and the icons, so two Bandas on
+//! one home screen differ. Banda's own are the page's, with no such folder.
+//!
 //! Each answer says what the page may load: itself, and nothing from
 //! elsewhere. A file is read from the folder only, by a path of plain
 //! names. `index.html` is asked for again each time; what the build names
@@ -31,6 +38,10 @@ const FOLDER: &str = "web/dist";
 
 /// The page's first file.
 const INDEX: &str = "index.html";
+
+/// The folder, in the page's, of what each Banda serves as its own, each
+/// in a folder named as that Banda's (`places::FOLDER`).
+const OWN: &str = "channels";
 
 /// What the page may load and reach (the Content Security Policy): its
 /// own files, its own door, and WebAssembly shipped with it, which
@@ -73,6 +84,8 @@ type Doors = std::sync::Arc<dyn Fn() -> Vec<String> + Send + Sync>;
 #[derive(Clone)]
 pub struct Page {
     root: PathBuf,
+    /// Where this Banda's own files are, looked in first.
+    own: PathBuf,
     doors: Doors,
 }
 
@@ -87,6 +100,15 @@ impl Page {
         // Where it is, through any link it was started by.
         let program = dunce::canonicalize(program).unwrap_or_else(|_| program.to_owned());
         Self::find_in(named, &program, checkout.then(in_checkout))
+            .map(|page| page.of(crate::places::FOLDER))
+    }
+
+    /// The page as the Banda that keeps its things in `folder` serves it.
+    fn of(self, folder: &str) -> Page {
+        Page {
+            own: self.root.join(OWN).join(folder),
+            ..self
+        }
     }
 
     fn find_in(named: Option<PathBuf>, program: &Path, checkout: Option<PathBuf>) -> Option<Page> {
@@ -101,6 +123,7 @@ impl Page {
         // Whole, so a file is known to be under it.
         let root = dunce::canonicalize(&root).ok()?;
         root.join(INDEX).is_file().then(|| Page {
+            own: root.clone(),
             root,
             doors: std::sync::Arc::new(Vec::new),
         })
@@ -184,7 +207,8 @@ impl Page {
     }
 
     /// The file under the page's folder that `path` names, by plain names
-    /// alone: no `..`, no root, nothing that leaves the folder.
+    /// alone: no `..`, no root, nothing that leaves the folder. This
+    /// Banda's own file of that name comes first.
     fn at(&self, path: &str) -> Option<PathBuf> {
         let asked = Path::new(path.trim_start_matches('/'));
         let plain = asked
@@ -193,8 +217,10 @@ impl Page {
         if !plain || asked.as_os_str().is_empty() {
             return None;
         }
-        let file = dunce::canonicalize(self.root.join(asked)).ok()?;
-        (file.starts_with(&self.root) && file.is_file()).then_some(file)
+        [&self.own, &self.root].into_iter().find_map(|folder| {
+            let file = dunce::canonicalize(folder.join(asked)).ok()?;
+            (file.starts_with(&self.root) && file.is_file()).then_some(file)
+        })
     }
 }
 
@@ -330,6 +356,38 @@ mod tests {
             let (status, _, body) = get(&page, outside, None).await;
             assert_eq!(status, StatusCode::NOT_FOUND, "{outside}");
             assert!(!body.contains("s3cr3t"), "{outside}");
+        }
+    }
+
+    #[tokio::test]
+    async fn each_banda_serves_its_own_first_file_and_manifest_and_the_page_s_for_the_rest() {
+        let (dir, page) = built();
+        let root = dir.path().join("web/dist");
+        let own = root.join("channels/banda-dev");
+        std::fs::create_dir_all(&own).unwrap();
+        std::fs::write(own.join(INDEX), "<!doctype html><title>Banda Dev</title>").unwrap();
+        std::fs::write(root.join("manifest.webmanifest"), r#"{"name":"Banda"}"#).unwrap();
+        std::fs::write(own.join("manifest.webmanifest"), r#"{"name":"Banda Dev"}"#).unwrap();
+
+        let dev = page.clone().of("banda-dev");
+        let (status, _, body) = get(&dev, "/", Some("text/html")).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(body.contains("<title>Banda Dev</title>"), "{body}");
+        let (_, said, body) = get(&dev, "/manifest.webmanifest", None).await;
+        assert_eq!(body, r#"{"name":"Banda Dev"}"#);
+        assert_eq!(said["cache-control"], "no-cache");
+        // What does not differ is the page's own.
+        let (status, _, body) = get(&dev, "/assets/index-abc123.js", None).await;
+        assert_eq!((status, body.as_str()), (StatusCode::OK, "export {}"));
+
+        // A Banda with no folder of its own serves the page's: Banda, and
+        // any build older than the folders.
+        for folder in ["banda", "banda-local"] {
+            let other = page.clone().of(folder);
+            let (_, _, body) = get(&other, "/", Some("text/html")).await;
+            assert!(body.contains("<title>Banda</title>"), "{body}");
+            let (_, _, body) = get(&other, "/manifest.webmanifest", None).await;
+            assert_eq!(body, r#"{"name":"Banda"}"#);
         }
     }
 

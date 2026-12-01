@@ -1,7 +1,10 @@
 import { existsSync, readFileSync } from "node:fs"
 import { resolve, win32 } from "node:path"
 import { expect, test } from "vitest"
-import { CHANNELS, folderOf, type System, titled } from "./channel"
+import { CHANNELS, folderOf, ownFolder, type System, titled } from "./channel"
+
+/** The icon an iPhone takes for the page on its Home Screen. */
+const APPLE_ICON = "apple-touch-icon.png"
 
 /** Where the engine keeps its places on Windows, which its own test reads
  * too (engine/src/places/windows.rs, ADR 0090, step 3): Banda's `folder`
@@ -110,4 +113,28 @@ test("each Banda has an icon of its own, its plate in the channel's colour (icon
     return icon
   })
   expect(new Set(icons).size).toBe(icons.length)
+})
+
+test("the page a browser gets has each Banda's name and colour in a manifest of its own (icons/draw.mjs)", () => {
+  const page = resolve(import.meta.dirname, "../../web")
+  for (const one of Object.values(CHANNELS)) {
+    // Banda's are the page's own; the others' are where their engine
+    // looks first (engine/src/page.rs).
+    const folder = ownFolder(one)
+    const own = resolve(page, "public", folder && "channels", folder)
+    const said = JSON.parse(
+      readFileSync(resolve(own, "manifest.webmanifest"), "utf8")
+    ) as { name: string; theme_color: string; icons: { src: string }[] }
+    expect([said.name, said.theme_color]).toEqual([one.name, one.color])
+    for (const icon of [...said.icons.map(({ src }) => src), APPLE_ICON])
+      expect(existsSync(resolve(own, icon)), `${folder}${icon}`).toBe(true)
+  }
+  // The first file is Banda's as written; the build writes the others'
+  // from their manifests (client/web/vite.config.ts).
+  const index = readFileSync(resolve(page, "index.html"), "utf8")
+  expect(index).toContain(`<title>${CHANNELS.stable.name}</title>`)
+  expect(index).toContain(
+    `<meta name="theme-color" content="${CHANNELS.stable.color}" />`
+  )
+  expect(index).toContain(`href="./${APPLE_ICON}"`)
 })
