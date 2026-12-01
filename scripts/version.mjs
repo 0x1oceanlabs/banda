@@ -14,8 +14,8 @@
 // that went out without its Mac's or Windows' files gets them from that
 // run's failed jobs run again, not from another run of the commit.
 //
-// It reads `origin/main`, whose history the workflow fetches without
-// trees or tags. GITHUB_REPOSITORY comes from the workflow, and
+// It reads `origin/main` of the repository git finds: the workflow's
+// clone of main's history without trees or tags, which GIT_DIR names. GITHUB_REPOSITORY comes from the workflow, and
 // GITHUB_TOKEN, which only reads.
 import { execFileSync } from "node:child_process"
 import { appendFileSync, readFileSync } from "node:fs"
@@ -50,15 +50,21 @@ function refuse(why) {
 // is not, and has no N: main's commit at this one's count is this one.
 const counted = (...args) =>
   Number(git("rev-list", "--count", "--first-parent", ...args))
-const count = counted(commit)
-const there = git(
-  "rev-list",
-  "--first-parent",
-  `--skip=${Math.max(counted("origin/main") - count, 0)}`,
-  "--max-count=1",
-  "origin/main"
-)
-if (there !== git("rev-parse", `${commit}^{commit}`)) {
+let count
+let there
+try {
+  count = counted(commit)
+  there = git(
+    "rev-list",
+    "--first-parent",
+    `--skip=${Math.max(counted("origin/main") - count, 0)}`,
+    "--max-count=1",
+    "origin/main"
+  )
+} catch {
+  // A commit main's history has not.
+}
+if (!there || there !== git("rev-parse", `${commit}^{commit}`)) {
   refuse(`${commit} is not on main's first-parent line: it has no number.`)
 }
 
