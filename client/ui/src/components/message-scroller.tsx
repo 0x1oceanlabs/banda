@@ -36,11 +36,14 @@ function MessageScrollerViewport({
   className,
   ...props
 }: React.ComponentProps<typeof MessageScrollerPrimitive.Viewport>) {
+  // It takes the focus, so keys scroll it, yet draws no ring: its edges
+  // are its Pane's, whose own border says it has the focus, and a ring
+  // showed as a stray line over the composer.
   return (
     <MessageScrollerPrimitive.Viewport
       data-slot="message-scroller-viewport"
       className={cn(
-        "size-full min-h-0 min-w-0 scroll-fade scrollbar-gutter-stable overflow-y-auto overscroll-contain contain-content scroll-fade-16 data-pending-scroll:invisible data-autoscrolling:[&::-webkit-scrollbar-thumb]:bg-transparent",
+        "size-full min-h-0 min-w-0 scroll-fade scrollbar-gutter-stable overflow-y-auto overscroll-contain contain-content outline-none scroll-fade-16 data-pending-scroll:invisible data-autoscrolling:[&::-webkit-scrollbar-thumb]:bg-transparent",
         className
       )}
       {...props}
