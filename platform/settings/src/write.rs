@@ -407,13 +407,35 @@ fn walk<'d>(
         let walked: Vec<_> = tables[..=at].iter().map(Key::get).collect();
         whole(path, format!("{} is not a table", walked.join(".")))
     };
+    // The comments after the root's last key are the root's, as a
+    // template's keys left commented: a new table goes under them, or one
+    // uncommented later would be read as the table's.
+    let after = document.trailing().as_str().unwrap_or_default().to_owned();
+    let mut after = (!after.trim().is_empty()).then_some(after);
+    if after.is_some() && tables.last().is_some() {
+        let mut there: Option<&Item> = Some(document.as_item());
+        for name in tables {
+            there = there.and_then(|item| item.get(name.get()));
+        }
+        match there {
+            Some(_) => after = None,
+            None => document.set_trailing(""),
+        }
+    } else {
+        after = None;
+    }
     let mut table: &mut dyn TableLike = document.as_table_mut();
     let mut names = tables.iter().enumerate();
     while let Some((at, name)) = names.next() {
+        let last = at + 1 == tables.len();
         let item = table.entry(name.get()).or_insert_with(|| {
             let mut new = toml_edit::Table::new();
             // A table only for the ones in it has no header of its own.
             new.set_implicit(true);
+            if let Some(after) = after.take_if(|_| last) {
+                let gap = if after.ends_with('\n') { "\n" } else { "\n\n" };
+                new.decor_mut().set_prefix(format!("{after}{gap}"));
+            }
             Item::Table(new)
         });
         table = match item {
@@ -819,6 +841,27 @@ mod tests {
         assert!(text.contains("mode = \"dark\""), "{text}");
         assert!(text.contains("[motion.strip]\noff = true"), "{text}");
         assert!(!text.contains("[motion]\n"), "{text}");
+    }
+
+    /// A template's commented keys of the root stay the root's as a new
+    /// table is written: uncommented later, none is read as the table's.
+    #[test]
+    fn a_new_table_goes_under_the_comments_after_the_roots_keys() {
+        let config = tempfile::tempdir().unwrap();
+        let set = |key: &str, value: &str| {
+            WHOLE
+                .set(config.path(), "browser.toml", key, value)
+                .unwrap();
+        };
+        set("tabs", "top");
+        set("agents.sites.\"github.com\"", "allow");
+        set("agents.sites.\"example.org\"", "deny");
+        let text = text_of(&config, "browser.toml");
+        let table = text.find("\n[agents.sites]\n").expect(&text);
+        assert!(text.find("# search = ").expect(&text) < table, "{text}");
+        assert!(text.find("tabs = \"top\"").expect(&text) < table, "{text}");
+        let rules = "[agents.sites]\n\"github.com\" = \"allow\"\n\"example.org\" = \"deny\"\n";
+        assert!(text.ends_with(rules), "{text}");
     }
 
     #[test]
