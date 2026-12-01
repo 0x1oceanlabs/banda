@@ -827,6 +827,12 @@ it("this window's build is read from its banda's --version", () => {
     version: "0.0.0-local",
     build: null,
   })
+  // One that names its app first (ADR 0141, decision 4).
+  for (const name of ["Banda", "Banda Dev", "Banda Local"])
+    expect(ownOf(`${name} 0.1763.0 (build 1d72c32048b3)`)).toEqual({
+      version: "0.1763.0",
+      build: "1d72c32048b3",
+    })
   expect(ownOf("something else")).toEqual({ version: null, build: null })
 })
 

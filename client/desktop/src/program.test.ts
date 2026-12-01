@@ -105,6 +105,14 @@ describe("the copy", () => {
     })
   )
 
+  it.live("is named for the version of a banda that names its app first", () =>
+    Effect.gen(function* () {
+      const copies = join(folder("data"), "engine")
+      const copy = yield* copyOf(banda("Banda Dev 0.1763.0 (build aa)"), copies)
+      expect(copy).toBe(join(copies, "0.1763.0", "banda"))
+    })
+  )
+
   it.live("of the same build is run again, not made again", () =>
     Effect.gen(function* () {
       const copies = join(folder("data"), "engine")

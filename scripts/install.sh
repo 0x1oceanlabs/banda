@@ -114,7 +114,7 @@ echo "version $version"
 
 engine=$data/$folder/engine
 kept=$engine/$version
-if [ -x "$kept/banda" ] && "$kept/banda" --version 2>/dev/null | grep -q "^banda $version "; then
+if [ -x "$kept/banda" ] && "$kept/banda" --version 2>/dev/null | grep -Eq "^(banda|Banda|Banda Dev) $version "; then
   echo "present $version $kept"
   exit 0
 fi
@@ -163,7 +163,7 @@ for needed in banda adapters/claude-agent-acp.mjs adapters/codex-acp.mjs; do
 done
 says=$("$fresh/banda" --version 2>/dev/null || true)
 case $says in
-  "banda $version "*) ;;
+  "banda $version "* | "Banda $version "* | "Banda Dev $version "*) ;;
   *) rm -rf "$fresh"; fail "the new engine says \"$says\", not $version" ;;
 esac
 echo "$says" >"$fresh/version"
