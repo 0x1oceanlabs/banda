@@ -16,6 +16,8 @@ What never goes: a Task's title or words, prompts, answers, paths, addresses, a 
 | `properties.$process_person_profile` | Always `false`: PostHog keeps no profile of a person. |
 | `properties.$geoip_disable` | Always `true`: PostHog derives no place from the address. |
 | `properties.version` | Banda's version. |
+| `properties.commit` | The commit of Banda's source that version was built from. |
+| `properties.date` | That commit's date. |
 | `properties.channel` | `stable` or `dev`. |
 | `properties.os` | `linux`, `macos` or `windows`. |
 
@@ -63,6 +65,8 @@ An example:
     "$geoip_disable": true,
     "$process_person_profile": false,
     "channel": "stable",
+    "commit": "4f1c2d3e5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d",
+    "date": "2026-11-03",
     "os": "linux",
     "source": "page",
     "version": "0.2.0"
@@ -97,7 +101,9 @@ An example:
     "$geoip_disable": true,
     "$process_person_profile": false,
     "channel": "stable",
+    "commit": "4f1c2d3e5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d",
     "country": "DE",
+    "date": "2026-11-03",
     "day": "2026-11-03",
     "locale": "de_DE",
     "os": "linux",

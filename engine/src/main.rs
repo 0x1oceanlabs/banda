@@ -23,8 +23,9 @@
 //!   a refusal on stderr (ADR 0108, decision 3).
 //! - `banda machine` prints what this machine is called and drawn by, its
 //!   name and icon, as its engine says them to every window.
-//! - `banda --version` prints the version and the build id, by which the
-//!   window checks its own copy of this program (ADR 0086, decision 2).
+//! - `banda --version` prints the version, the commit it was built from
+//!   with its date, and the build id, by which the window checks its own
+//!   copy of this program (ADR 0086, decision 2).
 //! - `banda skill` prints the Banda skill, what an Agent needs to know to
 //!   work in Banda and change it; `banda skill <topic>` prints a topic.
 //! - `banda menu [route]` opens the Banda menu in the window, at a route
@@ -691,6 +692,10 @@ impl Failure {
 
 fn main() -> ExitCode {
     banda_kernel::set_version(env!("BANDA_VERSION"));
+    // Where its build was told the commit it is from (`build.rs`).
+    if !env!("BANDA_COMMIT").is_empty() {
+        banda_kernel::set_built(env!("BANDA_COMMIT"), env!("BANDA_DATE"));
+    }
     let mut cli = parse();
     if let Some(machine) = cli.host.take() {
         // What reads this machine's own files, or starts and stops its
@@ -802,16 +807,27 @@ fn main() -> ExitCode {
     }
 }
 
-/// The command line, with `--version` saying the build id after the
-/// version, as `banda 0.3.0 (build 16da2821…)`: the window runs its copy of
-/// this program once with it, and runs the copy only when it says what
-/// the program it copied says (ADR 0086, decision 2).
+/// What `--version` says after the program's name: the version, the
+/// commit it was built from with its date, and the build id last, as
+/// `0.761.0 (a1b2c3d, 2026-11-08) (build 16da2821…)`. The window runs its
+/// copy of this program once with it, and runs the copy only when it says
+/// what the program it copied says (ADR 0086, decision 2).
+fn version_said(built: Option<&str>, build: Option<&str>) -> String {
+    let built = built.map(|built| format!(" ({built})"));
+    let build = build.map(|build| format!(" (build {build})"));
+    [Some(env!("BANDA_VERSION").to_owned()), built, build]
+        .into_iter()
+        .flatten()
+        .collect()
+}
+
+/// The command line, with what `--version` says ([`version_said`]).
 fn parse() -> Cli {
     use clap::{CommandFactory, FromArgMatches};
-    let version = match build_id::own() {
-        Some(build) => format!("{} (build {build})", env!("BANDA_VERSION")),
-        None => env!("BANDA_VERSION").to_owned(),
-    };
+    let version = version_said(
+        banda_kernel::built_said().as_deref(),
+        build_id::own().as_deref(),
+    );
     // clap takes a version that lives as long as the program.
     let version: &'static str = Box::leak(version.into_boxed_str());
     let matches = Cli::command().version(version).get_matches();
@@ -1506,5 +1522,22 @@ fn look(what: Option<LookCommand>, follow: bool, with_parent: bool) -> ExitCode 
             ExitCode::SUCCESS
         }
         Some(LookCommand::Check { files }) => report(apps::SETTINGS.check(&places, &files)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::version_said;
+
+    #[test]
+    fn version_says_the_commit_and_the_build_after_the_version() {
+        let version = env!("BANDA_VERSION");
+        assert_eq!(
+            version_said(Some("a1b2c3d, 2026-11-08"), Some("16da2821")),
+            format!("{version} (a1b2c3d, 2026-11-08) (build 16da2821)")
+        );
+        // A build by hand is told no commit, and one with no build id
+        // says none.
+        assert_eq!(version_said(None, None), version);
     }
 }

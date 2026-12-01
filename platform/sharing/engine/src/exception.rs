@@ -12,10 +12,12 @@ use serde_json::{Value, json};
 /// anyone can send events, and no one can read them (ADR 0039).
 pub const TOKEN: &str = "phc_tf7tVXvPn4DyjtNhwGFYggUcKiyfS4ZWYbhgeBuCem7e";
 
-/// Which Banda sends: its version, its channel and its system.
+/// Which Banda sends: its version, the commit it was built from with its
+/// date (ADR 0092, decision 5), its channel and its system.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Banda {
     pub version: String,
+    pub built: Option<(&'static str, &'static str)>,
     pub channel: &'static str,
     pub os: &'static str,
 }
@@ -25,6 +27,7 @@ impl Banda {
     pub fn this(channel: &'static str) -> Self {
         Self {
             version: banda_kernel::version().to_owned(),
+            built: banda_kernel::built(),
             channel,
             os: std::env::consts::OS,
         }
@@ -50,6 +53,8 @@ pub fn exception(problem: &Problem, id: &str, banda: &Banda) -> Value {
             }],
             "source": problem.source,
             "version": banda.version,
+            "commit": banda.built.map(|(commit, _)| commit),
+            "date": banda.built.map(|(_, date)| date),
             "channel": banda.channel,
             "os": banda.os,
         },
@@ -106,6 +111,7 @@ mod tests {
     fn a_problem_goes_with_its_frames_and_banda_and_nothing_of_the_person() {
         let banda = Banda {
             version: "0.2.0".to_owned(),
+            built: Some(("4f1c2d3e5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d", "2026-11-03")),
             channel: "stable",
             os: "linux",
         };

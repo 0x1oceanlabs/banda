@@ -15,7 +15,15 @@ pub fn markdown(report: &Report) -> String {
 fn write(out: &mut String, report: &Report) -> std::fmt::Result {
     let problem = &report.problem;
     writeln!(out, "# Problem {}\n", problem.fingerprint)?;
-    writeln!(out, "- Banda {}, {}", problem.version, report.system)?;
+    // The commit and its date (ADR 0092, decision 5), which this Banda
+    // knows of its own version alone, and only a release is told: a
+    // release's version names one commit.
+    let built = (problem.version == banda_kernel::version())
+        .then(banda_kernel::built_said)
+        .flatten()
+        .map(|built| format!(" ({built})"))
+        .unwrap_or_default();
+    writeln!(out, "- Banda {}{built}, {}", problem.version, report.system)?;
     writeln!(
         out,
         "- In the {}, {}, first {}, last {}\n",

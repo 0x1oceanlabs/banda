@@ -170,7 +170,8 @@ AppImage on Linux or an Apple silicon app in a zip on macOS, under
 `client/desktop/dist/` (ADR 0033). On Windows, under Git Bash, it packs a
 per-user installer for x64, with the Node the adapters run on there (ADR
 0090). `BANDA_VERSION` names its version; unset, it is the workspace's
-version, marked local. The release workflow packs and publishes Dev on a
+version, marked local. A Dev's or a Stable's `banda --version` says the
+commit it was packed from and that commit's date beside the version. The release workflow packs and publishes Dev on a
 green push to `main`
 ([`.github/workflows/release.yml`](.github/workflows/release.yml)).
 
