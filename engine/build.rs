@@ -18,7 +18,9 @@ fn main() {
     println!("cargo::rustc-env=BANDA_FOLDER={folder}");
     println!("cargo::rustc-env=BANDA_APP_ID={app_id}");
 
-    // Its version (decision 2): 0.X.Y or 0.X.Y-dev.N, or the workspace's.
+    // Its version, as scripts/package.sh hands it: a release's MAJOR.N.0,
+    // or a packed Banda Local's 0.0.0-local (ADR 0092, decisions 3 and 5).
+    // A build by hand has the workspace's, which the updates' tests order.
     let version = Some(said("BANDA_VERSION"))
         .filter(|v| !v.is_empty())
         .unwrap_or_else(|| std::env::var("CARGO_PKG_VERSION").unwrap());

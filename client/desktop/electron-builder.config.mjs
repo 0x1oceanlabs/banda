@@ -14,6 +14,11 @@ export default {
   appId: channel.appId,
   productName: channel.name,
   executableName: channel.folder,
+  // The version alone numbers the build, whatever a runner's environment
+  // counts (ADR 0092, decision 5): both of a Mac's bundle versions are
+  // MAJOR.N.PATCH, and Windows' file version MAJOR.N.PATCH.0.
+  buildVersion: version,
+  buildNumber: "0",
   // The packed package.json: the app's name, version and description, and
   // its entry's name, as main names the window's class (src/main.ts).
   extraMetadata: {

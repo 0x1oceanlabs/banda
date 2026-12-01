@@ -304,6 +304,10 @@ mod tests {
         assert!(is_above("0.1.0", "0.1.0-dev.900"));
         assert!(is_above("0.2.0-dev.1", "0.1.0"));
         assert!(is_above("1.0.0", "0.99.99"));
+        // The first release numbered by main's count is above the last
+        // numbered by a run (ADR 0092, step 4).
+        assert!(is_above("0.1756.0", "0.1.0-dev.969"));
+        assert!(is_above("0.10000.0", "0.9999.0"));
         assert!(!is_above("0.1.0-dev.9", "0.1.0-dev.9"));
         assert!(!is_above("0.1.0-dev.9", "0.1.0"));
         // Nothing is above, or below, what Banda does not publish.

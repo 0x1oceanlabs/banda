@@ -22,6 +22,8 @@ afterEach(() => vi.unstubAllEnvs())
 
 type Resource = { from: string; to: string }
 type Config = {
+  buildVersion: string
+  buildNumber: string
   files: string[]
   extraResources: Resource[]
   linux: { extraResources: Resource[] }
@@ -41,6 +43,16 @@ async function config(): Promise<Config> {
   return ((await import(/* @vite-ignore */ file)) as { default: Config })
     .default
 }
+
+test("the version alone numbers the build, on a Mac and on Windows", async () => {
+  vi.stubEnv("BUILD_NUMBER", "77")
+  // electron-builder writes both of a Mac's bundle versions from these,
+  // and Windows' file version as MAJOR.N.PATCH.<buildNumber>.
+  expect(await config()).toMatchObject({
+    buildVersion: "0.0.0-test",
+    buildNumber: "0",
+  })
+})
 
 test("the app carries the harnesses' host package's adapters beside its engine", async () => {
   expect((await config()).extraResources).toContainEqual({

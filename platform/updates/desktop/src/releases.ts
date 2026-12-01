@@ -14,6 +14,7 @@
  * `dev-linux.yml` to `latest-linux.yml`, which would install Banda over
  * Banda Dev once a release holds both apps' files.
  */
+import { above as isAbove, isVersion } from "@banda/contract/version"
 import { Schema } from "effect"
 import {
   Provider,
@@ -44,38 +45,9 @@ export function sourceOf(source: Source) {
   return { provider: "custom", updateProvider: Releases, ...source } as const
 }
 
-/** A version Banda publishes, in numbers: `0.1.0-dev.N` until ADR 0092's
- * step 4, with `dev` its N, then `MAJOR.N.PATCH`, with none. */
-type Version = { parts: readonly [number, number, number]; dev?: number }
-
-const VERSION =
-  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-dev\.(0|[1-9]\d*))?$/
-
-/** `text` as a version Banda publishes, if it is one. */
-function versionOf(text: string): Version | undefined {
-  const [, major, n, patch, dev] = VERSION.exec(text) ?? []
-  if (major === undefined) return undefined
-  return {
-    parts: [Number(major), Number(n), Number(patch)],
-    ...(dev !== undefined && { dev: Number(dev) }),
-  }
-}
-
-/** Whether `a` is above `b`, as SemVer orders them, and so electron-updater:
- * a plain version above every `-dev.N` of the same numbers. Nothing is
- * above, or below, a version Banda does not publish. */
-export function isAbove(a: string, b: string): boolean {
-  const x = versionOf(a)
-  const y = versionOf(b)
-  if (!x || !y) return false
-  for (const i of [0, 1, 2] as const) {
-    if (x.parts[i] !== y.parts[i]) return x.parts[i] > y.parts[i]
-  }
-  if (x.dev === y.dev) return false
-  if (x.dev === undefined) return true
-  if (y.dev === undefined) return false
-  return x.dev > y.dev
-}
+/** Whether `a` is above `b`, as SemVer orders them, and so
+ * electron-updater: the one order every part of the window reads. */
+export { isAbove }
 
 /** The version in an AppImage's name as electron-builder gives it
  * (`banda-dev-0.1.0-dev.420-x86_64.AppImage`), for `folder`'s app; none
@@ -86,7 +58,7 @@ export function versionInName(
 ): string | undefined {
   if (!name.startsWith(`${folder}-`)) return undefined
   const version = /^(.+)-[^-]+\.AppImage$/.exec(name.slice(folder.length + 1))
-  return version && versionOf(version[1]!) ? version[1] : undefined
+  return version && isVersion(version[1]!) ? version[1] : undefined
 }
 
 const Asset = Schema.Struct({

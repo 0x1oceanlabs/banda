@@ -1,0 +1,9 @@
+# Roma's numbers for a release's version (ADR 0092, decision 5; ADR 0141,
+# decision 2). Only Roma edits this file.
+#
+# A release is MAJOR.N.0. N counts the commits on main's first-parent line
+# up to the release's commit, less `from`, plus 1. MAJOR is a promise to
+# people (ADR 0092, decision 6): at a new one, set `major`, and `from` to
+# about main's count then, so N starts again.
+major = 0
+from = 1
