@@ -427,10 +427,53 @@ fn capital(c: char) -> char {
 /// variables' names ignore case, `Path` for `PATH`, so it is changed in
 /// its place and not set a second time.
 pub fn named<'a, V>(env: &'a BTreeMap<String, V>, name: &str) -> Option<&'a String> {
-    env.keys().find(|key| match cfg!(windows) {
-        true => key.eq_ignore_ascii_case(name),
-        false => key.as_str() == name,
-    })
+    env.keys().find(|key| same_variable(key, name))
+}
+
+/// Whether `a` and `b` name one variable: on Windows whatever their case.
+fn same_variable(a: &str, b: &str) -> bool {
+    match cfg!(windows) {
+        true => a.eq_ignore_ascii_case(b),
+        false => a == b,
+    }
+}
+
+/// What a program started inside the Banda whose program is `banda` is
+/// told of it, in `env`, what the program adds to the environment it
+/// starts in (ADR 0141, decision 4): the folder of `banda` first on its
+/// PATH, `env`'s or the host's, so `banda` there is this Banda's, and
+/// `banda` itself in [`BANDA_VARIABLE`](crate::BANDA_VARIABLE), which
+/// holds where a shell puts another folder first. A program that takes
+/// PATH away (`unset`) keeps none, and where neither it nor the host has
+/// one, none is made of that folder alone: what starts it finds programs
+/// where the system does. On Windows `env`'s may be `Path`.
+pub fn inside(banda: &Path, env: &mut BTreeMap<String, String>, unset: &[String]) {
+    let Some(banda_text) = banda.to_str() else {
+        return;
+    };
+    env.insert(crate::BANDA_VARIABLE.to_owned(), banda_text.to_owned());
+    let named = named(env, "PATH").cloned();
+    if named.is_none() && unset.iter().any(|name| same_variable(name, "PATH")) {
+        return;
+    }
+    let Some(folder) = banda.parent() else {
+        return;
+    };
+    let rest = (named.as_ref())
+        .and_then(|name| env.get(name))
+        .map_or_else(path, OsString::from);
+    if rest.is_empty() {
+        return;
+    }
+    let after = std::env::split_paths(&rest)
+        .filter(|other| other != folder && !other.as_os_str().is_empty());
+    let folders = std::iter::once(folder.to_owned()).chain(after);
+    if let Some(path) = std::env::join_paths(folders)
+        .ok()
+        .and_then(|path| path.into_string().ok())
+    {
+        env.insert(named.unwrap_or_else(|| "PATH".to_owned()), path);
+    }
 }
 
 /// Why this host refuses `name` for a file or a folder, if it does: on
@@ -586,6 +629,32 @@ pub fn tried<T>(act: impl FnMut() -> io::Result<T>) -> io::Result<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn inside_a_banda_its_folder_is_first_on_path_and_its_program_is_named() {
+        let banda = Path::new("/opt/banda/bin/banda");
+        // PATH's folders are apart by `;` on Windows.
+        let apart = if cfg!(windows) { ';' } else { ':' };
+        let first = format!("/opt/banda/bin{apart}");
+        let path = format!("/usr/bin{apart}/opt/banda/bin{apart}/bin");
+        let mut env = BTreeMap::from([("PATH".to_owned(), path.clone())]);
+        inside(banda, &mut env, &[]);
+        assert_eq!(env["PATH"], format!("{first}/usr/bin{apart}/bin"), "once");
+        assert_eq!(env[crate::BANDA_VARIABLE], "/opt/banda/bin/banda");
+        // Windows' names of variables ignore case: there `Path` is PATH.
+        let mut env = BTreeMap::from([("Path".to_owned(), path)]);
+        inside(banda, &mut env, &[]);
+        if cfg!(windows) {
+            assert_eq!(env.keys().collect::<Vec<_>>(), ["BANDA_BIN", "Path"]);
+            assert_eq!(env["Path"], format!("{first}/usr/bin{apart}/bin"));
+        } else {
+            assert!(env["PATH"].starts_with(&first), "the host's, after it");
+        }
+        // A program that takes PATH away gets none back.
+        let mut env = BTreeMap::new();
+        inside(banda, &mut env, &["PATH".to_owned()]);
+        assert_eq!(env.keys().collect::<Vec<_>>(), ["BANDA_BIN"]);
+    }
 
     #[test]
     fn on_windows_a_path_is_on_this_machine_on_a_drive_only_never_a_share_a_device_or_a_stream() {

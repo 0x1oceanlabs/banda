@@ -60,6 +60,9 @@ pub struct Fenced {
     fence: Fence,
     /// The `banda` that is the launcher: the engine's own running program.
     launcher: PathBuf,
+    /// This Banda's own `banda`, which each program started here is told
+    /// of ([`Fenced::banda`]); none in a test that names none.
+    banda: Option<PathBuf>,
 }
 
 /// The Person's SSH agents, as the engine finds them as it starts (ADR
@@ -97,6 +100,7 @@ impl Local {
             agents: SshAgents::default(),
             fence,
             launcher: launcher(),
+            banda: None,
         }
     }
 
@@ -108,6 +112,7 @@ impl Local {
             agents: SshAgents::default(),
             fence,
             launcher: launcher(),
+            banda: None,
         }
     }
 }
@@ -126,6 +131,25 @@ impl Fenced {
     pub fn launcher(mut self, banda: impl Into<PathBuf>) -> Self {
         self.launcher = banda.into();
         self
+    }
+
+    /// This Banda's own program, `banda`: each program started here, a
+    /// Harness's, a terminal's or an act's, finds it first on its PATH
+    /// and is told where it is, so inside a Banda `banda` is the Banda
+    /// one is in (ADR 0141, decision 4; [`banda_kernel::host::inside`]).
+    /// Its folder is one the fence leaves to run (`Spec::holes`).
+    pub fn banda(mut self, banda: impl Into<PathBuf>) -> Self {
+        self.banda = Some(banda.into());
+        self
+    }
+
+    /// `program`, told of this Banda's own `banda` when there is one.
+    fn inside(&self, program: &Program) -> Program {
+        let mut program = program.clone();
+        if let Some(banda) = &self.banda {
+            banda_kernel::host::inside(banda, &mut program.env, &program.unset);
+        }
+        program
     }
 
     /// The Person's SSH agents `agents`, which the base's caller found
@@ -345,6 +369,7 @@ impl Fenced {
 
 impl Environment for Fenced {
     fn spawn(&self, program: &Program, input: Input) -> io::Result<Started> {
+        let program = &self.inside(program);
         #[cfg(target_os = "linux")]
         if let (Some(base), Some(holes)) = (&self.base, program.holes()) {
             return self.behind(base, program, holes, input);
@@ -353,7 +378,7 @@ impl Environment for Fenced {
     }
 
     fn pty(&self, program: &Program, size: PtySize) -> io::Result<(Started, Pty)> {
-        Local.pty(program, size)
+        Local.pty(&self.inside(program), size)
     }
 
     fn fence(&self) -> Fence {

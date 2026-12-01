@@ -174,6 +174,14 @@ pub const TOKEN_VARIABLE: &str = "BANDA_TOKEN";
 /// The variable that says where the engine that gave the pass listens.
 pub const ENGINE_VARIABLE: &str = "BANDA_ENGINE";
 
+/// The variable that names this Banda's own `banda` to what the engine
+/// starts, a terminal's program or a Harness's process, which all they
+/// start inherits: a Banda's command among the Person's runs it when it is
+/// called as `banda`, so inside a Banda `banda` is the Banda one is in
+/// even where a shell put another first on its PATH (ADR 0141, decision
+/// 4; [`host::inside`]).
+pub const BANDA_VARIABLE: &str = "BANDA_BIN";
+
 /// The variables that hand `banda` `pass`, from the engine at `engine`.
 pub fn pass_env(pass: String, engine: String) -> [(&'static str, String); 2] {
     [(TOKEN_VARIABLE, pass), (ENGINE_VARIABLE, engine)]

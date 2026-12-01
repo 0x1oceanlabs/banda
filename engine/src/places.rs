@@ -127,6 +127,43 @@ pub fn door_port() -> u16 {
 /// (`client/desktop/src/channel.ts`).
 pub const FOLDER: &str = env!("BANDA_FOLDER");
 
+/// Puts `banda-dev` beside `program`, Banda Dev's own, as a link to it,
+/// so in its Panes and its Agents' shells both names are the Banda one
+/// is in (ADR 0141, decision 4). Banda's own name is `banda` already, and
+/// a checkout's has no command. Only beside a copy the app keeps in
+/// `data` (`engine/<version>/`), which is made once and never written
+/// again: never in a package manager's folder, nor in a signed app.
+///
+/// On Unix it is a link by name, `banda-dev -> banda`, which says what
+/// it is. Not on Windows yet (#1978): a link by name needs a right
+/// there, and a hard link is a second name of a running program, which
+/// the window's removal of an old copy does not expect (`program.ts`).
+pub fn also_named(program: &Path, data: &Path) {
+    also_named_in(FOLDER, program, data);
+}
+
+/// [`also_named`], for the Banda that keeps its things in `folder`.
+fn also_named_in(folder: &str, program: &Path, data: &Path) {
+    if folder != "banda-dev" {
+        return;
+    }
+    let copies = dunce::canonicalize(data.join("engine")).ok();
+    let kept = program.parent().and_then(Path::parent);
+    if kept.is_none() || kept != copies.as_deref() {
+        return;
+    }
+    #[cfg(unix)]
+    {
+        let named = program.with_file_name(folder);
+        if named.symlink_metadata().is_ok() {
+            return;
+        }
+        if let Err(error) = std::os::unix::fs::symlink("banda", &named) {
+            tracing::warn!(named = %named.display(), %error, "Banda Dev's program is not there as banda-dev too");
+        }
+    }
+}
+
 /// The app's bundle ID on macOS, as the window's `channel.ts` names it:
 /// `so.banda.app`, `so.banda.dev` or `so.banda.local` (build.rs).
 pub const APP_ID: &str = env!("BANDA_APP_ID");
@@ -420,6 +457,36 @@ pub fn write_private_unsynced(path: &Path, bytes: &[u8]) -> std::io::Result<()> 
 #[cfg(test)]
 mod moving_tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn banda_dev_s_copy_is_there_as_banda_dev_too_and_no_other_program_is() {
+        let base = tempfile::tempdir().unwrap();
+        let data = dunce::canonicalize(base.path()).unwrap();
+        let program = |at: &str| {
+            let program = data.join(at).join("banda");
+            std::fs::create_dir_all(program.parent().unwrap()).unwrap();
+            std::fs::write(&program, "the program").unwrap();
+            program
+        };
+        let copy = program("engine/0.1763.0");
+        also_named_in("banda-dev", &copy, &data);
+        also_named_in("banda-dev", &copy, &data);
+        let named = copy.with_file_name("banda-dev");
+        assert_eq!(std::fs::read_link(&named).unwrap(), Path::new("banda"));
+        assert_eq!(std::fs::read_to_string(named).unwrap(), "the program");
+        // Banda's is `banda` already; a checkout's has no command.
+        for folder in ["banda", "banda-local"] {
+            let copy = program(&format!("engine/of-{folder}"));
+            also_named_in(folder, &copy, &data);
+            let beside = std::fs::read_dir(copy.parent().unwrap()).unwrap();
+            assert_eq!(beside.count(), 1, "{folder}");
+        }
+        // Only beside a copy the app keeps: not where it was packed.
+        let packed = program("app/resources");
+        also_named_in("banda-dev", &packed, &data);
+        assert!(!packed.with_file_name("banda-dev").exists());
+    }
 
     #[test]
     fn a_secret_kept_for_a_move_is_taken_once_and_only_by_its_own_process() {
