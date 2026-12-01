@@ -41,6 +41,23 @@ export const CHANNELS = {
 export const channel =
   CHANNELS[(process.env.BANDA_CHANNEL ?? "local") as keyof typeof CHANNELS]
 
+/** The page's own name, which signs each title it writes: alone, or
+ * after a Pane's (client/web's index.html and Popped.tsx, which
+ * channel.test.ts reads). One page is built for every channel. */
+const PAGE_NAME = "Banda"
+const SIGNED = ` — ${PAGE_NAME}`
+
+/**
+ * A window's title, from the one its page wrote: the app's `name` where
+ * the page signed with its own, and alone where the page wrote none, so
+ * Banda Dev's windows and a checkout's say which Banda they are (ADR
+ * 0141, decision 5).
+ */
+export function titled(page: string, name: string = channel.name): string {
+  if (page === "" || page === PAGE_NAME) return name
+  return page.endsWith(SIGNED) ? page.slice(0, -PAGE_NAME.length) + name : page
+}
+
 /** What Banda's places are found from: this system, or a test's. */
 export type System = {
   platform: NodeJS.Platform

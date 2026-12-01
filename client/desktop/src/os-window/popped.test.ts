@@ -113,7 +113,6 @@ it.effect(
           height: 600,
           minWidth: 320,
           minHeight: 240,
-          title: "Banda",
         },
       ])
       expect(made[0]!.did).toEqual([`load ${PAGE}#pane/p-1`])

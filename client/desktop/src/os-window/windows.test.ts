@@ -39,6 +39,9 @@ vi.mock("electron", async () => {
     restore() {
       this.did.push("restore")
     }
+    setTitle(title: string) {
+      this.did.push(`title ${title}`)
+    }
     flashFrame(on: boolean) {
       this.did.push(`flash ${on}`)
     }
@@ -180,7 +183,8 @@ it.effect(
         height: 820,
         minWidth: 640,
         minHeight: 420,
-        title: "Banda",
+        // A build from a checkout, as the tests are.
+        title: "Banda Local",
         show: false,
         backgroundColor: "#main",
         webPreferences: {
@@ -205,6 +209,14 @@ it.effect(
       opened.emit("focus")
       expect(asked).toEqual(["followDock", "followDock"])
       expect(opened.did.at(-1)).toBe("flash false")
+      // The page signs its title "Banda"; the window's is the app's name.
+      const titling = { preventDefault: vi.fn() }
+      opened.emit("page-title-updated", titling, "x — Banda", true)
+      expect(titling.preventDefault).toHaveBeenCalled()
+      expect(opened.did.at(-1)).toBe("title x — Banda Local")
+      // One Chromium made up of the page's address is not the page's.
+      opened.emit("page-title-updated", titling, "app://banda/x", false)
+      expect(opened.did.at(-1)).toBe("title Banda Local")
       // Off macOS it closes as it is asked to, and its Panes' own
       // windows go with it.
       const close = { preventDefault: vi.fn() }

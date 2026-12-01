@@ -24,6 +24,7 @@ import {
   shell,
   type WebContents,
 } from "electron"
+import { channel, titled } from "../channel"
 import { hidesOnClose } from "../closing"
 import { revive } from "../revive"
 import { Dock } from "./dock"
@@ -41,10 +42,10 @@ export type Root = {
 }
 
 /** What a window that shows the page is made with, but for what the look
- * and the page decide. */
+ * and the page decide, and its title, which is the app's name. */
 export type PageOptions = Omit<
   BrowserWindowConstructorOptions,
-  "show" | "backgroundColor" | "webPreferences"
+  "show" | "backgroundColor" | "webPreferences" | "title"
 >
 
 export class Windows extends Context.Service<
@@ -108,6 +109,7 @@ const make = (root: Root) =>
           (made) =>
             new BrowserWindow({
               ...options,
+              title: channel.name,
               show: false,
               ...made,
               webPreferences: {
@@ -133,6 +135,13 @@ const make = (root: Root) =>
           opened.on("minimize", dock.follow)
           opened.on("closed", dock.follow)
           opened.on("focus", () => opened.flashFrame(false))
+          // The page signs its titles "Banda"; the window's say which
+          // Banda it is. A title Chromium made up of an address is not
+          // the page's.
+          opened.on("page-title-updated", (event, title, explicit) => {
+            event.preventDefault()
+            opened.setTitle(titled(explicit ? title : ""))
+          })
           const contents = opened.webContents
           // A page whose process died loads again, as it was (#343).
           revive(contents)
@@ -167,7 +176,6 @@ const make = (root: Root) =>
             height: 820,
             minWidth: 640,
             minHeight: 420,
-            title: "Banda",
           },
           true,
           shows

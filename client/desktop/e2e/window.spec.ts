@@ -78,6 +78,16 @@ test("a Person makes a Project, starts a Thread in it, and works with it", async
   ).toEqual(["Banda Local", join(window.dir, "state", "window")])
 
   await expect(page.getByRole("region", { name: "New Task" })).toBeVisible()
+  // Its window is titled as the app is named, though its page signs
+  // "Banda" (ADR 0141, decision 5).
+  expect(await page.title()).toBe("Banda")
+  await expect
+    .poll(async () =>
+      (await window.app.browserWindow(page)).evaluate((shown) =>
+        shown.getTitle()
+      )
+    )
+    .toBe("Banda Local")
   await page.screenshot({ path: "test-results/0-welcome.png" })
   const { thread, composer } = await firstThread(page)
   await expect(page.getByRole("region", { name: "New Task" })).toBeVisible()
