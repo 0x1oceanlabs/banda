@@ -7,8 +7,10 @@ for each device that comes in at its door, a call reads and writes its
 caller's, and a change's event names its device, so a window follows its
 own. This machine's own window's is the one a program on the machine
 reaches too, the CLI and an Agent under its pass. A device new to the
-engine starts with one empty workspace. What an Agent opens is placed in
-each arrangement that shows its Task, under one ID: its tools open, move
+engine starts with one empty workspace, and a device removed takes its
+arrangement with it: the part hears the devices say `removed`. What an
+Agent opens is placed in each arrangement that shows its Task, under one
+ID, the one it has where a device shows it already: its tools open, move
 and close the Pane in every one that has it, and list them together.
 
 ## Where things are

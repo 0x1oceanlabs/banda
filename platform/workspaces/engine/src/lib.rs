@@ -18,14 +18,17 @@
 //! change's event names that device, so a window follows only its own.
 //! This machine's own window's is the one a program on the machine
 //! reaches too, the CLI and an Agent under its pass, which have no
-//! device. A device new here starts with one empty workspace.
+//! device. A device new here starts with one empty workspace, and one
+//! removed takes its arrangement with it: the workspaces hear the devices
+//! say so (`removed-devices` in `app.toml`).
 //!
 //! What an Agent opens shows beside its Thread on every device that shows
 //! that Thread: `open_pane` places the Pane in this machine's own
 //! window's arrangement as ever, and in each other arrangement kept here
-//! that shows the Thread, under one ID, with an event for each that
-//! changed. `move_pane` and `close_pane` reach the Pane in each
-//! arrangement that has it, and `panes` answers for them together.
+//! that shows the Thread, under one ID, the one it has where an
+//! arrangement shows it already, with an event for each that changed.
+//! `move_pane` and `close_pane` reach the Pane in each arrangement that
+//! has it, and `panes` answers for them together.
 //!
 //! An Agent arranges through its tools alone (ADR 0032): it sees its
 //! Project's Panes, and the other Projects' outlines when its Person lets it;
@@ -62,8 +65,8 @@ pub use banda_tiling::model;
 use banda_tiling::{commands, placing};
 
 use banda_kernel::{
-    AgentId, Call, DeviceId, Error, Kind, Module, ModuleProject, Nothing, Participant, ProjectId,
-    Reach, Refusal, Right, Scope, Tool, Tx, Wall,
+    AgentId, Call, DeviceId, Error, Kind, Listener, Module, ModuleProject, Nothing, Participant,
+    ProjectId, Reach, Refusal, Right, Scope, Tool, Tx, Wall,
 };
 pub use commands::{
     Arrange, Fill, Height, Maximize, MoveColumn, MovePane, MoveWorkspace, OneColumn, OnePane, Open,
@@ -82,6 +85,11 @@ use uuid::Uuid;
 
 /// The version of every event this module writes.
 pub const VERSION: u32 = 1;
+
+/// The name of the listener of the devices removed, which the kernel
+/// keeps its place in the log by, and `app.toml` declares what it hears
+/// by.
+const REMOVED: &str = "removed-devices";
 
 /// The module's settings file in `~/.config/banda` (ADR 0016): the
 /// Tiling's, `tiling.toml`. How the Tiling behaves the Person means
@@ -677,7 +685,8 @@ pub enum Change {
 pub struct Opened {
     /// The Pane: a new one's ID is derived from the command's ID
     /// (`model::Seed`), so the client that sent it knows it before this
-    /// answer.
+    /// answer. One an Agent opens that another device shows already
+    /// takes the ID it has there.
     pub pane: PaneId,
     /// False when the workspaces showed it already.
     pub new: bool,
@@ -746,8 +755,13 @@ impl Module for Workspaces {
         ]
     }
 
+    fn manifest(&self) -> &'static str {
+        include_str!("../../app.toml")
+    }
+
     /// The first arrangement of this machine's own window, one empty
-    /// workspace, made once, so its ID holds from the first read.
+    /// workspace, made once, so its ID holds from the first read. And it
+    /// hears the devices removed from here on, from where it last heard.
     async fn opened(&self, project: ModuleProject) -> Result<(), Error> {
         project
             .write(|tx| {
@@ -761,7 +775,10 @@ impl Module for Workspaces {
                 )?;
                 Ok(())
             })
-            .await
+            .await?;
+        let heard = project.listen(REMOVED, project.hears(REMOVED)?).await?;
+        tokio::spawn(forget(heard));
+        Ok(())
     }
 
     fn right(&self, method: &str) -> Option<Right> {
@@ -1061,12 +1078,21 @@ struct ForAgent {
 }
 
 impl ForAgent {
+    /// The Pane of `list` that shows it already, if one does.
+    fn shown(&self, list: &Arrangement) -> Option<PaneId> {
+        model::showing_asked(list, &self.facts.leads, &self.shows).map(|shown| shown.id)
+    }
+
     /// Opens it at `place`, or where the Flow says with none: one shown
-    /// already stays where it is. The Pane, and whether it is a new one.
+    /// already stays where it is. A new one takes the ID `id`, the one
+    /// another arrangement shows it under, so a Pane has one ID on every
+    /// device; with none, or where `list` holds that ID for another
+    /// Pane, the seed's. The Pane, and whether it is a new one.
     fn open(
         &self,
         list: &mut Arrangement,
         place: Option<Place>,
+        id: Option<PaneId>,
         seed: &Seed,
     ) -> Result<(PaneId, bool), Refusal> {
         let ForAgent {
@@ -1078,8 +1104,8 @@ impl ForAgent {
             by,
         } = self;
         let (grouped, scratch, thread) = (*grouped, *scratch, *thread);
-        if let Some(shown) = model::showing_asked(list, &facts.leads, shows) {
-            return Ok((shown.id, false));
+        if let Some(shown) = self.shown(list) {
+            return Ok((shown, false));
         }
         // A kind that opens as a Group of its own does so here too, unless
         // it goes into another Pane's column, which stays as it is.
@@ -1111,6 +1137,7 @@ impl ForAgent {
             // Its new column is as wide as its kind's rule says.
             width: facts.width(&shows.kind),
             by: Some(*by),
+            id: id.filter(|id| model::panes(list).all(|pane| pane.id != *id)),
             ..Opening::of(shows.clone())
         };
         let pane = model::open(list, opening, seed)?;
@@ -1254,9 +1281,13 @@ impl Workspaces {
                     let thread = said.thread.to_string();
                     tx.emit("pane.asked", VERSION, Some(&thread), author, said)?;
                 }
+                // One shown already in an arrangement keeps its ID in each
+                // it is new in: the first's, this machine's own window's
+                // before another device's.
+                let id = all.iter().find_map(|(_, list)| opening.shown(list));
                 let mut opened = changing.each(tx, &all, |list, seed| {
                     let place = beside.and_then(|beside| beside.place(list, wall).ok());
-                    opening.open(list, place, seed)
+                    opening.open(list, place, id, seed)
                 })?;
                 // The caller's own answers: another device's that refuses
                 // keeps its own as it was.
@@ -1317,7 +1348,7 @@ impl Workspaces {
                 if placing::agents_place(list, &opening.facts.leads, project, thread).is_none() {
                     return Ok((None, false));
                 }
-                let (pane, new) = opening.open(list, None, seed)?;
+                let (pane, new) = opening.open(list, None, None, seed)?;
                 Ok((Some(pane), new))
             })
             .await?;
@@ -1397,6 +1428,44 @@ impl Workspaces {
             Ok(did.swap_remove(shown).map(|()| Done {})?)
         })
         .await
+    }
+}
+
+/// Lets go of what is kept for each device removed, as the devices say it
+/// (ADR 0127, decision 3): its arrangement, with its Undo and what is set
+/// aside, and what it placed through. Each once, acked in the change
+/// that lets go. This machine's own window's is kept under no device's
+/// ID, so it never goes; and no event says it, as no page is left to
+/// follow a removed device's.
+async fn forget(mut heard: Listener) {
+    loop {
+        let removed = match heard.next().await {
+            Ok(Some(removed)) => removed,
+            Ok(None) => return,
+            Err(error) => {
+                tracing::warn!(%error, "the workspaces stopped hearing the devices removed");
+                return;
+            }
+        };
+        let Some(project) = heard.project() else {
+            return;
+        };
+        let ack = heard.ack(&removed);
+        let device =
+            (removed.subject.as_deref()).and_then(|device| device.parse::<DeviceId>().ok());
+        let gone = project.write(move |tx| {
+            if let Some(device) = device {
+                let row = Whose(Some(device)).row();
+                for kept in ["workspaces_arrangements", "workspaces_placed"] {
+                    let gone = format!("DELETE FROM {kept} WHERE device = ?1");
+                    tx.sql().execute(&gone, [&row])?;
+                }
+            }
+            tx.ack(&ack)
+        });
+        if let Err(error) = gone.await {
+            tracing::warn!(%error, "a removed device's arrangement was not let go");
+        }
     }
 }
 
@@ -1801,6 +1870,37 @@ mod tests {
         assert!(seen(&list, walled, b).is_err());
         assert!(seen(&list, let_see, b).is_ok());
         assert_eq!(seen(&list, walled, c).unwrap().by, Some(agent));
+    }
+
+    #[test]
+    fn a_pane_new_here_takes_the_id_it_has_elsewhere_unless_another_pane_holds_it() {
+        let project = ProjectId::new();
+        let shown = |n: u32| Shown {
+            project,
+            kind: "a.a".into(),
+            args: json!({ "n": n }),
+        };
+        let opening = ForAgent {
+            shows: shown(1),
+            facts: Workspaces::new().facts(),
+            grouped: false,
+            scratch: false,
+            thread: None,
+            by: AgentId::new(),
+        };
+        let seed = || Seed::of(&Uuid::now_v7().to_string());
+        let elsewhere = PaneId::new();
+        let mut list = model::start_at(WorkspaceId::new());
+        let opened = opening.open(&mut list, None, Some(elsewhere), &seed());
+        assert_eq!(opened.unwrap(), (elsewhere, true));
+        // An arrangement that holds the ID for another Pane, as one whose
+        // args changed here alone: the new one takes the command's.
+        let mut list = model::start_at(WorkspaceId::new());
+        let other = model::open(&mut list, Opening::of(shown(2)), &seed()).unwrap();
+        let seed = seed();
+        let opened = opening.open(&mut list, None, Some(other), &seed);
+        assert_eq!(opened.unwrap(), (seed.pane(), true));
+        assert_eq!(model::panes(&list).count(), 2);
     }
 
     #[test]

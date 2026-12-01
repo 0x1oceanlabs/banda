@@ -3,8 +3,8 @@
 //! and each change said in one event.
 
 use banda_kernel::{
-    AgentId, Answer, Caller, Code, CommandId, DeviceId, Kernel, Participant, PersonId, ProjectId,
-    Refusal,
+    AgentId, Answer, Call, Caller, Code, CommandId, DeviceId, Kernel, Kind, Module, Participant,
+    PersonId, ProjectId, Refusal, Right, Scope,
 };
 use banda_workspaces::model::{ColumnId, PaneId, Seed, WorkspaceId};
 use banda_workspaces::tiling::{Flow, Opens, Rule, Tiling};
@@ -64,6 +64,43 @@ fn own_tabs(args: &Value, project: ProjectId) -> Value {
     };
     let own = tabs.iter().filter(|tab| tab["agents"] == json!(project));
     json!({ "tabs": own.collect::<Vec<_>>() })
+}
+
+/// The devices, as much of them as the workspaces hear: any command says
+/// in the machine's log that the device it names was removed. The module
+/// itself is in its crate, with its tests.
+struct Devices;
+
+#[async_trait::async_trait]
+impl Module for Devices {
+    fn name(&self) -> &'static str {
+        "devices"
+    }
+
+    fn scope(&self) -> Scope {
+        Scope::Machine
+    }
+
+    fn migrations(&self) -> &'static [&'static str] {
+        &[]
+    }
+
+    fn right(&self, _: &str) -> Option<Right> {
+        Some(Right::Manage)
+    }
+
+    fn kind(&self, _: &str) -> Option<Kind> {
+        Some(Kind::Command)
+    }
+
+    async fn call(&self, call: Call, _: &str, params: Value) -> Result<Value, Refusal> {
+        let by = call.participant();
+        call.command(move |tx| {
+            tx.emit("removed", 1, params["device"].as_str(), by, &Value::Null)?;
+            Ok(Value::Null)
+        })
+        .await
+    }
 }
 
 struct Machine {
@@ -144,6 +181,7 @@ impl Machine {
         let kernel = Kernel::builder(root.join("projects"), root.join("data"), owner)
             .machine(root.join("state/machine"))
             .module(workspaces)
+            .module(Devices)
             .open()
             .await
             .unwrap();
@@ -2528,4 +2566,185 @@ async fn an_arrangement_that_cannot_be_read_keeps_no_agents_pane_from_the_rest()
     }
     let seen = machine.agent(agent, work, "workspaces.panes", json!({}));
     assert!(!panes(&seen.await.unwrap()).is_empty());
+}
+
+/// Removes `device`, as the devices say it, and waits until the
+/// workspaces heard: a device removed after it, they hear after it.
+async fn removed(machine: &Machine, device: &Value) {
+    let remove = |device: &Value| machine.command("devices.remove", json!({ "device": device }));
+    remove(device).await.unwrap();
+    // The workspaces hear in the log's order, so once a device with an
+    // arrangement, removed after it, has none, they heard this one too.
+    let last = machine.at(DeviceId::new());
+    last.open("last").await;
+    remove(&json!(last.device)).await.unwrap();
+    for _ in 0..500 {
+        if ids(&last.list().await).is_empty() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("the workspaces did not hear that a device was removed");
+}
+
+/// How many rows the machine's database keeps for `device` in `table`,
+/// read with the machine closed.
+fn rows_of(root: &Path, table: &str, device: &str) -> i64 {
+    let kept = std::fs::read_dir(root.join("state/machine")).unwrap();
+    let rows = kept.flatten().find_map(|file| {
+        let sql = rusqlite::Connection::open(file.path()).ok()?;
+        let count = format!("SELECT count(*) FROM {table} WHERE device = ?1");
+        sql.query_row(&count, [device], |row| row.get(0)).ok()
+    });
+    rows.expect("the machine's database holds the table")
+}
+
+#[tokio::test]
+async fn a_removed_device_takes_its_arrangement_with_it() {
+    let root = tempfile::tempdir().unwrap();
+    let owner = PersonId::new();
+    let machine = Machine::open(root.path(), owner).await;
+    let (tab, other) = (machine.at(DeviceId::new()), machine.at(DeviceId::new()));
+    let first = tab.list().await;
+
+    // The tab has an arrangement, some of it set aside, and a position of
+    // another machine's log it placed through; the window and another
+    // device have theirs.
+    tab.open("a").await;
+    tab.command("workspaces.set_aside", json!({}))
+        .await
+        .unwrap();
+    tab.open("b").await;
+    let asked = json!({ "from": ProjectId::new(), "at": 5, "by": AgentId::new(),
+        "thread": Uuid::now_v7(), "project": ProjectId::new(), "kind": "git.diff",
+        "args": { "scope": { "kind": "changes" } } });
+    tab.command("workspaces.place_asked", asked).await.unwrap();
+    let pane = json!({ "project": ProjectId::new(), "kind": "browser.browser",
+        "args": { "url": "w" } });
+    machine.command("workspaces.open", pane).await.unwrap();
+    other.open("o").await;
+    let (window, others) = (machine.list().await, other.list().await);
+    let said = machine.events().await;
+
+    removed(&machine, &json!(tab.device)).await;
+
+    // Paired anew under that ID it would start empty, as a device new
+    // here, with nothing set aside; and no event says so.
+    let (tab, other) = (tab.device, other.device);
+    let anew = machine.at(tab).list().await;
+    assert_eq!(anew["workspaces"], first["workspaces"]);
+    assert_eq!(anew["aside"], Value::Null);
+    // The window's own and another device's are as they were, also after
+    // a removal that names no device: this machine's own window's row is
+    // kept under no device's ID.
+    removed(&machine, &json!("here")).await;
+    removed(&machine, &json!(DeviceId::new())).await;
+    assert_eq!(machine.list().await["workspaces"], window["workspaces"]);
+    assert_eq!(
+        machine.at(other).list().await["workspaces"],
+        others["workspaces"]
+    );
+    let after = machine.events().await;
+    // But for the three devices `removed` opens a Pane on, to wait by.
+    assert_eq!(after.len(), said.len() + 3);
+    assert!(after[said.len()..].iter().all(|(kind, _)| kind == "opened"));
+
+    drop(machine);
+    for table in ["workspaces_arrangements", "workspaces_placed"] {
+        assert_eq!(rows_of(root.path(), table, &tab.to_string()), 0);
+    }
+    assert_eq!(rows_of(root.path(), "workspaces_arrangements", "here"), 1);
+    let kept = rows_of(root.path(), "workspaces_arrangements", &other.to_string());
+    assert_eq!(kept, 1);
+    // Heard once: after a restart nothing goes again.
+    let machine = Machine::open(root.path(), owner).await;
+    machine.at(tab).open("c").await;
+    removed(&machine, &json!(DeviceId::new())).await;
+    assert_eq!(ids(&machine.at(tab).list().await).len(), 1);
+}
+
+#[tokio::test]
+async fn a_pane_one_device_shows_already_has_its_id_on_every_device() {
+    let root = tempfile::tempdir().unwrap();
+    let machine = Machine::open(root.path(), PersonId::new()).await;
+    let work = machine.project("Work").await;
+    let (agent, thread) = (AgentId::new(), Uuid::now_v7());
+    let tab = machine.at(DeviceId::new());
+    let tool = |method: &'static str, params: Value| {
+        let caller = agent_in(agent, work, thread);
+        let answer = machine.answer_from(CommandId::new(), caller, method, params);
+        async { answer.await.map(|answer| answer.value) }
+    };
+    // Both show the Agent's Task, and the tab the Diff, which the Person
+    // opened there.
+    let task = json!({ "project": work, "kind": "agents.task", "args": { "thread": thread } });
+    let in_window = machine.command("workspaces.open", task.clone()).await;
+    tab.command("workspaces.open", task).await.unwrap();
+    let mut diff = changes();
+    diff["project"] = json!(work);
+    let theirs = tab.command("workspaces.open", diff).await.unwrap();
+    let shown = tab.list().await;
+
+    // The Agent opens the Diff: new in the window, under the ID it has in
+    // the tab, which stays as it was.
+    let opened = tool("workspaces.open_pane", changes()).await.unwrap();
+    assert_eq!(opened, json!({ "pane": theirs["pane"], "new": true }));
+    let window = machine.list().await;
+    assert_eq!(
+        group_of(&window, &opened["pane"]),
+        group_of(&window, &in_window.unwrap()["pane"])
+    );
+    assert_eq!(tab.list().await["workspaces"], shown["workspaces"]);
+    // One Pane to the Agent: listed once, its own, the one it opened.
+    let seen = tool("workspaces.panes", json!({})).await.unwrap();
+    let diffs: Vec<_> = (panes(&seen).into_iter())
+        .filter(|pane| pane["kind"] == "git.diff")
+        .collect();
+    assert_eq!(diffs.len(), 1);
+    assert_eq!(
+        (&diffs[0]["id"], &diffs[0]["yours"]),
+        (&opened["pane"], &json!(true))
+    );
+    // Its close takes the one it opened, and leaves the Person's.
+    let close = json!({ "pane": opened["pane"] });
+    tool("workspaces.close_own", close).await.unwrap();
+    assert!(!ids(&machine.list().await).contains(&opened["pane"]));
+    assert_eq!(tab.list().await["workspaces"], shown["workspaces"]);
+}
+
+#[tokio::test]
+async fn an_agents_command_sent_again_after_a_close_on_one_device_places_nothing() {
+    let root = tempfile::tempdir().unwrap();
+    let machine = Machine::open(root.path(), PersonId::new()).await;
+    let work = machine.project("Work").await;
+    let (agent, thread) = (AgentId::new(), Uuid::now_v7());
+    let tab = machine.at(DeviceId::new());
+    let task = json!({ "project": work, "kind": "agents.task", "args": { "thread": thread } });
+    machine
+        .command("workspaces.open", task.clone())
+        .await
+        .unwrap();
+    tab.command("workspaces.open", task).await.unwrap();
+    let command = CommandId::new();
+    let open = || {
+        let caller = agent_in(agent, work, thread);
+        machine.answer_from(command, caller, "workspaces.open_pane", changes())
+    };
+    let first = open().await.unwrap();
+    for list in [machine.list().await, tab.list().await] {
+        assert!(ids(&list).contains(&first.value["pane"]));
+    }
+
+    // The Person closes it in the tab, and the command comes again: its
+    // receipt answers before the workspaces see it, as the first time,
+    // with the same place in the log, and the tab keeps it closed.
+    let close = json!({ "pane": first.value["pane"] });
+    tab.command("workspaces.close", close).await.unwrap();
+    let (window, shown) = (machine.list().await, tab.list().await);
+    let said = machine.events().await;
+    assert_eq!(open().await.unwrap(), first);
+    assert_eq!(machine.events().await, said);
+    assert_eq!(machine.list().await, window);
+    assert_eq!(tab.list().await, shown);
+    assert!(!ids(&shown).contains(&first.value["pane"]));
 }
