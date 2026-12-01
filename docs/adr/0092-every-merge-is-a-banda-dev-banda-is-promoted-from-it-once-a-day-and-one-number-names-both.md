@@ -10,6 +10,11 @@ three reviews, and accepted by Roma on 2026-11-08. It replaces ADR 0033's
 decisions 3 and 4, and amends ADR 0033, 0041, 0045 and 0072 (see Changes).
 Code is cited as `path:line` from main at `3da9176e`._
 
+_Amended on 2026-12-01 by
+[ADR 0141](0141-banda-is-promoted-on-roma-s-word-a-person-reads-one-number-and-each-app-has-its-own-command.md):
+decision 7 is replaced (Banda is promoted on Roma's word, by no schedule),
+decisions 5 and 9 and step 6 are amended._
+
 Roma, on 2026-11-07: "let's settle the rules for versions and tags, so we
 don't get confused later." Then, on the first draft, which had one Dev a day
 and a Stable a week old (translated): "Two apps: in one (Banda) I work, the
