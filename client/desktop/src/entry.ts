@@ -8,8 +8,14 @@
  * On Windows Banda Local, which no installer lists, makes its own shortcut
  * in the Start menu, which carries its app ID: Windows shows no notice of
  * an app without one (ADR 0090, decision 7).
+ *
+ * On Linux Banda and Banda Dev each put their own command among the
+ * Person's, `~/.local/bin/banda` and `~/.local/bin/banda-dev` (ADR 0141,
+ * decision 4): a script that runs the newest engine the app keeps, and
+ * answers to no other name. Banda knows the file it wrote by a line in
+ * it, and never writes over another.
  */
-import { existsSync, readFileSync } from "node:fs"
+import { existsSync, lstatSync, readFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { join, win32 } from "node:path"
 import { writeWhole } from "@banda/desktop-kit"
@@ -113,4 +119,79 @@ export function listedImage(): string | undefined {
   } catch {
     return undefined
   }
+}
+
+/** What a command says of its Banda: a channel's name, folder and app ID. */
+type Own = {
+  readonly name: string
+  readonly folder: string
+  readonly appId: string
+}
+
+/** The line by which the Banda of `appId` knows a command it wrote. */
+const ownLine = (appId: string) =>
+  `# ${appId} wrote this file and writes it again: a change here is lost.`
+
+/**
+ * The command of the Banda `own`, which keeps its engines in `copies`
+ * (program.ts): it runs the newest of them, as another machine's window
+ * finds it (hosts.ts), and refuses under another name, as a link to it
+ * has: `banda` is never Banda Dev.
+ */
+export function commandText(own: Own, copies: string): string {
+  const kept = `'${copies.replaceAll("'", `'\\''`)}'`
+  return `#!/bin/sh
+# ${own.name}'s command, ${own.folder} (ADR 0141, decision 4).
+${ownLine(own.appId)}
+if [ "\${0##*/}" != ${own.folder} ]; then
+  echo "\${0##*/}: $0 leads to ${own.name}'s command, which is ${own.folder}. Remove it." >&2
+  exit 64
+fi
+b=$(ls -1d ${kept}/*/banda 2>/dev/null | sort -V | tail -n 1)
+if [ ! -x "$b" ]; then
+  echo "${own.folder}: ${own.name} keeps no engine yet: open ${own.name} once." >&2
+  exit 127
+fi
+exec "$b" "$@"
+`
+}
+
+/**
+ * Puts the command of `own` in `bin`, or writes it again when it is its
+ * own and says something else, or no longer runs. A file there that it did not write, a link
+ * or a folder stays as it is. Returns why the command is not there, or
+ * nothing when it is.
+ */
+export function putCommand(
+  copies: string,
+  bin: string,
+  own: Own = channel
+): string | undefined {
+  const file = join(bin, own.folder)
+  const text = commandText(own, copies)
+  try {
+    const there = lstatSync(file, { throwIfNoEntry: false })
+    if (there) {
+      const has = there.isFile() ? readFileSync(file, "utf8") : undefined
+      if (!has?.split("\n").includes(ownLine(own.appId)))
+        return `${file} is not ${own.name}'s own. Remove it, and ${own.name} puts its command there as it next starts.`
+      if (has === text && there.mode & 0o100) return undefined
+    }
+    writeWhole(file, text, 0o755)
+    return undefined
+  } catch (error) {
+    return `${file}: ${error instanceof Error ? error.message : String(error)}`
+  }
+}
+
+/** Puts this Banda's command among the Person's, on Linux, when it keeps
+ * its engines in `copies`: Banda's and Banda Dev's, never a checkout's,
+ * nor one a package manager owns. Not with `BANDA_DATA` either, which
+ * moves the folders the command would act on, as a test does. It never
+ * stops the start. */
+export function listCommand(copies: string | undefined): void {
+  if (process.platform !== "linux" || channel === CHANNELS.local) return
+  if (!copies || process.env.BANDA_DATA) return
+  const why = putCommand(copies, join(homedir(), ".local", "bin"))
+  if (why) console.warn(`${channel.name} did not put its command: ${why}`)
 }
