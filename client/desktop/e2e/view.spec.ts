@@ -17,10 +17,12 @@ import {
   test,
 } from "@playwright/test"
 import {
+  agentAnswers,
   firstThread,
   FREE,
   openTerminal,
   sharesOf,
+  sidebarOf,
   startAgent,
   startWindow,
   textOf,
@@ -256,7 +258,7 @@ test("only the window in front tidies: the empty workspace the Person looks at s
   await expect.poll(() => kept(window)).toEqual([["agents.task"], []])
 })
 
-test("a browser at the door has an arrangement of its own: what it opens is not in the window's, nor the window's in its (ADR 0127, decision 3)", async () => {
+test("a browser at the door has an arrangement of its own: what it opens is not in the window's, nor the window's in its, and what an Agent opens shows in each that shows its Task (ADR 0127, decision 3)", async () => {
   test.setTimeout(120_000)
   window = await startWindow({ files: FREE })
   const { app, page } = window
@@ -306,4 +308,29 @@ test("a browser at the door has an arrangement of its own: what it opens is not 
   await expect(page.locator("[data-tile]")).toHaveCount(2)
   await page.waitForTimeout(600)
   await expect(tab.locator("[data-tile]")).toHaveCount(1)
+
+  // What the Task's Agent opens shows beside the Task on each device
+  // that shows it, as one Pane: in the window, and in the browser once
+  // the Person opened the Task there. The browser is never shown, so its
+  // click is said.
+  const { pane: diff } = await agentAnswers(window, "open_pane", {
+    kind: "git.diff",
+    args: { scope: { kind: "changes" } },
+  })
+  const shown = (of: Page, pane: string) => of.locator(`[data-tile="${pane}"]`)
+  await expect(shown(page, diff)).toHaveAttribute("data-marked", "true")
+  await expect(tab.locator("[data-tile]")).toHaveCount(1)
+  await sidebarOf(tab).getByText("hello").first().dispatchEvent("click")
+  await expect(tab.getByText("You said: hello")).toBeAttached()
+  const { pane: file } = await agentAnswers(window, "open_pane", {
+    kind: "files.file",
+    args: { path: "notes.md" },
+  })
+  await expect(shown(page, file)).toBeAttached()
+  await expect(shown(tab, file)).toHaveAttribute("data-marked", "true")
+  await expect(shown(tab, diff)).toHaveCount(0)
+  // And its close takes it from both.
+  await agentAnswers(window, "close_pane", { pane: file })
+  await expect(shown(page, file)).toHaveCount(0)
+  await expect(shown(tab, file)).toHaveCount(0)
 })

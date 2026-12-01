@@ -2337,3 +2337,195 @@ async fn what_a_row_keeps_beside_its_arrangement_is_its_devices() {
         assert_eq!(place(asked.clone()).await.unwrap(), json!({ "new": false }));
     }
 }
+
+/// The IDs of the Panes `list` shows.
+fn ids(list: &Value) -> Vec<Value> {
+    let panes = panes(&list["workspaces"]);
+    panes.iter().map(|pane| pane["id"].clone()).collect()
+}
+
+#[tokio::test]
+async fn what_an_agent_opens_shows_on_every_device_that_shows_its_task() {
+    let root = tempfile::tempdir().unwrap();
+    let machine = Machine::open(root.path(), PersonId::new()).await;
+    let work = machine.project("Work").await;
+    let (agent, thread) = (AgentId::new(), Uuid::now_v7());
+    let (tab, away) = (machine.at(DeviceId::new()), machine.at(DeviceId::new()));
+    let tool = |command: CommandId, method: &'static str, params: Value| {
+        let caller = agent_in(agent, work, thread);
+        let answer = machine.answer_from(command, caller, method, params);
+        async { answer.await.map(|answer| answer.value) }
+    };
+    // The window and the tab show the Agent's Task; the third device has
+    // an arrangement of its own that does not.
+    let task = json!({ "project": work, "kind": "agents.task", "args": { "thread": thread } });
+    let in_window = machine.command("workspaces.open", task.clone()).await;
+    let in_tab = tab.command("workspaces.open", task).await.unwrap();
+    away.open("a").await;
+    let (in_window, unshown) = (in_window.unwrap(), away.list().await["workspaces"].clone());
+
+    // One Pane, under one ID, in the Task's Group of each arrangement
+    // that shows the Task, and in no other.
+    let said = machine.events().await.len();
+    let command = CommandId::new();
+    let diff = tool(command, "workspaces.open_pane", changes())
+        .await
+        .unwrap();
+    assert_eq!(diff, json!({ "pane": seed(command).pane(), "new": true }));
+    let (window, shown) = (machine.list().await, tab.list().await);
+    assert_eq!(
+        group_of(&window, &diff["pane"]),
+        group_of(&window, &in_window["pane"])
+    );
+    assert_eq!(
+        group_of(&shown, &diff["pane"]),
+        group_of(&shown, &in_tab["pane"])
+    );
+    assert_eq!(away.list().await["workspaces"], unshown);
+    // Said once that the Agent asked, then one change for each
+    // arrangement, the window's first, each naming its device.
+    let events = machine.events().await;
+    let kinds: Vec<_> = events[said..].iter().map(|(kind, _)| &kind[..]).collect();
+    assert_eq!(kinds, ["pane.asked", "opened", "opened"]);
+    let (of_window, of_tab) = (&events[said + 1].1, &events[said + 2].1);
+    assert_eq!(of_window.get("device"), None);
+    assert_eq!(of_window["workspaces"], window["workspaces"]);
+    assert_eq!(of_tab["device"], json!(tab.device));
+    assert_eq!(of_tab["workspaces"], shown["workspaces"]);
+
+    // Sent again, the command answers as before and places nothing twice.
+    let again = tool(command, "workspaces.open_pane", changes()).await;
+    assert_eq!(again.unwrap(), diff);
+    assert_eq!(machine.events().await.len(), events.len());
+    // Asked again, it is shown already: named, with nothing said but that
+    // the Agent asked.
+    let asked = tool(CommandId::new(), "workspaces.open_pane", changes()).await;
+    assert_eq!(
+        asked.unwrap(),
+        json!({ "pane": diff["pane"], "new": false })
+    );
+    assert_eq!(machine.events().await.len(), events.len() + 1);
+    assert_eq!(machine.list().await["workspaces"], window["workspaces"]);
+    assert_eq!(tab.list().await["workspaces"], shown["workspaces"]);
+
+    // `panes` names it once, as the Agent's own.
+    let listed = |seen: &Value, pane: &Value| -> Vec<Value> {
+        let panes = panes(seen).into_iter();
+        panes.filter(|listed| listed["id"] == *pane).collect()
+    };
+    let seen = tool(CommandId::new(), "workspaces.panes", json!({})).await;
+    let seen = seen.unwrap();
+    let named = listed(&seen, &diff["pane"]);
+    assert_eq!(named.len(), 1);
+    assert_eq!(named[0]["yours"], true);
+    // And the tab's own Pane of the Task, which the window has not.
+    assert_eq!(listed(&seen, &in_tab["pane"]).len(), 1);
+
+    // Beside a Pane only the tab has, it opens there beside it, and in
+    // the window where the Flow says.
+    let file = showing("files.file", json!({ "path": "notes.md" }));
+    let mut beside = file.clone();
+    beside["beside"] = json!({ "pane": in_tab["pane"], "side": "left" });
+    let file = tool(CommandId::new(), "workspaces.open_pane", beside).await;
+    let file = file.unwrap();
+    for list in [machine.list().await, tab.list().await] {
+        assert!(ids(&list).contains(&file["pane"]));
+    }
+    let shown = tab.list().await;
+    let columns = shown["workspaces"][0]["columns"].as_array().unwrap();
+    let at = |pane: &Value| columns.iter().position(|c| c["panes"][0]["id"] == *pane);
+    assert_eq!(at(&file["pane"]).unwrap() + 1, at(&in_tab["pane"]).unwrap());
+
+    // A move reaches both, each with its own event.
+    let said = machine.events().await.len();
+    let moving = json!({ "pane": diff["pane"],
+        "beside": { "pane": file["pane"], "side": "below" } });
+    let moved = tool(CommandId::new(), "workspaces.move_own", moving).await;
+    moved.unwrap();
+    for list in [machine.list().await, tab.list().await] {
+        assert_eq!(
+            column_of(&list, &diff["pane"]),
+            column_of(&list, &file["pane"])
+        );
+    }
+    let events = machine.events().await;
+    let devices: Vec<_> = (events[said..].iter())
+        .map(|(kind, said)| (&kind[..], said.get("device").cloned()))
+        .collect();
+    assert_eq!(
+        devices,
+        [("moved", None), ("moved", Some(json!(tab.device)))]
+    );
+
+    // The Person closes it in the window: the tab's is the Agent's still,
+    // listed once, and its close reaches it there.
+    let closed = machine.command("workspaces.close", json!({ "pane": diff["pane"] }));
+    closed.await.unwrap();
+    let seen = tool(CommandId::new(), "workspaces.panes", json!({})).await;
+    assert_eq!(listed(&seen.unwrap(), &diff["pane"]).len(), 1);
+    let said = machine.events().await.len();
+    let close = |pane: &Value| {
+        let pane = json!({ "pane": pane });
+        tool(CommandId::new(), "workspaces.close_own", pane)
+    };
+    close(&diff["pane"]).await.unwrap();
+    assert!(!ids(&tab.list().await).contains(&diff["pane"]));
+    let events = machine.events().await;
+    assert_eq!(events.len(), said + 1);
+    assert_eq!(events[said].1["device"], json!(tab.device));
+    // A close reaches both too.
+    close(&file["pane"]).await.unwrap();
+    for list in [machine.list().await, tab.list().await] {
+        assert!(!ids(&list).contains(&file["pane"]));
+    }
+    assert_eq!(machine.events().await.len(), said + 3);
+
+    // Gone from each, it is no Pane; and one the Person opened, on any
+    // device, is not the Agent's to close.
+    assert_eq!(close(&file["pane"]).await.unwrap_err().code, Code::NotFound);
+    assert_eq!(
+        close(&in_tab["pane"]).await.unwrap_err().code,
+        Code::Forbidden
+    );
+    assert_eq!(away.list().await["workspaces"], unshown);
+}
+
+#[tokio::test]
+async fn an_arrangement_that_cannot_be_read_keeps_no_agents_pane_from_the_rest() {
+    let root = tempfile::tempdir().unwrap();
+    let owner = PersonId::new();
+    let machine = Machine::open(root.path(), owner).await;
+    let work = machine.project("Work").await;
+    let (agent, thread) = (AgentId::new(), Uuid::now_v7());
+    let (tab, broken) = (machine.at(DeviceId::new()), machine.at(DeviceId::new()));
+    let task = json!({ "project": work, "kind": "agents.task", "args": { "thread": thread } });
+    for device in [&tab, &broken] {
+        let shown = device.command("workspaces.open", task.clone());
+        shown.await.unwrap();
+    }
+    let (tab, broken) = (tab.device, broken.device);
+    drop(machine);
+    let state = root.path().join("state/machine");
+    let kept = std::fs::read_dir(&state).unwrap().flatten();
+    let db = kept.map(|file| file.path()).find(|path| {
+        let sql = rusqlite::Connection::open(path);
+        sql.is_ok_and(|sql| {
+            sql.execute(
+                "UPDATE workspaces_arrangements SET workspaces = 'no json' WHERE device = ?1",
+                [broken.to_string()],
+            )
+            .is_ok_and(|rows| rows == 1)
+        })
+    });
+    assert!(db.is_some(), "the machine's database holds the row");
+
+    let machine = Machine::open(root.path(), owner).await;
+    let caller = agent_in(agent, work, thread);
+    let opened = machine.answer_from(CommandId::new(), caller, "workspaces.open_pane", changes());
+    let opened = opened.await.unwrap().value;
+    for list in [machine.list().await, machine.at(tab).list().await] {
+        assert!(ids(&list).contains(&opened["pane"]));
+    }
+    let seen = machine.agent(agent, work, "workspaces.panes", json!({}));
+    assert!(!panes(&seen.await.unwrap()).is_empty());
+}
