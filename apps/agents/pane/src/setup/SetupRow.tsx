@@ -8,15 +8,10 @@ import type { Engine } from "@banda/contract"
 import type { HarnessView, Setup } from "@banda/contract/harnesses"
 import { Button } from "@banda/ui/components/button"
 import { Emblem } from "@banda/ui/components/emblem"
+import { TONE } from "@banda/ui/lib/setup"
 import { cn } from "@banda/ui/lib/utils"
 import { SetupSheet } from "./SetupSheet"
-import { rowOf, type Tone } from "./setup"
-
-export const TONE: Readonly<Record<Tone, string>> = {
-  asks: "text-attention",
-  failed: "text-destructive",
-  ready: "text-added",
-}
+import { rowOf } from "./setup"
 
 type Shown = {
   engine: Engine

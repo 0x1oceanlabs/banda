@@ -554,3 +554,57 @@ Each with the recommended answer first.
     it by its `browser.asked` in the log, but the Agent's next call on
     the site before that answer asks a second one.
   - Nothing closes a Question whose Agent no longer needs the site.
+
+### The window sets it up too (2026-12-01)
+
+_Roma's call on 2026-12-01. It amends question 4's answer and decision
+2's last point: the Person no longer needs a terminal to let an Agent's
+browser run on Ubuntu._
+
+- **The setup is steps the engine runs**, in the shape of a Harness's and
+  in the same sheet (ADR 0140, decisions 2 and 7 to 9;
+  `apps/browser/engine/src/setup.rs`): `browser.setup`,
+  `browser.setup_start`, `browser.setup_watch` and `browser.setup_cancel`.
+  Its steps are **Allow**, only where the system keeps Chromium's sandbox
+  from the program, and **Download**. One setup at a time; it goes on
+  with no window watching; a step is done when the engine finds it so.
+- **Allow asks in the system's own password dialog**, through `pkexec`,
+  as Git's install step does. Banda never sees the password. All that
+  runs as root is one fixed line of shell, `/bin/sh -c`, which writes the
+  profile's text to its file under `/etc/apparmor.d` and loads it with
+  `/usr/sbin/apparmor_parser -r`. The text, the file and the parser come
+  to it as arguments, so nothing the Person's account or an Agent could
+  rewrite is read between the dialog and the run, and nothing is quoted:
+  a data folder whose path has more than letters, digits, `/ . _ - +` or
+  a space is refused. `pkexec` is found as the engine's own programs are
+  (`host::own`), and asks on no terminal (`--disable-internal-agent`).
+- **A machine with no screen session shows no dialog**, as devbox: the
+  step stops with "Ubuntu showed no password window: this computer has no
+  screen session.", and under Details "Run this in a terminal on devbox,
+  then try again:", `banda browser setup`. The command stays as it was,
+  with `sudo`, for such a machine. A dialog the Person closed says so.
+- **A Task asks for it** on the road of step 4: an Agent's call that
+  needs the Chromium, on a machine where Allow is not done, is refused at
+  once, and its Task asks "Set up the browser for this Task's Agent on
+  devbox?", Set up or Not now. Set up runs the setup on that machine,
+  and the Agent hears "Banda's browser is ready. Carry on." once it is,
+  or why it stopped; Not now, "Not now: carry on without Banda's
+  browser." A Task is asked once until the engine restarts. A machine
+  that needs no Allow asks nothing: the first call starts the fetch, as
+  before. A pass that names no Thread hears the command, as before.
+- **Settings → Browser has its row**, "Browser for Agents", with the one
+  button that opens the sheet, for the machine picked under "Settings
+  for".
+- **The four methods are a Project's, and the setup is the machine's.**
+  The browser's engine part is a Project's module, so its methods need a
+  Project, and every Project of a machine answers the same. The row asks
+  through whichever Project the machine has, and shows nothing on a
+  machine with none. A module of a Project with methods of the machine
+  is the kernel's to give.
+- **Tried:** the engine's tests with a stand-in for `pkexec`: allowed,
+  then the download, then ready; no dialog; a dialog closed; stopped; a
+  system with one step; the Task's road. On devbox, which has no
+  `pkexec` and no screen session, a trial's window: the row, the sheet,
+  and Set up stopping with the command. **Not tried:** the real dialog,
+  on an Ubuntu with a screen; the Task's Question in a window; a real
+  Harness.

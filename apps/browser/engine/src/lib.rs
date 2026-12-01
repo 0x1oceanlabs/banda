@@ -16,23 +16,28 @@
 //!
 //! `browser_open` opens a tab in the window while one is open on this
 //! machine, and on the machine when none is. A tab stays where it opened.
+//!
+//! The machine's Chromium is set up in steps the engine runs (`setup.rs`),
+//! which the Person starts in Settings or from a Task that asks them.
 
 pub mod asks;
 pub mod chromium;
 pub mod driver;
 mod machine;
 pub mod settings;
+pub mod setup;
 mod site;
 
 use banda_kernel::host::Node;
 use banda_kernel::{
-    Call, Error, Kind, Module, ModuleProject, Nothing, Picture, Refusal, Right, Tool,
+    Call, Error, Kind, Module, ModuleProject, Nothing, Picture, Refusal, Right, Stream, Tool,
 };
 use machine::{Machine, Place, Work};
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use setup::{Setup, Setups};
 use std::fmt::Write;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -568,6 +573,30 @@ impl Browser {
         ))
     }
 
+    /// This machine's setup of its Chromium, where this Banda carries one.
+    fn setups(&self) -> Result<Arc<Setups>, Refusal> {
+        self.machine.setups().ok_or_else(|| {
+            Refusal::app_unavailable("This Banda does not carry its browser for Agents yet.")
+        })
+    }
+
+    async fn setup(&self, _: Call, _: Nothing) -> Result<Setup, Refusal> {
+        Ok(self.setups()?.now())
+    }
+
+    async fn setup_start(&self, _: Call, _: Nothing) -> Result<Setup, Refusal> {
+        self.setups()?.start()
+    }
+
+    async fn setup_watch(&self, _: Call, _: Nothing) -> Result<Stream, Refusal> {
+        Ok(self.setups()?.watch())
+    }
+
+    async fn setup_cancel(&self, _: Call, _: Nothing) -> Result<(), Refusal> {
+        self.setups()?.cancel();
+        Ok(())
+    }
+
     /// The fact `browser.lent` about the Thread, with its line, which the
     /// agents module posts in it.
     async fn lent(&self, call: Call, ask: LentAsk) -> Result<(), Refusal> {
@@ -869,6 +898,21 @@ banda_kernel::methods! {
         /// says it, as it keeps the tabs and their lends (ADR 0083,
         /// decision 4); no Agent does.
         command lent(LentAsk) -> (), Run;
+        /// How this machine's browser for Agents is set up, and where that
+        /// stands (ADR 0132, decision 2), in the shape of a Harness's
+        /// setup (ADR 0140): its steps in order, Allow where the system
+        /// keeps Chromium's sandbox from it, then Download, each done,
+        /// waiting, running, asking for the Person or failed. It is the
+        /// machine's: every Project of it answers the same.
+        call setup(Nothing) -> Setup, Read;
+        /// Runs what is not done of that setup, in order, and answers at
+        /// once; setup_watch says how it goes. Allow waits for the Person's
+        /// password in the system's own dialog, which Banda never sees.
+        call setup_start(Nothing) -> Setup, Manage;
+        /// The setup as it changes.
+        stream setup_watch(Nothing) -> Setup, Read;
+        /// Stops a setup that runs.
+        call setup_cancel(Nothing) -> (), Manage;
     }
 }
 
@@ -891,11 +935,12 @@ impl Module for Browser {
     }
 
     /// From now on, the Project's Threads hear what their Person answers
-    /// on a site in a machine's tab (ADR 0132, decision 5).
+    /// on a site in a machine's tab (ADR 0132, decision 5), and on
+    /// setting the browser up.
     async fn opened(&self, project: ModuleProject) -> Result<(), Error> {
         let heard = project.listen(asks::HEARD, project.hears(asks::HEARD)?);
-        let (sites, write) = (self.machine.sites.clone(), self.machine.write.clone());
-        tokio::spawn(sites.follow(heard.await?, write));
+        let (asks, write) = (self.machine.asks.clone(), self.machine.write.clone());
+        tokio::spawn(asks.follow(heard.await?, write, self.machine.setups()));
         Ok(())
     }
 
@@ -909,6 +954,10 @@ impl Module for Browser {
 
     async fn call(&self, call: Call, method: &str, params: Value) -> Result<Value, Refusal> {
         self.dispatch(call, method, params).await
+    }
+
+    async fn stream(&self, call: Call, method: &str, params: Value) -> Result<Stream, Refusal> {
+        self.dispatch_stream(call, method, params).await
     }
 }
 

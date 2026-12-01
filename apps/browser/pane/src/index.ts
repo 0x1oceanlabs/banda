@@ -11,7 +11,7 @@ import { searchNow } from "./address"
 import { browserPane } from "./BrowserPane"
 import { actionOf, BROWSER, BROWSER_KEYS, LEND } from "./keys"
 import { frontHolder, holderOf, openWith } from "./pages"
-import { BrowserSites } from "./Sites"
+import { BrowserFoot } from "./SettingsFoot"
 import { webSource } from "./sources"
 import { browserAt, type KeptArgs, NEW_BROWSER, readArgs } from "./tabs"
 import { followThreads, waitsWatch } from "./threads"
@@ -77,8 +77,9 @@ export const browser = defineModule({
   scopes: [{ id: BROWSER, title: "Browser" }],
   sources: [webSource],
   watches: [waitsWatch],
-  // browser.toml's rows, and under them the sites its Agents may use,
-  // which it draws itself.
+  // browser.toml's rows, and under them, which it draws itself: the
+  // setup of the machine's browser for Agents, and the sites its Agents
+  // may use.
   settings: {
     id: "browser",
     title: "Browser",
@@ -93,7 +94,7 @@ export const browser = defineModule({
       },
     ],
     about: aboutOf(BROWSER_FILE.name),
-    Foot: BrowserSites,
+    Foot: BrowserFoot,
   },
   // A tab an Agent opens goes beside its Thread (ADR 0029, decision 4):
   // to the browser of the column right of the Thread's Pane, or a new

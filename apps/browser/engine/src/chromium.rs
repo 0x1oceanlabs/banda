@@ -11,7 +11,9 @@
 //!   Harness's limit.
 //! - **The sandbox** is Chromium's own, always. Ubuntu's AppArmor keeps
 //!   user namespaces from a program it has no profile for; there a call is
-//!   refused with `banda browser setup`, which the Person runs once.
+//!   refused until the Person allows it once, which needs root: in the
+//!   system's own password dialog, as the setup asks (`setup.rs`), or with
+//!   `banda browser setup` in a terminal, which asks for sudo.
 
 use banda_kernel::Refusal;
 use serde::Deserialize;
@@ -19,8 +21,10 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
+use std::process::Stdio;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
+use tokio::sync::watch;
 
 /// How long the storage has to answer, and to send each next piece.
 const ANSWERS: Duration = Duration::from_secs(30);
@@ -29,10 +33,52 @@ const ANSWERS: Duration = Duration::from_secs(30);
 /// that still runs, as `banda browser setup` beside the engine, is younger.
 const STALE: Duration = Duration::from_secs(60 * 60);
 
-/// Where Ubuntu says whether it keeps user namespaces from programs with
-/// no profile, and where its profiles are.
-const RESTRICTS: &str = "/proc/sys/kernel/apparmor_restrict_unprivileged_userns";
-const PROFILES: &str = "/etc/apparmor.d";
+/// Ubuntu's guard of user namespaces, as this machine has it; a test
+/// names its own.
+#[derive(Clone, Debug)]
+pub struct AppArmor {
+    /// The file that says whether it keeps user namespaces from programs
+    /// with no profile.
+    pub restricts: PathBuf,
+    /// Its folder of profiles.
+    pub profiles: PathBuf,
+    /// What asks for the password in the system's own dialog, and runs a
+    /// program as root.
+    pub pkexec: PathBuf,
+    /// What loads a profile.
+    pub parser: PathBuf,
+}
+
+impl Default for AppArmor {
+    fn default() -> Self {
+        AppArmor {
+            restricts: "/proc/sys/kernel/apparmor_restrict_unprivileged_userns".into(),
+            profiles: "/etc/apparmor.d".into(),
+            pkexec: "pkexec".into(),
+            parser: "/usr/sbin/apparmor_parser".into(),
+        }
+    }
+}
+
+/// All that runs as root once the Person gave their password to the
+/// system's dialog: the profile's text, `$1`, written to its file, `$2`,
+/// and loaded with the parser, `$3`. It reads no file an Agent or the
+/// Person's account could change meanwhile: the three come as arguments,
+/// and the shell and the parser are named by their whole paths.
+const WRITES: &str = r#"umask 022 && printf '%s' "$1" > "$2" && exec "$3" -r "$2""#;
+const SHELL: &str = "/bin/sh";
+
+/// Why the system's dialog did not allow the sandbox.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum NotAllowed {
+    /// No dialog could show: the machine has no `pkexec`, or no session
+    /// with a screen to show it on.
+    NoDialog,
+    /// The Person closed it.
+    Closed,
+    /// Anything else, in words.
+    Other(String),
+}
 
 /// The Chromium this Banda's Agents browse with.
 #[derive(Clone, Debug, Deserialize)]
@@ -75,8 +121,8 @@ pub fn system() -> Option<&'static str> {
 const NAME: &str = "chrome-headless-shell";
 
 /// How a fetch goes.
-#[derive(Debug, Default)]
-enum Fetch {
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Fetch {
     #[default]
     Idle,
     /// It runs, and so many bytes of the zip came.
@@ -91,11 +137,10 @@ pub struct Chromium {
     folder: PathBuf,
     pin: Pin,
     system: Option<&'static str>,
-    /// The system's file that says it restricts user namespaces, and its
-    /// folder of profiles.
-    restricts: PathBuf,
-    profiles: PathBuf,
-    fetch: Mutex<Fetch>,
+    apparmor: AppArmor,
+    fetch: watch::Sender<Fetch>,
+    /// The fetch the engine runs by itself, to stop it.
+    fetching: Mutex<Option<tokio::task::AbortHandle>>,
     /// The program, when it was given and is not this one's to fetch.
     given: Option<PathBuf>,
 }
@@ -112,11 +157,16 @@ impl Chromium {
             folder: data.join("browser"),
             pin,
             system,
-            restricts: RESTRICTS.into(),
-            profiles: PROFILES.into(),
-            fetch: Mutex::default(),
+            apparmor: AppArmor::default(),
+            fetch: watch::Sender::default(),
+            fetching: Mutex::default(),
             given: None,
         }
+    }
+
+    /// On a system whose guard of user namespaces is `apparmor`: a test's.
+    pub fn guarded_by(self, apparmor: AppArmor) -> Chromium {
+        Chromium { apparmor, ..self }
     }
 
     /// The Chromium that is `program`, there already: nothing is fetched,
@@ -164,29 +214,97 @@ impl Chromium {
                 None => Ok(program),
             };
         }
-        let mut fetch = self.fetch.lock().unwrap_or_else(PoisonError::into_inner);
-        let failed = match &*fetch {
-            Fetch::Running(came) => return Err(Refusal::conflict(fetching(*came, file.size))),
+        let failed = match self.begin() {
+            Fetch::Running(came) => return Err(Refusal::conflict(fetching(came, file.size))),
             Fetch::Failed(why) => format!(" The last try failed: {why}."),
             Fetch::Idle => String::new(),
         };
-        *fetch = Fetch::Running(0);
-        let this = self.clone();
-        tokio::spawn(async move {
-            let went = this.fetch(|came| this.say(Fetch::Running(came))).await;
-            if let Err(why) = &went {
-                tracing::warn!("the browser for Agents was not fetched: {why}");
-            }
-            this.say(went.map_or_else(Fetch::Failed, |_| Fetch::Idle));
-        });
         Err(Refusal::conflict(format!(
             "{}{failed}",
             fetching(0, file.size)
         )))
     }
 
+    /// Starts a fetch unless one runs, and answers how it went until now:
+    /// the one that runs, or how the last ended. [`Chromium::fetches`]
+    /// says how it goes on.
+    pub(crate) fn begin(self: &Arc<Self>) -> Fetch {
+        let mut was = Fetch::Idle;
+        let begun = self.fetch.send_if_modified(|now| {
+            was = now.clone();
+            let free = !matches!(now, Fetch::Running(_));
+            if free {
+                *now = Fetch::Running(0);
+            }
+            free
+        });
+        if begun {
+            let this = self.clone();
+            let task = tokio::spawn(async move {
+                let went = this.fetch(|came| this.say(Fetch::Running(came))).await;
+                if let Err(why) = &went {
+                    tracing::warn!("the browser for Agents was not fetched: {why}");
+                }
+                this.say(went.map_or_else(Fetch::Failed, |_| Fetch::Idle));
+            });
+            *self.fetching.lock().unwrap_or_else(PoisonError::into_inner) =
+                Some(task.abort_handle());
+        }
+        was
+    }
+
+    /// The fetch the engine runs, as it goes.
+    pub(crate) fn fetches(&self) -> watch::Receiver<Fetch> {
+        self.fetch.subscribe()
+    }
+
+    /// Stops the fetch the engine runs, if one does. What it left, the
+    /// next one drops.
+    pub(crate) fn stop_fetch(&self) {
+        let task = (self.fetching.lock())
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        if let Some(task) = task {
+            task.abort();
+            self.fetch.send_if_modified(|now| {
+                let ran = matches!(now, Fetch::Running(_));
+                if ran {
+                    *now = Fetch::Idle;
+                }
+                ran
+            });
+        }
+    }
+
     fn say(&self, fetch: Fetch) {
-        *self.fetch.lock().unwrap_or_else(PoisonError::into_inner) = fetch;
+        self.fetch.send_replace(fetch);
+    }
+
+    /// Where its setup stands, with nothing started: none on a system
+    /// Banda has no Chromium for, in words.
+    pub(crate) fn stands(&self) -> Result<Stands, String> {
+        let version = self.pin.version.clone();
+        if self.given.is_some() {
+            return Ok(Stands {
+                allowed: None,
+                fetched: true,
+                size: 0,
+                version,
+            });
+        }
+        let (system, file) = self.file()?;
+        Ok(Stands {
+            allowed: self.restricted().then(|| self.profile().is_none()),
+            fetched: self.program(system).is_file(),
+            size: file.size,
+            version,
+        })
+    }
+
+    /// Whether this system keeps Chromium's sandbox from the program
+    /// until the Person allows it.
+    pub(crate) fn unallowed(&self) -> bool {
+        self.given.is_none() && self.profile().is_some()
     }
 
     /// Fetches the program unless it is here, telling `came` the bytes of
@@ -267,17 +385,12 @@ impl Chromium {
     /// its file and its text. None where the system restricts nothing, or
     /// the profile is there.
     fn profile(&self) -> Option<(PathBuf, String)> {
-        if !cfg!(target_os = "linux") {
-            return None;
-        }
-        let restricted =
-            std::fs::read_to_string(&self.restricts).is_ok_and(|said| said.trim() == "1");
-        if !restricted {
+        if !self.restricted() {
             return None;
         }
         let name = self.profile_name();
         let at = format!("{}/*/{NAME}-*/{NAME}", self.folder.display());
-        let file = self.profiles.join(&name);
+        let file = self.apparmor.profiles.join(&name);
         if std::fs::read_to_string(&file).is_ok_and(|text| text.contains(&at)) {
             return None;
         }
@@ -295,6 +408,14 @@ impl Chromium {
         ))
     }
 
+    /// Whether this system keeps user namespaces from programs it has no
+    /// profile for: only a Linux does, Ubuntu's.
+    fn restricted(&self) -> bool {
+        cfg!(target_os = "linux")
+            && std::fs::read_to_string(&self.apparmor.restricts)
+                .is_ok_and(|said| said.trim() == "1")
+    }
+
     /// The profile's name: this Banda's folder's, as `banda-dev-browser`;
     /// a data folder of another name, a trial's or a test's, has its own
     /// by its path.
@@ -309,6 +430,62 @@ impl Chromium {
                 format!("banda-browser-{}", &format!("{hash:x}")[..8])
             }
         }
+    }
+
+    /// Allows Chromium's sandbox where the system keeps it from the
+    /// program, in the system's own password dialog (`pkexec`): Banda
+    /// never sees the password. Done once the profile is there, however
+    /// the dialog's program ended. Let go of, it closes the dialog.
+    pub(crate) async fn allow_asked(&self) -> Result<(), NotAllowed> {
+        let Some((file, text)) = self.profile() else {
+            return Ok(());
+        };
+        // The profile names the folder between quotes, as it is: one that
+        // would need more than that is refused, not quoted cleverly.
+        let plain = |c: char| c.is_alphanumeric() || "/._-+ ".contains(c);
+        if !self.folder.to_str().is_some_and(|at| at.chars().all(plain)) {
+            return Err(NotAllowed::Other(format!(
+                "Banda's data is in {}, which an AppArmor profile cannot name as it is.",
+                self.folder.display()
+            )));
+        }
+        let mut pkexec =
+            banda_kernel::host::own(&self.apparmor.pkexec).map_err(|_| NotAllowed::NoDialog)?;
+        // With no dialog to show, it asks on no terminal either.
+        pkexec.args([
+            "--disable-internal-agent",
+            SHELL,
+            "-c",
+            WRITES,
+            "banda-browser",
+        ]);
+        pkexec.arg(&text).arg(&file).arg(&self.apparmor.parser);
+        pkexec.stdin(Stdio::null());
+        let ended = pkexec.output().await;
+        if self.profile().is_none() {
+            return Ok(());
+        }
+        let ended = match ended {
+            Ok(ended) => ended,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                return Err(NotAllowed::NoDialog);
+            }
+            Err(error) => return Err(NotAllowed::Other(format!("pkexec did not start: {error}."))),
+        };
+        // pkexec's own ends: 126 when the Person dismissed its dialog, 127
+        // when it got no leave, with why in its words.
+        let said = String::from_utf8_lossy(&ended.stderr);
+        Err(match ended.status.code() {
+            Some(126) => NotAllowed::Closed,
+            Some(127) if said.contains("authentication agent") => NotAllowed::NoDialog,
+            Some(127) => NotAllowed::Other(
+                "Ubuntu did not take the password, or this account may not allow it.".to_owned(),
+            ),
+            _ => NotAllowed::Other(match said.lines().rfind(|line| !line.trim().is_empty()) {
+                Some(line) => format!("The profile was not loaded: {}", line.trim()),
+                None => "The profile was not written.".to_owned(),
+            }),
+        })
     }
 
     /// `banda browser setup`: allows Chromium's sandbox where the system
@@ -338,13 +515,35 @@ impl Chromium {
     }
 }
 
+/// Where a Chromium's setup stands.
+pub(crate) struct Stands {
+    /// Whether the system lets its sandbox be; none where it keeps it
+    /// from no program.
+    pub allowed: Option<bool>,
+    /// Whether the program is here.
+    pub fetched: bool,
+    /// The zip's bytes.
+    pub size: u64,
+    pub version: String,
+}
+
+const MB: u64 = 1_000_000;
+
+/// `size` in megabytes, as a Person reads it: 126.
+pub(crate) fn megabytes(size: u64) -> u64 {
+    size.div_ceil(MB)
+}
+
+/// How much of a zip came: "62 of 126 MB".
+pub(crate) fn came_of(came: u64, size: u64) -> String {
+    format!("{} of {} MB", came / MB, megabytes(size))
+}
+
 /// The words of a fetch that runs.
 fn fetching(came: u64, size: u64) -> String {
-    const MB: u64 = 1_000_000;
     format!(
-        "Banda is fetching its browser for Agents: {} of {} MB. Ask again in a moment.",
-        came / MB,
-        size.div_ceil(MB)
+        "Banda is fetching its browser for Agents: {}. Ask again in a moment.",
+        came_of(came, size)
     )
 }
 
@@ -435,13 +634,13 @@ fn allow(file: &Path, text: &str) -> Result<(), String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use banda_kernel::Code;
     use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
     /// A zip as Chrome for Testing's: one folder, with the program in it.
-    fn zipped(system: &str) -> Vec<u8> {
+    pub(crate) fn zipped(system: &str) -> Vec<u8> {
         let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
         let runs = zip::write::SimpleFileOptions::default().unix_permissions(0o755);
         zip.start_file(format!("{NAME}-{system}/{NAME}"), runs)
@@ -452,7 +651,7 @@ mod tests {
 
     /// Serves `body` to every request, as the storage does, and answers
     /// where.
-    async fn storage(body: Vec<u8>) -> String {
+    pub(crate) async fn storage(body: Vec<u8>) -> String {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let at = format!("http://{}", listener.local_addr().unwrap());
         tokio::spawn(async move {
@@ -475,13 +674,13 @@ mod tests {
 
     /// On a system that restricts nothing, whatever this one does.
     fn free(chromium: Chromium) -> Chromium {
-        Chromium {
+        chromium.guarded_by(AppArmor {
             restricts: "/nowhere".into(),
-            ..chromium
-        }
+            ..AppArmor::default()
+        })
     }
 
-    fn pin(from: String, body: &[u8]) -> Pin {
+    pub(crate) fn pin(from: String, body: &[u8]) -> Pin {
         let file = File {
             size: body.len() as u64,
             sha256: format!("{:x}", Sha256::digest(body)),
@@ -585,10 +784,12 @@ mod tests {
         let (data, system) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
         let (restricts, profiles) = (system.path().join("restricts"), system.path().join("d"));
         std::fs::create_dir_all(&profiles).unwrap();
-        let on = |data: &Path| Chromium {
-            restricts: restricts.clone(),
-            profiles: profiles.clone(),
-            ..Chromium::pinned(data, Pin::ours(), Some("linux64"))
+        let on = |data: &Path| {
+            Chromium::pinned(data, Pin::ours(), Some("linux64")).guarded_by(AppArmor {
+                restricts: restricts.clone(),
+                profiles: profiles.clone(),
+                ..AppArmor::default()
+            })
         };
         let home = data.path().join("banda-dev");
         let chromium = on(&home);

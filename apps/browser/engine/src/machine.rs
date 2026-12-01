@@ -4,15 +4,17 @@
 //! they are and each one's Project, and checks for them what the window
 //! checks for its own (`apps/browser/desktop/src/drive.ts`): the switches
 //! of `browser.toml`, and the Person's say on each site, which `asks.rs`
-//! asks for in the Agent's Task.
+//! asks for in the Agent's Task. Where the Chromium is not set up, and
+//! the system wants the Person's leave for it, the Task asks that too.
 //!
 //! A tab stays where it opened: a call that names a machine's tab asks
 //! the driver, and any other asks the window, as before.
 
-use crate::asks::{Sites, Write};
+use crate::asks::{Asks, Write};
 use crate::chromium::Chromium;
 use crate::driver::{Driver, PROGRAM};
 use crate::settings::{self, BrowserSettings, SiteRule};
+use crate::setup::Setups;
 use crate::{LISTING, SeenTab, site};
 use banda_kernel::host::Node;
 use banda_kernel::{Call, Participant, ProjectId, Refusal};
@@ -22,7 +24,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 use tokio::sync::watch;
 
@@ -78,8 +80,11 @@ pub(crate) struct Machine {
     pub write: Option<Write>,
     /// What this machine is called, as a Question says where it asks.
     pub named: Option<watch::Receiver<banda_kernel::Named>>,
-    /// What the Person said of each site, and what they are still asked.
-    pub sites: Arc<Sites>,
+    /// What the Person said of each site and of the setup, and what they
+    /// are still asked.
+    pub asks: Arc<Asks>,
+    /// The Chromium's setup, from the first that asks for it.
+    setups: OnceLock<Option<Arc<Setups>>>,
     state: Mutex<State>,
     /// Held while the driver starts: one starts at a time.
     starting: tokio::sync::Mutex<()>,
@@ -143,6 +148,16 @@ struct Where {
 }
 
 impl Machine {
+    /// The setup of this machine's Chromium; none where this Banda
+    /// carries no browser for Agents.
+    pub(crate) fn setups(&self) -> Option<Arc<Setups>> {
+        let made = || {
+            let chromium = self.chromium.clone()?;
+            Some(Arc::new(Setups::of(chromium, self.named.clone())))
+        };
+        self.setups.get_or_init(made).clone()
+    }
+
     /// The state, with a driver that ended let go of: its tabs went with
     /// it, and the next call that needs one starts another.
     fn state(&self) -> MutexGuard<'_, State> {
@@ -227,7 +242,7 @@ impl Machine {
         };
         let site = &at.site;
         let rule = site::rule(&self.settings().sites, &at);
-        match rule.or_else(|| self.sites.answered(agent, site)) {
+        match rule.or_else(|| self.asks.answered(agent, site)) {
             Some(SiteRule::Allow) => Ok(()),
             Some(SiteRule::Deny) => Err(Refusal::forbidden(format!(
                 "The Person lets no Agent use {site}. Do not use it: carry on without it, or \
@@ -243,7 +258,7 @@ impl Machine {
                     )));
                 };
                 let named = self.named.as_ref();
-                (self.sites.ask(call, agent, thread, site, named)).await?;
+                (self.asks.ask(call, agent, thread, site, named)).await?;
                 Err(Refusal::forbidden(format!(
                     "Tab {tab} is on {site}, which you may not use yet: Banda asked your \
                      Person in your Task. End your turn, and their message says what they chose."
@@ -272,8 +287,10 @@ impl Machine {
 
     /// The driver, started unless it runs: refused where this Banda
     /// carries none, or has no Node to run it on, and while the Chromium
-    /// is not ready (`Chromium::ready`).
-    async fn started(&self) -> Result<Arc<Driver>, Refusal> {
+    /// is not ready (`Chromium::ready`). Where the system wants the
+    /// Person's leave for it first, an Agent's Thread asks them to set it
+    /// up, and a pass that names none is refused with the command.
+    async fn started(&self, call: &Call) -> Result<Arc<Driver>, Refusal> {
         let _one = self.starting.lock().await;
         if let Some(driver) = self.state().driver.clone() {
             return Ok(driver);
@@ -283,7 +300,14 @@ impl Machine {
             .map(|folder| folder.join(PROGRAM))
             .find(|program| program.is_file())
             .ok_or_else(not_carried)?;
-        let chromium = self.chromium.as_ref().ok_or_else(not_carried)?.ready()?;
+        let chromium = self.chromium.as_ref().ok_or_else(not_carried)?;
+        if chromium.unallowed()
+            && call.participant().agent().is_some()
+            && let (Some(thread), Some(setups)) = (call.thread(), self.setups())
+        {
+            return Err(self.asks.ask_setup(call, thread, &setups).await?);
+        }
+        let chromium = chromium.ready()?;
         let first = FIRST_TAB + self.state().given;
         let driver = Driver::start(node, &program, &chromium, first).map_err(|error| {
             Refusal::app_unavailable(format!(
@@ -321,7 +345,7 @@ impl Machine {
     ) -> Result<T, Refusal> {
         let by = call.participant();
         self.access(by, false)?;
-        let driver = self.started().await?;
+        let driver = self.started(call).await?;
         let mut params = json!({
             "profile": profile_of(call).to_string_lossy(),
             "downloads": downloads_of(call).to_string_lossy(),

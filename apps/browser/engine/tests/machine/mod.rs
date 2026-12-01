@@ -517,6 +517,11 @@ async fn with_tasks() -> Machine {
 
 /// The kernel of [`with_tasks`] in `root`, started, or started again.
 async fn tasks_kernel(root: &Path, owner: PersonId) -> Arc<Kernel> {
+    tasks_with(root, owner, Chromium::at(CHROMIUM.into())).await
+}
+
+/// [`tasks_kernel`], its machine's tabs in `chromium`.
+async fn tasks_with(root: &Path, owner: PersonId, chromium: Arc<Chromium>) -> Arc<Kernel> {
     let driver = root.join("driver");
     std::fs::create_dir_all(&driver).unwrap();
     let program = driver.join("browser-driver.mjs");
@@ -530,7 +535,7 @@ async fn tasks_kernel(root: &Path, owner: PersonId) -> Arc<Kernel> {
         std::fs::write(&file, now).map_err(|error| error.to_string())
     };
     let browser = Browser::new()
-        .chromium(Chromium::at(CHROMIUM.into()))
+        .chromium(chromium)
         .driven_by(Some(node()), vec![driver])
         .config_in(config)
         .written_by(Arc::new(write));
@@ -738,7 +743,20 @@ async fn an_answer_holds_for_a_question_asked_before_the_engine_started_again() 
         project,
     } = machine;
     drop(kernel);
-    let kernel = tasks_kernel(root.path(), owner).await;
+    // The kernel before holds the Project's lock until its tasks ended:
+    // one started sooner leaves the Project closed.
+    let mut tries = 0;
+    let kernel = loop {
+        let kernel = tasks_kernel(root.path(), owner).await;
+        let person = Participant::Person(owner);
+        if kernel.follow(person, project).await.is_ok() {
+            break kernel;
+        }
+        tries += 1;
+        assert!(tries < 500, "the Project never opened again");
+        drop(kernel);
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    };
     let machine = Machine {
         root,
         owner,
@@ -751,6 +769,205 @@ async fn an_answer_holds_for_a_question_asked_before_the_engine_started_again() 
     assert_eq!(heard.payload["says"], "github.com: allowed once. Carry on.");
     machine.reads(by, thread, tab).await.unwrap();
     assert_eq!(machine.facts("browser.asked").await.len(), 1);
+}
+
+/// A machine whose system keeps Chromium's sandbox from the browser,
+/// which is fetched already, and whose password dialog is `pkexec`, a
+/// shell's lines: with the Tasks' App to hear.
+#[cfg(target_os = "linux")]
+async fn unallowed(pkexec: &str) -> Machine {
+    use banda_browser::chromium::AppArmor;
+    let root = tempfile::tempdir().unwrap();
+    let at = |name: &str| root.path().join(name);
+    std::fs::create_dir_all(at("profiles")).unwrap();
+    std::fs::write(at("restricts"), "1\n").unwrap();
+    // Another process writes the program, so this one never holds it
+    // open as it starts one.
+    let written = std::process::Command::new("sh")
+        .args([
+            "-c",
+            r#"printf '%s\n' '#!/bin/sh' "$2" > "$1" && chmod +x "$1""#,
+        ])
+        .arg("sh")
+        .arg(at("pkexec"))
+        .arg(pkexec)
+        .status()
+        .unwrap();
+    assert!(written.success());
+    let pin = Pin::ours();
+    let program = at("banda-dev/browser")
+        .join(&pin.version)
+        .join("chrome-headless-shell-linux64");
+    std::fs::create_dir_all(&program).unwrap();
+    std::fs::write(program.join("chrome-headless-shell"), "").unwrap();
+    let chromium = Chromium::pinned(&at("banda-dev"), pin, Some("linux64")).guarded_by(AppArmor {
+        restricts: at("restricts"),
+        profiles: at("profiles"),
+        pkexec: at("pkexec"),
+        parser: "/bin/true".into(),
+    });
+    let owner = PersonId::new();
+    let kernel = tasks_with(root.path(), owner, Arc::new(chromium)).await;
+    let project = project(&kernel, owner, "Work").await;
+    Machine {
+        root,
+        owner,
+        kernel,
+        project,
+    }
+}
+
+#[cfg(target_os = "linux")]
+impl Machine {
+    /// The Agent `by`, in the session of its Thread `thread`, opens a tab.
+    async fn opens(&self, by: AgentId, thread: uuid::Uuid) -> Result<Value, Refusal> {
+        let caller = Caller::agent(by, self.project).in_thread(thread);
+        (self
+            .kernel
+            .call(caller, "browser.open", None, None, json!({})))
+        .await
+    }
+
+    /// The Person asks `method` of the browser's setup.
+    async fn setup(&self, method: &str) -> Value {
+        let person = Participant::Person(self.owner);
+        (self.kernel)
+            .call(person, method, Some(self.project), None, json!({}))
+            .await
+            .unwrap()
+    }
+}
+
+#[cfg(target_os = "linux")]
+const SETUP_ASKED: &str = "Banda's browser for Agents is not set up on this machine yet: Banda \
+                           asked your Person in your Task. End your turn, and their message says \
+                           when it is ready.";
+#[cfg(target_os = "linux")]
+const SETUP_TOLD: &str = "Banda's browser for Agents is not set up on this machine. Carry on \
+                          without it: your Person sets it up in Settings → Browser.";
+
+/// Where the system wants the Person's leave for Chromium's sandbox, an
+/// Agent's call asks them in its Task to set the browser up, once, and is
+/// refused at once; "Set up" runs the setup, and the Agent hears it is
+/// ready once it is.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn a_browser_not_set_up_asks_the_person_in_the_task_and_set_up_makes_it_ready() {
+    let allows = r#"[ "$1" = --disable-internal-agent ] && shift && exec "$@""#;
+    let machine = unallowed(allows).await;
+    let (by, thread) = (AgentId::new(), uuid::Uuid::now_v7());
+    for _ in 0..2 {
+        let opened = machine.opens(by, thread).await;
+        refused(opened, Code::AppUnavailable, SETUP_ASKED);
+    }
+    let asks = machine.facts("browser.asked").await;
+    assert_eq!(asks.len(), 1, "it asks once");
+    let ask = &asks[0];
+    assert_eq!(ask.subject, Some(thread.to_string()));
+    assert_eq!(ask.author, Participant::Agent(by));
+    let id = ask.payload["ask"].clone();
+    let choice = |id: &str, name: &str, allows: bool| json!({ "id": id, "name": name, "allows": allows, "always": false });
+    assert_eq!(
+        ask.payload,
+        json!({
+            "thread": thread,
+            "ask": id,
+            "setup": true,
+            "title": "Set up the browser for this Task's Agent on this machine?",
+            // It is fetched already here: only the leave is left.
+            "note": "Ubuntu asks for your password once, to let it run safely.",
+            "choices": [choice("set_up", "Set up", true), choice("not_now", "Not now", false)],
+        })
+    );
+    // A pass that names no Thread has none to ask in: the command, as before.
+    refused(
+        machine.call("browser.open", json!({})).await,
+        Code::AppUnavailable,
+        "This system keeps Chromium's sandbox from Banda's browser for Agents. Your Person \
+         allows it once: `banda browser setup` in a terminal, which asks for sudo.",
+    );
+    // The setup is the Person's to read and start, and no Agent's to start.
+    let setup = machine.setup("browser.setup").await;
+    assert_eq!(setup["steps"][0]["id"], "allow");
+    assert_eq!(setup["steps"][0]["state"], "waiting");
+    assert_eq!(setup["steps"][1]["state"], "done");
+    let start = machine.call("browser.setup_start", json!({})).await;
+    assert_eq!(start.unwrap_err().code, Code::Forbidden);
+
+    (machine.says("question.answered", thread, &id, Some("set_up"))).await;
+    let heard = machine.heard_answers(1).await;
+    assert_eq!(heard.subject, Some(thread.to_string()));
+    assert_eq!(heard.author, Participant::Person(machine.owner));
+    assert_eq!(
+        heard.payload,
+        json!({ "thread": thread, "ask": id, "says": "Banda's browser is ready. Carry on." })
+    );
+    assert!(
+        machine
+            .root
+            .path()
+            .join("profiles/banda-dev-browser")
+            .is_file()
+    );
+    assert_eq!(machine.setup("browser.setup").await["ready"], true);
+    machine.opens(by, thread).await.unwrap();
+    assert_eq!(machine.facts("browser.asked").await.len(), 1);
+}
+
+/// A setup that stops, as on a machine with no screen session, tells the
+/// Agent why with the command for a terminal, and "Not now" tells it so:
+/// after either, that Task is not asked again.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn a_setup_that_stopped_or_not_now_tells_the_agent_and_its_task_is_not_asked_again() {
+    let machine = unallowed("echo 'No authentication agent found.' >&2; exit 127").await;
+    let (by, thread, other) = (AgentId::new(), uuid::Uuid::now_v7(), uuid::Uuid::now_v7());
+    refused(
+        machine.opens(by, thread).await,
+        Code::AppUnavailable,
+        SETUP_ASKED,
+    );
+    refused(
+        machine.opens(by, other).await,
+        Code::AppUnavailable,
+        SETUP_ASKED,
+    );
+    let asks = machine.facts("browser.asked").await;
+    assert_eq!(asks.len(), 2, "each Task asks for itself");
+    let (id, others) = (
+        asks[0].payload["ask"].clone(),
+        asks[1].payload["ask"].clone(),
+    );
+
+    (machine.says("question.answered", thread, &id, Some("set_up"))).await;
+    let heard = machine.heard_answers(1).await;
+    assert_eq!(
+        heard.payload["says"],
+        "Banda's browser was not set up: Ubuntu showed no password window: this computer has no \
+         screen session (in a terminal on this machine, `banda browser setup` does it). Carry on \
+         without it, or ask your Person."
+    );
+    let setup = machine.setup("browser.setup").await;
+    assert_eq!(setup["steps"][0]["state"], "failed");
+    assert_eq!(
+        setup["output"],
+        "Run this in a terminal on this machine, then try again:\nbanda browser setup"
+    );
+
+    (machine.says("question.answered", other, &others, Some("not_now"))).await;
+    let heard = machine.heard_answers(2).await;
+    assert_eq!(
+        heard.payload,
+        json!({ "thread": other, "ask": others, "says": "Not now: carry on without Banda's browser." })
+    );
+    for thread in [thread, other] {
+        refused(
+            machine.opens(by, thread).await,
+            Code::AppUnavailable,
+            SETUP_TOLD,
+        );
+    }
+    assert_eq!(machine.facts("browser.asked").await.len(), 2);
 }
 
 #[tokio::test]
