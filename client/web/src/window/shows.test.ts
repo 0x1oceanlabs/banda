@@ -11,7 +11,7 @@ import { tilingShows } from "./shows"
 /** What a Pane shows, as the registry's `showsOf` says it of a Thread's
  * Pane; a terminal shows nothing listed. */
 const showsOf = (pane: PaneState) =>
-  pane.kind === "agents.thread" ? (pane.args.thread as string) : null
+  pane.kind === "agents.task" ? (pane.args.thread as string) : null
 
 /** A Thread as Threads lists it, its Agent's own. */
 const thread = (id: string, more: Partial<Listed> = {}): Listed => ({
@@ -20,7 +20,7 @@ const thread = (id: string, more: Partial<Listed> = {}): Listed => ({
   mark: "working",
   changed: 0,
   agent: `agent ${id}`,
-  pane: { kind: "agents.thread", args: { thread: id } },
+  pane: { kind: "agents.task", args: { thread: id } },
   ...more,
 })
 
@@ -41,7 +41,7 @@ function column(
     pane:
       thing === "-"
         ? { kind: "terminal.terminal", args: {} }
-        : { kind: "agents.thread", args: { thread: thing } },
+        : { kind: "agents.task", args: { thread: thing } },
   }))
   return { id, entries, active: 0, ...(group !== undefined && { group }) }
 }

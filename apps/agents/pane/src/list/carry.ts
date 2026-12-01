@@ -181,9 +181,9 @@ export async function carry(
   const stopped = () => {
     if (stop?.aborted) throw new Stopped()
   }
-  const packed = await act<Answer<"agents.pack_thread">>(
+  const packed = await act<Answer<"agents.pack_task">>(
     from,
-    "agents.pack_thread",
+    "agents.pack_task",
     { thread }
   )
   const move = packed.move
@@ -224,7 +224,7 @@ export async function carry(
       sha256: folder.sha256,
     })
   try {
-    await act(to, "agents.unpack_thread", {
+    await act(to, "agents.unpack_task", {
       move,
       sha256: packed.sha256,
       from: from.machine,
@@ -240,7 +240,7 @@ export async function carry(
     )
   }
   try {
-    await act(from, "agents.leave_thread", {
+    await act(from, "agents.leave_task", {
       move,
       project: to.project,
       machine: to.machine,

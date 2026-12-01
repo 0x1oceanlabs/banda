@@ -147,7 +147,7 @@ test("the Window fills the pill of a Pane by the host its args name, as the Wind
           <Fill
             at="pill"
             project={"r1" as ProjectId}
-            pane={{ kind: "agents.thread", args: pane }}
+            pane={{ kind: "agents.task", args: pane }}
           />
         </HostsContext>
       )
@@ -212,7 +212,7 @@ test("a Pane on a live machine of another build offers Update arc only while tha
               at="pill"
               project={"r1" as ProjectId}
               pane={{
-                kind: "agents.thread",
+                kind: "agents.task",
                 args: { thread: "t1", host: "arc" },
               }}
             />
@@ -261,7 +261,7 @@ test("the pill counts every message this device has waiting for its machine, fro
       project: "r1" as ProjectId,
       item,
       text: "hi",
-      pane: { kind: "agents.thread", args: { thread: item, host } },
+      pane: { kind: "agents.task", args: { thread: item, host } },
       at: Date.now(),
     })
   const words = () =>

@@ -1,7 +1,7 @@
 {
   "panes": [
     {
-      "kind": "agents.thread",
+      "kind": "agents.task",
       "grouped": true,
       "home": true,
       "elsewhere": true
@@ -159,7 +159,7 @@
       "scope": "composer"
     },
     {
-      "id": "agents.thread.zoom-in",
+      "id": "agents.task.zoom-in",
       "title": "Zoom the Task in",
       "section": "Task",
       "keys": [
@@ -173,10 +173,10 @@
           "shift": true
         }
       ],
-      "scope": "thread"
+      "scope": "task"
     },
     {
-      "id": "agents.thread.zoom-out",
+      "id": "agents.task.zoom-out",
       "title": "Zoom the Task out",
       "section": "Task",
       "keys": [
@@ -185,10 +185,10 @@
           "primary": true
         }
       ],
-      "scope": "thread"
+      "scope": "task"
     },
     {
-      "id": "agents.thread.zoom-reset",
+      "id": "agents.task.zoom-reset",
       "title": "The Task at its own size",
       "section": "Task",
       "keys": [
@@ -197,10 +197,10 @@
           "primary": true
         }
       ],
-      "scope": "thread"
+      "scope": "task"
     },
     {
-      "id": "agents.thread.details",
+      "id": "agents.task.details",
       "title": "Show or hide the Task's details",
       "section": "Task",
       "keys": [
@@ -210,7 +210,7 @@
           "shift": true
         }
       ],
-      "scope": "thread",
+      "scope": "task",
       "args": {
         "type": "object",
         "properties": {
@@ -223,7 +223,7 @@
       }
     },
     {
-      "id": "agents.thread.find",
+      "id": "agents.task.find",
       "title": "Find in the Task",
       "section": "Task",
       "keys": [
@@ -232,10 +232,10 @@
           "primary": true
         }
       ],
-      "scope": "thread"
+      "scope": "task"
     },
     {
-      "id": "agents.thread.account-previous",
+      "id": "agents.task.account-previous",
       "title": "Move the Task to the previous account of its Harness",
       "section": "Task",
       "keys": [
@@ -245,10 +245,10 @@
           "shift": true
         }
       ],
-      "scope": "thread"
+      "scope": "task"
     },
     {
-      "id": "agents.thread.account-next",
+      "id": "agents.task.account-next",
       "title": "Move the Task to the next account of its Harness",
       "section": "Task",
       "keys": [
@@ -258,7 +258,7 @@
           "shift": true
         }
       ],
-      "scope": "thread"
+      "scope": "task"
     },
     {
       "id": "agents.subagent.up",
@@ -428,7 +428,7 @@
       }
     },
     {
-      "id": "agents.thread.unseen",
+      "id": "agents.task.unseen",
       "title": "Go to where the unseen begins in the Task you look at",
       "section": "Tasks",
       "keys": [],
@@ -681,7 +681,7 @@
       "field": true
     },
     {
-      "id": "thread",
+      "id": "task",
       "title": "Task"
     },
     {

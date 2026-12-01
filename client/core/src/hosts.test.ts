@@ -894,7 +894,7 @@ test("a pick of another host's Thread keeps no host in the arrangement, as the d
   hosts.ours([project("mine")])
   hosts.projects("arc", [project("mine"), project("r1")])
   const thread = (more: { host?: string } = {}) => ({
-    kind: "agents.thread",
+    kind: "agents.task",
     args: { thread: "t1", ...more },
   })
   const on = (project: string, pane: ReturnType<typeof thread>) =>

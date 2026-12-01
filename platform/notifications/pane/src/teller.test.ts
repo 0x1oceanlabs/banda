@@ -24,7 +24,7 @@ const done = (id: string): Listed => ({
   title: id,
   mark: "done",
   changed: 0,
-  pane: { kind: "agents.thread", args: { thread: id } },
+  pane: { kind: "agents.task", args: { thread: id } },
 })
 
 /** Here, the Window in front, with the Pane in focus showing `subject`. */

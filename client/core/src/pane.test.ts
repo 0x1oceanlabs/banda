@@ -2,7 +2,7 @@ import { expect, test } from "vitest"
 import { paneHost, withHost } from "./pane"
 
 test("a Pane names another host only by a host in its args, and keeps its object when that stays", () => {
-  const pane = { kind: "agents.thread", args: { thread: "t1" } }
+  const pane = { kind: "agents.task", args: { thread: "t1" } }
   expect(paneHost(pane)).toBeUndefined()
   expect(
     paneHost({ ...pane, args: { thread: "t1", host: "" } })

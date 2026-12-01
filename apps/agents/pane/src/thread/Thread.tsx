@@ -384,8 +384,8 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   const scope = useScope(
     THREAD,
     {
-      ...zoomHandlers("agents.thread", zoom.by),
-      "agents.thread.details": (args) => {
+      ...zoomHandlers("agents.task", zoom.by),
+      "agents.task.details": (args) => {
         const part = typeof args?.part === "string" ? args.part : null
         if (part === null) detailsWanted.current = !detailsWanted.current
         // A part to open shows the card, where this Thread draws one.
@@ -399,17 +399,17 @@ export function Thread(props: PaneProps<ThreadArgs>) {
       },
       // Ctrl+Shift+↑ and ↓: the previous or next account of its Harness
       // that is not out (ADR 0078, decision 11).
-      "agents.thread.account-previous": () => {
+      "agents.task.account-previous": () => {
         const to = moves && stepped(moves.same, -1)
         if (to) moveTo(to.harness.id)
         return !!to
       },
-      "agents.thread.account-next": () => {
+      "agents.task.account-next": () => {
         const to = moves && stepped(moves.same, 1)
         if (to) moveTo(to.harness.id)
         return !!to
       },
-      "agents.thread.find": () => {
+      "agents.task.find": () => {
         // Under a screen, nothing of it shows to find.
         if (covered) return false
         setFind((now) => now ?? { query: "", at: 0 })
@@ -417,7 +417,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
         return true
       },
       // Where its unseen begins, as the sidebar's Enter on its card asks.
-      "agents.thread.unseen": () =>
+      "agents.task.unseen": () =>
         root.current
           ?.querySelector("[data-slot=message-scroller-viewport]")
           ?.dispatchEvent(new Event(UNSEEN)) ?? false,

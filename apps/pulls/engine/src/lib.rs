@@ -87,7 +87,7 @@ banda_kernel::methods! {
         /// The pull requests a Task links, with what each needs: an
         /// Agent's own Task's when it asks. Not to check on CI: Banda
         /// watches them.
-        call list_thread(ThreadAsk) -> Vec<Pull>, Read, tool "list_task_pull_requests", was "list_thread_pull_requests";
+        call list_task(ThreadAsk) -> Vec<Pull>, Read, tool "list_task_pull_requests", was "list_thread_pull_requests";
     }
 }
 
@@ -202,7 +202,7 @@ impl Pulls {
         Ok(())
     }
 
-    async fn list_thread(&self, call: Call, ask: ThreadAsk) -> Result<Vec<Pull>, Refusal> {
+    async fn list_task(&self, call: Call, ask: ThreadAsk) -> Result<Vec<Pull>, Refusal> {
         let thread = thread(&call, ask.thread).await?;
         let listed = self.live(call.project()).list().await?;
         Ok(listed

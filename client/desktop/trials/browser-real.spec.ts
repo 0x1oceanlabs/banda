@@ -252,7 +252,7 @@ test(`real ${harness} exercises Banda's browser`, async () => {
         )?.id
       }
       if (projectId && !threadId) {
-        const listed = await cli("agents.threads", undefined, projectId)
+        const listed = await cli("agents.tasks", undefined, projectId)
         threadId = listed.threads?.[0]?.id
       }
       const allow = thread.getByRole("button", { name: /^(Allow|Always)/ })
@@ -307,7 +307,7 @@ test(`real ${harness} exercises Banda's browser`, async () => {
       }
       if (projectId && threadId) {
         view = (await cli(
-          "agents.thread",
+          "agents.task",
           { thread: threadId },
           projectId
         )) as ThreadView

@@ -23,7 +23,7 @@ const thread = (id: string, mark: Listed["mark"]): Listed => ({
   title: id,
   mark,
   changed: 0,
-  pane: { kind: "agents.thread", args: { thread: id } },
+  pane: { kind: "agents.task", args: { thread: id } },
 })
 
 /** m1pro, live, with `battery`; none for a machine with no battery. */

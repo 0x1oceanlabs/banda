@@ -6,7 +6,7 @@
  * narrower, it opens in a popover under its button. The button is in the
  * Thread's header, and Ctrl+Shift+B does the same; a module's key may ask
  * the focused Thread's card to show with a part of its rows open
- * (`agents.thread.details`).
+ * (`agents.task.details`).
  */
 import type { RefObject } from "react"
 import { Button } from "@banda/ui/components/button"

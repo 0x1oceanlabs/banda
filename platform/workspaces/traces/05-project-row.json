@@ -14,7 +14,7 @@
         "args": {
           "n": 1
         },
-        "kind": "agents.thread",
+        "kind": "agents.task",
         "place": {
           "project": "a0000000-0000-4000-8000-000000000001",
           "to": "project"
@@ -35,7 +35,7 @@
                 {
                   "id": "07010e79-245b-5435-b49b-41029edc01b8",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 1
                   }
@@ -59,7 +59,7 @@
         "args": {
           "n": 2
         },
-        "kind": "agents.thread",
+        "kind": "agents.task",
         "place": {
           "project": "a0000000-0000-4000-8000-000000000002",
           "to": "project"
@@ -80,7 +80,7 @@
                 {
                   "id": "07010e79-245b-5435-b49b-41029edc01b8",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 1
                   }
@@ -100,7 +100,7 @@
                 {
                   "id": "91351e26-13c9-5038-ba21-4c9556837713",
                   "project": "a0000000-0000-4000-8000-000000000002",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 2
                   }
@@ -124,7 +124,7 @@
         "args": {
           "n": 3
         },
-        "kind": "agents.thread",
+        "kind": "agents.task",
         "place": {
           "project": "a0000000-0000-4000-8000-000000000001",
           "to": "project"
@@ -145,7 +145,7 @@
                 {
                   "id": "07010e79-245b-5435-b49b-41029edc01b8",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 1
                   }
@@ -159,7 +159,7 @@
                 {
                   "id": "f2330dc6-9fa1-592c-8616-080020676bee",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 3
                   }
@@ -179,7 +179,7 @@
                 {
                   "id": "91351e26-13c9-5038-ba21-4c9556837713",
                   "project": "a0000000-0000-4000-8000-000000000002",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 2
                   }
@@ -220,7 +220,7 @@
                 {
                   "id": "07010e79-245b-5435-b49b-41029edc01b8",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 1
                   }
@@ -234,7 +234,7 @@
                 {
                   "id": "f2330dc6-9fa1-592c-8616-080020676bee",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 3
                   }
@@ -254,7 +254,7 @@
                 {
                   "id": "91351e26-13c9-5038-ba21-4c9556837713",
                   "project": "a0000000-0000-4000-8000-000000000002",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 2
                   }
@@ -297,7 +297,7 @@
         "args": {
           "n": 8
         },
-        "kind": "agents.thread",
+        "kind": "agents.task",
         "place": {
           "project": "a0000000-0000-4000-8000-000000000003",
           "to": "project"
@@ -318,7 +318,7 @@
                 {
                   "id": "07010e79-245b-5435-b49b-41029edc01b8",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 1
                   }
@@ -332,7 +332,7 @@
                 {
                   "id": "f2330dc6-9fa1-592c-8616-080020676bee",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 3
                   }
@@ -352,7 +352,7 @@
                 {
                   "id": "91351e26-13c9-5038-ba21-4c9556837713",
                   "project": "a0000000-0000-4000-8000-000000000002",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 2
                   }
@@ -391,7 +391,7 @@
                 {
                   "id": "991b31a4-fd5b-5665-a897-c1ecc6c2a1b9",
                   "project": "a0000000-0000-4000-8000-000000000003",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 8
                   }
@@ -425,7 +425,7 @@
                 {
                   "id": "07010e79-245b-5435-b49b-41029edc01b8",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 1
                   }
@@ -439,7 +439,7 @@
                 {
                   "id": "f2330dc6-9fa1-592c-8616-080020676bee",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 3
                   }
@@ -483,7 +483,7 @@
                 {
                   "id": "991b31a4-fd5b-5665-a897-c1ecc6c2a1b9",
                   "project": "a0000000-0000-4000-8000-000000000003",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 8
                   }
@@ -519,7 +519,7 @@
                 {
                   "id": "07010e79-245b-5435-b49b-41029edc01b8",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 1
                   }
@@ -533,7 +533,7 @@
                 {
                   "id": "f2330dc6-9fa1-592c-8616-080020676bee",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 3
                   }
@@ -577,7 +577,7 @@
                 {
                   "id": "991b31a4-fd5b-5665-a897-c1ecc6c2a1b9",
                   "project": "a0000000-0000-4000-8000-000000000003",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 8
                   }
@@ -601,7 +601,7 @@
         "args": {
           "n": 4
         },
-        "kind": "agents.thread",
+        "kind": "agents.task",
         "place": {
           "project": "a0000000-0000-4000-8000-000000000002",
           "to": "project"
@@ -622,7 +622,7 @@
                 {
                   "id": "07010e79-245b-5435-b49b-41029edc01b8",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 1
                   }
@@ -636,7 +636,7 @@
                 {
                   "id": "f2330dc6-9fa1-592c-8616-080020676bee",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 3
                   }
@@ -656,7 +656,7 @@
                 {
                   "id": "dffdcaf3-f3ab-5b2c-be78-f41544779fb3",
                   "project": "a0000000-0000-4000-8000-000000000002",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 4
                   }
@@ -695,7 +695,7 @@
                 {
                   "id": "991b31a4-fd5b-5665-a897-c1ecc6c2a1b9",
                   "project": "a0000000-0000-4000-8000-000000000003",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 8
                   }
@@ -729,7 +729,7 @@
                 {
                   "id": "07010e79-245b-5435-b49b-41029edc01b8",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 1
                   }
@@ -743,7 +743,7 @@
                 {
                   "id": "f2330dc6-9fa1-592c-8616-080020676bee",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 3
                   }
@@ -787,7 +787,7 @@
                 {
                   "id": "991b31a4-fd5b-5665-a897-c1ecc6c2a1b9",
                   "project": "a0000000-0000-4000-8000-000000000003",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 8
                   }
@@ -819,7 +819,7 @@
                 {
                   "id": "07010e79-245b-5435-b49b-41029edc01b8",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 1
                   }
@@ -833,7 +833,7 @@
                 {
                   "id": "f2330dc6-9fa1-592c-8616-080020676bee",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 3
                   }
@@ -872,7 +872,7 @@
                 {
                   "id": "991b31a4-fd5b-5665-a897-c1ecc6c2a1b9",
                   "project": "a0000000-0000-4000-8000-000000000003",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 8
                   }
@@ -918,7 +918,7 @@
                 {
                   "id": "07010e79-245b-5435-b49b-41029edc01b8",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 1
                   }
@@ -932,7 +932,7 @@
                 {
                   "id": "f2330dc6-9fa1-592c-8616-080020676bee",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 3
                   }
@@ -985,7 +985,7 @@
                 {
                   "id": "991b31a4-fd5b-5665-a897-c1ecc6c2a1b9",
                   "project": "a0000000-0000-4000-8000-000000000003",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 8
                   }
@@ -1009,7 +1009,7 @@
         "args": {
           "n": 10
         },
-        "kind": "agents.thread",
+        "kind": "agents.task",
         "place": {
           "project": "a0000000-0000-4000-8000-000000000004",
           "to": "project"
@@ -1030,7 +1030,7 @@
                 {
                   "id": "07010e79-245b-5435-b49b-41029edc01b8",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 1
                   }
@@ -1044,7 +1044,7 @@
                 {
                   "id": "f2330dc6-9fa1-592c-8616-080020676bee",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 3
                   }
@@ -1097,7 +1097,7 @@
                 {
                   "id": "991b31a4-fd5b-5665-a897-c1ecc6c2a1b9",
                   "project": "a0000000-0000-4000-8000-000000000003",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 8
                   }
@@ -1117,7 +1117,7 @@
                 {
                   "id": "5de06591-baab-549b-8d61-fa78c10ce432",
                   "project": "a0000000-0000-4000-8000-000000000004",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 10
                   }
@@ -1141,7 +1141,7 @@
         "args": {
           "n": 11
         },
-        "kind": "agents.thread",
+        "kind": "agents.task",
         "place": {
           "to": "free"
         },
@@ -1161,7 +1161,7 @@
                 {
                   "id": "07010e79-245b-5435-b49b-41029edc01b8",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 1
                   }
@@ -1175,7 +1175,7 @@
                 {
                   "id": "f2330dc6-9fa1-592c-8616-080020676bee",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 3
                   }
@@ -1223,7 +1223,7 @@
                 {
                   "id": "d5bd2fc0-c07f-5e77-8c59-d3127bf244c9",
                   "project": "a0000000-0000-4000-8000-000000000005",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 11
                   }
@@ -1242,7 +1242,7 @@
                 {
                   "id": "991b31a4-fd5b-5665-a897-c1ecc6c2a1b9",
                   "project": "a0000000-0000-4000-8000-000000000003",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 8
                   }
@@ -1262,7 +1262,7 @@
                 {
                   "id": "5de06591-baab-549b-8d61-fa78c10ce432",
                   "project": "a0000000-0000-4000-8000-000000000004",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 10
                   }

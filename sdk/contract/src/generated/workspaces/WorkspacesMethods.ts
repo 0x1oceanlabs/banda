@@ -150,7 +150,7 @@ unarrange: CommandMethod<Nothing, Done>,
 panes: CallMethod<Nothing, Array<SeenWorkspace>>, 
 /**
  * Opens a Pane of your Project for your Person to see: one of its
- * Tasks (`agents.thread`, args `{"thread": "<id>"}` alone, an ID
+ * Tasks (`agents.task`, args `{"thread": "<id>"}` alone, an ID
  * `tasks` lists; `send` starts a Task), the Diff (`git.diff`,
  * args `{"scope": {"kind": "changes"}}`, or `uncommitted`,
  * `staged`, or `{"kind": "commit", "sha": "<sha>"}`, with

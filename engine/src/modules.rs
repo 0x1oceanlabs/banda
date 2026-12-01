@@ -535,17 +535,14 @@ mod tests {
 
     #[test]
     fn a_threads_pane_alone_opens_as_a_group_of_its_own() {
-        assert_eq!(
-            grouped_kinds(),
-            BTreeSet::from(["agents.thread".to_owned()])
-        );
+        assert_eq!(grouped_kinds(), BTreeSet::from(["agents.task".to_owned()]));
     }
 
     /// What stands on its Project's workspace is what the window's code
     /// says: a Thread's Pane alone (ADR 0065, decision 9).
     #[test]
     fn a_threads_pane_alone_stands_on_its_projects_workspace() {
-        assert_eq!(home_kinds(), BTreeSet::from(["agents.thread".to_owned()]));
+        assert_eq!(home_kinds(), BTreeSet::from(["agents.task".to_owned()]));
     }
 
     /// What this build shows for a Project of another machine is what the
@@ -555,7 +552,7 @@ mod tests {
     #[test]
     fn the_kinds_shown_for_another_machines_project_are_those_the_window_says() {
         let kinds = elsewhere_kinds();
-        for kind in ["agents.thread", "git.diff", "files.file", "apps.view"] {
+        for kind in ["agents.task", "git.diff", "files.file", "apps.view"] {
             assert!(kinds.contains(kind), "{kind}");
         }
         assert!(!kinds.contains("browser.browser"));
@@ -575,7 +572,7 @@ mod tests {
         assert_eq!(
             handed,
             [
-                "agents.thread",
+                "agents.task",
                 "browser.browser",
                 "files.file",
                 "files.tree",

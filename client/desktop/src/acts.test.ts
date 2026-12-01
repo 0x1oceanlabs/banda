@@ -153,7 +153,7 @@ it.effect(
     const shown = page(1, true)
     return Effect.gen(function* () {
       const acts = yield* Acts
-      const pane = { kind: "agents.thread", args: { thread: "t1" } }
+      const pane = { kind: "agents.task", args: { thread: "t1" } }
       const running = yield* Effect.forkChild(
         runOwn("pane.pick", { project: "p", pane })
       )

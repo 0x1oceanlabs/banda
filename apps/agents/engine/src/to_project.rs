@@ -55,7 +55,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use ts_rs::TS;
 
-/// What `agents.move_thread` is asked: the Thread, and the Project it
+/// What `agents.move_task` is asked: the Thread, and the Project it
 /// moves to.
 #[derive(Deserialize, TS)]
 #[ts(export_to = "agents/")]
@@ -68,7 +68,7 @@ pub struct MoveThread {
 
 /// Moves `thread` from the call's Project to `project`, for the Person
 /// who calls. One there already stays as it is.
-pub async fn move_thread(
+pub async fn move_task(
     live: &Live,
     call: &Call,
     MoveThread { thread, project }: MoveThread,

@@ -537,7 +537,7 @@ fn move_workspace() -> Tracing {
         "A workspace moves whole, counted as if it had left its place; past the last, the \
          last above the empty one at the bottom, which stays there.",
     );
-    t.ok("open", shows(WORK, "agents.thread", 1));
+    t.ok("open", shows(WORK, "agents.task", 1));
     let below = json!({ "place": { "to": "workspace", "index": 9 } });
     t.ok("open", and(shows(WORK, "a.a", 2), below.clone()));
     t.ok("open", and(shows(WORK, "a.a", 3), below));
@@ -579,13 +579,13 @@ fn project_row() -> Tracing {
     );
     let row = |project: &str| json!({ "place": { "to": "project", "project": project } });
     let free = json!({ "place": { "to": "free" } });
-    t.ok("open", and(shows(WORK, "agents.thread", 1), row(WORK)));
-    t.ok("open", and(shows(HOME, "agents.thread", 2), row(HOME)));
-    t.ok("open", and(shows(WORK, "agents.thread", 3), row(WORK)));
+    t.ok("open", and(shows(WORK, "agents.task", 1), row(WORK)));
+    t.ok("open", and(shows(HOME, "agents.task", 2), row(HOME)));
+    t.ok("open", and(shows(WORK, "agents.task", 3), row(WORK)));
     assert_eq!(t.layout(), [vec![vec![1], vec![3]], vec![vec![2]], EMPTY]);
     // A free workspace that shows its Panes is not its row.
     t.ok("open", shows(THIRD, "a.a", 7));
-    t.ok("open", and(shows(THIRD, "agents.thread", 8), row(THIRD)));
+    t.ok("open", and(shows(THIRD, "agents.task", 8), row(THIRD)));
     assert_eq!(t.layout()[2], [vec![7]]);
     assert_eq!(t.layout()[3], [vec![8]]);
     // Emptied, it stays while its Project has Threads, and is its row.
@@ -593,7 +593,7 @@ fn project_row() -> Tracing {
     t.ok("close", json!({ "pane": home }));
     t.ok("tidy", json!({ "projects": [HOME] }));
     assert_eq!(t.layout()[1], EMPTY);
-    t.ok("open", and(shows(HOME, "agents.thread", 4), row(HOME)));
+    t.ok("open", and(shows(HOME, "agents.task", 4), row(HOME)));
     assert_eq!(t.layout()[1], [vec![4]]);
     // With none, it goes.
     let four = t.pane(1, 0, 0);
@@ -604,10 +604,10 @@ fn project_row() -> Tracing {
     let work = t.workspace(0);
     let on_work = json!({ "place": { "to": "column", "workspace": work, "index": 9 } });
     t.ok("open", and(shows(FOURTH, "a.a", 9), on_work));
-    t.ok("open", and(shows(FOURTH, "agents.thread", 10), row(FOURTH)));
+    t.ok("open", and(shows(FOURTH, "agents.task", 10), row(FOURTH)));
     assert_eq!(t.layout()[3], [vec![10]]);
     // A Thread of no Project: the top free workspace.
-    t.ok("open", and(shows(FIFTH, "agents.thread", 11), free));
+    t.ok("open", and(shows(FIFTH, "agents.task", 11), free));
     assert_eq!(t.layout()[1], [vec![7], vec![11]]);
     t
 }
@@ -665,7 +665,7 @@ fn arranged() -> Tracing {
     }
     let projects = [WORK, HOME, FOURTH];
     // As a window sends them: the kinds that lead a Group, a Thread's.
-    let leads = ["agents.thread"];
+    let leads = ["agents.task"];
     t.ok(
         "arrange",
         json!({ "projects": projects, "leads": leads, "only": HOME }),
@@ -686,7 +686,7 @@ fn arranged() -> Tracing {
     // On the free one, WORK's Agent's Group, a Pane of HOME first in it,
     // filling the screen; and a terminal of WORK in none.
     let grouped = and(last.clone(), json!({ "grouped": true }));
-    let thread = t.opened(and(shows(WORK, "agents.thread", 6), grouped));
+    let thread = t.opened(and(shows(WORK, "agents.task", 6), grouped));
     let left = json!({ "place": { "to": "beside", "pane": thread, "side": "left" } });
     t.ok("open", and(shows(HOME, "browser.browser", 7), left));
     let (browser, agent) = (t.column(0, 1), t.column(0, 2));
@@ -772,7 +772,7 @@ fn thread_groups() -> Tracing {
         "A Thread opens as a Group, and what it opens goes into its Group as a Deck right \
          of it; one shown already stays. A Thread opened again is only named.",
     );
-    let thread = json!({ "project": WORK, "kind": "agents.thread", "args": { "n": 1 } });
+    let thread = json!({ "project": WORK, "kind": "agents.task", "args": { "n": 1 } });
     let made = t.next();
     let first = t.opened(and(thread.clone(), json!({ "grouped": true })));
     assert_eq!(t.list()[0].columns[0].group, Some(made.group()));
@@ -987,7 +987,7 @@ fn group_edges() -> Tracing {
     // Beside a Group's end, a Thread that opens as a Group starts its own.
     let end = json!({ "to": "beside", "pane": last, "side": "right" });
     let thread = and(
-        shows(WORK, "agents.thread", 5),
+        shows(WORK, "agents.task", 5),
         json!({ "place": end, "grouped": true }),
     );
     t.ok("open", thread);

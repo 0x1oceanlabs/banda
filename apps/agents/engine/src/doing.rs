@@ -9,7 +9,7 @@
 //! fact a second would be some 36,000 rows an hour in the log.
 //! `agents.doing` says it to a window: all of a Project's at once, then
 //! each Thread's as it changes, no more than once a second, and
-//! `agents.threads` lists it with each Thread.
+//! `agents.tasks` lists it with each Thread.
 
 use crate::acp::{Said, ToolPart, unstarted};
 use crate::model::{ThreadId, ToolKind, ToolStatus, TurnId};

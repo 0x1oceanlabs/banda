@@ -65,7 +65,7 @@ function focusedPane(scope: string, takes = true): string[] {
 test("an action runs by its id with its args, where the Person is now, and one the window has not is refused by name", async () => {
   const reach = vi.fn()
   const shell = shellOf({ reach, ...PICKS })
-  const pane: PaneState = { kind: "agents.thread", args: { thread: "t1" } }
+  const pane: PaneState = { kind: "agents.task", args: { thread: "t1" } }
   const args = { project: "a", pane }
   expect(await act(shell, { action: "pane.pick", args })).toBeUndefined()
   expect(reach).toHaveBeenCalledOnce()
@@ -136,7 +136,7 @@ test("the window answers each action the device asks it to run, and one that bro
 
   ask({ id: 1, action: "no.such" })
   ask({ id: 2, action: "quiet.toggle" })
-  const pane: PaneState = { kind: "agents.thread", args: { thread: "t1" } }
+  const pane: PaneState = { kind: "agents.task", args: { thread: "t1" } }
   ask({ id: 3, action: "pane.pick", args: { project: "a", pane } })
   await vi.waitFor(() => expect(answers).toHaveLength(3))
   // Each by its id: one that ran at once may answer before one refused.

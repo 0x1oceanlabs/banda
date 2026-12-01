@@ -3,8 +3,8 @@ import type { Ran } from "./Ran";
 import type { ThreadId } from "./ThreadId";
 
 /**
- * What `agents.pack_thread` answers: the move, and its artefact's size
- * and SHA-256, in hex, which `unpack_thread` is given.
+ * What `agents.pack_task` answers: the move, and its artefact's size
+ * and SHA-256, in hex, which `unpack_task` is given.
  */
 export type Packed = { move: string, thread: ThreadId, size: number, sha256: string, 
 /**

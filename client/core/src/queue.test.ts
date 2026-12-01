@@ -46,7 +46,7 @@ const message = (text: string, command = newId(), at = at1432): NewWait => ({
   project: PROJECT,
   item: THREAD,
   text,
-  pane: { kind: "agents.thread", args: { thread: THREAD, host: "arc" } },
+  pane: { kind: "agents.task", args: { thread: THREAD, host: "arc" } },
   at,
 })
 
@@ -903,7 +903,7 @@ test("a message waits while this machine's engine restarts, and a Pane closed me
       .sessionOf(PROJECT, undefined, { drawn: true })
       .command("projects.create", { name: "Not now" })
   ).rejects.toMatchObject({ name: "Unreachable", message: words })
-  const pane = { kind: "agents.thread", args: { thread: THREAD } }
+  const pane = { kind: "agents.task", args: { thread: THREAD } }
   const command = newId()
   expect(
     hosts.waiting.add({ ...message("once you are back", command), pane })

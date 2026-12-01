@@ -23,7 +23,7 @@ function frameOf() {
 }
 
 const thread = (args: PaneState["args"] = {}): PaneState => ({
-  kind: "agents.thread",
+  kind: "agents.task",
   args: { thread: null, ...args },
 })
 
@@ -65,7 +65,7 @@ test("a Pane on another host opens what it opens, and changes its args, naming n
   const { frame, open, update } = frameOf()
   const project = "banda" as ProjectId
   const { kept, paneOn } = placing()
-  const arc = handleOf(frame, "e1", project, "agents.thread", "arc", paneOn)
+  const arc = handleOf(frame, "e1", project, "agents.task", "arc", paneOn)
 
   // What it opens in its own Project is arc's by that Project, not by a
   // host it stamps.
@@ -87,25 +87,18 @@ test("a Pane on another host opens what it opens, and changes its args, naming n
   // Its own args name no host either, even one stamped on them.
   arc.update({ thread: "t1" })
   expect(update).toHaveBeenLastCalledWith("e1", {
-    kind: "agents.thread",
+    kind: "agents.task",
     args: { thread: "t1" },
   })
   arc.update({ thread: "t1", host: "arc" })
   expect(update).toHaveBeenLastCalledWith("e1", {
-    kind: "agents.thread",
+    kind: "agents.task",
     args: { thread: "t1" },
   })
 
   // This machine's Pane opens what names another host on that host, by
   // the directory, naming none.
-  const here = handleOf(
-    frame,
-    "e2",
-    project,
-    "agents.thread",
-    undefined,
-    paneOn
-  )
+  const here = handleOf(frame, "e2", project, "agents.task", undefined, paneOn)
   here.open(thread({ host: "arc" }), "instead", "r1" as ProjectId)
   expect(open).toHaveBeenLastCalledWith("r1", thread(), "e2", "instead")
   expect(kept.hostOf("r1" as ProjectId)).toBe("arc")
@@ -119,7 +112,7 @@ test("a Pane on another host opens what goes to this machine's Project, or its N
     frame,
     "e1",
     "banda" as ProjectId,
-    "agents.thread",
+    "agents.task",
     "arc",
     paneOnOf()
   )
@@ -143,7 +136,7 @@ test("a Pane this machine took back in a clash lets the other host go as it upda
     frame,
     "e2",
     "mine" as ProjectId,
-    "agents.thread",
+    "agents.task",
     undefined,
     paneOnOf()
   )
@@ -151,7 +144,7 @@ test("a Pane this machine took back in a clash lets the other host go as it upda
   // Its args still name arc until its frame's effect lets it go.
   here.update({ thread: "t1", host: "arc" })
   expect(update).toHaveBeenLastCalledWith("e2", {
-    kind: "agents.thread",
+    kind: "agents.task",
     args: { thread: "t1" },
   })
 })
@@ -180,9 +173,9 @@ function shows(
 test("the gate of a Pane on arc reads arc's Apps, as its welcome lists them, never this window's (ADR 0106, decision 2)", () => {
   // A kind that opens elsewhere opens while arc runs its App, though this
   // machine's engine runs nothing.
-  expect(shows("agents.thread", { arc: ["agents"], here: [] })).toBe(true)
+  expect(shows("agents.task", { arc: ["agents"], here: [] })).toBe(true)
   // An older arc without it says so, though this machine runs it.
-  expect(shows("agents.thread", { arc: ["git"], here: ["agents"] })).toBe(
+  expect(shows("agents.task", { arc: ["git"], here: ["agents"] })).toBe(
     "Not on arc yet"
   )
   // A kind that does not open elsewhere is not on arc yet, whatever arc

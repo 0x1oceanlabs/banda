@@ -47,7 +47,7 @@ const message = (text: string, images: string[] = []) => ({
   item: "t1",
   text,
   carried: images.map((id) => ({ id, mime: "image/png", size: 1 })),
-  pane: { kind: "agents.thread", args: { thread: "t1", host: "arc" } },
+  pane: { kind: "agents.task", args: { thread: "t1", host: "arc" } },
   at: at1432,
 })
 
@@ -147,7 +147,7 @@ test("a message that did not go in its time goes back into its draft with a toas
       "pane.pick",
       {
         project: PROJECT,
-        pane: { kind: "agents.thread", args: { thread: "t1", host: "arc" } },
+        pane: { kind: "agents.task", args: { thread: "t1", host: "arc" } },
       },
     ],
   ])

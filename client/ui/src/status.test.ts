@@ -19,7 +19,7 @@ import {
   standOf,
 } from "./status"
 
-const pane = { kind: "agents.thread", args: {} }
+const pane = { kind: "agents.task", args: {} }
 
 const thing = (more: Partial<Listed> = {}): Listed => ({
   id: "t",

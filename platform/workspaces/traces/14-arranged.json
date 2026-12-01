@@ -372,7 +372,7 @@
       "seed": "0000000e-0000-4000-8000-000000000006",
       "params": {
         "leads": [
-          "agents.thread"
+          "agents.task"
         ],
         "only": "a0000000-0000-4000-8000-000000000002",
         "projects": [
@@ -475,7 +475,7 @@
       "seed": "0000000e-0000-4000-8000-000000000007",
       "params": {
         "leads": [
-          "agents.thread"
+          "agents.task"
         ],
         "projects": [
           "a0000000-0000-4000-8000-000000000001",
@@ -592,7 +592,7 @@
           "n": 6
         },
         "grouped": true,
-        "kind": "agents.thread",
+        "kind": "agents.task",
         "place": {
           "index": 99,
           "to": "column",
@@ -628,7 +628,7 @@
                 {
                   "id": "a0eb71f4-11d3-5bce-af53-3cc95cc243b4",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 6
                   }
@@ -776,7 +776,7 @@
                 {
                   "id": "a0eb71f4-11d3-5bce-af53-3cc95cc243b4",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 6
                   }
@@ -914,7 +914,7 @@
                 {
                   "id": "a0eb71f4-11d3-5bce-af53-3cc95cc243b4",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 6
                   }
@@ -1052,7 +1052,7 @@
                 {
                   "id": "a0eb71f4-11d3-5bce-af53-3cc95cc243b4",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 6
                   }
@@ -1202,7 +1202,7 @@
                 {
                   "id": "a0eb71f4-11d3-5bce-af53-3cc95cc243b4",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 6
                   }
@@ -1313,7 +1313,7 @@
       "seed": "0000000e-0000-4000-8000-00000000000d",
       "params": {
         "leads": [
-          "agents.thread"
+          "agents.task"
         ],
         "only": "a0000000-0000-4000-8000-000000000002",
         "projects": [
@@ -1362,7 +1362,7 @@
                 {
                   "id": "a0eb71f4-11d3-5bce-af53-3cc95cc243b4",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 6
                   }
@@ -1473,7 +1473,7 @@
       "seed": "0000000e-0000-4000-8000-00000000000e",
       "params": {
         "leads": [
-          "agents.thread"
+          "agents.task"
         ],
         "projects": [
           "a0000000-0000-4000-8000-000000000001",
@@ -1588,7 +1588,7 @@
                 {
                   "id": "a0eb71f4-11d3-5bce-af53-3cc95cc243b4",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 6
                   }
@@ -1632,7 +1632,7 @@
       "seed": "0000000e-0000-4000-8000-00000000000f",
       "params": {
         "leads": [
-          "agents.thread"
+          "agents.task"
         ],
         "projects": [
           "a0000000-0000-4000-8000-000000000001",
@@ -1747,7 +1747,7 @@
                 {
                   "id": "a0eb71f4-11d3-5bce-af53-3cc95cc243b4",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 6
                   }
@@ -1925,7 +1925,7 @@
                 {
                   "id": "a0eb71f4-11d3-5bce-af53-3cc95cc243b4",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 6
                   }
@@ -2117,7 +2117,7 @@
                 {
                   "id": "a0eb71f4-11d3-5bce-af53-3cc95cc243b4",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 6
                   }
@@ -2323,7 +2323,7 @@
                 {
                   "id": "a0eb71f4-11d3-5bce-af53-3cc95cc243b4",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 6
                   }
@@ -2543,7 +2543,7 @@
                 {
                   "id": "a0eb71f4-11d3-5bce-af53-3cc95cc243b4",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 6
                   }
@@ -2752,7 +2752,7 @@
                 {
                   "id": "a0eb71f4-11d3-5bce-af53-3cc95cc243b4",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 6
                   }
@@ -2963,7 +2963,7 @@
                 {
                   "id": "a0eb71f4-11d3-5bce-af53-3cc95cc243b4",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 6
                   }
@@ -3174,7 +3174,7 @@
                 {
                   "id": "a0eb71f4-11d3-5bce-af53-3cc95cc243b4",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 6
                   }
@@ -3456,7 +3456,7 @@
                 {
                   "id": "a0eb71f4-11d3-5bce-af53-3cc95cc243b4",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 6
                   }
@@ -3500,7 +3500,7 @@
       "seed": "0000000e-0000-4000-8000-000000000018",
       "params": {
         "leads": [
-          "agents.thread"
+          "agents.task"
         ],
         "projects": [
           "a0000000-0000-4000-8000-000000000001",
@@ -3633,7 +3633,7 @@
                 {
                   "id": "a0eb71f4-11d3-5bce-af53-3cc95cc243b4",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 6
                   }
@@ -3891,7 +3891,7 @@
                 {
                   "id": "a0eb71f4-11d3-5bce-af53-3cc95cc243b4",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 6
                   }
@@ -4025,7 +4025,7 @@
       "seed": "0000000e-0000-4000-8000-00000000001a",
       "params": {
         "leads": [
-          "agents.thread"
+          "agents.task"
         ],
         "only": "a0000000-0000-4000-8000-000000000001",
         "projects": [
@@ -4159,7 +4159,7 @@
                 {
                   "id": "a0eb71f4-11d3-5bce-af53-3cc95cc243b4",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 6
                   }
@@ -4293,7 +4293,7 @@
       "seed": "0000000e-0000-4000-8000-00000000001b",
       "params": {
         "leads": [
-          "agents.thread"
+          "agents.task"
         ],
         "projects": [
           "a0000000-0000-4000-8000-000000000001",
@@ -4440,7 +4440,7 @@
                 {
                   "id": "a0eb71f4-11d3-5bce-af53-3cc95cc243b4",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 6
                   }
@@ -4560,7 +4560,7 @@
       "seed": "0000000e-0000-4000-8000-00000000001c",
       "params": {
         "leads": [
-          "agents.thread"
+          "agents.task"
         ],
         "projects": [
           "a0000000-0000-4000-8000-000000000001",
@@ -4707,7 +4707,7 @@
                 {
                   "id": "a0eb71f4-11d3-5bce-af53-3cc95cc243b4",
                   "project": "a0000000-0000-4000-8000-000000000001",
-                  "kind": "agents.thread",
+                  "kind": "agents.task",
                   "args": {
                     "n": 6
                   }

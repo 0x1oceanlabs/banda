@@ -272,7 +272,7 @@ impl World {
             .kernel
             .call(
                 self.person(),
-                "agents.thread",
+                "agents.task",
                 Some(self.project),
                 None,
                 json!({ "thread": thread }),
@@ -382,7 +382,7 @@ impl World {
             .kernel
             .call(
                 self.person(),
-                "agents.threads",
+                "agents.tasks",
                 Some(self.project),
                 None,
                 json!({}),
@@ -1037,7 +1037,7 @@ fn a_restart_interrupts_the_turn_it_cut_short_and_closes_its_question() {
         let view = kernel
             .call(
                 Participant::Person(owner),
-                "agents.thread",
+                "agents.task",
                 Some(project),
                 None,
                 json!({ "thread": thread }),
@@ -2781,7 +2781,7 @@ async fn agents_subagent_answers_not_found_for_an_unknown_lane() {
     let world = World::new(root.path()).await;
     let (thread, _) = world.finish(None, "edit the notes").await;
     let read = world
-        .call(world.person(), "agents.thread", json!({ "thread": thread }))
+        .call(world.person(), "agents.task", json!({ "thread": thread }))
         .await
         .unwrap();
     assert!(
@@ -6087,7 +6087,7 @@ async fn threads_one_thread_send_show_visual_and_preview_visual_are_an_agents_to
         json!([
             {
                 "name": "tasks",
-                "method": "agents.threads",
+                "method": "agents.tasks",
                 "kind": "call",
                 "description": "The Tasks of this Project, the latest first: each one's ID, \
                     title and Harness, what it was last asked, how its latest turn stands, and \
@@ -6097,7 +6097,7 @@ async fn threads_one_thread_send_show_visual_and_preview_visual_are_an_agents_to
             },
             {
                 "name": "read",
-                "method": "agents.thread",
+                "method": "agents.task",
                 "kind": "call",
                 "description": "One Task of this Project as its Person reads it: its messages \
                     and replies, its turns and what each may do now, and its settings.",
@@ -7377,7 +7377,7 @@ impl World {
         events.into_iter().map(|e| e.payload).collect()
     }
 
-    /// The Thread as `agents.threads` lists it.
+    /// The Thread as `agents.tasks` lists it.
     async fn listed(&self, thread: &Value) -> banda_agents::model::ListedThread {
         let threads = self.threads().await.threads;
         let found = threads
@@ -8572,10 +8572,7 @@ async fn a_person_archives_a_thread_and_brings_it_back_and_nothing_moves_in_the_
     assert!(!world.listed(&later).await.is_archived());
     // An Agent reads it in its `threads`, as the window does.
     let agent = agent_of(&view);
-    let seen = world
-        .call(agent, "agents.threads", json!({}))
-        .await
-        .unwrap();
+    let seen = world.call(agent, "agents.tasks", json!({})).await.unwrap();
     let theirs = seen["threads"].as_array().unwrap();
     let theirs = theirs.iter().find(|t| t["id"] == thread).unwrap();
     assert_eq!(theirs["archived"], json!({ "at": at }));
@@ -8672,13 +8669,13 @@ async fn a_person_deletes_a_thread_and_it_leaves_every_list_and_the_project() {
     assert_eq!(ids, std::slice::from_ref(&other));
     // An Agent reads it gone in its `threads` too, and no one reads it.
     let seen = world
-        .call(agent_of(&theirs), "agents.threads", json!({}))
+        .call(agent_of(&theirs), "agents.tasks", json!({}))
         .await
         .unwrap();
     let ids: Vec<Value> = listed(serde_json::from_value(seen).unwrap());
     assert_eq!(ids, std::slice::from_ref(&other));
     let gone = world
-        .call(person, "agents.thread", json!({ "thread": thread }))
+        .call(person, "agents.task", json!({ "thread": thread }))
         .await
         .unwrap_err();
     assert_eq!(gone.code, Code::NotFound);
@@ -9067,7 +9064,7 @@ async fn a_person_marks_a_thread_read_forward_only_and_nothing_moves_in_the_list
 
     // An Agent reads it in its `threads`, as the window does.
     let agent = agent_of(&view);
-    let listed = world.call(agent, "agents.threads", json!({})).await;
+    let listed = world.call(agent, "agents.tasks", json!({})).await;
     let listed = listed.unwrap();
     let theirs = listed["threads"].as_array().unwrap();
     let theirs = theirs.iter().find(|t| t["id"] == thread).unwrap();
@@ -11370,7 +11367,7 @@ impl World {
         to: ProjectId,
     ) -> Result<Value, banda_kernel::Refusal> {
         let params = json!({ "thread": thread, "project": to });
-        self.call(who, "agents.move_thread", params).await
+        self.call(who, "agents.move_task", params).await
     }
 
     /// Whether the list has `thread`.
@@ -11406,7 +11403,7 @@ async fn a_person_moves_a_thread_to_another_project_whole_and_its_session_goes_o
     // It left the Project it was in, which says where it went.
     assert!(!work.lists(&thread).await);
     let gone = work
-        .call(person, "agents.thread", json!({ "thread": thread }))
+        .call(person, "agents.task", json!({ "thread": thread }))
         .await
         .unwrap_err();
     assert_eq!(gone.code, Code::NotFound);
@@ -12133,11 +12130,11 @@ async fn a_thread_whose_sub_agent_asks_after_its_turn_stays_until_it_is_answered
 
 /// Carries `thread` from `from` to `to` as a window does (ADR 0116,
 /// decision 4): packed there, read in pieces, each kept here. It answers
-/// what `pack_thread` did.
+/// what `pack_task` did.
 async fn carry(from: &World, to: &World, thread: &Value) -> Value {
     let person = from.person();
     let packed = from
-        .call(person, "agents.pack_thread", json!({ "thread": thread }))
+        .call(person, "agents.pack_task", json!({ "thread": thread }))
         .await
         .unwrap();
     let mut at = 0;
@@ -12181,14 +12178,12 @@ async fn a_window_carries_a_thread_to_another_project_whole_and_its_session_goes
     assert!(work.lists(&thread).await && !home.lists(&thread).await);
     let unpack = json!({ "move": packed["move"], "sha256": packed["sha256"] });
     let came = home
-        .call(person, "agents.unpack_thread", unpack)
+        .call(person, "agents.unpack_task", unpack)
         .await
         .unwrap();
     assert_eq!(came["thread"], thread);
     let leave = json!({ "move": packed["move"], "project": home.project });
-    work.call(person, "agents.leave_thread", leave)
-        .await
-        .unwrap();
+    work.call(person, "agents.leave_task", leave).await.unwrap();
 
     // It left, and is there whole, and says it came.
     assert!(!work.lists(&thread).await);
@@ -12249,14 +12244,14 @@ async fn a_thread_that_went_on_as_it_was_carried_stays_and_its_copy_is_given_bac
 
     let packed = carry(&work, &home, &thread).await;
     let unpack = json!({ "move": packed["move"], "sha256": packed["sha256"] });
-    home.call(person, "agents.unpack_thread", unpack)
+    home.call(person, "agents.unpack_task", unpack)
         .await
         .unwrap();
     // It went on where it was before it left.
     work.finish(Some(&thread), "one more").await;
     let leave = json!({ "move": packed["move"], "project": home.project });
     let refused = work
-        .call(person, "agents.leave_thread", leave)
+        .call(person, "agents.leave_task", leave)
         .await
         .unwrap_err();
     assert_eq!(refused.code, Code::Conflict, "{refused:?}");
@@ -12281,7 +12276,7 @@ async fn only_a_person_carries_a_thread_and_only_whole_and_in_order() {
 
     let agent = agent_of(&view);
     let refused = work
-        .call(agent, "agents.pack_thread", json!({ "thread": thread }))
+        .call(agent, "agents.pack_task", json!({ "thread": thread }))
         .await
         .unwrap_err();
     assert_eq!(refused.code, Code::Forbidden, "{refused:?}");
@@ -12299,7 +12294,7 @@ async fn only_a_person_carries_a_thread_and_only_whole_and_in_order() {
     // Another hash is not the Thread that was packed.
     let other = json!({ "move": packed["move"], "sha256": "00" });
     let refused = home
-        .call(person, "agents.unpack_thread", other)
+        .call(person, "agents.unpack_task", other)
         .await
         .unwrap_err();
     assert_eq!(refused.code, Code::Conflict, "{refused:?}");
@@ -12355,13 +12350,11 @@ async fn a_window_carries_the_bundle_of_a_folders_work_beside_its_thread() {
 
     // It goes with the artefact as the Thread leaves.
     let unpack = json!({ "move": id, "sha256": packed["sha256"] });
-    home.call(person, "agents.unpack_thread", unpack)
+    home.call(person, "agents.unpack_task", unpack)
         .await
         .unwrap();
     let leave = json!({ "move": id, "project": home.project });
-    work.call(person, "agents.leave_thread", leave)
-        .await
-        .unwrap();
+    work.call(person, "agents.leave_task", leave).await.unwrap();
     assert!(!bundle.exists() && !artefact.exists());
     assert!(carried.is_file(), "the Git App's to unpack and take away");
 }
@@ -12378,9 +12371,9 @@ async fn move_across(
     let unpack = json!({
         "move": packed["move"], "sha256": packed["sha256"], "from": "m1pro", "on": "devbox",
     });
-    to.call(to.person(), "agents.unpack_thread", unpack).await?;
+    to.call(to.person(), "agents.unpack_task", unpack).await?;
     let leave = json!({ "move": packed["move"], "project": to.project, "machine": "devbox" });
-    from.call(from.person(), "agents.leave_thread", leave)
+    from.call(from.person(), "agents.leave_task", leave)
         .await
         .unwrap();
     Ok(packed)
@@ -12476,7 +12469,7 @@ async fn a_machine_with_no_such_harness_takes_no_thread_and_it_stays_where_it_wa
     let packed = carry(&m1pro, &devbox, &thread).await;
     let unpack = json!({ "move": packed["move"], "sha256": packed["sha256"], "on": "devbox" });
     let refused = devbox
-        .call(devbox.person(), "agents.unpack_thread", unpack)
+        .call(devbox.person(), "agents.unpack_task", unpack)
         .await
         .unwrap_err();
     assert_eq!(refused.code, Code::Conflict, "{refused:?}");

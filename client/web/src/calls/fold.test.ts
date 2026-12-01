@@ -3,7 +3,7 @@ import type { Pull } from "@banda/contract/pulls"
 import type { Listed } from "@banda/ui/pane"
 import { folded } from "./fold"
 
-const pane = { kind: "agents.thread", args: {} }
+const pane = { kind: "agents.task", args: {} }
 const thread = (id: string, agent: string, mark: Listed["mark"]): Listed => ({
   id,
   title: id,

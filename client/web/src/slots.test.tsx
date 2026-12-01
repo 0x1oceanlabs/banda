@@ -25,10 +25,10 @@ const thread = (mark: Listed["mark"], calls?: string, id = "t1"): Listed => ({
   mark,
   changed: 1,
   ...(calls && { calls }),
-  pane: { kind: "agents.thread", args: { thread: id } },
+  pane: { kind: "agents.task", args: { thread: id } },
 })
 
-const threadPane = { kind: "agents.thread", args: { thread: "t1" } }
+const threadPane = { kind: "agents.task", args: { thread: "t1" } }
 const terminalPane = { kind: "terminal.terminal", args: {} }
 
 /** What the Apps list, as the Window keeps it: `listed`, in `project`. */
@@ -120,7 +120,7 @@ test("where the window gives no Items, as a popped-out Pane's window does not, a
     drawn({ project: "p1", pane: threadPane, at: "overview", calling: true })
   ).toBe("")
   // A New Thread shows no Thread yet.
-  const unsent = { kind: "agents.thread", args: { thread: null } }
+  const unsent = { kind: "agents.task", args: { thread: null } }
   expect(
     drawn(
       { project: "p1", pane: unsent, at: "start" },

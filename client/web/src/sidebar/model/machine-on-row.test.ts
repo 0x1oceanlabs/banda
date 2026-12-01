@@ -55,7 +55,7 @@ const row: Row = {
     mark: "asking",
     changed: 5,
     harness: "claude",
-    pane: { kind: "agents.thread", args: {} },
+    pane: { kind: "agents.task", args: {} },
   },
   stand: "turn",
   host: "arc",

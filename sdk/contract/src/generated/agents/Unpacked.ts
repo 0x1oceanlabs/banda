@@ -2,6 +2,6 @@
 import type { ThreadId } from "./ThreadId";
 
 /**
- * What `agents.unpack_thread` answers: the Thread that came.
+ * What `agents.unpack_task` answers: the Thread that came.
  */
 export type Unpacked = { thread: ThreadId, };

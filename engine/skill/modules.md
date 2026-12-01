@@ -24,13 +24,13 @@ Its actions, which `keys.toml` binds by id, with their keys under Banda's own mo
 - The message sent before, from the first line (`agents.composer.back`), Up, `[binds.composer]`
 - The message sent after, from the last line (`agents.composer.forward`), Down, `[binds.composer]`
 - Plan mode on or off (`agents.composer.plan`), Shift+Tab, `[binds.composer]`
-- Zoom the Task in (`agents.thread.zoom-in`), Ctrl+= or Ctrl+Shift+=, `[binds.thread]`
-- Zoom the Task out (`agents.thread.zoom-out`), Ctrl+-, `[binds.thread]`
-- The Task at its own size (`agents.thread.zoom-reset`), Ctrl+0, `[binds.thread]`
-- Show or hide the Task's details (`agents.thread.details`), Ctrl+Shift+B, `[binds.thread]`; takes `part` (a part of its rows to open, as git's branch picker, git.branch)
-- Find in the Task (`agents.thread.find`), Ctrl+F, `[binds.thread]`
-- Move the Task to the previous account of its Harness (`agents.thread.account-previous`), Ctrl+Shift+Up, `[binds.thread]`
-- Move the Task to the next account of its Harness (`agents.thread.account-next`), Ctrl+Shift+Down, `[binds.thread]`
+- Zoom the Task in (`agents.task.zoom-in`), Ctrl+= or Ctrl+Shift+=, `[binds.task]`
+- Zoom the Task out (`agents.task.zoom-out`), Ctrl+-, `[binds.task]`
+- The Task at its own size (`agents.task.zoom-reset`), Ctrl+0, `[binds.task]`
+- Show or hide the Task's details (`agents.task.details`), Ctrl+Shift+B, `[binds.task]`; takes `part` (a part of its rows to open, as git's branch picker, git.branch)
+- Find in the Task (`agents.task.find`), Ctrl+F, `[binds.task]`
+- Move the Task to the previous account of its Harness (`agents.task.account-previous`), Ctrl+Shift+Up, `[binds.task]`
+- Move the Task to the next account of its Harness (`agents.task.account-next`), Ctrl+Shift+Down, `[binds.task]`
 - Go back up, to the sub-agent that started this one or to its Task (`agents.subagent.up`), Escape, `[binds.subagent]`
 - Close the agent's detail, or go back to the Task from its Crew (`agents.crew.back`), Escape, `[binds.crew]`
 - Zoom the Visual in (`agents.visual.zoom-in`), Ctrl+= or Ctrl+Shift+=, `[binds.visual]`
@@ -42,9 +42,9 @@ Its actions, which `keys.toml` binds by id, with their keys under Banda's own mo
 - Move the Task you look at to Later, or wake it (`thread.later`), Alt+Z; takes `project` (the Project of the Item it acts on), `item` (the Item's id in its Project, as a Task's; none for the one in focus), `until` (when it wakes, in milliseconds since 1970), `resume` (with until, its failed turn goes again then), `done` (it sleeps until its turn ends), `someday` (it sleeps with no time, until something wakes it)
 - Wake the Task you look at from Later (`thread.wake`); takes `project` (the Project of the Item it acts on), `item` (the Item's id in its Project, as a Task's; none for the one in focus)
 
-Its scopes, whose actions' keys work while the focus is in them and are bound in their own table of `keys.toml`: `composer` (the Composer, a field), `thread` (the Task), `subagent` (the Sub-agent), `crew` (the Crew), `visual` (the Visual preview).
+Its scopes, whose actions' keys work while the focus is in them and are bound in their own table of `keys.toml`: `composer` (the Composer, a field), `task` (the Task), `subagent` (the Sub-agent), `crew` (the Crew), `visual` (the Visual preview).
 
-Its methods, `banda call agents.<method>`: `threads`, `thread`, `subagent`, `crew`, `defaults`, `accounts`, `changes`, `search`, `write`, `touching`, `doing`, `send`, `edit`, `withdraw`, `steer`, `resume`, `configure`, `stop`, `retry`, `fork`, `rewind`, `answer`, `attach`, `image`, `keep`, `show_visual`, `preview_visual`, `draft_issue`, `answer_issue`, `notify`, `visual`, `visual_link`, `later`, `wake`, `see_woke`, `read`, `unread`, `archive`, `unarchive`, `delete`, `import_marks`, `rename`, `suggest_title`, `switch`, `go_on`, `move_thread`, `pack_thread`, `packed`, `take_piece`, `unpack_thread`, `leave_thread`, `give_back`.
+Its methods, `banda call agents.<method>`: `tasks`, `task`, `subagent`, `crew`, `defaults`, `accounts`, `changes`, `search`, `write`, `touching`, `doing`, `send`, `edit`, `withdraw`, `steer`, `resume`, `configure`, `stop`, `retry`, `fork`, `rewind`, `answer`, `attach`, `image`, `keep`, `show_visual`, `preview_visual`, `draft_issue`, `answer_issue`, `notify`, `visual`, `visual_link`, `later`, `wake`, `see_woke`, `read`, `unread`, `archive`, `unarchive`, `delete`, `import_marks`, `rename`, `suggest_title`, `switch`, `go_on`, `move_task`, `pack_task`, `packed`, `take_piece`, `unpack_task`, `leave_task`, `give_back`.
 
 What an Agent in a Task may call as a tool of `banda mcp`:
 
@@ -165,7 +165,7 @@ Its methods, `banda call git.<method>`: `status`, `diff`, `refs`, `commits`, `co
 
 The GitHub pull requests linked to a Project's Tasks (ADR 0076): Create PR's, an Agent's own `gh pr create`, its tools' and the Person's. It reads them through `gh`, one reader for the Project while something follows it, and works out what each needs and whose turn it is.
 
-Its methods, `banda call pulls.<method>`: `list`, `watch`, `refresh`, `link`, `unlink`, `list_thread`.
+Its methods, `banda call pulls.<method>`: `list`, `watch`, `refresh`, `link`, `unlink`, `list_task`.
 
 What an Agent in a Task may call as a tool of `banda mcp`:
 
@@ -382,7 +382,7 @@ Its methods, `banda call workspaces.<method>`: `list`, `open`, `close`, `update`
 What an Agent in a Task may call as a tool of `banda mcp`:
 
 - `panes`: The Panes on the workspaces, from the top down and from the left: your Project's with their args, a browser's with the tabs your Project's Agents opened alone, and, when your Person lets you see the other Projects, theirs without. `yours` marks the ones you opened, which alone you move and close.
-- `open_pane`: Opens a Pane of your Project for your Person to see: one of its Tasks (`agents.thread`, args `{"thread": "<id>"}` alone, an ID `tasks` lists; `send` starts a Task), the Diff (`git.diff`, args `{"scope": {"kind": "changes"}}`, or `uncommitted`, `staged`, or `{"kind": "commit", "sha": "<sha>"}`, with `"file": "<path>"` to show one), a file (`files.file`, args `{"path": "<path>", "line": <n>}`), Files on a folder of your Project (`files.tree`, args `{"dir": "<path>"}`, with `"selected": "<name>"` to pick a row in it), a browser at a web address (`browser.browser`, args `{"url": "https://…"}` alone), or an App's screen (`apps.view`, args `{"app": "<id>", "view": "<name>"}`, with `"args": {…}` when the view takes any). Only the args that choose what a Pane shows are yours to give; the rest are your Person's. Beside a Pane `panes` lists; left out, right of your Task, in its Group, when your Task is shown, else last on your Project's workspace, or beside your Project's Panes when it has none. A Task opens as a Group of its own; left out, last on your Project's workspace or beside your Project's Panes, never in your Task's. One shown already, a Task's by its ID, stays where it is, and is named. It takes no focus; the Person sees a mark on it until they look.
+- `open_pane`: Opens a Pane of your Project for your Person to see: one of its Tasks (`agents.task`, args `{"thread": "<id>"}` alone, an ID `tasks` lists; `send` starts a Task), the Diff (`git.diff`, args `{"scope": {"kind": "changes"}}`, or `uncommitted`, `staged`, or `{"kind": "commit", "sha": "<sha>"}`, with `"file": "<path>"` to show one), a file (`files.file`, args `{"path": "<path>", "line": <n>}`), Files on a folder of your Project (`files.tree`, args `{"dir": "<path>"}`, with `"selected": "<name>"` to pick a row in it), a browser at a web address (`browser.browser`, args `{"url": "https://…"}` alone), or an App's screen (`apps.view`, args `{"app": "<id>", "view": "<name>"}`, with `"args": {…}` when the view takes any). Only the args that choose what a Pane shows are yours to give; the rest are your Person's. Beside a Pane `panes` lists; left out, right of your Task, in its Group, when your Task is shown, else last on your Project's workspace, or beside your Project's Panes when it has none. A Task opens as a Group of its own; left out, last on your Project's workspace or beside your Project's Panes, never in your Task's. One shown already, a Task's by its ID, stays where it is, and is named. It takes no focus; the Person sees a mark on it until they look.
 - `move_pane`: Moves a Pane you opened beside another that `panes` lists. When each Project has its own workspace, never onto another Project's.
 - `close_pane`: Closes a Pane you opened.
 
@@ -418,8 +418,8 @@ Its actions, which `keys.toml` binds by id, with their keys under Banda's own mo
 - Show Working (`sidebar.tab-working`), 2, `[binds.sidebar]`
 - Show Later (`sidebar.tab-later`), 3, `[binds.sidebar]`
 - Show the Archive (`sidebar.tab-archive`), 4, `[binds.sidebar]`
-- Open a Pane in the launcher's place (`launcher.open`), H for agents.thread or T for terminal.terminal or B for browser.browser or D for git.diff or F for files.tree, `[binds.launcher]`; takes `kind` (the kind of Pane, as terminal.terminal)
-- Open a Pane beside the launcher (`launcher.open-beside`), Shift+H for agents.thread or Shift+T for terminal.terminal or Shift+B for browser.browser or Shift+D for git.diff or Shift+F for files.tree, `[binds.launcher]`; takes `kind` (the kind of Pane, as terminal.terminal)
+- Open a Pane in the launcher's place (`launcher.open`), H for agents.task or T for terminal.terminal or B for browser.browser or D for git.diff or F for files.tree, `[binds.launcher]`; takes `kind` (the kind of Pane, as terminal.terminal)
+- Open a Pane beside the launcher (`launcher.open-beside`), Shift+H for agents.task or Shift+T for terminal.terminal or Shift+B for browser.browser or Shift+D for git.diff or Shift+F for files.tree, `[binds.launcher]`; takes `kind` (the kind of Pane, as terminal.terminal)
 - Search the settings (`settings.search`), /, `[binds.settings]`
 
 Its scopes, whose actions' keys work while the focus is in them and are bound in their own table of `keys.toml`: `launcher` (the Launcher, whose keys work with the mod still held too), `settings` (the Settings), `sidebar` (the Sidebar).

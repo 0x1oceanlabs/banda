@@ -50,7 +50,7 @@ const arcOf = (page: Page) =>
  * as arc's engine lists them. */
 function archivedOn(on: Pick<Arc, "banda">, project: string) {
   const { ok } = JSON.parse(
-    on.banda("call", "agents.threads", "--project", project)
+    on.banda("call", "agents.tasks", "--project", project)
   ) as { ok: { threads: { title: string; archived?: object }[] } }
   return ok.threads.map(({ title, archived }) => [
     title,
@@ -433,7 +433,7 @@ test("a new Thread on arc starts on arc's account, by arc's agents.toml, in a Pr
       .getByText("You said: Started on Work")
   ).toBeVisible()
   const { ok } = JSON.parse(
-    arc!.banda("call", "agents.threads", "--project", project)
+    arc!.banda("call", "agents.tasks", "--project", project)
   ) as { ok: { threads: { title: string; harness: string }[] } }
   expect(
     ok.threads.find((one) => one.title === "Started on Work")?.harness

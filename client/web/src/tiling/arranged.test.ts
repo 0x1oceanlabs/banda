@@ -27,7 +27,7 @@ const row = placingOf("row", [])
  * as the Flow free leaves them: Arrange by Project moves them. */
 function mixed(): Workspaces {
   const right = { place: "right" } as const
-  const thread = { kind: "agents.thread", args: { thread: "t1" } }
+  const thread = { kind: "agents.task", args: { thread: "t1" } }
   const terminal = { kind: "terminal.terminal", args: {} }
   return open(open(start(), newId(), thread, right), newId(), terminal, right)
 }

@@ -210,7 +210,7 @@ export type PaneProps<A> = {
 }
 
 export type PaneKind<A extends { [key: string]: JsonValue }> = {
-  /** Unique, with its module's id first: `agents.thread`. The window
+  /** Unique, with its module's id first: `agents.task`. The window
    * hides it while the engine does not run that module (`Module`). */
   kind: string
   /** What a Pane of this kind is called, in a word, whatever it shows:

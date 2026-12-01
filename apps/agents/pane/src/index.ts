@@ -75,7 +75,7 @@ const newThread: Action = {
  * branch asks for its picker (ADR 0034, decision 4). The Thread in focus
  * takes it, or else the focused Pane's, when that is a Thread. */
 const details: Action = {
-  id: "agents.thread.details",
+  id: "agents.task.details",
   title: "Show or hide the Task's details",
   section: "Task",
   scope: THREAD,
@@ -83,7 +83,7 @@ const details: Action = {
   args: takes({
     part: "a part of its rows to open, as git's branch picker, git.branch",
   }),
-  run: (_, args) => void actOnTile(THREAD, "agents.thread.details", args),
+  run: (_, args) => void actOnTile(THREAD, "agents.task.details", args),
 }
 
 /** A key of one of its scopes (ADR 0071, decision 1), `agents.<scope>.<id>`,
@@ -139,7 +139,7 @@ export const agents = defineModule({
     }),
     composer("plan", "Plan mode on or off", { code: "Tab", shift: true }),
     // Its zoom sizes its words (ADR 0063, decision 5).
-    ...zoomActions(THREAD, "agents.thread", "the Task", "Task"),
+    ...zoomActions(THREAD, "agents.task", "the Task", "Task"),
     details,
     thread("find", "Find in the Task", { code: "KeyF", primary: true }),
     // T3 Code's keys for the provider, on Ctrl (⌘): Banda's Mod+Shift+↑/↓

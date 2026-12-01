@@ -243,7 +243,7 @@ test("an action from a key goes through the router as one from a Pane: on arc, w
   })
   const ran = vi.fn()
   const { run } = handlesOf(hosts, ROUTING, ON_ARC, ran, {
-    kind: "agents.thread",
+    kind: "agents.task",
     args: { thread: "t1", host: "arc" },
   })
   const titleOf = (id: string) => ACTIONS.find((one) => one.id === id)!.title
@@ -474,7 +474,7 @@ test("a file attached from a Pane carries the Pane's Project through the router 
     ON_ARC,
     ran,
     {
-      kind: "agents.thread",
+      kind: "agents.task",
       args: { thread: "t1", host: "arc" },
     }
   )

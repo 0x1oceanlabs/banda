@@ -486,7 +486,7 @@ export function useThreadSession({
       keepZoom(zoomKey(null), 1)
       const next = { thread: sent.thread, harness, title: args.title }
       if (target !== project || args.scratch)
-        open({ kind: "agents.thread", args: next }, "instead", target)
+        open({ kind: "agents.task", args: next }, "instead", target)
       else update(next)
     }
     return sent !== undefined
@@ -548,7 +548,7 @@ export function useThreadSession({
         // To show, and to put back with its words.
         carried: images,
         pane: {
-          kind: "agents.thread",
+          kind: "agents.task",
           args: { thread, harness, title: state?.title ?? args.title },
         },
         shows: {

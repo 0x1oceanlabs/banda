@@ -8,7 +8,7 @@ use serde_json::Value;
 /// The kinds of Pane of this App an Agent may open: a Thread's.
 pub const AGENT_PANES: [AgentPane; 1] = [AgentPane {
     opens: one_thread,
-    ..AgentPane::shows("agents.thread")
+    ..AgentPane::shows("agents.task")
 }];
 
 /// What an Agent does instead of giving a Thread's Pane words to send.

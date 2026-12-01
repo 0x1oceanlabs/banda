@@ -31,7 +31,7 @@ export async function removingOf(
   project: ProjectSummary
 ): Promise<Removing> {
   const threads = await engine
-    .call("agents.threads", {}, { project: project.id })
+    .call("agents.tasks", {}, { project: project.id })
     .then(
       (list) => list.threads.length,
       () => undefined

@@ -20,7 +20,7 @@ export type DetailsProps = {
   /** Opens a Pane beside the Thread, as the Thread's own links do. */
   open: (pane: PaneState, place?: Place) => void
   /** The part of a row a key asked the card to open, as Alt+Shift+G
-   * the branch picker (`agents.thread.details` with its `part`), until
+   * the branch picker (`agents.task.details` with its `part`), until
    * the row says it is `opened`. */
   opening: string | null
   opened: () => void

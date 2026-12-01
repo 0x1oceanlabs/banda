@@ -26,7 +26,7 @@ const thread = (id: string, more: Partial<Listed> = {}): Listed => ({
   title: id,
   mark: "idle",
   changed: 0,
-  pane: { kind: "agents.thread", args: { thread: id } },
+  pane: { kind: "agents.task", args: { thread: id } },
   ...more,
 })
 
@@ -163,7 +163,7 @@ test("what the bar reads of the lists: who works, and a Pane's own", () => {
 
   const shows = (pane: { args?: unknown }) =>
     (pane.args as { thread?: string } | undefined)?.thread ?? null
-  const pane = { kind: "agents.thread", args: { thread: "c" } }
+  const pane = { kind: "agents.task", args: { thread: "c" } }
   expect(listedIn(lists, { project: q, pane }, shows)).toBe(lists[q][0])
   expect(listedIn(lists, { project: p, pane }, shows)).toBeUndefined()
   expect(

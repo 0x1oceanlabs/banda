@@ -80,7 +80,7 @@ async function picked(page: Page, list: Locator, title: string) {
 /** Whether the engine has the Thread `title` seen. */
 const seenOf = (window: Window, title: string) =>
   (
-    call(window, "agents.threads") as {
+    call(window, "agents.tasks") as {
       threads: { title: string; seen?: string }[]
     }
   ).threads.find((one) => one.title === title)?.seen

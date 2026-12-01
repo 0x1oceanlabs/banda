@@ -490,7 +490,7 @@ test("the kind checker finds each kind a file declares, by the name it exports i
   expect(
     kindsIn(
       [
-        `export const threadPane = definePane<ThreadArgs>({ kind: "agents.thread", title })`,
+        `export const threadPane = definePane<ThreadArgs>({ kind: "agents.task", title })`,
         `export const launcher: AnyPaneKind = definePane({ kind: "window.launcher" })`,
         `const made = definePane({ kind: prefix + ".made" })`,
         `const other = makePane({ kind: "not.a.kind" })`,
@@ -498,7 +498,7 @@ test("the kind checker finds each kind a file declares, by the name it exports i
       "kinds.tsx"
     )
   ).toEqual([
-    { kind: "agents.thread", name: "threadPane" },
+    { kind: "agents.task", name: "threadPane" },
     { kind: "window.launcher", name: "launcher" },
   ])
 })

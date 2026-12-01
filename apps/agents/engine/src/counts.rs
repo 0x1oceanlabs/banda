@@ -134,7 +134,7 @@ pub struct AgentCounts {
     pub threads: Vec<CountedThread>,
 }
 
-/// One Project's Threads as `agents.threads` lists them, and the name its
+/// One Project's Threads as `agents.tasks` lists them, and the name its
 /// rows show.
 pub struct ProjectThreads<'a> {
     pub project: ProjectId,

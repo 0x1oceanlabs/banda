@@ -29,7 +29,7 @@ each (`Slots`), and each Slot's owner reads its own in one place
 the Pane alone: Threads finds the Thread it shows among what the Apps
 list, which the window gives them (`useItem`, #943). A Pane puts
 its own buttons in the header the frame draws with `InHeader`. Threads'
-own action `agents.thread.details{part}` shows the focused Thread's card
+own action `agents.task.details{part}` shows the focused Thread's card
 with a part of its rows open, as git's Alt+Shift+G runs it for its branch
 picker.
 `items` are its item actions (ADR 0087, decision 12): what the Person
@@ -119,7 +119,7 @@ keeps the mode they chose).
 - **Tools** it offers Agents: a `methods!` line marked `tool "<name>"`
   is one, with its `///` as its description and the JSON Schema of its
   params, from `schemars` (ADR 0019, decision 3). The agents module's
-  `threads`, `thread` and `send` are `tasks`, `read` and `send`. A
+  `tasks`, `task` and `send` are `tasks`, `read` and `send`. A
   `was "<name>"` after it keeps a name the tool had answering, in no
   list (ADR 0138, decision 5): `tasks` was `threads`.
 - **Panes.** They reach the engine only through the API.

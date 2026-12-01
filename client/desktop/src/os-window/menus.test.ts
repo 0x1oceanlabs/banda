@@ -175,7 +175,7 @@ it.effect(
         `page: pane.pick ${JSON.stringify({
           project: "work",
           pane: {
-            kind: "agents.thread",
+            kind: "agents.task",
             args: { thread: "t1", harness: "", title: "A title" },
           },
         })}`,

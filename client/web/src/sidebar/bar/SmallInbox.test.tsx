@@ -53,7 +53,7 @@ const one = (id: string, more: Partial<Listed> = {}): Listed => ({
   changed: NOW - 14 * MINUTE,
   harness: "claude",
   by: "Claude Code",
-  pane: { kind: "agents.thread", args: { thread: id } },
+  pane: { kind: "agents.task", args: { thread: id } },
   ...more,
 })
 

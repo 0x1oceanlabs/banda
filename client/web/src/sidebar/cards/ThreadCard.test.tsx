@@ -59,7 +59,7 @@ const rowOf = (
     calls: "Which port for the dev server?",
     harness: "claude",
     by: "Claude Code",
-    pane: { kind: "agents.thread", args: { thread: "t1" } },
+    pane: { kind: "agents.task", args: { thread: "t1" } },
     ...more,
   },
   stand,

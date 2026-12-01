@@ -708,7 +708,7 @@ const APP_STRINGS = [
   "web/src/settings/Mod.tsx: thread.new",
   "web/src/settings/Mod.tsx: terminal.new",
   "web/src/settings/ProblemsSettings.tsx: thread.new",
-  "web/src/settings/RemoveProject.tsx: agents.threads",
+  "web/src/settings/RemoveProject.tsx: agents.tasks",
   "web/src/window/Shell.tsx: thread.new",
   "web/src/window/Shell.tsx: thread.new",
   "web/src/window/Shell.tsx: thread.new",
@@ -1378,7 +1378,7 @@ test("@banda/ui holds no global of a Thread's details card", () => {
  * leaves it.
  */
 const APP_METHODS = [
-  "web/src/settings/RemoveProject.tsx: agents.threads",
+  "web/src/settings/RemoveProject.tsx: agents.tasks",
   // The read a window's file act checks its file with, on the machine of
   // the file's Project, in place of this device's disk (ADR 0106, step 3a);
   // it moves into the Files App (#1441).
@@ -1407,7 +1407,7 @@ const APP_RUNS = [
   "apps/agents/pane/src/thread/links.ts: browser.open",
   "apps/agents/pane/src/thread/run-line.ts: terminal.run",
   "apps/files/pane/src/views/markdown.tsx: browser.open",
-  "apps/git/pane/src/index.ts: agents.thread.details",
+  "apps/git/pane/src/index.ts: agents.task.details",
   "apps/terminal/pane/src/Servers.tsx: browser.open",
   "apps/terminal/pane/src/TerminalPane.tsx: browser.open",
 ]
@@ -2590,7 +2590,7 @@ test("the kind checker finds the file of each kind of Pane, and the Thread, the 
     kinds.filter((kind) => kind.elsewhere).map(({ kind }) => kind)
   ).toEqual(
     expect.arrayContaining([
-      "agents.thread",
+      "agents.task",
       "window.launcher",
       "terminal.terminal",
       "files.tree",

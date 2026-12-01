@@ -82,7 +82,7 @@ test("a Pane reaches the engine of the host listing its Project, else of the one
   expect(engineOf!("mine" as ProjectId)).toBe(here)
   // An act goes by the host its args name, never this machine's engine
   // in its place, but for a clash.
-  const on = (host: string) => ({ kind: "agents.thread", args: { host } })
+  const on = (host: string) => ({ kind: "agents.task", args: { host } })
   expect(engineOf!("gone" as ProjectId, on("arc"))).toBe(arc)
   expect(engineOf!("mine" as ProjectId, on("arc"))).toBe(here)
 
@@ -214,7 +214,7 @@ test("a Pane reads its machine by one rule, this one too: while its own engine a
   )
   expect(gone.waits).toBe("Banda on this machine")
   expect(gone.waiting).toBe(0)
-  const thread = { kind: "agents.thread", args: { thread: "t1" } }
+  const thread = { kind: "agents.task", args: { thread: "t1" } }
   hosts.waiting.add({
     call: { method: "agents.send", params: {}, command: "c1" } as never,
     project: "mine" as ProjectId,

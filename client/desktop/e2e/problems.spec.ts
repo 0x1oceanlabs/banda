@@ -142,7 +142,7 @@ test("Look into it asks an Agent in a new Thread, in the Project of Banda's chec
   ) as { ok: { id: string } }
   const asked = (fingerprint: string) =>
     window
-      .banda("call", "agents.threads", "--project", checkout.ok.id)
+      .banda("call", "agents.tasks", "--project", checkout.ok.id)
       .includes(`Look into Banda's Problem ${fingerprint}`)
 
   // From the toast, and from Settings → Problems.

@@ -59,7 +59,7 @@ function width(state: Workspaces, sizes = SIZES): Width {
 }
 
 const thread = (id: string): PaneState => ({
-  kind: "agents.thread",
+  kind: "agents.task",
   args: { thread: id },
 })
 const terminal = (id: string): PaneState => ({

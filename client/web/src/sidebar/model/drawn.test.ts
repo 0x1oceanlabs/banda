@@ -39,7 +39,7 @@ const listed = (
   title: id,
   mark,
   changed,
-  pane: { kind: "agents.thread", args: { thread: id } },
+  pane: { kind: "agents.task", args: { thread: id } },
   ...more,
 })
 
