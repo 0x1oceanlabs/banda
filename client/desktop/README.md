@@ -159,6 +159,15 @@ page is one part of. A change to main changes this page in the same PR.
   engine where it was packed, and a Problem says why. A `banda` that a
   package manager owns, as the AUR's, says so in `package-type` beside it
   and runs where it was put; a checkout's runs where cargo built it.
+- **Banda and Banda Dev each put their own command among the Person's**
+  on Linux (ADR 0141, decision 4): `~/.local/bin/banda` and
+  `~/.local/bin/banda-dev`, written as the app starts where it keeps its
+  own copies (`entry.ts`). It is a script that runs the newest copy, and
+  refuses under another name, as a link to it has. Banda knows the file
+  it wrote by a line in it: any other file, link or folder there stays,
+  and only `window.log` says so yet, not Settings. A checkout's Banda puts none, nor does one a
+  package manager owns. The Mac's cask and Windows' installer do not put
+  theirs yet.
 - **What still runs from inside the AppImage** is Electron's, and, for an
   engine that is the window's child, the Node the ACP adapters run on,
   the window's Electron. An engine started as the session's service from

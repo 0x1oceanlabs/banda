@@ -1,5 +1,16 @@
+import { spawnSync } from "node:child_process"
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { describe, expect, it } from "vitest"
-import { entryText, shortcutOf } from "./entry"
+import { CHANNELS } from "./channel"
+import { entryText, putCommand, shortcutOf } from "./entry"
 
 const PACKED = `[Desktop Entry]
 Name=Banda Dev
@@ -36,5 +47,71 @@ describe("Banda Local's shortcut on Windows", () => {
       args: '"C:\\src\\banda\\client\\desktop"',
       appUserModelId: "so.banda.local",
     })
+  })
+})
+
+describe.skipIf(process.platform === "win32")("a Banda's command", () => {
+  /** A home with engines of `versions` kept in it, each saying its own. */
+  const home = (...versions: string[]) => {
+    const dir = mkdtempSync(join(tmpdir(), "banda command's-"))
+    const [bin, copies] = [join(dir, "bin"), join(dir, "engine")]
+    for (const version of versions) {
+      mkdirSync(join(copies, version), { recursive: true })
+      writeFileSync(
+        join(copies, version, "banda"),
+        `#!/bin/sh\necho "${version} $*"\n`,
+        { mode: 0o755 }
+      )
+    }
+    return { bin, copies }
+  }
+  const run = (file: string, ...args: string[]) =>
+    spawnSync(file, args, { encoding: "utf8" })
+
+  it("runs the newest engine its app keeps, with what it was given", () => {
+    const { bin, copies } = home("0.9.0", "0.1763.0", "0.1.0-dev.969")
+    mkdirSync(join(copies, ".0.1800.0-half"))
+    expect(putCommand(copies, bin, CHANNELS.dev)).toBeUndefined()
+    const said = run(join(bin, "banda-dev"), "status", "a b")
+    expect(said.stdout).toBe("0.1763.0 status a b\n")
+  })
+
+  it("says so where its app keeps no engine", () => {
+    const { bin, copies } = home()
+    putCommand(copies, bin, CHANNELS.stable)
+    const said = run(join(bin, "banda"))
+    expect(said.status).toBe(127)
+    expect(said.stderr).toContain("open Banda once")
+  })
+
+  it("does not answer to another name", () => {
+    const { bin, copies } = home("0.1763.0")
+    putCommand(copies, bin, CHANNELS.dev)
+    symlinkSync("banda-dev", join(bin, "banda"))
+    const said = run(join(bin, "banda"), "status")
+    expect(said.status).toBe(64)
+    expect(said.stdout).toBe("")
+    expect(said.stderr).toContain("Banda Dev's command, which is banda-dev")
+    // Banda writes over neither the link nor what it leads to.
+    const dev = readFileSync(join(bin, "banda-dev"), "utf8")
+    expect(putCommand(copies, bin, CHANNELS.stable)).toContain("not Banda's")
+    expect(readFileSync(join(bin, "banda-dev"), "utf8")).toBe(dev)
+  })
+
+  it("leaves a file it did not write, and writes its own again", () => {
+    const { bin, copies } = home("0.1763.0")
+    mkdirSync(bin)
+    const file = join(bin, "banda-dev")
+    writeFileSync(file, "#!/bin/sh\nexec made-by-hand\n")
+    expect(putCommand(copies, bin, CHANNELS.dev)).toContain("Remove it")
+    expect(readFileSync(file, "utf8")).toContain("made-by-hand")
+
+    const other = home("0.1763.0")
+    putCommand(other.copies, other.bin, CHANNELS.dev)
+    const moved = join(other.copies, "..", "moved")
+    expect(putCommand(moved, other.bin, CHANNELS.dev)).toBeUndefined()
+    expect(readFileSync(join(other.bin, "banda-dev"), "utf8")).toContain(
+      "/moved'/"
+    )
   })
 })

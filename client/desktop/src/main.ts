@@ -52,7 +52,7 @@ import {
   REPOSITORY,
   stateFolder,
 } from "./channel"
-import { listApp, listedImage, listShortcut } from "./entry"
+import { listApp, listCommand, listedImage, listShortcut } from "./entry"
 import { hasIcon } from "./tray"
 import { statusLayer } from "./status"
 import { forwardAnswer, reaching } from "./forward"
@@ -266,6 +266,7 @@ if (process.env.APPIMAGE_EXIT_AFTER_INSTALL === "true") {
   powerMonitor.on("resume", woke)
   void app.whenReady().then(() => onBack(() => net.isOnline(), woke))
   listApp()
+  listCommand(where.copies)
   void app.whenReady().then(ready)
 }
 
