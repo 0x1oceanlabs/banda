@@ -98,20 +98,20 @@ describe.skipIf(process.platform === "win32")("a Banda's command", () => {
     expect(readFileSync(join(bin, "banda-dev"), "utf8")).toBe(dev)
   })
 
-  it("leaves a file it did not write, and writes its own again", () => {
+  it("leaves a file it did not write", () => {
     const { bin, copies } = home("0.1763.0")
     mkdirSync(bin)
     const file = join(bin, "banda-dev")
     writeFileSync(file, "#!/bin/sh\nexec made-by-hand\n")
     expect(putCommand(copies, bin, CHANNELS.dev)).toContain("Remove it")
     expect(readFileSync(file, "utf8")).toContain("made-by-hand")
+  })
 
-    const other = home("0.1763.0")
-    putCommand(other.copies, other.bin, CHANNELS.dev)
-    const moved = join(other.copies, "..", "moved")
-    expect(putCommand(moved, other.bin, CHANNELS.dev)).toBeUndefined()
-    expect(readFileSync(join(other.bin, "banda-dev"), "utf8")).toContain(
-      "/moved'/"
-    )
+  it("writes its own again when it says something else", () => {
+    const { bin, copies } = home("0.1763.0")
+    putCommand(copies, bin, CHANNELS.dev)
+    const moved = join(copies, "..", "moved")
+    expect(putCommand(moved, bin, CHANNELS.dev)).toBeUndefined()
+    expect(readFileSync(join(bin, "banda-dev"), "utf8")).toContain("/moved'/")
   })
 })
