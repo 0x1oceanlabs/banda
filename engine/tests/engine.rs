@@ -188,12 +188,20 @@ fn a_script_drives_an_agent_through_the_engine_a_window_started() {
                 .all(|c| c.is_ascii_alphanumeric() || ".+_-".contains(c)),
         "{version}"
     );
-    // Its first line says them, and the contracts' numbers come after
-    // (ADR 0092, decision 6). A test's build is told no commit.
+    // Its first line says them after its app's name: one line says which
+    // Banda answered (ADR 0141, decision 4), as `places::app_name` names
+    // it. A build from a checkout is Banda Local, and a test's build is
+    // told no commit. The contracts' numbers come after (ADR 0092,
+    // decision 6).
+    let app = match env!("BANDA_FOLDER") {
+        "banda" => "Banda",
+        "banda-dev" => "Banda Dev",
+        _ => "Banda Local",
+    };
     let said = places.banda(&["--version"]).output().unwrap();
     let said = String::from_utf8(said.stdout).unwrap();
     let lines: Vec<&str> = said.lines().collect();
-    assert_eq!(lines[0], format!("banda {version} (build {build})"));
+    assert_eq!(lines[0], format!("{app} {version} (build {build})"));
     assert_eq!(lines[1], format!("protocol {}", banda_kernel::PROTOCOL));
     assert!(lines[2].starts_with("app api "), "{said}");
     assert!(lines[3].starts_with("migrations agents "), "{said}");

@@ -19,7 +19,7 @@
 
 use crate::client::{Client, Pass};
 use crate::control::{ANSWERS_WITHIN, NOWHERE, answering};
-use crate::places::{Places, Running};
+use crate::places::{Places, Running, app_name};
 use crate::run::{self, Before};
 use crate::service::launchd::{Launchctl, Launchd};
 use crate::{Failure, parent};
@@ -61,6 +61,14 @@ pub struct Status {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub channel: Option<String>,
+    /// Which Banda this is, as its app is called: `Banda`, `Banda Dev` or
+    /// `Banda Local`, as `banda --version` says first (ADR 0141, decision
+    /// 4). None under an Agent's pass or of another machine, where the
+    /// line is what an engine said in its welcome, nor from a Banda older
+    /// than this word.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub app: Option<String>,
     /// When it began to serve, in milliseconds since the epoch.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional, type = "number")]
@@ -189,7 +197,7 @@ async fn status_line(places: &Places, pass: bool) -> Result<Status, Failure> {
             Err(_) => (
                 Status {
                     stopped: Some(stopped_as_asked(places, || Launchctl.session())),
-                    ..Status::default()
+                    ..no_engine()
                 },
                 None,
             ),
@@ -210,7 +218,17 @@ fn stopped_as_asked(places: &Places, session: impl Fn() -> bool) -> bool {
     matches!(run::before(places).0, Before::Left(_)) && (!cfg!(target_os = "macos") || session())
 }
 
-/// What `banda status` says of a running engine, as `engine.json` says it.
+/// What `banda status` says with no engine of this Banda's: which Banda
+/// this program is.
+fn no_engine() -> Status {
+    Status {
+        app: Some(app_name().to_owned()),
+        ..Status::default()
+    }
+}
+
+/// What `banda status` says of a running engine, as `engine.json` says it:
+/// this Banda's own, as its folders are this program's.
 pub fn said(running: &Running) -> Status {
     Status {
         running: true,
@@ -224,7 +242,7 @@ pub fn said(running: &Running) -> Status {
         child: running.child.clone(),
         door: running.door,
         host_key: running.host_key.clone(),
-        ..Status::default()
+        ..no_engine()
     }
 }
 
@@ -534,7 +552,7 @@ pub(crate) async fn watch(
                     Some(line) => line,
                     None => {
                         let named = named_here(places).await;
-                        this_machine(Status::default(), system.clone(), Some(named))
+                        this_machine(no_engine(), system.clone(), Some(named))
                     }
                 };
                 let printed = lines.take(&line);
@@ -728,13 +746,16 @@ mod tests {
             line,
             json!({
                 "running": true, "protocol": 1, "version": "0.3.0", "build": "16da2821",
-                "channel": "dev", "since": 1_794_000_000_000_i64, "pid": 42,
-                "unit": "banda-engine",
+                "channel": "dev", "app": app_name(), "since": 1_794_000_000_000_i64,
+                "pid": 42, "unit": "banda-engine",
             })
         );
         assert!(!line.to_string().contains("never said"), "no secret");
         let bare = json!(said(&Running::default()));
-        assert_eq!(bare, json!({ "running": true, "protocol": 0 }));
+        assert_eq!(
+            bare,
+            json!({ "running": true, "protocol": 0, "app": app_name() })
+        );
         // A window's child where launchd or systemd did not start it says
         // why.
         let child = Running {
@@ -922,7 +943,8 @@ mod tests {
         }
         let printed = String::from_utf8(out.0.borrow().clone()).unwrap();
         assert_eq!(
-            printed, "{\"running\":false}\n{\"running\":true,\"protocol\":0}\n",
+            printed,
+            format!("{{\"running\":false}}\n{running}\n"),
             "the same line again is not printed"
         );
         let mut heard = Heard::default();

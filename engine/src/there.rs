@@ -22,7 +22,7 @@
 //! refused under a pass.
 
 use crate::client::{Client, Pass};
-use crate::places::{FOLDER, Places};
+use crate::places::{FOLDER, Places, app_name};
 use crate::{Failure, status};
 use banda_kernel::{DeviceId, Refusal};
 use base64::Engine as _;
@@ -110,15 +110,6 @@ fn entry_in(text: &str, name: &str) -> Result<Entry, Failure> {
 fn entry(places: &Places, name: &str) -> Result<Entry, Failure> {
     let text = std::fs::read_to_string(places.config.join("hosts.toml")).unwrap_or_default();
     entry_in(&text, name)
-}
-
-/// This Banda's name, as its app is called.
-fn app_name() -> &'static str {
-    match FOLDER {
-        "banda" => "Banda",
-        "banda-dev" => "Banda Dev",
-        _ => "Banda Local",
-    }
 }
 
 /// What runs `banda <words>` there through `sh`, whatever the login shell

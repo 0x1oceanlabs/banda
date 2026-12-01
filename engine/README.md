@@ -14,13 +14,15 @@ same PR.
   and writes its port, a fresh secret, its build id, version, channel,
   process and since when it runs to `engine.json` in its state folder, a
   file only this user can read. A second engine with the same state
-  folder refuses to start. `banda --version` says the version, a
-  release's commit and that commit's date, and the build id last, as
-  `banda 0.761.0 (a1b2c3d, 2026-11-08) (build 16da2821…)` (ADR 0086,
-  decision 2; ADR 0092, decision 5): what reads the version reads its
-  first line. Three lines after it say the contracts' numbers, all
-  compiled in (ADR 0092, decision 6): `protocol 1`, `app api 1` and
-  `migrations agents 31, files 1, …`, each engine part's ledger.
+  folder refuses to start. `banda --version` says its app's name, the
+  version, a release's commit and that commit's date, and the build id
+  last, as `Banda Dev 0.1763.0 (a1b2c3d, 2026-11-08) (build 16da2821…)`
+  (ADR 0086, decision 2; ADR 0092, decision 5; ADR 0141, decision 4): what
+  reads the version reads its first line. Three lines after it say the
+  contracts' numbers, all compiled in (ADR 0092, decision 6): `protocol
+  1`, `app api 1` and `migrations agents 31, files 1, …`, each engine
+  part's ledger. `banda status` says that name in `app` of this Banda's
+  own engine.
 - **The engine's door** (ADR 0124). Beside the API it listens on a second
   port of 127.0.0.1, where a device comes in by its own key
   (`kernel/src/devices.rs`, below): 22632 for Banda and 22633 for Banda

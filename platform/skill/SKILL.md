@@ -117,6 +117,10 @@ says so of the engine that gave it. Quitting Banda is the Person's: `banda stop`
 Quit Banda in the window and Ctrl+Q (outside a terminal Pane) stop the
 engine and every Agent's turn, and `banda stop` refuses under your pass.
 
+Banda and Banda Dev are two apps with their own engines and folders. In
+a Person's terminal `banda` reaches Banda and `banda-dev` reaches Banda
+Dev. `banda --version` names which answered, as `Banda Dev 0.1763.0`.
+
 ## Adding a folder as a Project
 
 A Project is the Person's to add: when they ask for a folder to become
