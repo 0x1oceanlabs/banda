@@ -77,11 +77,17 @@ and stories 1 and 2. The map behind it is kept outside the repository
    of a key and not the act.
 3. **The arrangement is each device's.** It is kept by the engine of the
    device's own machine, or of the machine that served its page, under the
-   device's name (ADR 0124 gives each device one). A phone keeps none in
-   its first version. Solo, a width as drawn and the scroll are the view,
-   and write nothing. `workspaces.tidy` comes only from the device in
-   front. This carries out ADR 0087 decision 10 and ADR 0110 decision 10,
-   and words ADR 0101 decision 5 for more than one client on an engine.
+   device's name (ADR 0124 gives each device one). A phone keeps one as
+   any device does, from its first command. _Changed_ with WS5, part b:
+   this said that a phone keeps none in its first version. With none, a
+   phone's browser read the arrangement of the desktop window of the
+   machine that served it, and showed what happened to be open there;
+   with its own, it shows what the Person opened on the phone
+   (`client/desktop/e2e/phone.spec.ts`). Solo, a width as drawn and the
+   scroll are the view, and write nothing. `workspaces.tidy` comes only
+   from the device in front. This carries out ADR 0087 decision 10 and
+   ADR 0110 decision 10, and words ADR 0101 decision 5 for more than one
+   client on an engine.
    _Built_ (WS5, part a): Solo is the device's. `flow.solo`
    (`Alt+Shift+M`) and the Flow's menu on the bar turn it on and off in
    the window they are used in, which keeps it with its view, in its own
