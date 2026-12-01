@@ -15,22 +15,28 @@ use crate::chromium::Chromium;
 use crate::driver::{Driver, PROGRAM};
 use crate::settings::{self, BrowserSettings, SiteRule};
 use crate::setup::Setups;
-use crate::{LISTING, SeenTab, site};
+use crate::watching::{self, Seen, Watch};
+use crate::{LISTING, READING, SeenTab, TabPlace, site};
 use banda_kernel::host::Node;
-use banda_kernel::{Call, Participant, ProjectId, Refusal};
+use banda_kernel::{Call, Participant, ProjectId, Refusal, Stream};
 use banda_look::OneFile as _;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
-use tokio::sync::watch;
+use tokio::sync::{mpsc, watch};
 
 /// The id of the first machine's tab: far above any the window gives its
 /// own, which are its pages' and count up from 1, so no id names both.
 const FIRST_TAB: u32 = 100_001;
+
+/// The id of the next watch of a tab: none is given twice while the
+/// engine runs, so an ack that comes late names no other watch.
+static WATCHES: AtomicU32 = AtomicU32::new(1);
 
 /// Where a tab a call names is.
 pub(crate) enum Place {
@@ -100,11 +106,15 @@ fn not_carried() -> Refusal {
     Refusal::app_unavailable("This Banda does not carry its browser for Agents yet.")
 }
 
-/// Who asks, as the driver hears it.
-fn name_of(by: Participant) -> String {
+/// Says in `params` who asks, as the driver hears it: by its id, and
+/// whether it is an Agent, whose steps a tab's watchers see.
+fn named(params: &mut Value, by: Participant) {
     match by {
-        Participant::Person(id) => id.to_string(),
-        Participant::Agent(id) => id.to_string(),
+        Participant::Person(id) => params["by"] = json!(id.to_string()),
+        Participant::Agent(id) => {
+            params["by"] = json!(id.to_string());
+            params["agent"] = json!(true);
+        }
     }
 }
 
@@ -349,8 +359,8 @@ impl Machine {
         let mut params = json!({
             "profile": profile_of(call).to_string_lossy(),
             "downloads": downloads_of(call).to_string_lossy(),
-            "by": name_of(by),
         });
+        named(&mut params, by);
         if let Some(url) = &open.url {
             params["url"] = json!(url);
         }
@@ -388,7 +398,7 @@ impl Machine {
             self.gated(driver, call, tab, None).await?;
         }
         let mut params = params;
-        params["by"] = json!(name_of(by));
+        named(&mut params, by);
         let writes = matches!(work, Work::Acts | Work::Moves);
         let answer: Value = self
             .asked(driver, tab, what, params, within, writes)
@@ -421,8 +431,73 @@ impl Machine {
             title: tab.title,
             driven: false,
             lent: false,
+            place: TabPlace::Machine,
         };
         Ok(listed.into_iter().map(seen).collect())
+    }
+
+    /// The driver of the machine's tab `tab`, for the Person who watches
+    /// it. An Agent watches none; a window's tab shows itself.
+    fn watcher(&self, call: &Call, tab: u32) -> Result<Arc<Driver>, Refusal> {
+        if call.participant().agent().is_some() {
+            return Err(Refusal::forbidden(
+                "Only your Person watches a tab. browser_screenshot shows you its page.",
+            ));
+        }
+        match self.place(call, tab)? {
+            Place::Machine(driver) => Ok(driver),
+            Place::Window if tab < FIRST_TAB => Err(Refusal::conflict(format!(
+                "Tab {tab} is in the window: it shows itself."
+            ))),
+            Place::Window => Err(no_tab(tab)),
+        }
+    }
+
+    /// What the machine's tab `watch` names shows from now on, for the
+    /// Person's Pane: no switch of `browser.toml` and no site's rule is
+    /// asked, which are for Agents.
+    pub(crate) async fn watch(&self, call: &Call, watch: &Watch) -> Result<Stream, Refusal> {
+        let sizes = [watch.width, watch.height, watch.scale];
+        if !sizes.iter().all(|size| size.is_finite() && *size > 0.0) {
+            return Err(Refusal::invalid(
+                "A watch names its Pane's width and height, in CSS pixels, and its screen's scale.",
+            ));
+        }
+        let tab = watch.tab;
+        let driver = self.watcher(call, tab)?;
+        let id = WATCHES.fetch_add(1, Ordering::Relaxed);
+        let told = driver.watch(id).ok_or_else(|| no_tab(tab))?;
+        let mut params = serde_json::to_value(watch).map_err(|_| Refusal::internal())?;
+        params["watch"] = json!(id);
+        let (hears, stream) = mpsc::channel(1);
+        let asks = self.asks.clone();
+        // In a task of its own: a call dropped while the driver begins
+        // still has its watch followed, and so stopped.
+        let began = tokio::spawn(async move {
+            match driver.ask("watch", params, READING, false).await {
+                Ok(_) => {
+                    tokio::spawn(watching::follow(id, tab, told, driver, asks, hears));
+                    Ok(())
+                }
+                Err(refused) => {
+                    driver.unwatch(id);
+                    Err(refused)
+                }
+            }
+        });
+        let began = began.await.map_err(|_| Refusal::internal())?;
+        if matches!(&began, Err(refused) if refused.code == banda_kernel::Code::NotFound) {
+            self.state().tabs.remove(&tab);
+        }
+        began.map(|()| stream)
+    }
+
+    /// The Person's Pane drew a frame of its watch: its next may come.
+    pub(crate) async fn watched(&self, call: &Call, seen: &Seen) -> Result<(), Refusal> {
+        let driver = self.watcher(call, seen.tab)?;
+        let params = serde_json::to_value(seen).map_err(|_| Refusal::internal())?;
+        driver.ask("watched", params, LISTING, false).await?;
+        Ok(())
     }
 }
 

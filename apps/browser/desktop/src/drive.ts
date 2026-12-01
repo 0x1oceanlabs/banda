@@ -27,14 +27,19 @@ import {
   dialogOpen,
   during,
   go,
+  goingTo,
   HISTORY,
   LOADING,
+  opening,
   type Pointing,
+  POINTING,
   read,
+  READING,
   Refusal,
   sameAddress,
   SETTLING,
   shown as left,
+  stepOf,
   waitFor,
   waitsFor,
 } from "@banda/browser-driver"
@@ -49,25 +54,12 @@ import type { Browser, Page } from "playwright-core"
 import { Dialogs } from "./dialogs"
 import { capture } from "./capture"
 import { Cdp, messageOf } from "./cdp"
-import {
-  goingTo,
-  keyboard,
-  onWeb,
-  opening,
-  READING,
-  ruleAt,
-  siteAt,
-  stepOf,
-} from "./hands"
+import { keyboard, onWeb, ruleAt, siteAt } from "./hands"
 import { asRefused } from "./refused"
 import { pageOf as contentsOf, noTab, Tabs } from "./tabs"
 
 /** How long a tab no call came for stays held. */
 const IDLE = "5 minutes"
-/** How long the Thread's cursor takes to go where its hands act: they
- * wait for it, so the Person sees where they act before they do. The
- * Pane's cursor glides as long. */
-const POINTING = 300
 /** The Person's input on a page, as Banda notes it (decision 5). */
 const PERSON = new Set<InputEvent["type"]>([
   "mouseDown",
@@ -140,6 +132,7 @@ export const seenTab = (
   title: page.getTitle(),
   driven: cdp.drives(page),
   lent,
+  place: "window",
 })
 
 /** What Playwright threw, or the hands refused, as the Agent hears it. */

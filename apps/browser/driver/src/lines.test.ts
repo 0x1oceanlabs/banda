@@ -1,7 +1,7 @@
 import { PassThrough } from "node:stream"
 import { setTimeout as sleep } from "node:timers/promises"
 import { expect, test } from "vitest"
-import type { Calls } from "./browsers"
+import type { Calls, Said } from "./browsers"
 import { serve } from "./lines"
 import { noTab, Refusal } from "./refusal"
 
@@ -20,12 +20,14 @@ function lines(calls: Partial<Calls>) {
     rest = parts.pop()!
     for (const line of parts) answers.push(JSON.parse(line))
   })
+  let say: Said = () => {}
   const served = serve(
     input,
     output,
     {
       call: async () => null,
       close: async () => void closed++,
+      hears: (heard) => void (say = heard),
       ...calls,
     },
     (message) => said.push(message)
@@ -41,6 +43,7 @@ function lines(calls: Partial<Calls>) {
       input.end()
       return served
     },
+    tell: (...told: Parameters<Said>) => say(...told),
     answers,
     said,
     closed: () => closed,
@@ -147,4 +150,18 @@ test("the input closing closes every Chromium, and only then is it over", async 
   expect(driver.closed()).toBe(0)
   await driver.end()
   expect(driver.closed()).toBe(1)
+})
+
+test("what a watch is told is a line with no id, by the watch's own", async () => {
+  const driver = lines({})
+  driver.send({ id: 1, method: "watch", params: { tab: 3, watch: 7 } })
+  await sleep(10)
+  driver.tell(7, { kind: "page", url: "https://a.test/", title: "A" })
+  driver.tell(7, { kind: "ended", why: "closed" })
+  await driver.end()
+  expect(driver.answers).toEqual([
+    { id: 1, ok: null },
+    { watch: 7, event: { kind: "page", url: "https://a.test/", title: "A" } },
+    { watch: 7, event: { kind: "ended", why: "closed" } },
+  ])
 })

@@ -1,13 +1,11 @@
 /**
  * What only the window has of Banda's hands in a tab's page (ADR 0029):
- * the sites an Agent may use, the words the tab's Pane says of a step,
- * and the page's keyboard, which is Electron's. What the hands do in the
- * page itself is `@banda/browser-driver`'s, the driver's too (ADR 0132,
+ * the sites an Agent may use, and the page's keyboard, which is
+ * Electron's. What the hands do in the page itself, and the words for
+ * each step, are `@banda/browser-driver`'s, the driver's too (ADR 0132,
  * decision 3).
  */
 import { comboOf, type Keyboard, type Modifier } from "@banda/browser-driver"
-import { siteOf } from "@banda/browser-pane/desktop"
-import type { Act, Navigate, WaitFor } from "@banda/contract/browser"
 import { Refused } from "@banda/desktop-kit"
 import type { KeyboardInputEvent, WebContents } from "electron"
 import { getDomain } from "tldts-experimental"
@@ -52,71 +50,6 @@ export function ruleAt<R>(
   for (let name = host; ; name = name.slice(name.indexOf(".") + 1)) {
     const rule = rules[name]
     if (rule !== undefined || name === site || !name.includes(".")) return rule
-  }
-}
-
-/** How much of an element's name a step says. */
-const NAMED = 40
-
-/** The element of `ref` as the Person knows it: its name in quotes, as
- * its line in the tab's last snapshot, `tree`, has it; else its ref. */
-const nameOf = (tree: string, ref: string) => {
-  const line = tree.split("\n").find((line) => line.includes(`[ref=${ref}]`))
-  const name = line && /- [\w-]+ "((?:[^"\\]|\\.)*)"/.exec(line)?.[1]
-  if (!name) return ref
-  return `"${name.length > NAMED ? `${name.slice(0, NAMED - 1)}…` : name}"`
-}
-
-// What the tab's Pane says a Thread does (ADR 0029, decision 4).
-
-export const READING = "Reading the page"
-
-export const opening = (url?: string) =>
-  `Opening ${url ? siteOf(url) : "a new tab"}`
-
-const GOING: Partial<Record<Navigate["to"], string>> = {
-  back: "Going back",
-  forward: "Going forward",
-  reload: "Reloading",
-}
-
-export const goingTo = (to: Navigate["to"]) =>
-  GOING[to] ?? `Going to ${siteOf(to)}`
-
-/** What the tab's Pane says the Thread does with `what` (ADR 0029,
- * decision 4), naming elements as the tab's last snapshot, `tree`, does:
- * words for the Person, with no text it types. */
-export function stepOf(tree: string, what: Act | WaitFor): string {
-  const name = nameOf(tree, what.ref ?? "")
-  if (!("action" in what)) {
-    if (what.text !== undefined) return `Waiting for "${what.text}"`
-    if (what.ref !== undefined) return `Waiting for ${name}`
-    return `Waiting for ${what.url}`
-  }
-  switch (what.action) {
-    case "dialog_accept":
-      return "Accepting a page dialog"
-    case "dialog_dismiss":
-      return "Dismissing a page dialog"
-    case "click":
-      return `Clicking ${name}`
-    case "double_click":
-      return `Double-clicking ${name}`
-    case "type":
-    case "fill":
-      return `Typing in ${name}`
-    case "select":
-      return `Choosing in ${name}`
-    case "press":
-      return `Pressing ${what.key}`
-    case "hover":
-      return `Pointing at ${name}`
-    case "scroll":
-      return what.ref
-        ? `Scrolling to ${name}`
-        : `Scrolling ${what.direction ?? "down"}`
-    case "drag":
-      return `Dragging ${name} to ${nameOf(tree, what.to ?? "")}`
   }
 }
 

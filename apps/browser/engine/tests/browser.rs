@@ -144,6 +144,7 @@ async fn an_agent_sees_the_tabs_the_window_lists() {
         title: "Example".into(),
         driven: false,
         lent: true,
+        place: banda_browser::TabPlace::Window,
     };
     answer(&kernel, owner, &asked, json!([tab])).await;
     assert_eq!(asking.await.unwrap().unwrap(), json!([tab]));
@@ -304,6 +305,7 @@ async fn an_action_answers_in_a_line_and_says_what_changed() {
             title: String::new(),
             driven: false,
             lent: false,
+            place: banda_browser::TabPlace::Window,
         }],
         dialog: Some(Dialog {
             id: "d1".into(),

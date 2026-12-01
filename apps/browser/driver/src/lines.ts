@@ -3,7 +3,9 @@
  * JSON, `{"id", "method", "params"}`, and its answer one line,
  * `{"id", "ok"}` or `{"id", "refused": {"code", "message"}}`, by the
  * engine's own codes. Requests are answered as each is done, not in the
- * order they came. The input closing ends it: every Chromium is closed.
+ * order they came. What a watch of a tab is told is a line with no `id`,
+ * `{"watch", "event"}`, by the id its `watch` request gave it (watch.ts).
+ * The input closing ends it: every Chromium is closed.
  */
 import { createInterface } from "node:readline"
 import type { Readable, Writable } from "node:stream"
@@ -33,6 +35,9 @@ export async function serve(
   log: (message: string) => void = console.error
 ): Promise<void> {
   const answer = (answer: Answer) => output.write(`${JSON.stringify(answer)}\n`)
+  calls.hears((watch, event) =>
+    output.write(`${JSON.stringify({ watch, event })}\n`)
+  )
   const lines = createInterface({ input, crlfDelay: Infinity })
   lines.on("line", (line) => {
     if (!line.trim()) return

@@ -10,9 +10,12 @@ import type { Navigate } from "./Navigate";
 import type { OneTab } from "./OneTab";
 import type { Open } from "./Open";
 import type { Screenshot } from "./Screenshot";
+import type { Seen } from "./Seen";
 import type { SeenTab } from "./SeenTab";
 import type { Setup } from "./Setup";
 import type { WaitFor } from "./WaitFor";
+import type { Watch } from "./Watch";
+import type { Watched } from "./Watched";
 
 export type BrowserMethods = { 
 /**
@@ -120,4 +123,20 @@ setup_watch: StreamMethod<Nothing, Setup>,
 /**
  * Stops a setup that runs.
  */
-setup_cancel: CallMethod<Nothing, null>, };
+setup_cancel: CallMethod<Nothing, null>, 
+/**
+ * A machine's tab as its Person's Pane draws it (ADR 0132,
+ * decision 6): where its page is and who drives it, first and as
+ * they change, and its picture, a JPEG frame at a time. A frame
+ * is acked with watched before the next comes. The page is laid
+ * out for the Pane that began to watch last. Dropping the stream
+ * ends the watch; the tab lives on. Only the Person watches, and
+ * no setting for Agents stops them; a window's tab shows itself.
+ */
+watch: StreamMethod<Watch, Watched>, 
+/**
+ * The Pane drew a frame of its watch, so the latest there is
+ * then comes next: a slow watcher misses frames, and none waits
+ * in a queue.
+ */
+watched: CallMethod<Seen, null>, };

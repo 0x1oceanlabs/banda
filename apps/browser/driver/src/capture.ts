@@ -113,7 +113,8 @@ export async function captured(
 }
 
 /** A picture of `page` for the driver: a JPEG, of less quality until it
- * weighs `BYTES` at most. Its viewport is no longer than `EDGE`. */
+ * weighs `BYTES` at most. Its viewport is no longer than `EDGE`, as it
+ * opens and as a watcher lays it out (watch.ts). */
 export async function capture(page: Page): Promise<Image> {
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 }
   for (let quality = 80; ; quality -= 20) {

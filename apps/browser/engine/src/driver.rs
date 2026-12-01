@@ -1,9 +1,11 @@
 //! The driver's process, as the engine part runs it (ADR 0132, decision
 //! 3): `apps/browser/driver`'s program on the engine's Node, one for every
 //! Project, started on the first call that needs it. A request is a line
-//! of JSON on its input and its answer a line on its output; what it says
-//! besides goes to the engine's log. It ends when the engine lets go of
-//! it, and a driver that ended by itself refuses what waited for it.
+//! of JSON on its input and its answer a line on its output; what a watch
+//! of a tab is told is a line with the watch's id and no answer's (ADR
+//! 0132, decision 6). What it says besides goes to the engine's log. It
+//! ends when the engine lets go of it, and a driver that ended by itself
+//! refuses what waited for it.
 //!
 //! Where Banda carries it: the folder [`VARIABLE`] names when set; else
 //! [`FOLDER`] beside the engine's program; else, for a build from a
@@ -22,7 +24,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader};
 use tokio::process::{Child, ChildStdin};
-use tokio::sync::oneshot;
+use tokio::sync::{mpsc, oneshot};
 
 /// The variable that names the driver's folder, over where the engine
 /// looks: a test's or a trial's.
@@ -53,11 +55,13 @@ pub fn folders(program: Option<&Path>, checkout: bool) -> Vec<PathBuf> {
 
 type Answered = oneshot::Sender<Result<Value, Refusal>>;
 
-/// What the driver was asked and has not answered. `asked` is none once
-/// the driver ended: what waited then hears its answer will not come.
+/// What the driver was asked and has not answered, and the watches that
+/// hear it. `asked` is none once the driver ended: what waited then hears
+/// its answer will not come, and each watch that nothing more does.
 struct Waiting {
     next: u64,
     asked: Option<HashMap<u64, Answered>>,
+    watches: HashMap<u32, mpsc::UnboundedSender<Value>>,
 }
 
 /// A driver that runs, or ran.
@@ -68,13 +72,17 @@ pub(crate) struct Driver {
     _process: Child,
 }
 
-/// A line of the driver's output.
+/// A line of the driver's output: the answer to the request `id`, or
+/// what the watch `watch` is told.
 #[derive(Deserialize)]
-struct Answer {
-    id: u64,
+struct Said {
+    id: Option<u64>,
     #[serde(default)]
     ok: Value,
     refused: Option<Value>,
+    watch: Option<u32>,
+    #[serde(default)]
+    event: Value,
 }
 
 impl Driver {
@@ -112,6 +120,7 @@ impl Driver {
         let waiting = Arc::new(Mutex::new(Waiting {
             next: 1,
             asked: Some(HashMap::new()),
+            watches: HashMap::new(),
         }));
         tokio::spawn(async move {
             let mut lines = BufReader::new(errors).lines();
@@ -123,23 +132,45 @@ impl Driver {
         tokio::spawn(async move {
             let mut lines = BufReader::new(output).lines();
             while let Ok(Some(line)) = lines.next_line().await {
-                let Ok(answer) = serde_json::from_str::<Answer>(&line) else {
-                    let line = &line[..line.floor_char_boundary(200)];
-                    tracing::warn!("the browser's driver said what is no answer: {line}");
-                    continue;
-                };
+                let said = serde_json::from_str::<Said>(&line);
                 let mut waiting = heard.lock().unwrap_or_else(PoisonError::into_inner);
-                let asked = waiting.asked.as_mut();
-                if let Some(answered) = asked.and_then(|asked| asked.remove(&answer.id)) {
-                    let _ = answered.send(match answer.refused {
-                        Some(refused) => Err(refusal(refused)),
-                        None => Ok(answer.ok),
-                    });
+                match said {
+                    Ok(Said {
+                        id: Some(id),
+                        ok,
+                        refused,
+                        ..
+                    }) => {
+                        let asked = waiting.asked.as_mut();
+                        if let Some(answered) = asked.and_then(|asked| asked.remove(&id)) {
+                            let _ = answered.send(match refused {
+                                Some(refused) => Err(refusal(refused)),
+                                None => Ok(ok),
+                            });
+                        }
+                    }
+                    // A watch that went hears nothing.
+                    Ok(Said {
+                        watch: Some(watch),
+                        event,
+                        ..
+                    }) => {
+                        if let Some(told) = waiting.watches.get(&watch) {
+                            let _ = told.send(event);
+                        }
+                    }
+                    _ => {
+                        let line = &line[..line.floor_char_boundary(200)];
+                        tracing::warn!("the browser's driver said what is no answer: {line}");
+                    }
                 }
             }
             tracing::warn!("the browser's driver ended");
-            // Each asker hears, as its sender goes, that no answer comes.
-            heard.lock().unwrap_or_else(PoisonError::into_inner).asked = None;
+            // Each asker hears, as its sender goes, that no answer comes,
+            // and each watch that it is over.
+            let mut waiting = heard.lock().unwrap_or_else(PoisonError::into_inner);
+            waiting.asked = None;
+            waiting.watches.clear();
         });
         Ok(Driver {
             input: tokio::sync::Mutex::new(input),
@@ -152,6 +183,24 @@ impl Driver {
     pub(crate) fn ended(&self) -> bool {
         let waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
         waiting.asked.is_none()
+    }
+
+    /// What the watch `watch` is told from now on, until the driver ends
+    /// or [`Driver::unwatch`]: taken before the driver is asked for the
+    /// watch, so nothing it says of it is missed. None of a driver that
+    /// ended.
+    pub(crate) fn watch(&self, watch: u32) -> Option<mpsc::UnboundedReceiver<Value>> {
+        let mut waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
+        waiting.asked.as_ref()?;
+        let (told, hears) = mpsc::unbounded_channel();
+        waiting.watches.insert(watch, told);
+        Some(hears)
+    }
+
+    /// The watch `watch` hears no more.
+    pub(crate) fn unwatch(&self, watch: u32) {
+        let mut waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
+        waiting.watches.remove(&watch);
     }
 
     /// Asks it `method` with `params`, and waits for its answer at most
@@ -211,6 +260,9 @@ fn refusal(said: Value) -> Refusal {
         )
     })
 }
+
+/// What a watch hears of a driver that ended.
+pub(crate) const STOPPED_WATCHED: &str = "Banda's browser stopped, and its tabs closed with it.";
 
 /// The driver ended before it answered. A call that changes nothing ran
 /// nothing to look for; one that does may have been done.
