@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Which Banda it is: what was built</title>
+    <link rel="stylesheet" href="../../design/kit/kit.css" />
+    <style>
+      /* Only the page's own layout; everything Banda is in kit.css. The
+         pictures are the drawn files themselves, on grounds a system's
+         dock, bar or menu has, which no theme has. */
+      body {
+        margin: 0;
+        background: var(--desk-solid);
+      }
+      .page {
+        max-width: 1100px;
+        margin: 0 auto;
+        padding: 28px;
+        display: grid;
+        gap: 32px;
+      }
+      h2 {
+        margin: 0 0 4px;
+        font-size: 16px;
+        font-weight: 600;
+      }
+      .note {
+        margin: 0 0 12px;
+        color: var(--muted-foreground);
+        font-size: 13px;
+        line-height: 1.55;
+        max-width: 84ch;
+      }
+      .card {
+        background: var(--background);
+        border-radius: var(--r-card);
+        box-shadow: inset 0 0 0 1px var(--border);
+        padding: 18px;
+        display: grid;
+        gap: 12px;
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px;
+      }
+      .ground {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 8px 12px;
+        border-radius: var(--r-control);
+        font-size: 12px;
+      }
+      .on-dark {
+        background: #1c1c1f;
+        color: rgba(255, 255, 255, 0.92);
+      }
+      .on-light {
+        background: #e8e8ec;
+        color: rgba(0, 0, 0, 0.84);
+      }
+      .who {
+        width: 96px;
+        font-size: var(--text-ui);
+        font-weight: 500;
+      }
+      img {
+        display: block;
+      }
+    </style>
+  </head>
+  <body class="b-kit">
+    <div class="page">
+      <section id="icon">
+        <h2>1. The app's icon of each Banda</h2>
+        <p class="note">
+          The files electron-builder packs, as
+          <code>client/desktop/icons/draw.mjs</code> drew them: Banda, Banda Dev
+          and a build from a checkout (Banda Local, variant C), at 112 px, then
+          at 48, 24 and 16 px on a dark and a light ground.
+        </p>
+        <div class="card" id="icons"></div>
+      </section>
+    </div>
+    <script>
+      const ICONS = "../../../client/desktop/icons"
+      const APPS = ["banda", "banda-dev", "banda-local"]
+      const app = (px) =>
+        APPS.map(
+          (name) =>
+            `<img src="${ICONS}/${name}.png" width="${px}" height="${px}" alt="${name}" />`
+        ).join("")
+      document.getElementById("icons").innerHTML =
+        `<div class="row">${app(112)}</div>` +
+        ["on-dark", "on-light"]
+          .map(
+            (on) =>
+              `<div class="row">${[48, 24, 16].map((px) => `<div class="ground ${on}">${app(px)}</div>`).join("")}</div>`
+          )
+          .join("")
+    </script>
+  </body>
+</html>

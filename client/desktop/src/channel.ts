@@ -14,8 +14,10 @@ export const DESCRIPTION = "A tiling workspace for working with Agents"
 export const REPOSITORY = { owner: "0x1oceanlabs", repo: "banda" } as const
 
 /**
- * Each channel's name, folder, app ID and icon (build.mjs,
- * electron-builder.config.mjs).
+ * Each channel's name, folder, app ID, icon (build.mjs,
+ * electron-builder.config.mjs) and colour: its sign wherever a Person
+ * meets it (ADR 0141, decision 5), named here alone. The icon's plate is
+ * of it, drawn by icons/draw.mjs.
  */
 export const CHANNELS = {
   stable: {
@@ -23,18 +25,21 @@ export const CHANNELS = {
     folder: "banda",
     appId: "so.banda.app",
     icon: "icons/banda.png",
+    color: "#141414",
   },
   dev: {
     name: "Banda Dev",
     folder: "banda-dev",
     appId: "so.banda.dev",
     icon: "icons/banda-dev.png",
+    color: "#f26b1d",
   },
   local: {
     name: "Banda Local",
     folder: "banda-local",
     appId: "so.banda.local",
-    icon: "icons/banda-dev.png",
+    icon: "icons/banda-local.png",
+    color: "#f5c542",
   },
 } as const
 
