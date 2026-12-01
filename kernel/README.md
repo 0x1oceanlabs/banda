@@ -242,7 +242,11 @@ The kernel holds only what every module needs, and it names no module.
   Windows `local` starts only a program it found itself, on the host's
   PATH as it is now (below), so Windows' own search never reaches
   `WindowsApps`. A terminal comes back as the port's own `Pty`: what the
-  program prints, what is typed, its size and what runs in front. A module signals none of the programs it started: the git
+  program prints, what is typed, its size and what runs in front. What
+  tells a program which Banda it is in is the kernel's too
+  (`host::inside`, `BANDA_VARIABLE`; ADR 0141, decision 4): that Banda's
+  folder first on its PATH and its program in `BANDA_BIN`, which the
+  engine's adapter gives each program it starts, so no App does. A module signals none of the programs it started: the git
   module's bookkeeping git starts as a `Started` too. The engine gives
   the kernel its adapter: `local`, the platform's `banda-environments`,
   which runs the program on the host as Banda always has; a kernel given

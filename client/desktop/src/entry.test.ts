@@ -65,8 +65,14 @@ describe.skipIf(process.platform === "win32")("a Banda's command", () => {
     }
     return { bin, copies }
   }
+  /** Runs `file` inside the Banda whose program is `banda`, or in none. */
+  const runIn = (banda: string | undefined, file: string, ...args: string[]) =>
+    spawnSync(file, args, {
+      encoding: "utf8",
+      env: { PATH: process.env.PATH, ...(banda && { BANDA_BIN: banda }) },
+    })
   const run = (file: string, ...args: string[]) =>
-    spawnSync(file, args, { encoding: "utf8" })
+    runIn(undefined, file, ...args)
 
   it("runs the newest engine its app keeps, with what it was given", () => {
     const { bin, copies } = home("0.9.0", "0.1763.0", "0.1.0-dev.969")
@@ -96,6 +102,62 @@ describe.skipIf(process.platform === "win32")("a Banda's command", () => {
     const dev = readFileSync(join(bin, "banda-dev"), "utf8")
     expect(putCommand(copies, bin, CHANNELS.stable)).toContain("not Banda's")
     expect(readFileSync(join(bin, "banda-dev"), "utf8")).toBe(dev)
+  })
+
+  it("is the Banda one is in under the name banda, whichever that is", () => {
+    const dev = home("0.1763.0")
+    const stable = home("0.1751.0")
+    putCommand(stable.copies, stable.bin, CHANNELS.stable)
+    const inDev = join(dev.copies, "0.1763.0", "banda")
+    const said = runIn(inDev, join(stable.bin, "banda"), "status")
+    expect(said.stdout).toBe("0.1763.0 status\n")
+    // A link named banda to Banda Dev's command too, inside a Banda.
+    putCommand(dev.copies, dev.bin, CHANNELS.dev)
+    symlinkSync("banda-dev", join(dev.bin, "banda"))
+    const inStable = join(stable.copies, "0.1751.0", "banda")
+    const linked = runIn(inStable, join(dev.bin, "banda"), "status")
+    expect(linked.stdout).toBe("0.1751.0 status\n")
+  })
+
+  it("stays its own under its own name inside another Banda", () => {
+    const dev = home("0.1763.0")
+    const stable = home("0.1751.0")
+    putCommand(dev.copies, dev.bin, CHANNELS.dev)
+    const inStable = join(stable.copies, "0.1751.0", "banda")
+    const said = runIn(inStable, join(dev.bin, "banda-dev"), "status")
+    expect(said.stdout).toBe("0.1763.0 status\n")
+  })
+
+  it("is the copy its own engine runs inside its own Banda, not a newer", () => {
+    const { bin, copies } = home("0.1763.0", "0.1751.0")
+    putCommand(copies, bin, CHANNELS.dev)
+    const steppedBack = join(copies, "0.1751.0", "banda")
+    const said = runIn(steppedBack, join(bin, "banda-dev"), "status")
+    expect(said.stdout).toBe("0.1751.0 status\n")
+    // One that is gone: the newest it keeps.
+    const gone = runIn(
+      join(copies, "0.1700.0", "banda"),
+      join(bin, "banda-dev")
+    )
+    expect(gone.stdout).toBe("0.1763.0 \n")
+  })
+
+  it("is the newest copy of the Banda it is in, whose copy went", () => {
+    const dev = home("0.1763.0", "0.1764.0")
+    const { bin, copies } = home("0.1751.0")
+    putCommand(copies, bin, CHANNELS.stable)
+    const went = join(dev.copies, "0.1700.0", "banda")
+    const said = runIn(went, join(bin, "banda"), "status")
+    expect(said.stdout).toBe("0.1764.0 status\n")
+  })
+
+  it("is no other Banda where the one it is in is gone", () => {
+    const { bin, copies } = home("0.1751.0")
+    putCommand(copies, bin, CHANNELS.stable)
+    const said = runIn("/gone/trial/bin/banda", join(bin, "banda"), "status")
+    expect(said.status).toBe(127)
+    expect(said.stdout).toBe("")
+    expect(said.stderr).toContain("/gone/trial/bin/banda, which is gone")
   })
 
   it("leaves a file it did not write", () => {

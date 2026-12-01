@@ -165,6 +165,9 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
     // Whether the fence holds here, found once (ADR 0083), before the
     // engine runs any program of its own on the host.
     let environment = crate::fence::environment(&places).await;
+    // Inside this Banda, `banda` is this program (ADR 0141, decision 4).
+    crate::places::also_named(&program, &places.data);
+    let environment = environment.banda(&program);
     let kept = environment.kept();
     // Each Harness's and Terminal's program noted while it runs, for the
     // next engine to stop should this one crash.

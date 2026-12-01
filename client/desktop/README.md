@@ -215,7 +215,11 @@ page is one part of. A change to main changes this page in the same PR.
   on Linux (ADR 0141, decision 4): `~/.local/bin/banda` and
   `~/.local/bin/banda-dev`, written as the app starts where it keeps its
   own copies (`entry.ts`). It is a script that runs the newest copy, and
-  refuses under another name, as a link to it has. Banda knows the file
+  refuses under another name, as a link to it has. Inside a Banda, where
+  the engine names its program in `BANDA_BIN`, it runs that program
+  instead: as `banda`, whichever Banda that is, and under its own name
+  where that Banda is its own; `banda-dev` in a Pane of Banda stays Banda
+  Dev. Banda knows the file
   it wrote by a line in it: any other file, link or folder there stays,
   and only `window.log` says so yet, not Settings. A checkout's Banda puts none, nor does one a
   package manager owns. The Mac's cask and Windows' installer do not put

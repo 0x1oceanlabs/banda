@@ -125,6 +125,35 @@ async fn a_program_on_a_terminal_leads_its_session_there() {
     assert!(started.wait().await.unwrap().success());
 }
 
+/// Inside a Banda, `banda` is the Banda one is in (ADR 0141, decision 4):
+/// the engine's environment tells each program it starts, a terminal's
+/// and one on pipes alike.
+#[tokio::test]
+async fn each_program_finds_this_banda_first_on_its_path_and_is_told_where_it_is() {
+    let folder = tempfile::tempdir().unwrap();
+    let banda = folder.path().join("banda");
+    std::fs::write(&banda, "#!/bin/sh\necho this-banda\n").unwrap();
+    let mut runs = std::fs::metadata(&banda).unwrap().permissions();
+    std::os::unix::fs::PermissionsExt::set_mode(&mut runs, 0o755);
+    std::fs::set_permissions(&banda, runs).unwrap();
+    let fence = banda_kernel::Fence::missing(banda_kernel::FenceWhy::Off, "off");
+    let here = Local::unfenced(fence).banda(&banda);
+    let script = "banda; echo \"$BANDA_BIN\"; echo told";
+    let expected = format!("this-banda\n{}\ntold\n", banda.display());
+
+    let act = Program::act("/bin/sh", args(script));
+    let ended = here.spawn(&act, Input::Null).unwrap();
+    let ended = ended.wait_with_output().await.unwrap();
+    assert_eq!(String::from_utf8_lossy(&ended.stdout), expected);
+
+    let terminal = Program::terminal("/bin/sh", args(script));
+    let (mut started, mut pty) = here.pty(&terminal, SIZE).unwrap();
+    let mut said = String::new();
+    printed(&mut pty, &mut said, "told").await;
+    assert_eq!(said.replace('\r', ""), expected);
+    assert!(started.wait().await.unwrap().success());
+}
+
 /// The PTY's own end stays the engine's: a program started after a
 /// terminal opened, as an Agent's, could otherwise type into it. Read in
 /// `/proc`, Linux's.

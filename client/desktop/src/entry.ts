@@ -133,17 +133,42 @@ const ownLine = (appId: string) =>
  * (program.ts): it runs the newest of them, as another machine's window
  * finds it (hosts.ts), and refuses under another name, as a link to it
  * has: `banda` is never Banda Dev.
+ *
+ * Inside a Banda it runs that Banda's program, which the engine names in
+ * `BANDA_BIN` to all it starts (the kernel's `BANDA_VARIABLE`): under the
+ * name `banda`, whichever Banda that is, so `banda` is the Banda one is
+ * in even where a shell's rc file put `~/.local/bin` first again; and
+ * under its own name where that Banda is its own, one of `copies`, so it
+ * is the copy the engine runs and not a newer one. Under its own name in
+ * another Banda it stays its own. A shell may outlive the copy it was
+ * started in, as one in tmux does: then it is the newest copy that Banda
+ * keeps, and where there is none, `banda` refuses and is no other Banda.
  */
 function commandText(own: Own, copies: string): string {
   const kept = `'${copies.replaceAll("'", `'\\''`)}'`
   return `#!/bin/sh
 # ${own.name}'s command, ${own.folder} (ADR 0141, decision 4).
 ${ownLine(own.appId)}
+newest() { ls -1d "$1"/*/banda 2>/dev/null | sort -V | tail -n 1; }
+here=\${BANDA_BIN-}
+case $here in
+  "") ;;
+  ${kept}/*) [ -x "$here" ] && exec "$here" "$@" ;;
+  *)
+    if [ "\${0##*/}" = banda ]; then
+      [ -x "$here" ] && exec "$here" "$@"
+      case $here in */engine/*/banda) b=$(newest "\${here%/*/*}") ;; *) b= ;; esac
+      [ -x "$b" ] && exec "$b" "$@"
+      echo "banda: this shell was started in the Banda at $here, which is gone. Open a new terminal, or unset BANDA_BIN." >&2
+      exit 127
+    fi
+    ;;
+esac
 if [ "\${0##*/}" != ${own.folder} ]; then
   echo "\${0##*/}: $0 leads to ${own.name}'s command, which is ${own.folder}. Remove it." >&2
   exit 64
 fi
-b=$(ls -1d ${kept}/*/banda 2>/dev/null | sort -V | tail -n 1)
+b=$(newest ${kept})
 if [ ! -x "$b" ]; then
   echo "${own.folder}: ${own.name} keeps no engine yet: open ${own.name} once." >&2
   exit 127

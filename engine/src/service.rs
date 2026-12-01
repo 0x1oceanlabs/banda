@@ -53,7 +53,7 @@ pub mod unit_file;
 
 use crate::Failure;
 use crate::places::{FOLDER, Places};
-use banda_kernel::{ENGINE_VARIABLE, PROJECT_VARIABLE, TOKEN_VARIABLE};
+use banda_kernel::{BANDA_VARIABLE, ENGINE_VARIABLE, PROJECT_VARIABLE, TOKEN_VARIABLE};
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -529,6 +529,8 @@ fn own(
         ENGINE_VARIABLE,
         PROJECT_VARIABLE,
         "BANDA_SPACE",
+        // The Banda the starter is in, which this engine may not be.
+        BANDA_VARIABLE,
         WAY_VARIABLE,
         crate::control::OVER_SSH_VARIABLE,
         // Each one Project's process's own, never the engine's.
@@ -991,6 +993,7 @@ mod tests {
             ("BANDA_ENGINE", "ws://127.0.0.1:1/ws"),
             ("BANDA_PROJECT", "0190"),
             ("BANDA_SPACE", "0190"),
+            ("BANDA_BIN", "/opt/another/banda"),
             ("BANDA_ENGINE_AS", "service"),
             ("BANDA_OVER_SSH", "1"),
             ("BANDA_UNTRUSTED", "1"),
@@ -1031,6 +1034,7 @@ mod tests {
             "BANDA_ENGINE",
             "BANDA_PROJECT",
             "BANDA_SPACE",
+            "BANDA_BIN",
             "BANDA_ENGINE_AS",
             "BANDA_OVER_SSH",
             "BANDA_UNTRUSTED",

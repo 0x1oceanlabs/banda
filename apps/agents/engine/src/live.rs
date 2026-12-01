@@ -322,9 +322,10 @@ impl Live {
     }
 
     /// The process of `harness` for `project`, started if it is not
-    /// running, with the pass its Agents' shells share, this `banda` first
-    /// on its PATH, and the Project's trust as it is now: one started
-    /// under the other is let go.
+    /// running, with the pass its Agents' shells share and the Project's
+    /// trust as it is now: one started under the other is let go. Its
+    /// environment puts this `banda` first on its PATH (ADR 0141,
+    /// decision 4).
     ///
     /// It is one to start behind the fence, reading its sessions' extra
     /// roots there (ADR 0083, decision 1), and in the Project's folder once
@@ -352,7 +353,7 @@ impl Live {
         // read from the keyring, and their SSH agent go only to a Project
         // the Person said they trust (ADR 0083, F0-3).
         let said = project.trust_said();
-        let mut started = harness.launch(Place {
+        let started = harness.launch(Place {
             project: id,
             data,
             folder: &folder,
@@ -362,9 +363,6 @@ impl Live {
             said,
             credentials: banda_harnesses::github::credentials(said).await,
         });
-        if let Some(pipe) = &self.pipe {
-            pipe.first_on_path(&mut started.env);
-        }
         let connection = (self.hosts)
             .get(project.id(), project.environment(), &started)
             .await?;

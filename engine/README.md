@@ -283,6 +283,18 @@ same PR.
   address in `BANDA_ENGINE` stays. The pass says who
   calls, and is no wall: what runs in the shell runs as the Person (ADR
   0019, decision 2), as the mode menu says of Full access.
+- **Inside Banda, `banda` is the Banda one is in** (ADR 0141, decision
+  4). Each program the engine starts for a Project, a terminal's, a
+  Harness's or an act's, finds the folder of the engine's own program
+  first on its PATH, and reads that program's path in `BANDA_BIN`: its
+  environment says both, in one place (`Fenced::banda`, the kernel's
+  `host::inside`), and no App does. `BANDA_BIN` holds where a shell's rc
+  file puts `~/.local/bin` first again: a Banda's command there runs the
+  program it names (`client/desktop`'s `entry.ts`). In Banda Dev's, the
+  engine puts `banda-dev` beside its own copy as it starts, a link to
+  `banda` (`places::also_named`), so both names are that Banda there; not
+  on Windows yet (#1978). An engine's service drops its starter's
+  `BANDA_BIN`, and what any engine starts for a Project is told its own.
 - **The CLI prints JSON.** `banda call <method>` prints `{"ok": …}`, as
   `banda project add <path>` does with the Project it added.
   `banda follow` prints events, one per line. When the engine refuses
