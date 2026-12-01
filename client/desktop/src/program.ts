@@ -115,6 +115,13 @@ const BESIDE = [CARRIED, BROWSER_DRIVER, NODE_FOLDER, PAGE_FOLDER, UPDATER]
 /** The file beside a copy that names the app's Electron, which runs the
  * adapters as Node (the harnesses' `carried::ELECTRON`). */
 export const ELECTRON = "electron"
+/** What `banda --version` says on its first line: its app's name, as
+ * Banda Dev's `Banda Dev 0.1763.0 (a1b2c3d, 2026-12-01) (build 1d72…)`
+ * (ADR 0141, decision 4), or `banda` as one before that says; then its
+ * version, which starts with a digit; the commit and its date where the
+ * build was told them (ADR 0092, decision 5); and its build id. */
+export const SAID =
+  /^(?:banda|Banda(?: Dev| Local)?) (\d\S*)(?:.*\(build (\S+)\))?/
 /** A version that names a folder: no slash, no leading dot. */
 const PLAIN = /^[0-9A-Za-z][0-9A-Za-z.+_-]*$/
 /** How long `banda --version` may take before it counts as broken: on
@@ -223,7 +230,7 @@ export const ownCopy = (program: string, folder: string, electron?: string) =>
 const copyIn = (program: string, folder: string) =>
   Effect.gen(function* () {
     const said = yield* versionOf(program)
-    const version = /^banda (\S+)/.exec(said)?.[1]
+    const version = SAID.exec(said)?.[1]
     if (!version || !PLAIN.test(version))
       return yield* new Uncopied({
         message: `${program} --version said ${JSON.stringify(said)}`,

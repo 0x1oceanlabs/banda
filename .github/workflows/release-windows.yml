@@ -124,7 +124,7 @@ jobs:
             if (-not (Test-Path (Join-Path $dir $file))) { throw "the install has no $file" }
           }
           $said = & (Join-Path $dir 'resources\banda.exe') --version
-          if ($said -notlike "banda $env:VERSION*") { throw "banda.exe --version said $said" }
+          if ($said -notlike "banda $env:VERSION*" -and $said -notlike "Banda $env:VERSION*" -and $said -notlike "Banda Dev $env:VERSION*") { throw "banda.exe --version said $said" }
           $node = Join-Path $dir 'resources\node\node.exe'
           & $node --version
           # The Node the app carries runs an adapter: Claude Code's answers

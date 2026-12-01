@@ -93,7 +93,7 @@ import {
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { channel } from "./channel"
 import { command } from "./child"
-import { Program, versionOf } from "./program"
+import { Program, SAID, versionOf } from "./program"
 
 /** One host of `hosts.toml`: this device's key for it, where ssh goes,
  * and the `banda` it runs there, or none to find this build's own there.
@@ -982,11 +982,9 @@ const versionNamed = (version: unknown) =>
     : null
 
 /** This window's own build, as its `banda --version` says it on its
- * first line: `banda 0.761.0 (a1b2c3d, 2026-11-08) (build 1d72…)`, the
- * commit and its date only where the build was told them. */
+ * first line (`SAID`). */
 export function ownOf(said: string) {
-  const [, version, build] =
-    /^banda (\S+)(?:.*\(build (\S+)\))?/.exec(said) ?? []
+  const [, version, build] = SAID.exec(said) ?? []
   return { build: buildOf(build), version: versionNamed(version) }
 }
 
@@ -1007,7 +1005,7 @@ export function foundIn(
   // its first (ADR 0092, decision 6), so `banda status` is the last line.
   const [system, version = ""] = lines
   const status = lines.length > 2 ? lines.at(-1)! : ""
-  if (!/^banda \S/.test(version)) return { state: "away", why: UNEXPECTED }
+  if (!SAID.test(version)) return { state: "away", why: UNEXPECTED }
   const running = Schema.decodeUnknownOption(Status)(status)
   if (code !== 0 || Option.isNone(running))
     return {

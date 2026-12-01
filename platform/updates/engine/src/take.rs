@@ -156,6 +156,19 @@ fn unpack(bundle: &Path, into: &Path) -> Result<(), String> {
 /// How long it waits before it runs again a program that was busy.
 const BUSY: Duration = Duration::from_millis(50);
 
+/// What `banda --version` says before its version: its app's name (ADR
+/// 0141, decision 4), or `banda`, as one before that says.
+const NAMES: [&str; 4] = ["banda ", "Banda Dev ", "Banda Local ", "Banda "];
+
+/// Whether `said`, what a `banda --version` printed, is of `version`.
+fn says(said: &str, version: &str) -> bool {
+    let of = format!("{version} ");
+    (NAMES.iter()).any(|name| {
+        said.strip_prefix(name)
+            .is_some_and(|rest| rest.starts_with(&of))
+    })
+}
+
 /// Runs the copy in `folder` with `--version`: it must say `version`. What
 /// it said goes into `version` beside it, as the window's copy keeps it.
 async fn check(folder: &Path, version: &str) -> Result<(), String> {
@@ -183,7 +196,7 @@ async fn check(folder: &Path, version: &str) -> Result<(), String> {
         .map_err(|_| "the new engine did not say its version in time".to_owned())?
         .map_err(|e| format!("the new engine did not run: {e}"))?;
     let said = String::from_utf8_lossy(&output.stdout).trim().to_owned();
-    if !output.status.success() || !said.starts_with(&format!("banda {version} ")) {
+    if !output.status.success() || !says(&said, version) {
         return Err(format!("the new engine says \"{said}\", not {version}"));
     }
     std::fs::write(folder.join("version"), format!("{said}\n"))
@@ -243,6 +256,26 @@ mod tests {
             format!("banda {version} (build x)\n"),
         )
         .unwrap();
+    }
+
+    #[test]
+    fn a_new_engine_says_its_version_after_banda_or_its_apps_name() {
+        for said in [
+            "banda 0.1763.0 (build b)",
+            "Banda 0.1763.0 (build b)",
+            "Banda Dev 0.1763.0 (build b)",
+            "Banda Local 0.1763.0 (build b)",
+        ] {
+            assert!(says(said, "0.1763.0"), "{said}");
+        }
+        for said in [
+            "Banda Dev 0.1763.1 (build b)",
+            "Banda Dev 0.1763.0",
+            "Other 0.1763.0 (build b)",
+            "0.1763.0 (build b)",
+        ] {
+            assert!(!says(said, "0.1763.0"), "{said}");
+        }
     }
 
     #[test]

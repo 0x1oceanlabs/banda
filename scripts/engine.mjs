@@ -88,11 +88,13 @@ if (node !== `v${NODE_RELEASE.version}`) {
   )
 }
 
-// The engine says the version it was built as, or it is not this one.
+// The engine says the version it was built as, after its app's name (ADR
+// 0141, decision 4) or `banda`, or it is not this one.
+const NAMES = ["banda", "Banda", "Banda Dev", "Banda Local"]
 const said = execFileSync(join(resources, "banda"), ["--version"], {
   encoding: "utf8",
 }).trim()
-if (!said.startsWith(`banda ${version} `)) {
+if (!NAMES.some((name) => said.startsWith(`${name} ${version} `))) {
   throw new Error(`engine.mjs: the engine says "${said}", not ${version}`)
 }
 // And so does its updater (ADR 0131).
