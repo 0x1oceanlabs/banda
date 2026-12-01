@@ -5,7 +5,8 @@
 //   node scripts/release.mjs add <version> <files…>
 //
 // A Dev is a prerelease v<version> made at <commit>, its version counted
-// from main (scripts/version.mjs); only the last 20 Dev releases are kept.
+// from main (scripts/version.mjs) and its title what a Person reads, as
+// `Banda Dev 1763 · 1 Dec`; only the last 20 Dev releases are kept.
 // `add` puts the Mac's or Windows' files on a release already out (ADR
 // 0033, decision 6; ADR 0090, step 6), and says `added=true` to the
 // workflow.
@@ -18,7 +19,7 @@ import { execFileSync } from "node:child_process"
 import { appendFileSync, readFileSync, statSync } from "node:fs"
 import { basename } from "node:path"
 
-import { inTheWay } from "../sdk/contract/src/version.ts"
+import { inTheWay, saidOf } from "../sdk/contract/src/version.ts"
 
 const KEEP_DEV = 20
 const [channel, version, ...files] = process.argv.slice(2)
@@ -116,6 +117,12 @@ for (const r of releases.filter((r) => r.tag_name === tag)) {
 }
 
 const subject = git("log", "-1", "--format=%s", commit)
+// The commit's day, in UTC, as the build bakes it in (scripts/package.sh).
+const date = execFileSync(
+  "git",
+  ["log", "-1", "--date=format-local:%Y-%m-%d", "--format=%cd", commit],
+  { encoding: "utf8", env: { ...process.env, TZ: "UTC0" } }
+).trim()
 
 // A draft first, so nobody (electron-updater, step 5) sees a release
 // without its files; it is published once they are up.
@@ -123,8 +130,10 @@ const release = await github("POST", `/repos/${repo}/releases`, {
   tag_name: tag,
   draft: true,
   target_commitish: commit,
-  name: `Banda Dev ${version}`,
-  body: `Built from ${commit.slice(0, 7)}: ${subject}`,
+  // As a Person reads which Banda it is (ADR 0141, decision 1): `Banda
+  // Dev 1763 · 1 Dec`. The tag and the notes say the version whole.
+  name: saidOf("Banda Dev", version, date),
+  body: `${version}, built from ${commit.slice(0, 7)}: ${subject}`,
   prerelease: true,
   make_latest: "false",
 })
