@@ -5,6 +5,7 @@
 //! the engine finds it so, never because its program ended well.
 
 use crate::accounts::{Accounts, LoginAccount, LoginStatus};
+use crate::model::{AccountKind, SignInWay};
 use crate::{Harness, Harnesses};
 use banda_kernel::{ModuleProject, Participant, Refusal, Stream, WeakModuleProject};
 use serde::Serialize;
@@ -287,6 +288,19 @@ impl Setups {
     }
 }
 
+/// The way of `ways` a setup signs in with: the one `harness`'s row names
+/// for its kind of account, the Person's own plan in their browser or an
+/// account billed by the token. No other is taken in its place: an
+/// adapter lists a key's way before the plan's, as Codex's does.
+fn own_way(harness: &Harness, ways: Vec<SignInWay>) -> Option<SignInWay> {
+    let row = harness.row()?;
+    let own = match harness.kind {
+        AccountKind::Api => row.api_way?,
+        AccountKind::Subscription | AccountKind::Gateway => row.own_way,
+    };
+    ways.into_iter().find(|way| way.id == own)
+}
+
 /// `harness`'s steps as the engine finds them now, none running.
 async fn look(accounts: &Accounts, project: &ModuleProject, harness: &Harness, git: &Git) -> Setup {
     let mut setup = Setup {
@@ -431,8 +445,7 @@ impl Going {
             .account_in(&project, self.harness.id.clone())
             .await
             .map_err(|refused| Some(refused.message))?;
-        // The first way the Harness offers for a Person at this machine.
-        let way = (asked.account.ways.into_iter()).find(|way| !way.elsewhere);
+        let way = own_way(&self.harness, asked.account.ways);
         let way = way.ok_or_else(|| Some(format!("{name} offers no way to sign in.")))?;
         let login = LoginAccount {
             harness: self.harness.id.clone(),
@@ -516,5 +529,49 @@ impl Going {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_setup_signs_in_with_the_way_its_row_names_wherever_it_is_listed() {
+        let root = tempfile::tempdir().unwrap();
+        let file = root.path().join("harnesses.toml");
+        let text = concat!(
+            "[omarchy]\nenabled = false\n",
+            "[[harness]]\nid = \"claude\"\n[[harness]]\nid = \"codex\"\n",
+            "[[harness]]\nid = \"work\"\nof = \"codex\"\n",
+            "[[harness]]\nid = \"ca\"\nof = \"claude\"\nkind = \"api\"\n",
+            "[[harness]]\nid = \"xa\"\nof = \"codex\"\nkind = \"api\"\n",
+            "[[harness]]\nid = \"other\"\nname = \"Other\"\ncommand = \"other\"\n",
+        );
+        std::fs::write(&file, text).unwrap();
+        let list = Harnesses::load(&file).unwrap();
+        let took = |harness: &str, ways: &[&str]| {
+            let ways = ways.iter().map(|id| SignInWay {
+                id: (*id).to_owned(),
+                name: (*id).to_owned(),
+                description: None,
+                terminal: None,
+                elsewhere: *id == "device-code",
+            });
+            own_way(&list.find(harness).unwrap(), ways.collect()).map(|way| way.id)
+        };
+        // As Codex's adapter lists them: a key's before the Person's own.
+        let codex = ["device-code", "api-key", "chat-gpt"];
+        let claude = ["claude-ai-login", "console-login"];
+        assert_eq!(took("codex", &codex).as_deref(), Some("chat-gpt"));
+        assert_eq!(took("work", &codex).as_deref(), Some("chat-gpt"));
+        assert_eq!(took("claude", &claude).as_deref(), Some("claude-ai-login"));
+        // An account billed by the token is never signed in to a plan.
+        assert_eq!(took("ca", &claude).as_deref(), Some("console-login"));
+        assert_eq!(took("xa", &codex), None);
+        // Its way not offered, no other is taken; nor for one Banda does
+        // not know.
+        assert_eq!(took("codex", &["device-code", "api-key"]), None);
+        assert_eq!(took("other", &codex), None);
     }
 }

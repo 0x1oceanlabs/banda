@@ -64,7 +64,8 @@ PR.
   is the Person's: an Agent's pass starts no setup. The install is its vendor's own
   installer, a line of `kinds.rs`'s row for this system, run on pipes for
   at most 30 minutes and watched as a sign-in is; the sign-in is the one
-  above. Its CLI is then found in its vendor's folder, which no PATH may
+  above, with the way its row names for the account's kind (`own_way` for
+  the Person's own plan), wherever its adapter lists it, and no other. Its CLI is then found in its vendor's folder, which no PATH may
   name yet (`cli.rs`). A step is done when the
   engine finds it so: a `git` found, the CLI found, someone signed in. Git
   is the machine's and the one step that may ask the system for a right
