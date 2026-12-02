@@ -144,7 +144,7 @@ export function appImageInstaller(mine: Imaged): Installer {
 
   /** Whether `name` is a file this app put beside itself to install,
    * whole or still being copied. */
-  const ours = (name: string) => {
+  function ours(name: string) {
     const of = /^\.(.+)\.new(\.part)?$/.exec(name)?.[1]
     return (
       of !== undefined &&
