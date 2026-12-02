@@ -93,7 +93,7 @@ the `banda` theme
 | `--card` | `#1f1f23` | `#ffffff` | a card |
 | `--popover` (`--floating`) | `#202024` | `#ffffff` | the Top layer: menus, dialogs, toasts |
 | `--sidebar` | `#202024` | `#fafafa` | the sidebar's panel |
-| desk, solid | `#111113` | `#f4f4f5` | under the tiles with glass off (`--desk`) |
+| desk, solid | `#111113` | `#ececee` | under the tiles with glass off (`--desk`) |
 | `--border`, `--input` | white 8%, 12% | black 8%, 12% | 1 px lines |
 | `--ring`, the accent | `#4ea3ff` | `#0b6fe0` | focus, selection (`#1e3a5f`, `#cfe1fb`), links |
 | `--attention` | `#ff8a3d` | `#e5590a` | asks: its mark, its time, "Asks you" |

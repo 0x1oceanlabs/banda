@@ -177,7 +177,7 @@ fn without_omarchy_banda_shows_its_own_light_and_dark_as_today() {
     assert_eq!(look.vars["--focus-shadow-strength"], "0.25");
     assert_eq!(look.vars["--tile-dim"], "0");
     // Banda's colours (ADR 0075, decision 4).
-    assert_eq!(color(&look, false, "--desk"), "#f4f4f5");
+    assert_eq!(color(&look, false, "--desk"), "#ececee");
     assert_eq!(color(&look, true, "--desk"), "#111113");
     assert_eq!(color(&look, true, "--background"), "#19191c");
     assert_eq!(color(&look, false, "--border"), "oklch(0 0 0 / 8%)");

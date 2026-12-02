@@ -187,7 +187,7 @@ export const BANDA: Readonly<
     "focus-inactive": "oklch(0 0 0 / 8%)",
     "focus-ring": "0px",
     "focus-shadow-strength": "0.25",
-    "desk": "#f4f4f5",
+    "desk": "#ececee",
     "panel": "#fafafa",
     "desk-blur": "40px",
     "desk-saturation": "1.4",
