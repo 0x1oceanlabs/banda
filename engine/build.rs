@@ -193,6 +193,9 @@ fn apps() {
         "// Written by build.rs from each App's manifest: do not edit.\n\n\
          /// The file each App and platform part declares itself in.\n\
          pub const MANIFEST: &str = {MANIFEST:?};\n\n\
+         /// The major of the App API this engine hosts, which each of its\n\
+         /// own Apps is written to.\n\
+         pub const API: i64 = {API};\n\n\
          /// Every App, then the platform's parts, each by its folder's name.\n\
          pub const APPS: &[Part] = &[\n",
     );

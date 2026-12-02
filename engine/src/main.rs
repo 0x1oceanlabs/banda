@@ -25,7 +25,8 @@
 //!   name and icon, as its engine says them to every window.
 //! - `banda --version` prints the version, the commit it was built from
 //!   with its date, and the build id, by which the window checks its own
-//!   copy of this program (ADR 0086, decision 2).
+//!   copy of this program (ADR 0086, decision 2); on the lines after, the
+//!   contracts' numbers (ADR 0092, decision 6).
 //! - `banda skill` prints the Banda skill, what an Agent needs to know to
 //!   work in Banda and change it; `banda skill <topic>` prints a topic.
 //! - `banda menu [route]` opens the Banda menu in the window, at a route
@@ -807,18 +808,37 @@ fn main() -> ExitCode {
     }
 }
 
-/// What `--version` says after the program's name: the version, the
-/// commit it was built from with its date, and the build id last, as
-/// `0.761.0 (a1b2c3d, 2026-11-08) (build 16da2821…)`. The window runs its
-/// copy of this program once with it, and runs the copy only when it says
-/// what the program it copied says (ADR 0086, decision 2).
-fn version_said(built: Option<&str>, build: Option<&str>) -> String {
+/// What `--version` says after the program's name. Its first line is the
+/// version, the commit it was built from with its date, and the build id
+/// last, as `0.761.0 (a1b2c3d, 2026-11-08) (build 16da2821…)`: the
+/// window runs its copy of this program once with it, and runs the copy
+/// only when it says what the program it copied says (ADR 0086, decision
+/// 2). The three lines after are the contracts' numbers, all compiled in
+/// (ADR 0092, decision 6): the protocol, the App API Banda's own Apps are
+/// written to, and each engine part's migrations. What reads the version
+/// reads the first line, and a window's Test of a machine keeps eight
+/// lines of its probe, so no line is added here without it.
+fn version_said(built: Option<&str>, build: Option<&str>, migrations: &[(&str, usize)]) -> String {
     let built = built.map(|built| format!(" ({built})"));
     let build = build.map(|build| format!(" (build {build})"));
-    [Some(env!("BANDA_VERSION").to_owned()), built, build]
-        .into_iter()
-        .flatten()
-        .collect()
+    let steps: Vec<String> = (migrations.iter())
+        .map(|(part, steps)| format!("{part} {steps}"))
+        .collect();
+    let contracts = format!(
+        "\nprotocol {}\napp api {}\nmigrations {}",
+        banda_kernel::PROTOCOL,
+        apps::API,
+        steps.join(", ")
+    );
+    [
+        Some(env!("BANDA_VERSION").to_owned()),
+        built,
+        build,
+        Some(contracts),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 /// The command line, with what `--version` says ([`version_said`]).
@@ -827,6 +847,7 @@ fn parse() -> Cli {
     let version = version_said(
         banda_kernel::built_said().as_deref(),
         build_id::own().as_deref(),
+        apps::MIGRATIONS,
     );
     // clap takes a version that lives as long as the program.
     let version: &'static str = Box::leak(version.into_boxed_str());
@@ -1530,14 +1551,24 @@ mod tests {
     use super::version_said;
 
     #[test]
-    fn version_says_the_commit_and_the_build_after_the_version() {
+    fn version_says_the_commit_and_the_build_on_its_first_line() {
         let version = env!("BANDA_VERSION");
+        let said = version_said(
+            Some("a1b2c3d, 2026-11-08"),
+            Some("16da2821"),
+            &[("agents", 31), ("files", 1)],
+        );
         assert_eq!(
-            version_said(Some("a1b2c3d, 2026-11-08"), Some("16da2821")),
-            format!("{version} (a1b2c3d, 2026-11-08) (build 16da2821)")
+            said.lines().collect::<Vec<_>>(),
+            [
+                format!("{version} (a1b2c3d, 2026-11-08) (build 16da2821)"),
+                format!("protocol {}", banda_kernel::PROTOCOL),
+                format!("app api {}", crate::apps::API),
+                "migrations agents 31, files 1".to_owned(),
+            ]
         );
         // A build by hand is told no commit, and one with no build id
         // says none.
-        assert_eq!(version_said(None, None), version);
+        assert_eq!(version_said(None, None, &[]).lines().next(), Some(version));
     }
 }

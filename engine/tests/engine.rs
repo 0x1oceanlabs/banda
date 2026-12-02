@@ -188,11 +188,16 @@ fn a_script_drives_an_agent_through_the_engine_a_window_started() {
                 .all(|c| c.is_ascii_alphanumeric() || ".+_-".contains(c)),
         "{version}"
     );
+    // Its first line says them, and the contracts' numbers come after
+    // (ADR 0092, decision 6). A test's build is told no commit.
     let said = places.banda(&["--version"]).output().unwrap();
-    assert_eq!(
-        String::from_utf8(said.stdout).unwrap(),
-        format!("banda {version} (build {build})\n")
-    );
+    let said = String::from_utf8(said.stdout).unwrap();
+    let lines: Vec<&str> = said.lines().collect();
+    assert_eq!(lines[0], format!("banda {version} (build {build})"));
+    assert_eq!(lines[1], format!("protocol {}", banda_kernel::PROTOCOL));
+    assert!(lines[2].starts_with("app api "), "{said}");
+    assert!(lines[3].starts_with("migrations agents "), "{said}");
+    assert_eq!(lines.len(), 4, "{said}");
 
     let second = places.banda(&["serve"]).output().unwrap();
     assert_eq!(second.status.code(), Some(2), "{second:?}");

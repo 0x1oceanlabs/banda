@@ -45,7 +45,8 @@ fn own_build() -> String {
         .output()
         .unwrap();
     let said = String::from_utf8(said.stdout).unwrap();
-    let (_, build) = said.trim_end().split_once("(build ").expect("a build id");
+    let first = said.lines().next().unwrap_or_default();
+    let (_, build) = first.split_once("(build ").expect("a build id");
     build.trim_end_matches(')').to_owned()
 }
 
