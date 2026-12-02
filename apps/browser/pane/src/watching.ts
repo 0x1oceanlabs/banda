@@ -3,13 +3,17 @@
  * of its watch, how its picture fits the Pane, and its words. The stream
  * is `browser.watch` of the tab's machine; this holds one while the Pane
  * shows the tab and none otherwise, opens another once the Pane's size
- * rests, and acks each frame once it is drawn. Pure, with what it asks of
- * the engine and the page handed in, so plain tests cover it.
+ * rests, and acks each frame once it is drawn. It also says what waits
+ * for the Person there, and whether the page's focus is where one types
+ * (slice 3). Pure, with what it asks of the engine and the page handed
+ * in, so plain tests cover it.
  */
 import type { Refusal } from "@banda/contract"
 import type {
   Driving,
+  Handed,
   Point,
+  Question,
   Watch,
   Watched,
   WatchEnd,
@@ -70,6 +74,15 @@ export type Told = {
   driver: (Driving & { turn?: number }) | null
   /** The site that Agent's Task asks the Person for, on this page. */
   asks: string | null
+  /** The Question in that Task that asks for it, which the Pane
+   * answers; none from a machine of before slice 3. */
+  question?: Question | undefined
+  /** The Agent the Person stopped in the tab. */
+  stopped?: string | undefined
+  /** The Agent that handed the tab to the Person, and for what. */
+  handed?: Handed | undefined
+  /** Whether the page's focus is where one types. */
+  typing: boolean
   /** Why the machine refused the watch, in its words. */
   refused?: string
 }
@@ -80,6 +93,7 @@ export const NOT_YET: Told = {
   title: "",
   driver: null,
   asks: null,
+  typing: false,
 }
 
 /** How long a Pane's size rests before the page is laid out for it: a
@@ -89,6 +103,11 @@ export const RESTS = 250
 type Opened = {
   looks: Looks
   stop: () => void
+  /** Its id, as its frames name it; none before the first. */
+  id?: number
+  /** Whether it said where the page's focus is: a new watch says so
+   * before its first frame only when one types there. */
+  typing?: true
 }
 
 /** What a watch asks of the engine and the page. */
@@ -104,6 +123,9 @@ export type Around = {
   ack: (watch: number, frame: number) => void
   /** Draws a frame; done once it shows. */
   draw: (frame: Frame) => Promise<void>
+  /** The Person copied or cut `text` in the page: for the device's
+   * clipboard. */
+  copied: (text: string) => void
   /** Hears what the watch says of its tab, each time it changes. */
   tell: (told: Told) => void
   /** The turn the Task of `agent` runs now, by when it began; none
@@ -149,6 +171,12 @@ export class Watching {
     return this.#told
   }
 
+  /** The watch that streams now, by its id, which the Person's acts
+   * name; none before its first frame, and while none streams. */
+  get watch(): number | undefined {
+    return this.#open?.id
+  }
+
   shown(looks: Looks): void {
     if (this.#over) return
     this.#resting?.()
@@ -176,7 +204,16 @@ export class Watching {
   #end(phase: Phase, refused?: string): void {
     this.#over = true
     this.hidden()
-    this.#say({ phase, driver: null, asks: null, refused })
+    this.#say({
+      phase,
+      driver: null,
+      asks: null,
+      question: undefined,
+      stopped: undefined,
+      handed: undefined,
+      typing: false,
+      refused,
+    })
   }
 
   /** Opens a watch for `looks`, then drops the one before it: the
@@ -189,7 +226,7 @@ export class Watching {
     opened.stop = this.#around.open(
       looks,
       (said) => {
-        if (mine()) this.#hear(said, mine)
+        if (mine()) this.#hear(said, opened)
       },
       (refusal) => {
         if (!mine()) return
@@ -201,7 +238,8 @@ export class Watching {
     before?.stop()
   }
 
-  #hear(said: Watched, mine: () => boolean): void {
+  #hear(said: Watched, opened: Opened): void {
+    const mine = () => this.#open === opened
     switch (said.kind) {
       case "page":
         return this.#say({ url: said.url, title: said.title })
@@ -210,11 +248,29 @@ export class Watching {
           ...said.driver,
           turn: this.#around.turnOf(said.driver.agent),
         }
-        return this.#say({ driver, asks: said.asks })
+        return this.#say({
+          driver,
+          asks: said.asks,
+          question: said.question,
+          stopped: said.stopped,
+          handed: said.handed,
+        })
       }
+      case "typing":
+        opened.typing = true
+        return this.#say({ typing: said.on })
+      case "copied":
+        return this.#around.copied(said.text)
       case "ended":
         return this.#end(said.why)
       case "frame":
+        opened.id = said.watch
+        // A watch that said nothing of it before its first frame has a
+        // page nobody types in.
+        if (!opened.typing) {
+          opened.typing = true
+          if (this.#told.typing) this.#say({ typing: false })
+        }
         void this.#around
           .draw(said)
           // A picture that would not draw is not shown, and the next
@@ -257,14 +313,17 @@ export function overWords(told: Told, machine: string): string | undefined {
   }
 }
 
-/** What a click in a tab the Person only watches says, and for how long. */
-export const ONLY_WATCH = "You can watch this tab. Acting in it comes later."
-export const SAID_FOR = 3000
-
 /** The machine's tab `browser_open` answered with, by its id; none in
  * any other answer. The words are the engine part's own (`open` in
  * `apps/browser/engine/src/lib.rs`), which a test holds this to. */
 export function openedTab(answer: string): number | undefined {
   const found = /^Opened tab (\d+)\./.exec(answer)
+  return found ? Number(found[1]) : undefined
+}
+
+/** The tab `browser_handoff` handed the Person, by its id; none in any
+ * other answer. The engine part's own words too (`handoff` there). */
+export function handedTab(answer: string): number | undefined {
+  const found = /^Handed tab (\d+) to your Person\./.exec(answer)
   return found ? Number(found[1]) : undefined
 }

@@ -4,12 +4,17 @@
  * Tile's Configure for whether anyone sees the tab and how large its
  * place is, and draws each frame into an image itself, outside React:
  * the Pane is drawn again only as what the watch tells changes, or the
- * picture's place does, never for a frame.
+ * picture's place does, never for a frame. What the Person does over
+ * the picture goes to the tab under that watch (`Acts`), and what they
+ * copy there comes to this device's clipboard.
  */
 import type { Engine, ProjectId } from "@banda/contract"
+import type { Input } from "@banda/contract/browser"
 import { phoneForm } from "@banda/ui/hooks/use-phone"
+import { copyText } from "@banda/ui/lib/clipboard"
 import { tileOf } from "@banda/ui/lib/tile"
 import { useCallback, useEffect, useRef, useState } from "react"
+import { Acts } from "./acting"
 import { readMachineTabs } from "./machine-tabs"
 import { threadOf } from "./threads"
 import {
@@ -21,6 +26,10 @@ import {
   type Told,
   Watching,
 } from "./watching"
+
+/** How long an act waits for its watch's id, in steps of `WAIT` ms. */
+const WAIT = 50
+const WAITS = 40
 
 const sameFit = (a: Fit | null, b: Fit | null) =>
   a === b ||
@@ -44,6 +53,9 @@ export type Watch = {
   place: (element: HTMLElement | null) => void
   /** The image the frames are drawn into. */
   picture: (element: HTMLImageElement | null) => void
+  /** What the Person did in the page, in order: sent under this watch,
+   * and dropped while the tab shows no picture. */
+  did: (...inputs: Input[]) => void
 }
 
 /** Watches the machine's tab `tab` of `project` on its machine, `engine`,
@@ -71,6 +83,7 @@ export function useWatch(
   /** The size of the page in the frame drawn last. */
   const page = useRef<Size | null>(null)
   const watching = useRef<Watching | null>(null)
+  const acts = useRef<Acts | null>(null)
 
   const refit = useCallback(() => {
     const at = box.current
@@ -129,6 +142,7 @@ export function useWatch(
           .catch(() => {})
       },
       draw,
+      copied: (text) => void copyText(text).catch(() => {}),
       tell: (now) => {
         // The rows that offer the tab hear it went.
         if (now.phase !== "getting" && now.phase !== "live")
@@ -142,13 +156,26 @@ export function useWatch(
       },
     })
     watching.current = one
+    const sending = new Acts(async (inputs) => {
+      // A watch that began for a new size has no id until its first
+      // frame: what the Person typed meanwhile waits for it. One that
+      // ended acts no more.
+      for (let waited = 0; waited < WAITS && one.watch === undefined; waited++)
+        await new Promise((go) => setTimeout(go, WAIT))
+      const watch = one.watch
+      if (watch !== undefined)
+        await engine.call("browser.input", { tab, watch, inputs }, { project })
+    })
+    acts.current = sending
     look()
     const at = box.current
     const stop = at ? tileOf(at).watch(look) : undefined
     return () => {
       stop?.()
       one.hidden()
+      sending.drop()
       if (watching.current === one) watching.current = null
+      if (acts.current === sending) acts.current = null
     }
   }, [engine, project, tab, look, refit, change])
 
@@ -164,6 +191,10 @@ export function useWatch(
     }, []),
     picture: useCallback((element: HTMLImageElement | null) => {
       image.current = element
+    }, []),
+    did: useCallback((...inputs: Input[]) => {
+      const phase = watching.current?.told.phase
+      if (phase === "live") acts.current?.did(...inputs)
     }, []),
   }
 }

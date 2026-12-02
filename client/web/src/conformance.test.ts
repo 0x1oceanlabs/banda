@@ -166,7 +166,7 @@ const GIVEN: Record<
     gestures: {},
   },
   // A tab arc's Agent opened on arc, watched: its page, who drives it,
-  // and nothing to do in it but look and stop watching.
+  // and its close, which closes it on arc.
   "browser.browser": {
     args: {
       tabs: [{ id: "t", url: "https://a.test/", title: "A", machine: 100001 }],
@@ -181,7 +181,7 @@ const GIVEN: Record<
       return method === "browser.tabs" ? [] : undefined
     },
     gestures: {
-      "stop watching": (pane) => pane.click("Stop watching A"),
+      "the tab closed": (pane) => pane.click("Close A"),
     },
   },
   // Its shell, already there, and a key typed into it.

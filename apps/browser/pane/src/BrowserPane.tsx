@@ -3,8 +3,8 @@
  * tabs on top in it or on the left beside the page, as `browser.toml`
  * says, and a slot that the shown tab's page, kept in the window's layer,
  * follows. A machine's tab has no page here: the slot draws it from the
- * frames of its watch, on any client, to look at only (ADR 0132,
- * decision 6).
+ * frames of its watch, on any client, and what the Person does over that
+ * picture goes to the page on its machine (ADR 0132, decision 6).
  */
 import {
   type KeyboardEvent,
@@ -17,14 +17,22 @@ import {
 } from "react"
 import { type Engine, newId, type ProjectId } from "@banda/contract"
 import { BROWSER_FILE, type Browser as Settings } from "@banda/contract/browser"
+import type { Question } from "@banda/contract/browser"
 import { useMachineOf } from "@banda/core/react"
 import { BandaMark } from "@banda/ui/components/banda-mark"
 import { PageDialog } from "./PageDialog"
 import { Button } from "@banda/ui/components/button"
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "@banda/ui/components/dialog"
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "@banda/ui/components/dropdown-menu"
 import {
@@ -32,18 +40,22 @@ import {
   EmptyContent,
   EmptyDescription,
 } from "@banda/ui/components/empty"
-import { MachineMark } from "@banda/ui/components/machine-icon"
+import { MachineIcon, MachineMark } from "@banda/ui/components/machine-icon"
 import { PaneHeader } from "@banda/ui/components/pane-header"
 import { RingMeter } from "@banda/ui/components/ring-meter"
+import { toast } from "@banda/ui/components/sonner"
 import { Spinner } from "@banda/ui/components/spinner"
 import { DrawnIn, TopLayer } from "@banda/ui/components/top-layer"
 import { useFile } from "@banda/ui/lib/look"
+import { isMac } from "@banda/ui/lib/keys"
 import { cn } from "@banda/ui/lib/utils"
+import { problem } from "@banda/ui/lib/words"
 import { definePane, HOLDS, type Listed, type PaneProps } from "@banda/ui/pane"
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
   BotIcon,
+  ChevronDownIcon,
   DownloadIcon,
   GlobeIcon,
   MousePointer2Icon,
@@ -54,11 +66,22 @@ import {
   SquareIcon,
   XIcon,
 } from "lucide-react"
+import {
+  buttonOf,
+  Clicks,
+  inPage,
+  keyOf,
+  modsOf,
+  pastes,
+  pointsOf,
+  textOf,
+} from "./acting"
 import { addressOf, siteOf } from "./address"
 import { Extensions, WEB_STORE } from "./Extensions"
 import type { Download, Driver, Point, SiteAnswer, Wait } from "./desktop"
 import { browserHost, downloadsNow, watchDownloads } from "./host"
-import { useMachineTabs } from "./machine-tabs"
+import { HELD, typed, useCovered, writes } from "./keyboard"
+import { readMachineTabs, useMachineTabs } from "./machine-tabs"
 import {
   actionOf,
   BROWSER,
@@ -71,8 +94,10 @@ import { LendButton, LentChip, LentMark } from "./Lend"
 import {
   allowSite,
   handBack,
+  handBackThere,
   threadOf,
   useLentTo,
+  useProjectName,
   useThreadOf,
   useTitleOf,
   useTurnOf,
@@ -108,16 +133,9 @@ import {
   withTab,
 } from "./tabs"
 import { useWatch, type Watch } from "./use-watch"
-import {
-  drives,
-  gettingWords,
-  ONLY_WATCH,
-  overWords,
-  placed,
-  SAID_FOR,
-} from "./watching"
+import { drives, gettingWords, openedTab, overWords, placed } from "./watching"
 import { usePhone } from "@banda/ui/hooks/use-phone"
-import { useKeysIn, useMod } from "@banda/ui/hooks/use-key-of"
+import { useKeyLabel, useKeysIn, useMod } from "@banda/ui/hooks/use-key-of"
 import { useScope } from "@banda/ui/hooks/use-scope"
 import { zoomHandlers } from "@banda/ui/hooks/use-zoom"
 
@@ -267,11 +285,48 @@ function BrowserPane({
   const tab = args.tabs[args.shown]
   if (!tab) return null
   const change = (next: BrowserArgs | null) => (next ? update(next) : close())
+  /** Takes the tab `id` out of the Pane, where it is by then. */
+  const gone = (id: string) => {
+    const { args } = now.current
+    const at = args.tabs.findIndex((each) => each.id === id)
+    if (at >= 0) change(withoutTab(args, at))
+  }
   const tabs: TabsProps = {
     args,
     onShow: (at) => change(showing(args, at)),
-    onClose: (at) => change(closing(args, at)),
+    // A machine's tab closes on its machine, for everyone who watches it
+    // (ADR 0132, question 10), and then here; one its machine has no
+    // more only here.
+    onClose: (at) => {
+      const closed = args.tabs[at]
+      if (closed?.machine === undefined) return change(closing(args, at))
+      void said(
+        engine
+          .call("browser.close", { tab: closed.machine }, { project })
+          .catch((error: unknown) => {
+            if ((error as { code?: string }).code !== "not_found") throw error
+          })
+          .then(() => {
+            gone(closed.id)
+            void readMachineTabs(engine, project)
+          })
+      )
+    },
+    onGone: (at) => change(withoutTab(args, at)),
     onNew: () => change(afterTabKey(args, "tab-new", newId())),
+    // A blank tab on the Project's machine, in its Agents' profile there,
+    // which this Pane then watches: the Person types its address.
+    onThere: () =>
+      void said(
+        engine
+          .call("browser.open", { machine: true }, { project })
+          .then((answer) => {
+            const opened = openedTab(answer)
+            if (opened !== undefined) holder.watch(opened)
+            void readMachineTabs(engine, project)
+          })
+      ),
+    onWatch: (machine, url) => holder.watch(machine, url),
   }
   return (
     <Browser
@@ -307,6 +362,12 @@ function BrowserPane({
   )
 }
 
+/** Says in a toast why an act on a machine's tab was not done, in its
+ * machine's words. */
+function said(act: Promise<unknown>): Promise<unknown> {
+  return act.catch((error: unknown) => toast.warning(problem(error)))
+}
+
 /** The one wait a page shows of `waits`, while `driven` or not: a tab
  * handed to the Person is theirs; a site's question, then a stopped
  * Thread, show once no other drives the tab. */
@@ -320,14 +381,24 @@ function shownOf(waits: readonly Wait[], driven: boolean): Wait | undefined {
 type TabsProps = {
   args: BrowserArgs
   onShow: (at: number) => void
+  /** Closes the tab: a machine's on its machine, for everyone. */
   onClose: (at: number) => void
+  /** Takes a tab its machine has no more out of the Pane. */
+  onGone: (at: number) => void
   /** Opens a tab of this device; none where the Pane holds none. */
   onNew: (() => void) | false
+  /** Opens a tab on the Project's machine, which the Pane then watches;
+   * none where that is not offered. */
+  onThere: (() => void) | false
+  /** Shows the machine's tab `machine`, last seen at `url`. */
+  onWatch: (machine: number, url?: string) => void
   /** The machine the Pane's Project is on, which marks its tabs there. */
   machine?: Named | undefined
   /** The shown tab, while it is a machine's: whether its first frame is
-   * still to come, and whether an Agent drives it. */
-  watched?: { getting: boolean; driven: boolean } | undefined
+   * still to come, and whether an Agent drives it, with what stops that
+   * Agent there. */
+  watched?:
+    { getting: boolean; driven: boolean; onStop: () => void } | undefined
 }
 
 function Browser({
@@ -397,14 +468,42 @@ function Browser({
   const at = useMachineOf(project, undefined)?.shown
   const phone = usePhone()
   const count = useMachineTabs(engine, project).length
+  // The field over a machine's picture that takes its keys.
+  const field = useRef<HTMLTextAreaElement | null>(null)
+  const keys = useCallback((element: HTMLTextAreaElement | null) => {
+    field.current = element
+  }, [])
+  // A phone's keyboard covers the window's foot: the Pane keeps above it.
+  const covered = useCovered()
+  const [sheet, setSheet] = useState(false)
+  /** An act on the machine's tab, by its method. */
+  const there = (
+    method: "browser.stop" | "browser.let_drive",
+    args: { tab: number }
+  ) => void said(engine.call(method, args, { project }))
+  /** Takes the machine's tab to an address, or back, forward or reload. */
+  const go = (to: string) => {
+    if (machine !== undefined)
+      void said(
+        engine.call("browser.navigate", { tab: machine, to }, { project })
+      )
+  }
   // The tab keeps where its machine's page went, as a page's does.
   useEffect(() => {
     if (machine !== undefined && told.url) onPage(told.url, told.title)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- as it is told
   }, [machine, told.url, told.title])
   const turn = useTurnOf(told.driver?.agent)
+  // An Agent drives it only while its turn runs, and not a tab it handed
+  // over or was stopped in.
   const driving =
-    (machine !== undefined && drives(told.driver, turn) && told.driver) || false
+    (machine !== undefined &&
+      !told.handed &&
+      told.driver?.agent !== told.stopped &&
+      drives(told.driver, turn) &&
+      told.driver) ||
+    false
+  const live = machine !== undefined && told.phase === "live"
   const place = watch.place
   const held = useCallback(
     (element: HTMLDivElement | null) => {
@@ -442,14 +541,30 @@ function Browser({
     if (!focused) return
     if (!switched && root.current?.contains(document.activeElement)) return
     if (page && !page.state.dialog) page.focus()
-    else if (!page && machine === undefined) address.current?.focus()
+    else if (!page && (machine === undefined || !tab.url))
+      address.current?.focus()
+    // A phone's keyboard comes up only where the page takes text.
+    else if (machine !== undefined && !phone)
+      field.current?.focus({ preventScroll: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- as the tab or the focus changes
   }, [focused, page, tab.id, machine])
 
   const open = (typed: string) => {
     const to = addressOf(typed, settings.search)
-    if (page) page.load(to)
+    if (machine !== undefined) go(to)
+    else if (page) page.load(to)
     else onOpen(to)
   }
+
+  // Whether the Pane holds tabs of this device: in Banda's desktop window,
+  // for a Project of this machine. Where it holds none, as for a Project
+  // of another machine, a new tab is the machine's; where it holds them
+  // and watches a tab of the machine too, one is offered beside its own.
+  const own = device && browserHost() !== undefined && !phone
+  const onThere =
+    at !== undefined &&
+    (!own || tabs.args.tabs.some((each) => each.machine !== undefined)) &&
+    tabs.onThere
 
   // A tab of the Person's is lent to a Thread of the Pane's Project by
   // their gesture, and taken back the same way (ADR 0083, decision 4):
@@ -491,9 +606,17 @@ function Browser({
   const does = (key: Does) => {
     if (key === "address") address.current?.focus()
     else if (isTabKey(key)) {
-      // No key opens a tab of this device where the Pane holds none.
-      if (device || (key !== "tab-new" && key !== "tab-reopen")) onTabKey(key)
+      // A machine's tab closes on its machine, as by its button, and not
+      // under an Agent's hands.
+      if (key === "tab-close" && machine !== undefined) {
+        if (!driving) tabs.onClose(tabs.args.shown)
+      }
+      // No key opens a tab of this device where the Pane holds none: a
+      // new tab is the machine's there.
+      else if (own || (key !== "tab-new" && key !== "tab-reopen")) onTabKey(key)
+      else if (key === "tab-new" && onThere) onThere()
     } else if (page) ON_PAGE[key](page)
+    else if (key !== "devtools") go(key === "reload-hard" ? "reload" : key)
     return true
   }
   const scope = useScope(
@@ -518,11 +641,17 @@ function Browser({
 
   // A phone has one Pane and no tabs of its own: no row of them.
   const left = settings.tabs === "left" && !phone
-  const marked = { ...tabs, machine: at?.named, onNew: device && tabs.onNew }
+  const marked = {
+    ...tabs,
+    machine: at?.named,
+    onNew: own && tabs.onNew,
+    onThere,
+  }
   if (machine !== undefined)
     marked.watched = {
       getting: told.phase === "getting",
       driven: driving !== false,
+      onStop: () => there("browser.stop", { tab: machine }),
     }
   // The tabs going to the left or back on top size the slot inside the
   // Tile, which no Configure says: the page follows before the frame shows.
@@ -530,7 +659,16 @@ function Browser({
     page?.relaid()
   }, [left, page])
   return (
-    <div ref={root} className="flex h-full flex-col">
+    <div
+      ref={root}
+      className="flex h-full flex-col"
+      // Above a phone's keyboard: the page is laid out for what is left.
+      style={
+        phone && covered > 0
+          ? { height: `calc(100% - ${covered}px)` }
+          : undefined
+      }
+    >
       <PaneHeader
         title={title}
         onClose={close}
@@ -546,8 +684,8 @@ function Browser({
               size="icon-xs"
               aria-label="Back"
               title="Back (Ctrl+[)"
-              disabled={!state.back}
-              onClick={() => page?.back()}
+              disabled={machine === undefined ? !state.back : !live}
+              onClick={() => (page ? page.back() : go("back"))}
             >
               <ArrowLeftIcon />
             </Button>
@@ -556,8 +694,8 @@ function Browser({
               size="icon-xs"
               aria-label="Forward"
               title="Forward (Ctrl+])"
-              disabled={!state.forward}
-              onClick={() => page?.forward()}
+              disabled={machine === undefined ? !state.forward : !live}
+              onClick={() => (page ? page.forward() : go("forward"))}
             >
               <ArrowRightIcon />
             </Button>
@@ -566,8 +704,8 @@ function Browser({
               size="icon-xs"
               aria-label="Reload"
               title="Reload (Ctrl+R)"
-              disabled={!page}
-              onClick={() => page?.reload()}
+              disabled={machine === undefined ? !page : !live}
+              onClick={() => (page ? page.reload() : go("reload"))}
             >
               <RotateCwIcon
                 className={state.loading ? "animate-spin" : undefined}
@@ -579,15 +717,24 @@ function Browser({
           // Beside the tabs it gives way to them; alone it fills the row.
           className={cn(
             "@container mx-1 flex h-7 items-center gap-1 rounded-control pr-1 hover:bg-muted has-[input:focus]:bg-muted",
-            left || phone ? "min-w-32 flex-1" : "w-56 min-w-24 shrink-[4]"
+            left || phone
+              ? "min-w-32 flex-1"
+              : // A machine's name at its end leaves the address its place.
+                machine === undefined
+                ? "w-56 min-w-24 shrink-[4]"
+                : "w-56 min-w-44 shrink-[4]"
           )}
         >
           <Address
             ref={address}
             url={state.url || tab.url}
-            fixed={machine !== undefined}
+            whole={machine !== undefined}
             onOpen={open}
-            onLeave={() => page?.focus()}
+            onLeave={() =>
+              page
+                ? page.focus()
+                : !phone && field.current?.focus({ preventScroll: true })
+            }
           />
           {machine !== undefined ? (
             // Where a tab of the Person's has its lend: the machine this
@@ -623,13 +770,40 @@ function Browser({
             )
           )}
         </div>
-        {phone && machine !== undefined && count > 1 && (
-          <span
-            title={`${count} tabs are open on ${at?.named.name ?? "its machine"}`}
+        {phone && machine !== undefined && (
+          <button
+            type="button"
+            aria-label={`Tabs on ${at?.named.name ?? "its machine"}: ${count}`}
+            onClick={() => setSheet(true)}
             className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-small border px-1 text-meta text-muted-foreground tabular-nums"
           >
             {count}
-          </span>
+          </button>
+        )}
+        {phone && machine !== undefined && (
+          <MachineSheet
+            open={sheet}
+            onOpen={setSheet}
+            engine={engine}
+            project={project}
+            machine={at?.named}
+            shown={machine}
+            live={live}
+            onGo={go}
+            onWatch={tabs.onWatch}
+            onClose={(id) => {
+              const here = tabs.args.tabs.findIndex(
+                (each) => each.machine === id
+              )
+              if (here >= 0) return tabs.onClose(here)
+              void said(
+                engine
+                  .call("browser.close", { tab: id }, { project })
+                  .then(() => readMachineTabs(engine, project))
+              )
+            }}
+            onThere={onThere}
+          />
         )}
         {browserHost() && machine === undefined && (
           <Extensions
@@ -669,8 +843,24 @@ function Browser({
               machine={at?.named.name ?? "its machine"}
               away={at !== undefined && at.state.state !== "live"}
               driving={driving}
+              keys={keys}
+              phone={phone}
               onThread={onThread}
-              onClose={() => tabs.onClose(tabs.args.shown)}
+              onGone={() => tabs.onGone(tabs.args.shown)}
+              onStop={() => there("browser.stop", { tab: machine })}
+              onLet={() => there("browser.let_drive", { tab: machine })}
+              onSite={(question, answer) =>
+                void said(
+                  engine.command(
+                    "agents.answer",
+                    { item: question.ask, choice: answer },
+                    project
+                  )
+                )
+              }
+              onHandBack={() =>
+                void said(handBackThere(engine, project, machine))
+              }
             />
           )}
         </div>
@@ -758,19 +948,35 @@ function Driving({
     <>
       <Glow />
       {driver.at && <Cursor at={driver.at} title={title} />}
-      <Pill label={`${title} drives this tab`} className="pl-2 ring-border">
-        <Drives driver={driver} onThread={onThread} />
-        <Button
-          variant="secondary"
-          size="xs"
-          className="shrink-0 rounded-full"
-          aria-label={`Stop ${title} in this tab`}
-          onClick={onStop}
-        >
-          Stop
-        </Button>
-      </Pill>
+      <DrivingPill driver={driver} onThread={onThread} onStop={onStop} />
     </>
+  )
+}
+
+/** The pill of a page a Thread drives: the Thread, its step, and Stop. */
+function DrivingPill({
+  driver,
+  onThread,
+  onStop,
+}: {
+  driver: Driver
+  onThread: (agent: string) => void
+  onStop: () => void
+}) {
+  const title = useTitleOf(driver.agent)
+  return (
+    <Pill label={`${title} drives this tab`} className="pl-2 ring-border">
+      <Drives driver={driver} onThread={onThread} />
+      <Button
+        variant="secondary"
+        size="xs"
+        className="shrink-0 rounded-full"
+        aria-label={`Stop ${title} in this tab`}
+        onClick={onStop}
+      >
+        Stop
+      </Button>
+    </Pill>
   )
 }
 
@@ -814,21 +1020,35 @@ function Drives({
 
 /**
  * A machine's tab, drawn from the frames of its watch (ADR 0132, decision
- * 6), to look at only: the picture fitted whole into the Pane, never
- * stretched, and over it what the window draws over a page an Agent
- * drives, the glow, the cursor and the pill, with no Stop. Before the
- * first frame, and once the tab is gone, words in its place. While its
- * machine is away the last picture stays, dimmed, under the pill every
- * Pane of that machine has. A click reaches no page: a quiet line says
- * so.
+ * 6): the picture fitted whole into the Pane, never stretched, and over
+ * it what the window draws over a page an Agent drives or that waits for
+ * the Person, the same glow, cursor, pills and card. Before the first
+ * frame, and once the tab is gone, words in its place. While its machine
+ * is away the last picture stays, dimmed, under the pill every Pane of
+ * that machine has.
+ *
+ * What the Person does over the picture goes to the page (slice 3): the
+ * pointer, the wheel and fingers by where they are in the page, and the
+ * keys while the picture has the focus, which a click gives it. The
+ * focus is in a field nobody sees, `field`: a real key goes as it is
+ * pressed, a paste as the clipboard's text, and what an input method or
+ * a phone's keyboard writes there as text. A key the window takes never
+ * comes here: its router hears it first (`window/keys.ts`), so Banda's
+ * keys and the browser's work over the picture as over a page.
  */
 function Watched({
-  watch: { told, fit, picture },
+  watch: { told, fit, picture, did },
   machine,
   away,
   driving,
+  keys,
+  phone,
   onThread,
-  onClose,
+  onGone,
+  onStop,
+  onLet,
+  onSite,
+  onHandBack,
 }: {
   watch: Watch
   /** The name of the machine the tab is open on. */
@@ -836,24 +1056,46 @@ function Watched({
   away: boolean
   /** The Agent that drives the tab now, while its turn runs. */
   driving: Driver | false
+  /** Hears the field that takes the page's keys, which the Pane gives
+   * the focus. */
+  keys: (element: HTMLTextAreaElement | null) => void
+  phone: boolean
   onThread: (agent: string) => void
-  /** Takes the tab out of the Pane. */
-  onClose: () => void
+  /** Takes the tab, gone from its machine, out of the Pane. */
+  onGone: () => void
+  /** Stops the Agent that drives the tab there, and lets it again. */
+  onStop: () => void
+  onLet: () => void
+  /** The Person's answer to the Question that asks for the page's site. */
+  onSite: (question: Question, answer: SiteAnswer) => void
+  /** The Person is done with what an Agent handed them in the tab. */
+  onHandBack: () => void
 }) {
   const title = useTitleOf(told.driver?.agent ?? "")
-  // What a click says, until its time is up.
-  const [said, setSaid] = useState(0)
+  const place = useRef<HTMLDivElement>(null)
+  const field = useRef<HTMLTextAreaElement | null>(null)
+  const [clicks] = useState(() => new Clicks())
+  /** The keys the page heard go down, each by where it is, with its
+   * name: it hears each lift, as the focus leaves too. */
+  const down = useRef(new Map<string, string>())
+  /** What the field held as it was read last. */
+  const held = useRef(HELD)
+  const acts = told.phase === "live" && !away && fit !== null
+  // A phone's keyboard comes up while the page's focus is where one
+  // types, and goes as it leaves (slice 3, pick 3).
+  const keyboard = phone && told.typing && acts
   useEffect(() => {
-    if (!said) return
-    const timer = setTimeout(() => setSaid(0), SAID_FOR)
-    return () => clearTimeout(timer)
-  }, [said])
+    if (!phone) return
+    if (keyboard) field.current?.focus({ preventScroll: true })
+    else field.current?.blur()
+  }, [phone, keyboard])
+
   const over = overWords(told, machine)
   if (over)
     return (
       <Words
         action={
-          <Button variant="outline" size="sm" onClick={onClose}>
+          <Button variant="outline" size="sm" onClick={onGone}>
             Close tab
           </Button>
         }
@@ -861,14 +1103,82 @@ function Watched({
         {over}
       </Words>
     )
-  const live = told.phase === "live"
+
+  /** Where a pointer or a finger is in the page; `kept`, the nearest
+   * place in it. */
+  const corner = () => {
+    const box = place.current!.getBoundingClientRect()
+    return { x: box.left, y: box.top }
+  }
+  const at = (event: { clientX: number; clientY: number }, kept: boolean) => {
+    const from = corner()
+    return inPage(
+      { x: event.clientX - from.x, y: event.clientY - from.y },
+      fit!,
+      kept
+    )
+  }
+  const pointer = (event: React.PointerEvent, what: "move" | "down" | "up") => {
+    // A finger goes as a touch.
+    if (!acts || event.pointerType === "touch") return
+    const to = at(event, what === "up" || event.buttons !== 0)
+    if (!to) return
+    const button = what === "move" ? "none" : buttonOf(event.button)
+    const count =
+      what === "down"
+        ? clicks.down(button, to, event.timeStamp)
+        : what === "up"
+          ? clicks.count
+          : 0
+    did({
+      kind: "pointer",
+      what,
+      ...to,
+      button,
+      buttons: event.buttons,
+      count,
+      mods: modsOf(event),
+    })
+  }
+  const touch = (
+    event: React.TouchEvent,
+    what: "start" | "move" | "end" | "cancel"
+  ) => {
+    if (!acts) return
+    did({ kind: "touch", what, points: pointsOf(event.touches, corner(), fit) })
+    // In the Person's own gesture, where a phone asks for one.
+    if (what === "end" && keyboard)
+      field.current?.focus({ preventScroll: true })
+  }
+
+  /** Empties the field of what was typed and sent. */
+  const fresh = () => {
+    const input = field.current
+    if (!input) return
+    input.value = held.current = HELD
+    input.setSelectionRange(HELD.length, HELD.length)
+  }
+  /** Sends what the field took since it was read; `composing`, an input
+   * method still writes there, and the field keeps it. */
+  const wrote = (composing: boolean) => {
+    const now = field.current?.value ?? HELD
+    did(...typed(held.current, now))
+    held.current = now
+    if (!composing) fresh()
+  }
+  /** The page hears every key it heard go down lift. */
+  const lifted = () => {
+    for (const [code, key] of down.current)
+      did({ kind: "key", what: "up", key, code, mods: 0, repeat: false })
+    down.current.clear()
+  }
   return (
     <div
+      ref={place}
       data-watched={told.phase}
       className="absolute inset-0 bg-tile"
-      onPointerDown={() => live && setSaid(Date.now())}
     >
-      {!live && (
+      {told.phase !== "live" && (
         <Words>
           <span className="flex items-center gap-2">
             <Spinner className="size-4" />
@@ -877,7 +1187,7 @@ function Watched({
         </Words>
       )}
       <div
-        className={cn("absolute", !fit && "invisible")}
+        className={cn("absolute touch-none", !fit && "invisible")}
         style={
           fit
             ? {
@@ -888,6 +1198,37 @@ function Watched({
               }
             : undefined
         }
+        onPointerDown={(event) => {
+          if (!acts) return
+          if (event.pointerType !== "touch") {
+            event.currentTarget.setPointerCapture(event.pointerId)
+            field.current?.focus({ preventScroll: true })
+          }
+          pointer(event, "down")
+        }}
+        onPointerMove={(event) => pointer(event, "move")}
+        onPointerUp={(event) => pointer(event, "up")}
+        // The focus stays in the field, and the picture is not dragged.
+        onMouseDown={(event) => event.preventDefault()}
+        // The right button is the page's.
+        onContextMenu={(event) => event.preventDefault()}
+        onWheel={(event) => {
+          const to = acts && at(event, false)
+          if (!to) return
+          // A wheel that turns by lines says so.
+          const by = (event.deltaMode === 1 ? LINE : 1) / fit!.scale
+          did({
+            kind: "wheel",
+            ...to,
+            dx: event.deltaX * by,
+            dy: event.deltaY * by,
+            mods: modsOf(event),
+          })
+        }}
+        onTouchStart={(event) => touch(event, "start")}
+        onTouchMove={(event) => touch(event, "move")}
+        onTouchEnd={(event) => touch(event, "end")}
+        onTouchCancel={(event) => touch(event, "cancel")}
       >
         <img
           ref={picture}
@@ -905,42 +1246,101 @@ function Watched({
             title={title}
           />
         )}
+        <textarea
+          ref={(element) => {
+            field.current = element
+            keys(element)
+          }}
+          aria-label="Keys to the page"
+          defaultValue={HELD}
+          tabIndex={-1}
+          autoCapitalize="off"
+          autoComplete="off"
+          autoCorrect="off"
+          spellCheck={false}
+          className="pointer-events-none absolute top-0 left-0 size-px resize-none opacity-0"
+          onFocus={fresh}
+          onBlur={lifted}
+          onKeyDown={(event) => {
+            // A paste's key is not the page's: its text comes.
+            if (!acts || writes(event.nativeEvent) || pastes(event)) return
+            event.preventDefault()
+            const key = keyOf(event, "down", isMac)
+            // An Apple device says no lift of a key held with ⌘.
+            if (isMac && event.metaKey && event.key !== "Meta")
+              return did(key, { ...key, what: "up", repeat: false })
+            down.current.set(event.code, event.key)
+            did(key)
+          }}
+          onKeyUp={(event) => {
+            if (down.current.delete(event.code)) did(keyOf(event, "up", isMac))
+          }}
+          onPaste={(event) => {
+            event.preventDefault()
+            if (acts) did(...textOf(event.clipboardData.getData("text/plain")))
+          }}
+          // An input method's draft stays in the field until it is
+          // composed; a phone's keyboard composes every word, so there
+          // the page has each letter as it is typed.
+          onInput={(event) => {
+            const { isComposing } = event.nativeEvent as InputEvent
+            if (acts && (phone || !isComposing)) wrote(isComposing)
+          }}
+          onCompositionEnd={() => acts && wrote(false)}
+        />
       </div>
-      {said ? (
-        <Pill label="You can only watch" className="px-3 ring-border">
-          <span className="min-w-0 truncate opacity-70">{ONLY_WATCH}</span>
-        </Pill>
+      {told.handed ? (
+        // Under a phone's keyboard it would cover what the Person types.
+        !keyboard && (
+          <HandedOver
+            agent={told.handed.agent}
+            why={told.handed.why}
+            onThread={onThread}
+            onDone={onHandBack}
+          />
+        )
       ) : told.asks && told.driver ? (
-        <Pill
-          label={`${title} asks to use ${told.asks}`}
-          className="pl-3 ring-attention/60"
-        >
-          <span className="size-1.5 shrink-0 rounded-full bg-attention" />
-          <span className="min-w-0 truncate">
-            Asks to use <b>{told.asks}</b>
-          </span>
-          <Button
-            variant="outline"
-            size="xs"
-            className="shrink-0 rounded-full"
-            onClick={() => onThread(told.driver!.agent)}
-          >
-            Answer in the Task
-          </Button>
-        </Pill>
-      ) : (
-        driving && (
+        told.question ? (
+          <AskSite
+            agent={told.driver.agent}
+            site={told.asks}
+            onThread={onThread}
+            onAnswer={(answer) => onSite(told.question!, answer)}
+          />
+        ) : (
+          // A machine of before slice 3 names no Question to answer.
           <Pill
-            label={`${title} drives this tab`}
-            className="pr-3 pl-2 ring-border"
+            label={`${title} asks to use ${told.asks}`}
+            className="pl-3 ring-attention/60"
           >
-            <Drives driver={driving} onThread={onThread} />
+            <span className="size-1.5 shrink-0 rounded-full bg-attention" />
+            <span className="min-w-0 truncate">
+              Asks to use <b>{told.asks}</b>
+            </span>
+            <Button
+              variant="outline"
+              size="xs"
+              className="shrink-0 rounded-full"
+              onClick={() => onThread(told.driver!.agent)}
+            >
+              Answer in the Task
+            </Button>
           </Pill>
+        )
+      ) : driving ? (
+        <DrivingPill driver={driving} onThread={onThread} onStop={onStop} />
+      ) : (
+        told.stopped && (
+          <Stopped agent={told.stopped} onThread={onThread} onLet={onLet} />
         )
       )}
     </div>
   )
 }
+
+/** How many of the page's pixels a wheel that turns by lines turns a
+ * line. */
+const LINE = 16
 
 /** Where Banda's glass over a page goes: a pill at its foot, or a card
  * across its foot. */
@@ -1207,6 +1607,7 @@ function TabStrip({
   onShow,
   onClose,
   onNew,
+  onThere,
   machine,
   watched,
   side,
@@ -1248,7 +1649,7 @@ function TabStrip({
           side === "left" && "flex justify-center"
         )}
       >
-        {onNew && <NewTab onNew={onNew} />}
+        <NewTab onNew={onNew} onThere={onThere} machine={machine} />
       </div>
     </div>
   )
@@ -1257,8 +1658,9 @@ function TabStrip({
 /** One tab: its site's icon, its title, and its close button on hover;
  * the Agent's mark while one drives it, or else the mark of the Thread it
  * is lent to. A machine's tab has its machine's icon after its title,
- * the name in its tooltip, and its close button only stops watching: the
- * tab lives on its machine (ADR 0132, slice 2). */
+ * the name in its tooltip, and its close button closes it on its machine,
+ * for everyone (ADR 0132, question 10): closing the Pane only stops
+ * watching. */
 function TabItem({
   tab,
   shown,
@@ -1287,16 +1689,11 @@ function TabItem({
   const watches = tab.machine !== undefined
   // A tab driven shows its stop, lent or not (ADR 0029, decision 4); a
   // lent one the Thread's mark otherwise. A machine's tab an Agent drives
-  // shows the mark alone: nothing stops it from here yet.
+  // shows it in place of its close button: nobody closes it under the
+  // Agent's hands by a slip.
+  const driven = watches && watched?.driven === true
   const mark = watches ? (
-    watched?.driven && (
-      <span
-        title="An Agent drives this tab"
-        className="flex size-5 shrink-0 items-center justify-center text-primary [&_svg]:size-3.5"
-      >
-        <BotIcon aria-label="An Agent drives this tab" />
-      </span>
-    )
+    driven && <Driven words={words} onStop={watched!.onStop} />
   ) : state?.dialog ? (
     <span
       className="size-1.5 shrink-0 rounded-full bg-attention"
@@ -1304,9 +1701,8 @@ function TabItem({
     />
   ) : state?.driven || state?.driver ? (
     <Driven
-      contents={page?.contents}
       words={words}
-      thread={state.driver !== null}
+      onStop={() => stopIn(page?.contents, state.driver !== null)}
     />
   ) : (
     lent !== undefined && <LentMark agent={lent} />
@@ -1327,7 +1723,7 @@ function TabItem({
       onClick={onShow}
       // The middle button closes a tab, as in every browser.
       onAuxClick={(event) => {
-        if (event.button === 1) onClose()
+        if (event.button === 1 && !driven) onClose()
       }}
       onKeyDown={(event) => {
         if (event.key === "Enter" || event.key === " ") onShow()
@@ -1345,11 +1741,17 @@ function TabItem({
       {!iconOnly && <span className="min-w-0 flex-1 truncate">{words}</span>}
       {!iconOnly && machine && <MachineMark named={machine} form="icon" />}
       {!iconOnly && mark}
-      {!iconOnly && (
+      {!iconOnly && !driven && (
         <button
           type="button"
-          aria-label={watches ? `Stop watching ${words}` : `Close ${words}`}
-          title={watches ? "Stop watching (Ctrl+W)" : "Close tab (Ctrl+W)"}
+          aria-label={
+            machine ? `Close ${words} on ${machine.name}` : `Close ${words}`
+          }
+          title={
+            machine
+              ? `Close tab on ${machine.name} (Ctrl+W)`
+              : "Close tab (Ctrl+W)"
+          }
           onClick={(event) => {
             event.stopPropagation()
             onClose()
@@ -1375,18 +1777,10 @@ function stopIn(contents: number | null | undefined, thread: boolean) {
 }
 
 /** The mark of an Agent that drives the tab, a stop under the pointer.
- * A click stops it: a Thread there alone, else every session on the tab
- * ends (ADR 0029, decision 4). */
-function Driven({
-  contents,
-  words,
-  thread,
-}: {
-  contents: number | null | undefined
-  words: string
-  /** A Thread drives it with Banda's tools. */
-  thread: boolean
-}) {
+ * A click stops it: in the window's tab a Thread there alone, else every
+ * session on the tab ends (ADR 0029, decision 4); in a machine's, the
+ * Agent that drives it. */
+function Driven({ words, onStop }: { words: string; onStop: () => void }) {
   return (
     <button
       type="button"
@@ -1394,7 +1788,7 @@ function Driven({
       title="An Agent drives this tab: click to stop it"
       onClick={(event) => {
         event.stopPropagation()
-        stopIn(contents, thread)
+        onStop()
       }}
       className="group/stop flex size-5 shrink-0 items-center justify-center rounded-small text-primary hover:bg-foreground/10 [&_svg]:size-3.5"
     >
@@ -1419,20 +1813,181 @@ function TabIcon({
   return <GlobeIcon className="size-4 shrink-0" />
 }
 
-function NewTab({ onNew }: { onNew: () => void }) {
+/**
+ * The new-tab button. Where the Pane holds tabs of this device it opens
+ * one, and where it may open one on the Project's machine too, a chevron
+ * beside it offers both (slice 3, pick 1). Where it holds none of the
+ * device's, it opens on the machine.
+ */
+function NewTab({
+  onNew,
+  onThere,
+  machine,
+}: Pick<TabsProps, "onNew" | "onThere" | "machine">) {
+  const key = useKeyLabel()
+  const there = `New tab on ${machine?.name ?? "its machine"}`
+  if (!onNew && !onThere) return null
+  const title = onNew ? key(actionOf("tab-new"), "New tab") : there
   return (
-    <Button
-      variant="ghost"
-      size="icon-xs"
-      aria-label="New tab"
-      title="New tab (Ctrl+T)"
-      className="shrink-0"
-      onClick={onNew}
-    >
-      <PlusIcon />
-    </Button>
+    <span className="flex shrink-0 items-center">
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        aria-label={onNew ? "New tab" : there}
+        title={title}
+        onClick={onNew || onThere || undefined}
+      >
+        <PlusIcon />
+      </Button>
+      {onNew && onThere && (
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label="Where to open a tab"
+                title="Where to open a tab"
+                className="w-4"
+              />
+            }
+          >
+            <ChevronDownIcon />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-56">
+            <DropdownMenuItem onClick={onNew}>
+              <GlobeIcon />
+              New tab
+              <DropdownMenuShortcut>
+                {key(actionOf("tab-new"))}
+              </DropdownMenuShortcut>
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={onThere}>
+              {machine ? <MachineIcon icon={machine.icon} size={14} /> : null}
+              {there}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+    </span>
   )
 }
+
+/**
+ * What a phone's count of the machine's tabs opens (slice 3): back,
+ * forward and reload for the shown tab; the Project's tabs on the
+ * machine, each shown by a tap and closed there by its button; and a new
+ * tab there. A phone's row has no place for them.
+ */
+function MachineSheet({
+  open,
+  onOpen,
+  engine,
+  project,
+  machine,
+  shown,
+  live,
+  onGo,
+  onWatch,
+  onClose,
+  onThere,
+}: {
+  open: boolean
+  onOpen: (open: boolean) => void
+  engine: Engine
+  project: ProjectId
+  machine: Named | undefined
+  /** The machine's tab the Pane shows. */
+  shown: number
+  live: boolean
+  onGo: (to: "back" | "forward" | "reload") => void
+  onWatch: (machine: number, url?: string) => void
+  onClose: (machine: number) => void
+  onThere: (() => void) | false
+}) {
+  const there = useMachineTabs(engine, project)
+  const name = machine?.name ?? "its machine"
+  const projectName = useProjectName(project)
+  const then = (run: () => void) => () => {
+    onOpen(false)
+    run()
+  }
+  return (
+    <Dialog open={open} onOpenChange={onOpen}>
+      <DialogContent
+        showCloseButton={false}
+        className="top-auto bottom-0 left-0 max-w-full translate-x-0 translate-y-0 gap-2 rounded-b-none p-2"
+      >
+        <DialogTitle className="sr-only">Tabs on {name}</DialogTitle>
+        <div className="flex justify-around">
+          {GOES.map(([to, words, Icon]) => (
+            <Button
+              key={to}
+              variant="ghost"
+              size="icon"
+              aria-label={words}
+              disabled={!live}
+              onClick={then(() => onGo(to))}
+            >
+              <Icon />
+            </Button>
+          ))}
+        </div>
+        <DialogDescription className="px-2 text-meta">
+          Tabs on {name}
+          {projectName && ` · ${projectName}`}
+        </DialogDescription>
+        <ul className="flex max-h-60 flex-col gap-0.5 overflow-y-auto">
+          {there.map((each) => {
+            const words =
+              each.title || (each.url ? siteOf(each.url) : "New Tab")
+            return (
+              <li
+                key={each.id}
+                className={cn(
+                  "flex items-center gap-1 rounded-control pr-1",
+                  each.id === shown && "bg-muted"
+                )}
+              >
+                <button
+                  type="button"
+                  onClick={then(() => onWatch(each.id, each.url))}
+                  className="flex h-10 min-w-0 flex-1 items-center gap-2 px-2 text-left text-ui"
+                >
+                  <GlobeIcon className="size-4 shrink-0" />
+                  <span className="min-w-0 flex-1 truncate">{words}</span>
+                </button>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`Close ${words} on ${name}`}
+                  onClick={() => onClose(each.id)}
+                >
+                  <XIcon />
+                </Button>
+              </li>
+            )
+          })}
+        </ul>
+        {onThere && (
+          <div className="flex justify-end border-t pt-2">
+            <Button variant="ghost" onClick={then(onThere)}>
+              <PlusIcon />
+              New tab on {name}
+            </Button>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** Where a phone's sheet takes the shown tab. */
+const GOES = [
+  ["back", "Back", ArrowLeftIcon],
+  ["forward", "Forward", ArrowRightIcon],
+  ["reload", "Reload", RotateCwIcon],
+] as const
 
 /** This run's downloads: a ring while any runs, and the list under it. */
 function Downloads() {
@@ -1491,26 +2046,25 @@ function downloadState(download: Download): string {
 /**
  * The address: the site while the Person reads, the whole address while
  * they edit it. Enter opens what they typed; Esc goes back to the page.
- * `fixed`, as a machine's tab has it, it is shown whole and is only read.
+ * `whole`, as a machine's tab has it, it is shown whole while read too.
  */
 function Address({
   ref,
   url,
-  fixed = false,
+  whole = false,
   onOpen,
   onLeave,
 }: {
   ref: React.Ref<HTMLInputElement>
   url: string
-  fixed?: boolean
+  whole?: boolean
   onOpen: (typed: string) => void
   onLeave: () => void
 }) {
   const [editing, setEditing] = useState<string | null>(null)
   const onKey = (event: KeyboardEvent<HTMLInputElement>) => {
     const leaving = event.key === "Escape"
-    if (!leaving && !(event.key === "Enter" && !fixed && editing?.trim()))
-      return
+    if (!leaving && !(event.key === "Enter" && editing?.trim())) return
     event.preventDefault()
     if (!leaving) onOpen(editing!)
     setEditing(null)
@@ -1520,13 +2074,12 @@ function Address({
     <input
       ref={ref}
       aria-label="Address"
-      placeholder={fixed ? "" : "Search or type an address"}
+      placeholder="Search or type an address"
       spellCheck={false}
-      readOnly={fixed}
-      title={fixed ? url : undefined}
+      title={whole ? url : undefined}
       value={
         editing ??
-        (fixed ? url.replace(/^https?:\/\//, "") : url && siteOf(url))
+        (whole ? url.replace(/^https?:\/\//, "") : url && siteOf(url))
       }
       onFocus={(event) => {
         setEditing(url)

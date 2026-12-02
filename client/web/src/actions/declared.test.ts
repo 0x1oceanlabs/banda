@@ -71,6 +71,10 @@ const MATCHERS = new Set([
 const LEFT: { readonly [place: string]: string } = {
   "apps/agents/pane/src/composer/intake.ts KeyV":
     "Ctrl+Shift+V pastes as plain text, as the platform's own paste does",
+  "apps/browser/pane/src/acting.ts KeyV":
+    "a machine's page takes every key of its Person: Ctrl+V there pastes the device's text into the page (ADR 0132, decision 6)",
+  "apps/browser/pane/src/acting.ts Insert":
+    "Shift+Insert pastes into a machine's page, as Ctrl+V does (ADR 0132, decision 6)",
   "apps/files/pane/src/views/pdf.tsx KeyF":
     "a PDF's find waits for a scope of a file's Pane, files.file (ADR 0073)",
   "apps/files/pane/src/views/hex.tsx matches":

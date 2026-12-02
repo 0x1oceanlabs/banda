@@ -1,8 +1,9 @@
 /**
  * Watch, on the line of a `browser_open` that opened a machine's tab
- * (ADR 0132, slice 2): the browser's part of Threads' Slot `thread.call`.
- * It shows the tab in a browser Pane beside the Thread, to look at; it
- * is there only while the machine still has the tab.
+ * (ADR 0132, slice 2), and of a `browser_handoff` that handed one to the
+ * Person (slice 3): the browser's part of Threads' Slot `thread.call`.
+ * It shows the tab in a browser Pane beside the Thread, to look at and
+ * to act in; it is there only while the machine still has the tab.
  *
  * A tab whose call's turn still runs while its line is drawn, so while
  * its Thread is shown, appears there by itself, once in a window's run,
@@ -18,14 +19,14 @@ import { useEffect } from "react"
 import { readMachineTabs, useMachineTabs } from "./machine-tabs"
 import { watchBeside } from "./placing"
 import { windowNow } from "./threads"
-import { openedTab } from "./watching"
+import { handedTab, openedTab } from "./watching"
 
 /** The tabs this window showed by itself already, each by its Project
  * and its id: one the Person stopped watching stays away. */
 const shownOnce = new Set<string>()
 
 function WatchCall({ answer, ...call }: CallProps) {
-  const tab = openedTab(answer)
+  const tab = openedTab(answer) ?? handedTab(answer)
   return tab === undefined ? null : <WatchTab {...call} tab={tab} />
 }
 

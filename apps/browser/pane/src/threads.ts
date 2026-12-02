@@ -149,6 +149,24 @@ export const handBack = (
     `Done: ${why}. Carry on.`
   )
 
+/**
+ * The same on a machine's tab, `tab` of `project` (ADR 0132, decision
+ * 5): its machine, which keeps the handoff, says which Agent handed the
+ * tab over and why as it ends it, and that Agent's Thread hears so here.
+ */
+export async function handBackThere(
+  engine: Engine,
+  project: ProjectId,
+  tab: number
+): Promise<void> {
+  const { agent, why } = await engine.call(
+    "browser.hand_back",
+    { tab },
+    { project }
+  )
+  await tell(engine, agent, Promise.resolve(true), `Done: ${why}. Carry on.`)
+}
+
 /** What the Thread hears of each answer to whether it may use a site. */
 const SAID: Record<SiteAnswer, string> = {
   once: "allowed once. Carry on.",
