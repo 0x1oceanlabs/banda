@@ -29,7 +29,7 @@ fn cargo() -> Command {
 #[test]
 fn a_clients_build_of_the_model_brings_only_what_runs_anywhere() {
     let tree = cargo()
-        .args(["tree", "--offline", "--edges", "normal", "--prefix", "none"])
+        .args(["tree", "--locked", "--edges", "normal", "--prefix", "none"])
         .args(["--target", "wasm32-unknown-unknown"])
         .output()
         .expect("cargo tree runs");
