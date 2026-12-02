@@ -198,6 +198,21 @@ Roma decides what comes in, and reads it before any of it runs here.
 Nothing in `release.yml` starts on a tag, and a run by hand publishes
 nothing, so a tag pushed by hand ships nothing (ADR 0092, step 2).
 
+## Both apps in a release
+
+Each run of `release.yml` packs Banda Dev and Banda from the one commit,
+at the one version, in pack jobs side by side (ADR 0092, decision 8 and
+step 5b): six packs, each app in `client/desktop/dist/<channel>/`. Banda
+Dev's Linux files make the release, as before; `publish (Banda)` adds
+Banda's files of all three systems once every pack has passed. A release
+then holds `banda-dev-<version>-…` with `dev-linux.yml`, `dev-mac.yml`,
+`dev.yml` and `dev-engine-<os>.yml`, and `banda-<version>-…` with
+`latest-linux.yml`, `latest-mac.yml`, `latest.yml` and
+`latest-engine-<os>.yml`. Each app reads only its own update file, which
+must name only its own files, and Banda takes no prerelease, so neither
+takes the other's. Banda's pack that fails reddens the run and leaves the
+release without Banda's files; the Dev's own files are out all the same.
+
 ## devbox's runners
 
 Nothing runs on devbox's runners any more: `ci.yml` moved to GitHub's

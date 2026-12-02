@@ -8,17 +8,22 @@
 # on its Windows runner, and each is added to the release once it is out
 # (decision 6; ADR 0090, step 6), so Linux never waits for either.
 #
+# Each run packs Banda too, from the same commit at the same version, in
+# pack jobs beside Banda Dev's, and `publish (Banda)` adds its files to the
+# Dev's release, so promoting a Dev builds nothing (ADR 0092, decision 8
+# and step 5b; ci/README.md says what a release then holds).
+#
 # A Dev is MAJOR.N.0, N counting main's commits up to its own (ADR 0092,
 # decision 5): the job `which` counts, with .github/release.toml's numbers,
 # and hands the version to every pack job.
 #
-# No Stable is built here, and a tag pushed by hand ships nothing (ADR 0092,
-# step 2): nothing here starts on a tag, and a run by hand publishes
+# No Stable is published here, and a tag pushed by hand ships nothing (ADR
+# 0092, step 2): nothing here starts on a tag, and a run by hand publishes
 # nothing.
 # Banda will be promoted from a Dev on Roma's word (ADR 0141, decision 2).
 #
-# A PR that changes how Banda is packed packs all three, publishing
-# nothing, as a run by hand does on any branch, to try a Mac or Windows
+# A PR that changes how Banda is packed packs both apps for all three,
+# publishing nothing, as a run by hand does on any branch, to try a Mac or Windows
 # build:
 #
 #   gh workflow run release --ref <branch>
@@ -145,11 +150,17 @@ jobs:
           echo "publish=$publish" >> "$GITHUB_OUTPUT"
 
   linux:
-    name: pack
+    name: pack (${{ matrix.app }})
     needs: which
     if: needs.which.outputs.build == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    # Both apps at once, each on a runner of its own. One whose pack fails
+    # leaves the other's to end, so Banda's never stops a Dev's Linux.
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [dev, stable]
     # To publish. A PR's run gets it too, packing its own branch but
     # publishing nothing.
     permissions:
@@ -185,51 +196,65 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: release-linux
-          save-if: ${{ needs.which.outputs.publish == 'true' }}
+          save-if: ${{ needs.which.outputs.publish == 'true' && matrix.app == 'dev' }}
       - name: pack
         env:
           BANDA_VERSION: ${{ needs.which.outputs.version }}
-        run: scripts/package.sh ${{ needs.which.outputs.channel }}
+        run: scripts/package.sh ${{ matrix.app }}
+      # Each app is packed into a folder of its own (scripts/package.sh). A
+      # Dev runs main's copy of this file on the commit whose `ci` passed,
+      # which may be from before that: its pack is in dist/ itself.
+      - name: where it was packed
+        run: |
+          dist=client/desktop/dist/${{ matrix.app }}
+          [[ -d $dist ]] || dist=client/desktop/dist
+          echo "DIST=$dist" >> "$GITHUB_ENV"
       # Each app's update file has its own name (ADR 0092, decision 12): a
       # release without it updates no one, so a PR's run fails here too.
       - name: the update file is there
         env:
-          CHANNEL: ${{ needs.which.outputs.channel }}
+          APP: ${{ matrix.app }}
         run: |
-          feed=$([[ $CHANNEL == dev ]] && echo dev || echo latest)
-          ls client/desktop/dist/$feed-linux.yml client/desktop/dist/$feed-engine-linux.yml \
-            client/desktop/dist/*-engine-linux-*.tar.gz
+          feed=$([[ $APP == dev ]] && echo dev || echo latest)
+          ls "$DIST/$feed-linux.yml" "$DIST/$feed-engine-linux.yml" \
+            "$DIST"/*-engine-linux-*.tar.gz
       # A Dev runs main's copy of this file on the commit whose `ci` passed,
       # which may be older than it (v0.1.0-dev.689 had no install.sh yet):
       # a file this copy names that the commit has not is left out, never
       # failed on.
+      # Banda Dev's files make the release; Banda's are kept below, and
+      # added to it by `publish (Banda)`.
       - name: publish
-        if: needs.which.outputs.publish == 'true'
+        if: needs.which.outputs.publish == 'true' && matrix.app == 'dev'
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          files=(client/desktop/dist/*.AppImage client/desktop/dist/*-engine-linux-*.tar.gz
-            client/desktop/dist/*-linux.yml)
+          files=("$DIST"/*.AppImage "$DIST"/*-engine-linux-*.tar.gz "$DIST"/*-linux.yml)
           [[ -f scripts/install.sh ]] && files+=(scripts/install.sh)
           node scripts/release.mjs "${{ needs.which.outputs.channel }}" \
             "${{ needs.which.outputs.version }}" "${{ needs.which.outputs.commit }}" "${files[@]}"
       - name: keep what was packed
-        if: needs.which.outputs.publish != 'true'
+        if: needs.which.outputs.publish != 'true' || matrix.app == 'stable'
         uses: actions/upload-artifact@v4
         with:
-          name: banda-linux-${{ github.run_number }}
+          name: banda-linux-${{ matrix.app }}-${{ github.run_number }}
           path: |
-            client/desktop/dist/*.AppImage
-            client/desktop/dist/*-engine-linux-*.tar.gz
-            client/desktop/dist/*-linux.yml
+            ${{ env.DIST }}/*.AppImage
+            ${{ env.DIST }}/*-engine-linux-*.tar.gz
+            ${{ env.DIST }}/*-linux.yml
+          if-no-files-found: error
           retention-days: 3
 
   mac:
-    name: pack (macOS)
+    name: pack (macOS, ${{ matrix.app }})
     needs: which
     if: needs.which.outputs.build == 'true'
     runs-on: macos-15
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [dev, stable]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -244,33 +269,44 @@ jobs:
           package-manager-cache: false
       - run: npm install --global --silent "$(jq -r .packageManager package.json)"
       - run: rustup toolchain install
-      # One cache for every run, a release's, a PR's or by hand.
+      # One cache for every run, a release's, a PR's or by hand, which
+      # Banda Dev's pack saves.
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: mac
+          save-if: ${{ matrix.app == 'dev' }}
       # Signed ad hoc in a PR too, which electron-builder otherwise leaves
       # unsigned: Apple silicon runs nothing unsigned.
       - name: pack
-        run: scripts/package.sh ${{ needs.which.outputs.channel }}
+        run: scripts/package.sh ${{ matrix.app }}
         env:
           BANDA_VERSION: ${{ needs.which.outputs.version }}
           CSC_FOR_PULL_REQUEST: true
+      # Each app is packed into a folder of its own (scripts/package.sh). A
+      # Dev runs main's copy of this file on the commit whose `ci` passed,
+      # which may be from before that: its pack is in dist/ itself.
+      - name: where it was packed
+        run: |
+          dist=client/desktop/dist/${{ matrix.app }}
+          [[ -d $dist ]] || dist=client/desktop/dist
+          echo "DIST=$dist" >> "$GITHUB_ENV"
       - name: the app is signed
-        run: codesign --verify --deep --strict --verbose=2 client/desktop/dist/mac-arm64/*.app
+        run: codesign --verify --deep --strict --verbose=2 "$DIST"/mac-arm64/*.app
       - name: the update file is there
         env:
-          CHANNEL: ${{ needs.which.outputs.channel }}
+          APP: ${{ matrix.app }}
         run: |
-          feed=$([[ $CHANNEL == dev ]] && echo dev || echo latest)
-          ls client/desktop/dist/$feed-mac.yml client/desktop/dist/$feed-engine-mac.yml \
-            client/desktop/dist/*-engine-mac-*.tar.gz
+          feed=$([[ $APP == dev ]] && echo dev || echo latest)
+          ls "$DIST/$feed-mac.yml" "$DIST/$feed-engine-mac.yml" \
+            "$DIST"/*-engine-mac-*.tar.gz
       - uses: actions/upload-artifact@v4
         with:
-          name: banda-mac-${{ github.run_number }}
+          name: banda-mac-${{ matrix.app }}-${{ github.run_number }}
           path: |
-            client/desktop/dist/*.zip
-            client/desktop/dist/*-engine-mac-*.tar.gz
-            client/desktop/dist/*-mac.yml
+            ${{ env.DIST }}/*.zip
+            ${{ env.DIST }}/*-engine-mac-*.tar.gz
+            ${{ env.DIST }}/*-mac.yml
+          if-no-files-found: error
           retention-days: 3
 
   # Banda Dev's installer for Windows x64, per user and unsigned (ADR 0090,
@@ -278,11 +314,15 @@ jobs:
   # so Linux never waits for Windows either. release-windows.yml installs,
   # reinstalls and uninstalls one, for a PR that changes the installer.
   windows:
-    name: pack (Windows)
+    name: pack (Windows, ${{ matrix.app }})
     needs: which
     if: needs.which.outputs.build == 'true'
     runs-on: windows-2025
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [dev, stable]
     defaults:
       run:
         shell: bash
@@ -305,24 +345,31 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: windows-release
-          save-if: ${{ needs.which.outputs.publish == 'true' }}
+          save-if: ${{ needs.which.outputs.publish == 'true' && matrix.app == 'dev' }}
       - name: pack
         env:
           BANDA_VERSION: ${{ needs.which.outputs.version }}
-        run: scripts/package.sh ${{ needs.which.outputs.channel }}
-      # Banda Dev's is dev.yml (ADR 0092, decision 12), named, as dist/
-      # holds electron-builder's builder-debug.yml too.
+        run: scripts/package.sh ${{ matrix.app }}
+      # Each app is packed into a folder of its own (scripts/package.sh). A
+      # Dev runs main's copy of this file on the commit whose `ci` passed,
+      # which may be from before that: its pack is in dist/ itself.
+      - name: where it was packed
+        run: |
+          dist=client/desktop/dist/${{ matrix.app }}
+          [[ -d $dist ]] || dist=client/desktop/dist
+          echo "DIST=$dist" >> "$GITHUB_ENV"
+      # Banda Dev's is dev.yml, Banda's latest.yml (ADR 0092, decision 12),
+      # named, as the folder holds electron-builder's builder-debug.yml too.
       - name: the update file is there
         env:
-          CHANNEL: ${{ needs.which.outputs.channel }}
+          APP: ${{ matrix.app }}
         run: |
-          feed=$([[ $CHANNEL == dev ]] && echo dev || echo latest)
+          feed=$([[ $APP == dev ]] && echo dev || echo latest)
           mkdir windows
-          cp client/desktop/dist/*-x64.exe client/desktop/dist/*-x64.exe.blockmap \
-            client/desktop/dist/$feed.yml windows/
+          cp "$DIST"/*-x64.exe "$DIST"/*-x64.exe.blockmap "$DIST/$feed.yml" windows/
       - uses: actions/upload-artifact@v4
         with:
-          name: banda-windows-${{ github.run_number }}
+          name: banda-windows-${{ matrix.app }}-${{ github.run_number }}
           path: windows/
           if-no-files-found: error
           retention-days: 3
@@ -330,7 +377,9 @@ jobs:
   windows-publish:
     name: publish (Windows)
     needs: [which, linux, windows]
-    if: needs.which.outputs.publish == 'true'
+    # Once every pack has ended, Banda's too, though only Banda Dev's must
+    # have passed: Banda's pack that fails holds back no Dev's files.
+    if: ${{ !cancelled() && needs.which.outputs.publish == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -347,7 +396,7 @@ jobs:
           package-manager-cache: false
       - uses: actions/download-artifact@v4
         with:
-          name: banda-windows-${{ github.run_number }}
+          name: banda-windows-dev-${{ github.run_number }}
           path: ${{ runner.temp }}/windows
       - name: add the installer to the release
         env:
@@ -355,11 +404,45 @@ jobs:
           WINDOWS: ${{ runner.temp }}/windows
         run: node scripts/release.mjs add ${{ needs.which.outputs.version }} "$WINDOWS"/*
 
+  # Banda's files, of all three systems at once, onto the Dev's release
+  # (ADR 0092, step 5b): what a promote will find there, having built
+  # nothing. They wait for every pack and go up together.
+  stable-publish:
+    name: publish (Banda)
+    needs: [which, linux, mac, windows]
+    if: needs.which.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.which.outputs.commit }}
+      - id: node
+        run: echo "version=$(sed -n 's/^ARG NODE_VERSION=//p' ci/Dockerfile)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          package-manager-cache: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: banda-*-stable-${{ github.run_number }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/stable
+      - name: add Banda's files to the release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          STABLE: ${{ runner.temp }}/stable
+        run: node scripts/release.mjs add ${{ needs.which.outputs.version }} "$STABLE"/*
+
   # Only for a release, never a PR's code: it holds the tap's key.
   mac-publish:
     name: publish (macOS)
     needs: [which, linux, mac]
-    if: needs.which.outputs.publish == 'true'
+    # Once every pack has ended, Banda's too, though only Banda Dev's must
+    # have passed: Banda's pack that fails holds back no Dev's files.
+    if: ${{ !cancelled() && needs.which.outputs.publish == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -376,7 +459,7 @@ jobs:
           package-manager-cache: false
       - uses: actions/download-artifact@v4
         with:
-          name: banda-mac-${{ github.run_number }}
+          name: banda-mac-dev-${{ github.run_number }}
           path: ${{ runner.temp }}/mac
       - id: add
         name: add the Mac's zip to the release

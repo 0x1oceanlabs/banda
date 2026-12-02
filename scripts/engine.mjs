@@ -6,7 +6,7 @@
 //   node scripts/engine.mjs <resources>
 //
 // <resources> is the packed app's, where the engine and what it carries
-// are. It writes, in client/desktop/dist/:
+// are. It writes, in client/desktop/dist/<channel>/, beside the app:
 //
 // - <folder>-<version>-engine-<os>-<arch>.tar.gz: `banda` and its updater
 //   `banda-update` (ADR 0131), its line tables
@@ -105,7 +105,7 @@ if (updater !== `banda-update ${version}`) {
   throw new Error(`engine.mjs: banda-update says "${updater}", not ${version}`)
 }
 
-const dist = "client/desktop/dist"
+const dist = `client/desktop/dist/${which}`
 const name = `${channel.folder}-${version}-engine-${os}-${arch}.tar.gz`
 const file = join(dist, name)
 rmSync(file, { force: true })

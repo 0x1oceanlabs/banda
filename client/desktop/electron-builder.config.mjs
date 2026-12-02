@@ -4,7 +4,8 @@
 // scripts/node.mjs downloaded the Node the app carries (ADR 0090, step 5).
 import { CHANNELS, DESCRIPTION, REPOSITORY } from "./src/channel.ts"
 
-const channel = CHANNELS[process.env.BANDA_CHANNEL || "local"]
+const which = process.env.BANDA_CHANNEL || "local"
+const channel = CHANNELS[which]
 if (!channel) throw new Error("BANDA_CHANNEL is stable, dev or local.")
 const version = process.env.BANDA_VERSION
 if (!version) throw new Error("BANDA_VERSION names the version to pack.")
@@ -14,6 +15,10 @@ export default {
   appId: channel.appId,
   productName: channel.name,
   executableName: channel.folder,
+  // Each app in a folder of its own, as a release packs Banda and Banda
+  // Dev from one commit (ADR 0092, step 5b): scripts/package.sh and
+  // scripts/engine.mjs read the same one.
+  directories: { output: `dist/${which}` },
   // The version alone numbers the build, whatever a runner's environment
   // counts (ADR 0092, decision 5): both of a Mac's bundle versions are
   // MAJOR.N.PATCH, and Windows' file version MAJOR.N.PATCH.0.

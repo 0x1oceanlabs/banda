@@ -162,12 +162,12 @@ changed").
 ### Pack it
 
 ```sh
-scripts/package.sh dev    # or local
+scripts/package.sh dev    # or stable, or local
 ```
 
 It builds the engine for release, the page and the window, and packs an
 AppImage on Linux or an Apple silicon app in a zip on macOS, under
-`client/desktop/dist/` (ADR 0033). On Windows, under Git Bash, it packs a
+`client/desktop/dist/<channel>/` (ADR 0033). On Windows, under Git Bash, it packs a
 per-user installer for x64, with the Node the adapters run on there (ADR
 0090). `BANDA_VERSION` names its version; unset, it is Banda Local's,
 `0.0.0-local`. A release's is `MAJOR.N.0`, N counting main's commits up to

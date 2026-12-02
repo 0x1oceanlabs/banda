@@ -72,9 +72,15 @@ test("no workflow starts on a tag", () => {
   }
 })
 
-test("the release workflow packs only Banda Dev, numbered with no tag read", () => {
+test("the release workflow publishes only a Dev, which Banda Dev's pack alone makes, numbered with no tag read", () => {
   const workflow = text(".github/workflows/release.yml")
   expect(workflow.match(/\bchannel=\w+/g)).toEqual(["channel=dev"])
+  // Both apps are packed (ADR 0092, step 5b), and Banda's files are only
+  // added to the release Banda Dev's Linux pack made.
+  expect(workflow.match(/node scripts\/release\.mjs (?!add )/g)).toHaveLength(1)
+  expect(workflow).toContain(
+    "if: needs.which.outputs.publish == 'true' && matrix.app == 'dev'\n"
+  )
   expect(workflow).not.toMatch(
     /\bgit (tag|describe)\b|GITHUB_REF_NAME|github\.ref_name|refs\/tags|fetch-tags/
   )
