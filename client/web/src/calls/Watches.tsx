@@ -1,5 +1,7 @@
 import {
+  Component,
   memo,
+  type ReactNode,
   useCallback,
   useContext,
   useEffect,
@@ -15,12 +17,21 @@ import {
   HostsContext,
   type KeptHosts,
   liveIn,
+  namedIn,
+  otherBuild,
   sameEach,
   type Shown,
   useHostsBy,
 } from "@banda/core/react"
 import type { Listed, Report, Watch } from "@banda/ui/pane"
-import { dropHost, markAway, StoresContext, takeLists } from "./stores"
+import { toast } from "@banda/ui/components/sonner"
+import {
+  dropHost,
+  markAway,
+  type Stores,
+  StoresContext,
+  takeLists,
+} from "./stores"
 import { AS_OF, followRows } from "./as-of"
 import { useLowBattery } from "./battery"
 import { runs, watches } from "../registry"
@@ -141,7 +152,70 @@ function Elsewhere() {
   // A machine low on battery while its Agents work there warns once
   // (ADR 0097, decision 8).
   useLowBattery(hosts, stores)
-  return live.map((name) => <Remote key={name} hosts={hosts} name={name} />)
+  const builds = useHostsBy(buildsIn, sameEach)
+  return live.map((name, at) => (
+    // Drawn anew as that machine's build changes: one that did not fit
+    // is read again once it is updated.
+    <Fits
+      key={`${name} ${builds[at] ?? ""}`}
+      stores={stores}
+      name={name}
+      said={() => unfitWords(hosts, name)}
+    >
+      <Remote hosts={hosts} name={name} />
+    </Fits>
+  ))
+}
+
+/** Each live host's build beside this window's, in `liveIn`'s order:
+ * `otherBuild`'s words, none for the same build. */
+const buildsIn = (all: readonly Shown[]): string[] => {
+  const live = new Set(liveIn(all))
+  return all
+    .filter((one) => live.has(one.name))
+    .map((one) => otherBuild(one.state) ?? "")
+}
+
+/** What the window says of host `name` whose engine said what its
+ * Watches could not read. */
+export function unfitWords(hosts: KeptHosts, name: string): string {
+  const all = hosts.get()
+  const state = all.find((one) => one.name === name)?.state
+  const builds = state && otherBuild(state)
+  const whose = `${namedIn(all, name, hosts.seen).name}'s Banda said something this window cannot read`
+  return builds
+    ? `${whose} (${builds}). Its rows stay as they were until both are the same Banda.`
+    : `${whose}. Its rows stay as they were; what broke is in Settings → Problems.`
+}
+
+/**
+ * Another machine's Watches, kept from the rest of the window (#2026):
+ * what that machine's engine says is input from outside, and one of
+ * another version may say what this window's code cannot read. Then its
+ * Watches go, its rows stand as last heard (`markAway`), a toast says
+ * whose Banda it is and why, and the window and every other machine's
+ * rows go on. What broke is kept as a Problem, as anything a boundary
+ * catches is (main.tsx).
+ */
+export class Fits extends Component<
+  { stores: Stores; name: string; said: () => string; children: ReactNode },
+  { broke: boolean }
+> {
+  state = { broke: false }
+
+  static getDerivedStateFromError() {
+    return { broke: true }
+  }
+
+  componentDidCatch() {
+    const { stores, name, said } = this.props
+    markAway(stores, [name])
+    toast.error(said(), { id: `unfit ${name}` })
+  }
+
+  render() {
+    return this.state.broke ? null : this.props.children
+  }
 }
 
 /** A live host's Watches, on its Projects as its engine lists them. */
