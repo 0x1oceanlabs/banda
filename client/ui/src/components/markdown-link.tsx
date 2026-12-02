@@ -90,7 +90,7 @@ export function MarkdownLink({
       target="_blank"
       rel="noopener noreferrer"
       data-streamdown="link"
-      className="font-medium wrap-anywhere text-primary"
+      className="font-medium wrap-anywhere text-ring"
       title={url && open && href ? hint(href) : title}
       onClick={follow}
       onContextMenu={(event) => {
@@ -138,7 +138,7 @@ function PlaceLink({
       href={href}
       id={id}
       data-place=""
-      className="font-medium text-primary"
+      className="font-medium text-ring"
       onPointerEnter={tell}
       onFocus={tell}
       onClick={go}

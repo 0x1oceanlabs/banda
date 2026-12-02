@@ -54,7 +54,9 @@ bright_blue = { light = "#3b82f6", dark = "#93c5fd" }
 bright_magenta = { light = "#d946ef", dark = "#f0abfc" }
 
 [tokens]
-desk = "darker_background"
+# The light desk is a step greyer than the palette's, so the white tiles
+# and the panel stand apart on it by more than their line.
+desk = { light = "#ececee", dark = "darker_background" }
 primary = "foreground"
 primary-foreground = { light = "#fafafa" }
 secondary = { light = "#f4f4f5", dark = "#27272a" }
