@@ -94,7 +94,7 @@ Several machines, their doors, and what one draws of another.
 | [0106](0106-another-machine-s-panes-run-on-its-engine-and-this-device-only-draws-them.md) | Another machine's Panes run on its engine, and this device only draws them | **standing** | law 6 widened by 0124; decisions 3 and 9 amended by 0120 |
 | [0116](0116-a-thread-moves-to-a-project-on-another-machine-and-the-device-carries-it.md) | A Thread moves to a Project on another machine, and the device carries it | **standing** | untouched; 0124 promises a later ADR for moving a Thread by the engines |
 | [0120](0120-what-stage-2-left-for-another-machine-goes-by-the-roads-it-built.md) | What stage 2 left for another machine goes by the roads it built | **standing** | built, steps 1 to 11 |
-| [0142](0142-a-link-from-another-machine-s-pane-opens-in-banda-s-browser-on-this-device.md) | A link from another machine's Pane opens in Banda's browser on this device | proposed | amends 0106 decision 3 and 0120 decision 2 once accepted; nothing built |
+| [0142](0142-a-link-from-another-machine-s-pane-opens-in-banda-s-browser-on-this-device.md) | A link to another machine's own address opens in Banda's browser, as a tab of that machine | proposed | rewritten 2026-12-02 by ADR 0132's road (a machine's tab, no forward into a device's tab); amends 0120 decision 2 once built; nothing built |
 | [0124](0124-every-client-reaches-every-machine-by-one-road-at-its-door-by-its-own-key.md) | Every client reaches every machine by one road: at its door, by its own key | **standing** | built through SE5; old ssh road stays until every machine has the door |
 
 ### Apps
