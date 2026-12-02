@@ -1104,6 +1104,7 @@ fn an_agent_reaches_banda_through_banda_mcp() {
                 "browser_act",
                 "browser_wait_for",
                 "browser_handoff",
+                "browser_close",
                 "link_pull_request",
                 "unlink_pull_request",
                 "list_task_pull_requests",

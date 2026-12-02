@@ -130,8 +130,7 @@ PR.
     `browser.toml`. Then `browser.heard` says so, and the Task's Agent
     gets the Person's message, in the words a window's tab says it. A
     pass that names no Thread is refused with the setting that allows
-    the site. `browser_handoff` is refused: no Pane shows a machine's
-    tab yet, so nothing asks the Person there. Where the system
+    the site. Where the system
     keeps Chromium's sandbox from the fetched Chromium (Ubuntu), the
     Person allows it once: the engine runs its setup in steps
     (`setup.rs`, `browser.setup` and its three; ADR 0140's sheet), Allow
@@ -157,6 +156,27 @@ PR.
     no setting for Agents stops them; dropping the stream ends the
     watch, and the tab lives on. `browser.tabs` says each tab's
     `place`, `window` or `machine`.
+  - The Person acts in a machine's tab (ADR 0132, slice 3, part a; the
+    Pane's part is not built yet): `browser.input` takes what their
+    Pane heard of their pointer, wheel, keys, text and fingers, in the
+    page's CSS pixels, under the Pane's own watch
+    (`apps/browser/engine/src/acting.rs`), and the driver does each by
+    CDP's `Input` domain, in an order of its own that waits for no
+    Agent's call (`apps/browser/driver/src/input.ts`). The page is laid
+    out for the watcher who acted last. A watch also says `typing`,
+    whether the page's focus is where one types, and `copied`, the text
+    the Person copied or cut, to the watch that did. Each Agent that
+    called on the tab hears once, in its next answer, that the Person
+    acted. `browser.stop` stops the Agent whose call came to the tab
+    last, until `browser.let_drive`; `browser_handoff` hands the tab to
+    the Person, until `browser.hand_back`, which answers whose step it
+    was. Both waits are the engine's, with the tab (`machine.rs`): an
+    Agent's call that meets one is refused in the window's words, and a
+    watch's `state` says `stopped` and `handed`, and the `question` to
+    answer for a site. `browser.close`, the tool `browser_close`,
+    closes a machine's tab for everyone. `browser.open` with `machine`
+    opens the Person's tab on the machine beside an open window. A file
+    chooser a page opens there is cancelled.
   - The Pane draws it (`apps/browser/pane/src/watching.ts`,
     `use-watch.ts`): a tab of a browser Pane that names a machine's tab
     (`Tab.machine`) has no page here, and its slot shows the frames,

@@ -21,8 +21,9 @@
 //! which the Person starts in Settings or from a Task that asks them.
 //!
 //! The Person's Pane watches a machine's tab as a stream of its frames
-//! (`watching.rs`).
+//! (`watching.rs`), and acts in it (`acting.rs`).
 
+pub mod acting;
 pub mod asks;
 pub mod chromium;
 pub mod driver;
@@ -32,6 +33,7 @@ pub mod setup;
 mod site;
 mod watching;
 
+pub use acting::{Acts, Button, Handed, Input, KeyDid, PointerDid, Question, TouchDid, TouchPoint};
 use banda_kernel::host::Node;
 use banda_kernel::{
     Call, Error, Kind, Module, ModuleProject, Nothing, Picture, Refusal, Right, Stream, Tool,
@@ -217,6 +219,13 @@ pub struct Open {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub url: Option<String>,
+    /// Opens it on the machine even while a window is open there: the
+    /// Person's Pane says it, for a tab it then watches. An Agent's is
+    /// not heard: its tab opens where `browser_open` says.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    #[schemars(skip)]
+    pub machine: bool,
 }
 
 /// Where `browser_navigate` takes a tab.
@@ -501,12 +510,18 @@ impl Browser {
     }
 
     /// A new tab, blank or at an address: in the window while one is open
-    /// on this machine, else on the machine (ADR 0132, decision 1).
+    /// on this machine, else on the machine (ADR 0132, decision 1); and
+    /// on the machine where the Person says so.
     async fn open(&self, call: Call, open: Open) -> Result<String, Refusal> {
         if let Some(url) = &open.url {
             address(url)?;
         }
-        let shown: Shown = if call.project().window_open() {
+        let machine = open.machine && call.participant().agent().is_none();
+        let open = Open {
+            machine: false,
+            ..open
+        };
+        let shown: Shown = if call.project().window_open() && !machine {
             call.ask_window("open", &open, MOVING).await?
         } else {
             self.machine.open(&call, &open, MOVING).await?
@@ -566,8 +581,8 @@ impl Browser {
 
     /// Hands a tab to the Person for a step that is theirs (ADR 0029,
     /// decisions 6 and 7, E): the tab asks them, and its Thread waits. A
-    /// machine's tab the Person only watches yet, so it is not handed
-    /// over (ADR 0132, slice 3).
+    /// machine's tab waits with the engine, and its watchers hear so
+    /// (ADR 0132, slice 3).
     async fn handoff(&self, call: Call, hand: Handoff) -> Result<String, Refusal> {
         // The words round it say where it ends.
         let why = hand.why.trim().trim_end_matches('.').trim_end();
@@ -580,13 +595,10 @@ impl Browser {
             why: cut(why).to_owned(),
             ..hand
         };
-        if let Place::Machine(_) = self.machine.place(&call, hand.tab)? {
-            return Err(Refusal::conflict(
-                "Your Person can watch this tab, and cannot act in it yet. Say what you need \
-                 from them in your message instead.",
-            ));
+        match self.machine.place(&call, hand.tab)? {
+            Place::Machine(_) => self.machine.handoff(&call, hand.tab, &hand.why)?,
+            Place::Window => call.ask_window("handoff", &hand, LISTING).await?,
         }
-        let () = call.ask_window("handoff", &hand, LISTING).await?;
         Ok(format!(
             "Handed tab {} to your Person. End your turn now: their message says when \
              they are done, and you carry on then.",
@@ -626,6 +638,28 @@ impl Browser {
 
     async fn watched(&self, call: Call, seen: Seen) -> Result<(), Refusal> {
         self.machine.watched(&call, &seen).await
+    }
+
+    async fn input(&self, call: Call, acts: Acts) -> Result<(), Refusal> {
+        self.machine.input(&call, &acts).await
+    }
+
+    async fn stop(&self, call: Call, one: OneTab) -> Result<(), Refusal> {
+        self.machine.stop(&call, one.tab, true)
+    }
+
+    async fn let_drive(&self, call: Call, one: OneTab) -> Result<(), Refusal> {
+        self.machine.stop(&call, one.tab, false)
+    }
+
+    async fn hand_back(&self, call: Call, one: OneTab) -> Result<Handed, Refusal> {
+        self.machine.hand_back(&call, one.tab)
+    }
+
+    /// Closes a machine's tab, and says so in a line.
+    async fn close(&self, call: Call, one: OneTab) -> Result<String, Refusal> {
+        self.machine.close(&call, one.tab).await?;
+        Ok(format!("Closed tab {}.", one.tab))
     }
 
     async fn lent(&self, call: Call, ask: LentAsk) -> Result<(), Refusal> {
@@ -892,8 +926,8 @@ banda_kernel::methods! {
         /// Project's own browser profile, apart from your Person's. With
         /// no window of Banda open on your machine, it runs in the
         /// machine's own browser: your Person can watch that tab from any
-        /// of their devices, and cannot act in it yet. It answers the
-        /// tab's id, address and title.
+        /// of their devices, and act in it. It answers the tab's id,
+        /// address and title.
         call open(Open) -> String, Write, tool "browser_open";
         /// Takes a tab to an http or https address, or back, forward or
         /// reload, and waits for the page to load. It answers the tab's
@@ -950,11 +984,38 @@ banda_kernel::methods! {
         /// out for the Pane that began to watch last. Dropping the stream
         /// ends the watch; the tab lives on. Only the Person watches, and
         /// no setting for Agents stops them; a window's tab shows itself.
+        /// It also says the Question that asks for a site, the Agent the
+        /// Person stopped, the Agent that handed them the tab, whether
+        /// the page's focus is where one types, and what they copied.
         stream watch(Watch) -> Watched, Read;
         /// The Pane drew a frame of its watch, so the latest there is
         /// then comes next: a slow watcher misses frames, and none waits
         /// in a queue.
         call watched(Seen) -> (), Read;
+        /// What the Person did in a machine's tab they watch, in order:
+        /// their pointer, wheel, keys, text and fingers, in the page's
+        /// CSS pixels (ADR 0132, decision 6). `watch` is their Pane's own
+        /// watch of the tab: the page is laid out for the one who acted
+        /// last. Nothing locks: an Agent may act there meanwhile, and its
+        /// next answer says the Person did. Only the Person acts so, and
+        /// no setting for Agents stops them.
+        call input(Acts) -> (), Write;
+        /// The Person stops the Agent that drives a machine's tab, the
+        /// one whose call came to it last: its calls there are refused
+        /// until let_drive. Other Agents are not stopped; with none to
+        /// stop, nothing changes (ADR 0132, decision 5).
+        call stop(OneTab) -> (), Decide;
+        /// Ends that stop: the Agent may use the tab again.
+        call let_drive(OneTab) -> (), Decide;
+        /// The Person hands back a machine's tab an Agent handed them
+        /// with browser_handoff. It answers which Agent that was and for
+        /// what, for the Pane to tell it in its Task; a tab not handed
+        /// over is refused.
+        call hand_back(OneTab) -> Handed, Decide;
+        /// Closes a tab that runs in the machine's own browser, one with
+        /// an id of 100001 or more, for everyone who watches it. A tab in
+        /// Banda's window is your Person's to close there.
+        call close(OneTab) -> String, Write, tool "browser_close";
     }
 }
 

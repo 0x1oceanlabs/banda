@@ -30,12 +30,15 @@ export type Viewer = {
 }
 
 /** What a watcher hears, as the contract has it, without what the
- * engine adds: the watch's id on a frame, the site its Agent asks for,
- * and an end's words. A frame is acked by its number. */
+ * engine adds: the watch's id on a frame, the site its Agent asks for
+ * and who waits in the tab, and an end's words. A frame is acked by its
+ * number. */
 export type Watching =
   | Omit<Extract<Told, { kind: "frame" }>, "watch">
   | Extract<Told, { kind: "page" }>
   | { kind: "state"; driver: Driving | null }
+  | Extract<Told, { kind: "typing" }>
+  | Extract<Told, { kind: "copied" }>
   | { kind: "ended"; why: "closed" }
 
 /** The least side a watcher lays a page out at. The longest is `EDGE`,
@@ -105,7 +108,8 @@ type Watcher = {
 /** A tab's watchers, while it has any. */
 export type Watched = {
   /** A new watcher, by its id: it hears where the page is, who drives
-   * it, and its picture, at once. */
+   * it, that its focus is where one types when it is, and its picture,
+   * at once. */
   add(watch: number): void
   /** The watcher `watch` drew the frame `frame`. */
   ack(watch: number, frame: number): void
@@ -114,19 +118,27 @@ export type Watched = {
   remove(watch: number): boolean
   /** Whether a sharp picture is taken for a page laid out at `scale`. */
   sharpen(scale: number): void
+  /** The page was laid out anew. Chromium does not always picture a
+   * still page again then, and its watchers would keep the old one: so
+   * its screencast starts again, which pictures the page at once. */
+  again(): void
   /** Who drives the tab now. */
   drive(driver: Driving | null): void
+  /** Whether the page's focus is where one types now. */
+  typing(on: boolean): void
   /** The tab closed: every watcher hears so. */
   end(): void
 }
 
 /** Starts watching a tab over `session`, its own CDP session: `say`
- * tells one watcher something. */
+ * tells one watcher something, and `typing` whether the page's focus is
+ * where one types. */
 export async function watched(
   session: CDPSession,
   dialogs: Dialogs,
   driver: () => Driving | null,
-  say: (watch: number, event: Watching) => void
+  say: (watch: number, event: Watching) => void,
+  typing: () => boolean = () => false
 ): Promise<Watched> {
   const watchers = new Map<number, Watcher>()
   const all = (event: Watching) => {
@@ -274,12 +286,14 @@ export async function watched(
   session.on("Target.targetInfoChanged", changed)
   await session.send("Target.setDiscoverTargets", { discover: true })
   // A frame is the page's own size, whatever its layout.
-  await session.send("Page.startScreencast", {
-    format: "jpeg",
-    quality: MOVING,
-    maxWidth: EDGE,
-    maxHeight: EDGE,
-  })
+  const casting = () =>
+    session.send("Page.startScreencast", {
+      format: "jpeg",
+      quality: MOVING,
+      maxWidth: EDGE,
+      maxHeight: EDGE,
+    })
+  await casting()
 
   const stop = () => {
     over = true
@@ -296,6 +310,7 @@ export async function watched(
       watchers.set(watch, { flying: undefined, seen: 0 })
       say(watch, { kind: "page", ...at })
       say(watch, { kind: "state", driver: driver() })
+      if (typing()) say(watch, { kind: "typing", on: true })
       offer()
     },
     ack: (watch, frame) => {
@@ -317,7 +332,17 @@ export async function watched(
       sharp = scale > 1
       rest()
     },
+    again: () => {
+      if (over) return
+      // What Chromium waited for an ack of went with the old screencast.
+      owed = []
+      // Both at once, in this order: the browser takes them so, and
+      // a stop that comes after stops this one too.
+      quiet(session.send("Page.stopScreencast"))
+      quiet(casting())
+    },
     drive: (driver) => all({ kind: "state", driver }),
+    typing: (on) => all({ kind: "typing", on }),
     end: () => {
       all({ kind: "ended", why: "closed" })
       watchers.clear()

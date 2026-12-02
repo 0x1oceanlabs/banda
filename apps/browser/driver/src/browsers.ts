@@ -12,6 +12,7 @@ import { setTimeout as sleep } from "node:timers/promises"
 import type {
   Dialog,
   Driving,
+  Input,
   ReadTab,
   Screenshot,
   SeenTab,
@@ -38,6 +39,14 @@ import {
 } from "./decode"
 import { held, waitsFor } from "./dialogs"
 import { act, type Pointing, timedOut, waitFor } from "./hands"
+import {
+  copies,
+  dispatch,
+  inputsOf,
+  refocuses,
+  SELECTED,
+  TYPING,
+} from "./input"
 import { keyboard } from "./keys"
 import { ANSWERING, during, go, HISTORY, read, SETTLING, shown } from "./page"
 import { messageOf, noTab, Refusal } from "./refusal"
@@ -53,6 +62,9 @@ import {
 
 /** How long a profile's Chromium runs on once its last tab closed. */
 const IDLE = 60_000
+/** How long after a tab went to its first address its history is asked
+ * for again, when the browser had no page to ask the first time. */
+const RESETTING = 100
 
 /** The size a page is laid out for and pictured at, until a watcher's
  * Pane sets its own (watch.ts). */
@@ -72,11 +84,16 @@ export type Options = {
   sandbox?: boolean
 }
 
+/** How long a page has to say what is read from it for the Person: one
+ * that is busy holds up none of their acts. */
+const SAYING = 1_000
+
 /** What answers the driver's requests. */
 export type Calls = {
   /** Does `method` with `params`, and answers what it gives: refused
    * with a `Refusal`. Calls on one tab run one after another, in the
-   * order they came. */
+   * order they came; the Person's acts there in an order of their own,
+   * which waits for none of those. */
   call(method: string, params: Fields): Promise<unknown>
   /** Closes every Chromium it started. */
   close(): Promise<void>
@@ -123,6 +140,11 @@ type Tab = {
   readonly viewers: Map<number, Viewer>
   layout: Viewer | undefined
   viewed: Promise<unknown>
+  /** The Person's last acts in it, which their next wait for. */
+  acting: Promise<unknown>
+  /** Whether its page's focus is where one types, as its watchers were
+   * told last. */
+  typing: boolean
 }
 
 /** A name in `folder` no file has, as `name` or with a number after it,
@@ -199,6 +221,20 @@ export function browsers(options: Options, log = console.error): Calls {
     })
   }
 
+  /** No Person picks a file on the machine yet: a chooser `tab`'s page
+   * opens is cancelled, as the page hears, from now on. */
+  const unchosen = async (tab: Tab) => {
+    try {
+      const session = await tab.session()
+      await session.send("Page.setInterceptFileChooserDialog", {
+        enabled: true,
+        cancel: true,
+      })
+    } catch {
+      // A tab that closed opens none.
+    }
+  }
+
   /** `page` of `profile` as a tab: with the next id, when it is none
    * yet. */
   const keep = (profile: Profile, page: Page): Tab => {
@@ -210,7 +246,12 @@ export function browsers(options: Options, log = console.error): Calls {
       page,
       profile,
       dialogs: held(page),
-      session: () => (session ??= profile.context.newCDPSession(page)),
+      session: () =>
+        (session ??= profile.context.newCDPSession(page).catch((error) => {
+          // One that did not open is asked for again.
+          session = undefined
+          throw error
+        })),
       downloading: new Set(),
       last: Promise.resolve(),
       tree: "",
@@ -219,12 +260,17 @@ export function browsers(options: Options, log = console.error): Calls {
       viewers: new Map(),
       layout: undefined,
       viewed: Promise.resolve(),
+      acting: Promise.resolve(),
+      typing: false,
     }
     pages.set(page, tab)
     tabs.set(tab.id, tab)
     profile.tabs.set(tab.id, tab)
     clearTimeout(profile.quitting)
     page.on("download", (download) => save(tab, download))
+    // A new page has its focus elsewhere.
+    page.on("domcontentloaded", () => void typed(tab))
+    void unchosen(tab)
     page.on("close", () => {
       gone(tab)
       rest(profile)
@@ -354,8 +400,8 @@ export function browsers(options: Options, log = console.error): Calls {
     title: await titleOf(tab).catch(() => ""),
   })
 
-  /** The tab as it is left: no Person acts in a tab of the driver's yet,
-   * so none touched it. */
+  /** The tab as it is left. Whether the Person touched it is the
+   * engine's to say, which hears each of their acts. */
   const left = (tab: Tab, changed: Partial<Shown> = {}) =>
     shown(tab.id, tab.page, tab.dialogs, () => titleOf(tab), changed)
 
@@ -405,8 +451,15 @@ export function browsers(options: Options, log = console.error): Calls {
       }
       // A tab opened at an address has been nowhere before it: not at
       // the blank page Chromium made it with.
+      // The tab's session is open since before the page went there, and
+      // is with no page for a moment as the browser changes its process:
+      // asked once more then. A tab that keeps the blank page behind it
+      // is a tab all the same.
       const session = await tab.session()
-      await session.send("Page.resetNavigationHistory")
+      const reset = () => session.send("Page.resetNavigationHistory")
+      await reset()
+        .catch(() => sleep(RESETTING).then(reset))
+        .catch(() => {})
       return await left(tab)
     } finally {
       profile.opening--
@@ -538,6 +591,7 @@ export function browsers(options: Options, log = console.error): Calls {
   const laid = async (tab: Tab, viewer: Viewer) => {
     if (JSON.stringify(viewer) === JSON.stringify(tab.layout)) return
     await layOut(tab.page, await tab.session(), viewer)
+    tab.watch?.again()
     tab.layout = viewer
   }
 
@@ -552,7 +606,8 @@ export function browsers(options: Options, log = console.error): Calls {
       session,
       tab.dialogs,
       () => tab.driver,
-      (watch, event) => say(watch, event)
+      (watch, event) => say(watch, event),
+      () => tab.typing
     )
     if (tab.page.isClosed()) {
       gone(tab)
@@ -563,6 +618,7 @@ export function browsers(options: Options, log = console.error): Calls {
     tab.watch.sharpen(viewer.scale)
     tab.watch.add(watch)
     tab.viewers.set(watch, viewer)
+    void typed(tab)
     return null
   }
 
@@ -575,6 +631,7 @@ export function browsers(options: Options, log = console.error): Calls {
     if (!tab.watch) return null
     if (tab.watch.remove(watch)) {
       tab.watch = undefined
+      tab.typing = false
       return null
     }
     const viewer = [...tab.viewers.values()].at(-1)
@@ -582,6 +639,74 @@ export function browsers(options: Options, log = console.error): Calls {
     // A tab that closed meanwhile is laid out for no one.
     await laid(tab, viewer).catch(() => {})
     tab.watch?.sharpen(viewer.scale)
+    return null
+  }
+
+  /** What `expression`, which only reads, says of `tab`'s page; nothing
+   * of a page that shows a dialog, is busy for `SAYING`, or went. */
+  const said = async <A>(tab: Tab, expression: string) => {
+    try {
+      const session = await tab.session()
+      const reading = await unlessDialog(tab, () =>
+        Promise.race([
+          session.send("Runtime.evaluate", { expression, returnByValue: true }),
+          sleep(SAYING).then(() => undefined),
+        ])
+      )
+      if ("done" in reading) return reading.done?.result.value as A | undefined
+    } catch {
+      // A tab that closed says nothing.
+    }
+    return undefined
+  }
+
+  /** Tells `tab`'s watchers whether its page's focus is where one types
+   * now, when that changed: a phone's Pane shows its keyboard then. What
+   * moves the focus besides the Person's acts and a new page is heard at
+   * their next act. */
+  const typed = async (tab: Tab) => {
+    if (!tab.watch) return
+    const on = await said<boolean>(tab, TYPING)
+    if (on === undefined || on === tab.typing || !tab.watch) return
+    tab.typing = on
+    tab.watch.typing(on)
+  }
+
+  /** `work` among the Person's acts in `tab`, once those before it are
+   * done. Not in the tab's turn: an Agent's call that waits there holds
+   * up no Person, and both may act. */
+  const inHand = <A>(tab: Tab, work: () => Promise<A>): Promise<A> => {
+    const turn = tab.acting.then(work)
+    tab.acting = turn.catch(() => {})
+    return turn
+  }
+
+  /** Does `inputs`, the Person's acts from the watch `watch`, in `tab`,
+   * in order. The page is laid out for that watch first, when it is for
+   * another: for the one who acted last. A dialog the page opens stops
+   * it, and the acts left with it. */
+  const put = async (tab: Tab, watch: number, inputs: Input[]) => {
+    const viewer = tab.viewers.get(watch)
+    if (viewer && JSON.stringify(viewer) !== JSON.stringify(tab.layout))
+      await viewing(tab, async () => {
+        // It went meanwhile: the page is for those who stay.
+        if (tab.viewers.get(watch) !== viewer) return
+        // The last of them now, for when another goes.
+        tab.viewers.delete(watch)
+        tab.viewers.set(watch, viewer)
+        await laid(tab, viewer)
+        tab.watch?.sharpen(viewer.scale)
+      })
+    const session = await tab.session()
+    let refocused = false
+    for (const input of inputs) {
+      const copied = copies(input) ? await said<string>(tab, SELECTED) : ""
+      const done = await unlessDialog(tab, () => dispatch(session, input))
+      if ("dialog" in done) break
+      if (copied) say(watch, { kind: "copied", text: copied })
+      refocused ||= refocuses(input)
+    }
+    if (refocused) await typed(tab)
     return null
   }
 
@@ -670,6 +795,16 @@ export function browsers(options: Options, log = console.error): Calls {
             throw tab.page.isClosed() ? noTab(tab.id) : error
           }
         )
+      }
+      case "input": {
+        const tab = named(params)
+        const watch = countOf(params, "watch")
+        const inputs = inputsOf(params)
+        if (watching.get(watch) !== tab)
+          throw new Refusal({
+            message: `The watch ${watch} is none of tab ${tab.id}'s.`,
+          })
+        return inHand(tab, () => put(tab, watch, inputs))
       }
       case "watched": {
         // A watch that ended has no frame to ack.

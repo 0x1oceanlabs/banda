@@ -24,6 +24,7 @@
 //!   (`apps/browser/pane/src/threads.ts`, `SAID`). The rule is in place
 //!   before the Agent tries again. Of a setup, it comes once that ended.
 
+use crate::acting::Question;
 use crate::settings::{SiteRule, site_key};
 use crate::setup::Setups;
 use banda_kernel::{AgentId, Call, EventFilter, Listener, ModuleProject, Named, Refusal};
@@ -108,11 +109,17 @@ struct AskedSetup {
     choices: [Choice; 2],
 }
 
-/// A Question that waits: whose call asked it, and of which site; or the
-/// setup's, of a Thread.
+/// A Question that waits: whose call asked it, in which Thread, and of
+/// which site; or the setup's, of a Thread.
 enum Open {
-    Site { agent: AgentId, site: String },
-    Setup { thread: Uuid },
+    Site {
+        agent: AgentId,
+        thread: String,
+        site: String,
+    },
+    Setup {
+        thread: Uuid,
+    },
 }
 
 /// Where a Thread's Question on the setup is.
@@ -161,11 +168,21 @@ impl Asks {
         state.answers.get(&(agent, site.to_owned())).copied()
     }
 
-    /// Whether the Agent whose id is `agent` waits for the Person's say
-    /// on `site`.
-    pub(crate) fn asking(&self, agent: &str, site: &str) -> bool {
-        let asks = |open: &Open| matches!(open, Open::Site { agent: by, site: of } if by.to_string() == agent && of == site);
-        self.state().open.values().any(asks)
+    /// The Question in which the Agent whose id is `agent` waits for the
+    /// Person's say on `site`, if it does.
+    pub(crate) fn asking(&self, agent: &str, site: &str) -> Option<Question> {
+        let state = self.state();
+        state.open.iter().find_map(|(ask, open)| match open {
+            Open::Site {
+                agent: by,
+                thread,
+                site: of,
+            } if by.to_string() == agent && of == site => Some(Question {
+                thread: thread.clone(),
+                ask: ask.clone(),
+            }),
+            _ => None,
+        })
     }
 
     /// Tells of each Question that begins to wait, or stops.
@@ -191,12 +208,17 @@ impl Asks {
         let ask = Uuid::now_v7().to_string();
         {
             let mut state = self.state();
-            let asked = |open: &Open| matches!(open, Open::Site { agent: by, site: of } if *by == agent && of == site);
+            let asked = |open: &Open| matches!(open, Open::Site { agent: by, site: of, .. } if *by == agent && of == site);
             if state.open.values().any(asked) {
                 return Ok(());
             }
-            let site = site.to_owned();
-            state.open.insert(ask.clone(), Open::Site { agent, site });
+            let (thread, site) = (thread.to_string(), site.to_owned());
+            let open = Open::Site {
+                agent,
+                thread,
+                site,
+            };
+            state.open.insert(ask.clone(), open);
         }
         self.changed();
         let on = match named {
@@ -364,7 +386,7 @@ impl Asks {
                             self.state().setups.insert(asked, SetupAsk::Told);
                             heard("Not now: carry on without Banda's browser.".to_owned())
                         }),
-                        Some(Open::Site { agent, site }) => {
+                        Some(Open::Site { agent, site, .. }) => {
                             (self.take(agent, site, choice, write.as_ref())).map(heard)
                         }
                         None => None,
@@ -485,6 +507,7 @@ async fn asked_before(
             }
             return Some(Open::Site {
                 agent: event.author.agent()?,
+                thread: thread.to_owned(),
                 site: event.payload["site"].as_str()?.to_owned(),
             });
         }

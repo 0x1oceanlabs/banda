@@ -36,6 +36,11 @@ export type { WatchEnd } from "./generated/browser/WatchEnd"
 export type { Seen } from "./generated/browser/Seen"
 export type { Driving } from "./generated/browser/Driving"
 export type { Point } from "./generated/browser/Point"
+export type { Acts } from "./generated/browser/Acts"
+export type { Input } from "./generated/browser/Input"
+export type { TouchPoint } from "./generated/browser/TouchPoint"
+export type { Handed } from "./generated/browser/Handed"
+export type { Question } from "./generated/browser/Question"
 
 /** Banda's browser, as `banda look` gives it with no `browser.toml`: for
  * before the first look and outside the desktop. */

@@ -2,16 +2,19 @@
 //! a stream of what its Pane draws. The driver makes the pictures and
 //! paces them (`apps/browser/driver/src/watch.ts`); this hands them on,
 //! with the watch's id for the ack, and adds what only the engine knows:
-//! whether the tab's Agent waits for the Person's say on the page's site
-//! (`asks.rs`).
+//! whether the tab's Agent waits for the Person's say on the page's site,
+//! and in which Question (`asks.rs`); and the Agent the Person stopped
+//! there, or the one that handed them the tab (`machine.rs`).
 //!
 //! A stream has no way back, so the ack is a call, `browser.watched`. A
 //! watch ends as its stream is dropped: the driver is told, and stops
 //! its screencast with the last one. A tab that closes, and a driver that
 //! ends, end the stream with why.
 
+use crate::acting::{Handed, Question};
 use crate::asks::Asks;
 use crate::driver::{Driver, STOPPED_WATCHED};
+use crate::machine::{Tabs, Waits};
 use crate::{LISTING, site};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -87,7 +90,30 @@ pub enum Watched {
         /// Person for the site of this page.
         #[serde(default)]
         asks: Option<String>,
+        /// The Question in that Agent's Task that asks for `asks`, which
+        /// `agents.answer` answers: `once`, `always` or `deny`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        question: Option<Question>,
+        /// The Agent the Person stopped in this tab, by its id, until
+        /// they let it drive again.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        stopped: Option<String>,
+        /// The Agent that handed the tab to the Person, and for what,
+        /// until they hand it back.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        handed: Option<Handed>,
     },
+    /// Whether the page's focus is where one types: a text field, or
+    /// text one may edit. First when it is, and as it changes: a phone's
+    /// Pane shows its keyboard meanwhile.
+    Typing { on: bool },
+    /// The text the Person copied or cut in the page, with Ctrl or Meta
+    /// and C or X: for their own device's clipboard. Only the watch that
+    /// pressed the keys hears it.
+    Copied { text: String },
     /// The watch is over, and the stream ends after it.
     Ended {
         why: WatchEnd,
@@ -141,25 +167,31 @@ pub(crate) async fn follow(
     mut told: mpsc::UnboundedReceiver<Value>,
     driver: Arc<Driver>,
     asks: Arc<Asks>,
+    tabs: Arc<Tabs>,
     hears: mpsc::Sender<Value>,
 ) {
     let say = async |said: &Watched| {
         let said = serde_json::to_value(said).map_err(|_| Gone)?;
         hears.send(said).await.map_err(|_| Gone)
     };
-    let mut asked = asks.changes();
+    let (mut asked, mut waited) = (asks.changes(), tabs.changes());
     let (mut driving, mut url) = (None::<Driving>, String::new());
-    // The site its Agent's Task asks for, as last said.
-    let mut asking = None::<String>;
+    // Whether the driver said who drives yet: no state is said before.
+    let mut stated = false;
+    // The site its Agent's Task asks for, with its Question, and who
+    // waits in the tab, as last said.
+    let mut waiting = (None::<(String, Question)>, Waits::default());
     let asks_now = |driving: &Option<Driving>, url: &str| {
         let site = site::at(url)?.site;
-        asks.asking(&driving.as_ref()?.agent, &site).then_some(site)
+        let question = asks.asking(&driving.as_ref()?.agent, &site)?;
+        Some((site, question))
     };
     let gone: Result<(), Gone> = async {
         loop {
             let event = tokio::select! {
                 event = told.recv() => event,
                 Ok(()) = asked.changed() => Some(Value::Null),
+                Ok(()) = waited.changed() => Some(Value::Null),
                 () = hears.closed() => return Err(Gone),
             };
             let Some(mut event) = event else {
@@ -176,7 +208,7 @@ pub(crate) async fn follow(
                 match serde_json::from_value(event) {
                     Ok(Watched::State { driver, .. }) => {
                         driving = driver;
-                        state = true;
+                        (state, stated) = (true, true);
                     }
                     Ok(Watched::Ended { why, .. }) => {
                         let message = format!("Tab {tab} was closed.");
@@ -188,14 +220,26 @@ pub(crate) async fn follow(
                             url = at;
                         }
                     }
+                    Ok(said @ (Watched::Typing { .. } | Watched::Copied { .. })) => {
+                        say(&said).await?;
+                    }
                     _ => tracing::warn!("the browser's driver told a watch what is no event"),
                 }
             }
-            let site = asks_now(&driving, &url);
-            if state || site != asking {
-                asking = site;
-                let (driver, asks) = (driving.clone(), asking.clone());
-                say(&Watched::State { driver, asks }).await?;
+            let now = (asks_now(&driving, &url), tabs.waits(tab));
+            if state || (stated && now != waiting) {
+                waiting = now;
+                let (asking, Waits { stopped, handed }) = waiting.clone();
+                let (asks, question) = asking.unzip();
+                let driver = driving.clone();
+                say(&Watched::State {
+                    driver,
+                    asks,
+                    question,
+                    stopped,
+                    handed,
+                })
+                .await?;
             }
         }
     }

@@ -104,7 +104,8 @@ async fn with_no_window_the_tools_are_listed_and_a_banda_with_no_driver_opens_no
             "browser_navigate",
             "browser_act",
             "browser_wait_for",
-            "browser_handoff"
+            "browser_handoff",
+            "browser_close"
         ]
     );
     // No window and no machine's tab: there are none, and none to name.

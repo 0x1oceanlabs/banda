@@ -4,6 +4,8 @@ import type { CommandMethod } from "../CommandMethod";
 import type { Nothing } from "../Nothing";
 import type { StreamMethod } from "../StreamMethod";
 import type { Act } from "./Act";
+import type { Acts } from "./Acts";
+import type { Handed } from "./Handed";
 import type { Handoff } from "./Handoff";
 import type { LentAsk } from "./LentAsk";
 import type { Navigate } from "./Navigate";
@@ -55,8 +57,8 @@ screenshot: CallMethod<OneTab, Screenshot>,
  * Project's own browser profile, apart from your Person's. With
  * no window of Banda open on your machine, it runs in the
  * machine's own browser: your Person can watch that tab from any
- * of their devices, and cannot act in it yet. It answers the
- * tab's id, address and title.
+ * of their devices, and act in it. It answers the tab's id,
+ * address and title.
  */
 open: CallMethod<Open, string>, 
 /**
@@ -133,6 +135,9 @@ setup_cancel: CallMethod<Nothing, null>,
  * out for the Pane that began to watch last. Dropping the stream
  * ends the watch; the tab lives on. Only the Person watches, and
  * no setting for Agents stops them; a window's tab shows itself.
+ * It also says the Question that asks for a site, the Agent the
+ * Person stopped, the Agent that handed them the tab, whether
+ * the page's focus is where one types, and what they copied.
  */
 watch: StreamMethod<Watch, Watched>, 
 /**
@@ -140,4 +145,38 @@ watch: StreamMethod<Watch, Watched>,
  * then comes next: a slow watcher misses frames, and none waits
  * in a queue.
  */
-watched: CallMethod<Seen, null>, };
+watched: CallMethod<Seen, null>, 
+/**
+ * What the Person did in a machine's tab they watch, in order:
+ * their pointer, wheel, keys, text and fingers, in the page's
+ * CSS pixels (ADR 0132, decision 6). `watch` is their Pane's own
+ * watch of the tab: the page is laid out for the one who acted
+ * last. Nothing locks: an Agent may act there meanwhile, and its
+ * next answer says the Person did. Only the Person acts so, and
+ * no setting for Agents stops them.
+ */
+input: CallMethod<Acts, null>, 
+/**
+ * The Person stops the Agent that drives a machine's tab, the
+ * one whose call came to it last: its calls there are refused
+ * until let_drive. Other Agents are not stopped; with none to
+ * stop, nothing changes (ADR 0132, decision 5).
+ */
+stop: CallMethod<OneTab, null>, 
+/**
+ * Ends that stop: the Agent may use the tab again.
+ */
+let_drive: CallMethod<OneTab, null>, 
+/**
+ * The Person hands back a machine's tab an Agent handed them
+ * with browser_handoff. It answers which Agent that was and for
+ * what, for the Pane to tell it in its Task; a tab not handed
+ * over is refused.
+ */
+hand_back: CallMethod<OneTab, Handed>, 
+/**
+ * Closes a tab that runs in the machine's own browser, one with
+ * an id of 100001 or more, for everyone who watches it. A tab in
+ * Banda's window is your Person's to close there.
+ */
+close: CallMethod<OneTab, string>, };

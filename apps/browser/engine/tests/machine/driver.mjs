@@ -104,6 +104,33 @@ createInterface({ input: process.stdin }).on("line", (line) => {
         height: params.height,
       })
     }
+    case "input": {
+      if (watches.get(params.watch) !== params.tab)
+        return say({
+          id,
+          refused: {
+            code: "conflict",
+            message: `The watch ${params.watch} is none of tab ${params.tab}'s.`,
+          },
+        })
+      // Text goes in a field, and a copy takes what was typed there.
+      for (const input of params.inputs) {
+        if (input.kind === "text") {
+          tab.typed = input.text
+          tell(params.tab, { kind: "typing", on: true })
+        }
+        if (input.kind === "key" && input.key === "c" && input.mods)
+          say({
+            watch: params.watch,
+            event: { kind: "copied", text: tab.typed ?? "" },
+          })
+      }
+      return ok(null)
+    }
+    case "close":
+      tabs.delete(params.tab)
+      tell(params.tab, { kind: "ended", why: "closed" })
+      return ok(null)
     case "where":
       return ok({ url: tab.url, profile: tab.profile })
     case "navigate":

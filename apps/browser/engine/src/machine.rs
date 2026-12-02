@@ -9,7 +9,14 @@
 //!
 //! A tab stays where it opened: a call that names a machine's tab asks
 //! the driver, and any other asks the window, as before.
+//!
+//! The Person acts in a machine's tab from their Pane (`acting.rs`), and
+//! says who else may (ADR 0132, decision 5): they stop the Agent that
+//! drives it, and an Agent hands it to them for a step of theirs. Both
+//! waits are kept here with the tab, and an Agent's call that meets one
+//! is refused in the window's words for it.
 
+use crate::acting::{Acts, Handed};
 use crate::asks::{Asks, Write};
 use crate::chromium::Chromium;
 use crate::driver::{Driver, PROGRAM};
@@ -18,7 +25,7 @@ use crate::setup::Setups;
 use crate::watching::{self, Seen, Watch};
 use crate::{LISTING, READING, SeenTab, TabPlace, site};
 use banda_kernel::host::Node;
-use banda_kernel::{Call, Participant, ProjectId, Refusal, Stream};
+use banda_kernel::{AgentId, Call, Participant, ProjectId, Refusal, Stream};
 use banda_look::OneFile as _;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -61,16 +68,111 @@ pub(crate) enum Work {
     Moves,
 }
 
+/// A machine's tab, as the engine keeps it.
+struct Kept {
+    /// The Project whose Agents opened it.
+    project: ProjectId,
+    /// The Agent whose call came to it last: the one the Person stops.
+    last: Option<AgentId>,
+    /// The Agent the Person stopped there, until they let it drive again.
+    stopped: Option<AgentId>,
+    /// The Agent that handed it to the Person, and for what, until they
+    /// hand it back.
+    handed: Option<(AgentId, String)>,
+    /// Each Agent that called on it, and whether the Person acted on it
+    /// since that Agent's last snapshot, until the Agent hears so (ADR
+    /// 0029, decision 5).
+    touched: HashMap<AgentId, bool>,
+}
+
+impl Kept {
+    fn of(project: ProjectId) -> Kept {
+        Kept {
+            project,
+            last: None,
+            stopped: None,
+            handed: None,
+            touched: HashMap::new(),
+        }
+    }
+
+    /// A call of `agent` comes to it.
+    fn called(&mut self, agent: AgentId) {
+        self.last = Some(agent);
+        self.touched.entry(agent).or_insert(false);
+    }
+}
+
 #[derive(Default)]
 struct State {
     /// The driver, from its first start; one that ended stays until the
     /// next call sees it did.
     driver: Option<Arc<Driver>>,
-    /// Each machine's tab, and the Project whose Agents opened it.
-    tabs: HashMap<u32, ProjectId>,
+    /// Each machine's tab. They go with their driver.
+    tabs: HashMap<u32, Kept>,
     /// How far the ids went since the engine started, from `FIRST_TAB`:
     /// the next driver counts on from there, so no id is given twice.
     given: u32,
+}
+
+/// The machine's tabs, which a watch reads the waits of
+/// (`watching.rs`).
+#[derive(Default)]
+pub(crate) struct Tabs {
+    state: Mutex<State>,
+    /// Counts each wait that began or ended, for those who watch a tab.
+    changed: watch::Sender<u64>,
+}
+
+/// Who waits in a tab, as its watchers hear it.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub(crate) struct Waits {
+    /// The Agent the Person stopped there, by its id.
+    pub stopped: Option<String>,
+    pub handed: Option<Handed>,
+}
+
+impl Tabs {
+    /// The state, with a driver that ended let go of: its tabs went with
+    /// it, and the next call that needs one starts another.
+    fn state(&self) -> MutexGuard<'_, State> {
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        if state.driver.as_ref().is_some_and(|driver| driver.ended()) {
+            state.driver = None;
+            state.tabs.clear();
+        }
+        state
+    }
+
+    /// Who waits in `tab` now.
+    pub(crate) fn waits(&self, tab: u32) -> Waits {
+        let state = self.state();
+        let Some(kept) = state.tabs.get(&tab) else {
+            return Waits::default();
+        };
+        Waits {
+            stopped: kept.stopped.map(|agent| agent.to_string()),
+            handed: kept.handed.as_ref().map(|(agent, why)| Handed {
+                agent: agent.to_string(),
+                why: why.clone(),
+            }),
+        }
+    }
+
+    /// Tells of each wait that begins or ends.
+    pub(crate) fn changes(&self) -> watch::Receiver<u64> {
+        self.changed.subscribe()
+    }
+
+    /// Changes what is kept of `tab`, when it is a machine's still, and
+    /// tells its watchers when a wait may have changed.
+    fn change<T>(&self, tab: u32, waits: bool, change: impl FnOnce(&mut Kept) -> T) -> Option<T> {
+        let changed = self.state().tabs.get_mut(&tab).map(change);
+        if waits && changed.is_some() {
+            self.changed.send_modify(|changes| *changes += 1);
+        }
+        changed
+    }
 }
 
 /// The machine's tabs, and what runs them.
@@ -91,7 +193,7 @@ pub(crate) struct Machine {
     pub asks: Arc<Asks>,
     /// The Chromium's setup, from the first that asks for it.
     setups: OnceLock<Option<Arc<Setups>>>,
-    state: Mutex<State>,
+    tabs: Arc<Tabs>,
     /// Held while the driver starts: one starts at a time.
     starting: tokio::sync::Mutex<()>,
 }
@@ -100,6 +202,12 @@ pub(crate) struct Machine {
 /// in the window's words for it (`noTab`).
 pub(crate) fn no_tab(tab: u32) -> Refusal {
     Refusal::not_found(format!("There is no tab {tab}: browser_tabs lists them."))
+}
+
+/// A window's tab, named where only a machine's is meant: `does` says
+/// what is done with it in the window.
+fn in_window(tab: u32, does: &str) -> Refusal {
+    Refusal::conflict(format!("Tab {tab} is in the window: {does}."))
 }
 
 fn not_carried() -> Refusal {
@@ -168,15 +276,8 @@ impl Machine {
         self.setups.get_or_init(made).clone()
     }
 
-    /// The state, with a driver that ended let go of: its tabs went with
-    /// it, and the next call that needs one starts another.
     fn state(&self) -> MutexGuard<'_, State> {
-        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        if state.driver.as_ref().is_some_and(|driver| driver.ended()) {
-            state.driver = None;
-            state.tabs.clear();
-        }
-        state
+        self.tabs.state()
     }
 
     /// Keeps `tabs` as machine's tabs of `project`.
@@ -187,7 +288,7 @@ impl Machine {
             return;
         }
         for tab in tabs {
-            state.tabs.insert(tab, project);
+            (state.tabs.entry(tab)).or_insert_with(|| Kept::of(project));
             state.given = state.given.max(tab.saturating_sub(FIRST_TAB) + 1);
         }
     }
@@ -277,6 +378,36 @@ impl Machine {
         }
     }
 
+    /// Refuses a call of `call`'s Agent on the machine's tab `tab` where
+    /// the Person stopped it, and every Agent's while the tab is handed to
+    /// the Person, in the window's words (`drive.ts`, `waitRefused`).
+    fn waiting(&self, call: &Call, tab: u32) -> Result<(), Refusal> {
+        let Some(agent) = call.participant().agent() else {
+            return Ok(());
+        };
+        let state = self.state();
+        let Some(kept) = state.tabs.get(&tab) else {
+            return Ok(());
+        };
+        if kept.stopped == Some(agent) {
+            return Err(Refusal::forbidden(format!(
+                "The Person stopped you on tab {tab}. Do not use it until they let you drive \
+                 again: say where you stopped and end your turn, and they will tell you."
+            )));
+        }
+        match &kept.handed {
+            Some((by, why)) if *by == agent => Err(Refusal::forbidden(format!(
+                "You handed tab {tab} to the Person: \"{why}\". Do not use it until they hand \
+                 it back: end your turn, and their message says when."
+            ))),
+            Some(_) => Err(Refusal::forbidden(format!(
+                "Tab {tab} is the Person's now, for a step of theirs. Do not use it until they \
+                 hand it back."
+            ))),
+            None => Ok(()),
+        }
+    }
+
     /// Asks `driver` `method` of the machine's tab `tab`, and decodes its
     /// answer. A tab the driver has not is no machine's tab any more.
     async fn asked<T: DeserializeOwned>(
@@ -336,7 +467,7 @@ impl Machine {
     pub(crate) fn place(&self, call: &Call, tab: u32) -> Result<Place, Refusal> {
         let state = self.state();
         match (state.tabs.get(&tab), &state.driver) {
-            (Some(project), Some(driver)) if *project == call.project().id() => {
+            (Some(kept), Some(driver)) if kept.project == call.project().id() => {
                 Ok(Place::Machine(driver.clone()))
             }
             (Some(_), _) => Err(no_tab(tab)),
@@ -366,6 +497,11 @@ impl Machine {
         }
         let answer = driver.ask("open", params, within, true).await?;
         self.keep_named(call, &answer);
+        if let (Some(agent), Ok(Named { tab: Some(tab), .. })) =
+            (by.agent(), Named::deserialize(&answer))
+        {
+            self.tabs.change(tab, false, |kept| kept.called(agent));
+        }
         decoded(answer)
     }
 
@@ -394,15 +530,35 @@ impl Machine {
         let by = call.participant();
         let picture = work == Work::Pictures;
         self.access(by, picture)?;
+        self.waiting(call, tab)?;
         if work != Work::Moves {
             self.gated(driver, call, tab, None).await?;
         }
         let mut params = params;
         named(&mut params, by);
         let writes = matches!(work, Work::Acts | Work::Moves);
-        let answer: Value = self
+        if let Some(agent) = by.agent() {
+            self.tabs.change(tab, false, |kept| kept.called(agent));
+        }
+        let mut answer: Value = self
             .asked(driver, tab, what, params, within, writes)
             .await?;
+        match by.agent() {
+            // Whether the Person acted since its last snapshot: said
+            // once, and a snapshot is new.
+            Some(agent) => {
+                let said = answer.get("touched").is_some();
+                let touched = self.tabs.change(tab, false, |kept| {
+                    kept.touched.insert(agent, false).unwrap_or(false)
+                });
+                if said {
+                    answer["touched"] = json!(touched.unwrap_or(false));
+                }
+            }
+            // The Person's own call that changes the page touches it.
+            None if writes => self.touched(tab),
+            None => {}
+        }
         if picture {
             // No picture leaves once the Person took their yes back, or
             // of a site the page went to meanwhile.
@@ -436,21 +592,140 @@ impl Machine {
         Ok(listed.into_iter().map(seen).collect())
     }
 
-    /// The driver of the machine's tab `tab`, for the Person who watches
-    /// it. An Agent watches none; a window's tab shows itself.
-    fn watcher(&self, call: &Call, tab: u32) -> Result<Arc<Driver>, Refusal> {
+    /// The driver of the machine's tab `tab`, for what only the Person
+    /// does there: an Agent is refused with `agents`, and a window's tab
+    /// with what `windows` says of it.
+    fn persons(
+        &self,
+        call: &Call,
+        tab: u32,
+        agents: &str,
+        windows: &str,
+    ) -> Result<Arc<Driver>, Refusal> {
         if call.participant().agent().is_some() {
-            return Err(Refusal::forbidden(
-                "Only your Person watches a tab. browser_screenshot shows you its page.",
-            ));
+            return Err(Refusal::forbidden(agents));
         }
         match self.place(call, tab)? {
             Place::Machine(driver) => Ok(driver),
-            Place::Window if tab < FIRST_TAB => Err(Refusal::conflict(format!(
-                "Tab {tab} is in the window: it shows itself."
-            ))),
+            Place::Window if tab < FIRST_TAB => Err(in_window(tab, windows)),
             Place::Window => Err(no_tab(tab)),
         }
+    }
+
+    /// The driver of the machine's tab `tab`, for the Person who watches
+    /// it. An Agent watches none; a window's tab shows itself.
+    fn watcher(&self, call: &Call, tab: u32) -> Result<Arc<Driver>, Refusal> {
+        self.persons(
+            call,
+            tab,
+            "Only your Person watches a tab. browser_screenshot shows you its page.",
+            "it shows itself",
+        )
+    }
+
+    /// The driver of the machine's tab `tab`, for the Person who acts in
+    /// it, or says who else may. No Agent does either; in a window's tab
+    /// the Person does both in the window.
+    fn actor(&self, call: &Call, tab: u32) -> Result<Arc<Driver>, Refusal> {
+        self.persons(
+            call,
+            tab,
+            "Only your Person acts in a tab from their Pane. browser_act acts in it for you.",
+            "your Person acts in it there",
+        )
+    }
+
+    /// The Person acted on `tab`: each Agent that called on it hears so
+    /// in its next answer.
+    fn touched(&self, tab: u32) {
+        self.tabs.change(tab, false, |kept| {
+            kept.touched
+                .values_mut()
+                .for_each(|touched| *touched = true);
+        });
+    }
+
+    /// The Person's acts in the machine's tab `acts` names, which the
+    /// driver does in order, laying the page out for their watch first:
+    /// no switch of `browser.toml` and no site's rule is asked, which are
+    /// for Agents.
+    pub(crate) async fn input(&self, call: &Call, acts: &Acts) -> Result<(), Refusal> {
+        let driver = self.actor(call, acts.tab)?;
+        if acts.inputs.is_empty() {
+            return Ok(());
+        }
+        let params = serde_json::to_value(acts).map_err(|_| Refusal::internal())?;
+        let () = self
+            .asked(&driver, acts.tab, "input", params, LISTING, true)
+            .await?;
+        if acts.inputs.iter().any(crate::acting::Input::touches) {
+            self.touched(acts.tab);
+        }
+        Ok(())
+    }
+
+    /// The Person stops the Agent that drives the machine's tab `tab`,
+    /// the one whose call came to it last, or lets the one they stopped
+    /// drive again. With none to stop, nothing changes.
+    pub(crate) fn stop(&self, call: &Call, tab: u32, stopped: bool) -> Result<(), Refusal> {
+        self.actor(call, tab)?;
+        self.tabs.change(tab, true, |kept| {
+            kept.stopped = if stopped { kept.last } else { None };
+        });
+        Ok(())
+    }
+
+    /// An Agent hands the machine's tab `tab` to the Person, for `why`:
+    /// no Agent uses it until they hand it back.
+    pub(crate) fn handoff(&self, call: &Call, tab: u32, why: &str) -> Result<(), Refusal> {
+        let by = call.participant();
+        self.access(by, false)?;
+        // An Agent that waits there already hands nothing over.
+        self.waiting(call, tab)?;
+        let Some(agent) = by.agent() else {
+            return Err(Refusal::conflict("Only an Agent hands a tab over."));
+        };
+        let handed = self.tabs.change(tab, true, |kept| {
+            kept.called(agent);
+            kept.handed = Some((agent, why.to_owned()));
+        });
+        handed.ok_or_else(|| no_tab(tab))
+    }
+
+    /// The Person hands the machine's tab `tab` back: by which Agent it
+    /// was handed over, and for what, for their Pane to tell that Agent.
+    pub(crate) fn hand_back(&self, call: &Call, tab: u32) -> Result<Handed, Refusal> {
+        self.actor(call, tab)?;
+        let handed = self.tabs.change(tab, true, |kept| kept.handed.take());
+        let (agent, why) = handed
+            .flatten()
+            .ok_or_else(|| Refusal::conflict(format!("Tab {tab} is not handed over.")))?;
+        Ok(Handed {
+            agent: agent.to_string(),
+            why,
+        })
+    }
+
+    /// Closes the machine's tab `tab` for everyone: its watches end. An
+    /// Agent closes its Project's, where the browser's tools are on and
+    /// it does not wait for the Person there; a window's tab is the
+    /// Person's to close in the window.
+    pub(crate) async fn close(&self, call: &Call, tab: u32) -> Result<(), Refusal> {
+        let driver = match self.place(call, tab)? {
+            Place::Machine(driver) => driver,
+            Place::Window if tab < FIRST_TAB => {
+                return Err(in_window(tab, "your Person closes it there"));
+            }
+            Place::Window => return Err(no_tab(tab)),
+        };
+        self.access(call.participant(), false)?;
+        self.waiting(call, tab)?;
+        let params = json!({ "tab": tab });
+        let () = self
+            .asked(&driver, tab, "close", params, LISTING, true)
+            .await?;
+        self.state().tabs.remove(&tab);
+        Ok(())
     }
 
     /// What the machine's tab `watch` names shows from now on, for the
@@ -470,13 +745,14 @@ impl Machine {
         let mut params = serde_json::to_value(watch).map_err(|_| Refusal::internal())?;
         params["watch"] = json!(id);
         let (hears, stream) = mpsc::channel(1);
-        let asks = self.asks.clone();
+        let (asks, tabs) = (self.asks.clone(), self.tabs.clone());
         // In a task of its own: a call dropped while the driver begins
         // still has its watch followed, and so stopped.
         let began = tokio::spawn(async move {
             match driver.ask("watch", params, READING, false).await {
                 Ok(_) => {
-                    tokio::spawn(watching::follow(id, tab, told, driver, asks, hears));
+                    let follow = watching::follow(id, tab, told, driver, asks, tabs, hears);
+                    tokio::spawn(follow);
                     Ok(())
                 }
                 Err(refused) => {
