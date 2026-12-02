@@ -1042,7 +1042,7 @@ card = { dark = "#101010" }
     assert_eq!(look.vars["--font-family-sans"], "\"Inter\", sans-serif");
     let keys = &look.settings["look.toml"];
     assert_eq!(keys["shape.control"].from.layer, "theme");
-    let listed: Vec<_> = (machine.places.themes().into_iter())
+    let listed: Vec<_> = (banda_look::themes(&machine.places).into_iter())
         .filter(|theme| theme.origin == Origin::Yours)
         .map(|theme| theme.name)
         .collect();

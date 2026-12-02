@@ -129,7 +129,7 @@ fn look_of(machine: Machine, theme: &str, mode: &str, glass: bool) -> (Look, Val
     );
     let windows = || hyprland.then_some(WINDOWS);
     let look = resolve(&places, &windows, &[], &Default::default()).look;
-    let themes = serde_json::to_value(places.themes()).unwrap();
+    let themes = serde_json::to_value(banda_look::themes(&places)).unwrap();
     let resolved = dunce::canonicalize(dir.path()).unwrap();
     let made = dir.path().display().to_string();
     (look, themes, [resolved.display().to_string(), made])

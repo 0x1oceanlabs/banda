@@ -138,3 +138,24 @@ test("a section switches with Settings for where it shows one machine's part: a 
   expect(switching).not.toContain("appearance")
   expect(switching).not.toContain("machines")
 })
+
+test("Appearance draws the theme, the mode, the glass, the corners and the accent itself, once, and a search finds each (ADR 0100, decision 6)", () => {
+  const keys = keysOf("appearance")
+  for (const key of ["theme", "mode", "desk.glass", "shape.roundness"])
+    expect(keys).not.toContain(key)
+  expect(keys.filter((key) => key.startsWith("colors"))).toEqual([])
+  // The old radius is read from a file still, and drawn no more.
+  expect(keys).not.toContain("radius")
+  expect(rowsOf("look.toml").map((row) => row.key)).toContain("radius")
+  // The rest of look.toml stays, as the schema draws it.
+  expect(keys).toEqual(
+    expect.arrayContaining(["tile.border", "gaps.inner", "shape.window"])
+  )
+  const found = (words: string) =>
+    search(words)
+      .filter(({ section }) => section.id === "appearance")
+      .map(({ row }) => row.key)
+  expect(found("accent")).toContain("colors.accent")
+  expect(found("corners")).toEqual(["shape.roundness"])
+  expect(found("glass")).toContain("desk.glass")
+})

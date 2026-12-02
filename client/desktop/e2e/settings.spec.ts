@@ -30,7 +30,7 @@ test.afterEach(async () => {
 })
 
 test("Alt+, opens the settings Pane, which writes the files and follows them (ADR 0016)", async () => {
-  window = await startWindow({ look: "# Mine.\nradius = 6\n" })
+  window = await startWindow({ look: "# Mine.\n[gaps]\ninner = 6\n" })
   const { app, page, dir } = window
   const file = join(dir, "config/look.toml")
   const { composer } = await firstThread(page)
@@ -52,9 +52,9 @@ test("Alt+, opens the settings Pane, which writes the files and follows them (AD
   await expect(whose.locator(`[title="${file}"]`)).toHaveCount(1)
 
   // Each value says where it comes from; the Person's has a ↶.
-  const radius = settings.locator('[data-key="radius"]')
-  await expect(radius).toContainText("look.toml:2")
-  await expect(radius.getByRole("spinbutton", { name: "Radius" })).toHaveValue(
+  const inner = settings.locator('[data-key="gaps.inner"]')
+  await expect(inner).toContainText("look.toml:3")
+  await expect(inner.getByRole("spinbutton", { name: "Inner" })).toHaveValue(
     "6"
   )
 
@@ -65,9 +65,9 @@ test("Alt+, opens the settings Pane, which writes the files and follows them (AD
   await field.press("Enter")
   await expect
     .poll(() => readFileSync(file, "utf8"))
-    .toBe("# Mine.\nradius = 6\n\n[tile]\nborder = 3\n")
+    .toBe("# Mine.\n[gaps]\ninner = 6\n\n[tile]\nborder = 3\n")
   await expect(page.locator("html")).toHaveCSS("--tile-border", "3px")
-  await expect(border).toContainText("look.toml:5")
+  await expect(border).toContainText("look.toml:6")
   await page.screenshot({ path: "test-results/settings-appearance.png" })
 
   // A value the file would not take is refused, said at the row.
@@ -84,16 +84,16 @@ test("Alt+, opens the settings Pane, which writes the files and follows them (AD
   await expect(border.getByRole("alert")).toHaveCount(0)
 
   // A hand edit shows as soon as it is saved.
-  writeFileSync(file, "radius = 9\n")
-  await expect(radius.getByRole("spinbutton", { name: "Radius" })).toHaveValue(
+  writeFileSync(file, "[gaps]\ninner = 9\n")
+  await expect(inner.getByRole("spinbutton", { name: "Inner" })).toHaveValue(
     "9"
   )
 
   // A value that does not read shows at its key's row, though the row's
   // value is still Banda's own.
-  writeFileSync(file, 'radius = 9\n\n[tile]\nborder = "thick"\n')
+  writeFileSync(file, '[gaps]\ninner = 9\n\n[tile]\nborder = "thick"\n')
   await expect(border.getByRole("alert")).toContainText("thick")
-  writeFileSync(file, "radius = 9\n")
+  writeFileSync(file, "[gaps]\ninner = 9\n")
   await expect(border.getByRole("alert")).toHaveCount(0)
 
   // The search finds a row in any section, and goes to it.
@@ -117,6 +117,79 @@ test("Alt+, opens the settings Pane, which writes the files and follows them (AD
   expect(app.windows()).toHaveLength(1)
   await settings.getByRole("button", { name: "Close Settings" }).click()
   await expect(settings).toHaveCount(0)
+})
+
+test("Appearance: a theme's card, the mode, the glass, the corners and the accent each write their key of look.toml (ADR 0100, decision 6)", async () => {
+  window = await startWindow({ look: "# Mine.\n" })
+  const { page, dir } = window
+  const file = join(dir, "config/look.toml")
+  const said = () => readFileSync(file, "utf8")
+  const { composer } = await firstThread(page)
+  await expect(composer).toBeVisible()
+  const settings = await openSettings(page)
+  await settings
+    .getByRole("navigation", { name: "Settings sections" })
+    .getByRole("button", { name: /Appearance/ })
+    .click()
+
+  // The themes are cards, this device's first and in force, each with a
+  // picture of its two schemes; a card pressed writes `theme`.
+  const themes = settings.getByRole("radiogroup", { name: "Theme" })
+  const device = themes.getByRole("radio", { name: /This device's/ })
+  await expect(device).toBeChecked()
+  await expect(device.locator("[data-scheme]")).toHaveCount(2)
+  const mac = themes.getByRole("radio", { name: /Banda macOS/ })
+  await expect(mac.locator("[data-scheme]")).toHaveCount(2)
+  await mac.click()
+  await expect.poll(said).toContain('theme = "macos"')
+  await expect(mac).toBeChecked()
+  await expect(device).not.toBeChecked()
+
+  // The mode, side by side.
+  const mode = settings.getByRole("radiogroup", { name: "Mode" })
+  await expect(mode.getByRole("radio", { name: "System" })).toBeChecked()
+  await mode.getByRole("radio", { name: "Dark" }).click()
+  await expect.poll(said).toContain('mode = "dark"')
+  await expect(page.locator("html")).toHaveClass(/dark/)
+  await expect(mode.getByRole("radio", { name: "Dark" })).toBeChecked()
+
+  // The glass, a switch.
+  const glass = settings.getByRole("switch", { name: "Glass" })
+  await expect(glass).toBeChecked()
+  await glass.click()
+  await expect.poll(said).toContain("[desk]\nglass = false")
+  await expect(glass).not.toBeChecked()
+
+  // The corners: the theme's own until one is picked, and again as the
+  // key goes.
+  const corners = settings.getByRole("radiogroup", { name: "Corners" })
+  const own = corners.getByRole("radio", { name: "Theme's" })
+  await expect(own).toBeChecked()
+  await corners.getByRole("radio", { name: "Square" }).click()
+  await expect.poll(said).toContain("[shape]\nroundness = 0")
+  await expect(page.locator("html")).toHaveCSS("--tile-radius", "0px")
+  await expect(corners.getByRole("radio", { name: "Square" })).toBeChecked()
+  await own.click()
+  await expect.poll(said).not.toContain("roundness")
+  await expect(own).toBeChecked()
+
+  // The accent: a colour of the theme's palette, by its name.
+  const accent = settings.getByRole("radiogroup", { name: "Accent" })
+  await expect(accent.getByRole("radio")).toHaveCount(8)
+  await accent.getByRole("radio", { name: "Red" }).click()
+  await expect.poll(said).toContain('[colors]\naccent = "red"')
+  await expect(accent.getByRole("radio", { name: "Red" })).toBeChecked()
+  await accent.getByRole("radio", { name: "Theme's" }).click()
+  await expect.poll(said).not.toContain("accent")
+
+  // Each is drawn once: the schema's rows for them are gone, and the old
+  // radius with them; the rest of the file's rows stay.
+  for (const key of ["theme", "mode", "desk.glass", "shape.roundness"])
+    await expect(settings.locator(`[data-key="${key}"]`)).toHaveCount(1)
+  await expect(settings.locator('[data-key="radius"]')).toHaveCount(0)
+  await expect(settings.locator('[data-key="colors"]')).toHaveCount(0)
+  await expect(settings.locator('[data-key="tile.border"]')).toBeVisible()
+  expect(said()).toContain("# Mine.")
 })
 
 test("Agents show each account as a card, its page who is signed in, and write harnesses.toml", async () => {
@@ -487,8 +560,10 @@ test("the Sheet is the one top layer: it has the keys while it shows, Esc and Al
   await expect(settings).toBeFocused()
   await page.keyboard.press("/")
   await page.keyboard.type("radius")
-  await settings.getByRole("button", { name: /look\.toml · radius$/ }).click()
-  await expect(settings.locator('[data-key="radius"]')).toBeVisible()
+  await settings
+    .getByRole("button", { name: /look\.toml · tile\.radius$/ })
+    .click()
+  await expect(settings.locator('[data-key="tile.radius"]')).toBeVisible()
   await expect(settings).toBeFocused()
   await page.keyboard.press("Alt+KeyW")
   await expect(settings).toHaveCount(0)

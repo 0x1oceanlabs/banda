@@ -301,7 +301,8 @@ static BUILT_IN: LazyLock<[(&str, &str, ThemeToml); 2]> = LazyLock::new(|| {
 /// theme is read as any other (ADR 0080, step 5).
 const OMARCHY: &str = include_str!("../themes/omarchy/theme.toml");
 
-/// A theme as `themes` lists it.
+/// A theme as `banda look themes` lists it, which the look makes of each
+/// [`Found`], as it works out the picture.
 #[derive(Clone, Debug, PartialEq, Serialize, TS)]
 #[ts(export, export_to = "look/")]
 pub struct Listed {
@@ -311,6 +312,39 @@ pub struct Listed {
     #[ts(optional)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub folder: Option<String>,
+    /// It is the theme `"platform"` names on this device (ADR 0100,
+    /// decision 2).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub platform: bool,
+    /// What a small picture of it is drawn with.
+    #[ts(optional)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub preview: Option<Preview>,
+}
+
+/// What a small picture of a theme is drawn with: its surfaces, its text
+/// and its marks as the theme alone resolves them, solid, with none of
+/// `look.toml`'s over it, and two of its corners, in pixels.
+#[derive(Clone, Debug, PartialEq, Serialize, TS)]
+#[ts(export, export_to = "look/")]
+pub struct Preview {
+    pub desk: String,
+    pub panel: String,
+    pub tile: String,
+    pub foreground: String,
+    pub focus: String,
+    pub primary: String,
+    pub border: String,
+    pub tile_radius: f64,
+    pub control_radius: f64,
+}
+
+/// A theme [`Places::every_theme`] found, both schemes or the one it has.
+#[derive(Clone, Debug)]
+pub struct Found {
+    pub theme: Picked,
+    /// It is the theme `"platform"` names on this device.
+    pub platform: bool,
 }
 
 impl Places {
@@ -480,28 +514,17 @@ impl Places {
         Ok(Some(over(name, origin, Some(folder), layer, &file, base)))
     }
 
-    /// Every theme there is, Banda's first; each scheme of a theme of
-    /// both by itself, as `<theme>-light` and `<theme>-dark`.
-    pub fn themes(&self) -> Vec<Listed> {
-        let mut listed = Vec::new();
-        let mut add = |picked: Option<Picked>| {
-            let schemes = match picked {
-                Some(Picked::Both(light, dark)) => vec![light, dark],
-                Some(Picked::One(theme)) => vec![theme],
-                None => Vec::new(),
-            };
-            listed.extend(schemes.into_iter().map(|theme| Listed {
-                mode: theme.palette.mode(),
-                origin: theme.origin,
-                folder: (theme.folder).map(|folder| folder.display().to_string()),
-                name: theme.name,
-            }));
-        };
+    /// Every theme there is, Banda's first, then Omarchy's current one,
+    /// the Person's and Omarchy's by name.
+    pub fn every_theme(&self) -> Vec<Found> {
+        let mut found = Vec::new();
         let (mut watched, mut wrong) = (Vec::new(), Vec::new());
-        for (name, ..) in BUILT_IN.iter() {
-            add(self.theme(name, &mut watched, &mut wrong));
+        let own = BUILT_IN.iter().map(|(name, ..)| *name).chain(["omarchy"]);
+        for name in own {
+            let platform = name == self.platform();
+            let theme = self.theme(name, &mut watched, &mut wrong);
+            found.extend(theme.map(|theme| Found { theme, platform }));
         }
-        add(self.theme("omarchy", &mut watched, &mut wrong));
         let roots = std::iter::once((Origin::Yours, self.own_themes())).chain(
             self.omarchy_themes
                 .iter()
@@ -526,10 +549,14 @@ impl Places {
                     &mut watched,
                     &mut wrong,
                 );
-                add(read.ok().flatten());
+                let theme = read.ok().flatten();
+                found.extend(theme.map(|theme| Found {
+                    theme,
+                    platform: false,
+                }));
             }
         }
-        listed
+        found
     }
 }
 

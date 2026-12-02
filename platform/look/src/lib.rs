@@ -33,9 +33,10 @@ pub use banda_theme::hyprland::{Hyprland, Windows};
 use banda_theme::palette::Palette;
 use banda_theme::readable::Under;
 use banda_theme::{
-    Mode, Picked, SystemFacts, Theme, Wrong, elevation, fonts, thousandths, tokens, wallpaper,
+    Found, Mode, Picked, Preview, SystemFacts, Theme, Wrong, elevation, fonts, thousandths, tokens,
+    wallpaper,
 };
-pub use banda_theme::{Origin, Places, path_of};
+pub use banda_theme::{Listed, Origin, Places, path_of};
 pub use file::{Class, OneFile, SettingsFile};
 use motion::Motion;
 use serde::Serialize;
@@ -1058,6 +1059,48 @@ fn laid(picked: Picked, problems: &mut Vec<Problem>) -> Picked<Laid> {
         }
     };
     picked.map(with)
+}
+
+/// Every theme there is, as `banda look themes` lists them: each scheme
+/// of a theme of both by itself, as `<theme>-light` and `<theme>-dark`,
+/// and with each what its small picture is drawn with ([`Preview`]): the
+/// theme alone, solid, under nothing of `look.toml`'s.
+pub fn themes(places: &Places) -> Vec<Listed> {
+    let device = (places.device.as_deref()).map_or_else(SystemFacts::default, SystemFacts::read);
+    let mine = Settings::default();
+    let mut listed = Vec::new();
+    for Found { theme, platform } in places.every_theme() {
+        let schemes = match laid(theme, &mut Vec::new()) {
+            Picked::Both(light, dark) => vec![light, dark],
+            Picked::One(one) => vec![one],
+        };
+        for theme in schemes {
+            let material = theme.settings.desk.material.unwrap_or(places.material);
+            let all = (theme.settings.clone()).over(Settings::defaults(material));
+            let colours = scheme(&theme, &mine, &all, &device, None);
+            let colour = |name: &str| colours.get(name).cloned().unwrap_or_default();
+            let [_, (_, tile_radius), _, (_, control_radius), _] = corners(&all);
+            listed.push(Listed {
+                mode: theme.palette.mode(),
+                origin: theme.origin,
+                folder: (theme.folder.as_ref()).map(|folder| folder.display().to_string()),
+                platform,
+                preview: Some(Preview {
+                    desk: colour("--desk"),
+                    panel: colour("--panel"),
+                    tile: colour("--tile"),
+                    foreground: colour("--foreground"),
+                    focus: colour("--focus"),
+                    primary: colour("--primary"),
+                    border: colour("--border"),
+                    tile_radius: thousandths(tile_radius),
+                    control_radius: thousandths(control_radius),
+                }),
+                name: theme.name,
+            });
+        }
+    }
+    listed
 }
 
 /// What is wrong in a theme's file, as a [`Problem`].

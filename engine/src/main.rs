@@ -1541,7 +1541,7 @@ fn look(what: Option<LookCommand>, follow: bool, with_parent: bool) -> ExitCode 
             ExitCode::SUCCESS
         }
         Some(LookCommand::Themes) => {
-            for theme in places.themes() {
+            for theme in banda_look::themes(&places) {
                 if !print(json!(theme)) {
                     break;
                 }

@@ -2,11 +2,12 @@
  * The theme, as the Banda menu offers it (ADR 0098, decision 21; ADR
  * 0007): light, dark or as the system, where the theme has both, and
  * Themes…, the themes there are. The sidebar's foot held it until then.
- * Its rows write look.toml, as Settings → Appearance does, and the look
- * brings the change back. Plain data, as the rest of the menu is, but the
- * one write the window hands it.
+ * Its rows write look.toml, as Settings → Appearance does, whose cards
+ * are these rows with a picture, and the look brings the change back.
+ * Plain data, as the rest of the menu is, but the one write the window
+ * hands it.
  */
-import type { Listed, Look } from "@banda/contract/look"
+import type { Listed, Look, Preview } from "@banda/contract/look"
 import { tomlOf } from "@banda/contract/settings"
 import type { WindowApi } from "@banda/ui/module"
 import { logged } from "../settings/write"
@@ -164,6 +165,9 @@ function wholeOf(
     : { name: one.name, about: one.mode }
 }
 
+/** A theme's row: it writes look.toml's `theme`. */
+export type ThemeRow = LookRow & { key: "theme" }
+
 /**
  * The themes to pick, the one look.toml names ticked: this device's own,
  * the default, then Banda's own pairs, then Omarchy's, which follows it,
@@ -173,7 +177,10 @@ function wholeOf(
  * answers, are not listed again. `listed` is empty until the desktop
  * answers, and without it.
  */
-export function themeRows(now: ThemeNow, listed: readonly Listed[]): LookRow[] {
+export function themeRows(
+  now: ThemeNow,
+  listed: readonly Listed[]
+): ThemeRow[] {
   const current = listed.some((one) => one.origin === "current")
   // This device's names the theme it takes while it is the one in force.
   const device =
@@ -199,6 +206,64 @@ export function themeRows(now: ThemeNow, listed: readonly Listed[]): LookRow[] {
     about,
     current: now.theme === name,
   }))
+}
+
+/** A theme's card in Settings → Appearance: its row, said as a card says
+ * it, and the picture of each scheme it has, once the list gave them. */
+export type ThemeCard = ThemeRow & {
+  /** What it is, under its name. */
+  line: string
+  light?: Preview
+  dark?: Preview
+}
+
+/** The schemes of the theme look.toml names `name`, as the list has them:
+ * this device's by the list's mark, Omarchy's current one by where it is
+ * from, any other by its name, whole. */
+function schemesOf(name: string, listed: readonly Listed[]): Listed[] {
+  if (name === PLATFORM) return listed.filter((one) => one.platform)
+  if (name === "omarchy")
+    return listed.filter((one) => one.origin === "current")
+  return listed.filter(
+    (one) => one.origin !== "current" && wholeOf(one, listed).name === name
+  )
+}
+
+/** Whose a theme is, before what it is, where it is not Banda's. */
+const WHOSE: { readonly [origin in Listed["origin"]]?: string } = {
+  yours: "Yours",
+  omarchy: "Omarchy's",
+}
+
+const sentence = (words: string) =>
+  words.charAt(0).toUpperCase() + words.slice(1)
+
+/**
+ * The themes to pick as cards: the same rows as the menu's Themes…, in
+ * its order, each with its pictures. This device's says the theme it
+ * takes, as the list marks it; a theme of one scheme says so.
+ */
+export function themeCards(
+  now: ThemeNow,
+  listed: readonly Listed[]
+): ThemeCard[] {
+  return themeRows(now, listed).map((row) => {
+    const schemes = schemesOf(row.value, listed)
+    const [first] = schemes
+    const takes = first && wholeOf(first, listed).name
+    // A theme the list names by its one scheme says that it has no other.
+    const what =
+      first && row.about === first.mode ? `${first.mode} only` : row.about
+    const line =
+      row.value === PLATFORM && takes
+        ? `${titleOf(takes)}, here`
+        : sentence(
+            [first && WHOSE[first.origin], what].filter(Boolean).join(" · ")
+          )
+    const of = (mode: Listed["mode"]) =>
+      schemes.find((one) => one.mode === mode)?.preview
+    return { ...row, line, light: of("light"), dark: of("dark") }
+  })
 }
 
 const LOOK = "look.toml"

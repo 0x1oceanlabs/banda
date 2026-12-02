@@ -73,7 +73,9 @@ Every key, with its default:
   Banda square; `macos` has the Mac's window, 18, and Banda's corners
   inside it, a tile 20, a card 18 and a control 14.
 - `banda look themes` lists every theme there is, one JSON line each; a
-  theme of light and dark as `<name>-light` and `<name>-dark`.
+  theme of light and dark as `<name>-light` and `<name>-dark`. Each has
+  its `preview`, the colours and corners Settings draws its card with,
+  and `platform` on the one this device's own takes.
 - To make one, write `~/.config/banda/themes/<name>/theme.toml` and set
   `theme = "<name>"`; `banda settings check <its path>` names what is
   wrong in it. Behind Banda's fence the settings folder is read-only to
