@@ -234,7 +234,8 @@ function saveCopy(
  * answers to that port, as Codex's sign-in does to `localhost:1455`, takes
  * the `same` alone, and where it is taken opens nothing, since the page
  * would end at nothing (decision 3). Asked on the Person's click alone;
- * while that machine is away it says so at once.
+ * while that machine is away it says so at once, and so where nothing
+ * listens on its port, with no page opened to say nothing.
  */
 function openFrom(
   hosts: Pick<Hosts, "get" | "seen">,
@@ -245,6 +246,7 @@ function openFrom(
   void device.hosts.forward(of, port, same).then((here) => {
     if (here === "away") return notDone(words.away)
     if (here === "taken") return notDone(words.taken(port, THIS_COMPUTER))
+    if (here === "silent") return notDone(words.silent(port))
     const opened = at(here)
     window.open(opened.href, "_blank", "noopener")
     toast(

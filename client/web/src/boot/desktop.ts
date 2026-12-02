@@ -114,12 +114,13 @@ export const device = {
       desktop()?.hostStop(name, force) ?? elsewhere(),
     /** Opens host `name`'s port `port` on this device (`forward_port`):
      * the port it has here, or `away` while that machine is not live.
-     * With `same`, at that port alone, or `taken`. */
+     * With `same`, at that port alone, or `taken`; without it, `silent`
+     * where nothing listens there. */
     forward: (
       name: string,
       port: number,
       same = false
-    ): Promise<number | "away" | "taken"> =>
+    ): Promise<number | "away" | "taken" | "silent"> =>
       desktop()?.hostForward(name, port, same) ?? elsewhere(),
     /** Adds the machine at `ssh` to `hosts.toml`, as Settings' Add does:
      * its key made from the address; the entry written. */

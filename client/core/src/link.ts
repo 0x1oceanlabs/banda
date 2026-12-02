@@ -103,7 +103,8 @@ export function linkForward(link: Link):
 /**
  * The words for a forward asked for `machine`'s `named` address (ADR 0120,
  * decision 2): it opened at the same port; at another, `as` that address,
- * since `port` was taken on `device`; or did not as that machine is away.
+ * since `port` was taken on `device`; or did not as that machine is away,
+ * or as nothing listens on its port.
  */
 export function forwardWords(named: string, machine: string) {
   return {
@@ -111,6 +112,9 @@ export function forwardWords(named: string, machine: string) {
     moved: (port: number, as: string, device: string) =>
       `${port} is taken on ${device}: opens as ${as}`,
     away: `${machine} is away: ${named} did not open.`,
+    /** No program listens there: a page of it would say nothing. */
+    silent: (port: number) =>
+      `Nothing answers on ${machine}'s port ${port}: ${named} did not open.`,
     /** A page that answers to `port` cannot take another. */
     taken: (port: number, device: string) =>
       `Port ${port} is taken on ${device}: sign in with a code instead.`,

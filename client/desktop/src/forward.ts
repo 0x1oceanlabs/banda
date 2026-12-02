@@ -43,6 +43,35 @@ const ANSWER = 30_000
  * a sign-in of their own, so it is not held while that machine is live. */
 const SIGN_IN = 10 * 60_000
 
+/** How long a forward's port here has to say that nothing listens
+ * there, in ms: ssh's answer from that machine, one way there and back. */
+const HEARD = 300
+
+/** Whether a forward's `port` here reaches a program there: where none
+ * listens on that machine's port, ssh takes the connection here and ends
+ * it at once, with no byte. One that says something, or stays open for
+ * `HEARD`, as a server that waits to be asked does, has one. */
+const answersOn = (port: number) =>
+  Effect.callback<boolean>((resume) => {
+    const socket = createConnection({ host: "127.0.0.1", port })
+    let said = false
+    const say = (yes: boolean) => () => {
+      if (said) return
+      said = true
+      clearTimeout(waited)
+      socket.destroy()
+      resume(Effect.succeed(yes))
+    }
+    const waited = setTimeout(say(true), HEARD)
+    socket.once("data", say(true))
+    socket.once("close", say(false))
+    socket.once("error", say(false))
+    return Effect.sync(() => {
+      clearTimeout(waited)
+      socket.destroy()
+    })
+  })
+
 /** Whether something listens on `host`'s `port` here. */
 const listensOn = (host: string, port: number) =>
   Effect.callback<boolean>((resume) => {
@@ -111,7 +140,8 @@ export class Forwards extends Context.Service<
      * that machine is not live, at once. With `same`, only at the same
      * port, which a page that answers to it names, as a sign-in's does,
      * and for a sign-in's time: `taken` where this device has it for
-     * another. Fails, saying why,
+     * another. Without it, `silent` where nothing listens on that port
+     * there: the forward stays, for the next ask. Fails, saying why,
      * for a machine this window does not reach, what is no port, or no
      * free port here.
      */
@@ -119,7 +149,7 @@ export class Forwards extends Context.Service<
       machine: string,
       port: number,
       same?: boolean
-    ) => Effect.Effect<number | "away" | "taken", Refused>
+    ) => Effect.Effect<number | "away" | "taken" | "silent", Refused>
   }
 >()("banda/Forwards") {
   /** The forwards, each ssh run from `env`'s PATH, or the window's. */
@@ -237,7 +267,7 @@ export class Forwards extends Context.Service<
 
         // What needs no ssh is answered at once, and never behind another
         // open: a forward that listens, a machine away, what is refused.
-        const open = (machine: string, port: number, same = false) =>
+        const reach = (machine: string, port: number, same: boolean) =>
           Effect.gen(function* () {
             if (!isPort(port))
               return yield* new Refused({ message: `${port} is no port.` })
@@ -247,6 +277,14 @@ export class Forwards extends Context.Service<
             if (host === "away") return host
             // One at a time, so two never take one port here.
             return yield* lock.withPermit(start(host, port, same))
+          })
+        // A sign-in's port is listened on there only once its page is
+        // asked, so it is not heard first.
+        const open = (machine: string, port: number, same = false) =>
+          Effect.gen(function* () {
+            const here = yield* reach(machine, port, same)
+            if (same || typeof here !== "number") return here
+            return (yield* answersOn(here)) ? here : ("silent" as const)
           })
 
         return { open }

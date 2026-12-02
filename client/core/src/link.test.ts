@@ -84,6 +84,9 @@ test("the forward's words name the address, the machine and the port taken", () 
     "3000 is taken on this Mac: opens as localhost:3001"
   )
   expect(words.away).toBe("arc is away: localhost:3000 did not open.")
+  expect(words.silent(3000)).toBe(
+    "Nothing answers on arc's port 3000: localhost:3000 did not open."
+  )
 })
 
 test("a public page of another machine's that answers to that machine's own port carries it, as a sign-in's redirect does", () => {
