@@ -7,6 +7,7 @@ import {
   type Server,
 } from "node:net"
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -259,7 +260,25 @@ it.skipIf(process.platform === "win32")(
     const none = there()
     expect(none.status).toBe(127)
     expect(none.stdout).toBe("")
-    expect(none.stderr).toBe("no Banda Findme here\n")
+    expect(none.stderr).toMatch(/^no Banda Findme here\n/)
+    // Another Banda there is named, with where it is, and not run: on
+    // PATH, or the newest copy in its data folder.
+    fakeBanda(join(bin, "banda-dev"))
+    fakeBanda(join(home, ".local/share/banda/engine/0.3.0/banda"))
+    const other = there()
+    expect(other.status).toBe(127)
+    expect(other.stdout).toBe("")
+    expect(other.stderr.split("\n")).toEqual(
+      expect.arrayContaining([
+        "no Banda Findme here",
+        `Banda Dev is there: ${bin}/banda-dev`,
+      ])
+    )
+    if (!existsSync("/usr/bin/banda") && !existsSync("/bin/banda"))
+      expect(other.stderr).toContain(
+        `Banda is there: ${home}/.local/share/banda/engine/0.3.0/banda\n`
+      )
+    rmSync(join(bin, "banda-dev"))
     // The newest copy, as versions sort, not as text; not a half-written
     // one (program.ts's `.<version>-` folders).
     for (const version of ["0.1.0-dev.42", "0.1.0-dev.418", "0.1.0-dev.9"])
@@ -294,7 +313,7 @@ it.skipIf(process.platform === "win32")(
     expect(there()).toMatchObject({
       status: 127,
       stdout: "",
-      stderr: "no Banda Findme here\n",
+      stderr: expect.stringMatching(/^no Banda Findme here\n/),
     })
     // A Linux's data folder, or XDG's, is not a Mac's.
     fakeBanda(join(home, ".local/share/banda-findme/engine/0.1.0/banda"))
