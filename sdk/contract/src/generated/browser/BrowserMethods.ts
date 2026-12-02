@@ -54,11 +54,11 @@ screenshot: CallMethod<OneTab, Screenshot>,
 /**
  * Opens a new tab in Banda's browser, blank or at an http or
  * https address, and waits for it to load. It loads in your
- * Project's own browser profile, apart from your Person's. With
- * no window of Banda open on your machine, it runs in the
- * machine's own browser: your Person can watch that tab from any
- * of their devices, and act in it. It answers the tab's id,
- * address and title.
+ * Project's own browser profile, apart from your Person's. It
+ * runs in your machine's own browser, which needs no window of
+ * Banda open: your Person can watch that tab from any of their
+ * devices, and act in it. It answers the tab's id, address and
+ * title.
  */
 open: CallMethod<Open, string>, 
 /**

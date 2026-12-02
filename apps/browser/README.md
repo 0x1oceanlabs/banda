@@ -108,8 +108,11 @@ PR.
     `browser.stop`, which ends every session on it. A tab asked for with
     no browser Pane opens a new one without the focus, through the
     browser module's `start`.
-  - With no window open on its machine, an Agent's `browser_open` opens
-    a machine's tab (ADR 0132, slice 1): the engine part starts the
+  - An Agent's `browser_open` opens a machine's tab (ADR 0132, slices 1
+    and 4): with no window open on its machine, and beside an open one
+    too once the machine's browser is set up, so the tab lives on when
+    the window closes. Until it is set up, a tab opens in the window
+    while one is open, as before. The engine part starts the
     driver on the engine's Node (`apps/browser/engine/src/driver.rs`),
     one for every Project, for the Chromium the engine fetched
     (`chromium.rs`), in the Project's own profile, `browser/profile`
