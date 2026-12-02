@@ -9,7 +9,13 @@
 #
 #   curl -fsSL https://github.com/0x1oceanlabs/banda/releases/download/v<version>/install.sh | sh -s -- <version>
 #
-# With no version, the channel's newest. It reads the release's feed,
+#   curl -fsSL https://github.com/0x1oceanlabs/banda/releases/latest/download/install.sh | sh -s -- --channel stable
+#
+# With no version, the channel's newest: the newest Dev, or for `stable`
+# the Stable that is out, which GitHub marks Latest. A version named for
+# `stable` must be a Stable too, a release that was promoted (ADR 0141,
+# decision 2): every release holds Banda's files, a Dev's as well, and
+# Banda installs only a Stable. It reads the release's feed,
 # <feed>-engine-<os>.yml (scripts/engine.mjs), takes the bundle it names,
 # <folder>-<version>-engine-<os>-<arch>.tar.gz, checks its size and
 # sha512, unpacks it beside the engine's copies, checks what its `banda
@@ -97,11 +103,13 @@ fetch() { # fetch <url> <file>, or to stdout with no file
   fi
 }
 
+latest=
 if [ -z "$version" ]; then
   if [ "$channel" = dev ]; then
     version=$(fetch "https://api.github.com/repos/$repo/releases?per_page=1" |
       sed -n 's/^ *"tag_name": *"v\{0,1\}\([^"]*\)".*/\1/p' | head -n 1)
   else
+    latest=1
     version=$(fetch "https://api.github.com/repos/$repo/releases/latest" |
       sed -n 's/^ *"tag_name": *"v\{0,1\}\([^"]*\)".*/\1/p' | head -n 1)
   fi
@@ -117,6 +125,14 @@ kept=$engine/$version
 if [ -x "$kept/banda" ] && "$kept/banda" --version 2>/dev/null | grep -Eq "^(banda|Banda|Banda Dev) $version "; then
   echo "present $version $kept"
   exit 0
+fi
+# A version named, where /releases/latest was not asked: a Stable is a
+# release that is no prerelease, as Banda's engine tells one (feed.rs).
+if [ "$channel" = stable ] && [ -z "$latest" ]; then
+  said=$(fetch "https://api.github.com/repos/$repo/releases/tags/v$version") ||
+    fail "GitHub has no release $version, or did not answer"
+  echo "$said" | grep -q '^ *"prerelease": *false' ||
+    fail "$version is not a Stable: Banda installs only a release that was promoted"
 fi
 if [ -n "$check" ]; then
   echo "would $version $kept"
