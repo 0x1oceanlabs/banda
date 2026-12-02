@@ -156,10 +156,10 @@ PR.
     no setting for Agents stops them; dropping the stream ends the
     watch, and the tab lives on. `browser.tabs` says each tab's
     `place`, `window` or `machine`.
-  - The Person acts in a machine's tab (ADR 0132, slice 3, part a; the
-    Pane's part is not built yet): `browser.input` takes what their
-    Pane heard of their pointer, wheel, keys, text and fingers, in the
-    page's CSS pixels, under the Pane's own watch
+  - The Person acts in a machine's tab (ADR 0132, slice 3):
+    `browser.input` takes what their Pane heard of their pointer,
+    wheel, keys, text and fingers, in the page's CSS pixels, under the
+    Pane's own watch
     (`apps/browser/engine/src/acting.rs`), and the driver does each by
     CDP's `Input` domain, in an order of its own that waits for no
     Agent's call (`apps/browser/driver/src/input.ts`). The page is laid
@@ -180,14 +180,35 @@ PR.
   - The Pane draws it (`apps/browser/pane/src/watching.ts`,
     `use-watch.ts`): a tab of a browser Pane that names a machine's tab
     (`Tab.machine`) has no page here, and its slot shows the frames,
-    fitted whole, to look at only. It watches only while it shows, opens
-    a new watch 250 ms after its size rested, and acks a frame once it
-    is drawn. Its tab has the machine's icon, its address the machine's
-    name; over it, the Agent's glow, cursor and pill with no Stop while
-    its turn runs, "Asks to use github.com" with Answer in the Task, and
-    a quiet line at a click. Its close button stops watching. The Pane
+    fitted whole. It watches only while it shows, opens a new watch
+    250 ms after its size rested, and acks a frame once it is drawn. Its
+    tab has the machine's icon, its address the machine's name. The Pane
     opens for another machine's Project while all its tabs are that
     machine's. Watch, on the line of the `browser_open` that opened the
-    tab, is the browser's part of Threads' Slot `thread.call`
-    (`WatchCall.tsx`): it shows the tab beside the Task, which happens
-    by itself while the call's turn runs, but on a phone.
+    tab or of the `browser_handoff` that handed it over, is the
+    browser's part of Threads' Slot `thread.call` (`WatchCall.tsx`): it
+    shows the tab beside the Task, which happens by itself while the
+    call's turn runs, but on a phone.
+  - The Person acts in it from the Pane (slice 3, part b). The pointer,
+    the wheel and fingers over the picture go to `browser.input` by
+    where they are in the page (`acting.ts`): one call flies at a time,
+    and what happens meanwhile goes as the next, the moves between two
+    other acts as one and the wheel's turns summed. A click gives the
+    picture the focus, in a field nobody sees: a key goes as it is
+    pressed, but one the window takes, which its router hears first; a
+    paste goes as the clipboard's text, what was copied in the page
+    comes to the device's clipboard, and what an input method or a
+    phone's keyboard writes in the field goes as text (`keyboard.ts`).
+    On an Apple device ⌘ with A, C, X, V or Z goes as Ctrl. Back,
+    Forward, Reload and the address go through `browser.navigate`. Over
+    the picture are the window's own pills: the Agent's with Stop,
+    "Stopped … Let drive again", the site's question with its answers,
+    which answer the Question in the Task, and the handoff's card,
+    whose Done hands the tab back and tells the Agent. The tab's close
+    button closes it on its machine; closing the Pane only stops
+    watching. A new tab opens on the machine where the Pane holds none
+    of the device's, and from the chevron beside "+" where it holds
+    both. A phone's keyboard comes up while the page's focus is where
+    one types, the Pane keeps above it, and the count in its row opens
+    a sheet with back, forward, reload, the machine's tabs and a new
+    one.

@@ -24,7 +24,8 @@ export const browser = defineModule({
   engine: false,
   // Its acts are this device's, as the Person's pages are: an arc page
   // reaches it as a link, and later through a forwarded port (ADR 0106,
-  // decision 2). A machine's tab is only watched, which is no act.
+  // decision 2). A machine's tab is its machine's: what the Person does
+  // in it goes to that machine's engine, which is no act of the window's.
   device: true,
   panes: [browserPane],
   actions: [

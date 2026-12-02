@@ -9,6 +9,7 @@ import {
   fit,
   type Frame,
   gettingWords,
+  handedTab,
   type Looks,
   openedTab,
   overWords,
@@ -64,6 +65,7 @@ function watching({ turn = 7 as number | undefined } = {}) {
   const acked: [number, number][] = []
   const told: Told[] = []
   const drawn: Frame[] = []
+  const copied: string[] = []
   let draws = Promise.resolve()
   const around: Around = {
     open: (looks, say, end) => {
@@ -78,6 +80,7 @@ function watching({ turn = 7 as number | undefined } = {}) {
       drawn.push(one)
       return draws
     },
+    copied: (text) => void copied.push(text),
     tell: (now) => void told.push(now),
     turnOf: () => turn,
     later: (run, ms) => {
@@ -91,6 +94,7 @@ function watching({ turn = 7 as number | undefined } = {}) {
     acked,
     told,
     drawn,
+    copied,
     /** Holds every draw until the function it returns is called. */
     hold: () => {
       let done = () => {}
@@ -196,6 +200,62 @@ test("it tells where the page is, who drives it and what its Task asks", () => {
   expect(watch.told.asks).toBe("a.test")
 })
 
+test("it tells what waits for the Person there: a stop, a handoff, the Question to answer", () => {
+  const { watch, opened } = watching()
+  watch.shown(LOOKS)
+  const [{ say }] = opened as [(typeof opened)[0]]
+  const driver = { agent: "one", step: "Reading the page" }
+  say({
+    kind: "state",
+    driver,
+    asks: "a.test",
+    question: { thread: "t", ask: "q" },
+  })
+  expect(watch.told.question).toEqual({ thread: "t", ask: "q" })
+  say({ kind: "state", driver, asks: null, stopped: "one" })
+  expect(watch.told).toMatchObject({ question: undefined, stopped: "one" })
+  say({
+    kind: "state",
+    driver,
+    asks: null,
+    handed: { agent: "one", why: "Sign in" },
+  })
+  expect(watch.told).toMatchObject({
+    stopped: undefined,
+    handed: { agent: "one", why: "Sign in" },
+  })
+})
+
+test("it names its watch once a frame did, says whether one types in the page, and hands on what was copied", async () => {
+  const { watch, opened, copied } = watching()
+  watch.shown(LOOKS)
+  expect(watch.watch).toBeUndefined()
+  opened[0]!.say({ kind: "typing", on: true })
+  opened[0]!.say(frame(3, 1))
+  await vi.advanceTimersByTimeAsync(0)
+  expect(watch.watch).toBe(3)
+  expect(watch.told.typing).toBe(true)
+  opened[0]!.say({ kind: "copied", text: "words" })
+  expect(copied).toEqual(["words"])
+  // A watch for a new size says so again before its first frame while
+  // one still types there: the keyboard stays up between the two.
+  watch.shown({ ...LOOKS, height: 300 })
+  await vi.advanceTimersByTimeAsync(RESTS)
+  expect(watch.watch).toBeUndefined()
+  opened[1]!.say({ kind: "typing", on: true })
+  opened[1]!.say(frame(4, 1))
+  await vi.advanceTimersByTimeAsync(0)
+  expect(watch.watch).toBe(4)
+  expect(watch.told.typing).toBe(true)
+  // One that says nothing of it has a page nobody types in.
+  watch.shown(LOOKS)
+  await vi.advanceTimersByTimeAsync(RESTS)
+  opened[2]!.say(frame(5, 1))
+  expect(watch.told.typing).toBe(false)
+  opened[2]!.say({ kind: "typing", on: true })
+  expect(watch.told.typing).toBe(true)
+})
+
 test("a tab that closed is over: it says why, and is not asked for again", () => {
   const closed = watching()
   closed.watch.shown(LOOKS)
@@ -241,6 +301,7 @@ test("the words name the machine", () => {
     title: "",
     driver: null,
     asks: null,
+    typing: false,
     refused,
   })
   expect(gettingWords("arc")).toBe("Getting the page from arc")
@@ -262,10 +323,17 @@ test("browser_open's answer names the tab it opened, in the engine part's words"
   ).toBe(100001)
   expect(openedTab("Went to the address. Tab 100001 shows x.")).toBeUndefined()
   expect(openedTab("")).toBeUndefined()
+  expect(
+    handedTab(
+      "Handed tab 100001 to your Person. End your turn now: their message says when they are done, and you carry on then."
+    )
+  ).toBe(100001)
+  expect(handedTab("Opened tab 100001.")).toBeUndefined()
   // The engine part writes them: `open`, in its lib.rs.
   const engine = readFileSync(
     join(import.meta.dirname, "../../engine/src/lib.rs"),
     "utf8"
   )
   expect(engine).toContain('format!("Opened tab {}.", shown.tab)')
+  expect(engine).toContain('"Handed tab {} to your Person. End your turn')
 })

@@ -1000,3 +1000,127 @@ works as before._
   - On a Mac's Chromium, Meta with A, C, X, V or Z may edit nothing:
     the driver names no editing command with the key, as Playwright
     does there. Untried.
+
+### The Person acts from the Pane (slice 3, part b)
+
+_The browser Pane sends what the Person does over a machine's picture,
+and draws what waits for them there, on the desktop window and on the
+web client. Roma's picks of 2026-12-02 on the mock, all A, are named by
+their numbers there._
+
+- **The acts go under the Pane's watch** (`apps/browser/pane/src/acting.ts`,
+  `use-watch.ts`): the pointer's moves, presses and lifts, with the
+  right and the middle button and which click in a row it is; the
+  wheel; and a phone's fingers, each touch with those still on the page
+  after it. A place in the Pane is a place in the page through the
+  fitted picture, and none in the bars beside it; a drag that left the
+  picture ends at the page's nearest place. One `browser.input` flies
+  at a time. What happens meanwhile waits and goes as the next call:
+  the moves between two other acts as the last of them, the wheel's
+  turns summed, a press and a lift never dropped, the order kept, 200
+  acts and 16 thousand characters a call at most. A call that fails
+  loses its acts alone. A watch that began for a new size has no id
+  until its first frame, and what was typed meanwhile waits for it, 2 s
+  at most.
+- **A click gives the picture the focus**, in a field nobody sees, over
+  the picture. A key goes to the page as it is pressed, and its lift
+  after it, as the focus leaves too. One the window takes never comes
+  there: the window's router hears a key before any Pane does
+  (`client/web/src/window/keys.ts`), so Banda's keys and the browser's
+  work over the picture as main makes them work over a page of the
+  window's. On an Apple device ⌘ with A, C, X, V or Z goes as Ctrl, with
+  its lift at once, as macOS says none.
+- **The clipboard is the device's**: Ctrl or ⌘ with V, and Shift with
+  Insert, send no key, and the device's own paste gives its text, which
+  goes as `text`, a long one in pieces; `copied` writes the device's
+  clipboard, by the helper every Pane copies with.
+- **What an input method composes goes as text once composed**, not its
+  draft (`keyboard.ts`). A phone's keyboard names no key and composes
+  every word, so there the page has each letter as the field takes it:
+  what changed in the field goes as Backspaces and text, a line's end
+  as Enter. The field is never empty, as a phone's keyboard says no
+  Backspace in an empty one.
+- **Pick 4, the pills are the window's own**, the same components over
+  the picture as over a page of the window's: the Agent's with
+  **Stop** (`browser.stop`), and its mark on the tab a Stop under the
+  pointer; "Stopped … Let drive again" (`browser.let_drive`); "Let …
+  use github.com? Once, Always, Deny", which answers the Question in
+  the Task through `agents.answer`, so the Task's card closes itself
+  and the engine tells the Agent; and the handoff's card, whose "Done —
+  hand back" ends it (`browser.hand_back`) and tells that Agent in its
+  Task, "Done: Sign in to GitHub. Carry on.", as the window's does. A
+  machine of before part a names no Question: its pill keeps "Answer in
+  the Task". The Agent's pill and glow show only while its turn runs,
+  as in part 2b, and not in a tab it handed over or was stopped in. The
+  line "You can watch this tab…" is gone.
+- **The row is live**: Back, Forward, Reload, their keys, and the
+  address, which is edited as a tab of the device's is, go through
+  `browser.navigate`. What the machine refuses, as a tab with nowhere
+  to go back, is said in a toast, in its words.
+- **Pick 2, the close button, A**: it closes the tab on its machine,
+  for everyone, "Close tab on arc", and so do Ctrl+W and the middle
+  button. Closing the Pane only stops watching. While an Agent drives
+  the tab its mark stands where the button was, and Ctrl+W does
+  nothing: nobody closes a tab under an Agent's hands by a slip. A tab
+  its machine has no more is still taken out by "Close tab".
+- **Pick 1, "Open on arc", A, and where it differs**: `browser.open
+  {machine: true}` opens a blank tab on the Project's machine, the Pane
+  watches it, and the address has the focus. The mock drew the chevron
+  beside "+" in a Pane of arc's Project that held a tab of the Mac's
+  too. Part 2b has no such Pane: one of another machine's Project
+  holds no tab of the device's (decision 1). So there, as on the web
+  client and a phone, "+" and Ctrl+T open on the machine, "New tab on
+  arc". The chevron, with "New tab" and "New tab on devbox", stands
+  where a Pane holds both: one of this machine's Project that watches
+  a tab of the machine already.
+- **Pick 3, a phone's keyboard, A**: it comes up while `typing` is on,
+  as the field takes the focus, and goes as it is off. The handoff's
+  card is away meanwhile. The Pane keeps above the keyboard, by the
+  window's `visualViewport`, and its new size opens a new watch, which
+  lays the page out for what is left; a watch says `typing` again
+  before its first frame, so the keyboard stays between the two.
+- **A phone's count opens a sheet**: Back, Forward, Reload; the
+  Project's tabs on the machine, each shown by a tap and closed there
+  by its button; "New tab on arc". It always shows there, with one tab
+  too.
+- **Watch stands on a handoff's line too** (`WatchCall.tsx`): the
+  answer "Handed tab 100001 to your Person.", so on a phone the Person
+  gets from the Task to the tab.
+- **Pick 5, the layout** is the engine's; nothing in the Pane.
+- **Tried:** the unit tests of the queue, the place in the page with
+  bars, the click count, ⌘ as Ctrl, the fingers after a touch, the
+  text's pieces, and what a phone's keyboard wrote; of the watch's
+  waits, its id and `typing` across a new size. `browser-watch.spec.ts`
+  on Chrome for Testing 156 on devbox, the Mac's window and arc: a
+  click in the picture and keys reaching the page, the address and
+  Back, Stop and Let drive again with the Agent's refusal between, the
+  site's answer on the pill closing the Task's card, the handoff's card
+  and the Task hearing Done, a new tab on arc and its close button. By
+  hand in a trial on devbox: all of that in a window at 1440, the
+  chevron's menu, Banda's keys and the browser's with the focus in the
+  picture, a link followed; and the web client as a phone, 390 wide,
+  at the engine's door: a tap in a field giving the field the focus
+  and a tap out taking it, text and a Backspace by the keyboard's
+  road, the card away meanwhile, the sheet, another tab by its row.
+  **Not tried:** a real phone, so no real keyboard, no Pane above it,
+  no pinch, and no iOS, where a field may take the focus only in the
+  Person's own gesture; an input method; a real paste and a real copy;
+  an Apple device's ⌘; a real link between two machines; a real
+  Harness; macOS and Windows.
+- **Found, not fixed:** an address the machine could not open says
+  Playwright's own words in the toast, with its call log, and the
+  picture stays blank: the driver's refusal is not yet the Person's
+  words.
+- **Not yet:**
+  - A Pane of another machine's Project with a tab of the device's
+    beside it, as the mock drew it; and New Pane on arc offering a
+    browser, which would open on arc.
+  - Back and Forward are never dimmed for a machine's tab: the watch
+    says nothing of its history.
+  - The sheet is not swiped away, nor a row in it: its buttons close.
+  - The input method's own window is at the picture's corner, not at
+    the page's caret.
+  - The pointer keeps the device's shape over the picture; Ctrl with
+    the wheel may zoom the client's own page as well.
+  - On a phone a tab that opens with a field in focus brings the
+    keyboard up at once.
