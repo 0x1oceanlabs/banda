@@ -32,7 +32,7 @@ import {
   ContextMenu,
   ContextMenuTrigger,
 } from "@banda/ui/components/context-menu"
-import { linkHint, outsideClick } from "@banda/ui/lib/links"
+import { linkHint, outsideClick, outsideHint } from "@banda/ui/lib/links"
 import { problem as words } from "@banda/ui/lib/words"
 import { definePane, type PaneProps, PROGRAM_KEYS } from "@banda/ui/pane"
 import {
@@ -44,7 +44,7 @@ import {
 import { Ahead, LOST } from "./ahead"
 import { Input } from "./input"
 import { outsideOf, type Target, targetOf } from "./links"
-import { type MenuAt, TerminalMenu, THIS_DEVICE } from "./TerminalMenu"
+import { type MenuAt, TerminalMenu } from "./TerminalMenu"
 import { onThemeChange, useFile } from "@banda/ui/lib/look"
 import { cursorOf, fontOf, themeOf } from "./theme"
 import { ZoomBadge } from "@banda/ui/components/zoom-badge"
@@ -197,7 +197,7 @@ function TerminalPane({
     if (target && "file" in target && !inItsApp(target))
       return linkHint(target.file, null)
     if (!target || !("link" in target) || inBanda(target)) return hintOf(target)
-    return whyNot(target) ?? `Opens in ${THIS_DEVICE}'s browser`
+    return whyNot(target) ?? outsideHint(target.link.url)
   }
   if (args.terminal === null) return null
   return (

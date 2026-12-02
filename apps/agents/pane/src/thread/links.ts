@@ -5,8 +5,7 @@
  * leaves the Pane past it: an address of another machine's own, as
  * `localhost` on arc, says whose it is instead (`link.open`).
  */
-import { linkHint } from "@banda/ui/lib/links"
-import { THIS_COMPUTER } from "@banda/ui/lib/outside"
+import { linkHint, outsideHint } from "@banda/ui/lib/links"
 import type { PaneProps } from "@banda/ui/pane"
 import type { ProjectId } from "@banda/contract"
 import type { ThreadArgs } from "./session"
@@ -48,7 +47,6 @@ export function linksOf(
     title: (address) =>
       inBanda(address)
         ? linkHint(address)
-        : (refused(address) ??
-          `${address}\nOpens in ${THIS_COMPUTER}'s browser`),
+        : (refused(address) ?? outsideHint(address)),
   }
 }

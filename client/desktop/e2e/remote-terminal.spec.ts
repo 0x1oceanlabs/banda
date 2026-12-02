@@ -541,7 +541,7 @@ test("a public link opens in this device's browser; arc's localhost opens here t
   const row3Y = 44
   const row4Y = 62
   await canvas.hover({ position: { x: 24, y: rowY } })
-  await expect(canvas).toHaveAttribute("title", /^Opens in this /)
+  await expect(canvas).toHaveAttribute("title", /\nOpens in this /)
   await canvas.click({ position: { x: 24, y: rowY }, modifiers: ["Control"] })
   await expect
     .poll(() =>
@@ -565,7 +565,7 @@ test("a public link opens in this device's browser; arc's localhost opens here t
   // arc's own address opens here as any page does, once the Person
   // clicks it (ADR 0120, decision 2).
   await canvas.hover({ position: { x: 24, y: row2Y } })
-  await expect(canvas).toHaveAttribute("title", /^Opens in this /)
+  await expect(canvas).toHaveAttribute("title", /\nOpens in this /)
   await canvas.click({ position: { x: 24, y: row2Y } })
   const { toast, here } = await openedFromArc(page, port)
   expect(here).toBeGreaterThan(port)
