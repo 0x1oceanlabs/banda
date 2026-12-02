@@ -26,11 +26,12 @@
 # The corners, in pixels, from the theme (ADR 0080, decision 6). A theme
 # says two: the window's and a control's. A tile's is the window's less
 # the outer gap, a card's the tile's less 8 but never below a control's,
-# a chip's 0.6 of a control's; none below 0. The old `radius` still reads, as `roundness` of it over
-# 7: `radius = 7` is the theme's own, `radius = 0` square.
+# unless `card` says it, a chip's 0.6 of a control's in whole pixels; none
+# below 0. The old `radius` still reads, as `roundness` of it over 7:
+# `radius = 7` is the theme's own, `radius = 0` square.
 # [shape]
-# window = 30                        # the window, the desk
-# control = 10                       # a button, an input, a select
+# window = 34                        # the window, the desk
+# control = 14                       # a button, an input, a select
 # pill = false                       # true: controls and chips are pills
 # roundness = 1                      # times every corner: 0 square, 1.2 rounder
 

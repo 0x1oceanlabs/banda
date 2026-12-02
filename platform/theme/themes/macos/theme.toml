@@ -5,14 +5,17 @@
 # `blue` (ADR 0075, decision 6). The Mac's shape over Banda's: the
 # system's font at 13, and a bar as tall as a window's title with its
 # toolbar, for the traffic lights. Buttons are the accent, as the Mac's
-# default buttons are. The corners are the ones Banda had on the Mac, a
-# tile about 10 and a control 7, until Tahoe's are measured on a Mac (ADR
-# 0100, step 5).
+# default buttons are. The window's corner is the Mac's, 17.5 as macOS 27
+# draws every window, measured on 2026-12-02; inside it the corners are
+# Banda's own, so a tile's is said here and is not the window's less the
+# gap (ADR 0100, decision 11).
 name = "macOS"
 
 [shape]
 window = 18
-control = 7
+tile.radius = 20
+card = 18
+control = 14
 bar.height = 38
 
 [font]

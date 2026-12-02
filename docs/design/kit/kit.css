@@ -205,14 +205,14 @@
   --figure-size: 28px;
   --figure-leading: 32px;
   --chat-gutter: 16px;
-  /* Five concentric levels (ADR 0080 d6, Banda shape): window 30, gap 8,
-     tile = window − gap, card = tile − pad, control 10, small = 0.6 × control.
+  /* Five concentric levels (ADR 0080 d6, Banda shape): window 34, gap 8,
+     tile = window − gap, card = tile − pad, control 14, small = 0.6 × control.
      A row in a panel and a menu's item are a control's. */
-  --window-radius: 30px;
-  --tile-radius: 22px;
-  --card-radius: 14px;
-  --control-radius: 10px;
-  --small-radius: 6px;
+  --window-radius: 34px;
+  --tile-radius: 26px;
+  --card-radius: 18px;
+  --control-radius: 14px;
+  --small-radius: 8px;
   /* The elevations (ADR 0113 d4), the theme's: what floats (menus,
      dialogs, toasts, a tip) and what the Person carries (the window over
      the desktop here, a Peek, a Pane being moved). The Window's own three,

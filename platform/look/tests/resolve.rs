@@ -162,15 +162,15 @@ fn without_omarchy_banda_shows_its_own_light_and_dark_as_today() {
     let look = machine.look();
     assert_eq!(look.mode, Shown::System);
     assert!(look.problems.is_empty(), "{:?}", look.problems);
-    // Banda's shape (ADR 0100, decisions 3 and 11): the window 30, so a
-    // tile 22 in the gap of 8 and a card 14 in the tile's padding, a
-    // control 10 and a chip 6; hairlines, gaps 8, and the focused tile
+    // Banda's shape (ADR 0100, decisions 3 and 11): the window 34, so a
+    // tile 26 in the gap of 8 and a card 18 in the tile's padding, a
+    // control 14 and a chip 8, in whole pixels; hairlines, gaps 8, and the focused tile
     // lifts off the desk.
-    assert_eq!(look.vars["--window-radius"], "30px");
-    assert_eq!(look.vars["--tile-radius"], "22px");
-    assert_eq!(look.vars["--card-radius"], "14px");
-    assert_eq!(look.vars["--control-radius"], "10px");
-    assert_eq!(look.vars["--small-radius"], "6px");
+    assert_eq!(look.vars["--window-radius"], "34px");
+    assert_eq!(look.vars["--tile-radius"], "26px");
+    assert_eq!(look.vars["--card-radius"], "18px");
+    assert_eq!(look.vars["--control-radius"], "14px");
+    assert_eq!(look.vars["--small-radius"], "8px");
     assert_eq!(look.vars["--tile-border"], "1px");
     assert_eq!(look.vars["--gap-inner"], "8px");
     assert_eq!(look.vars["--bar-height"], "36px");
@@ -223,7 +223,7 @@ fn under_hyprland_its_rounding_is_the_windows_corner() {
     // The tile less its padding is below 0, so the card is a control's.
     assert_eq!(look.vars["--card-radius"], "4px");
     assert_eq!(look.vars["--control-radius"], "4px");
-    assert_eq!(look.vars["--small-radius"], "2.4px");
+    assert_eq!(look.vars["--small-radius"], "2px");
     assert_eq!(look.vars["--tile-border"], "2px");
     assert_eq!(look.vars["--gap-inner"], "5px");
     assert_eq!(look.vars["--gap-outer"], "5px");
@@ -420,7 +420,7 @@ fn look_toml_wins_key_by_key_and_can_turn_hyprland_off() {
 
     machine.look_toml("hyprland = false\n");
     let look = machine.under_hyprland();
-    assert_eq!(look.vars["--tile-radius"], "22px");
+    assert_eq!(look.vars["--tile-radius"], "26px");
     assert!(!look.sources.iter().any(|s| s.layer == "hyprland"));
 }
 
@@ -956,12 +956,14 @@ fn a_mac_starts_on_the_macos_theme_with_its_shape() {
     assert!(look.vars["--font-family-sans"].starts_with("-apple-system"));
     assert_eq!(look.vars["--bar-height"], "38px");
     assert_eq!(look.vars["--gap-inner"], "8px");
-    // Banda's corners on the Mac until Tahoe's are measured (ADR 0100,
-    // step 5): a tile about 10, a control 7.
-    assert_eq!(look.vars["--tile-radius"], "10px");
-    assert_eq!(look.vars["--control-radius"], "7px");
-    // The tile less its padding is 2, below a control: the card is 7.
-    assert_eq!(look.vars["--card-radius"], "7px");
+    // The Mac's window, 17.5 as macOS 27 draws it, and Banda's corners
+    // inside it (ADR 0100, decision 11): the theme says the tile's and
+    // the card's, which are not worked out from the window's.
+    assert_eq!(look.vars["--window-radius"], "18px");
+    assert_eq!(look.vars["--tile-radius"], "20px");
+    assert_eq!(look.vars["--card-radius"], "18px");
+    assert_eq!(look.vars["--control-radius"], "14px");
+    assert_eq!(look.vars["--small-radius"], "8px");
     // The accent is the system's, which the window writes for the look
     // (ADR 0075, decision 6), else Apple's blue; [colors] accent still
     // wins.

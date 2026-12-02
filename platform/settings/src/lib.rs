@@ -715,6 +715,9 @@ mod every_key {
         // tile is the window's less the outer gap (ADR 0080, decision 6).
         "look.toml:radius",
         "look.toml:tile.radius",
+        // None: a card's corner is the tile's less its padding, unless a
+        // theme says it, as macOS does (ADR 0100, decision 11).
+        "look.toml:shape.card",
         // None: a new Thread starts on the first account on, with no
         // fallback (ADR 0093, decision 7).
         "agents.toml:start.account",

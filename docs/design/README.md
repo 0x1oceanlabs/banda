@@ -51,9 +51,9 @@ the [GLOSSARY](../../GLOSSARY.md)'s.
    by default).
 6. **Large, nested radii.** Five levels, each inner corner its outer one
    less the room between them, so nothing looks pinched ([0080] d6,
-   [0100] d3). The kit's numbers are window 30, tile 22, card 14, control
-   10, small 6, with 8 px gaps. The window does not draw them yet, and
-   they wait for Roma's call on [0100] d11 ([below](#radii-and-spacing)).
+   [0100] d3). Banda's numbers are window 34, tile 26, card 18, control
+   14, small 8, with 8 px gaps, as shadcn's with a large radius has them
+   (Roma, 2026-12-02; [below](#radii-and-spacing)).
 7. **One row, no plates.** Pane headers and the bar are one row of text
    and small icons: no pills, no boxed buttons, no line under a Thread's
    header ([0066], [0024] d2, [0031] d8).
@@ -185,20 +185,20 @@ think `brain`, fetch `globe`, other `wrench`
 
 Five levels ([0080] d6), each inside the one above it:
 
-| Level | Kit | What |
+| Level | Banda | What |
 |---|---|---|
-| window | 30 | the window, the desk |
-| tile | 22 | a Pane's tile, the sidebar's panel (window − the 8 px gap) |
-| card | 14 | a card, a Thread's blocks, the bubble, the message box, what docks on it, menus, toasts |
-| control | 10 | a button, an input, a row in a list, a menu's item |
-| small | 6 | a chip, inline code, a kbd, a tag, a tooltip |
+| window | 34 | the window, the desk |
+| tile | 26 | a Pane's tile, the sidebar's panel (window − the 8 px gap) |
+| card | 18 | a card, a Thread's blocks, the bubble, the message box, what docks on it, menus, toasts |
+| control | 14 | a button, an input, a row in a list, a menu's item |
+| small | 8 | a chip, inline code, a kbd, a tag, a tooltip |
 | round | full | the send button, satellites, the Mark's dots |
 
 - ADR 0058 d1 gave the chat its own radii: 6 for chips, 8 for buttons
   and rows, 12 for a block, 16 for the bubble and the message box.
   [0080] d6 puts them on the levels: chips small, buttons control,
   blocks and menus card. The kit draws the bubble and the message box
-  at the card's 14 too.
+  at the card's 18 too.
 - A Group's plate is the tile's radius plus its margin, half a gap
   ([0065] d6).
 - **Spacing**: 8 px between tiles and round the Strip (`[gaps]`), 8 inside
@@ -212,8 +212,10 @@ Five levels ([0080] d6), each inside the one above it:
   `rounded-small`, and a test refuses any other corner. A theme says
   `window` and `control` in `[shape]`; the tile is the window less the
   outer gap, the card the tile less 8 but never below a control (Roma,
-  2026-11-10: so window ≥ tile ≥ card ≥ control ≥ small), the small 0.6
-  of a control.
+  2026-11-10: so window ≥ tile ≥ card ≥ control ≥ small), unless the
+  theme says `card`, the small 0.6 of a control, in whole pixels.
+  macOS has the Mac's window, 18, and Banda's corners inside it: a tile
+  20, a card 18, a control 14 ([0100] d11, amended 2026-12-02).
   Omarchy takes Hyprland's rounding for the window's corner and a third
   of it for a control's, so Hyprland square is Banda square ([0100] d11,
   way A). shadcn's ladder lands on them: `sm` small, `md` and `lg`
@@ -285,7 +287,7 @@ something ([0099] d4):
 
 ![The kit's demo window in the light theme, glass on: the sidebar, a Thread with its work opened and a question docked, and a terminal Pane](shots/light.jpg)
 
-- In a mock the window is a rounded screen (30) with a 1 px light line, a
+- In a mock the window is a rounded screen (34) with a 1 px light line, a
   highlight on its top edge and a soft drop shadow, over a wallpaper.
 - The desk inside it is the wallpaper, blurred and tinted (above); with
   glass off it is the solid `--desk`. Under the bar: the sidebar's panel, then

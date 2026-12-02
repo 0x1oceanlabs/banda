@@ -146,7 +146,7 @@
       ]
     },
     "Shape": {
-      "description": "The corners, five levels, each inside the one before (ADR 0080,\ndecision 6): a theme says two, the window's and a control's, and the\nrest follow. A tile's is the window's less the outer gap, a card's the\ntile's less its padding but never below a control's, a chip's 0.6 of a\ncontrol's.",
+      "description": "The corners, five levels, each inside the one before (ADR 0080,\ndecision 6): a theme says two, the window's and a control's, and the\nrest follow. A tile's is the window's less the outer gap, a card's the\ntile's less its padding but never below a control's, unless `card`\nsays it, a chip's 0.6 of a control's, in whole pixels.",
       "type": "object",
       "properties": {
         "window": {
@@ -157,6 +157,12 @@
         },
         "control": {
           "description": "A button's, an input's and a select's corner, in pixels.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0
+        },
+        "card": {
+          "description": "A card's corner, in pixels: a message box, a dialog, a menu. Left\nout, it is the tile's less its padding. Never below a control's.",
           "type": "number",
           "format": "double",
           "minimum": 0
