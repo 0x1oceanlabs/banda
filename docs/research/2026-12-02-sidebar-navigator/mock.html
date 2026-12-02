@@ -1,0 +1,940 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>
+      The sidebar as a navigator: +, the start screen, Panes, machines
+    </title>
+    <link rel="stylesheet" href="../../design/kit/kit.css" />
+    <style>
+      /* Only the page's own layout, and the few parts the kit lacks yet
+         (a Pane's row, the Here shelf, the start screen's tiles): drawn
+         from the kit's tokens, to become kit classes once Roma picks. */
+      body {
+        margin: 0;
+        background: var(--desk-solid);
+      }
+      .page {
+        max-width: 1384px;
+        margin: 0 auto;
+        padding: 28px;
+        display: grid;
+        gap: 44px;
+      }
+      .page h1 {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 600;
+      }
+      .page h2 {
+        margin: 0 0 4px;
+        font-size: 16px;
+        font-weight: 600;
+      }
+      .note {
+        margin: 0 0 12px;
+        color: var(--muted-foreground);
+        font-size: 13px;
+        line-height: 1.55;
+        max-width: 92ch;
+      }
+      .note b {
+        color: var(--foreground);
+        font-weight: 500;
+      }
+      .variants {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 20px;
+        align-items: flex-start;
+      }
+      .variant {
+        display: grid;
+        gap: 8px;
+        justify-items: start;
+        min-width: 0;
+        width: fit-content;
+      }
+      .variant > figcaption {
+        width: 0;
+        min-width: 100%;
+        max-width: none;
+      }
+      .variant > figcaption,
+      .cap {
+        font-size: 13px;
+        color: var(--muted-foreground);
+        line-height: 1.5;
+        max-width: 46ch;
+      }
+      .cap b,
+      .variant > figcaption b {
+        color: var(--foreground);
+        font-weight: 600;
+      }
+      .pick {
+        display: inline-block;
+        margin-left: 6px;
+        padding: 1px 8px;
+        border-radius: var(--r-round);
+        background: var(--foreground);
+        color: var(--background);
+        font-size: 11px;
+        font-weight: 600;
+      }
+      figure {
+        margin: 0;
+      }
+      /* A piece of the window standing alone on the desk. */
+      .stage {
+        min-height: 0;
+        padding: 0;
+        border-radius: var(--r-tile);
+        overflow: hidden;
+        display: block;
+      }
+      .stage > .b-window {
+        border-radius: 0;
+        box-shadow: none;
+      }
+      .stage .b-body {
+        padding: var(--gap);
+      }
+      .stage .b-sidebar {
+        height: 620px;
+      }
+      .stage.is-short .b-sidebar {
+        height: 250px;
+      }
+      .stage.is-tile .b-tile {
+        width: 540px;
+        height: 400px;
+        flex: none;
+      }
+      .hero .b-window {
+        height: 760px;
+      }
+      .hero .b-screen {
+        min-height: 0;
+        padding: 0;
+        border-radius: var(--window-radius);
+        overflow: hidden;
+      }
+      .m-keys {
+        font-size: var(--small-size);
+        color: color-mix(in oklab, var(--muted-foreground) 75%, transparent);
+        margin-left: 2px;
+      }
+      /* --- New parts ------------------------------------------------ */
+      /* A Pane's row: its kind's icon where a Task has its mark. */
+      .m-ico {
+        flex: none;
+        width: 16px;
+        height: 16px;
+        display: grid;
+        place-items: center;
+        color: var(--muted-foreground);
+      }
+      .m-sub {
+        flex: none;
+        font-size: var(--meta-size);
+        color: color-mix(in oklab, var(--muted-foreground) 70%, transparent);
+      }
+      .m-row .b-title {
+        font-weight: 400;
+      }
+      .m-has {
+        flex: none;
+        display: inline-flex;
+        gap: 3px;
+        color: color-mix(in oklab, var(--muted-foreground) 70%, transparent);
+      }
+      .m-row.m-works svg[data-banda-mark] {
+        color: var(--mark-working);
+      }
+      .m-row.is-child {
+        padding-left: 26px;
+      }
+      .m-row.is-child::before {
+        content: "";
+        position: absolute;
+        left: 15px;
+        top: -1px;
+        bottom: 50%;
+        width: 7px;
+        border-left: 1px solid var(--border);
+        border-bottom: 1px solid var(--border);
+        border-bottom-left-radius: 5px;
+      }
+      .m-row.is-child.is-mid::after {
+        content: "";
+        position: absolute;
+        left: 15px;
+        top: 50%;
+        bottom: -1px;
+        border-left: 1px solid var(--border);
+      }
+      /* The Here shelf: this workspace's Panes, above the foot. */
+      .m-shelf {
+        flex: none;
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+        padding: 0 6px 4px;
+        border-top: 1px solid var(--border);
+      }
+      .m-shelf-head {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        height: 30px;
+        padding: 4px 2px 0 8px;
+        font-size: var(--meta-size);
+        font-weight: 500;
+        color: var(--muted-foreground);
+      }
+      .m-shelf-head .b-n {
+        font-weight: 400;
+        opacity: 0.7;
+      }
+      .m-shelf-head .b-ib {
+        margin-left: auto;
+      }
+      .m-fold {
+        height: 28px;
+      }
+      /* The head: Search and +. */
+      .m-head-inline {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        padding: 10px 10px 4px;
+      }
+      .b-tabs.is-tight {
+        gap: 0;
+        padding-left: 8px;
+        padding-right: 6px;
+      }
+      .b-tabs.is-tight .b-tab {
+        padding: 0 6px;
+        gap: 4px;
+      }
+      .b-tabs.is-top {
+        padding-top: 10px;
+      }
+      .m-tab-icons {
+        margin-left: auto;
+        display: flex;
+      }
+      /* The start screen. */
+      .m-start {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        padding: 16px 8px;
+        min-height: 0;
+      }
+      .m-phrase {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 18px;
+        color: var(--muted-foreground);
+      }
+      .m-phrase b {
+        color: var(--foreground);
+        font-weight: 500;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .m-kinds {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 6px;
+      }
+      .m-kinds .b-btn {
+        padding: 0 7px;
+        gap: 5px;
+      }
+      .m-or {
+        font-size: var(--meta-size);
+        color: color-mix(in oklab, var(--muted-foreground) 80%, transparent);
+      }
+      .m-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 8px;
+        width: min(440px, 100%);
+      }
+      .m-kind {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 12px;
+        border-radius: var(--card-radius);
+        box-shadow: inset 0 0 0 1px var(--border);
+        text-align: left;
+      }
+      .m-kind:hover,
+      .m-kind.is-hl {
+        background: var(--hover);
+      }
+      .m-kind .b-icon {
+        width: 18px;
+        height: 18px;
+        color: var(--muted-foreground);
+        flex: none;
+      }
+      .m-kind span.t {
+        display: grid;
+        gap: 1px;
+        min-width: 0;
+      }
+      .m-kind span.t small {
+        font-size: var(--meta-size);
+        color: var(--muted-foreground);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .m-kind .b-kbd {
+        margin-left: auto;
+      }
+      .m-kind.is-wide {
+        grid-column: 1 / -1;
+      }
+      .m-recent {
+        width: min(440px, 100%);
+        display: grid;
+        gap: 1px;
+      }
+      .m-recent-h {
+        font-size: var(--meta-size);
+        color: var(--muted-foreground);
+        padding: 0 8px 4px;
+      }
+      .m-desk-empty {
+        flex: 1;
+        display: grid;
+        place-items: center;
+      }
+      /* The machines. */
+      .m-foot-line {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 6px 14px 0;
+        font-size: var(--meta-size);
+        color: var(--muted-foreground);
+        white-space: nowrap;
+        overflow: hidden;
+      }
+      .m-foot-line span {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+      }
+      .m-mach {
+        margin-left: auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 28px;
+        padding: 0 8px;
+        border-radius: var(--control-radius);
+        font-size: var(--meta-size);
+        color: var(--muted-foreground);
+        white-space: nowrap;
+      }
+      .m-mach:hover {
+        background: var(--hover);
+        color: var(--foreground);
+      }
+      .m-mach .b-icon {
+        width: 14px;
+        height: 14px;
+      }
+      .m-mach .is-asks {
+        color: var(--attention);
+      }
+      .m-pop {
+        width: 288px;
+      }
+      .m-pop .b-menu-item {
+        height: auto;
+        padding: 6px 8px;
+        align-items: flex-start;
+      }
+      .m-pop .who {
+        display: grid;
+        gap: 1px;
+        min-width: 0;
+      }
+      .m-pop .who small {
+        font-size: var(--meta-size);
+        color: var(--muted-foreground);
+      }
+      .m-pop .who small.is-asks {
+        color: var(--attention);
+      }
+      .m-pop .right {
+        margin-left: auto;
+        font-size: var(--meta-size);
+        color: var(--muted-foreground);
+        white-space: nowrap;
+      }
+      .m-pop .is-away {
+        opacity: 0.55;
+      }
+      /* The architecture. */
+      .arch {
+        display: grid;
+        grid-template-columns: 1fr auto 1.1fr auto 1fr;
+        gap: 12px;
+        align-items: center;
+        max-width: 1100px;
+      }
+      .arch .col {
+        display: grid;
+        gap: 8px;
+      }
+      .box {
+        padding: 10px 12px;
+        border-radius: var(--card-radius);
+        background: var(--background);
+        box-shadow: inset 0 0 0 1px var(--border);
+        font-size: 13px;
+        line-height: 1.45;
+        color: var(--foreground);
+      }
+      .box small {
+        display: block;
+        color: var(--muted-foreground);
+        font-size: 12px;
+      }
+      .box.is-main {
+        box-shadow: inset 0 0 0 1px var(--ring);
+      }
+      .arrow {
+        color: var(--muted-foreground);
+        font-size: 18px;
+      }
+      .steps {
+        margin: 12px 0 0;
+        padding-left: 18px;
+        color: var(--muted-foreground);
+        font-size: 13px;
+        line-height: 1.6;
+        max-width: 92ch;
+      }
+      .steps b {
+        color: var(--foreground);
+        font-weight: 500;
+      }
+      .qs {
+        margin: 0;
+        padding-left: 18px;
+        font-size: 13px;
+        line-height: 1.7;
+        color: var(--foreground);
+        max-width: 92ch;
+      }
+      .qs small {
+        color: var(--muted-foreground);
+        font-size: 13px;
+      }
+    </style>
+  </head>
+  <body class="b-kit">
+    <div class="page">
+      <header>
+        <h1>Сайдбар как навигатор</h1>
+        <p class="note">
+          Один сценарий на всех картинках: Проекты <b>site</b> и <b>api</b>, на
+          экране воркспейс site. В нём Task «Pick the hero's button colour» со
+          своей группой (вкладка браузера и Diff, которые открыл Агент),
+          терминал, ещё одна вкладка и Files. Машины: arc (эта), devbox, mac
+          (спит), superasus. Интерфейс по-английски, пояснения по-русски. Мой
+          выбор отмечен.
+        </p>
+      </header>
+
+      <!-- ============================================================ -->
+      <section id="all" class="hero">
+        <h2>0. Всё вместе</h2>
+        <p class="note">
+          Сверху поиск и <b>+</b>. Под ними Inbox, как сейчас. Список один:
+          Panes Агента стоят под его карточкой, остальные открытые Panes
+          замыкают список. Справа новый Pane после нажатия +: экран «с чего
+          начать».
+        </p>
+        <div class="b-screen">
+          <div class="b-window" id="hero-window"></div>
+        </div>
+      </section>
+
+      <!-- ============================================================ -->
+      <section id="plus">
+        <h2>1. Плюс и поиск</h2>
+        <p class="note">
+          Оба возвращаются как <b>кнопки существующих действий</b>, а не как
+          вторые версии: поиск открывает меню Banda (<code>menu.open</code>,
+          Alt+Space), плюс открывает новый Pane (<code>pane.new</code>, Alt+N).
+          Правило «одна функция — одна дверь» остаётся целым.
+        </p>
+        <div class="variants" id="plus-variants"></div>
+      </section>
+
+      <!-- ============================================================ -->
+      <section id="start">
+        <h2>
+          2. Экран «с чего начать»: новый Pane и пустой воркспейс показывают
+          одно и то же
+        </h2>
+        <p class="note">
+          Сейчас это два разных экрана: в пустом воркспейсе ряд кнопок на обоях,
+          а по Alt+N плитка «What should this tile show?». Делаем один. Плюс
+          открывает его плиткой; в пустом воркспейсе он же стоит на месте первой
+          плитки.
+        </p>
+        <div class="variants" id="start-variants"></div>
+      </section>
+
+      <!-- ============================================================ -->
+      <section id="panes">
+        <h2>3. Panes в сайдбаре</h2>
+        <p class="note">
+          Inbox отвечает на вопрос «что ждёт меня». Список Panes отвечает на
+          другой: «что у меня открыто». Строка Pane — одна линия: значок вида,
+          живое имя (как в шапке Pane), значок Проекта, крестик по наведению.
+          Клик переводит фокус и докручивает ленту.
+        </p>
+        <div class="variants" id="panes-variants"></div>
+      </section>
+
+      <!-- ============================================================ -->
+      <section id="machines">
+        <h2>4. Машины внизу</h2>
+        <p class="note">
+          Сейчас имена сжимаются до «● arc ● d. ● m ● s…», а зелёные точки
+          спорят с правилом «цвет только для того, что зовёт». Живая машина
+          ничего не просит, значит цвета не берёт.
+        </p>
+        <div class="variants" id="machines-variants"></div>
+      </section>
+
+      <!-- ============================================================ -->
+      <section id="arch">
+        <h2>5. Сайдбар как отдельная программа: откуда идёт информация</h2>
+        <p class="note">
+          Сегодня это 12 тысяч строк внутри <code>client/web</code>, которые
+          знают только про Tasks и сами вычисляют, где стоит каждый. Цель:
+          программа с узкой границей, которая
+          <b>ничего не решает и не знает ни одного App</b>. Она получает строки
+          от источников, раскладывает их по секциям и на любой жест запускает
+          действие по имени.
+        </p>
+        <div class="arch">
+          <div class="col">
+            <div class="box">
+              Tasks<small
+                >движок каждой машины: где стоит Task, чей ход, что
+                сказать</small
+              >
+            </div>
+            <div class="box">
+              Panes<small
+                >расстановка этого устройства: воркспейсы, колонки,
+                группы</small
+              >
+            </div>
+            <div class="box">
+              Machines<small
+                >роутер: кто на связи, кто спит, кто просит войти</small
+              >
+            </div>
+            <div class="box">
+              Settings<small>sidebar.toml: вид, плотность, порядок</small>
+            </div>
+          </div>
+          <div class="arrow">→</div>
+          <div class="col">
+            <div class="box is-main">
+              Сайдбар<small>источники → секции → строки → экран</small>
+              <small>своя папка, свой README, свой тест границы</small>
+              <small
+                >механика списка одна на все строки: клавиши, выбор, меню, «не
+                прыгает под курсором»</small
+              >
+            </div>
+          </div>
+          <div class="arrow">→</div>
+          <div class="col">
+            <div class="box">
+              Действия по имени<small
+                >task.open, pane.focus, pane.close, pane.new, menu.open,
+                thread.later…</small
+              >
+            </div>
+            <div class="box">
+              Те же действия<small>из <code>banda act</code> и от Агента</small>
+            </div>
+          </div>
+        </div>
+        <ol class="steps">
+          <li>
+            <b>Решение.</b> Поправка к ADR 0098 и 0127: сайдбар остаётся
+            списком, но списком двух вещей (Tasks и Panes), и держит кнопки двух
+            существующих действий.
+          </li>
+          <li>
+            <b>Быстрое, что горит:</b> поиск и плюс в шапке. Малый PR, без
+            рефакторинга.
+          </li>
+          <li>
+            <b>Один экран «с чего начать»</b> для плюса и пустого воркспейса.
+          </li>
+          <li>
+            <b>Граница.</b> Сайдбар переезжает в свою папку с контрактом
+            «источник строк»; Tasks становятся первым источником. На экране
+            ничего не меняется.
+          </li>
+          <li><b>Panes как второй источник</b> в том же списке.</li>
+        </ol>
+      </section>
+
+      <!-- ============================================================ -->
+      <section id="questions">
+        <h2>Что выбрал Рома, 2 декабря</h2>
+        <ol class="qs">
+          <li>Шапка: <b>A</b>, поиск и плюс строкой над вкладками.</li>
+          <li>
+            Экран «с чего начать»: <b>A</b>, сразу пишешь Агенту, остальные виды
+            рядом.
+          </li>
+          <li>
+            Panes: <b>A</b>, один список. Panes Агента под его карточкой,
+            остальные в секции Panes; без группировки по Проектам.
+          </li>
+          <li>
+            Машины: отложены. Зелёная точка живой машины остаётся; остальное
+            продумаем отдельным макетом.
+          </li>
+        </ol>
+      </section>
+    </div>
+
+    <script src="../../design/kit/icons.js"></script>
+    <script src="../../design/kit/mark.js"></script>
+    <script>
+      const i = (name, size = 14) =>
+        `<i data-icon="${name}" data-size="${size}"></i>`
+      const sign = (letter, color) =>
+        `<span class="b-sign" data-color="${color}">${letter}</span>`
+      const SITE = sign("S", "teal")
+      const API = sign("A", "violet")
+
+      // --- the sidebar's parts -------------------------------------
+      const head = () => `
+        <div class="b-sb-head">
+          <button class="b-search" title="Banda menu · Alt+Space">${i("search")}Search<span class="b-key">Alt Space</span></button>
+          <button class="b-ib" title="New Pane · Alt+N">${i("plus", 16)}</button>
+        </div>`
+      const tabs = (extra = "", current = "inbox") => `
+        <div class="b-tabs ${extra ? "is-tight" : ""}" role="tablist">
+          <button class="b-tab ${current === "inbox" ? "is-current" : ""}">Inbox <span class="b-n is-turn">1</span></button>
+          <button class="b-tab">Working <span class="b-n">2</span></button>
+          <button class="b-tab">Later</button>
+          ${extra === "here" ? `<button class="b-tab ${current === "here" ? "is-current" : ""}">Here <span class="b-n">6</span></button>` : ""}
+          ${extra === "icons" ? `<span class="m-tab-icons"><button class="b-ib is-xs" title="Search · Alt+Space">${i("search")}</button><button class="b-ib is-xs" title="New Pane · Alt+N">${i("plus")}</button></span>` : ""}
+          ${extra ? "" : `<button class="b-tab b-end" title="Archive · 12">${i("archive")}</button>`}
+        </div>`
+      const card = (o) => `
+        <div class="b-card ${o.current ? "is-current" : ""}" data-look="${o.look}">
+          <div class="b-line"><span data-mark="${o.look}" data-calls="false"></span><span class="b-title b-fade">${o.title}</span><span class="b-time">${o.time}</span></div>
+          <div class="b-line"><span class="b-say b-fade"><span class="b-word">${o.word}</span>${o.say}</span>${o.right ?? ""}</div>
+          <div class="b-line"><span class="b-where">${o.sign}<span class="b-fade">${o.project}</span></span>${o.machine ?? ""}<span data-emblem="${o.emblem ?? "claude"}"></span></div>
+        </div>`
+      const working = (o) => `
+        <div class="b-row is-working"><div class="b-line"><span data-mark="working" data-doing="${o.doing}"></span><span class="b-title b-fade">${o.title}</span>${o.machine ?? ""}<span class="b-time">${o.time}</span></div></div>`
+      const inbox = () => `
+        <div class="b-section"><span>Your turn</span></div>
+        ${card({ look: "asks", current: true, title: "Pick the hero's button colour", time: "4m", word: "Asks", say: "Orange like the logo, or the text's colour?", sign: SITE, project: "site" })}
+        ${card({ look: "done", title: "Rework the landing page hero", time: "12m", word: "Done", say: "Hero is rebuilt, the preview runs at :5173", right: '<span class="b-pr">#212 <span class="is-ok">✓</span></span>', sign: SITE, project: "site" })}
+        <div class="b-section"><span>Working · 2</span></div>
+        ${working({ doing: "execute", title: "Auth middleware rewrite", time: "21m" })}
+        ${working({ doing: "edit", title: "Migrate the invoices table", time: "9m", machine: `<span class="b-machine">${i("server", 12)}</span>` })}`
+      // A Pane's row. kind: an icon's name, or a mark's state for a Task.
+      const pane = (o) => `
+        <div class="b-row m-row ${o.child ? "is-child" : ""} ${o.mid ? "is-mid" : ""} ${o.current ? "is-current" : ""} ${o.mark === "working" ? "m-works" : ""}">
+          <div class="b-line">${o.mark ? `<span data-mark="${o.mark}" ${o.doing ? `data-doing="${o.doing}"` : 'data-calls="false"'}></span>` : `<span class="m-ico">${i(o.icon)}</span>`}<span class="b-title b-fade">${o.title}</span>${o.sub ? `<span class="m-sub">${o.sub}</span>` : ""}${o.machine ? `<span class="b-machine">${i("server", 12)}</span>` : ""}${o.sign ?? ""}</div>
+          <div class="b-acts"><button class="b-act" title="Close · Alt+W">${i("x")}</button></div>
+        </div>`
+      // The Panes of one workspace, in the strip's order. `sign` marks
+      // each with its Project when the list holds several workspaces.
+      const here = (sign = "") => `
+        ${pane({ mark: "asks", title: "Pick the hero's button colour", current: true, sign })}
+        ${pane({ icon: "globe", title: "Landing", sub: ":5173", child: true, mid: true })}
+        ${pane({ icon: "file-diff", title: "Hero.tsx", sub: "+38 −9", child: true })}
+        ${pane({ icon: "terminal", title: "pnpm dev", sign })}
+        ${pane({ icon: "globe", title: "Colors · Tailwind CSS", sign })}
+        ${pane({ icon: "folder", title: "site/src", sign })}`
+      const there = (sign = "") => `
+        ${pane({ mark: "working", doing: "execute", title: "Auth middleware rewrite", sign })}
+        ${pane({ icon: "terminal", title: "cargo watch", sign })}
+        ${pane({ mark: "working", doing: "edit", title: "Migrate the invoices table", machine: true, sign })}`
+      // Roma's pick: every open Pane, in one flat list.
+      const shelf = () => `
+        <div class="m-shelf">
+          <div class="m-shelf-head"><span>Open</span><span class="b-n">9</span></div>
+          ${here(SITE)}${there(API)}
+        </div>`
+      // The first draft: this workspace's alone, under its Project's name.
+      const shelfOne = () => `
+        <div class="m-shelf">
+          <div class="m-shelf-head">${SITE}<span>site</span><span class="b-n">6</span></div>
+          ${here()}
+        </div>`
+      // One list. A Task's Panes stand under its card; the others close the list.
+      const kids = () => `
+        ${pane({ icon: "globe", title: "Landing", sub: ":5173", child: true, mid: true })}
+        ${pane({ icon: "file-diff", title: "Hero.tsx", sub: "+38 −9", child: true })}`
+      const has = (...icons) =>
+        `<span class="m-has">${icons.map((n) => i(n, 12)).join("")}</span>`
+      const loose = () => `
+        <div class="b-section"><span>Panes · 3</span></div>
+        ${pane({ icon: "terminal", title: "pnpm dev", sign: SITE })}
+        ${pane({ icon: "globe", title: "Colors · Tailwind CSS", sign: SITE })}
+        ${pane({ icon: "folder", title: "site/src", sign: SITE })}`
+      const one = (all) => `
+        <div class="b-section"><span>Your turn</span></div>
+        ${card({ look: "asks", current: true, title: "Pick the hero's button colour", time: "4m", word: "Asks", say: "Orange like the logo, or the text's colour?", sign: SITE, project: "site" })}
+        ${kids()}
+        ${card({ look: "done", title: "Rework the landing page hero", time: "12m", word: "Done", say: "Hero is rebuilt, the preview runs at :5173", right: '<span class="b-pr">#212 <span class="is-ok">✓</span></span>', sign: SITE, project: "site" })}
+        <div class="b-section"><span>Working · 2</span></div>
+        ${working({ doing: "execute", title: "Auth middleware rewrite", time: "21m", machine: all ? "" : has("terminal") })}
+        ${all ? pane({ icon: "terminal", title: "cargo watch", child: true }) : ""}
+        ${working({ doing: "edit", title: "Migrate the invoices table", time: "9m", machine: `<span class="b-machine">${i("server", 12)}</span>` })}
+        ${loose()}`
+      const footIcons = `
+          <button class="b-ib" title="Settings · Alt+,">${i("settings", 16)}</button>
+          <button class="b-ib" title="View">${i("list-filter", 16)}</button>
+          <button class="b-ib" title="Quiet">${i("bell", 16)}</button>`
+      const machA = (words = "<span>mac away</span>") =>
+        `<button class="m-mach" title="Machines">${i("server")}4${words ? ` · ${words}` : ""}</button>`
+      const foot = (right = machA()) =>
+        `<div class="b-sb-foot">${footIcons}${right}</div>`
+      const sidebar = (inner) => `<aside class="b-sidebar">${inner}</aside>`
+      const stage = (inner, cls = "") =>
+        `<div class="b-screen stage ${cls}"><div class="b-window"><div class="b-body">${inner}</div></div></div>`
+      const variant = (letter, title, body, why, picked) => `
+        <figure class="variant" id="${letter}">
+          ${body}
+          <figcaption><b>${title}</b>${picked ? `<span class="pick">${picked === true ? "Мой выбор" : picked}</span>` : ""}<br />${why}</figcaption>
+        </figure>`
+
+      // --- the start screen -----------------------------------------
+      const paneHead = (icon, title) => `
+        <div class="b-pane-head">${i(icon, 16)}<span class="b-pane-title">${title}</span>
+          <div class="b-capsule"><button class="b-ib is-xs" title="Pane menu">${i("layout-panel-left")}</button><button class="b-ib is-xs" title="Close · Alt+W">${i("x")}</button></div>
+        </div>`
+      const composer = `
+        <div class="b-composer-wrap"><div class="b-composer">
+          <div class="b-composer-text is-empty">Write to Claude Code. @ files, / commands, $ skills</div>
+          <div class="b-composer-row">
+            <button class="b-ib" style="width:28px;height:28px">${i("plus")}</button><span class="b-spacer"></span>
+            <button class="b-ctl">${i("shield")}</button>
+            <button class="b-ctl"><span data-emblem="claude"></span>Opus 5.5 <span class="b-effort">High</span></button>
+            <button class="b-send is-empty" aria-label="Send">${i("arrow-up")}</button>
+          </div></div></div>`
+      const kindBtn = (icon, name, key) =>
+        `<button class="b-btn is-outline">${i(icon)}${name}<span class="m-keys">${key}</span></button>`
+      const startA = `
+        <div class="m-start">
+          <div class="m-phrase">Write to <b><span data-emblem="claude"></span>Claude ${i("chevron-down")}</b> in <b>${SITE}site ${i("chevron-down")}</b></div>
+          <div class="m-or">or open</div>
+          <div class="m-kinds">${kindBtn("terminal", "Terminal", "Ctrl Alt ↵")}${kindBtn("globe", "Browser", "Alt ⇧ ↵")}${kindBtn("folder", "Files", "Alt E")}${kindBtn("file-diff", "Diff", "Alt D")}</div>
+        </div>${composer}`
+      const kind = (icon, name, what, key, cls = "") =>
+        `<button class="m-kind ${cls}">${i(icon, 18)}<span class="t"><span>${name}</span><small>${what}</small></span><span class="b-kbd">${key}</span></button>`
+      const startB = `
+        <div class="m-start">
+          <div class="m-grid">
+            ${kind("message-square", "New Task", "Write to an Agent in site", "H", "is-wide is-hl")}
+            ${kind("terminal", "Terminal", "A shell in site", "T")}
+            ${kind("globe", "Browser", "A new tab", "B")}
+            ${kind("folder", "Files", "site's folder", "F")}
+            ${kind("file-diff", "Diff", "What changed in site", "D")}
+          </div>
+        </div>`
+      const tile = (inner, focused = true) =>
+        `<section class="b-tile ${focused ? "is-focused" : ""}">${inner}</section>`
+
+      // --- the machines ---------------------------------------------
+      const pop = `
+        <div class="b-menu m-pop">
+          <div class="b-menu-item">${i("laptop", 16)}<span class="who"><span>arc</span><small>this machine</small></span><span class="right">82%</span></div>
+          <div class="b-menu-item">${i("server", 16)}<span class="who"><span>devbox</span><small>2 Agents work</small></span></div>
+          <div class="b-menu-item is-away">${i("laptop", 16)}<span class="who"><span>mac</span><small>away · as of 22:41</small></span></div>
+          <div class="b-menu-item">${i("laptop", 16)}<span class="who"><span>superasus</span><small>1 Agent works</small></span><span class="right">41%</span></div>
+          <div class="b-menu-sep"></div>
+          <div class="b-menu-item">${i("settings", 16)}<span>Machines…</span></div>
+        </div>`
+
+      // --- put it together ------------------------------------------
+      const $ = (id) => document.getElementById(id)
+      $("hero-window").innerHTML = `
+        <header class="b-bar">
+          <button class="b-bar-logo"><span data-mark="asks" data-logo data-size="20"></span></button>
+          <nav class="b-ws" aria-label="Workspaces"><button class="is-current">${SITE}</button><button>${API}</button><button>${i("plus")}</button></nav>
+          <button class="b-widget" title="Flow: Row">${i("columns-3")}</button>
+          <div class="b-bar-right"><span class="b-widget"><span class="b-ring" style="--share:.62"></span></span><span class="b-widget">${i("bell")}</span></div>
+        </header>
+        <div class="b-body">
+          ${sidebar(head() + tabs() + `<div class="b-list">${one(false)}</div>` + foot())}
+          <div class="b-strip">
+            ${tile(
+              `<div class="b-pane-head b-bare"><span data-mark="asks" data-calls="false"></span><span class="b-space">${SITE}site</span><span class="b-pane-title">Pick the hero's button colour</span><div class="b-capsule"><button class="b-ib is-xs">${i("layout-panel-left")}</button><button class="b-ib is-xs">${i("x")}</button></div></div>
+              <div class="b-thread"><div class="b-chat"><div class="b-you">Make the hero's button stand out, but keep the page quiet.</div><div class="b-prose"><p>The hero is rebuilt and the preview runs at <a class="b-path" href="#">localhost:5173</a>. One thing is yours to pick: the button's colour.</p></div></div></div>
+              <div class="b-composer-wrap"><div class="b-docked"><div class="b-docked-head">Asks you · 4m</div><div>Orange like the logo, or the text's colour?</div><button class="b-choice"><span class="b-kbd">1</span>Orange, like the logo</button><button class="b-choice"><span class="b-kbd">2</span>The text's colour</button></div></div>`,
+              false
+            )}
+            ${tile(paneHead("plus", "New Pane") + startA)}
+          </div>
+        </div>`
+
+      $("plus-variants").innerHTML =
+        variant(
+          "plus-a",
+          "A. Строка над вкладками",
+          stage(
+            sidebar(
+              head() + tabs() + `<div class="b-list">${inbox()}</div>` + foot()
+            ),
+            "is-short"
+          ),
+          "Поиск слева, плюс справа. Клавиша видна при наведении. Занимает одну строку, зато оба на привычном месте и попадаются с первого взгляда.",
+          true
+        ) +
+        variant(
+          "plus-b",
+          "B. Значками в строке вкладок",
+          stage(
+            sidebar(
+              tabs("icons").replace("is-tight", "is-tight is-top") +
+                `<div class="b-list">${inbox()}</div>` +
+                foot()
+            ),
+            "is-short"
+          ),
+          "Строка не добавляется, но архив уходит в меню View, а вкладкам становится тесно: четвёртая уже не влезет."
+        )
+
+      $("start-variants").innerHTML =
+        variant(
+          "start-a",
+          "A. Сразу пишешь, остальное рядом",
+          stage(tile(paneHead("plus", "New Pane") + startA), "is-tile"),
+          "Чаще всего новый Pane — это Task. Поэтому курсор уже стоит в поле: плюс, текст, Enter. Терминал, браузер, Files и Diff — кликом или своей клавишей, она подписана (буквы тут заняты текстом). Это тот же экран New Task, к которому добавлена строка «or open».",
+          true
+        ) +
+        variant(
+          "start-b",
+          "B. Только выбор",
+          stage(tile(paneHead("plus", "New Pane") + startB), "is-tile"),
+          "Как сейчас, но плитками и с пояснением под каждым видом; буквы H, T, B, F, D работают. Понятнее новичку, но до Task на один шаг дольше: плюс, H, текст, Enter."
+        )
+
+      $("panes-variants").innerHTML =
+        variant(
+          "panes-a",
+          "A. Один список: Panes Агента под его карточкой",
+          stage(
+            sidebar(
+              head() +
+                tabs() +
+                `<div class="b-list">${one(false)}</div>` +
+                foot()
+            )
+          ),
+          "Каждая вещь стоит один раз. То, что открыл Агент или что стоит в его группе, показано под его карточкой: строками у Task, который сейчас в фокусе, значками у остальных. Всё прочее открытое (свои терминалы, вкладки, Files) замыкает список секцией Panes.",
+          true
+        ) +
+        variant(
+          "panes-b",
+          "B. То же, но строки у всех",
+          stage(
+            sidebar(
+              head() +
+                tabs() +
+                `<div class="b-list">${one(true)}</div>` +
+                foot()
+            )
+          ),
+          "Panes видны под каждым Task всегда. Проще правило, но список длиннее и чаще меняет высоту, пока Агенты открывают и закрывают своё."
+        ) +
+        variant(
+          "panes-c",
+          "Было: полка Open",
+          stage(
+            sidebar(
+              head() +
+                tabs() +
+                `<div class="b-list">${inbox()}</div>` +
+                shelf() +
+                foot()
+            )
+          ),
+          "Отклонён Ромой 2 декабря: Агент стоит в двух местах."
+        )
+
+      $("machines-variants").innerHTML =
+        variant(
+          "mach-a",
+          "A. Одна тихая кнопка",
+          `<div style="display:flex;gap:16px;align-items:flex-end;flex-wrap:wrap">${stage(sidebar(`<div class="b-list"></div>` + foot(machA("<span>mac away</span>"))), "is-short")}${pop}</div>`,
+          "Значок и число машин. Словами только исключения: «mac away», оранжевым «devbox asks», если машина просит войти. Когда все на связи, просто «4». Имена, батарея и «Start» живут в окошке по клику, там им хватает места. Рома, 2 декабря: зелёную точку живой машины оставить, продумать позже."
+        ) +
+        variant(
+          "mach-b",
+          "B. Своя строка с именами",
+          stage(
+            sidebar(
+              `<div class="b-list"></div><div class="m-foot-line"><span><span class="b-dot"></span>arc</span><span><span class="b-dot"></span>devbox</span><span><span class="b-dot is-away"></span>mac</span><span><span class="b-dot"></span>superasus</span></div><div class="b-sb-foot">${footIcons}</div>`
+            ),
+            "is-short"
+          ),
+          "Имена целиком, но ещё одна постоянная строка, а пятая машина опять не влезет."
+        ) +
+        variant(
+          "mach-c",
+          "C. Только точки",
+          stage(
+            sidebar(
+              `<div class="b-list"></div>` +
+                foot(
+                  `<button class="m-mach"><span class="b-dot"></span><span class="b-dot"></span><span class="b-dot is-away"></span><span class="b-dot"></span></button>`
+                )
+            ),
+            "is-short"
+          ),
+          "Компактно, но какая точка чья — не понять без наведения, а зелёный цвет остаётся шумом."
+        )
+
+      BandaIcons.scan()
+      BandaMark.scan()
+      if (location.hash.includes("light"))
+        document.documentElement.dataset.theme = "light"
+      if (location.hash.includes("solid"))
+        document
+          .querySelectorAll(".b-window")
+          .forEach((w) => (w.dataset.glass = "off"))
+    </script>
+  </body>
+</html>
