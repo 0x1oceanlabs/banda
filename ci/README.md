@@ -213,6 +213,31 @@ must name only its own files, and Banda takes no prerelease, so neither
 takes the other's. Banda's pack that fails reddens the run and leaves the
 release without Banda's files; the Dev's own files are out all the same.
 
+## A Stable
+
+Banda is a Dev promoted on Roma's word, by no run here (ADR 0141,
+decision 2): `node scripts/promote.mjs 1781`, with `--dry-run` to check
+all of it and see what it would do. It builds nothing and moves no tag.
+It refuses a Dev that is not out, one below the Stable that is out or the
+`banda` cask, one from before Banda told a Stable by its tag (1781), one
+that lacks any of Banda's update files or a file one names, and one whose
+Mac zip is not the one its update file names. Then the release is titled
+`Banda 1781 · 2 Dec`, loses its prerelease mark and is marked Latest,
+which is how Banda finds it, its notes name the PRs since the Stable
+before, and the `banda` cask in the tap takes its zip. The release stays
+a Dev for Banda Dev, which takes every release. Promoting the Stable that
+is out again finishes a run that stopped.
+
+`node scripts/withdraw.mjs 1781 "<why>"` takes a bad release back (ADR
+0092, decision 10): it deletes that release and every one above it, on
+Roma's yes, and keeps their tags. It puts Latest on the Stable before,
+which GitHub does not do by itself; the casks stay, and an issue labelled
+`hold-stable` and `hold-dev` says why. No publish reads a hold yet, nor
+refuses a tag that has no release (ADR 0092, step 5a): the next merge is
+a Dev all the same, and a withdrawn commit's release run is not run
+again. Both scripts are tried in a scratch repository, with `--repo` and
+`--tap`.
+
 ## devbox's runners
 
 Nothing runs on devbox's runners any more: `ci.yml` moved to GitHub's

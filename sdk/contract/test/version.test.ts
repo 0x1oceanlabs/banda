@@ -4,11 +4,13 @@ import { expect, test } from "vitest"
 import {
   MOST,
   above,
+  dayIn,
   dayOf,
   BY_HAND,
   inTheWay,
   isReleased,
   notesOf,
+  notesSince,
   numberOf,
   numbersIn,
   saidOf,
@@ -132,6 +134,30 @@ test("a release's notes say its commit's day and a line for each PR", () => {
   expect(notesOf("0.1763.0", "c0e3041", "2026-12-01", "fix: a thing", [])).toBe(
     "0.1763.0, built from c0e3041 on 2026-12-01: fix: a thing"
   )
+})
+
+test("a Stable's notes keep the Dev's first line and name the PRs since the Stable before", () => {
+  const dev =
+    "0.1763.0, built from c0e3041 on 2026-12-01: fix: a thing on 2026-11-30: again\n\n- #1984 the last one"
+  expect(dayIn(dev)).toBe("2026-12-01")
+  expect(
+    notesSince(dev, [
+      { number: 1975, title: "an older one" },
+      { number: 1984, title: "the last one" },
+    ])
+  ).toBe(
+    "0.1763.0, built from c0e3041 on 2026-12-01: fix: a thing on 2026-11-30: again\n\n- #1975 an older one\n- #1984 the last one"
+  )
+  expect(notesSince(dev, [])).toBe(dev.split("\n")[0])
+  // The notes of the releases from before they said the day.
+  for (const old of [
+    "0.1776.0, built from dad9196: feat(release): one function on 2026-12-01",
+    "Built from 1fe6e7c: feat(workspaces): what an Agent opens",
+    "0.1.0, built from c0e3041 on 2026-13-01: no day",
+    "",
+  ]) {
+    expect(dayIn(old), old).toBeUndefined()
+  }
 })
 
 test("a version's number leaves out what never changes", () => {

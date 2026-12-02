@@ -160,6 +160,14 @@ export function saidOf(
 /** A PR main took, as a release's notes name it. */
 export type Pr = { number: number; title: string }
 
+/** Notes of first line `head`, and a line for each of `prs`. */
+const notesWith = (head: string, prs: readonly Pr[]): string =>
+  [
+    head,
+    ...(prs.length > 0 ? [""] : []),
+    ...prs.map(({ number, title }) => `- #${number} ${title}`),
+  ].join("\n")
+
 /** A release's notes, as `scripts/release.mjs` writes them and the engine
  * reads them (`feed::Notes::read`): the version whole, the commit it was
  * built from with its day, and a line for each PR main took since the
@@ -171,9 +179,27 @@ export function notesOf(
   subject: string,
   prs: readonly Pr[]
 ): string {
-  const head = `${version}, built from ${commit.slice(0, 7)} on ${date}: ${subject}`
-  const lines = prs.map(({ number, title }) => `- #${number} ${title}`)
-  return [head, ...(lines.length > 0 ? ["", ...lines] : [])].join("\n")
+  return notesWith(
+    `${version}, built from ${commit.slice(0, 7)} on ${date}: ${subject}`,
+    prs
+  )
+}
+
+/** `notes`, a Dev's as `notesOf` wrote them, as its Stable's: the same
+ * first line, and a line for each of `prs`, the PRs main took since the
+ * Stable before it (ADR 0092, decision 7), in place of those since the
+ * Dev before. */
+export const notesSince = (notes: string, prs: readonly Pr[]): string =>
+  notesWith(notes.split("\n", 1)[0]!, prs)
+
+/** The day of its commit a release's `notes` say, `2026-12-01`, as
+ * `notesOf` wrote it and the engine reads it (`feed::Notes::read`): after
+ * the last ` on ` of the first line's head. None in the notes of a
+ * release from before they said it. */
+export function dayIn(notes: string): string | undefined {
+  const head = notes.split("\n", 1)[0]!.split(": ", 1)[0]!
+  const day = head.slice(head.lastIndexOf(" on ") + 4)
+  return head.includes(" on ") && dayOf(day) !== undefined ? day : undefined
 }
 
 /** The version a Person means by `said`, while Banda's MAJOR is `major`

@@ -16,8 +16,8 @@
 // GITHUB_TOKEN and GITHUB_REPOSITORY come from the workflow.
 //
 // It publishes no Stable: a Stable is no longer the release of a tag
-// pushed by hand, and Banda will be promoted from a Dev on Roma's word
-// (ADR 0092, step 2; ADR 0141, decision 2).
+// pushed by hand. Banda is a Dev promoted on Roma's word, by
+// scripts/promote.mjs (ADR 0092, step 2; ADR 0141, decision 2).
 import { execFileSync } from "node:child_process"
 import { appendFileSync, readFileSync, statSync } from "node:fs"
 import { basename } from "node:path"
@@ -28,6 +28,7 @@ import {
   notesOf,
   saidOf,
 } from "../sdk/contract/src/version.ts"
+import { githubWith, prsBetween } from "./releases.mjs"
 
 const KEEP_DEV = 20
 const [channel, version, ...files] = process.argv.slice(2)
@@ -47,33 +48,7 @@ const repo = process.env.GITHUB_REPOSITORY
 const token = process.env.GITHUB_TOKEN
 if (!repo || !token) throw new Error("GITHUB_REPOSITORY and GITHUB_TOKEN")
 
-async function github(method, path, body, base = "https://api.github.com") {
-  const response = await fetch(`${base}${path}`, {
-    method,
-    headers: {
-      authorization: `Bearer ${token}`,
-      accept: "application/vnd.github+json",
-      "x-github-api-version": "2022-11-28",
-      ...(body instanceof Buffer
-        ? { "content-type": "application/octet-stream" }
-        : body && { "content-type": "application/json" }),
-    },
-    body:
-      body instanceof Buffer || body === undefined
-        ? body
-        : JSON.stringify(body),
-  })
-  if (!response.ok) {
-    const text = await response.text()
-    throw Object.assign(
-      new Error(`${method} ${path}: ${response.status} ${text}`),
-      {
-        status: response.status,
-      }
-    )
-  }
-  return response.status === 204 ? undefined : response.json()
-}
+const github = githubWith(token)
 
 const tag = `v${version}`
 const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim()
@@ -132,10 +107,8 @@ const date = execFileSync(
   { encoding: "utf8", env: { ...process.env, TZ: "UTC0" } }
 ).trim()
 
-// The PRs main took since the Dev before this one, as GitHub knows them:
-// the commits between the two, and the PRs that brought each. No git is
-// asked, so a shallow checkout does. A release goes out without them
-// rather than not at all.
+// The PRs main took since the Dev before this one (`prsBetween`). A
+// release goes out without them rather than not at all.
 async function prsSince() {
   const before = releases
     .filter((r) => !r.draft && r.tag_name.startsWith("v"))
@@ -143,24 +116,7 @@ async function prsSince() {
     .filter((other) => above(version, other))
     .reduce((top, other) => (top && above(top, other) ? top : other), "")
   if (!before) return []
-  const { commits } = await github(
-    "GET",
-    `/repos/${repo}/compare/v${before}...${commit}`
-  )
-  const found = await Promise.all(
-    commits.map(({ sha }) =>
-      github("GET", `/repos/${repo}/commits/${sha}/pulls`)
-    )
-  )
-  const prs = new Map(
-    found
-      .flat()
-      .filter((pr) => pr.merged_at)
-      .map((pr) => [pr.number, pr.title])
-  )
-  return [...prs]
-    .map(([number, title]) => ({ number, title }))
-    .sort((a, b) => a.number - b.number)
+  return prsBetween(github, repo, `v${before}`, commit)
 }
 const prs = await prsSince().catch((error) => {
   console.log(`::warning::${tag} names no PRs in its notes: ${error.message}`)
@@ -238,6 +194,10 @@ const old = releases
   .sort((a, b) => b.created_at.localeCompare(a.created_at))
   .slice(KEEP_DEV - 1)
 for (const r of old) {
+  // One promoted since the list was read is a Stable now, and stays
+  // (scripts/promote.mjs).
+  const now = await github("GET", `/repos/${repo}/releases/${r.id}`)
+  if (!now.prerelease) continue
   await github("DELETE", `/repos/${repo}/releases/${r.id}`)
   await github("DELETE", `/repos/${repo}/git/refs/tags/${r.tag_name}`)
   console.log(`${r.tag_name}: removed, older than the last ${KEEP_DEV}`)
