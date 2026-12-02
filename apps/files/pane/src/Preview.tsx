@@ -44,6 +44,7 @@ export function Preview({
   engine,
   project,
   run,
+  runs,
   local,
   kept,
   keep,
@@ -58,6 +59,7 @@ export function Preview({
   engine: Engine
   project: ProjectId
   run: PreviewProps["run"]
+  runs?: PreviewProps["runs"]
   local?: PreviewProps["local"]
   kept: Kept
   keep: (kept: Kept) => void
@@ -119,6 +121,7 @@ export function Preview({
         engine,
         project,
         run,
+        runs,
         local,
         kept,
         keep,
@@ -147,6 +150,7 @@ export function Look({
   project,
   path,
   run,
+  runs,
   local,
   instead,
   after,
@@ -155,6 +159,7 @@ export function Look({
   project: ProjectId
   path: string
   run: PreviewProps["run"]
+  runs?: PreviewProps["runs"]
   local?: PreviewProps["local"]
   instead: ReactNode
   /** What shows under the file where it is drawn, as its info. */
@@ -185,6 +190,7 @@ export function Look({
       engine={engine}
       project={project}
       run={run}
+      runs={runs}
       local={local}
       kept={NOTHING_KEPT}
       keep={() => {}}

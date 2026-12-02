@@ -287,7 +287,11 @@ test("a markdown of arc's is drawn with arc's picture, its links open in this de
   // decision 2).
   await notes.getByRole("link", { name: /the site/ }).click()
   await expect.poll(external).toEqual(["https://example.com/page"])
-  await notes.getByRole("link", { name: /its server/ }).click()
+  // Under the pointer it says where it opens, as in a Task: whose it is
+  // only on a device that opens no port of arc's.
+  const server = notes.getByRole("link", { name: /its server/ })
+  await expect(server).toHaveAttribute("title", /\nOpens in this /)
+  await server.click()
   const { here } = await openedFromArc(page, 3000)
   expect(await external()).toEqual([
     "https://example.com/page",

@@ -9,6 +9,8 @@ import type { ComponentType } from "react"
 import type { Engine, JsonValue, ProjectId } from "@banda/contract"
 import type { DeviceFile } from "@banda/core"
 
+import type { Runs } from "./pane"
+
 /** Bytes a kind of file holds at its start, as `%PDF-`: each character
  * one byte, from byte `at`. */
 export type Magic = { at?: number; bytes: string }
@@ -75,6 +77,8 @@ export type PreviewProps = {
   local?: (path: string) => DeviceFile | undefined
   /** Runs an action, as a Pane does; none where nothing runs one. */
   run?: (action: string, args?: { [key: string]: JsonValue }) => void
+  /** Whether an action runs from its Pane, as the router answers it. */
+  runs?: (action: string, args?: { [key: string]: JsonValue }) => Runs
   /** What the view keeps with its Pane, as markdown its Source shown. */
   kept: { [key: string]: JsonValue }
   keep: (kept: { [key: string]: JsonValue }) => void

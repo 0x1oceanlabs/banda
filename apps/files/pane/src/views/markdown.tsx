@@ -8,7 +8,7 @@
  * 8).
  */
 import { useCallback, useMemo } from "react"
-import { linkRefused, usePlaced } from "@banda/core/react"
+import { usePlaced } from "@banda/core/react"
 import { Markdown } from "@banda/ui/components/markdown"
 import { MarkdownLinks } from "@banda/ui/components/markdown-link"
 import { MarkdownMedia } from "@banda/ui/components/markdown-media"
@@ -79,6 +79,7 @@ export default function MarkdownView(props: PreviewProps) {
               file={file.path}
               text={text}
               run={props.run}
+              runs={props.runs}
               tick={tick}
             />
           </>
@@ -94,6 +95,7 @@ function Rendered({
   file,
   text,
   run,
+  runs,
   tick,
 }: {
   engine: Engine
@@ -102,6 +104,7 @@ function Rendered({
   file: string
   text: string
   run: PreviewProps["run"]
+  runs?: PreviewProps["runs"]
   /** Ticks a task counted from where the body starts; none where the
    * file may not be written. */
   tick: ((nth: number, done: boolean, of: number, from: number) => void) | null
@@ -133,6 +136,7 @@ function Rendered({
             file={file}
             text={body}
             run={run}
+            runs={runs}
           />
         </MarkdownTasks>
       </div>
@@ -151,6 +155,7 @@ export function MarkdownIn({
   file,
   text,
   run,
+  runs,
   pictures,
 }: {
   engine: Engine
@@ -159,6 +164,7 @@ export function MarkdownIn({
   file: string
   text: string
   run: PreviewProps["run"]
+  runs?: PreviewProps["runs"]
   /** Pictures by the name a link gives them, as `attachment:dot.png`. */
   pictures?: Readonly<Record<string, string>>
 }) {
@@ -188,11 +194,14 @@ export function MarkdownIn({
     [run, project, machine]
   )
   const hint = useCallback(
-    (address: string) =>
-      machine
-        ? (linkRefused(address, machine)?.why ?? outsideHint(address))
-        : linkHint(address),
-    [machine]
+    (address: string) => {
+      if (!machine) return linkHint(address)
+      // Whose it is only where this device opens no port of that machine's,
+      // as the window answers it.
+      const opens = runs?.("link.open", { url: address })
+      return opens && !opens.runs ? opens.why : outsideHint(address)
+    },
+    [machine, runs]
   )
   return (
     <MarkdownMedia resolve={resolve}>

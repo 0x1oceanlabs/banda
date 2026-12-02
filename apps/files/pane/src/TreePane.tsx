@@ -454,6 +454,7 @@ function FolderView({
   update,
   focused,
   run,
+  runs,
   device,
   file,
   home,
@@ -1171,6 +1172,7 @@ function FolderView({
       project={project}
       path={wholeOf(dir, row)}
       run={run}
+      runs={runs}
       local={local}
       instead={infoOf(row, "flex-1")}
       after={below}
