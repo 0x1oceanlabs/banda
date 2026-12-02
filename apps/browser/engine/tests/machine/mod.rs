@@ -1299,6 +1299,16 @@ async fn the_person_stops_the_agent_that_drives_a_machine_s_tab_and_lets_it_driv
         .await
         .unwrap();
     machine.by(by, "browser.snapshot", own).await.unwrap();
+
+    // A call that runs still when the Person stops its Agent is cut at
+    // once: it does not wait for the driver, which here never answers.
+    let hang = json!({ "tab": tab, "to": "http://localhost/hang" });
+    let (cut, stopped) = tokio::join!(
+        machine.by(by, "browser.navigate", hang),
+        machine.person("browser.stop", one),
+    );
+    stopped.unwrap();
+    refused(cut, Code::Forbidden, STOPPED);
 }
 
 /// An Agent hands a machine's tab to the Person: no Agent uses it until

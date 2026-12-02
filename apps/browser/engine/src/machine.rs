@@ -530,6 +530,8 @@ impl Machine {
         let by = call.participant();
         let picture = work == Work::Pictures;
         self.access(by, picture)?;
+        // Heard from before the check, so that no wait is missed.
+        let mut waits = self.tabs.changes();
         self.waiting(call, tab)?;
         if work != Work::Moves {
             self.gated(driver, call, tab, None).await?;
@@ -540,9 +542,18 @@ impl Machine {
         if let Some(agent) = by.agent() {
             self.tabs.change(tab, false, |kept| kept.called(agent));
         }
-        let mut answer: Value = self
-            .asked(driver, tab, what, params, within, writes)
-            .await?;
+        let asked = self.asked(driver, tab, what, params, within, writes);
+        tokio::pin!(asked);
+        // A wait that begins while the call runs cuts it at once, as the
+        // window cuts its own: a wait for a text or a slow load does not
+        // keep the tab from the Person who stopped it. What the driver
+        // began, it ends by itself, and its answer is let go.
+        let mut answer: Value = loop {
+            tokio::select! {
+                answer = &mut asked => break answer?,
+                Ok(()) = waits.changed() => self.waiting(call, tab)?,
+            }
+        };
         match by.agent() {
             // Whether the Person acted since its last snapshot: said
             // once, and a snapshot is new.
