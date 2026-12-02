@@ -13,7 +13,9 @@ fn look_prints_the_resolved_look_as_json() {
     let config = tempfile::tempdir().unwrap();
     std::fs::write(
         config.path().join("look.toml"),
-        "[shape]\nwindow = 20\ncontrol = 6\n[gaps]\nouter = 8\n",
+        // Banda's own theme on every system: the Mac's says its tile's
+        // corner, which the window's then does not move.
+        "theme = \"banda\"\n[shape]\nwindow = 20\ncontrol = 6\n[gaps]\nouter = 8\n",
     )
     .unwrap();
     let out = banda(config.path(), &["look"]);
