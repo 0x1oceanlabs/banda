@@ -128,6 +128,7 @@ function FilePane({
   update,
   label,
   run,
+  runs,
   close,
   focused,
   peek = false,
@@ -232,6 +233,7 @@ function FilePane({
         engine={engine}
         project={project}
         run={run}
+        runs={runs}
         local={local}
         kept={kept as Kept}
         keep={keep}
@@ -360,6 +362,7 @@ function Body({
   engine,
   project,
   run,
+  runs,
   local,
   kept,
   keep,
@@ -369,7 +372,7 @@ function Body({
   peek: boolean
 } & Pick<
   Parameters<typeof Preview>[0],
-  "line" | "engine" | "project" | "run" | "local" | "kept" | "keep"
+  "line" | "engine" | "project" | "run" | "runs" | "local" | "kept" | "keep"
 >) {
   switch (shown.state) {
     case "loading":
@@ -403,6 +406,7 @@ function Body({
       engine={engine}
       project={project}
       run={run}
+      runs={runs}
       local={local}
       kept={kept}
       keep={keep}

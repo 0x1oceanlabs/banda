@@ -138,6 +138,7 @@ function CellView({
   engine,
   project,
   run,
+  runs,
 }: { cell: Cell; name: string } & PreviewProps) {
   if (cell.kind === "markdown") {
     const { text, pictures } = attachedOf(cell.source, cell.attachments)
@@ -149,6 +150,7 @@ function CellView({
           file={file.path}
           text={text}
           run={run}
+          runs={runs}
           pictures={pictures}
         />
       </div>
