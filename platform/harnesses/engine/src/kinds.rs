@@ -39,6 +39,10 @@ pub(crate) struct Row {
     pub cli: &'static str,
     /// The folder of its home its journals are in.
     pub journals: &'static str,
+    /// The way a Person signs in to their own plan at this machine, in
+    /// their browser: the one a setup takes for a subscription (ADR 0140),
+    /// whatever its place among the ways its adapter lists.
+    pub own_way: &'static str,
     /// The way that signs in an account billed by the token (ADR 0078,
     /// decision 1), when its Harness has one; else its CLI takes the key
     /// itself, on stdin.
@@ -125,6 +129,7 @@ pub(crate) const CLAUDE: Row = Row {
     default_home: ".claude",
     cli: "CLAUDE_CODE_EXECUTABLE",
     journals: "projects",
+    own_way: "claude-ai-login",
     api_way: Some("console-login"),
     key_helper: true,
     device_code: false,
@@ -145,6 +150,7 @@ pub(crate) const CODEX: Row = Row {
     default_home: ".codex",
     cli: "CODEX_PATH",
     journals: "sessions",
+    own_way: "chat-gpt",
     api_way: None,
     key_helper: false,
     device_code: true,
