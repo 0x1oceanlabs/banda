@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Packs Banda into an app (ADR 0033, step 2): the engine, the page and the
-# window, in client/desktop/dist/; beside it, on Linux and macOS, the engine
+# window, in client/desktop/dist/<channel>/; beside it, on Linux and macOS, the engine
 # alone (scripts/engine.mjs).
 #
 #   scripts/package.sh [stable|dev|local]
@@ -25,6 +25,7 @@ if [[ $BANDA_CHANNEL != local ]]; then
   BANDA_DATE=$(TZ=UTC0 git log -1 --date=format-local:%Y-%m-%d --format=%cd)
 fi
 export BANDA_COMMIT BANDA_DATE
+dist=client/desktop/dist/$BANDA_CHANNEL
 echo "== Banda $BANDA_VERSION ($BANDA_CHANNEL) ${BANDA_COMMIT:0:7} $BANDA_DATE"
 
 # On macOS, the engine's line tables (Cargo.toml) stay in the objects it is
@@ -76,7 +77,7 @@ pnpm --filter @banda/desktop exec electron-builder --config electron-builder.con
 # driver of its Agents' Chromium and the Playwright it loads (ADR 0132), or on
 # Windows without its engine, the engine's line tables or its Node, stops
 # here.
-resources=$(find client/desktop/dist -maxdepth 4 -type d \
+resources=$(find "$dist" -maxdepth 4 -type d \
   \( -path '*-unpacked/resources' -o -path '*.app/Contents/Resources' \) -print -quit)
 carried=(adapters/claude-agent-acp.mjs adapters/codex-acp.mjs
   browser-driver/browser-driver.mjs
@@ -99,7 +100,7 @@ done
 bundle=
 if [[ ${OS:-} != Windows_NT ]]; then
   node scripts/engine.mjs "$resources"
-  bundle=$(find "$PWD/client/desktop/dist" -maxdepth 1 -name '*-engine-*.tar.gz' -print -quit)
+  bundle=$(find "$PWD/$dist" -maxdepth 1 -name "*-$BANDA_VERSION-engine-*.tar.gz" -print -quit)
 fi
 
 # The window makes its own copy of the engine it was packed with, and

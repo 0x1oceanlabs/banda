@@ -102,7 +102,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          $installer = (Get-Item client/desktop/dist/banda-dev-*-x64.exe).FullName
+          $installer = (Get-Item client/desktop/dist/dev/banda-dev-*-x64.exe).FullName
           $dir = Join-Path $env:LOCALAPPDATA 'Programs\banda-dev'
           # An installer or uninstaller, silent, that fails as it does.
           function Run($program) {
@@ -176,7 +176,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: banda-dev-windows-x64-${{ github.run_number }}
-          path: client/desktop/dist/banda-dev-*-x64.exe
+          path: client/desktop/dist/dev/banda-dev-*-x64.exe
           if-no-files-found: error
           retention-days: 14
       - name: the app runs its engine from a copy, and removes old copies
@@ -185,7 +185,7 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $installer = (Get-Item client/desktop/dist/banda-dev-*-x64.exe).FullName
+          $installer = (Get-Item client/desktop/dist/dev/banda-dev-*-x64.exe).FullName
           $dir = Join-Path $env:LOCALAPPDATA 'Programs\banda-dev'
           $logs = Join-Path $env:RUNNER_TEMP 'banda'
           New-Item -ItemType Directory -Force $logs | Out-Null
@@ -266,7 +266,7 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $installer = (Get-Item client/desktop/dist/banda-dev-*-x64.exe).FullName
+          $installer = (Get-Item client/desktop/dist/dev/banda-dev-*-x64.exe).FullName
           $dir = Join-Path $env:LOCALAPPDATA 'Programs\banda-dev'
           $shots = Join-Path $env:RUNNER_TEMP 'shots'
           New-Item -ItemType Directory -Force $shots | Out-Null
@@ -388,7 +388,7 @@ jobs:
             fi
             # cache-hit is true only for this key, not for an older one's.
             echo "- the Rust cache: $([[ $CACHED == true ]] && echo "this build's" || echo "an older build's, or none")"
-            for installer in client/desktop/dist/banda-dev-*-x64.exe; do
+            for installer in client/desktop/dist/dev/banda-dev-*-x64.exe; do
               if [[ -f $installer ]]; then
                 echo "- $(basename "$installer"): $(($(stat -c %s "$installer") / 1048576)) MB"
               fi

@@ -30,7 +30,9 @@ PR.
   `banda start`, after `systemctl --user reset-failed` of a unit that
   gave up. Banda Dev
   reads every Dev, Banda only a Stable (`feed.rs`); the window's app
-  reads the release it found newest. A release carries an engine feed,
+  reads the release it found newest. A release holds both apps' files,
+  Banda's packed beside Banda Dev's from the one commit (ADR 0092, step
+  5b), and each app reads only its own. A release carries an engine feed,
   `<dev|latest>-engine-<linux|mac>.yml`, naming one bundle,
   `<folder>-<version>-engine-<os>-<arch>.tar.gz`, with its size and
   SHA-512. The module downloads the newest above the running and the

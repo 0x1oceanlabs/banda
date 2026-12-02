@@ -8,8 +8,8 @@
 // from main (scripts/version.mjs) and its title what a Person reads, as
 // `Banda Dev 1763 · 1 Dec`; only the last 20 Dev releases are kept.
 // `add` puts the Mac's or Windows' files on a release already out (ADR
-// 0033, decision 6; ADR 0090, step 6), and says `added=true` to the
-// workflow.
+// 0033, decision 6; ADR 0090, step 6), and Banda's, packed beside the
+// Dev's (ADR 0092, step 5b), and says `added=true` to the workflow.
 // GITHUB_TOKEN and GITHUB_REPOSITORY come from the workflow.
 //
 // It publishes no Stable: a Stable is no longer the release of a tag

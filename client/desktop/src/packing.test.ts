@@ -33,6 +33,7 @@ type Config = {
     extraResources: Resource[]
   }
   nsis: Record<string, unknown>
+  directories: { output: string }
   publish: { channel?: string } | null
 }
 
@@ -165,8 +166,21 @@ test("each app's update file has a name of its own, which the release workflow p
   expect(await publish("stable")).toEqual(github)
   expect(await publish("local")).toBeNull()
   const release = text(".github/workflows/release.yml")
-  expect(release).toContain("client/desktop/dist/*-linux.yml")
+  expect(release).toContain('"$DIST"/*-linux.yml')
   expect(release).toContain('"$MAC"/*-mac.yml')
-  expect(release).toContain("client/desktop/dist/$feed.yml windows/")
-  expect(release).not.toMatch(/dist\/latest-(linux|mac)\.yml/)
+  expect(release).toContain('"$DIST/$feed.yml" windows/')
+  // Each app is packed into a folder of its own, which the workflow, the
+  // pack script and the engine's bundle name alike (step 5b).
+  for (const channel of ["dev", "stable", "local"]) {
+    vi.stubEnv("BANDA_CHANNEL", channel)
+    vi.resetModules()
+    expect((await config()).directories.output).toBe(`dist/${channel}`)
+  }
+  expect(release).toContain("dist=client/desktop/dist/${{ matrix.app }}")
+  expect(text("scripts/package.sh")).toContain(
+    "dist=client/desktop/dist/$BANDA_CHANNEL"
+  )
+  expect(text("scripts/engine.mjs")).toContain(
+    "const dist = `client/desktop/dist/${which}`"
+  )
 })
