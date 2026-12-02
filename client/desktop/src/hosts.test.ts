@@ -35,6 +35,7 @@ import {
   foundIn,
   Hosts,
   installCommand,
+  installFor,
   terminalArgs,
   installedIn,
   hostsOf,
@@ -2604,6 +2605,12 @@ it("Install's command runs the script through sh, quotes and backslashes kept, w
   }
 })
 
+it("Install says whose engine it puts there: this app's own", () => {
+  expect(installFor(CHANNELS.stable)).toEqual(["--channel", "stable"])
+  expect(installFor(CHANNELS.dev)).toEqual(["--channel", "dev"])
+  expect(installFor(CHANNELS.local)).toEqual(["--channel", "dev"])
+})
+
 it("what install.sh says is read by its first words; its last failed line is why", () => {
   expect(
     installedIn([
@@ -2671,7 +2678,12 @@ it.live(
           version: "0.1.0-dev.1",
         })
         expect(fake.runs("command").at(-1)!.args.at(-1)).toBe(
-          installCommand("echo installs\n", ["--check", "0.1.0-dev.1"])
+          installCommand("echo installs\n", [
+            "--channel",
+            "dev",
+            "--check",
+            "0.1.0-dev.1",
+          ])
         )
         const told: string[] = []
         expect(
@@ -2682,7 +2694,7 @@ it.live(
         })
         expect(told).toHaveLength(5)
         expect(fake.runs("command").at(-1)!.args.at(-1)).toBe(
-          installCommand("echo installs\n", ["0.1.0-dev.1"])
+          installCommand("echo installs\n", ["--channel", "dev", "0.1.0-dev.1"])
         )
         expect(
           (yield* Effect.flip(hosts.install("devbox", () => {}))).message

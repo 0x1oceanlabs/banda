@@ -91,7 +91,7 @@ import {
   SubscriptionRef,
 } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
-import { channel } from "./channel"
+import { channel, CHANNELS } from "./channel"
 import { command } from "./child"
 import { Program, SAID, versionOf } from "./program"
 
@@ -707,6 +707,16 @@ export const installCommand = (script: string, args: readonly string[]) =>
     "base64 -d",
     ["sh -s --", ...args.map((arg) => arg.replace(/[^\w.+-]/g, ""))].join(" "),
   ].join(" | ")
+
+/** Whose engine `install.sh` puts there, first of its arguments: this
+ * app's own, so a Banda puts Banda's and never Banda Dev's, which is what
+ * the script takes when none is said (scripts/install.sh). A checkout's
+ * build has no engine of its own to install, and says Banda Dev's as
+ * before. */
+export const installFor = (own: Own = channel) => [
+  "--channel",
+  own.folder === CHANNELS.stable.folder ? "stable" : "dev",
+]
 
 /** What `install.sh` said, line by line, each line's first word what it
  * is (scripts/install.sh): the machine, and once it is in place, its
@@ -2362,7 +2372,7 @@ const missing = (host: Entry, run: Run) =>
       return refused
     const ran = yield* overSsh(
       host,
-      installCommand(script, ["--check", version]),
+      installCommand(script, [...installFor(), "--check", version]),
       run,
       run.times.test
     )
@@ -2395,7 +2405,7 @@ const installThere = (host: Entry, run: Run, told: (line: string) => void) =>
       return yield* refuse("this Banda says no version to install")
     const ran = yield* overSsh(
       host,
-      installCommand(script, [version]),
+      installCommand(script, [...installFor(), version]),
       run,
       INSTALL_WAIT,
       told
