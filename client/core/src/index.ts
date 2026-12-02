@@ -75,6 +75,7 @@ export {
   linkOf,
   linkRefused,
 } from "./link"
+export { KeptLook } from "./look"
 export { HERE, paneHost, type PaneState, type Place, withHost } from "./pane"
 export { openProjects, shownProjects } from "./projects"
 export type { EngineAt } from "./device"
