@@ -4,18 +4,20 @@
  * Thread's Pane, or a new one there; with the Thread not shown, in its
  * Project's browser the Person was in last, or a new one. The Person's
  * Pane keeps the focus. One rule for a tab of the window's and for a
- * machine's tab the Pane watches.
+ * machine's tab the Pane watches. A phone shows one Pane: there one
+ * browser watches its Project's machine tabs, and comes to the front.
  */
 import type { ProjectId } from "@banda/contract"
 import type { WindowApi } from "@banda/ui/module"
 import { paneOf, type PaneState } from "@banda/ui/pane"
 import { browserPane } from "./BrowserPane"
-import { frontHolder, type Holder, holderOf } from "./pages"
+import { frontHolder, type Holder, holderOf, holdersOf } from "./pages"
 import {
   type BrowserArgs,
   browserWatching,
   type KeptArgs,
   readArgs,
+  watchingAt,
 } from "./tabs"
 
 /** The browser Pane among `panes`, by its first tab's page. */
@@ -50,8 +52,35 @@ export function placeBeside(
   })
 }
 
-/** Shows the machine's tab `tab` of `project`, last seen at `url`, beside
- * the Thread `thread`, whose Agent opened it. */
+/** The browser Pane of `project` that shows the machine's tab `tab`
+ * now, as its shown tab; none when none does. */
+export function watcherOf(project: ProjectId, tab: number): Holder | undefined {
+  return holdersOf(project).find((holder) => {
+    const args = holder.args()
+    return args.tabs[args.shown]?.machine === tab
+  })
+}
+
+/** The browser Pane of `project` a phone shows the machine's tab `tab`
+ * in: one that holds it, else one that watches any tab of the machine. */
+function phonePane(project: ProjectId, tab: number): Holder | undefined {
+  const holders = holdersOf(project)
+  return (
+    holders.find((holder) => watchingAt(holder.args(), tab) >= 0) ??
+    holders.find((holder) =>
+      holder.args().tabs.some((each) => each.machine !== undefined)
+    )
+  )
+}
+
+/**
+ * Shows the machine's tab `tab` of `project`, last seen at `url`, beside
+ * the Thread `thread`, whose Agent opened it; a Pane that shows it
+ * already stays as it is. `own`, as on a phone, the tab takes the whole
+ * screen: in the browser that watches the Project's machine tabs
+ * already, brought to the front, and in a new one only when there is
+ * none.
+ */
 export function watchBeside(
   window: WindowApi,
   {
@@ -62,6 +91,13 @@ export function watchBeside(
   }: { project: ProjectId; thread: string; tab: number; url?: string },
   own: boolean
 ): void {
+  if (own) {
+    const there = phonePane(project, tab)
+    if (there) {
+      there.front()
+      return there.watch(tab, url)
+    }
+  } else if (watcherOf(project, tab)) return
   const listed = window.items.get()[project] ?? []
   const agent = listed.find((each) => each.id === thread)?.agent
   placeBeside(

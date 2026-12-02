@@ -178,6 +178,8 @@ const GIVEN: Record<
         { kind: "state", driver: null, asks: null },
       ]
       if (method === "browser.watch") return { held: said }
+      // The Project's machine tabs, said as they change: none but it.
+      if (method === "browser.following") return { held: [[]] }
       return method === "browser.tabs" ? [] : undefined
     },
     gestures: {

@@ -29,6 +29,7 @@ import {
   type Wait,
 } from "./desktop"
 import { browserHost, hearNews } from "./host"
+import type { BrowserArgs } from "./tabs"
 
 /** What the row shows of a page. */
 export type PageState = {
@@ -617,6 +618,11 @@ export type Holder = {
   watch: (machine: number, url?: string) => void
   show: (id: string) => void
   close: (id: string) => void
+  /** Its tabs now, and which one shows. */
+  args: () => BrowserArgs
+  /** Gives its Pane the focus, where a workspace shows it: on a phone,
+   * which shows one Pane, that brings it to the front. */
+  front: () => void
 }
 
 /** The tabs a browser Pane holds now, by their pages' IDs. */
@@ -630,9 +636,38 @@ const held = new Map<string, Holder>()
  */
 export function hold(ids: readonly string[], holder: Holder): () => void {
   for (const id of ids) held.set(id, holder)
+  holdersChanged()
   return () => {
     for (const id of ids) if (held.get(id) === holder) held.delete(id)
+    holdersChanged()
   }
+}
+
+const holdersHeard = new Set<() => void>()
+
+/** Calls `listener` as a browser Pane comes, goes, or shows another of
+ * its tabs; returns how to stop. */
+export function watchHolders(listener: () => void): () => void {
+  holdersHeard.add(listener)
+  return () => void holdersHeard.delete(listener)
+}
+
+/** A browser Pane came, went, or shows another tab: a Pane says the
+ * last itself, as it is drawn so. */
+export function holdersChanged(): void {
+  for (const listener of [...holdersHeard]) listener()
+}
+
+/** The browser Panes of `project` that hold a tab now, the one the
+ * Person was in last first. */
+export function holdersOf(project: ProjectId): Holder[] {
+  const holding = [...new Set(held.values())].filter(
+    (holder) => holder.project === project
+  )
+  const front = fronts.findLast((holder) => holding.includes(holder))
+  return front
+    ? [front, ...holding.filter((holder) => holder !== front)]
+    : holding
 }
 
 /** The browser Pane that holds the tab of `id`, if one does. */

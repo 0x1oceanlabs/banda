@@ -15,9 +15,9 @@ import { openWith } from "./pages"
 import { placeBeside } from "./placing"
 import { BrowserFoot } from "./SettingsFoot"
 import { webSource } from "./sources"
+import { tabCards } from "./TabCards"
 import { browserAt, NEW_BROWSER } from "./tabs"
 import { followThreads, waitsWatch } from "./threads"
-import { watchCall } from "./WatchCall"
 
 export const browser = defineModule({
   id: "browser",
@@ -82,8 +82,8 @@ export const browser = defineModule({
   scopes: [{ id: BROWSER, title: "Browser" }],
   sources: [webSource],
   watches: [waitsWatch],
-  // Watch, on the line of a call that opened a machine's tab.
-  slots: [watchCall],
+  // A card for each machine's tab of a Task, docked on its composer.
+  slots: [tabCards],
   // browser.toml's rows, and under them, which it draws itself: the
   // setup of the machine's browser for Agents, and the sites its Agents
   // may use.

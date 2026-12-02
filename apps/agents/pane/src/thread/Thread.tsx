@@ -48,6 +48,8 @@ import {
 import { keyOf, toOpen } from "./crew-pane"
 import { drafted } from "../composer/drafts"
 import { ThreadDetails, useWide } from "./Details"
+import { drawerOf } from "./claims"
+import { DockedSlot, useClaims } from "./Docked"
 import { PlanReady } from "../entries/parts/ProposedPlan"
 import { planTitle } from "../entries/parts/messageText"
 import { FindBar, useFound } from "./Find"
@@ -286,6 +288,10 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   // Esc and Enter answer the Question that waits, from anywhere in the
   // Pane that leaves them free (ADR 0058, decision 6).
   const answerKeys = useRef<AnswerKeys>(null)
+  // An App's Question its own App draws, docked in the Slot, has no
+  // drawer, and so no keys of one (ADR 0132, #2030).
+  const { claimed, claim } = useClaims()
+  const drawer = drawerOf(asking, claimed)
   // Whether the composer held a message as a key went down: by the time
   // the key reaches the Pane, Enter may have sent it.
   const written = useRef(false)
@@ -519,7 +525,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
       }}
       onKeyDown={(event) => {
         const press =
-          asking && thread !== null && !covered
+          drawer && thread !== null && !covered
             ? pressOf(event, root.current, dock.current, written.current)
             : undefined
         const answer = press && keyAnswer(press)
@@ -792,21 +798,29 @@ export function Thread(props: PaneProps<ThreadArgs>) {
             onImplement={implement}
           />
         )}
-        {asking && (
+        {thread !== null && (
+          <DockedSlot
+            engine={engine}
+            project={project}
+            thread={thread}
+            claim={claim}
+          />
+        )}
+        {drawer && (
           <QuestionDrawer
             // A new Question opens afresh.
-            key={asking.id}
-            item={asking}
-            about={state && aboutOf(state.items, asking)}
+            key={drawer.id}
+            item={drawer}
+            about={state && aboutOf(state.items, drawer)}
             asker={
               state &&
-              (askerOf(asking.body.sub, state.subagents) ??
-                crewAsker(asking.body.crew, state.crews))
+              (askerOf(drawer.body.sub, state.subagents) ??
+                crewAsker(drawer.body.crew, state.crews))
             }
             name={name}
             short={short}
             answering={acting}
-            onAnswer={(choice, values) => answer(asking.id, choice, values)}
+            onAnswer={(choice, values) => answer(drawer.id, choice, values)}
             keys={answerKeys}
           />
         )}

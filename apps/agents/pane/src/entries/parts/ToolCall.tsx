@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode, useMemo } from "react"
+import { Fragment, useMemo } from "react"
 import type {
   Exit,
   Output,
@@ -55,7 +55,6 @@ export function ToolCall({
   onOpenDiff,
   turn,
   asks = false,
-  after,
 }: {
   tool: Tool
   reader: ImageReader
@@ -65,9 +64,6 @@ export function ToolCall({
   turn?: TurnState
   /** A Question of its turn is open, and this call waits on it. */
   asks?: boolean
-  /** What stands after its line, beside what opens it and not in it:
-   * what the Person can do with what the call made. */
-  after?: ReactNode
 }) {
   const Icon = TOOL_ICONS[tool.tool]
   const now = outcome(tool, turn, asks)
@@ -108,29 +104,11 @@ export function ToolCall({
       <Tag outcome={now} />
     </TraceLine>
   )
-  // What stands after shows under the pointer, as a sub-agent's Open
-  // beside, and always on a phone, which has none.
-  const tail = (
-    <span className="flex shrink-0 items-center gap-1 opacity-0 group-hover/line:opacity-100 empty:hidden focus-within:opacity-100 in-[[data-phone]]:opacity-100">
-      {after}
-    </span>
-  )
-  if (shown.length === 0 && !tool.output)
-    return (
-      <Trace>
-        <div className="group/line flex min-w-0 items-center gap-2">
-          {line}
-          {tail}
-        </div>
-      </Trace>
-    )
+  if (shown.length === 0 && !tool.output) return <Trace>{line}</Trace>
   return (
     <Trace>
       <TraceCollapsible>
-        <div className="group/line flex min-w-0 items-center gap-2">
-          <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
-          {tail}
-        </div>
+        <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
         <TraceCollapsibleContent inset className="flex flex-col gap-2">
           {shown.map((part, at) => {
             switch (part.kind) {

@@ -9,7 +9,6 @@ import {
   fit,
   type Frame,
   gettingWords,
-  handedTab,
   type Looks,
   openedTab,
   overWords,
@@ -323,17 +322,10 @@ test("browser_open's answer names the tab it opened, in the engine part's words"
   ).toBe(100001)
   expect(openedTab("Went to the address. Tab 100001 shows x.")).toBeUndefined()
   expect(openedTab("")).toBeUndefined()
-  expect(
-    handedTab(
-      "Handed tab 100001 to your Person. End your turn now: their message says when they are done, and you carry on then."
-    )
-  ).toBe(100001)
-  expect(handedTab("Opened tab 100001.")).toBeUndefined()
   // The engine part writes them: `open`, in its lib.rs.
   const engine = readFileSync(
     join(import.meta.dirname, "../../engine/src/lib.rs"),
     "utf8"
   )
   expect(engine).toContain('format!("Opened tab {}.", shown.tab)')
-  expect(engine).toContain('"Handed tab {} to your Person. End your turn')
 })

@@ -197,11 +197,22 @@ PR.
     250 ms after its size rested, and acks a frame once it is drawn. Its
     tab has the machine's icon, its address the machine's name. The Pane
     opens for another machine's Project while all its tabs are that
-    machine's. Watch, on the line of the `browser_open` that opened the
-    tab or of the `browser_handoff` that handed it over, is the
-    browser's part of Threads' Slot `thread.call` (`WatchCall.tsx`): it
-    shows the tab beside the Task, which happens by itself while the
-    call's turn runs, but on a phone.
+    machine's.
+  - A Task has one card for each of its machine's tabs, docked on its
+    composer (#2030, part b): the browser's part of Threads' Slot
+    `thread.docked` (`TabCards.tsx`, `tab-cards.ts`). A tab is a Task's
+    while its Agent's call came to it last, was stopped in it or handed
+    it over. The card says the page, the machine, the site and how the
+    tab stands, and is the one door to it from the Task: Stop and Watch
+    while the Agent drives, Watch alone otherwise, "Your turn" with Open
+    tab and Done — hand back, "Stopped" with Let drive again, and the
+    site's Question with Deny, Always and Once, which the Task then
+    draws no drawer for. Two cards show, and more fold into one line. A
+    tab that appears while the Task is shown and its turn runs opens
+    beside it by itself, once, but on a phone. The list comes on
+    `browser.following`, one stream a Project while anything follows it
+    (`machine-tabs.ts`); a machine with no such stream is read with
+    `browser.tabs` as before.
   - The Person acts in it from the Pane (slice 3, part b). The pointer,
     the wheel and fingers over the picture go to `browser.input` by
     where they are in the page (`acting.ts`): one call flies at a time,
@@ -224,4 +235,7 @@ PR.
     both. A phone's keyboard comes up while the page's focus is where
     one types, the Pane keeps above it, and the count in its row opens
     a sheet with back, forward, reload, the machine's tabs and a new
-    one.
+    one. On a phone one Pane watches a Project's machine tabs: a card's
+    Watch shows the tab in it. Its way back closes the Pane and never
+    the tab, which closes only in the sheet; Done — hand back there
+    goes back to the Task by itself.

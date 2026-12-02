@@ -8,9 +8,9 @@
  * header, the Tiling's, which Threads fills with a Thread's Mark and the
  * Window with another machine's name and icon; a spent account in the
  * limits widget, Harnesses', which Threads fills with the Threads that
- * wait on it; and a tool call's line in a Thread, Threads', which the
- * browser fills with Watch on a tab its tool opened. Code, until an
- * App's view answers a Tree (V2).
+ * wait on it; and what docks on a Thread's composer, Threads', which the
+ * browser fills with a card for each machine's tab of the Task. Code,
+ * until an App's view answers a Tree (V2).
  */
 import type { Engine, ProjectId } from "@banda/contract"
 import type { Limits } from "@banda/contract/harnesses"
@@ -64,22 +64,22 @@ export type SpentProps = {
 }
 
 /**
- * What a tool call's line in a Thread gives what fills it (ADR 0132,
- * slice 2): the Thread, and what the call answered, as the App whose
- * tool it was wrote it. That App knows its own answer, and draws what
- * the Person can do with what the call made, as Watch on a tab; every
- * other draws nothing.
+ * What a Thread gives what docks on its composer (ADR 0132, #2030): the
+ * Thread, and a way to say which of its Questions the filler draws
+ * itself. An App draws there what of its own the Task has that the
+ * Person should always see, as the browser a card for each machine's
+ * tab; every other draws nothing.
  */
-export type CallProps = {
+export type DockedProps = {
   /** The session of the Thread's machine. */
   engine: Engine
   project: ProjectId
   /** The Thread, by its id. */
   thread: string
-  /** What the call answered, as text; empty until it has. */
-  answer: string
-  /** Its turn runs now: what it made is new to its Person. */
-  live: boolean
+  /** Says the filler draws the Question `ask`, one its own App asked,
+   * by its item's id, until the function this returns is called: the
+   * Thread draws no drawer for it meanwhile. */
+  claim: (ask: string) => () => void
 }
 
 /** Each Slot by its name, with the props it gives what fills it. */
@@ -91,8 +91,8 @@ export type SlotProps = {
   "pane.header": HeaderProps
   /** A spent account in the limits widget: Harnesses'. */
   "limits.account": SpentProps
-  /** A tool call's line in a Thread, after its words: Threads'. */
-  "thread.call": CallProps
+  /** What docks on a Thread's composer, above its Question: Threads'. */
+  "thread.docked": DockedProps
 }
 
 export type Slot = keyof SlotProps
