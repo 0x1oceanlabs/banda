@@ -74,7 +74,7 @@ export function Tabs({
       <div
         role="tablist"
         aria-label="Tasks by where they stand"
-        className="flex items-center gap-0.5 px-1.5 pt-2 pb-1.5"
+        className="flex items-center gap-0.5 px-1.5 pt-0.5 pb-1.5"
         onKeyDown={onKeyDown}
       >
         {TABS.map((one) => {

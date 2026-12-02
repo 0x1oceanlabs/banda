@@ -8,6 +8,7 @@ import { useLookSidebar } from "../../look"
 import { Dismiss } from "./open"
 import { AskedTrust } from "../../trust/TrustCard"
 import { Foot } from "./Foot"
+import { Head } from "./Head"
 import { HostPart } from "./HostPart"
 import { DeleteDialog } from "./CardMenu"
 import { ProjectRows } from "./ProjectMenu"
@@ -19,8 +20,8 @@ import { useSidebarView, ViewContext } from "./view"
 
 /**
  * The sidebar, docked at the window's left edge (ADR 0005, decision 8):
- * the Person's inbox of their Agents' work (ADR 0098), its tabs at its
- * top, every Thread of every Project where it stands, arranged as
+ * the Person's inbox of their Agents' work (ADR 0098), under its head,
+ * Search and + (ADR 0143), and its tabs, every Thread of every Project where it stands, arranged as
  * `sidebar.toml` says (ADR 0008). The modules list what each Project has;
  * the sidebar only arranges and draws it. Its view menu writes the keys
  * into the file, by the settings, and the new arrangement comes back
@@ -119,6 +120,7 @@ export function Sidebar({
               "sidebar-desk:inset-y-0 sidebar-desk:left-0 sidebar-desk:rounded-none sidebar-desk:border-0 sidebar-desk:bg-desk sidebar-desk:shadow-none"
           )}
         >
+          <Head />
           <Tabs tabs={ordered.tabs} tab={state.tab} />
           {/* A Project's menu archives its Threads by their rows. */}
           <ProjectRows value={ordered.rows}>
