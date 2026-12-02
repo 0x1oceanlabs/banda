@@ -150,6 +150,27 @@ impl Machine {
         Machine { kernel, owner }
     }
 
+    /// Ends the machine and waits until nothing holds its Projects: the
+    /// kernel lets go of a Project's lock a moment after it is dropped,
+    /// and one opened over the same folder before that is refused.
+    async fn close(self, root: &Path) {
+        drop(self);
+        let projects = std::fs::read_dir(root.join("data/projects"));
+        let locks: Vec<_> = (projects.into_iter().flatten().flatten())
+            .map(|entry| entry.path().join("project.lock"))
+            .collect();
+        for _ in 0..500 {
+            let held = |lock: &std::path::PathBuf| {
+                std::fs::File::open(lock).is_ok_and(|file| file.try_lock().is_err())
+            };
+            if !locks.iter().any(held) {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        panic!("a Project was never let go");
+    }
+
     async fn command(&self, method: &str, params: Value) -> Result<Value, Refusal> {
         self.command_as(CommandId::new(), method, params).await
     }
@@ -346,7 +367,7 @@ async fn the_arrangement_is_kept_said_in_events_and_survives_a_restart() {
     let refused = machine.command("workspaces.close", gone).await.unwrap_err();
     assert_eq!(refused.code, Code::NotFound);
 
-    drop(machine);
+    machine.close(root.path()).await;
     let machine = Machine::open(root.path(), owner).await;
     assert_eq!(machine.list().await["workspaces"], now["workspaces"]);
 }
@@ -733,7 +754,7 @@ async fn the_workspaces_set_aside_stay_and_come_back_after_the_ones_there_are() 
     assert_eq!(said["workspaces"], aside["workspaces"]);
 
     // Kept across a restart.
-    drop(machine);
+    machine.close(root.path()).await;
     let machine = Machine::open(root.path(), owner).await;
     assert_eq!(machine.list().await["aside"]["panes"], 2);
 
@@ -2232,7 +2253,7 @@ async fn each_device_keeps_its_own_arrangement() {
     // Each survives a restart.
     let (mac_kept, tab_kept) = (mac.list().await, tab.list().await);
     let (mac, tab) = (mac.device, tab.device);
-    drop(machine);
+    machine.close(root.path()).await;
     let machine = Machine::open(root.path(), owner).await;
     assert_eq!(
         machine.at(mac).list().await["workspaces"],
@@ -2504,7 +2525,7 @@ async fn an_arrangement_that_cannot_be_read_keeps_no_agents_pane_from_the_rest()
         shown.await.unwrap();
     }
     let (tab, broken) = (tab.device, broken.device);
-    drop(machine);
+    machine.close(root.path()).await;
     let state = root.path().join("state/machine");
     let kept = std::fs::read_dir(&state).unwrap().flatten();
     let db = kept.map(|file| file.path()).find(|path| {
