@@ -975,9 +975,9 @@ export class KeptHosts implements Readable<readonly Shown[]> {
    */
   #placed(hosts: readonly Shown[]): readonly Shown[] {
     const taken = new Set(this.#ourIds)
-    const free = (host: string, id: ProjectId) => {
+    const free = (host: string, id: ProjectId, quiet = false) => {
       if (taken.has(id)) {
-        this.#clash(host, id)
+        if (!quiet) this.#clash(host, id)
         return false
       }
       taken.add(id)
@@ -988,8 +988,13 @@ export class KeptHosts implements Readable<readonly Shown[]> {
       const { name } = host
       const said = this.#scopes.get(name)
       const machine = said !== undefined && free(name, said) ? said : undefined
+      // A second road to a machine shown says so once, not for each of
+      // its Projects.
+      const second = said !== undefined && machine === undefined
       const listed = this.#listed.get(name) ?? NONE
-      const projects = rows(listed).filter((project) => free(name, project.id))
+      const projects = rows(listed).filter((project) =>
+        free(name, project.id, second)
+      )
       const archived = listed.filter(
         (project) => project.archived && !taken.has(project.id)
       )

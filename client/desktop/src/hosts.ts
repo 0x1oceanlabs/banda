@@ -131,7 +131,8 @@ export function hostsOf(text: string): { hosts: Entry[]; refused: string[] } {
 }
 
 /** The good hosts of `hosts.toml`'s `table`, and why each other is
- * refused. */
+ * refused: one no good, or one of a machine an earlier host reaches, as
+ * Add and a change refuse it (`reachedBy`). */
 function hostsIn(table: Record<string, unknown>): {
   hosts: Entry[]
   refused: string[]
@@ -143,7 +144,9 @@ function hostsIn(table: Record<string, unknown>): {
   const hosts: Entry[] = []
   const refused: string[] = []
   listed.forEach((entry: unknown, at) => {
-    const why = refusalOf(entry, hosts)
+    const why =
+      refusalOf(entry, hosts) ??
+      reachedBy((entry as { ssh: string }).ssh, hosts)
     if (why) refused.push(`host ${at + 1}: ${why}; it is left out`)
     else {
       const { name, ssh, banda } = entry as Record<string, string>
@@ -1405,7 +1408,7 @@ export class Hosts extends Context.Service<
             [changed, "changed; Banda reaches it again"],
           ] as const)
             for (const name of names)
-              yield* Console.error(`banda: ${file}: ${name} ${words}`)
+              yield* Console.info(`banda: ${file}: ${name} ${words}`)
         })
         yield* lock.withPermit(reread)
         yield* Effect.forkScoped(
@@ -1953,7 +1956,7 @@ const once = (
             { state: "live", ...now, own: ours, route: "ssh" },
             { url, door: { device: paired, hostKey } }
           )
-          yield* Console.error(
+          yield* Console.info(
             `banda: ${host.name} is live, through loopback port ${from}`
           )
           const end = yield* Effect.raceFirst(
@@ -2108,7 +2111,7 @@ const direct = (
       { state: "live", build, version, own: yield* run.own, route: "tailnet" },
       { url: at.href, door: { device, hostKey } }
     )
-    yield* Console.error(
+    yield* Console.info(
       `banda: ${host.name} is live, at its door on the tailnet`
     )
     const end = yield* silent(

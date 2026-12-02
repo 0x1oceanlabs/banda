@@ -137,7 +137,11 @@ comment just above it.
 `hostSet` changes a host's `ssh` or `banda` in its own line, its comment
 kept; an empty `banda` takes that line out.
 `hostAdd` and `hostSet` refuse a machine the file reaches already, at that
-address or another: `roma@arc` and `arc` are one machine.
+address or another: `roma@arc` and `arc` are one machine. A file written
+by hand is read the same way: the second such host is left out. Two
+names of your ssh config for one machine Banda cannot tell apart before
+both answer: both are reached, the window shows the first, and
+`window.log` says so once.
 Each keeps your other hosts and comments, writes the file whole, and
 keeps a change you saved meanwhile. `hostTest` is Test connection, and
 Add's Connect: it runs `uname`, `banda --version` and `banda status`
