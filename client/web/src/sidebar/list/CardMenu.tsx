@@ -306,7 +306,7 @@ function Entries({
                     {(at > 0 || projects.length > 0) && (
                       <DropdownMenuSeparator />
                     )}
-                    <DropdownMenuLabel className="flex items-center">
+                    <DropdownMenuLabel className="flex items-center text-meta">
                       {machine.named && (
                         <MachineMark named={machine.named} form="full" />
                       )}

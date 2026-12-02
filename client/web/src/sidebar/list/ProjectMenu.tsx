@@ -171,7 +171,7 @@ function Entries({
       {at > 0 && <DropdownMenuSeparator />}
       <DropdownMenuGroup>
         {at === 0 && (
-          <DropdownMenuLabel className="flex min-w-0 gap-1.5">
+          <DropdownMenuLabel className="flex min-w-0 gap-1.5 text-meta">
             <span className="truncate text-foreground">{project.name}</span>
             <span className="min-w-0 truncate font-normal">
               {project.folder}
