@@ -45,7 +45,6 @@ import type { HarnessView } from "@banda/contract/harnesses"
 import { harnessName, harnessShort, useHarnesses } from "../harnesses"
 import { useAgentsTold, useStartsOn } from "./starts-on"
 import { useThread } from "./live-thread"
-import { settledTurn } from "../list/marks"
 import { useImageReader } from "../entries/parts/MessageImages"
 import { base64Of, dataUrl } from "../composer/images"
 import { useThreadQueue } from "./queued"
@@ -57,6 +56,7 @@ import { putBack, useDraftKey } from "../composer/drafts"
 import {
   asked,
   declined,
+  endedTurn,
   NO_OFFER,
   DEFAULT_SETTINGS,
   proposedPlan,
@@ -351,11 +351,21 @@ export function useThreadSession({
   // A Person who looks at the Thread, its Pane focused in the window in
   // front, sees how its latest turn ended, which settles its mark in the
   // sidebar and the bar (ADR 0011, decision 1), once they are at the
-  // window. A focus that only passes by settles nothing (ADR 0096,
+  // window. A focus that only passes by settles nothing, and work that
+  // ends as they have the Thread open shows its Done first (ADR 0096,
   // decision 3). The mark goes to the Thread's host, this Pane's engine.
   const front = useInFront()
-  const { looking, acted } = useLooking(focused)
-  const settled = state && settledTurn(state.turns)
+  const settled = state && endedTurn(state)
+  // How many of its turns ended, for the look: none in a Thread not yet
+  // made, and `null` while it works.
+  const ended =
+    thread === null
+      ? 0
+      : state &&
+        (settled
+          ? state.turns.findIndex((turn) => turn.id === settled) + 1
+          : null)
+  const { looking, acted } = useLooking(focused, ended)
   useEffect(() => {
     if (!looking || !front || thread === null || !settled) return
     return seeWhenPresent(engine, project, thread, settled)

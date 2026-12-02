@@ -24,9 +24,9 @@
 # claude = ["default", "opus", "sonnet"]
 
 # How many seconds the focus stays on a Task it only came to, by
-# scrolling the Strip or Alt+arrow, before its Done counts as seen (ADR
-# 0096). A click or a key in the Task counts at once; 0 counts the focus
-# at once too.
+# scrolling the Strip or Alt+arrow, or on one whose turn just ended,
+# before its Done counts as seen (ADR 0096). A click or a key in the Task
+# counts at once; 0 counts the focus at once too.
 # seen-after = 2.5
 
 # A Task whose Plan has a step that waits for you stays in Your turn
