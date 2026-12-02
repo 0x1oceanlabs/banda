@@ -64,6 +64,36 @@ const APART = 33
 const STILL = 250
 const ECHO = 200
 
+/** How many frames in a row may be of another shape than their page
+ * before one is shown as it is: a picture is better than none. */
+const STALE = 5
+
+/** The size of the JPEG `data`, in base64, as its head says it. */
+function pictured(data: string): { width: number; height: number } | null {
+  // The size is in the first few hundred bytes, after the tables.
+  const jpeg = Buffer.from(data.slice(0, 4096), "base64")
+  for (let at = 2; at + 9 <= jpeg.length;) {
+    const marker = jpeg[at + 1]!
+    if (marker >= 0xc0 && marker <= 0xc3)
+      return {
+        width: jpeg.readUInt16BE(at + 7),
+        height: jpeg.readUInt16BE(at + 5),
+      }
+    at += 2 + jpeg.readUInt16BE(at + 2)
+  }
+  return null
+}
+
+/** Whether the frame `data` is of another shape than its page, of
+ * `size`: immediately after a page is laid out anew, Chromium may send
+ * the picture it had, fitted into the new size. */
+function stale(data: string, size: { width: number; height: number }) {
+  const had = pictured(data)
+  if (!had || !had.height || !size.height) return false
+  const off = had.width / had.height / (size.width / size.height)
+  return off < 0.97 || off > 1.03
+}
+
 /** `viewer` as a page is laid out for it: its sides no longer than
  * `EDGE`, in its shape, and its scale as fine as its screen shows the
  * page then, up to what `SHARPEST` pictures, and no less than 1. */
@@ -161,6 +191,8 @@ export async function watched(
     { held?: Parameters<typeof take>; ends?: NodeJS.Timeout } | undefined
   let resting: NodeJS.Timeout | undefined
   let over = false
+  /** How many frames in a row were of another shape than their page. */
+  let staled = 0
 
   /** A tab that closed answers nothing more. */
   const quiet = (sent: Promise<unknown>) => void sent.catch(() => {})
@@ -254,6 +286,14 @@ export async function watched(
       width: Math.round(metadata.deviceWidth),
       height: Math.round(metadata.deviceHeight),
     }
+    // The page as it was laid out before, pictured under its new size:
+    // it is shown to no one, and the page is pictured again.
+    if (stale(data, size) && staled++ < STALE) {
+      paid(sessionId)
+      setTimeout(recast, APART)
+      return
+    }
+    staled = 0
     // The same frame again is no news, and ends a sharp picture's echo.
     if (data === cast) {
       if (echo) echo.held = undefined
@@ -295,6 +335,17 @@ export async function watched(
     })
   await casting()
 
+  /** Starts the screencast again, which pictures the page at once. */
+  function recast() {
+    if (over) return
+    // What Chromium waited for an ack of went with the old screencast.
+    owed = []
+    // Both at once, in this order: the browser takes them so, and a
+    // stop that comes after stops this one too.
+    quiet(session.send("Page.stopScreencast"))
+    quiet(casting())
+  }
+
   const stop = () => {
     over = true
     clearTimeout(resting)
@@ -332,15 +383,7 @@ export async function watched(
       sharp = scale > 1
       rest()
     },
-    again: () => {
-      if (over) return
-      // What Chromium waited for an ack of went with the old screencast.
-      owed = []
-      // Both at once, in this order: the browser takes them so, and
-      // a stop that comes after stops this one too.
-      quiet(session.send("Page.stopScreencast"))
-      quiet(casting())
-    },
+    again: recast,
     drive: (driver) => all({ kind: "state", driver }),
     typing: (on) => all({ kind: "typing", on }),
     end: () => {
