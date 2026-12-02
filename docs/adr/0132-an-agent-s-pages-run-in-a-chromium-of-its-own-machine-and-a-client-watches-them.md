@@ -1277,3 +1277,40 @@ named by their numbers there. Track 1, story 1, SE9._
   - A tab the Person stopped watching appears by itself once more
     after the window is reloaded while its Task's turn still runs.
   - The card's page has no icon of its own.
+
+### An Agent's tab opens on the machine beside an open window (slice 4, step 1)
+
+Roma's call on question 2 stands, after the screencast was seen in
+slices 2 and 3: one road for every Agent tab. It is built in two steps,
+so that the first can be tried and taken back.
+
+- **Step 1, this one.** An Agent's `browser_open` opens a machine's tab
+  whichever window is open, where the machine's browser is set up: its
+  driver runs, or this Banda carries one with a Node to run it on and
+  its Chromium is fetched and allowed (`Machine::set_up`, which starts
+  nothing). The tab then lives on when the window closes or restarts
+  for an update, any client watches it, and its Task's composer has its
+  card.
+- **Where it is not set up yet**, an Agent's tab opens in the window
+  while one is open, as before, and on the machine with none, which
+  fetches the browser or asks the Person to allow it. So a machine that
+  never set its browser up changes nothing, and neither do the window's
+  tests, whose machines have no Chromium.
+- **The Person's own `browser.open`** is as it was: in the window while
+  one is open, on the machine where they say so.
+- **A tab the Person lent** stays the window's, and is asked there.
+- **What the Person sees change** on a machine with a window and the
+  browser set up: an Agent's tab is a machine's tab, marked with its
+  machine and shown from its frames, not a page of the window. It has
+  no DevTools and no extensions. The Agents' sign-ins of the window's
+  own profile are not in the Project's profile on the machine: an Agent
+  signs in there once more, by a handoff.
+- **Tried:** the engine's tests with the fake driver: beside an open
+  window an Agent's tab opens on the machine and the window is asked
+  for none; a tab of the window's is asked there still; with no driver
+  carried, the window opens it as before. **Not tried:** a real window
+  with a real Harness.
+- **Not yet, step 2:** the window's Agents' partitions and the Agents'
+  use of its per-tab sockets go, the fallback with them, and the
+  window's tests of an Agent's drive move to a lent tab or to a
+  machine's.

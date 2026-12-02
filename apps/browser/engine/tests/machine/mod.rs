@@ -214,26 +214,19 @@ async fn with_no_window_a_tab_opens_on_the_machine_and_its_calls_ask_the_driver(
 }
 
 #[tokio::test]
-async fn with_a_window_a_tab_opens_in_it_and_each_tab_stays_where_it_opened() {
+async fn with_a_window_an_agent_s_tab_opens_on_the_machine_and_each_tab_is_asked_where_it_is() {
     let machine = Machine::new().await;
     let (kernel, project) = (&machine.kernel, machine.project);
     assert_eq!(machine.open("http://localhost/").await, 100_001);
 
-    // A window opens: the next tab is its own.
+    // A window opens: an Agent's next tab is the machine's all the same
+    // (slice 4), and the window is asked for none.
     let mut hear = window(kernel, machine.owner).await;
-    let opening = ask(kernel, project, "browser.open", json!({}));
-    let asked = hear.recv().await.unwrap();
-    assert_eq!(asked["method"], "browser.open");
-    answer(
-        kernel,
-        machine.owner,
-        &asked,
-        json!(super::shown("", false)),
-    )
-    .await;
-    let opened = opening.await.unwrap().unwrap();
-    assert!(opened.as_str().unwrap().starts_with("Opened tab 9."));
-    assert_eq!(machine.asked(), ["open"], "the driver heard of one tab");
+    assert_eq!(
+        machine.said("browser.open", json!({})).await,
+        "Opened tab 100002. Tab 100002 shows about:blank, titled \"Page\"."
+    );
+    assert_eq!(machine.asked(), ["open", "open"]);
 
     // The machine's tab is the driver's still, and the window's its own.
     let said = machine
@@ -261,7 +254,11 @@ async fn with_a_window_a_tab_opens_in_it_and_each_tab_stays_where_it_opened() {
     answer(kernel, machine.owner, &asked, json!([theirs])).await;
     theirs["place"] = json!("window");
     let ours = json!({ "id": 100_001, "url": "http://localhost/", "title": "Page", "driven": false, "lent": false, "place": "machine" });
-    assert_eq!(listing.await.unwrap().unwrap(), json!([theirs, ours]));
+    let blank = json!({ "id": 100_002, "url": "about:blank", "title": "Page", "driven": false, "lent": false, "place": "machine" });
+    assert_eq!(
+        listing.await.unwrap().unwrap(),
+        json!([theirs, ours, blank])
+    );
 
     // The window closed: its tabs went with it, the machine's did not.
     drop(hear);
@@ -272,7 +269,7 @@ async fn with_a_window_a_tab_opens_in_it_and_each_tab_stays_where_it_opened() {
     );
     assert_eq!(
         machine.call("browser.tabs", Value::Null).await.unwrap(),
-        json!([ours])
+        json!([ours, blank])
     );
 }
 
@@ -1414,9 +1411,10 @@ async fn an_agent_hands_a_machine_s_tab_to_the_person_who_hands_it_back() {
 }
 
 /// The Person's Pane opens a tab on the machine while a window is open
-/// there; an Agent's tab opens in the window all the same.
+/// there, as an Agent does; the Person's tab with no flag opens in the
+/// window.
 #[tokio::test]
-async fn the_person_opens_a_tab_on_the_machine_beside_an_open_window_and_no_agent_does() {
+async fn the_person_opens_a_tab_on_the_machine_beside_an_open_window_as_an_agent_does() {
     let machine = Machine::new().await;
     let (kernel, project) = (&machine.kernel, machine.project);
     let mut hear = window(kernel, machine.owner).await;
@@ -1437,22 +1435,14 @@ async fn the_person_opens_a_tab_on_the_machine_beside_an_open_window_and_no_agen
         .said("browser.snapshot", json!({ "tab": 100_001 }))
         .await;
 
-    // An Agent's flag is not heard: the window opens its tab, and is
-    // told of no flag.
-    let opening = ask(kernel, project, "browser.open", open);
-    let asked = hear.recv().await.unwrap();
-    assert_eq!(asked["method"], "browser.open");
-    assert_eq!(asked["params"], json!({ "url": "http://localhost/a" }));
-    answer(
-        kernel,
-        machine.owner,
-        &asked,
-        json!(super::shown("", false)),
-    )
-    .await;
-    let opened = opening.await.unwrap().unwrap();
-    assert!(opened.as_str().unwrap().starts_with("Opened tab 9."));
-    assert_eq!(machine.asked(), ["open", "where", "snapshot"]);
+    // An Agent's tab opens on the machine too, flag or none: the window
+    // is asked for none, and the driver is told of no flag.
+    let opened = machine.said("browser.open", open).await;
+    assert!(opened.starts_with("Opened tab 100002."));
+    let heard = machine.heard().pop().unwrap();
+    assert_eq!(heard["method"], "open");
+    assert_eq!(heard["params"]["machine"], Value::Null);
+    assert_eq!(machine.asked(), ["open", "where", "snapshot", "open"]);
     // Without the flag, the Person's tab opens in the window too.
     let kernel = kernel.clone();
     let person = Participant::Person(machine.owner);

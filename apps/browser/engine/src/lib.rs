@@ -14,8 +14,10 @@
 //!   Project, and checks for them what the window checks for its own
 //!   (`machine.rs`).
 //!
-//! `browser_open` opens a tab in the window while one is open on this
-//! machine, and on the machine when none is. A tab stays where it opened.
+//! An Agent's `browser_open` opens a tab on the machine, whichever
+//! window is open, where the machine's browser is set up; where it is
+//! not yet, in the window while one is open, and on the machine when none
+//! is. A tab stays where it opened.
 //!
 //! The machine's Chromium is set up in steps the engine runs (`setup.rs`),
 //! which the Person starts in Settings or from a Task that asks them.
@@ -538,14 +540,22 @@ impl Browser {
             .await
     }
 
-    /// A new tab, blank or at an address: in the window while one is open
-    /// on this machine, else on the machine (ADR 0132, decision 1); and
-    /// on the machine where the Person says so.
+    /// A new tab, blank or at an address. An Agent's opens on the
+    /// machine, whichever window is open, where the machine's browser is
+    /// set up (ADR 0132, decision 1; slice 4): it lives on with every
+    /// window closed. Where it is not set up yet, it opens in the window
+    /// while one is open, as before, and on the machine with none, which
+    /// fetches the browser or asks the Person to allow it. The Person's
+    /// opens in the window while one is open, and on the machine where
+    /// they say so.
     async fn open(&self, call: Call, open: Open) -> Result<String, Refusal> {
         if let Some(url) = &open.url {
             address(url)?;
         }
-        let machine = open.machine && call.participant().agent().is_none();
+        let machine = match call.participant().agent() {
+            Some(_) => self.machine.set_up(),
+            None => open.machine,
+        };
         let open = Open {
             machine: false,
             ..open
@@ -956,11 +966,11 @@ banda_kernel::methods! {
         call screenshot(OneTab) -> Screenshot, Read, tool "browser_screenshot";
         /// Opens a new tab in Banda's browser, blank or at an http or
         /// https address, and waits for it to load. It loads in your
-        /// Project's own browser profile, apart from your Person's. With
-        /// no window of Banda open on your machine, it runs in the
-        /// machine's own browser: your Person can watch that tab from any
-        /// of their devices, and act in it. It answers the tab's id,
-        /// address and title.
+        /// Project's own browser profile, apart from your Person's. It
+        /// runs in your machine's own browser, which needs no window of
+        /// Banda open: your Person can watch that tab from any of their
+        /// devices, and act in it. It answers the tab's id, address and
+        /// title.
         call open(Open) -> String, Write, tool "browser_open";
         /// Takes a tab to an http or https address, or back, forward or
         /// reload, and waits for the page to load. It answers the tab's
