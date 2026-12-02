@@ -1,17 +1,34 @@
 /**
- * The machine's tabs of a Project, as `browser.tabs` of its machine lists
- * them (ADR 0132, decision 1): which of the tabs a Task's rows name still
- * live there, and how many there are. Read when something asks, and
- * again when a tab opened or a watch ended: nothing says a tab closed.
+ * The machine's tabs of a Project, as its machine lists them (ADR 0132,
+ * decision 1), each with who drives it and what waits for the Person
+ * there: which of a Task's tabs live there, and how many there are. Its
+ * machine says the list as it changes, on the stream `browser.following`
+ * (#2030): one stream a Project while anything here follows it, and none
+ * otherwise. A machine with no such stream, as an older build, is asked
+ * with `browser.tabs` as before: when something asks, and again when a
+ * tab opened or a watch ended.
  */
 import type { Engine, ProjectId } from "@banda/contract"
 import type { SeenTab } from "@banda/contract/browser"
 import { useEffect, useSyncExternalStore } from "react"
 
+/** The stream a Project's list comes on. */
+type Stream = {
+  engine: Engine
+  stop: () => void
+  /** It said a list: the list is its own, and no read is needed. */
+  said: boolean
+  /** Its machine ended or refused it: the list is read as before. */
+  over: boolean
+}
+
 type Kept = {
   tabs: readonly SeenTab[]
   listening: Set<() => void>
   reading: Promise<readonly SeenTab[]> | null
+  /** How many follow the list now. */
+  followers: number
+  stream: Stream | null
 }
 
 const NONE: readonly SeenTab[] = []
@@ -20,45 +37,107 @@ const kept = new Map<ProjectId, Kept>()
 function of(project: ProjectId): Kept {
   let one = kept.get(project)
   if (!one) {
-    one = { tabs: NONE, listening: new Set(), reading: null }
+    one = {
+      tabs: NONE,
+      listening: new Set(),
+      reading: null,
+      followers: 0,
+      stream: null,
+    }
     kept.set(project, one)
   }
   return one
 }
 
+const machines = (tabs: readonly SeenTab[]) =>
+  tabs.filter((tab) => tab.place === "machine")
+
+/** Keeps `tabs` as the list, and says so where it differs. */
+function put(one: Kept, tabs: readonly SeenTab[]): void {
+  if (JSON.stringify(tabs) === JSON.stringify(one.tabs)) return
+  one.tabs = tabs
+  for (const heard of [...one.listening]) heard()
+}
+
+/** Whether the list comes on its stream now. */
+const streams = (one: Kept) =>
+  one.stream !== null && one.stream.said && !one.stream.over
+
+/**
+ * Follows the machine's tabs of `project` on `engine` until the return
+ * is called: the first to follow opens the stream, and the last to go
+ * ends it, unless another follows at once, as one Task shown in place
+ * of another.
+ */
+export function followMachineTabs(
+  engine: Engine,
+  project: ProjectId
+): () => void {
+  const one = of(project)
+  one.followers += 1
+  if (one.stream?.engine !== engine) {
+    one.stream?.stop()
+    const stream: Stream = { engine, stop: () => {}, said: false, over: false }
+    one.stream = stream
+    stream.stop = engine.stream(
+      project,
+      "browser.following",
+      {},
+      (tabs) => {
+        if (one.stream !== stream) return
+        stream.said = true
+        stream.over = false
+        put(one, machines(tabs))
+      },
+      () => {
+        if (one.stream !== stream) return
+        // Its machine has no such stream, or ended it.
+        stream.over = true
+        void readMachineTabs(engine, project)
+      }
+    )
+  } else if (one.stream.over) void readMachineTabs(engine, project)
+  let gone = false
+  return () => {
+    if (gone) return
+    gone = true
+    one.followers -= 1
+    queueMicrotask(() => {
+      if (one.followers > 0 || !one.stream) return
+      one.stream.stop()
+      one.stream = null
+    })
+  }
+}
+
 /** Reads the machine's tabs of `project` again, one read at a time; a
- * machine that refuses, as one from before it had any, has none. */
+ * machine that refuses, as one from before it had any, has none. While
+ * the list comes on its stream nothing is read: it is the stream's. */
 export function readMachineTabs(
   engine: Engine,
   project: ProjectId
 ): Promise<readonly SeenTab[]> {
   const one = of(project)
+  if (streams(one)) return Promise.resolve(one.tabs)
   one.reading ??= engine
     .call("browser.tabs", {}, { project })
-    .then(
-      (tabs) => tabs.filter((tab) => tab.place === "machine"),
-      () => NONE
-    )
+    .then(machines, () => NONE)
     .then((tabs) => {
       one.reading = null
-      if (JSON.stringify(tabs) !== JSON.stringify(one.tabs)) {
-        one.tabs = tabs
-        for (const heard of [...one.listening]) heard()
-      }
+      // A list the stream said meanwhile is the newer one.
+      if (!streams(one)) put(one, tabs)
       return one.tabs
     })
   return one.reading
 }
 
-/** The machine's tabs of `project`, read as this is first drawn and
+/** The machine's tabs of `project`, followed while this is drawn and
  * drawn again as they change. */
 export function useMachineTabs(
   engine: Engine,
   project: ProjectId
 ): readonly SeenTab[] {
-  useEffect(() => {
-    void readMachineTabs(engine, project)
-  }, [engine, project])
+  useEffect(() => followMachineTabs(engine, project), [engine, project])
   return useSyncExternalStore(
     (heard) => {
       const { listening } = of(project)

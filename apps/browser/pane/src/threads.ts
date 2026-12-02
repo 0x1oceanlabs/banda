@@ -6,6 +6,7 @@
  * one a tab is lent to (ADR 0083, decision 4).
  */
 import type { Engine, ProjectId } from "@banda/contract"
+import type { Question } from "@banda/contract/browser"
 import type { WindowApi } from "@banda/ui/module"
 import {
   type Listed,
@@ -41,6 +42,20 @@ export function threadOf(
 /** The Thread of `agent` as listed, drawn again as the lists change. */
 export function useThreadOf(agent: string): Listed | null {
   return useSyncExternalStore(watchLists, () => threadOf(agent)?.listed ?? null)
+}
+
+/** The Thread `thread` of `project` as listed, by its id, drawn again
+ * as the lists change: its Agent, and the turn it runs. None while the
+ * window does not list it. */
+export function useListedThread(
+  project: ProjectId,
+  thread: string
+): Listed | null {
+  return useSyncExternalStore(
+    watchLists,
+    () =>
+      shell?.items.get()[project]?.find((each) => each.id === thread) ?? null
+  )
 }
 
 const NONE: readonly Listed[] = []
@@ -166,6 +181,24 @@ export async function handBackThere(
   )
   await tell(engine, agent, Promise.resolve(true), `Done: ${why}. Carry on.`)
 }
+
+/**
+ * The Person's answer to the Question that asks whether a Task may use
+ * the site of a machine's tab (ADR 0132, slice 3): it goes to the Task
+ * of `project` as any answer does, so its card closes itself and its
+ * machine tells the Agent.
+ */
+export const answerSite = (
+  engine: Engine,
+  project: ProjectId,
+  question: Question,
+  answer: SiteAnswer
+) =>
+  engine.command(
+    "agents.answer",
+    { item: question.ask, choice: answer },
+    project
+  )
 
 /** What the Thread hears of each answer to whether it may use a site. */
 const SAID: Record<SiteAnswer, string> = {

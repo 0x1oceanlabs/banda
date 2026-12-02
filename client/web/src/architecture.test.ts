@@ -1333,14 +1333,14 @@ test("no page code but Threads' names a Thread's verb", () => {
   const threads = join(root, "apps/agents/pane/src")
   // What others may name of a Thread's: New Thread, an intent with B8, the
   // facts they hear, and the Slots they fill, of its details card and of
-  // a tool call's line. Any other `task.…` or `thread.…`, a template's
+  // what docks on its composer. Any other `task.…` or `thread.…`, a template's
   // too, is a verb.
   const others = new Set([
     "task.new",
     "thread.started",
     "thread.rewound",
     "thread.details",
-    "thread.call",
+    "thread.docked",
   ])
   const verb = (what: string) =>
     ((what.startsWith("task.") || what.startsWith("thread.")) &&
@@ -1520,7 +1520,8 @@ test("the page keeps no more stores in a module than the list holds", () => {
 
 /**
  * Each Slot is read in one place, by its owner (ADR 0082, decision 8):
- * Threads draws its details card, the Tiling a Pane's header and its
+ * Threads draws its details card and what docks on its composer, each
+ * through one part, the Tiling a Pane's header and its
  * tile's label in the Overview, through one part, and Harnesses a spent
  * account in the limits widget. Only the Window gives
  * what fills them, as it gives the previewers; no module gives a Slot's
@@ -1529,8 +1530,8 @@ test("the page keeps no more stores in a module than the list holds", () => {
 const SLOT_READERS = {
   "limits.account": "platform/harnesses/pane/src/LimitsWidget.tsx",
   "pane.header": "client/web/src/tiling/PaneSlot.tsx",
-  "thread.call": "apps/agents/pane/src/entries/call.tsx",
   "thread.details": "apps/agents/pane/src/thread/Details.tsx",
+  "thread.docked": "apps/agents/pane/src/thread/Docked.tsx",
 }
 
 test("each Slot is read in one place, and only the Window gives what fills them", () => {

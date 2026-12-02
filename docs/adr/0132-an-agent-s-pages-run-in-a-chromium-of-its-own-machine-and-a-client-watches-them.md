@@ -1186,3 +1186,94 @@ A._
     next change, not at once.
   - A list the driver does not give in time leaves the last one
     standing until the next change.
+
+### A machine's tab is one card on its Task's composer (#2030, part b)
+
+_The Pane's side of #2030: the card, drawn from the list part a says.
+Roma's picks of 2026-12-02 on the mock `tab-card.html`, all A, are
+named by their numbers there. Track 1, story 1, SE9._
+
+- **Threads has a Slot on its composer**, `thread.docked`
+  (`client/ui/src/slots.ts`, `apps/agents/pane/src/thread/Docked.tsx`):
+  what an App docks there is drawn above the Question's place, always
+  in sight, and is given the Thread and `claim`. The browser fills it
+  (`apps/browser/pane/src/TabCards.tsx`; its model, `tab-cards.ts`).
+  The Slot on a tool call's line, `thread.call`, is gone, with
+  `WatchCall.tsx` and `ToolCall`'s `after`.
+- **Pick 1, the card is docked on the composer**, one for each of the
+  Task's tabs. A tab is a Task's while its Agent's call came to it
+  last, was stopped in it, or handed it over (`driving.agent`,
+  `stopped`, `handed.agent`): one the Person opened themselves, or that
+  another Task drives now, is not. The Agent is found from the Thread
+  through the window's lists, as its turn is.
+- **Each card** has the page's title, or its address while it has
+  none; the machine's mark and name, the site, and how the tab stands:
+  - the Agent drives, while its turn runs: its step, **Stop**
+    (`browser.stop`) and **Watch**;
+  - no turn runs: **Watch** alone;
+  - handed over: an orange ring, "Your turn", the Agent's reason as
+    the title, **Open tab** and **Done — hand back**
+    (`browser.hand_back`, then the message to the Agent, by the Pane's
+    own `handBackThere`);
+  - stopped: "Stopped", **Let drive again** (`browser.let_drive`) and
+    **Watch**;
+  - asks for a site: "Asks you · Let this Task use github.com on arc?",
+    how long each answer holds, and **Deny**, **Always**, **Once**,
+    through `agents.answer` as the Pane's pill answers.
+- **Pick 2, the site's Question is the card.** While it shows, the
+  card claims the Question (`claim`), and the Thread draws no drawer
+  for it, nor takes its keys (`claims.ts`). Only an App's own Question
+  can be claimed. Its line in the Task stays.
+- **Pick 3, Watch is on the card alone.** A press on the card or on
+  Watch shows the tab beside the Task by the rule a tab an Agent opens
+  goes by (`placing.ts`). While a browser Pane shows the tab, the
+  button says **Watching**, and a press opens nothing.
+- **The tab opens beside the Task by itself**, on a desktop, as in
+  slice 2: once in a window's run for each tab of the Task, while the
+  Task is shown and its turn runs, and the Person's Pane keeps the
+  focus. The card does it, not a call's line, so a folded group of
+  calls or a Task scrolled away hides no tab (#1989).
+- **Pick 6, two cards at most.** More fold into one line, "2 more tabs
+  on arc", which opens them. A tab that waits for the Person, handed
+  over, asking or stopped, always shows, first; the others show the
+  tab opened last first.
+- **The list is followed** (`machine-tabs.ts`): one `browser.following`
+  a Project while a card or a browser Pane reads its machine tabs, and
+  none otherwise; one Task shown in place of another keeps it. A
+  machine that ends or refuses the stream, as an older build, is read
+  with `browser.tabs` as before, and has no cards, as its list names
+  no Agent.
+- **Pick 4, on a phone leaving a tab never closes it.** The header's
+  way back closes the Pane (`pane.close`), which stops watching; a tab
+  closes only in the tabs' sheet. One Pane watches a Project's machine
+  tabs there: Watch and Open tab show the tab in the browser that
+  watches them already, brought to the front, and open a new one only
+  when there is none.
+- **Pick 5, Done — hand back in the Pane on a phone** hands the tab
+  back and closes the Pane, so the Person is in the Task again.
+- **Where it differs from the mock:** the way back is the chevron
+  alone, not "‹ Task": the window's header does not know what a Pane
+  goes back to (`client/web/src/phone/back.tsx`). A card has a globe
+  for every page: a machine's list names no icon. The machine's list
+  says the Agent whose call came last to each tab, not which tab it is
+  in now, so each tab of a Task whose turn runs has Stop.
+- **Tried:** the unit tests of which tabs are a Task's, each state's
+  words and acts, the fold, the claim, and the followed list with its
+  fallback; the card drawn in the Slot with a stream of the test's own
+  (`client/web/src/tab-cards.test.tsx`): the acts' calls, the claim,
+  the tab by itself and a phone's Watch. `browser-watch.spec.ts` on
+  Chrome for Testing 156 on devbox, the Mac's window and arc: the card
+  with no line of the Task naming the tab, Watch and Watching, Stop
+  and Let drive again from the card, the site's answer and the hand
+  back from it, more tabs folding; and a phone, 390 wide at arc's
+  door: the card, Watch, the way back leaving the tab on arc, one Pane
+  for two tabs, and Done — hand back going back to the Task. **Not
+  tried:** a real phone; a real Harness; a real link between two
+  machines; macOS and Windows.
+- **Not yet:**
+  - "‹ Task" beside the chevron on a phone.
+  - A tab of the device's, which an Agent drives in the window, has no
+    card: slice 4 brings it the same road.
+  - A tab the Person stopped watching appears by itself once more
+    after the window is reloaded while its Task's turn still runs.
+  - The card's page has no icon of its own.

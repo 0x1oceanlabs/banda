@@ -1,18 +1,25 @@
 /**
- * A browser Pane watches a machine's tab (ADR 0132, slice 2), and the
- * Person acts in it (slice 3): the Mac watches a tab arc's Agent opened
+ * A browser Pane watches a machine's tab (ADR 0132, slice 2), the
+ * Person acts in it (slice 3), and its Task has its card (#2030): the
+ * Mac watches a tab arc's Agent opened
  * in arc's own Chromium, which has no window, on arc.ts's arc. Only where `BANDA_CHROMIUM` names Chrome for
  * Testing's headless shell as the engine fetches it,
  * `<folder>/<version>/chrome-headless-shell-<system>/chrome-headless-shell`,
  * on a system that lets its sandbox be: arc's engine takes that folder
  * for its own. With BANDA_E2E_SHOTS set to a folder, it leaves pictures.
  */
-import { mkdirSync, symlinkSync } from "node:fs"
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs"
 import { createServer, type Server } from "node:http"
 import type { AddressInfo } from "node:net"
 import { join, resolve } from "node:path"
-import { expect, test } from "@playwright/test"
-import { type Arc, newArc, put, shot, withArc } from "./arc"
+import {
+  type Browser,
+  chromium,
+  expect,
+  type Locator,
+  test,
+} from "@playwright/test"
+import { type Arc, newArc, put, shot, SHOTS, withArc } from "./arc"
 import { agentCalls, agentSays, type Window } from "./window"
 
 const CHROMIUM = process.env.BANDA_CHROMIUM
@@ -21,8 +28,11 @@ let window: Window | undefined
 let arc: Arc | undefined
 let stopArc: (() => Promise<void>) | undefined
 let site: Server | undefined
+let phones: Browser | undefined
 
 test.afterEach(async () => {
+  await phones?.close()
+  phones = undefined
   await window?.close()
   await stopArc?.()
   arc?.close()
@@ -39,6 +49,14 @@ const TITLE = "doing fetch pulls"
 const page = (title: string) =>
   `<!doctype html><title>${title}</title><meta name="viewport" content="width=device-width"><body style="margin:0;font:16px sans-serif"><button style="position:absolute;left:40px;top:40px;width:200px;height:60px" onclick="document.title='Merged'">Merge</button><input aria-label="Name" style="position:absolute;left:40px;top:140px;width:200px;height:40px" oninput="document.title='Typed '+this.value"><h1 style="padding:200px 24px 0">${title}</h1>`
 
+/** The pages of the test's site that are titled by their paths. */
+const TITLES: Record<string, string> = {
+  "/next": "Next page",
+  "/issues": "Issues",
+  "/actions": "Actions",
+  "/settings": "Settings",
+}
+
 /**
  * arc's Agent opens a tab on arc while the Mac's window shows its Task:
  * the window, the Task, the browser Pane that came by itself beside it,
@@ -47,7 +65,7 @@ const page = (title: string) =>
 async function watching() {
   site = createServer((request, answer) => {
     answer.setHeader("content-type", "text/html")
-    answer.end(page(request.url === "/next" ? "Next page" : "Pull requests"))
+    answer.end(page(TITLES[request.url ?? ""] ?? "Pull requests"))
   })
   await new Promise<void>((listening) =>
     site!.listen(0, "127.0.0.1", listening)
@@ -79,14 +97,13 @@ async function watching() {
   const composer = thread.getByRole("textbox", { name: "Message to Fake AI" })
   await expect(composer).toBeVisible()
 
-  // arc has no window, so its Agent's tab opens in arc's own Chromium;
-  // its call answers in the Task while the Task is shown.
+  // arc has no window, so its Agent's tab opens in arc's own Chromium,
+  // while the Task is shown and its turn runs. No line of the Task names
+  // the tab: its card does not hang on one, shown or folded.
   const opened = await agentSays({ dir: arc.dir }, "browser_open", {
     url: `${at}/`,
   })
   expect(opened).toMatch(/^Opened tab 100001\. /)
-  await composer.fill(`answered ${opened}`)
-  await composer.press("Enter")
 
   // It appears by itself beside the Task, drawn from its frames, and the
   // Person's Pane keeps the focus.
@@ -97,7 +114,11 @@ async function watching() {
   return { shown, thread, browser, watched, at, arc: arc.dir }
 }
 
-test("a browser Pane shows a tab arc's Agent opened on arc, by itself beside its Task: its frames, arc's mark, the Agent's pill; closing the Pane stops watching, and Watch on the call's line brings it back", async () => {
+/** The card of the tab titled `title`, docked on the Task's composer. */
+const cardOf = (thread: Locator, title: string) =>
+  thread.getByRole("group", { name: `Tab on arc: ${title}`, exact: true })
+
+test("a browser Pane shows a tab arc's Agent opened on arc, by itself beside its Task: its frames, arc's mark, the Agent's pill, and its card on the Task's composer; closing the Pane stops watching, and Watch on the card brings it back", async () => {
   test.skip(!CHROMIUM, "BANDA_CHROMIUM names no Chromium to run")
   test.setTimeout(180_000)
   const { shown, thread, browser, watched, at } = await watching()
@@ -140,7 +161,18 @@ test("a browser Pane shows a tab arc's Agent opened on arc, by itself beside its
   await expect(
     tab.getByRole("button", { name: "Close Pull requests on arc" })
   ).toHaveCount(0)
-  await shot(shown, "watch-live")
+  // The Task's card says the same of the tab, docked on its composer:
+  // the page, arc, the step, Stop, and that a Pane shows it.
+  const card = cardOf(thread, "Pull requests")
+  await expect(card).toHaveAttribute("data-tab-card", "drives")
+  await expect(card).toContainText("Reading the page")
+  await expect(card.locator("[data-machine-icon]")).toHaveAttribute(
+    "data-machine-icon",
+    "server"
+  )
+  await expect(card.getByRole("button", { name: "Stop" })).toBeVisible()
+  await expect(card.getByRole("button", { name: "Watching" })).toBeVisible()
+  await shot(shown, "card-built-drives")
 
   // Each frame was acked once drawn.
   const asked = (method: string) =>
@@ -162,15 +194,40 @@ test("a browser Pane shows a tab arc's Agent opened on arc, by itself beside its
   await shown.waitForTimeout(1000)
   expect(asked("browser.watched")).toBe(acked)
 
-  // Watch, on the call's line, brings it back, where the page is now.
-  const call = thread.getByText("Fetched https://pulls")
-  await call.hover()
-  await thread.getByRole("button", { name: "Watch" }).click()
+  // The card follows the tab with no Pane watching it, and its Watch
+  // brings it back, where the page is now; the Task keeps the focus.
+  const next = cardOf(thread, "Next page")
+  await next.getByRole("button", { name: "Watch", exact: true }).click()
   await expect(watched).toHaveAttribute("data-watched", "live")
   await expect(shown.getByTitle("Next page · on arc")).toBeVisible()
+  await expect(next.getByRole("button", { name: "Watching" })).toBeVisible()
+  await expect(thread).toHaveAttribute("data-focused", "true")
+
+  // More tabs of the Task: two cards, and the rest in one line, which
+  // opens them. A tab closed on arc takes its card away.
+  for (const path of ["issues", "actions", "settings"])
+    await agentSays({ dir: arc!.dir }, "browser_open", { url: `${at}/${path}` })
+  const cards = thread.locator("[data-tab-card]")
+  await expect(cards).toHaveCount(2)
+  const more = thread.getByRole("button", { name: "2 more tabs on arc" })
+  await expect(more).toHaveAttribute("aria-expanded", "false")
+  // Each came beside the Task by itself, into the one Pane, and the one
+  // opened last shows there.
+  await expect(browser.getByRole("tab")).toHaveCount(4)
+  await expect(
+    cardOf(thread, "Settings").getByRole("button", { name: "Watching" })
+  ).toBeVisible()
+  await shot(shown, "card-built-many")
+  await more.click()
+  await expect(cards).toHaveCount(4)
+  await agentSays({ dir: arc!.dir }, "browser_close", { tab: 100004 })
+  await expect(cards).toHaveCount(3)
+  await expect(
+    thread.getByRole("button", { name: "1 more tab on arc" })
+  ).toBeVisible()
 })
 
-test("the Person acts in arc's tab from the Pane: a click and keys reach the page, the row takes it back, Stop and Let drive again, the site's answer on the pill, a handoff's card, a new tab on arc and its close button", async () => {
+test("the Person acts in arc's tab from the Pane and from the Task's card: a click and keys reach the page, the row takes it back, Stop and Let drive again, the site's answer, a handoff and its hand back, a new tab on arc and its close button", async () => {
   test.skip(!CHROMIUM, "BANDA_CHROMIUM names no Chromium to run")
   test.setTimeout(300_000)
   const { shown, thread, browser, watched, at, arc: dir } = await watching()
@@ -219,7 +276,9 @@ test("the Person acts in arc's tab from the Pane: a click and keys reach the pag
   await expect(address).toHaveValue(`${host}/`)
 
   // The Agent drives it: Stop stops it there, in the window's words,
-  // until the Person lets it drive again.
+  // until the Person lets it drive again. The Pane's pill and the Task's
+  // card each have both, and say the same.
+  const card = cardOf(thread, "Pull requests")
   await agentSays(agent, "browser_snapshot", { tab })
   await browser
     .getByRole("status", { name: `${TITLE} drives this tab` })
@@ -229,6 +288,14 @@ test("the Person acts in arc's tab from the Pane: a click and keys reach the pag
     name: `${TITLE} is stopped in this tab`,
   })
   await expect(stopped).toContainText(`Stopped ${TITLE}`)
+  await expect(card).toHaveAttribute("data-tab-card", "stopped")
+  await expect(card).toContainText("Stopped")
+  await shot(shown, "card-built-stopped")
+  await card.getByRole("button", { name: "Let drive again" }).click()
+  await expect(stopped).toHaveCount(0)
+  await agentSays(agent, "browser_snapshot", { tab })
+  await card.getByRole("button", { name: "Stop" }).click()
+  await expect(stopped).toBeVisible()
   const refused = await agentCalls(agent, "browser_snapshot", { tab })
   expect(refused.isError).toBe(true)
   expect(refused.content[0].text).toContain(
@@ -239,9 +306,10 @@ test("the Person acts in arc's tab from the Pane: a click and keys reach the pag
   await expect(stopped).toHaveCount(0)
   await agentSays(agent, "browser_snapshot", { tab })
 
-  // A site the Agent may not use yet: the Task asks, and so does the
-  // pill. Answered there, the Task's card closes itself. *.localhost is
-  // this computer too, yet not localhost, which never asks.
+  // A site the Agent may not use yet: the Task asks on the tab's card,
+  // which is its one Question there, and so does the pill. Answered on
+  // the card, the pill goes. *.localhost is this computer too, yet not
+  // localhost, which never asks.
   await go(`${at.replace("127.0.0.1", "ask.localhost")}/`)
   await expect(address).toHaveValue(/^ask\.localhost/)
   const unasked = await agentCalls(agent, "browser_snapshot", { tab })
@@ -250,14 +318,18 @@ test("the Person acts in arc's tab from the Pane: a click and keys reach the pag
     name: `${TITLE} asks to use ask.localhost`,
   })
   await expect(asks).toBeVisible()
-  const card = thread.getByRole("group", {
+  const question = thread.getByRole("group", {
     name: /Let this Task use ask\.localhost/,
   })
-  await expect(card).toBeVisible()
-  await shot(shown, "act-site")
-  await asks.getByRole("button", { name: "Once" }).click()
+  await expect(question).toHaveCount(1)
+  await expect(question).toHaveAttribute("data-tab-card", "asks")
+  await expect(question).toContainText(
+    "Once is for this Task, until Banda restarts. Always and Deny are for every Agent on arc."
+  )
+  await shot(shown, "card-built-asks")
+  await question.getByRole("button", { name: "Once" }).click()
+  await expect(question).toHaveCount(0)
   await expect(asks).toHaveCount(0)
-  await expect(card).toHaveCount(0)
   await agentSays(agent, "browser_snapshot", { tab })
 
   // The Agent hands the tab over: the card says what is the Person's to
@@ -270,9 +342,20 @@ test("the Person acts in arc's tab from the Pane: a click and keys reach the pag
   expect((await agentCalls(agent, "browser_snapshot", { tab })).isError).toBe(
     true
   )
-  await shot(shown, "act-handoff")
-  await handed.getByRole("button", { name: "Done — hand back" }).click()
+  // Its card says whose turn it is, with the Agent's reason, and hands
+  // the tab back as the Pane's card does.
+  const turn = cardOf(thread, "Sign in to GitHub")
+  await expect(turn).toHaveAttribute("data-tab-card", "handed")
+  await expect(turn).toContainText("Your turn")
+  await shot(shown, "card-built-handed")
+  if (SHOTS) {
+    writeFileSync(join(window!.dir, "config/look.toml"), 'mode = "light"\n')
+    await expect(shown.locator("html")).not.toHaveClass(/dark/)
+    await shot(shown, "card-built-light")
+  }
+  await turn.getByRole("button", { name: "Done — hand back" }).click()
   await expect(handed).toHaveCount(0)
+  await expect(turn).toHaveCount(0)
   await expect(
     thread.getByText("Done: Sign in to GitHub. Carry on.")
   ).toBeVisible()
@@ -296,4 +379,93 @@ test("the Person acts in arc's tab from the Pane: a click and keys reach the pag
   await expect
     .poll(() => agentSays(agent, "browser_tabs", {}))
     .not.toContain("100002")
+})
+
+test("on a phone the Task's card opens arc's tab the whole screen, in the one Pane that watches arc's tabs; the way back leaves the tab open on arc, and Done — hand back goes back to the Task", async () => {
+  test.skip(!CHROMIUM, "BANDA_CHROMIUM names no Chromium to run")
+  test.setTimeout(300_000)
+  const { arc: dir, at } = await watching()
+  const agent = { dir }
+  const tabs = () => agentSays(agent, "browser_tabs", {})
+
+  // A phone: a browser 390 wide at arc's own door, where arc is the
+  // machine it is on; the same Chromium as arc's, with a screen of its
+  // own, as a watch streams only to a Pane that shows.
+  phones = await chromium.launch({ executablePath: CHROMIUM! })
+  const phone = await phones.newPage({
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 2,
+    colorScheme: "dark",
+  })
+  await phone.goto(`http://127.0.0.1:${arc!.ports().to}/`)
+  const pairing = phone.locator('[data-pairing="asked"]')
+  await expect(pairing).toBeAttached()
+  const code = (await pairing.getByLabel("Code").textContent())!
+  arc!.banda("call", "devices.allow", "--params", JSON.stringify({ code }))
+  const list = phone.getByRole("complementary", { name: "Sidebar" })
+  await expect(list).toBeAttached({ timeout: 30_000 })
+  await expect(phone.locator("html")).toHaveAttribute("data-phone", "")
+  await list.getByText(TITLE).click()
+
+  // The Task has the tab's card, and no Pane came by itself: Watch opens
+  // the tab, the whole screen.
+  const thread = phone.getByRole("region", { name: TITLE, exact: true })
+  const card = thread.locator("[data-tab-card]")
+  await expect(card).toHaveCount(1)
+  const watched = phone.locator("[data-watched]")
+  await expect(watched).toHaveCount(0)
+  await shot(phone, "card-built-phone", { at: { x: 200, y: 400 } })
+  await card.getByRole("button", { name: "Watch" }).click()
+  await expect(watched).toHaveAttribute("data-watched", "live")
+
+  // The way back closes the Pane, never the tab: arc still has it.
+  await phone.getByRole("button", { name: "Back", exact: true }).click()
+  await expect(watched).toHaveCount(0)
+  await expect(card).toHaveCount(1)
+  expect(await tabs()).toContain("100001")
+
+  // The Person goes from the tab to the Task by the pill, which leaves
+  // the Pane open; the next tab's Watch shows it in that Pane, and no
+  // second one opens.
+  await card.getByRole("button", { name: "Watch" }).click()
+  await expect(watched).toHaveAttribute("data-watched", "live")
+  await agentSays(agent, "browser_snapshot", { tab: 100001 })
+  await phone
+    .getByRole("status", { name: `${TITLE} drives this tab` })
+    .getByTitle("Go to the Task")
+    .click()
+  await expect(thread).toBeVisible()
+  await agentSays(agent, "browser_open", { url: `${at}/next` })
+  await expect(card).toHaveCount(2)
+  await card
+    .filter({ hasText: "Next page" })
+    .getByRole("button", { name: "Watch" })
+    .click()
+  await expect(phone.getByRole("textbox", { name: "Address" })).toHaveValue(
+    /\/next$/
+  )
+  await expect(
+    phone.locator("[data-tile]").filter({ has: watched })
+  ).toHaveCount(1)
+
+  // The Agent hands the first tab over. Its card opens it, and Done —
+  // hand back there hands it back and goes back to the Task by itself.
+  await phone.getByRole("button", { name: "Back", exact: true }).click()
+  await agentSays(agent, "browser_handoff", {
+    tab: 100001,
+    why: "Sign in to GitHub",
+  })
+  const turn = thread.locator('[data-tab-card="handed"]')
+  await expect(turn).toContainText("Your turn")
+  await shot(phone, "card-built-phone-handed", { at: { x: 200, y: 400 } })
+  await turn.getByRole("button", { name: "Open tab" }).click()
+  const handed = phone.getByRole("status", {
+    name: `${TITLE} handed this tab to you`,
+  })
+  await handed.getByRole("button", { name: "Done — hand back" }).click()
+  await expect(watched).toHaveCount(0)
+  await expect(
+    thread.getByText("Done: Sign in to GitHub. Carry on.")
+  ).toBeVisible()
+  expect(await tabs()).toContain("100001")
 })

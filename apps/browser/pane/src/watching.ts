@@ -320,10 +320,3 @@ export function openedTab(answer: string): number | undefined {
   const found = /^Opened tab (\d+)\./.exec(answer)
   return found ? Number(found[1]) : undefined
 }
-
-/** The tab `browser_handoff` handed the Person, by its id; none in any
- * other answer. The engine part's own words too (`handoff` there). */
-export function handedTab(answer: string): number | undefined {
-  const found = /^Handed tab (\d+) to your Person\./.exec(answer)
-  return found ? Number(found[1]) : undefined
-}

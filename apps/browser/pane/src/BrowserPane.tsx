@@ -93,6 +93,7 @@ import {
 import { LendButton, LentChip, LentMark } from "./Lend"
 import {
   allowSite,
+  answerSite,
   handBack,
   handBackThere,
   threadOf,
@@ -107,6 +108,7 @@ import {
   drop,
   type Holder,
   hold,
+  holdersChanged,
   type Page,
   type PageState,
   pageAt,
@@ -202,9 +204,9 @@ function BrowserPane({
   const version = useSyncExternalStore(watchPages, pagesVersion)
   const [first] = useState(newId)
   const args = readArgs(kept, first, project)
-  const now = useRef({ args, update, close })
+  const now = useRef({ args, kept, update, close, open })
   useEffect(() => {
-    now.current = { args, update, close }
+    now.current = { args, kept, update, close, open }
   })
 
   useEffect(() => {
@@ -219,8 +221,13 @@ function BrowserPane({
   const [holder] = useState<Holder>(() => {
     const at = (id: string) =>
       now.current.args.tabs.findIndex((each) => each.id === id)
-    const change = (next: BrowserArgs | null) =>
-      next ? now.current.update(next) : now.current.close()
+    // What it is asked next, before it is drawn again, goes on from
+    // these args: two tabs opened at once are both kept.
+    const change = (next: BrowserArgs | null) => {
+      if (!next) return now.current.close()
+      now.current = { ...now.current, args: next }
+      now.current.update(next)
+    }
     return {
       project,
       open: (url, { from, background = false, agents } = {}) => {
@@ -247,6 +254,11 @@ function BrowserPane({
         const i = at(id)
         if (i >= 0) change(closing(now.current.args, i))
       },
+      args: () => now.current.args,
+      // A Pane already shown only gets the focus: this one, by the args
+      // the window keeps for it.
+      front: () =>
+        now.current.open({ kind: browserPane.kind, args: now.current.kept }),
     }
   })
   const ids = args.tabs.map((tab) => tab.id)
@@ -258,6 +270,12 @@ function BrowserPane({
   useEffect(() => {
     if (focused) toFront(holder)
   }, [focused, holder])
+  // What reads which machine's tab a Pane shows hears it show another.
+  const watched = args.tabs[args.shown]?.machine
+  useEffect(() => {
+    holdersChanged()
+    return holdersChanged
+  }, [watched])
 
   // A tab keeps where its page went, so it comes back there; a title that
   // keeps changing, as an unread count, is kept once a load settles.
@@ -364,7 +382,7 @@ function BrowserPane({
 
 /** Says in a toast why an act on a machine's tab was not done, in its
  * machine's words. */
-function said(act: Promise<unknown>): Promise<unknown> {
+export function said(act: Promise<unknown>): Promise<unknown> {
   return act.catch((error: unknown) => toast.warning(problem(error)))
 }
 
@@ -850,16 +868,16 @@ function Browser({
               onStop={() => there("browser.stop", { tab: machine })}
               onLet={() => there("browser.let_drive", { tab: machine })}
               onSite={(question, answer) =>
-                void said(
-                  engine.command(
-                    "agents.answer",
-                    { item: question.ask, choice: answer },
-                    project
-                  )
-                )
+                void said(answerSite(engine, project, question, answer))
               }
+              // A phone shows one Pane: the Person goes back to the Task
+              // that waited, and the tab stays open on its machine.
               onHandBack={() =>
-                void said(handBackThere(engine, project, machine))
+                void said(
+                  handBackThere(engine, project, machine).then(() => {
+                    if (phone) close()
+                  })
+                )
               }
             />
           )}
