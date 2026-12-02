@@ -15,7 +15,7 @@ import { MarkdownMedia } from "@banda/ui/components/markdown-media"
 import { MarkdownTasks, type Tick } from "@banda/ui/components/markdown-task"
 import { InHeader } from "@banda/ui/components/pane-header"
 import { useFileMint } from "@banda/ui/hooks/use-file-url"
-import { linkHint } from "@banda/ui/lib/links"
+import { linkHint, outsideHint } from "@banda/ui/lib/links"
 import type { PreviewProps } from "@banda/ui/module"
 import type { Engine } from "@banda/contract"
 import { CodeIcon, FileWarningIcon } from "lucide-react"
@@ -190,8 +190,7 @@ export function MarkdownIn({
   const hint = useCallback(
     (address: string) =>
       machine
-        ? (linkRefused(address, machine)?.why ??
-          `${address}\nOpens in this computer's browser`)
+        ? (linkRefused(address, machine)?.why ?? outsideHint(address))
         : linkHint(address),
     [machine]
   )

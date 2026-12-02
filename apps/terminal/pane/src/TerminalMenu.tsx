@@ -4,6 +4,7 @@ import {
 } from "@banda/ui/components/context-menu"
 import { copyText as copy } from "@banda/ui/lib/clipboard"
 import { isMac as mac } from "@banda/ui/lib/keys"
+import { THIS_COMPUTER } from "@banda/ui/lib/outside"
 import {
   DropdownMenuItem,
   DropdownMenuSeparator,
@@ -13,10 +14,6 @@ import { outsideOf, type Target } from "./links"
 
 /** Where the menu opened: the link there, and the text selected then. */
 export type MenuAt = { link: Target | null; selection: string }
-
-/** Where a link opens from this Pane, where Banda's browser cannot: in
- * words for a row, as "in this Mac's browser". */
-export const THIS_DEVICE = mac ? "this Mac" : "this computer"
 
 /**
  * The terminal's menu, at a right click: the link there, then copy, paste,
@@ -61,7 +58,9 @@ export function TerminalMenu({
           {opensHere(link) && (
             <DropdownMenuItem onClick={() => follow(link, true)}>
               Open{" "}
-              {inBanda(link) ? outsideOf(link) : `in ${THIS_DEVICE}'s browser`}
+              {inBanda(link)
+                ? outsideOf(link)
+                : `in ${THIS_COMPUTER}'s browser`}
             </DropdownMenuItem>
           )}
           <DropdownMenuItem
