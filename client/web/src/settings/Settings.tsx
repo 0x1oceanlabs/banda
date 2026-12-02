@@ -323,7 +323,12 @@ export function Settings({
                 <span className="sr-only flex-1 @3xl:not-sr-only">
                   {s.title}
                 </span>
-                <span className="hidden font-mono text-meta opacity-70 @3xl:inline">
+                {/* Its file, for the eye: the button is named by its
+                    section alone, in the list as in the row of icons. */}
+                <span
+                  aria-hidden
+                  className="hidden font-mono text-meta opacity-70 @3xl:inline"
+                >
                   {ownFile(s)}
                 </span>
               </button>

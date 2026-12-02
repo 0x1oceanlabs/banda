@@ -148,6 +148,16 @@ day.
      time, in the top layer (glossary, Top layer).
    - The Drawer stays the quick Thread from the top (ADR 0025,
      decision 8). The Sheet is its own thing.
+   _Amended 2026-12-02, by Roma, who found it poor at the side:_ the
+   Sheet stands in the centre of the middle, over the tiles, as the Top
+   layer's parts do (ADR 0087, decision 2), and no longer comes in from
+   the right edge. It is 60rem by 44rem where the middle has the room,
+   and the middle less its outer gap where it has not, so Settings show
+   their sections as a list with names. A scrim dims the tiles under it,
+   not the sidebar beside them: a click on it takes the Sheet away and
+   reaches no tile, and while the Sheet shows the middle is its own. In
+   a narrow window the sidebar lies over the tiles, and the Sheet over
+   it, as before. The rest of this decision stands.
    _Built_ in step 5: a Pane kind says `sheet` (`PaneKind.sheet`), as
    Settings and Usage do, and opens as the Sheet wherever it is asked
    for, in every Flow. A press on the tiles takes it away; the sidebar
