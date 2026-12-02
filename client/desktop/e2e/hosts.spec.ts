@@ -2353,6 +2353,24 @@ test("Add Project asks where first: on arc, the path field lists arc's folders, 
   await expect(options).toHaveText([/^New Project/, /^Folder on arc/])
   await page.keyboard.press("Escape")
   await expect(menu).toBeHidden()
+
+  // arc away: its row stays to be read, says it picks nothing to those
+  // who hear it too, and a press says why.
+  arc.down(true)
+  arc.cut()
+  await stands(page, "away", 60_000)
+  await bandaMenu(page)
+  await search.fill("Add Project")
+  await options.filter({ hasText: "Add Project" }).first().click()
+  await expect(options.nth(1)).toContainText("away")
+  await expect(options.nth(1)).toHaveAttribute("aria-disabled", "true")
+  await expect(options.first()).not.toHaveAttribute("aria-disabled")
+  await shot(page, "add-there-5-away")
+  // Playwright presses no option that says it is disabled; a hand does.
+  await options.nth(1).click({ force: true })
+  await expect(menu.getByText("arc is away")).toBeVisible()
+  await expect(search).toHaveAttribute("placeholder", "Where?")
+  await page.keyboard.press("Escape")
   await stopEngine()
 })
 

@@ -824,6 +824,11 @@ function Menu({
                 key={row.id}
                 id={optionId(row)}
                 selected={row === current}
+                // A machine that is away stays in the list, to be read
+                // and to say why, and is said to pick nothing.
+                aria-disabled={
+                  (row.kind === "add" && row.on?.away) || undefined
+                }
                 onMouseMove={() => setIndex(rows.indexOf(row))}
                 onClick={() => choose(row)}
                 className={row.kind === "answer" ? "gap-2.5" : "h-8 gap-2.5"}
