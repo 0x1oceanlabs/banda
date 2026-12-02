@@ -56,9 +56,9 @@ pub struct AgentsSettings {
     /// named, the menu holds the first three the Harness offers.
     pub models: Option<BTreeMap<String, Vec<String>>>,
     /// How many seconds the focus stays on a Task it only came to, by
-    /// the Strip's scroll or a key that moves the focus, before its mark
-    /// counts as seen: 0 at once. A click or a key in it counts at once (ADR 0096,
-    /// decision 3).
+    /// the Strip's scroll or a key that moves the focus, or on one whose
+    /// turn just ended, before its mark counts as seen: 0 at once. A click
+    /// or a key in it counts at once (ADR 0096, decision 3).
     pub seen_after: Option<f64>,
 }
 
