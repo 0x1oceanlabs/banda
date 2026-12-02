@@ -115,14 +115,18 @@ ssh = "devbox"                    # what you give ssh: a Host of ~/.ssh/config, 
 banda = "~/.local/bin/banda-dev"  # optional; else this build's own, found there
 ```
 
-With no `banda`, Banda looks there for this build's own, in this order:
+With no `banda`, Banda looks there for this app's own, in this order,
+written here as Banda Dev's (Banda's are `banda` and `Banda.app`):
 `banda-dev` on the PATH ssh gives, which seldom has `~/.local/bin`; the
 newest copy Banda keeps in its data folder there, as that machine's
 `uname` says: `~/.local/share/banda-dev/engine/` on Linux
 (`$XDG_DATA_HOME` moves it), `~/Library/Application Support/banda-dev/engine/`
 on a Mac; `/Applications/Banda Dev.app` on a Mac.
 With none, the host is refused until you set `banda`, the whole path or
-one from `~/`. `ssh` takes letters, digits and `. _ @ : [ ] / -`.
+one from `~/`. Another app's Banda there is never run in its place, as
+each keeps its own engine and Projects: `window.log` names each that is
+there and where ("Banda Dev is there: …"), to set as `banda` if that is
+the one you mean. `ssh` takes letters, digits and `. _ @ : [ ] / -`.
 A host Banda cannot take is left out, and `window.log` says why.
 
 Banda applies the file as it changes, with no restart: a host added is

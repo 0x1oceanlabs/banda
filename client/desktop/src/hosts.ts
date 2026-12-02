@@ -628,8 +628,9 @@ const RUNTIME = `env XDG_RUNTIME_DIR="\${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"`
  * `banda`, it runs the first of this build's own it finds: on PATH, the
  * newest copy the window there keeps in its data folder (program.ts,
  * channel.ts), as that machine's `uname` says where that is, or macOS's
- * app; with none, it exits 127. `own`'s names are channel.ts's, in
- * letters, digits, spaces and -. */
+ * app; with none, it says which other Banda is there (`others`) and
+ * exits 127. `own`'s names are channel.ts's, in letters, digits, spaces
+ * and -. */
 const throughSh = (
   banda: string | undefined,
   own: Own,
@@ -642,11 +643,25 @@ const throughSh = (
           `case $(uname) in Darwin) d="$HOME/Library/Application Support" ;; *) d="\${XDG_DATA_HOME:-$HOME/.local/share}" ;; esac`,
           `b=$(command -v ${own.folder}) || b=$(ls -1d "$d"/${own.folder}/engine/*/banda 2>/dev/null | sort -V | tail -n 1)`,
           `[ -x "$b" ] || b="/Applications/${own.name}.app/Contents/Resources/banda"`,
-          `[ -x "$b" ] || { echo "no ${own.name} here" >&2; exit ${NOT_FOUND}; }`,
+          `[ -x "$b" ] || { echo "no ${own.name} here" >&2; ${others(own)}exit ${NOT_FOUND}; }`,
           ...run(`"$b"`),
         ]
   return `sh -c '${lines.join("; ")}'`
 }
+
+/** What says, where none of `own` was found there, each other Banda that
+ * is: its name and where, for the Person to name in `banda` if that is
+ * the one they mean. None is run in its place: each Banda keeps its own
+ * engine and Projects (ADR 0141), so which one a host means is the
+ * Person's to say. */
+const others = (own: Own) =>
+  Object.values(CHANNELS)
+    .filter((other) => other.folder !== own.folder)
+    .map(
+      ({ folder, name }) =>
+        `o=$(command -v ${folder}) || o=$(ls -1d "$d"/${folder}/engine/*/banda 2>/dev/null | sort -V | tail -n 1); [ -x "$o" ] && echo "${name} is there: $o" >&2; `
+    )
+    .join("")
 
 /** What starts that machine's engine (`throughSh`): `banda start`, which
  * starts it as that machine's service when none answers, never as a
