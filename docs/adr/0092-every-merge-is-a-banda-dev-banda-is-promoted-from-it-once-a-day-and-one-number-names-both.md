@@ -340,6 +340,9 @@ the background, takes effect at the next start, and never goes back.
       other than `Banda <version>`, reads `latest-linux.yml` or
       `latest-mac.yml`, and takes only `banda-<version>-…`. Its notes come
       from the release's text.
+      *As built (step 6):* it refuses a prerelease and a tag that is no
+      version of Banda's, and reads no title: a release's title is what a
+      Person reads, `Banda 1780 · 2 Dec` (ADR 0141, decision 1).
     - So a Stable is told from a Dev by GitHub's Latest mark, not a word in
       its tag. Neither app sets `allowDowngrade`, nor `autoUpdater.channel`,
       which turns it on (`AppUpdater.js:44`).

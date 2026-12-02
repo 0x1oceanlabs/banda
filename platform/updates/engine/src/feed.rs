@@ -72,8 +72,6 @@ pub fn is_above(a: &str, b: &str) -> bool {
 pub struct Release {
     pub tag_name: String,
     #[serde(default)]
-    pub name: Option<String>,
-    #[serde(default)]
     pub draft: bool,
     #[serde(default)]
     pub prerelease: bool,
@@ -168,7 +166,10 @@ impl Which {
 
     /// Whether `release` is one this Banda takes: a Dev any published
     /// release at a tag `v<version>`, as the window's; Banda only a Stable,
-    /// not a prerelease and named `Banda <version>` (ADR 0092, decision 1).
+    /// one that is no prerelease, at the tag of a version Banda publishes
+    /// (ADR 0092, decision 1). Its title says nothing of that: it is what
+    /// a Person reads, `Banda 1780 · 2 Dec` (ADR 0141, decision 1), and a
+    /// promoted release stays a Dev, which Banda Dev takes as any other.
     pub fn takes(self, release: &Release) -> bool {
         let Some(version) = release.tag_name.strip_prefix('v') else {
             return false;
@@ -176,10 +177,7 @@ impl Which {
         !release.draft
             && match self {
                 Which::Dev => true,
-                Which::Stable => {
-                    !release.prerelease
-                        && release.name.as_deref() == Some(&format!("Banda {version}"))
-                }
+                Which::Stable => !release.prerelease && Version::of(version).is_some(),
             }
     }
 }
@@ -363,10 +361,9 @@ mod tests {
         }
     }
 
-    fn release(tag: &str, name: &str, prerelease: bool) -> Release {
+    fn release(tag: &str, prerelease: bool) -> Release {
         Release {
             tag_name: tag.to_owned(),
-            name: Some(name.to_owned()),
             draft: false,
             prerelease,
             published_at: None,
@@ -378,11 +375,14 @@ mod tests {
     #[test]
     fn dev_takes_every_dev_and_stable_only_a_stable() {
         let releases = [
-            release("v0.1.0-dev.12", "Banda Dev 0.1.0-dev.12", true),
-            release("v0.1.0-dev.11", "Banda Dev 0.1.0-dev.11", true),
-            release("v0.1.0", "Banda 0.1.0", false),
-            release("v0.1.1", "Not Banda", false),
-            release("x0.9.0", "Banda 0.9.0", false),
+            release("v0.1.0-dev.12", true),
+            release("v0.1.0-dev.11", true),
+            // A promoted Dev, whatever its title says: a Stable, and still
+            // a Dev.
+            release("v0.1.0", false),
+            release("v0.1.1", true),
+            release("v0.1.2-local", false),
+            release("x0.9.0", false),
         ];
         let dev: Vec<_> = above(&releases, "0.1.0-dev.11", Which::Dev)
             .into_iter()
@@ -394,6 +394,10 @@ mod tests {
             .map(|(_, version)| version)
             .collect();
         assert_eq!(stable, ["0.1.0"]);
+        // What is taken by its version alone is held to the same rule.
+        assert!(!Which::Stable.takes(&releases[3]));
+        assert!(!Which::Stable.takes(&releases[4]));
+        assert!(Which::Dev.takes(&releases[2]));
     }
 
     #[test]
