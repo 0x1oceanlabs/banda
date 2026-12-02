@@ -26,7 +26,7 @@ import { useUpdateThere } from "../bar/update/Update"
 import { RowFrame } from "@banda/ui/components/setting-row"
 
 /** The line of machine `host`'s updates, this machine's where none:
- * "dev.640 → dev.642. Updates by itself once 2 Agents finish." */
+ * "1751 → 1763. Updates by itself once 2 Agents finish." */
 export function updatesLine(row: ReturnType<typeof rowOf>): string | undefined {
   const version = row.from && (row.to ? `${row.from} → ${row.to}` : row.from)
   const say =

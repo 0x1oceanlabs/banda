@@ -36,7 +36,7 @@ use banda_kernel::{
     Call, InHand, Kind, Module, ModuleProject, Nothing, Refusal, Right, Scope, Stream,
 };
 use banda_machines::TakeUpdates;
-use feed::{Feed, Release, Which};
+use feed::{Feed, Notes, Release, Which};
 use restart::{Facts, Next, Refused, Restart, Waits};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -106,6 +106,17 @@ pub struct UpdateState {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional, type = "number")]
     pub published: Option<i64>,
+    /// What the newest version's release says of it, as the last look
+    /// read its notes: the day of its commit and the PRs it holds. None
+    /// for a release that says neither.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub notes: Option<Notes>,
+    /// The day of the commit this engine was built from, in UTC, as
+    /// `2026-12-01`; none for a build by hand.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub built: Option<String>,
     /// How this engine came to run its version, when it moved onto it
     /// from another (ADR 0119, decision 3); none for one started so.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -299,6 +310,16 @@ struct Held {
     service: Option<daemon::Service>,
 }
 
+/// What a look found: the newest version its channel has, when its
+/// release was published and what its notes say, and the engine to take:
+/// where its bundle is and what its feed says.
+struct Found {
+    newest: String,
+    published: Option<i64>,
+    notes: Option<Notes>,
+    take: Option<(String, Feed)>,
+}
+
 /// What the restart reads, and how it asks for one.
 struct Restarting {
     restart: Restart,
@@ -328,6 +349,7 @@ impl Updates {
             .filter(|until| *until > banda_kernel::now_ms());
         let state = UpdateState {
             running: banda.version.clone(),
+            built: banda_kernel::built().map(|(_, date)| date.to_owned()),
             ready: in_place(&banda),
             chosen,
             updated,
@@ -475,12 +497,18 @@ impl Updates {
                 state.looked = Some(looked);
                 state.failed = Some(why);
             }),
-            Ok((newest, published, take)) => {
+            Ok(Found {
+                newest,
+                published,
+                notes,
+                take,
+            }) => {
                 self.0.state.send_modify(|state| {
                     state.off = None;
                     state.looked = Some(looked);
                     state.newest = Some(newest);
                     state.published = published;
+                    state.notes = notes;
                     state.failed = None;
                     state.chosen.clone_from(&chosen);
                 });
@@ -518,10 +546,10 @@ impl Updates {
         });
     }
 
-    /// The newest version its channel has, and the engine to take, when
-    /// one is above the one running and the one ready: where its bundle
-    /// is and what its feed says.
-    async fn find(&self) -> Result<(String, Option<i64>, Option<(String, Feed)>), String> {
+    /// The newest version its channel has with what its release says of
+    /// it, and the engine to take, when one is above the one running and
+    /// the one ready.
+    async fn find(&self) -> Result<Found, String> {
         let banda = &self.0.banda;
         let which = match banda.channel {
             "stable" => Which::Stable,
@@ -531,9 +559,14 @@ impl Updates {
         let have = (self.0.state.borrow().ready.clone()).unwrap_or_else(|| banda.version.clone());
         let above = feed::above(&releases, &banda.version, which);
         let newest = (above.first()).map_or_else(|| banda.version.clone(), |(_, v)| v.clone());
-        let published = (releases.iter())
-            .find(|release| release.tag_name.strip_prefix('v') == Some(newest.as_str()))
-            .and_then(feed::Release::published);
+        let of = (releases.iter())
+            .find(|release| release.tag_name.strip_prefix('v') == Some(newest.as_str()));
+        let mut found = Found {
+            published: of.and_then(Release::published),
+            notes: of.and_then(Release::notes),
+            newest,
+            take: None,
+        };
         let bad = guard::bad(&banda.engine);
         for (release, version) in above {
             if !feed::is_above(&version, &have) {
@@ -543,11 +576,12 @@ impl Updates {
             if bad.contains(&version) {
                 continue;
             }
-            if let Ok(found) = self.bundle(which, release, &version).await? {
-                return Ok((newest, published, Some(found)));
+            if let Ok(take) = self.bundle(which, release, &version).await? {
+                found.take = Some(take);
+                break;
             }
         }
-        Ok((newest, published, None))
+        Ok(found)
     }
 
     /// Where `release`'s engine for this system is, and what its feed
@@ -765,6 +799,7 @@ impl Updates {
             }
             state.off.clone_from(&said.off);
             state.published = said.published;
+            state.notes.clone_from(&said.notes);
         });
     }
 

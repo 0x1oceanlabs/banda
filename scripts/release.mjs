@@ -6,7 +6,10 @@
 //
 // A Dev is a prerelease v<version> made at <commit>, its version counted
 // from main (scripts/version.mjs) and its title what a Person reads, as
-// `Banda Dev 1763 · 1 Dec`; only the last 20 Dev releases are kept.
+// `Banda Dev 1763 · 1 Dec`; its notes say the commit's day and a line for
+// each PR main took since the Dev before it, which Banda reads to say what
+// an update holds (ADR 0092, step 4). Only the last 20 Dev releases are
+// kept.
 // `add` puts the Mac's or Windows' files on a release already out (ADR
 // 0033, decision 6; ADR 0090, step 6), and says `added=true` to the
 // workflow.
@@ -19,7 +22,12 @@ import { execFileSync } from "node:child_process"
 import { appendFileSync, readFileSync, statSync } from "node:fs"
 import { basename } from "node:path"
 
-import { inTheWay, saidOf } from "../sdk/contract/src/version.ts"
+import {
+  above,
+  inTheWay,
+  notesOf,
+  saidOf,
+} from "../sdk/contract/src/version.ts"
 
 const KEEP_DEV = 20
 const [channel, version, ...files] = process.argv.slice(2)
@@ -124,6 +132,41 @@ const date = execFileSync(
   { encoding: "utf8", env: { ...process.env, TZ: "UTC0" } }
 ).trim()
 
+// The PRs main took since the Dev before this one, as GitHub knows them:
+// the commits between the two, and the PRs that brought each. No git is
+// asked, so a shallow checkout does. A release goes out without them
+// rather than not at all.
+async function prsSince() {
+  const before = releases
+    .filter((r) => !r.draft && r.tag_name.startsWith("v"))
+    .map((r) => r.tag_name.slice(1))
+    .filter((other) => above(version, other))
+    .reduce((top, other) => (top && above(top, other) ? top : other), "")
+  if (!before) return []
+  const { commits } = await github(
+    "GET",
+    `/repos/${repo}/compare/v${before}...${commit}`
+  )
+  const found = await Promise.all(
+    commits.map(({ sha }) =>
+      github("GET", `/repos/${repo}/commits/${sha}/pulls`)
+    )
+  )
+  const prs = new Map(
+    found
+      .flat()
+      .filter((pr) => pr.merged_at)
+      .map((pr) => [pr.number, pr.title])
+  )
+  return [...prs]
+    .map(([number, title]) => ({ number, title }))
+    .sort((a, b) => a.number - b.number)
+}
+const prs = await prsSince().catch((error) => {
+  console.log(`::warning::${tag} names no PRs in its notes: ${error.message}`)
+  return []
+})
+
 // A draft first, so nobody (electron-updater, step 5) sees a release
 // without its files; it is published once they are up.
 const release = await github("POST", `/repos/${repo}/releases`, {
@@ -131,9 +174,10 @@ const release = await github("POST", `/repos/${repo}/releases`, {
   draft: true,
   target_commitish: commit,
   // As a Person reads which Banda it is (ADR 0141, decision 1): `Banda
-  // Dev 1763 · 1 Dec`. The tag and the notes say the version whole.
+  // Dev 1763 · 1 Dec`. The tag and the notes say the version whole, and
+  // the notes what Banda reads of it (`feed::Notes::read`).
   name: saidOf("Banda Dev", version, date),
-  body: `${version}, built from ${commit.slice(0, 7)}: ${subject}`,
+  body: notesOf(version, commit, date, subject, prs),
   prerelease: true,
   make_latest: "false",
 })

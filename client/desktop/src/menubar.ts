@@ -22,6 +22,7 @@
  */
 import type { EngineStatus } from "@banda/contract"
 import type { CountedAs } from "@banda/contract/agents"
+import { saidOf } from "@banda/contract/version"
 
 /** Whether Banda lives in the menu bar here, or in the tray: on macOS,
  * Linux and Windows. Not on a Linux window that is `headless`, with no
@@ -148,16 +149,11 @@ function cut(title: string): string {
   return title.length > LONGEST ? `${title.slice(0, LONGEST - 1)}…` : title
 }
 
-/** A version as the menu names it: a Dev by its number (`dev.458`), a
- * Stable whole. */
-export function shortOf(version: string): string {
-  return /-(dev\.\d+)$/.exec(version)?.[1] ?? version
-}
-
 /**
  * The menu for `status`, of the Banda named `name` (Banda, Banda Dev),
  * whose own version is `version` where the engine says none: who waits
- * and who works, then Open Banda, the version and Quit Banda. macOS
+ * and who works, then Open Banda, which Banda it is by its number (`Banda
+ * Dev 1763`, ADR 0141, decision 1) and Quit Banda. macOS
  * draws a heading and a second line under a row; the menus of Linux and
  * Windows draw neither, so there a heading is a line that cannot be
  * picked, with how many are under it, and a row says its state after its
@@ -211,7 +207,7 @@ export function menuOf(
     { kind: "separator" },
     {
       kind: "line",
-      label: `${name} ${shortOf(status?.version ?? version)}`,
+      label: saidOf(name, status?.version ?? version),
     },
     { kind: "quit", label: "Quit Banda" }
   )

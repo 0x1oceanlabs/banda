@@ -130,18 +130,50 @@ export function dayOf(date: string, today?: string): string | undefined {
 export const todayOf = (now: number): string =>
   new Date(now).toISOString().slice(0, 10)
 
+/** The workspace's version (`Cargo.toml`), which a build by hand carries
+ * and no release does: the count passed it with main's first commit. */
+export const BY_HAND = "0.1.0"
+
+/** Whether a release names `version`. A build from a checkout has none
+ * that does: a packed Banda Local's is `0.0.0-local`, and one by hand's
+ * the workspace's. */
+export const isReleased = (version: string): boolean =>
+  isVersion(version) && version !== BY_HAND
+
 /** Which Banda this is, as a Person reads it (ADR 0141, decision 1): the
  * app's name, the version's number and the day of its commit, `Banda Dev
  * 1763 · today`. `today` is the reader's day, as `2026-12-01`; with no
- * `date` it says the name and the number. */
+ * `date` it says the name and the number. A build from a checkout is
+ * said by its name alone, `Banda Local`: no release names its version
+ * (`isReleased`). */
 export function saidOf(
   app: string,
   version: string,
   date?: string,
   today?: string
 ): string {
+  if (!isReleased(version)) return app
   const day = date === undefined ? undefined : dayOf(date, today)
   return `${app} ${numberOf(version)}${day ? ` · ${day}` : ""}`
+}
+
+/** A PR main took, as a release's notes name it. */
+export type Pr = { number: number; title: string }
+
+/** A release's notes, as `scripts/release.mjs` writes them and the engine
+ * reads them (`feed::Notes::read`): the version whole, the commit it was
+ * built from with its day, and a line for each PR main took since the
+ * release before it. */
+export function notesOf(
+  version: string,
+  commit: string,
+  date: string,
+  subject: string,
+  prs: readonly Pr[]
+): string {
+  const head = `${version}, built from ${commit.slice(0, 7)} on ${date}: ${subject}`
+  const lines = prs.map(({ number, title }) => `- #${number} ${title}`)
+  return [head, ...(lines.length > 0 ? ["", ...lines] : [])].join("\n")
 }
 
 /** The version a Person means by `said`, while Banda's MAJOR is `major`

@@ -12,9 +12,9 @@ import type { Awake, MachineIcon, Named, Power } from "@banda/contract/machines"
 import { type Row, rowsOf, type Setting } from "@banda/contract/settings"
 import { cleanNamed } from "@banda/ui/hooks/use-status"
 import { problem } from "@banda/ui/lib/words"
-import { awakeWords, type HostTest } from "@banda/core"
+import { awakeWords, buildName, type HostTest } from "@banda/core"
 import { ELSEWHERE } from "../boot"
-import { buildName, factsWords, sameBuild } from "../machines/words"
+import { factsWords, sameBuild } from "../machines/words"
 
 /** The ten icons, in the picker's order (decision 1). */
 export const ICONS: readonly MachineIcon[] = [

@@ -7,7 +7,13 @@
  */
 import { cleanText } from "@banda/ui/hooks/use-status"
 import { short } from "@banda/ui/lib/words"
-import { awaySince, type HostState, otherBuild, type Shown } from "@banda/core"
+import {
+  awaySince,
+  buildName,
+  type HostState,
+  otherBuild,
+  type Shown,
+} from "@banda/core"
 
 export { THIS_MACHINE } from "@banda/core"
 
@@ -53,16 +59,10 @@ export function routeWords(
 /** A banda's build, as an engine says it and its own. */
 export type Build = { build: string | null; version: string | null }
 
-/** A build as its words: `dev.421`, a version's, else its build's. */
-export const buildName = ({ build, version }: Build) =>
-  version === null
-    ? (build?.slice(0, 7) ?? "?")
-    : (/-(dev\.\d+)$/.exec(version)?.[1] ?? version)
-
 export const sameBuild = (a: Build, b: Build) =>
   a.build === b.build && a.version === b.version
 
-/** A live machine's build beside this window's: "dev.421, same as here",
+/** A live machine's build beside this window's: "1763, same as here",
  * or both (`otherBuild`); none while it is not live, as only then is it
  * known. */
 export function buildWords(state: HostState): string | undefined {

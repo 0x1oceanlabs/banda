@@ -48,9 +48,11 @@ import { cn } from "@banda/ui/lib/utils"
 import { MINUTE } from "@banda/ui/lib/words"
 import {
   type ReactNode,
+  type RefObject,
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
 } from "react"
 import type { Engine } from "@banda/contract"
@@ -70,17 +72,20 @@ import {
   useMachineUpdates,
 } from "./heard"
 import {
+  hoverOf,
+  knownOf,
   lookedOf,
   lookedWords,
   type MachineUpdates,
+  nameOf,
   newestOf,
-  UP_TO_DATE,
   plainOf,
   type Row,
   rowOf,
   shownOn,
   titleOf,
   updatingRow,
+  upToDate,
   type Worst,
   worstOf,
 } from "./machines"
@@ -211,9 +216,12 @@ export function UpdateWidget({ engine }: { engine: Engine }) {
   }, [shown])
   useUpdatedFor(app, open, setSeen)
   const drawn = shown ? worst : last
+  // The popover's rows and foot: the keys start there as it opens, on a
+  // row's button or Check now, never on a link of its head.
+  const acts = useRef<HTMLDivElement>(null)
   const follow = <FollowUpdates engine={engine} />
   if (!drawn) return follow
-  const line = barWords(drawn)
+  const line = barWords(drawn, nameOf(app))
   const widget = (
     <span data-update-slot={shown ? "in" : "out"} className="flex">
       <Popover
@@ -248,8 +256,12 @@ export function UpdateWidget({ engine }: { engine: Engine }) {
         >
           <UpdateIcon worst={drawn} />
         </PopoverTrigger>
-        <PopoverContent className="w-80 gap-0 p-1.5 text-ui">
+        <PopoverContent
+          className="w-80 gap-0 p-1.5 text-ui"
+          initialFocus={() => acts.current?.querySelector("button") ?? true}
+        >
           <About
+            acts={acts}
             app={app}
             machines={machines}
             rows={rows}
@@ -279,8 +291,9 @@ export function UpdateWidget({ engine }: { engine: Engine }) {
 const sameWorst = (a: Worst, b: Worst | undefined) =>
   b !== undefined && JSON.stringify(a) === JSON.stringify(b)
 
-/** The line on hover, which says what the bar's icon shows. */
-export function barWords(worst: Worst): string {
+/** The line on hover, which says what the bar's icon shows, of the Banda
+ * named `name`. */
+export function barWords(worst: Worst, name: string): string {
   switch (worst.kind) {
     case "failed":
       return `Couldn't update ${worst.name}`
@@ -288,7 +301,7 @@ export function barWords(worst: Worst): string {
       return `Updated to ${worst.version}`
     case "ready":
       return worst.version
-        ? `Banda ${worst.version} is ready`
+        ? `${name} ${worst.version} is ready`
         : "An update is ready"
     case "downloading":
       return `Downloading${worst.version ? ` ${worst.version}` : ""} · ${Math.round(worst.share * 100)}%`
@@ -297,12 +310,13 @@ export function barWords(worst: Worst): string {
     case "looking":
       return "Checking for updates…"
     case "quiet":
-      return worst.title ?? UP_TO_DATE
+      return worst.title ?? upToDate(name)
   }
 }
 
 /** The popover: its title, a row a machine, and when they checked. */
 function About({
+  acts,
   app,
   machines,
   rows,
@@ -312,6 +326,8 @@ function About({
   act,
   setChecking,
 }: {
+  /** Its rows and foot, where the keys start. */
+  acts: RefObject<HTMLDivElement | null>
   app: AppUpdate | undefined
   machines: readonly MachineUpdates[]
   rows: readonly { machine: MachineUpdates; row: Row }[]
@@ -322,7 +338,8 @@ function About({
   setChecking: (checking: boolean) => void
 }) {
   const engineFor = useEngineFor(engine)
-  const { title, say } = titleOf(rows, newestOf(app, machines))
+  const known = knownOf(app, machines, now)
+  const { title, say, prs } = titleOf(rows, newestOf(app, machines), known)
   const updating = useUpdateThere(engineFor, (machine, next) =>
     act(machine.host, next)
   )
@@ -352,37 +369,77 @@ function About({
         <div className="text-ui font-semibold" data-update-title>
           {title}
         </div>
-        {say && (
-          <div className="mt-0.5 text-meta text-muted-foreground">{say}</div>
+        {(say || prs) && (
+          <div
+            className="mt-0.5 text-meta text-muted-foreground tabular-nums"
+            data-update-say
+          >
+            {say}
+            {say && prs && " · "}
+            {prs && <Prs prs={prs} />}
+          </div>
         )}
       </div>
-      <div className="mt-1">
-        {rows.map(({ machine, row }) => (
-          <MachineRow
-            key={machine.host ?? ""}
-            machine={machine}
-            row={row}
-            lit={lit !== undefined && machine.host === lit}
-            onUpdate={() => updating.ask(machine, row)}
-            onRetry={() => retry(machine)}
-          />
-        ))}
-      </div>
-      <div className="mt-1 flex items-center border-t border-border pt-1 pr-0.5 pl-2.5">
-        <span className="text-meta text-muted-foreground">
-          {lookedWords(lookedOf(machines), now)}
-        </span>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="ml-auto"
-          disabled={busy}
-          onClick={checkAll}
-        >
-          Check now
-        </Button>
+      <div ref={acts}>
+        <div className="mt-1">
+          {rows.map(({ machine, row }) => (
+            <MachineRow
+              key={machine.host ?? ""}
+              machine={machine}
+              row={row}
+              hover={hoverOf(row, known)}
+              lit={lit !== undefined && machine.host === lit}
+              onUpdate={() => updating.ask(machine, row)}
+              onRetry={() => retry(machine)}
+            />
+          ))}
+        </div>
+        <div className="mt-1 flex items-center border-t border-border pt-1 pr-0.5 pl-2.5">
+          <span className="text-meta text-muted-foreground">
+            {lookedWords(lookedOf(machines), now)}
+          </span>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="ml-auto"
+            disabled={busy}
+            onClick={checkAll}
+          >
+            Check now
+          </Button>
+        </div>
       </div>
       {updating.dialog}
+    </>
+  )
+}
+
+/** Where a PR of Banda's is read. */
+const PULL = "https://github.com/0x1oceanlabs/banda/pull/"
+
+/** How many PRs the head names before it counts the rest. */
+const PRS_NAMED = 2
+
+/** The PRs a version holds, each a link to it: the first two, and how
+ * many more. */
+function Prs({ prs }: { prs: readonly number[] }) {
+  const more = prs.length - PRS_NAMED
+  return (
+    <>
+      {prs.slice(0, PRS_NAMED).map((pr, at) => (
+        <span key={pr}>
+          {at > 0 && ", "}
+          <a
+            href={`${PULL}${pr}`}
+            target="_blank"
+            rel="noreferrer"
+            className="hover:text-foreground hover:underline"
+          >
+            #{pr}
+          </a>
+        </span>
+      ))}
+      {more > 0 && ` +${more}`}
     </>
   )
 }
@@ -391,12 +448,15 @@ function About({
 function MachineRow({
   machine,
   row,
+  hover,
   lit,
   onUpdate,
   onRetry,
 }: {
   machine: MachineUpdates
   row: Row
+  /** The versions it runs and goes to, each with its day. */
+  hover?: string
   lit: boolean
   onUpdate: () => void
   onRetry: () => void
@@ -414,10 +474,7 @@ function MachineRow({
       <span className="grid place-items-center text-muted-foreground">
         <MachineIcon icon={machine.icon} size={14} />
       </span>
-      <span
-        className="min-w-0 truncate font-medium"
-        title={row.from && (row.to ? `${row.from} → ${row.to}` : row.from)}
-      >
+      <span className="min-w-0 truncate font-medium" title={hover}>
         {machine.name}
         {machine.host === undefined && (
           <span className="ms-1 text-meta font-normal text-muted-foreground">

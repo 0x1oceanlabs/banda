@@ -111,6 +111,11 @@ the background, takes effect at the next start, and never goes back.
      beside the version, `0.761.0 — #714, #715`, and only the first of a
      Stable's long list, `#714, #715 +28`. The bar's label is the plain
      version.
+     *As built (step 4, mock of 2026-12-01, variant A):* the notes' first
+     line is `0.1763.0, built from a1b2c3d on 2026-12-01: <subject>`, and
+     each PR's is `- #1975 <title>`. The head's title is `Banda Dev 1763
+     is ready`, and a quiet line under it has the day and the numbers,
+     `today · #1975, #1984`.
    - **Banda Local** is `0.0.0-local`, below every release, told from
      another Banda Local by its build id (ADR 0086, decision 2), with
      folders, lock, engine unit and engine copy of its own

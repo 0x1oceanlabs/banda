@@ -34,6 +34,7 @@ import {
   type Named,
   type Power,
 } from "@banda/contract/machines"
+import { isReleased, numberOf } from "@banda/contract/version"
 import type { HostState } from "./device"
 import { type DirectoryMemory, inWindow, type Placed } from "./directory"
 import { HERE, paneHost, type PaneState, withHost } from "./pane"
@@ -262,18 +263,28 @@ export const notAnswered = (
     ? `${named.name} does not answer`
     : `${named.name} has not answered since ${asOfClock(heard, now)}`
 
+/** A build as its words: its version's number, `1751` (ADR 0141,
+ * decision 1); else its build's id, as of a checkout's Banda Local, whose
+ * version no release names. */
+export const buildName = ({
+  build,
+  version,
+}: {
+  build: string | null
+  version: string | null
+}): string =>
+  version !== null && isReleased(version)
+    ? numberOf(version)
+    : (build?.slice(0, 7) ?? version ?? "?")
+
 /** The words for a live host of another build than this window's:
- * `dev.418 vs dev.421`, its own first. None for the same build. */
+ * `1751 vs 1763`, its own first. None for the same build. */
 export function otherBuild(state: HostState): string | undefined {
   if (state.state !== "live") return undefined
   const { build, version, own } = state
   if (build === own.build && version === own.version) return undefined
-  const short = (one: { build: string | null; version: string | null }) =>
-    one.version === null
-      ? (one.build?.slice(0, 7) ?? "?")
-      : (/-(dev\.\d+)$/.exec(one.version)?.[1] ?? one.version)
-  const there = short({ build, version })
-  const here = short(own)
+  const there = buildName({ build, version })
+  const here = buildName(own)
   // The same version of two builds, as two checkouts make: by build.
   return there === here
     ? `${build?.slice(0, 7) ?? "?"} vs ${own.build?.slice(0, 7) ?? "?"}`
