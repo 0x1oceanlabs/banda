@@ -142,6 +142,16 @@ const until = async (met: () => boolean | Promise<boolean>) => {
   throw new Error("It did not come within 10 s.")
 }
 
+/** The next answer among the driver's `lines`: a line that says its
+ * tabs changed is none. */
+const answered = async (lines: AsyncIterator<string>) => {
+  for (;;) {
+    const { value } = await lines.next()
+    const said = JSON.parse(value!) as { id?: number }
+    if (said.id !== undefined) return said
+  }
+}
+
 const by = "agent-1"
 const open = (calls: Calls, url = "/", where = profile()) =>
   calls.call("open", { ...where, url: origin + url, by }) as Promise<Shown>
@@ -222,8 +232,8 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     const blank = (await calls.call("open", { ...profile(), by })) as Shown
     expect(blank).toMatchObject({ tab: 8, url: "about:blank", title: "" })
     expect(await calls.call("tabs", { profile: profile().profile })).toEqual([
-      { id: 7, url: `${origin}/`, title: "Home" },
-      { id: 8, url: "about:blank", title: "" },
+      { id: 7, url: `${origin}/`, title: "Home", driver: null },
+      { id: 8, url: "about:blank", title: "", driver: null },
     ])
     expect(await calls.call("where", { tab: 7 })).toEqual({
       url: `${origin}/`,
@@ -554,8 +564,7 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     input.write(
       `${JSON.stringify({ id: 1, method: "open", params: { ...where, url: `${origin}/`, by } })}\n`
     )
-    const { value } = await answers.next()
-    expect(JSON.parse(value!)).toMatchObject({
+    expect(await answered(answers)).toMatchObject({
       id: 1,
       ok: { tab: 1, title: "Home" },
     })
@@ -563,6 +572,81 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     input.end()
     await served
     expect(running(where.profile)).toEqual([])
+  })
+
+  test("it says its tabs changed as one opens, takes a step, goes elsewhere and closes, and seldom", async () => {
+    fresh()
+    const calls = driver()
+    /** When it said so, each time. */
+    const said: number[] = []
+    calls.follows(() => void said.push(Date.now()))
+    /** How often it said so, once it says no more. */
+    const settled = async () => {
+      await sleep(300)
+      return said.length
+    }
+    const where = profile()
+    const agent = { by: "agent-7", agent: true }
+    const list = () => calls.call("tabs", { profile: where.profile })
+    const opened = (await calls.call("open", {
+      ...where,
+      url: `${origin}/next`,
+      ...agent,
+    })) as Shown
+    const { tab } = opened
+    await until(() => said.length > 0)
+    const step = `Opening 127.0.0.1:${new URL(origin).port}`
+    await until(async () => {
+      const [first] = (await list()) as { title: string }[]
+      return first?.title === "Next"
+    })
+    // The list says who drives it, and its step, and not where its
+    // hands went.
+    expect(await list()).toEqual([
+      {
+        id: tab,
+        url: `${origin}/next`,
+        title: "Next",
+        driver: { agent: "agent-7", step },
+      },
+    ])
+    // Its next step is one change.
+    let before = await settled()
+    await calls.call("snapshot", { tab, ...agent })
+    await until(() => said.length > before)
+    expect(await list()).toMatchObject([
+      { driver: { agent: "agent-7", step: "Reading the page" } },
+    ])
+    // The same step again is none, nor is the Person's own call.
+    before = await settled()
+    await calls.call("snapshot", { tab, ...agent })
+    await snapshot(calls, tab)
+    expect(await settled()).toBe(before)
+    // The Person takes it elsewhere: no step, and the page went.
+    await calls.call("navigate", { tab, to: `${origin}/`, by })
+    await until(() => said.length > before)
+    await until(async () => {
+      const [first] = (await list()) as { title: string }[]
+      return first?.title === "Home"
+    })
+    // Many changes at once are said in a few lines.
+    before = await settled()
+    await Promise.all([
+      open(calls, "/next", where),
+      open(calls, "/next", where),
+      open(calls, "/next", where),
+    ])
+    const burst = (await settled()) - before
+    expect(burst).toBeGreaterThan(0)
+    expect((await list()) as unknown[]).toHaveLength(4)
+    // A tab that closes is a change.
+    before = said.length
+    await calls.call("close", { tab })
+    await until(() => said.length > before)
+    expect((await list()) as unknown[]).toHaveLength(3)
+    // Never sooner than 100 ms after the last time.
+    const apart = said.slice(1).map((at, n) => at - said[n]!)
+    expect(Math.min(...apart)).toBeGreaterThanOrEqual(95)
   })
 
   /** What the watches of `calls` are told, and the frames each got. */
@@ -1219,8 +1303,7 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
       child.stdin.write(
         `${JSON.stringify({ id: 1, method: "open", params: { ...where, url: `${origin}/`, by } })}\n`
       )
-      const { value } = await answers.next()
-      expect(JSON.parse(value!)).toMatchObject({
+      expect(await answered(answers)).toMatchObject({
         id: 1,
         ok: { tab: 5, title: "Home" },
       })

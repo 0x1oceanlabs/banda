@@ -1,7 +1,8 @@
 // A driver for the engine's tests: it speaks the driver's lines
 // (apps/browser/driver/src/lines.ts) and keeps its tabs in a Map, with no
 // Chromium. Each line it hears, and how it was started, it writes to
-// heard.jsonl beside itself, for the test to read.
+// heard.jsonl beside itself, for the test to read. It says that its tabs
+// changed as the driver does, in a line of its own.
 import { appendFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { createInterface } from "node:readline"
@@ -38,12 +39,15 @@ const watches = new Map()
 const tell = (id, event) => {
   for (const [watch, tab] of watches) if (tab === id) say({ watch, event })
 }
+/** Tells the engine that something of the tabs changed. */
+const changed = () => say({ changed: "tabs" })
 const placed = (id) => ({ kind: "page", url: tabs.get(id).url, title: "Page" })
 /** An Agent's call takes the tab `id` for `step`. */
 const drive = (id, params, step) => {
   if (!params.agent) return
   tabs.get(id).driver = { agent: params.by, step }
   tell(id, { kind: "state", driver: tabs.get(id).driver })
+  changed()
 }
 
 createInterface({ input: process.stdin }).on("line", (line) => {
@@ -66,13 +70,19 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       driver: null,
     })
     drive(tab, params, "Opening a new tab")
+    changed()
     return ok(shown(tab))
   }
   if (method === "tabs")
     return ok(
       [...tabs]
         .filter(([, tab]) => tab.profile === params.profile)
-        .map(([id, tab]) => ({ id, url: tab.url, title: "Page" }))
+        .map(([id, tab]) => ({
+          id,
+          url: tab.url,
+          title: "Page",
+          driver: tab.driver ?? null,
+        }))
     )
   // A watch that ended has nothing to ack or to stop.
   if (method === "watched") {
@@ -130,6 +140,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     case "close":
       tabs.delete(params.tab)
       tell(params.tab, { kind: "ended", why: "closed" })
+      changed()
       return ok(null)
     case "where":
       return ok({ url: tab.url, profile: tab.profile })
@@ -139,6 +150,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       tab.url = params.to
       drive(params.tab, params, "Going there")
       tell(params.tab, placed(params.tab))
+      changed()
       return ok(shown(params.tab))
     case "snapshot":
       // A page that takes the driver down with it.
@@ -165,6 +177,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       if (params.key === "Gone") {
         tabs.delete(params.tab)
         tell(params.tab, { kind: "ended", why: "closed" })
+        changed()
         return none()
       }
       // A link that opens a tab of its own.
@@ -172,6 +185,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
         const opened = next++
         tabs.set(opened, { url: "https://popup.test/", profile: tab.profile })
         const seen = { id: opened, url: "https://popup.test/", title: "" }
+        changed()
         return ok(
           shown(params.tab, {
             opened: [{ ...seen, driven: false, lent: false }],

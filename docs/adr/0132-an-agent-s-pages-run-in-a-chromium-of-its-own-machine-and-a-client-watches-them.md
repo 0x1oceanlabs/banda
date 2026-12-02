@@ -1124,3 +1124,65 @@ their numbers there._
     the wheel may zoom the client's own page as well.
   - On a phone a tab that opens with a field in focus brings the
     keyboard up at once.
+
+### The Project's machine tabs, said as they change (#2030, part a)
+
+_A machine's tab is to show as one card on its Task's composer: the
+Agent drives it, it is idle, handed over, stopped, or asks for a site.
+The Pane needs the Project's machine tabs with that, live, and without
+watching each. Until now only a watch's `state` said it, and nothing
+said a tab closed. This is the engine's and the driver's side; the card
+is part b. Roma's picks of 2026-12-02 on the mock `tab-card.html`: all
+A._
+
+- **A tab in a list says more, to the Person** (`SeenTab`,
+  `apps/browser/engine/src/lib.rs`): `driving`, the Agent whose call
+  came to it last and its step, as a watch's `state.driver` without
+  `at`, which would change the list with every move of the cursor;
+  `asks` and `question`, the site that Agent may not use yet and the
+  Question that asks for it; `stopped` and `handed`. Each is left out
+  when there is none, and only a machine's tab has them. `browser.tabs`
+  by the Person answers them too. An Agent's list is as it was.
+- **`browser.following` is a stream of the list**
+  (`apps/browser/engine/src/following.rs`): the Project's machine tabs,
+  whole, first at once and then each time the list differs from the
+  one said last. Only the Person follows, with the right a watch
+  needs. It starts no driver: while none runs the list is empty, and
+  it says the tabs once one does. It ends when its listener goes. It
+  takes no picture and lays no page out, so following costs the page
+  nothing.
+- **What makes the engine read the list again** is a count the tabs
+  keep (`Tabs::lists`, `machine.rs`): a tab kept or let go, an Agent's
+  call that came to a tab after another's, a wait that began or ended,
+  the driver starting or ending; and a site's Question that began or
+  ended (`Asks::changes`). Changes that come while it reads make one
+  more read, not one each.
+- **The driver says its tabs changed in a line of its own**
+  (`apps/browser/driver/src/browsers.ts`, `lines.ts`):
+  `{"changed": "tabs"}`, with no id and no watch, and nothing of what
+  changed. It says so when a tab opens or closes, when an Agent takes
+  a tab or its step changes, and when a page's main frame goes to
+  another address or loads; the title is read with the list. At most
+  once in 100 ms: what changes sooner is said with the next line. Its
+  `tabs` answer names each tab's `driver`, the Agent and its step.
+- **Additive:** an older Pane ignores the new fields and never asks
+  for the stream; a machine with an older engine refuses the stream as
+  a method it has not, and its Pane shows the tabs as before.
+- **Tried:** the engine's tests with their own driver
+  (`tests/machine/mod.rs`): the first list, and that following starts
+  no driver; a tab an Agent opens, with `driving`; its next step and
+  address; Stop and Let drive again; a handoff and its hand back; a
+  site's Question and its answer; a closed tab; a driver that ends and
+  the next one's tabs; nothing said twice the same; another Project's
+  list empty meanwhile; an Agent's `browser.tabs` with none of the new
+  fields, and an Agent refused the stream. The driver on Chrome for
+  Testing 156 on devbox (`chromium.test.ts`): the line on open, a
+  step, an address and a close, none for the same step again or the
+  Person's own call, and never two within 100 ms. **Not tried:** a
+  Pane, which part b brings; a real Harness; a real link between two
+  machines; macOS and Windows.
+- **Not yet:**
+  - A title a page changes by itself after it loaded is said with the
+    next change, not at once.
+  - A list the driver does not give in time leaves the last one
+    standing until the next change.

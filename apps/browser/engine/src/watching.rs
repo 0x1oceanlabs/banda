@@ -156,6 +156,19 @@ pub enum WatchEnd {
     Stopped,
 }
 
+/// The site the Agent that drives a tab, `driving`, may not use yet, and
+/// the Question in its Task that asks the Person for it, when the tab's
+/// page, at `url`, is on that site.
+pub(crate) fn asked_for(
+    asks: &Asks,
+    driving: Option<&Driving>,
+    url: &str,
+) -> Option<(String, Question)> {
+    let site = site::at(url)?.site;
+    let question = asks.asking(&driving?.agent, &site)?;
+    Some((site, question))
+}
+
 /// The watcher went.
 struct Gone;
 
@@ -181,11 +194,7 @@ pub(crate) async fn follow(
     // The site its Agent's Task asks for, with its Question, and who
     // waits in the tab, as last said.
     let mut waiting = (None::<(String, Question)>, Waits::default());
-    let asks_now = |driving: &Option<Driving>, url: &str| {
-        let site = site::at(url)?.site;
-        let question = asks.asking(&driving.as_ref()?.agent, &site)?;
-        Some((site, question))
-    };
+    let asks_now = |driving: &Option<Driving>, url: &str| asked_for(&asks, driving.as_ref(), url);
     let gone: Result<(), Gone> = async {
         loop {
             let event = tokio::select! {

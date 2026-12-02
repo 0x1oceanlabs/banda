@@ -5,6 +5,8 @@
  * engine's own codes. Requests are answered as each is done, not in the
  * order they came. What a watch of a tab is told is a line with no `id`,
  * `{"watch", "event"}`, by the id its `watch` request gave it (watch.ts).
+ * That something of its tabs changed is a line that says only so,
+ * `{"changed": "tabs"}`: the engine lists them again (browsers.ts).
  * The input closing ends it: every Chromium is closed.
  */
 import { createInterface } from "node:readline"
@@ -38,6 +40,7 @@ export async function serve(
   calls.hears((watch, event) =>
     output.write(`${JSON.stringify({ watch, event })}\n`)
   )
+  calls.follows(() => output.write(`${JSON.stringify({ changed: "tabs" })}\n`))
   const lines = createInterface({ input, crlfDelay: Infinity })
   lines.on("line", (line) => {
     if (!line.trim()) return

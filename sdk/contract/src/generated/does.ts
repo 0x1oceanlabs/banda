@@ -90,6 +90,7 @@ export const DOES = {
   "browser.setup_watch": "read",
   "browser.setup_cancel": "act",
   "browser.watch": "read",
+  "browser.following": "read",
   "browser.watched": "read",
   "browser.input": "act",
   "browser.stop": "act",

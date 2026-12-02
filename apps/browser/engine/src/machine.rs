@@ -22,8 +22,8 @@ use crate::chromium::Chromium;
 use crate::driver::{Driver, PROGRAM};
 use crate::settings::{self, BrowserSettings, SiteRule};
 use crate::setup::Setups;
-use crate::watching::{self, Seen, Watch};
-use crate::{LISTING, READING, SeenTab, TabPlace, site};
+use crate::watching::{self, Driving, Seen, Watch};
+use crate::{LISTING, READING, SeenTab, TabPlace, following, site};
 use banda_kernel::host::Node;
 use banda_kernel::{AgentId, Call, Participant, ProjectId, Refusal, Stream};
 use banda_look::OneFile as _;
@@ -31,7 +31,7 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
@@ -116,12 +116,18 @@ struct State {
 }
 
 /// The machine's tabs, which a watch reads the waits of
-/// (`watching.rs`).
+/// (`watching.rs`), and which those who follow a Project's tabs list
+/// (`following.rs`).
 #[derive(Default)]
 pub(crate) struct Tabs {
     state: Mutex<State>,
     /// Counts each wait that began or ended, for those who watch a tab.
     changed: watch::Sender<u64>,
+    /// Counts each time a list of the tabs may say another thing than
+    /// before, for those who follow them: a tab kept or let go, an
+    /// Agent's call that came to one, a wait that began or ended, the
+    /// driver starting or ending, and what the driver says changed.
+    listed: watch::Sender<u64>,
 }
 
 /// Who waits in a tab, as its watchers hear it.
@@ -164,14 +170,109 @@ impl Tabs {
         self.changed.subscribe()
     }
 
+    /// Tells of each time a list of the tabs may say another thing.
+    pub(crate) fn lists(&self) -> watch::Receiver<u64> {
+        self.listed.subscribe()
+    }
+
+    /// A list of the tabs may say another thing from now on.
+    fn relisted(&self) {
+        self.listed.send_modify(|changes| *changes += 1);
+    }
+
     /// Changes what is kept of `tab`, when it is a machine's still, and
-    /// tells its watchers when a wait may have changed.
+    /// tells its watchers when a wait may have changed, and those who
+    /// follow the tabs when a wait or the Agent that called last may have.
     fn change<T>(&self, tab: u32, waits: bool, change: impl FnOnce(&mut Kept) -> T) -> Option<T> {
-        let changed = self.state().tabs.get_mut(&tab).map(change);
-        if waits && changed.is_some() {
+        let (changed, called) = {
+            let mut state = self.state();
+            let kept = state.tabs.get_mut(&tab)?;
+            let last = kept.last;
+            (change(kept), kept.last != last)
+        };
+        if waits {
             self.changed.send_modify(|changes| *changes += 1);
         }
-        changed
+        if waits || called {
+            self.relisted();
+        }
+        Some(changed)
+    }
+
+    /// Keeps `tabs` as machine's tabs of `project`.
+    fn keep(&self, project: ProjectId, tabs: impl IntoIterator<Item = u32>) {
+        let mut new = false;
+        {
+            let mut state = self.state();
+            // Only of a driver that runs: one that ended took them with it.
+            if state.driver.is_none() {
+                return;
+            }
+            for tab in tabs {
+                state.tabs.entry(tab).or_insert_with(|| {
+                    new = true;
+                    Kept::of(project)
+                });
+                state.given = state.given.max(tab.saturating_sub(FIRST_TAB) + 1);
+            }
+        }
+        if new {
+            self.relisted();
+        }
+    }
+
+    /// Lets go of `tab`: it is no machine's tab any more.
+    fn forget(&self, tab: u32) {
+        if self.state().tabs.remove(&tab).is_some() {
+            self.relisted();
+        }
+    }
+
+    /// The machine's tabs of `project`, whose profile is in `profile`, as
+    /// the driver lists them. None while no driver runs: it starts for no
+    /// list. With `asks`, the list is the Person's, and says of each tab
+    /// what a watch of it says of who drives it and who waits there
+    /// (`watching.rs`): an Agent's list says none of that.
+    pub(crate) async fn list(
+        &self,
+        project: ProjectId,
+        profile: &Path,
+        asks: Option<&Asks>,
+    ) -> Result<Vec<SeenTab>, Refusal> {
+        let Some(driver) = self.state().driver.clone() else {
+            return Ok(Vec::new());
+        };
+        let params = json!({ "profile": profile.to_string_lossy() });
+        let listed: Vec<Listed> = decoded(driver.ask("tabs", params, LISTING, false).await?)?;
+        self.keep(project, listed.iter().map(|tab| tab.id));
+        let seen = |tab: Listed| {
+            let mut seen = SeenTab {
+                id: tab.id,
+                url: tab.url,
+                title: tab.title,
+                driven: false,
+                lent: false,
+                place: TabPlace::Machine,
+                driving: None,
+                asks: None,
+                question: None,
+                stopped: None,
+                handed: None,
+            };
+            if let Some(asks) = asks {
+                // Where its hands went is a watch's to say: a list that
+                // said it would change with each move.
+                seen.driving = tab.driver.map(|driver| Driving { at: None, ..driver });
+                (seen.asks, seen.question) =
+                    watching::asked_for(asks, seen.driving.as_ref(), &seen.url).unzip();
+                Waits {
+                    stopped: seen.stopped,
+                    handed: seen.handed,
+                } = self.waits(tab.id);
+            }
+            seen
+        };
+        Ok(listed.into_iter().map(seen).collect())
     }
 }
 
@@ -257,6 +358,9 @@ struct Listed {
     url: String,
     #[serde(default)]
     title: String,
+    /// The Agent whose call came to it last, and its step.
+    #[serde(default)]
+    driver: Option<Driving>,
 }
 
 /// Where a tab is, as the driver says it.
@@ -278,19 +382,6 @@ impl Machine {
 
     fn state(&self) -> MutexGuard<'_, State> {
         self.tabs.state()
-    }
-
-    /// Keeps `tabs` as machine's tabs of `project`.
-    fn keep(&self, project: ProjectId, tabs: impl IntoIterator<Item = u32>) {
-        let mut state = self.state();
-        // Only of a driver that runs: one that ended took them with it.
-        if state.driver.is_none() {
-            return;
-        }
-        for tab in tabs {
-            (state.tabs.entry(tab)).or_insert_with(|| Kept::of(project));
-            state.given = state.given.max(tab.saturating_sub(FIRST_TAB) + 1);
-        }
     }
 
     /// The machine's `browser.toml` as it is now, over Banda's defaults.
@@ -421,7 +512,7 @@ impl Machine {
     ) -> Result<T, Refusal> {
         let answer = driver.ask(method, params, within, writes).await;
         if matches!(&answer, Err(refused) if refused.code == banda_kernel::Code::NotFound) {
-            self.state().tabs.remove(&tab);
+            self.tabs.forget(tab);
         }
         decoded(answer?)
     }
@@ -450,13 +541,15 @@ impl Machine {
         }
         let chromium = chromium.ready()?;
         let first = FIRST_TAB + self.state().given;
-        let driver = Driver::start(node, &program, &chromium, first).map_err(|error| {
+        let changed = self.tabs.listed.clone();
+        let driver = Driver::start(node, &program, &chromium, first, changed).map_err(|error| {
             Refusal::app_unavailable(format!(
                 "Banda's browser for Agents did not start: {error}."
             ))
         })?;
         let driver = Arc::new(driver);
         self.state().driver = Some(driver.clone());
+        self.tabs.relisted();
         Ok(driver)
     }
 
@@ -510,7 +603,7 @@ impl Machine {
     fn keep_named(&self, call: &Call, answer: &Value) {
         if let Ok(named) = Named::deserialize(answer) {
             let opened = named.opened.iter().map(|tab| tab.id);
-            self.keep(call.project().id(), named.tab.into_iter().chain(opened));
+            (self.tabs).keep(call.project().id(), named.tab.into_iter().chain(opened));
         }
     }
 
@@ -583,24 +676,31 @@ impl Machine {
     }
 
     /// The machine's tabs of `call`'s Project, as the driver lists its
-    /// profile's. None while no driver runs: it starts for no list.
+    /// profile's. None while no driver runs: it starts for no list. The
+    /// Person's list says who drives each and who waits there; an Agent's
+    /// does not.
     pub(crate) async fn tabs(&self, call: &Call) -> Result<Vec<SeenTab>, Refusal> {
-        self.access(call.participant(), false)?;
-        let Some(driver) = self.state().driver.clone() else {
-            return Ok(Vec::new());
-        };
-        let params = json!({ "profile": profile_of(call).to_string_lossy() });
-        let listed: Vec<Listed> = decoded(driver.ask("tabs", params, LISTING, false).await?)?;
-        self.keep(call.project().id(), listed.iter().map(|tab| tab.id));
-        let seen = |tab: Listed| SeenTab {
-            id: tab.id,
-            url: tab.url,
-            title: tab.title,
-            driven: false,
-            lent: false,
-            place: TabPlace::Machine,
-        };
-        Ok(listed.into_iter().map(seen).collect())
+        let by = call.participant();
+        self.access(by, false)?;
+        let asks = by.agent().is_none().then_some(&*self.asks);
+        let (project, profile) = (call.project().id(), profile_of(call));
+        self.tabs.list(project, &profile, asks).await
+    }
+
+    /// The machine's tabs of `call`'s Project as they change, for the
+    /// Person's Pane (`following.rs`). An Agent follows none: it lists
+    /// them.
+    pub(crate) fn following(&self, call: &Call) -> Result<Stream, Refusal> {
+        if call.participant().agent().is_some() {
+            return Err(Refusal::forbidden(
+                "Only your Person follows a Project's tabs. browser_tabs lists them for you.",
+            ));
+        }
+        let (hears, stream) = mpsc::channel(1);
+        let (project, profile) = (call.project().id(), profile_of(call));
+        let (tabs, asks) = (self.tabs.clone(), self.asks.clone());
+        tokio::spawn(following::follow(project, profile, tabs, asks, hears));
+        Ok(stream)
     }
 
     /// The driver of the machine's tab `tab`, for what only the Person
@@ -735,7 +835,7 @@ impl Machine {
         let () = self
             .asked(&driver, tab, "close", params, LISTING, true)
             .await?;
-        self.state().tabs.remove(&tab);
+        self.tabs.forget(tab);
         Ok(())
     }
 
@@ -774,7 +874,7 @@ impl Machine {
         });
         let began = began.await.map_err(|_| Refusal::internal())?;
         if matches!(&began, Err(refused) if refused.code == banda_kernel::Code::NotFound) {
-            self.state().tabs.remove(&tab);
+            self.tabs.forget(tab);
         }
         began.map(|()| stream)
     }

@@ -1963,6 +1963,199 @@ async fn a_watch_says_the_site_its_agent_asks_for() {
     assert_eq!(told(&mut watch).await, state(None));
 }
 
+impl Machine {
+    /// The Person follows the machine's tabs of `project`.
+    async fn follow_in(&self, project: ProjectId) -> Stream {
+        let person = Participant::Person(self.owner);
+        (self.kernel)
+            .stream(person, "browser.following", Some(project), Value::Null)
+            .await
+            .unwrap()
+    }
+
+    /// The Person follows the Project's machine tabs.
+    async fn follow(&self) -> Stream {
+        self.follow_in(self.project).await
+    }
+}
+
+/// The list `following` says next.
+async fn listed(following: &mut Stream) -> Value {
+    let within = std::time::Duration::from_secs(10);
+    let said = tokio::time::timeout(within, following.recv()).await;
+    said.expect("no list was said for 10 s").expect("it ended")
+}
+
+/// Nothing more is said to `following`: a list is said only when it
+/// differs from the last.
+async fn quiet(following: &mut Stream) {
+    let within = std::time::Duration::from_millis(300);
+    let said = tokio::time::timeout(within, following.recv()).await;
+    assert!(said.is_err(), "a list was said again: {said:?}");
+}
+
+/// A machine's tab at `url` that the Agent `by` drives, at `step`, as a
+/// list says it to the Person; `more` is who waits there.
+fn followed(tab: u64, url: &str, by: AgentId, step: &str, more: Value) -> Value {
+    let mut seen = json!({
+        "id": tab, "url": url, "title": "Page", "driven": false, "lent": false,
+        "place": "machine", "driving": { "agent": by, "step": step },
+    });
+    for (key, value) in more.as_object().into_iter().flatten() {
+        seen[key] = value.clone();
+    }
+    seen
+}
+
+/// The Person's Pane follows the Project's machine tabs: the whole list,
+/// first at once and then as it changes, with who drives each tab and
+/// who waits there, and with no watch of any (ADR 0132; #2030).
+#[tokio::test]
+async fn the_person_follows_the_project_s_machine_tabs_as_they_change() {
+    let machine = Machine::new().await;
+    let other = project(&machine.kernel, machine.owner, "Home").await;
+    let mut following = machine.follow().await;
+    let mut others = machine.follow_in(other).await;
+    assert_eq!(listed(&mut following).await, json!([]));
+    assert_eq!(listed(&mut others).await, json!([]));
+    quiet(&mut following).await;
+    assert!(machine.heard().is_empty(), "following starts no driver");
+
+    // An Agent opens a tab: it shows, with that Agent and its step.
+    let by = AgentId::new();
+    let tab = machine.opened_by(by).await;
+    let one = json!({ "tab": tab });
+    let at = |step: &str, more: Value| json!([followed(tab, "http://localhost/", by, step, more)]);
+    let opened = at("Opening a new tab", json!({}));
+    assert_eq!(listed(&mut following).await, opened);
+    // The Person's own list says as much, and an Agent's nothing of it.
+    assert_eq!(
+        machine.person("browser.tabs", Value::Null).await.unwrap(),
+        opened
+    );
+    let plain = json!([{ "id": tab, "url": "http://localhost/", "title": "Page", "driven": false, "lent": false, "place": "machine" }]);
+    assert_eq!(
+        machine.by(by, "browser.tabs", Value::Null).await.unwrap(),
+        plain
+    );
+    quiet(&mut following).await;
+
+    // Its next step, and where the page went.
+    let to = json!({ "tab": tab, "to": "http://localhost/b" });
+    machine.by(by, "browser.navigate", to).await.unwrap();
+    let there = |more: Value| json!([followed(tab, "http://localhost/b", by, "Going there", more)]);
+    assert_eq!(listed(&mut following).await, there(json!({})));
+    // A call that changes nothing a list says is not said.
+    machine
+        .by(by, "browser.snapshot", one.clone())
+        .await
+        .unwrap();
+    quiet(&mut following).await;
+
+    // The Person stops that Agent, and lets it drive again.
+    machine.person("browser.stop", one.clone()).await.unwrap();
+    assert_eq!(
+        listed(&mut following).await,
+        there(json!({ "stopped": by }))
+    );
+    // An Agent's list says nothing of it still.
+    let agents = machine.call("browser.tabs", Value::Null).await.unwrap();
+    assert_eq!(agents[0].as_object().unwrap().len(), 6, "{agents}");
+    (machine.person("browser.let_drive", one.clone()).await).unwrap();
+    assert_eq!(listed(&mut following).await, there(json!({})));
+
+    // The Agent hands the tab over, and the Person hands it back.
+    let hand = json!({ "tab": tab, "why": "Sign in to GitHub" });
+    machine.by(by, "browser.handoff", hand).await.unwrap();
+    let handed = json!({ "handed": { "agent": by, "why": "Sign in to GitHub" } });
+    assert_eq!(listed(&mut following).await, there(handed));
+    (machine.person("browser.hand_back", one.clone()).await).unwrap();
+    assert_eq!(listed(&mut following).await, there(json!({})));
+
+    // One who comes now hears the list as it is.
+    let mut late = machine.follow().await;
+    assert_eq!(listed(&mut late).await, there(json!({})));
+    drop(late);
+
+    // A closed tab goes.
+    machine.person("browser.close", one).await.unwrap();
+    assert_eq!(listed(&mut following).await, json!([]));
+    quiet(&mut following).await;
+    // Another Project's list had none of it.
+    quiet(&mut others).await;
+    assert!(!machine.asked().contains(&"watch".to_owned()));
+}
+
+/// The list says the site a tab's Agent asks for, with its Question,
+/// until the Person answers in its Task.
+#[tokio::test]
+async fn following_says_the_site_a_tab_s_agent_asks_for() {
+    let machine = with_tasks().await;
+    let (by, thread) = (AgentId::new(), uuid::Uuid::now_v7());
+    let mut following = machine.follow().await;
+    assert_eq!(listed(&mut following).await, json!([]));
+    let caller = Caller::agent(by, machine.project).in_thread(thread);
+    let open = json!({ "url": "https://gist.github.com/b" });
+    (machine.kernel)
+        .call(caller, "browser.open", None, None, open)
+        .await
+        .unwrap();
+    let url = "https://gist.github.com/b";
+    let at = |more: Value| json!([followed(100_001, url, by, "Opening a new tab", more)]);
+    assert_eq!(listed(&mut following).await, at(json!({})));
+
+    // Its read asks in its Task.
+    machine.reads(by, thread, 100_001).await.unwrap_err();
+    let id = machine.facts("browser.asked").await[0].payload["ask"].clone();
+    let asks = json!({ "asks": "github.com", "question": { "thread": thread, "ask": id } });
+    assert_eq!(listed(&mut following).await, at(asks));
+    // The Person answers: it asks no more.
+    (machine.says("question.answered", thread, &id, Some("once"))).await;
+    assert_eq!(listed(&mut following).await, at(json!({})));
+    quiet(&mut following).await;
+}
+
+/// A driver that ends took its tabs with it: the list is empty, and it
+/// says the next driver's tabs.
+#[tokio::test]
+async fn following_outlives_a_driver_that_ends() {
+    let machine = Machine::new().await;
+    let by = AgentId::new();
+    let tab = machine.opened_by(by).await;
+    let mut following = machine.follow().await;
+    let list = listed(&mut following).await;
+    assert_eq!(list[0]["driving"]["agent"], json!(by));
+    let die = json!({ "tab": tab, "action": "press", "key": "Die" });
+    machine.call("browser.act", die).await.unwrap_err();
+    assert_eq!(listed(&mut following).await, json!([]));
+    let next = machine.opened_by(by).await;
+    let list = listed(&mut following).await;
+    assert_eq!(list[0]["id"], json!(next));
+    quiet(&mut following).await;
+}
+
+/// An Agent lists its Project's tabs, and follows none.
+#[tokio::test]
+async fn only_the_person_follows_the_machine_s_tabs() {
+    let machine = Machine::new().await;
+    let agents = (machine.kernel)
+        .stream(
+            agent(machine.project),
+            "browser.following",
+            None,
+            Value::Null,
+        )
+        .await;
+    let refused = agents.unwrap_err();
+    assert_eq!(
+        (refused.code, refused.message.as_str()),
+        (
+            Code::Forbidden,
+            "Only your Person follows a Project's tabs. browser_tabs lists them for you."
+        )
+    );
+}
+
 #[tokio::test]
 async fn a_driver_that_does_not_answer_in_time_is_refused_as_the_window_is() {
     let machine = Machine::new().await;
