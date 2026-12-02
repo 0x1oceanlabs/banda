@@ -184,6 +184,15 @@ it("puts away the files of versions it did not install", async () => {
   expect(existsSync(join(apps, `.${NEW}.new`))).toBe(true)
 })
 
+it("puts them away as it starts too, and says nothing went wrong", () => {
+  const stale = join(apps, ".banda-dev-0.1.0-dev.820-x86_64.AppImage.new")
+  writeFileSync(stale, "")
+  const warned = vi.spyOn(console, "warn").mockImplementation(() => {})
+  installerAt()
+  expect(existsSync(stale)).toBe(false)
+  expect(warned).not.toHaveBeenCalled()
+})
+
 it("the new Banda that ran a minute lets the old file go", async () => {
   await (await taken()).install("0.1.0-dev.827")
   // The new one starts, from the file put in place.
