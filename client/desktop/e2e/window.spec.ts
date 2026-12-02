@@ -6099,9 +6099,13 @@ test("a Thread the focus only passes keeps its mark; one looked at for agents.to
     name: /hello/,
   })
   const done = row.getByRole("img", { name: "Done" })
-  // Typed in, and its turn ended while it had the focus: seen, on its host
-  // and in its row. A turn still at work is not Done either, and if it
-  // ended after Alt+N, it would call, with "Mark as read" in its menu.
+  // Typed in, and its turn ended while it had the focus: work that ends
+  // is new to look at, so it shows Done first, and a click in it settles
+  // it, on its host and in its row. A turn still at work is not Done
+  // either, and if it ended after Alt+N, it would call, with "Mark as
+  // read" in its menu.
+  await expect(done).toBeVisible()
+  await composer.click()
   const hosted = hostedOf(window)
   await expect
     .poll(() => {

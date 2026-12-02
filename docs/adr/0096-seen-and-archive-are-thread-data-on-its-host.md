@@ -118,6 +118,15 @@ machine, next to the snooze. He chose (b).
      (`thread/looking.ts`). Scrolling past Threads put
      out their Done, Failed and woke marks before, which hid what was
      left to see. A Question asks until it is answered, as before.
+   - Work that ends is new to look at (amended 2026-12-02): as the
+     Thread's turn ends, and its sub-agents and Crews with it (ADR 0103,
+     decision 19), the look starts again, so the Thread shows Done until
+     a click or a key in its Pane, or until the focus rests `seen-after`
+     seconds more, counted while the Person is at the window. A Pane that
+     kept the focus marked each turn seen within a fifth of a second of
+     its end before, so a Thread the Person had open went from Working to
+     Open and never showed that it finished. A rewind to an earlier turn
+     ends nothing, and that turn is seen at once, as before.
    - This is the mark every machine reads. Where a Thread opens
      (ADR 0094) stays the device's view, by what was on screen; a window in
      the background still counts there, as ADR 0094 leaves open. What a

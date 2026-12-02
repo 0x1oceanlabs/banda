@@ -23,6 +23,7 @@ import {
   type TaskStep,
   type ThreadView,
   type ToolKind,
+  type TurnId,
   type TurnView,
   type Usage,
 } from "@banda/contract/agents"
@@ -768,6 +769,19 @@ export function proposedPlan(state: ThreadState): Said | undefined {
   const turn = state.turns.find((t) => t.id === settled)
   const plan = turn && planOf(turn, state.items)
   return plan && isReply(plan) ? plan : undefined
+}
+
+/**
+ * The turn whose end there is to see in the Thread: its latest that
+ * began, once that ended and no sub-agent or Crew works on after it, as
+ * the Thread is not Done until they end (`worksNow` in list/marks.ts);
+ * none while any works.
+ */
+export function endedTurn(state: ThreadState): TurnId | undefined {
+  const lanes =
+    state.subagents.some(atWork) ||
+    state.crews.some((crew) => crew.state === "working")
+  return lanes ? undefined : settledTurn(state.turns)
 }
 
 /** The turn the Agent works on, if any: the latest, as the engine says. */
