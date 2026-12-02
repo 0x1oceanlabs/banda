@@ -2,9 +2,10 @@
  * The old way to a Stable is closed (ADR 0092, step 2): no workflow here
  * starts on a tag, devbox fails a tag's jobs, which an older commit's
  * release.yml still starts, and no tag changes a Dev's number. The release
- * workflow packs and publishes only Banda Dev, and `scripts/promote.mjs`,
- * which pushed that tag, refuses until Banda is promoted from a Dev once a
- * day (its step 6).
+ * workflow packs and publishes only Banda Dev. Banda is a Dev promoted on
+ * Roma's word: `scripts/promote.mjs` changes the release and pushes no
+ * tag, and refuses a Dev whose set of Banda's files is not whole (ADR
+ * 0141, decision 2; ADR 0092, step 6).
  */
 import { spawnSync } from "node:child_process"
 import {
@@ -125,7 +126,7 @@ test("release.mjs publishes no Stable", () => {
   expect(ran.stderr).toContain("release.mjs dev <version> <commit> <files…>")
 })
 
-test("promote.mjs refuses, names ADR 0092, and runs neither gh nor git", () => {
+test("promote.mjs and withdraw.mjs refuse what names no release, before they ask gh, git or GitHub", () => {
   const bin = scratch("promote")
   const used = join(bin, "used")
   for (const tool of ["gh", "git"]) {
@@ -133,21 +134,125 @@ test("promote.mjs refuses, names ADR 0092, and runs neither gh nor git", () => {
       mode: 0o755,
     })
   }
-  for (const args of [[], ["0.761.0"], ["--yes", "dev.120"]]) {
+  for (const [script, ...args] of [
+    ["promote.mjs", "dev"],
+    ["promote.mjs", "1780", "1781"],
+    ["promote.mjs", "--now", "1780"],
+    ["withdraw.mjs"],
+    ["withdraw.mjs", "1780"],
+    ["withdraw.mjs", "newest", "it broke"],
+  ]) {
     const ran = spawnSync(
       process.execPath,
-      [resolve(root, "scripts/promote.mjs"), ...args],
+      [resolve(root, "scripts", script!), ...args],
       {
         encoding: "utf8",
-        env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+        env: {
+          ...process.env,
+          GITHUB_TOKEN: "",
+          GH_TOKEN: "",
+          PATH: `${bin}:${process.env.PATH}`,
+        },
       }
     )
-    expect(ran.status, args.join(" ")).toBe(1)
+    expect(ran.status, `${script} ${args.join(" ")}`).toBe(1)
     expect(ran.stdout).toBe("")
-    expect(ran.stderr).toContain("ADR 0092, step 2")
-    expect(ran.stderr).toContain(
-      "docs/adr/0092-every-merge-is-a-banda-dev-banda-is-promoted-from-it-once-a-day-and-one-number-names-both.md"
-    )
+    expect(ran.stderr).toContain(`${script}: `)
   }
   expect(existsSync(used)).toBe(false)
+  // A promotion changes a release and writes the cask through GitHub's
+  // API: neither script runs git, so neither pushes a tag.
+  for (const script of ["promote.mjs", "withdraw.mjs"]) {
+    expect(text(`scripts/${script}`)).not.toMatch(/["'`]git["'`]/)
+  }
+})
+
+test("a Dev is promoted only when it holds every file of Banda's", async () => {
+  const { STABLE_FEEDS, feedIn, lacks } = (await import(
+    resolve(root, "scripts/releases.mjs")
+  )) as {
+    STABLE_FEEDS: string[]
+    feedIn: (text: string) => { version?: string; files: { url?: string }[] }
+    lacks: (
+      release: { assets: { name: string; state: string; size: number }[] },
+      version: string,
+      feeds: Record<string, string>
+    ) => string[]
+  }
+  const version = "0.1780.0"
+  // As electron-builder and scripts/engine.mjs write an update file.
+  const feed = (file: string, size = 7) =>
+    `version: ${version}\nfiles:\n  - url: ${file}\n    sha512: sEem12==\n    size: ${size}\n    blockMapSize: 228749\npath: ${file}\nsha512: sEem12==\nreleaseDate: '2026-12-02T10:05:49.956Z'\n`
+  const files: Record<string, string> = {
+    "latest-linux.yml": `banda-${version}-x86_64.AppImage`,
+    "latest-engine-linux.yml": `banda-${version}-engine-linux-x86_64.tar.gz`,
+    "latest-mac.yml": `banda-${version}-arm64.zip`,
+    "latest-engine-mac.yml": `banda-${version}-engine-mac-arm64.tar.gz`,
+    "latest.yml": `banda-${version}-x64.exe`,
+  }
+  expect(Object.keys(files)).toEqual(STABLE_FEEDS)
+  expect(feedIn(feed(files["latest.yml"]!))).toEqual({
+    version,
+    files: [
+      {
+        url: files["latest.yml"],
+        sha512: "sEem12==",
+        size: "7",
+        blockMapSize: "228749",
+      },
+    ],
+  })
+  const feeds = Object.fromEntries(
+    Object.entries(files).map(([name, file]) => [name, feed(file)])
+  )
+  const asset = (name: string, size = 7) => ({ name, state: "uploaded", size })
+  const whole = {
+    assets: [
+      ...Object.keys(files).map((name) => asset(name, 300)),
+      ...Object.values(files).map((file) => asset(file)),
+      asset(`${files["latest.yml"]}.blockmap`),
+      // Banda Dev's own, which no file of Banda's is.
+      asset(`banda-dev-${version}-x86_64.AppImage`),
+      asset("dev-linux.yml", 300),
+    ],
+  }
+  expect(lacks(whole, version, feeds)).toEqual([])
+
+  const without = (name: string) => ({
+    assets: whole.assets.filter((one) => one.name !== name),
+  })
+  // An update file that did not go up, as when Banda's pack failed.
+  expect(lacks(without("latest.yml"), version, feeds)).toEqual([
+    "latest.yml is not there",
+  ])
+  // A file one names that did not, or not whole.
+  expect(lacks(without(files["latest-mac.yml"]!), version, feeds)).toEqual([
+    `${files["latest-mac.yml"]}, which latest-mac.yml names, is not there`,
+  ])
+  // The installer's blockmap, which no update file names.
+  expect(
+    lacks(without(`${files["latest.yml"]}.blockmap`), version, feeds)
+  ).toEqual([`${files["latest.yml"]}.blockmap is not there`])
+  const half = {
+    assets: whole.assets.map((one) =>
+      one.name === files["latest.yml"] ? { ...one, state: "starter" } : one
+    ),
+  }
+  expect(lacks(half, version, feeds)).toHaveLength(1)
+  expect(
+    lacks(whole, version, {
+      ...feeds,
+      "latest.yml": feed(files["latest.yml"]!, 8),
+    })
+  ).toEqual([`${files["latest.yml"]} is 7 bytes, and latest.yml says 8`])
+  // Another version's update file, and one that names Banda Dev's file.
+  expect(lacks(whole, "0.1781.0", feeds)).toHaveLength(10)
+  expect(
+    lacks(whole, version, {
+      ...feeds,
+      "latest-linux.yml": feed(`banda-dev-${version}-x86_64.AppImage`),
+    })
+  ).toEqual([
+    `latest-linux.yml names banda-dev-${version}-x86_64.AppImage, which is not Banda's`,
+  ])
 })

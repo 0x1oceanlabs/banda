@@ -1,0 +1,252 @@
+// Banda's releases at GitHub, for the scripts that publish, promote and
+// withdraw them (scripts/release.mjs, promote.mjs, withdraw.mjs): one
+// place that calls GitHub's API, reads every release, names the PRs
+// between two commits, and says whether a release holds all of Banda's
+// files.
+import { execFileSync } from "node:child_process"
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
+import { parseArgs } from "node:util"
+
+import {
+  above,
+  isVersion,
+  numbersIn,
+  versionSaid,
+} from "../sdk/contract/src/version.ts"
+
+/** Where Banda's releases are, and the tap its casks are in. */
+export const REPO = "0x1oceanlabs/banda"
+export const TAP = "0x1oceanlabs/homebrew-banda"
+
+/** The first version whose Banda tells a Stable by its tag and by not
+ * being a prerelease (#2003). A Banda built before it takes a Stable only
+ * when its release is titled `Banda <version>`, which no promotion
+ * writes: installed from an older Dev, it would never update. */
+export const FIRST_STABLE = "0.1781.0"
+
+const API = "https://api.github.com"
+const VERSION = "2022-11-28"
+
+/** The token to call GitHub with: the workflow's, or on a Person's
+ * machine the one `gh` holds. */
+export function tokenOf() {
+  const said = process.env.GITHUB_TOKEN || process.env.GH_TOKEN
+  if (said) return said
+  try {
+    return execFileSync("gh", ["auth", "token"], { encoding: "utf8" }).trim()
+  } catch {
+    throw new Error("no token: set GH_TOKEN, or sign in with `gh auth login`")
+  }
+}
+
+/** GitHub's REST API with `token`: `github(method, path, body, base)`
+ * answers the JSON, sends `body` as JSON, or as a file when it is a
+ * Buffer, and throws with the answer's `status` when it is not ok. */
+export function githubWith(token) {
+  return async function github(method, path, body, base = API) {
+    const response = await fetch(`${base}${path}`, {
+      method,
+      headers: {
+        authorization: `Bearer ${token}`,
+        accept: "application/vnd.github+json",
+        "x-github-api-version": VERSION,
+        ...(body instanceof Buffer
+          ? { "content-type": "application/octet-stream" }
+          : body && { "content-type": "application/json" }),
+      },
+      body:
+        body instanceof Buffer || body === undefined
+          ? body
+          : JSON.stringify(body),
+    })
+    if (!response.ok) {
+      const text = await response.text()
+      throw Object.assign(
+        new Error(`${method} ${path}: ${response.status} ${text}`),
+        { status: response.status }
+      )
+    }
+    return response.status === 204 ? undefined : response.json()
+  }
+}
+
+/** What `call` answers, or nothing where GitHub has none (404). */
+export async function orNone(call) {
+  try {
+    return await call
+  } catch (error) {
+    if (error.status === 404) return undefined
+    throw error
+  }
+}
+
+/** The bytes of `asset`, a release's file, read through the API, so a
+ * private repository's is read too. */
+export async function bytesOf(token, repo, asset) {
+  const response = await fetch(
+    `${API}/repos/${repo}/releases/assets/${asset.id}`,
+    {
+      headers: {
+        authorization: `Bearer ${token}`,
+        accept: "application/octet-stream",
+        "x-github-api-version": VERSION,
+      },
+    }
+  )
+  if (!response.ok) throw new Error(`${asset.name}: ${response.status}`)
+  return Buffer.from(await response.arrayBuffer())
+}
+
+/** Every release of `repo`, drafts too, past the hundred a page holds. */
+export async function everyRelease(github, repo) {
+  const all = []
+  for (let page = 1; ; page++) {
+    const some = await github(
+      "GET",
+      `/repos/${repo}/releases?per_page=100&page=${page}`
+    )
+    all.push(...some)
+    if (some.length < 100) return all
+  }
+}
+
+/** The PRs main took after `base` up to `head`, lowest first, as GitHub
+ * knows them: the commits between the two, and the PRs that brought
+ * each. No git is asked, so a shallow checkout does. */
+export async function prsBetween(github, repo, base, head) {
+  const commits = []
+  for (let page = 1; ; page++) {
+    const some = await github(
+      "GET",
+      `/repos/${repo}/compare/${base}...${head}?per_page=100&page=${page}`
+    )
+    commits.push(...some.commits)
+    if (some.commits.length < 100) break
+  }
+  const prs = new Map()
+  // A few at a time: a Stable's commits are hundreds.
+  for (let at = 0; at < commits.length; at += 16) {
+    const found = await Promise.all(
+      commits
+        .slice(at, at + 16)
+        .map(({ sha }) => github("GET", `/repos/${repo}/commits/${sha}/pulls`))
+    )
+    for (const pr of found.flat()) {
+      if (pr.merged_at) prs.set(pr.number, pr.title)
+    }
+  }
+  return [...prs]
+    .map(([number, title]) => ({ number, title }))
+    .sort((a, b) => a.number - b.number)
+}
+
+/** The version a published release is at: its tag `v<version>`, when it
+ * is a version of Banda's. */
+export function versionOf(release) {
+  const version = release.tag_name.replace(/^v/, "")
+  return !release.draft &&
+    release.tag_name.startsWith("v") &&
+    isVersion(version)
+    ? version
+    : undefined
+}
+
+/** Those of `releases` that are out, highest first. */
+export const outIn = (releases) =>
+  releases
+    .filter(versionOf)
+    .sort((a, b) => (above(versionOf(a), versionOf(b)) ? -1 : 1))
+
+/** The Stables among `releases`, highest first: out, and no prerelease,
+ * as Banda's engine tells one (`feed::Which::takes`). */
+export const stablesIn = (releases) =>
+  outIn(releases).filter((release) => !release.prerelease)
+
+/** The update files a release holds for Banda, each naming Banda's files
+ * for one system (ADR 0092, decision 12, and step 5b). */
+export const STABLE_FEEDS = [
+  "latest-linux.yml",
+  "latest-engine-linux.yml",
+  "latest-mac.yml",
+  "latest-engine-mac.yml",
+  "latest.yml",
+]
+
+/** What an update file says, as electron-builder and scripts/engine.mjs
+ * write one: its `version`, and each file's `url`, `sha512` and `size`. */
+export function feedIn(text) {
+  const version = /^version: *['"]?([^'"\s]+)/m.exec(text)?.[1]
+  const files = []
+  let inFiles = false
+  for (const line of text.split("\n")) {
+    if (/^\S/.test(line)) inFiles = line.trim() === "files:"
+    if (!inFiles) continue
+    const [, dash, key, value] =
+      /^\s+(- )?(\w+): *['"]?([^'"\s]+)/.exec(line) ?? []
+    if (dash) files.push({})
+    if (key && files.length > 0) files.at(-1)[key] = value
+  }
+  return { version, files }
+}
+
+/** `release`'s file `name`, once it is all there. */
+export const fileOf = (release, name) =>
+  release.assets.find(
+    (asset) => asset.name === name && asset.state === "uploaded"
+  )
+
+/** What `release` lacks of Banda's files at `version`, in words, none
+ * when the set is whole (#1998): every update file of `STABLE_FEEDS`,
+ * saying that version, and each file one names, Banda's own, uploaded
+ * and of the size it says, with the `.blockmap` electron-builder packs
+ * beside Windows' installer, which an update takes the difference by.
+ * `feeds` holds each update file's text by its name, as far as the
+ * release has them. */
+export function lacks(release, version, feeds) {
+  const lacking = []
+  for (const name of STABLE_FEEDS) {
+    if (!fileOf(release, name) || feeds[name] === undefined) {
+      lacking.push(`${name} is not there`)
+      continue
+    }
+    const feed = feedIn(feeds[name])
+    if (feed.version !== version) {
+      lacking.push(`${name} says ${feed.version}, not ${version}`)
+    }
+    if (feed.files.length === 0) lacking.push(`${name} names no file`)
+    for (const { url, size } of feed.files) {
+      const asset = url && fileOf(release, url)
+      if (!url?.startsWith(`banda-${version}-`)) {
+        lacking.push(`${name} names ${url}, which is not Banda's`)
+      } else if (!asset) {
+        lacking.push(`${url}, which ${name} names, is not there`)
+      } else if (size !== undefined && Number(size) !== asset.size) {
+        lacking.push(`${url} is ${asset.size} bytes, and ${name} says ${size}`)
+      } else if (url.endsWith(".exe") && !fileOf(release, `${url}.blockmap`)) {
+        lacking.push(`${url}.blockmap is not there`)
+      }
+    }
+  }
+  return lacking
+}
+
+/** What a script is told, of the `options` it has, as `parseArgs` reads
+ * them, with the `words` that are none; it throws for an option the
+ * script has not. `--repo`, and `--tap`, name a scratch repository's in
+ * place of Banda's, to try a script. */
+export function told(argv, options) {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    options,
+    allowPositionals: true,
+  })
+  return { ...values, words: positionals }
+}
+
+/** The version a Person means by `said`, `1780` or `0.1780.0`, while
+ * MAJOR is what this checkout's `.github/release.toml` says. */
+export function versionMeant(said) {
+  const toml = resolve(import.meta.dirname, "../.github/release.toml")
+  return versionSaid(said, numbersIn(readFileSync(toml, "utf8")).major)
+}
