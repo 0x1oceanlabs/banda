@@ -100,10 +100,11 @@ export const BRIDGE = bridge({
    * capability `forward_port` (ADR 0120, decision 2): the port it listens
    * on here, the same when that was free; `away` while that machine is
    * not live, at once. With `same`, at the same port alone: `taken`
-   * where this device has it for another. Fails with why not. */
+   * where this device has it for another; without it, `silent` where
+   * nothing listens on that port there. Fails with why not. */
   hostForward: invoke<
     [name: string, port: number, same: boolean],
-    number | "away" | "taken"
+    number | "away" | "taken" | "silent"
   >(),
   /** The Hosts of `~/.ssh/config` to suggest in Add a machine: no
    * pattern, none `hosts.toml` reaches already. */

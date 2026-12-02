@@ -201,7 +201,7 @@ export interface Device extends Pick<PaneDevice, "has"> {
       name: string,
       port: number,
       same?: boolean
-    ) => Promise<number | "away" | "taken">
+    ) => Promise<number | "away" | "taken" | "silent">
     add: (machine: { ssh: string; banda?: string }) => Promise<HostEntry>
     set: (
       name: string,

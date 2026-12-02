@@ -4,7 +4,7 @@
  * PATH: its forward listens on the port `-L` names here and answers
  * "arc's" itself, as nothing else in a test is another machine.
  */
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs"
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { connect, createServer, type AddressInfo, type Server } from "node:net"
 import { tmpdir } from "node:os"
 import { delimiter, join } from "node:path"
@@ -16,7 +16,9 @@ import { candidates, Forwards, isPort, taken } from "./forward"
 import { Hosts } from "./hosts"
 
 /** ssh as the forward runs it: it notes its arguments, listens where `-L`
- * says, and answers each connection "arc's". */
+ * says, and answers each connection "arc's"; or, while a file `silent` is
+ * beside it, ends each with no byte, as ssh does where nothing listens
+ * on that machine's port. */
 const FAKE = `
 const fs = require("node:fs")
 const net = require("node:net")
@@ -27,6 +29,7 @@ const [, from] = args[args.indexOf("-L") + 1].split(":")
 net
   .createServer((socket) => {
     socket.on("error", () => {})
+    if (fs.existsSync(path.join(__dirname, "silent"))) return socket.destroy()
     socket.end("arc's")
   })
   .listen(Number(from), "127.0.0.1")
@@ -39,6 +42,11 @@ function fakeSsh() {
   })
   return {
     env: { PATH: `${dir}${delimiter}${process.env.PATH}` },
+    /** Whether a program listens on that machine's port. */
+    listens: (yes: boolean) =>
+      yes
+        ? rmSync(join(dir, "silent"), { force: true })
+        : writeFileSync(join(dir, "silent"), ""),
     calls: () =>
       readFileSync(join(dir, "calls"), "utf8")
         .trim()
@@ -178,6 +186,27 @@ it.live(
         // Nothing waits: a click says so at once.
         expect(yield* open("arc", port)).toBe("away")
         expect(fake.calls()).toHaveLength(1)
+      }).pipe(Effect.provide(forwards(states, fake)))
+    })
+)
+
+it.live(
+  "a port nothing listens on there is silent, its forward kept, and opens once a program does; a sign-in's port is not heard first",
+  () =>
+    Effect.gen(function* () {
+      const fake = fakeSsh()
+      fake.listens(false)
+      const states = yield* SubscriptionRef.make([live("arc")])
+      const port = yield* Effect.promise(free)
+      const other = yield* Effect.promise(free)
+      yield* Effect.gen(function* () {
+        const { open } = yield* Forwards
+        expect(yield* open("arc", port)).toBe("silent")
+        expect(yield* open("arc", port)).toBe("silent")
+        expect(yield* open("arc", other, true)).toBe(other)
+        fake.listens(true)
+        expect(yield* open("arc", port)).toBe(port)
+        expect(fake.calls()).toHaveLength(2)
       }).pipe(Effect.provide(forwards(states, fake)))
     })
 )
