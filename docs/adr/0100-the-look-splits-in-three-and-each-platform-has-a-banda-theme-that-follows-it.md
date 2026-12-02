@@ -220,6 +220,21 @@ with Roma._
     still mix them, since step 3 keeps every level a number in the
     theme's file.
 
+    _Amended 2026-12-02, by Roma, after a look at every theme in the
+    window and at the Mac:_
+
+    - **`banda` is as round as shadcn's with a large radius**, which is
+      friendlier, and as Claude's own app is: window 34, so tile 26 and
+      card 18; control 14, small 8. A chip's corner is a whole pixel.
+    - **Banda macOS takes the Mac's window and Banda's corners inside
+      it**, not the system's shape whole. macOS 27 draws every window at
+      17.5, with a toolbar or without (measured on Roma's Mac from a
+      window's own picture), so the theme's window is 18; inside it a
+      tile is 20, a card 18, a control 14 and a chip 8. So a theme may
+      say a tile's and a card's corner, where it does not want them
+      worked out from the window's (`[shape] tile.radius`, `card`).
+    - Banda Omarchy stays way A: Hyprland's shape whole.
+
 ## Steps
 
 Each step is an issue and a PR.

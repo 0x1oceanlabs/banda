@@ -1082,10 +1082,12 @@ const PADDING: f64 = 8.0;
 /// The five corners (ADR 0080, decision 6), in pixels: the window's and
 /// a control's as the layers say them, times `[shape] roundness`; a
 /// tile's the window's less the outer gap, unless `[tile] radius` says
-/// it; a card's the tile's less its padding, but never below a control's,
-/// so a card holds its controls (Roma, 2026-11-10); a chip's 0.6 of a
-/// control's. None is below 0. With `[shape] pill`, controls and chips
-/// are pills; a card's floor is still the control's number.
+/// it; a card's the tile's less its padding, or what `[shape] card`
+/// says, and either way never below a control's, so a card holds its
+/// controls (Roma, 2026-11-10); a chip's 0.6 of a control's, in whole
+/// pixels, so its edge is sharp. None is below 0. With `[shape] pill`,
+/// controls and chips are pills; a card's floor is still the control's
+/// number.
 fn corners(all: &Settings) -> [(&'static str, f64); 5] {
     let shape = &all.shape;
     let roundness = shape.roundness.unwrap_or(1.0);
@@ -1097,11 +1099,16 @@ fn corners(all: &Settings) -> [(&'static str, f64); 5] {
         None => window - all.gaps.outer.unwrap_or(0.0),
     }
     .max(0.0);
-    let card = (tile - PADDING).max(control).max(0.0);
+    let card = match shape.card {
+        Some(card) => card * roundness,
+        None => tile - PADDING,
+    }
+    .max(control)
+    .max(0.0);
     let (control, small) = if shape.pill == Some(true) {
         (PILL, PILL)
     } else {
-        (control, control * 0.6)
+        (control, (control * 0.6).round())
     };
     [
         ("window-radius", window),

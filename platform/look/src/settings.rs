@@ -102,8 +102,8 @@ pub enum ModeChoice {
 /// The corners, five levels, each inside the one before (ADR 0080,
 /// decision 6): a theme says two, the window's and a control's, and the
 /// rest follow. A tile's is the window's less the outer gap, a card's the
-/// tile's less its padding but never below a control's, a chip's 0.6 of a
-/// control's.
+/// tile's less its padding but never below a control's, unless `card`
+/// says it, a chip's 0.6 of a control's, in whole pixels.
 #[derive(Clone, Debug, Default, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 pub struct Shape {
@@ -113,6 +113,10 @@ pub struct Shape {
     /// A button's, an input's and a select's corner, in pixels.
     #[schemars(range(min = 0))]
     pub control: Option<f64>,
+    /// A card's corner, in pixels: a message box, a dialog, a menu. Left
+    /// out, it is the tile's less its padding. Never below a control's.
+    #[schemars(range(min = 0))]
+    pub card: Option<f64>,
     /// Controls and chips as pills, as Tahoe's are.
     pub pill: Option<bool>,
     /// Times every corner: 1 as the theme has them, 0 square, 1.2 a
@@ -440,6 +444,7 @@ struct ThemeShape {
     from: Option<ShapeFrom>,
     window: Option<f64>,
     control: Option<f64>,
+    card: Option<f64>,
     pill: Option<bool>,
     roundness: Option<f64>,
     /// The old radius, as `look.toml`'s.
@@ -478,6 +483,7 @@ impl ThemeFile {
             shape: Shape {
                 window: shape.window,
                 control: shape.control,
+                card: shape.card,
                 pill: shape.pill,
                 roundness: shape.roundness,
             },
@@ -621,6 +627,7 @@ impl Settings {
             shape: Shape {
                 window: self.shape.window.or(under.shape.window),
                 control: self.shape.control.or(under.shape.control),
+                card: self.shape.card.or(under.shape.card),
                 pill: self.shape.pill.or(under.shape.pill),
                 roundness,
             },
@@ -722,8 +729,9 @@ impl Settings {
             radius: None,
             // Banda's own, as its theme says them (ADR 0100, decision 11).
             shape: Shape {
-                window: Some(30.0),
-                control: Some(10.0),
+                window: Some(34.0),
+                control: Some(14.0),
+                card: None,
                 pill: Some(false),
                 roundness: Some(1.0),
             },
@@ -796,6 +804,7 @@ impl Settings {
             ("radius", self.radius),
             ("shape.window", self.shape.window),
             ("shape.control", self.shape.control),
+            ("shape.card", self.shape.card),
             ("shape.roundness", self.shape.roundness),
             ("gaps.inner", self.gaps.inner),
             ("gaps.outer", self.gaps.outer),
@@ -843,7 +852,7 @@ mod tests {
         let look = mine.over(theirs.over(Settings::defaults(Material::Banda)));
         // The old radius scales Banda's own corners, as it scaled its own.
         assert_eq!(look.shape.roundness, Some(6.0 / 7.0));
-        assert_eq!(look.shape.window, Some(30.0));
+        assert_eq!(look.shape.window, Some(34.0));
         assert_eq!(look.gaps.inner, Some(9.0));
         assert_eq!(look.gaps.outer, Some(3.0));
         assert_eq!(look.tile.border, Some(1.0));
