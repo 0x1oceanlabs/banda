@@ -9,7 +9,20 @@
 import type { MachineIcon } from "@banda/contract/machines"
 import type { AppUpdate, UpdateState, Waits } from "@banda/contract/updates"
 import { ago } from "@banda/ui/lib/words"
-import { above, shortOf } from "./updating"
+import {
+  above,
+  dayOf,
+  isReleased,
+  numberOf,
+  saidOf,
+  todayOf,
+} from "@banda/contract/version"
+
+/** A version as a row names it, by its number alone (ADR 0141, decision
+ * 1): `1751`. None for what no release names, as a checkout's build:
+ * Banda Local says no number. */
+const shortOf = (version: string): string | undefined =>
+  isReleased(version) ? numberOf(version) : undefined
 
 /** A machine as the widget shows it. */
 export type MachineUpdates = {
@@ -171,7 +184,7 @@ function engineRow(machine: MachineUpdates, now: number, found?: string): Row {
       kind: "behind",
       from,
       status: from,
-      why: `${shortOf(newest)} is out.`,
+      why: `${numberOf(newest)} is out.`,
     }
   return { kind: "ok", from, status: "Up to date" }
 }
@@ -377,7 +390,7 @@ export function worstOf(
   const failed = rows.find(({ row }) => row.kind === "failed")
   if (failed) return { kind: "failed", name: failed.machine.name }
   if (app?.phase === "updated")
-    return { kind: "updated", version: shortOf(app.running) }
+    return { kind: "updated", version: numberOf(app.running) }
   const updating = rows.find(({ row }) => row.kind === "updating")
   if (updating) return { kind: "updating", version: updating.row.to }
   const ready = rows.find(
@@ -411,24 +424,87 @@ export function worstOf(
     ({ row }) => row.kind === "behind" && row.why !== undefined
   )
   return newest && below
-    ? { kind: "quiet", title: `Banda ${shortOf(newest)} is out` }
+    ? { kind: "quiet", title: `${saidOf(nameOf(app), newest)} is out` }
     : { kind: "quiet" }
 }
 
+/** This Banda's name, as this window's app says it: `Banda Dev`. */
+export const nameOf = (app: AppUpdate | undefined): string =>
+  app?.name ?? "Banda"
+
 /** What the title and the bar's hover say once every machine runs the
- * newest. */
-export const UP_TO_DATE = "Banda is up to date"
+ * newest, of the Banda named `name`. */
+export const upToDate = (name: string) => `${name} is up to date`
+
+/** What the machines know of the versions they name, each by its number
+ * as a row says it: the day of its commit, and the PRs its release
+ * holds, as the engine read them in the release's notes. */
+export type Known = {
+  /** This Banda's name: `Banda Dev`. */
+  name: string
+  /** The reader's day, as `2026-12-01`. */
+  today: string
+  days: ReadonlyMap<string, string>
+  prs: ReadonlyMap<string, readonly number[]>
+}
+
+/** What `machines` know at `now`: a machine knows the day of the version
+ * it runs, and what the newest's release says. */
+export function knownOf(
+  app: AppUpdate | undefined,
+  machines: readonly MachineUpdates[],
+  now: number
+): Known {
+  const days = new Map<string, string>()
+  const prs = new Map<string, readonly number[]>()
+  for (const { said } of machines) {
+    if (said?.built) days.set(numberOf(said.running), said.built)
+    if (!said?.newest || !said.notes) continue
+    const newest = numberOf(said.newest)
+    if (said.notes.day) days.set(newest, said.notes.day)
+    if (said.notes.prs?.length) prs.set(newest, said.notes.prs)
+  }
+  return { name: nameOf(app), today: todayOf(now), days, prs }
+}
+
+/** The day of the version a row names by `number`, as a Person reads
+ * it: `today`, `28 Nov`; none where no machine knows it. */
+function dayIn(number: string, known: Known): string | undefined {
+  const date = known.days.get(number)
+  return date === undefined ? undefined : dayOf(date, known.today)
+}
+
+/** The version a row names by `number`, with its day where a machine
+ * knows it: `1763 · today`. */
+const withDay = (number: string, known: Known): string =>
+  [number, dayIn(number, known)].filter(Boolean).join(" · ")
+
+/** A row's hover: the version its machine runs with its day, and the one
+ * it goes to, `1751 · 28 Nov → 1763 · today`. */
+export function hoverOf(row: Row, known: Known): string | undefined {
+  if (!row.from) return undefined
+  const from = withDay(row.from, known)
+  return row.to ? `${from} → ${withDay(row.to, known)}` : from
+}
+
+/** The popover's head: its title, and under it a quiet line where one
+ * helps, with the PRs the version it names holds. */
+export type Head = { title: string; say?: string; prs?: readonly number[] }
 
 /** Whether the bar shows the widget at all: with something to say, or
  * always for Banda Dev (ADR 0045). */
 export const shownOn = (worst: Worst, app: AppUpdate | undefined): boolean =>
   worst.kind !== "quiet" || app?.always === true
 
-/** The popover's title, and the line under it when one helps. */
+/** The popover's head over `rows` (mock 2026-12-01, variant A): a version
+ * ready is in the title, its day and PRs under it; once every machine is
+ * up to date, the line under says which version that is. */
 export function titleOf(
   rows: readonly { machine: MachineUpdates; row: Row }[],
-  newest: string | undefined
-): { title: string; say?: string } {
+  newest: string | undefined,
+  known: Known
+): Head {
+  const { name } = known
   const failed = rows.find(({ row }) => row.kind === "failed")
   if (failed) return { title: `Couldn't update ${failed.machine.name}` }
   const updating = rows.find(({ row }) => row.kind === "updating")
@@ -438,22 +514,30 @@ export function titleOf(
   const ready = rows.find(
     ({ row }) => row.kind === "ready" || row.kind === "waits"
   )
-  if (ready?.row.to) return { title: `Banda ${ready.row.to} is ready` }
+  if (ready?.row.to)
+    return {
+      title: `${name} ${ready.row.to} is ready`,
+      say: dayIn(ready.row.to, known),
+      prs: known.prs.get(ready.row.to),
+    }
   const reached = rows.filter(({ row }) => row.kind !== "away")
   // This machine out of reach is not known to be up to date.
   const here = rows.find(({ machine }) => machine.host === undefined)
   if (
     here?.row.kind !== "away" &&
     reached.every(({ row }) => row.kind === "ok")
-  )
+  ) {
+    // Banda Local runs no version a release names.
+    const number = newest === undefined ? undefined : shortOf(newest)
+    if (number === undefined || reached.length !== rows.length)
+      return { title: upToDate(name) }
     return {
-      title: UP_TO_DATE,
-      say:
-        newest && reached.length === rows.length
-          ? `${shortOf(newest)} on every machine.`
-          : undefined,
+      title: upToDate(name),
+      say: withDay(number, known),
+      prs: known.prs.get(number),
     }
-  return { title: newest ? `Banda ${shortOf(newest)}` : "Banda" }
+  }
+  return { title: newest ? saidOf(name, newest) : name }
 }
 
 /** The newest version any machine found on its channel, one away too:

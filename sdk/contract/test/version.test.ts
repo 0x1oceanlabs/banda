@@ -5,7 +5,10 @@ import {
   MOST,
   above,
   dayOf,
+  BY_HAND,
   inTheWay,
+  isReleased,
+  notesOf,
   numberOf,
   numbersIn,
   saidOf,
@@ -92,6 +95,43 @@ test("a Person reads a version's number and the day of its commit", () => {
   )
   // With no reader's day, as a release's title: the day alone.
   expect(saidOf("Banda Dev", "0.1763.0", today)).toBe("Banda Dev 1763 · 1 Dec")
+  // A checkout's build has no number a release names: its name alone.
+  expect(saidOf("Banda Local", "0.0.0-local", today, today)).toBe("Banda Local")
+  expect(saidOf("Banda Local", BY_HAND)).toBe("Banda Local")
+  expect(isReleased("0.1763.0")).toBe(true)
+  // A build by hand carries the workspace's version, as Cargo.toml has it.
+  const cargo = readFileSync(
+    resolve(import.meta.dirname, "../../../Cargo.toml"),
+    "utf8"
+  )
+  expect(cargo).toContain(`\nversion = "${BY_HAND}"\n`)
+})
+
+test("a release's notes say its commit's day and a line for each PR", () => {
+  // The text the engine's test reads (`feed::Notes::read`).
+  expect(
+    notesOf(
+      "0.1763.0",
+      "c0e3041f52167025",
+      "2026-12-01",
+      "feat(release): a Dev is numbered by main's count",
+      [
+        {
+          number: 1984,
+          title: "feat(release): a Dev is numbered by main's count",
+        },
+        {
+          number: 1975,
+          title: "feat(engine): banda --version says its commit and its date",
+        },
+      ]
+    )
+  ).toBe(
+    "0.1763.0, built from c0e3041 on 2026-12-01: feat(release): a Dev is numbered by main's count\n\n- #1984 feat(release): a Dev is numbered by main's count\n- #1975 feat(engine): banda --version says its commit and its date"
+  )
+  expect(notesOf("0.1763.0", "c0e3041", "2026-12-01", "fix: a thing", [])).toBe(
+    "0.1763.0, built from c0e3041 on 2026-12-01: fix: a thing"
+  )
 })
 
 test("a version's number leaves out what never changes", () => {

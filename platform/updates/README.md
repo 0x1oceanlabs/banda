@@ -44,7 +44,13 @@ PR.
   with `updates = "off"` in machine.toml (default `when-idle`). The
   stream `updates.state` says what it runs, the newest found, a take's
   progress, what is ready, what that waits for and why not (`banda
-  update --follow`).
+  update --follow`). It says too what a Person reads beside a version
+  (ADR 0141, decision 1): `built`, the day of the commit it runs, and
+  `notes`, the day and the PRs of the newest version, as the look read
+  them in its release's notes (`feed::Notes`), which
+  `scripts/release.mjs` writes with `notesOf` of
+  `@banda/contract/version`: the first line's ` on 2026-12-01`, and a
+  line `- #1975 …` for each PR main took since the release before.
 - **The engine moves onto a ready copy once nothing runs** (ADR 0119,
   decision 3; `platform/updates/engine/src/restart.rs`): no Turn runs
   (the kernel's `Working`), no terminal is open, as a restart still ends
@@ -143,8 +149,14 @@ PR.
   machine found, else its row names the version it runs and the one that
   is out; this machine stopped says "Stopped", and nothing of what its
   engine last said; "Checked" is the oldest last look of the machines
-  reached, so it is true of each; and "on every machine" stands only
-  while every row is up to date.
+  reached, so it is true of each. A version is said by its number
+  (`numberOf` of `@banda/contract/version`), after this Banda's name in
+  the head, "Banda Dev 1763 is ready"; under it a quiet line has its day
+  and its first two PRs, each a link, and how many more, where a machine
+  said them (`knownOf`); a row's hover has the days, "1751 · 28 Nov →
+  1763 · today". Once every row is up to date the line under says which
+  version that is. A build from a checkout says "Banda Local" and no
+  number.
 - **Windows' installer shows Banda's card, not NSIS's windows**
   (`client/desktop/setup`, `banda-setup.exe`; ADR 0090). The
   installer, electron-builder's one-click NSIS, starts the card from its

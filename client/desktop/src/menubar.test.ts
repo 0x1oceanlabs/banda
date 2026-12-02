@@ -11,7 +11,6 @@ import {
   menuOf,
   menuSetter,
   rowIconOf,
-  shortOf,
   type Sign,
   statusOf,
 } from "./menubar"
@@ -301,17 +300,25 @@ describe("its menu", () => {
   })
 
   it("lists nobody where the engine's list could not be read, and never says nothing runs", () => {
-    expect(labels({ running: true, version: "0.4.0" })).toEqual([
+    expect(labels({ running: true, version: "0.1763.0" })).toEqual([
       "Open Banda",
       "—",
-      "Banda Dev 0.4.0",
+      "Banda Dev 1763",
       "Quit Banda",
     ])
   })
 
-  it("names a Dev by its number, a Stable whole", () => {
-    expect(shortOf("0.4.0-dev.458")).toBe("dev.458")
-    expect(shortOf("0.4.0")).toBe("0.4.0")
+  it("says which Banda it is by its number, and Banda Local by its name alone", () => {
+    const last = (name: string, version: string) =>
+      menuOf(null, name, version, "linux").find(
+        (item) => item.kind === "line" && item.label.startsWith(name)
+      )
+    expect(last("Banda Dev", "0.1763.0")).toMatchObject({
+      label: "Banda Dev 1763",
+    })
+    expect(last("Banda Local", "0.0.0-local")).toMatchObject({
+      label: "Banda Local",
+    })
   })
 })
 

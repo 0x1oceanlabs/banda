@@ -4,8 +4,9 @@
 //! the window's app reads the release they find newest
 //! (`platform/updates/desktop/src/releases.ts`).
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::cmp::Ordering;
+use ts_rs::TS;
 
 /// A version Banda publishes: `0.1.0-dev.N` until ADR 0092's step 4,
 /// `MAJOR.N.PATCH` after.
@@ -79,8 +80,48 @@ pub struct Release {
     /// When it was published, as GitHub says it: `2026-11-12T05:17:00Z`.
     #[serde(default)]
     pub published_at: Option<String>,
+    /// Its notes, as `scripts/release.mjs` writes them (`notesOf`).
+    #[serde(default)]
+    pub body: Option<String>,
     #[serde(default)]
     pub assets: Vec<Asset>,
+}
+
+/// What a release's notes say of its version, for a Person to read
+/// beside it (ADR 0141, decision 1).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "updates/")]
+pub struct Notes {
+    /// The day of the commit it was built from, in UTC: `2026-12-01`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub day: Option<String>,
+    /// The PRs main took since the release before it, lowest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub prs: Vec<u32>,
+}
+
+impl Notes {
+    /// Reads `body`, a release's notes as `notesOf` writes them
+    /// (`sdk/contract/src/version.ts`): the day after ` on ` in the first
+    /// line's head, `0.1763.0, built from c0e3041 on 2026-12-01: …`, and a
+    /// PR in each line `- #1975 …`. None for notes that say neither, as
+    /// those of every release before these.
+    pub fn read(body: &str) -> Option<Notes> {
+        let day = (body.lines().next())
+            .and_then(|first| first.split_once(": "))
+            .and_then(|(head, _)| head.rsplit_once(" on "))
+            .map(|(_, day)| day)
+            .filter(|day| utc_ms(&format!("{day}T00:00:00Z")).is_some())
+            .map(str::to_owned);
+        let mut prs: Vec<u32> = (body.lines())
+            .filter_map(|line| line.strip_prefix("- #"))
+            .filter_map(|rest| rest.split(' ').next()?.parse().ok())
+            .collect();
+        prs.sort_unstable();
+        prs.dedup();
+        (day.is_some() || !prs.is_empty()).then_some(Notes { day, prs })
+    }
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -95,6 +136,11 @@ impl Release {
     /// When it was published, in ms since the epoch.
     pub fn published(&self) -> Option<i64> {
         utc_ms(self.published_at.as_deref()?)
+    }
+
+    /// What its notes say of its version.
+    pub fn notes(&self) -> Option<Notes> {
+        Notes::read(self.body.as_deref()?)
     }
 
     /// Its file `name`, once it is all there.
@@ -324,6 +370,7 @@ mod tests {
             draft: false,
             prerelease,
             published_at: None,
+            body: None,
             assets: vec![],
         }
     }
@@ -362,6 +409,38 @@ mod tests {
             })
         );
         assert_eq!(Feed::read("version: 1.0.0\n"), None);
+    }
+
+    #[test]
+    fn notes_read_as_release_mjs_writes_them() {
+        // The text `notesOf`'s test holds (`sdk/contract/test/version.test.ts`).
+        let body = "0.1763.0, built from c0e3041 on 2026-12-01: feat(release): a Dev is numbered by main's count\n\n- #1984 feat(release): a Dev is numbered by main's count\n- #1975 feat(engine): banda --version says its commit and its date\n";
+        assert_eq!(
+            Notes::read(body),
+            Some(Notes {
+                day: Some("2026-12-01".into()),
+                prs: vec![1975, 1984],
+            })
+        );
+        // A release with no PR since the one before it.
+        assert_eq!(
+            Notes::read(
+                "0.1763.0, built from c0e3041 on 2026-12-01: fix: a thing on 2026-11-30: again"
+            ),
+            Some(Notes {
+                day: Some("2026-12-01".into()),
+                prs: vec![],
+            })
+        );
+        // The notes of the releases before these say neither.
+        for old in [
+            "0.1776.0, built from dad9196: feat(release): one function on 2026-12-01",
+            "Built from 1fe6e7c: feat(workspaces): what an Agent opens",
+            "0.1.0, built from c0e3041 on 2026-13-01: no day",
+            "",
+        ] {
+            assert_eq!(Notes::read(old), None, "{old}");
+        }
     }
 
     #[test]

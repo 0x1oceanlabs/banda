@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest"
 import type { AppUpdate, UpdateState } from "@banda/contract/updates"
 import {
+  hoverOf,
+  knownOf,
   lookedOf,
   lookedWords,
   type MachineUpdates,
@@ -38,6 +40,8 @@ const ready: AppUpdate = {
   phase: "ready",
   version: "0.1.0-dev.642",
 }
+/** What a Banda Dev whose machines said no day and no PR knows. */
+const known = knownOf(app, [], now)
 
 describe("a machine is up to date only on the newest version found", () => {
   const on = (running: string, newest = running) =>
@@ -97,7 +101,9 @@ describe("a machine is up to date only on the newest version found", () => {
       machine,
       row: rowOf(machine, now, undefined, "0.1.0-dev.642"),
     }))
-    expect(titleOf(rows, "0.1.0-dev.642")).toEqual({ title: "Banda dev.642" })
+    expect(titleOf(rows, "0.1.0-dev.642", known)).toEqual({
+      title: "Banda Dev dev.642",
+    })
   })
 
   it("this machine out of reach is not said to be up to date, on the bar too", () => {
@@ -111,7 +117,9 @@ describe("a machine is up to date only on the newest version found", () => {
       machine,
       row: rowOf(machine, now, undefined, "0.1.0-dev.642"),
     }))
-    expect(titleOf(rows, "0.1.0-dev.642")).toEqual({ title: "Banda dev.642" })
+    expect(titleOf(rows, "0.1.0-dev.642", known)).toEqual({
+      title: "Banda Dev dev.642",
+    })
     expect(worstOf(undefined, rows)).toEqual({
       kind: "quiet",
       title: "Banda is stopped on this machine",
@@ -297,7 +305,7 @@ describe("this machine's row holds this window's app, as its engine says it", ()
       kind: "updating",
       version: "dev.642",
     })
-    expect(titleOf(rows, undefined).title).toBe("Updating to dev.642")
+    expect(titleOf(rows, undefined, known).title).toBe("Updating to dev.642")
   })
 
   it("an engine that stops with the app is asked nothing: the app's restart takes it", () => {
@@ -392,15 +400,15 @@ describe("the bar's icon and the title", () => {
   })
 
   it("the title says it in one line", () => {
-    expect(titleOf([waiting, failing], undefined).title).toBe(
+    expect(titleOf([waiting, failing], undefined, known).title).toBe(
       "Couldn't update m1pro"
     )
-    expect(titleOf([waiting, ok], undefined).title).toBe(
-      "Banda dev.642 is ready"
+    expect(titleOf([waiting, ok], undefined, known).title).toBe(
+      "Banda Dev dev.642 is ready"
     )
-    expect(titleOf([ok], "0.1.0-dev.642")).toEqual({
-      title: "Banda is up to date",
-      say: "dev.642 on every machine.",
+    expect(titleOf([ok], "0.1.0-dev.642", known)).toEqual({
+      title: "Banda Dev is up to date",
+      say: "dev.642",
     })
   })
 
@@ -426,5 +434,92 @@ describe("the bar's icon and the title", () => {
     )
     expect(plainOf("sha512 mismatch")).toBe("The download was broken.")
     expect(plainOf("odd")).toBe("Something went wrong.")
+  })
+})
+
+describe("a version is said by its number, its day and its PRs (ADR 0141, decision 1)", () => {
+  // The mock's day: 1763 is out today with two PRs, after 1751.
+  const today = Date.UTC(2026, 11, 1, 9, 0)
+  const notes = { day: "2026-12-01", prs: [1975, 1984] }
+  const on = (name: string, running: string, built: string, more = {}) =>
+    devbox({
+      host: name === "arc" ? undefined : name,
+      name,
+      said: said({ running, built, newest: "0.1763.0", notes, ...more }),
+    })
+  const arc = on("arc", "0.1751.0", "2026-11-28", {
+    ready: "0.1763.0",
+    waits: { ...waits, person: true },
+  })
+  const mac = on("mac", "0.1751.0", "2026-11-28")
+  const rowsOf = (machines: MachineUpdates[]) =>
+    machines.map((machine) => ({
+      machine,
+      row: rowOf(machine, today, undefined, "0.1763.0"),
+    }))
+
+  it("the head names the version ready, its day and its PRs under it", () => {
+    const machines = [arc, on("devbox", "0.1763.0", "2026-12-01"), mac]
+    const rows = rowsOf(machines)
+    const knows = knownOf(app, machines, today)
+    expect(titleOf(rows, "0.1763.0", knows)).toEqual({
+      title: "Banda Dev 1763 is ready",
+      say: "today",
+      prs: [1975, 1984],
+    })
+    // A machine behind says its number alone; the days are in its hover.
+    expect(rows[2]!.row).toMatchObject({
+      status: "1751",
+      why: "1763 is out.",
+    })
+    expect(hoverOf(rows[2]!.row, knows)).toBe("1751 · 28 Nov")
+    expect(hoverOf(rows[0]!.row, knows)).toBe("1751 · 28 Nov → 1763 · today")
+    expect(worstOf(app, [rows[2]!])).toEqual({
+      kind: "quiet",
+      title: "Banda Dev 1763 is out",
+    })
+  })
+
+  it("once every machine is up to date, the line under says which version", () => {
+    const machines = [on("arc", "0.1763.0", "2026-12-01")]
+    const knows = knownOf(app, machines, today + 24 * 60 * MINUTE)
+    expect(titleOf(rowsOf(machines), "0.1763.0", knows)).toEqual({
+      title: "Banda Dev is up to date",
+      say: "1763 · 1 Dec",
+      prs: [1975, 1984],
+    })
+  })
+
+  it("a release whose notes say nothing shows the head without them", () => {
+    const machines = [{ ...arc, said: { ...arc.said!, notes: undefined } }]
+    expect(
+      titleOf(rowsOf(machines), "0.1763.0", knownOf(app, machines, today))
+    ).toEqual({ title: "Banda Dev 1763 is ready" })
+  })
+
+  it("a build from a checkout says Banda Local and no number", () => {
+    // A build by hand runs the workspace's version, a packed one its own.
+    for (const running of ["0.1.0", "0.0.0-local"]) {
+      const local: AppUpdate = { name: "Banda Local", running, phase: "none" }
+      const here = devbox({
+        host: undefined,
+        said: {
+          running,
+          off: "A checkout's build never updates itself",
+          app: local,
+        },
+      })
+      const row = rowOf(here, today)
+      expect(row).toMatchObject({ kind: "off", status: "Off" })
+      expect(row.from).toBeUndefined()
+      const knows = knownOf(local, [here], today)
+      expect(hoverOf(row, knows)).toBeUndefined()
+      const rows = [{ machine: here, row }]
+      expect(titleOf(rows, running, knows)).toEqual({ title: "Banda Local" })
+      const ok = [{ machine: here, row: { ...row, kind: "ok" as const } }]
+      expect(titleOf(ok, running, knows)).toEqual({
+        title: "Banda Local is up to date",
+      })
+    }
   })
 })

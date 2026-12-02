@@ -50,6 +50,7 @@ export {
   type Names,
   notAnswered,
   onBattery,
+  buildName,
   otherBuild,
   type Ours,
   reachWords,

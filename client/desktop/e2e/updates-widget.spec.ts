@@ -28,34 +28,41 @@ test.afterEach(async () => {
 
 const MINUTE = 60_000
 
-/** What each engine says of its updates, by the machine's name. */
+/** What each engine says of its updates, by the machine's name: the day
+ * of the plain-version mock (`docs/research/2026-12-01-plain-version`),
+ * 1763 out today with two PRs, after 1751. */
 function states(now: number): Record<string, object> {
+  const newest = {
+    newest: "0.1763.0",
+    published: now - 20 * MINUTE,
+    looked: now - 3 * MINUTE,
+    // As the look read them in the release's notes.
+    notes: { day: new Date(now).toISOString().slice(0, 10), prs: [1975, 1984] },
+  }
   return {
     // This machine moved onto the newest between turns.
     laptop: {
-      running: "0.1.0-dev.642",
-      newest: "0.1.0-dev.642",
-      published: now - 20 * MINUTE,
-      looked: now - 3 * MINUTE,
-      updated: { from: "0.1.0-dev.640", at: now - 4 * MINUTE, idle: true },
+      ...newest,
+      running: "0.1763.0",
+      built: newest.notes.day,
+      updated: { from: "0.1751.0", at: now - 4 * MINUTE, idle: true },
       takes: "when-idle",
-      // Its app, as its main said it: dev.642 down.
+      // Its app, as its main said it: 1763 down.
       app: {
         name: "Banda Dev",
-        running: "0.1.0-dev.640",
+        running: "0.1751.0",
         always: true,
         phase: "ready",
-        version: "0.1.0-dev.642",
+        version: "0.1763.0",
       },
     },
     // arc has its copy in place and asks the Person, while two Threads
     // and a terminal run there.
     arc: {
-      running: "0.1.0-dev.640",
-      newest: "0.1.0-dev.642",
-      published: now - 20 * MINUTE,
-      looked: now - 3 * MINUTE,
-      ready: "0.1.0-dev.642",
+      ...newest,
+      running: "0.1751.0",
+      built: "2026-11-28",
+      ready: "0.1763.0",
       waits: { turns: 2, terminals: 1, person: true },
       takes: "ask",
     },
@@ -149,19 +156,34 @@ test("the update widget shows every machine in a word, asks before it stops Agen
   await expect(icon).toHaveAttribute("data-update", "ready", {
     timeout: 30_000,
   })
-  await expect(icon).toHaveAccessibleName("Banda dev.642 is ready")
+  await expect(icon).toHaveAccessibleName("Banda Dev 1763 is ready")
   await expect(icon).toHaveText("")
   await icon.click()
   const popover = page.locator("[data-slot=popover-content]")
   await expect(popover.locator("[data-update-title]")).toHaveText(
-    "Banda dev.642 is ready"
+    "Banda Dev 1763 is ready"
   )
+  // Under it, quietly: its day and the PRs it holds, each a link.
+  const say = popover.locator("[data-update-say]")
+  // The day is `today`, but for a run across midnight.
+  await expect(say).toHaveText(/^(today|\d+ \w+) · #1975, #1984$/)
+  await expect(say.getByRole("link", { name: "#1975" })).toHaveAttribute(
+    "href",
+    "https://github.com/0x1oceanlabs/banda/pull/1975"
+  )
+  // The keys stay on what the popover is for, not on a link.
+  await expect(say.getByRole("link").first()).not.toBeFocused()
   // This window's app is in its machine's row: one Update.
   await expect(popover.locator('[data-machine="window"]')).toHaveCount(0)
   const here = popover.locator('[data-machine="here"]')
   await expect(here).toContainText("laptop")
   await expect(here.getByRole("button", { name: "Update" })).toBeVisible()
   const there = popover.locator('[data-machine="arc"]')
+  // A row's hover has the days of what it runs and goes to.
+  await expect(there.getByText("arc", { exact: true })).toHaveAttribute(
+    "title",
+    /^1751 · 28 Nov( 2026)? → 1763 · (today|\d+ \w+)$/
+  )
   await expect(there.getByRole("button", { name: "Update" })).toBeVisible()
   await expect(popover).toContainText("Checked 3m ago")
   await expect(popover.getByRole("button", { name: "Check now" })).toBeVisible()
@@ -211,7 +233,7 @@ test("the update widget shows every machine in a word, asks before it stops Agen
     .click()
   await settings.getByRole("button", { name: /^arc / }).click()
   const arcUpdates = settings.locator('[data-key="arc.updates"]')
-  await expect(arcUpdates).toContainText("dev.640 → dev.642")
+  await expect(arcUpdates).toContainText("1751 → 1763")
   await expect(arcUpdates.getByRole("button", { name: "Update" })).toBeVisible()
   await expect(
     arcUpdates.getByRole("combobox", { name: "Restart for updates on arc" })

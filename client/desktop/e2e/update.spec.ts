@@ -49,11 +49,11 @@ test("Banda's update shows on the bar as it downloads, is ready, or cannot insta
   await composer.fill("slow please")
   await composer.press("Enter")
   tell(window, { ...known, phase: "ready", version: "0.1.0-dev.66" })
-  const ready = page.getByRole("button", { name: "Banda dev.66 is ready" })
+  const ready = page.getByRole("button", { name: "Banda Dev dev.66 is ready" })
   await expect(ready).toHaveText("")
   await ready.click()
   await expect(popover.locator("[data-update-title]")).toHaveText(
-    "Banda dev.66 is ready"
+    "Banda Dev dev.66 is ready"
   )
   await expect(here.getByRole("button", { name: "Update" })).toBeVisible()
   await page.screenshot({ path: "test-results/8-update-ready.png" })
@@ -89,7 +89,7 @@ test("Banda Dev's widget stays on the bar, and Check now asks the engine (ADR 00
   // With nothing to say it stands there, quiet.
   tell(window, { ...known, phase: "none" })
   const widget = page.locator("[data-update]")
-  await expect(widget).toHaveAccessibleName("Banda is up to date")
+  await expect(widget).toHaveAccessibleName("Banda Dev is up to date")
   await widget.click()
   const popover = page.locator("[data-slot=popover-content]")
   // Check now is the engine's look: a checkout's takes nothing, and
@@ -139,7 +139,7 @@ test("on macOS the widget says a version is out, with its brew command (ADR 0033
     command,
   })
 
-  await page.getByRole("button", { name: "Banda dev.66 is ready" }).click()
+  await page.getByRole("button", { name: "Banda Dev dev.66 is ready" }).click()
   const popover = page.locator("[data-slot=popover-content]")
   await expect(popover).toContainText("Run this in a terminal to update:")
   await expect(popover.getByText(command)).toBeVisible()
@@ -158,8 +158,8 @@ test("on macOS the widget says a version is out, with its brew command (ADR 0033
 test("Update is one call: the engine holds it for the Agents its restart would stop, asks the app, and the new window says it updated (ADR 0072, ADR 0137)", async () => {
   window = await startWindow()
   const { page } = window
-  const known = { name: "Banda", running: "0.2.0" }
-  const ready = { ...known, phase: "ready" as const, version: "0.3.0" }
+  const known = { name: "Banda", running: "0.1751.0" }
+  const ready = { ...known, phase: "ready" as const, version: "0.1763.0" }
   /** What this machine's engine says of its updates now. */
   const state = () =>
     JSON.parse(window.banda("update")) as {
@@ -175,7 +175,7 @@ test("Update is one call: the engine holds it for the Agents its restart would s
   await composer.fill("wait please")
   await composer.press("Enter")
   tell(window, ready)
-  await page.getByRole("button", { name: "Banda 0.3.0 is ready" }).click()
+  await page.getByRole("button", { name: "Banda 1763 is ready" }).click()
   const popover = page.locator("[data-slot=popover-content]")
   const here = popover.locator('[data-machine="here"]')
   await here.getByRole("button", { name: "Update" }).click()
@@ -189,7 +189,7 @@ test("Update is one call: the engine holds it for the Agents its restart would s
 
   // The window loads again: the wait is the engine's, and still there.
   await page.reload()
-  await page.getByRole("button", { name: "Banda 0.3.0 is ready" }).click()
+  await page.getByRole("button", { name: "Banda 1763 is ready" }).click()
   await expect(here).toContainText("After 1 Agent")
   await page.keyboard.press("Escape")
 
@@ -201,7 +201,7 @@ test("Update is one call: the engine holds it for the Agents its restart would s
   // The app says each step, and its row says it, with no button, while
   // nothing looks.
   tell(window, { ...ready, phase: "installing" })
-  await page.getByRole("button", { name: "Updating to 0.3.0" }).click()
+  await page.getByRole("button", { name: "Updating to 1763" }).click()
   await expect(here).toContainText("Installing")
   await expect(
     popover.getByRole("button", { name: "Check now" })
@@ -211,7 +211,7 @@ test("Update is one call: the engine holds it for the Agents its restart would s
   tell(window, { ...ready, phase: "restarting" })
   await expect(here).toContainText("Restarting")
   await expect(popover.locator("[data-update-title]")).toHaveText(
-    "Updating to 0.3.0"
+    "Updating to 1763"
   )
   await page.screenshot({ path: "test-results/8-update-restarting.png" })
   await page.keyboard.press("Escape")
@@ -219,11 +219,11 @@ test("Update is one call: the engine holds it for the Agents its restart would s
   // The new Banda says it updated until the Person closes it.
   tell(window, {
     ...known,
-    running: "0.3.0",
+    running: "0.1763.0",
     phase: "updated",
-    from: "0.2.0",
+    from: "0.1751.0",
   })
-  const updated = page.getByRole("button", { name: "Updated to 0.3.0" })
+  const updated = page.getByRole("button", { name: "Updated to 1763" })
   await expect(updated).toHaveText("")
   await updated.click()
   await expect(popover).toContainText("Updated just now.")
