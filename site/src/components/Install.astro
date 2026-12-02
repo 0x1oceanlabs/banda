@@ -1,9 +1,13 @@
 ---
 // Back on the wall: the night above ends in drips of paint, as the dive
-// began, and the gang asks the reader to join. macOS by Homebrew, Linux by AppImage.
+// began, and the gang asks the reader to join. macOS by Homebrew, Linux by
+// AppImage, Windows by its installer: Banda, the release marked Latest.
 import Icon from "./Icon.astro"
 
-const brew = "brew install --cask 0x1oceanlabs/banda/banda-dev"
+const brew = "brew install --cask 0x1oceanlabs/banda/banda"
+/** The Latest release's page: where a download goes until the script
+ * below has asked GitHub for the file itself, and when it cannot. */
+const latest = "https://github.com/0x1oceanlabs/banda/releases/latest"
 ---
 
 <section class="install" id="install" aria-labelledby="install-title">
@@ -56,8 +60,8 @@ const brew = "brew install --cask 0x1oceanlabs/banda/banda-dev"
       </p>
       <h2 id="install-title">Join the gang.</h2>
       <p>
-        Banda Dev is the build published today. Install it, open a Thread, and
-        start your first Agent.
+        Install Banda, open a Task, and start your first Agent. It updates
+        itself.
       </p>
     </div>
     <div class="os">
@@ -86,17 +90,57 @@ const brew = "brew install --cask 0x1oceanlabs/banda/banda-dev"
         <h3>
           Linux <span>x64 · AppImage</span>
         </h3>
-        <a class="dl" href="https://github.com/0x1oceanlabs/banda/releases">
-          <span>GitHub Releases</span>
+        <a class="dl" href={latest} data-file="-x86_64.AppImage">
+          <span data-file-name>Banda for Linux</span>
           <span class="go">Download</span>
         </a>
-        <p class="note">Only Banda Dev is published now.</p>
+      </div>
+      <div>
+        <h3>
+          Windows <span>x64 · Installer</span>
+        </h3>
+        <a class="dl" href={latest} data-file="-x64.exe">
+          <span data-file-name>Banda for Windows</span>
+          <span class="go">Download</span>
+        </a>
+        <p class="note">
+          Banda Dev, the build of every change, is for testing: it is on{" "}
+          <a href="https://github.com/0x1oceanlabs/banda/releases">
+            GitHub Releases
+          </a>
+          .
+        </p>
       </div>
     </div>
   </div>
 </section>
 
 <script>
+  // Each download goes to the file itself, once GitHub has said which
+  // files the Latest release holds: their names carry the version. Until
+  // then, and where GitHub does not answer, it goes to the release's page.
+  const downloads = document.querySelectorAll<HTMLAnchorElement>("[data-file]")
+  fetch("https://api.github.com/repos/0x1oceanlabs/banda/releases/latest")
+    .then((answer) => (answer.ok ? answer.json() : undefined))
+    .then(
+      (
+        release:
+          | { assets?: { name: string; browser_download_url: string }[] }
+          | undefined
+      ) => {
+        for (const link of downloads) {
+          const end = link.dataset.file!
+          const file = release?.assets?.find(
+            (asset) => /^banda-\d/.test(asset.name) && asset.name.endsWith(end)
+          )
+          if (!file) continue
+          link.href = file.browser_download_url
+          link.querySelector("[data-file-name]")!.textContent = file.name
+        }
+      }
+    )
+    .catch(() => {})
+
   const button = document.querySelector<HTMLButtonElement>("[data-copy]")!
   const label = button.querySelector("[data-copy-label]")!
   const command = document.querySelector("[data-cmd]")!.textContent ?? ""
@@ -295,5 +339,10 @@ const brew = "brew install --cask 0x1oceanlabs/banda/banda-dev"
     margin: 10px 0 0;
     font-size: 14px;
     color: var(--gallery-muted);
+  }
+  .note a {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
 </style>
