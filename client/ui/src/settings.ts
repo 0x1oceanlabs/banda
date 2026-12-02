@@ -48,7 +48,7 @@ export type SectionFile = {
 }
 
 export type Section = {
-  /** Its part of a link: `appearance` in `appearance/radius`. An App's
+  /** Its part of a link: `appearance` in `appearance/tile.border`. An App's
    * is the App's id. */
   id: string
   title: string

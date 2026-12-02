@@ -22,7 +22,7 @@ pub mod wallpaper;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-pub use theme::{Layer, Listed, Origin, Picked, Places, Theme, Wrong};
+pub use theme::{Found, Layer, Listed, Origin, Picked, Places, Preview, Theme, Wrong};
 use ts_rs::TS;
 pub use wallpaper::path_of;
 

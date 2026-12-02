@@ -154,6 +154,17 @@ Research, the same day: `docs/research/2026-11-09-platform-themes.md`
 6. **The surface stays three things:** the theme, the mode and the glass,
    in the sidebar foot's menu (ADR 0067), each theme as a small preview.
    The rest is in files.
+   _Amended 2026-12-02, by Roma, after a mock of Settings → Appearance:_
+   the surface is the theme, as cards with a small picture of each in
+   its own colours and corners; the mode; the glass; and two more, the
+   corners' roundness (`[shape] roundness`: square, softer, the theme's
+   or rounder) and the accent (`[colors] accent`: the theme's own or one
+   of seven colours, the theme's palette's by name). Settings →
+   Appearance draws them first, and the Banda menu (ADR 0098, decision
+   21) keeps the theme and the mode. `banda look themes` gives each
+   theme's picture, and marks the one `"platform"` names here. The rest
+   is in files; while Settings draws look.toml's other keys from its
+   schema, they stay as rows under these, but the old `radius`.
 
 7. **`theme.css` is planned, not built yet.** It gives an Agent a whole
    look of its own, but its `data-slot` names become an API Banda keeps.

@@ -1,7 +1,14 @@
 import { describe, expect, test, vi } from "vitest"
 import type { Look } from "@banda/contract/look"
-import type { Listed } from "@banda/contract/look"
-import { BEFORE, themeDetail, themeNowOf, themeRows, writeLook } from "./theme"
+import type { Listed, Preview } from "@banda/contract/look"
+import {
+  BEFORE,
+  themeCards,
+  themeDetail,
+  themeNowOf,
+  themeRows,
+  writeLook,
+} from "./theme"
 
 /** A look with the theme layers `names`, its schemes and look.toml's
  * keys: only what the theme's rows read of it. */
@@ -194,4 +201,78 @@ test("a row writes its key of look.toml in TOML, and what was refused goes to th
     ])
   )
   said.mockRestore()
+})
+
+describe("the themes as cards", () => {
+  /** A picture, told apart by its desk. */
+  const pic = (desk: string) => ({ desk }) as Preview
+  const listed: Listed[] = [
+    {
+      name: "banda-light",
+      mode: "light",
+      origin: "banda",
+      platform: true,
+      preview: pic("bl"),
+    },
+    {
+      name: "banda-dark",
+      mode: "dark",
+      origin: "banda",
+      platform: true,
+      preview: pic("bd"),
+    },
+    { name: "macos-light", mode: "light", origin: "banda", preview: pic("ml") },
+    { name: "macos-dark", mode: "dark", origin: "banda", preview: pic("md") },
+    { name: "omarchy", mode: "dark", origin: "current", preview: pic("o") },
+    {
+      name: "latte",
+      mode: "light",
+      origin: "yours",
+      folder: "/c/themes/latte",
+      preview: pic("l"),
+    },
+    { name: "nord", mode: "dark", origin: "omarchy", preview: pic("n") },
+  ]
+  const now = { theme: "platform", mode: "system" as const, both: true }
+  const said = (cards: ReturnType<typeof themeCards>) =>
+    cards.map((card) => [
+      card.value,
+      card.title,
+      card.line,
+      card.light?.desk,
+      card.dark?.desk,
+    ])
+
+  test("the menu's rows in its order, each with what it is and its schemes' pictures; this device's says the theme it takes", () => {
+    const cards = themeCards(now, listed)
+    expect(said(cards)).toEqual([
+      ["platform", "This device's", "Banda, here", "bl", "bd"],
+      ["banda", "Banda", "Light and dark", "bl", "bd"],
+      ["macos", "Banda macOS", "The Mac's, light and dark", "ml", "md"],
+      ["omarchy", "Banda Omarchy", "Follows Omarchy", undefined, "o"],
+      ["latte", "latte", "Yours · light only", "l", undefined],
+      ["nord", "nord", "Omarchy's · dark only", undefined, "n"],
+    ])
+    expect(cards.map((card) => card.current)).toEqual([
+      true,
+      ...Array<boolean>(5).fill(false),
+    ])
+    expect(cards.map((card) => card.id)).toEqual(
+      themeRows(now, listed).map((row) => row.id)
+    )
+  })
+
+  test("before the list answers: Banda's own, with no picture yet", () => {
+    expect(said(themeCards({ ...now, theme: "macos" }, []))).toEqual([
+      ["platform", "This device's", "The default", undefined, undefined],
+      ["banda", "Banda", "Light and dark", undefined, undefined],
+      [
+        "macos",
+        "Banda macOS",
+        "The Mac's, light and dark",
+        undefined,
+        undefined,
+      ],
+    ])
+  })
 })

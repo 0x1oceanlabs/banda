@@ -22,6 +22,8 @@ import {
 } from "lucide-react"
 import { DevicesSettings } from "../devices/Settings"
 import { modules } from "../modules"
+import { Appearance } from "./Appearance"
+import { DRAWN, FOUND, LOOK } from "./appearance-keys"
 import { General } from "./General"
 import { Keys } from "./Keys"
 import { MachinesSettings } from "./MachinesSettings"
@@ -31,7 +33,6 @@ import { showRows } from "./machines"
 import { PlaySound } from "./rows"
 import { SharingSettings } from "./SharingSettings"
 import { ProjectsSettings } from "./ProjectsSettings"
-import { ThemePicker } from "./ThemePicker"
 import { RULES_ROW, Shares, TilingRules, Width } from "./Tiling"
 
 export const SECTIONS: Section[] = [
@@ -89,10 +90,15 @@ export const SECTIONS: Section[] = [
     id: "appearance",
     title: "Appearance",
     icon: PaletteIcon,
-    files: [{ name: "look.toml" }],
+    // The theme's cards and this device's four rows are the Body's (ADR
+    // 0100, decision 6); the rest of the file, the schema's rows.
+    files: [
+      { name: LOOK, found: FOUND },
+      { name: LOOK, drawnKeys: DRAWN },
+    ],
     about:
-      "Layers, each over the one before: Banda, the theme, Hyprland, then your look.toml. Reset takes your line out, and the layer below shows again.",
-    custom: { theme: ThemePicker },
+      "How Banda looks on this device. Under the theme, each row is a layer over the one before: Banda, the theme, Hyprland, then your look.toml. Reset takes your line out, and the layer below shows again.",
+    Body: Appearance,
   },
   {
     // How the Tiling behaves (ADR 0127, decision 4): the Person's, one
