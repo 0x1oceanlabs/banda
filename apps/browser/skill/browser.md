@@ -113,14 +113,19 @@ tab in it, beside your Task, where the Person sees it. With none open,
 the tab opens on the machine itself, in a browser with no window, and
 its ID is 100001 or more. A tab stays where it opened. The Person
 watches a machine's tab from any of their devices, in a browser Pane
-beside your Task, and cannot act in it yet, so there:
+beside your Task, and acts in it there. In a machine's tab:
 
-- `browser_handoff` is refused: say in your message what you need.
-- A site the Person has not allowed is refused, not asked for on the
-  tab. The refusal names the setting that allows it: tell the Person why
-  you need the site, and end your turn.
+- `browser_handoff` hands it to the Person as a window's tab: end your
+  turn, and their message says when they are done.
+- The Person may stop you there. Your calls on that tab are then
+  refused until they let you drive again: say where you stopped and end
+  your turn.
+- A site the Person has not allowed is refused, and Banda asks them in
+  your Task: end your turn, and their message says what they chose.
 - Downloads go to the machine's Downloads folder, and the answer names
   the file's path.
+- `browser_close` closes it for everyone once you are done with it. A
+  tab in the window is the Person's to close.
 
 You see and drive only your Project's tabs, and the tabs your Person
 lent your Task. Your Project's are those its Agents opened, with
@@ -151,6 +156,7 @@ is not.
 | `browser_wait_for {tab, text? / ref? / url?, seconds?}` | Wait for one text, element ref or part of an address. |
 | `browser_screenshot {tab}` | See the viewport as an image, when the Person enabled screenshots. |
 | `browser_handoff {tab, why}` | Give the Person a step to do in the tab, then end your turn. |
+| `browser_close {tab}` | Close a tab of the machine's own browser, ID 100001 or more. |
 
 The tools' input schemas name their exact fields. A tab ID lasts until
 that page closes or Banda's window restarts; a machine's tab, until

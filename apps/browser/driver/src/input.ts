@@ -1,0 +1,298 @@
+/**
+ * What the Person does in a tab they watch (ADR 0132, decision 6, slice
+ * 3): their pointer, wheel, keys, text and fingers, as their Pane heard
+ * them over the page's picture, done in the page by CDP's `Input` domain
+ * on the tab's own session. A place is in the page's CSS pixels, as a
+ * frame's size is; `mods` are CDP's bits.
+ *
+ * Two things the Pane cannot see of the page are read from it here, by
+ * an expression that only reads: whether its focus is where one types,
+ * for a phone's keyboard, and the text selected in it, for the Person's
+ * clipboard when they copy or cut.
+ */
+import type { Input } from "@banda/contract/browser"
+import type { CDPSession } from "playwright-core"
+import { type Fields, fieldsOf, invalid } from "./decode"
+
+/** The most a batch holds: its inputs, and its texts together. */
+export const MOST = 256
+export const TEXT = 64 * 1024
+/** The most a copy carries. */
+const COPIED = 1024 * 1024
+
+/** CDP's bits for the keys held. */
+const CTRL = 2
+const META = 4
+
+const POINTER = {
+  move: "mouseMoved",
+  down: "mousePressed",
+  up: "mouseReleased",
+} as const
+const TOUCH = {
+  start: "touchStart",
+  move: "touchMove",
+  end: "touchEnd",
+  cancel: "touchCancel",
+} as const
+const BUTTONS = ["none", "left", "middle", "right"] as const
+
+/** The inputs `from` names, each checked: a batch of `MOST` at most,
+ * with `TEXT` of text. */
+export function inputsOf(from: Fields): Input[] {
+  const { inputs } = from
+  if (!Array.isArray(inputs)) throw invalid('"inputs" is not a list.')
+  if (inputs.length > MOST) throw invalid(`A batch has ${MOST} inputs at most.`)
+  let typed = 0
+  return inputs.map((each: unknown): Input => {
+    const input = fieldsOf(each)
+    if (!input) throw invalid("An input is an object.")
+    const number = (name: string): number => {
+      const value = input[name]
+      if (typeof value === "number" && Number.isFinite(value)) return value
+      throw invalid(`An input's "${name}" is not a number.`)
+    }
+    /** A count in a byte: the keys or buttons held, a click's number. */
+    const byte = (name: string): number => {
+      const value = number(name)
+      if (Number.isInteger(value) && value >= 0 && value <= 255) return value
+      throw invalid(`An input's "${name}" is not a count up to 255.`)
+    }
+    const string = (name: string): string => {
+      const value = input[name]
+      if (typeof value !== "string")
+        throw invalid(`An input's "${name}" is not a text.`)
+      typed += value.length
+      if (typed > TEXT)
+        throw invalid(`A batch has ${TEXT / 1024} KB of text at most.`)
+      return value
+    }
+    const one = <A extends string>(name: string, of: readonly A[]): A => {
+      const value = of.find((word) => word === input[name])
+      if (value === undefined)
+        throw invalid(`An input's "${name}" is not one of ${of.join(", ")}.`)
+      return value
+    }
+    switch (input.kind) {
+      case "pointer":
+        return {
+          kind: "pointer",
+          what: one("what", ["move", "down", "up"]),
+          x: number("x"),
+          y: number("y"),
+          button: one("button", BUTTONS),
+          buttons: byte("buttons"),
+          count: byte("count"),
+          mods: byte("mods"),
+        }
+      case "wheel":
+        return {
+          kind: "wheel",
+          x: number("x"),
+          y: number("y"),
+          dx: number("dx"),
+          dy: number("dy"),
+          mods: byte("mods"),
+        }
+      case "key":
+        return {
+          kind: "key",
+          what: one("what", ["down", "up"]),
+          key: string("key"),
+          code: string("code"),
+          mods: byte("mods"),
+          repeat: input.repeat === true,
+        }
+      case "text":
+        return { kind: "text", text: string("text") }
+      case "touch": {
+        const { points } = input
+        if (!Array.isArray(points) || points.length > 10)
+          throw invalid('A touch\'s "points" are ten fingers at most.')
+        return {
+          kind: "touch",
+          what: one("what", ["start", "move", "end", "cancel"]),
+          points: points.map((point: unknown) => {
+            const { id, x, y } = fieldsOf(point) ?? {}
+            const finite = (value: unknown): value is number =>
+              typeof value === "number" && Number.isFinite(value)
+            if (!finite(id) || !finite(x) || !finite(y))
+              throw invalid('A touch\'s point is {"id", "x", "y"}.')
+            return { id, x, y }
+          }),
+        }
+      }
+      default:
+        throw invalid('An input\'s "kind" is not one the driver knows.')
+    }
+  })
+}
+
+/** The keys with a name, by Windows' code for each, which Chromium
+ * takes a key by. */
+const NAMED = new Map<string, number>([
+  ["Backspace", 8],
+  ["Tab", 9],
+  ["Enter", 13],
+  ["Shift", 16],
+  ["Control", 17],
+  ["Alt", 18],
+  ["Pause", 19],
+  ["CapsLock", 20],
+  ["Escape", 27],
+  [" ", 32],
+  ["PageUp", 33],
+  ["PageDown", 34],
+  ["End", 35],
+  ["Home", 36],
+  ["ArrowLeft", 37],
+  ["ArrowUp", 38],
+  ["ArrowRight", 39],
+  ["ArrowDown", 40],
+  ["Insert", 45],
+  ["Delete", 46],
+  ["Meta", 91],
+  ["ContextMenu", 93],
+])
+/** The keys of signs, by where each is on the keyboard. */
+const SIGNS = new Map<string, number>([
+  ["Semicolon", 186],
+  ["Equal", 187],
+  ["Comma", 188],
+  ["Minus", 189],
+  ["Period", 190],
+  ["Slash", 191],
+  ["Backquote", 192],
+  ["BracketLeft", 219],
+  ["Backslash", 220],
+  ["BracketRight", 221],
+  ["Quote", 222],
+])
+
+/** Windows' code for the key DOM calls `key`, at `code`; 0 for one it
+ * has none for, which still types its text. */
+export function keyCodeOf(key: string, code: string): number {
+  const named = NAMED.get(key)
+  if (named !== undefined) return named
+  const f = /^F(\d{1,2})$/.exec(key)
+  if (f) return 111 + Number(f[1])
+  // Where the key is says which it is, whatever its layout types.
+  const letter = /^Key([A-Z])$/.exec(code)
+  if (letter) return letter[1]!.charCodeAt(0)
+  const digit = /^(Digit|Numpad)(\d)$/.exec(code)
+  if (digit) return (digit[1] === "Digit" ? 48 : 96) + Number(digit[2])
+  const sign = SIGNS.get(code)
+  if (sign !== undefined) return sign
+  return /^[a-z0-9]$/i.test(key) ? key.toUpperCase().charCodeAt(0) : 0
+}
+
+/** The text a key types as it goes down: its own when it is one
+ * character, and a new line's for Enter; none with Ctrl or Meta, which
+ * make it a command. */
+const typedBy = (key: string, mods: number): string | undefined => {
+  if (mods & (CTRL | META)) return undefined
+  if (key === "Enter") return "\r"
+  return [...key].length === 1 ? key : undefined
+}
+
+/** Does `input` in the page of `session`. */
+export function dispatch(session: CDPSession, input: Input): Promise<unknown> {
+  switch (input.kind) {
+    case "pointer":
+      return session.send("Input.dispatchMouseEvent", {
+        type: POINTER[input.what],
+        x: input.x,
+        y: input.y,
+        button: input.button,
+        buttons: input.buttons,
+        clickCount: input.count,
+        modifiers: input.mods,
+      })
+    case "wheel":
+      return session.send("Input.dispatchMouseEvent", {
+        type: "mouseWheel",
+        x: input.x,
+        y: input.y,
+        deltaX: input.dx,
+        deltaY: input.dy,
+        modifiers: input.mods,
+      })
+    case "key": {
+      const text =
+        input.what === "down" ? typedBy(input.key, input.mods) : undefined
+      const code = keyCodeOf(input.key, input.code)
+      return session.send("Input.dispatchKeyEvent", {
+        type:
+          input.what === "up"
+            ? "keyUp"
+            : text === undefined
+              ? "rawKeyDown"
+              : "keyDown",
+        key: input.key,
+        code: input.code,
+        modifiers: input.mods,
+        autoRepeat: input.repeat,
+        windowsVirtualKeyCode: code,
+        nativeVirtualKeyCode: code,
+        ...(text !== undefined && { text, unmodifiedText: text }),
+      })
+    }
+    case "text":
+      return session.send("Input.insertText", { text: input.text })
+    case "touch":
+      return session.send("Input.dispatchTouchEvent", {
+        type: TOUCH[input.what],
+        touchPoints: input.points.map(({ id, x, y }) => ({ id, x, y })),
+      })
+  }
+}
+
+/** Whether `input` copies or cuts: C or X going down with Ctrl or Meta.
+ * What is selected is read before it is done, as a cut takes it away. */
+export const copies = (input: Input) =>
+  input.kind === "key" &&
+  input.what === "down" &&
+  (input.mods & (CTRL | META)) !== 0 &&
+  /^[cx]$/i.test(input.key)
+
+/** Whether `input` may move the page's focus. */
+export const refocuses = (input: Input) =>
+  input.kind === "key" ||
+  input.kind === "text" ||
+  (input.kind === "pointer" && input.what === "up") ||
+  (input.kind === "touch" && input.what === "end")
+
+/** The element the page's focus is in, through its shadow trees and its
+ * own frames; another site's frame keeps its own. */
+const FOCUSED = `let at = document.activeElement
+  for (;;) {
+    let inner = null
+    try { inner = at?.shadowRoot?.activeElement ?? at?.contentDocument?.activeElement } catch {}
+    if (!inner) break
+    at = inner
+  }`
+
+/** Whether the page's focus is where one types: an input of a text
+ * kind, a textarea, or text one may edit. */
+export const TYPING = `(() => {
+  ${FOCUSED}
+  if (!at || at.disabled || at.readOnly) return false
+  if (at.tagName === "TEXTAREA") return true
+  if (at.tagName === "INPUT")
+    return ["text", "search", "url", "tel", "email", "password", "number"].includes(at.type)
+  return at.isContentEditable === true
+})()`
+
+/** The text selected in the page, or in the field its focus is in; a
+ * password's is not said. */
+export const SELECTED = `(() => {
+  ${FOCUSED}
+  let text = ""
+  if (at && (at.tagName === "TEXTAREA" || at.tagName === "INPUT")) {
+    try {
+      const { selectionStart: from, selectionEnd: to } = at
+      if (at.type !== "password" && from !== null && to !== null) text = at.value.slice(from, to)
+    } catch {}
+  } else text = String(at?.ownerDocument?.getSelection() ?? getSelection() ?? "")
+  return text.slice(0, ${COPIED})
+})()`

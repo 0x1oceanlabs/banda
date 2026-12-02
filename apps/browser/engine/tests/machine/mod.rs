@@ -5,7 +5,7 @@
 
 use super::{agent, answer, ask, open_with, project, window};
 use banda_browser::chromium::{Chromium, Pin};
-use banda_browser::{Browser, Driving, WatchEnd, Watched};
+use banda_browser::{Browser, Driving, Handed, Question, WatchEnd, Watched};
 use banda_kernel::host::Node;
 use banda_kernel::{
     AgentId, Caller, Code, Kernel, Participant, PersonId, ProjectId, Refusal, Stream,
@@ -974,17 +974,573 @@ async fn a_setup_that_stopped_or_not_now_tells_the_agent_and_its_task_is_not_ask
     assert_eq!(machine.facts("browser.asked").await.len(), 2);
 }
 
+impl Machine {
+    /// The Person calls `method` in the Project.
+    async fn person(&self, method: &str, params: Value) -> Result<Value, Refusal> {
+        let person = Participant::Person(self.owner);
+        (self.kernel)
+            .call(person, method, Some(self.project), None, params)
+            .await
+    }
+
+    /// The Agent `by` of the Project calls `method`.
+    async fn by(&self, by: AgentId, method: &str, params: Value) -> Result<Value, Refusal> {
+        let caller = Caller::agent(by, self.project);
+        self.kernel.call(caller, method, None, None, params).await
+    }
+
+    /// The Agent `by` opens a machine's tab, by its id.
+    async fn opened_by(&self, by: AgentId) -> u64 {
+        let open = json!({ "url": "http://localhost/" });
+        let said = self.by(by, "browser.open", open).await.unwrap();
+        let id = said.as_str().unwrap().strip_prefix("Opened tab ").unwrap();
+        id.split_once('.').unwrap().0.parse().unwrap()
+    }
+
+    /// The id of the watch the driver was last asked for.
+    fn watch_id(&self) -> u32 {
+        let heard = self.heard();
+        let began = heard.iter().rfind(|line| line["method"] == "watch");
+        began.unwrap()["params"]["watch"].as_u64().unwrap() as u32
+    }
+}
+
+/// A click of the left button at a place, as a Pane sends it.
+fn click() -> Value {
+    let pointer = |what: &str, button: &str, buttons: u8| json!({ "kind": "pointer", "what": what, "x": 10.5, "y": 20, "button": button, "buttons": buttons, "count": 1, "mods": 0 });
+    json!([pointer("down", "left", 1), pointer("up", "left", 0)])
+}
+
+/// The Person's acts in a machine's tab go to the driver as they came,
+/// under their own watch, and an Agent hears once that they acted (ADR
+/// 0132, decision 6; ADR 0029, decision 5).
 #[tokio::test]
-async fn a_machine_s_tab_is_not_handed_to_the_person_yet() {
+async fn the_person_acts_in_a_machine_s_tab_and_its_agent_hears_once_that_they_did() {
     let machine = Machine::new().await;
-    machine.open("http://localhost/").await;
-    let hand = json!({ "tab": 100_001, "why": "Sign in to GitHub" });
-    refused(
-        machine.call("browser.handoff", hand).await,
-        Code::Conflict,
-        "Your Person can watch this tab, and cannot act in it yet. Say what you need from them in your message instead.",
+    let (by, other) = (AgentId::new(), AgentId::new());
+    let tab = machine.opened_by(by).await;
+    // No setting for Agents stops the Person.
+    machine.settings("[agents]\nenabled = false\n");
+    let mut watch = machine.watch(tab).await.unwrap();
+    for _ in 0..3 {
+        told(&mut watch).await.unwrap();
+    }
+    let id = machine.watch_id();
+    let acts = json!({ "tab": tab, "watch": id, "inputs": click() });
+    let done = machine.person("browser.input", acts.clone()).await;
+    assert_eq!(done.unwrap(), Value::Null);
+    let heard = machine.heard().pop().unwrap();
+    assert_eq!(heard, json!({ "method": "input", "params": acts }));
+    machine.settings("");
+
+    // The Agent that drove it hears so in its next answer, once; one
+    // that comes later was not there.
+    let act = json!({ "tab": tab, "action": "click", "ref": "e2" });
+    let touched = "Clicked e2. The Person also acted on this page since your last snapshot. Take \
+                   a new snapshot before you act by ref.";
+    assert_eq!(
+        machine.by(by, "browser.act", act.clone()).await.unwrap(),
+        touched
     );
-    assert_eq!(machine.asked(), ["open"]);
+    assert_eq!(
+        machine.by(by, "browser.act", act.clone()).await.unwrap(),
+        "Clicked e2."
+    );
+    assert_eq!(
+        machine.by(other, "browser.act", act.clone()).await.unwrap(),
+        "Clicked e2."
+    );
+    // A pointer that only moves touches nothing, and an empty batch asks
+    // the driver nothing.
+    let moved = json!([{ "kind": "pointer", "what": "move", "x": 1, "y": 2, "button": "none", "buttons": 0, "count": 0, "mods": 0 }]);
+    let acts = json!({ "tab": tab, "watch": id, "inputs": moved });
+    machine.person("browser.input", acts).await.unwrap();
+    let asked = machine.asked();
+    let none = json!({ "tab": tab, "watch": id, "inputs": [] });
+    machine.person("browser.input", none).await.unwrap();
+    assert_eq!(machine.asked(), asked);
+    assert_eq!(
+        machine.by(by, "browser.act", act.clone()).await.unwrap(),
+        "Clicked e2."
+    );
+    // Both hear of the next act; a snapshot is new, and says nothing.
+    let wheel = json!([{ "kind": "wheel", "x": 1, "y": 2, "dx": 0, "dy": 120, "mods": 0 }]);
+    let acts = json!({ "tab": tab, "watch": id, "inputs": wheel });
+    machine.person("browser.input", acts).await.unwrap();
+    machine
+        .by(by, "browser.snapshot", json!({ "tab": tab }))
+        .await
+        .unwrap();
+    assert_eq!(
+        machine.by(by, "browser.act", act.clone()).await.unwrap(),
+        "Clicked e2."
+    );
+    assert_eq!(
+        machine.by(other, "browser.act", act.clone()).await.unwrap(),
+        touched
+    );
+    // The Person's own navigation touches it too.
+    let to = json!({ "tab": tab, "to": "reload" });
+    machine.person("browser.navigate", to).await.unwrap();
+    assert_eq!(machine.by(by, "browser.act", act).await.unwrap(), touched);
+
+    // What the page says back comes on the watch: where its focus is,
+    // for every watcher, and what was copied, for the one who did.
+    let mut beside = machine.watch(tab).await.unwrap();
+    for _ in 0..3 {
+        told(&mut beside).await.unwrap();
+    }
+    let typed = json!([
+        { "kind": "text", "text": "Roma" },
+        { "kind": "key", "what": "down", "key": "c", "code": "KeyC", "mods": 2, "repeat": false },
+    ]);
+    let acts = json!({ "tab": tab, "watch": id, "inputs": typed });
+    machine.person("browser.input", acts).await.unwrap();
+    // After the steps and the address it heard of meanwhile.
+    let typing = Some(Watched::Typing { on: true });
+    loop {
+        let said = told(&mut watch).await;
+        if !matches!(said, Some(Watched::State { .. } | Watched::Page { .. })) {
+            assert_eq!(said, typing);
+            break;
+        }
+    }
+    assert_eq!(
+        told(&mut watch).await,
+        Some(Watched::Copied {
+            text: "Roma".to_owned()
+        })
+    );
+    assert_eq!(told(&mut beside).await, typing);
+    let more = tokio::time::timeout(std::time::Duration::from_millis(200), beside.recv());
+    assert!(more.await.is_err(), "the copy is the other watch's alone");
+
+    // A watch that is none of the tab's acts in none.
+    let acts = json!({ "tab": tab, "watch": id + 100, "inputs": click() });
+    refused(
+        machine.person("browser.input", acts).await,
+        Code::Conflict,
+        &format!("The watch {} is none of tab {tab}'s.", id + 100),
+    );
+    // What is no input is refused before the driver hears.
+    let asked = machine.asked();
+    let amiss = json!({ "tab": tab, "watch": id, "inputs": [{ "kind": "poke" }] });
+    let amiss = machine.person("browser.input", amiss).await.unwrap_err();
+    assert_eq!(amiss.code, Code::Invalid);
+    assert_eq!(machine.asked(), asked);
+}
+
+/// Acting in a tab, stopping its Agent and taking it back are the
+/// Person's alone, and only in a machine's tab of the Project.
+#[tokio::test]
+async fn only_the_person_acts_stops_and_hands_back_and_only_in_a_machine_s_tab() {
+    let machine = Machine::new().await;
+    let tab = machine.open("http://localhost/").await;
+    let asked = machine.asked();
+    let one = json!({ "tab": tab });
+    let acts = json!({ "tab": tab, "watch": 1, "inputs": click() });
+    refused(
+        machine.call("browser.input", acts.clone()).await,
+        Code::Forbidden,
+        "Only your Person acts in a tab from their Pane. browser_act acts in it for you.",
+    );
+    for method in ["browser.stop", "browser.let_drive", "browser.hand_back"] {
+        refused(
+            machine.call(method, one.clone()).await,
+            Code::Forbidden,
+            "Only a Person decides what an Agent asked.",
+        );
+    }
+    // Another Project's tab is no tab, and so is one there is not.
+    let other = project(&machine.kernel, machine.owner, "Other").await;
+    let person = Participant::Person(machine.owner);
+    let calls = || {
+        [
+            ("browser.input", acts.clone()),
+            ("browser.stop", one.clone()),
+            ("browser.let_drive", one.clone()),
+            ("browser.hand_back", one.clone()),
+            ("browser.close", one.clone()),
+        ]
+    };
+    for (method, params) in calls() {
+        let answer = (machine.kernel).call(person, method, Some(other), None, params);
+        refused(answer.await, Code::NotFound, NO_TAB);
+        let mut none = json!({ "tab": 7, "watch": 1, "inputs": click() });
+        if method != "browser.input" {
+            none = json!({ "tab": 7 });
+        }
+        refused(
+            machine.person(method, none).await,
+            Code::NotFound,
+            "There is no tab 7: browser_tabs lists them.",
+        );
+    }
+    // In a window's tab the Person does all of it in the window.
+    let _window = window(&machine.kernel, machine.owner).await;
+    for (method, _) in calls() {
+        let mut params = json!({ "tab": 7, "watch": 1, "inputs": click() });
+        let mut said = "Tab 7 is in the window: your Person acts in it there.";
+        if method != "browser.input" {
+            params = json!({ "tab": 7 });
+        }
+        if method == "browser.close" {
+            said = "Tab 7 is in the window: your Person closes it there.";
+        }
+        refused(machine.person(method, params).await, Code::Conflict, said);
+    }
+    assert_eq!(machine.asked(), asked, "the driver heard of none of it");
+}
+
+const STOPPED: &str = "The Person stopped you on tab 100001. Do not use it until they let you \
+                       drive again: say where you stopped and end your turn, and they will tell \
+                       you.";
+
+/// Each call an Agent may make on a tab, with what it says when done.
+fn each_call(tab: u64) -> Vec<(&'static str, Value)> {
+    vec![
+        ("browser.snapshot", json!({ "tab": tab })),
+        ("browser.screenshot", json!({ "tab": tab })),
+        ("browser.navigate", json!({ "tab": tab, "to": "reload" })),
+        (
+            "browser.act",
+            json!({ "tab": tab, "action": "click", "ref": "e2" }),
+        ),
+        ("browser.wait_for", json!({ "tab": tab, "text": "Done" })),
+        ("browser.handoff", json!({ "tab": tab, "why": "Sign in" })),
+        ("browser.close", json!({ "tab": tab })),
+    ]
+}
+
+/// The Person stops the Agent that drives a machine's tab: its calls
+/// there are refused in the window's words until they let it drive
+/// again, another Agent's are not, and the tab's watchers hear of both
+/// (ADR 0132, decision 5).
+#[tokio::test]
+async fn the_person_stops_the_agent_that_drives_a_machine_s_tab_and_lets_it_drive_again() {
+    let machine = Machine::new().await;
+    machine.settings("[agents]\nscreenshots = true\n");
+    let (by, other) = (AgentId::new(), AgentId::new());
+    let tab = machine.opened_by(by).await;
+    let one = json!({ "tab": tab });
+    let mut watch = machine.watch(tab).await.unwrap();
+    let Some(Watched::State { driver, .. }) = [told(&mut watch).await, told(&mut watch).await]
+        .into_iter()
+        .nth(1)
+        .unwrap()
+    else {
+        panic!("no state");
+    };
+    told(&mut watch).await.unwrap();
+
+    assert_eq!(
+        machine.person("browser.stop", one.clone()).await.unwrap(),
+        Value::Null
+    );
+    assert_eq!(
+        told(&mut watch).await,
+        Some(waits(driver.clone(), Some(by), None))
+    );
+    let asked = machine.asked();
+    for (method, params) in each_call(tab) {
+        refused(
+            machine.by(by, method, params).await,
+            Code::Forbidden,
+            STOPPED,
+        );
+    }
+    assert_eq!(machine.asked(), asked, "the driver heard of none of it");
+    // A watcher that comes now hears it with the rest.
+    let mut late = machine.watch(tab).await.unwrap();
+    told(&mut late).await.unwrap();
+    assert_eq!(
+        told(&mut late).await,
+        Some(waits(driver.clone(), Some(by), None))
+    );
+    drop(late);
+    // Another Agent is not stopped, nor is the stopped one elsewhere.
+    let to = json!({ "tab": tab, "to": "reload" });
+    machine.by(other, "browser.navigate", to).await.unwrap();
+    let elsewhere = machine.opened_by(by).await;
+    let read = json!({ "tab": elsewhere });
+    machine.by(by, "browser.snapshot", read).await.unwrap();
+    // The other's step shows on the watch: the stop stands.
+    let Some(Watched::State {
+        driver: reading,
+        stopped,
+        ..
+    }) = told(&mut watch).await
+    else {
+        panic!("no state");
+    };
+    assert_eq!(reading.unwrap().agent, other.to_string());
+    assert_eq!(stopped, Some(by.to_string()));
+    assert_eq!(told(&mut watch).await, Some(page("reload")));
+
+    machine
+        .person("browser.let_drive", one.clone())
+        .await
+        .unwrap();
+    let Some(Watched::State { stopped: None, .. }) = told(&mut watch).await else {
+        panic!("still stopped");
+    };
+    machine
+        .by(by, "browser.snapshot", one.clone())
+        .await
+        .unwrap();
+
+    // A tab no Agent called on has none to stop: nothing changes.
+    let own = machine.person("browser.open", json!({})).await.unwrap();
+    assert!(own.as_str().unwrap().starts_with("Opened tab 100003."));
+    let own = json!({ "tab": 100_003 });
+    machine.person("browser.stop", own.clone()).await.unwrap();
+    machine
+        .person("browser.let_drive", own.clone())
+        .await
+        .unwrap();
+    machine.by(by, "browser.snapshot", own).await.unwrap();
+}
+
+/// An Agent hands a machine's tab to the Person: no Agent uses it until
+/// they hand it back, which answers whose step it was, for their Pane to
+/// tell that Agent (ADR 0132, decision 5).
+#[tokio::test]
+async fn an_agent_hands_a_machine_s_tab_to_the_person_who_hands_it_back() {
+    let machine = Machine::new().await;
+    machine.settings("[agents]\nscreenshots = true\n");
+    let (by, other) = (AgentId::new(), AgentId::new());
+    let tab = machine.opened_by(by).await;
+    let one = json!({ "tab": tab });
+    let mut watch = machine.watch(tab).await.unwrap();
+    for _ in 0..3 {
+        told(&mut watch).await.unwrap();
+    }
+    refused(
+        machine.person("browser.hand_back", one.clone()).await,
+        Code::Conflict,
+        "Tab 100001 is not handed over.",
+    );
+    refused(
+        machine
+            .person("browser.handoff", json!({ "tab": tab, "why": "Sign in" }))
+            .await,
+        Code::Conflict,
+        "Only an Agent hands a tab over.",
+    );
+
+    let hand = json!({ "tab": tab, "why": "  Sign in to GitHub. " });
+    assert_eq!(
+        machine.by(by, "browser.handoff", hand).await.unwrap(),
+        "Handed tab 100001 to your Person. End your turn now: their message says when they \
+         are done, and you carry on then."
+    );
+    let handed = Handed {
+        agent: by.to_string(),
+        why: "Sign in to GitHub".to_owned(),
+    };
+    let Some(Watched::State {
+        handed: Some(said),
+        stopped: None,
+        ..
+    }) = told(&mut watch).await
+    else {
+        panic!("not handed");
+    };
+    assert_eq!(said, handed);
+    let asked = machine.asked();
+    for (method, params) in each_call(tab) {
+        refused(
+            machine.by(by, method, params.clone()).await,
+            Code::Forbidden,
+            "You handed tab 100001 to the Person: \"Sign in to GitHub\". Do not use it until \
+             they hand it back: end your turn, and their message says when.",
+        );
+        refused(
+            machine.by(other, method, params).await,
+            Code::Forbidden,
+            "Tab 100001 is the Person's now, for a step of theirs. Do not use it until they \
+             hand it back.",
+        );
+    }
+    assert_eq!(machine.asked(), asked, "the driver heard of none of it");
+    // The Person does their step there meanwhile.
+    let to = json!({ "tab": tab, "to": "http://localhost/signed-in" });
+    machine.person("browser.navigate", to).await.unwrap();
+    assert_eq!(
+        told(&mut watch).await,
+        Some(page("http://localhost/signed-in"))
+    );
+
+    assert_eq!(
+        machine
+            .person("browser.hand_back", one.clone())
+            .await
+            .unwrap(),
+        json!(handed)
+    );
+    let Some(Watched::State { handed: None, .. }) = told(&mut watch).await else {
+        panic!("still handed");
+    };
+    refused(
+        machine.person("browser.hand_back", one.clone()).await,
+        Code::Conflict,
+        "Tab 100001 is not handed over.",
+    );
+    for agent in [by, other] {
+        machine
+            .by(agent, "browser.snapshot", one.clone())
+            .await
+            .unwrap();
+    }
+    // Where the Person turned the tools off, nothing is handed over.
+    machine.settings("[agents]\nenabled = false\n");
+    refused(
+        machine
+            .by(by, "browser.handoff", json!({ "tab": tab, "why": "Pay" }))
+            .await,
+        Code::Forbidden,
+        "Banda's browser tools are disabled in Settings → Browser.",
+    );
+}
+
+/// The Person's Pane opens a tab on the machine while a window is open
+/// there; an Agent's tab opens in the window all the same.
+#[tokio::test]
+async fn the_person_opens_a_tab_on_the_machine_beside_an_open_window_and_no_agent_does() {
+    let machine = Machine::new().await;
+    let (kernel, project) = (&machine.kernel, machine.project);
+    let mut hear = window(kernel, machine.owner).await;
+    let open = json!({ "url": "http://localhost/a", "machine": true });
+    let opened = machine.person("browser.open", open.clone()).await.unwrap();
+    assert_eq!(
+        opened,
+        "Opened tab 100001. Tab 100001 shows http://localhost/a, titled \"Page\"."
+    );
+    let heard = machine.heard().pop().unwrap();
+    assert_eq!(heard["method"], "open");
+    assert_eq!(heard["params"]["url"], "http://localhost/a");
+    // It is the Person's: no Agent's step shows on it.
+    assert_eq!(heard["params"]["agent"], Value::Null);
+    assert_eq!(heard["params"]["machine"], Value::Null);
+    // Its Project's Agents reach it as any machine's tab.
+    machine
+        .said("browser.snapshot", json!({ "tab": 100_001 }))
+        .await;
+
+    // An Agent's flag is not heard: the window opens its tab, and is
+    // told of no flag.
+    let opening = ask(kernel, project, "browser.open", open);
+    let asked = hear.recv().await.unwrap();
+    assert_eq!(asked["method"], "browser.open");
+    assert_eq!(asked["params"], json!({ "url": "http://localhost/a" }));
+    answer(
+        kernel,
+        machine.owner,
+        &asked,
+        json!(super::shown("", false)),
+    )
+    .await;
+    let opened = opening.await.unwrap().unwrap();
+    assert!(opened.as_str().unwrap().starts_with("Opened tab 9."));
+    assert_eq!(machine.asked(), ["open", "where", "snapshot"]);
+    // Without the flag, the Person's tab opens in the window too.
+    let kernel = kernel.clone();
+    let person = Participant::Person(machine.owner);
+    let opening = tokio::spawn(async move {
+        (kernel.call(person, "browser.open", Some(project), None, json!({}))).await
+    });
+    let asked = hear.recv().await.unwrap();
+    assert_eq!(asked["method"], "browser.open");
+    answer(
+        &machine.kernel,
+        machine.owner,
+        &asked,
+        json!(super::shown("", false)),
+    )
+    .await;
+    opening.await.unwrap().unwrap();
+}
+
+/// `browser_close` closes a machine's tab for everyone, and its watches
+/// end; an Agent closes only its Project's, and no window's tab.
+#[tokio::test]
+async fn a_machine_s_tab_is_closed_for_everyone_by_its_project_s_agent_or_the_person() {
+    let machine = Machine::new().await;
+    let other = project(&machine.kernel, machine.owner, "Home").await;
+    let tab = machine.open("http://localhost/").await;
+    let one = json!({ "tab": tab });
+    let mut watch = machine.watch(tab).await.unwrap();
+    for _ in 0..3 {
+        told(&mut watch).await.unwrap();
+    }
+    let asked = machine.asked();
+    refused(
+        machine.call_in(other, "browser.close", one.clone()).await,
+        Code::NotFound,
+        NO_TAB,
+    );
+    machine.settings("[agents]\nenabled = false\n");
+    refused(
+        machine.call("browser.close", one.clone()).await,
+        Code::Forbidden,
+        "Banda's browser tools are disabled in Settings → Browser.",
+    );
+    assert_eq!(machine.asked(), asked, "the driver heard of none of it");
+    machine.settings("");
+
+    assert_eq!(
+        machine.said("browser.close", one.clone()).await,
+        "Closed tab 100001."
+    );
+    assert_eq!(
+        told(&mut watch).await,
+        Some(Watched::Ended {
+            why: WatchEnd::Closed,
+            message: "Tab 100001 was closed.".to_owned()
+        })
+    );
+    assert_eq!(told(&mut watch).await, None);
+    // It is no tab any more: the driver is not asked of it again.
+    let asked = machine.asked();
+    refused(
+        machine.call("browser.close", one.clone()).await,
+        Code::NotFound,
+        NO_TAB,
+    );
+    refused(
+        machine.call("browser.snapshot", one).await,
+        Code::NotFound,
+        NO_TAB,
+    );
+    assert_eq!(machine.asked(), asked);
+    // The Person closes one too.
+    let tab = machine.open("http://localhost/").await;
+    assert_eq!(
+        machine
+            .person("browser.close", json!({ "tab": tab }))
+            .await
+            .unwrap(),
+        "Closed tab 100002."
+    );
+    assert_eq!(
+        machine.call("browser.tabs", Value::Null).await.unwrap(),
+        json!([])
+    );
+
+    // A window's tab is the Person's to close there.
+    let _window = window(&machine.kernel, machine.owner).await;
+    refused(
+        machine.call("browser.close", json!({ "tab": 7 })).await,
+        Code::Conflict,
+        "Tab 7 is in the window: your Person closes it there.",
+    );
+    refused(
+        machine
+            .call("browser.close", json!({ "tab": 100_009 }))
+            .await,
+        Code::NotFound,
+        "There is no tab 100009: browser_tabs lists them.",
+    );
 }
 
 #[tokio::test]
@@ -1102,6 +1658,18 @@ async fn told(watch: &mut Stream) -> Option<Watched> {
         .map(|said| serde_json::from_value(said).unwrap())
 }
 
+/// Who drives a tab and who waits in it, as a watch says them with no
+/// site asked for.
+fn waits(driver: Option<Driving>, stopped: Option<AgentId>, handed: Option<Handed>) -> Watched {
+    Watched::State {
+        driver,
+        asks: None,
+        question: None,
+        stopped: stopped.map(|agent| agent.to_string()),
+        handed,
+    }
+}
+
 fn page(url: &str) -> Watched {
     Watched::Page {
         url: url.to_owned(),
@@ -1140,7 +1708,7 @@ async fn the_person_watches_a_machine_s_tab_and_acks_each_frame() {
             at: None,
         })
     };
-    let state = |driver| Watched::State { driver, asks: None };
+    let state = |driver| waits(driver, None, None);
     assert_eq!(
         told(&mut watch).await,
         Some(state(driving("Opening a new tab")))
@@ -1349,10 +1917,18 @@ async fn a_watch_says_the_site_its_agent_asks_for() {
         step: "Going there".to_owned(),
         at: None,
     });
+    let asked_id = std::cell::RefCell::new(String::new());
     let state = |asks: Option<&str>| {
         Some(Watched::State {
             driver: driver.clone(),
             asks: asks.map(str::to_owned),
+            // Its Question in the Task, for a Pane to answer it there.
+            question: asks.map(|_| Question {
+                thread: thread.to_string(),
+                ask: asked_id.borrow().clone(),
+            }),
+            stopped: None,
+            handed: None,
         })
     };
     assert_eq!(told(&mut watch).await, state(None));
@@ -1362,6 +1938,8 @@ async fn a_watch_says_the_site_its_agent_asks_for() {
     );
     // Its read asks in its Task.
     machine.reads(by, thread, tab).await.unwrap_err();
+    let id = machine.facts("browser.asked").await[0].payload["ask"].clone();
+    id.as_str().unwrap().clone_into(&mut asked_id.borrow_mut());
     assert_eq!(told(&mut watch).await, state(Some("github.com")));
     // A watcher that comes now hears it with the rest.
     let mut late = machine.watch(tab).await.unwrap();
@@ -1371,7 +1949,6 @@ async fn a_watch_says_the_site_its_agent_asks_for() {
     );
     assert_eq!(told(&mut late).await, state(Some("github.com")));
     // The Person answers: it asks no more.
-    let id = machine.facts("browser.asked").await[0].payload["ask"].clone();
     (machine.says("question.answered", thread, &id, Some("once"))).await;
     assert_eq!(told(&mut watch).await, state(None));
 }
@@ -1487,7 +2064,12 @@ async fn live_an_agent_opens_a_page_on_the_machine_and_its_person_watches_it() {
         .chromium(Chromium::at(chromium))
         .driven_by(Some(node()), vec![dist]);
     let machine = Machine::with(tempfile::tempdir().unwrap(), browser).await;
-    let at = served("<title>Live</title><h1>Banda reads this</h1><button>Go</button>").await;
+    let at = served(
+        "<title>Live</title><h1>Banda reads this</h1>\
+         <button style=\"position: fixed; left: 0; top: 0; width: 200px; height: 60px\" \
+         onclick=\"this.textContent = 'Went'\">Go</button>",
+    )
+    .await;
 
     let opened = machine.said("browser.open", json!({ "url": at })).await;
     assert_eq!(
@@ -1512,7 +2094,10 @@ async fn live_an_agent_opens_a_page_on_the_machine_and_its_person_watches_it() {
             title: "Live".to_owned()
         })
     );
-    let Some(Watched::State { driver, asks: None }) = told(&mut watch).await else {
+    let Some(Watched::State {
+        driver, asks: None, ..
+    }) = told(&mut watch).await
+    else {
         panic!("no state");
     };
     assert_eq!(driver.unwrap().step, "Reading the page");
@@ -1546,4 +2131,24 @@ async fn live_an_agent_opens_a_page_on_the_machine_and_its_person_watches_it() {
         .said("browser.snapshot", json!({ "tab": 100_001 }))
         .await;
     assert!(read.contains("Banda reads this"), "{read}");
+
+    // The Person presses the button from their Pane, and the Agent's
+    // next answer says they acted; then the Agent closes the tab.
+    let by = AgentId::new();
+    let read = json!({ "tab": 100_001 });
+    machine.by(by, "browser.snapshot", read).await.unwrap();
+    let acts = json!({ "tab": 100_001, "watch": id, "inputs": click() });
+    machine.person("browser.input", acts).await.unwrap();
+    let wait = json!({ "tab": 100_001, "text": "Went" });
+    let waited = machine.by(by, "browser.wait_for", wait).await.unwrap();
+    let waited = waited.as_str().unwrap();
+    assert!(waited.contains("The Person also acted"), "{waited}");
+    assert_eq!(
+        machine
+            .said("browser.close", json!({ "tab": 100_001 }))
+            .await,
+        "Closed tab 100001."
+    );
+    let tabs = machine.call("browser.tabs", Value::Null).await.unwrap();
+    assert_eq!(tabs, json!([]));
 }

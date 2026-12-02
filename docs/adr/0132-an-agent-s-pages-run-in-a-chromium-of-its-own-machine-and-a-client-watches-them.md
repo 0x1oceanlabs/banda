@@ -844,3 +844,159 @@ window and on the web client, to look at only. Roma's picks of
     closes.
   - Slice 3: the Person acting, Stop, the site's answer on the pill,
     handoff, "Open on arc", closing a machine's tab.
+
+### The Person acts (slice 3, part a)
+
+_The engine and the driver alone, by Roma's picks of 2026-12-02 on the
+mock. The Pane that sends the acts and draws the waits is part b. All of
+it adds to the contract: a Pane of part 2b on an older or a newer machine
+works as before._
+
+- **`browser.input {tab, watch, inputs}`** is what the Person did over
+  the page's picture, in order (`apps/browser/engine/src/acting.rs`).
+  An `Input` is one of, by its `kind`, with a place in the page's CSS
+  pixels, as a frame's `width` and `height` are, and `mods` in CDP's
+  bits (Alt 1, Ctrl 2, Meta 4, Shift 8):
+  - `pointer {what, x, y, button, buttons, count, mods}`: `move`,
+    `down` or `up`;
+  - `wheel {x, y, dx, dy, mods}`;
+  - `key {what, key, code, mods, repeat}`: `down` or `up`, `key` and
+    `code` as DOM's `KeyboardEvent` has them;
+  - `text {text}`: typed, pasted or composed text, put in at the caret;
+  - `touch {what, points}`: `start`, `move`, `end` or `cancel`, and the
+    fingers on the page after it, each `{id, x, y}`, as DOM's
+    `TouchEvent.touches`: none once the last one lifted.
+
+  `watch` is the Pane's own watch of the tab. It answers nothing. Only
+  the Person acts so: an Agent is refused, "Only your Person acts in a
+  tab from their Pane. browser_act acts in it for you." No site's rule
+  applies and neither switch of `browser.toml`'s `[agents]`. It needs
+  `Write`, not `watch`'s `Read`: a call that needs `Read` is a read,
+  which a client may send late and again (ADR 0106, law 4), and an act
+  is sent once.
+- **The driver does each by CDP's `Input` domain**, on the tab's own
+  session (`apps/browser/driver/src/input.ts`), in an order of the
+  tab's own that is not the tab's turn: an Agent's `browser_wait_for`
+  may hold that for a minute. Nothing locks, and both may act.
+  - A key goes by Windows' code for it, which Chromium takes a key by:
+    from its name, or from where it is on the keyboard. A key that
+    types sends its text itself, as `keyDown` with `text`: one whose
+    `key` is one character, and Enter, unless Ctrl or Meta is held.
+  - A batch has 256 inputs at most, and 64 KB of text; more is refused,
+    and so is an input that is none, by the field.
+  - A watch that is none of the tab's is refused: "The watch 7 is none
+    of tab 100001's."
+  - A dialog the page opens stops it: the acts left in the batch are
+    not done, and none is while it shows.
+- **The layout follows who acted last** (decision 6): an input from a
+  watch the page is not laid out for lays it out for that watch first,
+  and that watch is then the last of those that came, so when it goes
+  the page is for the latest of the rest, as part 2a has it. Opening a
+  watch still lays the page out for it.
+- **`typing {on}`** on the watch: whether the page's focus is where one
+  types, an input of a text kind, a textarea, or text one may edit,
+  through shadow trees and the page's own frames. The driver reads it
+  from the page after an input that may move the focus (a pointer up, a
+  touch's end, a key, text), as a new document loads, and as a watch
+  begins, and tells every watcher when it changed. A new watcher hears
+  it with `page` and `state`, when it is on.
+- **`copied {text}`** on the watch that pressed the keys, and no other:
+  the text selected in the page, or in the field its focus is in, read
+  as C or X goes down with Ctrl or Meta, before the key is done, as a
+  cut takes it away. 1 MB at most; nothing when nothing is selected,
+  and never a password field's.
+- **The waits are the engine's, with the tab** (decision 5;
+  `machine.rs`): the Agent whose call came to it last, the Agent the
+  Person stopped, and the Agent that handed it over with its why. They
+  go with the tab, and with the driver.
+  - `browser.stop {tab}` stops the Agent whose call came last, until
+    `browser.let_drive {tab}`. With none to stop, nothing changes.
+    Every call of that Agent on that tab is refused then, in the
+    window's words: "The Person stopped you on tab 100001. Do not use
+    it until they let you drive again: say where you stopped and end
+    your turn, and they will tell you." Other Agents are not stopped,
+    nor that one on another tab.
+  - `browser_handoff` on a machine's tab is refused no more: the tab
+    waits as handed over, and the answer is the window's. Every
+    Agent's call there is refused until `browser.hand_back {tab}`: to
+    the one that handed it, "You handed tab 100001 to the Person: "Sign
+    in to GitHub". Do not use it until they hand it back: end your
+    turn, and their message says when."; to another, "Tab 100001 is the
+    Person's now, for a step of theirs. Do not use it until they hand
+    it back." `hand_back` answers `{agent, why}` of the handoff it
+    ended, for the Pane to tell that Agent in its Task, as the window's
+    does; a tab not handed over is refused, "Tab 100001 is not handed
+    over."
+  - The three need `Decide`, so the kernel refuses an Agent: "Only a
+    Person decides what an Agent asked."
+  - A wait refuses before the site's rule is asked, and before the
+    driver hears.
+- **`state` says the waits**: `stopped`, the stopped Agent's id;
+  `handed {agent, why}`; and `question {thread, ask}` beside `asks`,
+  the Question in the Task that asks for the site, which a Pane answers
+  through `agents.answer` with `once`, `always` or `deny`: one road,
+  and the card in the Task closes itself. A change of any is told at
+  once, as `asks` is. No state is said before the driver said who
+  drives.
+- **An Agent hears once that the Person acted** (ADR 0029, decision
+  5): each Agent that called on the tab has `touched` true in its next
+  answer that says where the tab is, and a snapshot is new. A pointer
+  that only moves touches nothing; a down, a wheel, a key, text, a
+  touch and the Person's own `browser.navigate` do. The engine keeps
+  it, which hears each of the Person's acts; the driver's answer says
+  false.
+- **`browser.close {tab}`**, the tool `browser_close` (question 10),
+  closes a machine's tab for everyone, and its watches end `closed`. It
+  answers "Closed tab 100001." An Agent closes its Project's, where the
+  tools are on and no wait holds it; another Project's is a tab there
+  is not. A window's tab is refused: "Tab 7 is in the window: your
+  Person closes it there." The four calls above say of one, "Tab 7 is
+  in the window: your Person acts in it there."
+- **`browser.open {url, machine}`**: `machine: true` opens the tab on
+  the machine even while a window is open there. Only the Person's is
+  heard; an Agent's tab opens where it did, the window is told of no
+  flag, and the tool's schema has none. A Person's tab shows no
+  Agent's step.
+- **A file chooser a page opens is cancelled**, and the page hears its
+  `cancel`: `Page.setInterceptFileChooserDialog` with `cancel`, on the
+  tab's session. Playwright's `filechooser` could only set no files,
+  which the page hears as a change.
+- **Tried:** the driver's tests on Chrome for Testing 156 on devbox,
+  sandbox on: a click by the pointer, trusted and by the left button;
+  keys typing into a field, with Shift, Backspace and a Cyrillic
+  letter; text put in at the caret; the wheel; a finger's tap on a
+  phone's page, and in a field; `typing` on and off, to each watcher
+  and to one that comes; Ctrl+A, Ctrl+C and Ctrl+X in a field and
+  Meta+C on a triple click's selection, each to the watch that pressed
+  it alone; the layout following who acted, and the last of the rest
+  once that one went; a click landing while an Agent's `wait_for` held
+  the tab's turn; a dialog stopping a batch; the bounds and the
+  refusals; a file chooser; the tab closing for three watchers. The
+  engine's tests with their own driver: each refusal above in its
+  words, for an Agent, another Project and a window's tab; stop and
+  let drive, handoff and hand back, with their `state` events; the
+  Question's thread and ask; `touched`, once; `machine` beside an open
+  window; `browser_close`; `typing` and `copied` handed on. By hand,
+  the engine part with the real driver and Chromium (the test
+  `live_…`): the Person's click, the Agent's answer saying so, and
+  `browser_close`. **Not tried:** a Pane, so no real pointer, keyboard
+  or phone; a real link between two machines; a real Harness; macOS
+  and Windows, and so Meta's editing keys on a Mac's Chromium.
+- **Not yet:**
+  - The Pane: part b.
+  - Issues, each: a page's own copy button, which presses no keys;
+    pasting pictures and files, and choosing a file; a draft of an
+    input method, before its text; the pointer's shape; sound.
+  - `browser.tabs` says `driven` false of a machine's tab: slice 4.
+  - A call of the stopped Agent that runs as the Person stops it ends
+    by itself: the window's ends at once.
+  - A page dialog on a machine's tab is answered by an Agent's
+    `browser_act` alone: the Person's acts do not reach a page that
+    shows one.
+  - One Agent is stopped in a tab at a time: stopping the next one that
+    drives it lets the first drive again.
+  - A focus that an Agent's act or the page's own script moved is told
+    at the Person's next act, not at once.
+  - On a Mac's Chromium, Meta with A, C, X, V or Z may edit nothing:
+    the driver names no editing command with the key, as Playwright
+    does there. Untried.

@@ -14,7 +14,7 @@ import { basename, join } from "node:path"
 import { createInterface } from "node:readline"
 import { PassThrough } from "node:stream"
 import { setTimeout as sleep } from "node:timers/promises"
-import type { ReadTab, Screenshot, Shown } from "@banda/contract/browser"
+import type { Input, ReadTab, Screenshot, Shown } from "@banda/contract/browser"
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest"
 import { browsers, type Calls, type Options } from "./browsers"
 import type { Watching } from "./watch"
@@ -69,6 +69,25 @@ const LAYOUT = `<meta name="viewport" content="width=device-width, initial-scale
   const say = () => out.textContent = "wide " + innerWidth + " high " + innerHeight +
     " ratio " + devicePixelRatio.toFixed(2) + (coarse.matches ? " touch" : " mouse")
   addEventListener("resize", say); coarse.addEventListener("change", say); say()
+</script>`
+
+/** A page for the Person's hands: each thing at a place of its own, and
+ * what happened said in words. */
+const ACT = `<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Act</title>
+<style>body { margin: 0; height: 3000px } body > * { position: fixed; left: 0; margin: 0; width: 300px; height: 30px; box-sizing: border-box }</style>
+<button style="top: 0" onclick="out.textContent = (event.isTrusted ? 'Clicked' : 'Scripted') + ' with ' + event.button">Go</button>
+<input id="name" style="top: 40px" aria-label="Name">
+<input id="file" style="top: 80px" type="file" aria-label="File">
+<button style="top: 120px" onclick="alert('Stop')">Alert</button>
+<p id="out" style="top: 160px"></p>
+<p id="moved" style="top: 200px"></p>
+<script>
+  const file = document.querySelector("#file")
+  file.addEventListener("cancel", () => out.textContent = "No file chosen")
+  file.addEventListener("change", () => out.textContent = "Files " + file.files.length)
+  addEventListener("scroll", () => moved.textContent = "Scrolled " + (scrollY > 0 ? "down" : "back"))
+  addEventListener("touchend", () => moved.textContent = "Touched")
 </script>`
 
 /** The size of a JPEG, in its own pixels. */
@@ -146,6 +165,7 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
       if (pathname === "/") return html(HOME)
       if (pathname === "/next") return html("<title>Next</title>Next page")
       if (pathname === "/layout") return html(LAYOUT)
+      if (pathname === "/act") return html(ACT)
       if (pathname === "/popup") return html("<title>Popup</title>A popup")
       if (pathname === "/pixels") return html(PIXELS)
       if (pathname === "/shot.jpg")
@@ -878,6 +898,300 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     const after = await snapshot(calls, tab)
     expect(after.tree).toContain("Roma 7")
     expect(after.tree).toContain("Hello")
+  }, 30_000)
+
+  /** The Person's acts from `watch` in `tab`. */
+  const put = (calls: Calls, tab: number, watch: number, ...inputs: Input[]) =>
+    calls.call("input", { tab, watch, inputs })
+  const pointer = (
+    what: "move" | "down" | "up",
+    x: number,
+    y: number,
+    button: "none" | "left" = what === "move" ? "none" : "left"
+  ): Input => ({
+    kind: "pointer",
+    what,
+    x,
+    y,
+    button,
+    buttons: what === "down" ? 1 : 0,
+    count: what === "move" ? 0 : 1,
+    mods: 0,
+  })
+  /** A click of the left button at `x`, `y`. */
+  const click = (x: number, y: number) => [
+    pointer("move", x, y),
+    pointer("down", x, y),
+    pointer("up", x, y),
+  ]
+  /** A key going down and up, with `mods` held. */
+  const key = (key: string, code: string, mods = 0): Input[] =>
+    (["down", "up"] as const).map((what) => ({
+      kind: "key",
+      what,
+      key,
+      code,
+      mods,
+      repeat: false,
+    }))
+  /** What `watch` heard of `kind`, in order. */
+  const heard = <K extends Watching["kind"]>(
+    seen: ReturnType<typeof watches>,
+    watch: number,
+    kind: K
+  ) =>
+    seen
+      .of(watch)
+      .filter(
+        (event): event is Extract<Watching, { kind: K }> => event.kind === kind
+      )
+  const tree = async (calls: Calls, tab: number) =>
+    (await snapshot(calls, tab)).tree
+
+  test("the Person clicks, types, pastes and scrolls in a tab they watch, and its watchers hear where its focus is", async () => {
+    fresh()
+    const calls = driver()
+    const seen = watches(calls)
+    const { tab } = await open(calls, "/act")
+    await seen.watch(tab, 1)
+    await seen.watch(tab, 2)
+    // A click is the page's own: trusted, by the left button.
+    await put(calls, tab, 1, ...click(100, 15))
+    expect(await tree(calls, tab)).toContain("Clicked with 0")
+    expect(heard(seen, 1, "typing")).toEqual([])
+    // In a field, every watcher hears one types there.
+    await put(calls, tab, 1, ...click(100, 55))
+    const on = { kind: "typing", on: true }
+    expect(heard(seen, 1, "typing")).toEqual([on])
+    expect(heard(seen, 2, "typing")).toEqual([on])
+    // Keys type their own text, Shift's too, and one with no text edits.
+    await put(
+      calls,
+      tab,
+      1,
+      ...key("Shift", "ShiftLeft", 8).slice(0, 1),
+      ...key("R", "KeyR", 8),
+      ...key("Shift", "ShiftLeft").slice(1),
+      ...key("o", "KeyO"),
+      ...key("m", "KeyM"),
+      ...key("x", "KeyX"),
+      ...key("Backspace", "Backspace"),
+      ...key("а", "KeyF")
+    )
+    expect(await tree(calls, tab)).toMatch(/textbox "Name".*: Romа$/m)
+    // Text comes in where the caret is: a paste, or a phone's keyboard.
+    await put(calls, tab, 2, { kind: "text", text: " и Рома" })
+    expect(await tree(calls, tab)).toMatch(/textbox "Name".*: Romа и Рома$/m)
+    // One who comes now hears it with the page and who drives.
+    await seen.watch(tab, 3)
+    expect(seen.of(3).map((event) => event.kind)).toEqual([
+      "page",
+      "state",
+      "typing",
+      "frame",
+    ])
+    // The wheel scrolls the page.
+    await put(calls, tab, 1, {
+      kind: "wheel",
+      x: 600,
+      y: 400,
+      dx: 0,
+      dy: 300,
+      mods: 0,
+    })
+    await until(async () => (await tree(calls, tab)).includes("Scrolled down"))
+    // Out of the field, they hear that too; a pointer that only moves
+    // asks the page nothing.
+    await put(calls, tab, 2, ...click(100, 15))
+    const off = { kind: "typing", on: false }
+    for (const watch of [1, 2, 3])
+      expect(heard(seen, watch, "typing").at(-1)).toEqual(off)
+    expect(heard(seen, 1, "typing")).toEqual([on, off])
+    // A tab closed for everyone ends each watch.
+    await calls.call("close", { tab })
+    await until(() => seen.of(3).at(-1)?.kind === "ended")
+    for (const watch of [1, 2, 3])
+      expect(seen.of(watch).at(-1)).toEqual({ kind: "ended", why: "closed" })
+  }, 30_000)
+
+  test("what the Person copies or cuts goes to the watch that pressed the keys, and to no other", async () => {
+    fresh()
+    const calls = driver()
+    const seen = watches(calls)
+    const { tab } = await open(calls, "/act")
+    await seen.watch(tab, 1)
+    await seen.watch(tab, 2)
+    await put(
+      calls,
+      tab,
+      1,
+      ...click(100, 55),
+      { kind: "text", text: "Roma copies" },
+      // Nothing is selected yet: nothing is copied.
+      ...key("c", "KeyC", 2),
+      ...key("a", "KeyA", 2),
+      ...key("c", "KeyC", 2)
+    )
+    expect(heard(seen, 1, "copied")).toEqual([
+      { kind: "copied", text: "Roma copies" },
+    ])
+    // A cut says what it took, and takes it.
+    await put(calls, tab, 2, ...key("x", "KeyX", 2))
+    expect(heard(seen, 2, "copied")).toEqual([
+      { kind: "copied", text: "Roma copies" },
+    ])
+    expect(heard(seen, 1, "copied")).toHaveLength(1)
+    expect(await tree(calls, tab)).not.toContain("Roma copies")
+    // The page's own words, selected by a triple click.
+    await put(calls, tab, 1, ...click(100, 15))
+    const thrice = [1, 2, 3].flatMap((count) =>
+      [pointer("down", 40, 175), pointer("up", 40, 175)].map((input) => ({
+        ...input,
+        count,
+      }))
+    )
+    await put(calls, tab, 1, ...thrice, ...key("c", "KeyC", 4))
+    expect(heard(seen, 1, "copied").at(-1)!.text.trim()).toBe("Clicked with 0")
+  }, 30_000)
+
+  test("the page is laid out for the watcher who acted last, and for the last of the rest once that one goes", async () => {
+    fresh()
+    const calls = driver()
+    const seen = watches(calls)
+    const { tab } = await open(calls, "/layout")
+    const phone = { width: 390, height: 844, scale: 3, phone: true }
+    await seen.watch(tab, 1, { width: 1000, height: 700 })
+    await seen.watch(tab, 2, phone)
+    await seen.watch(tab, 3, { width: 800, height: 600 })
+    await laidOut(calls, tab, "wide 800 high 600 ratio 1.00 mouse")
+    // The first acts: the page is theirs, and their press lands in it.
+    await put(calls, tab, 1, pointer("move", 5, 5))
+    await laidOut(calls, tab, "wide 1000 high 700 ratio 1.00 mouse")
+    // The phone taps: its page, laid out for touch.
+    const finger = { id: 1, x: 40, y: 40 }
+    await put(
+      calls,
+      tab,
+      2,
+      { kind: "touch", what: "start", points: [finger] },
+      { kind: "touch", what: "end", points: [] }
+    )
+    await laidOut(calls, tab, "wide 390 high 844 ratio 2.27 touch")
+    // It goes: the one who acted before it is the last of the rest.
+    await calls.call("unwatch", { watch: 2 })
+    await laidOut(calls, tab, "wide 1000 high 700 ratio 1.00 mouse")
+    // One who acts as the page is theirs already changes nothing.
+    await put(calls, tab, 1, pointer("move", 9, 9))
+    await calls.call("unwatch", { watch: 1 })
+    await laidOut(calls, tab, "wide 800 high 600 ratio 1.00 mouse")
+  }, 30_000)
+
+  test("a finger taps a phone's page", async () => {
+    fresh()
+    const calls = driver()
+    const seen = watches(calls)
+    const { tab } = await open(calls, "/act")
+    await seen.watch(tab, 1, { width: 390, height: 844, scale: 3, phone: true })
+    const finger = { id: 0, x: 100, y: 15 }
+    await put(
+      calls,
+      tab,
+      1,
+      { kind: "touch", what: "start", points: [finger] },
+      { kind: "touch", what: "end", points: [] }
+    )
+    await until(async () => (await tree(calls, tab)).includes("Clicked with 0"))
+    expect(await tree(calls, tab)).toContain("Touched")
+    // A tap in a field brings its keyboard up.
+    await put(
+      calls,
+      tab,
+      1,
+      { kind: "touch", what: "start", points: [{ id: 0, x: 100, y: 55 }] },
+      { kind: "touch", what: "end", points: [] }
+    )
+    await until(() => heard(seen, 1, "typing").length === 1)
+    expect(heard(seen, 1, "typing")).toEqual([{ kind: "typing", on: true }])
+  }, 30_000)
+
+  test("the Person's acts wait for no Agent's call, and stop at a dialog the page opens", async () => {
+    fresh()
+    const calls = driver()
+    const seen = watches(calls)
+    const { tab } = await open(calls, "/act")
+    await seen.watch(tab, 1)
+    // An Agent waits in the tab's turn for what only the Person's click
+    // shows.
+    const waiting = calls.call("wait_for", {
+      tab,
+      text: "Clicked with 0",
+      seconds: 20,
+      by,
+      agent: true,
+    }) as Promise<Shown>
+    await sleep(300)
+    await put(calls, tab, 1, ...click(100, 15))
+    expect(await waiting).toMatchObject({ tab, dialog: null })
+    // A click that opens a dialog answers, and what came after it in the
+    // batch is not done: the page is stopped.
+    await put(calls, tab, 1, ...click(100, 135), ...click(100, 55))
+    const read = await snapshot(calls, tab)
+    expect(read.dialog).toMatchObject({ kind: "alert", message: "Stop" })
+    await put(calls, tab, 1, ...click(100, 55))
+    expect(heard(seen, 1, "typing")).toEqual([])
+    await act(calls, tab, { action: "dialog_accept", dialog: read.dialog!.id })
+    await put(calls, tab, 1, ...click(100, 55))
+    expect(heard(seen, 1, "typing")).toEqual([{ kind: "typing", on: true }])
+  }, 30_000)
+
+  test("a batch too large, an input that is none, and a watch of another tab are refused", async () => {
+    fresh()
+    const calls = driver()
+    const seen = watches(calls)
+    const { tab } = await open(calls, "/act")
+    const other = await open(calls, "/next")
+    await seen.watch(tab, 1)
+    await seen.watch(other.tab, 2)
+    const many = Array.from({ length: 257 }, () => pointer("move", 1, 1))
+    await expect(put(calls, tab, 1, ...many)).rejects.toThrow(
+      "A batch has 256 inputs at most."
+    )
+    await put(calls, tab, 1, ...many.slice(1))
+    const long = { kind: "text", text: "a".repeat(64 * 1024 + 1) } as const
+    await expect(put(calls, tab, 1, long)).rejects.toThrow(
+      "A batch has 64 KB of text at most."
+    )
+    for (const none of [
+      { kind: "poke" },
+      { kind: "pointer", what: "down", x: "1", y: 2 },
+      { kind: "key", what: "down", key: "a" },
+      { kind: "touch", what: "start", points: [{ x: 1 }] },
+    ])
+      await expect(
+        put(calls, tab, 1, none as unknown as Input)
+      ).rejects.toMatchObject({ code: "invalid" })
+    // Only a watch of the tab acts in it: another's, or one that ended.
+    await expect(put(calls, tab, 2, pointer("move", 1, 1))).rejects.toThrow(
+      `The watch 2 is none of tab ${tab}'s.`
+    )
+    await calls.call("unwatch", { watch: 1 })
+    await expect(put(calls, tab, 1, pointer("move", 1, 1))).rejects.toThrow(
+      `The watch 1 is none of tab ${tab}'s.`
+    )
+    expect(await tree(calls, tab)).not.toContain("Clicked")
+  }, 30_000)
+
+  test("a page's file chooser is closed with no file chosen", async () => {
+    fresh()
+    const calls = driver()
+    const seen = watches(calls)
+    const { tab } = await open(calls, "/act")
+    await seen.watch(tab, 1)
+    await put(calls, tab, 1, ...click(100, 95))
+    await until(async () => (await tree(calls, tab)).includes("No file chosen"))
+    // The page goes on.
+    await put(calls, tab, 1, ...click(100, 15))
+    expect(await tree(calls, tab)).toContain("Clicked with 0")
   }, 30_000)
 
   // The program as the engine starts it: it has no way to start Chromium
