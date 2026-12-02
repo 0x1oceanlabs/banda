@@ -56,7 +56,7 @@ const pull = (number: number, snapshot: Partial<Snapshot> = {}): Pull => ({
   repo: "o/r",
   number,
   url: `https://github.com/o/r/pull/${number}`,
-  threads: ["t"],
+  tasks: ["t"],
   owner: "t",
   by: "agent",
   auto_fix: true,

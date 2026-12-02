@@ -19,7 +19,7 @@ export function useThreads(
   engine: Engine,
   project: ProjectId
 ): readonly ListedThread[] {
-  const source = useMemo<Source<{ at: number; threads: ListedThread[] }>>(
+  const source = useMemo<Source<{ at: number; tasks: ListedThread[] }>>(
     () => ({
       read: () => engine.call("agents.tasks", {}, { project }),
       filter: {
@@ -31,7 +31,7 @@ export function useThreads(
     [engine, project]
   )
   const live = useLive(engine, project, source)
-  return live.state === "ready" ? live.view.threads : NO_THREADS
+  return live.state === "ready" ? live.view.tasks : NO_THREADS
 }
 
 /** The file each turn at work in the Project works on now

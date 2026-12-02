@@ -81,9 +81,9 @@ async function picked(page: Page, list: Locator, title: string) {
 const seenOf = (window: Window, title: string) =>
   (
     call(window, "agents.tasks") as {
-      threads: { title: string; seen?: string }[]
+      tasks: { title: string; seen?: string }[]
     }
-  ).threads.find((one) => one.title === title)?.seen
+  ).tasks.find((one) => one.title === title)?.seen
 
 /** The sidebar's tab `name`. */
 const tabOf = (sidebar: Locator, name: string) =>

@@ -233,7 +233,7 @@ function engineOf(
       const threads = projects[options!.project!]
       if (threads === "missing") throw new Error("its folder is gone")
       if (threads instanceof Error) throw threads
-      return { at: 0, threads }
+      return { at: 0, tasks: threads }
     },
     command: async (method: string, marks: ImportMarks, project: string) => {
       expect(method).toBe("agents.import_marks")
@@ -368,7 +368,7 @@ function slowEngine() {
       asked.push(method)
       if (method === "projects.list")
         return [{ id: P1, missing: false } as ProjectSummary]
-      return { at: 0, threads: [thread(T1, NOW)] }
+      return { at: 0, tasks: [thread(T1, NOW)] }
     },
     command: async (method: string) => {
       asked.push(method)
@@ -529,7 +529,7 @@ function projectsEngine(
       const threads = projects[options!.project!]
       if (threads === "missing") throw new Error("its folder is gone")
       if (threads instanceof Error) throw threads
-      return { at: 0, threads }
+      return { at: 0, tasks: threads }
     },
     command: async (method: string, params: unknown, project: string) => {
       sent.push({ method, project, params })
@@ -651,7 +651,7 @@ function markingEngine(threads: ListedThread[], refuses: string[] = []) {
     call: async (method: string) =>
       method === "projects.list"
         ? [{ id: P1, missing: false } as ProjectSummary]
-        : { at: 0, threads },
+        : { at: 0, tasks: threads },
     command: async (method: string, params: unknown) => {
       sent.push({ method, params })
       return { count: 1 }

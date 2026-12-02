@@ -243,7 +243,7 @@ async function moveProject(
   storage: Storage
 ): Promise<number> {
   let count = 0
-  const { threads } = await engine.call("agents.tasks", {}, { project })
+  const { tasks: threads } = await engine.call("agents.tasks", {}, { project })
   const marks = marksOf(threads, old)
   if (Object.keys(marks.seen).length > 0 || marks.archived.length > 0)
     count += (await engine.command("agents.import_marks", marks, project)).count

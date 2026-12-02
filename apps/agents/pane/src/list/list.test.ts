@@ -18,7 +18,7 @@ import {
 import { listedOf } from "./rows"
 import { agent, event, person } from "../testing"
 
-const empty: ThreadList = { at: 0, threads: [] }
+const empty: ThreadList = { at: 0, tasks: [] }
 
 test("a new Thread joins the list once, with its Harness and Agent", () => {
   const started = event(
@@ -27,7 +27,7 @@ test("a new Thread joins the list once, with its Harness and Agent", () => {
     { subject: "t1" }
   )
   const state = [started, started].reduce(applyThreads, empty)
-  expect(state.threads).toEqual([
+  expect(state.tasks).toEqual([
     {
       id: "t1",
       harness: "claude",
@@ -45,7 +45,7 @@ test("a Thread from an older log names no Harness", () => {
     { thread: "t1", agent: "a1", title: "Hello" },
     { subject: "t1" }
   )
-  expect(applyThreads(empty, started).threads[0].harness).toBe("")
+  expect(applyThreads(empty, started).tasks[0].harness).toBe("")
 })
 
 test("a Thread another Agent started names its parent, as it starts (ADR 0098, decision 24)", () => {
@@ -54,14 +54,14 @@ test("a Thread another Agent started names its parent, as it starts (ADR 0098, d
     { thread: "t2", title: "Look around", agent: "a2", parent: "t1" },
     { author: agent, subject: "t2" }
   )
-  expect(applyThreads(empty, started).threads[0].parent).toBe("t1")
+  expect(applyThreads(empty, started).tasks[0].parent).toBe("t1")
   // One its Person started, or an older log's, names none.
   const own = event(
     "thread.started",
     { thread: "t3", title: "Hello", agent: "a3" },
     { subject: "t3" }
   )
-  expect(applyThreads(empty, own).threads[0]).not.toHaveProperty("parent")
+  expect(applyThreads(empty, own).tasks[0]).not.toHaveProperty("parent")
 })
 
 test("a child whose parent its Person deleted still names it, and lists as before (ADR 0098, decisions 14 and 24)", () => {
@@ -81,10 +81,10 @@ test("a child whose parent its Person deleted still names it, and lists as befor
     { author: person, subject: "t1" }
   )
   const left = [parent, child, deleted].reduce(applyThreads, empty)
-  expect(left.threads.map((t) => t.id)).toEqual(["t2"])
+  expect(left.tasks.map((t) => t.id)).toEqual(["t2"])
   // A parent no list has now: the row carries its id as it came.
-  expect(left.threads[0].parent).toBe("t1")
-  expect(listedOf(left.threads[0], "Claude")).toMatchObject({
+  expect(left.tasks[0].parent).toBe("t1")
+  expect(listedOf(left.tasks[0], "Claude")).toMatchObject({
     id: "t2",
     parent: "t1",
   })
@@ -93,7 +93,7 @@ test("a child whose parent its Person deleted still names it, and lists as befor
 test("a Thread that hears a message moves to the top", () => {
   const state: ThreadList = {
     at: 2,
-    threads: [
+    tasks: [
       {
         id: "t2",
         agent: "a2",
@@ -118,8 +118,8 @@ test("a Thread that hears a message moves to the top", () => {
     { author: person, subject: "t1" }
   )
   const moved = applyThreads(state, posted)
-  expect(moved.threads.map((t) => t.id)).toEqual(["t1", "t2"])
-  expect(moved.threads[0].message).toBe("again")
+  expect(moved.tasks.map((t) => t.id)).toEqual(["t1", "t2"])
+  expect(moved.tasks[0].message).toBe("again")
   const growing = event(
     "reply.grew",
     { item: "r", turn: "u", text: "…" },
@@ -130,7 +130,7 @@ test("a Thread that hears a message moves to the top", () => {
 
 const one: ThreadList = {
   at: 1,
-  threads: [
+  tasks: [
     {
       id: "t1",
       agent: "a1",
@@ -145,7 +145,7 @@ const one: ThreadList = {
 /** `one`, below a newer Thread. */
 const two: ThreadList = {
   at: 2,
-  threads: [
+  tasks: [
     {
       id: "t2",
       agent: "a2",
@@ -154,19 +154,19 @@ const two: ThreadList = {
       updated_at: 2,
       asking: [],
     },
-    ...one.threads,
+    ...one.tasks,
   ],
 }
 
 test("a Thread keeps its latest turn that began, and how it ended", () => {
   const started = event("turn.started", { turn: "u1" }, { subject: "t1" })
   const running = applyThreads(one, started)
-  expect(running.threads[0].latest).toEqual({
+  expect(running.tasks[0].latest).toEqual({
     turn: "u1",
     state: "running",
     began: started.at,
   })
-  expect(running.threads[0].updated_at).toBe(1)
+  expect(running.tasks[0].updated_at).toBe(1)
 
   const withdrawn = event(
     "turn.ended",
@@ -181,14 +181,14 @@ test("a Thread keeps its latest turn that began, and how it ended", () => {
     { subject: "t1" }
   )
   const failed = applyThreads(running, ended)
-  expect(failed.threads[0].latest).toEqual({
+  expect(failed.tasks[0].latest).toEqual({
     turn: "u1",
     state: "failed",
     began: started.at,
     reason: "It broke.",
     note: "Tried twice.",
   })
-  expect(failed.threads[0].updated_at).toBe(ended.at)
+  expect(failed.tasks[0].updated_at).toBe(ended.at)
 })
 
 test("a Thread keeps how many lines its latest turn that ended changed, as that turn says it (ADR 0098, decision 8)", () => {
@@ -196,19 +196,19 @@ test("a Thread keeps how many lines its latest turn that ended changed, as that 
     event("turn.ended", { turn, state: "done", ...more }, { subject: "t1" })
   const lines = { added: 38, removed: 9 }
   const edited = applyThreads(one, ended("u1", { changed_lines: lines }))
-  expect(edited.threads[0].changed_lines).toEqual(lines)
+  expect(edited.tasks[0].changed_lines).toEqual(lines)
 
   // A new turn running keeps the one before's; one taken back changes
   // nothing.
   const started = event("turn.started", { turn: "u2" }, { subject: "t1" })
   const running = applyThreads(edited, started)
-  expect(running.threads[0].changed_lines).toEqual(lines)
+  expect(running.tasks[0].changed_lines).toEqual(lines)
   const withdrawn = ended("u3", { state: "withdrawn" })
   expect(applyThreads(running, withdrawn)).toBe(running)
 
   // A turn that changed no line says none, not the one before's.
   const answered = applyThreads(running, ended("u2"))
-  expect(answered.threads[0]).not.toHaveProperty("changed_lines")
+  expect(answered.tasks[0]).not.toHaveProperty("changed_lines")
 })
 
 test("a Thread's Questions ask until they are answered or closed", () => {
@@ -222,7 +222,7 @@ test("a Thread's Questions ask until they are answered or closed", () => {
     applyThreads,
     one
   )
-  expect(asking.threads[0].asking).toEqual([
+  expect(asking.tasks[0].asking).toEqual([
     { item: "q1", title: "Which?" },
     { item: "q2", title: "Which?" },
   ])
@@ -234,7 +234,7 @@ test("a Thread's Questions ask until they are answered or closed", () => {
   )
   const closed = event("question.closed", { item: "q2" }, { subject: "t1" })
   const settled = [answered, closed].reduce(applyThreads, asking)
-  expect(settled.threads[0].asking).toEqual([])
+  expect(settled.tasks[0].asking).toEqual([])
   expect(applyThreads(settled, closed)).toBe(settled)
 
   // A sub-agent's keeps who asks; the Agent's own says no one.
@@ -249,7 +249,7 @@ test("a Thread's Questions ask until they are answered or closed", () => {
     },
     { subject: "t1" }
   )
-  expect(applyThreads(settled, reviewer).threads[0].asking).toEqual([
+  expect(applyThreads(settled, reviewer).tasks[0].asking).toEqual([
     { item: "q3", title: "pnpm vitest", asker: "Reviewer" },
   ])
 
@@ -265,7 +265,7 @@ test("a Thread's Questions ask until they are answered or closed", () => {
     { item: "q4", turn: "u1", title: "Which?", choices: [allow], form: [] },
     { subject: "t1" }
   )
-  expect([choosing, form].reduce(applyThreads, one).threads[0].asking).toEqual([
+  expect([choosing, form].reduce(applyThreads, one).tasks[0].asking).toEqual([
     { item: "q3", title: "Run it?", choices: [allow] },
     { item: "q4", title: "Which?" },
   ])
@@ -290,7 +290,7 @@ test("a Thread its Person deleted leaves the list, wherever it stood (ADR 0098, 
     event("thread.deleted", { thread }, { author: person, subject: thread })
   const gone = deleted("t2")
   const left = applyThreads(two, gone)
-  expect(left.threads.map((t) => t.id)).toEqual(["t1"])
+  expect(left.tasks.map((t) => t.id)).toEqual(["t1"])
   expect(left.at).toBe(gone.seq)
   // The list drops it by itself, with nothing to read again; one it does
   // not have changes nothing.
@@ -304,25 +304,25 @@ test("the Person's marks follow their facts, and move no Thread (ADR 0096)", () 
   const mark = (kind: string, payload: object = {}) =>
     event(kind, { thread: "t1", ...payload }, { author: person, subject: "t1" })
   const seen = applyThreads(two, mark("thread.seen", { turn: "u1" }))
-  expect(seen.threads.map((t) => t.id)).toEqual(["t2", "t1"])
-  expect(seen.threads[1]).toMatchObject({ seen: "u1", updated_at: 1 })
+  expect(seen.tasks.map((t) => t.id)).toEqual(["t2", "t1"])
+  expect(seen.tasks[1]).toMatchObject({ seen: "u1", updated_at: 1 })
   const later = applyThreads(seen, mark("thread.seen", { turn: "u2" }))
-  expect(later.threads[1].seen).toBe("u2")
+  expect(later.tasks[1].seen).toBe("u2")
   const unseen = applyThreads(later, mark("thread.unseen"))
-  expect(unseen.threads[1]).not.toHaveProperty("seen")
+  expect(unseen.tasks[1]).not.toHaveProperty("seen")
   // Nothing to take off: the same list.
   expect(applyThreads(unseen, mark("thread.unseen"))).toBe(unseen)
 
   // Archived in the host's time, the event's own.
   const put = mark("thread.archived")
   const archived = applyThreads(two, put)
-  expect(archived.threads.map((t) => t.id)).toEqual(["t2", "t1"])
-  expect(archived.threads[1]).toMatchObject({
+  expect(archived.tasks.map((t) => t.id)).toEqual(["t2", "t1"])
+  expect(archived.tasks[1]).toMatchObject({
     archived: { at: put.at },
     updated_at: 1,
   })
   const back = applyThreads(archived, mark("thread.unarchived"))
-  expect(back.threads[1]).not.toHaveProperty("archived")
+  expect(back.tasks[1]).not.toHaveProperty("archived")
   expect(applyThreads(back, mark("thread.unarchived"))).toBe(back)
 
   // The list hears each of them.
@@ -340,7 +340,7 @@ test("the Person's marks follow their facts, and move no Thread (ADR 0096)", () 
 test("a window that moved its marks has every list read again", () => {
   const moved = event("marks.moved", {}, { author: person, subject: "p1" })
   expect(readsAgain(one, moved)).toBe(true)
-  expect(readsAgain({ at: 0, threads: [] }, moved)).toBe(true)
+  expect(readsAgain({ at: 0, tasks: [] }, moved)).toBe(true)
   expect(applyThreads(one, moved)).toBe(one)
 })
 
@@ -353,7 +353,7 @@ test("a Thread moved to another Project leaves this list, and the other reads it
     )
   const out = left("t1")
   const gone = applyThreads(two, out)
-  expect(gone.threads.map((t) => t.id)).toEqual(["t2"])
+  expect(gone.tasks.map((t) => t.id)).toEqual(["t2"])
   expect(gone.at).toBe(out.seq)
   // One this list does not have changes nothing.
   expect(applyThreads(gone, left("t1"))).toBe(gone)
@@ -376,12 +376,12 @@ test("a Thread keeps its latest Later, and what woke it", () => {
     { author: person, subject: "t1" }
   )
   const asleep = applyThreads(one, later)
-  expect(asleep.threads[0].later).toEqual({
+  expect(asleep.tasks[0].later).toEqual({
     at: later.at,
     by: person,
     until: 5000,
   })
-  expect(asleep.threads[0].updated_at).toBe(one.threads[0].updated_at)
+  expect(asleep.tasks[0].updated_at).toBe(one.tasks[0].updated_at)
 
   const woke = event(
     "thread.woke",
@@ -389,7 +389,7 @@ test("a Thread keeps its latest Later, and what woke it", () => {
     { subject: "t1" }
   )
   const awake = applyThreads(asleep, woke)
-  expect(awake.threads[0].later?.woke).toEqual({
+  expect(awake.tasks[0].later?.woke).toEqual({
     at: woke.at,
     by: "question",
   })
@@ -400,7 +400,7 @@ test("a Thread keeps its latest Later, and what woke it", () => {
     { thread: "t1" },
     { author: agent, subject: "t1" }
   )
-  expect(applyThreads(awake, again).threads[0].later).toEqual({
+  expect(applyThreads(awake, again).tasks[0].later).toEqual({
     at: again.at,
     by: agent,
   })
@@ -412,10 +412,10 @@ test("a Thread keeps its latest Later, and what woke it", () => {
     { author: person, subject: "t1" }
   )
   const looked = applyThreads(awake, seen)
-  expect(looked.threads[0].later?.woke_seen).toBe("seen")
-  expect(looked.threads[0].updated_at).toBe(awake.threads[0].updated_at)
+  expect(looked.tasks[0].later?.woke_seen).toBe("seen")
+  expect(looked.tasks[0].updated_at).toBe(awake.tasks[0].updated_at)
   expect(
-    applyThreads(one, seen).threads[0].later,
+    applyThreads(one, seen).tasks[0].later,
     "no Later, nothing to see"
   ).toBeUndefined()
 })
@@ -427,11 +427,11 @@ test("a renamed Thread takes its new title and keeps the one before, where it st
     { author: person, subject: "t1" }
   )
   const state = applyThreads(two, renamed)
-  expect(state.threads.map((t) => t.id)).toEqual(["t2", "t1"])
-  expect(state.threads[1]).toMatchObject({
+  expect(state.tasks.map((t) => t.id)).toEqual(["t2", "t1"])
+  expect(state.tasks[1]).toMatchObject({
     title: "Fix the list",
     was: "One",
-    updated_at: one.threads[0].updated_at,
+    updated_at: one.tasks[0].updated_at,
   })
 })
 
@@ -453,9 +453,9 @@ test("a Thread that moves to another account lists it, and keeps its place", () 
   )
   const list = [started, other, moved].reduce(applyThreads, {
     at: 0,
-    threads: [],
+    tasks: [],
   })
-  expect(list.threads.map((t) => [t.id, t.harness])).toEqual([
+  expect(list.tasks.map((t) => [t.id, t.harness])).toEqual([
     ["t2", "codex"],
     ["t1", "claude-b"],
   ])
@@ -472,7 +472,7 @@ test("the list's own read waits for no move of old marks: a Thread's writers and
     const engine = {
       call: async (method: string) => {
         asked.push(method)
-        return { at: 0, threads: [] }
+        return { at: 0, tasks: [] }
       },
     } as unknown as Engine
     await threadsSource(engine, "p1" as ProjectId).read()
@@ -522,7 +522,7 @@ function doingEngine(list: ThreadList) {
 /** Two Threads at work, and one whose turn ended. */
 const atWork: ThreadList = {
   at: 3,
-  threads: (["t1", "t2", "t3"] as const).map((id): ListedThread => ({
+  tasks: (["t1", "t2", "t3"] as const).map((id): ListedThread => ({
     id,
     agent: `a-${id}`,
     harness: "fake",
@@ -554,7 +554,7 @@ test("what a Thread at work does merges into the list as agents.doing says it, a
   hearDoing(engine, project, (now) => (doings = now))
   expect(heard).toEqual([{ project, method: "agents.doing" }])
   // Nothing said yet: the list stands as it was read.
-  expect(withDoing(list.threads, doings)).toBe(list.threads)
+  expect(withDoing(list.tasks, doings)).toBe(list.tasks)
 
   const execute = { what: "execute" as const, title: "pnpm test", since: 4 }
   say({
@@ -564,7 +564,7 @@ test("what a Thread at work does merges into the list as agents.doing says it, a
       { thread: "t2", stepped: 2 },
     ],
   })
-  const first = withDoing(list.threads, doings)
+  const first = withDoing(list.tasks, doings)
   expect(doingOf(first)).toEqual({
     t1: { doing: execute, stepped: 4 },
     t2: { stepped: 2 },
@@ -577,7 +577,7 @@ test("what a Thread at work does merges into the list as agents.doing says it, a
     all: false,
     threads: [{ thread: "t1", doing: think, stepped: 6, compacting: true }],
   })
-  const second = withDoing(list.threads, doings)
+  const second = withDoing(list.tasks, doings)
   expect(doingOf(second)).toEqual({
     t1: { doing: think, stepped: 6, compacting: true },
     t2: { stepped: 2 },
@@ -611,7 +611,7 @@ test("a reconnect takes what agents.doing says anew: a Thread it no longer names
   // The connection broke and came back: the stream is heard from its
   // start, which names every Thread at work.
   say({ all: true, threads: [{ thread: "t2", stepped: 8 }] })
-  expect(doingOf(withDoing(atWork.threads, doings))).toEqual({
+  expect(doingOf(withDoing(atWork.tasks, doings))).toEqual({
     t1: {},
     t2: { stepped: 8 },
     t3: {},
@@ -620,11 +620,11 @@ test("a reconnect takes what agents.doing says anew: a Thread it no longer names
   // A Thread whose latest turn ended does nothing, whichever the window
   // hears first: the stream's end of it or the list's.
   say({ all: false, threads: [{ thread: "t3", stepped: 9 }] })
-  expect(doingOf(withDoing(atWork.threads, doings)).t3).toEqual({})
+  expect(doingOf(withDoing(atWork.tasks, doings)).t3).toEqual({})
 
   // An engine that ends the stream, or refuses it as an older one does,
   // leaves no Thread known to do anything: not even what the list read.
-  const read = atWork.threads.map((thread) =>
+  const read = atWork.tasks.map((thread) =>
     thread.latest?.state === "running" ? { ...thread, stepped: 1 } : thread
   )
   end({ code: "invalid", message: 'There is no method "agents.doing".' })
@@ -668,7 +668,7 @@ test("a sub-agent that starts, changes state or ends has the list read again, as
 
 test("a turn's start counts none failed before it, and its end with none at work lists no sub-agents (ADR 0103, decision 10)", () => {
   const listed = (working: number, failed: number): ListedThread => ({
-    ...one.threads[0],
+    ...one.tasks[0],
     latest: { turn: "u1", state: "running", began: 1 },
     subagents: { working, failed },
   })
@@ -681,15 +681,15 @@ test("a turn's start counts none failed before it, and its end with none at work
   expect(subagentsKept(kept, false)).toBe(kept)
   expect(subagentsKept(listed(0, 1), false).subagents).toBeUndefined()
 
-  const list = { ...one, threads: [listed(0, 1)] }
+  const list = { ...one, tasks: [listed(0, 1)] }
   const ends = event(
     "turn.ended",
     { turn: "u1", state: "done" },
     { subject: "t1" }
   )
-  expect(applyThreads(list, ends).threads[0].subagents).toBeUndefined()
-  const after = { ...one, threads: [listed(1, 0)] }
-  expect(applyThreads(after, ends).threads[0].subagents).toEqual({
+  expect(applyThreads(list, ends).tasks[0].subagents).toBeUndefined()
+  const after = { ...one, tasks: [listed(1, 0)] }
+  expect(applyThreads(after, ends).tasks[0].subagents).toEqual({
     working: 1,
     failed: 0,
   })

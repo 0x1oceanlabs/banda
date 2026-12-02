@@ -482,9 +482,9 @@ export function useThreadSession({
     )
     if (sent && thread === null) {
       // Its words keep the size they were given before it was made.
-      keepZoom(zoomKey(sent.thread), zoomOf(zoomKey(null)))
+      keepZoom(zoomKey(sent.task), zoomOf(zoomKey(null)))
       keepZoom(zoomKey(null), 1)
-      const next = { thread: sent.thread, harness, title: args.title }
+      const next = { thread: sent.task, harness, title: args.title }
       if (target !== project || args.scratch)
         open({ kind: "agents.task", args: next }, "instead", target)
       else update(next)

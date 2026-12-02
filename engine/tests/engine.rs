@@ -257,7 +257,7 @@ fn a_script_drives_an_agent_through_the_engine_a_window_started() {
     let view = places.ok(
         "agents.task",
         Some(project),
-        json!({ "thread": sent["thread"] }),
+        json!({ "thread": sent["task"] }),
     );
     let last = view["items"].as_array().unwrap().last().unwrap();
     assert_eq!(last["body"]["text"], "You said: hello");
@@ -1049,7 +1049,7 @@ fn an_agent_reaches_banda_through_banda_mcp() {
         Some(work),
         json!({ "harness": "fake", "text": "hello" }),
     );
-    let thread = text(&sent["thread"]);
+    let thread = text(&sent["task"]);
 
     // The session the agents module opened for the Thread got it.
     let servers = wait_for(Duration::from_secs(30), || {
@@ -1135,7 +1135,7 @@ fn an_agent_reaches_banda_through_banda_mcp() {
         ]
         .concat()
     );
-    assert_eq!(tools[1]["inputSchema"]["required"], json!(["thread"]));
+    assert_eq!(tools[1]["inputSchema"]["required"], json!(["task"]));
 
     // An Agent reads what broke in Banda, to look into it (ADR 0039).
     let (error, listed) = mcp.call(90, "problems", json!({}));
@@ -1151,29 +1151,29 @@ fn an_agent_reaches_banda_through_banda_mcp() {
     let (error, threads) = mcp.call(4, "tasks", json!({}));
     assert!(!error, "{threads}");
     let threads: Value = serde_json::from_str(&threads).unwrap();
-    assert_eq!(threads["threads"][0]["id"], thread);
-    let (error, read) = mcp.call(5, "read", json!({ "thread": thread }));
+    assert_eq!(threads["tasks"][0]["id"], thread);
+    let (error, read) = mcp.call(5, "read", json!({ "task": thread }));
     assert!(!error, "{read}");
     assert_eq!(
-        serde_json::from_str::<Value>(&read).unwrap()["thread"]["id"],
+        serde_json::from_str::<Value>(&read).unwrap()["task"]["id"],
         thread
     );
 
     let nowhere = uuid::Uuid::now_v7().to_string();
-    let (error, said) = mcp.call(6, "read", json!({ "thread": nowhere }));
+    let (error, said) = mcp.call(6, "read", json!({ "task": nowhere }));
     assert!(error);
     assert!(
         said.contains("There is no such Task. Nothing was done."),
         "{said}"
     );
-    let (error, said) = mcp.call(7, "read", json!({ "thread": "nope" }));
+    let (error, said) = mcp.call(7, "read", json!({ "task": "nope" }));
     assert!(error && said.contains("do not fit"), "{said}");
-    let (error, said) = mcp.call(8, "send", json!({ "thread": thread, "text": "hi" }));
+    let (error, said) = mcp.call(8, "send", json!({ "task": thread, "text": "hi" }));
     assert!(error && said.contains("your own Task"), "{said}");
     let new_thread = json!({ "harness": "fake", "text": "hi" });
     let (error, said) = mcp.call(11, "send", new_thread.clone());
     assert!(!error, "{said}");
-    let started = serde_json::from_str::<Value>(&said).unwrap()["thread"].clone();
+    let started = serde_json::from_str::<Value>(&said).unwrap()["task"].clone();
     assert_ne!(started, thread);
     // A request sent again is one command: it gets the first answer and
     // starts no other Thread (ADR 0082, decision 4).
@@ -1189,7 +1189,7 @@ fn an_agent_reaches_banda_through_banda_mcp() {
     let (error, threads) = mcp.call(20, "threads", json!({}));
     assert!(!error, "{threads}");
     let threads: Value = serde_json::from_str(&threads).unwrap();
-    assert_eq!(threads["threads"].as_array().unwrap().len(), 2, "{threads}");
+    assert_eq!(threads["tasks"].as_array().unwrap().len(), 2, "{threads}");
 
     // It puts its Thread on the screen, in its Project, without the focus.
     let shown = json!({ "kind": "agents.task", "args": { "thread": thread } });
@@ -1274,7 +1274,7 @@ fn an_agent_reaches_banda_through_banda_mcp() {
     let mut next = Mcp::start(server);
     let (error, said) = next.call(11, "send", new_thread);
     assert!(!error, "{said}");
-    let other = serde_json::from_str::<Value>(&said).unwrap()["thread"].clone();
+    let other = serde_json::from_str::<Value>(&said).unwrap()["task"].clone();
     assert_ne!(other, started);
     next.end();
     mcp.end();
@@ -1337,7 +1337,7 @@ fn an_agents_banda_acts_under_its_pass() {
         let threads = places.as_agent(variables, &["call", "agents.tasks"]);
         assert!(threads.status.success(), "{whose}: {threads:?}");
         let threads: Value = serde_json::from_slice(&threads.stdout).unwrap();
-        assert_eq!(threads["ok"]["threads"][0]["id"], sent["thread"], "{whose}");
+        assert_eq!(threads["ok"]["tasks"][0]["id"], sent["task"], "{whose}");
 
         // Another Project is past its wall, and the Projects are not its
         // to make or add.
@@ -1579,15 +1579,15 @@ fn an_agents_banda_acts_under_its_pass() {
         json!({"harness": "temporary", "text": "hello"}),
     );
     wait_for(Duration::from_secs(10), || {
-        let view = places.ok("agents.task", Some(&home), json!({"thread": old["thread"]}));
+        let view = places.ok("agents.task", Some(&home), json!({"thread": old["task"]}));
         (view["turns"][0]["state"] == "done").then_some(())
     })
     .expect("temporary Account's Turn ended");
     let removed = places.as_agent(session, &["account", "remove", "temporary"]);
     assert!(removed.status.success(), "{removed:?}");
-    let view = places.ok("agents.task", Some(&home), json!({"thread": old["thread"]}));
+    let view = places.ok("agents.task", Some(&home), json!({"thread": old["task"]}));
     assert_eq!(
-        view["thread"]["harness"], "fake",
+        view["task"]["harness"], "fake",
         "the cross-scope reaction moves idle Tasks before answering"
     );
 
@@ -1647,7 +1647,7 @@ fn an_agents_banda_files_opens_files_in_its_threads_group_and_the_persons_from_t
         text(&places.ok("workspaces.open", None, params)["pane"]).to_owned()
     };
     let terminal = open("terminal.terminal", json!({}));
-    let thread = open("agents.task", json!({ "thread": sent["thread"] }));
+    let thread = open("agents.task", json!({ "thread": sent["task"] }));
     // Every Pane the workspaces show, each with the Group of its column.
     let shown = || {
         let list = places.ok("workspaces.list", None, json!({}));
@@ -1797,7 +1797,7 @@ fn a_project_the_person_does_not_trust_loads_only_their_own_settings() {
     places.ok(
         "agents.send",
         Some(&work),
-        json!({ "thread": sent["thread"], "text": "again" }),
+        json!({ "thread": sent["task"], "text": "again" }),
     );
     let shells =
         wait_for(Duration::from_secs(30), || read(&places.shells)).expect("a session opened again");
@@ -1839,7 +1839,7 @@ fn an_agent_puts_off_its_own_thread_from_its_shell_and_the_person_any() {
         Some(&work),
         json!({ "harness": "fake", "text": "hello" }),
     );
-    let mine = text(&sent["thread"]).to_owned();
+    let mine = text(&sent["task"]).to_owned();
     let shells = wait_for(Duration::from_secs(30), || {
         let bytes = std::fs::read(&places.shells).ok()?;
         serde_json::from_slice::<Value>(&bytes).ok()
@@ -1851,16 +1851,16 @@ fn an_agent_puts_off_its_own_thread_from_its_shell_and_the_person_any() {
         Some(&work),
         json!({ "harness": "fake", "text": "hi there" }),
     );
-    let theirs = text(&theirs["thread"]).to_owned();
+    let theirs = text(&theirs["task"]).to_owned();
     let elsewhere = places.ok(
         "agents.send",
         Some(&home),
         json!({ "harness": "fake", "text": "hello" }),
     );
-    let elsewhere = text(&elsewhere["thread"]).to_owned();
+    let elsewhere = text(&elsewhere["task"]).to_owned();
     let later_of = |project: &str, thread: &str| {
         let listed = places.ok("agents.tasks", Some(project), json!({}));
-        let threads = listed["threads"].as_array().unwrap();
+        let threads = listed["tasks"].as_array().unwrap();
         let found = threads.iter().find(|t| t["id"] == json!(thread));
         found.expect("the Task is listed")["later"].clone()
     };
@@ -2055,7 +2055,7 @@ fn banda_status_says_whether_the_engine_runs_and_banda_stop_quits_it() {
     places.ok("agents.send", Some(&work), wait);
     let working = || {
         let threads = places.ok("agents.tasks", Some(&work), json!({}));
-        (threads["threads"][0]["latest"]["state"] == "running").then_some(())
+        (threads["tasks"][0]["latest"]["state"] == "running").then_some(())
     };
     wait_for(Duration::from_secs(30), working).expect("the Agent works");
     let asked = places.banda(&["stop"]).output().unwrap();
@@ -2177,7 +2177,7 @@ fn banda_status_follow_says_who_works_and_who_waits_until_stdin_closes() {
     let waiting = places.ok("agents.send", Some(&work), waits);
     let line = next_until(&|line| line["agents"]["working"] == 1);
     let rows = &line["agents"]["threads"];
-    assert_eq!(rows[0]["thread"], waiting["thread"], "{line}");
+    assert_eq!(rows[0]["thread"], waiting["task"], "{line}");
     assert_eq!(rows[0]["project"], json!(work), "{line}");
     assert_eq!(rows[0]["project_name"], "Work", "{line}");
     assert_eq!(rows[0]["state"], "working", "{line}");
@@ -2187,7 +2187,7 @@ fn banda_status_follow_says_who_works_and_who_waits_until_stdin_closes() {
     assert!(once.status.success(), "{once:?}");
     let once: Value = serde_json::from_slice(&once.stdout).unwrap();
     assert_eq!(once["agents"]["working"], 1, "{once}");
-    assert_eq!(once["agents"]["threads"][0]["thread"], waiting["thread"]);
+    assert_eq!(once["agents"]["threads"][0]["thread"], waiting["task"]);
 
     // Another asks its Person: one waits, and comes first.
     let asks = json!({ "harness": "fake", "text": "ask" });
@@ -2205,8 +2205,8 @@ fn banda_status_follow_says_who_works_and_who_waits_until_stdin_closes() {
     assert_eq!(
         order,
         [
-            (asking["thread"].clone(), json!("asking")),
-            (waiting["thread"].clone(), json!("working")),
+            (asking["task"].clone(), json!("asking")),
+            (waiting["task"].clone(), json!("working")),
         ],
         "{line}"
     );

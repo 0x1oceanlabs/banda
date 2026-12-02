@@ -734,6 +734,8 @@ enum Written {
 #[ts(export_to = "agents/")]
 struct OneThread {
     /// The Task's ID, as `tasks` lists it.
+    #[serde(rename = "task", alias = "thread")]
+    #[ts(rename = "thread")]
     thread: ThreadId,
 }
 
@@ -756,8 +758,8 @@ struct OneCrew {
 #[ts(export_to = "agents/")]
 struct Send {
     /// The Task to write into, as `tasks` lists it.
-    #[serde(default)]
-    #[ts(optional = nullable)]
+    #[serde(default, rename = "task", alias = "thread")]
+    #[ts(optional = nullable, rename = "thread")]
     thread: Option<ThreadId>,
     /// Or the Harness a new Task starts on, as `tasks` names them.
     #[serde(default)]
@@ -1034,6 +1036,8 @@ pub struct Defaults {
 #[derive(Clone, Debug, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "agents/")]
 pub struct Sent {
+    /// The Task it went into; `thread` in what was kept before ADR 0138.
+    #[serde(rename = "task", alias = "thread")]
     pub thread: ThreadId,
     pub turn: TurnId,
     pub item: ItemId,

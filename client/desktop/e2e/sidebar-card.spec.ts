@@ -634,7 +634,7 @@ test("another machine's card is an ordinary card, its icon on line 3; a long tit
   const archivedOnArc = () =>
     (
       JSON.parse(arc!.banda("call", "agents.tasks", "--project", banda)).ok
-        .threads as { title: string; archived?: unknown }[]
+        .tasks as { title: string; archived?: unknown }[]
     ).find((one) => one.title === "Done on arc")?.archived
   await fits.hover()
   const archive = fits.locator("xpath=..").locator('[data-act="archive"]')

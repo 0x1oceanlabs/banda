@@ -79,7 +79,7 @@ test("closing the window hides it to the tray, its page hidden and its Agent at 
     )
   const working = () => {
     const projects = JSON.parse(window!.banda("call", "projects.list")).ok
-    const { threads } = JSON.parse(
+    const { tasks: threads } = JSON.parse(
       window!.banda("call", "agents.tasks", "--project", projects[0].id)
     ).ok
     return threads[0].latest.state

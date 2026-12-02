@@ -13,7 +13,7 @@ import type { Usage } from "./Usage";
  * A Thread as a window first loads it. It is current at `at`; the window
  * then follows the Thread's events after `at`.
  */
-export type ThreadView = { at: number, thread: ThreadSummary, items: Array<Item>, turns: Array<TurnView>, settings: Settings, 
+export type ThreadView = { at: number, task: ThreadSummary, items: Array<Item>, turns: Array<TurnView>, settings: Settings, 
 /**
  * What the Harness last offered in this Thread.
  */

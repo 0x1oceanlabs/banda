@@ -33,7 +33,7 @@ export async function removingOf(
   const threads = await engine
     .call("agents.tasks", {}, { project: project.id })
     .then(
-      (list) => list.threads.length,
+      (list) => list.tasks.length,
       () => undefined
     )
   return { project, threads }

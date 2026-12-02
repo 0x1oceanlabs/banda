@@ -183,7 +183,8 @@ pub struct Pull {
     #[serde(flatten)]
     pub pull: PullRef,
     pub url: String,
-    /// The Threads that link it, the first linked first.
+    /// The Tasks that link it, the first linked first.
+    #[serde(rename = "tasks", alias = "threads")]
     pub threads: Vec<String>,
     /// The Thread that works on it: the one that made it, or else the last
     /// that linked it.
@@ -238,8 +239,8 @@ pub struct LinkAsk {
     /// Its URL, or `#42` for one of the Project's own repository.
     pub pull: String,
     /// The Task; an Agent's own when it asks, so it leaves it out.
-    #[serde(default)]
-    #[ts(optional)]
+    #[serde(default, rename = "task", alias = "thread")]
+    #[ts(optional, rename = "thread")]
     pub thread: Option<String>,
 }
 
@@ -248,7 +249,7 @@ pub struct LinkAsk {
 #[ts(export, export_to = "pulls/")]
 pub struct ThreadAsk {
     /// The Task; an Agent's own when it asks, so it leaves it out.
-    #[serde(default)]
-    #[ts(optional)]
+    #[serde(default, rename = "task", alias = "thread")]
+    #[ts(optional, rename = "thread")]
     pub thread: Option<String>,
 }

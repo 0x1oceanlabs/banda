@@ -101,9 +101,17 @@ App publishes a fact (the vision's B7).
 3. **The names in code and the contract.** Methods (`agents.threads` →
    `agents.tasks`), Pane kinds (`agents.thread` → `agents.task`), new
    events (`task.started`), action ids, and the types the contract
-   carries, as decision 5 says. In slices: methods, Pane kinds and the
-   `agents.thread.*` actions; the other actions' ids; fields; events and
-   types.
+   carries, as decision 5 says. Built in three slices, and closed there
+   on Roma's word of 2026-12-01: methods, Pane kinds and the
+   `agents.thread.*` actions; the other actions' ids; and the fields an
+   Agent sends and reads in its tools (`task` for `thread`, which is
+   still taken; `tasks` and `task` in the answers of `tasks`, `read`,
+   `send` and the pull requests' tools).
+   - **Not renamed, for good:** the other fields, a Pane's args
+     (`{"thread": id}`, kept in arrangements), events and the contract's
+     types (`ThreadId`). They are some 900 uses in the window, and
+     formats a disk holds: a Person's history of Tasks is not worth a
+     name nobody reads. `thread` stays the code's word for a Task.
 
 ## Consequences
 

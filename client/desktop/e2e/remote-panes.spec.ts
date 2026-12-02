@@ -51,11 +51,8 @@ const arcOf = (page: Page) =>
 function archivedOn(on: Pick<Arc, "banda">, project: string) {
   const { ok } = JSON.parse(
     on.banda("call", "agents.tasks", "--project", project)
-  ) as { ok: { threads: { title: string; archived?: object }[] } }
-  return ok.threads.map(({ title, archived }) => [
-    title,
-    archived !== undefined,
-  ])
+  ) as { ok: { tasks: { title: string; archived?: object }[] } }
+  return ok.tasks.map(({ title, archived }) => [title, archived !== undefined])
 }
 
 /**
@@ -434,10 +431,10 @@ test("a new Thread on arc starts on arc's account, by arc's agents.toml, in a Pr
   ).toBeVisible()
   const { ok } = JSON.parse(
     arc!.banda("call", "agents.tasks", "--project", project)
-  ) as { ok: { threads: { title: string; harness: string }[] } }
-  expect(
-    ok.threads.find((one) => one.title === "Started on Work")?.harness
-  ).toBe("work")
+  ) as { ok: { tasks: { title: string; harness: string }[] } }
+  expect(ok.tasks.find((one) => one.title === "Started on Work")?.harness).toBe(
+    "work"
+  )
 })
 
 test("what arc's Agent opens shows beside its Thread in this window, marked and out of focus, and a kind this Banda does not show for arc opens nothing (ADR 0120, decision 6)", async () => {

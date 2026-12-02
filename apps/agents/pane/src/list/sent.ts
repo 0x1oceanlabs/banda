@@ -265,7 +265,7 @@ function seenOf(
 export function settle(engine: Engine, list: ThreadList): void {
   const sendings = sendingTo(engine)
   let next: Record<string, Sending> | undefined
-  for (const thread of list.threads) {
+  for (const thread of list.tasks) {
     const sending = sendings[thread.id]
     if (!sending) continue
     const now = settled(thread, sending, list.at)

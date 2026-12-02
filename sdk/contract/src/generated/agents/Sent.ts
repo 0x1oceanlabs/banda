@@ -7,4 +7,8 @@ import type { TurnId } from "./TurnId";
  * What `agents.send` answers: the turn that will run the message, or
  * the running one it went into.
  */
-export type Sent = { thread: ThreadId, turn: TurnId, item: ItemId, };
+export type Sent = { 
+/**
+ * The Task it went into; `thread` in what was kept before ADR 0138.
+ */
+task: ThreadId, turn: TurnId, item: ItemId, };

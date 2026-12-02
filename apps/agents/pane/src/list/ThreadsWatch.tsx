@@ -54,7 +54,7 @@ function ThreadsWatch({ engine, project, host, report }: WatchProps) {
   // work anew: only the list or the stream merges again, never a mark sent
   // in another Project.
   const merged = useMemo(
-    () => list && withDoing(list.threads, doings),
+    () => list && withDoing(list.tasks, doings),
     [list, doings]
   )
   // The same Threads while nothing sent shows on them, so no row is

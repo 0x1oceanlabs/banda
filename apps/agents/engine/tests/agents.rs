@@ -489,11 +489,11 @@ fn session_of(view: &ThreadView, turn: &Value) -> (String, String) {
 async fn ask_session(world: &World, thread: Option<&Value>) -> (Value, (String, String)) {
     let sent = world.send(thread, "which session").await;
     let view = world
-        .until(&sent["thread"], |v| {
+        .until(&sent["task"], |v| {
             state(v, &sent["turn"]) == Some(TurnState::Done)
         })
         .await;
-    (sent["thread"].clone(), session_of(&view, &sent["turn"]))
+    (sent["task"].clone(), session_of(&view, &sent["turn"]))
 }
 
 /// A session may read the files Banda keeps for the Project's messages,
@@ -518,7 +518,7 @@ async fn a_message_gets_the_agents_reply() {
     let world = World::new(root.path()).await;
     let sent = world.send(None, "hello there").await;
     let view = world
-        .until(&sent["thread"], |v| {
+        .until(&sent["task"], |v| {
             state(v, &sent["turn"]) == Some(TurnState::Done)
         })
         .await;
@@ -570,9 +570,9 @@ async fn the_words_of_a_reply_find_its_thread_with_their_line() {
         move |v: &ThreadView| state(v, &turn) == Some(TurnState::Done)
     };
     let sent = world.send(None, "Посади ёлку у дома").await;
-    world.until(&sent["thread"], done(&sent)).await;
+    world.until(&sent["task"], done(&sent)).await;
     let other = world.send(None, "something else").await;
-    world.until(&other["thread"], done(&other)).await;
+    world.until(&other["task"], done(&other)).await;
     let search = |words: &str| {
         let words = json!({ "words": words });
         world.call(world.person(), "agents.search", words)
@@ -580,19 +580,19 @@ async fn the_words_of_a_reply_find_its_thread_with_their_line() {
     let found = search("said елку").await.unwrap();
     let found = found.as_array().unwrap();
     assert_eq!(found.len(), 1, "{found:?}");
-    assert_eq!(found[0]["thread"], sent["thread"]);
+    assert_eq!(found[0]["thread"], sent["task"]);
     assert_eq!(found[0]["snippet"], "You said: Посади ёлку у дома");
     assert_eq!(
         found[0]["hits"],
         json!([{ "from": 4, "to": 8 }, { "from": 17, "to": 21 }])
     );
-    let view = world.thread(&sent["thread"]).await;
+    let view = world.thread(&sent["task"]).await;
     let reply = view.items.last().unwrap();
     assert_eq!(found[0]["item"], json!(reply.id));
     assert_eq!(found[0]["at"], json!(reply.at));
     // The start of a word finds it, in the other Thread only.
     let other_found = search("some").await.unwrap();
-    assert_eq!(other_found[0]["thread"], other["thread"]);
+    assert_eq!(other_found[0]["thread"], other["task"]);
     assert_eq!(other_found.as_array().unwrap().len(), 1);
     assert_eq!(search("zed").await.unwrap(), json!([]));
 }
@@ -604,9 +604,7 @@ async fn a_message_taken_back_is_found_no_more() {
     let root = tempfile::tempdir().unwrap();
     let world = World::new(root.path()).await;
     let wait = world.waiting(None).await;
-    let taken = world
-        .send(Some(&wait["thread"]), "a walrus after all")
-        .await;
+    let taken = world.send(Some(&wait["task"]), "a walrus after all").await;
     let search = || {
         let words = json!({ "words": "walrus" });
         world.call(world.person(), "agents.search", words)
@@ -657,14 +655,14 @@ async fn an_account_counts_its_threads_now_its_last_turn_and_its_turns_since() {
     let world = World::new_with(root.path(), agents).await;
     let done = async |sent: Value| {
         world
-            .until(&sent["thread"], |v| {
+            .until(&sent["task"], |v| {
                 state(v, &sent["turn"]) == Some(TurnState::Done)
             })
             .await
     };
     let first = world.send(None, "one").await;
     done(first.clone()).await;
-    done(world.send(Some(&first["thread"]), "two").await).await;
+    done(world.send(Some(&first["task"]), "two").await).await;
     let on_b = json!({ "harness": "fake-b", "text": "three" });
     let other = world
         .call(world.person(), "agents.send", on_b)
@@ -673,7 +671,7 @@ async fn an_account_counts_its_threads_now_its_last_turn_and_its_turns_since() {
     let view = done(other.clone()).await;
     // An archived Thread is not one of the account's now; its turns count.
     world
-        .archive(world.person(), &other["thread"], true)
+        .archive(world.person(), &other["task"], true)
         .await
         .unwrap();
 
@@ -713,7 +711,7 @@ async fn a_question_waits_for_a_person_and_offers_every_answer_of_the_harness() 
     let world = World::new(root.path()).await;
     let sent = world.send(None, "please ask first").await;
     let view = world
-        .until(&sent["thread"], |v| {
+        .until(&sent["task"], |v| {
             v.items.iter().any(|i| {
                 matches!(
                     i.body,
@@ -759,7 +757,7 @@ async fn a_question_waits_for_a_person_and_offers_every_answer_of_the_harness() 
         .unwrap();
 
     let view = world
-        .until(&sent["thread"], |v| {
+        .until(&sent["task"], |v| {
             state(v, &sent["turn"]) == Some(TurnState::Done)
         })
         .await;
@@ -779,7 +777,7 @@ async fn the_list_says_where_each_threads_work_stands() {
     let root = tempfile::tempdir().unwrap();
     let world = World::new(root.path()).await;
     let sent = world.send(None, "please ask first").await;
-    let view = world.until(&sent["thread"], asking).await;
+    let view = world.until(&sent["task"], asking).await;
     let (question, _) = open(&view).unwrap();
     let turn = serde_json::from_value(sent["turn"].clone()).unwrap();
     let listed = world.threads().await.threads.remove(0);
@@ -800,7 +798,7 @@ async fn the_list_says_where_each_threads_work_stands() {
         .await
         .unwrap();
     world
-        .until(&sent["thread"], |v| {
+        .until(&sent["task"], |v| {
             state(v, &sent["turn"]) == Some(TurnState::Done)
         })
         .await;
@@ -824,12 +822,12 @@ async fn a_turn_counts_as_at_work_while_it_waits_on_its_person_until_it_ends() {
 
     let waits = world.send(None, "wait").await;
     world
-        .until(&waits["thread"], |v| {
+        .until(&waits["task"], |v| {
             texts(v).contains(&"message: Waiting.".to_owned())
         })
         .await;
     let asks = world.send(None, "please ask first").await;
-    let view = world.until(&asks["thread"], asking).await;
+    let view = world.until(&asks["task"], asking).await;
     let (question, _) = open(&view).unwrap();
     assert_eq!(*count.borrow_and_update(), 2, "both run, waiting");
 
@@ -862,7 +860,7 @@ async fn a_turn_counts_as_at_work_while_it_waits_on_its_person_until_it_ends() {
         .await
         .unwrap();
     assert_eq!(at_most(0).await, 0, "the stopped one too");
-    let view = world.thread(&asks["thread"]).await;
+    let view = world.thread(&asks["task"]).await;
     assert_eq!(state(&view, &asks["turn"]), Some(TurnState::Done));
 }
 
@@ -872,7 +870,7 @@ async fn a_turn_its_harness_cancels_unasked_fails_rather_than_stops() {
     let world = World::new(root.path()).await;
     let sent = world.send(None, "quit now").await;
     let view = world
-        .until(&sent["thread"], |v| {
+        .until(&sent["task"], |v| {
             state(v, &sent["turn"]) == Some(TurnState::Failed)
         })
         .await;
@@ -887,9 +885,9 @@ async fn turns_wait_in_order_and_stop_before_or_while_they_run() {
     let root = tempfile::tempdir().unwrap();
     let world = World::new(root.path()).await;
     let slow = world.send(None, "slow please").await;
-    let waiting = world.send(Some(&slow["thread"]), "hello").await;
+    let waiting = world.send(Some(&slow["task"]), "hello").await;
     let view = world
-        .until(&slow["thread"], |v| {
+        .until(&slow["task"], |v| {
             state(v, &slow["turn"]) == Some(TurnState::Running)
         })
         .await;
@@ -903,7 +901,7 @@ async fn turns_wait_in_order_and_stop_before_or_while_they_run() {
         )
         .await
         .unwrap();
-    let view = world.thread(&slow["thread"]).await;
+    let view = world.thread(&slow["task"]).await;
     assert_eq!(
         state(&view, &waiting["turn"]),
         Some(TurnState::Stopped),
@@ -911,7 +909,7 @@ async fn turns_wait_in_order_and_stop_before_or_while_they_run() {
     );
 
     world
-        .until(&slow["thread"], |v| {
+        .until(&slow["task"], |v| {
             texts(v).iter().any(|t| t.starts_with("message: 0 "))
         })
         .await;
@@ -924,7 +922,7 @@ async fn turns_wait_in_order_and_stop_before_or_while_they_run() {
         .await
         .unwrap();
     let view = world
-        .until(&slow["thread"], |v| {
+        .until(&slow["task"], |v| {
             state(v, &slow["turn"]) == Some(TurnState::Stopped)
         })
         .await;
@@ -941,7 +939,7 @@ async fn a_harness_that_dies_fails_its_turn_and_the_next_turn_starts_it_again() 
     let world = World::new(root.path()).await;
     let crash = world.send(None, "crash now").await;
     let view = world
-        .until(&crash["thread"], |v| {
+        .until(&crash["task"], |v| {
             state(v, &crash["turn"]) == Some(TurnState::Failed)
         })
         .await;
@@ -951,9 +949,9 @@ async fn a_harness_that_dies_fails_its_turn_and_the_next_turn_starts_it_again() 
         Some("Fake stopped while it worked.")
     );
 
-    let again = world.send(Some(&crash["thread"]), "hello again").await;
+    let again = world.send(Some(&crash["task"]), "hello again").await;
     let view = world
-        .until(&crash["thread"], |v| {
+        .until(&crash["task"], |v| {
             state(v, &again["turn"]) == Some(TurnState::Done)
         })
         .await;
@@ -1016,7 +1014,7 @@ fn a_restart_interrupts_the_turn_it_cut_short_and_closes_its_question() {
         let world = World::new(root.path()).await;
         let sent = world.send(None, "ask before you check").await;
         world
-            .until(&sent["thread"], |v| {
+            .until(&sent["task"], |v| {
                 v.items
                     .iter()
                     .any(|i| matches!(i.body, Body::Question { .. }))
@@ -1025,7 +1023,7 @@ fn a_restart_interrupts_the_turn_it_cut_short_and_closes_its_question() {
         (
             world.owner,
             world.project,
-            sent["thread"].clone(),
+            sent["task"].clone(),
             sent["turn"].clone(),
         )
     });
@@ -1062,17 +1060,17 @@ async fn threads_of_one_agent_run_side_by_side() {
     let world = World::new(root.path()).await;
     let slow = world.send(None, "slow please").await;
     world
-        .until(&slow["thread"], |v| {
+        .until(&slow["task"], |v| {
             state(v, &slow["turn"]) == Some(TurnState::Running)
         })
         .await;
     let other = world.send(None, "hello").await;
     world
-        .until(&other["thread"], |v| {
+        .until(&other["task"], |v| {
             state(v, &other["turn"]) == Some(TurnState::Done)
         })
         .await;
-    let view = world.thread(&slow["thread"]).await;
+    let view = world.thread(&slow["task"]).await;
     assert_eq!(
         state(&view, &slow["turn"]),
         Some(TurnState::Running),
@@ -1275,7 +1273,7 @@ async fn an_agents_shell_gets_a_pass_walled_to_its_project() {
 async fn failing(world: &World, text: &str) -> (Value, ThreadView) {
     let sent = world.send(None, text).await;
     let view = world
-        .until(&sent["thread"], |v| {
+        .until(&sent["task"], |v| {
             state(v, &sent["turn"]) == Some(TurnState::Failed)
         })
         .await;
@@ -1332,7 +1330,7 @@ async fn a_notice_from_the_harness_joins_the_thread() {
     let world = World::new(root.path()).await;
     let sent = world.send(None, "warn me").await;
     let view = world
-        .until(&sent["thread"], |v| {
+        .until(&sent["task"], |v| {
             state(v, &sent["turn"]) == Some(TurnState::Done)
         })
         .await;
@@ -1600,7 +1598,7 @@ async fn a_failed_turn_can_be_tried_again_once_it_is_the_latest() {
     let again = retry(&sent["turn"]).await.unwrap();
     assert_eq!(again["item"], sent["item"], "the same message");
     let view = world
-        .until(&sent["thread"], |v| {
+        .until(&sent["task"], |v| {
             state(v, &again["turn"]) == Some(TurnState::Done)
         })
         .await;
@@ -1623,7 +1621,7 @@ async fn a_failed_turn_can_be_tried_again_once_it_is_the_latest() {
     assert!(refused.message.contains("failed"), "{}", refused.message);
 
     // A failed turn with a later one after it, which ran another message.
-    let thread = &sent["thread"];
+    let thread = &sent["task"];
     let flaky = world.send(Some(thread), "flaky two").await;
     world
         .until(thread, |v| {
@@ -1684,12 +1682,12 @@ impl World {
             .await
             .unwrap();
         let view = self
-            .until(&sent["thread"], |v| {
+            .until(&sent["task"], |v| {
                 state(v, &again["turn"])
                     .is_some_and(|s| s != TurnState::Queued && s != TurnState::Running)
             })
             .await;
-        again["thread"] = sent["thread"].clone();
+        again["thread"] = sent["task"].clone();
         (state(&view, &again["turn"]).unwrap(), again)
     }
 }
@@ -1775,7 +1773,7 @@ async fn a_terminals_sign_in_tries_the_turn_that_needed_it_again_once() {
     let again = done().await.unwrap();
     assert_eq!(done().await.unwrap(), again, "once");
     let view = world
-        .until(&sent["thread"], |v| {
+        .until(&sent["task"], |v| {
             state(v, &again["turn"]) == Some(TurnState::Done)
         })
         .await;
@@ -2155,12 +2153,12 @@ impl World {
     async fn finish(&self, thread: Option<&Value>, text: &str) -> (Value, ThreadView) {
         let sent = self.send(thread, text).await;
         let view = self
-            .until(&sent["thread"], |v| {
+            .until(&sent["task"], |v| {
                 state(v, &sent["turn"])
                     .is_some_and(|s| s != TurnState::Queued && s != TurnState::Running)
             })
             .await;
-        (sent["thread"].clone(), view)
+        (sent["task"].clone(), view)
     }
 
     /// Sends `text` to a real Harness and waits, as a model may, for its
@@ -2168,12 +2166,12 @@ impl World {
     async fn finish_real(&self, thread: Option<&Value>, text: &str) -> (Value, ThreadView) {
         let sent = self.send(thread, text).await;
         let view = self
-            .until_within(Duration::from_secs(300), &sent["thread"], |v| {
+            .until_within(Duration::from_secs(300), &sent["task"], |v| {
                 !ongoing(v, &sent["turn"])
             })
             .await;
         assert_eq!(state(&view, &sent["turn"]), Some(TurnState::Done));
-        (sent["thread"].clone(), view)
+        (sent["task"].clone(), view)
     }
 }
 
@@ -2288,7 +2286,7 @@ async fn a_new_thread_starts_with_full_access_and_what_its_harness_offers() {
         .await
         .unwrap();
     let view = world
-        .until(&sent["thread"], |v| {
+        .until(&sent["task"], |v| {
             state(v, &sent["turn"]) == Some(TurnState::Done)
         })
         .await;
@@ -2331,7 +2329,7 @@ async fn a_new_thread_starts_as_agents_toml_says_for_its_harness() {
     // Sent with no settings, as an Agent or the CLI sends: the entry's.
     let sent = world.send(None, "which settings").await;
     let view = world
-        .until(&sent["thread"], |v| {
+        .until(&sent["task"], |v| {
             state(v, &sent["turn"]) == Some(TurnState::Done)
         })
         .await;
@@ -2566,7 +2564,7 @@ async fn a_message_runs_with_the_settings_it_was_sent_with() {
     let root = tempfile::tempdir().unwrap();
     let world = World::new(root.path()).await;
     let slow = world.send(None, "slow please").await;
-    let thread = slow["thread"].clone();
+    let thread = slow["task"].clone();
     world
         .configure(&thread, json!({ "mode": "supervised" }))
         .await;
@@ -2651,7 +2649,7 @@ async fn a_form_question_takes_what_the_person_fills_in() {
     let root = tempfile::tempdir().unwrap();
     let world = World::new(root.path()).await;
     let sent = world.send(None, "choose a colour").await;
-    let thread = sent["thread"].clone();
+    let thread = sent["task"].clone();
     let view = world.until(&thread, asking).await;
     let question = view.items.last().unwrap();
     let Body::Question {
@@ -3213,7 +3211,7 @@ impl World {
     }
 
     async fn ended(&self, sent: &Value) -> ThreadView {
-        self.until(&sent["thread"], |v| {
+        self.until(&sent["task"], |v| {
             state(v, &sent["turn"])
                 .is_some_and(|s| s != TurnState::Queued && s != TurnState::Running)
         })
@@ -3407,7 +3405,7 @@ impl World {
     /// Starts a turn that waits for a message sent into it.
     async fn waiting(&self, thread: Option<&Value>) -> Value {
         let sent = self.send(thread, "wait here").await;
-        self.until(&sent["thread"], |v| {
+        self.until(&sent["task"], |v| {
             texts(v).contains(&"message: Waiting.".to_owned())
         })
         .await;
@@ -3432,7 +3430,7 @@ async fn a_message_sent_into_a_running_turn_joins_it() {
     let root = tempfile::tempdir().unwrap();
     let world = World::new(root.path()).await;
     let wait = world.waiting(None).await;
-    let steered = world.steer(&wait["thread"], "also this").await;
+    let steered = world.steer(&wait["task"], "also this").await;
     assert_eq!(steered["turn"], wait["turn"], "no turn of its own");
     let view = world.ended(&wait).await;
     assert_eq!(state(&view, &wait["turn"]), Some(TurnState::Done));
@@ -3454,7 +3452,7 @@ async fn a_message_sent_into_a_running_turn_joins_it() {
         .unwrap();
     assert_eq!(serde_json::to_value(item.turn).unwrap(), wait["turn"]);
 
-    let alone = world.steer(&wait["thread"], "and now").await;
+    let alone = world.steer(&wait["task"], "and now").await;
     assert_ne!(
         alone["turn"], wait["turn"],
         "nothing runs: a turn of its own"
@@ -3469,9 +3467,9 @@ async fn a_harness_that_cannot_steer_stops_for_the_message() {
     let harnesses = harnesses_with(&[("FAKE_AGENT_NO_STEERING", "1")]);
     let world = World::new_with(root.path(), Agents::new(harnesses)).await;
     let wait = world.waiting(None).await;
-    world.steer(&wait["thread"], "instead this").await;
+    world.steer(&wait["task"], "instead this").await;
     let view = world
-        .until(&wait["thread"], |v| {
+        .until(&wait["task"], |v| {
             v.turns.len() == 2 && v.turns[1].state == TurnState::Done
         })
         .await;
@@ -3490,7 +3488,7 @@ async fn a_waiting_message_changes_goes_and_waits_after_a_stop() {
     let root = tempfile::tempdir().unwrap();
     let world = World::new(root.path()).await;
     let wait = world.waiting(None).await;
-    let thread = wait["thread"].clone();
+    let thread = wait["task"].clone();
     let second = world.send(Some(&thread), "second").await;
     let third = world.send(Some(&thread), "third").await;
 
@@ -3548,7 +3546,7 @@ async fn a_waiting_message_sent_now_joins_the_running_turn() {
     let root = tempfile::tempdir().unwrap();
     let world = World::new(root.path()).await;
     let wait = world.waiting(None).await;
-    let later = world.send(Some(&wait["thread"]), "now this").await;
+    let later = world.send(Some(&wait["task"]), "now this").await;
     world.on_turn("agents.steer", &later["turn"]).await.unwrap();
     let view = world.ended(&wait).await;
     assert_eq!(state(&view, &wait["turn"]), Some(TurnState::Done));
@@ -3571,10 +3569,10 @@ async fn a_waiting_message_sent_now_without_steering_gets_a_turn_of_its_own() {
     let harnesses = harnesses_with(&[("FAKE_AGENT_NO_STEERING", "1")]);
     let world = World::new_with(root.path(), Agents::new(harnesses)).await;
     let wait = world.waiting(None).await;
-    let later = world.send(Some(&wait["thread"]), "now this").await;
+    let later = world.send(Some(&wait["task"]), "now this").await;
     world.on_turn("agents.steer", &later["turn"]).await.unwrap();
     let view = world
-        .until(&wait["thread"], |v| {
+        .until(&wait["task"], |v| {
             v.turns.len() == 3 && v.turns[2].state == TurnState::Done
         })
         .await;
@@ -3588,7 +3586,7 @@ async fn a_message_sent_after_a_stop_waits_and_lets_the_queue_go_on() {
     let root = tempfile::tempdir().unwrap();
     let world = World::new(root.path()).await;
     let wait = world.waiting(None).await;
-    let thread = wait["thread"].clone();
+    let thread = wait["task"].clone();
     let second = world.send(Some(&thread), "second").await;
     world.on_turn("agents.stop", &wait["turn"]).await.unwrap();
     let third = world.steer(&thread, "third").await;
@@ -3608,7 +3606,7 @@ async fn a_waiting_message_sent_now_after_a_stop_lets_the_queue_go_on() {
     let root = tempfile::tempdir().unwrap();
     let world = World::new(root.path()).await;
     let wait = world.waiting(None).await;
-    let thread = wait["thread"].clone();
+    let thread = wait["task"].clone();
     let second = world.send(Some(&thread), "second").await;
     let third = world.send(Some(&thread), "third").await;
     world.on_turn("agents.stop", &wait["turn"]).await.unwrap();
@@ -3624,7 +3622,7 @@ async fn a_harness_that_stops_holds_the_queue_and_its_turn_goes_again_first() {
     let root = tempfile::tempdir().unwrap();
     let world = World::new(root.path()).await;
     let wait = world.waiting(None).await;
-    let thread = wait["thread"].clone();
+    let thread = wait["task"].clone();
     let crash = world.send(Some(&thread), "crash").await;
     let after = world.send(Some(&thread), "after").await;
     let taken = world.send(Some(&thread), "taken back").await;
@@ -3669,11 +3667,11 @@ fn a_restart_holds_the_queue_until_a_person_sends_again() {
         || Agents::new(harnesses()),
         async |world| {
             let wait = world.waiting(None).await;
-            let second = world.send(Some(&wait["thread"]), "second").await;
+            let second = world.send(Some(&wait["task"]), "second").await;
             (wait, second)
         },
         async |world, (wait, second)| {
-            let thread = &wait["thread"];
+            let thread = &wait["task"];
             tokio::time::sleep(Duration::from_millis(300)).await;
             let view = world.thread(thread).await;
             assert_eq!(state(&view, &wait["turn"]), Some(TurnState::Interrupted));
@@ -3692,7 +3690,7 @@ fn a_restart_holds_the_queue_until_a_person_sends_again() {
 /// The Agent's own turn after `sent`'s, once it shows `what`.
 async fn went_on(world: &World, sent: &Value, what: &str) -> ThreadView {
     world
-        .until(&sent["thread"], |v| {
+        .until(&sent["task"], |v| {
             v.turns.len() == 2 && texts(v).contains(&format!("message: {what}"))
         })
         .await
@@ -3705,7 +3703,7 @@ async fn what_a_harness_does_by_itself_shows_in_a_turn_of_the_agents_own() {
     let sent = world.send(None, "background").await;
     went_on(&world, &sent, "The task finished.").await;
     let view = world
-        .until(&sent["thread"], |v| v.turns[1].state == TurnState::Done)
+        .until(&sent["task"], |v| v.turns[1].state == TurnState::Done)
         .await;
     assert_eq!(
         texts(&view),
@@ -3733,7 +3731,7 @@ async fn what_the_agent_does_at_once_after_a_turn_waits_for_that_turn_to_end() {
         let world = World::new(root.path()).await;
         let sent = world.send(None, "background at once").await;
         let view = world
-            .until(&sent["thread"], |v| {
+            .until(&sent["task"], |v| {
                 texts(v).iter().any(|t| t.contains("The task finished."))
                     && v.turns.iter().all(|t| t.state == TurnState::Done)
             })
@@ -3754,7 +3752,7 @@ async fn what_a_harness_says_at_once_after_it_answers_a_prompt_goes_between_turn
         let root = tempfile::tempdir().unwrap();
         let world = World::new(root.path()).await;
         let sent = world.send(None, "background at once asks").await;
-        let thread = &sent["thread"];
+        let thread = &sent["task"];
         let view = world.until(thread, |v| open(v).is_some()).await;
         let (question, _) = open(&view).unwrap();
         let answer = json!({ "item": question, "choice": "allow" });
@@ -3806,7 +3804,7 @@ async fn a_message_sent_while_the_agent_goes_on_by_itself_goes_at_once() {
     let view = went_on(&world, &sent, "The task finished.").await;
     let own = json!(view.turns[1].id);
     assert_eq!(state(&view, &own), Some(TurnState::Running));
-    let next = world.steer(&sent["thread"], "and this").await;
+    let next = world.steer(&sent["task"], "and this").await;
     assert_ne!(next["turn"], own, "it gets a turn of its own");
     let view = world.ended(&next).await;
     assert_eq!(state(&view, &own), Some(TurnState::Done));
@@ -3822,7 +3820,7 @@ async fn a_person_stops_what_the_agent_does_by_itself() {
     let own = json!(view.turns[1].id);
     world.on_turn("agents.stop", &own).await.unwrap();
     world
-        .until(&sent["thread"], |v| {
+        .until(&sent["task"], |v| {
             state(v, &own) == Some(TurnState::Stopped)
         })
         .await;
@@ -3836,7 +3834,7 @@ async fn what_the_agent_does_by_itself_stays_stopped_when_a_message_follows_the_
     let view = went_on(&world, &sent, "The task finished.").await;
     let own = json!(view.turns[1].id);
     world.on_turn("agents.stop", &own).await.unwrap();
-    let next = world.send(Some(&sent["thread"]), "and this").await;
+    let next = world.send(Some(&sent["task"]), "and this").await;
     let view = world.ended(&next).await;
     assert_eq!(state(&view, &own), Some(TurnState::Stopped));
     assert_eq!(last_reply(&view), "message: You said: and this");
@@ -3855,7 +3853,7 @@ fn a_restart_ends_what_the_agent_did_by_itself() {
         },
         async |world, (sent, own)| {
             let view = world
-                .until(&sent["thread"], |v| {
+                .until(&sent["task"], |v| {
                     state(v, &own) == Some(TurnState::Interrupted)
                 })
                 .await;
@@ -3871,13 +3869,13 @@ async fn a_message_waits_while_the_agent_asks_in_a_turn_of_its_own() {
     let sent = world.send(None, "background asks").await;
     let asking = "question: Run a check (Open)".to_owned();
     let view = world
-        .until(&sent["thread"], |v| texts(v).contains(&asking))
+        .until(&sent["task"], |v| texts(v).contains(&asking))
         .await;
     let own = json!(view.turns[1].id);
     let question = view.items.last().unwrap().id;
-    let next = world.steer(&sent["thread"], "and this").await;
+    let next = world.steer(&sent["task"], "and this").await;
     tokio::time::sleep(Duration::from_millis(300)).await;
-    let view = world.thread(&sent["thread"]).await;
+    let view = world.thread(&sent["task"]).await;
     assert_eq!(
         state(&view, &next["turn"]),
         Some(TurnState::Queued),
@@ -3909,12 +3907,12 @@ async fn what_the_agent_does_by_itself_ends_when_it_goes_quiet_and_asks_nothing(
     let sent = world.send(None, "background asks quiet").await;
     let asking = "question: Run a check (Open)".to_owned();
     let view = world
-        .until(&sent["thread"], |v| texts(v).contains(&asking))
+        .until(&sent["task"], |v| texts(v).contains(&asking))
         .await;
     let own = json!(view.turns[1].id);
     let question = view.items.last().unwrap().id;
     tokio::time::sleep(Duration::from_millis(900)).await;
-    let view = world.thread(&sent["thread"]).await;
+    let view = world.thread(&sent["task"]).await;
     assert_eq!(
         state(&view, &own),
         Some(TurnState::Running),
@@ -3929,7 +3927,7 @@ async fn what_the_agent_does_by_itself_ends_when_it_goes_quiet_and_asks_nothing(
         .await
         .unwrap();
     let view = world
-        .until(&sent["thread"], |v| state(v, &own) == Some(TurnState::Done))
+        .until(&sent["task"], |v| state(v, &own) == Some(TurnState::Done))
         .await;
     assert_eq!(last_reply(&view), "message: The check passed.");
 }
@@ -3941,7 +3939,7 @@ async fn a_harness_that_stops_while_the_agent_goes_on_by_itself_fails_that_turn_
     let world = World::new(root.path()).await;
     let sent = world.send(None, "background dies").await;
     let view = world
-        .until(&sent["thread"], |v| {
+        .until(&sent["task"], |v| {
             v.turns.len() == 2 && v.turns[1].state == TurnState::Failed
         })
         .await;
@@ -3957,7 +3955,7 @@ async fn a_command_that_ends_after_its_turn_opens_no_turn() {
     let world = World::new(root.path()).await;
     let sent = world.send(None, "background detached").await;
     let view = world
-        .until(&sent["thread"], |v| {
+        .until(&sent["task"], |v| {
             v.usage.as_ref().map(|u| u.used) == Some(70_000)
         })
         .await;
@@ -4522,7 +4520,7 @@ impl World {
                 .call(self.person(), "agents.send", params)
                 .await
                 .unwrap();
-            let thread = &sent["thread"];
+            let thread = &sent["task"];
             let mut always = asked.always;
             for (n, text) in rest.iter().enumerate() {
                 let view = self.answering(thread, limit, n + 1, &mut always).await;
@@ -4686,7 +4684,7 @@ async fn claude_asks_to_carry_out_its_plan_with_the_plan() {
         .call(world.person(), "agents.send", params)
         .await
         .unwrap();
-    let (thread, turn) = (&sent["thread"], &sent["turn"]);
+    let (thread, turn) = (&sent["task"], &sent["turn"]);
     loop {
         let view = world
             .until_within(Duration::from_secs(300), thread, |v| {
@@ -5049,7 +5047,7 @@ impl World {
             .call(self.person(), "agents.send", params)
             .await
             .unwrap();
-        self.answering(&sent["thread"], limit, 1, &mut false).await
+        self.answering(&sent["task"], limit, 1, &mut false).await
     }
 }
 
@@ -6008,7 +6006,7 @@ async fn threads_one_thread_send_show_visual_and_preview_visual_are_an_agents_to
     let fields = later["schema"]["properties"].as_object().unwrap();
     let mut names: Vec<_> = fields.keys().map(String::as_str).collect();
     names.sort();
-    assert_eq!(names, ["after", "thread", "until"]);
+    assert_eq!(names, ["after", "task", "until"]);
     // Then a line the Agent tells its Person when its turn ends.
     let notify = tools.as_array_mut().unwrap().pop().unwrap();
     assert_eq!(
@@ -6076,7 +6074,7 @@ async fn threads_one_thread_send_show_visual_and_preview_visual_are_an_agents_to
         .unwrap()
         .keys()
         .collect();
-    assert_eq!(given, ["thread", "harness", "text"]);
+    assert_eq!(given, ["task", "harness", "text"]);
     let thread = json!({
         "type": "string",
         "format": "uuid",
@@ -6103,8 +6101,8 @@ async fn threads_one_thread_send_show_visual_and_preview_visual_are_an_agents_to
                     and replies, its turns and what each may do now, and its settings.",
                 "schema": {
                     "type": "object",
-                    "properties": { "thread": thread },
-                    "required": ["thread"]
+                    "properties": { "task": thread },
+                    "required": ["task"]
                 }
             }
         ])
@@ -6170,7 +6168,7 @@ async fn an_agent_shows_its_person_a_visual_in_its_own_turn() {
     let root = tempfile::tempdir().unwrap();
     let world = World::new(root.path()).await;
     let sent = world.send(None, "wait").await;
-    let thread = sent["thread"].clone();
+    let thread = sent["task"].clone();
     world
         .until(&thread, |v| {
             texts(v).contains(&"message: Waiting.".to_owned())
@@ -6416,7 +6414,7 @@ async fn an_agent_starts_a_thread_on_a_harness_and_hears_from_it() {
         .write(agent_of(&view), None, "look around")
         .await
         .unwrap();
-    let started = &sent["thread"];
+    let started = &sent["task"];
     assert_ne!(*started, a);
     assert_eq!(opened(root.path(), &sent["turn"]), by("asked", &a));
     let view = world.until(started, settled(1)).await;
@@ -6446,7 +6444,7 @@ async fn a_thread_an_agent_started_is_the_child_of_the_agents_thread() {
     }
 
     let sent = world.write(agent, None, "look around").await.unwrap();
-    let child = &sent["thread"];
+    let child = &sent["task"];
     // The list says it, and so does the fact a window's list follows.
     let parent = world.listed(child).await.parent;
     assert_eq!(parent.map(|parent| json!(parent)), Some(a.clone()));
@@ -6462,7 +6460,7 @@ async fn a_child_whose_parent_was_deleted_still_names_it_and_lists() {
     let world = World::new(root.path()).await;
     let (a, view) = world.finish(None, "remember apples").await;
     let sent = world.write(agent_of(&view), None, "look around").await;
-    let child = &sent.unwrap()["thread"];
+    let child = &sent.unwrap()["task"];
     world.until(&a, settled(2)).await;
     let person = world.person();
     world.archive(person, &a, true).await.unwrap();
@@ -6543,10 +6541,8 @@ async fn an_agent_writes_neither_over_a_persons_question_nor_into_another_projec
     let (_, view) = world.finish(None, "hello").await;
     let agent = agent_of(&view);
     let sent = world.send(None, "please ask first").await;
-    world.until(&sent["thread"], asking).await;
-    let refused = world
-        .write(agent, Some(&sent["thread"]), "yes, go on")
-        .await;
+    world.until(&sent["task"], asking).await;
+    let refused = world.write(agent, Some(&sent["task"]), "yes, go on").await;
     assert_eq!(refused.unwrap_err().code, Code::Conflict);
 
     // A pass keeps its Agent in its own Project, whatever it calls.
@@ -6722,8 +6718,7 @@ async fn a_message_gone_back_from_keeps_its_images_for_the_next() {
         )
         .await;
     assert!(read.is_ok(), "{read:?}");
-    let params =
-        json!({ "thread": sent["thread"], "text": "what is this", "images": [shot["id"]] });
+    let params = json!({ "thread": sent["task"], "text": "what is this", "images": [shot["id"]] });
     let sent = world
         .call(world.person(), "agents.send", params)
         .await
@@ -7068,7 +7063,7 @@ async fn an_agent_tells_its_person_what_its_turn_ends_with() {
     let root = tempfile::tempdir().unwrap();
     let world = World::new(root.path()).await;
     let sent = world.send(None, "wait").await;
-    let thread = sent["thread"].clone();
+    let thread = sent["task"].clone();
     world
         .until(&thread, |v| {
             texts(v).contains(&"message: Waiting.".to_owned())
@@ -7122,7 +7117,7 @@ async fn an_agent_drafts_an_issue_that_only_its_person_answers() {
     let root = tempfile::tempdir().unwrap();
     let world = World::new(root.path()).await;
     let sent = world.send(None, "wait").await;
-    let thread = sent["thread"].clone();
+    let thread = sent["task"].clone();
     world
         .until(&thread, |v| {
             texts(v).contains(&"message: Waiting.".to_owned())
@@ -7460,7 +7455,7 @@ async fn a_thread_that_asks_may_be_put_off_and_a_new_question_wakes_one_early() 
     let root = tempfile::tempdir().unwrap();
     let world = World::new(root.path()).await;
     let sent = world.send(None, "please ask first").await;
-    let asks = &sent["thread"];
+    let asks = &sent["task"];
     world.until(asks, asking).await;
     // Put off while it asks (ADR 0098, decision 11), it sleeps with the
     // same question, and still cannot be archived.
@@ -7506,7 +7501,7 @@ async fn someday_is_a_persons_and_the_end_of_its_turn_leaves_it_asleep() {
     let root = tempfile::tempdir().unwrap();
     let world = World::new(root.path()).await;
     let sent = world.send(None, "wait for me").await;
-    let thread = &sent["thread"];
+    let thread = &sent["task"];
     world
         .until(thread, |v| {
             state(v, &sent["turn"]) == Some(TurnState::Running)
@@ -7549,7 +7544,7 @@ async fn a_thread_at_work_put_off_until_done_wakes_when_its_turn_ends() {
     let root = tempfile::tempdir().unwrap();
     let world = World::new(root.path()).await;
     let sent = world.send(None, "wait for me").await;
-    let thread = &sent["thread"];
+    let thread = &sent["task"];
     world
         .until(thread, |v| {
             state(v, &sent["turn"]) == Some(TurnState::Running)
@@ -7831,7 +7826,7 @@ async fn a_later_that_goes_on_tries_its_failed_turn_again_as_its_time_comes() {
     let root = tempfile::tempdir().unwrap();
     let world = World::new(root.path()).await;
     let (sent, _) = failing(&world, "flaky please").await;
-    let thread = &sent["thread"];
+    let thread = &sent["task"];
     let alone = json!({ "thread": thread, "resume": true });
     let refused = world.call(world.person(), "agents.later", alone).await;
     assert!(refused.is_err(), "it goes on at a time");
@@ -7889,7 +7884,7 @@ async fn the_file_a_turns_tool_calls_name_is_heard_as_each_starts_and_goes_as_th
     let sent = world.send(None, "walk the files").await;
     let piece = next_piece(&mut heard).await;
     let read = &piece["touched"][0];
-    assert_eq!(read["thread"], sent["thread"]);
+    assert_eq!(read["thread"], sent["task"]);
     assert!(
         Path::new(read["path"].as_str().unwrap()).ends_with("notes.md"),
         "{read}"
@@ -7897,7 +7892,7 @@ async fn the_file_a_turns_tool_calls_name_is_heard_as_each_starts_and_goes_as_th
     assert_eq!((&read["line"], &read["kind"]), (&json!(2), &json!("read")));
 
     // Then it writes src/util.ts.
-    world.steer(&sent["thread"], "go on").await;
+    world.steer(&sent["task"], "go on").await;
     let piece = next_piece(&mut heard).await;
     let wrote = &piece["touched"][0];
     assert!(
@@ -7908,7 +7903,7 @@ async fn the_file_a_turns_tool_calls_name_is_heard_as_each_starts_and_goes_as_th
     assert!(wrote["at"].as_i64().unwrap() >= read["at"].as_i64().unwrap());
 
     // Its turn ends: it works on nothing.
-    world.steer(&sent["thread"], "done").await;
+    world.steer(&sent["task"], "done").await;
     assert_eq!(next_piece(&mut heard).await, json!({ "touched": [] }));
     let view = world.ended(&sent).await;
     assert_eq!(state(&view, &sent["turn"]), Some(TurnState::Done));
@@ -7950,7 +7945,7 @@ async fn what_a_turn_does_is_heard_as_it_changes_listed_and_gone_as_the_turn_end
 
     // It reads card.ts, named by its base name.
     let sent = world.send(None, "doing read src/card.ts").await;
-    let thread = &sent["thread"];
+    let thread = &sent["task"];
     let read = doing_of(&mut heard, thread, |one| one["doing"]["what"] == "read").await;
     assert_eq!(read["doing"]["title"], json!("card.ts"));
 
@@ -7993,7 +7988,7 @@ async fn a_turn_that_waits_on_its_usage_limit_says_until_when_and_does_not_fail(
     next_piece(&mut heard).await;
     let before = banda_kernel::now_ms();
     let sent = world.send(None, "limit wait").await;
-    let thread = &sent["thread"];
+    let thread = &sent["task"];
     let waits = doing_of(&mut heard, thread, |one| one["limit_until"].is_i64()).await;
     let until = waits["limit_until"].as_i64().unwrap();
     let hour = 3_600_000;
@@ -8573,7 +8568,7 @@ async fn a_person_archives_a_thread_and_brings_it_back_and_nothing_moves_in_the_
     // An Agent reads it in its `threads`, as the window does.
     let agent = agent_of(&view);
     let seen = world.call(agent, "agents.tasks", json!({})).await.unwrap();
-    let theirs = seen["threads"].as_array().unwrap();
+    let theirs = seen["tasks"].as_array().unwrap();
     let theirs = theirs.iter().find(|t| t["id"] == thread).unwrap();
     assert_eq!(theirs["archived"], json!({ "at": at }));
 
@@ -8623,9 +8618,9 @@ async fn a_thread_at_work_or_that_asks_cannot_be_archived_nor_deleted() {
     let world = World::new(root.path()).await;
     let person = world.person();
     let asks = world.send(None, "please ask first").await;
-    world.until(&asks["thread"], asking).await;
+    world.until(&asks["task"], asking).await;
     let works = world.send(None, "wait for me").await;
-    let thread = &works["thread"];
+    let thread = &works["task"];
     world
         .until(thread, |v| {
             state(v, &works["turn"]) == Some(TurnState::Running)
@@ -8633,7 +8628,7 @@ async fn a_thread_at_work_or_that_asks_cannot_be_archived_nor_deleted() {
         .await;
 
     // Each is refused, in words that say why.
-    for (each, why) in [(&asks["thread"], "answer it"), (thread, "at work")] {
+    for (each, why) in [(&asks["task"], "answer it"), (thread, "at work")] {
         let archived = world.archive(person, each, true).await.unwrap_err();
         let deleted = world.delete(person, each).await.unwrap_err();
         for refused in [archived, deleted] {
@@ -8727,7 +8722,7 @@ async fn a_deleted_thread_takes_back_what_waits_in_it_and_the_thread_that_asked_
     let person = world.person();
     let (a, asking) = world.finish(None, "hello").await;
     let works = world.send(None, "wait for me").await;
-    let thread = &works["thread"];
+    let thread = &works["task"];
     world
         .until(thread, |v| {
             state(v, &works["turn"]) == Some(TurnState::Running)
@@ -8920,19 +8915,19 @@ async fn an_import_leaves_a_thread_at_work_or_that_asks() {
     let world = World::new(root.path()).await;
     let person = world.person();
     let asks = world.send(None, "please ask first").await;
-    world.until(&asks["thread"], asking).await;
+    world.until(&asks["task"], asking).await;
     let works = world.send(None, "wait for me").await;
     world
-        .until(&works["thread"], |v| {
+        .until(&works["task"], |v| {
             state(v, &works["turn"]) == Some(TurnState::Running)
         })
         .await;
 
-    let marks = json!({ "archived": [asks["thread"], works["thread"]] });
+    let marks = json!({ "archived": [asks["task"], works["task"]] });
     let moved = world.call(person, "agents.import_marks", marks).await;
     assert_eq!(moved.unwrap(), json!({ "count": 0 }));
-    assert_eq!(world.listed(&asks["thread"]).await.archived, None);
-    assert_eq!(world.listed(&works["thread"]).await.archived, None);
+    assert_eq!(world.listed(&asks["task"]).await.archived, None);
+    assert_eq!(world.listed(&works["task"]).await.archived, None);
     assert!(world.facts("marks.moved").await.is_empty());
 }
 
@@ -9066,7 +9061,7 @@ async fn a_person_marks_a_thread_read_forward_only_and_nothing_moves_in_the_list
     let agent = agent_of(&view);
     let listed = world.call(agent, "agents.tasks", json!({})).await;
     let listed = listed.unwrap();
-    let theirs = listed["threads"].as_array().unwrap();
+    let theirs = listed["tasks"].as_array().unwrap();
     let theirs = theirs.iter().find(|t| t["id"] == thread).unwrap();
     assert_eq!(theirs["seen"], second);
 
@@ -9104,7 +9099,7 @@ async fn a_turn_that_has_not_ended_is_never_seen() {
     let world = World::new(root.path()).await;
     let person = world.person();
     let works = world.send(None, "wait for me").await;
-    let thread = &works["thread"];
+    let thread = &works["task"];
     world
         .until(thread, |v| {
             state(v, &works["turn"]) == Some(TurnState::Running)
@@ -9193,7 +9188,7 @@ async fn a_window_moves_the_turns_it_saw_to_the_host_forward_only() {
         // Another Thread's turn.
         (&stranger, &first),
         // A turn that has not ended.
-        (&works["thread"], &works["turn"]),
+        (&works["task"], &works["turn"]),
         // A Thread the host does not know.
         (&nowhere, &first),
     ];
@@ -9208,7 +9203,7 @@ async fn a_window_moves_the_turns_it_saw_to_the_host_forward_only() {
     assert_eq!(world.seen(&fresh).await, Some(first));
     assert_eq!(world.seen(&ahead).await, theirs);
     assert_eq!(world.seen(&stranger).await, None);
-    assert_eq!(world.seen(&works["thread"]).await, None);
+    assert_eq!(world.seen(&works["task"]).await, None);
     assert_eq!(world.every_changed().await, changed, "nothing moved");
     // One fact says marks moved; none says each Thread was seen.
     assert_eq!(world.facts("marks.moved").await.len(), 1);
@@ -9280,7 +9275,7 @@ async fn a_turn_a_limit_stopped_goes_on_with_another_account_at_once() {
     let agents = Agents::new(Harnesses::new(vec![fake_with(&[]), other]));
     let world = World::new_with(root.path(), agents).await;
     let (sent, _) = failing(&world, "over the limit").await;
-    let (thread, turn) = (&sent["thread"], &sent["turn"]);
+    let (thread, turn) = (&sent["task"], &sent["turn"]);
     // Put off till the reset, to go on by itself.
     let until = banda_kernel::now_ms() + 3_600_000;
     let later = json!({ "thread": thread, "resume": true, "until": until });
@@ -9351,13 +9346,13 @@ async fn removing_an_account_keeps_its_running_turn_then_moves_its_threads() {
     let world = World::new_on(root.path(), Agents::new(choices.clone()), "old").await;
     let idle = world.send(None, "hello").await;
     world
-        .until(&idle["thread"], |v| {
+        .until(&idle["task"], |v| {
             state(v, &idle["turn"]) == Some(TurnState::Done)
         })
         .await;
     let active = world.send(None, "slow").await;
     world
-        .until(&active["thread"], |v| {
+        .until(&active["task"], |v| {
             texts(v).iter().any(|s| s.contains("message: 0 "))
         })
         .await;
@@ -9365,19 +9360,19 @@ async fn removing_an_account_keeps_its_running_turn_then_moves_its_threads() {
     std::fs::write(&file, saved).unwrap();
     assert!(choices.get("old").is_err());
     assert_eq!(
-        world.thread(&active["thread"]).await.thread.harness,
+        world.thread(&active["task"]).await.thread.harness,
         "old",
         "the current Turn keeps its Account"
     );
     world
-        .until(&active["thread"], |v| v.thread.harness == "next")
+        .until(&active["task"], |v| v.thread.harness == "next")
         .await;
     world
-        .until(&idle["thread"], |v| v.thread.harness == "next")
+        .until(&idle["task"], |v| v.thread.harness == "next")
         .await;
-    let next = world.send(Some(&active["thread"]), "hello again").await;
+    let next = world.send(Some(&active["task"]), "hello again").await;
     let view = world
-        .until(&active["thread"], |v| {
+        .until(&active["task"], |v| {
             state(v, &next["turn"]) == Some(TurnState::Done)
         })
         .await;
@@ -9387,7 +9382,7 @@ async fn removing_an_account_keeps_its_running_turn_then_moves_its_threads() {
     );
     assert_eq!(
         world
-            .events_of(&active["thread"], "thread.switched")
+            .events_of(&active["task"], "thread.switched")
             .await
             .len(),
         1,
@@ -9482,7 +9477,7 @@ impl World {
     /// `n` sub-agents to end too.
     async fn lanes_end(&self, thread: Option<&Value>, text: &str, n: usize) -> (Value, ThreadView) {
         let sent = self.send(thread, text).await;
-        let view = (self.until(&sent["thread"], |v| {
+        let view = (self.until(&sent["task"], |v| {
             !ongoing(v, &sent["turn"]) && lanes_ended(v, n)
         }))
         .await;
@@ -9586,7 +9581,7 @@ async fn a_sub_agents_work_goes_to_its_lane_and_not_into_the_thread() {
     assert_eq!(lane.report.as_deref(), Some("alpha"), "its tools tag cut");
 
     let own = world.subagent(lane).await;
-    assert_eq!(own.thread.to_string(), sent["thread"].as_str().unwrap());
+    assert_eq!(own.thread.to_string(), sent["task"].as_str().unwrap());
     assert_eq!(
         entries(&own.items),
         ["tool: Read a.txt (Done)", "message: alpha"]
@@ -9618,7 +9613,7 @@ async fn a_sub_agent_takes_its_place_in_the_turn_after_what_the_agent_said_befor
         .unwrap();
     let sent = world.send_images("sub-agents", &[&shot]).await;
     let view = world
-        .until(&sent["thread"], |v| {
+        .until(&sent["task"], |v| {
             !ongoing(v, &sent["turn"]) && lanes_ended(v, 1)
         })
         .await;
@@ -9701,7 +9696,7 @@ async fn a_sub_agents_question_docks_in_its_thread_and_its_answer_reaches_the_ch
     let root = tempfile::tempdir().unwrap();
     let world = World::new(root.path()).await;
     let sent = world.send(None, "sub-agents asks").await;
-    let thread = &sent["thread"];
+    let thread = &sent["task"];
     let view = world.until(thread, |v| asked(v).is_some()).await;
     let (question, sub) = asked(&view).unwrap();
     let lane = view.subagents[0].clone();
@@ -9753,7 +9748,7 @@ async fn a_sub_agents_form_reaches_its_thread() {
     let root = tempfile::tempdir().unwrap();
     let world = World::new(root.path()).await;
     let sent = world.send(None, "sub-agents form").await;
-    let thread = &sent["thread"];
+    let thread = &sent["task"];
     let view = world.until(thread, |v| asked(v).is_some()).await;
     let (question, sub) = asked(&view).unwrap();
     assert_eq!(sub, Some(view.subagents[0].id));
@@ -9781,7 +9776,7 @@ async fn a_lanes_question_outlives_its_turn_and_closes_when_the_lane_ends() {
     let root = tempfile::tempdir().unwrap();
     let world = World::new(root.path()).await;
     let sent = world.send(None, "sub-agents asks outlive").await;
-    let thread = &sent["thread"];
+    let thread = &sent["task"];
     let view = world.until(thread, |v| asked(v).is_some()).await;
     assert_eq!(state(&view, &sent["turn"]), Some(TurnState::Done));
     let (question, sub) = asked(&view).unwrap();
@@ -9826,7 +9821,7 @@ async fn a_sub_agents_file_is_heard_as_its_own_until_it_ends() {
         .unwrap();
     assert_eq!(next_piece(&mut heard).await, json!({ "touched": [] }));
     let sent = world.send(None, "sub-agents asks outlive").await;
-    let thread = &sent["thread"];
+    let thread = &sent["task"];
     let piece = next_piece(&mut heard).await;
     let view = world.until(thread, |v| asked(v).is_some()).await;
     let lane = &view.subagents[0];
@@ -9870,7 +9865,7 @@ async fn a_lanes_question_asks_by_the_threads_mode_now() {
     let world = World::new_with(root.path(), Agents::new(harnesses)).await;
     // In Full access, the Person chooses Supervised before it asks.
     let sent = world.send(None, "sub-agents asks outlive").await;
-    let thread = sent["thread"].clone();
+    let thread = sent["task"].clone();
     world.until(&thread, |v| !ongoing(v, &sent["turn"])).await;
     world
         .configure(&thread, json!({ "mode": "supervised" }))
@@ -9931,7 +9926,7 @@ async fn what_a_lane_says_after_its_turn_opens_no_turn() {
     let ended = lane.ended.unwrap();
     assert!(ended >= view.turns[0].ended.unwrap(), "after its turn");
     tokio::time::sleep(Duration::from_millis(300)).await;
-    let view = world.thread(&sent["thread"]).await;
+    let view = world.thread(&sent["task"]).await;
     assert_eq!(view.turns.len(), 1, "no turn of the Agent's own");
     let own = world.subagent(&view.subagents[0]).await;
     assert_eq!(
@@ -9950,7 +9945,7 @@ async fn a_sub_agent_started_between_turns_starts_in_a_turn_of_the_agents_own() 
     let world = World::new_with(root.path(), agents).await;
     let sent = world.send(None, "sub-agents later").await;
     let view = world
-        .until(&sent["thread"], |v| {
+        .until(&sent["task"], |v| {
             let settled = (v.turns.iter()).all(|turn| !ongoing(v, &json!(turn.id)));
             v.turns.len() == 2 && settled && lanes_ended(v, 1)
         })
@@ -10154,7 +10149,7 @@ async fn a_lanes_call_that_ends_after_its_idle_is_kept() {
     let (sent, _) = world.lanes_end(None, "sub-agents late", 1).await;
     let mut tries = 0;
     let own = loop {
-        let view = world.thread(&sent["thread"]).await;
+        let view = world.thread(&sent["task"]).await;
         let own = world.subagent(&view.subagents[0]).await;
         if entries(&own.items).first().map(String::as_str) == Some("tool: Read a.txt (Done)")
             || tries == 500
@@ -10179,10 +10174,10 @@ async fn a_sub_agents_calls_write_no_subagent_changed() {
     let root = tempfile::tempdir().unwrap();
     let world = World::new(root.path()).await;
     let sent = world.send(None, "sub-agents edit asks late").await;
-    let view = world.until(&sent["thread"], |v| asked(v).is_some()).await;
+    let view = world.until(&sent["task"], |v| asked(v).is_some()).await;
     world.answer(asked(&view).unwrap().0, "allow-once").await;
     let view = world
-        .until(&sent["thread"], |v| {
+        .until(&sent["task"], |v| {
             !ongoing(v, &sent["turn"]) && lanes_ended(v, 1)
         })
         .await;
@@ -10325,7 +10320,7 @@ async fn a_reply_after_the_end_changes_the_report_only_when_its_words_differ() {
     let lane = &view.subagents[0];
     // Its `:reply` comes after it went idle, the words of its last reply.
     tokio::time::sleep(Duration::from_millis(200)).await;
-    let view = world.thread(&sent["thread"]).await;
+    let view = world.thread(&sent["task"]).await;
     assert_eq!(view.subagents[0].report.as_deref(), Some("alpha"));
     assert_eq!(
         told(&world.lane_facts().await, lane),
@@ -10341,12 +10336,12 @@ async fn a_reply_after_the_end_changes_the_report_only_when_its_words_differ() {
 
     // One that says more than its last reply is its report from then on.
     let (_, view) = world
-        .lanes_end(Some(&sent["thread"]), "sub-agents reworded", 2)
+        .lanes_end(Some(&sent["task"]), "sub-agents reworded", 2)
         .await;
     let lane = &view.subagents[1];
     let reported = "alpha, the first line of a.txt";
     let view = world
-        .until(&sent["thread"], |v| {
+        .until(&sent["task"], |v| {
             v.subagents[1].report.as_deref() == Some(reported)
         })
         .await;
@@ -10406,7 +10401,7 @@ async fn an_unknown_state_loses_a_lane_until_it_says_again() {
             .iter()
             .any(|one| one.state == SubagentState::Done)
     };
-    let view = world.until(&sent["thread"], done).await;
+    let view = world.until(&sent["task"], done).await;
     let lane = &view.subagents[0];
     assert_eq!(
         told(&world.lane_facts().await, lane),
@@ -10497,7 +10492,7 @@ impl World {
     /// still works, as `outlive` has it.
     async fn outlived(&self, thread: Option<&Value>, text: &str) -> (Value, ThreadView) {
         let sent = self.send(thread, text).await;
-        let view = (self.until(&sent["thread"], |v| {
+        let view = (self.until(&sent["task"], |v| {
             let at_work = v.subagents.iter().any(|lane| lane.state.works());
             !ongoing(v, &sent["turn"]) && at_work
         }))
@@ -10516,11 +10511,11 @@ fn a_restart_loses_the_lanes_at_work_and_closes_their_questions() {
         || Agents::new(harnesses()),
         async |world| {
             let sent = world.send(None, "sub-agents asks").await;
-            let view = world.until(&sent["thread"], |v| asked(v).is_some()).await;
+            let view = world.until(&sent["task"], |v| asked(v).is_some()).await;
             (sent, asked(&view).unwrap().0)
         },
         async |world, (sent, question)| {
-            let view = world.thread(&sent["thread"]).await;
+            let view = world.thread(&sent["task"]).await;
             let lane = &view.subagents[0];
             assert_eq!(
                 (lane.state, lane.why.as_deref(), lane.can_stop),
@@ -10540,7 +10535,7 @@ fn a_restart_loses_the_lanes_at_work_and_closes_their_questions() {
                     ..
                 }
             ));
-            assert!(world.listed(&sent["thread"]).await.asking.is_empty());
+            assert!(world.listed(&sent["task"]).await.asking.is_empty());
             let told = told(&world.lane_facts().await, lane);
             assert_eq!(
                 told.last().map(String::as_str),
@@ -10580,7 +10575,7 @@ async fn a_harness_with_a_sub_agent_at_work_is_not_let_go() {
     let agents = Agents::new(harnesses()).idle_after(Duration::from_millis(100));
     let world = World::new_with(root.path(), agents).await;
     let sent = world.send(None, "sub-agents asks outlive").await;
-    let thread = &sent["thread"];
+    let thread = &sent["task"];
     let view = world.until(thread, |v| asked(v).is_some()).await;
     let (question, _) = asked(&view).unwrap();
     tokio::time::sleep(Duration::from_millis(600)).await;
@@ -10678,7 +10673,7 @@ async fn changing_a_projects_trust_lets_go_of_a_process_its_lanes_held() {
     let root = tempfile::tempdir().unwrap();
     let world = World::new(root.path()).await;
     let sent = world.send(None, "sub-agents asks outlive").await;
-    let thread = &sent["thread"];
+    let thread = &sent["task"];
     world.until(thread, |v| asked(v).is_some()).await;
     let trust = json!({ "project": world.project, "trusted": false });
     let person = world.person();
@@ -10705,7 +10700,7 @@ async fn changing_a_harnesss_account_lets_go_of_a_process_its_lanes_held() {
     let world = World::new_with(root.path(), Agents::new(harnesses)).await;
     world.sign_in(world.person(), "fake-browser").await.unwrap();
     let sent = world.send(None, "sub-agents asks outlive").await;
-    let thread = &sent["thread"];
+    let thread = &sent["task"];
     world.until(thread, |v| asked(v).is_some()).await;
     let fake = json!({ "harness": "fake" });
     (world.on_machine(world.person(), "sign_out", fake).await).unwrap();
@@ -10740,7 +10735,7 @@ async fn a_thread_moved_to_another_account_stops_its_lanes_when_its_next_turn_st
     let recordings = kept.path().join("recordings");
     let world = World::new_with(root.path(), Agents::new(fake_and_other(&recordings))).await;
     let (sent, _) = world.outlived(None, "sub-agents slow outlive").await;
-    let (thread, child) = (&sent["thread"], child_of(root.path()));
+    let (thread, child) = (&sent["task"], child_of(root.path()));
     let switch = json!({ "thread": thread, "harness": "other" });
     (world.call(world.person(), "agents.switch", switch).await).unwrap();
     let view = world.thread(thread).await;
@@ -10789,7 +10784,7 @@ async fn a_thread_moved_while_its_sub_agent_asks_stops_it_and_closes_its_questio
     let recordings = kept.path().join("recordings");
     let world = World::new_with(root.path(), Agents::new(fake_and_other(&recordings))).await;
     let sent = world.send(None, "sub-agents asks outlive").await;
-    let thread = &sent["thread"];
+    let thread = &sent["task"];
     let view = world.until(thread, |v| asked(v).is_some()).await;
     let (was, child) = (view.subagents[0].id, child_of(root.path()));
     let (question, _) = asked(&view).unwrap();
@@ -10851,7 +10846,7 @@ async fn go_on_moves_a_thread_whose_sub_agents_work() {
     let recordings = kept.path().join("recordings");
     let world = World::new_with(root.path(), Agents::new(fake_and_other(&recordings))).await;
     let (sent, _) = world.outlived(None, "sub-agents slow outlive").await;
-    let thread = &sent["thread"];
+    let thread = &sent["task"];
     let (_, view) = world.finish(Some(thread), "over the limit").await;
     assert_eq!(view.turns[1].state, TurnState::Failed);
     assert!(view.subagents[0].state.works());
@@ -10884,7 +10879,7 @@ async fn a_sub_agent_that_cannot_be_stopped_alone_gets_no_cancel_as_its_thread_m
     let (sent, view) = world
         .outlived(None, "sub-agents slow outlive refuses")
         .await;
-    let (thread, child) = (&sent["thread"], child_of(root.path()));
+    let (thread, child) = (&sent["task"], child_of(root.path()));
     let was = view.subagents[0].id;
     assert!(!view.subagents[0].can_stop);
     let switch = json!({ "thread": thread, "harness": "other" });
@@ -10922,7 +10917,7 @@ async fn a_sub_agent_that_ended_gets_no_cancel_as_its_thread_moves() {
     let recordings = kept.path().join("recordings");
     let world = World::new_with(root.path(), Agents::new(fake_and_other(&recordings))).await;
     let (sent, view) = world.lanes_end(None, "sub-agents", 1).await;
-    let (thread, child) = (&sent["thread"], child_of(root.path()));
+    let (thread, child) = (&sent["task"], child_of(root.path()));
     let switch = json!({ "thread": thread, "harness": "other" });
     (world.call(world.person(), "agents.switch", switch).await).unwrap();
     world.finish(Some(thread), "hello").await;
@@ -10949,7 +10944,7 @@ async fn while_sub_agents_work_fork_and_rewind_wait() {
     let world = World::new(root.path()).await;
     // In the background, the fake Agent names its replies, as forks need.
     let sent = world.send(None, "sub-agents asks outlive background").await;
-    let thread = &sent["thread"];
+    let thread = &sent["task"];
     let view = world.until(thread, |v| asked(v).is_some()).await;
     let turn = view.turns[0].id;
     assert_eq!(view.turns[0].state, TurnState::Done);
@@ -11012,7 +11007,7 @@ async fn a_fork_rewrites_who_asks_in_its_copied_questions() {
     let world = World::new(root.path()).await;
     // In the background, the fake Agent names its replies, as forks need.
     let sent = world.send(None, "sub-agents asks background").await;
-    let thread = &sent["thread"];
+    let thread = &sent["task"];
     let view = world.until(thread, |v| asked(v).is_some()).await;
     world.answer(asked(&view).unwrap().0, "allow-once").await;
     let view = world
@@ -11060,7 +11055,7 @@ async fn the_threads_changes_card_and_diff_agree_on_a_sub_agents_edits() {
     assert_eq!(json!(edit.turn), sent["turn"]);
     assert!(view.items.iter().all(|item| item.id != edit.id));
     let changes = |turn: Option<&Value>| {
-        let params = json!({ "thread": sent["thread"], "turn": turn });
+        let params = json!({ "thread": sent["task"], "turn": turn });
         world.call(world.person(), "agents.changes", params)
     };
     let listed = changes(None).await.unwrap();
@@ -11081,7 +11076,7 @@ async fn a_sub_agents_writes_after_its_turn_move_the_thread_nowhere() {
     let root = tempfile::tempdir().unwrap();
     let world = World::new(root.path()).await;
     let (sent, _) = world.outlived(None, "sub-agents outlive").await;
-    let thread = &sent["thread"];
+    let thread = &sent["task"];
     let refused = world
         .archive(world.person(), thread, true)
         .await
@@ -11114,7 +11109,7 @@ async fn a_sub_agents_visual_lands_in_its_thread_after_the_turn_ended() {
     let root = tempfile::tempdir().unwrap();
     let world = World::new(root.path()).await;
     let (sent, _) = world.outlived(None, "sub-agents slow outlive").await;
-    let thread = &sent["thread"];
+    let thread = &sent["task"];
     let changed = world.changed(thread).await;
     let agent = Participant::Agent(world.listed(thread).await.agent);
     let page = "<!doctype html><p>Hi</p>";
@@ -11245,7 +11240,7 @@ fn a_load_that_replays_sub_agents_writes_nothing_and_a_later_update_goes_on_in_i
         agents,
         async |world| {
             let (sent, view) = world.lanes_end(None, "sub-agents codex load", 1).await;
-            (sent["thread"].clone(), view.subagents[0].clone())
+            (sent["task"].clone(), view.subagents[0].clone())
         },
         async |world, (thread, was)| {
             let (_, view) = world
@@ -11298,7 +11293,7 @@ async fn two_lanes_with_the_same_call_id_keep_their_own_calls() {
     let agents = Agents::new(harnesses()).idle_after(Duration::from_millis(100));
     let world = World::new_with(root.path(), agents).await;
     let (sent, first) = world.lanes_end(None, "sub-agents", 1).await;
-    let thread = &sent["thread"];
+    let thread = &sent["task"];
     let before = world.subagent(&first.subagents[0]).await;
     // Its process is let go, and the next starts its numbers again.
     tokio::time::sleep(Duration::from_millis(600)).await;
@@ -11389,7 +11384,7 @@ async fn a_person_moves_a_thread_to_another_project_whole_and_its_session_goes_o
         .await
         .unwrap();
     let sent = work.send_images("what is this", &[&shot]).await;
-    let thread = sent["thread"].clone();
+    let thread = sent["task"].clone();
     work.ended(&sent).await;
     let (_, (session, process)) = ask_session(&work, Some(&thread)).await;
     work.call(person, "agents.read", json!({ "thread": thread }))
@@ -11489,15 +11484,15 @@ async fn a_thread_at_work_that_asks_or_into_no_project_does_not_move() {
     };
 
     let slow = work.send(None, "slow please").await;
-    work.until(&slow["thread"], |v| {
+    work.until(&slow["task"], |v| {
         state(v, &slow["turn"]) == Some(TurnState::Running)
     })
     .await;
-    stays(&slow["thread"], "at work").await;
+    stays(&slow["task"], "at work").await;
     work.ended(&slow).await;
 
     let asks = work.send(None, "please ask first").await;
-    work.until(&asks["thread"], |v| {
+    work.until(&asks["task"], |v| {
         let open = |i: &banda_agents::model::Item| {
             matches!(
                 i.body,
@@ -11510,7 +11505,7 @@ async fn a_thread_at_work_that_asks_or_into_no_project_does_not_move() {
         v.items.iter().any(open)
     })
     .await;
-    stays(&asks["thread"], "answer it").await;
+    stays(&asks["task"], "answer it").await;
 
     let made = work
         .call_in(None, person, "projects.create", json!({ "scratch": true }))
@@ -11518,11 +11513,11 @@ async fn a_thread_at_work_that_asks_or_into_no_project_does_not_move() {
         .unwrap();
     let scratch: ProjectId = serde_json::from_value(made["id"].clone()).unwrap();
     let refused = work
-        .move_to(person, &slow["thread"], scratch)
+        .move_to(person, &slow["task"], scratch)
         .await
         .unwrap_err();
     assert_eq!(refused.code, Code::Invalid, "{refused:?}");
-    assert!(work.lists(&slow["thread"]).await);
+    assert!(work.lists(&slow["task"]).await);
 }
 
 #[tokio::test]
@@ -11839,7 +11834,7 @@ async fn a_moved_thread_names_its_parent_and_its_children_name_it_wherever_they_
     let person = work.person();
     let (parent, view) = work.finish(None, "remember apples").await;
     let sent = work.write(agent_of(&view), None, "look around").await;
-    let child = sent.unwrap()["thread"].clone();
+    let child = sent.unwrap()["task"].clone();
     work.until(&parent, settled(2)).await;
     let names = |listed: banda_agents::model::ListedThread| listed.parent.map(|p| json!(p));
 
@@ -12002,7 +11997,7 @@ async fn a_thread_whose_sub_agent_ended_moves_with_its_lane_its_entries_and_its_
     let (home, _) = work.beside("Home").await;
     let person = work.person();
     let (sent, before) = work.lanes_end(None, "sub-agents edit", 1).await;
-    let thread = &sent["thread"];
+    let thread = &sent["task"];
     let lane = &before.subagents[0];
     assert_eq!(lane.state, SubagentState::Done);
     let own = work.subagent(lane).await;
@@ -12063,7 +12058,7 @@ async fn a_thread_whose_sub_agent_works_after_its_turn_stays_and_nothing_of_it_i
     let (home, _) = work.beside("Home").await;
     let person = work.person();
     let (sent, view) = work.outlived(None, "sub-agents outlive").await;
-    let thread = &sent["thread"];
+    let thread = &sent["task"];
     assert_eq!(state(&view, &sent["turn"]), Some(TurnState::Done));
 
     let refused = work
@@ -12101,7 +12096,7 @@ async fn a_thread_whose_sub_agent_asks_after_its_turn_stays_until_it_is_answered
     let (home, _) = work.beside("Home").await;
     let person = work.person();
     let sent = work.send(None, "sub-agents asks outlive").await;
-    let thread = &sent["thread"];
+    let thread = &sent["task"];
     let view = work.until(thread, |v| asked(v).is_some()).await;
     assert_eq!(state(&view, &sent["turn"]), Some(TurnState::Done));
     assert_eq!(view.subagents[0].state, SubagentState::Asks);
@@ -12167,7 +12162,7 @@ async fn a_window_carries_a_thread_to_another_project_whole_and_its_session_goes
         .await
         .unwrap();
     let sent = work.send_images("what is this", &[&shot]).await;
-    let thread = sent["thread"].clone();
+    let thread = sent["task"].clone();
     work.ended(&sent).await;
     let (_, (session, _)) = ask_session(&work, Some(&thread)).await;
     let listed = work.listed(&thread).await;
@@ -12560,7 +12555,7 @@ async fn a_crew_works_after_its_turn_and_ends_with_its_result() {
     let root = tempfile::tempdir().unwrap();
     let world = World::new(root.path()).await;
     let sent = world.send(None, "crew long log").await;
-    let thread = &sent["thread"];
+    let thread = &sent["task"];
     let view = (world.until(thread, |v| {
         !ongoing(v, &sent["turn"]) && v.crews.iter().any(|crew| crew.state.works())
     }))
@@ -12662,7 +12657,7 @@ async fn a_big_crews_agents_wait_queued_and_all_end() {
     let root = tempfile::tempdir().unwrap();
     let world = World::new(root.path()).await;
     let sent = world.send(None, "crew big").await;
-    let view = world.until(&sent["thread"], |v| crews_ended(v, 1)).await;
+    let view = world.until(&sent["task"], |v| crews_ended(v, 1)).await;
     let crew = the_crew(&view);
     assert_eq!(crew.agents.len(), 2 + 50 + 1);
     let queued = (world.crew_facts().await.into_iter())
@@ -12685,7 +12680,7 @@ async fn a_crews_agent_asks_between_turns_as_the_crew() {
     let root = tempfile::tempdir().unwrap();
     let world = World::new(root.path()).await;
     let sent = world.send(None, "crew asks").await;
-    let thread = &sent["thread"];
+    let thread = &sent["task"];
     let view = world.until(thread, |v| asked(v).is_some()).await;
     let crew = the_crew(&view).clone();
     let (question, sub) = asked(&view).unwrap();
@@ -12733,7 +12728,7 @@ async fn with_two_crews_at_work_a_question_is_the_agents_own() {
     let root = tempfile::tempdir().unwrap();
     let world = World::new(root.path()).await;
     let sent = world.send(None, "crew two asks").await;
-    let thread = &sent["thread"];
+    let thread = &sent["task"];
     let view = world.until(thread, |v| asked(v).is_some()).await;
     assert_eq!(view.crews.len(), 2);
     let (question, _) = asked(&view).unwrap();
@@ -12751,7 +12746,7 @@ async fn the_workflow_call_asks_with_what_its_script_says() {
     let root = tempfile::tempdir().unwrap();
     let world = World::new(root.path()).await;
     let sent = world.send(None, "crew start").await;
-    let thread = &sent["thread"];
+    let thread = &sent["task"];
     let view = world.until(thread, |v| asked(v).is_some()).await;
     let (question, _) = asked(&view).unwrap();
     let item = view.items.iter().find(|item| item.id == question).unwrap();
@@ -12784,7 +12779,7 @@ async fn a_crew_whose_script_throws_fails() {
     let world = World::new(root.path()).await;
     let sent = world.send(None, "crew fails").await;
     // Once the turn Claude went on with after it ended too.
-    let view = (world.until(&sent["thread"], |v| {
+    let view = (world.until(&sent["task"], |v| {
         let went_on = v.crews.first().and_then(|crew| crew.went_on);
         crews_ended(v, 1) && went_on.is_some_and(|turn| !ongoing(v, &json!(turn)))
     }))
@@ -12800,7 +12795,7 @@ async fn a_crew_whose_script_throws_fails() {
         crew.result, None,
         "a script that threw leaves its file empty"
     );
-    assert!(!world.listed(&sent["thread"]).await.works());
+    assert!(!world.listed(&sent["task"]).await.works());
 }
 
 /// A Harness whose process ends loses its Crew at work.
@@ -12809,13 +12804,13 @@ async fn a_harness_that_dies_loses_its_crew() {
     let root = tempfile::tempdir().unwrap();
     let world = World::new(root.path()).await;
     let sent = world.send(None, "crew dies").await;
-    let view = world.until(&sent["thread"], |v| crews_ended(v, 1)).await;
+    let view = world.until(&sent["task"], |v| crews_ended(v, 1)).await;
     let crew = the_crew(&view);
     assert_eq!(
         (crew.state, crew.why.as_deref()),
         (CrewState::Lost, Some("Fake stopped while it worked."))
     );
-    assert!(!world.listed(&sent["thread"]).await.works());
+    assert!(!world.listed(&sent["task"]).await.works());
 }
 
 /// Banda restarted: a Crew that was at work is Lost, its Questions closed
@@ -12828,11 +12823,11 @@ fn a_restart_loses_the_crew_at_work_and_closes_its_question() {
         || Agents::new(harnesses()),
         async |world| {
             let sent = world.send(None, "crew asks").await;
-            let view = world.until(&sent["thread"], |v| asked(v).is_some()).await;
+            let view = world.until(&sent["task"], |v| asked(v).is_some()).await;
             (sent, asked(&view).unwrap().0)
         },
         async |world, (sent, question)| {
-            let view = world.thread(&sent["thread"]).await;
+            let view = world.thread(&sent["task"]).await;
             let crew = the_crew(&view);
             assert_eq!(
                 (crew.state, crew.why.as_deref()),
@@ -12848,8 +12843,8 @@ fn a_restart_loses_the_crew_at_work_and_closes_its_question() {
             ));
             let read = world.crew(crew).await;
             assert_eq!(entries(&read.items)[0], "tool: echo ok > d.txt (Failed)");
-            assert!(world.listed(&sent["thread"]).await.asking.is_empty());
-            assert!(!world.listed(&sent["thread"]).await.works());
+            assert!(world.listed(&sent["task"]).await.asking.is_empty());
+            assert!(!world.listed(&sent["task"]).await.works());
         },
     );
 }

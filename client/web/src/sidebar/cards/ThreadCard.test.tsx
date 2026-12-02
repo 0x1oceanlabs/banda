@@ -128,7 +128,7 @@ test("a PR's chip is in grey, its glyph alone in a colour: green passed, red fai
       repo: "o/r",
       number: 1061,
       url: "https://github.com/o/r/pull/1061",
-      threads: ["t1"],
+      tasks: ["t1"],
       owner: "t1",
       by: "agent" as const,
       auto_fix: true,

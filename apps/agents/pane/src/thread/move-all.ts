@@ -34,9 +34,11 @@ export async function waitingOn(
   const projects = openProjects(await engine.call("projects.list", {}))
   const lists = await Promise.all(
     projects.map(async ({ id: project }) => {
-      const { threads } = await readThreads(engine, project).catch(() => ({
-        threads: [] as ListedThread[],
-      }))
+      const { tasks: threads } = await readThreads(engine, project).catch(
+        () => ({
+          tasks: [] as ListedThread[],
+        })
+      )
       return threads
         .filter((listed) => waitsOn(listed, account))
         .map((listed) => ({ project, turn: listed.latest!.turn }))
