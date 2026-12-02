@@ -26,7 +26,7 @@ import { type Entry, entries, type Workspaces } from "../tiling/model"
 import { closing } from "../tiling/opening"
 import type { Shell } from "./actions"
 import { MachinePill } from "./named"
-import { FLOATING, FloatingPane } from "./Peek"
+import { CENTRED, FLOATING, FloatingPane } from "./Peek"
 import { useTop } from "./top"
 
 /** What the Sheet shows: a Pane of a Project. */
@@ -132,12 +132,12 @@ export function useSheet(where: () => ProjectId) {
 }
 
 /**
- * The Sheet (ADR 0102, decision 5): Settings or Usage, in from the right
- * edge over the tiles. The row does not move, and a change to the look
- * shows on the tiles behind it at once. It has the keys while it shows:
- * `Esc` while it is on top, `Alt+W`, a press on the tiles, a pick, or the
- * focus going to a Pane or the overview takes it away, and the keys go
- * back where they were; there is one at a time. Settings are the
+ * The Sheet (ADR 0102, decision 5): Settings or Usage, in the centre over
+ * the tiles, which a scrim dims. The row does not move, and a change to
+ * the look shows on the tiles behind it at once. It has the keys while it
+ * shows: `Esc` while it is on top, `Alt+W`, a click on the scrim, a pick,
+ * or the focus going to a Pane or the overview takes it away, and the keys
+ * go back where they were; there is one at a time. Settings are the
  * window's, on this machine's engine, as each of their sections acts for
  * the machine whose parts it shows (ADR 0106, decision 1, step 5b). A
  * Pane whose kind says `elsewhere`, as Usage, is one machine's, on that
@@ -170,20 +170,15 @@ export function Sheet({
   // (`top/stack.ts`).
   useTop(showing, { part: "sheet", layer: "sheet", keys: true, close })
   // It takes the keys as it comes in, before it listens, as a toast's
-  // button gives them back to a composer as it blurs. While it shows, a
-  // press on the tiles behind takes it away, and so does the focus going
-  // to a Pane, as Alt+1, a new Thread, the drawer dropped or the neighbour
-  // of a Pane closed give it, or to the overview; the sidebar and the bar
-  // stay the Person's, as their gear goes to it where it is. A focus that
-  // falls to nothing, as with a search result gone as it is pressed, comes
-  // back to it.
+  // button gives them back to a composer as it blurs. While it shows, the
+  // focus going to a Pane takes it away, as Alt+1, a new Thread, the
+  // drawer dropped or the neighbour of a Pane closed give it, or to the
+  // overview; the sidebar and the bar stay the Person's, as their gear
+  // goes to it where it is. A focus that falls to nothing, as with a
+  // search result gone as it is pressed, comes back to it.
   useEffect(() => {
     if (!showing) return
     take(panel.current)
-    const onDown = (event: PointerEvent) => {
-      const target = event.target instanceof Element ? event.target : null
-      if (target?.closest("[data-stack]")) close()
-    }
     const onIn = (event: FocusEvent) => {
       if (awayTo(event.target instanceof Element ? event.target : null)) close()
     }
@@ -197,13 +192,11 @@ export function Sheet({
           panel.current?.focus({ preventScroll: true })
       })
     }
-    document.addEventListener("pointerdown", onDown, true)
     document.addEventListener("focusin", onIn, true)
     document.addEventListener("focusout", onOut, true)
     // A page a tile holds takes the keys too, as `onPage` says.
     const offPage = onPage(() => close())
     return () => {
-      document.removeEventListener("pointerdown", onDown, true)
       document.removeEventListener("focusin", onIn, true)
       document.removeEventListener("focusout", onOut, true)
       offPage()
@@ -217,10 +210,21 @@ export function Sheet({
   if (!sheet) return null
   const { project, pane } = sheet
   return (
-    <div
-      className="pointer-events-none absolute inset-0 z-sheet"
-      data-sheet-layer=""
-    >
+    <div className={`${CENTRED} z-sheet`}>
+      {/* It starts past the sidebar and the handle on its edge, `w-2`
+          wide (`Edge.tsx`), which sizes the sidebar still. A click takes
+          the Sheet away; the press is kept from the tiles and from a
+          narrow window's sidebar, so the keys stay in the Sheet until it
+          goes. */}
+      <div
+        aria-hidden
+        onPointerDown={(event) => {
+          event.preventDefault()
+          event.stopPropagation()
+        }}
+        onClick={close}
+        className="pointer-events-auto absolute inset-y-0 right-0 left-[calc(var(--sidebar-inset)+--spacing(2))] animate-in bg-scrim/10 duration-200 fade-in-0 motion-reduce:animate-none"
+      />
       <section
         ref={panel}
         tabIndex={-1}
@@ -228,7 +232,7 @@ export function Sheet({
         data-sheet=""
         data-top="sheet"
         data-focused="true"
-        className={`${FLOATING} pointer-events-auto absolute top-(--gap-outer) right-(--gap-outer) bottom-(--gap-outer) flex w-[min(40rem,calc(100%-2*var(--gap-outer)-var(--sidebar-inset,0px)))] animate-in flex-col overflow-hidden duration-200 ease-out fade-in-0 outline-none slide-in-from-right-8 motion-reduce:animate-none`}
+        className={`${FLOATING} pointer-events-auto relative flex h-[min(100%,44rem)] w-[min(100%,60rem)] animate-in flex-col overflow-hidden duration-200 ease-out fade-in-0 outline-none zoom-in-95 motion-reduce:animate-none`}
       >
         <TileHeader value={header}>
           <FloatingPane

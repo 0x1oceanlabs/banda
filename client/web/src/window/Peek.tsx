@@ -141,7 +141,7 @@ export function Peek({
     </>
   )
   return (
-    <div className="pointer-events-none absolute inset-0 z-peek flex items-center justify-center py-(--gap-outer) pr-(--gap-outer) pl-[calc(var(--gap-outer)+var(--sidebar-inset))]">
+    <div className={`${CENTRED} z-peek`}>
       <section
         aria-label={`Quick Look: ${title}`}
         data-peek=""
@@ -208,6 +208,12 @@ export function Peek({
     </div>
   )
 }
+
+/** The room a part of the Top layer stands centred in, Quick Look's tile
+ * and the Sheet: the middle beside the sidebar, less the outer gap. Each
+ * adds its layer. */
+export const CENTRED =
+  "pointer-events-none absolute inset-0 flex items-center justify-center py-(--gap-outer) pr-(--gap-outer) pl-[calc(var(--gap-outer)+var(--sidebar-inset))]"
 
 /** The card what floats over the desk is drawn on, Quick Look's tile and
  * the Sheet: as the window's menus, their fill and hairline, a deep

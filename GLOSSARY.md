@@ -869,9 +869,9 @@ empty one at the bottom becomes one when a Pane is put on it, and a
 Task of no Project opens on the first (ADR 0102).
 
 **Sheet**:
-Settings, Usage or the notifications, come in from the right edge over
-the workspace, in the top layer. The row stays as it is, and `Esc`
-takes it away (ADR 0102).
+Settings, Usage or the notifications, in the centre over the workspace,
+in the top layer, with a scrim over the tiles. The row stays as it is,
+and `Esc` or a click on the scrim takes it away (ADR 0102).
 
 **Drawer**:
 A quick Task that drops from the top over the workspace (`` Alt+` ``)

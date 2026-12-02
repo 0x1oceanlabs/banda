@@ -509,8 +509,20 @@ test("Keys: the lines of keys.toml, a key changed and taken out, and the reset c
   await composer.click()
   await page.keyboard.press("Control+Alt+Shift+KeyK")
   await expect(settings).toHaveAttribute("data-focused", "true")
-  // A press on the tiles takes it away too.
-  await composer.dispatchEvent("pointerdown")
+  // Centred in the middle's room beside the sidebar: a click on the scrim
+  // beside it takes it away too, and the keys go back to the composer.
+  const [sheet, sidebar, middle] = await Promise.all([
+    settings.boundingBox(),
+    page.getByRole("complementary", { name: "Sidebar" }).boundingBox(),
+    // The window's, not the settings' own.
+    page.getByRole("main").first().boundingBox(),
+  ])
+  const room = sidebar!.x + sidebar!.width
+  expect(sheet!.x + sheet!.width / 2).toBeCloseTo(
+    (room + middle!.x + middle!.width) / 2,
+    0
+  )
+  await page.mouse.click((room + sheet!.x) / 2, sheet!.y + sheet!.height / 2)
   await expect(settings).toHaveCount(0)
   await expect(composer).toBeFocused()
   await page.keyboard.press("Alt+KeyQ")

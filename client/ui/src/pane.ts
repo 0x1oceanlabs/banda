@@ -249,8 +249,8 @@ export type PaneKind<A extends { [key: string]: JsonValue }> = {
    * reaches that host only with some args says which, as a browser
    * whose tabs are all that machine's (ADR 0132, decision 1). */
   elsewhere?: true | ((args: A) => boolean)
-  /** It comes as the Sheet, in from the right edge over the tiles, not as
-   * a tile, as Settings and Usage do (ADR 0102, decision 5). */
+  /** It comes as the Sheet, in the centre over the tiles, not as a tile,
+   * as Settings and Usage do (ADR 0102, decision 5). */
   sheet?: true
   /**
    * False when the Pane draws its own header, as the browser's row of tabs
