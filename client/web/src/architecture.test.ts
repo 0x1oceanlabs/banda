@@ -663,8 +663,8 @@ test("one place answers a pick, and only the action reaches it", () => {
           relative(app, file)
         )
       )
-  expect(places(/\bhow: "left"/g)).toEqual(["web/src/window/Shell.tsx"])
-  // The Shell answers it as `parts` too: none is called but by the action.
+  expect(places(/\bhow: "left"/g)).toEqual(["web/src/window/parts.ts"])
+  // The Window answers it as `parts` too: none is called but by the action.
   expect(places(/\b(?:tiling|shell|parts)\.reach\(/g)).toEqual([
     "web/src/tiling/actions.ts",
   ])
@@ -689,7 +689,8 @@ test("one place answers a pick, and only the action reaches it", () => {
  * list and the boot were, for the agents App's alone. None of them names
  * an App (ADR 0087, decision 1). What is left, and what takes it:
  *
- * - `task.new` in the Window's root, the menu and Settings' Problems,
+ * - `task.new` in the Window's action context and its menu, the menu and
+ *   Settings' Problems,
  *   `terminal.run` in Settings' Machines and `files.…` in the Window's
  *   actions: asked of an App by name, which go with intents (B8c, #1748).
  * - `settings/Mod.tsx`: the two keys of an App's that Settings shows as
@@ -709,12 +710,12 @@ const APP_STRINGS = [
   "web/src/settings/Mod.tsx: terminal.new",
   "web/src/settings/ProblemsSettings.tsx: task.new",
   "web/src/settings/RemoveProject.tsx: agents.tasks",
-  "web/src/window/Shell.tsx: task.new",
-  "web/src/window/Shell.tsx: task.new",
-  "web/src/window/Shell.tsx: task.new",
   "web/src/window/actions.ts: files.stat",
   "web/src/window/actions.ts: files.open",
   "web/src/window/actions.ts: files.peek",
+  "web/src/window/menu.ts: task.new",
+  "web/src/window/parts.ts: task.new",
+  "web/src/window/parts.ts: task.new",
 ]
 
 /** The words the Apps declare: `agents`, `thread`, `browser`, `files`… */
@@ -743,7 +744,7 @@ test("a string that no longer names an App leaves the list", () => {
  * lowers it; the room lets PRs in flight that each cut a few lines leave
  * it alone.
  */
-const WINDOW_LINES = 534
+const WINDOW_LINES = 396
 const SLACK = 20
 
 test("the Window's root keeps under its ceiling, and the ceiling follows it down", () => {
@@ -1236,7 +1237,7 @@ test("the sidebar list, the counts and Alt+U go by one order", () => {
   expect(taking(rowing, "rowsOf")).toEqual(["web/src/sidebar/model/drawn.ts"])
   const list = "web/src/sidebar/list/useOrdered.ts"
   const counts = "web/src/sidebar/bar/Counts.tsx"
-  const altU = "web/src/window/Shell.tsx"
+  const altU = "web/src/window/parts.ts"
   // Only the list's hook and Alt+U's ask `sidebarOf`, each with the
   // other machines; the counts and the list take its answer from them.
   expect(taking(deciding, "sidebarOf").toSorted()).toEqual([

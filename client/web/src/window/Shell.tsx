@@ -4,41 +4,26 @@ import { Toaster } from "@banda/ui/components/sonner"
 import { useInFront } from "@banda/ui/hooks/use-in-front"
 import { useMachine } from "@banda/ui/hooks/use-status"
 import { openProjects } from "@banda/ui/lib/projects"
-import {
-  HostsContext,
-  useEngineOf,
-  usePaneOn,
-  useStore,
-} from "@banda/core/react"
+import { HostsContext, useEngineOf, useStore } from "@banda/core/react"
 import { Bar } from "../bar/Bar"
 import { useArrangeBar, useWidgets } from "../bar/layout/Widgets"
 import { Watches } from "../calls/Watches"
-import { quiet } from "../calls/quiet"
-import { besideOf, callAfter } from "../calls/sight"
-import {
-  followCalls,
-  itemsOf,
-  newStores,
-  nowOf,
-  workingHere,
-} from "../calls/stores"
-import { Edge, LaterPicker, useOrderNow } from "../sidebar"
+import { followCalls, newStores, nowOf } from "../calls/stores"
+import { Edge, LaterPicker } from "../sidebar"
 import { WELL, wentWell } from "../safe/starts"
 import { useProblemNews } from "../problems/news"
-import { lookingInto } from "../problems/look"
 import { BandaMenu } from "../menu/BandaMenu"
-import { locateRoute } from "../menu/menu"
 import { useLookDrawer, useLookNotify, useLookSound } from "../look"
 import { letGoWhenBack, showsOf } from "../registry"
 import { RemovingProject } from "../settings/RemoveProject"
 import { QuitDialog } from "./Quit"
 import { useWokeNote } from "../calls/woke"
-import { attachChips, focusedOn } from "./attach"
+import { focusedOn } from "./attach"
 import { Kept, useKeptHere } from "./here"
 import { tilingShows } from "./shows"
 import { useDocked } from "./docked"
 import { useGoes } from "./goes"
-import { openerOf, sightNow } from "./opening"
+import { useParts } from "./parts"
 import { useLetsGo } from "./let-go"
 import { useMarked } from "./looked"
 import { useChosen, useMenuOpening } from "./menu"
@@ -61,23 +46,21 @@ import { Drawer, useDrawer } from "./Drawer"
 import { Peek, usePeek } from "./Peek"
 import { Sheet, useSheet, useSheetTilesGo } from "./Sheet"
 import { useMadeGoesHome } from "./made"
-import { usePlacing, writeFlow } from "./placing"
+import { usePlacing } from "./placing"
 import { Overview } from "../tiling/Overview"
 import {} from "../tiling/store"
 import { Workspaces } from "../tiling/Workspaces"
 import { focusedIn, placed, strayedIn } from "../tiling/opening"
-import { runAction, type Shell as Parts, useWindowApi } from "./actions"
+import { useWindowApi } from "./actions"
 import { useAsked } from "./asked"
 import { useFrame } from "./frame"
 import { KeysInForce } from "@banda/ui/hooks/use-key-of"
 import { ThreadMenus } from "../titles/ThreadMenu"
 import { device } from "../boot"
 import { bare, List, PhoneForm } from "../phone"
-import { elsewhere } from "../devices/elsewhere"
 import { PushTap } from "../devices/PushTap"
 import { useKeyRouter, useKeys } from "./keys"
-import { useSteady } from "./steady"
-import { closeTop, Layered, TopPart, useTopFollows, useTops } from "./top"
+import { Layered, TopPart, useTopFollows } from "./top"
 
 /**
  * The window (ADR 0005): the bar on top, the sidebar docked on the left,
@@ -118,8 +101,7 @@ export function Shell({
   const placingNow = usePlacing(stores, flow, projects, machine)
   const { placing, gone, strict, projectOf } = placingNow
   const tiling = useTiling({ engine, machine, modules, home, flow, row, gone })
-  const { ready, aside, workspaces, standing, drawnNow, changing } = tiling
-  const { change } = tiling
+  const { ready, aside, workspaces, standing, drawnNow, change } = tiling
   const inView = current(workspaces).id
   // Gone from it, or out of solo, the row is over: as drawn, at once.
   if (row !== undefined && (!solo || row !== inView)) setRow(undefined)
@@ -139,8 +121,7 @@ export function Shell({
   // window is narrow (sidebar.ts).
   const docked = useDocked()
   const { sidebar, sidebarWidth, setSidebarWidth, hiding, setHiding } = docked
-  const { columnMin, narrow, over, setShown, showSidebar, hideSidebar } = docked
-  const { hideOver } = docked
+  const { columnMin, narrow, over, hideSidebar, hideOver } = docked
   const shown = useOverviewShown()
   const { overviewState, overview } = shown
   const { toggleOverview, closeOverview, leftOverview } = shown
@@ -172,33 +153,18 @@ export function Shell({
   // clock that moves as the next one wakes (ADR 0074).
   useEffect(() => followCalls(stores), [stores])
   const laterClock = useStore(stores.calls, nowOf)
-  const orderNow = useOrderNow()
   // What the Tiling reads of them, the same for the Window's life.
   const [shows] = useState(() => tilingShows(stores, showsOf))
   // Alt+C's column to the middle, and a Pane picked, from a row, a call
   // or Alt+U, to the left (ADR 0065, decision 8): once each.
   const [reveal, setReveal] = useState<Reveal>()
-  // A Pane picked opens on the host its Project is on (ADR 0081).
-  const paneOn = usePaneOn()
   useMadeGoesHome(projects, placing, change)
   // How many Agents worked as the Person asked to quit, while Banda asks
   // whether to stop them (ADR 0086, decision 3).
   const [quitting, setQuitting] = useState<number | null>(null)
-  // The drawer (ADR 0025, decision 8). Dropped with none, it gets a new
-  // Thread in the home Project, the agents module's, which opens it there.
+  // The drawer (ADR 0025, decision 8).
   const drawer = useDrawer()
   const drawerLook = useLookDrawer()
-  const toggleDrawer = useCallback(
-    (parts: Parts) =>
-      drawer.toggle(() =>
-        parts.run("task.new", {
-          project: home,
-          place: "drawer",
-          ...(drawerLook.harness && { harness: drawerLook.harness }),
-        })
-      ),
-    [drawer, home, drawerLook.harness]
-  )
   // Quick Look's tile over the desk (ADR 0073, decision 7).
   const { peek, setPeek, peekNow, closePeek, fillPeek } = usePeek()
   // The Pane zoomed over the whole window (zoom.ts).
@@ -208,12 +174,6 @@ export function Shell({
   // as the Apps' code reads them.
   const around = { sidebar: sidebarShown, home, machine, flow, projects }
   const here = useKeptHere(drawnNow, around, showsOf)
-  const [items] = useState(() => itemsOf(stores))
-  // Each Alt+C brings the focused column to the middle, once.
-  const toCenter = useCallback(() => {
-    const entry = focused(drawnNow())?.id
-    if (entry) setReveal({ entry, how: "middle" })
-  }, [drawnNow])
   // The Panes in windows of their own (ADR 0025, decision 9): main keeps
   // which, and their places here keep stand-ins.
   const { away, awayNow, popOut, togglePopOut } = usePoppedOut(drawnNow)
@@ -226,106 +186,35 @@ export function Shell({
   useSheetTilesGo(ready, drawnNow, change)
   // The Banda menu, opened by its keys or by a route (menu.ts).
   const opening = useMenuOpening(kept, projects, settings)
-  const { menu, toggleMenu, closeMenu, route, missing } = opening
-  const ownKeys = useCallback(() => {
-    own()
-    settings("keys")
-  }, [own, settings])
-  const quit = useCallback(() => {
-    const working = workingHere(stores)
-    if (working === 0) device.quit()
-    else setQuitting(working)
-  }, [stores])
+  const { menu, closeMenu } = opening
 
-  // The action context (ADR 0088, decision 7): made afresh with each
-  // drawing, and held steady, so the keys' listener, the Tiles' frame and
-  // the widgets that hold it are never made again.
-  const parts = useSteady<Parts>({
-    change,
-    home,
-    open: openerOf({
-      drawer,
-      sheet,
-      peek: { peekNow, setPeek },
-      change,
-      stores,
-      home,
-      placing,
-    }),
-    here,
-    beside: (agent) => {
-      const at = besideOf(drawnNow(), stores.items.get(), agent, showsOf)
-      return at && { project: at.project, right: at.from ? at.right : null }
-    },
-    items,
-    sight: (thing) =>
-      sightNow(thing, drawnNow(), awayNow.current, zoomed !== undefined),
-    // The one answer to `pane.pick` (ADR 0087, decision 7): the Tiling
-    // goes to the Pane, or opens it, and it comes to the left once drawn.
-    reach: (how) =>
-      void changing(how).then((entry) => {
-        if (entry) setReveal({ entry, how: "left" })
-      }),
-    drawn: drawnNow,
-    paneOn,
-    // The Sheet, by the Top layer's one stack (ADR 0110, step 3); else
-    // the list, where a narrow window shows it over the Panes.
-    uncover: () => closeTop("sheet") || (over && (hideOver(), true)),
-    look: () => told,
-    quiet: quiet.on,
-    elsewhere: elsewhere.is,
-    projects: () => open,
-    projectOf,
-    placing: () => placing,
-    toggleSidebar: () => setShown((shows) => !shows),
-    showSidebar,
-    toggleOverview,
-    drawer: () => toggleDrawer(parts),
-    zoom: toggleZoom,
-    popOut: togglePopOut,
-    center: toCenter,
-    // Alt+U: the next call below the Thread in front, as the sidebar lists
-    // them, another machine's among this one's (ADR 0079, decision 4), picked.
-    answer: () => {
-      const calls = stores.calls.get()
-      const { keys } = orderNow(stores.items.get(), projects, calls.now)
-      const call = callAfter(calls.list, keys, here.get().pane)
-      if (call)
-        parts.run("pane.pick", { project: call.project, pane: call.pane })
-    },
-    menu: toggleMenu,
-    fillPeek,
-    glance,
-    pickFlow: (to) => writeFlow(device.settings.set, pickFlow(to)),
-    peek: (pane, project) =>
-      setPeek((was) =>
-        pane
-          ? {
-              pane,
-              project: project ?? projectIn(drawnNow()) ?? home,
-              fill: was?.fill ?? false,
-            }
-          : null
-      ),
-    route,
-    ownKeys,
-    settings,
-    quit,
-    lookInto: (fingerprint) =>
-      void lookingInto(engine, fingerprint)
-        .then((thread) => runAction(parts, "task.new", thread))
-        .catch(() => undefined),
-    run: (action, args, from) => void runAction(parts, action, args, from),
+  // The action context (ADR 0088, decision 7), of what the areas hold.
+  const parts = useParts({
     engine,
-    hosts: kept,
-    ...useTops(kept),
-    sessionOf: engineOf,
-    waiting: kept.waiting,
-    writeSetting: device.settings.set,
-    attach: (chips) =>
-      attachChips(chips, focused(drawnNow()), kept, (entry) =>
-        change((w) => focusEntry(w, entry))
-      ),
+    home,
+    projects,
+    open,
+    stores,
+    here,
+    told,
+    tiling,
+    placing: placingNow,
+    docked,
+    toggleOverview,
+    drawer,
+    drawerLook,
+    sheet,
+    peek: { peekNow, setPeek, fillPeek },
+    zoomed,
+    toggleZoom,
+    awayNow,
+    togglePopOut,
+    opening,
+    own,
+    glance,
+    pickFlow,
+    setReveal,
+    setQuitting,
   })
   // A Thread that woke by itself is told of once (ADR 0074, decision 7).
   useWokeNote(stores, parts.run)
@@ -342,39 +231,12 @@ export function Shell({
     const entry = drawer.take()
     if (entry) change((w) => placed(w, entry.project, entry.pane, placing))
   }, [drawer, change, placing])
-  // A new Thread is the agents module's, as its key's (`task.new`).
-  const startThread = useCallback(
-    (project: ProjectId, ask?: string) =>
-      parts.run("task.new", { project, ...(ask && { ask }) }),
-    [parts]
-  )
-  // A Project whose folder is missing finds it first (ADR 0026).
-  const newThreadIn = useCallback(
-    (project: ProjectId, ask?: string) =>
-      missing(project)
-        ? route(locateRoute(project))
-        : startThread(project, ask),
-    [startThread, route, missing]
-  )
   // The bar's widgets, the window's own and the modules', where the
   // look's `[bar]` puts them (ADR 0024). Where the Person is they read
   // from Here, so a move of the focus draws only those it concerns.
   const bar = useWidgets(modules, { engine, projects })
   const arrangeBar = useArrangeBar(bar.listed, parts.writeSetting)
-  // A Project the menu added, as the engine answered it: the list may not
-  // know it yet. The menu offers no scratch Space's.
-  const added = useCallback(
-    (project: ProjectSummary, host?: string) => {
-      if (host === undefined) onCreated(project)
-      startThread(project.id)
-    },
-    [onCreated, startThread]
-  )
-  const menuProjects = useMemo(
-    () => projects.filter((project) => !project.scratch),
-    [projects]
-  )
-  const choose = useChosen(parts, here, newThreadIn)
+  const chosen = useChosen(parts, here, opening, projects, onCreated)
   const frame = useFrame({ tiling, parts, stores, popOut, away: awayNow })
   // What is asked from outside the window, it does, as for its own.
   useAsked(parts, frame.open)
@@ -464,12 +326,12 @@ export function Shell({
                   <BandaMenu
                     opening={menu}
                     onClose={closeMenu}
-                    onChoose={choose}
-                    onAdded={added}
+                    onChoose={chosen.choose}
+                    onAdded={chosen.added}
                     engine={engine}
                     modules={modules}
                     laterClock={laterClock}
-                    projects={menuProjects}
+                    projects={chosen.projects}
                     actions={keyed}
                     binds={binds}
                   />
