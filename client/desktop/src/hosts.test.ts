@@ -124,6 +124,10 @@ ssh = "devbox;touch /tmp/x"
 [[hosts]]
 name = "box-3"
 ssh = "ssh://roma@[fd7a:115c::1]:2222"
+
+[[hosts]]
+name = "devbox-again"
+ssh = "devbox"
 `
   )
   expect(hosts).toEqual([
@@ -133,7 +137,11 @@ ssh = "ssh://roma@[fd7a:115c::1]:2222"
     { name: "box-3", ssh: "ssh://roma@[fd7a:115c::1]:2222" },
   ])
   expect(hosts[1]!.banda).toBeUndefined()
-  expect(refused).toHaveLength(10)
+  expect(refused).toHaveLength(11)
+  // One machine by two addresses is one host: the first.
+  expect(refused[10]).toBe(
+    "host 14: devbox is in hosts.toml already; it is left out"
+  )
   expect(refused[0]).toMatch(/^host 3: `name` is not lowercase/)
   expect(refused[1]).toMatch(/"local" is Banda's own/)
   expect(refused[2]).toMatch(/"devbox" is taken/)
@@ -1133,9 +1141,10 @@ const until = (check: () => boolean) =>
 let logged: string[] = []
 beforeEach(() => {
   logged = []
-  vi.spyOn(console, "error").mockImplementation((...said: unknown[]) => {
-    logged.push(said.join(" "))
-  })
+  for (const level of ["error", "info"] as const)
+    vi.spyOn(console, level).mockImplementation((...said: unknown[]) => {
+      logged.push(said.join(" "))
+    })
 })
 afterEach(() => {
   vi.restoreAllMocks()

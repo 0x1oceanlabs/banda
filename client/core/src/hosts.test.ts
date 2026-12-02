@@ -141,6 +141,35 @@ test("another build says both, the host's first", () => {
   expect(otherBuild(away)).toBeUndefined()
 })
 
+test("a second host of a machine shown says so once, not for each of its Projects", async () => {
+  vi.useFakeTimers()
+  vi.stubGlobal("WebSocket", Socket)
+  Socket.opened = []
+  const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined)
+  const { device, tell } = desktop()
+  const hosts = new KeptHosts(device, FORGETTING)
+  hosts.follow()
+  tell([live, { ...live, name: "arc-slow", ssh: "arc-slow" }])
+  for (const name of ["arc", "arc-slow"]) hosts.engine(name)
+  await vi.advanceTimersByTimeAsync(0)
+  for (const socket of Socket.opened)
+    socket.say({
+      type: "welcome",
+      engine: "0.1.0",
+      modules: [],
+      machine: "m1",
+      boot: "b1",
+    })
+  // Each lists its Projects once its engine has said which machine it is.
+  for (const name of ["arc", "arc-slow"])
+    hosts.projects(name, [project("r1"), project("r2")])
+  expect(hosts.get().map((host) => host.projects.length)).toEqual([2, 0])
+  expect(warned.mock.calls.map(([line]) => line)).toEqual([
+    expect.stringContaining("arc-slow has a Project or a Host scope"),
+  ])
+  vi.useRealTimers()
+})
+
 test("a host's Projects are its engine's, none archived, and never one shown before it", () => {
   const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined)
   const { device, tell } = desktop()
