@@ -177,6 +177,19 @@ PR.
     closes a machine's tab for everyone. `browser.open` with `machine`
     opens the Person's tab on the machine beside an open window. A file
     chooser a page opens there is cancelled.
+  - A Person's Pane follows its Project's machine tabs through
+    `browser.following` (ADR 0132; #2030): a stream of their whole
+    list, first at once and then each time it differs
+    (`apps/browser/engine/src/following.rs`). To the Person, each tab
+    in it, and in `browser.tabs`, says `driving`, the Agent whose call
+    came to it last and its step, `asks` and `question`, `stopped` and
+    `handed`; an Agent's list says none of them. It starts no driver,
+    takes no picture and lays no page out. The engine reads the list
+    again when what it keeps of the tabs changed, when a site's
+    Question began or ended, and when the driver says
+    `{"changed": "tabs"}`, a line of its own that it writes at most
+    once in 100 ms (`apps/browser/driver/src/browsers.ts`). Only the
+    Person follows.
   - The Pane draws it (`apps/browser/pane/src/watching.ts`,
     `use-watch.ts`): a tab of a browser Pane that names a machine's tab
     (`Tab.machine`) has no page here, and its slot shows the frames,

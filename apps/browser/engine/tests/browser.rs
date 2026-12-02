@@ -146,6 +146,11 @@ async fn an_agent_sees_the_tabs_the_window_lists() {
         driven: false,
         lent: true,
         place: banda_browser::TabPlace::Window,
+        driving: None,
+        asks: None,
+        question: None,
+        stopped: None,
+        handed: None,
     };
     answer(&kernel, owner, &asked, json!([tab])).await;
     assert_eq!(asking.await.unwrap().unwrap(), json!([tab]));
@@ -307,6 +312,11 @@ async fn an_action_answers_in_a_line_and_says_what_changed() {
             driven: false,
             lent: false,
             place: banda_browser::TabPlace::Window,
+            driving: None,
+            asks: None,
+            question: None,
+            stopped: None,
+            handed: None,
         }],
         dialog: Some(Dialog {
             id: "d1".into(),

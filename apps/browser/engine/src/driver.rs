@@ -3,9 +3,10 @@
 //! Project, started on the first call that needs it. A request is a line
 //! of JSON on its input and its answer a line on its output; what a watch
 //! of a tab is told is a line with the watch's id and no answer's (ADR
-//! 0132, decision 6). What it says besides goes to the engine's log. It
-//! ends when the engine lets go of it, and a driver that ended by itself
-//! refuses what waited for it.
+//! 0132, decision 6), and that something of its tabs changed is a line
+//! that says only so, `{"changed": "tabs"}`. What it says besides goes to
+//! the engine's log. It ends when the engine lets go of it, and a driver
+//! that ended by itself refuses what waited for it.
 //!
 //! Where Banda carries it: the folder [`VARIABLE`] names when set; else
 //! [`FOLDER`] beside the engine's program; else, for a build from a
@@ -24,7 +25,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader};
 use tokio::process::{Child, ChildStdin};
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, watch};
 
 /// The variable that names the driver's folder, over where the engine
 /// looks: a test's or a trial's.
@@ -72,8 +73,8 @@ pub(crate) struct Driver {
     _process: Child,
 }
 
-/// A line of the driver's output: the answer to the request `id`, or
-/// what the watch `watch` is told.
+/// A line of the driver's output: the answer to the request `id`, what
+/// the watch `watch` is told, or that something of its tabs changed.
 #[derive(Deserialize)]
 struct Said {
     id: Option<u64>,
@@ -83,16 +84,19 @@ struct Said {
     watch: Option<u32>,
     #[serde(default)]
     event: Value,
+    changed: Option<String>,
 }
 
 impl Driver {
     /// Starts `program`, the driver, on `node`, for the Chromium at
-    /// `chromium`; the first tab it opens is `first_tab`.
+    /// `chromium`; the first tab it opens is `first_tab`. `changed` counts
+    /// each time it says something of its tabs changed, and its end.
     pub(crate) fn start(
         node: &Node,
         program: &Path,
         chromium: &Path,
         first_tab: u32,
+        changed: watch::Sender<u64>,
     ) -> std::io::Result<Driver> {
         let mut command = banda_kernel::host::command(&node.program)?;
         command
@@ -159,6 +163,10 @@ impl Driver {
                             let _ = told.send(event);
                         }
                     }
+                    // What changed, the list of its tabs says.
+                    Ok(Said {
+                        changed: Some(_), ..
+                    }) => changed.send_modify(|changes| *changes += 1),
                     _ => {
                         let line = &line[..line.floor_char_boundary(200)];
                         tracing::warn!("the browser's driver said what is no answer: {line}");
@@ -168,9 +176,13 @@ impl Driver {
             tracing::warn!("the browser's driver ended");
             // Each asker hears, as its sender goes, that no answer comes,
             // and each watch that it is over.
-            let mut waiting = heard.lock().unwrap_or_else(PoisonError::into_inner);
-            waiting.asked = None;
-            waiting.watches.clear();
+            {
+                let mut waiting = heard.lock().unwrap_or_else(PoisonError::into_inner);
+                waiting.asked = None;
+                waiting.watches.clear();
+            }
+            // Its tabs went with it.
+            changed.send_modify(|changes| *changes += 1);
         });
         Ok(Driver {
             input: tokio::sync::Mutex::new(input),

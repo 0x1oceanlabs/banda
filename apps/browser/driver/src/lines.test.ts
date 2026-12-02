@@ -21,6 +21,7 @@ function lines(calls: Partial<Calls>) {
     for (const line of parts) answers.push(JSON.parse(line))
   })
   let say: Said = () => {}
+  let changed = () => {}
   const served = serve(
     input,
     output,
@@ -28,6 +29,7 @@ function lines(calls: Partial<Calls>) {
       call: async () => null,
       close: async () => void closed++,
       hears: (heard) => void (say = heard),
+      follows: (heard) => void (changed = heard),
       ...calls,
     },
     (message) => said.push(message)
@@ -44,6 +46,7 @@ function lines(calls: Partial<Calls>) {
       return served
     },
     tell: (...told: Parameters<Said>) => say(...told),
+    changed: () => changed(),
     answers,
     said,
     closed: () => closed,
@@ -164,4 +167,12 @@ test("what a watch is told is a line with no id, by the watch's own", async () =
     { watch: 7, event: { kind: "page", url: "https://a.test/", title: "A" } },
     { watch: 7, event: { kind: "ended", why: "closed" } },
   ])
+})
+
+test("that something of its tabs changed is a line of its own, which names no watch", async () => {
+  const driver = lines({})
+  driver.changed()
+  driver.changed()
+  await driver.end()
+  expect(driver.answers).toEqual([{ changed: "tabs" }, { changed: "tabs" }])
 })

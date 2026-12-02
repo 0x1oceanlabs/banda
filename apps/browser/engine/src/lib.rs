@@ -21,12 +21,14 @@
 //! which the Person starts in Settings or from a Task that asks them.
 //!
 //! The Person's Pane watches a machine's tab as a stream of its frames
-//! (`watching.rs`), and acts in it (`acting.rs`).
+//! (`watching.rs`), and acts in it (`acting.rs`). It follows its Project's
+//! machine tabs as a stream of their list (`following.rs`).
 
 pub mod acting;
 pub mod asks;
 pub mod chromium;
 pub mod driver;
+mod following;
 mod machine;
 pub mod settings;
 pub mod setup;
@@ -109,7 +111,7 @@ const ERRORS: usize = 10;
 const ERROR: usize = 300;
 
 /// One of the browser's tabs, as an Agent sees it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "browser/")]
 pub struct SeenTab {
     /// What the other tools name it by, while Banda runs.
@@ -125,6 +127,33 @@ pub struct SeenTab {
     /// Where it runs: in the window, unless it says.
     #[serde(default)]
     pub place: TabPlace,
+    /// Of a machine's tab, to the Person alone: the Agent whose call came
+    /// to it last, and its step, as a watch's `state` says them, without
+    /// where its hands went. It stays after that Agent's turn ended.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub driving: Option<Driving>,
+    /// Of a machine's tab, to the Person alone: the site that Agent may
+    /// not use yet, when its Task asks the Person for the site of this
+    /// page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub asks: Option<String>,
+    /// The Question in that Agent's Task that asks for `asks`, which
+    /// `agents.answer` answers: `once`, `always` or `deny`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub question: Option<Question>,
+    /// Of a machine's tab, to the Person alone: the Agent they stopped
+    /// there, by its id, until they let it drive again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub stopped: Option<String>,
+    /// Of a machine's tab, to the Person alone: the Agent that handed it
+    /// to them, and for what, until they hand it back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub handed: Option<Handed>,
 }
 
 /// Where a tab runs (ADR 0132, decision 1).
@@ -363,7 +392,7 @@ pub struct Dialog {
 
 /// A tab as the window left it, once it opened it, moved it, acted in it
 /// or waited on it: where it is, and what changed.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "browser/")]
 pub struct Shown {
     pub tab: u32,
@@ -634,6 +663,10 @@ impl Browser {
     /// agents module posts in it.
     async fn watch(&self, call: Call, watch: Watch) -> Result<Stream, Refusal> {
         self.machine.watch(&call, &watch).await
+    }
+
+    async fn following(&self, call: Call, _: Nothing) -> Result<Stream, Refusal> {
+        self.machine.following(&call)
     }
 
     async fn watched(&self, call: Call, seen: Seen) -> Result<(), Refusal> {
@@ -988,6 +1021,16 @@ banda_kernel::methods! {
         /// Person stopped, the Agent that handed them the tab, whether
         /// the page's focus is where one types, and what they copied.
         stream watch(Watch) -> Watched, Read;
+        /// The Project's machine tabs as they change, for the Person's
+        /// Pane to show each without watching it (ADR 0132; #2030): the
+        /// whole list, first at once, and again each time it differs from
+        /// the one said last. Each tab says where its page is, the Agent
+        /// whose call came to it last and its step, the Question that
+        /// asks for a site, the Agent the Person stopped, and the Agent
+        /// that handed them the tab. It starts no browser: while none
+        /// runs the list is empty. It takes no pictures and lays no page
+        /// out. Dropping the stream ends it. Only the Person follows.
+        stream following(Nothing) -> Vec<SeenTab>, Read;
         /// The Pane drew a frame of its watch, so the latest there is
         /// then comes next: a slow watcher misses frames, and none waits
         /// in a queue.

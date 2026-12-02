@@ -94,7 +94,7 @@ Its actions, which `keys.toml` binds by id, with their keys under Banda's own mo
 
 Its scopes, whose actions' keys work while the focus is in them and are bound in their own table of `keys.toml`: `browser` (the Browser).
 
-Its methods, `banda call browser.<method>`: `tabs`, `snapshot`, `screenshot`, `open`, `navigate`, `act`, `wait_for`, `handoff`, `lent`, `setup`, `setup_start`, `setup_watch`, `setup_cancel`, `watch`, `watched`, `input`, `stop`, `let_drive`, `hand_back`, `close`.
+Its methods, `banda call browser.<method>`: `tabs`, `snapshot`, `screenshot`, `open`, `navigate`, `act`, `wait_for`, `handoff`, `lent`, `setup`, `setup_start`, `setup_watch`, `setup_cancel`, `watch`, `following`, `watched`, `input`, `stop`, `let_drive`, `hand_back`, `close`.
 
 What an Agent in a Task may call as a tool of `banda mcp`:
 

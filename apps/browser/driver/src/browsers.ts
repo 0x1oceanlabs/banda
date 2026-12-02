@@ -66,6 +66,10 @@ const IDLE = 60_000
  * for again, when the browser had no page to ask the first time. */
 const RESETTING = 100
 
+/** The least time between two times the driver says its tabs changed:
+ * what changes sooner is said with the next. */
+const CHANGING = 100
+
 /** The size a page is laid out for and pictured at, until a watcher's
  * Pane sets its own (watch.ts). */
 const VIEWPORT = { width: 1280, height: 800 }
@@ -100,6 +104,11 @@ export type Calls = {
   /** Who hears what the watchers of its tabs are told, each by its
    * watch's id. */
   hears(say: Said): void
+  /** Who hears that something of its tabs changed, for one who lists
+   * them again: a tab opened or closed, an Agent took one or its step
+   * changed, a page went to another address or loaded. Said once in
+   * `CHANGING` at most, and what changed is not said. */
+  follows(changed: () => void): void
 }
 
 /** What a watch is told, as it happens. */
@@ -183,6 +192,24 @@ export function browsers(options: Options, log = console.error): Calls {
   /** The tab each watch that is open watches, by the watch's id. */
   const watching = new Map<number, Tab>()
   let say: Said = () => {}
+  let follower = () => {}
+  /** When it last said its tabs changed, and what says so once more
+   * when they changed again too soon after. */
+  let changedAt = 0
+  let changing: NodeJS.Timeout | undefined
+
+  /** Something of the tabs changed. */
+  const changed = () => {
+    if (changing) return
+    const tell = () => {
+      changing = undefined
+      changedAt = Date.now()
+      follower()
+    }
+    const wait = changedAt + CHANGING - Date.now()
+    if (wait <= 0) tell()
+    else changing = setTimeout(tell, wait)
+  }
 
   const quit = (profile: Profile) => {
     clearTimeout(profile.quitting)
@@ -267,6 +294,12 @@ export function browsers(options: Options, log = console.error): Calls {
     tabs.set(tab.id, tab)
     profile.tabs.set(tab.id, tab)
     clearTimeout(profile.quitting)
+    changed()
+    // Where its page is, and its title, which the list reads.
+    page.on("framenavigated", (frame) => {
+      if (frame === page.mainFrame()) changed()
+    })
+    page.on("load", changed)
     page.on("download", (download) => save(tab, download))
     // A new page has its focus elsewhere.
     page.on("domcontentloaded", () => void typed(tab))
@@ -280,17 +313,20 @@ export function browsers(options: Options, log = console.error): Calls {
 
   /** `tab` closed: it is no tab, and its watchers hear so. */
   const gone = (tab: Tab) => {
-    tabs.delete(tab.id)
+    if (tabs.delete(tab.id)) changed()
     tab.profile.tabs.delete(tab.id)
     for (const [watch, of] of watching) if (of === tab) watching.delete(watch)
     tab.watch?.end()
     tab.watch = undefined
   }
 
-  /** Tells `tab`'s watchers who drives it now. */
+  /** Tells `tab`'s watchers who drives it now. Where its hands went is
+   * theirs alone: the list of the tabs says the Agent and its step. */
   const drive = (tab: Tab, driver: Driving) => {
+    const was = tab.driver
     tab.driver = driver
     tab.watch?.drive(driver)
+    if (was?.agent !== driver.agent || was.step !== driver.step) changed()
   }
 
   /** An Agent's call takes `tab`, for the step `step`: its cursor stays
@@ -398,6 +434,13 @@ export function browsers(options: Options, log = console.error): Calls {
     id: tab.id,
     url: tab.page.url(),
     title: await titleOf(tab).catch(() => ""),
+  })
+
+  /** The tab as the list of its profile's has it: with the Agent whose
+   * call came to it last, and its step. */
+  const listed = async (tab: Tab) => ({
+    ...(await seen(tab)),
+    driver: tab.driver && { agent: tab.driver.agent, step: tab.driver.step },
   })
 
   /** The tab as it is left. Whether the Person touched it is the
@@ -766,7 +809,7 @@ export function browsers(options: Options, log = console.error): Calls {
         const profile = profiles.get(folder)
         if (!profile) return Promise.resolve([])
         return profile.then(
-          ({ tabs }) => Promise.all([...tabs.values()].map(seen)),
+          ({ tabs }) => Promise.all([...tabs.values()].map(listed)),
           () => []
         )
       }
@@ -836,12 +879,17 @@ export function browsers(options: Options, log = console.error): Calls {
       }
     },
     close: async () => {
+      clearTimeout(changing)
+      follower = () => {}
       const starting = [...profiles.values()]
       await Promise.all(starting.map((profile) => profile.then(quit, () => {})))
       await Promise.all(quits.values())
     },
     hears: (heard) => {
       say = heard
+    },
+    follows: (heard) => {
+      follower = heard
     },
   }
 }

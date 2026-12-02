@@ -141,6 +141,18 @@ setup_cancel: CallMethod<Nothing, null>,
  */
 watch: StreamMethod<Watch, Watched>, 
 /**
+ * The Project's machine tabs as they change, for the Person's
+ * Pane to show each without watching it (ADR 0132; #2030): the
+ * whole list, first at once, and again each time it differs from
+ * the one said last. Each tab says where its page is, the Agent
+ * whose call came to it last and its step, the Question that
+ * asks for a site, the Agent the Person stopped, and the Agent
+ * that handed them the tab. It starts no browser: while none
+ * runs the list is empty. It takes no pictures and lays no page
+ * out. Dropping the stream ends it. Only the Person follows.
+ */
+following: StreamMethod<Nothing, Array<SeenTab>>, 
+/**
  * The Pane drew a frame of its watch, so the latest there is
  * then comes next: a slow watcher misses frames, and none waits
  * in a queue.
