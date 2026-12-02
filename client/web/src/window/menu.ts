@@ -3,7 +3,7 @@
  * a route, from `banda menu ROUTE` or a link; and what a row chosen in it
  * does.
  */
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type { ProjectId, ProjectSummary } from "@banda/contract"
 import type { HereStore, KeptHosts } from "@banda/core"
 import { device } from "../boot"
@@ -14,6 +14,7 @@ import {
   type Choice,
   type Opening,
   type Own,
+  locateRoute,
   openingAt,
   settingsLinkOf,
 } from "../menu/menu"
@@ -63,13 +64,49 @@ export function useMenuOpening(
   return { menu, toggleMenu, closeMenu, route, missing }
 }
 
-/** What a row chosen in the menu does. */
+/**
+ * What the menu does for the Window: a row chosen in it, a Project it
+ * added, and the Projects it offers.
+ */
 export function useChosen(
   parts: Shell,
   here: Pick<HereStore, "get">,
-  newThreadIn: (project: ProjectId, ask?: string) => void
+  {
+    route,
+    missing,
+  }: Pick<ReturnType<typeof useMenuOpening>, "route" | "missing">,
+  projects: readonly ProjectSummary[],
+  onCreated: (project: ProjectSummary) => void
 ) {
-  return useCallback(
+  // A new Thread is the agents module's, as its key's (`task.new`).
+  const startThread = useCallback(
+    (project: ProjectId, ask?: string) =>
+      parts.run("task.new", { project, ...(ask && { ask }) }),
+    [parts]
+  )
+  // A Project whose folder is missing finds it first (ADR 0026).
+  const newThreadIn = useCallback(
+    (project: ProjectId, ask?: string) =>
+      missing(project)
+        ? route(locateRoute(project))
+        : startThread(project, ask),
+    [startThread, route, missing]
+  )
+  // A Project the menu added, as the engine answered it: the list may not
+  // know it yet. The menu offers no scratch Space's.
+  const added = useCallback(
+    (project: ProjectSummary, host?: string) => {
+      if (host === undefined) onCreated(project)
+      startThread(project.id)
+    },
+    [onCreated, startThread]
+  )
+  const offered = useMemo(
+    () => projects.filter((project) => !project.scratch),
+    [projects]
+  )
+  // What a row chosen in the menu does.
+  const choose = useCallback(
     (row: Exclude<Choice, Branch | Own>) => {
       switch (row.kind) {
         case "thread":
@@ -101,4 +138,5 @@ export function useChosen(
     },
     [newThreadIn, parts, here]
   )
+  return { choose, added, projects: offered }
 }
