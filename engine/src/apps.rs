@@ -110,6 +110,13 @@ pub(crate) fn agent_panes() -> Vec<banda_workspaces::AgentPane> {
     .concat()
 }
 
+/// How many steps each engine part's ledger of migrations has, for the
+/// parts that have one, as `banda --version` says them (ADR 0092,
+/// decision 6). A part's ledger is its own to write, and is read only
+/// from a part built on a host, which `--version` has none of: so a test
+/// writes each length in `migrations.in`, and fails once when it changed.
+pub const MIGRATIONS: &[(&str, usize)] = include!("migrations.in");
+
 /// The lines of the `methods!` table of the part `build` makes.
 const fn table_of<M: MethodTable>(_build: fn(&HostContext<'_>) -> M) -> fn() -> Vec<Method> {
     M::method_list
@@ -463,6 +470,28 @@ mod tests {
             .collect();
         crates.sort();
         crates
+    }
+
+    /// `migrations.in` says each engine part's ledger's length: written
+    /// here from the parts themselves, and failed once when it changed.
+    #[test]
+    fn version_says_each_engine_parts_migrations() {
+        let mut text = String::from(
+            "// Written by `cargo test -p banda apps::tests` from each engine part's ledger\n\
+             // of migrations: do not edit.\n&[\n",
+        );
+        for (id, part) in on_a_test_host(scanned::parts) {
+            match part.migrations().len() {
+                0 => {}
+                steps => text.push_str(&format!("    ({id:?}, {steps}),\n")),
+            }
+        }
+        text.push_str("]\n");
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/migrations.in");
+        if std::fs::read_to_string(&path).ok().as_deref() != Some(text.as_str()) {
+            std::fs::write(&path, &text).unwrap();
+            panic!("{} was stale: written; commit it", path.display());
+        }
     }
 
     /// Each builder makes the engine part of its App: the part says its
