@@ -172,7 +172,7 @@ describe("versions", () => {
   it("lists the releases above a version, highest first, and no draft", () => {
     const list = [
       devRelease("0.1.0-dev.419"),
-      devRelease("0.750.0", { prerelease: false, name: "Banda 0.750.0" }),
+      devRelease("0.750.0", { prerelease: false, name: "Banda 750 · 2 Dec" }),
       devRelease("0.1.0-dev.421"),
       devRelease("0.1.0-dev.430", { draft: true }),
       devRelease("0.1.0-dev.410"),
@@ -454,7 +454,9 @@ describe("Banda's source", () => {
         `banda-${version}-x86_64.AppImage`,
         "latest-linux.yml",
       ],
-      { name: `Banda ${version}`, prerelease: false, ...more }
+      // Titled as a Person reads it (ADR 0141, decision 1): the source
+      // tells a Stable by no title.
+      { name: "Banda 761 · 2 Dec", prerelease: false, ...more }
     )
   const answers = (newest: Release): Answers => {
     const version = newest.tag_name.slice(1)
