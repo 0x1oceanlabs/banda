@@ -140,7 +140,9 @@ PR.
   Person's keys say (ADR 0008, as ADR 0098 amends it): grouped by Project
   or not at all; Your turn oldest or newest first; Open and the Working
   shelf in the Inbox or not; cards of three, two or one lines, the same
-  everywhere.
+  everywhere. Its head, `sidebar/list/Head.tsx`, holds Search and +, each
+  a button of an action there is, `menu.open` and `pane.new` (ADR 0143,
+  decision 1): the sidebar searches nothing and starts nothing itself.
   One pure function, `sidebarOf` in `client/web/src/sidebar/model/drawn.ts`,
   says what the sidebar draws, from what it is given: the rows of
   `rows.ts`, laid out by `inbox.ts`, as the flat list of `flat.ts`, with

@@ -358,11 +358,13 @@ d6–7):
 The Person's inbox ([0098]), 16rem wide, a glass panel with the tile's
 radius:
 
-- **Its top** is the tabs **Inbox · Working · Later** and Archive as an
-  icon, with no header above them: the sidebar has no search and no ✎ of
-  its own. The Banda menu (`Alt+Space`) is the one search, and a Thread
-  starts in the New Thread Pane (Roma, 2026-11-12). A tab's count is
-  plain; Inbox's is orange while something is the Person's turn.
+- **Its top** is the head, **Search** and **+**, then the tabs **Inbox ·
+  Working · Later** and Archive as an icon. Search is quiet, with no
+  frame, its key shown under the pointer; it opens the Banda menu
+  (`Alt+Space`), the one search. + opens a new Pane (`Alt+N`). Each is a
+  button of an action there is: the sidebar has no search and starts
+  nothing of its own ([0143] d1). A tab's count is plain; Inbox's is
+  orange while something is the Person's turn.
 - **Inbox** has three parts: **Your turn**, cards, oldest first; **Open**,
   one line each in the normal colour, under a divider; **Working**, a grey
   shelf of one-line rows, the first six, then "+ N more".
@@ -784,3 +786,4 @@ kit's own demos. Each is a JPEG at quality 85.
 [0111]: ../adr/0111-the-desk-s-density-is-measured-over-the-wallpaper-banda-draws.md
 [0113]: ../adr/0113-banda-ui-is-one-vocabulary-the-window-and-every-app-draw-with.md
 [0117]: ../adr/0117-what-loops-forever-steps-twelve-times-a-second.md
+[0143]: ../adr/0143-the-sidebar-is-one-list-of-tasks-and-panes-and-holds-search-and-plus.md
