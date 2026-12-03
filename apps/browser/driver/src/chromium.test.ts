@@ -1354,11 +1354,13 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
       height: number
       console: unknown[]
       pictures: { mime: string; data: string }[]
+      appearance: string
     }
     expect(checked).toMatchObject({
       width: 720,
       height: 316,
       console: [{ level: "error", text: "origin null" }],
+      appearance: "dark",
     })
     expect(checked.pictures).toHaveLength(1)
     expect(checked.pictures[0]!.mime).toBe("image/png")
@@ -1383,6 +1385,7 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
       appearance: "light",
     })) as typeof checked
     expect(tall.height).toBe(6016)
+    expect(tall.appearance).toBe("light")
     expect(size(tall.pictures[0]!.data)).toEqual([282, 1568])
 
     // What it is asked amiss is refused.

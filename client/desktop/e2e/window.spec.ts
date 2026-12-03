@@ -2700,6 +2700,15 @@ test("an Agent checks a Visual before it shows: its picture, its height and its 
   writeFileSync("test-results/18n-visual-checked.png", png)
   // The picture is as wide as asked and as tall as the page.
   expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([390, 316])
+  // In light it is the look's other scheme: another picture.
+  const light = await agentCalls(window, "preview_visual", {
+    html,
+    width: 390,
+    appearance: "light",
+  })
+  expect((light.content[1] as { data: string }).data).not.toBe(picture!.data)
+  expect(checked.appearance).toBe("dark")
+  expect(JSON.parse(light.content[0]!.text).appearance).toBe("light")
   // A local image goes into the page, and loads there.
   const dot = join(window.dir, "dot.png")
   writeFileSync(

@@ -1425,3 +1425,18 @@ macOS and Windows: build it, and try both steps at once._
   the check and the show on devbox, with Chrome for Testing 156. **Not
   tried:** macOS and Windows, where a check now needs the machine's
   browser to start.
+
+### A check says the colours it wore (2026-12-03)
+
+_From Roma's try of slices 4 and 5 on arc and the Mac, where the
+machine's browser ran at first go: the Chromium fetched itself on
+macOS, and a tab, a check and a show all answered._
+
+- A theme with one scheme shows that one whatever is asked (ADR 0100),
+  so on both machines `appearance: "light"` and `"dark"` gave the same
+  picture, and the answer said nothing of it. `preview_visual` now
+  answers `appearance`, the scheme the page was laid out in, and its
+  words to the Agent say why it may differ from what was asked.
+- **Tried:** the window's spec of the check, in both, on devbox, whose
+  look has both schemes. **Not tried:** Windows.
+
