@@ -517,22 +517,6 @@ impl Machine {
         decoded(answer?)
     }
 
-    /// Whether the machine's browser opens a tab now, with nothing to
-    /// fetch and nothing to ask the Person: its driver runs, or this Banda
-    /// carries one with a Node to run it on and its Chromium is here and
-    /// allowed. Nothing is started to tell.
-    pub(crate) fn set_up(&self) -> bool {
-        if self.state().driver.is_some() {
-            return true;
-        }
-        let carried = self.node.is_some()
-            && (self.folders.iter()).any(|folder| folder.join(PROGRAM).is_file());
-        let here = (self.chromium.as_ref())
-            .and_then(|chromium| chromium.stands().ok())
-            .is_some_and(|stands| stands.fetched && stands.allowed != Some(false));
-        carried && here
-    }
-
     /// The driver, started unless it runs: refused where this Banda
     /// carries none, or has no Node to run it on, and while the Chromium
     /// is not ready (`Chromium::ready`). Where the system wants the

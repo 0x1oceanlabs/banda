@@ -103,21 +103,19 @@ export const browser = defineModule({
     about: aboutOf(BROWSER_FILE.name),
     Foot: BrowserFoot,
   },
-  // A tab an Agent opens in the window goes beside its Thread
-  // (`placeBeside`). It loads in its Project's Agents' profile, which the
-  // desktop names (ADR 0083, decision 4). An extension's goes to the
-  // browser the Person was in last, in theirs. A Thread drives its tabs
-  // until its turn ends (`followThreads`).
+  // A tab an extension opens goes to the browser the Person was in last
+  // (`placeBeside`). A Thread drives the tab it was lent until its turn
+  // ends (`followThreads`).
   start: (window) => {
     const following = followThreads(window)
-    const opening = openWith((url, { agent, agents }) => {
-      const args = browserAt(url, undefined, agents)
+    const opening = openWith((url) => {
+      const args = browserAt(url)
       let id = args.tabs[0].id
       placeBeside(
         window,
-        agent,
+        undefined,
         (holder) => {
-          id = holder.open(url, { agents })
+          id = holder.open(url)
         },
         args
       )

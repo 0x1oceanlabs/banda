@@ -142,8 +142,8 @@ bring_back: CommandMethod<Nothing, Done>,
 unarrange: CommandMethod<Nothing, Done>, 
 /**
  * The Panes on the workspaces, from the top down and from the
- * left: your Project's with their args, a browser's with the tabs
- * your Project's Agents opened alone, and, when your Person lets
+ * left: your Project's with their args, a browser's with the ids
+ * of the machine's tabs it shows alone, and, when your Person lets
  * you see the other Projects, theirs without. `yours` marks the
  * ones you opened, which alone you move and close.
  */
@@ -157,10 +157,10 @@ panes: CallMethod<Nothing, Array<SeenWorkspace>>,
  * `"file": "<path>"` to show one), a file (`files.file`, args
  * `{"path": "<path>", "line": <n>}`), Files on a folder of your
  * Project (`files.tree`, args `{"dir": "<path>"}`, with
- * `"selected": "<name>"` to pick a row in it), a browser at a web
- * address (`browser.browser`, args `{"url": "https://…"}` alone),
- * or an App's screen (`apps.view`, args `{"app": "<id>", "view":
- * "<name>"}`, with `"args": {…}` when the view takes any).
+ * `"selected": "<name>"` to pick a row in it), or an App's screen
+ * (`apps.view`, args `{"app": "<id>", "view": "<name>"}`, with
+ * `"args": {…}` when the view takes any). A web page opens with
+ * `browser_open`, and its tab shows beside your Task.
  * Only the args that choose what a Pane shows are yours to give;
  * the rest are your Person's. Beside a Pane `panes` lists; left
  * out, right of your Task, in its Group, when your Task is

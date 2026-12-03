@@ -9,7 +9,7 @@ import { expect, it } from "@effect/vitest"
 import type { Participant } from "@banda/contract"
 import { Window } from "@banda/desktop-kit"
 import { Effect, Fiber, Layer, Stream } from "effect"
-import type { BrowserWindow, Session, WebContents } from "electron"
+import type { BrowserWindow, WebContents } from "electron"
 import { type LendChange, Tabs } from "./tabs"
 
 const work = "0199a3c4-0000-7000-8000-000000000001"
@@ -17,15 +17,11 @@ const other = "0199a3c4-0000-7000-8000-000000000002"
 const agent: Participant = { kind: "agent", id: "agent-1" }
 const person: Participant = { kind: "person", id: "person-1" }
 
-/** A profile of the browser's. */
-const profile = () => ({}) as Session
-
-/** A tab's page in `session`, until it is destroyed. */
-function pageIn(id: number, session: Session) {
+/** A tab's page, until it is destroyed. */
+function pageOf(id: number) {
   let gone = false
   const page = Object.assign(new EventEmitter(), {
     id,
-    session,
     isDestroyed: () => gone,
     getType: () => "webview",
     getTitle: () => `Tab ${id}`,
@@ -61,76 +57,44 @@ function tabsTelling(told: unknown[]) {
   return Tabs.layer.pipe(Layer.provide(Window.layer(() => shown)))
 }
 
-it.effect(
-  "a call reaches the tabs its Project's Agents opened, and no other",
-  () =>
-    Effect.gen(function* () {
-      const tabs = yield* Tabs
-      const persons = profile()
-      const works = profile()
-      const others = profile()
-      tabs.profiled(persons, null)
-      tabs.profiled(works, work)
-      tabs.profiled(others, other)
-      const mine = pageIn(1, persons)
-      const ours = pageIn(2, works)
-      const theirs = pageIn(3, others)
-      const stray = pageIn(4, profile())
-      for (const page of [mine, ours, theirs, stray]) tabs.attached(page)
-
-      expect(tabs.whose(mine)).toBeNull()
-      expect(tabs.whose(ours)).toBe(work)
-      expect(tabs.whose(stray)).toBeUndefined()
-      // The Person's tabs, another Project's Agents' and a page of no
-      // profile are out of reach; no tab is lent yet.
-      expect(tabs.seen(work, agent)).toEqual([ours])
-      expect(tabs.seen(other, agent)).toEqual([theirs])
-      expect(tabs.seen(work, person)).toEqual([ours])
-      // A tab that went is out of reach too.
-      ;(ours as unknown as EventEmitter).emit("destroyed")
-      expect(tabs.seen(work, agent)).toEqual([])
-    }).pipe(Effect.provide(tabsTelling([])))
+it.effect("a tab no one lent is in no call's reach", () =>
+  Effect.gen(function* () {
+    const tabs = yield* Tabs
+    const mine = pageOf(1)
+    tabs.attached(mine)
+    expect(tabs.all()).toEqual([mine])
+    expect(tabs.seen(work, agent)).toEqual([])
+    expect(tabs.seen(work, person)).toEqual([])
+  }).pipe(Effect.provide(tabsTelling([])))
 )
 
-it.effect(
-  "a tab asked for is made in the profile asked for, or refused",
-  () => {
-    const told: { kind: string; request: string; agents?: string }[] = []
-    return Effect.gen(function* () {
-      const tabs = yield* Tabs
-      const persons = profile()
-      const works = profile()
-      tabs.profiled(persons, null)
-      tabs.profiled(works, work)
-      const ours = pageIn(10, works)
-      const mine = pageIn(11, persons)
+it.effect("a tab asked for is the page a Pane made for it, or refused", () => {
+  const told: { kind: string; request: string; url?: string }[] = []
+  return Effect.gen(function* () {
+    const tabs = yield* Tabs
+    const mine = pageOf(11)
+    const stray = pageOf(12)
+    tabs.attached(mine)
 
-      /** Asks for a tab, and the window makes `page` for it. */
-      const made = (page: WebContents, agents?: string) =>
-        Effect.gen(function* () {
-          const asking = yield* Effect.forkChild(
-            tabs.create({ url: "https://a.test/", agent: "agent-1", agents })
-          )
-          yield* Effect.yieldNow
-          const asked = told.at(-1)!
-          expect(asked.kind).toBe("create")
-          expect(asked.agents).toBe(agents)
-          yield* tabs.created(asked.request, page.id)
-          return yield* Fiber.join(asking).pipe(Effect.result)
-        })
+    /** Asks for a tab, and the window makes `page` for it. */
+    const made = (page: WebContents) =>
+      Effect.gen(function* () {
+        const asking = yield* Effect.forkChild(
+          tabs.create({ url: "https://a.test/" })
+        )
+        yield* Effect.yieldNow
+        const asked = told.at(-1)!
+        expect(asked).toMatchObject({ kind: "create", url: "https://a.test/" })
+        yield* tabs.created(asked.request, page.id)
+        return yield* Fiber.join(asking).pipe(Effect.result)
+      })
 
-      const agents = yield* made(ours, work)
-      expect(agents._tag === "Success" && agents.success).toBe(ours)
-      // A page of the Person's profile is not the Agents' tab.
-      const wrong = yield* made(mine, work)
-      expect(wrong._tag).toBe("Failure")
-      // Nor is a page of the Agents' an extension's tab, which is the
-      // Person's.
-      const extension = yield* made(ours)
-      expect(extension._tag).toBe("Failure")
-    }).pipe(Effect.provide(tabsTelling(told)))
-  }
-)
+    const theirs = yield* made(mine)
+    expect(theirs._tag === "Success" && theirs.success).toBe(mine)
+    // A page that attached as no tab of the browser's is none.
+    expect((yield* made(stray))._tag).toBe("Failure")
+  }).pipe(Effect.provide(tabsTelling(told)))
+})
 
 const lendTo = (id: string, project = work) => ({
   agent: id,
@@ -144,24 +108,18 @@ it.effect(
     const told: unknown[] = []
     return Effect.gen(function* () {
       const tabs = yield* Tabs
-      const persons = profile()
-      const works = profile()
-      tabs.profiled(persons, null)
-      tabs.profiled(works, work)
-      const mine = pageIn(20, persons)
-      const ours = pageIn(21, works)
-      const loose = pageIn(22, persons)
+      const mine = pageOf(20)
+      const loose = pageOf(22)
       tabs.attached(mine)
-      tabs.attached(ours)
       const heard = yield* lendsOf(tabs, 4)
 
       yield* tabs.lend(mine.id, lendTo("agent-1"))
       expect(tabs.lentTo(mine)?.agent).toBe("agent-1")
-      expect(tabs.seen(work, agent)).toEqual([mine, ours])
+      expect(tabs.seen(work, agent)).toEqual([mine])
       // No other Agent, no Person's call, and no call of its Agent from
       // another Project reaches it.
-      expect(tabs.seen(work, { kind: "agent", id: "agent-2" })).toEqual([ours])
-      expect(tabs.seen(work, person)).toEqual([ours])
+      expect(tabs.seen(work, { kind: "agent", id: "agent-2" })).toEqual([])
+      expect(tabs.seen(work, person)).toEqual([])
       expect(tabs.seen(other, agent)).toEqual([])
       expect(told.at(-1)).toEqual({
         kind: "lent",
@@ -169,27 +127,23 @@ it.effect(
         lend: lendTo("agent-1"),
       })
 
-      // Only a tab of the Person's is lent: not an Agents' tab, nor a
-      // page no Pane holds, nor one there is not.
-      for (const id of [ours.id, loose.id, 99]) {
+      // Only a tab is lent: not a page no Pane holds, nor one there is
+      // not.
+      for (const id of [loose.id, 99]) {
         const refused = yield* Effect.result(tabs.lend(id, lendTo("agent-1")))
         expect(refused._tag === "Failure" && refused.failure.message).toBe(
           "Only a tab of yours is lent."
         )
       }
-      expect(tabs.lentTo(ours)).toBeUndefined()
 
       // Lent to another Thread, it is the first's no more.
       yield* tabs.lend(mine.id, lendTo("agent-2"))
-      expect(tabs.seen(work, agent)).toEqual([ours])
-      expect(tabs.seen(work, { kind: "agent", id: "agent-2" })).toEqual([
-        mine,
-        ours,
-      ])
+      expect(tabs.seen(work, agent)).toEqual([])
+      expect(tabs.seen(work, { kind: "agent", id: "agent-2" })).toEqual([mine])
       // Taken back, it is no Thread's.
       yield* tabs.lend(mine.id, null)
       expect(tabs.lentTo(mine)).toBeUndefined()
-      expect(tabs.seen(work, { kind: "agent", id: "agent-2" })).toEqual([ours])
+      expect(tabs.seen(work, { kind: "agent", id: "agent-2" })).toEqual([])
       expect(told.at(-1)).toEqual({ kind: "lent", from: 20, lend: null })
       // Taken back again, nothing more happens.
       yield* tabs.lend(mine.id, null)
@@ -209,11 +163,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const tabs = yield* Tabs
-      const persons = profile()
-      tabs.profiled(persons, null)
-      const [closing, kept, other, last] = [30, 31, 32, 33].map((id) =>
-        pageIn(id, persons)
-      )
+      const [closing, kept, other, last] = [30, 31, 32, 33].map(pageOf)
       for (const page of [closing, kept, other, last]) tabs.attached(page)
       const heard = yield* lendsOf(tabs, 8)
 

@@ -8,8 +8,6 @@ import {
   writeFileSync,
 } from "node:fs"
 import { join, resolve } from "node:path"
-import { createServer } from "node:http"
-import type { AddressInfo } from "node:net"
 import { expect, type Locator, type Page, test } from "@playwright/test"
 import {
   addProject,
@@ -2736,7 +2734,7 @@ test("an Agent checks a Visual before it shows: its picture, its height and its 
 
 test("an Agent opens a Pane beside its Thread without the focus, marked until the Person looks, and closes it", async () => {
   window = await startWindow()
-  const { page } = window
+  const { page, dir } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill("hello")
   await composer.press("Enter")
@@ -2749,20 +2747,12 @@ test("an Agent opens a Pane beside its Thread without the focus, marked until th
   const mine = seen[0].columns[0].panes[0]
   expect(mine).toMatchObject({ kind: "agents.task", yours: false })
 
-  // A browser at a web address, as its tool says: its one tab shows it.
-  const site = createServer((_, response) => {
-    response.writeHead(200, { "content-type": "text/html" })
-    response.end("<title>The Agent's page</title><p>Look</p>")
-  })
-  await new Promise<void>((done) => site.listen(0, "127.0.0.1", done))
-  const port = (site.address() as AddressInfo).port
-  const browser = {
-    kind: "browser.browser",
-    args: { url: `http://127.0.0.1:${port}/` },
-  }
+  // A file of its Project, as its tool says.
+  writeFileSync(join(dir, "root", "Work", "notes.md"), "The Agent's page\n")
   const beside = { pane: mine.id, side: "right" }
   const { pane } = await agentAnswers(window, "open_pane", {
-    ...browser,
+    kind: "files.file",
+    args: { path: "notes.md" },
     beside,
   })
   const opened = page.locator(`[data-tile="${pane}"]`)
@@ -2770,6 +2760,14 @@ test("an Agent opens a Pane beside its Thread without the focus, marked until th
   await expect(opened.getByText("The Agent's page")).toBeVisible()
   await expect(hello).toHaveAttribute("data-focused", "true")
   await page.screenshot({ path: "test-results/18l-agent-opened.png" })
+  // A browser is none of its to open: its pages open with browser_open,
+  // on its machine (ADR 0132, slice 4).
+  const browser = await agentCalls(window, "open_pane", {
+    kind: "browser.browser",
+    args: { url: "https://example.invalid/" },
+  })
+  expect(browser.isError).toBe(true)
+  expect(browser.content[0]!.text).toContain("browser_open")
   // A terminal would run as the Person: not an Agent's to open.
   const terminal = await agentCalls(window, "open_pane", {
     kind: "terminal.terminal",
@@ -2781,14 +2779,13 @@ test("an Agent opens a Pane beside its Thread without the focus, marked until th
     (await agentCalls(window, "close_pane", { pane: mine.id })).isError
   ).toBe(true)
 
-  // Its page covers the tile; its tab is the tile's own.
+  // The Person looks: the mark goes.
   await opened.getByText("The Agent's page").click()
   await expect(opened).toHaveAttribute("data-focused", "true")
   await expect(opened).not.toHaveAttribute("data-marked")
   await agentAnswers(window, "close_pane", { pane })
   await expect(opened).toHaveCount(0)
   await expect(hello).toBeVisible()
-  site.close()
 })
 
 test("what an Agent opens with no place goes into its Thread's Group as a Deck, marked, and moves neither the Thread nor the focus (ADR 0065, decision 7)", async () => {

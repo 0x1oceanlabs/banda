@@ -25,8 +25,8 @@ const page = (id: number) =>
     getTitle: () => `Tab ${id}`,
   }) as unknown as WebContents
 
-/** A tab the Agents of `work` opened, one of the Person's, and one of
- * theirs they lent the Agent's Thread. */
+/** Two tabs of the Person's they lent the Agent's Thread, the second
+ * only while `lending`, and one they did not. */
 const ours = page(1)
 const mine = page(2)
 const lent = page(3)
@@ -60,39 +60,33 @@ type Hands = Drive["Service"]
 /** Hands that do what they are asked, and note it; `refused` refuses
  * every call as tools switched off do. */
 const hands = (refused = false) => {
-  const some: Pick<Hands, "access" | "snapshot" | "act" | "open" | "waitFor"> =
-    {
-      access: () =>
-        refused
-          ? Effect.fail(new Refused({ code: "forbidden", message: "Off." }))
-          : Effect.void,
-      snapshot: (tab) =>
-        Effect.sync(() => {
-          done.push(`snapshot ${tab}`)
-          return { url: "", title: "", tree: "", errors: [], dialog: null }
-        }),
-      act: (act) =>
-        Effect.sync(() => {
-          done.push(`act ${act.tab}`)
-          // It opened a tab of its own profile, and the Person one meanwhile.
-          return shown(act.tab, [3, mine.id])
-        }),
-      open: (_url, _by, project) =>
-        Effect.sync(() => {
-          done.push(`open in ${project}`)
-          return shown(3)
-        }),
-      // The Person takes the tab back while the wait runs: it ends there,
-      // or it does not.
-      waitFor: (wait) =>
-        Effect.suspend(() => {
-          done.push(`wait ${wait.tab}`)
-          lending = false
-          return wait.text === "Gone"
-            ? Effect.fail(new Refused({ message: "The page closed." }))
-            : Effect.succeed(shown(wait.tab))
-        }),
-    }
+  const some: Pick<Hands, "access" | "snapshot" | "act" | "waitFor"> = {
+    access: () =>
+      refused
+        ? Effect.fail(new Refused({ code: "forbidden", message: "Off." }))
+        : Effect.void,
+    snapshot: (tab) =>
+      Effect.sync(() => {
+        done.push(`snapshot ${tab}`)
+        return { url: "", title: "", tree: "", errors: [], dialog: null }
+      }),
+    act: (act) =>
+      Effect.sync(() => {
+        done.push(`act ${act.tab}`)
+        // It opened a tab that is lent too, and one that is not.
+        return shown(act.tab, [3, mine.id])
+      }),
+    // The Person takes the tab back while the wait runs: it ends there,
+    // or it does not.
+    waitFor: (wait) =>
+      Effect.suspend(() => {
+        done.push(`wait ${wait.tab}`)
+        lending = false
+        return wait.text === "Gone"
+          ? Effect.fail(new Refused({ message: "The page closed." }))
+          : Effect.succeed(shown(wait.tab))
+      }),
+  }
   // Any other call is one the test did not expect to reach the hands.
   const other = () => Effect.sync(() => void done.push("other"))
   return Layer.succeed(Drive)(
@@ -110,13 +104,11 @@ const layer = (refused = false) =>
       all: () => [ours, mine, lent],
       changes: Stream.never,
       attached: () => {},
-      profiled: () => {},
-      whose: () => undefined,
       seen: (project) =>
         project === work ? [ours, ...(lending ? [lent] : [])] : [],
       lend: () => Effect.void,
       lentTo: (page) =>
-        page === lent && lending
+        page === ours || (page === lent && lending)
           ? { agent: agent.id, thread: "t1", project: work }
           : undefined,
       ended: () => {},
@@ -150,7 +142,7 @@ it.effect("an Agent lists and drives only the tabs in its reach", () =>
     done.length = 0
     lending = true
     const listed = yield* asked("tabs", {})
-    // Each says whether the Person lent it.
+    // Each says the Person lent it.
     const tab = (id: number, lent: boolean) => ({
       id,
       url: `https://example.com/${id}`,
@@ -160,7 +152,7 @@ it.effect("an Agent lists and drives only the tabs in its reach", () =>
       place: "window",
     })
     expect(listed._tag === "Success" && listed.success).toEqual([
-      tab(1, false),
+      tab(1, true),
       tab(3, true),
     ])
 
@@ -196,9 +188,9 @@ it.effect("an Agent lists and drives only the tabs in its reach", () =>
       acted._tag === "Success" &&
         (acted.success as Shown).opened.map((t) => t.id)
     ).toEqual([3])
-    // A tab it opens is its Project's Agents'.
-    expect((yield* asked("open", {}))._tag).toBe("Success")
-    expect(done).toEqual(["snapshot 1", "act 1", `open in ${work}`])
+    expect(done).toEqual(["snapshot 1", "act 1"])
+    // The window opens no tab for an Agent: the machine does.
+    expect(browserAsked.open).toBeUndefined()
   }).pipe(Effect.provide(layer()))
 )
 

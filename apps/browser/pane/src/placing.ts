@@ -3,8 +3,8 @@
  * slice 2): beside its Thread, in the browser of the column right of the
  * Thread's Pane, or a new one there; with the Thread not shown, in its
  * Project's browser the Person was in last, or a new one. The Person's
- * Pane keeps the focus. One rule for a tab of the window's and for a
- * machine's tab the Pane watches. A phone shows one Pane: there one
+ * Pane keeps the focus. It is a machine's tab, which the Pane watches;
+ * a tab an extension asks for goes by the same rule, with no Thread. A phone shows one Pane: there one
  * browser watches its Project's machine tabs, and comes to the front.
  */
 import type { ProjectId } from "@banda/contract"
@@ -23,7 +23,7 @@ import {
 /** The browser Pane among `panes`, by its first tab's page. */
 function browserIn(panes: readonly PaneState[]) {
   const pane = panes.find((each) => each.kind === browserPane.kind)
-  const tab = pane && readArgs(pane.args as KeptArgs, "").tabs[0]
+  const tab = pane && readArgs(pane.args as KeptArgs).tabs[0]
   return tab && holderOf(tab.id)
 }
 

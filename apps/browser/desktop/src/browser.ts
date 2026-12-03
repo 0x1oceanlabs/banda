@@ -1,18 +1,14 @@
 /**
  * The browser's desktop part (ADR 0013). The page shows browser pages in
- * `<webview>`s; here they are kept apart from Banda (decision 8), each in
- * one of the browser's profiles (profile.ts): the Person's, or the
- * profile of a Project's Agents when they opened its tab, apart from the
- * Person's (ADR 0083, decision 4). Banda's keys, held with the mod, and
- * the browser's own go to the window instead of the page (decision 5,
- * keys.ts).
+ * `<webview>`s; here they are kept apart from Banda (decision 8), in the
+ * browser's profile, the Person's (profile.ts). Banda's keys, held with
+ * the mod, and the browser's own go to the window instead of the page
+ * (decision 5, keys.ts).
  * The Pane hears of new tabs, icons and downloads as `BrowserNews`, and
  * the switch writes `browser.toml`. The blocker follows the look's
  * `blocker` (blocker.ts). All of it is the `Browser` service (ADR 0020).
  */
-import type { ProjectId } from "@banda/contract"
 import {
-  agentsPartition,
   BROWSER_BRIDGE,
   type BrowserNews,
   opens,
@@ -25,7 +21,6 @@ import {
   clipboard,
   Menu,
   type MenuItem,
-  type Session,
   session,
   shell,
   type WebContents,
@@ -48,7 +43,7 @@ import { Drive } from "./drive"
 import { BoxArg, Extensions } from "./extensions"
 import { keepInForce, keys } from "./keys"
 import { swipes } from "./swipes"
-import { attaching, downloaded, keepCertificates, keepProfile } from "./profile"
+import { attaching, downloaded, keepProfile } from "./profile"
 import { Tabs } from "./tabs"
 
 /** Changes `browser.toml`; refused when the value is not one it takes. */
@@ -83,26 +78,8 @@ export class Browser extends Context.Service<
       const blocker = new Blocker()
       // What a site's question runs stops with the layer.
       const run = yield* FiberSet.makeRuntimePromise()
-      /** The profile of the Agents of `agents`, or the Person's when
-       * `null`, kept as every profile of the browser is: the first time,
-       * it is set up, and its pages are known as theirs. */
-      const profile = (agents: ProjectId | null) => {
-        const made = session.fromPartition(
-          agents === null ? PARTITION : agentsPartition(agents)
-        )
-        if (tabs.whose({ session: made }) !== undefined) return made
-        keepProfile(made, agents, window.now, (asked) =>
-          run(confirm(window.now(), asked))
-        )
-        tabs.profiled(made, agents)
-        if (agents !== null) void blocker.add(made)
-        return made
-      }
-      profile(null)
-      // An Agents' page shows a site none of the Person's certificates.
-      yield* Effect.acquireRelease(
-        Effect.sync(() => keepCertificates(tabs.whose)),
-        (stop) => Effect.sync(stop)
+      keepProfile(session.fromPartition(PARTITION), window.now, (asked) =>
+        run(confirm(window.now(), asked))
       )
       // The blocker follows browser.toml, a change at a time, in order.
       yield* Effect.forkScoped(
@@ -123,7 +100,7 @@ export class Browser extends Context.Service<
         }).pipe(Effect.provideService(Look, look))
       return {
         host: (contents) =>
-          Effect.sync(() => host(contents, profile, tabs, extensions, dialogs)),
+          Effect.sync(() => host(contents, tabs, extensions, dialogs)),
         tabs: (where) => write("tabs", where),
         pin: (id, pinned) =>
           Effect.andThen(extensions.named(id), pin(id, pinned)),
@@ -142,27 +119,23 @@ export class Browser extends Context.Service<
 
 function host(
   contents: WebContents,
-  profile: (agents: ProjectId | null) => Session,
   tabs: Tabs["Service"],
   extensions: Extensions["Service"],
   dialogs: Dialogs["Service"]
 ): void {
   contents.on("will-attach-webview", (event, prefs, params) => {
-    // Only in the browser's profiles, at what a page of each may open.
-    const agents = attaching(prefs, params)
-    if (agents === undefined) event.preventDefault()
-    else profile(agents)
+    // Only in the browser's profile, at what a page of it may open.
+    if (!attaching(prefs, params)) event.preventDefault()
   })
   contents.on("did-attach-webview", (_event, page) => {
-    const agents = tabs.whose(page)
-    if (agents === undefined) return
+    if (page.session !== session.fromPartition(PARTITION)) return
     const tell = (news: BrowserNews) =>
       tellPage(contents, BROWSER_BRIDGE.listen, news)
     dialogs.attached(page)
     tabs.attached(page)
     keys(page, contents, tabs.byHands)
     swipes(page, contents, tabs.byHands)
-    keep(page, agents, tell, extensions)
+    keep(page, tell, extensions)
   })
 }
 
@@ -171,28 +144,20 @@ export function userAgent(): string {
   return session.fromPartition(PARTITION).getUserAgent()
 }
 
-/** Keeps a tab's `page`, whose profile is `agents`': what it opens opens
- * in that profile too. */
+/** Keeps a tab's `page`: what it opens opens as a tab beside it. */
 function keep(
   page: WebContents,
-  agents: ProjectId | null,
   tell: (news: BrowserNews) => void,
   extensions: Extensions["Service"]
 ): void {
   extensions.attached(page)
   const open = (url: string, background: boolean) =>
-    tell({
-      kind: "open",
-      from: page.id,
-      url,
-      background,
-      ...(agents === null ? {} : { agents }),
-    })
+    tell({ kind: "open", from: page.id, url, background })
   page.on("context-menu", (_event, params) =>
-    menuOf(page, params, agents, open, extensions).popup()
+    menuOf(page, params, open, extensions).popup()
   )
   page.setWindowOpenHandler(({ url, disposition }) => {
-    if (!opens(url, agents)) return { action: "deny" }
+    if (!opens(url)) return { action: "deny" }
     // A popup that needs its opener, as a sign-in, opens as a window of
     // its own; one of those opens nothing more.
     if (disposition === "new-window") {
@@ -229,13 +194,12 @@ function keep(
 function menuOf(
   page: WebContents,
   params: Electron.ContextMenuParams,
-  agents: ProjectId | null,
   open: (url: string, background: boolean) => void,
   extensions: Extensions["Service"]
 ): Menu {
   const items: Electron.MenuItemConstructorOptions[][] = []
   const tab = (url: string) => open(url, true)
-  if (params.linkURL && opens(params.linkURL, agents)) {
+  if (params.linkURL && opens(params.linkURL)) {
     items.push([
       { label: "Open Link in New Tab", click: () => tab(params.linkURL) },
       {
@@ -244,7 +208,7 @@ function menuOf(
       },
     ])
   }
-  if (params.mediaType === "image" && opens(params.srcURL, agents)) {
+  if (params.mediaType === "image" && opens(params.srcURL)) {
     items.push([
       { label: "Open Image in New Tab", click: () => tab(params.srcURL) },
       {

@@ -109,8 +109,6 @@ function socketsOver(pages: WebContents[], told: BrowserNews[] = []) {
     all: () => pages,
     changes: Stream.never,
     attached: () => {},
-    profiled: () => {},
-    whose: () => null,
     seen: () => pages,
     lend: () => Effect.void,
     lentTo: () => undefined,

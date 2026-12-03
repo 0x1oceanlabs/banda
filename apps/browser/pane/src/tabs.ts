@@ -1,16 +1,13 @@
 /**
  * A browser Pane's tabs (ADR 0013, decision 3), kept in its args so the
- * Pane comes back as it was: each tab's address and title, whose profile
- * it loads in, and which one shows. Every change here is a new args; the
- * pages follow them.
+ * Pane comes back as it was: each tab's address and title, and which one
+ * shows. Every change here is a new args; the pages follow them.
  */
-import { newId, type ProjectId } from "@banda/contract"
+import { newId } from "@banda/contract"
 
 /**
- * One page of the browser, by the ID its page is kept under. A tab of a
- * Project's Agents names that Project, `agents`, and loads in their
- * profile, apart from the Person's; it keeps it for as long as it lives,
- * a restart too (ADR 0083, decision 4). The Person's names none.
+ * One page of the browser, by the ID its page is kept under: the
+ * Person's, which loads in the window, in their profile.
  *
  * A machine's tab names the tab it watches, `machine`, as `browser.tabs`
  * of the Pane's Project's machine lists it (ADR 0132, decision 1): it
@@ -22,7 +19,6 @@ export type Tab = {
   id: string
   url: string
   title: string
-  agents?: ProjectId
   machine?: number
 }
 
@@ -32,9 +28,9 @@ export type BrowserArgs = { tabs: Tab[]; shown: number }
 /** A browser with no tab yet: it opens one, and the Address waits. */
 export const NEW_BROWSER: BrowserArgs = { tabs: [], shown: 0 }
 
-/** A tab with nothing in it yet: the Person's, or one of `agents`'. */
-export function blankTab(id: string, agents?: ProjectId): Tab {
-  return { id, url: "", title: "", ...(agents ? { agents } : {}) }
+/** A tab with nothing in it yet. */
+export function blankTab(id: string): Tab {
+  return { id, url: "", title: "" }
 }
 
 /** A tab that watches the machine's tab `machine`, last seen at `url`. */
@@ -159,25 +155,26 @@ export function afterTabKey(
 }
 
 /**
- * A browser Pane's args as the window keeps them: its own, or a web
- * address alone, as an Agent opens a browser with `open_pane` (ADR 0032).
+ * A browser Pane's args as the window keeps them: its own, or what a
+ * Banda before ADR 0132's slice 4 kept, when an Agent's tab loaded in
+ * the window: a web address alone, as an Agent opened a browser, and a
+ * tab that names its Project as `agents`.
  */
-export type KeptArgs = BrowserArgs | { url: string }
+export type KeptArgs =
+  { tabs: (Tab & { agents?: string })[]; shown: number } | { url: string }
 
 /**
- * `kept` as the Pane's own args: an address alone is a browser at it,
- * whose one tab is `id`; args with no tabs, a browser with none yet. An
- * address alone is how an Agent opens a browser, so its tab is the
- * Agents' of the Pane's Project, `project` (ADR 0083, decision 4).
+ * `kept` as the Pane's own args. What an Agent opened in the window is
+ * left out: the window loads no page for an Agent now, so an address
+ * alone is a browser with no tab yet, and a tab of a Project's Agents is
+ * gone, the one shown with it.
  */
-export function readArgs(
-  kept: KeptArgs,
-  id: string,
-  project?: ProjectId
-): BrowserArgs {
-  if ("tabs" in kept && Array.isArray(kept.tabs)) return kept
-  const url = "url" in kept && typeof kept.url === "string" ? kept.url : ""
-  return url ? browserAt(url, id, project) : NEW_BROWSER
+export function readArgs(kept: KeptArgs): BrowserArgs {
+  if (!("tabs" in kept) || !Array.isArray(kept.tabs)) return NEW_BROWSER
+  if (!kept.tabs.some((tab) => tab.agents)) return kept
+  const tabs = kept.tabs.filter((tab) => !tab.agents)
+  const before = kept.tabs.slice(0, kept.shown).filter((tab) => !tab.agents)
+  return { tabs, shown: Math.min(before.length, Math.max(tabs.length - 1, 0)) }
 }
 
 /** A browser whose one tab watches the machine's tab `machine`. */
@@ -185,12 +182,7 @@ export function browserWatching(machine: number, url?: string): BrowserArgs {
   return { tabs: [machineTab(newId(), machine, url)], shown: 0 }
 }
 
-/** A browser that opens `url` in its one tab, `id`: the Person's, or one
- * of `agents`'. */
-export function browserAt(
-  url: string,
-  id = newId(),
-  agents?: ProjectId
-): BrowserArgs {
-  return { tabs: [{ ...blankTab(id, agents), url }], shown: 0 }
+/** A browser that opens `url` in its one tab, `id`. */
+export function browserAt(url: string, id = newId()): BrowserArgs {
+  return { tabs: [{ ...blankTab(id), url }], shown: 0 }
 }

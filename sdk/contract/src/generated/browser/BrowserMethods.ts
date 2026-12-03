@@ -187,8 +187,7 @@ let_drive: CallMethod<OneTab, null>,
  */
 hand_back: CallMethod<OneTab, Handed>, 
 /**
- * Closes a tab that runs in the machine's own browser, one with
- * an id of 100001 or more, for everyone who watches it. A tab in
- * Banda's window is your Person's to close there.
+ * Closes a tab your Project's Agents opened, for everyone who
+ * watches it. A tab your Person lent you is theirs to close.
  */
 close: CallMethod<OneTab, string>, };

@@ -1,10 +1,11 @@
 /**
  * The browser's tabs, as main sees them: the pages Banda's page attached
- * (ADR 0013), whose each is, which the Person lent a Thread, and which
- * Banda's hands act in now. A tab is the Person's, or a Project's
- * Agents', as the profile it loads in says (ADR 0083, decision 4).
- * Extensions and Banda's tools for Agents read them here, open one
- * through the Pane in front, and close or show one through its Pane.
+ * (ADR 0013), which the Person lent a Thread, and which Banda's hands
+ * act in now. Each is the Person's: an Agent's own tabs are the
+ * machine's (ADR 0132, slice 4), and it reaches one here only while the
+ * Person lends it its Thread (ADR 0083, decision 4). Extensions and
+ * Banda's tools for Agents read them here; an extension opens one
+ * through the Pane in front, and closes or shows one through its Pane.
  */
 import { randomUUID } from "node:crypto"
 import type { Participant, ProjectId } from "@banda/contract"
@@ -23,7 +24,7 @@ import {
   PubSub,
   Stream,
 } from "effect"
-import { type Session, type WebContents, webContents } from "electron"
+import { type WebContents, webContents } from "electron"
 import { Refused, tellPage, Window } from "@banda/desktop-kit"
 import { noTab as missing } from "@banda/browser-driver"
 import { asRefused } from "./refused"
@@ -31,10 +32,8 @@ import { asRefused } from "./refused"
 /** How long a Pane has to make a tab it was asked for. */
 const CREATING = "10 seconds"
 
-/** A tab asked for: at `url`, blank when left out; in the Pane in front,
- * or beside the Thread of the Agent `agent`; in the profile of the Agents
- * of the Project `agents`, or the Person's when left out. */
-export type Creating = { url?: string; agent?: string; agents?: ProjectId }
+/** A tab asked for: at `url`, blank when left out, in the Pane in front. */
+export type Creating = { url?: string }
 
 /** A tab's page attached, or went. */
 export type Change = { kind: "attached" | "gone"; page: WebContents }
@@ -48,9 +47,6 @@ export type LendChange = {
   title: string
 }
 
-/** The page of a tab, as far as whose it is: its profile's session. */
-type Profiled = Pick<WebContents, "session">
-
 /** A tab no call may name: one there is not, or one outside its reach. */
 export const noTab = (tab: number) => asRefused(missing(tab))
 
@@ -63,24 +59,17 @@ export class Tabs extends Context.Service<
     readonly changes: Stream.Stream<Change>
     /** Banda's page attached `page`: a tab's, until it goes. */
     attached(page: WebContents): void
-    /** `profile` is the browser's profile of the Agents of `agents`, or
-     * the Person's when `null`: the pages that load in it are theirs. */
-    profiled(profile: Session, agents: ProjectId | null): void
-    /** Whose `page` is: the Project whose Agents' profile it loads in, or
-     * `null` for the Person's; `undefined` for a page of no profile of
-     * the browser's. */
-    whose(page: Profiled): ProjectId | null | undefined
     /**
      * The tabs a call of `by` in `project` may see and drive: those the
-     * Agents of `project` opened, and those the Person lent the Thread of
-     * `by` (ADR 0083, decision 4). No other tab is in its reach.
+     * Person lent the Thread of `by` (ADR 0083, decision 4). No other tab
+     * is in its reach.
      */
     seen(project: ProjectId, by: Participant): WebContents[]
     /**
-     * Lends the tab whose page has the ID `page`, a tab of the Person's,
-     * to the Thread `to` names, by the Person's gesture; or takes it back,
-     * with none. A tab is lent to one Thread at a time: lent to another,
-     * it is first taken back. Refused for any other page.
+     * Lends the tab whose page has the ID `page` to the Thread `to`
+     * names, by the Person's gesture; or takes it back, with none. A tab
+     * is lent to one Thread at a time: lent to another, it is first taken
+     * back. Refused for a page that is no tab.
      */
     lend(page: number, to: Lend | null): Effect.Effect<void, Refused>
     /** The lend of `page`; none while it is not lent. */
@@ -97,8 +86,7 @@ export class Tabs extends Context.Service<
      * the Person takes it back, its tab closes, or its Thread's session
      * ends (ADR 0083, decision 4). */
     readonly lends: Stream.Stream<LendChange>
-    /** Asks for a tab, as `asked` says. Its page, once made in the
-     * profile asked for. */
+    /** Asks for a tab, as `asked` says. Its page, once made. */
     create(asked?: Creating): Effect.Effect<WebContents, Refused>
     /** A Pane made the page, by its ID, for the tab asked for with
      * `request`; or none, when it could not. */
@@ -112,8 +100,6 @@ export class Tabs extends Context.Service<
       const window = yield* Window
       const pages = new Set<WebContents>()
       const changed = yield* PubSub.unbounded<Change>()
-      /** Whose each of the browser's profiles is. */
-      const profiles = new WeakMap<Session, ProjectId | null>()
       /** The tabs the Person lent a Thread, each with its lend: only
        * their gesture adds one (ADR 0083, decision 4). */
       const lent = new Map<WebContents, Lend>()
@@ -125,7 +111,6 @@ export class Tabs extends Context.Service<
       const publish = (change: Change) => PubSub.publishUnsafe(changed, change)
       const tell = (news: BrowserNews) =>
         tellPage(window.now()?.webContents, BROWSER_BRIDGE.listen, news)
-      const whose = (page: Profiled) => profiles.get(page.session)
       /** Says `lending` of `lend`, the lend of `page`: to its Pane, unless
        * the page went, and to what follows the lends. */
       const said = (page: WebContents, lend: Lend, lending: Lending) => {
@@ -159,13 +144,8 @@ export class Tabs extends Context.Service<
             publish({ kind: "gone", page })
           })
         },
-        profiled: (profile, agents) => {
-          profiles.set(profile, agents)
-        },
-        whose,
         seen: (project, by) =>
           [...pages].filter((page) => {
-            if (whose(page) === project) return true
             const lend = lent.get(page)
             return (
               by.kind === "agent" &&
@@ -176,7 +156,7 @@ export class Tabs extends Context.Service<
         lend: (id, to) =>
           Effect.suspend(() => {
             const page = [...pages].find((each) => each.id === id)
-            if (!page || page.isDestroyed() || whose(page) !== null)
+            if (!page || page.isDestroyed())
               return Effect.fail(
                 new Refused({ message: "Only a tab of yours is lent." })
               )
@@ -206,25 +186,18 @@ export class Tabs extends Context.Service<
         },
         byHands: (tab) => acting.has(tab),
         lends: Stream.fromPubSub(lendChanges),
-        create: ({ url = "about:blank", agent, agents } = {}) =>
+        create: ({ url = "about:blank" } = {}) =>
           Effect.gen(function* () {
             const request = randomUUID()
             const made = yield* Deferred.make<number | null>()
             creating.set(request, made)
-            tell({
-              kind: "create",
-              request,
-              url,
-              ...(agent ? { agent } : {}),
-              ...(agents ? { agents } : {}),
-            })
+            tell({ kind: "create", request, url })
             const id = yield* Deferred.await(made).pipe(
               Effect.timeoutOption(CREATING),
               Effect.ensuring(Effect.sync(() => creating.delete(request)))
             )
             const page = pageOf(Option.getOrNull(id))
-            // A tab is made in the profile asked for, or it is none.
-            if (!page || whose(page) !== (agents ?? null))
+            if (!page || !pages.has(page))
               return yield* new Refused({
                 message: "No browser in Banda could open the tab.",
               })

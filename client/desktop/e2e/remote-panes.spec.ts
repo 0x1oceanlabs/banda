@@ -20,6 +20,7 @@ import { expect, type Page, test } from "@playwright/test"
 import { type Arc, newArc, put, SHOTS, shot, withArc } from "./arc"
 import {
   agentAnswers,
+  agentCalls,
   bandaMenu,
   headerShows,
   newTile,
@@ -413,7 +414,7 @@ test("a new Thread on arc starts on arc's account, by arc's agents.toml, in a Pr
   )
 })
 
-test("what arc's Agent opens shows beside its Thread in this window, marked and out of focus, and a kind this Banda does not show for arc opens nothing (ADR 0120, decision 6)", async () => {
+test("what arc's Agent opens shows beside its Thread in this window, marked and out of focus, and a browser, which no Agent opens, opens nothing (ADR 0120, decision 6)", async () => {
   const { page, thread, composer } = await onArc()
   // A turn from this window, so the Agent's session is its Thread's.
   await composer.fill("go on")
@@ -422,12 +423,13 @@ test("what arc's Agent opens shows beside its Thread in this window, marked and 
   const tiles = page.locator("section[data-tile]")
   const before = await tiles.count()
 
-  // A browser at an address is no Pane this Banda shows for arc's
-  // Project yet: arc's own arrangement takes it, and nothing opens here.
-  await agentAnswers(arc!, "open_pane", {
+  // A browser is no Pane an Agent opens: arc refuses it, and nothing
+  // opens here.
+  const browser = await agentCalls(arc!, "open_pane", {
     kind: "browser.browser",
     args: { url: "https://example.invalid/" },
   })
+  expect(browser.isError).toBe(true)
   // The Diff the Agent opens on arc: arc placed it in its own
   // arrangement, with a window or none, and said that it asked. Asked
   // until this window, which follows arc from when it shows the Thread,

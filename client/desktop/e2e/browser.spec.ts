@@ -3,7 +3,6 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs"
 import { createServer, type Server } from "node:http"
 import type { AddressInfo } from "node:net"
 import { join } from "node:path"
-import { pathToFileURL } from "node:url"
 import {
   type ElectronApplication,
   expect,
@@ -95,6 +94,45 @@ async function openBrowser(page: Page): Promise<Locator> {
 /** One browser here: its row's address, whatever the tile is named. */
 function addressBar(page: Page): Locator {
   return page.getByRole("textbox", { name: "Address" })
+}
+
+/**
+ * A tab of the Person's at `url`, lent to the Task named `task`; its ID,
+ * as `browser_tabs` lists it. The window holds no tab of an Agent's own,
+ * which are its machine's (ADR 0132, slice 4): an Agent drives a tab
+ * there only while the Person lends it one. The first is a browser
+ * beside the Task, the next a tab of that browser; the Person's focus
+ * goes back to the Task.
+ */
+async function lentTab(
+  window: Window,
+  url: string,
+  task: RegExp = /hello/
+): Promise<number> {
+  const { page } = window
+  const listed = async (): Promise<number[]> =>
+    (await agentAnswers(window, "browser_tabs", {})).map(
+      (tab: { id: number }) => tab.id
+    )
+  const before = await listed()
+  let bar = addressBar(page)
+  if (await bar.count()) {
+    await page.getByRole("button", { name: "New tab", exact: true }).click()
+    await expect(bar).toHaveValue("")
+  } else bar = await openBrowser(page)
+  await bar.fill(url)
+  await bar.press("Enter")
+  await page.getByRole("button", { name: "Lend this tab to a Task" }).click()
+  await page.getByRole("menu").getByRole("menuitem", { name: task }).click()
+  let lent: number | undefined
+  await expect
+    .poll(async () => {
+      lent = (await listed()).find((id) => !before.includes(id))
+      return lent
+    })
+    .toBeDefined()
+  await page.getByRole("textbox", { name: "Message to Fake AI" }).click()
+  return lent!
 }
 
 test("a Person browses in a Pane that keeps its page wherever it moves", async () => {
@@ -571,30 +609,23 @@ test("the blocker drops what its lists name, and browser.toml turns it off", asy
   await expect.poll(() => inPages(app, loaded)).toEqual(["Ads"])
   const shown = "getComputedStyle(document.querySelector('.banda-ad')).display"
   await expect.poll(() => inPages(app, shown)).toEqual(["none"])
-  // An Agent's tab, in its Project's profile, drops the same requests.
-  const opened = await agentSays(window, "browser_open", { url: `${address}/` })
-  expect(opened).toContain('titled "Ads"')
-
   writeFileSync(join(dir, "config/browser.toml"), "blocker = false\n")
   await expect
     .poll(async () => {
       await inPages(app, "location.reload()")
       return inPages(app, loaded)
     })
-    .toEqual(["Shown", "Shown"])
-  expect(await inPages(app, shown)).toEqual(["block", "block"])
+    .toEqual(["Shown"])
+  expect(await inPages(app, shown)).toEqual(["block"])
 })
 
-test("an Agent sees only its Project's Agents' tabs, which load apart from the Person's", async () => {
+test("an Agent sees no tab of the window's until the Person lends it one, and opens no browser there", async () => {
   const address = await serve({
     "/sign-in":
       "<title>Signed in</title><script>document.cookie = 'who=person; path=/'</script>",
-    "/who":
-      "<title>Who</title><script>document.title = 'Who: ' + (document.cookie || 'nobody')</script>",
-    "/opens": '<title>Opens</title><a href="/who" target="_blank">Next</a>',
   })
   window = await startWindow()
-  const { app, page, dir } = window
+  const { app, page } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill("hello")
   await composer.press("Enter")
@@ -607,13 +638,6 @@ test("an Agent sees only its Project's Agents' tabs, which load apart from the P
   await bar.fill(`${address}/sign-in`)
   await bar.press("Enter")
   await expect(page.getByRole("region", { name: "Signed in" })).toBeVisible()
-  await page.getByRole("button", { name: "New tab", exact: true }).click()
-  await expect(bar).toBeFocused()
-  await bar.fill(`${address}/who`)
-  await bar.press("Enter")
-  await expect(
-    page.getByRole("region", { name: "Who: who=person" })
-  ).toBeVisible()
   expect(await tabs()).toEqual([])
   const [persons] = await app.evaluate(({ webContents }) =>
     webContents
@@ -634,99 +658,22 @@ test("an Agent sees only its Project's Agents' tabs, which load apart from the P
     )
   }
 
-  // The tab the Agent opens is its Project's, signed out of the Person's
-  // sites, and the Agent sees it.
-  const opened = await agentSays(window, "browser_open", {
-    url: `${address}/who`,
-  })
-  const id = Number(/^Opened tab (\d+)\./.exec(opened)?.[1])
-  expect(opened).toContain('titled "Who: nobody"')
-  expect(await tabs()).toEqual([
-    {
-      id,
-      url: `${address}/who`,
-      title: "Who: nobody",
-      driven: false,
-      lent: false,
-      place: "window",
-    },
-  ])
-  // Banda's hands hold it once it is read, and it says so.
-  await agentSays(window, "browser_snapshot", { tab: id })
-  await expect.poll(async () => (await tabs())[0].driven).toBe(true)
+  // A browser's args show it none of the Person's tabs.
+  const panes = await agentAnswers(window, "panes", {})
+  expect(JSON.stringify(panes)).not.toContain("sign-in")
+  expect(JSON.stringify(panes)).not.toContain("Signed in")
 
-  // A tab its page opens is in its profile, and the Agent's too.
-  await agentSays(window, "browser_navigate", {
-    tab: id,
-    to: `${address}/opens`,
-  })
-  const tree = await agentSays(window, "browser_snapshot", { tab: id })
-  const next = /link "Next"[^\n]*\[ref=([^\]]+)\]/.exec(tree)![1]
-  const clicked = await agentSays(window, "browser_act", {
-    tab: id,
-    action: "click",
-    ref: next,
-  })
-  const child = Number(/It opened tab (\d+),/.exec(clicked)?.[1])
-  await expect
-    .poll(
-      async () =>
-        (await tabs()).find((tab: { id: number }) => tab.id === child)?.title
-    )
-    .toBe("Who: nobody")
-
-  // So is a browser it opens at an address.
-  await agentAnswers(window, "open_pane", {
+  // It opens no browser Pane, at an address or with none: its tabs open
+  // on the machine, with `browser_open`. No page loaded for it here.
+  const pane = await agentCalls(window, "open_pane", {
     kind: "browser.browser",
-    args: { url: `${address}/who` },
+    args: { url: `${address}/sign-in` },
   })
-  await expect.poll(async () => (await tabs()).length).toBe(3)
-  expect(
-    (await tabs()).map((tab: { title: string }) => tab.title)
-  ).not.toContain("Who: who=person")
-  // A browser's args show it its Project's Agents' tabs alone.
-  const panes = () =>
-    agentAnswers(window, "panes", {}).then((seen) => JSON.stringify(seen))
-  await expect.poll(panes).toContain("Who: nobody")
-  expect(await panes()).not.toContain("sign-in")
-  expect(await panes()).not.toContain("who=person")
-
-  // Its page's menu opens, with none of the extensions' items.
-  const menu = await app.evaluate(({ webContents }, tab) => {
-    const params = {
-      linkURL: "",
-      srcURL: "",
-      mediaType: "none",
-      isEditable: false,
-      selectionText: "",
-      editFlags: {},
-      x: 0,
-      y: 0,
-    }
-    try {
-      webContents.fromId(tab)!.emit("context-menu", {}, params)
-      return "opened"
-    } catch (error) {
-      return String(error)
-    }
-  }, id)
-  expect(menu).toBe("opened")
-
-  // Its tabs load the web alone, never a file, however they are asked;
-  // the Person's own load one.
-  const file = join(dir, "notes.html")
-  writeFileSync(file, "<title>Notes</title>")
-  const loaded = (tab: number) =>
-    app.evaluate(
-      async ({ webContents }, [tab, url]) => {
-        const contents = webContents.fromId(tab)!
-        await contents.loadURL(url).catch(() => {})
-        return contents.getTitle()
-      },
-      [tab, pathToFileURL(file).href] as const
-    )
-  expect(await loaded(id)).not.toBe("Notes")
-  expect(await loaded(persons)).toBe("Notes")
+  expect(pane.isError).toBe(true)
+  expect(pane.content[0]!.text).toContain(
+    "An Agent opens no browser Pane: open the page with browser_open"
+  )
+  expect(await inPages(app, "document.title")).toEqual(["Signed in"])
 })
 
 test("the Person lends a tab of theirs to a Thread, which drives it until the lend ends", async () => {
@@ -873,14 +820,12 @@ test("an Agent reads a tab's tree with refs and new errors, until the Person sto
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread.getByText("You said: hello")).toBeVisible()
-  const opened = await agentSays(window, "browser_open", { url: `${address}/` })
+  const id = await lentTab(window, `${address}/`)
   // The browser's tile by its page's title alone: "Thread with Fake AI"
   // has "read" in it too.
   await expect(
     page.getByRole("region", { name: "Read", exact: true })
   ).toBeVisible()
-  const [{ id }] = await agentAnswers(window, "browser_tabs", {})
-  expect(opened).toContain(`Opened tab ${id}.`)
   const snapshot = () => agentSays(window, "browser_snapshot", { tab: id })
 
   // The tree comes as text, with the page's address and title, and refs.
@@ -942,8 +887,7 @@ test("an Agent hands a tab to the Person, who hands it back, and its Thread carr
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread.getByText("You said: hello")).toBeVisible()
-  const opened = await agentSays(window, "browser_open", { url: `${address}/` })
-  const tab = Number(/^Opened tab (\d+)\./.exec(opened)?.[1])
+  const tab = await lentTab(window, `${address}/`)
 
   // The tab asks the Person at once, and its Thread's row with it.
   const why = "Place the order"
@@ -980,8 +924,10 @@ test("an Agent hands a tab to the Person, who hands it back, and its Thread carr
   // message, which starts its next turn.
   await card.getByRole("button", { name: "Done — hand back" }).click()
   await expect(card).toHaveCount(0)
+  // The Agent reads the lend's line before it, so its echo has the
+  // message as a paragraph of its own.
   await expect(
-    thread.getByText(`You said: Done: ${why}. Carry on.`)
+    thread.locator("p", { hasText: `Done: ${why}. Carry on.` })
   ).toBeVisible()
   await expect(row).not.toContainText("Your turn in a tab")
   expect(await agentSays(window, "browser_snapshot", { tab })).toContain(
@@ -1004,13 +950,11 @@ test("an Agent asks the Person before it uses a new site: once, always or never"
   const row = page
     .getByRole("complementary", { name: "Sidebar" })
     .getByRole("option", { name: /hello/ })
-  /** Opens a tab on the site `name`, which needs no yes, and reads it,
-   * which does: the tab asks the Person, and the Thread's row with it. */
+  /** The Person lends a tab on the site `name`, which needs no yes, and
+   * the Agent reads it, which does: the tab asks the Person, and the
+   * Thread's row with it. */
   const asking = async (name: string) => {
-    const opened = await agentSays(window, "browser_open", {
-      url: `${on(name)}/`,
-    })
-    const tab = Number(/^Opened tab (\d+)\./.exec(opened)?.[1])
+    const tab = await lentTab(window, `${on(name)}/`)
     const refused = await agentCalls(window, "browser_snapshot", { tab })
     expect(refused.isError).toBe(true)
     expect(refused.content[0]!.text).toContain(
@@ -1029,8 +973,9 @@ test("an Agent asks the Person before it uses a new site: once, always or never"
   await page.screenshot({ path: "test-results/browser-site.png" })
   await first.pill.getByRole("button", { name: "Once" }).click()
   await expect(first.pill).toHaveCount(0)
+  // Its echo has the message as a paragraph of its own.
   await expect(
-    thread.getByText("You said: once.localhost: allowed once. Carry on.")
+    thread.locator("p", { hasText: "once.localhost: allowed once. Carry on." })
   ).toBeVisible()
   await expect(row).not.toContainText("Asks to use")
   expect(
@@ -1042,7 +987,9 @@ test("an Agent asks the Person before it uses a new site: once, always or never"
   const second = await asking("always")
   await second.pill.getByRole("button", { name: "Always" }).click()
   await expect(
-    thread.getByText("You said: always.localhost: always allowed. Carry on.")
+    thread.locator("p", {
+      hasText: "always.localhost: always allowed. Carry on.",
+    })
   ).toBeVisible()
   await expect
     .poll(() => textOf(file))
@@ -1050,7 +997,9 @@ test("an Agent asks the Person before it uses a new site: once, always or never"
   const third = await asking("deny")
   await third.pill.getByRole("button", { name: "Deny" }).click()
   await expect(
-    thread.getByText("You said: deny.localhost: denied. Carry on without it.")
+    thread.locator("p", {
+      hasText: "deny.localhost: denied. Carry on without it.",
+    })
   ).toBeVisible()
   await expect.poll(() => textOf(file)).toMatch(/^"deny.localhost" = "deny"$/m)
   // A denied site refuses, and asks nothing.
@@ -1081,7 +1030,7 @@ test("an Agent asks the Person before it uses a new site: once, always or never"
   expect(textOf(file)).not.toContain("always.localhost")
 })
 
-test("an Agent opens a tab and takes it to an address, back, forward and again", async () => {
+test("an Agent takes a tab to an address, back, forward and again", async () => {
   const address = await serve({
     "/": "<title>First</title>",
     "/second": "<title>Second</title>",
@@ -1092,13 +1041,7 @@ test("an Agent opens a tab and takes it to an address, back, forward and again",
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread.getByText("You said: hello")).toBeVisible()
-  // With no browser, the tab gets a Pane of its own beside the Thread,
-  // and the answer is a line: the tab, where it is, its title.
-  const opened = await agentSays(window, "browser_open", { url: `${address}/` })
-  const id = Number(/^Opened tab (\d+)\./.exec(opened)?.[1])
-  expect(opened).toBe(
-    `Opened tab ${id}. Tab ${id} shows ${address}/, titled "First".`
-  )
+  const id = await lentTab(window, `${address}/`)
   await expect(page.getByRole("region", { name: "First" })).toBeVisible()
 
   const go = (to: string) =>
@@ -1121,81 +1064,13 @@ test("an Agent opens a tab and takes it to an address, back, forward and again",
   expect(further.content[0]!.text).toBe(
     `Refused (conflict): Tab ${id} has nowhere to go forward. Nothing was done.`
   )
-  // The Person's files are not the Agent's to open.
-  const file = await agentCalls(window, "browser_open", {
-    url: "file:///etc/hostname",
+  // The Person's files are not the Agent's to go to.
+  const file = await agentCalls(window, "browser_navigate", {
+    tab: id,
+    to: "file:///etc/hostname",
   })
   expect(file.isError).toBe(true)
   expect(file.content[0]!.text).toContain("http:// or https://")
-
-  // A blank tab, beside the first.
-  expect(await agentSays(window, "browser_open", {})).toMatch(
-    /^Opened tab (\d+)\. Tab \1 shows about:blank, untitled\.$/
-  )
-  expect(await agentAnswers(window, "browser_tabs", {})).toHaveLength(2)
-})
-
-test("an Agent's tab opens beside its Thread, in the browser there, and the Person keeps the focus", async () => {
-  const address = await serve({
-    "/": "<title>First</title>",
-    "/second": "<title>Second</title>",
-    "/mine": "<title>Mine</title>",
-  })
-  window = await startWindow({ files: FREE })
-  const { page } = window
-  const { thread, composer } = await firstThread(page)
-  await composer.fill("hello")
-  await composer.press("Enter")
-  await expect(thread.getByText("You said: hello")).toBeVisible()
-  // The Person's own browser, left of the Thread, focused last.
-  await page.keyboard.press("Alt+Shift+Enter")
-  const bar = addressBar(page)
-  await bar.fill(`${address}/mine`)
-  await bar.press("Enter")
-  const mine = page.getByRole("region", { name: "Mine" })
-  await expect(mine).toBeVisible()
-  // The window hears its keys from the bar, not the page.
-  await bar.focus()
-  await page.keyboard.press("Alt+Shift+Home")
-  await composer.click()
-  const threadBox = async () => (await thread.boundingBox())!
-  await expect
-    .poll(async () => (await mine.boundingBox())!.x < (await threadBox()).x)
-    .toBe(true)
-
-  // No browser right of the Thread: one opens there, out of focus, and
-  // the Person's keeps its one tab.
-  await agentSays(window, "browser_open", { url: `${address}/` })
-  const first = page.getByRole("region", { name: "First" })
-  await expect(first).toBeVisible()
-  await expect(composer).toBeFocused()
-  const right = await threadBox()
-  expect((await first.boundingBox())!.x).toBeGreaterThanOrEqual(
-    right.x + right.width
-  )
-  const tabs = page.getByRole("tablist", { name: "Tabs" })
-  await expect(tabs).toHaveCount(2)
-  await expect(tabs.first().getByRole("tab")).toHaveText(["Mine"])
-  // It is the Thread's Group's: the two stand on one plate, the Person's
-  // browser out of it (ADR 0065, decision 7).
-  const plates = page.locator("[data-group-plate]")
-  await expect(plates).toHaveCount(2)
-  await expect(
-    thread.locator("xpath=ancestor::*[@data-column][1]/*[@data-group-plate]")
-  ).toHaveCount(1)
-  await page.screenshot({ path: "test-results/agent-group.png" })
-
-  // The next one is a tab of the browser beside the Thread.
-  await agentSays(window, "browser_open", { url: `${address}/second` })
-  await expect(tabs.last().getByRole("tab")).toHaveText(["First", "Second"])
-  await expect(tabs.first().getByRole("tab")).toHaveText(["Mine"])
-  await expect(composer).toBeFocused()
-  // The Agent sees its own two, never the Person's.
-  const seen = await agentAnswers(window, "browser_tabs", {})
-  expect(seen.map((tab: { title: string }) => tab.title)).toEqual([
-    "First",
-    "Second",
-  ])
 })
 
 test("a Thread's tab glows and its pill says the Thread and its step, until the Person stops it or the turn ends", async () => {
@@ -1210,11 +1085,8 @@ test("a Thread's tab glows and its pill says the Thread and its step, until the 
   await expect(thread.getByText("Waiting.")).toBeVisible()
 
   // The pill names the Thread and the step it takes.
-  const opened = await agentSays(window, "browser_open", { url: `${address}/` })
-  const tab = Number(/^Opened tab (\d+)\./.exec(opened)?.[1])
+  const tab = await lentTab(window, `${address}/`, /wait here/)
   const pill = page.getByRole("status", { name: "wait here drives this tab" })
-  const host = new URL(address).host
-  await expect(pill).toContainText(`wait here· Opening ${host}`)
   const tree = await agentSays(window, "browser_snapshot", { tab })
   await expect(pill).toContainText("· Reading the page")
   const greet = /button "Greet" \[ref=(e\d+)\]/.exec(tree)![1]
@@ -1270,8 +1142,7 @@ test("an Agent acts in a tab by refs, hears what changed, and leaves the Person'
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread.getByText("You said: hello")).toBeVisible()
-  const opened = await agentSays(window, "browser_open", { url: `${address}/` })
-  const tab = Number(/^Opened tab (\d+)\./.exec(opened)?.[1])
+  const tab = await lentTab(window, `${address}/`)
   const snapshot = () => agentSays(window, "browser_snapshot", { tab })
   const act = (args: object) =>
     agentSays(window, "browser_act", { tab, ...args })
@@ -1398,15 +1269,17 @@ test("an Agent acts in a tab by refs, hears what changed, and leaves the Person'
   })
   expect(never.content[0]!.text).toContain(`did not show "Never" within 1 s`)
 
-  // A download, a new tab and a new address are said.
+  // A download and a new address are said; a tab the page opens is the
+  // Person's, as its page is, and none of the Agent's until they lend it.
   const get = ref(tree, "link", "Get")
   expect(await act({ action: "click", ref: get })).toBe(
     `Clicked ${get}. It began to download "file.bin".`
   )
   const elsewhere = ref(tree, "link", "Elsewhere")
-  expect(await act({ action: "click", ref: elsewhere })).toMatch(
-    new RegExp(`^Clicked ${elsewhere}\\. It opened tab \\d+, at `)
+  expect(await act({ action: "click", ref: elsewhere })).toBe(
+    `Clicked ${elsewhere}.`
   )
+  expect(await agentAnswers(window, "browser_tabs", {})).toHaveLength(1)
   const next = ref(tree, "link", "Next")
   expect(await act({ action: "click", ref: next })).toBe(
     `Clicked ${next}. Tab ${tab} shows ${address}/second, titled "Second".`
@@ -1687,8 +1560,7 @@ test("page dialogs stay in their tab and the Person and Agent answer the same di
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread.getByText("You said: hello")).toBeVisible()
-  const opened = await agentSays(window, "browser_open", { url: address })
-  const tab = Number(/^Opened tab (\d+)\./.exec(opened)?.[1])
+  const tab = await lentTab(window, address)
   const snapshot = () => agentSays(window, "browser_snapshot", { tab })
   const click = async (name: string) => {
     const tree = await snapshot()
@@ -1789,10 +1661,10 @@ test("page dialogs stay in their tab and the Person and Agent answer the same di
   await expect(card).toHaveCount(0)
   await page.getByRole("button", { name: "Done — hand back" }).click()
   expect(await snapshot()).toContain("Alert done")
-  const loaded = await agentSays(window, "browser_open", {
-    url: `${address}/onload`,
-  })
-  expect(loaded).toContain("Hello on load")
+  // A dialog a page shows as it loads is drawn too.
+  await page.getByRole("button", { name: "New tab", exact: true }).click()
+  await addressBar(page).fill(`${address}/onload`)
+  await addressBar(page).press("Enter")
   await expect(card).toContainText("Hello on load")
   await card.getByRole("button", { name: "OK", exact: true }).click()
   await expect(card).toHaveCount(0)
@@ -1815,8 +1687,7 @@ for (const dpr of [1, 2])
     await composer.fill("hello")
     await composer.press("Enter")
     await expect(thread.getByText("You said: hello")).toBeVisible()
-    const opened = await agentSays(window, "browser_open", { url: address })
-    const tab = Number(/^Opened tab (\d+)\./.exec(opened)?.[1])
+    const tab = await lentTab(window, address)
     await expect(
       page.getByRole("region", { name: "Zoom corners", exact: true })
     ).toBeVisible()
@@ -1927,8 +1798,7 @@ test("browser screenshots are MCP images with masked fields and live Agent setti
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread.getByText("You said: hello")).toBeVisible()
-  const opened = await agentSays(window, "browser_open", { url: address })
-  const tab = Number(/^Opened tab (\d+)\./.exec(opened)?.[1])
+  const tab = await lentTab(window, address)
   const shot = () => agentCalls(window, "browser_screenshot", { tab })
   const disabled = await shot()
   expect(disabled.isError).toBe(true)
@@ -2068,10 +1938,8 @@ test("browser screenshots are MCP images with masked fields and live Agent setti
     settings.getByRole("radiogroup", { name: "denied.localhost for Agents" })
   ).toHaveCount(1)
   const deniedAddress = address.replace("127.0.0.1", "denied.localhost")
-  const deniedOpen = await agentSays(window, "browser_open", {
-    url: deniedAddress,
-  })
-  const deniedTab = Number(/^Opened tab (\d+)\./.exec(deniedOpen)?.[1])
+  await settings.getByRole("button", { name: "Close Settings" }).click()
+  const deniedTab = await lentTab(window, deniedAddress)
   const denied = await agentCalls(window, "browser_screenshot", {
     tab: deniedTab,
   })
@@ -2079,11 +1947,7 @@ test("browser screenshots are MCP images with masked fields and live Agent setti
   expect(denied.content).toHaveLength(1)
   expect(denied.content[0].text).toContain("lets no Agent")
 
-  await settings.getByRole("button", { name: "Close Settings" }).click()
-  const dialogOpen = await agentSays(window, "browser_open", {
-    url: `${address}/dialog`,
-  })
-  const dialogTab = Number(/^Opened tab (\d+)\./.exec(dialogOpen)?.[1])
+  const dialogTab = await lentTab(window, `${address}/dialog`)
   const dialog = await agentCalls(window, "browser_screenshot", {
     tab: dialogTab,
   })
@@ -2115,8 +1979,7 @@ test("secret fields in frames and shadow roots refuse keys and keep safe snapsho
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread.getByText("You said: hello")).toBeVisible()
-  const opened = await agentSays(window, "browser_open", { url: address })
-  const tab = Number(/^Opened tab (\d+)\./.exec(opened)?.[1])
+  const tab = await lentTab(window, address)
   const tree = await agentSays(window, "browser_snapshot", { tab })
   for (const value of [
     "trial-password",

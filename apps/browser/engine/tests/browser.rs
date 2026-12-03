@@ -237,25 +237,6 @@ fn shown(title: &str, loading: bool) -> Shown {
 }
 
 #[tokio::test]
-async fn an_opened_tab_answers_in_a_line() {
-    let params = json!({ "url": "https://example.com/" });
-    let (asked, said) = told("browser.open", params.clone(), shown("Example", false)).await;
-    assert_eq!(asked["method"], "browser.open");
-    assert_eq!(asked["params"], params);
-    assert_eq!(
-        said,
-        "Opened tab 9. Tab 9 shows https://example.com/, titled \"Example\"."
-    );
-    let (asked, said) = told("browser.open", json!({}), shown("", true)).await;
-    assert_eq!(asked["params"], json!({}));
-    assert_eq!(
-        said,
-        "Opened tab 9. Tab 9 shows https://example.com/, untitled. It is still loading: \
-         a snapshot shows what it has by then."
-    );
-}
-
-#[tokio::test]
 async fn a_navigated_tab_says_how_it_went() {
     for (to, done) in [
         ("back", "Went back."),

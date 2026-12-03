@@ -5,7 +5,7 @@ import { expect, it } from "@effect/vitest"
 import type { Engine as Client, Status } from "@banda/contract"
 import { Engine, Window } from "@banda/desktop-kit"
 import { Effect, Layer } from "effect"
-import type { Session, WebContents } from "electron"
+import type { WebContents } from "electron"
 import { lendsLayer } from "./lends"
 import { Tabs } from "./tabs"
 
@@ -46,11 +46,8 @@ const open = (boot: string): Status => ({
 
 /** A tab of the Person's. */
 function personsTab(tabs: Tabs["Service"], id: number) {
-  const session = {} as Session
-  tabs.profiled(session, null)
   const page = Object.assign(new EventEmitter(), {
     id,
-    session,
     isDestroyed: () => false,
     getTitle: () => "Fix login redirect #598",
   }) as unknown as WebContents

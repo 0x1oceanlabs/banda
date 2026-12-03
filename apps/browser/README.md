@@ -2,11 +2,12 @@
 
 The browser App: Chromium in a Pane, for the Person and every Agent
 (ADR 0013, ADR 0029). `pane/` is the Pane, its tabs and its row;
-`desktop/` the pages and profiles in Electron's main process; `driver/`
-the driver of the Chromium an Agent's pages run in on its Project's
-machine when no window is open, and what Banda's hands do in a page,
-which `desktop/` takes from it (ADR 0132); `engine/` the tools for
-Agents, which ask the window or start the driver and ask it.
+`desktop/` the Person's pages and their profile in Electron's main
+process; `driver/` the driver of the Chromium an Agent's pages run in
+on its Project's machine, and what Banda's hands do in a page, which
+`desktop/` takes from it for a tab the Person lent (ADR 0132);
+`engine/` the tools for Agents, which start the driver and ask it, and
+ask the window of a lent tab.
 [The architecture](../../docs/architecture.md#window) is the map this
 page is one part of. A change to this App changes this page in the same
 PR.
@@ -18,20 +19,19 @@ PR.
   Electron destroys a `<webview>` that moves in the DOM. The browser Pane
   draws an empty slot, and its page follows the slot on every frame, cut
   to what the workspace shows of it (`apps/browser/pane/src/pages.ts`).
-  - The desktop attaches a page only in one of the browser's profiles:
-    the Person's, `persist:browser`, or a Project's Agents',
-    `persist:agents-<project>`, where the tabs they open load (ADR 0083,
-    decision 4). A tab keeps whose it is in its Pane's args, and a page
-    opens its new tabs in its own profile. Every page is sandboxed,
-    context-isolated and without Node. A fixed sandboxed preload
-    supplies synchronous `prompt` (ADR 0060); in each profile alike a site
-    asks before it uses the camera, the location or another program, and
+  - The desktop attaches a page only in the browser's profile, the
+    Person's, `persist:browser`: the window loads no page for an Agent,
+    whose tabs are its machine's (ADR 0132, slice 4). Every page is
+    sandboxed, context-isolated and without Node. A fixed sandboxed
+    preload supplies synchronous `prompt` (ADR 0060); a site asks
+    before it uses the camera, the location or another program, and
     downloads go to the Person's Downloads
-    (`apps/browser/desktop/src/profile.ts`). An Agents' profile loads
-    the web alone, no file by any way, and shows a site none of the
-    Person's client certificates. The extensions live in the Person's
-    profile alone (`Extensions`, ADR 0020): an Agents' page is no
-    extension's tab, and its menu has no extension's items.
+    (`apps/browser/desktop/src/profile.ts`). The extensions live in
+    that profile (`Extensions`, ADR 0020). What a Banda before slice 4
+    kept of an Agent's tab in a Pane's args, a tab that names its
+    Project as `agents` or an address alone, is left out as the args
+    are read (`readArgs`), and its profile, `persist:agents-<project>`,
+    attaches no page.
   - Page dialogs are owned by `Dialogs` in main and drawn at the center of
     their page. Native callbacks, the prompt shim, the Person's bridge and
     Agent actions share a dialog ID; the first answer wins (ADR 0060).
@@ -70,15 +70,16 @@ PR.
     the downloads come from the desktop as `browser.listen`, by the page's
     web contents ID; Banda's page shows no remote image, so the desktop
     fetches the icon in the page's profile.
-  - Agents drive tabs with Banda's tools (ADR 0029): for a tab the
-    window holds, the engine part asks
-    main, and each request names the call's Project and its Agent. Main
-    answers only about the tabs in that call's reach
-    (`apps/browser/desktop/src/asked.ts`, `Tabs.seen`): those its
-    Project's Agents opened, and those the Person lent its Thread (ADR
-    0083, decision 4). A tab outside its reach is refused as one there is
-    not. The workspaces' `panes` tool shows an Agent a browser's args with
-    its Project's Agents' tabs alone.
+  - Agents drive tabs with Banda's tools (ADR 0029). Of the window's
+    tabs, an Agent reaches only those the Person lent its Thread (ADR
+    0083, decision 4): for one of them the engine part asks main, and
+    each request names the call's Project and its Agent. Main answers
+    only about the tabs in that call's reach
+    (`apps/browser/desktop/src/asked.ts`, `Tabs.seen`). A tab outside
+    its reach is refused as one there is not, and so is a tab a lent
+    tab's page opened. The workspaces' `panes` tool shows an Agent, of
+    a browser's args, which machine's tabs it shows and no more, and
+    `open_pane` opens it no browser.
   - The Person lends one of their tabs to a Thread of the Pane's Project
     by a gesture in the tab: the mark at the address's end, or the
     action `browser.lend` (Alt+Shift+L), pressed in the Pane or in the
@@ -105,14 +106,13 @@ PR.
     Chromium session of its own; a client is a scope, so one that leaves
     detaches. A tab with a client's session is told `driven`: it shows the
     Agent's mark and keeps drawing while hidden; a click on the mark sends
-    `browser.stop`, which ends every session on it. A tab asked for with
-    no browser Pane opens a new one without the focus, through the
-    browser module's `start`.
-  - An Agent's `browser_open` opens a machine's tab (ADR 0132, slices 1
-    and 4): with no window open on its machine, and beside an open one
-    too once the machine's browser is set up, so the tab lives on when
-    the window closes. Until it is set up, a tab opens in the window
-    while one is open, as before. The engine part starts the
+    `browser.stop`, which ends every session on it. A tab an extension
+    asks for with no browser Pane opens a new one, through the browser
+    module's `start`.
+  - `browser_open` opens a machine's tab (ADR 0132, slices 1 and 4),
+    whichever window is open, so the tab lives on when the window
+    closes; the Person's own `browser.open` does too. The window opens
+    none for either. The engine part starts the
     driver on the engine's Node (`apps/browser/engine/src/driver.rs`),
     one for every Project, for the Chromium the engine fetched
     (`chromium.rs`), in the Project's own profile, `browser/profile`
@@ -120,8 +120,8 @@ PR.
     window's. The engine keeps which tabs are the machine's and each
     one's Project (`machine.rs`): a tab stays where it opened, a call
     on it asks the driver, and another Project's Agent hears of a tab
-    there is not. `browser_tabs` lists the window's tabs and the
-    machine's. For a machine's tab the engine checks what main checks
+    there is not. `browser_tabs` lists the tabs the Person lent in the
+    window, and the machine's. For a machine's tab the engine checks what main checks
     for its own, in the same words: the two switches of `browser.toml`,
     and the Person's say on the page's site (`site.rs`, which finds a
     site as main does). A site with no rule asks the Person in the
@@ -141,8 +141,7 @@ PR.
     there asks in its Task, "Set up" or "Not now", and Settings →
     Browser has its row; on a machine with no screen session the step
     stops with `banda browser setup` for a terminal. A
-    Banda that carries no driver, as every packed one until it is
-    packed in, refuses `browser_open` with no window in words.
+    Banda that carries no driver refuses `browser_open` in words.
   - A Person's Pane watches a machine's tab through `browser.watch`
     (ADR 0132, slice 2): a stream of the page's address and title, the Agent that
     drives it with its step and its cursor, the site its Task asks
@@ -177,9 +176,8 @@ PR.
     Agent's call that meets one is refused in the window's words, and a
     watch's `state` says `stopped` and `handed`, and the `question` to
     answer for a site. `browser.close`, the tool `browser_close`,
-    closes a machine's tab for everyone. `browser.open` with `machine`
-    opens the Person's tab on the machine beside an open window. A file
-    chooser a page opens there is cancelled.
+    closes a machine's tab for everyone. A file chooser a page opens
+    there is cancelled.
   - A Person's Pane follows its Project's machine tabs through
     `browser.following` (ADR 0132; #2030): a stream of their whole
     list, first at once and then each time it differs
