@@ -1726,7 +1726,7 @@ fn an_agents_banda_files_opens_files_in_its_threads_group_and_the_persons_from_t
 /// is the Person's choice only as they set it through the engine, as
 /// Settings writes `agents.toml`: written there otherwise, by hand or by a
 /// `banda settings` that reaches no engine, it is no one's, and a new
-/// Thread starts Supervised (ADR 0083, F0-3; Roma, 2026-11-08).
+/// Thread starts as with no mode named (ADR 0083, F0-3; Roma, 2026-11-08).
 #[test]
 fn a_new_threads_full_access_is_the_persons_only_as_they_set_it_through_the_engine() {
     let places = Places::new();

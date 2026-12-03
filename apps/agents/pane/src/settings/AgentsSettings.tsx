@@ -77,7 +77,7 @@ export type Props = {
   /** What a new Thread on each Harness starts with is here. */
   agents: SettingsFile
   /** Opens Settings → General at the Fence row, which says why a new
-   * Thread starts Supervised (ADR 0083). */
+   * Thread does not start in Full access (ADR 0083). */
   onFence: () => void
 }
 

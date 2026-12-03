@@ -168,6 +168,11 @@ pub struct Start {
     /// `model = "opus"`.
     #[serde(flatten)]
     pub options: BTreeMap<String, OptionValue>,
+    /// Whether its Harness has modes of its own (`Harness::own_modes`),
+    /// which the mode no one chose follows. No file says it: the engine
+    /// does, of the entry it starts on.
+    #[serde(skip)]
+    pub own_modes: bool,
 }
 
 impl Start {

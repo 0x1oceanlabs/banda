@@ -75,9 +75,10 @@ Access, the fence, and how parts talk.
 | --- | --- | --- | --- |
 | [0032](0032-an-agent-sees-other-spaces-panes-when-its-person-lets-it.md) | An Agent sees other Spaces' Panes when its Person lets it | **standing** | decision 3 amended by 0062, 0065; decision 4 replaced by 0082; sees_others fate open |
 | [0082](0082-parts-talk-in-four-kinds-of-message-and-every-hop-checks-access.md) | Parts talk in four kinds of message, and every hop checks access | **standing** | no home host or Person scope (0101); 11-14, 17 amended by 0124; also 0096, 0105, 0106 |
-| [0083](0083-banda-keeps-its-own-state-out-of-an-agents-reach-and-only-the-persons-gesture-acts-as-the-person.md) | Banda keeps its own state out of an Agent's reach, and only the Person's gesture acts as the Person | **standing** | decision 1 suspended by 0115 (fence off); 7 amended by 0123; 1, 6, 8 by 0124 |
+| [0083](0083-banda-keeps-its-own-state-out-of-an-agents-reach-and-only-the-persons-gesture-acts-as-the-person.md) | Banda keeps its own state out of an Agent's reach, and only the Person's gesture acts as the Person | **standing** | decision 1 suspended by 0115 (fence off), and changed by 0144 (a new Thread's mode); 7 amended by 0123; 1, 6, 8 by 0124 |
 | [0084](0084-a-project-may-run-in-an-environment-of-its-own.md) | A Project may run in an environment of its own | **standing** | only step 1 built (the port, local adapter); boxes and isolation wait, by 0123 |
-| [0115](0115-the-fence-is-off-until-it-is-designed-whole.md) | The fence is off until it is designed whole | **standing** | suspends 0083 decision 1 until a new ADR turns the fence on |
+| [0115](0115-the-fence-is-off-until-it-is-designed-whole.md) | The fence is off until it is designed whole | **standing** | suspends 0083 decision 1 until a new ADR turns the fence on; decision 3 changed by 0144 |
+| [0144](0144-a-new-task-starts-in-auto-where-the-fence-does-not-hold.md) | A new Task starts in Auto where the fence does not hold | **standing** | changes 0083 decision 1 (a new Thread's mode) and 0115 decision 3; Supervised stays on a Harness with no modes of its own |
 | [0123](0123-the-door-comes-with-the-session-that-follows-the-person-and-isolating-agents-waits.md) | The door comes with the session that follows the Person, and isolating Agents waits | **standing** | decisions 2, 4 amended by 0124 |
 
 ### Machines

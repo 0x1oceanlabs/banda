@@ -141,7 +141,7 @@ async fn found(places: &crate::places::Places) -> banda_environments::Fenced {
     #[cfg(not(target_os = "linux"))]
     {
         let _ = places;
-        let words = "Banda has no fence on this system: new Tasks start Supervised.";
+        let words = "Banda has no fence on this system: Full access is not a new Task's default.";
         Local::unfenced(Fence::missing(FenceWhy::UnsupportedOs, words))
     }
 }
@@ -158,7 +158,7 @@ fn logged(fence: &banda_kernel::Fence) {
             ?movable,
             "the fence holds partly: these links in what it keeps read-only lead through one \
              this user can move, or into no folder there is, so an Agent could lead them \
-             elsewhere; new Tasks start Supervised"
+             elsewhere; Full access is not a new Task's default"
         ),
         Fence::Holds {
             layers,
@@ -167,19 +167,19 @@ fn logged(fence: &banda_kernel::Fence) {
         } => tracing::warn!(
             ?layers,
             "the fence holds, but this user is in the docker group, which reaches past it: \
-             new Tasks start Supervised"
+             Full access is not a new Task's default"
         ),
         Fence::Holds { layers, .. } if !fence.holds_whole() => {
             tracing::warn!(
                 ?layers,
-                "the fence holds partly: new Tasks start Supervised"
+                "the fence holds partly: Full access is not a new Task's default"
             )
         }
         Fence::Holds { layers, .. } => tracing::info!(?layers, "the fence holds"),
         Fence::Missing { why, words } => tracing::warn!(
             ?why,
             words,
-            "the fence does not hold: new Tasks start Supervised"
+            "the fence does not hold: Full access is not a new Task's default"
         ),
     }
 }

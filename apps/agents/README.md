@@ -13,8 +13,11 @@ PR.
 - **A Thread is a session with a Harness** (ADR 0006). The first message
   starts it: `agents.send` with a `harness` and no `task`. Its Harness is
   its own from then on, and each Thread gets an Agent ID of its own. A new
-  Thread starts with full access and the options its Harness last offered,
-  such as its model (`agents.defaults`). Defaults a Person sets per Harness
+  Thread starts with the options its Harness last offered, such as its
+  model, and in the mode its entry's `start` names, else the one the fence
+  gives (`agents.defaults`; `full_access.rs`): Full access where it holds
+  whole; elsewhere Auto on a Harness with modes of its own, and
+  Supervised on any other (ADR 0144). Defaults a Person sets per Harness
   entry (ADR 0006, decision 3) are not built yet.
   - Projects from before ADR 0006 kept their Agents in
     `.banda/agents/<name>.toml`, now `projects/<id>/agents/` (ADR 0026). Opening the module reads those files
@@ -291,8 +294,7 @@ PR.
   (`effects::prompt_of`) puts who wrote a message, its skills as
   commands and its notices together.
 - **A Thread has settings: a mode, Plan, and the Harness's options.** The
-  modes are Supervised, Auto-accept edits, Auto and Full access, the
-  default. Only a Person changes them, under the message box
+  modes are Supervised, Auto-accept edits, Auto and Full access. Only a Person changes them, under the message box
   (`agents.configure`, which needs the Decide right): how freely an Agent
   acts decides what it asks. Each message keeps the settings its Thread
   had when it was sent, and its turn sets them on the session when it

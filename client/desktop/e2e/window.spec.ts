@@ -1043,7 +1043,7 @@ test("where the fence does not hold, Full access says the Agent is you, and Lear
   const row = fenceRow(page)
   await expect(row).toBeVisible()
   await expect(row).toContainText(
-    "Off. It is off until it is designed whole (BANDA_FENCE=on turns it on). New Tasks start Supervised, unless you set another mode for them."
+    "Off. It is off until it is designed whole (BANDA_FENCE=on turns it on). New Tasks start Auto, unless you set another mode for them."
   )
   await expect(row).toContainText("In Full access, an Agent is you")
   // What an Agent gets behind the fence is for where it holds.
@@ -1135,7 +1135,7 @@ test("Threads Banda keeps Supervised: one notice on the machine for those from b
     page
       .getByRole("region", { name: region, exact: true })
       .locator("[data-sonner-toast]")
-      .filter({ hasText: "Tasks now start Supervised" })
+      .filter({ hasText: "Tasks in Full access now run Supervised" })
   const notice = toastIn("Notifications")
   const line = thread
     .getByRole("group", { name: "Mode" })

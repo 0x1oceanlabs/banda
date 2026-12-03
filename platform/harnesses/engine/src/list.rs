@@ -188,6 +188,14 @@ impl Harness {
         Kind::of(self).map(Kind::row)
     }
 
+    /// Whether it has modes of its own, and keeps a Thread's mode itself:
+    /// a Harness Banda knows, or an account of one, on the adapter Banda
+    /// carries for it. For any other the engine answers what it asks by
+    /// the mode, and there Auto never asks (ADR 0144).
+    pub fn own_modes(&self) -> bool {
+        self.row().is_some() && self.carried.is_some()
+    }
+
     /// The entry's own program with `args` after its arguments and `env`
     /// over its environment, as a Harness's sign-in in a terminal runs: the
     /// Person runs it, outside the fence.

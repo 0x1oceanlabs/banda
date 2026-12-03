@@ -611,8 +611,9 @@ A Project's bound: what acts for a Project reaches only that Project (ADR
 The mode where an Agent has the Person's files, programs and network,
 never Banda's state or keys. It is the default only where the fence
 holds whole, with Landlock's scopes and for a user outside the `docker`
-group; elsewhere the default is Supervised, and Full access the Person
-chooses there acts as them (ADR 0083).
+group; elsewhere the default is Auto on a Harness with modes of its own
+and Supervised on any other, and Full access the Person chooses there
+acts as them (ADR 0083).
 
 ## Isolation
 
