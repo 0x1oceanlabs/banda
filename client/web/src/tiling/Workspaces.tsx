@@ -43,6 +43,7 @@ export function Workspaces({
   onStep,
   onGo,
   onStart,
+  home,
 }: {
   workspaces: State
   /** The overview or the drawer covers them: no Pane has the focus. */
@@ -78,7 +79,9 @@ export function Workspaces({
   /** Goes to workspace `id`, as a Pane carried and held over its number
    * in the bar does. */
   onGo: (id: string) => void
-  onStart: (pane: PaneState) => void
+  onStart: (pane: PaneState, project: ProjectId) => void
+  /** Where a Pane started on a workspace no Project owns goes (`Strip`). */
+  home: ProjectId
 }) {
   const root = useRef<HTMLDivElement>(null)
   // The stack's place, in workspaces: it moves on the look's spring.
@@ -244,6 +247,7 @@ export function Workspaces({
               frame={frame}
               onStep={onStep}
               onStart={onStart}
+              home={home}
             />
           </div>
         )

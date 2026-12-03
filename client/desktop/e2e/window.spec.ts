@@ -4975,22 +4975,17 @@ test("a tile fades in as it opens and fades out where it was as it closes", asyn
   expect(drawn).toBe(true)
   await expect(still).toHaveCount(0)
 
-  // The last Pane of a workspace fades out too, over the empty workspace:
-  // the one on screen. The spare at the bottom is drawn hidden with words
-  // of its own, so the whole page says "workspace is empty" once until
-  // the close is drawn, and twice after. The fading copy is looked for
-  // first, while it lasts.
+  // The last Pane of a workspace fades out too, over the empty workspace's
+  // start: the one on screen draws it, the spare at the bottom does not
+  // (ADR 0143, decision 2). The fading copy is looked for first, while it
+  // lasts.
   await page.keyboard.press("Alt+KeyW")
   const last = page.locator("[aria-hidden=true][inert]", {
     hasText: "Write to Fake AI",
   })
   await expect(last).toHaveCount(1)
-  const empty = page
-    .getByRole("main")
-    .getByRole("paragraph")
-    .filter({ hasText: "workspace is empty." })
-  await expect(empty).toBeVisible()
-  await expect(page.getByText("workspace is empty.")).toHaveCount(2)
+  await expect(page.getByRole("main").locator("[data-start]")).toBeVisible()
+  await expect(page.locator("[data-start]")).toHaveCount(1)
   await expect(last).toHaveCount(0)
 })
 
@@ -6433,19 +6428,20 @@ test("on a Project's empty workspace, a new Thread starts in that Project", asyn
   await page.keyboard.press("Alt+S")
   await expect(thread).toBeHidden()
   // The workspace on screen: the others are drawn hidden. An archived
-  // Thread counts as none, so it says only that it is empty (ADR 0102,
-  // decision 2).
+  // Thread counts as none, so it shows only New Task's start (ADR 0143,
+  // decision 2), and that starts in Play, not in home.
   const tiling = page.getByRole("main")
-  const empty = tiling
-    .getByRole("paragraph")
-    .filter({ hasText: "This workspace is empty." })
-  await expect(empty).toBeVisible()
-
-  // Its own New Thread starts in Play, not in home.
-  await tiling.getByRole("button", { name: "New Task", exact: true }).click()
-  await expect(inPlay).toBeVisible()
-  await page.keyboard.press("Alt+KeyW")
-  await expect(empty).toBeVisible()
+  const start = tiling.locator("[data-start]")
+  await expect(
+    start.getByRole("button", { name: "Project: Play", exact: true })
+  ).toBeVisible()
+  // What is written there and sent is a Task's Pane on the workspace.
+  const words = start.getByRole("textbox", { name: "Message to Fake AI" })
+  await words.fill("from the start")
+  await words.press("Enter")
+  await expect(tiling.getByText("You said: from the start")).toBeVisible()
+  await expect(start).toBeHidden()
+  await expect(tiling.locator("section[data-tile]")).toHaveCount(1)
 
   // So does the Banda menu's, with the words typed.
   const menu = page.getByRole("dialog", { name: "Banda menu" })
@@ -6479,9 +6475,10 @@ test("an emptied Project's workspace says whose it is, its terminals open first 
   // Work, the first Project, is workspace 1; Play's, 2, is the one emptied.
   await firstThread(page)
   await newProject(page, "Play")
-  const inPlay = page.getByRole("region", { name: "New Task" }).filter({
-    has: page.getByRole("button", { name: "Project: Play" }),
-  })
+  // A New Task Pane of Play's, not the start an empty workspace shows.
+  const inPlay = page
+    .locator('section[data-tile][aria-label="New Task"]')
+    .filter({ has: page.getByRole("button", { name: "Project: Play" }) })
   const composer = inPlay.getByRole("textbox", { name: "Message to Fake AI" })
   await composer.fill("hello")
   await composer.press("Enter")
@@ -6498,8 +6495,8 @@ test("an emptied Project's workspace says whose it is, its terminals open first 
   const tiling = page.getByRole("main")
   const words = tiling
     .getByRole("paragraph")
-    .filter({ hasText: "Play's workspace is empty." })
-  await expect(words).toContainText("It keeps its place until you close it.")
+    .filter({ hasText: "Play's workspace keeps its place until you close it." })
+  await expect(words).toBeVisible()
 
   // Its Terminal opens there, in no Group and with no handle or tag; the
   // next terminal goes right of it (ADR 0134, decision 3).
@@ -6575,11 +6572,7 @@ test("an emptied Project's workspace says whose it is, its terminals open first 
   await expect(flow).toHaveAccessibleName("Flow: Free")
   await page.keyboard.press("Alt+KeyW")
   await expect(inPlay).toBeHidden()
-  await expect(
-    tiling
-      .getByRole("paragraph")
-      .filter({ hasText: "This workspace is empty." })
-  ).toBeVisible()
+  await expect(tiling.locator("[data-start]")).toBeVisible()
   await expect(
     tiling.getByRole("button", { name: "Close the workspace" })
   ).toHaveCount(0)
@@ -7292,12 +7285,7 @@ test("with no Pane in focus, the window's keys work as the Banda menu fades", as
     .getByRole("region", { name: "New Task" })
     .getByRole("button", { name: "Close New Task", exact: true })
     .click()
-  await expect(
-    page
-      .getByRole("main")
-      .getByRole("paragraph")
-      .filter({ hasText: "This workspace is empty." })
-  ).toBeVisible()
+  await expect(page.getByRole("main").locator("[data-start]")).toBeVisible()
   await app.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows()[0]?.setContentSize(700, 800)
   )
