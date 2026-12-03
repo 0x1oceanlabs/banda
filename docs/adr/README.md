@@ -111,6 +111,7 @@ Apps, their manifests, and the SDK.
 | [0138](0138-the-app-stays-agents-and-what-a-person-gives-an-agent-is-a-task.md) | The App stays `agents`, and what a Person gives an Agent is a Task | **standing** | replaces 0085 decision 12, amends its decision 2; built: the words a Person and an Agent read, methods, Pane kinds, actions and the tools' fields; the other fields, events and types keep `thread` (step 3 closed 2026-12-01); decision 5 amended: no second names between machines |
 | [0126](0126-an-app-an-agent-writes-is-a-folder-and-a-worker-runs-it.md) | An App an Agent writes is a folder, and a worker runs it | proposed | amends 0062 decision 4 once accepted; apps.install already in code |
 | [0139](0139-an-app-s-screen-is-read-by-an-agent-as-its-person-reads-it.md) | An App's screen is read by an Agent as its Person reads it | **standing** | amends 0126 decision 8: a tool of each App, `<app>_screen`, answers a view as text with each control's tool (built); `confirm` as the author's option and what a Person looks at are not built |
+| [0147](0147-an-app-from-a-folder-is-app-api-1-and-grows-to-banda-s-own-apps-a-need-at-a-time.md) | An App from a folder is App API 1, and it grows to Banda's own Apps a need at a time | proposed | accepts 0126 once accepted; nothing built: five steps in its plan |
 
 ### Agents
 
