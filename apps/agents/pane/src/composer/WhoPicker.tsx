@@ -15,6 +15,7 @@ import {
 } from "@banda/ui/components/popover"
 import { RingMeter } from "@banda/ui/components/ring-meter"
 import { clock } from "@banda/core/react"
+import { MENU_BUTTON, MENU_LABEL, MENU_SEPARATOR } from "@banda/ui/lib/menu-row"
 import { cn } from "@banda/ui/lib/utils"
 import { CheckIcon } from "lucide-react"
 import { Docked } from "../entries/parts/Card"
@@ -58,11 +59,7 @@ export function WhoPicker({
           <span className="text-warning tabular-nums">{now.used}%</span>
         )}
       </PopoverTrigger>
-      <PopoverContent
-        side="top"
-        align="end"
-        className="w-80 gap-0 rounded-card p-1"
-      >
+      <PopoverContent side="top" align="end" className="w-80 gap-0 p-1">
         <Heading>{who.title}</Heading>
         {who.same.map((row) => (
           <Row key={row.move.harness.id} row={row} onPick={pick} />
@@ -70,7 +67,7 @@ export function WhoPicker({
         {who.same.length > 1 && <Note>Goes on in the same session.</Note>}
         {who.others.length > 0 && (
           <>
-            <div className="mx-1.5 my-1 h-px bg-border" />
+            <div className={MENU_SEPARATOR} />
             <Heading>Hand off to another agent</Heading>
             {who.others.map((row) => (
               <Row key={row.move.harness.id} row={row} onPick={pick} />
@@ -84,16 +81,12 @@ export function WhoPicker({
 }
 
 export function Heading({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="px-2.5 pt-2 pb-1 text-meta font-medium text-muted-foreground">
-      {children}
-    </div>
-  )
+  return <div className={MENU_LABEL}>{children}</div>
 }
 
 function Note({ children }: { children: React.ReactNode }) {
   return (
-    <p className="px-2.5 pt-0.5 pb-1.5 pl-9 text-meta text-muted-foreground">
+    <p className="px-2 pt-0.5 pb-1.5 pl-7.5 text-meta text-muted-foreground">
       {children}
     </p>
   )
@@ -112,7 +105,7 @@ export function Row({
       type="button"
       disabled={idle}
       aria-current={move.on || undefined}
-      className="flex w-full items-center gap-2.5 rounded-control px-2.5 py-1.5 text-left text-ui outline-none focus-visible:bg-accent enabled:hover:bg-accent"
+      className={MENU_BUTTON}
       onClick={() => onPick(row)}
     >
       {/* Beside its name, the emblem only decorates the row. */}
@@ -151,7 +144,7 @@ export function Row({
         )}
       </span>
       <CheckIcon
-        className={cn("size-4 shrink-0", !move.on && "invisible")}
+        className={cn("text-foreground", !move.on && "invisible")}
         aria-hidden
       />
     </button>

@@ -68,12 +68,6 @@ const MODES: (Choice & { id: Mode; icon: LucideIcon; short?: string })[] = [
   },
 ]
 
-/** A menu that floats as the chat's popups do (ADR 0058): a block's
- * corner over the menu's own fill, ring and shadow. */
-const MENU = "rounded-card shadow-float"
-/** A row of such a menu: a button's corner, room around its words. */
-const ROW = "py-1.5 pl-2.5"
-
 /** A choice in a menu: its icon, its name, and what it means under it. */
 export type Choice = {
   id: string
@@ -97,7 +91,7 @@ function ChoiceItems({
   return (
     <DropdownMenuRadioGroup value={value} onValueChange={onChange}>
       {choices.map(({ id, name, about, icon: Icon, mark }) => (
-        <DropdownMenuRadioItem key={id} value={id} closeOnClick className={ROW}>
+        <DropdownMenuRadioItem key={id} value={id} closeOnClick>
           {mark ?? (Icon && <Icon />)}
           <span className="flex flex-col">
             <span className="font-medium">{name}</span>
@@ -180,11 +174,7 @@ export function ModeMenu({
           {mode.short ?? mode.name}
         </span>
       </DropdownMenuTrigger>
-      <DropdownMenuContent
-        side="top"
-        align="end"
-        className={cn("w-auto min-w-64", MENU)}
-      >
+      <DropdownMenuContent side="top" align="end" className="w-auto min-w-64">
         <ModeItems settings={settings} onChange={onChange} fence={fence} />
         {options.length > 0 && <DropdownMenuSeparator />}
         {options.map((option) =>
@@ -199,7 +189,7 @@ export function ModeMenu({
           ) : (
             <DropdownMenuCheckboxItem
               key={option.id}
-              className={ROW}
+              inset
               checked={chosen(settings, option) === true}
               onCheckedChange={(on) =>
                 onChange(choose(settings, option.id, on))
@@ -230,14 +220,12 @@ function Submenu({
   const now = nameOf(choices, value)
   return (
     <DropdownMenuSub>
-      <DropdownMenuSubTrigger
-        aria-label={`${what}: ${now}`}
-        className="px-2.5 py-1.5"
-      >
+      {/* In line with the words of the rows that have an icon. */}
+      <DropdownMenuSubTrigger inset aria-label={`${what}: ${now}`}>
         <span className="flex-1">{what}</span>
         <span className="pl-4 text-muted-foreground">{now}</span>
       </DropdownMenuSubTrigger>
-      <DropdownMenuSubContent className={cn("min-w-48", MENU)}>
+      <DropdownMenuSubContent className="min-w-48">
         <ChoiceItems value={value} choices={choices} onChange={onChange} />
       </DropdownMenuSubContent>
     </DropdownMenuSub>
@@ -389,20 +377,18 @@ export function Pick({
       </DropdownMenuTrigger>
       <DropdownMenuContent
         side={phrase ? "bottom" : "top"}
-        className={cn("w-auto min-w-48", MENU)}
+        className="w-auto min-w-48"
       >
         {/* Beside groups, the first choices go with no heading, as this
             machine's Projects have no label beside another's: one would
             read as theirs. They keep the name for those who hear it. */}
         <DropdownMenuGroup aria-label={groups.length > 0 ? what : undefined}>
-          {groups.length === 0 && (
-            <DropdownMenuLabel className="px-2.5">{what}</DropdownMenuLabel>
-          )}
+          {groups.length === 0 && <DropdownMenuLabel>{what}</DropdownMenuLabel>}
           <ChoiceItems value={value} choices={choices} onChange={onChange} />
         </DropdownMenuGroup>
         {groups.map((group) => (
           <DropdownMenuGroup key={group.key}>
-            <DropdownMenuLabel className="flex items-center gap-1.5 px-2.5 pt-2 font-normal">
+            <DropdownMenuLabel className="flex items-center gap-1.5 font-normal">
               {group.label}
             </DropdownMenuLabel>
             <ChoiceItems
@@ -415,7 +401,7 @@ export function Pick({
         {more && (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuItem className="px-2.5 py-1.5" onClick={more.run}>
+            <DropdownMenuItem onClick={more.run}>
               {more.icon}
               {more.title}
             </DropdownMenuItem>
@@ -516,9 +502,7 @@ function ModeItems({
   return (
     <>
       <DropdownMenuGroup>
-        <DropdownMenuLabel className="px-2.5">
-          How freely it acts
-        </DropdownMenuLabel>
+        <DropdownMenuLabel>How freely it acts</DropdownMenuLabel>
         <ChoiceItems
           value={settings.mode}
           choices={choices}
@@ -530,7 +514,7 @@ function ModeItems({
           <DropdownMenuSeparator />
           {/* Wraps within the menu's width, never widening it. */}
           <DropdownMenuItem
-            className="w-0 min-w-full items-start py-1.5 pl-2.5 text-meta text-muted-foreground"
+            className="w-0 min-w-full items-start py-1.5 text-meta text-muted-foreground"
             title="Settings → General → Fence"
             onClick={onLearn}
           >
