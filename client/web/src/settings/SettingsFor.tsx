@@ -55,7 +55,7 @@ export function SettingsFor({
             aria-checked={choice.key === on}
             onClick={() => onPick(choice.key)}
             className={cn(
-              "flex items-center gap-1.5 rounded-small px-2.5 py-0.5 text-meta [&_svg]:size-3.5",
+              "flex items-center gap-1.5 rounded-control px-2.5 py-0.5 text-meta [&_svg]:size-3.5",
               choice.key === on && "bg-accent text-foreground"
             )}
           >

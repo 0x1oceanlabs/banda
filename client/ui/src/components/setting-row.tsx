@@ -208,7 +208,7 @@ export function Choice({
             title={option.about}
             onClick={() => onPick(option.value)}
             className={cn(
-              "rounded-small px-2.5 py-0.5 text-meta text-muted-foreground",
+              "rounded-control px-2.5 py-0.5 text-meta text-muted-foreground",
               option.value === value && "bg-accent text-foreground"
             )}
           >
