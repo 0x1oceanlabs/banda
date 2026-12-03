@@ -1,6 +1,8 @@
 /**
- * Banda's own hands in the browser's tabs, for its tools for Agents (ADR
- * 0029, decision 2): Playwright, loaded on the first call. Each tab a
+ * Banda's own hands in the tabs the Person lent a Thread, for its tools
+ * for Agents (ADR 0029, decision 2; ADR 0083, decision 4): Playwright,
+ * loaded on the first call. An Agent's own tabs are the machine's, which
+ * its driver drives (ADR 0132, slice 4). Each tab a
  * Thread acts on has a connection of its own, to the tab's own socket
  * (cdp.ts), which sees that tab alone. A snapshot's refs live in it, so
  * it is held between calls, until the tab goes, the Person stops the
@@ -8,7 +10,7 @@
  * one does, unthrottled. A call reaches it only once its tab is in the
  * call's reach (asked.ts).
  */
-import type { Participant, ProjectId } from "@banda/contract"
+import type { Participant } from "@banda/contract"
 import type {
   Act,
   Handoff,
@@ -29,8 +31,6 @@ import {
   go,
   goingTo,
   HISTORY,
-  LOADING,
-  opening,
   type Pointing,
   POINTING,
   read,
@@ -190,14 +190,6 @@ export class Drive extends Context.Service<
     snapshot(tab: number, by: Participant): Effect.Effect<ReadTab, Refused>
     access(by: Participant, screenshot?: boolean): Effect.Effect<void, Refused>
     screenshot(tab: number, by: Participant): Effect.Effect<Screenshot, Refused>
-    /** A new tab, at `url` or blank, once it loaded: beside the Thread
-     * of `by`, in the profile of the Agents of `agents` (`Tabs.create`,
-     * ADR 0083, decision 4). */
-    open(
-      url: string | undefined,
-      by: Participant,
-      agents: ProjectId
-    ): Effect.Effect<Shown, Refused>
     /** The tab, where `to` says, once it loaded. */
     navigate(to: Navigate, by: Participant): Effect.Effect<Shown, Refused>
     /** The tab, once `act` is done in it, and what it changed. */
@@ -573,63 +565,6 @@ export class Drive extends Context.Service<
               return { ...page, dialog: null }
             })
           }),
-        open: (url, by, agents) =>
-          Effect.flatMap(tabs.create({ url, agent: by.id, agents }), (page) =>
-            Effect.tryPromise({
-              try: async (signal) => {
-                // A load-time dialog blocks Playwright's initialization. Opening
-                // needs only the native page; connect later, on the first read.
-                const next = dialogs.watch(page.id)
-                let stop = () => {}
-                try {
-                  if (!dialogs.current(page.id) && page.isLoading()) {
-                    const loaded = new Promise<void>((resolve, reject) => {
-                      const done = () => resolve()
-                      const gone = () => reject(noTab(page.id))
-                      const aborted = () => reject(signal.reason)
-                      const timer = setTimeout(done, LOADING)
-                      page.once("did-stop-loading", done)
-                      page.once("destroyed", gone)
-                      signal.addEventListener("abort", aborted, { once: true })
-                      stop = () => {
-                        clearTimeout(timer)
-                        page.removeListener("did-stop-loading", done)
-                        page.removeListener("destroyed", gone)
-                        signal.removeEventListener("abort", aborted)
-                      }
-                    })
-                    await Promise.race([loaded, next.opened])
-                  }
-                  if (page.isDestroyed()) throw noTab(page.id)
-                  if (by.kind === "agent")
-                    tell(page.id, { agent: by.id, step: opening(url) })
-                  const dialog = dialogs.current(page.id)
-                  const address = page.getURL()
-                  const title = page.getTitle()
-                  return {
-                    tab: page.id,
-                    url: address,
-                    // Electron names a fresh blank page by its URL; its
-                    // document title, which the tools report, is empty.
-                    title:
-                      address === "about:blank" && title === address
-                        ? ""
-                        : title,
-                    loading: !dialog && page.isLoading(),
-                    moved: false,
-                    opened: [],
-                    download: null,
-                    touched: false,
-                    dialog,
-                  }
-                } finally {
-                  stop()
-                  next.stop()
-                }
-              },
-              catch: refused,
-            })
-          ),
         navigate: (to, by) =>
           // A lent tab goes, and lands, only where the Agent may use it.
           lentGate(to.tab, by, HISTORY.has(to.to) ? undefined : to.to).pipe(

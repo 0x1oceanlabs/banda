@@ -1310,7 +1310,47 @@ so that the first can be tried and taken back.
   for none; a tab of the window's is asked there still; with no driver
   carried, the window opens it as before. **Not tried:** a real window
   with a real Harness.
-- **Not yet, step 2:** the window's Agents' partitions and the Agents'
-  use of its per-tab sockets go, the fallback with them, and the
-  window's tests of an Agent's drive move to a lent tab or to a
-  machine's.
+- **Step 2** is below.
+
+### The window holds no tab of an Agent's (slice 4, step 2)
+
+- **One road.** `browser_open` opens a machine's tab, always: the
+  fallback to the window is gone, and so is the Person's own
+  `browser.open` in the window and its `machine` flag, which an older
+  window may still send and nothing reads. A machine whose browser is
+  not set up fetches it on the first call, or asks the Person to allow
+  it in the Task, as with no window before.
+- **What the window lost:** the Agents' profiles
+  (`persist:agents-<project>`), which attach no page now; `Drive.open`
+  and main's answer to `open`; whose a page is (`Tabs.whose`,
+  `profiled`), as every page is the Person's; the blocker's request
+  filter in the Agents' profiles; the refusal of a client certificate
+  and of `file:` there; `agents` in a tab's args, in `open` and
+  `create` of `BrowserNews`.
+- **What it keeps:** the Person's tabs, the extensions, and lends. An
+  Agent reaches a tab of the window's only while the Person lends it
+  its Thread, and Banda's hands there are as before: the tab's own
+  socket, the site's question, Stop, the handoff. A tab a lent tab's
+  page opens is the Person's, and is not said to the Agent.
+- **A Pane kept by a Banda before this** may hold a tab that names its
+  Project as `agents`, or an address alone: `readArgs` leaves both
+  out, so no page an Agent chose loads in the Person's profile.
+- **`open_pane` opens an Agent no browser.** It is refused with the
+  way: `browser_open`, whose tab shows beside its Task. Of a browser
+  Pane, `panes` shows an Agent which machine's tabs it shows, by their
+  ids, and nothing of the Person's.
+- **What the Person sees change**, on every machine with a window: an
+  Agent's tab is always a machine's tab. On a Mac or on Windows the
+  machine's browser is fetched the first time an Agent opens a page.
+  A machine's tab has no blocker, no extensions and no DevTools.
+- **The window's tests** of an Agent's drive run on a tab the Person
+  lent (`lentTab` in `browser.spec.ts`): they need no Chromium on the
+  runner. What only an opened tab did is the machine's to test
+  (`browser-watch.spec.ts`, where `BANDA_CHROMIUM` names one).
+- **Tried:** the engine's tests with the fake driver; the window's
+  unit tests; `browser.spec.ts` on devbox. **Not tried:** a real window
+  with a real Harness; the machine's browser on macOS and on Windows,
+  where it is now the only one an Agent has.
+- **Not yet:** the Agents' old profiles stay on the disk, under the
+  window's `Partitions/`; the window keeps its own Playwright for lent
+  tabs beside the driver's.

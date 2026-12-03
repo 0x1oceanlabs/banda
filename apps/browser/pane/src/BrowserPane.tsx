@@ -148,7 +148,7 @@ export const browserPane = definePane<KeptArgs>({
   kind: "browser.browser",
   name: "Browser",
   title: (kept) => {
-    const args = readArgs(kept, "")
+    const args = readArgs(kept)
     const tab = args.tabs[args.shown]
     return tab ? titleOf(tab) : "Browser"
   },
@@ -159,12 +159,12 @@ export const browserPane = definePane<KeptArgs>({
   // too. One with a tab of this device's does not: its pages would load
   // here for that machine's Agents (ADR 0132, decision 1).
   elsewhere: (kept) => {
-    const { tabs } = readArgs(kept, "")
+    const { tabs } = readArgs(kept)
     return tabs.length > 0 && tabs.every((tab) => tab.machine !== undefined)
   },
   header: false,
   closed: ({ args }) => {
-    for (const tab of readArgs(args, "").tabs) drop(tab.id)
+    for (const tab of readArgs(args).tabs) drop(tab.id)
   },
   Pane: BrowserPane,
 })
@@ -202,7 +202,7 @@ function BrowserPane({
   // Any page's change draws the tabs again: their titles, icons, loads.
   const version = useSyncExternalStore(watchPages, pagesVersion)
   const [first] = useState(newId)
-  const args = readArgs(kept, first, project)
+  const args = readArgs(kept)
   const now = useRef({ args, kept, update, close, open })
   useEffect(() => {
     now.current = { args, kept, update, close, open }
@@ -214,7 +214,7 @@ function BrowserPane({
   })
 
   // The Pane holds its tabs' pages; a page opened from one is a tab
-  // beside it, in its profile, loading out of sight when it opened in the
+  // beside it, loading out of sight when it opened in the
   // background. An extension opens, shows and closes tabs of the Pane in
   // front.
   const [holder] = useState<Holder>(() => {
@@ -229,9 +229,9 @@ function BrowserPane({
     }
     return {
       project,
-      open: (url, { from, background = false, agents } = {}) => {
-        const tab = { ...blankTab(newId(), agents), url }
-        if (background) pageOf(tab.id, url, tab.agents)
+      open: (url, { from, background = false } = {}) => {
+        const tab = { ...blankTab(newId()), url }
+        if (background) pageOf(tab.id, url)
         const after = from === undefined ? undefined : at(from) + 1 || undefined
         change(withTab(now.current.args, tab, after, background))
         return tab.id
@@ -331,17 +331,15 @@ function BrowserPane({
     },
     onGone: (at) => change(withoutTab(args, at)),
     onNew: () => change(afterTabKey(args, "tab-new", newId())),
-    // A blank tab on the Project's machine, in its Agents' profile there,
-    // which this Pane then watches: the Person types its address.
+    // A blank tab on the Project's machine, in the Project's profile
+    // there, which this Pane then watches: the Person types its address.
     onThere: () =>
       void said(
-        engine
-          .call("browser.open", { machine: true }, { project })
-          .then((answer) => {
-            const opened = openedTab(answer)
-            if (opened !== undefined) holder.watch(opened)
-            void readMachineTabs(engine, project)
-          })
+        engine.call("browser.open", {}, { project }).then((answer) => {
+          const opened = openedTab(answer)
+          if (opened !== undefined) holder.watch(opened)
+          void readMachineTabs(engine, project)
+        })
       ),
     onWatch: (machine, url) => holder.watch(machine, url),
   }
@@ -475,10 +473,7 @@ function Browser({
   // The page is made once its tab shows with an address to open. A
   // machine's tab has none: its machine has the page.
   const { machine } = tab
-  const page =
-    tab.url && machine === undefined
-      ? pageOf(tab.id, tab.url, tab.agents)
-      : null
+  const page = tab.url && machine === undefined ? pageOf(tab.id, tab.url) : null
   const watch = useWatch(engine, project, machine)
   const { told } = watch
   // The machine that has the Pane's Project, as the directory says.
@@ -596,7 +591,7 @@ function Browser({
   const lending = popup?.tab === tab.id ? popup.is : null
   const setLending = (is: "pick" | "card" | null, byKey = false) =>
     setPopup(is ? { tab: tab.id, is, byKey } : undefined)
-  const lendable = device && !tab.agents && contents !== null
+  const lendable = device && contents !== null
   const lend = (thread: Listed | null) => {
     setLending(null)
     if (contents === null) return
@@ -824,8 +819,7 @@ function Browser({
         )}
         {browserHost() && machine === undefined && (
           <Extensions
-            // An Agents' tab is no extension's (ADR 0083, decision 4).
-            tab={tab.agents ? null : contents}
+            tab={contents}
             pinned={settings.pinned}
             onStore={onStore}
           />

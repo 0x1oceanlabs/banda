@@ -1410,15 +1410,13 @@ async fn an_agent_hands_a_machine_s_tab_to_the_person_who_hands_it_back() {
     );
 }
 
-/// The Person's Pane opens a tab on the machine while a window is open
-/// there, as an Agent does; the Person's tab with no flag opens in the
-/// window.
+/// The Person's Pane opens a tab on the machine beside an open window,
+/// as an Agent does: the window is asked for none.
 #[tokio::test]
 async fn the_person_opens_a_tab_on_the_machine_beside_an_open_window_as_an_agent_does() {
     let machine = Machine::new().await;
-    let (kernel, project) = (&machine.kernel, machine.project);
-    let mut hear = window(kernel, machine.owner).await;
-    let open = json!({ "url": "http://localhost/a", "machine": true });
+    let _hear = window(&machine.kernel, machine.owner).await;
+    let open = json!({ "url": "http://localhost/a" });
     let opened = machine.person("browser.open", open.clone()).await.unwrap();
     assert_eq!(
         opened,
@@ -1429,36 +1427,13 @@ async fn the_person_opens_a_tab_on_the_machine_beside_an_open_window_as_an_agent
     assert_eq!(heard["params"]["url"], "http://localhost/a");
     // It is the Person's: no Agent's step shows on it.
     assert_eq!(heard["params"]["agent"], Value::Null);
-    assert_eq!(heard["params"]["machine"], Value::Null);
     // Its Project's Agents reach it as any machine's tab.
     machine
         .said("browser.snapshot", json!({ "tab": 100_001 }))
         .await;
-
-    // An Agent's tab opens on the machine too, flag or none: the window
-    // is asked for none, and the driver is told of no flag.
     let opened = machine.said("browser.open", open).await;
     assert!(opened.starts_with("Opened tab 100002."));
-    let heard = machine.heard().pop().unwrap();
-    assert_eq!(heard["method"], "open");
-    assert_eq!(heard["params"]["machine"], Value::Null);
     assert_eq!(machine.asked(), ["open", "where", "snapshot", "open"]);
-    // Without the flag, the Person's tab opens in the window too.
-    let kernel = kernel.clone();
-    let person = Participant::Person(machine.owner);
-    let opening = tokio::spawn(async move {
-        (kernel.call(person, "browser.open", Some(project), None, json!({}))).await
-    });
-    let asked = hear.recv().await.unwrap();
-    assert_eq!(asked["method"], "browser.open");
-    answer(
-        &machine.kernel,
-        machine.owner,
-        &asked,
-        json!(super::shown("", false)),
-    )
-    .await;
-    opening.await.unwrap().unwrap();
 }
 
 /// `browser_close` closes a machine's tab for everyone, and its watches

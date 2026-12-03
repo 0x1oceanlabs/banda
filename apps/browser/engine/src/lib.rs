@@ -6,18 +6,17 @@
 //!   kernel's road (`Call::ask_window`). A call carries its Agent, which
 //!   is its Thread's own, and its Project, the one its pass keeps it in, so
 //!   the window knows which Thread acts and which tabs it reaches: those
-//!   its Project's Agents opened, and those the Person lent its Thread
-//!   (ADR 0083, decision 4).
+//!   the Person lent its Thread (ADR 0083, decision 4).
 //! - **A machine's tab** runs in the Chromium of this machine
 //!   (`chromium.rs`), which a driver beside the engine drives
 //!   (`driver.rs`). The engine keeps which tabs they are, each with its
 //!   Project, and checks for them what the window checks for its own
 //!   (`machine.rs`).
 //!
-//! An Agent's `browser_open` opens a tab on the machine, whichever
-//! window is open, where the machine's browser is set up; where it is
-//! not yet, in the window while one is open, and on the machine when none
-//! is. A tab stays where it opened.
+//! `browser_open` opens a tab on the machine, whichever window is open
+//! (ADR 0132, slice 4): the window opens none for an Agent, and holds
+//! only the Person's tabs, of which an Agent reaches those they lent its
+//! Thread. A tab stays where it opened.
 //!
 //! The machine's Chromium is set up in steps the engine runs (`setup.rs`),
 //! which the Person starts in Settings or from a Task that asks them.
@@ -61,11 +60,11 @@ pub use watching::{Driving, Point, Seen, Watch, WatchEnd, Watched};
 /// the Person's own browser is the device's (ADR 0101, decision 3).
 pub const SETTINGS: [banda_look::SettingsFile; 1] = [FILE];
 
-/// The kinds of Pane of this App an Agent may open: a browser, at a web
-/// address. It loads its page in the Person's own profile until an
-/// Agent's tabs have their Project's (ADR 0083, decision 4).
+/// The browser's Pane, as an Agent meets it: it opens none, as its tabs
+/// open with `browser_open` and show beside its Task, and of one that is
+/// open it sees which machine's tabs it shows (ADR 0083, decision 4).
 pub const AGENT_PANES: [banda_tiling::agent::AgentPane; 1] = [banda_tiling::agent::AgentPane {
-    opens: at_a_web_address,
+    opens: with_browser_open,
     seen: Some(tabs_seen),
     ..banda_tiling::agent::AgentPane::shows("browser.browser")
 }];
@@ -250,13 +249,6 @@ pub struct Open {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub url: Option<String>,
-    /// Opens it on the machine even while a window is open there: the
-    /// Person's Pane says it, for a tab it then watches. An Agent's is
-    /// not heard: its tab opens where `browser_open` says.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    #[ts(as = "Option<bool>", optional)]
-    #[schemars(skip)]
-    pub machine: bool,
 }
 
 /// Where `browser_navigate` takes a tab.
@@ -448,8 +440,8 @@ pub struct Browser {
 }
 
 impl Browser {
-    /// One with no Chromium and no driver: its Agents browse in a window
-    /// alone, until it is given both.
+    /// One with no Chromium and no driver: its Agents reach only the tabs
+    /// their Person lent them in a window, until it is given both.
     pub fn new() -> Self {
         Self::default()
     }
@@ -540,31 +532,15 @@ impl Browser {
             .await
     }
 
-    /// A new tab, blank or at an address. An Agent's opens on the
-    /// machine, whichever window is open, where the machine's browser is
-    /// set up (ADR 0132, decision 1; slice 4): it lives on with every
-    /// window closed. Where it is not set up yet, it opens in the window
-    /// while one is open, as before, and on the machine with none, which
-    /// fetches the browser or asks the Person to allow it. The Person's
-    /// opens in the window while one is open, and on the machine where
-    /// they say so.
+    /// A new tab on the machine, blank or at an address, whichever window
+    /// is open (ADR 0132, decision 1; slice 4): it lives on with every
+    /// window closed. A machine whose browser is not set up fetches it, or
+    /// asks the Person to allow it.
     async fn open(&self, call: Call, open: Open) -> Result<String, Refusal> {
         if let Some(url) = &open.url {
             address(url)?;
         }
-        let machine = match call.participant().agent() {
-            Some(_) => self.machine.set_up(),
-            None => open.machine,
-        };
-        let open = Open {
-            machine: false,
-            ..open
-        };
-        let shown: Shown = if call.project().window_open() && !machine {
-            call.ask_window("open", &open, MOVING).await?
-        } else {
-            self.machine.open(&call, &open, MOVING).await?
-        };
+        let shown: Shown = self.machine.open(&call, &open, MOVING).await?;
         Ok(told(&format!("Opened tab {}.", shown.tab), &shown, true))
     }
 
@@ -801,37 +777,33 @@ fn address(url: &str) -> Result<(), Refusal> {
     }
 }
 
-/// Refuses a browser's Pane an Agent opens anywhere but at a web address,
-/// as `browser_open` does; its tabs are the Person's to give.
-fn at_a_web_address(args: &Value) -> Result<(), Refusal> {
-    banda_tiling::agent::shows_only(args, &["url"])?;
-    match args.get("url").and_then(Value::as_str) {
-        Some(url) => address(url),
-        None => Err(Refusal::invalid(
-            "A browser opens at a web address: args {\"url\": \"https://…\"}.",
-        )),
-    }
+/// Refuses a browser's Pane an Agent opens: the window loads no page for
+/// an Agent (ADR 0132, slice 4), and a tab it opens shows by itself.
+fn with_browser_open(_: &Value) -> Result<(), Refusal> {
+    Err(Refusal::invalid(
+        "An Agent opens no browser Pane: open the page with browser_open, and its tab shows \
+         beside your Task.",
+    ))
 }
 
-/// A browser's Pane as an Agent of `project` sees its args. Its tabs are
-/// only those its Project's Agents opened, each naming that Project as
-/// `agents`, and an address alone is one an Agent opened (`open_pane`):
-/// the Person's own tabs are no Agent's to see (ADR 0083, decision 4).
-fn tabs_seen(args: &Value, project: banda_kernel::ProjectId) -> Value {
+/// A browser's Pane as an Agent sees its args: the machine's tabs it
+/// shows, each by its id alone, as `browser_tabs` lists it. The Person's
+/// own tabs are no Agent's to see (ADR 0083, decision 4), and what a
+/// machine's tab shows is its Project's Agents' to read there.
+fn tabs_seen(args: &Value, _: banda_kernel::ProjectId) -> Value {
     let Some(tabs) = args.get("tabs").and_then(Value::as_array) else {
-        return args.clone();
+        return serde_json::json!({ "tabs": [], "shown": 0 });
     };
-    let project = project.to_string();
     let shown = args.get("shown").and_then(Value::as_u64);
     let (mut kept, mut now) = (Vec::new(), 0);
     for (at, tab) in tabs.iter().enumerate() {
-        if tab.get("agents").and_then(Value::as_str) != Some(project.as_str()) {
+        let Some(machine) = tab.get("machine").and_then(Value::as_u64) else {
             continue;
-        }
+        };
         if shown == Some(at as u64) {
             now = kept.len();
         }
-        kept.push(tab.clone());
+        kept.push(serde_json::json!({ "machine": machine }));
     }
     serde_json::json!({ "tabs": kept, "shown": now })
 }
@@ -1065,9 +1037,8 @@ banda_kernel::methods! {
         /// what, for the Pane to tell it in its Task; a tab not handed
         /// over is refused.
         call hand_back(OneTab) -> Handed, Decide;
-        /// Closes a tab that runs in the machine's own browser, one with
-        /// an id of 100001 or more, for everyone who watches it. A tab in
-        /// Banda's window is your Person's to close there.
+        /// Closes a tab your Project's Agents opened, for everyone who
+        /// watches it. A tab your Person lent you is theirs to close.
         call close(OneTab) -> String, Write, tool "browser_close";
     }
 }
@@ -1130,60 +1101,67 @@ mod tests {
         assert_eq!(file.person_alone(&["tabs"], Some("\"rail\"")), None);
     }
 
-    /// A browser an Agent opens is at a web address, never at the
-    /// Person's files, and its tabs are the Person's to give (ADR 0029,
-    /// decision 3).
+    /// What `browser_open` answers of a tab that still loads, untitled.
     #[test]
-    fn an_agent_opens_a_browsers_pane_at_a_web_address_alone() {
+    fn an_opened_tab_answers_in_a_line() {
+        let shown = super::Shown {
+            tab: 100_001,
+            url: "https://example.com/".into(),
+            loading: true,
+            ..super::Shown::default()
+        };
+        assert_eq!(
+            super::told("Opened tab 100001.", &shown, true),
+            "Opened tab 100001. Tab 100001 shows https://example.com/, untitled. It is still \
+             loading: a snapshot shows what it has by then."
+        );
+    }
+
+    /// An Agent opens no browser Pane: its tabs open with `browser_open`
+    /// (ADR 0132, slice 4).
+    #[test]
+    fn an_agent_opens_no_browsers_pane_and_is_told_of_browser_open() {
         use banda_kernel::Code;
         use serde_json::json;
         let opens = super::AGENT_PANES[0].opens;
-        assert!(opens(&json!({ "url": "https://a.test" })).is_ok());
-        assert!(opens(&json!({ "url": "HTTP://a.test" })).is_ok());
-        for (args, code) in [
-            (json!({ "url": "file:///etc/passwd" }), Code::Invalid),
-            (json!({ "url": "a.test" }), Code::Invalid),
-            (json!({ "url": 1 }), Code::Invalid),
-            (json!({}), Code::Invalid),
-            (json!({ "tabs": [], "shown": 0 }), Code::Forbidden),
-            (
-                json!({ "url": "https://a.test", "tabs": [] }),
-                Code::Forbidden,
-            ),
+        for args in [
+            json!({ "url": "https://a.test" }),
+            json!({}),
+            json!({ "tabs": [], "shown": 0 }),
         ] {
-            assert_eq!(opens(&args).unwrap_err().code, code, "{args}");
+            let refused = opens(&args).unwrap_err();
+            assert_eq!(refused.code, Code::Invalid, "{args}");
+            assert!(refused.message.contains("browser_open"), "{args}");
         }
     }
 
-    /// Behind the wall, a browser's tabs are its Project's Agents' alone,
-    /// the one shown among them; an address alone is an Agent's own (ADR
-    /// 0083, decision 4).
+    /// Behind the wall, a browser shows an Agent only which machine's tabs
+    /// it has, the one shown among them: the Person's own are none of
+    /// theirs, nor is what any tab shows (ADR 0083, decision 4).
     #[test]
-    fn an_agent_sees_of_a_browser_only_the_tabs_its_projects_agents_opened() {
+    fn an_agent_sees_of_a_browser_only_which_machine_s_tabs_it_shows() {
         use banda_kernel::ProjectId;
         use serde_json::json;
-        let (work, home) = (ProjectId::new(), ProjectId::new());
-        let tab = |id: &str, agents: Option<ProjectId>| {
-            let mut tab = json!({ "id": id, "url": format!("https://example.com/{id}") });
-            if let Some(project) = agents {
-                tab["agents"] = json!(project);
-            }
-            tab
-        };
+        let work = ProjectId::new();
+        let person = |id: &str| json!({ "id": id, "url": format!("https://example.com/{id}") });
+        let machine = |tab: u32| json!({ "id": "m", "url": "https://example.com/m", "title": "M", "machine": tab });
         let seen = super::AGENT_PANES[0].seen.unwrap();
         let mixed = json!({
-            "tabs": [tab("person", None), tab("a", Some(work)), tab("home", Some(home)), tab("b", Some(work))],
+            "tabs": [person("a"), machine(100_001), person("b"), machine(100_002)],
             "shown": 3,
         });
-        let theirs = json!({ "tabs": [tab("a", Some(work)), tab("b", Some(work))], "shown": 1 });
-        assert_eq!(seen(&mixed, work), theirs);
+        assert_eq!(
+            seen(&mixed, work),
+            json!({ "tabs": [{ "machine": 100_001 }, { "machine": 100_002 }], "shown": 1 })
+        );
         // The Person's tab shown is none of theirs: the first of theirs is.
-        let persons = json!({ "tabs": [tab("a", Some(work)), tab("person", None)], "shown": 1 });
+        let persons = json!({ "tabs": [machine(100_001), person("a")], "shown": 1 });
         assert_eq!(
             seen(&persons, work),
-            json!({ "tabs": [tab("a", Some(work))], "shown": 0 })
+            json!({ "tabs": [{ "machine": 100_001 }], "shown": 0 })
         );
+        // An address alone, as an Agent once opened a browser, shows none.
         let address = json!({ "url": "https://example.com/opened" });
-        assert_eq!(seen(&address, work), address);
+        assert_eq!(seen(&address, work), json!({ "tabs": [], "shown": 0 }));
     }
 }

@@ -7,10 +7,4 @@ export type Open = {
 /**
  * The address, with http:// or https://; with none, a blank tab.
  */
-url?: string, 
-/**
- * Opens it on the machine even while a window is open there: the
- * Person's Pane says it, for a tab it then watches. An Agent's is
- * not heard: its tab opens where `browser_open` says.
- */
-machine?: boolean, };
+url?: string, };

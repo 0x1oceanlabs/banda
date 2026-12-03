@@ -80,47 +80,24 @@ test("the tab keys do what Chrome's do", () => {
   lastClosed()
 })
 
-test("an address alone is a browser at it; the Pane's own args stay as they are", () => {
+test("the Pane's own args stay as they are, and what an Agent once opened in the window is left out", () => {
   const own = of("ab", 1)
-  expect(readArgs(own, "x")).toBe(own)
-  expect(readArgs({ url: "https://a.test/" }, "x")).toEqual({
-    tabs: [{ id: "x", url: "https://a.test/", title: "" }],
-    shown: 0,
-  })
-  expect(readArgs({ url: "" }, "x")).toEqual({ tabs: [], shown: 0 })
-})
-
-test("a browser an Agent opens at an address is its Project's Agents', and a tab keeps whose it is", () => {
+  expect(readArgs(own)).toBe(own)
+  // An address alone was an Agent's `open_pane`: a browser with no tab.
+  expect(readArgs({ url: "https://a.test/" })).toEqual({ tabs: [], shown: 0 })
+  // A tab of a Project's Agents loaded in the window, in their profile
+  // there: it is gone, and the tab shown is the one that was, or the next.
   const project = "0199a3c4-0000-7000-8000-000000000001"
-  // An address alone is an Agent's `open_pane`: its tab is the Agents' of
-  // the Pane's Project.
-  const opened = readArgs({ url: "https://a.test/" }, "x", project)
-  expect(opened.tabs).toEqual([
-    { id: "x", url: "https://a.test/", title: "", agents: project },
-  ])
-  // The Pane's own args name whose each tab is, and stay so.
-  const mixed: BrowserArgs = {
-    tabs: [tab("a"), { ...tab("b"), agents: project }],
+  const theirs = (id: string) => ({ ...tab(id), agents: project })
+  const kept = (shown: number) =>
+    readArgs({ tabs: [tab("a"), theirs("b"), tab("c"), theirs("d")], shown })
+  expect(ids(kept(0))).toBe("ac:0")
+  expect(ids(kept(1))).toBe("ac:1")
+  expect(ids(kept(2))).toBe("ac:1")
+  expect(ids(kept(3))).toBe("ac:1")
+  expect(readArgs({ tabs: [theirs("b")], shown: 0 })).toEqual({
+    tabs: [],
     shown: 0,
-  }
-  expect(readArgs(mixed, "x", project)).toBe(mixed)
-  // A new address, a new title or a tab opened again keeps whose it is;
-  // a new tab of the Person's keys is theirs.
-  const moved = withChanged(mixed, {
-    ...mixed.tabs[1]!,
-    url: "https://c.test/",
-  })
-  expect(moved.tabs[1]).toMatchObject({
-    url: "https://c.test/",
-    agents: project,
-  })
-  keepClosed(moved.tabs[1]!)
-  const again = afterTabKey(moved, "tab-reopen", "r")!
-  expect(again.tabs.at(-1)).toMatchObject({ id: "r", agents: project })
-  expect(afterTabKey(moved, "tab-new", "n")!.tabs.at(-1)).toEqual({
-    id: "n",
-    url: "",
-    title: "",
   })
 })
 
@@ -150,5 +127,5 @@ test("a machine's tab is in the row as any other, and names the tab it watches",
   expect(alone.tabs[0]).toMatchObject({ machine: 100001 })
   expect(withoutTab(alone, 0)).toBeNull()
   // Kept as it is across a reload of the window.
-  expect(readArgs(JSON.parse(JSON.stringify(args)), "x")).toEqual(args)
+  expect(readArgs(JSON.parse(JSON.stringify(args)))).toEqual(args)
 })

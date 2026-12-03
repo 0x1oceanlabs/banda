@@ -6,13 +6,10 @@
  * extension that filters requests in the default session breaks the main
  * process's `net.fetch`.
  *
- * The tabs are the Panes' pages of the Person's profile: the desktop
- * tells an extension of each as it attaches, and the Pane of the one the
- * Person looks at. A tab of a Project's Agents loads in a profile of
- * their own (ADR 0083, decision 4), which no extension is in or hears
- * of: while one shows, no extension's popup opens, and its menu has no
- * extension's items. What an extension asks of the tabs goes to the
- * Panes as `BrowserNews`.
+ * The tabs are the Panes' pages: the desktop tells an extension of each
+ * as it attaches, and the Pane of the one the Person looks at. A
+ * machine's tab is no page here, and no extension hears of it. What an
+ * extension asks of the tabs goes to the Panes as `BrowserNews`.
  */
 import { type Box, PARTITION } from "@banda/browser-pane/desktop"
 import { Context, Effect, FiberSet, Layer, Schema } from "effect"
@@ -43,22 +40,20 @@ export const BoxArg = Schema.Struct({
 export class Extensions extends Context.Service<
   Extensions,
   {
-    /** A page of the browser attached: extensions see it as a tab, when it
-     * is in the Person's profile. */
+    /** A page of the browser attached: extensions see it as a tab. */
     attached(page: WebContents): void
     /** The page the Person looks at, by its ID: the extensions' active
      * tab. Another closes the popup, which spoke of the one before. */
     shown(page: number): Effect.Effect<void>
     /** The name of the extension `id`; refused when there is none. */
     named(id: string): Effect.Effect<string, Refused>
-    /** What the extensions add to a page's menu: none in an Agents'. */
+    /** What the extensions add to a page's menu. */
     menuItems(page: WebContents, params: ContextMenuParams): MenuItem[]
     /** Removes the extension `id`, once the Person says so; whether it
      * went. */
     remove(id: string): Effect.Effect<boolean, Refused>
     /** Shows the popup `url` of the extension `id` under `under`, or
-     * closes it; a popup is a page of the extension's own. Refused while
-     * the Person looks at an Agents' tab. */
+     * closes it; a popup is a page of the extension's own. */
     popup(id: string, url: string, under: Box): Effect.Effect<void, Refused>
   }
 >()("banda/Extensions") {
@@ -73,10 +68,6 @@ export class Extensions extends Context.Service<
       yield* Effect.addFinalizer(() => Effect.sync(() => popup.close()))
       /** The active tab's web contents. */
       let active = -1
-      /** Whether `page` is in the Person's profile, the extensions' own:
-       * the library refuses any other. */
-      const ours = (page: WebContents) => page.session === profile
-
       /** The tab an extension asked for, in Banda's window. */
       const create = (url?: string) =>
         Effect.gen(function* () {
@@ -141,7 +132,7 @@ export class Extensions extends Context.Service<
       return {
         attached: (page) => {
           const shown = window.now()
-          if (shown && ours(page)) extensions.addTab(page, shown)
+          if (shown) extensions.addTab(page, shown)
         },
         shown: (id) =>
           Effect.sync(() => {
@@ -149,11 +140,11 @@ export class Extensions extends Context.Service<
             if (!page || page.id === active) return
             active = page.id
             popup.close()
-            if (ours(page)) extensions.selectTab(page)
+            extensions.selectTab(page)
           }),
         named,
         menuItems: (page, params) =>
-          ours(page) ? extensions.getContextMenuItems(page, params) : [],
+          extensions.getContextMenuItems(page, params),
         remove: (id) =>
           Effect.gen(function* () {
             const name = yield* named(id)
@@ -172,11 +163,6 @@ export class Extensions extends Context.Service<
         popup: (id, url, under) =>
           Effect.gen(function* () {
             yield* named(id)
-            const looked = pageOf(active)
-            if (looked && !ours(looked))
-              return yield* new Refused({
-                message: "An extension does not act in an Agents' tab.",
-              })
             if (!url.startsWith(`chrome-extension://${id}/`))
               return yield* new Refused({
                 message: `${url} is not a page of the extension ${id}.`,

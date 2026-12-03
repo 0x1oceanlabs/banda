@@ -329,8 +329,8 @@ banda_kernel::methods! {
         /// decision 9). Each Pane keeps the args it has now.
         command unarrange(Nothing) -> Done, Write;
         /// The Panes on the workspaces, from the top down and from the
-        /// left: your Project's with their args, a browser's with the tabs
-        /// your Project's Agents opened alone, and, when your Person lets
+        /// left: your Project's with their args, a browser's with the ids
+        /// of the machine's tabs it shows alone, and, when your Person lets
         /// you see the other Projects, theirs without. `yours` marks the
         /// ones you opened, which alone you move and close.
         call panes(Nothing) -> Vec<SeenWorkspace>, Read, tool "panes";
@@ -342,10 +342,10 @@ banda_kernel::methods! {
         /// `"file": "<path>"` to show one), a file (`files.file`, args
         /// `{"path": "<path>", "line": <n>}`), Files on a folder of your
         /// Project (`files.tree`, args `{"dir": "<path>"}`, with
-        /// `"selected": "<name>"` to pick a row in it), a browser at a web
-        /// address (`browser.browser`, args `{"url": "https://…"}` alone),
-        /// or an App's screen (`apps.view`, args `{"app": "<id>", "view":
-        /// "<name>"}`, with `"args": {…}` when the view takes any).
+        /// `"selected": "<name>"` to pick a row in it), or an App's screen
+        /// (`apps.view`, args `{"app": "<id>", "view": "<name>"}`, with
+        /// `"args": {…}` when the view takes any). A web page opens with
+        /// `browser_open`, and its tab shows beside your Task.
         /// Only the args that choose what a Pane shows are yours to give;
         /// the rest are your Person's. Beside a Pane `panes` lists; left
         /// out, right of your Task, in its Group, when your Task is
@@ -490,8 +490,8 @@ pub struct SeenPane {
     pub id: PaneId,
     pub project: banda_kernel::ProjectId,
     pub kind: String,
-    /// Its args, for a Pane of your Project, a browser's with the tabs your
-    /// Project's Agents opened alone; none for another Project's.
+    /// Its args, for a Pane of your Project, a browser's with the ids of
+    /// the machine's tabs it shows alone; none for another Project's.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub args: Option<Value>,
@@ -502,12 +502,12 @@ pub struct SeenPane {
 #[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "workspaces/")]
 pub struct OpenPane {
-    /// The kind: `agents.task`, `git.diff`, `files.file`, `files.tree`,
-    /// `browser.browser` or `apps.view`.
+    /// The kind: `agents.task`, `git.diff`, `files.file`, `files.tree` or
+    /// `apps.view`.
     pub kind: String,
     /// The kind's own, an object, only those that choose what it shows:
-    /// a Task's ID alone for a Task's Pane, a web address alone for a
-    /// browser, a folder of your Project for Files.
+    /// a Task's ID alone for a Task's Pane, a folder of your Project for
+    /// Files.
     #[schemars(with = "serde_json::Map<String, Value>")]
     pub args: Value,
     /// A Pane `panes` lists, to open it beside. Left out, right of your

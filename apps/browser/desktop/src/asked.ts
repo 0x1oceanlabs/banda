@@ -1,10 +1,11 @@
 /**
  * What the browser's part in main answers its engine part (ADR 0029): the
- * browser's tools for Agents ask the window, which holds the pages.
+ * browser's tools for Agents ask the window of the tabs it holds, the
+ * Person's. It opens none for an Agent (ADR 0132, slice 4).
  *
  * Each request names the Project of the call and who made it. A call sees
- * and drives only the tabs in its reach (`Tabs.seen`, ADR 0083, decision
- * 4): it lists no other, and one it names outside its reach is refused as
+ * and drives only the tabs in its reach, those the Person lent its
+ * Thread (`Tabs.seen`, ADR 0083, decision 4): it lists no other, and one it names outside its reach is refused as
  * a tab there is not.
  */
 import type {
@@ -12,7 +13,6 @@ import type {
   Handoff,
   Navigate,
   OneTab,
-  Open,
   WaitFor,
 } from "@banda/contract/browser"
 import type { WindowRequest } from "@banda/contract"
@@ -65,12 +65,6 @@ const handlers: Asked<Tabs | Cdp | Drive> = {
     Drive.use((drive) =>
       drive.screenshot((request.params as OneTab).tab, byOf(request))
     ),
-  /** A new tab, for `browser_open`, beside the asking Agent's Thread
-   * (decision 4), in its Project's Agents' profile. */
-  open: (request) =>
-    Drive.use((drive) =>
-      drive.open((request.params as Open).url, byOf(request), request.project)
-    ),
   /** A tab to an address, back, forward or again, for
    * `browser_navigate`; the engine checked the address. */
   navigate: (request) =>
@@ -102,7 +96,7 @@ const handlers: Asked<Tabs | Cdp | Drive> = {
 }
 
 /** What is asked with no tab named; every other request names one. */
-const UNTABBED = new Set(["tabs", "open"])
+const UNTABBED = new Set(["tabs"])
 
 /** Refuses a request `name` that names no tab, or one outside its call's
  * reach, as one there is not. */

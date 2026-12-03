@@ -20,7 +20,6 @@ import { type Tile, tileOf } from "@banda/ui/lib/tile"
 import { HELD_BY, paneLayer } from "@banda/ui/pane"
 import type { ZoomStep } from "@banda/ui/lib/zoom"
 import {
-  agentsPartition,
   type BrowserNews,
   type Driver,
   type Lend,
@@ -137,9 +136,9 @@ export class Page {
   /** The ID its tab keeps it under. */
   readonly id: string
 
-  /** It loads in the profile of `agents`, a Project's Agents', or the
-   * Person's (ADR 0083, decision 4); the desktop attaches it in no other. */
-  constructor(id: string, url: string, layer: HTMLElement, agents?: ProjectId) {
+  /** It loads in the browser's profile, the Person's; the desktop
+   * attaches it in no other. */
+  constructor(id: string, url: string, layer: HTMLElement) {
     this.id = id
     this.state = { ...BLANK, url, loading: true }
     this.box = document.createElement("div")
@@ -147,10 +146,7 @@ export class Page {
       "position:absolute;top:0;left:0;background:var(--background);transform-origin:0 0"
     this.box.setAttribute(HELD_BY, id)
     this.view = document.createElement("webview") as View
-    this.view.setAttribute(
-      "partition",
-      agents ? agentsPartition(agents) : PARTITION
-    )
+    this.view.setAttribute("partition", PARTITION)
     // A page may open others; the desktop decides where (desktop/browser.ts).
     this.view.setAttribute("allowpopups", "true")
     this.view.style.cssText = "display:flex;width:100%;height:100%"
@@ -572,21 +568,16 @@ function animating(): boolean {
 }
 
 /**
- * The page of `id`, made at `url` the first time, in the profile of
- * `agents` or the Person's; none outside Banda's desktop window, which
- * alone can show one.
+ * The page of `id`, made at `url` the first time; none outside Banda's
+ * desktop window, which alone can show one.
  */
-export function pageOf(
-  id: string,
-  url: string,
-  agents?: ProjectId
-): Page | null {
+export function pageOf(id: string, url: string): Page | null {
   const found = pages.get(id)
   if (found) return found
   const layer = paneLayer()
   if (!layer || !("banda" in window)) return null
   watch(layer)
-  const page = new Page(id, url, layer, agents)
+  const page = new Page(id, url, layer)
   pages.set(id, page)
   changed()
   return page
@@ -598,16 +589,11 @@ export function pageAt(id: string): Page | undefined {
 }
 
 /** Where a Pane opens a tab: beside the tab `from` when a page of its
- * tabs opened it, behind it when in the `background`, and in the profile
- * of `agents` when a Project's Agents' (ADR 0083, decision 4). */
-export type Opening = {
-  from?: string
-  background?: boolean
-  agents?: ProjectId
-}
+ * tabs opened it, behind it when in the `background`. */
+export type Opening = { from?: string; background?: boolean }
 
-/** What a browser Pane does with its tabs when a page, an extension or
- * an Agent asks. */
+/** What a browser Pane does with its tabs when a page or an extension
+ * asks, or a machine's tab is to be watched. */
 export type Holder = {
   /** The Project of its Pane. */
   project: ProjectId
@@ -693,21 +679,14 @@ export function frontHolder(project?: ProjectId): Holder | undefined {
   return fronts.findLast(fits) ?? [...holding].findLast(fits)
 }
 
-/** Who a tab is asked for: an Agent, by its ID, `agent`, or an extension
- * when none; and the profile it loads in, of the Agents of the Project
- * `agents`, or the Person's when none. */
-export type Asker = { agent?: string; agents?: ProjectId }
+/** Opens a tab at `url` for an extension, where it goes; the tab's ID. */
+type Opener = (url: string) => string
 
-/** Opens a tab at `url` for whoever `by` says, where it goes; the tab's
- * ID. */
-type Opener = (url: string, by: Asker) => string
-
-/** Where a tab an extension or an Agent asks for opens: the module's
- * start sets it, as the window lets it find and open Panes. */
+/** Where a tab an extension asks for opens: the module's start sets it,
+ * as the window lets it find and open Panes. */
 let opener: Opener | null = null
 
-/** Sets where a tab an extension or an Agent asks for opens; returns how
- * to stop. */
+/** Sets where a tab an extension asks for opens; returns how to stop. */
 export function openWith(open: Opener): () => void {
   opener = open
   return () => {
@@ -715,11 +694,10 @@ export function openWith(open: Opener): () => void {
   }
 }
 
-/** Makes the tab an extension or an Agent asked for, in the profile the
- * desktop named, and tells the desktop its page. */
-function create(request: string, url: string, by: Asker): void {
-  const id = opener?.(url, by)
-  const page = id ? pageOf(id, url, by.agents) : null
+/** Makes the tab an extension asked for, and tells the desktop its page. */
+function create(request: string, url: string): void {
+  const id = opener?.(url)
+  const page = id ? pageOf(id, url) : null
   if (!page) browserHost()?.created(request, null)
   else page.attached((contents) => browserHost()?.created(request, contents))
 }
@@ -813,7 +791,7 @@ browserHost()?.swipe(({ page, ...swiped }) =>
 // A page's icon, the pages it opens, which its Pane makes tabs of, and
 // the tabs extensions open, show and close.
 hearNews((news) => {
-  if (news.kind === "create") return create(news.request, news.url, news)
+  if (news.kind === "create") return create(news.request, news.url)
   if (news.kind === "download") return
   hear(news)
 })
@@ -838,8 +816,8 @@ function hear(news: PageNews): void {
   else if (news.kind === "waits") page.waited(news.waits)
   else if (news.kind === "lent") page.lend(news.lend)
   else if (news.kind === "open") {
-    const { url, background, agents } = news
-    holder?.open(url, { from: page.id, background, agents })
+    const { url, background } = news
+    holder?.open(url, { from: page.id, background })
   } else if (news.kind === "select") holder?.show(page.id)
   else holder?.close(page.id)
 }

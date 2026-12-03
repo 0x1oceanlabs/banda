@@ -41,8 +41,10 @@ and close the Pane in every one that has it, and list them together.
   it and the folder it shows (`AgentPane` in
   `platform/tiling/src/agent.rs`). The engine hands them over as it
   starts (`agent_panes` in `engine/src/apps.rs`), so this part names no
-  App for them: its Project's Threads, the Diff, a file, Files on a
-  folder of its Project and a browser at a web address. An App's screen
+  App for them: its Project's Threads, the Diff, a file and Files on a
+  folder of its Project. The browser's is there for what an Agent sees
+  of one, and opens none: a page opens with `browser_open` (ADR 0132,
+  slice 4). An App's screen
   (`apps.view`) is the platform's own. A new kind is a line in its App,
   and one in that list. `open_pane` is its one door, and `banda files` in
   an Agent's shell goes through it (ADR 0134, decision 4):

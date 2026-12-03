@@ -4,14 +4,14 @@ import type { Beside } from "./Beside";
 
 export type OpenPane = { 
 /**
- * The kind: `agents.task`, `git.diff`, `files.file`, `files.tree`,
- * `browser.browser` or `apps.view`.
+ * The kind: `agents.task`, `git.diff`, `files.file`, `files.tree` or
+ * `apps.view`.
  */
 kind: string, 
 /**
  * The kind's own, an object, only those that choose what it shows:
- * a Task's ID alone for a Task's Pane, a web address alone for a
- * browser, a folder of your Project for Files.
+ * a Task's ID alone for a Task's Pane, a folder of your Project for
+ * Files.
  */
 args: JsonValue, 
 /**

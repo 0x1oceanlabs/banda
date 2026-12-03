@@ -33,36 +33,10 @@ export function siteOf(address: string): string {
  * decision 2). */
 export const PARTITION = "persist:browser"
 
-/** The start of a Project's Agents' profile. */
-const AGENTS = "persist:agents-"
-/** A Project's ID, as the engine writes it. */
-const PROJECT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
-
-/** The profile of the tabs a Project's Agents open, apart from the
- * Person's (ADR 0083, decision 4). */
-export function agentsPartition(project: ProjectId): string {
-  return `${AGENTS}${project}`
-}
-
-/**
- * Whose a browser profile is: the Project whose Agents' it is, or `null`
- * for the Person's. `undefined` for a partition that is no browser
- * profile, where no page loads.
- */
-export function whosePartition(
-  partition: string
-): ProjectId | null | undefined {
-  if (partition === PARTITION) return null
-  if (!partition.startsWith(AGENTS)) return undefined
-  const project = partition.slice(AGENTS.length)
-  return PROJECT.test(project) ? project : undefined
-}
-
-/** The addresses a page of the profile of `agents` loads: the web and a
- * blank page; the Person's own also loads their files. */
-export function opens(url: string, agents: ProjectId | null): boolean {
-  if (/^https?:/i.test(url) || url === "about:blank") return true
-  return agents === null && /^(about|file):/i.test(url)
+/** The addresses a page of the browser loads: the web, a blank page and
+ * the Person's files. */
+export function opens(url: string): boolean {
+  return /^(https?|about|file):/i.test(url)
 }
 
 /** The sandboxed preload's one call that waits for an answer: `prompt`'s. */
@@ -94,29 +68,14 @@ export type Download = {
  */
 export type BrowserNews =
   | { kind: "dialog"; from: number; dialog: Dialog | null }
-  /** A page opens another in a tab of its own, as a link with Ctrl does:
-   * in the page's profile, a Project's Agents' when it names `agents`. */
-  | {
-      kind: "open"
-      from: number
-      url: string
-      background: boolean
-      agents?: ProjectId
-    }
+  /** A page opens another in a tab of its own, as a link with Ctrl does. */
+  | { kind: "open"; from: number; url: string; background: boolean }
   /** A page's icon, as a data URL: Banda's page shows no other images. */
   | { kind: "icon"; from: number; icon: string }
   | { kind: "download"; download: Download }
-  /** An extension opens a tab, in the Person's profile; or an Agent, which
-   * names itself, in its Project's Agents' profile, `agents` (ADR 0083,
-   * decision 4). A Pane takes it, and answers `created` with its page's
-   * ID. */
-  | {
-      kind: "create"
-      request: string
-      url: string
-      agent?: string
-      agents?: ProjectId
-    }
+  /** An extension opens a tab. A Pane takes it, and answers `created`
+   * with its page's ID. */
+  | { kind: "create"; request: string; url: string }
   /** An extension shows a tab, or closes one. */
   | { kind: "select"; from: number }
   | { kind: "close"; from: number }

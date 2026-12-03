@@ -8,9 +8,10 @@
  * on a system that lets its sandbox be: arc's engine takes that folder
  * for its own. With BANDA_E2E_SHOTS set to a folder, it leaves pictures.
  */
-import { mkdirSync, symlinkSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs"
 import { createServer, type Server } from "node:http"
 import type { AddressInfo } from "node:net"
+import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import {
   type Browser,
@@ -20,7 +21,14 @@ import {
   test,
 } from "@playwright/test"
 import { type Arc, newArc, put, shot, SHOTS, withArc } from "./arc"
-import { agentCalls, agentSays, type Window } from "./window"
+import {
+  agentAnswers,
+  agentCalls,
+  agentSays,
+  firstThread,
+  startWindow,
+  type Window,
+} from "./window"
 
 const CHROMIUM = process.env.BANDA_CHROMIUM
 
@@ -468,4 +476,66 @@ test("on a phone the Task's card opens arc's tab the whole screen, in the one Pa
     thread.getByText("Done: Sign in to GitHub. Carry on.")
   ).toBeVisible()
   expect(await tabs()).toContain("100001")
+})
+
+test("beside an open window on its own machine an Agent's tab is the machine's: no page of the window loads it, and the Pane beside its Task draws it from its frames", async () => {
+  test.skip(!CHROMIUM, "BANDA_CHROMIUM names no Chromium to run")
+  test.setTimeout(180_000)
+  site = createServer((_request, answer) => {
+    answer.setHeader("content-type", "text/html")
+    answer.end(page("Pull requests"))
+  })
+  await new Promise<void>((listening) =>
+    site!.listen(0, "127.0.0.1", listening)
+  )
+  const at = `http://127.0.0.1:${(site.address() as AddressInfo).port}`
+
+  // The window's own engine takes the Chromium's folder for its own.
+  const dir = mkdtempSync(join(tmpdir(), "banda-window-"))
+  mkdirSync(join(dir, "data"), { recursive: true })
+  symlinkSync(resolve(CHROMIUM!, "../../.."), join(dir, "data/browser"))
+  window = await startWindow({ dir })
+  const { app, page: shown } = window
+  const { thread, composer } = await firstThread(shown)
+  await composer.fill("wait here")
+  await composer.press("Enter")
+  await expect(thread.getByText("Waiting.")).toBeVisible()
+
+  // The window is open, and the tab is the machine's all the same
+  // (slice 4): its id is no page's of the window, and no page loads.
+  const opened = await agentSays(window, "browser_open", { url: `${at}/` })
+  expect(opened).toMatch(/^Opened tab 100001\. /)
+  expect(await agentAnswers(window, "browser_tabs", {})).toMatchObject([
+    { id: 100001, title: "Pull requests", place: "machine", lent: false },
+  ])
+  const pages = () =>
+    app.evaluate(
+      ({ webContents }) =>
+        webContents
+          .getAllWebContents()
+          .filter((contents) => contents.getType() === "webview").length
+    )
+  expect(await pages()).toBe(0)
+
+  // It appears by itself beside the Task, drawn from its frames, with
+  // its card on the Task's composer; the Person's Pane keeps the focus.
+  const watched = shown.locator("[data-watched]")
+  await expect(watched).toHaveAttribute("data-watched", "live")
+  const picture = watched.getByRole("img", { name: "Pull requests" })
+  await expect
+    .poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBeGreaterThan(0)
+  await expect(thread).toHaveAttribute("data-focused", "true")
+  await expect(
+    thread.getByRole("group", { name: /^Tab on .+: Pull requests$/ })
+  ).toBeVisible()
+  expect(await pages()).toBe(0)
+  await shot(shown, "one-road-own-machine")
+
+  // The Agent reads it there, and closes it for everyone.
+  expect(
+    await agentSays(window, "browser_snapshot", { tab: 100001 })
+  ).toContain("Title: Pull requests")
+  await agentSays(window, "browser_close", { tab: 100001 })
+  expect(await agentAnswers(window, "browser_tabs", {})).toEqual([])
 })
