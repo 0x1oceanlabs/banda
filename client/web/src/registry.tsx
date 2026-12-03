@@ -16,7 +16,6 @@ import {
   type Scope,
   scoped,
   type Source,
-  takes,
   type TopPart,
   type Widget,
 } from "@banda/ui/module"
@@ -25,7 +24,7 @@ import type { Filler, Fillers } from "@banda/ui/slots"
 import type { LucideIcon } from "lucide-react"
 import { toast } from "@banda/ui/components/sonner"
 import { memo, useCallback, useSyncExternalStore } from "react"
-import { type Kinds, launcher } from "./launcher"
+import type { Kinds } from "./launcher"
 import { machineHeader } from "./window/named"
 import { backHeader } from "./phone"
 import { connectionWidget } from "./bar/connection/Connection"
@@ -39,13 +38,6 @@ import { countsWidget, SIDEBAR } from "./sidebar"
 import type { Entry } from "./tiling/model"
 import { tilingWidgets } from "./tiling/widgets"
 
-export { launcher }
-
-/** The launcher's scope (ADR 0071, decision 1): while it has the focus a
- * letter picks a Pane, the mod still held or not, as after Alt+N (ADR
- * 0025, decision 4). */
-const LAUNCHER: Scope = { id: "launcher", title: "Launcher", modHeld: true }
-
 /** The Settings Pane's scope: its search's key (ADR 0071, decision 1). */
 const SETTINGS: Scope = { id: "settings", title: "Settings" }
 
@@ -53,36 +45,16 @@ const SETTINGS: Scope = { id: "settings", title: "Settings" }
  * its plain keys act on the card picked (`window/actions.ts`). */
 const SIDEBAR_SCOPE: Scope = { id: SIDEBAR, title: "Sidebar" }
 
-/** The launcher's letters, each kind's that has one: in its place, and
- * with Shift beside it, the launcher staying. */
-const opening = (id: string, title: string, shift: boolean) =>
-  scoped(LAUNCHER.id, {
-    id,
-    title,
-    section: "Launcher",
-    args: takes({ kind: "the kind of Pane, as terminal.terminal" }, ["kind"]),
-    keys: modules
-      .flatMap((module) => module.panes)
-      .filter((kind) => kind.letter && kind.start)
-      .map((kind) => ({
-        code: `Key${kind.letter}`,
-        ...(shift && { shift }),
-        args: { kind: kind.kind },
-      })),
-  })
-
-/** The window's own things, as a module of their own: the launcher, its
- * letters, the settings and their search (ADR 0016), the sidebar's scope,
+/** The window's own things, as a module of their own: the settings and
+ * their search (ADR 0016), the sidebar's scope,
  * another machine's name in a Pane's header (ADR 0095, decision 7), and on
  * the Bar the sidebar list's counts, the Flow (ADR 0098, decision 20) and
  * the Tiling's widgets (ADR 0087, decision 5). */
 export const windowModule = defineModule({
   id: "window",
   engine: false,
-  panes: [launcher, settingsPane],
+  panes: [settingsPane],
   actions: [
-    opening("launcher.open", "Open a Pane in the launcher's place", false),
-    opening("launcher.open-beside", "Open a Pane beside the launcher", true),
     scoped(SETTINGS.id, {
       id: "settings.search",
       title: "Search the settings",
@@ -90,7 +62,7 @@ export const windowModule = defineModule({
       keys: [{ code: "Slash" }],
     }),
   ],
-  scopes: [LAUNCHER, SETTINGS, SIDEBAR_SCOPE],
+  scopes: [SETTINGS, SIDEBAR_SCOPE],
   slots: [backHeader, machineHeader],
   bar: [
     countsWidget,
@@ -116,7 +88,7 @@ export const usual: { id: string; title: string } | undefined = all
   .flatMap((m) => m.actions)
   .find((action) => action.usual)
 
-/** The Panes the modules offer, after the window's launcher. */
+/** The Panes the modules offer, after the window's own. */
 export const kinds: readonly AnyPaneKind[] = all.flatMap((m) => m.panes)
 
 /** Each kind of Pane, and its module, by its kind. Its Pane is drawn

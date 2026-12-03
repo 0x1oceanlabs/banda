@@ -2593,7 +2593,7 @@ const reachingPast: Record<string, number> = {}
 for (const place of reached)
   reachingPast[reachKey(place)] = (reachingPast[reachKey(place)] ?? 0) + 1
 
-test("the kind checker finds the file of each kind of Pane, and the Thread, the terminal and New Pane open elsewhere", () => {
+test("the kind checker finds the file of each kind of Pane, and the Thread and the terminal open elsewhere", () => {
   expect(
     kinds.map(({ kind }) => kind).filter((kind) => !declared.has(kind))
   ).toEqual([])
@@ -2602,7 +2602,6 @@ test("the kind checker finds the file of each kind of Pane, and the Thread, the 
   ).toEqual(
     expect.arrayContaining([
       "agents.task",
-      "window.launcher",
       "terminal.terminal",
       "files.tree",
       "files.file",

@@ -26,7 +26,7 @@ import {
   shot,
   withArc,
 } from "./arc"
-import { read, toastsOf, type Window } from "./window"
+import { openNew, read, toastsOf, type Window } from "./window"
 
 let window: Window | undefined
 let arc: Arc | undefined
@@ -72,15 +72,11 @@ async function onArc() {
   return { page, thread, composer, project, folder }
 }
 
-/** A terminal on arc's Project from New Pane in its Thread: its screen,
+/** A terminal on arc's Project from a new tile by its Thread: its screen,
  * running. */
 async function terminalOn(page: Page, composer: Locator) {
   await composer.focus()
-  await page.keyboard.press("Alt+KeyN")
-  await page
-    .getByRole("region", { name: "New Pane" })
-    .getByRole("button", { name: "Terminal" })
-    .click()
+  await openNew(page, "Terminal")
   const screen = page.getByRole("region", { name: "Terminal screen" })
   await expect(screen).toHaveAttribute("data-state", "running")
   return screen

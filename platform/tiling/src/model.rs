@@ -879,6 +879,29 @@ pub fn group(list: &mut Arrangement, column: ColumnId, seed: &Seed) -> Result<()
     Ok(())
 }
 
+/// Takes `pane` out of its Group when that Group holds nothing else: a
+/// Pane no Group is of, as a terminal, that took the place of a Group's
+/// one Pane, as a new Task's not yet started (ADR 0143, decision 2). A
+/// Group with another Pane or column keeps it, as what its Thread opens
+/// in its place.
+pub fn loosen_alone(list: &mut Arrangement, pane: PaneId) -> Result<(), Refusal> {
+    let at = spot(list, pane)?;
+    let columns = &mut list[at.workspace].columns;
+    let Some(group) = columns[at.column].group else {
+        return Ok(());
+    };
+    let alone = columns[at.column].panes.len() == 1
+        && columns
+            .iter()
+            .filter(|one| one.group == Some(group))
+            .count()
+            == 1;
+    if alone {
+        columns[at.column].group = None;
+    }
+    Ok(())
+}
+
 /// Starts a Group of the column that shows `pane`, as `group` does: as a
 /// Thread opens (ADR 0065, decision 7).
 pub fn group_pane(list: &mut Arrangement, pane: PaneId, seed: &Seed) -> Result<(), Refusal> {
@@ -1439,6 +1462,25 @@ pub(crate) mod tests {
             &seed(),
         );
         assert!(both.is_err());
+    }
+
+    #[test]
+    fn a_pane_alone_in_its_group_is_loosened_and_one_with_company_is_not() {
+        let mut list = start();
+        let work = ProjectId::new();
+        let one = opened(&mut list, shown(work, "a.a", 1), None);
+        group_pane(&mut list, one, &seed()).unwrap();
+        loosen_alone(&mut list, one).unwrap();
+        assert_eq!(list[0].columns[0].group, None);
+        // Loose already: nothing to do.
+        loosen_alone(&mut list, one).unwrap();
+        assert_eq!(list[0].columns[0].group, None);
+
+        // With a second Pane in its column, the Group stays.
+        group_pane(&mut list, one, &seed()).unwrap();
+        opened(&mut list, shown(work, "a.a", 2), beside(one, Side::Below));
+        loosen_alone(&mut list, one).unwrap();
+        assert!(list[0].columns[0].group.is_some());
     }
 
     #[test]

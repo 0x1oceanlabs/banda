@@ -1,28 +1,19 @@
 /**
- * New Pane (ADR 0025, decision 4): a button for each Pane the Person can
- * start, which the launcher becomes, and a letter for each. It opens on
- * another machine too (ADR 0106, decision 2): there, what opens on that
- * machine is live, and the rest stays in view, dimmed, "Not on arc yet",
- * so nothing goes without a reason (call 6 A). It asks its `runs` what
- * opens, never where it is, and names no module: the Window hands it the
- * kinds it knows (`KindsContext`), so the code it takes is its own and
- * `@banda/ui`'s, which the kind checker passes.
+ * What a new tile may be (ADR 0143, decision 2): the Panes a Person can
+ * start, as buttons. A new tile opens as the first of them, a new Task
+ * while Tasks run, and its start is handed the others, "or open", each
+ * of which takes its place; an empty workspace offers them all. On
+ * another machine (ADR 0106, decision 2) what opens there is live and the
+ * rest stays in view, dimmed, "Not on arc yet", so nothing goes without a
+ * reason (call 6 A). It asks `runs` what opens, never where it is, and
+ * names no module: the Window hands it the kinds it knows.
  */
 import type { JsonValue } from "@banda/contract"
 import { Button } from "@banda/ui/components/button"
-import { Kbd } from "@banda/ui/components/kbd"
-import { useScope } from "@banda/ui/hooks/use-scope"
 import { useModules, useStatus } from "@banda/ui/hooks/use-status"
-import type { AnyPaneKind, Args as ActionArgs } from "@banda/ui/module"
-import {
-  definePane,
-  type PaneProps,
-  type PaneState,
-  paneOf,
-  type Place,
-} from "@banda/ui/pane"
-import { LayoutGridIcon } from "lucide-react"
-import { createContext, useContext } from "react"
+import type { AnyPaneKind } from "@banda/ui/module"
+import { type PaneProps, type PaneState, paneOf } from "@banda/ui/pane"
+import { createContext, type ReactNode } from "react"
 
 type Args = { [key: string]: JsonValue }
 
@@ -38,16 +29,6 @@ export type Kinds = {
 export const KindsContext = createContext<Kinds>({
   all: [],
   runs: () => false,
-})
-
-/** Lists the Panes a Person can open, and becomes the one picked. */
-export const launcher = definePane<Args>({
-  kind: "window.launcher",
-  name: "New Pane",
-  title: () => "New Pane",
-  icon: LayoutGridIcon,
-  elsewhere: true,
-  Pane: Launcher,
 })
 
 /** A Pane the Person can start: live, or dimmed with why it does not open
@@ -75,45 +56,62 @@ export function choicesOf(
   })
 }
 
+/** The kind a new tile opens as: the first the Window offers that has a
+ * start, as a new Task is while Tasks run. */
+export const firstOf = (kinds: Kinds): AnyPaneKind | undefined =>
+  kinds.all.find((kind) => kind.start)
+
+/** Whether `pane` shows nothing yet: no one thing where its kind says
+ * what it shows, as a Task not started with whatever account and Project
+ * were picked for it; its kind's start as it is, otherwise. */
+const atStart = (kind: AnyPaneKind, pane: PaneState) =>
+  kind.start !== undefined &&
+  (kind.shows
+    ? (kind.shows(pane.args) ?? null) === null
+    : JSON.stringify(kind.start) === JSON.stringify(pane.args))
+
 /**
- * The launcher: a button for each Pane, which it becomes. Its letters are
- * its actions, which its scope runs: with Shift the Pane opens beside it,
- * and the launcher stays (ADR 0025, decision 4). While its engine is not
- * open, as its machine is away, nothing is picked: the Frame's pill says
- * why.
+ * What the Window gives the Pane a new tile opens as, while it shows its
+ * start (`PaneProps.instead`; ADR 0143, decision 2): "or open", and a
+ * button for each other Pane a tile can become, which takes its place.
+ * None for any other Pane.
  */
-function Launcher({ engine, open, runs }: PaneProps<Args>) {
-  const kinds = useContext(KindsContext)
+export function insteadOf(
+  kinds: Kinds,
+  kind: AnyPaneKind,
+  pane: PaneState,
+  props: Pick<PaneProps<Args>, "engine" | "open" | "runs">
+): ReactNode {
+  if (kind.kind !== firstOf(kinds)?.kind || !atStart(kind, pane))
+    return undefined
+  return <Instead kinds={kinds} own={kind.kind} {...props} />
+}
+
+function Instead({
+  kinds,
+  own,
+  engine,
+  open,
+  runs,
+}: {
+  kinds: Kinds
+  own: string
+} & Pick<PaneProps<Args>, "engine" | "open" | "runs">) {
   const modules = useModules(engine)
   const reached = useStatus(engine).state === "open"
-  const choices = choicesOf(kinds, modules, runs)
-  const pick = (args: ActionArgs | undefined, place: Place) => {
-    const choice = choices.find(
-      (one) => one.why === undefined && one.pane.kind === args?.kind
-    )
-    if (!reached || !choice) return false
-    open(choice.pane, place)
-    return true
-  }
-  const scope = useScope(
-    "launcher",
-    {
-      "launcher.open": (args) => pick(args, "instead"),
-      "launcher.open-beside": (args) => pick(args, "right"),
-    },
-    { tile: true }
+  const choices = choicesOf(kinds, modules, runs).filter(
+    (one) => one.pane.kind !== own
   )
+  if (choices.length === 0) return null
   return (
     <div
-      ref={scope}
-      className="flex h-full flex-col items-center justify-center gap-3 p-6"
+      role="group"
+      aria-label="Or open"
+      className="flex flex-col items-center gap-2"
     >
-      <p className="text-ui text-muted-foreground">
-        What should this tile show?
-      </p>
+      <p className="text-meta text-muted-foreground">or open</p>
       <Choices
         choices={choices}
-        letters
         off={!reached}
         onPick={(pane) => open(pane, "instead")}
       />
@@ -122,18 +120,16 @@ function Launcher({ engine, open, runs }: PaneProps<Args>) {
 }
 
 /**
- * A button for each Pane the Person can start (`choicesOf`), with its
- * letter where `letters`; those that do not open from here under them,
- * dimmed, with why (call 6 A). With `off`, none is picked.
+ * A button for each Pane the Person can start (`choicesOf`); those that
+ * do not open from here under them, dimmed, with why (call 6 A). With
+ * `off`, none is picked.
  */
 export function Choices({
   choices,
-  letters = false,
   off = false,
   onPick,
 }: {
   choices: readonly Choice[]
-  letters?: boolean
   off?: boolean
   onPick: (pane: PaneState) => void
 }) {
@@ -152,7 +148,6 @@ export function Choices({
       >
         <Icon />
         {kind.title(pane.args)}
-        {letters && kind.letter && <Kbd className="ml-1">{kind.letter}</Kbd>}
       </Button>
     )
   }

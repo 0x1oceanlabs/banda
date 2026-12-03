@@ -17,38 +17,43 @@ import {
   agentCalls,
   agentSays,
   bandaMenu,
+  byId,
   bytesUrl,
   clickNotice,
   countNotes,
   desktopOf,
+  firstTask,
   firstThread,
   FREE,
   fromLeft,
   git,
   GLASS,
+  groupBy,
   headerShows,
   layoutOf,
+  leaveSidebar,
   markFullAccess,
-  ON_SCREEN,
   newProject,
   newThreadIn,
-  plateOf,
+  newTile,
+  offered,
+  ON_SCREEN,
+  openNew,
   placeOf,
-  leaveSidebar,
+  plateOf,
   projectId,
+  read,
   sendAndLeave,
-  sharesOf,
   setInFront,
   setQuiet,
+  sharesOf,
   startWindow,
-  wallpaper,
   textOf,
-  type Window,
-  read,
-  workspaceNames,
-  groupBy,
   viewMenuOf,
+  wallpaper,
   widths,
+  type Window,
+  workspaceNames,
 } from "./window"
 
 let window: Window
@@ -163,11 +168,10 @@ test("a workspace opens Panes side by side, moves the focus by keys, and comes b
   window = await startWindow()
   const { page } = window
   await firstThread(page)
-  const draft = page.getByRole("region", { name: "New Task" })
+  const draft = await byId(page.getByRole("region", { name: "New Task" }))
   await expect(draft).toBeVisible()
 
-  await page.keyboard.press("Alt+KeyN")
-  const launcher = page.getByRole("region", { name: "New Pane" })
+  const launcher = await newTile(page)
   await expect(launcher).toBeVisible()
   await expect(launcher).toHaveAttribute("data-focused", "true")
   await page.keyboard.press("Alt+ArrowLeft")
@@ -176,18 +180,17 @@ test("a workspace opens Panes side by side, moves the focus by keys, and comes b
   await expect(launcher).toHaveAttribute("data-focused", "true")
 
   await page.reload()
-  await expect(page.getByRole("region", { name: "New Pane" })).toBeVisible()
+  await expect(launcher).toBeVisible()
   await page.keyboard.press("Alt+KeyW")
-  await expect(page.getByRole("region", { name: "New Pane" })).toBeHidden()
-  await expect(page.getByRole("region", { name: "New Task" })).toBeVisible()
+  await expect(launcher).toBeHidden()
+  await expect(draft).toBeVisible()
 })
 
 test("a page whose process is killed loads again, as it was (#343)", async () => {
   window = await startWindow()
   const { app, page } = window
   await firstThread(page)
-  await page.keyboard.press("Alt+KeyN")
-  await expect(page.getByRole("region", { name: "New Pane" })).toBeVisible()
+  await newTile(page)
 
   // Killed from outside, as Banda Dev's was: the window had its colour
   // alone, its engine running behind it.
@@ -207,37 +210,31 @@ test("a page whose process is killed loads again, as it was (#343)", async () =>
   const shown = () =>
     app.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()[0]!.webContents.executeJavaScript(
-        `["New Task", "New Pane"].filter((name) =>
-          document.querySelector(\`[aria-label="\${name}"]\`))`
+        `document.querySelectorAll('section[data-tile][aria-label="New Task"]').length`
       )
     )
-  await expect.poll(shown).toEqual(["New Task", "New Pane"])
+  await expect.poll(shown).toBe(2)
   await expect
     .poll(() => textOf(join(window.dir, "state/logs/window.log")))
     .toContain("the page's process ended: killed, code 9; free")
 })
 
-test("New Pane and New Thread open a new tile at each press, as a browser's new window", async () => {
+test("Alt+N and New Thread open a new tile at each press, as a browser's new window", async () => {
   window = await startWindow({ files: FREE })
   const { page } = window
   await firstThread(page)
   const drafts = page.getByRole("region", { name: "New Task" })
-  const launchers = page.getByRole("region", { name: "New Pane" })
   await expect(drafts).toHaveCount(1)
 
+  // A new tile is a new Thread, though others wait unstarted.
   await page.keyboard.press("Alt+KeyN")
   await page.keyboard.press("Alt+KeyN")
-  await expect(launchers).toHaveCount(2)
-  await expect(launchers.last()).toHaveAttribute("data-focused", "true")
-
-  // A launcher becomes a new Thread, though another waits unstarted.
-  await launchers.last().getByRole("button", { name: "New Task" }).click()
-  await expect(launchers).toHaveCount(1)
-  await expect(drafts).toHaveCount(2)
+  await expect(drafts).toHaveCount(3)
+  await expect(drafts.last()).toHaveAttribute("data-focused", "true")
 
   await page.keyboard.press("Alt+Enter")
   await page.keyboard.press("Alt+Enter")
-  await expect(drafts).toHaveCount(4)
+  await expect(drafts).toHaveCount(5)
   await expect(drafts.last()).toHaveAttribute("data-focused", "true")
   await page.screenshot({ path: "test-results/2-many-new.png" })
 
@@ -258,7 +255,7 @@ test("a Pane moves to another workspace, and the overview shows them all", async
   window = await startWindow({ files: FREE })
   const { page } = window
   await firstThread(page)
-  const draft = page.getByRole("region", { name: "New Task" })
+  const draft = await byId(page.getByRole("region", { name: "New Task" }))
   await expect(draft).toBeVisible()
   const numbers = page.getByRole("navigation", { name: "Workspaces" })
   const names = () => workspaceNames(page)
@@ -276,9 +273,8 @@ test("a Pane moves to another workspace, and the overview shows them all", async
   await expect(draft).toBeVisible()
 
   // The Pane goes to the workspace below, and the window follows it.
-  await page.keyboard.press("Alt+KeyN")
+  const launcher = await newTile(page)
   await page.keyboard.press("Alt+Shift+Digit2")
-  const launcher = page.getByRole("region", { name: "New Pane" })
   await expect(launcher).toHaveAttribute("data-focused", "true")
   await expect(draft).toBeHidden()
   await expect
@@ -293,11 +289,11 @@ test("a Pane moves to another workspace, and the overview shows them all", async
 
   const overview = page.getByRole("dialog", { name: "Overview" })
   await page.keyboard.press("Alt+KeyO")
-  await expect(
-    overview.getByRole("button", { name: "New Task in Work" })
-  ).toBeVisible()
+  // Both are new Tasks: workspace 1's, then workspace 2's.
+  const tiles = overview.getByRole("button", { name: "New Task in Work" })
+  await expect(tiles).toHaveCount(2)
   await page.screenshot({ path: "test-results/3-overview.png" })
-  await overview.getByRole("button", { name: "New Pane in Work" }).click()
+  await tiles.last().click()
   await expect(overview).toBeHidden()
   await expect(launcher).toHaveAttribute("data-focused", "true")
 
@@ -328,8 +324,7 @@ test("the bar's workspaces come and go on the look's motion", async () => {
   // The Pane goes to the empty workspace at the bottom, which becomes
   // Workspace 2; a new empty one comes below it, widening from nothing,
   // and the mark goes to Workspace 2.
-  await page.keyboard.press("Alt+KeyN")
-  const launcher = page.getByRole("region", { name: "New Pane" })
+  const launcher = await newTile(page)
   await expect(launcher).toHaveAttribute("data-focused", "true")
   // The bar settles from the window's start first: at the slow move the
   // cells the first Thread made widen for a while, and the one that comes
@@ -389,18 +384,17 @@ test("the bar's workspaces come and go on the look's motion", async () => {
 test("a sideways swipe scrolls the Strip freely and stops where it does; a scroll up and down leaves it be", async () => {
   window = await startWindow({ files: FREE })
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await firstTask(page)
   await expect(composer).toBeFocused()
-  await page.keyboard.press("Alt+KeyN")
-  const launcher = page.getByRole("region", { name: "New Pane" })
+  const launcher = await newTile(page)
   await expect(launcher).toHaveAttribute("data-focused", "true")
-  // The launcher takes the whole screen; the Thread is out of view, left.
+  // The new tile takes the whole screen; the Thread is out of view, left.
   await page.keyboard.press("Alt+Control+ArrowRight")
   await page.keyboard.press("Alt+Control+ArrowRight")
   const strip = page.locator("[data-column]").first().locator("xpath=..")
   const scrolled = () => strip.evaluate((element) => element.scrollLeft)
   // It grows to the whole screen and comes to rest at the right end, the
-  // launcher whole in view.
+  // new tile whole in view.
   const room = () =>
     launcher.evaluate((e) => {
       const column = e.closest<HTMLElement>("[data-column]")!
@@ -774,11 +768,7 @@ test("a Person works in a terminal in the Project, and closing it stops the shel
   const { page, dir } = window
   await firstThread(page)
   await expect(page.getByRole("region", { name: "New Task" })).toBeVisible()
-  await page.keyboard.press("Alt+KeyN")
-  await page
-    .getByRole("region", { name: "New Pane" })
-    .getByRole("button", { name: "Terminal" })
-    .click()
+  await openNew(page, "Terminal")
 
   const terminal = terminalTile(page)
   const screen = terminal.getByRole("region", { name: "Terminal screen" })
@@ -841,12 +831,14 @@ test("with Ctrl+Alt the mod, Banda's keys hold it and Alt keys are the shell's (
   })
   const { page, dir } = window
   await firstThread(page, "Control+Alt")
-  await expect(page.getByRole("region", { name: "New Task" })).toBeVisible()
+  const first = await page
+    .getByRole("region", { name: "New Task" })
+    .getAttribute("data-tile")
   await page.keyboard.press("Control+Alt+KeyN")
-  await page
-    .getByRole("region", { name: "New Pane" })
-    .getByRole("button", { name: "Terminal" })
-    .click()
+  await offered(
+    page.locator(`section[data-tile]:not([data-tile="${first}"])`),
+    "Terminal"
+  ).click()
   const terminal = terminalTile(page)
   const screen = terminal.getByRole("region", { name: "Terminal screen" })
   await expect(screen).toHaveAttribute("data-state", "running")
@@ -879,11 +871,7 @@ test("a server started in a terminal shows on the bar, opens in a browser Pane a
   const { page, dir } = window
   await firstThread(page)
   await expect(page.getByRole("region", { name: "New Task" })).toBeVisible()
-  await page.keyboard.press("Alt+KeyN")
-  await page
-    .getByRole("region", { name: "New Pane" })
-    .getByRole("button", { name: "Terminal" })
-    .click()
+  await openNew(page, "Terminal")
   const screen = terminalTile(page).getByRole("region", {
     name: "Terminal screen",
   })
@@ -918,6 +906,17 @@ test("a server started in a terminal shows on the bar, opens in a browser Pane a
   await row.getByRole("button", { name: `Stop localhost:${port}` }).click()
   await expect(widget).toBeHidden()
 })
+
+/**
+ * Takes `tile`, which has the focus, out of its Group, by the Person's
+ * key: a new tile is a new Task, a Group of its own (ADR 0143, decision
+ * 2). A Pane picked in its "or open" that is no Group's stands loose.
+ */
+async function ungroup(page: Page, tile: Locator) {
+  await expect(tile).toHaveAttribute("data-focused", "true")
+  await page.keyboard.press("Alt+Shift+BracketRight")
+  await expect(plateOf(tile)).toHaveCount(0)
+}
 
 /** A terminal's tile: its title follows what runs in it. */
 function terminalTile(page: Page): Locator {
@@ -2799,7 +2798,7 @@ test("what an Agent opens with no place goes into its Thread's Group as a Deck, 
     look: "[columns]\nmin = 10\n",
   })
   const { page, dir } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await firstTask(page)
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread.getByText("You said: hello")).toBeVisible()
@@ -2810,9 +2809,8 @@ test("what an Agent opens with no place goes into its Thread's Group as a Deck, 
   git(project, "add", "notes.md")
   git(project, "commit", "-qm", "Notes")
   writeFileSync(join(project, "notes.md"), "one\n2\nthree\nfour\n")
-  // The Person's launcher, left of the Thread, has the focus.
-  const launcher = page.getByRole("region", { name: "New Pane" })
-  await page.keyboard.press("Alt+KeyN")
+  // The Person's new tile, left of the Thread, has the focus.
+  const launcher = await newTile(page)
   await expect(launcher).toHaveAttribute("data-focused", "true")
   await page.keyboard.press("Alt+Shift+Home")
   const x = async (tile: Locator) => (await tile.boundingBox())!.x
@@ -2837,7 +2835,11 @@ test("what an Agent opens with no place goes into its Thread's Group as a Deck, 
   const group = await plateOf(thread).getAttribute("data-group-plate")
   expect(group).toBeTruthy()
   await expect(plateOf(shown)).toHaveAttribute("data-group-plate", group!)
-  await expect(plateOf(launcher)).toHaveCount(0)
+  // The new tile, a new Task, is a Group of its own: not the Thread's.
+  await expect(plateOf(launcher)).not.toHaveAttribute(
+    "data-group-plate",
+    group!
+  )
   await expect(launcher).toHaveAttribute("data-focused", "true")
   await settled(launcher, thread, shown)
   expect([await x(launcher), await x(thread)]).toEqual(before)
@@ -2958,7 +2960,7 @@ test("keys.toml binds a key, frees one, and the bar names what is wrong", async 
     },
   })
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await firstTask(page)
   await expect(composer).toBeFocused()
   const problem = page.getByRole("status", { name: /^The look: / })
   await expect(problem).toHaveAttribute(
@@ -2967,7 +2969,9 @@ test("keys.toml binds a key, frees one, and the bar names what is wrong", async 
   )
   // Alt+M opens a Pane, as Alt+N still does.
   await page.keyboard.press("Alt+KeyM")
-  const launcher = page.getByRole("region", { name: "New Pane" })
+  const launcher = page.locator(
+    `section[data-tile]:not([data-tile="${await thread.getAttribute("data-tile")}"])`
+  )
   await expect(launcher).toHaveAttribute("data-focused", "true")
   // Alt+W is the Pane's now: nothing closes.
   await page.keyboard.press("Alt+KeyW")
@@ -3118,12 +3122,11 @@ test("no column is narrower than columns.min; Alt+R goes round, Alt+F fills", as
 test("tiles without the focus darken as dim-inactive says", async () => {
   window = await startWindow({ look: "[tile]\ndim-inactive = 0.5\n" })
   const { page } = window
-  const { thread } = await firstThread(page)
+  const { thread } = await firstTask(page)
   const veil = (tile: Locator) =>
     tile.evaluate((e) => getComputedStyle(e, "::after").opacity)
   await expect.poll(() => veil(thread)).toBe("0")
-  await page.keyboard.press("Alt+KeyN")
-  const launcher = page.getByRole("region", { name: "New Pane" })
+  const launcher = await newTile(page)
   await expect(launcher).toHaveAttribute("data-focused", "true")
   await expect.poll(() => veil(thread)).toBe("0.5")
   expect(await veil(launcher)).toBe("0")
@@ -3156,28 +3159,25 @@ test("a column alone fills its workspace, and a second halves it", async () => {
   await expect.poll(shares).toEqual([100])
 })
 
-test("niri's keys: a launcher's letters, heights, the Strip's edges, the room left, the middle and the zoom", async () => {
+test("niri's keys: a new tile's Panes, heights, the Strip's edges, the room left, the middle and the zoom", async () => {
   // Narrow columns, so a third of this window is a third.
   window = await startWindow({ files: FREE, look: "[columns]\nmin = 10\n" })
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await firstTask(page)
   await expect(composer).toBeFocused()
-  const launcher = page.getByRole("region", { name: "New Pane" })
   const terminal = terminalTile(page)
   const x = async (tile: Locator) => (await tile.boundingBox())!.x
   const high = async (tile: Locator) => (await tile.boundingBox())!.height
 
-  // Alt+N, then a letter: T makes the launcher a terminal.
-  await page.keyboard.press("Alt+KeyN")
-  await expect(launcher.locator("kbd", { hasText: "T" })).toBeVisible()
+  // Alt+N, then Terminal in its "or open": the new tile is a terminal.
+  const blank = await newTile(page)
   await page.screenshot({ path: "test-results/4a-launcher-letters.png" })
-  await expect(launcher).toHaveAttribute("data-focused", "true")
-  await page.keyboard.press("KeyT")
+  await offered(blank, "Terminal").click()
   await expect(terminal).toHaveAttribute("data-focused", "true")
-  await expect(launcher).toHaveCount(0)
+  await expect(page.getByRole("group", { name: "Or open" })).toHaveCount(1)
 
   // Heights, in a column of two: the next, even again, a step lower.
-  await page.keyboard.press("Alt+KeyN")
+  let launcher = await newTile(page)
   await page.keyboard.press("Alt+BracketLeft")
   await expect(launcher).toHaveAttribute("data-focused", "true")
   const ratio = async () => (await high(launcher)) / (await high(terminal))
@@ -3225,7 +3225,7 @@ test("niri's keys: a launcher's letters, heights, the Strip's edges, the room le
   await expect.poll(shares).toEqual([67, 33])
 
   // Alt+C: the column in the middle of the screen.
-  await page.keyboard.press("Alt+KeyN")
+  launcher = await newTile(page)
   await expect(launcher).toHaveAttribute("data-focused", "true")
   const strip = page.locator("[data-column]").first().locator("xpath=..")
   const scrolled = () => strip.evaluate((element) => element.scrollLeft)
@@ -3234,9 +3234,8 @@ test("niri's keys: a launcher's letters, heights, the Strip's edges, the room le
   await page.keyboard.press("Alt+KeyC")
   await expect.poll(scrolled).toBeGreaterThan(least + 50)
 
-  // Shift and a letter: one more beside it, and the launcher stays.
-  await page.keyboard.press("Shift+KeyH")
-  const fresh = page.getByRole("region", { name: "New Task" })
+  // One more beside it.
+  const fresh = await newTile(page)
   await expect(fresh).toHaveAttribute("data-focused", "true")
   await expect(launcher).toHaveCount(1)
 
@@ -3312,17 +3311,13 @@ test("the mouse sizes as niri's: the gaps, Alt and the right button, a double cl
   // Narrow columns, so a third of this window is a third.
   window = await startWindow({ files: FREE, look: "[columns]\nmin = 10\n" })
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await firstTask(page)
   await expect(composer).toBeFocused()
   // The Thread out of its Group, so every gap is the inner one.
   await page.keyboard.press("Alt+Shift+BracketRight")
   await expect(page.locator("[data-group-plate]")).toHaveCount(0)
-  const launcher = page.getByRole("region", { name: "New Pane" })
-  await page.keyboard.press("Alt+KeyN")
-  await expect(launcher).toHaveAttribute("data-focused", "true")
-  await page.keyboard.press("KeyT")
+  await openNew(page, "Terminal")
   const terminal = terminalTile(page)
-  await expect(terminal).toHaveAttribute("data-focused", "true")
   const columns = page.locator("[data-column]")
   await expect.poll(() => sharesOf(columns)).toEqual([50, 50])
   const { y } = await within(thread, 0.5, 0.5)
@@ -3381,7 +3376,8 @@ test("the mouse sizes as niri's: the gaps, Alt and the right button, a double cl
 
   // A column of two: the gap between them sizes their heights.
   await page.keyboard.press("Alt+ArrowRight")
-  await page.keyboard.press("Alt+KeyN")
+  const launcher = await newTile(page)
+  await ungroup(page, launcher)
   await page.keyboard.press("Alt+BracketLeft")
   await expect(launcher).toHaveAttribute("data-focused", "true")
   await expect.poll(() => heightOf(terminal)).toBe(50)
@@ -3444,20 +3440,13 @@ async function within(tile: Locator, x: number, y: number) {
 test("the mouse moves Panes as niri's: a header, Alt and the left button, the bar's numbers", async () => {
   window = await startWindow({ files: FREE, look: "[columns]\nmin = 10\n" })
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await firstTask(page)
   await expect(composer).toBeFocused()
-  // Two New Panes; the last one, a terminal.
-  const launchers = page.getByRole("region", { name: "New Pane" })
-  await page.keyboard.press("Alt+KeyN")
-  await expect(launchers).toHaveCount(1)
-  await expect(launchers.first()).toHaveAttribute("data-focused", "true")
-  await page.keyboard.press("Alt+KeyN")
-  await expect(launchers).toHaveCount(2)
-  await expect(launchers.nth(1)).toHaveAttribute("data-focused", "true")
-  await page.keyboard.press("KeyT")
+  // Two new tiles; the last one, a terminal.
+  const launcher = await newTile(page)
+  await ungroup(page, launcher)
+  await openNew(page, "Terminal")
   const terminal = terminalTile(page)
-  await expect(terminal).toHaveAttribute("data-focused", "true")
-  const launcher = launchers.first()
   const [t, term, l] = await Promise.all(
     [thread, terminal, launcher].map((tile) => tile.getAttribute("data-tile"))
   )
@@ -3465,7 +3454,7 @@ test("the mouse moves Panes as niri's: a header, Alt and the left button, the ba
   const hint = page.locator("body > .bg-focus")
   const bar = page.locator("[data-workspace]")
 
-  // The New Pane's header, dragged under the terminal: the hint shows
+  // The new tile's header, dragged under the terminal: the hint shows
   // where, the Pane lifted looks it, and it lands there, focused.
   await settled(terminal, launcher)
   const from = await headerOf(launcher)
@@ -3527,7 +3516,7 @@ test("the mouse moves Panes as niri's: a header, Alt and the left button, the ba
   await expect(bar.nth(1)).toHaveAttribute("aria-current", "true")
 
   // Held over the first workspace's number, it goes there; let go under
-  // the New Pane, it lands under it.
+  // the new tile, it lands under it.
   await settled(terminal)
   const alone = await headerOf(terminal)
   const first = (await bar.nth(0).boundingBox())!
@@ -3544,9 +3533,7 @@ test("the mouse moves Panes as niri's: a header, Alt and the left button, the ba
 
   // Alt and the middle button: sideways the Strip follows and stays where
   // it is let go, the focus where it was; up, the next workspace.
-  await page.keyboard.press("Alt+KeyN")
-  await expect(launchers).toHaveCount(2)
-  const third = launchers.nth(1)
+  const third = await newTile(page)
   await expect(third).toHaveAttribute("data-focused", "true")
   await settled(third)
   const strip = page.locator('[role="group"][aria-hidden="false"] [data-strip]')
@@ -3574,17 +3561,12 @@ test("the mouse moves Panes as niri's: a header, Alt and the left button, the ba
 test("the overview shows every column of a workspace, and a middle click or a cross closes a Pane", async () => {
   window = await startWindow({ files: FREE })
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await firstTask(page)
   await expect(composer).toBeFocused()
-  const launchers = page.getByRole("region", { name: "New Pane" })
-  for (const count of [1, 2, 3]) {
-    await page.keyboard.press("Alt+KeyN")
-    await expect(launchers).toHaveCount(count)
-  }
+  const launchers: Locator[] = []
+  for (let n = 0; n < 3; n++) launchers.push(await newTile(page))
   const [t, a, b, c] = await Promise.all(
-    [thread, ...[0, 1, 2].map((n) => launchers.nth(n))].map((tile) =>
-      tile.getAttribute("data-tile")
-    )
+    [thread, ...launchers].map((tile) => tile.getAttribute("data-tile"))
   )
   await expect.poll(() => layoutOf(page)).toEqual([[t], [a], [b], [c]])
   const strip = page.locator("[data-strip]").first()
@@ -3642,7 +3624,7 @@ test("the overview shows every column of a workspace, and a middle click or a cr
 
   // Its cross, shown as the mouse is over it, closes it too.
   await tileOf(a).hover()
-  await tileOf(a).getByRole("button", { name: "Close New Pane" }).click()
+  await tileOf(a).getByRole("button", { name: "Close New Task" }).click()
   await expect.poll(() => layoutOf(page)).toEqual([[t], [b]])
   await expect(overview).toBeVisible()
 })
@@ -3651,17 +3633,13 @@ test("in the overview a workspace's number carries it up or down, Esc puts it ba
   // Small enough that every workspace shows at once.
   window = await startWindow({ files: FREE, look: "[overview]\nzoom = 0.2\n" })
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await firstTask(page)
   await expect(composer).toBeFocused()
-  // The Thread on workspace 1, a launcher on 2 and one on 3.
+  // The Thread on workspace 1, a new tile on 2 and one on 3.
   const t = await thread.getAttribute("data-tile")
-  const launcher = page.getByRole("region", { name: "New Pane" })
   const opened: (string | null)[] = []
   for (const n of [2, 3]) {
-    await page.keyboard.press("Alt+KeyN")
-    await expect(launcher).toHaveCount(n - 1)
-    const fresh = launcher.and(page.locator('[data-focused="true"]'))
-    await expect(fresh).not.toHaveAttribute("data-tile", opened[0] ?? "")
+    const fresh = await newTile(page)
     opened.push(await fresh.getAttribute("data-tile"))
     await page.keyboard.press(`Alt+Shift+Digit${n}`)
     await onWorkspace(page, String(n))
@@ -3749,10 +3727,9 @@ test("the overview zooms out as far as [overview] zoom says", async () => {
 test("the overview: the arrows and Enter, the window's keys, the drag", async () => {
   window = await startWindow({ files: FREE, look: "[columns]\nmin = 10\n" })
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await firstTask(page)
   await expect(composer).toBeFocused()
-  const launcher = page.getByRole("region", { name: "New Pane" })
-  await page.keyboard.press("Alt+KeyN")
+  const launcher = await newTile(page)
   await expect(launcher).toHaveAttribute("data-focused", "true")
   const [t, l] = await Promise.all(
     [thread, launcher].map((tile) => tile.getAttribute("data-tile"))
@@ -3852,10 +3829,9 @@ test("the overview: the arrows and Enter, the window's keys, the drag", async ()
 test("Alt+[ takes a Pane into a column, Alt+T shows it as a Deck", async () => {
   window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await firstTask(page)
   await expect(composer).toBeFocused()
-  await page.keyboard.press("Alt+KeyN")
-  const launcher = page.getByRole("region", { name: "New Pane" })
+  const launcher = await newTile(page)
   await expect(launcher).toHaveAttribute("data-focused", "true")
   const columns = page.locator("[data-column]")
   await expect(columns).toHaveCount(2)
@@ -3879,7 +3855,7 @@ test("Alt+[ takes a Pane into a column, Alt+T shows it as a Deck", async () => {
   const tile = await launcher.boundingBox()
   expect(bar!.y + bar!.height).toBeLessThanOrEqual(tile!.y)
   await expect(
-    launcher.getByRole("heading", { name: "New Pane" })
+    launcher.getByRole("heading", { name: "New Task" })
   ).toBeVisible()
   await tabs.nth(0).click()
   await expect(thread).toBeVisible()
@@ -3900,19 +3876,13 @@ test("Alt+[ takes a Pane into a column, Alt+T shows it as a Deck", async () => {
 test("Alt+G starts a Group, Alt+Shift+[ takes a column in, and the Group moves whole", async () => {
   window = await startWindow({ files: FREE, look: "[columns]\nmin = 10\n" })
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await firstTask(page)
   await expect(composer).toBeFocused()
-  const launcher = page.getByRole("region", { name: "New Pane" })
   const terminal = terminalTile(page)
   const x = async (tile: Locator) => (await tile.boundingBox())!.x
-  await page.keyboard.press("Alt+KeyN")
-  await expect(launcher.locator("kbd", { hasText: "T" })).toBeVisible()
-  // Its letters are drawn a moment before it takes the focus.
-  await expect(launcher).toHaveAttribute("data-focused", "true")
-  await page.keyboard.press("KeyT")
-  await expect(terminal).toHaveAttribute("data-focused", "true")
-  await page.keyboard.press("Alt+KeyN")
-  await expect(launcher).toHaveAttribute("data-focused", "true")
+  await openNew(page, "Terminal")
+  const launcher = await newTile(page)
+  await ungroup(page, launcher)
   const plates = page.locator("[data-group-plate]")
 
   // A Group of the Thread alone, then the terminal joins it.
@@ -3927,7 +3897,7 @@ test("Alt+G starts a Group, Alt+Shift+[ takes a column in, and the Group moves w
   await expect(plates.last()).toHaveAttribute("data-last", "")
   await page.screenshot({ path: "test-results/group.png" })
 
-  // The launcher passes the Group whole; the Group moves back whole.
+  // The new tile passes the Group whole; the Group moves back whole.
   await page.keyboard.press("Alt+End")
   await page.keyboard.press("Alt+Shift+ArrowLeft")
   await expect
@@ -4124,19 +4094,14 @@ test("a Group's handle carries it, and a Pane dropped inside its end joins it", 
     look: "[columns]\nmin = 10\n[groups]\nhandle = true\n",
   })
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await firstTask(page)
   await expect(composer).toBeFocused()
-  const launcher = page.getByRole("region", { name: "New Pane" })
-  await page.keyboard.press("Alt+KeyN")
-  await expect(launcher).toHaveCount(1)
-  await page.keyboard.press("Alt+KeyN")
-  await expect(launcher).toHaveCount(2)
-  await expect(launcher.nth(1)).toHaveAttribute("data-focused", "true")
-  await page.keyboard.press("KeyT")
+  const launcher = await newTile(page)
+  await ungroup(page, launcher)
+  await openNew(page, "Terminal")
   const terminal = terminalTile(page)
-  await expect(terminal).toHaveAttribute("data-focused", "true")
   const x = async (tile: Locator) => (await tile.boundingBox())!.x
-  // The Thread and the launcher, a Group; the terminal beside it.
+  // The Thread and the new tile, a Group; the terminal beside it.
   await page.keyboard.press("Alt+Home")
   await page.keyboard.press("Alt+KeyG")
   await page.keyboard.press("Alt+ArrowRight")
@@ -4188,19 +4153,14 @@ test("Alt and a grouped Pane's header carry its whole Group, and a note says so"
     look: "[columns]\nmin = 10\n",
   })
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await firstTask(page)
   await expect(composer).toBeFocused()
-  const launcher = page.getByRole("region", { name: "New Pane" })
-  await page.keyboard.press("Alt+KeyN")
-  await expect(launcher).toHaveCount(1)
-  await page.keyboard.press("Alt+KeyN")
-  await expect(launcher).toHaveCount(2)
-  await expect(launcher.nth(1)).toHaveAttribute("data-focused", "true")
-  await page.keyboard.press("KeyT")
+  const launcher = await newTile(page)
+  await ungroup(page, launcher)
+  await openNew(page, "Terminal")
   const terminal = terminalTile(page)
-  await expect(terminal).toHaveAttribute("data-focused", "true")
   const x = async (tile: Locator) => (await tile.boundingBox())!.x
-  // The Thread and the launcher, a Group; the terminal beside it.
+  // The Thread and the new tile, a Group; the terminal beside it.
   await page.keyboard.press("Alt+Home")
   await page.keyboard.press("Alt+KeyG")
   await page.keyboard.press("Alt+ArrowRight")
@@ -4215,7 +4175,7 @@ test("Alt and a grouped Pane's header carry its whole Group, and a note says so"
   const moving = page.getByText("Moving the whole Group", { exact: true })
   const lifted = page.locator("[data-column][data-lifted]")
 
-  // Alt held, the launcher's header past the terminal's middle: the whole
+  // Alt held, the new tile's header past the terminal's middle: the whole
   // Group goes, and looks lifted as it does.
   const from = await headerOf(launcher)
   await page.keyboard.down("Alt")
@@ -4238,7 +4198,7 @@ test("Alt and a grouped Pane's header carry its whole Group, and a note says so"
   await settled(thread, launcher, terminal)
 
   // Without Alt, the note says what it would do; Alt pressed and let go
-  // on the way switches, and let go without it, the launcher goes alone,
+  // on the way switches, and let go without it, the new tile goes alone,
   // out of its Group, to the terminal's left.
   const again = await headerOf(launcher)
   await page.mouse.move(again.x, again.y)
@@ -4286,26 +4246,20 @@ test("a Thread picked in the sidebar comes to the Strip's left, beside it", asyn
     look: "[columns]\nmin = 10\n",
   })
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await firstTask(page)
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread.getByText("You said: hello")).toBeVisible()
-  const launcher = page.getByRole("region", { name: "New Pane" })
-  await page.keyboard.press("Alt+KeyN")
-  await expect(launcher).toHaveCount(1)
-  await page.keyboard.press("Alt+KeyN")
-  await expect(launcher).toHaveCount(2)
-  await expect(launcher.nth(1)).toHaveAttribute("data-focused", "true")
-  await page.keyboard.press("KeyT")
+  const launcher = await newTile(page)
+  await openNew(page, "Terminal")
   const terminal = terminalTile(page)
   await expect(terminal).toHaveAttribute("data-focused", "true")
-  await page.keyboard.press("Alt+KeyN")
-  await expect(launcher).toHaveCount(2)
-  // The Thread second: a New Pane, it, the terminal and another.
+  await newTile(page)
+  // The Thread second: a new tile, it, the terminal and another.
   await page.keyboard.press("Alt+Home")
   await page.keyboard.press("Alt+Shift+ArrowRight")
   await page.keyboard.press("Alt+Home")
-  await expect(launcher.first()).toHaveAttribute("data-focused", "true")
+  await expect(launcher).toHaveAttribute("data-focused", "true")
   await settled(thread, terminal)
   expect(await fromLeft(page, thread)).toBeGreaterThan(50)
 
@@ -4367,12 +4321,7 @@ async function freeThenRow(window: Window) {
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread.getByText("You said: hello")).toBeVisible()
-  await page.keyboard.press("Alt+KeyN")
-  await page
-    .getByRole("region", { name: "New Pane" })
-    .getByRole("button", { name: "Terminal" })
-    .click()
-  await expect(terminalTile(page)).toBeVisible()
+  await openNew(page, "Terminal")
   await page.keyboard.press("Alt+Enter")
   const box = page
     .getByRole("region", { name: "New Task" })
@@ -4787,11 +4736,10 @@ test("in the row, Alt+Shift+N takes a Pane in no Group alone, and onto another P
   await page.keyboard.press("Alt+KeyW")
   await expect(hello).toHaveCount(0)
   for (const count of [1, 2]) {
+    const blank = on(1).getByRole("region", { name: "New Task" })
     await page.keyboard.press("Alt+KeyN")
-    await expect(
-      on(1).getByRole("region", { name: "New Pane" })
-    ).toHaveAttribute("data-focused", "true")
-    await page.keyboard.press("KeyT")
+    await expect(blank).toHaveAttribute("data-focused", "true")
+    await offered(blank, "Terminal").click()
     await expect(terminals(1)).toHaveCount(count)
   }
 
@@ -4839,10 +4787,9 @@ test("in the row, Alt+Shift+N takes a Pane in no Group alone, and onto another P
 test("a tab in a Deck's bar carries its Pane", async () => {
   window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await firstTask(page)
   await expect(composer).toBeFocused()
-  await page.keyboard.press("Alt+KeyN")
-  const launcher = page.getByRole("region", { name: "New Pane" })
+  const launcher = await newTile(page)
   await expect(launcher).toHaveAttribute("data-focused", "true")
   const [t, l] = await Promise.all(
     [thread, launcher].map((tile) => tile.getAttribute("data-tile"))
@@ -4873,7 +4820,7 @@ test("columns grow and go to their new places on the look's motion", async () =>
     look: `[motion.resize]\n${slow}\n[motion.move]\n${slow}\n`,
   })
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await firstTask(page)
   await expect(composer).toBeFocused()
   const column = thread.locator("xpath=ancestor::*[@data-column][1]")
   const share = () =>
@@ -4895,8 +4842,7 @@ test("columns grow and go to their new places on the look's motion", async () =>
   await expect.poll(share).toBeGreaterThan(0.65)
 
   // The Thread changes places with the column on its right: it goes there.
-  await page.keyboard.press("Alt+KeyN")
-  const launcher = page.getByRole("region", { name: "New Pane" })
+  const launcher = await newTile(page)
   await expect(launcher).toHaveAttribute("data-focused", "true")
   await page.keyboard.press("Alt+Shift+ArrowLeft")
   const slide = () => column.evaluate((e: HTMLElement) => e.style.translate)
@@ -4908,10 +4854,9 @@ test("columns slide over as the sidebar comes or goes, and a key after it slides
   const slow = 'easing = { duration-ms = 1500, curve = "linear" }'
   window = await startWindow({ look: `[motion.move]\n${slow}\n` })
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await firstTask(page)
   await expect(composer).toBeFocused()
-  await page.keyboard.press("Alt+KeyN")
-  const launcher = page.getByRole("region", { name: "New Pane" })
+  const launcher = await newTile(page)
   await expect(launcher).toHaveAttribute("data-focused", "true")
   const column = thread.locator("xpath=ancestor::*[@data-column][1]")
   const slide = () => column.evaluate((e: HTMLElement) => e.style.translate)
@@ -4943,13 +4888,17 @@ test("a tile fades in as it opens and fades out where it was as it closes", asyn
     look: `[motion.open]\n${slow}\n[motion.close]\n${slow}\n`,
   })
   const { page } = window
-  const { composer } = await firstThread(page)
+  const { thread, composer } = await firstThread(page)
   await expect(composer).toBeFocused()
   const opacity = (tile: Locator) =>
     tile.evaluate((e) => Number(getComputedStyle(e).opacity))
 
+  // Not `newTile`, which waits for it: it is read as it comes.
+  const first = await thread.getAttribute("data-tile")
   await page.keyboard.press("Alt+KeyN")
-  const launcher = page.getByRole("region", { name: "New Pane" })
+  const launcher = page
+    .getByRole("region", { name: "New Task" })
+    .and(page.locator(`:not([data-tile="${first}"])`))
   await expect(launcher).toBeVisible()
   expect(await opacity(launcher)).toBeLessThan(0.9)
   // It grows from half its size, as niri's.
@@ -4965,7 +4914,7 @@ test("a tile fades in as it opens and fades out where it was as it closes", asyn
   await page.keyboard.press("Alt+KeyW")
   await expect(launcher).toBeHidden()
   const ghost = page.locator("[aria-hidden=true][inert]", {
-    hasText: "What should this tile show?",
+    hasText: "or open",
   })
   await expect(ghost).toHaveCount(1)
   expect(await ghost.evaluate((e: HTMLElement) => e.style.left)).toBe(
@@ -4977,15 +4926,13 @@ test("a tile fades in as it opens and fades out where it was as it closes", asyn
   await expect(ghost).toHaveCount(0)
 
   // One that goes stays where it was on the screen as the Strip scrolls.
-  await page.keyboard.press("Alt+KeyN")
-  await page.keyboard.press("Alt+KeyN")
-  await expect(launcher).toHaveCount(2)
+  const two = [await newTile(page), await newTile(page)]
   const middle = (e: Element) => {
     const { left, right } = e.getBoundingClientRect()
     return (left + right) / 2
   }
   // Where it shows once the Strip has scrolled to it.
-  const newest = launcher.last().locator("xpath=..")
+  const newest = two[1]!.locator("xpath=..")
   let shown = NaN
   await expect
     .poll(async () => {
@@ -5002,11 +4949,10 @@ test("a tile fades in as it opens and fades out where it was as it closes", asyn
     .toBe(0)
   await expect(ghost).toHaveCount(0)
   await page.keyboard.press("Alt+KeyW")
-  await expect(launcher).toHaveCount(0)
+  await expect(two[0]!).toHaveCount(0)
 
   // A terminal fades out with its screen on it.
-  await page.keyboard.press("Alt+KeyN")
-  await launcher.getByRole("button", { name: "Terminal" }).click()
+  await openNew(page, "Terminal")
   const screen = page.getByRole("region", { name: "Terminal screen" })
   await expect(screen).toHaveAttribute("data-state", "running")
   await page.keyboard.type("echo drawn\n")
@@ -5778,7 +5724,7 @@ async function followed(
 test("a Thread's marks are its host's: unread and read, archived and back, each holds through a reload (ADR 0096)", async () => {
   window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await firstTask(page)
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread).toHaveAccessibleName("hello")
@@ -5799,11 +5745,7 @@ test("a Thread's marks are its host's: unread and read, archived and back, each 
   const shelf = placeOf(sidebar, "Archive")
   await expect(done).toBeHidden()
   // Another Pane has the focus, so nothing reads the Thread again.
-  await page.keyboard.press("Alt+KeyN")
-  await expect(page.getByRole("region", { name: "New Pane" })).toHaveAttribute(
-    "data-focused",
-    "true"
-  )
+  await newTile(page)
   const menu = async (item: RegExp) => {
     await row.click({ button: "right" })
     await page.getByRole("menuitem", { name: item }).click()
@@ -5859,7 +5801,7 @@ test("a Thread the focus only passes keeps its mark; one looked at for agents.to
     files: { "config/agents.toml": "seen-after = 5\n" },
   })
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await firstTask(page)
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread).toHaveAccessibleName("hello")
@@ -5880,8 +5822,7 @@ test("a Thread the focus only passes keeps its mark; one looked at for agents.to
     .toBe(true)
   await expect(row.getByRole("img", { name: "Working" })).toBeHidden()
   await expect(done).toBeHidden()
-  await page.keyboard.press("Alt+KeyN")
-  const other = page.getByRole("region", { name: "New Pane" })
+  const other = await newTile(page)
   await expect(other).toHaveAttribute("data-focused", "true")
   const unread = async () => {
     await row.click({ button: "right" })
@@ -6131,11 +6072,7 @@ test("what closes over a Pane leaves its keys: typed on a Thread with the Drawer
 
   // A terminal reads keys only in its own field, whichever way the menu
   // was opened.
-  await page.keyboard.press("Alt+KeyN")
-  await page
-    .getByRole("region", { name: "New Pane" })
-    .getByRole("button", { name: "Terminal" })
-    .click()
+  await openNew(page, "Terminal")
   const screen = terminalTile(page).getByRole("region", {
     name: "Terminal screen",
   })
@@ -7649,11 +7586,7 @@ test("the drawer's New Thread changes Project in the drawer, and the workspace u
     .getByRole("navigation", { name: "Workspaces" })
     .getByRole("button", { name: "Workspace 1" })
     .click()
-  await page.keyboard.press("Alt+KeyN")
-  await page
-    .getByRole("region", { name: "New Pane" })
-    .getByRole("button", { name: "Terminal" })
-    .click()
+  await openNew(page, "Terminal")
   const terminal = terminalTile(page)
   const screen = terminal.getByRole("region", { name: "Terminal screen" })
   await expect(screen).toHaveAttribute("data-state", "running")
@@ -7782,13 +7715,12 @@ test("a Pane pops out into a window of its own, its place keeps a stand-in, and 
 test("the Pane menu sizes a column, and the header's right, double and middle clicks work it", async () => {
   window = await startWindow({ look: "[columns]\nmin = 10\n" })
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await firstTask(page)
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread.getByText("You said: hello")).toBeVisible()
   const tile = page.getByRole("region", { name: "hello" })
-  await page.keyboard.press("Alt+KeyN")
-  const launcher = page.getByRole("region", { name: "New Pane" })
+  const launcher = await newTile(page)
   await expect(launcher).toHaveAttribute("data-focused", "true")
   const columns = page.locator("[data-column]")
   await expect.poll(() => sharesOf(columns)).toEqual([50, 50])
@@ -7869,9 +7801,8 @@ test("Alt+Up and Down go on past a column's end to the workspace there, and with
   const thread = page.getByRole("region", { name: "hello" })
   await expect(thread.getByText("You said: hello")).toBeVisible()
   const on = (n: string) => onWorkspace(page, n)
-  // A launcher on the workspace below, the Thread alone on this one.
-  await page.keyboard.press("Alt+KeyN")
-  const launcher = page.getByRole("region", { name: "New Pane" })
+  // A new tile on the workspace below, the Thread alone on this one.
+  const launcher = await newTile(page)
   await expect(launcher).toHaveAttribute("data-focused", "true")
   await page.keyboard.press("Alt+Shift+Digit2")
   await on("2")
@@ -7893,8 +7824,8 @@ test("Alt+Up and Down go on past a column's end to the workspace there, and with
   await on("1")
   await expect(thread).toHaveAttribute("data-focused", "true")
 
-  // With Shift the Thread goes along, as a column beside the launcher.
-  // The workspace it left, empty, goes as niri's: the launcher's is the
+  // With Shift the Thread goes along, as a column beside the new tile.
+  // The workspace it left, empty, goes as niri's: the new tile's is the
   // first now, drawn so before the engine answers (ADR 0088, T-pred).
   await page.keyboard.press("Alt+Shift+ArrowDown")
   await on("1")
@@ -7903,24 +7834,23 @@ test("Alt+Up and Down go on past a column's end to the workspace there, and with
   const workspace = page.locator(ON_SCREEN)
   await expect(workspace.getByRole("region", { name: "hello" })).toBeVisible()
   await expect(
-    workspace.getByRole("region", { name: "New Pane" })
+    workspace.getByRole("region", { name: "New Task" })
   ).toBeVisible()
 })
 
 test("Alt+Shift+PageUp and PageDown move the workspace on screen, never under the empty one", async () => {
   window = await startWindow({ files: FREE })
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await firstTask(page)
   await expect(composer).toBeFocused()
   const on = (n: string) => onWorkspace(page, n)
-  // The Thread on workspace 1, a launcher on 2, the empty one under.
-  await page.keyboard.press("Alt+KeyN")
-  const launcher = page.getByRole("region", { name: "New Pane" })
+  // The Thread on workspace 1, a new tile on 2, the empty one under.
+  const launcher = await newTile(page)
   await expect(launcher).toHaveAttribute("data-focused", "true")
   await page.keyboard.press("Alt+Shift+Digit2")
   await on("2")
 
-  // Up, the launcher's workspace goes first, and stays on screen.
+  // Up, the new tile's workspace goes first, and stays on screen.
   await page.keyboard.press("Alt+Shift+PageUp")
   await on("1")
   await expect(launcher).toHaveAttribute("data-focused", "true")
@@ -8307,11 +8237,7 @@ test("moving a No Project folder waits for its Turn and terminals", async () => 
   await expect(
     thread.getByRole("button", { name: /^Worked for/ })
   ).toBeVisible()
-  await page.keyboard.press("Alt+KeyN")
-  await page
-    .getByRole("region", { name: "New Pane" })
-    .getByRole("button", { name: "Terminal" })
-    .click()
+  await openNew(page, "Terminal")
   const terminal = terminalTile(page)
   await expect(
     terminal.getByRole("region", { name: "Terminal screen" })
@@ -8370,22 +8296,6 @@ test("a tool's images show when opened, enlarge on a click, and remain after a r
       await expect(thread.getByText("The screenshots are ready.")).toBeVisible()
     }
   }
-})
-
-test("the launcher's letter picks its Pane with Alt still held from Alt+N", async () => {
-  window = await startWindow()
-  const { page } = window
-  const { composer } = await firstThread(page)
-  await expect(composer).toBeFocused()
-  const launcher = page.getByRole("region", { name: "New Pane" })
-  await page.keyboard.down("Alt")
-  await page.keyboard.press("KeyN")
-  await expect(launcher).toHaveAttribute("data-focused", "true")
-  // Alt+B is no key of the window's, so the launcher's B takes it.
-  await page.keyboard.press("KeyB")
-  await page.keyboard.up("Alt")
-  await expect(page.getByRole("textbox", { name: "Address" })).toBeVisible()
-  await expect(launcher).toBeHidden()
 })
 
 test("an Agent binds Banda's keys for its Person: Alt+M fills the column, Ctrl+Alt+H opens an address (ADR 0071)", async () => {

@@ -38,7 +38,7 @@ something to the Window, or writes a platform part.
              │ device port          │            Widgets        actions you run
              └┬───────┬──────┬──────┘
          Bar  │ Sidebar│     middle ──► Tiling («композер»): arrangement, Tiles, motion ──► Panes
-              │        │                Top layer: Banda menu · launcher · Drawer · Quick Look · dialogs · toasts
+              │        │                Top layer: Banda menu · Drawer · Quick Look · dialogs · toasts
    An App gives:   Actions · Panes · Widgets · Items (item@1, Slots) · call@1 · facts · intent handlers
    An App reads:   its args · Here (in a Widget) · its own data (query / follow)
    An App acts by: a command · its own or the platform's action id · an intent

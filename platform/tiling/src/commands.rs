@@ -337,6 +337,7 @@ pub fn open(
         };
         place = placing::place(list, &facts.leads, asked);
     }
+    let replaces = instead.is_some();
     let opening = Opening {
         width: width.or_else(|| facts.width(&shows.kind)),
         shown: shows,
@@ -349,6 +350,10 @@ pub fn open(
     let pane = model::open(list, opening, seed)?;
     if new && grouped {
         model::group_pane(list, pane, seed)?;
+    } else if replaces {
+        // In a Group's one Pane's place, and no Group's by its kind: loose,
+        // as it would have opened beside (ADR 0134, decision 2).
+        model::loosen_alone(list, pane)?;
     }
     if let Some(other) = away {
         model::close(list, other, seed)?;

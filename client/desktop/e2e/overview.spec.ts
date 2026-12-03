@@ -4,6 +4,7 @@ import { expect, type Locator, test } from "@playwright/test"
 import {
   firstThread,
   GLASS,
+  newTile,
   startWindow,
   wallpaper,
   type Window,
@@ -137,14 +138,14 @@ for (const ring of [0, 3]) {
     await expect(composer).toBeFocused()
     const id = await thread.getAttribute("data-tile")
     const real = page.locator(`section[data-tile="${id}"]`)
-    await page.keyboard.press("Alt+KeyN")
-    const launcher = page.getByRole("region", { name: "New Pane" })
+    const launcher = await newTile(page)
     await expect(launcher).toHaveAttribute("data-focused", "true")
     const other = page.locator(
       `section[data-tile="${await launcher.getAttribute("data-tile")}"]`
     )
     await page.keyboard.press("Alt+ArrowLeft")
-    await expect(composer).toBeFocused()
+    // The new tile is a new Task too, with a Message box of its own.
+    await expect(real).toHaveAttribute("data-focused", "true")
     await expect
       .poll(() =>
         real.evaluate((element) => {
@@ -275,8 +276,7 @@ test("the overview zooms live workspaces, reverses halfway, and returns focus af
   const id = await thread.getAttribute("data-tile")
   const real = page.locator(`section[data-tile="${id}"]`)
   const stack = page.locator(`[data-stack]:has(section[data-tile="${id}"])`)
-  await page.keyboard.press("Alt+KeyN")
-  const launcher = page.getByRole("region", { name: "New Pane" })
+  const launcher = await newTile(page)
   await expect(launcher).toHaveAttribute("data-focused", "true")
   const other = await launcher.getAttribute("data-tile")
   const otherPane = page.locator(`section[data-tile="${other}"]`)
@@ -342,7 +342,7 @@ test("overview frames stay aligned on resize, and reduced motion and motion off 
   await expect(
     thread.getByText("Hello", { exact: false }).first()
   ).toBeVisible()
-  await page.keyboard.press("Alt+KeyN")
+  const blank = await newTile(page)
   await page.emulateMedia({ reducedMotion: "reduce" })
   const stack = page.locator("[data-stack]").first()
   await page.keyboard.press("Alt+KeyO")
@@ -375,10 +375,7 @@ test("overview frames stay aligned on resize, and reduced motion and motion off 
   await page.screenshot({ path: "test-results/overview-polished-narrow.png" })
   await page.keyboard.press("Escape")
   await expect(page.locator("[data-overview-state]")).toHaveCount(0)
-  await expect(page.getByRole("region", { name: "New Pane" })).toHaveAttribute(
-    "data-focused",
-    "true"
-  )
+  await expect(blank).toHaveAttribute("data-focused", "true")
 
   await page.emulateMedia({ reducedMotion: "no-preference" })
   writeFileSync(

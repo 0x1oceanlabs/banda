@@ -24,6 +24,7 @@ import { install, read, reset, resetTexts } from "./motion-probe"
 import {
   FREE,
   newTerminal,
+  openNew,
   pressInPage,
   startWindow,
   textOf,
@@ -89,11 +90,7 @@ test("a terminal draws nothing while it is hidden, and has drawn what it printed
   // least: the last two show, and the first is far past the left edge.
   await newTerminal(page)
   for (let i = 1; i < 4; i++) {
-    await page.keyboard.press("Alt+KeyN")
-    await page
-      .getByRole("region", { name: "New Pane" })
-      .getByRole("button", { name: "Terminal" })
-      .click()
+    await openNew(page, "Terminal")
     await expect(terminals).toHaveCount(i + 1)
     await expect(terminals.nth(i)).toHaveAttribute("data-state", "running")
   }
@@ -234,11 +231,7 @@ test("a terminal and a browser's page take each size their Tile gives them, and 
   window = await startWindow({ files: FREE })
   const { app, page, dir } = window
   const screen = await newTerminal(page)
-  await page.keyboard.press("Alt+KeyN")
-  await page
-    .getByRole("region", { name: "New Pane" })
-    .getByRole("button", { name: "Browser" })
-    .click()
+  await openNew(page, "Browser")
   const bar = page.getByRole("textbox", { name: "Address" })
   await bar.fill(address)
   await bar.press("Enter")

@@ -5,6 +5,8 @@ import {
   bandaMenu,
   firstThread,
   git,
+  newTile,
+  offered,
   setInFront,
   startWindow,
   type Window,
@@ -41,12 +43,11 @@ test("the Diff shows a Project's changes by scope, as T3 Code's, and reads again
   git(folder, "add", "staged.ts")
   writeFileSync(join(folder, "new.test.ts"), "test()\n")
 
-  await page.keyboard.press("Alt+KeyN")
-  const launcher = page.getByRole("region", { name: "New Pane" })
+  const launcher = await newTile(page)
   await expect(launcher).toHaveAttribute("data-focused", "true")
   // The Diff is offered once the launcher knows the engine runs git.
   await expect(launcher.getByRole("button", { name: /Diff/ })).toBeVisible()
-  await page.keyboard.press("KeyD")
+  await offered(launcher, /Diff/).click()
   const diff = page.getByRole("region", { name: "Diff" })
   await expect(diff).toBeVisible()
 
@@ -127,11 +128,10 @@ test("the Diff scrolls under the wheel, as its own view, not only its file tree"
   git(folder, "commit", "-qm", "First")
   for (let f = 0; f < 6; f++) writeFileSync(join(folder, `f${f}.ts`), body(2))
 
-  await page.keyboard.press("Alt+KeyN")
-  const launcher = page.getByRole("region", { name: "New Pane" })
+  const launcher = await newTile(page)
   await expect(launcher.getByRole("button", { name: /Diff/ })).toBeVisible()
   await expect(launcher).toHaveAttribute("data-focused", "true")
-  await page.keyboard.press("KeyD")
+  await offered(launcher, /Diff/).click()
   const diff = page.getByRole("region", { name: "Diff" })
   await expect(diff.locator("header")).toContainText("6 files")
   await diff.getByRole("button", { name: "Expand all files" }).click()
@@ -248,11 +248,10 @@ test("the Diff stages, unstages and reverts a hunk, a file and all, as the Codex
   writeFileSync(join(folder, "new.txt"), "new\n")
   const status = () => git(folder, "status", "--porcelain").trimEnd()
 
-  await page.keyboard.press("Alt+KeyN")
-  const launcher = page.getByRole("region", { name: "New Pane" })
+  const launcher = await newTile(page)
   await expect(launcher).toHaveAttribute("data-focused", "true")
   await expect(launcher.getByRole("button", { name: /Diff/ })).toBeVisible()
-  await page.keyboard.press("KeyD")
+  await offered(launcher, /Diff/).click()
   const diff = page.getByRole("region", { name: "Diff" })
   const scope = diff.getByRole("button", { name: "Scope" })
   await scope.click()

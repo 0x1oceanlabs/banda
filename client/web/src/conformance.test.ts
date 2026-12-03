@@ -11,13 +11,10 @@
  * that comes to open elsewhere passes as it does.
  */
 import type { JsonValue } from "@banda/contract"
-import type { AnyPaneKind } from "@banda/ui/module"
 import { type Conformance, conformance } from "@banda/ui/testing/conformance"
-import { createElement } from "react"
 import { expect, test, vi } from "vitest"
-import { KindsContext } from "./launcher"
 import { modules } from "./modules"
-import { KINDS, windowModule } from "./registry"
+import { windowModule } from "./registry"
 
 /** The kinds that opened elsewhere before the kit came: only these may
  * wait for it. */
@@ -139,8 +136,6 @@ const GIVEN: Record<
   string,
   Omit<Conformance<{ [key: string]: JsonValue }>, "kind">
 > = {
-  // New Pane on arc, which runs every App: a click on each kind it offers.
-  "window.launcher": { modules: ["agents", "terminal", "files", "git"] },
   // The Diff on arc, on a change of one file: each of its buttons, Stage
   // and Revert among them, but those that only read. Its Unstaged scope,
   // as the one it opens on has no Stage or Revert to play.
@@ -244,24 +239,9 @@ const GIVEN: Record<
   },
 }
 
-/** Each kind as the Window mounts it: New Pane with the kinds the Window
- * hands it (`PaneMount`), which the kit does not. */
-const mounted = (kind: AnyPaneKind): AnyPaneKind =>
-  kind.kind === "window.launcher"
-    ? {
-        ...kind,
-        Pane: (props) =>
-          createElement(KindsContext, {
-            value: KINDS,
-            children: createElement(kind.Pane, props),
-          }),
-      }
-    : kind
-
 const elsewhere = [...modules, windowModule]
   .flatMap((module) => module.panes ?? [])
   .filter((kind) => kind.elsewhere)
-  .map(mounted)
 
 test("only kinds that open elsewhere wait for the kit, or are given to it, each for its steps", () => {
   const ids = elsewhere.map(({ kind }) => kind)

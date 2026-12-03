@@ -5,6 +5,8 @@ import {
   bandaMenu,
   firstThread,
   FREE,
+  newTile,
+  openNew,
   sharesOf,
   startWindow,
   textOf,
@@ -680,8 +682,7 @@ test("Usage never becomes a tile: the launcher and an empty workspace leave it o
   window = await startWindow()
   const { page } = window
   await firstThread(page)
-  await page.keyboard.press("Alt+KeyN")
-  const launcher = page.getByRole("region", { name: "New Pane" })
+  const launcher = await newTile(page)
   await expect(launcher).toHaveAttribute("data-focused", "true")
   await expect(launcher.getByRole("button", { name: /New Task/ })).toBeVisible()
   await expect(launcher.getByRole("button", { name: /Usage/ })).toHaveCount(0)
@@ -918,11 +919,7 @@ test("Terminal: terminal.toml's rows write the file, and a terminal open follows
   const file = join(dir, "config/terminal.toml")
   await firstThread(page)
   await expect(page.getByRole("region", { name: "New Task" })).toBeVisible()
-  await page.keyboard.press("Alt+KeyN")
-  await page
-    .getByRole("region", { name: "New Pane" })
-    .getByRole("button", { name: "Terminal" })
-    .click()
+  await openNew(page, "Terminal")
   const screen = page.getByRole("region", { name: "Terminal screen" })
   await expect(screen).toHaveAttribute("data-state", "running")
   await screen.click()

@@ -24,8 +24,6 @@ export const threadPane = definePane<ThreadArgs>({
   // No line under it: the messages fade out under it (ADR 0031).
   header: "bare",
   start: NEW_THREAD,
-  // A Thread starts with its Harness.
-  letter: "H",
   // On its Project's workspace, with the Project's other Agents (ADR
   // 0065): in which Flow is the Tiling's to say, by its own file (ADR
   // 0127, decision 4), so it is said whatever the Flow.

@@ -23,9 +23,9 @@ import { toast } from "@banda/ui/components/sonner"
 import { fileNow } from "@banda/ui/lib/look"
 import { type Action, takes, type WindowApi } from "@banda/ui/module"
 import { type PaneState, paneOf } from "@banda/ui/pane"
-import { launcher } from "../launcher"
+import { firstOf } from "../launcher"
 import { columnsOf } from "../look"
-import { leads, showsOf } from "../registry"
+import { KINDS, leads, showsOf } from "../registry"
 import { sayArranged, unarrange, undoesNow } from "./arranged"
 import {
   type Change,
@@ -666,21 +666,23 @@ export const TILING_ACTIONS: readonly Action<Tiling>[] = [
     run: (tiling: Tiling) => tiling.change((w) => go(w, n - 1)),
   })),
   {
-    // The launcher, where the Person is, as any Pane a key opens.
+    // A new tile, where the Person is, as any Pane a key opens: it shows
+    // the first Pane the Window offers, a new Task while Tasks run, whose
+    // start offers the others in its place (ADR 0143, decision 2).
     id: "pane.new",
     section: "Panes",
     title: "New Pane",
     keys: [{ code: "KeyN", mod: true }],
-    run: (tiling) =>
+    run: (tiling) => {
+      const first = firstOf(KINDS)
+      if (!first?.start) return
+      const pane = paneOf(first, first.start)
       tiling.change((w) =>
-        placed(
-          w,
-          tiling.here.get().project,
-          paneOf(launcher, {}),
-          tiling.placing(),
-          { again: true }
-        )
-      ),
+        placed(w, tiling.here.get().project, pane, tiling.placing(), {
+          again: true,
+        })
+      )
+    },
   },
   {
     id: "pane.close",

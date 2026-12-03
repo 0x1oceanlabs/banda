@@ -71,7 +71,6 @@ test("a Pane shows while the engine runs its module, or always for a module with
   expect(kindRuns("agents.task", ["agents"])).toBe(true)
   expect(kindRuns("terminal.terminal", ["agents"])).toBe(false)
   expect(kindRuns("browser.browser", [])).toBe(true)
-  expect(kindRuns("window.launcher", [])).toBe(true)
   expect(kindRuns("nobody.knows", ["nobody"])).toBe(false)
   expect(watches.map(({ module }) => module.id)).toEqual([
     "agents",
@@ -80,7 +79,7 @@ test("a Pane shows while the engine runs its module, or always for a module with
   ])
 })
 
-test("the launcher and an empty workspace offer every Pane a Person can start but Usage, which comes as the Sheet (ADR 0102, decision 5)", () => {
+test("a new tile and an empty workspace offer every Pane a Person can start but Usage, which comes as the Sheet (ADR 0102, decision 5)", () => {
   const running = ["agents", "terminal", "harnesses"]
   const kinds = (panes: { kind: string }[]) => panes.map((pane) => pane.kind)
   expect(kinds(startable(running))).toContain("harnesses.usage")

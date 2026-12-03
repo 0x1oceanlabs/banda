@@ -509,7 +509,7 @@ test("pane.pick takes a Project and a Pane, as an Item carries it, and goes to i
   })
 })
 
-test("pane.close takes away what lies over the Panes while it shows, else closes the Pane in focus; pane.new opens the launcher where the Person is, for the engine to place", () => {
+test("pane.close takes away what lies over the Panes while it shows, else closes the Pane in focus; pane.new opens a new Task where the Person is, for the engine to place (ADR 0143, decision 2)", () => {
   const state = open(start(), "project-a", thread("t1"), { place: "right" })
   const steps: Step[] = []
   const over = { shows: true }
@@ -529,7 +529,7 @@ test("pane.close takes away what lies over the Panes while it shows, else closes
   const asked = paramsOf(steps[1])
   expect(asked).toMatchObject({
     project: "project-b",
-    kind: "window.launcher",
+    kind: "agents.task",
     again: true,
     from: focused(state)!.id,
   })

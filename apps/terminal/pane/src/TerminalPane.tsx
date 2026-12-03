@@ -122,7 +122,6 @@ export const terminalPane = definePane<TerminalArgs>({
   identity: (args) => ({ ...args, typed: null }),
   icon: TerminalIcon,
   start: NEW_TERMINAL,
-  letter: "T",
   // The shell runs on its Project's machine and this device only draws
   // it (ADR 0106, decision 4).
   elsewhere: true,

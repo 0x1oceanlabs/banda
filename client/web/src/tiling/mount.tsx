@@ -47,7 +47,7 @@ import {
 } from "@banda/ui/lib/previewers"
 import type { AnyPaneKind, Args } from "@banda/ui/module"
 import type { PaneProps, PaneState, Runs } from "@banda/ui/pane"
-import { KindsContext } from "../launcher"
+import { insteadOf, KindsContext } from "../launcher"
 import { KINDS, kindAct, kindOf, kindRuns, showsOf } from "../registry"
 
 /** What a Pane's host hands it to act on its place. */
@@ -316,6 +316,11 @@ export function PaneMount({
             {...(alone && { alone })}
             {...handle}
             {...handles}
+            instead={insteadOf(KINDS, kind, pane, {
+              engine,
+              open: handle.open,
+              runs: handles.runs,
+            })}
           />
         </Previewers>
       </KindsContext>

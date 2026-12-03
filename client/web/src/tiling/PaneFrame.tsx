@@ -41,7 +41,6 @@ import {
   SquareArrowDownLeftIcon,
   SquareArrowOutUpRightIcon,
 } from "lucide-react"
-import { launcher } from "../launcher"
 import { kindOf, labelOf, sayLabel, showsOf, useLabel } from "../registry"
 import {
   type KeptHosts,
@@ -296,8 +295,6 @@ export const PaneFrame = memo(function PaneFrame({
     project ??
     reach.shown?.projects.find((one) => one.id === entry.project) ??
     shows?.project
-  const launches =
-    entry.pane.kind === launcher.kind && there !== undefined && summary
   // What the Slot in its header is given: the Pane alone. What fills it
   // finds the Item the Pane shows itself (#943).
   const slot = { project: entry.project, pane: entry.pane }
@@ -468,16 +465,7 @@ export const PaneFrame = memo(function PaneFrame({
                   {detail}
                 </span>
               )}
-              {/* New Pane on another machine says where what it opens
-                  opens: "in banda on arc", the machine in the Slot. */}
-              {launches && (
-                <span className="flex min-w-0 shrink-0 items-center gap-1.5 text-meta text-muted-foreground">
-                  in
-                  <ProjectName project={summary} />
-                  on
-                </span>
-              )}
-              {mixed && !item && !launches && summary && (
+              {mixed && !item && summary && (
                 <ProjectName
                   project={summary}
                   className="shrink-0 gap-1 rounded-small bg-muted px-1.5 text-meta text-muted-foreground"
