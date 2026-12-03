@@ -92,6 +92,10 @@ export type ThreadArgs = {
   /** A new Thread's draft's key, kept once something is written in it, so
    * the draft is there after a restart (#838). */
   draft?: string
+  /** A Thread not yet started will work in a Copy of its Project's folder
+   * (ADR 0145): kept with the draft, so a reload does not take the choice
+   * back. */
+  copy?: true
 }
 
 /** A Thread not yet started, on this computer's first Harness. */
@@ -337,9 +341,16 @@ export function useThreadSession({
   const defaults = everyDefaults?.[harness]
   // Whether a Thread not yet started will work in a Copy of its Project's
   // folder (ADR 0145): chosen at its start, said with its first message.
-  const [inCopy, setInCopy] = useState(false)
-  const noCopy = defaults?.no_copy
-  const copy = thread === null && !unplaced && inCopy && noCopy === undefined
+  // Kept in the Pane's args, as its draft is: a reload does not take it
+  // back. None of it in No Project, whose folder is the Task's own.
+  const placed = Boolean(machine) && project !== machine && !args.scratch
+  const copy = thread === null && placed && args.copy === true
+  const chooseCopy = (to: boolean) => {
+    const next = { ...args }
+    if (to) next.copy = true
+    else delete next.copy
+    update(next)
+  }
   const [drafts, setDrafts] = useState<Record<string, Settings>>({})
   const draftOf = (id: string) =>
     drafts[id] ??
@@ -688,7 +699,7 @@ export function useThreadSession({
     /** Where a Thread not yet started will work (ADR 0145): in a Copy of
      * its own, or its Project's folder; why not a Copy, when it cannot;
      * and how to choose. None of it for one in No Project. */
-    works: unplaced ? undefined : { copy, why: noCopy, choose: setInCopy },
+    works: placed ? { copy, choose: chooseCopy } : undefined,
     /** Whether the Person looks at the Thread, not only passes it. */
     looking,
     /** For the Pane's pointer and key inputs, which count as looking. */

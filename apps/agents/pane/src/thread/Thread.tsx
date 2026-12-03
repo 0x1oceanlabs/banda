@@ -660,7 +660,6 @@ export function Thread(props: PaneProps<ThreadArgs>) {
                     engine={engine}
                     project={project}
                     copy={works.copy}
-                    why={works.why}
                     disabled={sending}
                     onChange={works.choose}
                   />

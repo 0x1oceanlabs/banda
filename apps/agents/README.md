@@ -26,11 +26,12 @@ PR.
   is gone fails and says so. A new Task's start says where it will work
   in one quiet line under its phrase, which is the button that changes it
   (`composer/WorksIn.tsx`; variant A of the ADR's mocks): "Works in
-  banda's folder", or "Works in a copy of its own". `agents.defaults`
-  says why a Copy cannot be made there (`no_copy`, the Copier's own
-  words, as for a folder that is no git repository), and the menu shows
-  that under the choice it turns off. A Task in No Project has no such
-  line. Not yet: the pass naming the Copy, so the
+  banda's folder", or "Works in a copy of its own". Its menu asks the
+  engine whether a Copy can be made there each time it opens
+  (`projects.may_copy`), and shows the reason under the choice it turns
+  off, as for a folder that is no git repository; an engine from before
+  Copies turns it off too. The choice is kept with the draft
+  (`ThreadArgs.copy`). A Task in No Project has no such line. Not yet: the pass naming the Copy, so the
   Agent's own `banda` calls act there; the Panes beside it; and finding,
   as the engine starts, a Copy whose Task is gone (#2079).
 - **A Thread is a session with a Harness** (ADR 0006). The first message

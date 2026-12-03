@@ -8817,10 +8817,6 @@ async fn a_task_started_in_a_copy_works_in_its_copys_folder_not_the_projects() {
     let (plain, view) = world.finish(None, "hello").await;
     assert_eq!(view.thread.copy, None);
     assert_eq!(world.copies().await.len(), 1);
-    // What a new Task starts with says whether it may work in a Copy.
-    assert_eq!(world.defaults().await.get("no_copy"), None);
-    std::fs::write(world.folder().await.join("plain"), "").unwrap();
-    assert_eq!(world.defaults().await["no_copy"], "A Copy needs git here.");
     // The list says each one's, a Task put off for Later too.
     let hour = banda_kernel::now_ms() + 3_600_000;
     (world.later(world.person(), &plain, Some(hour)).await).unwrap();

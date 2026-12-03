@@ -74,6 +74,11 @@ crate::methods! {
         /// call may then name the Copy beside its Project, to act in the
         /// Copy's folder.
         command copy(OneCopy) -> crate::ProjectCopy, Manage;
+        /// Whether a Copy of a Project's folder can be made, and why not
+        /// in plain words, as for a folder that is no git repository:
+        /// what a new Task's start says before anyone asks for one. A
+        /// failure to find out says no reason: making one will.
+        call may_copy(OneProject) -> MayCopy, Read;
         /// What removing a Copy would lose: work that is nowhere else.
         call copy_lost(OneCopy) -> crate::Lost, Read;
         /// Removes a Copy, its folder and all. Refused while that would
@@ -211,6 +216,16 @@ struct OneCopy {
     project: ProjectId,
     /// Lower letters, digits and hyphens: `quiet-sounds-3f2a`.
     name: String,
+}
+
+/// Whether a Project's folder can be copied.
+#[derive(Serialize, TS)]
+#[ts(export)]
+pub struct MayCopy {
+    /// Why not, in plain words; none when it can.
+    #[ts(optional)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    why: Option<String>,
 }
 
 #[derive(Deserialize, TS)]
@@ -514,6 +529,22 @@ impl Kernel {
     ) -> Result<crate::ProjectCopy, Refusal> {
         access::within(ask.only, Some(project))?;
         self.project(project).await?.copy(&name).await
+    }
+
+    async fn may_copy(
+        &self,
+        ask: Own<'_>,
+        OneProject { project }: OneProject,
+    ) -> Result<MayCopy, Refusal> {
+        access::within(ask.only, Some(project))?;
+        let asked = self.project(project).await?.may_copy().await;
+        // What makes Copies says no by `invalid`; anything else is a
+        // failure to ask, which turns nothing off.
+        let why = match asked {
+            Err(refused) if refused.code == crate::Code::Invalid => Some(refused.message),
+            _ => None,
+        };
+        Ok(MayCopy { why })
     }
 
     async fn copy_lost(

@@ -40,7 +40,9 @@ it.
 - Making and removing run as the Person's own git, hooks and filters and
   all; reading what would be lost is Banda's own bookkeeping.
 - A Project whose folder is no repository's top, or whose repository has
-  no commit, gets none, and is told why.
+  no commit, gets none, and is told why: `Worktrees::takes` says so
+  before anyone asks for one, as `invalid`, which a new Task's start
+  shows (`projects.may_copy`).
 
 ## Its decisions
 
