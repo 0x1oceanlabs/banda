@@ -102,7 +102,6 @@ export const Strip = memo(function Strip({
   frame,
   onStep,
   onStart,
-  home,
 }: {
   workspace: Workspace
   /**
@@ -144,8 +143,6 @@ export const Strip = memo(function Strip({
   onStep: (by: 1 | -1) => void
   /** Opens a first Pane on this empty workspace, in `project`. */
   onStart: (pane: PaneState, project: ProjectId) => void
-  /** Where a Pane started on a workspace no Project owns goes. */
-  home: ProjectId
 }) {
   const holdsMod = useHoldsMod()
   const scroller = useRef<HTMLDivElement>(null)
@@ -189,11 +186,7 @@ export const Strip = memo(function Strip({
   // What its start's Pane changed of its args, kept while the drawer or
   // another workspace hides it, and dropped once the workspace has a Pane.
   const [startArgs, setStartArgs] = useState<Args>()
-  const [wasEmpty, setWasEmpty] = useState(empty)
-  if (wasEmpty !== empty) {
-    setWasEmpty(empty)
-    if (!empty) setStartArgs(undefined)
-  }
+  if (!empty && startArgs) setStartArgs(undefined)
 
   // Columns grow, shrink and go to new places on the look's springs.
   const motion = useRef(new ColumnMotion())
@@ -443,7 +436,6 @@ export const Strip = memo(function Strip({
       {empty && (live || selected) && (
         <div className="absolute inset-0 flex flex-col gap-(--gap-inner) p-(--gap-outer) pl-[calc(var(--gap-outer)+var(--sidebar-inset))]">
           <Start
-            project={workspace.project ?? home}
             args={startArgs}
             modules={modules}
             focused={live}

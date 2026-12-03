@@ -64,7 +64,7 @@ export const firstOf = (kinds: Kinds): AnyPaneKind | undefined =>
 /** Whether `pane` shows nothing yet: no one thing where its kind says
  * what it shows, as a Task not started with whatever account and Project
  * were picked for it; its kind's start as it is, otherwise. */
-const atStart = (kind: AnyPaneKind, pane: PaneState) =>
+export const atStart = (kind: AnyPaneKind, pane: PaneState) =>
   kind.start !== undefined &&
   (kind.shows
     ? (kind.shows(pane.args) ?? null) === null
