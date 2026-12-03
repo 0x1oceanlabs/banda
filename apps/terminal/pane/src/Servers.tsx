@@ -145,7 +145,7 @@ function Row({
   const by = server.by === "agent" ? "Agent" : "Terminal"
   return (
     <DropdownMenuItem
-      className="gap-2 py-1.5"
+      className="py-1.5"
       title="Opens in a browser Pane; Ctrl-click or ⌘-click opens it in your browser. Delete stops it."
       onClick={open}
       onKeyDown={(event) => {

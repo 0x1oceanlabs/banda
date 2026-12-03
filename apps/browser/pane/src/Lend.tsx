@@ -139,11 +139,7 @@ export function LendButton({
             {name ? `${words} in ${name}` : words}
           </DropdownMenuLabel>
           {threads.map((thread) => (
-            <DropdownMenuItem
-              key={thread.id}
-              className="gap-2"
-              onClick={() => onLend(thread)}
-            >
+            <DropdownMenuItem key={thread.id} onClick={() => onLend(thread)}>
               <ThreadMark listed={thread} className="size-3.5" />
               <span className="min-w-0 flex-1 truncate">{thread.title}</span>
               <span
