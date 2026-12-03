@@ -145,7 +145,8 @@ async function measured({ page }: Laid, widths: readonly number[]) {
  * picture no longer than a model reads one. */
 async function checked(
   { page, session, logs }: Laid,
-  width: number
+  width: number,
+  appearance: Previewed["appearance"]
 ): Promise<Previewed> {
   const height = await page.evaluate<number>(MEASURE)
   const tall = Math.max(1, Math.min(TALLEST, height))
@@ -163,6 +164,8 @@ async function checked(
     height,
     console: logs.said(),
     pictures: [{ mime: "image/png", data }],
+    // The scheme the look gave: a theme with one has no other.
+    appearance,
   }
 }
 
@@ -191,5 +194,7 @@ export function checkVisual(
   const html = text(params, "html")
   const width = widthOf(params.width)
   const look = lookOf(params, params.appearance === "dark")
-  return inPage(browser, html, width, look, (laid) => checked(laid, width))
+  return inPage(browser, html, width, look, (laid) =>
+    checked(laid, width, look.theme)
+  )
 }

@@ -543,8 +543,10 @@ banda_kernel::methods! {
         /// answers its picture, its height and what its console said:
         /// errors and warnings. Check every Visual with it before
         /// show_visual, fix what it shows, and pass show_visual its
-        /// height. It shows your Person nothing and keeps nothing. The
-        /// page's rules are show_visual's.
+        /// height. It shows your Person nothing and keeps nothing. Its
+        /// appearance says the colours it was laid out in: a theme with
+        /// one scheme has no other to check. The page's rules are
+        /// show_visual's.
         call preview_visual(PreviewVisual) -> Previewed, Read, tool "preview_visual";
         /// Drafts an issue about a Problem of Banda's for your Person to
         /// send to Banda on GitHub, as the Banda skill's `problems` topic
@@ -936,6 +938,10 @@ pub struct Previewed {
     /// Its console's errors and warnings, the first 20.
     pub console: Vec<Logged>,
     pub pictures: Vec<Picture>,
+    /// The colours it was laid out in: not those asked for where this
+    /// machine's theme has the other scheme alone.
+    #[serde(default)]
+    pub appearance: Appearance,
     /// The local images it names that did not go in, each `path: why`;
     /// show_visual refuses the page until they do.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
