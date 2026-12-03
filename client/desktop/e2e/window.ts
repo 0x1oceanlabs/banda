@@ -585,8 +585,11 @@ export async function firstThread(
     .getByRole("button", { name: "Close New Task", exact: true })
     .click()
   await newProject(page, "Work", mod)
-  const composer = page.getByRole("textbox", { name: "Message to Fake AI" })
-  const thread = page.locator("section").filter({ has: composer })
+  // Its tile's, never the start an empty workspace shows in its place.
+  const thread = page.locator("section[data-tile]").filter({
+    has: page.getByRole("textbox", { name: "Message to Fake AI" }),
+  })
+  const composer = thread.getByRole("textbox", { name: "Message to Fake AI" })
   return { thread, composer }
 }
 
@@ -836,7 +839,7 @@ export async function sendAndLeave(
   await composer.press("Enter")
   // The first message must have started it, so the new one is the only
   // New Thread.
-  const thread = composer.locator("xpath=ancestor::section[1]")
+  const thread = composer.locator("xpath=ancestor::section[@data-tile][1]")
   await expect(thread).not.toHaveAccessibleName("New Task")
   await page.keyboard.press("Alt+Enter")
   await expect(page.getByRole("region", { name: "New Task" })).toBeVisible()

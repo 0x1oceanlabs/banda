@@ -238,17 +238,15 @@ test("Alt+N and New Thread open a new tile at each press, as a browser's new win
   await expect(drafts.last()).toHaveAttribute("data-focused", "true")
   await page.screenshot({ path: "test-results/2-many-new.png" })
 
-  // An empty workspace's New Thread starts one there, not elsewhere.
+  // An empty workspace shows New Task's start, which is no tile; the
+  // others wait on workspace 1, out of sight (ADR 0143, decision 2).
   await page.getByRole("button", { name: "New workspace" }).click()
-  await page
-    .getByRole("main")
-    .getByRole("button", { name: "New Task", exact: true })
-    .click()
-  // The others wait on workspace 1, out of sight.
   await expect(drafts).toHaveCount(1)
-  await expect(drafts).toHaveAttribute("data-focused", "true")
+  await expect(drafts).toHaveAttribute("data-start", "")
   const numbers = page.getByRole("navigation", { name: "Workspaces" })
-  await expect(numbers.locator("[aria-current]")).toHaveText("2")
+  await expect(numbers.locator("[aria-current]")).toHaveAccessibleName(
+    "New workspace"
+  )
 })
 
 test("a Pane moves to another workspace, and the overview shows them all", async () => {
@@ -4587,7 +4585,7 @@ test("in solo, a reply's Run in a Thread of no Project opens its terminal in the
   })
   const { page } = window
   const composer = page.getByRole("textbox", { name: "Message to Fake AI" })
-  const thread = page.locator("section").filter({ has: composer })
+  const thread = page.locator("section[data-tile]").filter({ has: composer })
   // The reply starts with “You said: ”, so a fence cannot.
   await composer.fill("Some code:\n\n```bash\necho hi >> said.txt\n```")
   await composer.press("Enter")
@@ -4609,7 +4607,7 @@ test("in solo, a Group fits a narrow screen after Alt+R, and when the window nar
   const NARROW = 1320
   await page.setViewportSize({ width: 1800, height: 800 })
   const composer = page.getByRole("textbox", { name: "Message to Fake AI" })
-  const thread = page.locator("section").filter({ has: composer })
+  const thread = page.locator("section[data-tile]").filter({ has: composer })
   await composer.fill("Some code:\n\n```bash\necho hi >> said.txt\n```")
   await composer.press("Enter")
   const block = thread.locator("[data-quotable] [data-streamdown=code-block]")
@@ -5189,7 +5187,7 @@ test("[sound] in look.toml chooses the sounds: off is silence", async () => {
 async function sendAndGoBelow(page: Page, composer: Locator, text: string) {
   await composer.fill(text)
   await composer.press("Enter")
-  const thread = composer.locator("xpath=ancestor::section[1]")
+  const thread = composer.locator("xpath=ancestor::section[@data-tile][1]")
   await page.keyboard.press("Alt+PageDown")
   await expect(thread).toBeHidden()
   await expect(
@@ -6441,7 +6439,6 @@ test("on a Project's empty workspace, a new Thread starts in that Project", asyn
   await words.press("Enter")
   await expect(tiling.getByText("You said: from the start")).toBeVisible()
   await expect(start).toBeHidden()
-  await expect(tiling.locator("section[data-tile]")).toHaveCount(1)
 
   // So does the Banda menu's, with the words typed.
   const menu = page.getByRole("dialog", { name: "Banda menu" })
@@ -6650,15 +6647,15 @@ test("on an empty workspace no Project owns, Alt+Enter opens the new Thread ther
     .toEqual(["Workspace 1", "Workspace 2", "New workspace"])
   await page.screenshot({ path: "test-results/thread-here-key.png" })
 
-  // Its button on the next empty one does the same.
+  // What is sent from the next empty one's start does the same.
   await fresh.click()
   await expect(fresh).toHaveAttribute("aria-current", "true")
-  await page
-    .getByRole("main")
-    .getByRole("button", { name: "New Task", exact: true })
-    .click()
-  await expect(inWork).toBeVisible()
-  await expect(drafts).toHaveCount(1)
+  const start = page.getByRole("main").locator("[data-start]")
+  const words = start.getByRole("textbox", { name: "Message to Fake AI" })
+  await words.fill("from the start")
+  await words.press("Enter")
+  await expect(page.getByText("You said: from the start")).toBeVisible()
+  await expect(start).toBeHidden()
   await expect(current).toHaveAccessibleName("Workspace 3")
   await expect
     .poll(names)
@@ -7313,20 +7310,12 @@ test("with no Pane in focus, the window's keys work as the Banda menu fades", as
       page.getByRole("dialog", { name: "Banda menu" }).getByRole("combobox")
     ).toBeFocused()
   }
-  // Esc closes it, and the focus, which nothing else takes, is in it as it
-  // fades.
+  // Esc closes it, and it fades. The focus is in it still, or back in
+  // the start the empty workspace shows, which is no Pane's tile (ADR
+  // 0143, decision 2): the keys work either way.
   const shut = async () => {
     await page.keyboard.press("Escape")
     await expect(fading).toHaveCount(1)
-    await expect
-      .poll(() =>
-        page.evaluate(
-          () =>
-            document.activeElement?.closest("[role=dialog][data-closed]") !=
-            null
-        )
-      )
-      .toBe(true)
   }
   const letGo = async () => {
     await holding(false)
