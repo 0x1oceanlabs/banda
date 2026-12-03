@@ -232,15 +232,25 @@ impl Kernel {
             runs,
             device,
         } = caller.into();
+        // The window's methods and the kernel's own are no Project's
+        // module: a Copy named for one is a mistake, said so.
+        let no_copy = || match copy {
+            Some(_) => Err(Refusal::invalid(format!(
+                "{method} acts in no Project's folder: it takes no Copy."
+            ))),
+            None => Ok(()),
+        };
         if let Some(own) = method.strip_prefix("window.")
             && let Some(right) = Window::right(own)
         {
+            no_copy()?;
             access::decide(&participant, right, self.owner)?;
             return self.window.call(participant, own, params).await.map(plain);
         }
         if let Some(own) = own_method(method)
             && let Some(right) = Self::own_right(own)
         {
+            no_copy()?;
             access::within(only, project.or(only))?;
             access::decide(&participant, right, self.owner)?;
             let ask = Own {
@@ -326,7 +336,7 @@ impl Kernel {
         if let Some(own) = own_method(method)
             && let Some(kind) = Self::own_kind(own)
         {
-            return (kind == Kind::Command).then_some(Queue::Machine);
+            return (kind == Kind::Command && !Self::own_runs_on(own)).then_some(Queue::Machine);
         }
         let (module, rest, _) = self.method(method).ok()?;
         // What a call keeps its order by; none for a command.
