@@ -13,6 +13,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@banda/ui/components/popover"
+import { MENU_BUTTON, MENU_LABEL, MENU_SEPARATOR } from "@banda/ui/lib/menu-row"
 import { cn } from "@banda/ui/lib/utils"
 import {
   CheckIcon,
@@ -83,14 +84,10 @@ export function HowPicker({
         {fast?.on && <ZapIcon aria-hidden fill="currentColor" />}
       </PopoverTrigger>
       {/* It floats as the chat's popups do (ADR 0058): a block's corner. */}
-      <PopoverContent
-        side="top"
-        align="end"
-        className="w-72 gap-0 rounded-card p-1"
-      >
+      <PopoverContent side="top" align="end" className="w-72 gap-0 p-1">
         <Heading>Model</Heading>
         {how.all.length === 0 ? (
-          <p className="px-2.5 pb-1.5 text-meta text-muted-foreground">
+          <p className="px-2 pb-1.5 text-meta text-muted-foreground">
             {name} says its models once it has run a Thread. This one starts on
             its default.
           </p>
@@ -111,9 +108,7 @@ export function HowPicker({
               icon={<LayoutGridIcon />}
               name="All models"
               about={String(how.all.length)}
-              end={
-                <ChevronRightIcon className="size-4 text-muted-foreground" />
-              }
+              end={<ChevronRightIcon />}
               onClick={() => close(acts.onAll)(undefined)}
             />
           </>
@@ -236,7 +231,7 @@ export function AllModels({
         aria-label="Models"
         className="flex max-h-[calc(100%-3rem)] w-[min(28.75rem,calc(100%-2rem))] flex-col rounded-card bg-popover shadow-float ring-1 ring-foreground/12"
       >
-        <div className="flex items-center gap-2 px-3.5 pt-3 pb-1 font-semibold">
+        <div className="flex items-center gap-2 px-3 pt-3 pb-1 font-semibold">
           Models
           <span className="rounded-small px-1.5 text-small font-normal text-muted-foreground ring-1 ring-border">
             {title}
@@ -309,7 +304,7 @@ function Section({
 }) {
   return (
     <div role="group" aria-label={name}>
-      <div className="flex justify-between px-2.5 pt-2 pb-1 text-meta font-medium text-muted-foreground">
+      <div className={cn(MENU_LABEL, "flex justify-between")}>
         <span>{name}</span>
         <span className="tabular-nums">{count}</span>
       </div>
@@ -339,7 +334,7 @@ function ModelRow({
         type="button"
         role="option"
         aria-selected={on}
-        className="flex min-w-0 flex-1 items-center gap-2.5 py-1.5 pl-2.5 text-left outline-none"
+        className="flex min-h-7.5 min-w-0 flex-1 items-center gap-2 py-1 pl-2 text-left outline-none"
         onClick={() => onPick(value)}
       >
         <span className="flex min-w-0 flex-1 flex-col">
@@ -381,15 +376,11 @@ function ModelRow({
 }
 
 function Heading({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="px-2.5 pt-2 pb-1 text-meta font-medium text-muted-foreground">
-      {children}
-    </div>
-  )
+  return <div className={MENU_LABEL}>{children}</div>
 }
 
 function Rule() {
-  return <div className="mx-1.5 my-1 h-px bg-border" />
+  return <div className={MENU_SEPARATOR} />
 }
 
 function Item({
@@ -414,7 +405,7 @@ function Item({
       type="button"
       role={role}
       aria-checked={checked}
-      className="flex w-full items-center gap-2.5 rounded-control px-2.5 py-1.5 text-left text-ui outline-none hover:bg-accent focus-visible:bg-accent [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground"
+      className={MENU_BUTTON}
       onClick={onClick}
     >
       {icon}

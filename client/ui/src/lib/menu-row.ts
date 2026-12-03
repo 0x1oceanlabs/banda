@@ -18,3 +18,9 @@ export const MENU_SEPARATOR = "pointer-events-none mx-1.5 my-1 h-px bg-border"
 
 /** A row's key, at its right, as plain words: "Alt+W". */
 export const MENU_KEY = "ml-auto text-meta text-muted-foreground"
+
+/** A row that is a button of a popover's own, where the popover is no
+ * menu: the row's size and corner, lit under the pointer and in focus,
+ * its own icon 16 px and muted. */
+export const MENU_BUTTON =
+  "flex min-h-7.5 w-full items-center gap-2 rounded-control px-2 py-1 text-left text-ui outline-none focus-visible:bg-accent enabled:hover:bg-accent [&>svg]:shrink-0 [&>svg:not([class*='size-'])]:size-4 [:where(&>svg.lucide)]:text-muted-foreground"
