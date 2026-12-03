@@ -720,7 +720,7 @@ test("Usage never becomes a tile: the launcher and an empty workspace leave it o
   await page.getByRole("button", { name: "New workspace" }).click()
   const empty = page.getByRole("main")
   await expect(
-    empty.getByRole("button", { name: "New Task", exact: true })
+    empty.locator("[data-start]").getByRole("group", { name: "Or open" })
   ).toBeVisible()
   await expect(empty.getByRole("button", { name: /Usage/ })).toHaveCount(0)
 })
