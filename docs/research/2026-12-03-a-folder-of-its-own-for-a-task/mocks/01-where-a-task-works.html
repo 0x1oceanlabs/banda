@@ -1,0 +1,373 @@
+<!doctype html>
+<!-- prettier-ignore -->
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Where a new Task works: its Project's folder, or a Copy of its own</title>
+<link rel="stylesheet" href="../../../design/kit/kit.css" />
+<style>
+  body { margin: 0; }
+  .b-kit { --font-sans: "Inter Variable", Inter, "Adwaita Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Noto Sans", sans-serif; }
+  .pg-screen { min-height: 100vh; padding: 28px; }
+  .pg-window { flex: 1; padding-bottom: 28px; }
+  .pg-head { display: flex; flex-direction: column; gap: 6px; padding: 14px 24px 2px; }
+  .pg-head h1 { margin: 0; font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: -0.012em; }
+  .pg-lead { margin: 0; max-width: 100ch; font-size: 13.5px; line-height: 20px; color: var(--muted-foreground); }
+  .pg-lead b { font-weight: 500; color: var(--foreground); }
+  .pg-toc { display: flex; flex-wrap: wrap; gap: 2px; margin: 6px 0 0 -9px; }
+  .pg-toc a { display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 9px; border-radius: var(--r-control); font-size: 12.5px; color: var(--muted-foreground); text-decoration: none; white-space: nowrap; }
+  .pg-toc a b { font-weight: 600; color: var(--foreground); }
+  .pg-sec { padding: 30px 16px 14px; }
+  .pg-sec-head { display: flex; flex-direction: column; gap: 4px; padding: 0 8px 14px; }
+  .pg-sec-head h2 { margin: 0; display: flex; align-items: baseline; gap: 10px; font-size: 15px; line-height: 22px; font-weight: 600; }
+  .pg-id { font-size: 13px; font-weight: 600; color: var(--muted-foreground); }
+  .pg-note { margin: 0; max-width: 104ch; font-size: 13px; line-height: 19px; color: var(--muted-foreground); }
+  .pg-note b { font-weight: 500; color: var(--foreground); }
+  .pg-cap { padding: 0 8px; font-size: 12.5px; line-height: 18px; color: var(--muted-foreground); }
+  .pg-cap b { font-weight: 500; color: var(--foreground); }
+  .pg-fig { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .pg-fig > .b-tile { flex: none; }
+  .pg-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+  .pg-a { display: grid; grid-template-columns: 256px minmax(0, 1fr) 280px; gap: 8px; align-items: stretch; }
+  .pg-a > .b-sidebar { width: auto; }
+  .pg-notes { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 4px 0 0 18px; font-size: 13px; line-height: 19px; color: var(--muted-foreground); }
+  .pg-notes h3 { margin: 0 0 -6px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--foreground); }
+  .pg-notes b { font-weight: 500; color: var(--foreground); }
+  .pg-qs { margin: 0; padding: 0 8px 0 28px; display: flex; flex-direction: column; gap: 10px; max-width: 104ch; font-size: 13.5px; line-height: 20px; }
+  .pg-qs span { color: var(--muted-foreground); }
+  .pg-qs b { font-weight: 600; }
+  .pg-rows { display: flex; flex-direction: column; gap: 14px; max-width: 760px; padding: 0 8px; }
+  .pg-row-cap { font-size: 12.5px; line-height: 18px; color: var(--muted-foreground); padding: 0 2px 6px; }
+  .pg-row-cap b { font-weight: 500; color: var(--foreground); }
+  @media (max-width: 1100px) {
+    .pg-a { grid-template-columns: minmax(0, 1fr); }
+    .pg-a > .b-sidebar { display: none; }
+    .pg-notes { padding-left: 8px; }
+    .pg-two { grid-template-columns: minmax(0, 1fr); }
+  }
+
+  .x-tile { height: 640px; }
+  .x-tile.is-tall { height: 700px; }
+  .x-foot { flex: none; position: relative; }
+
+  /* The start: whom, where, and what was done there last. */
+  .x-start { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 18px; padding: 24px; }
+  .x-to-wrap { position: relative; }
+  .x-to { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px 4px; font-size: 18px; line-height: 28px; font-weight: 500; letter-spacing: -0.008em; color: var(--muted-foreground); }
+  .x-to-pick { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 8px; border-radius: var(--r-control); color: var(--foreground); }
+  .x-to-pick:hover, .x-to-pick.is-open { background: var(--raised); }
+  .x-to-pick .b-emblem { width: 18px; height: 18px; }
+  .x-to-pick .b-sign { width: 18px; height: 18px; font-size: 10px; border-radius: 5px; }
+  .x-to-pick .x-chev { width: 14px; height: 14px; color: var(--muted-foreground); }
+  .x-to-pick .x-on { font-size: 18px; color: var(--muted-foreground); font-weight: 500; }
+  .x-why { margin-top: -10px; font-size: var(--text-meta); color: var(--muted-foreground); text-align: center; }
+  .x-recent { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 1px; }
+  .x-recent-h { display: flex; justify-content: space-between; padding: 0 8px 4px; font-size: var(--text-meta); color: var(--muted-foreground); }
+  .x-recent .b-row .b-title { color: color-mix(in oklab, var(--foreground) 85%, transparent); }
+  .x-recent .b-row .x-key { display: none; }
+  .x-recent .b-row.is-hl { background: var(--hover); }
+  .x-recent .b-row.is-hl .b-time { display: none; }
+  .x-recent .b-row.is-hl .x-key { display: inline-flex; }
+
+  /* Menus. */
+  .x-pop { position: absolute; z-index: 5; width: 340px; padding: 4px; }
+  .x-pop.is-down { top: calc(100% + 6px); left: 50%; translate: -50% 0; }
+  .x-pop .b-menu-label { display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 4px; }
+  .x-pop .b-menu-label .b-key { font-weight: 400; margin-left: auto; }
+  .x-opt { display: flex; align-items: center; gap: 10px; min-height: 30px; padding: 4px 8px; border-radius: var(--r-item); }
+  .x-opt.is-hl { background: color-mix(in oklab, var(--foreground) 8%, var(--floating)); }
+  .x-opt-main { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; white-space: nowrap; overflow: hidden; }
+  .x-opt-name { font-weight: 500; flex: none; }
+  .x-opt-about { min-width: 0; overflow: hidden; color: var(--muted-foreground); font-size: var(--text-meta); }
+  .x-opt-end { flex: none; display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-meta); color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+  .x-opt .b-icon.x-check { width: 15px; height: 15px; color: var(--foreground); }
+  .x-opt.is-out .x-opt-name, .x-opt.is-out .b-emblem { opacity: 0.5; }
+  .x-opt .b-emblem { width: 15px; height: 15px; flex: none; }
+  .x-opt .b-sign { width: 15px; height: 15px; }
+  .x-slot { width: 15px; flex: none; display: grid; place-items: center; color: var(--muted-foreground); }
+  .x-warn { color: var(--warning); }
+  .x-find { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; margin-bottom: 2px; border-bottom: 1px solid var(--border); color: var(--muted-foreground); font-size: 13px; }
+  .x-find .b-icon { width: 14px; height: 14px; }
+  .x-quiet { padding: 4px 8px 6px; font-size: 11.5px; line-height: 16px; color: var(--muted-foreground); }
+  .x-seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; margin: 2px 8px 6px; padding: 2px; border-radius: var(--r-control); background: color-mix(in oklab, var(--foreground) 6%, var(--floating)); }
+  .x-seg button { height: 26px; border-radius: 8px; font-size: var(--text-meta); color: var(--muted-foreground); }
+  .x-seg button.is-on { background: var(--floating); color: var(--foreground); font-weight: 500; box-shadow: 0 0 0 1px var(--border), 0 1px 2px rgb(0 0 0 / 0.12); }
+  .x-seg button.is-top { color: var(--effort-top); }
+  .x-switch { width: 28px; height: 16px; border-radius: 8px; background: color-mix(in oklab, var(--foreground) 16%, transparent); position: relative; flex: none; }
+  .x-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--floating); box-shadow: 0 1px 2px rgb(0 0 0 / 0.3); }
+  .x-blue .b-emblem { color: #6aa8ff !important; }
+  .x-green .b-emblem { color: #5fc58a !important; }
+  .x-docked-head { font-size: var(--text-meta); font-weight: 600; color: var(--foreground); display: flex; align-items: center; gap: 6px; }
+  .b-ctl.is-open { background: var(--raised); color: var(--foreground); }
+  .b-ctl .b-emblem { width: 14px; height: 14px; }
+  /* A box alone, for the states strip. */
+  .x-solo-tile { padding: 12px; flex: none; }
+  .x-solo { padding: 0; max-width: none; margin: 0; }
+  .x-solo-tile.is-narrow { max-width: 420px; }
+  .b-send.is-stop { background: var(--raised); color: var(--foreground); }
+  .b-send.is-stop .b-icon { display: none; }
+  .x-tile { height: 520px; }
+  .x-tile.is-tall { height: 600px; }
+  .x-tile.is-low { height: 300px; }
+  .pg-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; }
+  @media (max-width: 1100px) { .pg-three { grid-template-columns: minmax(0, 1fr); } }
+  .x-pick-id { display: inline-flex; align-items: center; justify-content: center; height: 18px; padding: 0 6px; margin-right: 6px; border-radius: 6px; font-size: 11px; font-weight: 600; background: var(--raised); color: var(--foreground); }
+  .x-to-pick .b-icon.x-lead { width: 16px; height: 16px; color: var(--muted-foreground); }
+  .x-opt-two { align-items: flex-start; padding: 7px 8px; }
+  .x-opt-two .x-opt-main { flex-direction: column; align-items: flex-start; gap: 1px; white-space: normal; }
+  .x-opt-two .x-opt-about { line-height: 17px; }
+  .x-opt-two .x-slot { margin-top: 2px; }
+  .x-opt-two .x-opt-end { margin-top: 2px; }
+  .x-foot-note { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px 4px; font-size: 11.5px; line-height: 16px; color: var(--muted-foreground); }
+  .x-foot-note b { font-weight: 500; color: var(--foreground); }
+  .x-sub { margin-top: -8px; display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-meta); color: var(--muted-foreground); }
+  .x-sub .b-icon { width: 13px; height: 13px; }
+  .x-mono { font-family: var(--font-mono); font-size: 12px; }
+  .x-ask { width: 100%; max-width: 420px; margin: auto; padding: 18px; display: flex; flex-direction: column; gap: 10px; border-radius: var(--r-card); background: var(--floating); box-shadow: 0 0 0 1px var(--border), 0 12px 32px rgb(0 0 0 / 0.28); }
+  .x-ask h4 { margin: 0; font-size: 14px; line-height: 20px; font-weight: 600; }
+  .x-ask p { margin: 0; font-size: 13px; line-height: 19px; color: var(--muted-foreground); }
+  .x-ask p b { font-weight: 500; color: var(--foreground); }
+  .x-ask-foot { display: flex; justify-content: flex-end; gap: 8px; padding-top: 6px; }
+  .x-head-where { display: inline-flex; align-items: center; gap: 5px; margin-left: 8px; font-size: var(--text-meta); color: var(--muted-foreground); }
+  .x-head-where .b-icon { width: 12px; height: 12px; }
+</style>
+</head>
+<body class="b-kit" id="kit">
+<div class="b-screen pg-screen">
+  <div class="b-window pg-window" id="win">
+
+    <header class="b-bar">
+      <button class="b-bar-logo"><span data-mark="open" data-logo data-size="20"></span></button>
+      <nav class="b-ws" aria-label="Workspaces"><button class="is-current">1</button><button>2</button><button><i data-icon="plus" data-size="14"></i></button></nav>
+      <div class="b-bar-right"><span class="b-widget"><i data-icon="bell"></i></span></div>
+    </header>
+
+    <div class="pg-head">
+      <h1>Где работает новый Task: папка Project или своя копия</h1>
+      <p class="pg-lead">ADR 0145. Выбор один и виден один раз: при старте Task, потом не меняется. По умолчанию — <b>папка Project</b>; Project может сказать, что его новые Task стартуют в копии. Ниже три места для этого выбора, затем то, что видно после старта, обычная папка без git и удаление. Мой выбор — <b>A</b>.</p>
+      <nav class="pg-toc">
+        <a href="#a"><b>A</b>Слово во фразе</a>
+        <a href="#b"><b>B</b>В меню Project</a>
+        <a href="#c"><b>C</b>Кнопка в ряду поля</a>
+        <a href="#d"><b>D</b>После старта</a>
+        <a href="#e"><b>E</b>Без git, удаление</a>
+      </nav>
+    </div>
+
+    <section class="pg-sec" id="a">
+      <div class="pg-sec-head">
+        <h2><span class="pg-id">A</span>Слово во фразе (мой выбор)</h2>
+        <p class="pg-note">Фраза уже отвечает «кому» и «где». «Где» получает уточнение: в папке или в копии. Под фразой одна тихая строка-кнопка: она говорит, где Task будет работать, и её же нажимают, чтобы сменить. Меню объясняет оба варианта простыми словами, без «worktree» и «branch».</p>
+      </div>
+      <div class="pg-three">
+        <div class="pg-fig">
+          <section class="b-tile is-focused x-tile">
+            <div class="b-pane-head b-bare"><i data-icon="message-square"></i><span class="b-pane-title">New Task</span></div>
+            <div class="x-start" data-start="a-folder"></div>
+            <div class="b-composer-wrap x-foot" data-box="new"></div>
+          </section>
+          <div class="pg-cap"><b>Умолчание: папка.</b> Фраза как сегодня. Под ней — «Works in banda's folder», кнопка: человеку с документами ничего нового не надо понимать.</div>
+        </div>
+        <div class="pg-fig">
+          <section class="b-tile x-tile">
+            <div class="b-pane-head b-bare"><i data-icon="message-square"></i><span class="b-pane-title">New Task</span></div>
+            <div class="x-start" data-start="a-open"></div>
+            <div class="b-composer-wrap x-foot" data-box="new"></div>
+          </section>
+          <div class="pg-cap"><b>Меню.</b> Два варианта, каждый в две строки: что будет с файлами. Внизу — что стоит умолчанием у этого Project и ссылка в его настройки.</div>
+        </div>
+        <div class="pg-fig">
+          <section class="b-tile x-tile">
+            <div class="b-pane-head b-bare"><i data-icon="message-square"></i><span class="b-pane-title">New Task</span></div>
+            <div class="x-start" data-start="a-copy"></div>
+            <div class="b-composer-wrap x-foot" data-box="new"></div>
+          </section>
+          <div class="pg-cap"><b>Выбрана копия</b> (или Project так стартует по умолчанию, как будет у banda). Строка говорит, от чего копия.</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="pg-sec" id="b">
+      <div class="pg-sec-head">
+        <h2><span class="pg-id">B</span>В меню Project</h2>
+        <p class="pg-note">Фраза не меняется вовсе. Выбор живёт внизу меню «где», для выбранного Project. Плюс: на экране ничего нового. Минус: не видно, где будет работать Task, пока не откроешь меню; в копии — только маленький значок у имени Project.</p>
+      </div>
+      <div class="pg-two">
+        <div class="pg-fig">
+          <section class="b-tile x-tile is-tall">
+            <div class="b-pane-head b-bare"><i data-icon="message-square"></i><span class="b-pane-title">New Task</span></div>
+            <div class="x-start" data-start="b-open"></div>
+            <div class="b-composer-wrap x-foot" data-box="new"></div>
+          </section>
+          <div class="pg-cap"><b>Меню «где»</b> с переключателем внизу.</div>
+        </div>
+        <div class="pg-fig">
+          <section class="b-tile x-tile is-tall">
+            <div class="b-pane-head b-bare"><i data-icon="message-square"></i><span class="b-pane-title">New Task</span></div>
+            <div class="x-start" data-start="b-copy"></div>
+            <div class="b-composer-wrap x-foot" data-box="new"></div>
+          </section>
+          <div class="pg-cap"><b>Выбрана копия:</b> значок у Project — всё, что её выдаёт.</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="pg-sec" id="c">
+      <div class="pg-sec-head">
+        <h2><span class="pg-id">C</span>Кнопка в ряду поля</h2>
+        <p class="pg-note">Как переключатель worktree под полем у Claude Desktop и Codex. Плюс: привычно разработчику. Минус: в ряду поля у нас только то, что меняют на ходу (режим, модель), а это выбирают один раз; и «где» оказывается в двух местах — во фразе и в ряду (правило окна: каждая вещь в одном месте).</p>
+      </div>
+      <div class="pg-two">
+        <div class="pg-fig">
+          <section class="b-tile x-tile">
+            <div class="b-pane-head b-bare"><i data-icon="message-square"></i><span class="b-pane-title">New Task</span></div>
+            <div class="x-start" data-start="plain"></div>
+            <div class="b-composer-wrap x-foot" data-box="c-folder"></div>
+          </section>
+          <div class="pg-cap"><b>Папка.</b></div>
+        </div>
+        <div class="pg-fig">
+          <section class="b-tile x-tile">
+            <div class="b-pane-head b-bare"><i data-icon="message-square"></i><span class="b-pane-title">New Task</span></div>
+            <div class="x-start" data-start="plain"></div>
+            <div class="b-composer-wrap x-foot" data-box="c-copy"></div>
+          </section>
+          <div class="pg-cap"><b>Копия.</b></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="pg-sec" id="d">
+      <div class="pg-sec-head">
+        <h2><span class="pg-id">D</span>После старта (для любого варианта)</h2>
+        <p class="pg-note">Выбор больше не меняется, поэтому после старта это не кнопка, а подпись. У Task в копии шапка говорит имя копии; панели рядом (Diff, git, Files, терминал) открываются в ней и говорят то же. У Task в папке Project ничего не добавляется.</p>
+      </div>
+      <div class="pg-two">
+        <div class="pg-fig">
+          <section class="b-tile is-focused x-tile is-low">
+            <div class="b-pane-head b-bare"><span data-mark="working" data-doing="edit"></span><span class="b-pane-title">Quiet the sounds while a build runs</span><span class="x-head-where"><i data-icon="copy"></i>quiet-sounds-3f2a</span></div>
+            <div class="b-thread"><div class="b-chat" data-chat></div></div>
+          </section>
+          <div class="pg-cap"><b>Task в копии:</b> имя копии в шапке, приглушённо. Наведение — путь и ветка; клик — открыть в Files.</div>
+        </div>
+        <div class="pg-fig">
+          <section class="b-tile x-tile is-low">
+            <div class="b-pane-head b-bare"><i data-icon="git-branch"></i><span class="b-pane-title">Changes</span><span class="x-head-where"><i data-icon="copy"></i>quiet-sounds-3f2a</span></div>
+            <div class="x-start" style="justify-content:flex-start;align-items:stretch;gap:2px;padding:8px 12px">
+              <div class="b-row"><div class="b-line"><span class="b-title b-fade x-mono">apps/agents/engine/src/between.rs</span><span class="b-diff"><span class="is-add">+31</span><span class="is-del">−6</span></span></div></div>
+              <div class="b-row"><div class="b-line"><span class="b-title b-fade x-mono">apps/agents/engine/src/doing.rs</span><span class="b-diff"><span class="is-add">+18</span><span class="is-del">−2</span></span></div></div>
+            </div>
+          </section>
+          <div class="pg-cap"><b>Diff рядом с ним</b> показывает изменения копии, а не папки Project, и говорит это той же подписью.</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="pg-sec" id="e">
+      <div class="pg-sec-head">
+        <h2><span class="pg-id">E</span>Папка без git, и удаление Task с копией</h2>
+        <p class="pg-note">В обычной папке копии пока нет: вариант виден, но не выбирается, и говорит почему. Удаление: чистая копия уходит молча вместе с Task; если в ней есть то, чего больше нигде нет, Banda спрашивает.</p>
+      </div>
+      <div class="pg-two">
+        <div class="pg-fig">
+          <section class="b-tile x-tile">
+            <div class="b-pane-head b-bare"><i data-icon="message-square"></i><span class="b-pane-title">New Task</span></div>
+            <div class="x-start" data-start="e-plain"></div>
+            <div class="b-composer-wrap x-foot" data-box="new"></div>
+          </section>
+          <div class="pg-cap"><b>Project «Docs» — обычная папка.</b></div>
+        </div>
+        <div class="pg-fig">
+          <section class="b-tile x-tile">
+            <div class="x-start">
+              <div class="x-ask">
+                <h4>Delete this Task and its copy?</h4>
+                <p>Its copy <b>quiet-sounds-3f2a</b> has work that is nowhere else: <b>3 files changed</b>, not committed, and <b>2 commits</b> not pushed.</p>
+                <div class="x-ask-foot"><button class="b-btn is-ghost">Cancel</button><button class="b-btn is-outline">Delete the Task, keep the folder</button><button class="b-btn is-primary">Delete both</button></div>
+              </div>
+            </div>
+          </section>
+          <div class="pg-cap"><b>Удаление Task, в чьей копии осталась работа.</b> Если терять нечего — обычный диалог удаления, без этого вопроса.</div>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script src="../../../design/kit/icons.js"></script>
+<script src="../../../design/kit/mark.js"></script>
+<script>
+  const $$ = (s) => [...document.querySelectorAll(s)]
+  const em = (k) => `<span style="display:contents"><span data-emblem="${k}"></span></span>`
+  const NEW_TEXT = 'Describe the work. @ files, / commands, $ skills'
+  const box = ({ lead = '' } = {}) => `
+    <div class="b-composer">
+      <div class="b-composer-text is-empty">${NEW_TEXT}</div>
+      <div class="b-composer-row">
+        <button class="b-ib" style="width:28px;height:28px"><i data-icon="plus" data-size="14"></i></button>
+        ${lead}
+        <span class="b-spacer"></span>
+        <button class="b-ctl"><i data-icon="shield"></i>Auto</button>
+        <button class="b-ctl">Opus 5.5 <span class="b-effort">High</span></button>
+        <button class="b-send is-empty"><i data-icon="arrow-up"></i></button>
+      </div>
+    </div>`
+  const boxes = {
+    'new': box(),
+    'c-folder': box({ lead: '<button class="b-ctl"><i data-icon="folder"></i>Folder</button>' }),
+    'c-copy': box({ lead: '<button class="b-ctl is-open"><i data-icon="copy"></i>Copy</button>' }),
+  }
+  $$('[data-box]').forEach((n) => { n.innerHTML = boxes[n.dataset.box] })
+
+  const chev = '<i data-icon="chevron-down" class="x-chev"></i>'
+  const who = `<button class="x-to-pick">${em('claude')}Claude · Personal${chev}</button>`
+  const proj = ({ sign = 'B', color = 'violet', name = 'banda', open = false, badge = '' } = {}) =>
+    `<button class="x-to-pick ${open ? 'is-open' : ''}"><span class="b-sign" data-color="${color}">${sign}</span>${name}${badge}${chev}</button>`
+  const phrase = (inner, menu = '') => `<div class="x-to-wrap"><div class="x-to">${inner}</div>${menu}</div>`
+  const sub = (icon, words, open) => `<button class="x-sub x-to-pick ${open ? 'is-open' : ''}" style="height:26px;font-size:var(--text-meta);font-weight:400;color:var(--muted-foreground)"><i data-icon="${icon}"></i>${words}${chev}</button>`
+  const recent = `<div class="x-recent"><div class="x-recent-h"><span>Recent in banda</span><span>All 24</span></div>
+      <div class="b-row"><div class="b-line"><span data-mark="asks" data-calls="false"></span><span class="b-title b-fade">Move sidebar settings to sidebar.toml</span><span class="b-time">14m</span></div></div>
+      <div class="b-row"><div class="b-line"><span data-mark="done"></span><span class="b-title b-fade">Fix blank window on reload</span><span class="b-time">9m</span></div></div>
+    </div>`
+  const two = ({ icon, name, about, on = false, hl = false, out = false }) =>
+    `<div class="x-opt x-opt-two ${hl ? 'is-hl' : ''} ${out ? 'is-out' : ''}"><span class="x-slot"><i data-icon="${icon}" data-size="15"></i></span><span class="x-opt-main"><span class="x-opt-name">${name}</span><span class="x-opt-about">${about}</span></span><span class="x-opt-end">${on ? '<i data-icon="check" class="x-check"></i>' : ''}</span></div>`
+  const label = (t) => `<div class="b-menu-label"><span>${t}</span></div>`
+  const sep = '<div class="b-menu-sep"></div>'
+  const worksMenu = (on, plain) => `<div class="b-menu x-pop is-down" style="top:calc(100% + 34px)">${label('This Task works in')}` +
+    two({ icon: 'folder', name: plain ? "Docs's folder" : "banda's folder", about: 'Its changes are in the folder at once, beside your own and other Tasks\'.', on: on === 'folder', hl: on === 'folder' }) +
+    two({ icon: 'copy', name: 'A copy of its own', about: plain ? 'Needs git here, for now: this folder is no git repository.' : 'It works apart, on a copy of the folder. You look at its changes, then take them or drop them.', on: on === 'copy', out: plain }) +
+    (plain ? '' : `${sep}<div class="x-foot-note"><span>New Tasks in banda start in <b>its folder</b></span><span>Project settings…</span></div>`) + `</div>`
+  const opt = ({ lead = '', name, about = '', on = false, hl = false }) =>
+    `<div class="x-opt ${hl ? 'is-hl' : ''}">${lead}<span class="x-opt-main"><span class="x-opt-name">${name}</span><span class="x-opt-about">${about}</span></span><span class="x-opt-end">${on ? '<i data-icon="check" class="x-check"></i>' : ''}</span></div>`
+  const whereMenu = `<div class="b-menu x-pop is-down"><div class="x-find"><i data-icon="search"></i>Find a Project</div>` +
+    opt({ lead: '<span class="b-sign is-none"></span>', name: 'No Project', about: 'its own folder' }) +
+    opt({ lead: '<span class="b-sign" data-color="violet">B</span>', name: 'banda', about: '~/code/banda', on: true, hl: true }) +
+    opt({ lead: '<span class="b-sign" data-color="teal">D</span>', name: 'Docs', about: '~/Documents/Docs' }) +
+    sep + label('In banda, this Task works in') +
+    `<div class="x-seg"><button>Its folder</button><button class="is-on">A copy of its own</button></div>` +
+    `<div class="x-quiet">It works apart, on a copy of the folder. You look at its changes, then take them or drop them.</div></div>`
+  const copyBadge = '<i data-icon="copy" class="x-lead" style="margin-left:2px"></i>'
+  const above = '<div style="flex:1;max-height:70px"></div>', rest = '<div style="flex:3"></div>'
+  const starts = {
+    'plain': phrase(`Write to ${who} in ${proj()}`) + recent,
+    'a-folder': phrase(`Write to ${who} in ${proj()}`) + sub('folder', "Works in banda's folder") + recent,
+    'a-open': above + phrase(`Write to ${who} in ${proj()}`, worksMenu('folder')) + sub('folder', "Works in banda's folder", true) + rest,
+    'a-copy': phrase(`Write to ${who} in ${proj()}`) + sub('copy', 'Works in a copy of its own, from main') + recent,
+    'b-open': above + phrase(`Write to ${who} in ${proj({ open: true })}`, whereMenu) + rest,
+    'b-copy': phrase(`Write to ${who} in ${proj({ badge: copyBadge })}`) + recent,
+    'e-plain': above + phrase(`Write to ${who} in ${proj({ sign: 'D', color: 'teal', name: 'Docs' })}`, worksMenu('folder', true)) + sub('folder', "Works in Docs's folder", true) + rest,
+  }
+  $$('[data-start]').forEach((n) => { n.innerHTML = starts[n.dataset.start]; if (/open|plain$/.test(n.dataset.start) && n.dataset.start !== 'plain') n.style.justifyContent = 'flex-start' })
+  $$('[data-chat]').forEach((n) => { n.innerHTML = `<div class="b-you">Banda chimes more often than Agents finish. Find why and fix it.</div>
+      <div class="b-trace"><button class="b-tl"><i data-icon="layers"></i><span class="b-tl-text">Read 9 files, edited 2 files</span><span class="b-diff"><span class="is-add">+49</span><span class="is-del">−8</span></span><i data-icon="chevron-right" class="b-chev"></i></button></div>` })
+  BandaIcons.scan(); BandaMark.scan()
+  const win = document.getElementById('win'), root = document.documentElement
+  const apply = () => {
+    if (location.hash.includes('light')) root.setAttribute('data-theme', 'light'); else root.removeAttribute('data-theme')
+    if (location.hash.includes('solid')) win.setAttribute('data-glass', 'off'); else win.removeAttribute('data-glass')
+  }
+  apply(); addEventListener('hashchange', apply)
+</script>
+</body>
+</html>
