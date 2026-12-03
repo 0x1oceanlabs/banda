@@ -310,9 +310,9 @@ export function Shell({
                       onStep={stepBy}
                       onGo={goTo}
                       // A first Pane started on an empty workspace opens as a
-                      // key opens it; the engine places it, there on one no
-                      // Project owns (ADR 0134, decision 6).
+                      // key opens it, in its Project (ADR 0143, decision 2).
                       onStart={parts.open}
+                      home={home}
                     />
                   )}
                   <Toaster />

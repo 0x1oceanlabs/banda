@@ -148,6 +148,14 @@ PR.
   hands it `PaneProps.instead` (`launcher.tsx`): "or open", and a button
   for each other Pane a tile can become, which takes its place. The
   start screen draws it as it is; the Window names no App in it.
+- **An empty workspace** shows that same start at once, on the one on
+  screen (`tiling/Start.tsx`): a tile no arrangement holds, so the
+  workspace stays empty to the engine and every other device. What the
+  Pane changes of its args stays in the tile; once its args show
+  something, as a Task sent, or it opens a Pane, that Pane opens on the
+  workspace, in its Project, else the home one. An emptied Project's
+  workspace says under it that it keeps its place, and "Close the
+  workspace" (ADR 0102, decision 2).
 - **The sidebar** lists every Thread of every Project, arranged as the
   Person's keys say (ADR 0008, as ADR 0098 amends it): grouped by Project
   or not at all; Your turn oldest or newest first; Open and the Working

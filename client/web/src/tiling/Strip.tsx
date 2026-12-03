@@ -12,10 +12,9 @@ import {
 import { flushSync } from "react-dom"
 import { sameData } from "@banda/core"
 import type { ProjectId, ProjectSummary } from "@banda/contract"
+import type { Args } from "@banda/ui/module"
 import type { PaneState } from "@banda/ui/pane"
 import { columnsOf, moveOf, useLookColumns, useLookGroups } from "../look"
-import { Choices, choicesOf } from "../launcher"
-import { KINDS } from "../registry"
 import {
   type Column,
   type Entry,
@@ -47,6 +46,7 @@ import { type Shows, useGroups, useShows } from "./shows"
 import { type Frame, PaneFrame } from "./PaneFrame"
 import { aimed, drawnStrip, leftStrip } from "./tiles"
 
+import { Start } from "./Start"
 import { Tabs } from "./Tabs"
 import {
   hasRoom,
@@ -102,6 +102,7 @@ export const Strip = memo(function Strip({
   frame,
   onStep,
   onStart,
+  home,
 }: {
   workspace: Workspace
   /**
@@ -141,8 +142,10 @@ export const Strip = memo(function Strip({
   frame: Frame
   /** The mod and the middle button dragged up or down step once. */
   onStep: (by: 1 | -1) => void
-  /** Opens a first Pane on this empty workspace. */
-  onStart: (pane: PaneState) => void
+  /** Opens a first Pane on this empty workspace, in `project`. */
+  onStart: (pane: PaneState, project: ProjectId) => void
+  /** Where a Pane started on a workspace no Project owns goes. */
+  home: ProjectId
 }) {
   const holdsMod = useHoldsMod()
   const scroller = useRef<HTMLDivElement>(null)
@@ -183,6 +186,14 @@ export const Strip = memo(function Strip({
       ? undefined
       : projectOf(workspace.project)?.name
   const kept = empty && keepsPlace(workspace, gone, strict)
+  // What its start's Pane changed of its args, kept while the drawer or
+  // another workspace hides it, and dropped once the workspace has a Pane.
+  const [startArgs, setStartArgs] = useState<Args>()
+  const [wasEmpty, setWasEmpty] = useState(empty)
+  if (wasEmpty !== empty) {
+    setWasEmpty(empty)
+    if (!empty) setStartArgs(undefined)
+  }
 
   // Columns grow, shrink and go to new places on the look's springs.
   const motion = useRef(new ColumnMotion())
@@ -427,27 +438,34 @@ export const Strip = memo(function Strip({
     >
       <Before read={() => motion.current.before(scroller.current)} />
       {/* The Strip stays when its last Pane goes, so that Pane fades out
-          here, over these words. */}
-      {empty && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 pl-[calc(--spacing(6)+var(--sidebar-inset))]">
-          <p className="text-center text-ui text-balance text-muted-foreground">
-            {kept
-              ? `${whose ?? "This Project"}'s workspace is empty. It keeps its place until you close it.`
-              : "This workspace is empty. Open a Pane:"}
-          </p>
-          <Choices choices={choicesOf(KINDS, modules)} onPick={onStart} />
+          over New Task's start, which an empty workspace shows (ADR 0143,
+          decision 2). Only the one on screen draws it. */}
+      {empty && (live || selected) && (
+        <div className="absolute inset-0 flex flex-col gap-(--gap-inner) p-(--gap-outer) pl-[calc(var(--gap-outer)+var(--sidebar-inset))]">
+          <Start
+            project={workspace.project ?? home}
+            args={startArgs}
+            modules={modules}
+            focused={live}
+            run={frame.run}
+            onArgs={setStartArgs}
+            onStart={onStart}
+          />
           {/* It goes when the Person closes it (ADR 0102, decision 2). */}
           {kept && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="text-muted-foreground"
-              onClick={() =>
-                frame.run("workspace.close", { workspace: workspace.id })
-              }
-            >
-              Close the workspace
-            </Button>
+            <p className="flex items-center justify-center gap-2 text-center text-meta text-muted-foreground">
+              {`${whose ?? "This Project"}'s workspace keeps its place until you close it.`}
+              <Button
+                variant="ghost"
+                size="xs"
+                className="text-muted-foreground"
+                onClick={() =>
+                  frame.run("workspace.close", { workspace: workspace.id })
+                }
+              >
+                Close the workspace
+              </Button>
+            </p>
           )}
         </div>
       )}
