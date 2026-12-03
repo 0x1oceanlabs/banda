@@ -83,6 +83,14 @@ pub async fn move_task(
     if project == here.id() {
         return Ok(());
     }
+    // What its Agent changed is in its Copy, which is this Project's: it
+    // does not move with the Task yet (ADR 0145, decision 9).
+    let found = here.read(move |sql| store::thread(sql, thread)).await?;
+    if found.is_some_and(|summary| summary.copy.is_some()) {
+        return Err(Refusal::conflict(
+            "This Task works in a Copy of this Project's folder, which does not move with it yet.",
+        ));
+    }
     // One move of it at a time, and no delete meanwhile.
     let _held = live.hold(thread, Hold::Moving).map_err(Hold::refused)?;
     let there = call.other(project).await?;

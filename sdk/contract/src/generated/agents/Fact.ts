@@ -56,7 +56,12 @@ agent?: AgentId,
  * another Thread (ADR 0098, decision 24). None for a Person's,
  * and for a fork; older logs leave it out.
  */
-parent?: ThreadId, } } | { "kind": "message.posted", "payload": { item: ItemId, turn: TurnId, text: string, images: Array<Image>, 
+parent?: ThreadId, 
+/**
+ * The Copy of its Project's folder it works in, by its name (ADR
+ * 0145). None for one that works in the Project's folder.
+ */
+copy?: string, } } | { "kind": "message.posted", "payload": { item: ItemId, turn: TurnId, text: string, images: Array<Image>, 
 /**
  * It answers what this Thread's Agent asked another Thread's
  * (ADR 0019); its author is that Thread's Agent.

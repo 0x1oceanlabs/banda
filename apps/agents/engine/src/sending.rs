@@ -173,6 +173,10 @@ pub struct Start {
     /// does, of the entry it starts on.
     #[serde(skip)]
     pub own_modes: bool,
+    /// The Copy of its Project's folder it works in, by its name (ADR
+    /// 0145), as the engine made it for this Task. No file says it.
+    #[serde(skip)]
+    pub copy: Option<String>,
 }
 
 impl Start {

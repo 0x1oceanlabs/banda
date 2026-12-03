@@ -342,6 +342,12 @@ CREATE INDEX agents_items_by_crew ON agents_items (crew) WHERE crew IS NOT NULL;
 ALTER TABLE agents_items ADD COLUMN written_from TEXT;
 ALTER TABLE agents_threads ADD COLUMN told_from TEXT;
 "#,
+    r#"
+-- The Copy of its Project's folder a Thread works in, by its name (ADR
+-- 0145): kept as it starts, it stays. NULL for one that works in the
+-- Project's folder, as every Thread from before did.
+ALTER TABLE agents_threads ADD COLUMN copy TEXT;
+"#,
 ];
 
 fn json<T: Serialize>(value: &T) -> Result<String, Error> {
@@ -769,8 +775,8 @@ pub fn evidence<T: DeserializeOwned>(
 }
 
 /// A Thread's summary, then its Agent.
-const THREAD: &str = "SELECT id, COALESCE(harness, ''), title, updated_at, was_title, agent
-    FROM agents_threads";
+const THREAD: &str = "SELECT id, COALESCE(harness, ''), title, updated_at, was_title, agent,
+    copy FROM agents_threads";
 
 fn read_thread(row: &Row<'_>) -> rusqlite::Result<ThreadSummary> {
     Ok(ThreadSummary {
@@ -779,6 +785,7 @@ fn read_thread(row: &Row<'_>) -> rusqlite::Result<ThreadSummary> {
         title: row.get(2)?,
         updated_at: row.get(3)?,
         was: row.get(4)?,
+        copy: row.get(6)?,
     })
 }
 
@@ -842,6 +849,27 @@ pub fn set_forked_from(sql: &Connection, thread: ThreadId, from: ThreadId) -> Re
         params![thread, from],
     )?;
     Ok(())
+}
+
+/// Keeps the Copy `thread` works in, by its name (ADR 0145), as it starts:
+/// a Thread's Copy never changes.
+pub fn set_copy(sql: &Connection, thread: ThreadId, copy: &str) -> Result<(), Error> {
+    sql.execute(
+        "UPDATE agents_threads SET copy = ?2 WHERE id = ?1",
+        params![thread, copy],
+    )?;
+    Ok(())
+}
+
+/// How many Threads work in the Copy `copy`: a fork works where its
+/// source does.
+pub fn threads_in_copy(sql: &Connection, copy: &str) -> Result<usize, Error> {
+    let count: i64 = sql.query_row(
+        "SELECT COUNT(*) FROM agents_threads WHERE copy = ?1",
+        params![copy],
+        |row| row.get(0),
+    )?;
+    Ok(usize::try_from(count).unwrap_or_default())
 }
 
 /// Keeps that the Agent of `parent` started `thread` (ADR 0098, decision
@@ -3314,6 +3342,7 @@ mod tests {
             title: "Hello".to_owned(),
             updated_at: 0,
             was: None,
+            copy: None,
         };
         let author = Participant::Agent(agent);
         insert_thread(&sql, &summary, agent, author, &Settings::default()).unwrap();
@@ -3367,6 +3396,7 @@ mod tests {
             title: "Hello".to_owned(),
             updated_at: 0,
             was: None,
+            copy: None,
         };
         let author = Participant::Agent(agent);
         insert_thread(&sql, &summary, agent, author, &Settings::default()).unwrap();
@@ -3418,6 +3448,7 @@ mod tests {
             title: "Hello".to_owned(),
             updated_at: 0,
             was: None,
+            copy: None,
         };
         insert_thread(
             &sql,
@@ -3476,6 +3507,7 @@ mod tests {
             title: "Hello".to_owned(),
             updated_at: 0,
             was: None,
+            copy: None,
         };
         let settings = Settings::default();
         insert_thread(&sql, &summary, agent, author, &settings).unwrap();
@@ -3590,6 +3622,7 @@ mod tests {
             title: title.to_owned(),
             updated_at: 0,
             was: None,
+            copy: None,
         };
         let (thread, fork) = (summary("Hello"), summary("Hello fork"));
         insert_thread(&sql, &thread, agent, author, &settings).unwrap();
@@ -3712,6 +3745,7 @@ mod tests {
                 title: title.to_owned(),
                 updated_at,
                 was: None,
+                copy: None,
             };
             let agent = AgentId::new();
             insert_thread(&sql, &summary, agent, author, &Settings::default()).unwrap();
@@ -3752,6 +3786,7 @@ mod tests {
             title: "Fork".into(),
             updated_at: 0,
             was: None,
+            copy: None,
         };
         insert_thread(&sql, &summary, agent, author, &Settings::default()).unwrap();
         for tool in [false, true] {
@@ -3807,6 +3842,7 @@ mod tests {
             title: "Shot".into(),
             updated_at: 0,
             was: None,
+            copy: None,
         };
         insert_thread(&sql, &summary, agent, author, &Settings::default()).unwrap();
         let image = || Image {
@@ -3911,6 +3947,7 @@ mod tests {
                 title: "Move the settings".into(),
                 updated_at: 0,
                 was: None,
+                copy: None,
             };
             let author = Participant::Agent(agent);
             insert_thread(&self.sql, &summary, agent, author, &Settings::default()).unwrap();
@@ -4020,6 +4057,7 @@ mod tests {
             title: "Hello".to_owned(),
             updated_at: 0,
             was: None,
+            copy: None,
         };
         let author = Participant::Agent(agent);
         insert_thread(&sql, &summary, agent, author, &Settings::default()).unwrap();
@@ -4571,6 +4609,7 @@ mod tests {
                 title: title.into(),
                 updated_at: 0,
                 was: None,
+                copy: None,
             };
             insert_thread(&sql, &summary, agent, author, &Settings::default()).unwrap();
             summary.id
@@ -4687,6 +4726,7 @@ mod tests {
             title: "Hello".to_owned(),
             updated_at: 0,
             was: None,
+            copy: None,
         };
         let author = Participant::Agent(agent);
         insert_thread(sql, &summary, agent, author, &Settings::default()).unwrap();
@@ -4854,6 +4894,7 @@ mod tests {
             title: "Hello again".to_owned(),
             updated_at: 0,
             was: None,
+            copy: None,
         };
         let author = Participant::Agent(agent);
         insert_thread(sql, &fork, agent, author, &Settings::default()).unwrap();

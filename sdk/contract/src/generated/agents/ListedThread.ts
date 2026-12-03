@@ -99,6 +99,12 @@ title: string, updated_at: number,
  */
 was?: string, 
 /**
+ * The Copy of its Project's folder it works in, by its name (ADR
+ * 0145): chosen as it starts, it stays. None for one that works in
+ * the Project's folder.
+ */
+copy?: string, 
+/**
  * What its turn does now, and since when.
  */
 doing?: Doing, 

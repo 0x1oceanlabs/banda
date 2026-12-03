@@ -10,6 +10,20 @@ PR.
 
 ## What it does
 
+- **A Thread works in its Project's folder, or in a Copy of its own**
+  (ADR 0145). `agents.send` with `copy: true` starts a new Task in a Copy
+  the engine makes for it first (`ModuleProject::make_copy`), named by the
+  message's first words and four characters of the command's ID, so a
+  command sent again finds its own; a Task that then does not start
+  leaves none. The Thread keeps the Copy's name as it keeps its Harness
+  (`agents_threads.copy`, `ThreadSummary.copy`, `thread.started`), and
+  each turn opens its session in the Copy's folder (`effects.rs`). A fork
+  works where its source does. Deleting a Thread removes its Copy once
+  its session closed, when no other Thread works there and nothing would
+  be lost; with work that is nowhere else the Copy stays, the Project's
+  still, unless `agents.delete` says `lose`. A Thread in a Copy does not
+  move to another Project yet. Not yet: the pass naming the Copy, so the
+  Agent's own `banda` calls act there, and the Panes beside it.
 - **A Thread is a session with a Harness** (ADR 0006). The first message
   starts it: `agents.send` with a `harness` and no `task`. Its Harness is
   its own from then on, and each Thread gets an Agent ID of its own. A new

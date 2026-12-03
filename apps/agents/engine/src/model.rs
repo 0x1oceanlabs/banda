@@ -852,6 +852,12 @@ pub struct ThreadSummary {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub was: Option<String>,
+    /// The Copy of its Project's folder it works in, by its name (ADR
+    /// 0145): chosen as it starts, it stays. None for one that works in
+    /// the Project's folder.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copy: Option<String>,
 }
 
 /// A Thread as a window first loads it. It is current at `at`; the window
@@ -1560,6 +1566,11 @@ pub enum Fact {
         #[ts(optional)]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         parent: Option<ThreadId>,
+        /// The Copy of its Project's folder it works in, by its name (ADR
+        /// 0145). None for one that works in the Project's folder.
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        copy: Option<String>,
     },
     /// A message to the Agent, which queues a turn.
     #[serde(rename = "message.posted")]

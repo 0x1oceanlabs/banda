@@ -176,6 +176,7 @@ impl World {
         let kernel = Kernel::builder(root, root.join(".data"), owner)
             .machine(root.join(".machine"))
             .environment(environment)
+            .copier(Folders)
             .module(HarnessesModule::new(agents.harnesses()))
             .module(agents)
             .module(Telling("git", "git.acted"))
@@ -6185,7 +6186,8 @@ async fn threads_one_thread_send_show_visual_and_preview_visual_are_an_agents_to
         .unwrap()
         .keys()
         .collect();
-    assert_eq!(given, ["task", "harness", "text"]);
+    // And `copy`: an Agent may start a Task in a Copy too (ADR 0145).
+    assert_eq!(given, ["task", "harness", "text", "copy"]);
     let thread = json!({
         "type": "string",
         "format": "uuid",
@@ -8709,6 +8711,154 @@ async fn a_person_archives_a_thread_and_brings_it_back_and_nothing_moves_in_the_
     world.archive(person, &thread, false).await.unwrap();
     assert_eq!(world.facts("thread.unarchived").await.len(), 1);
     assert_eq!(order(world.threads().await), before);
+}
+
+/// What makes a Project's Copies in these tests (ADR 0145): a folder,
+/// with a note of where it came from. A file `made.txt` in it, as the
+/// fake agent's shell makes one, is work that is nowhere else.
+struct Folders;
+
+#[async_trait::async_trait]
+impl banda_kernel::Copier for Folders {
+    async fn make(
+        &self,
+        of: &Path,
+        _: Arc<dyn banda_kernel::Environment>,
+        folder: &Path,
+        name: &str,
+    ) -> Result<banda_kernel::Made, banda_kernel::Refusal> {
+        std::fs::create_dir(folder).unwrap();
+        std::fs::write(folder.join("of"), of.display().to_string()).unwrap();
+        Ok(banda_kernel::Made {
+            branch: Some(format!("banda/{name}")),
+            ..Default::default()
+        })
+    }
+
+    async fn lost(
+        &self,
+        copy: &banda_kernel::ProjectCopy,
+        _: Arc<dyn banda_kernel::Environment>,
+    ) -> Result<banda_kernel::Lost, banda_kernel::Refusal> {
+        Ok(banda_kernel::Lost {
+            changed: u32::from(copy.folder.join("made.txt").exists()),
+            commits: 0,
+        })
+    }
+
+    async fn remove(
+        &self,
+        _: &Path,
+        _: Arc<dyn banda_kernel::Environment>,
+        copy: &banda_kernel::ProjectCopy,
+        _: bool,
+    ) -> Result<(), banda_kernel::Refusal> {
+        std::fs::remove_dir_all(&copy.folder).unwrap();
+        Ok(())
+    }
+}
+
+impl World {
+    /// The Project's Copies, as `projects.copies` lists them.
+    async fn copies(&self) -> Vec<banda_kernel::ProjectCopy> {
+        let ask = json!({ "project": self.project });
+        let listed = (self.kernel).call(self.person(), "projects.copies", None, None, ask);
+        serde_json::from_value(listed.await.unwrap()).unwrap()
+    }
+
+    /// Starts a Task in a Copy of its own with `text`, and waits for its
+    /// turn to end.
+    async fn finish_in_a_copy(&self, text: &str) -> (Value, ThreadView) {
+        let params = json!({ "harness": self.harness, "text": text, "copy": true });
+        let sent = (self.call(self.person(), "agents.send", params))
+            .await
+            .unwrap();
+        let ended = |v: &ThreadView| {
+            state(v, &sent["turn"])
+                .is_some_and(|s| s != TurnState::Queued && s != TurnState::Running)
+        };
+        (sent["task"].clone(), self.until(&sent["task"], ended).await)
+    }
+}
+
+/// A Task started in a Copy works there (ADR 0145): the Copy is made for
+/// it, named by its first words, its Harness's session opens in the
+/// Copy's folder, and what its Agent writes is there, not in the
+/// Project's. Its Copy stays its own: no message changes it.
+#[tokio::test]
+async fn a_task_started_in_a_copy_works_in_its_copys_folder_not_the_projects() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (thread, view) = world.finish_in_a_copy("on disk").await;
+    let copies = world.copies().await;
+    let [copy] = copies.as_slice() else {
+        panic!("one Copy: {copies:?}")
+    };
+    assert!(copy.name.starts_with("on-disk-"), "{copy:?}");
+    assert_eq!(view.thread.copy.as_deref(), Some(copy.name.as_str()));
+    let started = world.facts("thread.started").await;
+    assert_eq!(started[0].payload["copy"], json!(copy.name));
+    // Its shell wrote in the Copy, and the Project's folder has none of it.
+    assert!(copy.folder.join("made.txt").is_file());
+    assert!(!world.folder().await.join("made.txt").exists());
+
+    // One that works in the Project's folder names no Copy, and makes none.
+    let (plain, view) = world.finish(None, "hello").await;
+    assert_eq!(view.thread.copy, None);
+    assert_eq!(world.copies().await.len(), 1);
+    // A Copy is chosen as a Task starts.
+    for task in [&thread, &plain] {
+        let params = json!({ "thread": task, "text": "more", "copy": true });
+        let refused = (world.call(world.person(), "agents.send", params))
+            .await
+            .unwrap_err();
+        assert_eq!(refused.code, Code::Invalid, "{refused:?}");
+    }
+}
+
+/// Deleting a Task removes its Copy when nothing would be lost; one with
+/// work that is nowhere else stays, unless its Person says it goes too
+/// (ADR 0145, decision 5). And a Task in a Copy does not move to another
+/// Project.
+#[tokio::test]
+async fn deleting_a_task_removes_its_copy_only_when_nothing_is_lost_unless_its_person_says() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let person = world.person();
+    let gone = async |name: String| {
+        for _ in 0..200 {
+            if !world.copies().await.iter().any(|one| one.name == name) {
+                return true;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        false
+    };
+    // Nothing in it: it goes with its Task.
+    let (clean, view) = world.finish_in_a_copy("hello").await;
+    let name = view.thread.copy.clone().unwrap();
+    world.archive(person, &clean, true).await.unwrap();
+    world.delete(person, &clean).await.unwrap();
+    assert!(gone(name).await);
+
+    // With work that is nowhere else: it stays, its folder too.
+    let (worked, view) = world.finish_in_a_copy("on disk").await;
+    let name = view.thread.copy.clone().unwrap();
+    world.archive(person, &worked, true).await.unwrap();
+    world.delete(person, &worked).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let kept = world.copies().await;
+    assert_eq!(kept.len(), 1, "{kept:?}");
+    assert!(kept[0].folder.join("made.txt").is_file());
+
+    // Its Person says it goes too.
+    let (lost, view) = world.finish_in_a_copy("on disk").await;
+    let name_lost = view.thread.copy.clone().unwrap();
+    assert_ne!(name_lost, name);
+    world.archive(person, &lost, true).await.unwrap();
+    let ask = json!({ "thread": lost, "lose": true });
+    world.call(person, "agents.delete", ask).await.unwrap();
+    assert!(gone(name_lost).await);
 }
 
 impl World {

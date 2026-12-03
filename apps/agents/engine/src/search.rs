@@ -351,6 +351,7 @@ mod tests {
             title: title.to_owned(),
             updated_at: 0,
             was: None,
+            copy: None,
         };
         let author = Participant::Agent(agent);
         store::insert_thread(sql, &summary, agent, author, &Settings::default()).unwrap();

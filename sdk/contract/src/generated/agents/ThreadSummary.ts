@@ -17,4 +17,10 @@ title: string, updated_at: number,
  * Its title before the Person last renamed it, which "Previous
  * title" brings back. None before a rename.
  */
-was?: string, };
+was?: string, 
+/**
+ * The Copy of its Project's folder it works in, by its name (ADR
+ * 0145): chosen as it starts, it stays. None for one that works in
+ * the Project's folder.
+ */
+copy?: string, };

@@ -38,4 +38,11 @@ steer?: boolean,
  * Where the Person writes it from: their window's machine, and
  * whether that is the Task's (ADR 0122). A window says it.
  */
-from?: WrittenFrom | null, };
+from?: WrittenFrom | null, 
+/**
+ * A new Task works in a Copy of its Project's folder, made for it,
+ * not in the folder itself (ADR 0145): a git worktree on a branch of
+ * its own, in the Person's Banda folder. Chosen as the Task starts,
+ * it stays; refused for a Project whose folder is no git repository.
+ */
+copy?: boolean, };
