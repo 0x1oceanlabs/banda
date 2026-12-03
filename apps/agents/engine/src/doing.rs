@@ -89,7 +89,9 @@ pub struct DoingNow {
     pub doing: Option<Doing>,
     /// When its turn last said anything, a sub-agent's words too, in
     /// milliseconds since the epoch; the turn's start until it says
-    /// something. A window tells by it that an Agent is stuck.
+    /// something. A window tells by it that an Agent is stuck. None while
+    /// a turn the Agent opened itself waits on a command in the background
+    /// (`between.rs`): its silence is no Agent stuck.
     #[ts(optional, type = "number")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stepped: Option<i64>,
@@ -105,7 +107,9 @@ pub struct DoingNow {
     pub limit_until: Option<i64>,
 }
 
-/// One Thread's in `agents.doing`; nothing but its ID once its turn ended.
+/// One Thread's in `agents.doing`; nothing but its ID once its turn ended,
+/// and while a turn the Agent opened itself only waits on a command in the
+/// background.
 #[derive(Debug, Serialize, TS)]
 #[ts(export, export_to = "agents/")]
 pub struct ThreadDoing {
@@ -543,6 +547,24 @@ impl Doings {
                 Some((of, was)) if *of == turn => {
                     let stepped = was.stepped.max(now.stepped);
                     *was = DoingNow { stepped, ..now };
+                    true
+                }
+                _ => false,
+            });
+    }
+
+    /// `turn` of `thread` waits on a command in the background: it does
+    /// nothing now, and it last stepped never, so no silence of it reads as
+    /// an Agent stuck. A limit it waits on and a compaction stay as said,
+    /// and what it says next is said as ever.
+    pub fn waits(&self, project: ProjectId, thread: ThreadId, turn: TurnId) {
+        self.projects
+            .of(project)
+            .send_if_modified(|all| match all.get_mut(&thread) {
+                Some((of, now))
+                    if *of == turn && (now.doing.is_some() || now.stepped.is_some()) =>
+                {
+                    (now.doing, now.stepped) = (None, None);
                     true
                 }
                 _ => false,

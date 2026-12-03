@@ -1074,6 +1074,8 @@ async fn turn(
         // after its answer, with nothing between; `on cue`, once a file
         // `cue` is in its folder. `detached` runs a command in the
         // background, which ends after the turn, and nothing more.
+        // `pending`, its command still runs as it goes on, and it goes on
+        // again as the command ends, once a file `ended` is in its folder.
         let (after, its, fake) = (cx.clone(), session.clone(), fake.clone());
         let long = words.contains("long");
         let at_once = words.contains("at once");
@@ -1083,6 +1085,10 @@ async fn turn(
             words.contains("quiet"),
             words.contains("dies"),
         );
+        let waits = (words.contains("pending")).then(|| fake.setup(&session).folder.join("ended"));
+        if waits.is_some() {
+            crew::command(&cx, &session, true);
+        }
         if words.contains("detached") {
             let tool = "detached-1";
             say(
@@ -1109,6 +1115,16 @@ async fn turn(
             return Ok(StopReason::EndTurn);
         }
         let goes_on = async move {
+            if let Some(ended) = waits {
+                let cost = UsageUpdate::new(50_000, 200_000).cost(Cost::new(0.25, "USD"));
+                let still = SessionUpdate::AgentMessageChunk(text("Still running. "));
+                let _ = say(&after, &its, still);
+                let _ = say(&after, &its, SessionUpdate::UsageUpdate(cost));
+                while !ended.exists() {
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                }
+                crew::command(&after, &its, false);
+            }
             let found = SessionUpdate::AgentMessageChunk(text("The task finished."));
             let _ = say(&after, &its, found);
             if dies {

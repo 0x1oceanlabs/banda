@@ -105,7 +105,15 @@ PR.
   The turn ends when the Harness says what that cost; when a Person's
   message goes, which the Harness takes into what it does; when a Person
   stops it; or after a minute with nothing said, no tool call of it
-  running and nothing asked. A message sent meanwhile gets a turn of its
+  running and nothing asked. While a command the session started still
+  goes on in the background (`Routes::waits`: no sub-agent and no Crew,
+  which keep their Thread at work themselves), it ends by neither what it
+  cost nor its silence: the Agent has more to go on with, so the Thread
+  stays at work, calls no one, and says it stepped never, which a window
+  does not read as stuck. A Person's stop ends it all the same, and so
+  does half an hour with nothing said (`PATIENCE`), as with a server left
+  running; a restart interrupts it, and the command with it. A message
+  sent meanwhile gets a turn of its
   own, which waits while the Agent asks a Person; a turn the Agent started
   is not tried again. It keeps its Harness process as any turn does, and
   a restart interrupts it (`opened`). A tool call that changes between

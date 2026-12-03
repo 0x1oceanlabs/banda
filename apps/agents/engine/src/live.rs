@@ -695,6 +695,11 @@ impl TurnRun {
         self.live.turns.lock().unwrap().asking(self.turn)
     }
 
+    /// Whether a Person stopped the turn.
+    pub fn stopped(&self) -> bool {
+        (self.live.turns.lock().unwrap().cancelled).contains(&self.turn)
+    }
+
     /// Holds one of the turn's Questions until a Person answers it. False
     /// when the turn was stopped: the Harness hears at once that nobody
     /// will answer.
