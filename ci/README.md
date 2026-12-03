@@ -21,7 +21,11 @@ and each part keeps pnpm's store and Electron's download by the
 lockfile. The Ubuntu packages a part needs, `ci/apt.sh` installs: only
 those the runner's image lacks (the window's libraries it has), and,
 when Ubuntu's mirrors fail, bubblewrap from Debian's archive by a pinned
-hash. `ci/Dockerfile` still pins the Node the jobs install. `release.yml`
+hash. The window's parts fetch the Chromium a machine runs its Agents'
+pages in (`ci/chromium.sh`, by `apps/browser/engine/chromium.json`'s
+pin and hash, kept by the pin), and name it in `BANDA_CHROMIUM`: the
+specs that need the machine's browser are skipped where none is named.
+`ci/Dockerfile` still pins the Node the jobs install. `release.yml`
 packs and publishes Banda Dev on the same runners, so nothing runs on
 devbox any more (below).
 

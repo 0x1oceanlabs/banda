@@ -17,6 +17,7 @@ import {
   bandaMenu,
   byId,
   bytesUrl,
+  CHROMIUM,
   clickNotice,
   countNotes,
   desktopOf,
@@ -2510,7 +2511,7 @@ test("an Agent starts a Thread, its answer comes back, and each names the other'
 })
 
 test("an Agent shows a Visual in its Thread: its page runs apart from Banda, in the look's colours, as tall as it is", async () => {
-  window = await startWindow()
+  window = await startWindow({ browser: !!CHROMIUM })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill("wait")
@@ -2563,15 +2564,16 @@ test("an Agent shows a Visual in its Thread: its page runs apart from Banda, in 
       getComputedStyle(box).getPropertyValue("--primary").trim()
     )
   expect(painted).toBe(primary)
-  // The frame fits the page, not the height the Agent guessed: from its
-  // first paint, as the window laid it out at the frame's width.
+  // The frame fits the page, not the height the Agent guessed.
   await expect
     .poll(async () => (await frame.boundingBox())?.height ?? 0)
     .toBeGreaterThan(280)
+  // From its first paint, where the machine's browser is set up: it laid
+  // the page out at the frame's width.
   const first = await page.evaluate(
     () => (globalThis as { firstHeight?: string }).firstHeight
   )
-  expect(parseInt(first ?? "0")).toBeGreaterThan(280)
+  if (CHROMIUM) expect(parseInt(first ?? "0")).toBeGreaterThan(280)
   await page.screenshot({ path: "test-results/18m-visual.png" })
 })
 
@@ -2650,8 +2652,9 @@ test("a Visual opens over the window, zoomed, or as a Pane of its own beside its
   await page.screenshot({ path: "test-results/18q-visual-pane.png" })
 })
 
-test("an Agent checks a Visual before it shows: its picture, its height and its console, in a window never shown", async () => {
-  window = await startWindow()
+test("an Agent checks a Visual before it shows: its picture, its height and its console, laid out by the machine's browser in no window", async () => {
+  test.skip(!CHROMIUM, "BANDA_CHROMIUM names no Chromium to run")
+  window = await startWindow({ browser: true })
   const { page, app } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill("hello")
@@ -2727,7 +2730,7 @@ test("an Agent checks a Visual before it shows: its picture, its height and its 
   })
   expect(tall.isError).toBe(true)
   expect(tall.content[0]!.text).toContain("grow again and again")
-  // The window it took is gone, and the Thread shows nothing.
+  // It took no window, and the Thread shows nothing.
   expect(await windows()).toBe(before)
   await expect(thread.locator("iframe")).toHaveCount(0)
 })

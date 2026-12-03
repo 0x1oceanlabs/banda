@@ -442,14 +442,15 @@ pub struct Browser {
 
 /// What lays a Visual's page out on this machine, for the part that
 /// shows Visuals ([`Browser::laying`]): asked `heights` or `lay_out` with
-/// the window's params for it and a `look`, within a time. None where the
-/// machine's browser is not set up.
+/// its params and a `look`, within a time, and whether it is a hint,
+/// which starts nothing where the machine's browser is not set up.
 pub type Laying = Arc<
     dyn Fn(
             &'static str,
             Value,
             Duration,
-        ) -> Pin<Box<dyn Future<Output = Option<Result<Value, Refusal>>> + Send>>
+            bool,
+        ) -> Pin<Box<dyn Future<Output = Result<Value, Refusal>> + Send>>
         + Send
         + Sync,
 >;
@@ -470,9 +471,9 @@ impl Browser {
     /// 0132, decision 7), once the browser is built.
     pub fn laying(&self) -> Laying {
         let machine = self.machine.clone();
-        Arc::new(move |what, params, within| {
+        Arc::new(move |what, params, within, hint| {
             let machine = machine.clone();
-            Box::pin(async move { machine.lay(what, params, within).await })
+            Box::pin(async move { machine.lay(what, params, within, hint).await })
         })
     }
 

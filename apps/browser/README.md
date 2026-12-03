@@ -179,13 +179,14 @@ PR.
     closes a machine's tab for everyone. A file chooser a page opens
     there is cancelled.
   - The driver lays a Visual's page out too (ADR 0132, decision 7;
-    `apps/browser/driver/src/laying.ts`): `heights` and `lay_out`, as
-    the window's main answers them, in a Chromium with no profile that
+    `apps/browser/driver/src/laying.ts`): `heights` and `lay_out`, in a Chromium with no profile that
     starts on the first and quits a minute after the last. Each page
     has a context of its own, which keeps nothing, grants nothing, and
     leaves for no other page. The agents' engine part asks through
-    `Browser::laying`, only where the machine's browser is set up:
-    a page's layout fetches nothing and asks the Person nothing.
+    `Browser::laying`. A check starts the browser as a tab does, and
+    where the system wants the Person's leave first, is refused with
+    the way to set it up; a show's heights are a hint, answered only
+    where the browser is set up.
   - A Person's Pane follows its Project's machine tabs through
     `browser.following` (ADR 0132; #2030): a stream of their whole
     list, first at once and then each time it differs

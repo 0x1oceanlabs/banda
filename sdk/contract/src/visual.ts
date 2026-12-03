@@ -3,9 +3,9 @@
  * decisions 3 to 5): what the page may do, the look it wears and the
  * words it and its frame say, the sheet and script Banda puts first in
  * it, and what the check makes of a page it laid out. The Thread's frame
- * speaks one side, the window serves the page, and the check lays it
- * out: the window's main, or the driver of the machine's browser (ADR
- * 0132, decision 7). Pure, so each of them takes it, and plain tests
+ * speaks one side, the window serves the page, and the driver of the
+ * machine's browser lays it out for the check (ADR 0132, decision 7).
+ * Pure, so each of them takes it, and plain tests
  * cover it.
  */
 import type { Logged } from "./agents"
