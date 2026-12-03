@@ -140,7 +140,7 @@ test("main's look for a page comes from the look's scheme asked, its vars and it
   )
 })
 
-test("a frame is as tall as the window found its page at the widest width that fits", () => {
+test("a frame is as tall as its page was found at the widest width that fits", () => {
   const fits = [
     { width: 320, height: 700 },
     { width: 423, height: 500 },

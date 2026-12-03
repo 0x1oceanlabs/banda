@@ -8,10 +8,9 @@
  * on a system that lets its sandbox be: arc's engine takes that folder
  * for its own. With BANDA_E2E_SHOTS set to a folder, it leaves pictures.
  */
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs"
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs"
 import { createServer, type Server } from "node:http"
 import type { AddressInfo } from "node:net"
-import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import {
   type Browser,
@@ -25,12 +24,11 @@ import {
   agentAnswers,
   agentCalls,
   agentSays,
+  CHROMIUM,
   firstThread,
   startWindow,
   type Window,
 } from "./window"
-
-const CHROMIUM = process.env.BANDA_CHROMIUM
 
 let window: Window | undefined
 let arc: Arc | undefined
@@ -490,11 +488,7 @@ test("beside an open window on its own machine an Agent's tab is the machine's: 
   )
   const at = `http://127.0.0.1:${(site.address() as AddressInfo).port}`
 
-  // The window's own engine takes the Chromium's folder for its own.
-  const dir = mkdtempSync(join(tmpdir(), "banda-window-"))
-  mkdirSync(join(dir, "data"), { recursive: true })
-  symlinkSync(resolve(CHROMIUM!, "../../.."), join(dir, "data/browser"))
-  window = await startWindow({ dir })
+  window = await startWindow({ browser: true })
   const { app, page: shown } = window
   const { thread, composer } = await firstThread(shown)
   await composer.fill("wait here")

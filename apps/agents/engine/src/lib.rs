@@ -155,8 +155,8 @@ pub struct Agents {
     /// It names a new Thread after its first turn (ADR 0118); not in a
     /// test that does not ask, whose titles stay its first messages.
     names: bool,
-    /// Who lays a Visual's page out: the machine's browser where the
-    /// engine gave one, and the window otherwise.
+    /// Who lays a Visual's page out: the machine's browser, where the
+    /// engine gave one.
     lays: laying::LaysOut,
 }
 
@@ -891,7 +891,7 @@ struct PreviewVisual {
     #[serde(default)]
     #[ts(optional = nullable)]
     width: Option<u32>,
-    /// The window's colours to lay it out in; dark by default.
+    /// The colours to lay it out in; dark by default.
     #[serde(default)]
     #[ts(optional = nullable)]
     appearance: Option<Appearance>,
@@ -907,7 +907,7 @@ pub enum Appearance {
     Dark,
 }
 
-/// What the window asks main to lay out (ADR 0037, decision 3).
+/// What the machine's browser is asked to lay out (ADR 0037, decision 3).
 #[derive(Clone, Debug, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "agents/")]
 pub struct LayOut {
@@ -1776,15 +1776,15 @@ impl Agents {
         }
         // The page is laid out at each width the Thread may be, so its
         // frame is as tall as it will be before it loads: by the machine's
-        // browser, or the window where that is not set up. With neither,
-        // or none in a few seconds, the frame takes the Agent's height: a
-        // hint holds no show up for long.
+        // browser, where it is set up. Where it is not, or with none in a
+        // few seconds, the frame takes the Agent's height: a hint holds no
+        // show up for long, and sets nothing up.
         let fitting = Fitting {
             html: &html,
             widths: &visuals::FIT_WIDTHS,
         };
         let heights = (self.lays)
-            .ask(&call, "heights", &fitting, FITTING)
+            .ask("heights", &fitting, FITTING, true)
             .await
             .inspect_err(|refusal| tracing::debug!(%refusal.message, "no heights for a Visual"))
             .unwrap_or_default();
@@ -1803,11 +1803,7 @@ impl Agents {
         shown.map(|()| SHOWN.to_owned())
     }
 
-    async fn preview_visual(
-        &self,
-        call: Call,
-        params: PreviewVisual,
-    ) -> Result<Previewed, Refusal> {
+    async fn preview_visual(&self, _: Call, params: PreviewVisual) -> Result<Previewed, Refusal> {
         let PreviewVisual {
             html,
             width,
@@ -1824,7 +1820,7 @@ impl Agents {
             appearance: appearance.unwrap_or_default(),
         };
         let mut previewed: Previewed = (self.lays)
-            .ask(&call, "lay_out", &asked, LAYING_OUT)
+            .ask("lay_out", &asked, LAYING_OUT, false)
             .await?;
         previewed.unread_images = unread;
         Ok(previewed)

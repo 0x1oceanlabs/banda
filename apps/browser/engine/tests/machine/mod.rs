@@ -2146,9 +2146,9 @@ async fn an_electron_runs_the_driver_as_node() {
     assert_eq!(machine.heard()[0]["electron"], "1");
 }
 
-/// A Visual's page is laid out by the driver where the machine's browser
-/// is set up, with no window and no tab (ADR 0132, decision 7); where it
-/// is not, nothing is started, and the one who asked goes elsewhere.
+/// A Visual's page is laid out by the driver, with no window and no tab
+/// (ADR 0132, decision 7). Where the machine's browser is not set up, a
+/// hint starts nothing, and a check is refused as a tab is.
 #[tokio::test]
 async fn a_visual_s_page_is_laid_out_by_the_driver_where_the_browser_is_set_up() {
     let root = tempfile::tempdir().unwrap();
@@ -2165,30 +2165,77 @@ async fn a_visual_s_page_is_laid_out_by_the_driver_where_the_browser_is_set_up()
     let lays = browser.laying();
     let asked = json!({ "html": "<p>Hi</p>", "widths": [400, 720], "look": {} });
     let within = std::time::Duration::from_secs(10);
-    let fits = lays("heights", asked.clone(), within).await;
+    let fits = lays("heights", asked.clone(), within, true).await;
     assert_eq!(
-        fits.unwrap().unwrap(),
+        fits.unwrap(),
         json!([{ "width": 400, "height": 200 }, { "width": 720, "height": 360 }])
     );
     // The driver heard it as it was asked, and runs on for the next.
     let machine = Machine::with(root, browser).await;
     assert_eq!(machine.asked(), ["heights"]);
     assert_eq!(machine.heard().pop().unwrap()["params"], asked);
-    lays("heights", asked.clone(), within)
-        .await
-        .unwrap()
-        .unwrap();
+    (lays("heights", asked.clone(), within, false).await).unwrap();
     let starts = (machine.heard().iter())
         .filter(|line| line.get("started").is_some())
         .count();
     assert_eq!(starts, 1);
 
-    // No driver carried: none is asked, and none starts.
+    // No driver carried: a hint says the browser is not set up, and a
+    // check hears what a tab would.
     let root = tempfile::tempdir().unwrap();
     let bare = Browser::new()
         .chromium(Chromium::at(CHROMIUM.into()))
         .driven_by(Some(node()), vec![root.path().join("none")]);
-    assert!(bare.laying()("heights", asked, within).await.is_none());
+    let lays = bare.laying();
+    refused(
+        lays("heights", asked.clone(), within, true).await,
+        Code::AppUnavailable,
+        "Banda's browser for Agents is not set up on this machine.",
+    );
+    refused(
+        lays("lay_out", asked, within, false).await,
+        Code::AppUnavailable,
+        "This Banda does not carry its browser for Agents yet.",
+    );
+}
+
+/// Where the system wants the Person's leave for Chromium's sandbox, a
+/// check of a Visual has no Task to ask them in: it says the way that
+/// has, and no driver starts.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn a_visual_s_check_on_a_browser_not_set_up_names_the_way_to_set_it_up() {
+    use banda_browser::chromium::AppArmor;
+    let root = tempfile::tempdir().unwrap();
+    let at = |name: &str| root.path().join(name);
+    std::fs::create_dir_all(at("profiles")).unwrap();
+    std::fs::write(at("restricts"), "1\n").unwrap();
+    std::fs::create_dir_all(at("driver")).unwrap();
+    std::fs::write(
+        at("driver").join("browser-driver.mjs"),
+        include_str!("driver.mjs"),
+    )
+    .unwrap();
+    let chromium =
+        Chromium::pinned(&at("data"), Pin::ours(), Some("linux64")).guarded_by(AppArmor {
+            restricts: at("restricts"),
+            profiles: at("profiles"),
+            pkexec: at("pkexec"),
+            parser: "/bin/true".into(),
+        });
+    let browser = Browser::new()
+        .chromium(Arc::new(chromium))
+        .driven_by(Some(node()), vec![at("driver")]);
+    let lays = browser.laying();
+    let asked = json!({ "html": "<p>Hi</p>", "width": 400, "appearance": "dark" });
+    refused(
+        lays("lay_out", asked, std::time::Duration::from_secs(10), false).await,
+        Code::AppUnavailable,
+        "Banda's browser for Agents is not set up on this machine, and it lays a Visual's page \
+         out. Open any page with browser_open: Banda then asks your Person to set it up. Or show \
+         the Visual unchecked.",
+    );
+    assert!(!at("data").join("browser").exists(), "nothing is fetched");
 }
 
 #[tokio::test]

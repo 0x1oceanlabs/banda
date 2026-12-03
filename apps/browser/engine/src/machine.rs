@@ -535,23 +535,32 @@ impl Machine {
 
     /// Asks the driver `what` of a Visual's page, `heights` or `lay_out`
     /// (ADR 0132, decision 7): it lays the page out in a Chromium with no
-    /// profile, and answers as the window does. None where the machine's
-    /// browser is not set up, which a page's layout neither fetches nor
-    /// asks the Person for: the one who asked goes to the window then.
+    /// profile. A `hint` is asked only where the machine's browser is set
+    /// up, and starts nothing. Another ask starts the driver, and the
+    /// fetch of its Chromium where it is not here, as a tab's does; where
+    /// the system wants the Person's leave first, it is refused with the
+    /// way to it, as it has no part in a Task to ask them in.
     pub(crate) async fn lay(
         &self,
         what: &str,
         params: Value,
         within: Duration,
-    ) -> Option<Result<Value, Refusal>> {
-        if !self.set_up() {
-            return None;
+        hint: bool,
+    ) -> Result<Value, Refusal> {
+        if hint && !self.set_up() {
+            return Err(Refusal::app_unavailable(
+                "Banda's browser for Agents is not set up on this machine.",
+            ));
         }
-        let asked = async {
-            let driver = self.started(None).await?;
-            driver.ask(what, params, within, false).await
-        };
-        Some(asked.await)
+        if self.chromium.as_ref().is_some_and(|it| it.unallowed()) {
+            return Err(Refusal::app_unavailable(
+                "Banda's browser for Agents is not set up on this machine, and it lays a \
+                 Visual's page out. Open any page with browser_open: Banda then asks your \
+                 Person to set it up. Or show the Visual unchecked.",
+            ));
+        }
+        let driver = self.started(None).await?;
+        driver.ask(what, params, within, false).await
     }
 
     /// The driver, started unless it runs: refused where this Banda

@@ -6443,7 +6443,7 @@ async fn an_agent_shows_its_person_a_visual_in_its_own_turn() {
 }
 
 #[tokio::test]
-async fn the_check_of_a_visual_needs_a_page_and_banda_s_window() {
+async fn the_check_of_a_visual_needs_a_page_and_the_machine_s_browser() {
     let root = tempfile::tempdir().unwrap();
     let world = World::new(root.path()).await;
     let agent = world.agent();
@@ -6459,13 +6459,13 @@ async fn the_check_of_a_visual_needs_a_page_and_banda_s_window() {
         empty.message,
         "A Visual needs its page: a whole HTML document."
     );
-    // The window lays pages out; with none open, nothing is checked.
+    // The machine's browser lays pages out, and no window does: with
+    // none given, nothing is checked.
     let alone = check("<p>Hi</p>").await.unwrap_err();
-    assert_eq!(alone.code, Code::Conflict);
-    assert!(
-        alone.message.starts_with("Banda's window is not open."),
-        "{}",
-        alone.message
+    assert_eq!(alone.code, Code::AppUnavailable);
+    assert_eq!(
+        alone.message,
+        "This Banda has no browser for Agents, which lays a Visual's page out."
     );
 }
 

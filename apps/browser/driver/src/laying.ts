@@ -2,9 +2,8 @@
  * The check of a Visual's page, on the machine (ADR 0132, decision 7;
  * ADR 0037, decision 3): the driver lays the Agent's page out in a
  * Chromium with no profile, as the Thread would show it, and answers its
- * heights, or its height, its picture and what its console said, as the
- * window's main does for its own machine. Each page has a context of its
- * own that keeps nothing, with no permissions, no downloads, no new
+ * heights, or its height, its picture and what its console said. Each
+ * page has a context of its own that keeps nothing, with no permissions, no downloads, no new
  * pages and no way to leave the page; the page is served there as the
  * Thread's frame gets it, dressed and sandboxed by its response.
  */
@@ -30,9 +29,10 @@ import { type Fields, fieldsOf, invalid, text } from "./decode"
 const ADDRESS = "https://visual.invalid/"
 /** How long any step of a page has: the engine waits less. */
 const STEP = 15_000
-/** The widest a page is laid out, and the most widths asked at once. */
+/** The widest a page is laid out, and the most widths asked at once: the
+ * engine asks nine (`FIT_WIDTHS`). */
 const WIDEST = 4_000
-const WIDTHS = 8
+const WIDTHS = 16
 
 /** The page loaded, or took its time: a script's expression. */
 const LOADED = `document.readyState === "complete" || new Promise((done) => {
@@ -109,6 +109,10 @@ async function inPage<T>(
     })
     const logs = new Logs()
     page.on("console", (said) => logs.hear(said.type(), said.text()))
+    // What a script threw and nothing caught, in the console's words.
+    page.on("pageerror", (thrown) =>
+      logs.hear("error", `Uncaught ${thrown.name}: ${thrown.message}`)
+    )
     const session = await context.newCDPSession(page)
     // The page has no ground of its own; the picture shows it on the
     // Thread's, as the Thread does.

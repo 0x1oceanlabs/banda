@@ -1328,6 +1328,15 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
       { width: 720, height: 316 },
     ])
 
+    // The nine widths the engine asks for a show (`FIT_WIDTHS`).
+    const nine = [320, 423, 526, 629, 732, 835, 938, 1041, 1144]
+    expect(await calls.call("heights", { html: box, widths: nine })).toEqual(
+      nine.map((width) => ({
+        width,
+        height: Math.ceil(Math.min(width - 16, 600) / 2) + 16,
+      }))
+    )
+
     const size = (png: string) => {
       const bytes = Buffer.from(png, "base64")
       expect(bytes.subarray(1, 4).toString()).toBe("PNG")
@@ -1354,6 +1363,17 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     expect(checked.pictures).toHaveLength(1)
     expect(checked.pictures[0]!.mime).toBe("image/png")
     expect(size(checked.pictures[0]!.data)).toEqual([720, 316])
+
+    // What a script throws and nothing catches is an error of its console.
+    const thrown = (await calls.call("lay_out", {
+      html: `${box}<script>console.warn("careful"); nope()</script>`,
+      width: 720,
+      appearance: "dark",
+    })) as typeof checked
+    expect(thrown.console).toEqual([
+      { level: "warning", text: "careful" },
+      { level: "error", text: "Uncaught ReferenceError: nope is not defined" },
+    ])
 
     // A page taller than the check pictures says its whole height, and
     // its picture is no longer than a model reads one.

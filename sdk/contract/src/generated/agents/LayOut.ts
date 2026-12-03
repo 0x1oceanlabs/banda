@@ -2,6 +2,6 @@
 import type { Appearance } from "./Appearance";
 
 /**
- * What the window asks main to lay out (ADR 0037, decision 3).
+ * What the machine's browser is asked to lay out (ADR 0037, decision 3).
  */
 export type LayOut = { html: string, width: number, appearance: Appearance, };

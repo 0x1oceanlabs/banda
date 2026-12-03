@@ -1391,3 +1391,37 @@ so that the first can be tried and taken back.
   driver; and end to end, an Agent on a machine with no window checks
   and shows a Visual; a page's picture in the look's dark and
   light, by eye. **Not tried:** macOS and Windows.
+
+### No window lays a Visual's page out (slice 5, step 2)
+
+_Roma's call on 2026-12-03, before the machine's browser was tried on
+macOS and Windows: build it, and try both steps at once._
+
+- **One road.** `preview_visual` and `show_visual`'s heights ask the
+  machine's browser alone. The window's main no longer answers `lay_out`
+  and `heights` (`apps/agents/desktop/src/preview.ts` is gone), so a
+  check is the same with a window open, closed, or on another device.
+- **A check starts the browser**, as a tab does: the driver, and the
+  fetch of its Chromium where it is not here, with the words that say
+  how far it is. It has no part in a Task, so where the system wants
+  the Person's leave first it asks nothing and says the way that does:
+  "Banda's browser for Agents is not set up on this machine, and it
+  lays a Visual's page out. Open any page with browser_open: Banda then
+  asks your Person to set it up. Or show the Visual unchecked."
+- **The heights stay a hint.** Where the browser is not set up, a show
+  starts nothing and fetches nothing: the frame takes the Agent's
+  height, and fits its page once that loaded.
+- **CI runs the machine's browser.** The window's parts fetch the
+  pinned Chromium (`ci/chromium.sh`) and name it in `BANDA_CHROMIUM`, so
+  the specs of the machine's tabs and of a Visual's check, skipped
+  there until now, run on every PR.
+- **Two faults of step 1, which the window's answer hid.** The driver
+  took eight widths at most and the engine asks nine, so a show's
+  heights were refused and the frame took the Agent's height; and a
+  check's console left out what a script threw and nothing caught. The
+  window's specs of the show and the check, now on the machine's
+  browser, found both.
+- **Tried:** the engine's tests of each refusal; the window's specs of
+  the check and the show on devbox, with Chrome for Testing 156. **Not
+  tried:** macOS and Windows, where a check now needs the machine's
+  browser to start.

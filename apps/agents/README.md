@@ -375,11 +375,13 @@ PR.
   ADR 0132, decision 7): `preview_visual` answers its height, its
   picture and its console, and `show_visual` asks its heights at the
   widths a Thread may be. The engine part asks the machine's browser
-  where that is set up (`engine/src/laying.rs`), whose driver lays the
-  page out in a Chromium with no profile, in this machine's look, with
-  every window closed. Where it is not set up, it asks the window on
-  this machine, as before (`desktop/src/preview.ts`); with neither, the
-  check is refused and the frame takes the Agent's height.
+  (`engine/src/laying.rs`), whose driver lays the page out in a
+  Chromium with no profile, in this machine's look, with every window
+  closed. No window lays a page out. A check starts that browser, and
+  the fetch of its Chromium where it is not here; where the system
+  wants the Person's leave first, it is refused with the way to set it
+  up. The heights are a hint: where the browser is not set up, the
+  frame takes the Agent's height, and nothing starts.
 - **An Agent's plan** for its turn is one entry whose steps follow the
   Harness: each plan it sends replaces the steps, and an empty one clears
   them. A new turn's plan is a new entry. Codex in plan mode writes its

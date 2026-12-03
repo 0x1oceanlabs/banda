@@ -149,6 +149,19 @@ jobs:
             libgtk-3-0t64 libxss1 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 \
             libpango-1.0-0 libcairo2 libdrm2 libxkbcommon0 libx11-xcb1 libxshmfence1 \
             fonts-dejavu-core
+      # The Chromium a machine runs its Agents' pages in, for the specs
+      # that need it (ADR 0132), kept by its pin. Its sandbox makes a
+      # user namespace, which Ubuntu keeps from a program with no profile.
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: matrix.parts == 'window'
+        with:
+          path: ~/.cache/banda-chromium
+          key: chromium-${{ hashFiles('apps/browser/engine/chromium.json') }}
+      - name: The machine's Chromium
+        if: matrix.parts == 'window'
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          echo "BANDA_CHROMIUM=$(ci/chromium.sh ~/.cache/banda-chromium)" >> "$GITHUB_ENV"
       - run: scripts/check.sh ${{ matrix.parts }}
       - name: The window's traces
         if: failure() && matrix.parts == 'window'

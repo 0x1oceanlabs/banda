@@ -70,9 +70,9 @@ const within = (height: number) =>
   Math.min(FITS.most, Math.max(FITS.least, Math.ceil(height)))
 
 /** How tall a frame `width` wide is before its page says: the height the
- * window found at the widest width laid out that fits in it (the
- * narrowest, in a narrower frame), or else the Agent's. `fits` come
- * narrowest first, as the window lays them out. */
+ * machine's browser found at the widest width laid out that fits in it
+ * (the narrowest, in a narrower frame), or else the Agent's. `fits` come
+ * narrowest first, as it lays them out. */
 export function heightAt(
   fits: readonly Fit[],
   width: number,

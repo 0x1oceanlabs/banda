@@ -11,6 +11,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs"
 import { createRequire } from "node:module"
@@ -117,6 +118,14 @@ const GONE = "window.ts:"
 export const textOf = (file: string) =>
   existsSync(file) ? readFileSync(file, "utf8") : ""
 
+/**
+ * The Chromium a test's machine runs its Agents' pages in, a Visual's
+ * check too (ADR 0132): Chrome for Testing's headless shell, in its
+ * version's folder as Banda fetches it. A test that needs it is skipped
+ * where `BANDA_CHROMIUM` names none; CI names one (`ci/chromium.sh`).
+ */
+export const CHROMIUM = process.env.BANDA_CHROMIUM
+
 /** With `account`, the fake agent has one in the throwaway folders, signed
  * out. With `oldCli`, it runs a CLI that says 1.0.0 where its entry asks for
  * 2.0.0 at least. With `other`, a second fake Harness, "Other AI", is
@@ -138,9 +147,15 @@ export async function startWindow({
   deviceScaleFactor = 1,
   latency = 0,
   env: more = {} as Record<string, string>,
+  browser = false,
   dir = mkdtempSync(join(tmpdir(), "banda-window-")),
 } = {}): Promise<Window> {
   mkdirSync(join(dir, "config"), { recursive: true })
+  if (browser) {
+    // The window's own engine takes the Chromium's folder for its own.
+    mkdirSync(join(dir, "data"), { recursive: true })
+    symlinkSync(resolve(CHROMIUM!, "../../.."), join(dir, "data/browser"))
+  }
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(dir, path)), { recursive: true })
     writeFileSync(join(dir, path), text)
