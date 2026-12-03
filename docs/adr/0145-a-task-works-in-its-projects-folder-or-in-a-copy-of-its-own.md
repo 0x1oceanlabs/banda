@@ -40,8 +40,12 @@ adapter": one rule for every Harness, with no Harness's own worktree flag.
    - **The Project's folder is the default**, as today. A Project says
      what its new Tasks start in (its settings); this repository's says a
      Copy, and the worktree rule leaves `AGENTS.md` once that works.
-   - A new Task's message box says which, and the Person may change it
-     for that Task before it starts.
+   - A new Task's start says which, in one quiet line under its phrase
+     ("Works in banda's folder"), and that line is the button that
+     changes it for this Task before it starts: variant A of
+     [the mocks](../research/2026-12-03-a-folder-of-its-own-for-a-task/mocks/01-where-a-task-works.html),
+     Roma's choice of 2026-12-03. Once it started, a Task in a Copy names
+     it in its Pane's header, and so do the Panes beside it.
 2. **It is chosen as the Task starts, and it stays**, as its Harness
    does. Moving a Task that runs between the folder and a Copy comes
    later, if asked for.
