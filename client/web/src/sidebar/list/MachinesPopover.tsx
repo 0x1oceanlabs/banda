@@ -18,7 +18,7 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@banda/ui/components/popover"
-import { Separator } from "@banda/ui/components/separator"
+import { MENU_BUTTON, MENU_SEPARATOR } from "@banda/ui/lib/menu-row"
 import { cn } from "@banda/ui/lib/utils"
 import {
   awakeWords,
@@ -99,15 +99,15 @@ export function MachinesPopover() {
           />
         ))}
       </PopoverTrigger>
-      <PopoverContent side="top" align="end" className="w-72 gap-0.5 p-2">
+      <PopoverContent side="top" align="end" className="w-72 gap-0 p-1">
         <PopoverTitle className="sr-only">Machines</PopoverTitle>
         <Row named={here} standing="live" words={HERE} />
         {hosts.map((host, at) => (
           <HostRow key={host.name} host={host} words={words[at]!} />
         ))}
-        <Separator className="my-1" />
+        <div role="separator" className={MENU_SEPARATOR} />
         <PopoverClose
-          className="flex h-8 items-center gap-2 rounded-control px-1 text-left text-meta outline-none hover:bg-accent focus-visible:bg-accent [&_svg]:size-3.5 [&_svg]:text-muted-foreground"
+          className={MENU_BUTTON}
           onClick={() => open("settings.open", { link: "machines" })}
         >
           <SettingsIcon />
@@ -254,7 +254,7 @@ function Row({
       role="group"
       aria-label={named.name}
       data-machine={host ?? HERE}
-      className="flex flex-col gap-0.5 px-1 py-1"
+      className="flex flex-col gap-0.5 px-2 py-1"
     >
       <div className="flex min-h-6 items-center gap-2">
         <Light standing={standing} />

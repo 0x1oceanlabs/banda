@@ -212,9 +212,11 @@ export function PaneMenu({
         act={() => run("pane.consume-right")}
       />
       {own > 0 && stand.targets.length <= 9 && (
-        <div className="flex items-center gap-1.5 px-1.5 py-0.5 text-ui">
+        // At a row's inset and height; its squares stand closer than a
+        // row's parts, so more of them fit the menu.
+        <div className="flex min-h-7.5 items-center gap-1 px-2 text-ui">
           <LayersIcon className="size-4 shrink-0 text-muted-foreground" />
-          <span className="flex-1">To workspace</span>
+          <span className="ml-1 flex-1">To workspace</span>
           {stand.targets.map(({ owner, refused }, i) => {
             // A Project's shows its Sign, as the bar does, and one the Pane
             // may not go to is greyed out.
@@ -231,7 +233,7 @@ export function PaneMenu({
                     : `To workspace ${n}${owner ? `, ${owner.name}'s` : ""}`
                 }
                 title={owner ? keyOf(action, owner.name) : keyOf(action)}
-                className="min-w-6 justify-center px-1.5 tabular-nums"
+                className="min-h-6 min-w-6 justify-center px-1.5 py-0 tabular-nums"
                 onClick={() => run(action)}
               >
                 {bottom ? (
@@ -377,11 +379,7 @@ function Row({
     <DropdownMenuItem disabled={disabled} onClick={act}>
       <Icon className="text-muted-foreground" />
       {words}
-      {keys && (
-        <DropdownMenuShortcut className="tracking-normal">
-          {keys}
-        </DropdownMenuShortcut>
-      )}
+      {keys && <DropdownMenuShortcut>{keys}</DropdownMenuShortcut>}
     </DropdownMenuItem>
   )
 }

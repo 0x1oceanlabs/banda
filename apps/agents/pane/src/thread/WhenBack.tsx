@@ -236,9 +236,7 @@ function KeepFor({
               >
                 {keep.words}
                 {keep.for === KEEP && (
-                  <DropdownMenuShortcut className="tracking-normal">
-                    default
-                  </DropdownMenuShortcut>
+                  <DropdownMenuShortcut>default</DropdownMenuShortcut>
                 )}
               </DropdownMenuRadioItem>
             ))}

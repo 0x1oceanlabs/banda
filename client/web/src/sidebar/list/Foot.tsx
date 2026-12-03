@@ -8,6 +8,7 @@ import {
   PopoverTrigger,
 } from "@banda/ui/components/popover"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
+import { MENU_BUTTON, MENU_SEPARATOR } from "@banda/ui/lib/menu-row"
 import { cn } from "@banda/ui/lib/utils"
 import { BellIcon, BellOffIcon, SettingsIcon } from "lucide-react"
 import { useState } from "react"
@@ -48,10 +49,6 @@ export function Foot() {
 /** The bell and the crossed bell crossfade (spec §2.1). */
 const FADES = "transition-opacity duration-(--dur-fast) ease-(--ease)"
 
-/** The popover's rows, as the prototype draws them. */
-const ROW =
-  "flex h-8 items-center rounded-control px-1 text-left text-ui hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
-
 /**
  * Quiet's bell (ADR 0098, decision 21): crossed while it is on, the one
  * crossfading into the other. Its popover turns it on for 30 minutes, an
@@ -90,23 +87,27 @@ function QuietBell() {
           className={cn("absolute", FADES, !quieted && "opacity-0")}
         />
       </PopoverTrigger>
-      <PopoverContent side="top" align="start" className="w-64 gap-0.5 p-2">
-        <div className="px-1 pb-1">
+      <PopoverContent side="top" align="start" className="gap-0 p-1">
+        <div className="px-2 pt-1.5 pb-1">
           <PopoverTitle className="text-ui">{words}</PopoverTitle>
           <PopoverDescription>
             No sounds, no notifications, marks do not call. The inbox still
             fills.
           </PopoverDescription>
         </div>
+        <div role="separator" className={MENU_SEPARATOR} />
         {quieted ? (
-          <PopoverClose className={ROW} onClick={() => quiet.turn("off")}>
+          <PopoverClose
+            className={MENU_BUTTON}
+            onClick={() => quiet.turn("off")}
+          >
             Turn off
           </PopoverClose>
         ) : (
           choicesAt(now).map(({ words }, at) => (
             <PopoverClose
               key={words}
-              className={ROW}
+              className={MENU_BUTTON}
               // From the moment it is picked.
               onClick={() => quiet.turn(choicesAt(Date.now())[at]!.quiet)}
             >

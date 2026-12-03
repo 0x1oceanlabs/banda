@@ -7,8 +7,8 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@banda/ui/components/popover"
-import { Separator } from "@banda/ui/components/separator"
 import { Switch } from "@banda/ui/components/switch"
+import { MENU_BUTTON, MENU_LABEL, MENU_SEPARATOR } from "@banda/ui/lib/menu-row"
 import { cn } from "@banda/ui/lib/utils"
 import { FileCogIcon, ListFilterIcon } from "lucide-react"
 import { device } from "../../boot"
@@ -100,7 +100,7 @@ export function ViewMenu() {
         side="top"
         align="start"
         aria-label="View"
-        className="w-80 gap-0.5 p-2"
+        className="w-80 gap-0 p-1"
       >
         <ViewRows sidebar={useLookSidebar()} />
       </PopoverContent>
@@ -115,7 +115,7 @@ export function ViewRows({ sidebar }: { sidebar: Sidebar }) {
     writeSidebar(write, key, value)
   return (
     <>
-      <div className="px-1 pb-1 text-meta text-muted-foreground">View</div>
+      <div className={MENU_LABEL}>View</div>
       {CHOICES.map(({ label, key, options, value }) => (
         <Line key={key} label={label}>
           <div
@@ -148,7 +148,7 @@ export function ViewRows({ sidebar }: { sidebar: Sidebar }) {
           </div>
         </Line>
       ))}
-      <Separator className="my-1" />
+      <div role="separator" className={MENU_SEPARATOR} />
       {SWITCHES.map(({ label, key, on }) => (
         <Line key={key} label={label}>
           <Switch
@@ -158,13 +158,13 @@ export function ViewRows({ sidebar }: { sidebar: Sidebar }) {
           />
         </Line>
       ))}
-      <Separator className="my-1" />
+      <div role="separator" className={MENU_SEPARATOR} />
       <button
         type="button"
-        className="flex h-8 items-center gap-2 rounded-control px-1 text-left text-ui text-foreground/85 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50"
+        className={MENU_BUTTON}
         onClick={() => device.sidebar.edit()}
       >
-        <FileCogIcon className="size-4 text-muted-foreground" />
+        <FileCogIcon />
         Edit sidebar.toml
       </button>
     </>
@@ -175,8 +175,8 @@ export function ViewRows({ sidebar }: { sidebar: Sidebar }) {
  * right. */
 function Line({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex min-h-8 items-center justify-between gap-3 px-1">
-      <span className="text-ui text-foreground/85">{label}</span>
+    <div className="flex min-h-7.5 items-center justify-between gap-3 px-2">
+      <span>{label}</span>
       {children}
     </div>
   )
