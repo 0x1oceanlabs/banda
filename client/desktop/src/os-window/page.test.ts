@@ -94,6 +94,11 @@ it("only Banda's own page is the page, and a packed app loads no other", () => {
   expect(fromPage("https://example.com/")).toBe(false)
 })
 
+it("the page's policy reaches a machine's door on the tailnet at any port", () => {
+  // Banda Dev's door is https://<machine>.ts.net:8443, beside Stable's 443.
+  expect(cspOf([])).toMatch(/connect-src [^;]*wss:\/\/\*\.ts\.net:\*[ ;]/)
+})
+
 it("the page's policy frames the hosts it is given and no other", () => {
   const policy = cspOf(["app://visuals", "app://preview"])
   expect(policy).toContain("frame-src app://visuals app://preview;")
