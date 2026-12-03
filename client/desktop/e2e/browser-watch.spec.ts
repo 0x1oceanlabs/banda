@@ -539,3 +539,52 @@ test("beside an open window on its own machine an Agent's tab is the machine's: 
   await agentSays(window, "browser_close", { tab: 100001 })
   expect(await agentAnswers(window, "browser_tabs", {})).toEqual([])
 })
+
+test("on a machine with no window its Agent checks a Visual and shows it: the machine's browser lays the page out, in a Chromium with no profile", async () => {
+  test.skip(!CHROMIUM, "BANDA_CHROMIUM names no Chromium to run")
+  test.setTimeout(120_000)
+  arc = newArc({ bare: true })
+  mkdirSync(join(arc.dir, "data"), { recursive: true })
+  symlinkSync(resolve(CHROMIUM!, "../../.."), join(arc.dir, "data/browser"))
+  stopArc = await arc.start()
+  const folder = join(arc.code.arc, "banda")
+  put(arc.disk(folder), { "README.md": "arc\n" })
+  const project = JSON.parse(arc.banda("project", "add", folder)).ok
+    .id as string
+  arc.send(project, TITLE)
+  await expect
+    .poll(() => arc!.states(project).find(([one]) => one === TITLE)?.[1])
+    .toBe("running")
+
+  // No window is open on arc, nor anywhere: the check answers all the
+  // same, with the page's height, its console and its picture.
+  const html = `<!doctype html><div style="height:300px;background:#c00">Hi</div><script>console.error("boom")</script>`
+  const said = await agentCalls({ dir: arc.dir }, "preview_visual", {
+    html,
+    width: 390,
+    appearance: "dark",
+  })
+  expect(said.isError, said.content[0]?.text).toBeFalsy()
+  const [text, picture] = said.content as {
+    text?: string
+    data?: string
+    mimeType?: string
+  }[]
+  // The box and the 8px gutter above and below it.
+  expect(JSON.parse(text!.text!)).toMatchObject({
+    width: 390,
+    height: 316,
+    console: [{ level: "error", text: "boom" }],
+  })
+  expect(picture!.mimeType).toBe("image/png")
+  const png = Buffer.from(picture!.data!, "base64")
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([390, 316])
+
+  // It opened no tab, and the show takes the page.
+  expect(await agentSays({ dir: arc.dir }, "browser_tabs", {})).toBe("[]")
+  await agentSays({ dir: arc.dir }, "show_visual", {
+    html,
+    title: "A box",
+    height: 300,
+  })
+})

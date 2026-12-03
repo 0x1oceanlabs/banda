@@ -2146,6 +2146,51 @@ async fn an_electron_runs_the_driver_as_node() {
     assert_eq!(machine.heard()[0]["electron"], "1");
 }
 
+/// A Visual's page is laid out by the driver where the machine's browser
+/// is set up, with no window and no tab (ADR 0132, decision 7); where it
+/// is not, nothing is started, and the one who asked goes elsewhere.
+#[tokio::test]
+async fn a_visual_s_page_is_laid_out_by_the_driver_where_the_browser_is_set_up() {
+    let root = tempfile::tempdir().unwrap();
+    let driver = root.path().join("driver");
+    std::fs::create_dir_all(&driver).unwrap();
+    std::fs::write(
+        driver.join("browser-driver.mjs"),
+        include_str!("driver.mjs"),
+    )
+    .unwrap();
+    let browser = Browser::new()
+        .chromium(Chromium::at(CHROMIUM.into()))
+        .driven_by(Some(node()), vec![driver]);
+    let lays = browser.laying();
+    let asked = json!({ "html": "<p>Hi</p>", "widths": [400, 720], "look": {} });
+    let within = std::time::Duration::from_secs(10);
+    let fits = lays("heights", asked.clone(), within).await;
+    assert_eq!(
+        fits.unwrap().unwrap(),
+        json!([{ "width": 400, "height": 200 }, { "width": 720, "height": 360 }])
+    );
+    // The driver heard it as it was asked, and runs on for the next.
+    let machine = Machine::with(root, browser).await;
+    assert_eq!(machine.asked(), ["heights"]);
+    assert_eq!(machine.heard().pop().unwrap()["params"], asked);
+    lays("heights", asked.clone(), within)
+        .await
+        .unwrap()
+        .unwrap();
+    let starts = (machine.heard().iter())
+        .filter(|line| line.get("started").is_some())
+        .count();
+    assert_eq!(starts, 1);
+
+    // No driver carried: none is asked, and none starts.
+    let root = tempfile::tempdir().unwrap();
+    let bare = Browser::new()
+        .chromium(Chromium::at(CHROMIUM.into()))
+        .driven_by(Some(node()), vec![root.path().join("none")]);
+    assert!(bare.laying()("heights", asked, within).await.is_none());
+}
+
 #[tokio::test]
 async fn a_banda_that_carries_no_driver_or_has_no_node_says_so() {
     let no_driver = |root: &Path| {

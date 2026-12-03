@@ -517,12 +517,49 @@ impl Machine {
         decoded(answer?)
     }
 
+    /// Whether the machine's browser runs a page now, with nothing to
+    /// fetch and nothing to ask the Person: its driver runs, or this Banda
+    /// carries one with a Node to run it on and its Chromium is here and
+    /// allowed. Nothing is started to tell.
+    fn set_up(&self) -> bool {
+        if self.state().driver.is_some() {
+            return true;
+        }
+        let carried = self.node.is_some()
+            && (self.folders.iter()).any(|folder| folder.join(PROGRAM).is_file());
+        let here = (self.chromium.as_ref())
+            .and_then(|chromium| chromium.stands().ok())
+            .is_some_and(|stands| stands.fetched && stands.allowed != Some(false));
+        carried && here
+    }
+
+    /// Asks the driver `what` of a Visual's page, `heights` or `lay_out`
+    /// (ADR 0132, decision 7): it lays the page out in a Chromium with no
+    /// profile, and answers as the window does. None where the machine's
+    /// browser is not set up, which a page's layout neither fetches nor
+    /// asks the Person for: the one who asked goes to the window then.
+    pub(crate) async fn lay(
+        &self,
+        what: &str,
+        params: Value,
+        within: Duration,
+    ) -> Option<Result<Value, Refusal>> {
+        if !self.set_up() {
+            return None;
+        }
+        let asked = async {
+            let driver = self.started(None).await?;
+            driver.ask(what, params, within, false).await
+        };
+        Some(asked.await)
+    }
+
     /// The driver, started unless it runs: refused where this Banda
     /// carries none, or has no Node to run it on, and while the Chromium
     /// is not ready (`Chromium::ready`). Where the system wants the
     /// Person's leave for it first, an Agent's Thread asks them to set it
     /// up, and a pass that names none is refused with the command.
-    async fn started(&self, call: &Call) -> Result<Arc<Driver>, Refusal> {
+    async fn started(&self, call: Option<&Call>) -> Result<Arc<Driver>, Refusal> {
         let _one = self.starting.lock().await;
         if let Some(driver) = self.state().driver.clone() {
             return Ok(driver);
@@ -534,6 +571,7 @@ impl Machine {
             .ok_or_else(not_carried)?;
         let chromium = self.chromium.as_ref().ok_or_else(not_carried)?;
         if chromium.unallowed()
+            && let Some(call) = call
             && call.participant().agent().is_some()
             && let (Some(thread), Some(setups)) = (call.thread(), self.setups())
         {
@@ -579,7 +617,7 @@ impl Machine {
     ) -> Result<T, Refusal> {
         let by = call.participant();
         self.access(by, false)?;
-        let driver = self.started(call).await?;
+        let driver = self.started(Some(call)).await?;
         let mut params = json!({
             "profile": profile_of(call).to_string_lossy(),
             "downloads": downloads_of(call).to_string_lossy(),

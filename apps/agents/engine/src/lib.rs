@@ -43,6 +43,7 @@ mod issues;
 mod kept;
 mod lanes;
 mod laters;
+pub mod laying;
 mod live;
 mod marks;
 pub mod model;
@@ -154,6 +155,9 @@ pub struct Agents {
     /// It names a new Thread after its first turn (ADR 0118); not in a
     /// test that does not ask, whose titles stay its first messages.
     names: bool,
+    /// Who lays a Visual's page out: the machine's browser where the
+    /// engine gave one, and the window otherwise.
+    lays: laying::LaysOut,
 }
 
 /// How an Agent reaches Banda from its session: the engine's own program
@@ -227,7 +231,14 @@ impl Agents {
             working,
             bytes: Bytes::new(),
             names: false,
+            lays: laying::LaysOut::new(),
         }
+    }
+
+    /// Lays a Visual's page out through `lays`, the machine's browser
+    /// where the engine has one (ADR 0132, decision 7).
+    pub fn laid_out_by(self, lays: laying::LaysOut) -> Self {
+        Self { lays, ..self }
     }
 
     /// Names each new Thread after its first turn, or not (ADR 0118).
@@ -914,7 +925,7 @@ pub struct Logged {
     pub text: String,
 }
 
-/// What `preview_visual` answers, as main lays the page out: its width
+/// What `preview_visual` answers, as the page is laid out: its width
 /// and height, and its picture.
 #[derive(Serialize, Deserialize, TS)]
 #[ts(export, export_to = "agents/")]
@@ -932,7 +943,7 @@ pub struct Previewed {
     pub unread_images: Vec<String>,
 }
 
-/// What the window lays out at several widths for a Visual's heights.
+/// What is laid out at several widths for a Visual's heights.
 #[derive(Serialize, TS)]
 #[ts(export, export_to = "agents/")]
 pub struct Fitting<'a> {
@@ -940,7 +951,7 @@ pub struct Fitting<'a> {
     pub widths: &'a [u32],
 }
 
-/// How long main has to lay a page out.
+/// How long a page has to be laid out.
 const LAYING_OUT: Duration = Duration::from_secs(20);
 /// How long a show waits for its page's heights.
 const FITTING: Duration = Duration::from_secs(5);
@@ -1763,16 +1774,17 @@ impl Agents {
                 unread.join("; ")
             )));
         }
-        // The window lays the page out at each width the Thread may be, so
-        // its frame is as tall as it will be before it loads. With no
-        // window, or none in a few seconds, the frame takes the Agent's
-        // height: a hint holds no show up for long.
+        // The page is laid out at each width the Thread may be, so its
+        // frame is as tall as it will be before it loads: by the machine's
+        // browser, or the window where that is not set up. With neither,
+        // or none in a few seconds, the frame takes the Agent's height: a
+        // hint holds no show up for long.
         let fitting = Fitting {
             html: &html,
             widths: &visuals::FIT_WIDTHS,
         };
-        let heights = call
-            .ask_window("heights", &fitting, FITTING)
+        let heights = (self.lays)
+            .ask(&call, "heights", &fitting, FITTING)
             .await
             .inspect_err(|refusal| tracing::debug!(%refusal.message, "no heights for a Visual"))
             .unwrap_or_default();
@@ -1811,7 +1823,9 @@ impl Agents {
             width,
             appearance: appearance.unwrap_or_default(),
         };
-        let mut previewed: Previewed = call.ask_window("lay_out", &asked, LAYING_OUT).await?;
+        let mut previewed: Previewed = (self.lays)
+            .ask(&call, "lay_out", &asked, LAYING_OUT)
+            .await?;
         previewed.unread_images = unread;
         Ok(previewed)
     }

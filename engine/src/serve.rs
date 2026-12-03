@@ -276,6 +276,7 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
         apps: &installed,
         devices: &paired,
         node: node.as_ref(),
+        lays: &banda_agents::laying::LaysOut::new(),
     };
     // The Apps installed before this start come after Banda's own.
     let builder = (installed.at_start().into_iter())

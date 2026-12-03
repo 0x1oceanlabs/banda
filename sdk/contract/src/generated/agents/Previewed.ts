@@ -3,7 +3,7 @@ import type { Picture } from "../Picture";
 import type { Logged } from "./Logged";
 
 /**
- * What `preview_visual` answers, as main lays the page out: its width
+ * What `preview_visual` answers, as the page is laid out: its width
  * and height, and its picture.
  */
 export type Previewed = { width: number, 

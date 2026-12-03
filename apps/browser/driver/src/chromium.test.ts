@@ -1314,4 +1314,63 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
       expect(basename(built)).toBe("browser-driver.mjs")
     }
   )
+  test("a Visual's page is laid out in a Chromium with no profile: its heights at each width, and its picture, its height and its console", async () => {
+    fresh()
+    const calls = driver()
+    // As wide as its place to 600, and half as tall.
+    const box =
+      '<!doctype html><div style="width:600px;max-width:100%;aspect-ratio:2;background:#f00"></div>'
+    // Banda's sheet pads the page 8px each side.
+    expect(
+      await calls.call("heights", { html: box, widths: [416, 720] })
+    ).toEqual([
+      { width: 416, height: 216 },
+      { width: 720, height: 316 },
+    ])
+
+    const size = (png: string) => {
+      const bytes = Buffer.from(png, "base64")
+      expect(bytes.subarray(1, 4).toString()).toBe("PNG")
+      return [bytes.readUInt32BE(16), bytes.readUInt32BE(20)]
+    }
+    // The page is its response's alone: an origin of no site, which
+    // leaves for no other page.
+    const page = `${box}<script>console.error("origin " + origin); console.log("quiet"); location.href = "${origin}/next"</script>`
+    const checked = (await calls.call("lay_out", {
+      html: page,
+      width: 720,
+      appearance: "dark",
+    })) as {
+      width: number
+      height: number
+      console: unknown[]
+      pictures: { mime: string; data: string }[]
+    }
+    expect(checked).toMatchObject({
+      width: 720,
+      height: 316,
+      console: [{ level: "error", text: "origin null" }],
+    })
+    expect(checked.pictures).toHaveLength(1)
+    expect(checked.pictures[0]!.mime).toBe("image/png")
+    expect(size(checked.pictures[0]!.data)).toEqual([720, 316])
+
+    // A page taller than the check pictures says its whole height, and
+    // its picture is no longer than a model reads one.
+    const tall = (await calls.call("lay_out", {
+      html: '<!doctype html><div style="height:6000px"></div>',
+      width: 720,
+      appearance: "light",
+    })) as typeof checked
+    expect(tall.height).toBe(6016)
+    expect(size(tall.pictures[0]!.data)).toEqual([282, 1568])
+
+    // What it is asked amiss is refused.
+    await expect(
+      calls.call("heights", { html: box, widths: [] })
+    ).rejects.toMatchObject({ code: "invalid" })
+    await expect(
+      calls.call("lay_out", { html: box, width: 0 })
+    ).rejects.toMatchObject({ code: "invalid" })
+  })
 })

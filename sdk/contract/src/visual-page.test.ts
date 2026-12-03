@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { dressed } from "./page"
+import { dressed } from "./visual"
 
 const PUT =
   /^<meta charset="utf-8"><meta name="viewport"[^>]*><style id="banda-base">[^<]*<\/style><script>/

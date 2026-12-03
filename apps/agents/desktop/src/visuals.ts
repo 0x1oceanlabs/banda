@@ -2,7 +2,7 @@
  * Where the window serves Visuals (ADR 0037, decision 4):
  * `app://visuals/<project>/<visual>`, an origin apart from Banda's page.
  * Main reads each page from the engine, through its one client (ADR
- * 0029), and serves it dressed (page.ts), sandboxed by its own response,
+ * 0029), and serves it dressed (`@banda/contract/visual`), sandboxed by its own response,
  * and nothing else there.
  *
  * A Visual another machine keeps is at `app://visuals/of/<machine>/<token>`
@@ -10,12 +10,12 @@
  * serves it at `/p/<token>`, which main relays as it does the sandbox
  * host's pages. It is dressed and sandboxed here the same.
  */
-import { ELSEWHERE, SANDBOX, VISUALS } from "@banda/agents-pane/visual"
+import { ELSEWHERE, VISUALS } from "@banda/agents-pane/visual"
 import type { ProjectId } from "@banda/contract"
 import type { VisualId } from "@banda/contract/agents"
 import { Engine, type Relayed } from "@banda/desktop-kit"
 import { Effect } from "effect"
-import { dressed } from "./page"
+import { dressed, SANDBOX } from "@banda/contract/visual"
 
 /** An ID as the engine makes them: a UUID. */
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i

@@ -360,7 +360,18 @@ PR.
   for a token for the page (`agents.visual_link`, an hour's, given to no
   Agent), and the frame loads `app://visuals/of/<machine>/<token>`, which
   main relays to that engine's `/p/<token>` as it does the sandbox host's
-  pages, then dresses and sandboxes as this machine's.
+  pages, then dresses and sandboxes as this machine's. What a page is
+  dressed in, the look it wears and the words it says are the
+  contract's (`sdk/contract/src/visual.ts`).
+- **A Visual's page is laid out before it shows** (ADR 0037, decision 3;
+  ADR 0132, decision 7): `preview_visual` answers its height, its
+  picture and its console, and `show_visual` asks its heights at the
+  widths a Thread may be. The engine part asks the machine's browser
+  where that is set up (`engine/src/laying.rs`), whose driver lays the
+  page out in a Chromium with no profile, in this machine's look, with
+  every window closed. Where it is not set up, it asks the window on
+  this machine, as before (`desktop/src/preview.ts`); with neither, the
+  check is refused and the frame takes the Agent's height.
 - **An Agent's plan** for its turn is one entry whose steps follow the
   Harness: each plan it sends replaces the steps, and an empty one clears
   them. A new turn's plan is a new entry. Codex in plan mode writes its
