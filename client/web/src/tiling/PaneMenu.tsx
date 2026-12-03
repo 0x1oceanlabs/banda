@@ -310,7 +310,7 @@ function Steps({
   point?: (at: number | undefined) => void
 }) {
   return (
-    <div className="flex gap-0.5 px-0.5 pb-1">
+    <div className="flex gap-0.5 pb-1">
       {steps.map((step) => {
         const at = share(step)
         if (at === undefined) return null

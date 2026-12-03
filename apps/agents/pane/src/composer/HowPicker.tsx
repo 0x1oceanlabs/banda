@@ -120,7 +120,7 @@ export function HowPicker({
             <div
               role="radiogroup"
               aria-label="Effort"
-              className="mx-2 mt-0.5 mb-1.5 grid auto-cols-fr grid-flow-col gap-0.5 rounded-control bg-foreground/6 p-0.5"
+              className="mx-2 mt-0.5 mb-1.5 flex gap-0.5 rounded-control bg-foreground/6 p-0.5"
             >
               {how.levels.map((one) => (
                 <button
@@ -129,7 +129,7 @@ export function HowPicker({
                   role="radio"
                   aria-checked={one.on}
                   className={cn(
-                    "h-6.5 rounded-small text-meta text-muted-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring",
+                    "h-6.5 flex-auto rounded-control px-1.5 text-meta whitespace-nowrap text-muted-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring",
                     one.on &&
                       "bg-popover font-medium text-foreground ring-1 ring-border",
                     one.top && "text-effort-top"
