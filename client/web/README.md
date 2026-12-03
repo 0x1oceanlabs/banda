@@ -147,7 +147,7 @@ PR.
   workspace stays empty to the engine and every other device. What the
   Pane changes of its args stays in the tile; once its args show
   something, as a Task sent, or it opens a Pane, that Pane opens on the
-  workspace, in its Project, else the home one. An emptied Project's
+  workspace, in the Project a Task of no Project starts in (`Here.starts`). An emptied Project's
   workspace says under it that it keeps its place, and "Close the
   workspace" (ADR 0102, decision 2).
 - **The sidebar** lists every Thread of every Project, arranged as the
