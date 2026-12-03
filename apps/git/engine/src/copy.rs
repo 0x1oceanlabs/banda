@@ -593,6 +593,33 @@ mod tests {
         assert_ne!(sh(&repo, &["branch", "--list", "feat/d"]), "");
     }
 
+    /// What the start of a new Task says before anyone asks for a Copy.
+    #[tokio::test]
+    async fn only_the_top_of_a_repository_with_a_commit_is_copied() {
+        use banda_kernel::Copier;
+        let (root, repo, _) = world();
+        let takes = |folder: PathBuf| async move { Worktrees.takes(&folder, local()).await };
+        takes(repo.clone()).await.unwrap();
+        // A folder inside it, a plain folder, and a repository with no
+        // commit: each refused, as invalid, with its reason.
+        let inside = repo.join("src");
+        let plain = dunce::canonicalize(root.path()).unwrap().join("plain");
+        let empty = dunce::canonicalize(root.path()).unwrap().join("empty");
+        for folder in [&inside, &plain, &empty] {
+            std::fs::create_dir_all(folder).unwrap();
+        }
+        sh(&empty, &["init", "--quiet"]);
+        for (folder, says) in [
+            (inside, "inside a git repository"),
+            (plain, "no git repository"),
+            (empty, "no commit yet"),
+        ] {
+            let refused = takes(folder).await.unwrap_err();
+            assert_eq!(refused.code, banda_kernel::Code::Invalid, "{refused:?}");
+            assert!(refused.message.contains(says), "{refused:?}");
+        }
+    }
+
     #[tokio::test]
     async fn a_copy_whose_link_to_its_repository_broke_goes_only_with_all() {
         let (_root, repo, copies) = world();

@@ -1055,12 +1055,6 @@ pub struct Defaults {
     #[ts(optional)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fallback: Option<String>,
-    /// Why a new Thread here cannot work in a Copy of its Project's folder
-    /// (ADR 0145), in plain words, as for a folder that is no git
-    /// repository; none when it can.
-    #[ts(optional)]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub no_copy: Option<String>,
 }
 
 /// What `agents.send` answers: the turn that will run the message, or
@@ -1357,14 +1351,12 @@ impl Agents {
             .project()
             .view(move |sql| fresh(sql, &harness, &start, &fence))
             .await?;
-        let no_copy = (call.project().may_copy().await.err()).map(|refused| refused.message);
         Ok(Defaults {
             at,
             settings,
             offer,
             account,
             fallback,
-            no_copy,
         })
     }
 

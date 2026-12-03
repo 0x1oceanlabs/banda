@@ -24,6 +24,7 @@ export const DOES = {
   "projects.find_sign": "act",
   "projects.copies": "read",
   "projects.copy": "act",
+  "projects.may_copy": "read",
   "projects.copy_lost": "read",
   "projects.uncopy": "act",
   "window.requests": "read",

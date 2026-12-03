@@ -218,8 +218,15 @@ async fn a_copy_is_named_once_and_plainly_and_only_of_a_folder_its_copier_takes(
         let refused = world.copy(bad).await.unwrap_err();
         assert_eq!(refused.code, Code::Invalid, "{bad:?}: {refused:?}");
     }
-    // What its copier refuses, it says, and keeps no Copy of.
+    // What its copier refuses, it says, before anyone asks and after,
+    // and keeps no Copy of.
+    let may = || world.own("projects.may_copy", json!({ "project": world.project }));
+    assert_eq!(may().await.unwrap(), json!({}));
     std::fs::write(world.folder.join("plain"), "").unwrap();
+    assert_eq!(
+        may().await.unwrap(),
+        json!({ "why": "A Copy needs git here, for now." })
+    );
     let refused = world.copy("two").await.unwrap_err();
     assert_eq!(refused.message, "A Copy needs git here, for now.");
     let listed = (world.own("projects.copies", json!({ "project": world.project })))

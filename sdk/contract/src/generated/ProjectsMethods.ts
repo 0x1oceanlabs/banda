@@ -8,6 +8,7 @@ import type { CreateProject } from "./CreateProject";
 import type { Foreign } from "./Foreign";
 import type { LocateProject } from "./LocateProject";
 import type { Lost } from "./Lost";
+import type { MayCopy } from "./MayCopy";
 import type { Nothing } from "./Nothing";
 import type { OneCopy } from "./OneCopy";
 import type { OneFolder } from "./OneFolder";
@@ -105,6 +106,13 @@ copies: CallMethod<OneProject, Array<ProjectCopy>>,
  * Copy's folder.
  */
 copy: CommandMethod<OneCopy, ProjectCopy>, 
+/**
+ * Whether a Copy of a Project's folder can be made, and why not
+ * in plain words, as for a folder that is no git repository:
+ * what a new Task's start says before anyone asks for one. A
+ * failure to find out says no reason: making one will.
+ */
+may_copy: CallMethod<OneProject, MayCopy>, 
 /**
  * What removing a Copy would lose: work that is nowhere else.
  */
