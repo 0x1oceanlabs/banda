@@ -8806,6 +8806,16 @@ async fn a_task_started_in_a_copy_works_in_its_copys_folder_not_the_projects() {
     let (plain, view) = world.finish(None, "hello").await;
     assert_eq!(view.thread.copy, None);
     assert_eq!(world.copies().await.len(), 1);
+    // The list says each one's, a Task put off for Later too.
+    let hour = banda_kernel::now_ms() + 3_600_000;
+    (world.later(world.person(), &plain, Some(hour)).await).unwrap();
+    let listed = world.threads().await.threads;
+    let copy_of = |task: &Value| {
+        let found = listed.iter().find(|one| json!(one.thread.id) == *task);
+        found.unwrap().thread.copy.clone()
+    };
+    assert_eq!(copy_of(&thread), Some(copy.name.clone()));
+    assert_eq!(copy_of(&plain), None);
     // A Copy is chosen as a Task starts.
     for task in [&thread, &plain] {
         let params = json!({ "thread": task, "text": "more", "copy": true });
