@@ -116,6 +116,12 @@ pub enum ClientFrame {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         project: Option<ProjectId>,
+        /// A Copy of that Project, by its name (ADR 0145, decision 7):
+        /// the call acts in the Copy's folder. A method of the kernel's
+        /// own, or of a module of the machine, takes none.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        copy: Option<String>,
         /// Makes a command run once (ADR 0002, decision 2).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
@@ -153,6 +159,10 @@ pub enum ClientFrame {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         project: Option<ProjectId>,
+        /// A Copy of that Project, as a call names one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        copy: Option<String>,
         method: String,
         #[serde(default)]
         params: Value,
@@ -668,6 +678,7 @@ pub(crate) async fn session(
                 id,
                 method,
                 project,
+                copy,
                 command,
                 not_after,
                 params,
@@ -678,8 +689,9 @@ pub(crate) async fn session(
                 let name = method.clone();
                 let caller = caller.clone();
                 let run = async move {
-                    let answer =
-                        kernel.answer_until(caller, &method, project, command, not_after, params);
+                    let copy = copy.as_deref();
+                    let answer = kernel
+                        .answer_in(caller, &method, project, copy, command, not_after, params);
                     let _ = out.send(answered(id, answer.await)).await;
                 };
                 match queue {
@@ -714,11 +726,12 @@ pub(crate) async fn session(
             ClientFrame::Stream {
                 id,
                 project,
+                copy,
                 method,
                 params,
             } => {
                 match kernel
-                    .stream(caller.clone(), &method, project, params)
+                    .stream_in(caller.clone(), &method, project, copy.as_deref(), params)
                     .await
                 {
                     Ok(pieces) => {

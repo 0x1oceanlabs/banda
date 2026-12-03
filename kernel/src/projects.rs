@@ -63,6 +63,23 @@ crate::methods! {
         call sign(OneProject) -> Option<String>, Read;
         /// Looks in a Project's folder for its sign's picture again.
         command find_sign(OneProject) -> ProjectSummary, Manage;
+        /// A Project's Copies (ADR 0145), the first made first: folders
+        /// made from its own, each for one Task to work in apart.
+        call copies(OneProject) -> Vec<crate::ProjectCopy>, Read;
+        /// Makes a Copy of a Project's folder, named `name`, in a new
+        /// folder of the Person's Banda folder: for a git repository, a
+        /// worktree on a new branch `banda/<name>`, from the tip of the
+        /// remote's default branch as it is here. Refused for a folder
+        /// that is no git repository, and for a name it has already. Any
+        /// call may then name the Copy beside its Project, to act in the
+        /// Copy's folder.
+        command copy(OneCopy) -> crate::ProjectCopy, Manage;
+        /// What removing a Copy would lose: work that is nowhere else.
+        call copy_lost(OneCopy) -> crate::Lost, Read;
+        /// Removes a Copy, its folder and all. Refused while that would
+        /// lose work that is nowhere else, which the refusal says, unless
+        /// `all` is true.
+        command uncopy(RemoveCopy) -> (), Manage;
     }
 }
 
@@ -186,6 +203,25 @@ struct LocateProject {
 #[derive(Deserialize, TS)]
 struct OneProject {
     project: ProjectId,
+}
+
+/// A Project's Copy, by its name.
+#[derive(Deserialize, TS)]
+struct OneCopy {
+    project: ProjectId,
+    /// Lower letters, digits and hyphens: `quiet-sounds-3f2a`.
+    name: String,
+}
+
+#[derive(Deserialize, TS)]
+struct RemoveCopy {
+    project: ProjectId,
+    name: String,
+    /// With what is only there too: uncommitted changes, and commits on
+    /// no other branch and no remote.
+    #[serde(default)]
+    #[ts(optional, as = "Option<bool>")]
+    all: bool,
 }
 
 #[derive(Deserialize, TS)]
@@ -452,6 +488,35 @@ impl Kernel {
         let found = tokio::task::spawn_blocking(move || project.find_sign()).await;
         let summary = found.map_err(|_| Refusal::internal())??;
         Ok(self.lettered(summary).await)
+    }
+
+    async fn copies(
+        &self,
+        _: Own<'_>,
+        OneProject { project }: OneProject,
+    ) -> Result<Vec<crate::ProjectCopy>, Refusal> {
+        Ok(self.project(project).await?.copies())
+    }
+
+    async fn copy(
+        &self,
+        _: Own<'_>,
+        OneCopy { project, name }: OneCopy,
+    ) -> Result<crate::ProjectCopy, Refusal> {
+        self.project(project).await?.copy(&name).await
+    }
+
+    async fn copy_lost(
+        &self,
+        _: Own<'_>,
+        OneCopy { project, name }: OneCopy,
+    ) -> Result<crate::Lost, Refusal> {
+        self.project(project).await?.copy_lost(&name).await
+    }
+
+    async fn uncopy(&self, _: Own<'_>, remove: RemoveCopy) -> Result<(), Refusal> {
+        let project = self.project(remove.project).await?;
+        project.uncopy(&remove.name, remove.all).await
     }
 
     async fn list(&self, ask: Own<'_>, _: Nothing) -> Result<Vec<ProjectSummary>, Refusal> {

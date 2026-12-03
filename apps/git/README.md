@@ -14,6 +14,21 @@ and makes branches.
 - **`app.toml`**, what no code says ([how a module declares
   itself](../../apps/README.md)).
 
+## A Project's Copies
+
+`engine/src/copy.rs` is git as what makes a Project's Copies (ADR 0145,
+decision 8): `Worktrees`, the kernel's `Copier`, which the engine gives
+it. A Copy is a worktree in the folder the kernel names, on a new branch
+`banda/<name>`, from the tip of the default branch as its primary remote
+has it here, else from `HEAD`; it fetches nothing. What removing one
+would lose is its files changed or new and not committed, ignored ones
+left out, and its commits on no other branch and no remote. Removing
+takes the folder, and its branch when no commit is only there. Making
+and removing run as the Person's own git, hooks and filters and all;
+reading what would be lost is Banda's own bookkeeping. A Project whose
+folder is no repository's top, or whose repository has no commit, gets
+none, and is told why.
+
 ## Its decisions
 
 [The index](../../docs/adr/README.md) says which of them still bind.

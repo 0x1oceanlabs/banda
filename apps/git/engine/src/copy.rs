@@ -9,7 +9,7 @@
 
 use crate::repo::Repo;
 use crate::run::{Failure, Opts, Reason};
-use banda_kernel::Environment;
+use banda_kernel::{Environment, Refusal};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -98,11 +98,92 @@ impl Repo {
             folder.as_os_str(),
         ];
         self.run(removed, self.asked()).await?;
-        if only_here == 0 && self.branches().await?.iter().any(|one| one == branch) {
+        let there = !branch.is_empty() && self.branches().await?.iter().any(|one| one == branch);
+        if only_here == 0 && there {
             self.run(["branch", "-D", "--", branch], self.asked())
                 .await?;
         }
         Ok(())
+    }
+}
+
+/// git as what makes a Project's Copies (ADR 0145, decision 8): the
+/// kernel's [`Copier`](banda_kernel::Copier), which the engine gives it.
+pub struct Worktrees;
+
+/// Why a folder that is no repository's top has no Copy.
+const NO_GIT: &str = "This Project's folder is no git repository: a Copy needs git here, for now.";
+
+/// The repository `of`, a Project's folder, is the top of.
+async fn top_at(of: &Path, environment: Arc<dyn Environment>) -> Result<Repo, Refusal> {
+    let repo = (Repo::in_folder(of, environment).await?).ok_or_else(|| Refusal::invalid(NO_GIT))?;
+    // A worktree is of the whole repository: a Project that is a folder
+    // inside one would get more than its own.
+    let same = |a: &Path, b: &Path| match (dunce::canonicalize(a), dunce::canonicalize(b)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => a == b,
+    };
+    if !same(&repo.top, of) {
+        return Err(Refusal::invalid(
+            "This Project's folder is inside a git repository, not its top: \
+             a Copy is of a whole repository, for now.",
+        ));
+    }
+    Ok(repo)
+}
+
+#[async_trait::async_trait]
+impl banda_kernel::Copier for Worktrees {
+    async fn make(
+        &self,
+        of: &Path,
+        environment: Arc<dyn Environment>,
+        folder: &Path,
+        name: &str,
+    ) -> Result<banda_kernel::Made, Refusal> {
+        let repo = top_at(of, environment).await?;
+        if repo.head().await?.is_none() {
+            return Err(Refusal::invalid(
+                "This repository has no commit yet: there is nothing to copy.",
+            ));
+        }
+        let made = repo.copy(folder, &format!("banda/{name}")).await?;
+        Ok(banda_kernel::Made {
+            branch: Some(made.branch),
+            base: Some(made.base),
+            from: made.from,
+        })
+    }
+
+    async fn lost(
+        &self,
+        copy: &banda_kernel::ProjectCopy,
+        environment: Arc<dyn Environment>,
+    ) -> Result<banda_kernel::Lost, Refusal> {
+        let lost = lost(&copy.folder, environment).await?;
+        let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+        Ok(banda_kernel::Lost {
+            changed: count(lost.changed),
+            commits: count(lost.commits),
+        })
+    }
+
+    async fn remove(
+        &self,
+        of: &Path,
+        environment: Arc<dyn Environment>,
+        copy: &banda_kernel::ProjectCopy,
+        all: bool,
+    ) -> Result<(), Refusal> {
+        let repo = top_at(of, environment.clone()).await?;
+        // The branch it is on now: whoever worked in it may have renamed
+        // the one it was made with.
+        let now = match Repo::in_folder(&copy.folder, environment).await? {
+            Some(there) => there.branch().await?,
+            None => None,
+        };
+        let branch = now.or_else(|| copy.branch.clone()).unwrap_or_default();
+        Ok(repo.remove_copy(&copy.folder, &branch, all).await?)
     }
 }
 

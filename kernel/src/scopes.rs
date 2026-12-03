@@ -24,6 +24,7 @@ pub struct KernelBuilder {
     modules: Vec<Arc<dyn Module>>,
     machine: Option<PathBuf>,
     environment: Arc<dyn Environment>,
+    copier: Option<Arc<dyn crate::Copier>>,
     passes: Option<PathBuf>,
     pass_term: std::time::Duration,
     named: Option<watch::Receiver<Named>>,
@@ -52,6 +53,13 @@ impl KernelBuilder {
     /// with none, the kernel's modules start no program.
     pub fn environment(mut self, environment: impl Environment) -> Self {
         self.environment = Arc::new(environment);
+        self
+    }
+
+    /// What makes and removes the Projects' Copies (ADR 0145): git's
+    /// worktree. With none, no Project has a Copy.
+    pub fn copier(mut self, copier: impl crate::Copier) -> Self {
+        self.copier = Some(Arc::new(copier));
         self
     }
 
@@ -175,6 +183,11 @@ impl KernelBuilder {
                 passes: passes.clone(),
                 window: window.clone(),
                 environment: self.environment.clone(),
+                // The machine's scope has no folder of a Person's to copy.
+                copies: crate::copies::Copies {
+                    copier: None,
+                    root: self.root.join(crate::copies::COPIES),
+                },
                 machine: None,
                 projects: Some(Arc::downgrade(&projects)),
             };
@@ -197,6 +210,7 @@ impl KernelBuilder {
             passes,
             window,
             environment: self.environment,
+            copier: self.copier,
             named: self.named,
             power: self.power,
         });
@@ -303,6 +317,7 @@ impl Kernel {
             modules: Vec::new(),
             machine: None,
             environment: Arc::new(Nowhere),
+            copier: None,
             passes: None,
             pass_term: passes::TERM,
             named: None,
@@ -375,6 +390,10 @@ impl Kernel {
             passes: self.passes.clone(),
             window: self.window.clone(),
             environment: self.environment.clone(),
+            copies: crate::copies::Copies {
+                copier: self.copier.clone(),
+                root: self.root.join(crate::copies::COPIES),
+            },
             machine: self.machine.clone(),
             projects: None,
         };

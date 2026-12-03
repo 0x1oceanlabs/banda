@@ -64,6 +64,19 @@ fn in_time(not_after: Option<i64>) -> Result<(), Refusal> {
     }
 }
 
+/// `scope` as a call that names the Copy `copy` sees it (ADR 0145,
+/// decision 7): the Project in that Copy, or the refusal that it has none
+/// so named. A call that names none sees the Project's own folder.
+fn in_copy(
+    scope: crate::ModuleProject,
+    copy: Option<&str>,
+) -> Result<crate::ModuleProject, Refusal> {
+    match copy {
+        Some(name) => scope.in_copy(name),
+        None => Ok(scope),
+    }
+}
+
 fn no_method(method: &str) -> Refusal {
     Refusal::invalid(format!("There is no method \"{method}\"."))
 }
@@ -189,6 +202,28 @@ impl Kernel {
         not_after: Option<i64>,
         params: Value,
     ) -> Result<Answer, Refusal> {
+        self.answer_in(caller, method, project, None, command, not_after, params)
+            .await
+    }
+
+    /// Answers as [`Kernel::answer_until`] does a call that may name a
+    /// Copy of its Project, `copy`, by its name (ADR 0145, decision 7):
+    /// its module sees the Copy's folder as the Project's. Refused when
+    /// the Project has no Copy of that name.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "a call's parts, as the frame carries them"
+    )]
+    pub async fn answer_in(
+        &self,
+        caller: impl Into<Caller>,
+        method: &str,
+        project: Option<ProjectId>,
+        copy: Option<&str>,
+        command: Option<CommandId>,
+        not_after: Option<i64>,
+        params: Value,
+    ) -> Result<Answer, Refusal> {
         let plain = |value| Answer { value, at: None };
         let Caller {
             participant,
@@ -222,7 +257,7 @@ impl Kernel {
         let _moving = project.moving.read().await;
         let (module, right) = served(&project, &participant, &*module, method, rest, right)?;
         let kind = module.kind(rest).ok_or_else(|| no_method(method))?;
-        let scope = project.module(module.name());
+        let scope = in_copy(project.module(module.name()), copy)?;
         if kind != Kind::Command {
             access::decide(&participant, right, project.owner())?;
             let call = Call::new(
@@ -329,6 +364,19 @@ impl Kernel {
         project: Option<ProjectId>,
         params: Value,
     ) -> Result<Stream, Refusal> {
+        self.stream_in(caller, method, project, None, params).await
+    }
+
+    /// A stream as [`Kernel::stream`] opens one, in a Copy of its Project
+    /// when it names one ([`Kernel::answer_in`]).
+    pub async fn stream_in(
+        &self,
+        caller: impl Into<Caller>,
+        method: &str,
+        project: Option<ProjectId>,
+        copy: Option<&str>,
+        params: Value,
+    ) -> Result<Stream, Refusal> {
         let Caller {
             participant,
             only,
@@ -366,7 +414,7 @@ impl Kernel {
         access::decide(&participant, right, project.owner())?;
         let call = Call::new(
             participant,
-            project.module(module.name()),
+            in_copy(project.module(module.name()), copy)?,
             method.to_owned(),
             None,
             wall,

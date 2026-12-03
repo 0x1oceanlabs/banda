@@ -7,11 +7,15 @@ import type { CommandMethod } from "./CommandMethod";
 import type { CreateProject } from "./CreateProject";
 import type { Foreign } from "./Foreign";
 import type { LocateProject } from "./LocateProject";
+import type { Lost } from "./Lost";
 import type { Nothing } from "./Nothing";
+import type { OneCopy } from "./OneCopy";
 import type { OneFolder } from "./OneFolder";
 import type { OneProject } from "./OneProject";
+import type { ProjectCopy } from "./ProjectCopy";
 import type { ProjectList } from "./ProjectList";
 import type { ProjectSummary } from "./ProjectSummary";
+import type { RemoveCopy } from "./RemoveCopy";
 import type { Tool } from "./Tool";
 import type { TrustProject } from "./TrustProject";
 import type { UpdateProject } from "./UpdateProject";
@@ -85,4 +89,29 @@ sign: CallMethod<OneProject, string | null>,
 /**
  * Looks in a Project's folder for its sign's picture again.
  */
-find_sign: CommandMethod<OneProject, ProjectSummary>, };
+find_sign: CommandMethod<OneProject, ProjectSummary>, 
+/**
+ * A Project's Copies (ADR 0145), the first made first: folders
+ * made from its own, each for one Task to work in apart.
+ */
+copies: CallMethod<OneProject, Array<ProjectCopy>>, 
+/**
+ * Makes a Copy of a Project's folder, named `name`, in a new
+ * folder of the Person's Banda folder: for a git repository, a
+ * worktree on a new branch `banda/<name>`, from the tip of the
+ * remote's default branch as it is here. Refused for a folder
+ * that is no git repository, and for a name it has already. Any
+ * call may then name the Copy beside its Project, to act in the
+ * Copy's folder.
+ */
+copy: CommandMethod<OneCopy, ProjectCopy>, 
+/**
+ * What removing a Copy would lose: work that is nowhere else.
+ */
+copy_lost: CallMethod<OneCopy, Lost>, 
+/**
+ * Removes a Copy, its folder and all. Refused while that would
+ * lose work that is nowhere else, which the refusal says, unless
+ * `all` is true.
+ */
+uncopy: CommandMethod<RemoveCopy, null>, };

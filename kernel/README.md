@@ -227,6 +227,26 @@ The kernel holds only what every module needs, and it names no module.
   its own nonce, and says a door that is another machine's as a refusal.
   Either way it sends what it follows and hears right after its `hello`,
   before the `welcome`, so a connection costs one round trip less.
+- **Copies** (ADR 0145, decisions 7 and 8; `copies.rs`). A Project keeps
+  its Copies in its `project.json`: folders made from its own, each for
+  one Task to work in apart, in `<root>/copies/<folder's name>-<8 of the
+  Project's ID>/<name>`, beside the scratch Projects' and never inside a
+  Project's folder. `projects.copy` makes one, `projects.copies` lists
+  them, `projects.copy_lost` says what removing one would lose, and
+  `projects.uncopy` removes one, refused while that loses work that is
+  nowhere else unless `all` is said. A call or a stream may name a Copy
+  of its Project, by its name, beside the Project (`copy` in its frame;
+  `Kernel::answer_in`, `stream_in`): its module then sees the Copy's
+  folder as the Project's (`ModuleProject::folder`; `own_folder` is the
+  Project's own, `copy` the Copy), so every module's method acts in a
+  Copy with no parameter of its own. The Project is the same in all
+  else: its data, its log, its trust. What makes and removes a Copy is
+  a port, `Copier`, as the Environment is: the kernel knows no git, and
+  the engine gives it git's worktree. With none, no Project has a Copy.
+  A module makes and removes them through its Project
+  (`ModuleProject::make_copy`, `copy_lost`, `remove_copy`). Not yet: a
+  fact that says a Project's Copies changed, and a pass that names its
+  Agent's Copy (the ADR's steps 2 and 3).
 - **Environment** (ADR 0084, decision 1). A port beside Identity: where a
   Project's programs run. A module starts each through its Project's
   (`ModuleProject::environment`), never itself: a `Program` (its

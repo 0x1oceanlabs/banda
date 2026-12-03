@@ -305,6 +305,10 @@ same PR.
   `banda` (`places::also_named`), so both names are that Banda there; not
   on Windows yet (#1978). An engine's service drops its starter's
   `BANDA_BIN`, and what any engine starts for a Project is told its own.
+- **`banda call --copy <name>`** names a Copy of the call's Project
+  (ADR 0145): the method acts in the Copy's folder, as `banda call
+  git.status --project <id> --copy <name>` reads the Copy's changes.
+  `projects.copy` makes one and `projects.copies` lists them.
 - **The CLI prints JSON.** `banda call <method>` prints `{"ok": …}`, as
   `banda project add <path>` does with the Project it added.
   `banda follow` prints events, one per line. When the engine refuses

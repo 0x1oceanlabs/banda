@@ -88,6 +88,9 @@ pub(crate) struct Manifest {
     /// it was said before this was kept.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub said: Option<Said>,
+    /// Its Copies (ADR 0145), the first made first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub copies: Vec<crate::ProjectCopy>,
     /// Which [`VERSION`] wrote it: none in a manifest from before the fence,
     /// whose trust the upgrade says once ([`crate::old::said_before_fence`]).
     #[serde(default)]
@@ -143,6 +146,7 @@ impl Manifest {
             untrusted: false,
             trust_said: false,
             said: None,
+            copies: Vec::new(),
             version: VERSION,
         }
     }
@@ -229,6 +233,8 @@ pub(crate) struct Shared {
     pub window: Arc<Window>,
     /// Where its programs run (ADR 0084).
     pub environment: Arc<dyn Environment>,
+    /// What makes its Copies, and where (ADR 0145).
+    pub copies: crate::copies::Copies,
     /// This machine's scope; none for the machine itself.
     pub machine: Option<Arc<Project>>,
     /// Every Project, for the machine itself only: weak, as each Project holds
@@ -287,6 +293,9 @@ pub struct Project {
     passes: Arc<Passes>,
     window: Arc<Window>,
     environment: Arc<dyn Environment>,
+    copies: crate::copies::Copies,
+    /// Held while a Copy is made or removed: one at a time.
+    copying: tokio::sync::Mutex<()>,
     /// How far each module's listener of this log has reacted, by its
     /// key: see [`ModuleProject::listen`].
     reactions: std::sync::Mutex<HashMap<String, Reaction>>,
@@ -344,6 +353,7 @@ impl Project {
             passes,
             window,
             environment,
+            copies,
             machine,
             projects,
         } = engine;
@@ -394,6 +404,8 @@ impl Project {
             passes,
             window,
             environment,
+            copies,
+            copying: tokio::sync::Mutex::new(()),
             reactions: Default::default(),
             machine,
             projects,
@@ -624,7 +636,96 @@ impl Project {
             project: self.clone(),
             module,
             taken: None,
+            copy: None,
         }
+    }
+
+    /// Its Copies (ADR 0145), the first made first.
+    pub fn copies(&self) -> Vec<crate::ProjectCopy> {
+        self.manifest.lock().unwrap().copies.clone()
+    }
+
+    /// Its Copy named `name`.
+    pub fn copy_named(&self, name: &str) -> Result<crate::ProjectCopy, Refusal> {
+        let copies = &self.manifest.lock().unwrap().copies;
+        let found = copies.iter().find(|copy| copy.name == name).cloned();
+        found.ok_or_else(|| Refusal::not_found(format!("This Project has no Copy named {name}.")))
+    }
+
+    /// What makes its Copies, or why it has none.
+    fn copier(&self) -> Result<&Arc<dyn crate::Copier>, Refusal> {
+        (self.copies.copier.as_ref())
+            .ok_or_else(|| Refusal::invalid("Nothing here makes a Copy of a Project's folder."))
+    }
+
+    /// Makes a Copy of its folder named `name`, in a new folder under the
+    /// root's `copies/`, and keeps it. Refused when it has one of that
+    /// name, or its folder cannot be copied, as one that is no git
+    /// repository.
+    pub async fn copy(&self, name: &str) -> Result<crate::ProjectCopy, Refusal> {
+        let name = crate::copies::checked(name)?;
+        let copier = self.copier()?;
+        let _one = self.copying.lock().await;
+        if self.copy_named(name).is_ok() {
+            return Err(Refusal::conflict(format!(
+                "This Project has a Copy named {name} already."
+            )));
+        }
+        let of = self.folder();
+        let home = crate::copies::home(&self.copies.root, &of, &self.id.to_string());
+        let folder = home.join(name);
+        if folder.exists() {
+            return Err(Refusal::conflict(format!(
+                "{} is there already: a Copy needs a folder of its own.",
+                folder.display()
+            )));
+        }
+        std::fs::create_dir_all(&home).map_err(Error::from)?;
+        let made = copier
+            .make(&of, self.environment.clone(), &folder, name)
+            .await?;
+        let copy = crate::ProjectCopy {
+            name: name.to_owned(),
+            folder,
+            branch: made.branch,
+            base: made.base,
+            from: made.from,
+            made_at: now_ms(),
+        };
+        self.change(|manifest| manifest.copies.push(copy.clone()))?;
+        Ok(copy)
+    }
+
+    /// What removing its Copy `name` would lose.
+    pub async fn copy_lost(&self, name: &str) -> Result<crate::Lost, Refusal> {
+        let copy = self.copy_named(name)?;
+        if !copy.folder.is_dir() {
+            return Ok(crate::Lost::default());
+        }
+        (self.copier()?.lost(&copy, self.environment.clone())).await
+    }
+
+    /// Removes its Copy `name`, folder and all. Refused while that would
+    /// lose work that is nowhere else, unless `all` says it goes too. One
+    /// whose folder is gone already is only forgotten.
+    pub async fn uncopy(&self, name: &str, all: bool) -> Result<(), Refusal> {
+        let _one = self.copying.lock().await;
+        let copy = self.copy_named(name)?;
+        if copy.folder.is_dir() {
+            let copier = self.copier()?;
+            let lost = copier.lost(&copy, self.environment.clone()).await?;
+            if !all && !lost.nothing() {
+                return Err(Refusal::conflict(format!(
+                    "The Copy {name} has work that is nowhere else: {}. \
+                     Remove it with `all` to lose that too.",
+                    lost.words()
+                )));
+            }
+            let (of, environment) = (self.folder(), self.environment.clone());
+            copier.remove(&of, environment, &copy, all).await?;
+        }
+        self.change(|manifest| manifest.copies.retain(|one| one.name != name))?;
+        Ok(())
     }
 
     pub(crate) fn store(&self) -> &Store {
@@ -808,6 +909,9 @@ pub struct ModuleProject {
     /// The module itself, while it is told it opened as the engine takes
     /// it ([`Project::add`]), before it runs here.
     taken: Option<Arc<dyn Module>>,
+    /// The Copy it is seen in (ADR 0145, decision 7), as the call that
+    /// named one sees it: its folder is the Copy's then.
+    copy: Option<Arc<crate::ProjectCopy>>,
 }
 
 /// A [`ModuleProject`] held weakly ([`ModuleProject::downgrade`]): it
@@ -816,6 +920,7 @@ pub struct ModuleProject {
 pub struct WeakModuleProject {
     project: std::sync::Weak<Project>,
     module: &'static str,
+    copy: Option<Arc<crate::ProjectCopy>>,
 }
 
 impl WeakModuleProject {
@@ -825,6 +930,7 @@ impl WeakModuleProject {
             project: self.project.upgrade()?,
             module: self.module,
             taken: None,
+            copy: self.copy.clone(),
         })
     }
 }
@@ -842,13 +948,58 @@ impl ModuleProject {
         WeakModuleProject {
             project: Arc::downgrade(&self.project),
             module: self.module,
+            copy: self.copy.clone(),
         }
     }
 
-    /// The Project's work folder. A module of this machine gets the
-    /// machine's state folder: no work of a Person's is there.
+    /// The Project's work folder; seen in a Copy, the Copy's (ADR 0145,
+    /// decision 7). A module of this machine gets the machine's state
+    /// folder: no work of a Person's is there.
     pub fn folder(&self) -> PathBuf {
+        match &self.copy {
+            Some(copy) => copy.folder.clone(),
+            None => self.project.folder(),
+        }
+    }
+
+    /// The Project's own folder, in a Copy too.
+    pub fn own_folder(&self) -> PathBuf {
         self.project.folder()
+    }
+
+    /// The Copy it is seen in, when its call named one.
+    pub fn copy(&self) -> Option<&crate::ProjectCopy> {
+        self.copy.as_deref()
+    }
+
+    /// This Project seen in its Copy `name`: the same Project, whose
+    /// folder is the Copy's.
+    pub fn in_copy(&self, name: &str) -> Result<ModuleProject, Refusal> {
+        let copy = Arc::new(self.project.copy_named(name)?);
+        Ok(ModuleProject {
+            copy: Some(copy),
+            ..self.clone()
+        })
+    }
+
+    /// The Project's Copies, the first made first.
+    pub fn copies(&self) -> Vec<crate::ProjectCopy> {
+        self.project.copies()
+    }
+
+    /// Makes a Copy of the Project's folder ([`Project::copy`]).
+    pub async fn make_copy(&self, name: &str) -> Result<crate::ProjectCopy, Refusal> {
+        self.project.copy(name).await
+    }
+
+    /// What removing the Copy `name` would lose.
+    pub async fn copy_lost(&self, name: &str) -> Result<crate::Lost, Refusal> {
+        self.project.copy_lost(name).await
+    }
+
+    /// Removes the Copy `name` ([`Project::uncopy`]).
+    pub async fn remove_copy(&self, name: &str, all: bool) -> Result<(), Refusal> {
+        self.project.uncopy(name, all).await
     }
 
     /// Where this module may keep files of its own for the Project, outside
@@ -896,6 +1047,7 @@ impl ModuleProject {
             project: other,
             module: self.module,
             taken: None,
+            copy: None,
         })
     }
 

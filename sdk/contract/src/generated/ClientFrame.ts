@@ -6,6 +6,12 @@ import type { JsonValue } from "./serde_json/JsonValue";
 
 export type ClientFrame = { "type": "hello", protocol: number, token: string, } | { "type": "call", id: number, method: string, project?: ProjectId, 
 /**
+ * A Copy of that Project, by its name (ADR 0145, decision 7):
+ * the call acts in the Copy's folder. A method of the kernel's
+ * own, or of a module of the machine, takes none.
+ */
+copy?: string, 
+/**
  * Makes a command run once (ADR 0002, decision 2).
  */
 command?: CommandId, 
@@ -20,4 +26,8 @@ not_after?: number, params: JsonValue, } | { "type": "subscribe", id: number, pr
  * None for a stream of this machine's: `window.requests`,
  * `machine.named`, `machine.power`, or a module of the machine's.
  */
-project?: ProjectId, method: string, params: JsonValue, } | { "type": "ping", id: number, };
+project?: ProjectId, 
+/**
+ * A Copy of that Project, as a call names one.
+ */
+copy?: string, method: string, params: JsonValue, } | { "type": "ping", id: number, };
