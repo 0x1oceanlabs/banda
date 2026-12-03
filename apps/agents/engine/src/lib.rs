@@ -605,8 +605,12 @@ banda_kernel::methods! {
         /// Project, and every list drops it. The Project's log keeps what
         /// it said, as after a rewind. A Thread not in Archive, one at
         /// work, one that asks, or one moving to another Project, is
-        /// refused. Only a Person deletes a Thread.
-        command delete(OneThread) -> (), Manage;
+        /// refused. Only a Person deletes a Thread. Its Copy (ADR 0145)
+        /// goes with it when no other Task works there and nothing would
+        /// be lost; one with work that is nowhere else stays, a folder
+        /// and its branch, unless `lose` is true (`projects.copy_lost`
+        /// says what that is).
+        command delete(DeleteThread) -> (), Manage;
         /// Moves the marks a window kept of this Project's Threads to
         /// their host, once, by ID: the turn of each it saw last, which
         /// moves seen forward only, and the Threads it showed archived,
@@ -733,6 +737,20 @@ enum Written {
 
 #[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
+struct DeleteThread {
+    /// The Task's ID, as `tasks` lists it.
+    #[serde(rename = "task", alias = "thread")]
+    #[ts(rename = "thread")]
+    thread: ThreadId,
+    /// Its Copy goes with what is only there too: changes not committed,
+    /// and commits on no other branch and no remote.
+    #[serde(default)]
+    #[ts(as = "Option<bool>", optional)]
+    lose: bool,
+}
+
+#[derive(Deserialize, TS, JsonSchema)]
+#[ts(export_to = "agents/")]
 struct OneThread {
     /// The Task's ID, as `tasks` lists it.
     #[serde(rename = "task", alias = "thread")]
@@ -793,6 +811,13 @@ struct Send {
     #[ts(optional = nullable)]
     #[schemars(skip)]
     from: Option<WrittenFrom>,
+    /// A new Task works in a Copy of its Project's folder, made for it,
+    /// not in the folder itself (ADR 0145): a git worktree on a branch of
+    /// its own, in the Person's Banda folder. Chosen as the Task starts,
+    /// it stays; refused for a Project whose folder is no git repository.
+    #[serde(default)]
+    #[ts(as = "Option<bool>", optional)]
+    copy: bool,
 }
 
 /// A waiting message's new text, by the turn it waits for.
@@ -1213,10 +1238,17 @@ impl Agents {
             .await?;
         let (turns, mut files) =
             found.ok_or_else(|| Refusal::not_found("There is no such Task."))?;
-        // A file in the Project's folder is named from there, as git names it.
-        let folder = call.project().folder();
+        // A file in the Project's folder is named from there, as git names
+        // it; one in a Copy of it, from the Copy's (ADR 0145).
+        let project = call.project();
+        let mut folders = vec![project.folder()];
+        folders.extend(project.copies().into_iter().map(|copy| copy.folder));
         for file in &mut files {
-            if let Ok(inside) = std::path::Path::new(&file.path).strip_prefix(&folder) {
+            let path = std::path::Path::new(&file.path);
+            if let Some(inside) = folders
+                .iter()
+                .find_map(|folder| path.strip_prefix(folder).ok())
+            {
                 file.path = inside.to_string_lossy().replace('\\', "/");
             }
         }
@@ -1343,9 +1375,10 @@ impl Agents {
             settings,
             steer,
             from: written,
+            copy,
         } = params;
         rules::message::may_send(&text, &images)?;
-        let target = self.target(thread, harness)?;
+        let mut target = self.target(thread, harness)?;
         let author = call.participant();
         if settings.is_some() {
             rules::message::may_choose(author)?;
@@ -1353,22 +1386,53 @@ impl Agents {
         let written = rules::message::written_from(author, written);
         let message = Message { text, images };
         let fence = call.project().environment().fence();
-        call.command(move |tx| {
-            // An Agent writes from its Thread, which waits for the answer.
-            let by = match author {
-                Participant::Agent(agent) => {
-                    let from = rules::to_thread::own_thread(store::thread_of(tx.sql(), agent)?)?;
-                    Some((Opener::Asked, from))
+        // Its Copy is made before the Task is written, as a checkout is no
+        // part of a transaction: named by the command, so one sent again
+        // finds its own.
+        let project = call.project().clone();
+        let made = match (&mut target, copy) {
+            (Target::New(_, start), true) => {
+                let id = call.command_id()?.to_string();
+                let name = banda_kernel::copy_named(&message.text, &id);
+                let new = !project.copies().iter().any(|one| one.name == name);
+                if new {
+                    project.make_copy(&name).await?;
                 }
-                Participant::Person(_) => None,
-            };
-            let sent = send(tx, author, target, message, settings, steer, by, &fence)?;
-            if let Some(written) = &written {
-                store::keep_written_from(tx.sql(), sent.item, written)?;
+                start.copy = Some(name.clone());
+                new.then_some(name)
             }
-            Ok(sent)
-        })
-        .await
+            (Target::Thread(_), true) => {
+                return Err(Refusal::invalid(
+                    "A Task's Copy is chosen as it starts, and stays.",
+                ));
+            }
+            _ => None,
+        };
+        let sent = call
+            .command(move |tx| {
+                // An Agent writes from its Thread, which waits for the answer.
+                let by = match author {
+                    Participant::Agent(agent) => {
+                        let from =
+                            rules::to_thread::own_thread(store::thread_of(tx.sql(), agent)?)?;
+                        Some((Opener::Asked, from))
+                    }
+                    Participant::Person(_) => None,
+                };
+                let sent = send(tx, author, target, message, settings, steer, by, &fence)?;
+                if let Some(written) = &written {
+                    store::keep_written_from(tx.sql(), sent.item, written)?;
+                }
+                Ok(sent)
+            })
+            .await;
+        // A Task that did not start leaves no Copy of its own behind.
+        if let (Err(_), Some(name)) = (&sent, &made)
+            && let Err(refused) = project.remove_copy(name, false).await
+        {
+            tracing::warn!(%refused, copy = %name, "a Copy stayed of a Task that did not start");
+        }
+        sent
     }
 
     async fn edit(&self, call: Call, Edit { turn, text }: Edit) -> Result<(), Refusal> {
@@ -1553,15 +1617,18 @@ impl Agents {
             .await
     }
 
-    async fn delete(&self, call: Call, OneThread { thread }: OneThread) -> Result<(), Refusal> {
+    async fn delete(&self, call: Call, ask: DeleteThread) -> Result<(), Refusal> {
+        let DeleteThread { thread, lose } = ask;
         // The kernel refuses an Agent: deleting a Thread takes its Agent
         // out of the Project, which only a Person manages.
         let author = call.participant();
         // Not while it moves to another Project, nor moves as it goes.
         let _held = (self.live.hold(thread, Hold::Deleting)).map_err(Hold::refused)?;
-        call.command(move |tx| deleting::delete(tx, author, thread))
+        let copy = call
+            .command(move |tx| deleting::delete(tx, author, thread))
             .await?;
-        deleting::let_go(&self.live, call.project(), thread);
+        let copy = copy.map(|name| deleting::Leaves { name, lose });
+        deleting::let_go(&self.live, call.project(), thread, copy);
         Ok(())
     }
 
@@ -2165,7 +2232,13 @@ fn send(
             // An Agent's new Thread is the child of the Thread it writes
             // from (ADR 0098, decision 24).
             let parent = by.map(|(_, from)| from);
-            start_thread(tx, author, harness, title, &settings, chosen, parent)?
+            let of = Starting {
+                harness,
+                title,
+                parent,
+                copy: start.copy.as_deref(),
+            };
+            start_thread(tx, author, of, &settings, chosen)?
         }
     };
     let running = match steer && by_person {
@@ -2266,15 +2339,14 @@ fn fork(tx: &mut Tx<'_>, author: Participant, turn: TurnId) -> Result<Forked, Er
     // As its Thread's mode was chosen, so is the fork's.
     let chosen = store::full_access(tx.sql(), from)?;
     // A fork is no one's child, whoever forked it: it names its source.
-    let (thread, agent) = start_thread(
-        tx,
-        author,
-        source.harness,
-        title.clone(),
-        &settings,
-        chosen,
-        None,
-    )?;
+    let of = Starting {
+        harness: source.harness,
+        title: title.clone(),
+        parent: None,
+        // A fork works where its source does.
+        copy: source.copy.as_deref(),
+    };
+    let (thread, agent) = start_thread(tx, author, of, &settings, chosen)?;
     store::set_forked_from(tx.sql(), thread, from)?;
     store::copy_turns(tx.sql(), (from, found.agent), turn, (thread, agent))?;
     store::set_offer(tx.sql(), thread, &store::offer(tx.sql(), from)?)?;
@@ -2315,14 +2387,26 @@ fn rewind(tx: &mut Tx<'_>, author: Participant, turn: TurnId) -> Result<(), Erro
 /// A new Thread on `harness`, and its own Agent, the only one: in
 /// `settings`, its Full access marked as `chosen` (ADR 0083), and the
 /// child of `parent`, the Thread whose Agent started it, if one did.
+/// What a Thread is as it starts, and stays: its Harness, its first
+/// title, the Thread whose Agent started it, and the Copy it works in.
+struct Starting<'a> {
+    harness: String,
+    title: String,
+    parent: Option<ThreadId>,
+    copy: Option<&'a str>,
+}
+
 fn start_thread(
     tx: &mut Tx<'_>,
     author: Participant,
-    harness: String,
-    title: String,
+    Starting {
+        harness,
+        title,
+        parent,
+        copy,
+    }: Starting<'_>,
     settings: &Settings,
     chosen: Option<Chosen>,
-    parent: Option<ThreadId>,
 ) -> Result<(ThreadId, AgentId), Error> {
     let summary = ThreadSummary {
         id: ThreadId::new(),
@@ -2330,6 +2414,7 @@ fn start_thread(
         title,
         updated_at: tx.now(),
         was: None,
+        copy: copy.map(str::to_owned),
     };
     let agent = AgentId::new();
     store::insert_thread(tx.sql(), &summary, agent, author, settings)?;
@@ -2337,12 +2422,16 @@ fn start_thread(
     if let Some(parent) = parent {
         store::set_parent(tx.sql(), summary.id, parent)?;
     }
+    if let Some(copy) = copy {
+        store::set_copy(tx.sql(), summary.id, copy)?;
+    }
     let fact = Fact::ThreadStarted {
         thread: summary.id,
         title: summary.title,
         harness: Some(summary.harness),
         agent: Some(agent),
         parent,
+        copy: summary.copy,
     };
     emit(tx, author, summary.id, &fact)?;
     Ok((summary.id, agent))

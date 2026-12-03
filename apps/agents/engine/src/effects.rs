@@ -568,8 +568,17 @@ async fn work(
         })
         .await
         .map_err(|e| unplanned(plain(e)))?
-        .map(|summary| summary.harness)
+        .map(|summary| (summary.harness, summary.copy))
         .unwrap_or_default();
+    let (harness_id, copy) = harness_id;
+    // Where it works: its Project's folder, or its own Copy of it (ADR
+    // 0145), which may be gone since.
+    let folder = match &copy {
+        Some(copy) => (project.in_copy(copy))
+            .map(|there| there.folder())
+            .map_err(|refused| unplanned(refused.message))?,
+        None => project.folder(),
+    };
     let harness = match harness_id.as_str() {
         "" => Err("This Task names no Harness: its Agent's file is gone.".to_owned()),
         id => harnesses.get(id),
@@ -628,7 +637,7 @@ async fn work(
     let (session, opened) = connection
         .session(
             thread,
-            &project.folder(),
+            &folder,
             &kept::roots(project.data()),
             earlier.as_ref(),
             &kin,

@@ -11,6 +11,7 @@ import type { ChangesAsk } from "./ChangesAsk";
 import type { Configure } from "./Configure";
 import type { CrewView } from "./CrewView";
 import type { Defaults } from "./Defaults";
+import type { DeleteThread } from "./DeleteThread";
 import type { DraftIssue } from "./DraftIssue";
 import type { Edit } from "./Edit";
 import type { Forked } from "./Forked";
@@ -342,9 +343,13 @@ unarchive: CommandMethod<OneThread, null>,
  * Project, and every list drops it. The Project's log keeps what
  * it said, as after a rewind. A Thread not in Archive, one at
  * work, one that asks, or one moving to another Project, is
- * refused. Only a Person deletes a Thread.
+ * refused. Only a Person deletes a Thread. Its Copy (ADR 0145)
+ * goes with it when no other Task works there and nothing would
+ * be lost; one with work that is nowhere else stays, a folder
+ * and its branch, unless `lose` is true (`projects.copy_lost`
+ * says what that is).
  */
-delete: CommandMethod<OneThread, null>, 
+delete: CommandMethod<DeleteThread, null>, 
 /**
  * Moves the marks a window kept of this Project's Threads to
  * their host, once, by ID: the turn of each it saw last, which

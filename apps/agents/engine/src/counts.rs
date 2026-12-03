@@ -290,6 +290,7 @@ mod tests {
                 title: title.into(),
                 updated_at,
                 was: None,
+                copy: None,
             },
             agent: AgentId::new(),
             parent: None,
