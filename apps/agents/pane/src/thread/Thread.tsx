@@ -77,6 +77,7 @@ import {
 } from "@banda/ui/hooks/use-status"
 import { heldWords, useMachineOf, waitedName } from "@banda/core/react"
 import { movedArgs, NewThreadBar } from "../composer/NewThread"
+import { WorksIn } from "../composer/WorksIn"
 import { linksOf } from "./links"
 import { type ThreadArgs, useThreadSession, zoomKey } from "./session"
 import { threadPane } from "../ThreadPane"
@@ -123,6 +124,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   const waited = at && waitedName(at.key, on ?? at.key)
   const {
     live,
+    works,
     state,
     turn,
     harness,
@@ -651,6 +653,18 @@ export function Thread(props: PaneProps<ThreadArgs>) {
                     run ? () => run("project.add", { project }) : undefined
                   }
                 />
+              }
+              works={
+                works && (
+                  <WorksIn
+                    engine={engine}
+                    project={project}
+                    copy={works.copy}
+                    why={works.why}
+                    disabled={sending}
+                    onChange={works.choose}
+                  />
+                )
               }
               why={
                 startsOnNow && startsOnNow.id === harness

@@ -19,4 +19,10 @@ account?: string,
  * The account a new Thread starts on while `account` is out, as this
  * machine's `agents.toml` names it: none, no other.
  */
-fallback?: string, };
+fallback?: string, 
+/**
+ * Why a new Thread here cannot work in a Copy of its Project's folder
+ * (ADR 0145), in plain words, as for a folder that is no git
+ * repository; none when it can.
+ */
+no_copy?: string, };

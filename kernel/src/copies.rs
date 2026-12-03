@@ -97,6 +97,11 @@ impl Lost {
 /// its programs run.
 #[async_trait::async_trait]
 pub trait Copier: Send + Sync + 'static {
+    /// Whether it makes Copies of `of`, or why not in plain words, as for
+    /// a folder that is no git repository: what a new Task's start says
+    /// before anyone asks for one.
+    async fn takes(&self, of: &Path, environment: Arc<dyn Environment>) -> Result<(), Refusal>;
+
     /// Makes a Copy of `of` named `name` in `folder`, which is not there.
     /// It refuses a folder it cannot copy, saying why in plain words.
     async fn make(

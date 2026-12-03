@@ -49,16 +49,21 @@ struct Folders;
 
 #[async_trait::async_trait]
 impl Copier for Folders {
+    async fn takes(&self, of: &Path, _: Arc<dyn Environment>) -> Result<(), Refusal> {
+        match of.join("plain").exists() {
+            true => Err(Refusal::invalid("A Copy needs git here, for now.")),
+            false => Ok(()),
+        }
+    }
+
     async fn make(
         &self,
         of: &Path,
-        _: Arc<dyn Environment>,
+        environment: Arc<dyn Environment>,
         folder: &Path,
         name: &str,
     ) -> Result<Made, Refusal> {
-        if of.join("plain").exists() {
-            return Err(Refusal::invalid("A Copy needs git here, for now."));
-        }
+        self.takes(of, environment).await?;
         std::fs::create_dir(folder).unwrap();
         std::fs::write(folder.join("of"), of.display().to_string()).unwrap();
         Ok(Made {

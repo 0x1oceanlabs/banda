@@ -335,6 +335,11 @@ export function useThreadSession({
   }, [looking, front, thread, settled, engine, project])
 
   const defaults = everyDefaults?.[harness]
+  // Whether a Thread not yet started will work in a Copy of its Project's
+  // folder (ADR 0145): chosen at its start, said with its first message.
+  const [inCopy, setInCopy] = useState(false)
+  const noCopy = defaults?.no_copy
+  const copy = thread === null && !unplaced && inCopy && noCopy === undefined
   const [drafts, setDrafts] = useState<Record<string, Settings>>({})
   const draftOf = (id: string) =>
     drafts[id] ??
@@ -475,6 +480,7 @@ export function useThreadSession({
                 : (next ?? null),
             steer,
             from,
+            ...(copy ? { copy: true } : {}),
           },
           target
         )
@@ -679,6 +685,10 @@ export function useThreadSession({
 
   return {
     live,
+    /** Where a Thread not yet started will work (ADR 0145): in a Copy of
+     * its own, or its Project's folder; why not a Copy, when it cannot;
+     * and how to choose. None of it for one in No Project. */
+    works: unplaced ? undefined : { copy, why: noCopy, choose: setInCopy },
     /** Whether the Person looks at the Thread, not only passes it. */
     looking,
     /** For the Pane's pointer and key inputs, which count as looking. */
