@@ -87,6 +87,9 @@ pub struct Client {
     machine: Option<ProjectId>,
     /// The Apps it said it runs, with their versions.
     apps: Vec<banda_kernel::App>,
+    /// The Copy its calls name beside their Project (ADR 0145, decision
+    /// 7); none for the Project's own folder.
+    copy: Option<String>,
 }
 
 impl Client {
@@ -158,7 +161,15 @@ impl Client {
             named: None,
             machine: None,
             apps: Vec::new(),
+            copy: None,
         }
+    }
+
+    /// This client, whose calls name `copy`, a Copy of their Project: they
+    /// act in the Copy's folder.
+    pub fn in_copy(mut self, copy: Option<String>) -> Client {
+        self.copy = copy;
+        self
     }
 
     /// Connects to another machine's door over `pipe`, and says hello as
@@ -371,6 +382,7 @@ impl Client {
             id,
             method: method.to_owned(),
             project,
+            copy: self.copy.clone(),
             command: Some(command),
             not_after: None,
             params,
@@ -432,6 +444,7 @@ impl Client {
         let frame = ClientFrame::Stream {
             id,
             project: None,
+            copy: None,
             method: method.to_owned(),
             params,
         };

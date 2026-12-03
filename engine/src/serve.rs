@@ -253,6 +253,7 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
         // do (ADR 0084), a Harness's behind the fence where it holds (ADR
         // 0083).
         .environment(environment)
+        .copier(apps::copier())
         .passes(places.passes());
     // The tokens the bytes module gives, which the engine serves beside
     // its API (ADR 0106, step 4a).

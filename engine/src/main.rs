@@ -175,6 +175,10 @@ enum Command {
         // `--space` before ADR 0069 (grace).
         #[arg(long, alias = "space")]
         project: Option<ProjectId>,
+        /// A Copy of that Project, by its name, as `projects.copies` lists
+        /// them: the method acts in the Copy's folder.
+        #[arg(long, requires = "project")]
+        copy: Option<String>,
         /// The method's parameters, as a JSON object.
         #[arg(long, default_value = "{}")]
         params: String,
@@ -957,20 +961,18 @@ async fn run(command: Command, places: Places) -> Result<(), Failure> {
         Command::Call {
             method,
             project,
+            copy,
             params,
             command,
         } => {
             let params: Value = serde_json::from_str(&params).map_err(|error| {
                 Failure::Refused(Refusal::invalid(format!("--params is not JSON: {error}")))
             })?;
-            print_call(
-                &places,
-                &method,
-                project,
-                command.unwrap_or_default(),
-                params,
-            )
-            .await
+            let mut client = Client::connect(&places).await?.in_copy(copy);
+            let command = command.unwrap_or_default();
+            let answer = client.call(&method, project, command, params).await?;
+            println!("{}", json!({ "ok": answer }));
+            Ok(())
         }
         Command::Project {
             what:

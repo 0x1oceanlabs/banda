@@ -62,6 +62,7 @@ Each part, with its rules, its methods and its ADRs, is in
 | Identity | A port: which Participant a connection's token names | `api.rs` |
 | Devices | A port for the door: this machine's host key and the devices it paired | `devices.rs` |
 | Environment | A port: where a Project's programs run, and the handle that stops them | `environment.rs`, `started.rs` |
+| Copies | A Project's Copies, folders made from its own for a Task to work in apart; a call may name one, and a port makes and removes them | `copies.rs` |
 | The fence | What a Harness's programs run behind on Linux, and what its probe found | `fence.rs`, `platform/fence` |
 | Passes | An Agent's token: its Project, its Thread and when it ends | `passes.rs` |
 | Module registry and API | Routes commands to their module, delivers events, and says what the engine has | `registry.rs`, `api.rs` |

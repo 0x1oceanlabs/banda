@@ -110,6 +110,12 @@ pub(crate) fn agent_panes() -> Vec<banda_workspaces::AgentPane> {
     .concat()
 }
 
+/// What makes a Project's Copies (ADR 0145, decision 8): git's worktree,
+/// which the kernel takes as its port and names no App for.
+pub(crate) fn copier() -> impl banda_kernel::Copier {
+    banda_git::copy::Worktrees
+}
+
 /// How many steps each engine part's ledger of migrations has, for the
 /// parts that have one, as `banda --version` says them (ADR 0092,
 /// decision 6). A part's ledger is its own to write, and is read only

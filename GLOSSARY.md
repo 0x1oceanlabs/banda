@@ -17,6 +17,14 @@ in a small Project of its own under `~/Banda/scratch/` (ADR 0046).
 _Avoid_: space (its name before ADR 0069; the ADRs before it say Space),
 workspace (that is a screen of Panes).
 
+**Copy**:
+A folder made from a Project's, for one Task to work in apart: for a git
+repository, a worktree on a branch of its own. It lives in
+`~/Banda/copies/`, outside the Project's folder, and is the same Project
+in all else. A Task works in its Project's folder or in a Copy of its
+own, chosen as it starts (ADR 0145).
+_Avoid_: worktree (that is how git makes one), clone, sandbox, workspace.
+
 **Sign**:
 What stands for a Project beside its name, or alone where there is no
 room: a picture found in its folder or picked, an emoji, an icon or one

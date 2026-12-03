@@ -46,6 +46,8 @@ pub struct Kernel {
     pub(crate) window: Arc<Window>,
     /// Where the Projects' programs run (ADR 0084).
     pub(crate) environment: Arc<dyn Environment>,
+    /// What makes the Projects' Copies (ADR 0145).
+    pub(crate) copier: Option<Arc<dyn crate::Copier>>,
     /// What this host is called and drawn by, as it is now; none when the
     /// engine names it nothing.
     pub(crate) named: Option<watch::Receiver<Named>>,

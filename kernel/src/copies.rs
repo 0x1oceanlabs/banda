@@ -1,0 +1,262 @@
+//! A Project's Copies (ADR 0145): folders made from the Project's, each
+//! for one Task to work in apart. The Project keeps them in its manifest,
+//! and a call may name one, by its name: its module then sees the Copy's
+//! folder as the Project's ([`ModuleProject::folder`](crate::ModuleProject)).
+//!
+//! What makes and removes a Copy is a port, [`Copier`], as where a
+//! Project's programs run is one: git's worktree is the first, and the
+//! kernel knows no git.
+
+use crate::{Environment, Refusal};
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use ts_rs::TS;
+
+/// Where the Copies' folders go, under the root, beside the scratch
+/// Projects': `copies/<project>/<name>` (ADR 0145, decision 3).
+pub(crate) const COPIES: &str = "copies";
+
+/// The most a Copy's name holds.
+const NAME_MOST: usize = 48;
+
+/// A Copy of a Project's folder (the glossary's Copy).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ProjectCopy {
+    /// Its name, its Project's own for it, which a call names it by:
+    /// `quiet-sounds-3f2a`. It stays.
+    pub name: String,
+    #[ts(type = "string")]
+    pub folder: PathBuf,
+    /// The branch made with it, where its Copier makes one. Whoever works
+    /// in it may rename the branch: this is what it was made as.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
+    /// The commit it was made from.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<String>,
+    /// What that commit was the tip of, as `origin/main`.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+    /// When it was made, in ms since the epoch.
+    #[ts(type = "number")]
+    pub made_at: i64,
+}
+
+/// What a [`Copier`] says of the Copy it made.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Made {
+    pub branch: Option<String>,
+    pub base: Option<String>,
+    pub from: Option<String>,
+}
+
+/// What removing a Copy would lose: work that is nowhere else.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Lost {
+    /// Files changed or new, and not committed.
+    pub changed: u32,
+    /// Commits that are on no other branch and no remote.
+    pub commits: u32,
+}
+
+impl Lost {
+    /// Whether nothing would be lost.
+    pub fn nothing(self) -> bool {
+        self == Lost::default()
+    }
+
+    /// It, in plain words: "3 files changed, not committed, and 2 commits
+    /// that are nowhere else".
+    pub fn words(self) -> String {
+        let changed = match self.changed {
+            0 => None,
+            1 => Some("1 file changed, not committed".to_owned()),
+            n => Some(format!("{n} files changed, not committed")),
+        };
+        let commits = match self.commits {
+            0 => None,
+            1 => Some("1 commit that is nowhere else".to_owned()),
+            n => Some(format!("{n} commits that are nowhere else")),
+        };
+        match (changed, commits) {
+            (Some(changed), Some(commits)) => format!("{changed}, and {commits}"),
+            (Some(said), None) | (None, Some(said)) => said,
+            (None, None) => "nothing".to_owned(),
+        }
+    }
+}
+
+/// What makes and removes Copies of a folder: git's worktree, for a
+/// repository's. `of` is the Project's own folder, and `environment` where
+/// its programs run.
+#[async_trait::async_trait]
+pub trait Copier: Send + Sync + 'static {
+    /// Makes a Copy of `of` named `name` in `folder`, which is not there.
+    /// It refuses a folder it cannot copy, saying why in plain words.
+    async fn make(
+        &self,
+        of: &Path,
+        environment: Arc<dyn Environment>,
+        folder: &Path,
+        name: &str,
+    ) -> Result<Made, Refusal>;
+
+    /// What removing `copy` would lose.
+    async fn lost(
+        &self,
+        copy: &ProjectCopy,
+        environment: Arc<dyn Environment>,
+    ) -> Result<Lost, Refusal>;
+
+    /// Removes `copy`'s folder, with what is in it; `all`, with what was
+    /// only there too, as commits on its branch alone.
+    async fn remove(
+        &self,
+        of: &Path,
+        environment: Arc<dyn Environment>,
+        copy: &ProjectCopy,
+        all: bool,
+    ) -> Result<(), Refusal>;
+}
+
+/// What every Project makes its Copies with, and where.
+#[derive(Clone)]
+pub(crate) struct Copies {
+    pub copier: Option<Arc<dyn Copier>>,
+    /// `copies/` under the root.
+    pub root: PathBuf,
+}
+
+/// A Copy's name from `words`, as a Task's first message, and `id`, as its
+/// Task's: the first words in plain letters, then four characters of the
+/// ID. `quiet-sounds-3f2a`; `copy-3f2a` when the words have no letter this
+/// keeps.
+pub fn named(words: &str, id: &str) -> String {
+    let mut name = String::new();
+    for word in words.split(|c: char| !c.is_ascii_alphanumeric()) {
+        if word.is_empty() {
+            continue;
+        }
+        if name.len() + word.len() + 1 > NAME_MOST - 5 || name.matches('-').count() >= 3 {
+            break;
+        }
+        if !name.is_empty() {
+            name.push('-');
+        }
+        name.push_str(&word.to_ascii_lowercase());
+    }
+    if name.is_empty() {
+        name.push_str("copy");
+    }
+    let tail: String = (id.chars().rev())
+        .filter(char::is_ascii_alphanumeric)
+        .take(4)
+        .collect();
+    let tail: String = tail.chars().rev().collect();
+    match tail.is_empty() {
+        true => name,
+        false => format!("{name}-{}", tail.to_ascii_lowercase()),
+    }
+}
+
+/// `name`, if it may be a Copy's: plain lower letters, digits and hyphens,
+/// so it is a folder's name and a branch's on every system.
+pub(crate) fn checked(name: &str) -> Result<&str, Refusal> {
+    let plain = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-';
+    let fits = !name.is_empty()
+        && name.len() <= NAME_MOST
+        && name.chars().all(plain)
+        && !name.starts_with('-')
+        && !name.ends_with('-');
+    match fits {
+        true => Ok(name),
+        false => Err(Refusal::invalid(format!(
+            "A Copy's name is lower letters, digits and hyphens, {NAME_MOST} at most, not {name:?}."
+        ))),
+    }
+}
+
+/// The folder of a Project's Copies under `root`: its folder's name and
+/// eight characters of its ID, so two Projects never share one.
+pub(crate) fn home(root: &Path, project_folder: &Path, id: &str) -> PathBuf {
+    let base = project_folder
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let base = named(&base, "");
+    let tail: String = id.chars().filter(char::is_ascii_alphanumeric).collect();
+    let tail = &tail[tail.len().saturating_sub(8)..];
+    root.join(format!("{base}-{tail}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_copys_name_is_its_first_words_and_four_of_its_id() {
+        let id = "01a23970-30b0-766a-a733-ca67de6a3f2a";
+        assert_eq!(
+            named("Quiet the sounds, please", id),
+            "quiet-the-sounds-please-3f2a"
+        );
+        assert_eq!(
+            named("Fix  blank/window on reload now", id),
+            "fix-blank-window-on-3f2a"
+        );
+        // No letter it keeps: Russian, or nothing.
+        assert_eq!(named("сделать тихо", id), "copy-3f2a");
+        assert_eq!(named("", ""), "copy");
+        let long = named(&"word ".repeat(40), id);
+        assert!(long.len() <= NAME_MOST, "{long}");
+        for name in [named("Quiet sounds", id), long] {
+            assert!(checked(&name).is_ok(), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_copys_name_is_a_folders_and_a_branchs_on_every_system() {
+        for bad in [
+            "",
+            "A",
+            "a b",
+            "a/b",
+            "../x",
+            "-a",
+            "a-",
+            "é",
+            &"a".repeat(49),
+        ] {
+            assert!(checked(bad).is_err(), "{bad:?}");
+        }
+        assert!(checked("quiet-sounds-3f2a").is_ok());
+    }
+
+    #[test]
+    fn what_would_be_lost_reads_in_plain_words() {
+        let lost = |changed, commits| Lost { changed, commits }.words();
+        assert_eq!(lost(3, 0), "3 files changed, not committed");
+        assert_eq!(lost(0, 1), "1 commit that is nowhere else");
+        assert_eq!(
+            lost(1, 2),
+            "1 file changed, not committed, and 2 commits that are nowhere else"
+        );
+    }
+
+    #[test]
+    fn each_projects_copies_have_a_folder_of_their_own() {
+        let root = Path::new("/home/p/Banda/copies");
+        let id = "01a23931-3c5b-769c-a39f-10bd1bf3877b";
+        assert_eq!(
+            home(root, Path::new("/work/code/banda"), id),
+            root.join("banda-1bf3877b")
+        );
+        assert_eq!(home(root, Path::new("/"), id), root.join("copy-1bf3877b"));
+    }
+}
