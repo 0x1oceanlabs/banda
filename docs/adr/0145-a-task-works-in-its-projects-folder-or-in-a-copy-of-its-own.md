@@ -23,11 +23,10 @@ cleanup out has an issue about disks. Banda's People are not all
 developers, and many work on plain folders of documents, where a change
 is expected at once in the folder they know.
 
-Roma accepted six calls on 2026-12-03, which decisions 1 to 6 are, but
-for one thing: he agreed to Copies kept "in Banda's data, outside the
-Project's folder", and decision 3 keeps them outside the Project's folder
-in the Person's Banda folder instead, for the reasons it gives. That, and
-how decisions 7 to 10 build it, are this ADR's to be accepted with it. It
+Roma accepted six calls on 2026-12-03, which decisions 1 to 6 are. He
+first agreed to Copies kept in Banda's data, then, the same day, to the
+Person's Banda folder as decision 3 has it, and to the kernel knowing a
+Project's Copies (decisions 7 and 8). It
 serves [what we build](../what-we-build.md)'s principle 7, "Banda is an
 adapter": one rule for every Harness, with no Harness's own worktree flag.
 
