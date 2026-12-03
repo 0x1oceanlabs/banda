@@ -21,6 +21,7 @@ pub mod model;
 
 mod act;
 mod checkpoint;
+pub mod copy;
 mod diff;
 mod folder;
 mod index;

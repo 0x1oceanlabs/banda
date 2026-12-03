@@ -48,9 +48,19 @@ impl Repo {
     /// The repository `project`'s folder is in, or none when git knows no
     /// repository there.
     pub async fn find(project: &ModuleProject) -> Result<Option<Repo>, Failure> {
+        Repo::in_folder(&project.folder(), project.environment()).await
+    }
+
+    /// The repository `folder` is in, whose acts run in `environment`; none
+    /// when git knows no repository there. A Copy's folder is in one of its
+    /// own top (`copy.rs`).
+    pub async fn in_folder(
+        folder: &Path,
+        environment: Arc<dyn Environment>,
+    ) -> Result<Option<Repo>, Failure> {
         // Its objects' format first: the top is the rest, whatever its name.
         let ran = git(
-            &project.folder(),
+            folder,
             ["rev-parse", "--show-object-format", "--show-toplevel"],
             Opts::default(),
         )
@@ -61,7 +71,7 @@ impl Repo {
             return Ok(Some(Repo {
                 top: PathBuf::from(top),
                 sha1: format == "sha1",
-                environment: project.environment(),
+                environment,
             }));
         }
         match ran.reason() {
