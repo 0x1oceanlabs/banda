@@ -79,7 +79,7 @@ export function Start({
   const connect = useConnect(engine, now?.id, useAccounts(engine))
   if (connect)
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-4 p-6">
+      <div className="flex h-full flex-col items-center justify-center-safe gap-4 overflow-y-auto p-6">
         <ConnectAgent
           engine={engine}
           {...connect}
@@ -89,7 +89,7 @@ export function Start({
       </div>
     )
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-4 p-6">
+    <div className="flex h-full flex-col items-center justify-center-safe gap-4 overflow-y-auto p-6">
       <div className="flex flex-wrap items-center justify-center gap-x-1 gap-y-0.5 text-heading font-medium text-muted-foreground">
         <span>Write to</span>
         <Popover open={open} onOpenChange={setOpen}>
