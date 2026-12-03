@@ -18,16 +18,29 @@ and makes branches.
 
 `engine/src/copy.rs` is git as what makes a Project's Copies (ADR 0145,
 decision 8): `Worktrees`, the kernel's `Copier`, which the engine gives
-it. A Copy is a worktree in the folder the kernel names, on a new branch
-`banda/<name>`, from the tip of the default branch as its primary remote
-has it here, else from `HEAD`; it fetches nothing. What removing one
-would lose is its files changed or new and not committed, ignored ones
-left out, and its commits on no other branch and no remote. Removing
-takes the folder, and its branch when no commit is only there. Making
-and removing run as the Person's own git, hooks and filters and all;
-reading what would be lost is Banda's own bookkeeping. A Project whose
-folder is no repository's top, or whose repository has no commit, gets
-none, and is told why.
+it.
+
+- **Making one.** A worktree in the folder the kernel names, on a new
+  branch `banda/<name>`, from the tip of the default branch on its
+  primary remote: fetched first, as the Person's own git fetches, for 20
+  seconds at most, and as it is here when the remote is out of reach;
+  with no remote, from `HEAD`. When git fails, neither the folder nor the
+  branch stays, so the name can be tried again; a worktree made whole
+  whose checkout's hook failed is a Copy.
+- **What removing one would lose.** Its files changed or new and not
+  committed, ignored ones left out; and the commits of what it has
+  checked out, and of the branch made with it, that are on no other
+  branch and no remote. A folder that is there and no git's any more
+  cannot be told, and that is refused.
+- **Removing one.** Without `all`, git itself refuses a folder with
+  changes. The branch made with it goes when no commit is only on it,
+  and with `all` whatever is on it. No other branch is touched: one the
+  Copy was switched or renamed to stays. A Copy whose link to its
+  repository broke goes only with `all`.
+- Making and removing run as the Person's own git, hooks and filters and
+  all; reading what would be lost is Banda's own bookkeeping.
+- A Project whose folder is no repository's top, or whose repository has
+  no commit, gets none, and is told why.
 
 ## Its decisions
 

@@ -244,7 +244,13 @@ The kernel holds only what every module needs, and it names no module.
   a port, `Copier`, as the Environment is: the kernel knows no git, and
   the engine gives it git's worktree. With none, no Project has a Copy.
   A module makes and removes them through its Project
-  (`ModuleProject::make_copy`, `copy_lost`, `remove_copy`). Not yet: a
+  (`ModuleProject::make_copy`, `copy_lost`, `remove_copy`). A pass
+  reads and changes only its own Project's. `projects.copy` and
+  `projects.uncopy` run as they arrive, outside their session's queue,
+  as a checkout may take minutes; each Project does one at a time. A
+  Project that has Copies is not removed, as only its manifest names
+  their folders: `projects.remove` says to remove them first. A method
+  of the kernel's own or of the window's takes no Copy. Not yet: a
   fact that says a Project's Copies changed, and a pass that names its
   Agent's Copy (the ADR's steps 2 and 3).
 - **Environment** (ADR 0084, decision 1). A port beside Identity: where a

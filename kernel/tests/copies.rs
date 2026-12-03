@@ -3,8 +3,8 @@
 //! that names one sees the Copy's folder as its Project's.
 
 use banda_kernel::{
-    Call, Code, CommandId, Copier, Environment, Kernel, Kind, Lost, Made, Module, Participant,
-    PersonId, ProjectCopy, ProjectId, Refusal, Right,
+    AgentId, Call, Caller, Code, CommandId, Copier, Environment, Kernel, Kind, Lost, Made, Module,
+    Participant, PersonId, ProjectCopy, ProjectId, Refusal, Right,
 };
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -258,6 +258,66 @@ async fn a_copy_is_removed_only_when_nothing_is_lost_unless_all_is_said() {
     std::fs::remove_dir_all(&gone.folder).unwrap();
     let ask = json!({ "project": world.project, "name": "gone" });
     world.own("projects.uncopy", ask).await.unwrap();
+}
+
+/// An Agent's pass keeps it in its own Project: it reads no other's
+/// Copies, nor what removing one would lose (ADR 0019, decision 2).
+#[tokio::test]
+async fn an_agents_pass_reads_only_its_own_projects_copies() {
+    let world = World::new().await;
+    world.copy("mine").await.unwrap();
+    let other = (world.own("projects.create", json!({ "name": "Other" })))
+        .await
+        .unwrap();
+    let other: ProjectId = serde_json::from_value(other["id"].clone()).unwrap();
+    let agent = || Caller::agent(AgentId::new(), other);
+    for (method, params) in [
+        ("projects.copies", json!({ "project": world.project })),
+        (
+            "projects.copy_lost",
+            json!({ "project": world.project, "name": "mine" }),
+        ),
+    ] {
+        let refused = (world.kernel.call(agent(), method, None, None, params))
+            .await
+            .unwrap_err();
+        assert_eq!(refused.code, Code::Forbidden, "{method}: {refused:?}");
+    }
+    let own = json!({ "project": other });
+    let listed = world
+        .kernel
+        .call(agent(), "projects.copies", None, None, own);
+    assert_eq!(listed.await.unwrap(), json!([]));
+}
+
+/// A Project with Copies is not removed: forgotten with it, nothing would
+/// find their folders again. And a method that acts in no Project's
+/// folder takes no Copy.
+#[tokio::test]
+async fn a_project_with_copies_is_not_removed_and_the_kernels_own_methods_take_no_copy() {
+    let world = World::new().await;
+    world.copy("kept").await.unwrap();
+    let ask = || json!({ "project": world.project });
+    let refused = world.own("projects.remove", ask()).await.unwrap_err();
+    assert_eq!(refused.code, Code::Conflict, "{refused:?}");
+    assert!(refused.message.contains("kept"), "{refused:?}");
+    let gone = json!({ "project": world.project, "name": "kept" });
+    world.own("projects.uncopy", gone).await.unwrap();
+    world.own("projects.remove", ask()).await.unwrap();
+
+    let named = (world.kernel)
+        .answer_in(
+            world.person,
+            "projects.list",
+            None,
+            Some("kept"),
+            None,
+            None,
+            Value::Null,
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(named.code, Code::Invalid, "{named:?}");
 }
 
 #[tokio::test]

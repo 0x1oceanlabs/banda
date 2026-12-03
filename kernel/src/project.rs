@@ -713,13 +713,16 @@ impl Project {
         let copy = self.copy_named(name)?;
         if copy.folder.is_dir() {
             let copier = self.copier()?;
-            let lost = copier.lost(&copy, self.environment.clone()).await?;
-            if !all && !lost.nothing() {
-                return Err(Refusal::conflict(format!(
-                    "The Copy {name} has work that is nowhere else: {}. \
-                     Remove it with `all` to lose that too.",
-                    lost.words()
-                )));
+            // With `all`, what would be lost is not asked: it goes.
+            if !all {
+                let lost = copier.lost(&copy, self.environment.clone()).await?;
+                if !lost.nothing() {
+                    return Err(Refusal::conflict(format!(
+                        "The Copy {name} has work that is nowhere else: {}. \
+                         Remove it with `all` to lose that too.",
+                        lost.words()
+                    )));
+                }
             }
             let (of, environment) = (self.folder(), self.environment.clone());
             copier.remove(&of, environment, &copy, all).await?;

@@ -8,10 +8,11 @@
 //! LFS's. Reading what would be lost is Banda's own bookkeeping.
 
 use crate::repo::Repo;
-use crate::run::{Failure, Opts, Reason};
-use banda_kernel::{Environment, Refusal};
+use crate::run::{Failure, Opts, Reason, git};
+use banda_kernel::{Environment, Lost, Refusal};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 /// A Copy as it was made.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -26,29 +27,20 @@ pub struct Made {
     pub from: Option<String>,
 }
 
-/// What removing a Copy would lose: work that is nowhere else.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Lost {
-    /// Files changed or new, and not committed. Ignored files do not
-    /// count: a build's output is no one's work.
-    pub changed: usize,
-    /// Commits that are on no other branch and no remote.
-    pub commits: usize,
-}
-
-impl Lost {
-    /// Whether nothing would be lost.
-    pub fn nothing(self) -> bool {
-        self == Lost::default()
-    }
-}
+/// How long the fetch of a new Copy's base may take: past it, the Copy
+/// starts from the remote's branch as it is here.
+const FETCH: Duration = Duration::from_secs(20);
 
 impl Repo {
     /// Makes a Copy in `folder`, which is not there yet, on a new `branch`:
-    /// from the tip of the default branch as its primary remote has it
-    /// here, else from `HEAD`. It fetches nothing: the watch keeps the
-    /// remote's branches current. A repository with no commit has nothing
-    /// to copy.
+    /// from the tip of the default branch on its primary remote, fetched
+    /// first as the Person's own git fetches, and as it is here when the
+    /// remote is out of reach; with no remote, from `HEAD`. A repository
+    /// with no commit has nothing to copy.
+    ///
+    /// When git fails, nothing of the Copy stays, neither its folder nor
+    /// its branch, so the same name can be tried again; but a worktree git
+    /// made whole, whose checkout's hook then failed, is a Copy.
     pub async fn copy(&self, folder: &Path, branch: &str) -> Result<Made, Failure> {
         let remote = self.primary_remote().await?;
         let default = self.default_branch(remote.as_deref(), None).await?;
@@ -56,6 +48,10 @@ impl Repo {
         // The remote's copy of it, when there is one; a branch only here
         // is what `HEAD` is on, or behind it.
         let from = tip.filter(|tip| tip.full.starts_with("refs/remotes/"));
+        if let (Some(remote), Some(tip)) = (&remote, &from) {
+            let name = tip.name.strip_prefix(&format!("{remote}/"));
+            self.fetch_base(remote, name.unwrap_or(&tip.name)).await;
+        }
         let start = match &from {
             Some(tip) => tip.full.clone(),
             None => "HEAD".to_owned(),
@@ -74,7 +70,13 @@ impl Repo {
             folder.as_os_str(),
             base.as_ref(),
         ];
-        self.run(added, self.asked()).await?;
+        if let Err(failed) = self.run(added, self.asked()).await {
+            if !self.is_copy_at(folder, &base).await {
+                self.take_back(folder, branch).await;
+                return Err(failed);
+            }
+            tracing::warn!(folder = %folder.display(), "a Copy was made, and its checkout's hook failed");
+        }
         Ok(Made {
             folder: folder.to_owned(),
             branch: branch.to_owned(),
@@ -83,23 +85,101 @@ impl Repo {
         })
     }
 
-    /// Removes the Copy in `folder` and, when no commit is only on it, its
-    /// `branch`; with `all`, the branch whatever is on it. Whoever asks
-    /// has read [`lost`] first: what is in the folder goes.
-    pub async fn remove_copy(&self, folder: &Path, branch: &str, all: bool) -> Result<(), Failure> {
-        let only_here = match all {
-            true => 0,
-            false => unshared(folder, branch).await?,
+    /// Fetches `branch` from `remote`, as the Person's own git does, for a
+    /// moment: what it brings is the remote's branch here. A remote out of
+    /// reach, or one that asks what nobody answers, changes nothing.
+    async fn fetch_base(&self, remote: &str, branch: &str) {
+        if remote.starts_with('-') || branch.starts_with('-') {
+            return;
+        }
+        let opts = Opts {
+            time: Some(FETCH),
+            ..self.asked()
         };
+        let args = ["fetch", "--quiet", "--no-tags", "--", remote, branch];
+        if let Ok(ran) = git(&self.top, args, opts).await
+            && !ran.success
+        {
+            tracing::info!(
+                remote,
+                branch,
+                "a Copy's base was not fetched: it starts from what is here"
+            );
+        }
+    }
+
+    /// Whether `folder` is a worktree of this repository at `base`: what
+    /// a `worktree add` whose hook failed still made.
+    async fn is_copy_at(&self, folder: &Path, base: &str) -> bool {
+        if !folder.join(".git").exists() {
+            return false;
+        }
+        let head = git(
+            folder,
+            ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"],
+            Opts::default(),
+        )
+        .await;
+        head.is_ok_and(|ran| ran.success && ran.text() == base)
+    }
+
+    /// Takes back what a `worktree add` that failed left: its folder, what
+    /// git kept of it, and the branch made for it.
+    async fn take_back(&self, folder: &Path, branch: &str) {
         let removed = [
             "worktree".as_ref(),
             "remove".as_ref(),
             "--force".as_ref(),
             folder.as_os_str(),
         ];
-        self.run(removed, self.asked()).await?;
-        let there = !branch.is_empty() && self.branches().await?.iter().any(|one| one == branch);
-        if only_here == 0 && there {
+        let _ = git(&self.top, removed, self.asked()).await;
+        if folder.exists() {
+            let _ = std::fs::remove_dir_all(folder);
+        }
+        let _ = git(&self.top, ["worktree", "prune"], self.asked()).await;
+        let _ = git(&self.top, ["branch", "-D", "--", branch], self.asked()).await;
+    }
+
+    /// Removes the Copy in `folder`, and `made`, the branch made with it,
+    /// when it is still there and no commit is only on it. Without `all`,
+    /// git itself refuses a folder with changes; with `all`, what is in
+    /// the folder goes, and `made` whatever is on it. No other branch is
+    /// touched: one the Copy was switched or renamed to stays.
+    pub async fn remove_copy(
+        &self,
+        folder: &Path,
+        made: Option<&str>,
+        all: bool,
+    ) -> Result<(), Failure> {
+        let made = match made {
+            Some(branch) if self.branches().await?.iter().any(|one| one == branch) => Some(branch),
+            _ => None,
+        };
+        let only_there = match (made, all) {
+            (Some(branch), false) => unshared(&self.top, &[branch], branch).await?,
+            _ => 0,
+        };
+        let mut removed = vec!["worktree".as_ref(), "remove".as_ref()];
+        if all {
+            removed.push("--force".as_ref());
+        }
+        removed.push(folder.as_os_str());
+        let ran = self.run(removed, self.asked()).await;
+        match ran {
+            Ok(_) => {}
+            // Its link to the repository broke: with `all`, the folder
+            // goes all the same, and git forgets it.
+            Err(_) if all => {
+                if folder.exists() {
+                    std::fs::remove_dir_all(folder).map_err(|_| Failure(Reason::Other))?;
+                }
+                let _ = git(&self.top, ["worktree", "prune"], self.asked()).await;
+            }
+            Err(failed) => return Err(failed),
+        }
+        if let Some(branch) = made
+            && only_there == 0
+        {
             self.run(["branch", "-D", "--", branch], self.asked())
                 .await?;
         }
@@ -159,13 +239,8 @@ impl banda_kernel::Copier for Worktrees {
         &self,
         copy: &banda_kernel::ProjectCopy,
         environment: Arc<dyn Environment>,
-    ) -> Result<banda_kernel::Lost, Refusal> {
-        let lost = lost(&copy.folder, environment).await?;
-        let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
-        Ok(banda_kernel::Lost {
-            changed: count(lost.changed),
-            commits: count(lost.commits),
-        })
+    ) -> Result<Lost, Refusal> {
+        lost(&copy.folder, copy.branch.as_deref(), environment).await
     }
 
     async fn remove(
@@ -175,47 +250,68 @@ impl banda_kernel::Copier for Worktrees {
         copy: &banda_kernel::ProjectCopy,
         all: bool,
     ) -> Result<(), Refusal> {
-        let repo = top_at(of, environment.clone()).await?;
-        // The branch it is on now: whoever worked in it may have renamed
-        // the one it was made with.
-        let now = match Repo::in_folder(&copy.folder, environment).await? {
-            Some(there) => there.branch().await?,
-            None => None,
+        let repo = match top_at(of, environment).await {
+            Ok(repo) => repo,
+            // The Project's folder is no repository any more: with `all`,
+            // the Copy's folder goes all the same.
+            Err(_) if all => {
+                if copy.folder.exists() {
+                    std::fs::remove_dir_all(&copy.folder).map_err(banda_kernel::Error::from)?;
+                }
+                return Ok(());
+            }
+            Err(refused) => return Err(refused),
         };
-        let branch = now.or_else(|| copy.branch.clone()).unwrap_or_default();
-        Ok(repo.remove_copy(&copy.folder, &branch, all).await?)
+        Ok(repo
+            .remove_copy(&copy.folder, copy.branch.as_deref(), all)
+            .await?)
     }
 }
 
-/// What removing the Copy in `folder` would lose; `environment` is its
-/// Project's. A folder that is gone, or no repository's any more, loses
-/// nothing.
-pub async fn lost(folder: &Path, environment: Arc<dyn Environment>) -> Result<Lost, Failure> {
+/// What removing the Copy in `folder` would lose, `made` being the branch
+/// made with it; `environment` is its Project's. Its files changed or new
+/// and not committed, ignored ones left out; and the commits of what it
+/// has checked out, and of `made`, that are on no other branch and no
+/// remote. A folder that is gone loses nothing. One that is there, and no
+/// git's any more, cannot be told: that is refused.
+pub async fn lost(
+    folder: &Path,
+    made: Option<&str>,
+    environment: Arc<dyn Environment>,
+) -> Result<Lost, Refusal> {
     if !folder.is_dir() {
         return Ok(Lost::default());
     }
     let Some(copy) = Repo::in_folder(folder, environment).await? else {
-        return Ok(Lost::default());
+        return Err(Refusal::conflict(format!(
+            "{} is no longer a Copy git knows, so what is in it cannot be told.",
+            folder.display()
+        )));
     };
-    let changed = copy.porcelain().await?.files.len();
-    let commits = match copy.branch().await? {
-        Some(branch) => unshared(folder, &branch).await?,
-        // Detached: what no branch and no remote has.
-        None => unshared(folder, "").await?,
+    let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+    let changed = count(copy.porcelain().await?.files.len());
+    let made = match made {
+        Some(branch) if copy.branches().await?.iter().any(|one| one == branch) => Some(branch),
+        _ => None,
     };
+    let mut tips = vec!["HEAD"];
+    tips.extend(made);
+    let commits = count(unshared(folder, &tips, made.unwrap_or_default()).await?);
     Ok(Lost { changed, commits })
 }
 
-/// How many commits of the `HEAD` in `folder` are on no branch but
-/// `branch` and on no remote.
-async fn unshared(folder: &Path, branch: &str) -> Result<usize, Failure> {
-    let exclude = format!("--exclude={branch}");
-    let mut args = vec!["rev-list", "--count", "HEAD", "--not"];
-    if !branch.is_empty() {
+/// How many commits of `tips`, read in `folder`, are on no branch but
+/// `own` and on no remote; `own` empty leaves no branch out.
+async fn unshared(folder: &Path, tips: &[&str], own: &str) -> Result<usize, Failure> {
+    let exclude = format!("--exclude={own}");
+    let mut args = vec!["rev-list", "--count"];
+    args.extend(tips);
+    args.push("--not");
+    if !own.is_empty() {
         args.push(&exclude);
     }
     args.extend(["--branches", "--remotes"]);
-    let ran = crate::run::git(folder, args, Opts::default()).await?;
+    let ran = git(folder, args, Opts::default()).await?;
     // No commit yet, or no `HEAD` to read: nothing is only here.
     if !ran.success {
         return Ok(0);
@@ -228,7 +324,7 @@ mod tests {
     use super::*;
     use std::process::Command;
 
-    fn git(folder: &Path, args: &[&str]) -> String {
+    fn sh(folder: &Path, args: &[&str]) -> String {
         let ran = Command::new("git")
             .args(["-c", "user.name=T", "-c", "user.email=t@example.com"])
             .args(args)
@@ -249,10 +345,10 @@ mod tests {
         let top = dunce::canonicalize(root.path()).unwrap();
         let (repo, copies) = (top.join("repo"), top.join("copies"));
         std::fs::create_dir_all(&repo).unwrap();
-        git(&repo, &["init", "--quiet", "--initial-branch=main"]);
+        sh(&repo, &["init", "--quiet", "--initial-branch=main"]);
         std::fs::write(repo.join("a.txt"), "one\n").unwrap();
-        git(&repo, &["add", "."]);
-        git(&repo, &["commit", "--quiet", "-m", "one"]);
+        sh(&repo, &["add", "."]);
+        sh(&repo, &["commit", "--quiet", "-m", "one"]);
         (root, repo, copies)
     }
 
@@ -263,7 +359,7 @@ mod tests {
     #[tokio::test]
     async fn a_copy_is_a_folder_of_its_own_on_a_new_branch_from_head() {
         let (_root, repo, copies) = world();
-        let head = git(&repo, &["rev-parse", "HEAD"]);
+        let head = sh(&repo, &["rev-parse", "HEAD"]);
         let folder = copies.join("quiet-3f2a");
         let made = Repo::at(repo.clone())
             .copy(&folder, "banda/quiet-3f2a")
@@ -276,33 +372,80 @@ mod tests {
             "one\n"
         );
         assert_eq!(
-            git(&folder, &["branch", "--show-current"]),
+            sh(&folder, &["branch", "--show-current"]),
             "banda/quiet-3f2a"
         );
         // The repository's own folder stays as it was.
-        assert_eq!(git(&repo, &["branch", "--show-current"]), "main");
-        assert!(lost(&folder, local()).await.unwrap().nothing());
+        assert_eq!(sh(&repo, &["branch", "--show-current"]), "main");
+        let lost = lost(&folder, Some("banda/quiet-3f2a"), local()).await;
+        assert!(lost.unwrap().nothing());
     }
 
     #[tokio::test]
-    async fn a_copy_starts_from_the_remotes_default_branch_as_it_is_here() {
-        let (_root, repo, copies) = world();
-        let first = git(&repo, &["rev-parse", "HEAD"]);
-        git(&repo, &["update-ref", "refs/remotes/origin/main", &first]);
-        git(
+    async fn a_copy_starts_from_the_remotes_default_branch_fetched_first() {
+        let (root, repo, copies) = world();
+        // A remote, which then moves on past what the repository has of it.
+        let remote = dunce::canonicalize(root.path()).unwrap().join("remote.git");
+        sh(
             &repo,
-            &["remote", "add", "origin", "https://example.com/r.git"],
+            &["clone", "--quiet", "--bare", ".", remote.to_str().unwrap()],
         );
-        // The folder moved on, on another branch.
-        git(&repo, &["switch", "--quiet", "-c", "topic"]);
-        std::fs::write(repo.join("b.txt"), "two\n").unwrap();
-        git(&repo, &["add", "."]);
-        git(&repo, &["commit", "--quiet", "-m", "two"]);
+        sh(
+            &repo,
+            &["remote", "add", "origin", remote.to_str().unwrap()],
+        );
+        sh(&repo, &["fetch", "--quiet", "origin"]);
+        let first = sh(&repo, &["rev-parse", "origin/main"]);
+        // From another clone, so this repository hears nothing of it.
+        let other = dunce::canonicalize(root.path()).unwrap().join("other");
+        let (from, to) = (remote.to_str().unwrap(), other.to_str().unwrap());
+        sh(root.path(), &["clone", "--quiet", from, to]);
+        std::fs::write(other.join("b.txt"), "two\n").unwrap();
+        sh(&other, &["add", "."]);
+        sh(&other, &["commit", "--quiet", "-m", "two"]);
+        sh(&other, &["push", "--quiet", "origin", "HEAD:main"]);
+        let second = sh(&other, &["rev-parse", "HEAD"]);
+        assert_eq!(
+            sh(&repo, &["rev-parse", "origin/main"]),
+            first,
+            "not fetched yet"
+        );
+
         let folder = copies.join("c");
-        let made = Repo::at(repo).copy(&folder, "banda/c").await.unwrap();
-        assert_eq!(made.base, first);
+        let made = Repo::at(repo.clone())
+            .copy(&folder, "banda/c")
+            .await
+            .unwrap();
+        assert_eq!(made.base, second, "the remote's tip, fetched");
         assert_eq!(made.from.as_deref(), Some("origin/main"));
-        assert!(!folder.join("b.txt").exists());
+        assert!(folder.join("b.txt").exists());
+
+        // The remote out of reach: from its branch as it is here.
+        sh(
+            &repo,
+            &["remote", "set-url", "origin", "/nowhere/at/all.git"],
+        );
+        let folder = copies.join("d");
+        let made = Repo::at(repo).copy(&folder, "banda/d").await.unwrap();
+        assert_eq!(made.base, second);
+    }
+
+    #[tokio::test]
+    async fn a_copy_that_could_not_be_made_leaves_nothing_so_its_name_can_be_tried_again() {
+        let (_root, repo, copies) = world();
+        // git refuses the worktree: its folder's place is a file.
+        std::fs::create_dir_all(&copies).unwrap();
+        let folder = copies.join("c");
+        std::fs::write(&folder, "in the way").unwrap();
+        let at = Repo::at(repo.clone());
+        at.copy(&folder, "banda/c").await.unwrap_err();
+        assert_eq!(
+            sh(&repo, &["branch", "--list", "banda/c"]),
+            "",
+            "no branch stays"
+        );
+        std::fs::remove_file(&folder).unwrap();
+        at.copy(&folder, "banda/c").await.unwrap();
     }
 
     #[tokio::test]
@@ -313,67 +456,153 @@ mod tests {
             .copy(&folder, "banda/c")
             .await
             .unwrap();
+        let now = || lost(&folder, Some("banda/c"), local());
         std::fs::write(folder.join("new.txt"), "new\n").unwrap();
         std::fs::write(folder.join("a.txt"), "changed\n").unwrap();
-        let now = lost(&folder, local()).await.unwrap();
         assert_eq!(
-            now,
+            now().await.unwrap(),
             Lost {
                 changed: 2,
                 commits: 0
             }
         );
 
-        git(&folder, &["add", "."]);
-        git(&folder, &["commit", "--quiet", "-m", "work"]);
-        let now = lost(&folder, local()).await.unwrap();
+        sh(&folder, &["add", "."]);
+        sh(&folder, &["commit", "--quiet", "-m", "work"]);
         assert_eq!(
-            now,
+            now().await.unwrap(),
             Lost {
                 changed: 0,
                 commits: 1
             }
         );
 
-        // On another branch too, it is no longer only here.
-        git(&repo, &["branch", "kept", "banda/c"]);
-        assert!(lost(&folder, local()).await.unwrap().nothing());
-        // A folder that is gone loses nothing.
-        assert!(lost(&copies.join("none"), local()).await.unwrap().nothing());
+        // Its `HEAD` let go of the branch: the branch's commit still counts.
+        sh(&folder, &["checkout", "--quiet", "--detach", "main"]);
+        assert_eq!(
+            now().await.unwrap(),
+            Lost {
+                changed: 0,
+                commits: 1
+            }
+        );
+        // A commit on no branch at all counts too.
+        std::fs::write(folder.join("loose.txt"), "loose\n").unwrap();
+        sh(&folder, &["add", "."]);
+        sh(&folder, &["commit", "--quiet", "-m", "loose"]);
+        assert_eq!(
+            now().await.unwrap(),
+            Lost {
+                changed: 0,
+                commits: 2
+            }
+        );
+        sh(&folder, &["checkout", "--quiet", "banda/c"]);
+
+        // On another branch too, the branch's commit is no longer only here.
+        sh(&repo, &["branch", "kept", "banda/c"]);
+        assert!(now().await.unwrap().nothing());
+        // A folder that is gone loses nothing; one that is no git's any
+        // more cannot be told.
+        assert!(
+            lost(&copies.join("none"), None, local())
+                .await
+                .unwrap()
+                .nothing()
+        );
+        let plain = copies.join("plain");
+        std::fs::create_dir_all(&plain).unwrap();
+        lost(&plain, None, local()).await.unwrap_err();
     }
 
     #[tokio::test]
-    async fn removing_a_copy_takes_its_folder_and_keeps_a_branch_with_commits_of_its_own() {
+    async fn removing_a_copy_takes_its_folder_and_only_its_own_branch_when_nothing_is_only_there() {
         let (_root, repo, copies) = world();
         let at = Repo::at(repo.clone());
+        let branches = |name: &str| sh(&repo, &["branch", "--list", name]);
         // Clean: the folder and the branch go.
         let clean = copies.join("clean");
         at.copy(&clean, "banda/clean").await.unwrap();
-        at.remove_copy(&clean, "banda/clean", false).await.unwrap();
+        at.remove_copy(&clean, Some("banda/clean"), false)
+            .await
+            .unwrap();
         assert!(!clean.exists());
-        assert_eq!(git(&repo, &["branch", "--list", "banda/clean"]), "");
+        assert_eq!(branches("banda/clean"), "");
 
         // With a commit of its own: the folder goes, the branch stays.
         let worked = copies.join("worked");
         at.copy(&worked, "banda/worked").await.unwrap();
         std::fs::write(worked.join("w.txt"), "w\n").unwrap();
-        git(&worked, &["add", "."]);
-        git(&worked, &["commit", "--quiet", "-m", "work"]);
-        std::fs::write(worked.join("left.txt"), "uncommitted\n").unwrap();
-        at.remove_copy(&worked, "banda/worked", false)
+        sh(&worked, &["add", "."]);
+        sh(&worked, &["commit", "--quiet", "-m", "work"]);
+        at.remove_copy(&worked, Some("banda/worked"), false)
             .await
             .unwrap();
         assert!(!worked.exists());
-        assert_ne!(git(&repo, &["branch", "--list", "banda/worked"]), "");
+        assert_ne!(branches("banda/worked"), "");
 
-        // All of it, as the Person said: the branch too.
-        let all = copies.join("all");
-        at.copy(&all, "banda/all").await.unwrap();
-        std::fs::write(all.join("w.txt"), "w\n").unwrap();
-        git(&all, &["add", "."]);
-        git(&all, &["commit", "--quiet", "-m", "work"]);
-        at.remove_copy(&all, "banda/all", true).await.unwrap();
-        assert!(!all.exists());
-        assert_eq!(git(&repo, &["branch", "--list", "banda/all"]), "");
+        // With changes not committed: git itself refuses, unless `all`,
+        // which takes the branch too.
+        let dirty = copies.join("dirty");
+        at.copy(&dirty, "banda/dirty").await.unwrap();
+        std::fs::write(dirty.join("left.txt"), "uncommitted\n").unwrap();
+        at.remove_copy(&dirty, Some("banda/dirty"), false)
+            .await
+            .unwrap_err();
+        assert!(dirty.join("left.txt").exists(), "nothing went");
+        at.remove_copy(&dirty, Some("banda/dirty"), true)
+            .await
+            .unwrap();
+        assert!(!dirty.exists());
+        assert_eq!(branches("banda/dirty"), "");
+    }
+
+    #[tokio::test]
+    async fn removing_a_copy_touches_no_branch_but_the_one_made_with_it() {
+        let (_root, repo, copies) = world();
+        let at = Repo::at(repo.clone());
+        // The Project's folder is on another branch, and the Copy was
+        // switched to `main`: `main` stays, and the Copy's own goes.
+        sh(&repo, &["switch", "--quiet", "-c", "topic"]);
+        let folder = copies.join("c");
+        at.copy(&folder, "banda/c").await.unwrap();
+        sh(&folder, &["switch", "--quiet", "main"]);
+        at.remove_copy(&folder, Some("banda/c"), true)
+            .await
+            .unwrap();
+        assert_ne!(sh(&repo, &["branch", "--list", "main"]), "");
+        assert_eq!(sh(&repo, &["branch", "--list", "banda/c"]), "");
+
+        // Renamed: the new name is its Agent's branch now, and stays.
+        let folder = copies.join("d");
+        at.copy(&folder, "banda/d").await.unwrap();
+        sh(&folder, &["branch", "-m", "feat/d"]);
+        at.remove_copy(&folder, Some("banda/d"), true)
+            .await
+            .unwrap();
+        assert_ne!(sh(&repo, &["branch", "--list", "feat/d"]), "");
+    }
+
+    #[tokio::test]
+    async fn a_copy_whose_link_to_its_repository_broke_goes_only_with_all() {
+        let (_root, repo, copies) = world();
+        let at = Repo::at(repo.clone());
+        let folder = copies.join("c");
+        at.copy(&folder, "banda/c").await.unwrap();
+        std::fs::remove_file(folder.join(".git")).unwrap();
+        at.remove_copy(&folder, Some("banda/c"), false)
+            .await
+            .unwrap_err();
+        assert!(folder.exists());
+        at.remove_copy(&folder, Some("banda/c"), true)
+            .await
+            .unwrap();
+        assert!(!folder.exists());
+        assert_eq!(
+            sh(&repo, &["worktree", "list", "--porcelain"])
+                .matches("worktree ")
+                .count(),
+            1
+        );
     }
 }

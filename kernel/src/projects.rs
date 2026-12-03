@@ -369,6 +369,13 @@ impl Kernel {
         Self::method_kind(name)
     }
 
+    /// Whether a command of `projects.*` runs as it arrives, outside its
+    /// session's queue: making and removing a Copy, which a checkout may
+    /// take minutes over, and which each Project does one at a time.
+    pub(crate) fn own_runs_on(name: &str) -> bool {
+        matches!(name, "copy" | "uncopy")
+    }
+
     pub(crate) async fn own_call(
         &self,
         ask: Own<'_>,
@@ -492,29 +499,34 @@ impl Kernel {
 
     async fn copies(
         &self,
-        _: Own<'_>,
+        ask: Own<'_>,
         OneProject { project }: OneProject,
     ) -> Result<Vec<crate::ProjectCopy>, Refusal> {
+        // A pass sees only its own Project's (ADR 0019, decision 2).
+        access::within(ask.only, Some(project))?;
         Ok(self.project(project).await?.copies())
     }
 
     async fn copy(
         &self,
-        _: Own<'_>,
+        ask: Own<'_>,
         OneCopy { project, name }: OneCopy,
     ) -> Result<crate::ProjectCopy, Refusal> {
+        access::within(ask.only, Some(project))?;
         self.project(project).await?.copy(&name).await
     }
 
     async fn copy_lost(
         &self,
-        _: Own<'_>,
+        ask: Own<'_>,
         OneCopy { project, name }: OneCopy,
     ) -> Result<crate::Lost, Refusal> {
+        access::within(ask.only, Some(project))?;
         self.project(project).await?.copy_lost(&name).await
     }
 
-    async fn uncopy(&self, _: Own<'_>, remove: RemoveCopy) -> Result<(), Refusal> {
+    async fn uncopy(&self, ask: Own<'_>, remove: RemoveCopy) -> Result<(), Refusal> {
+        access::within(ask.only, Some(remove.project))?;
         let project = self.project(remove.project).await?;
         project.uncopy(&remove.name, remove.all).await
     }
@@ -1021,6 +1033,20 @@ impl Kernel {
     /// and their places in this machine's log go.
     /// A Project that is already gone is what was asked for.
     async fn remove(&self, _: Own<'_>, OneProject { project }: OneProject) -> Result<(), Refusal> {
+        // Its Copies are folders only its manifest names: forgotten with
+        // it, nothing would find them again (ADR 0145, decision 5).
+        if let Some(Entry::Open(open)) = self.projects.read().await.get(&project) {
+            let copies = open.copies();
+            if let Some(first) = copies.first() {
+                let said = match copies.len() {
+                    1 => format!("its Copy {}: remove it first", first.name),
+                    n => format!("{n} Copies, as {}: remove them first", first.name),
+                };
+                return Err(Refusal::conflict(format!(
+                    "This Project has {said} (projects.uncopy)."
+                )));
+            }
+        }
         let Some(entry) = self.projects.write().await.remove(&project) else {
             return Ok(());
         };
