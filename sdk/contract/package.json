@@ -24,6 +24,7 @@
     "./updates": "./src/updates.ts",
     "./version": "./src/version.ts",
     "./look": "./src/look.ts",
+    "./visual": "./src/visual.ts",
     "./tokens.css": "./src/generated/look/tokens.css",
     "./sidebar": "./src/sidebar.ts",
     "./settings": "./src/settings.ts",

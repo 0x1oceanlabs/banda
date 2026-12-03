@@ -88,6 +88,10 @@ pub struct HostContext<'a> {
     /// The Node this host runs what Banda carries on, when it has one:
     /// the adapters, an App's worker and the browser's driver.
     pub node: Option<&'a banda_kernel::host::Node>,
+    /// Who lays a Visual's page out on this machine: the browser's part
+    /// says so as it is built, and the agents' asks it (ADR 0132,
+    /// decision 7).
+    pub lays: &'a banda_agents::laying::LaysOut,
 }
 
 include!(concat!(env!("OUT_DIR"), "/apps.rs"));
@@ -149,6 +153,11 @@ mod build {
             .piped(host.pipe.clone())
             .counted_in(host.working.clone())
             .served_by(host.bytes.clone())
+            .laid_out_by(
+                host.lays
+                    .clone()
+                    .looking(std::sync::Arc::new(look_of(host.places))),
+            )
             // `BANDA_AUTO_TITLE=off` keeps the first message's titles, for
             // the end-to-end tests (ADR 0118).
             .names_new_threads(std::env::var("BANDA_AUTO_TITLE").map_or(true, |said| said != "off"))
@@ -170,12 +179,29 @@ mod build {
         let folders = banda_browser::driver::folders(program.as_deref(), from_checkout());
         let config = host.places.config.clone();
         let write = move |key: &str, value: &str| browser_set(&config, key, value);
-        Browser::new()
+        let browser = Browser::new()
             .chromium(banda_browser::chromium::Chromium::of(&host.places.data))
             .driven_by(host.node.cloned(), folders)
             .config_in(host.places.config.clone())
             .written_by(std::sync::Arc::new(write))
-            .named(host.machine.named())
+            .named(host.machine.named());
+        host.lays.by(browser.laying());
+        browser
+    }
+
+    /// How this machine looks now, as `banda look` says it, for a page
+    /// its browser lays out: its look.toml and its theme, read at each
+    /// ask, so a change holds from the next.
+    fn look_of(places: &Places) -> impl Fn() -> serde_json::Value + Send + Sync + use<> {
+        let places = banda_look::Places {
+            device: Some(places.state.join("device.json")),
+            ..banda_look::Places::from_env(places.config.clone())
+        };
+        move || {
+            let none = banda_look::keys::Manifests::default();
+            let resolved = banda_look::resolve(&places, &|| None, &[], &none);
+            serde_json::to_value(resolved.look).unwrap_or_default()
+        }
     }
 
     /// Sets `key` of the `browser.toml` in `config`, as `banda settings
@@ -385,6 +411,7 @@ pub(crate) fn on_a_test_host<R>(with: impl FnOnce(&HostContext<'_>) -> R) -> R {
         apps: &Apps::new(crate::modules::described(), places.installed()),
         devices: &devices,
         node: None,
+        lays: &banda_agents::laying::LaysOut::new(),
     })
 }
 

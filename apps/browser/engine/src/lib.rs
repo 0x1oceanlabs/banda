@@ -49,6 +49,7 @@ use serde_json::Value;
 use setup::{Setup, Setups};
 use std::fmt::Write;
 use std::path::PathBuf;
+use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 use ts_rs::TS;
@@ -436,8 +437,22 @@ pub struct ReadTab {
 /// The browser's engine part.
 #[derive(Default)]
 pub struct Browser {
-    machine: Machine,
+    machine: Arc<Machine>,
 }
+
+/// What lays a Visual's page out on this machine, for the part that
+/// shows Visuals ([`Browser::laying`]): asked `heights` or `lay_out` with
+/// the window's params for it and a `look`, within a time. None where the
+/// machine's browser is not set up.
+pub type Laying = Arc<
+    dyn Fn(
+            &'static str,
+            Value,
+            Duration,
+        ) -> Pin<Box<dyn Future<Output = Option<Result<Value, Refusal>>> + Send>>
+        + Send
+        + Sync,
+>;
 
 impl Browser {
     /// One with no Chromium and no driver: its Agents reach only the tabs
@@ -446,9 +461,24 @@ impl Browser {
         Self::default()
     }
 
+    /// The machine, while it is built: before anything else holds it.
+    fn built(&mut self) -> &mut Machine {
+        Arc::get_mut(&mut self.machine).expect("the browser is built before it is shared")
+    }
+
+    /// What lays a Visual's page out in this machine's Chromium (ADR
+    /// 0132, decision 7), once the browser is built.
+    pub fn laying(&self) -> Laying {
+        let machine = self.machine.clone();
+        Arc::new(move |what, params, within| {
+            let machine = machine.clone();
+            Box::pin(async move { machine.lay(what, params, within).await })
+        })
+    }
+
     /// The Chromium this machine's tabs run in.
     pub fn chromium(mut self, chromium: Arc<chromium::Chromium>) -> Self {
-        self.machine.chromium = Some(chromium);
+        self.built().chromium = Some(chromium);
         self
     }
 
@@ -456,8 +486,8 @@ impl Browser {
     /// ([`driver::folders`]), on `node`, the Node the engine runs what
     /// Banda carries on.
     pub fn driven_by(mut self, node: Option<Node>, folders: Vec<PathBuf>) -> Self {
-        self.machine.node = node;
-        self.machine.folders = folders;
+        self.built().node = node;
+        self.built().folders = folders;
         self
     }
 
@@ -465,7 +495,7 @@ impl Browser {
     /// Agents may do in a machine's tab. It is read at each call, so a
     /// change holds from the next one.
     pub fn config_in(mut self, config: PathBuf) -> Self {
-        self.machine.config = Some(config);
+        self.built().config = Some(config);
         self
     }
 
@@ -473,14 +503,14 @@ impl Browser {
     /// Deny on a site, which they answer in a Task. Without it, those hold
     /// until the engine restarts.
     pub fn written_by(mut self, write: asks::Write) -> Self {
-        self.machine.write = Some(write);
+        self.built().write = Some(write);
         self
     }
 
     /// What this machine is called, kept current: a Question on a site
     /// says where it asks. Without it, "on this machine".
     pub fn named(mut self, named: tokio::sync::watch::Receiver<banda_kernel::Named>) -> Self {
-        self.machine.named = Some(named);
+        self.built().named = Some(named);
         self
     }
 

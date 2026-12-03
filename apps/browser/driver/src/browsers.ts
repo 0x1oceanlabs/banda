@@ -19,6 +19,7 @@ import type {
   Shown,
 } from "@banda/contract/browser"
 import {
+  type Browser,
   type BrowserContext,
   type CDPSession,
   chromium,
@@ -48,6 +49,7 @@ import {
   TYPING,
 } from "./input"
 import { keyboard } from "./keys"
+import { checkVisual, measureVisual } from "./laying"
 import { ANSWERING, during, go, HISTORY, read, SETTLING, shown } from "./page"
 import { messageOf, noTab, Refusal } from "./refusal"
 import { goingTo, opening, POINTING, READING, stepOf } from "./steps"
@@ -391,6 +393,60 @@ export function browsers(options: Options, log = console.error): Calls {
       })
     })
     return profile
+  }
+
+  /** The Chromium with no profile, which lays Visuals' pages out
+   * (laying.ts): started by the first, and closed a while after the
+   * last is done. */
+  let plain: Promise<Browser> | undefined
+  let plainQuitting: NodeJS.Timeout | undefined
+  let laying = 0
+  const quitPlain = () => {
+    clearTimeout(plainQuitting)
+    const gone = plain
+    plain = undefined
+    return (
+      gone
+        ?.then((browser) => browser.close())
+        .catch((error: unknown) =>
+          log(`browser-driver: ${messageOf(error)}`)
+        ) ?? Promise.resolve()
+    )
+  }
+  /** Does `work` in that Chromium. */
+  const inPlain = async <T>(work: (browser: Browser) => Promise<T>) => {
+    clearTimeout(plainQuitting)
+    laying += 1
+    try {
+      plain ??= chromium
+        .launch({
+          executablePath: options.chromium,
+          headless: true,
+          chromiumSandbox: options.sandbox ?? true,
+        })
+        .then((browser) => {
+          // One that went by itself is started again by the next.
+          browser.on("disconnected", () => {
+            if (plain === started) plain = undefined
+          })
+          return browser
+        })
+      const started = plain
+      started.catch(() => {
+        if (plain === started) plain = undefined
+      })
+      const browser = await started.catch((error: unknown) => {
+        throw new Refusal({
+          code: "internal",
+          message: `Banda's browser for Agents did not start: ${messageOf(error)}`,
+        })
+      })
+      return await work(browser)
+    } finally {
+      laying -= 1
+      if (laying === 0)
+        plainQuitting = setTimeout(() => void quitPlain(), options.idle ?? IDLE)
+    }
   }
 
   /** The Chromium of the profile in `folder`, started if it does not
@@ -865,6 +921,10 @@ export function browsers(options: Options, log = console.error): Calls {
         watching.delete(watch)
         return viewing(tab, () => ended(tab, watch))
       }
+      case "heights":
+        return inPlain((browser) => measureVisual(browser, params))
+      case "lay_out":
+        return inPlain((browser) => checkVisual(browser, params))
       default:
         throw invalid(`The driver has no method "${method}".`)
     }
@@ -883,7 +943,7 @@ export function browsers(options: Options, log = console.error): Calls {
       follower = () => {}
       const starting = [...profiles.values()]
       await Promise.all(starting.map((profile) => profile.then(quit, () => {})))
-      await Promise.all(quits.values())
+      await Promise.all([...quits.values(), quitPlain()])
     },
     hears: (heard) => {
       say = heard

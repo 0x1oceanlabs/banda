@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { fitted, logged, Logs } from "./laid"
+import { fitted, logged, Logs } from "./visual"
 
 test("the check keeps the console's errors and warnings, each cut short", () => {
   expect(logged("info", "hi")).toBeUndefined()

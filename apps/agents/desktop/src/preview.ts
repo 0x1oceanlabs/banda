@@ -10,14 +10,20 @@
  * leave the page. The page is served there as the Thread's frame gets it
  * (visuals.ts), sandboxed by its response.
  */
-import {
-  lookedAt,
-  type VisualLook,
-  visualLookOf,
-} from "@banda/agents-pane/visual"
 import type { WindowRequest } from "@banda/contract"
 import type { Fit, Fitting, LayOut, Previewed } from "@banda/contract/agents"
 import { windowGround } from "@banda/contract/look"
+import {
+  fitted,
+  Logs,
+  lookedAt,
+  MEASURE,
+  PAINTED,
+  TALLEST,
+  VIEWPORT,
+  type VisualLook,
+  visualLookOf,
+} from "@banda/contract/visual"
 import { Look, Refused } from "@banda/desktop-kit"
 import { Effect } from "effect"
 import {
@@ -27,14 +33,8 @@ import {
   session,
   type WebContents,
 } from "electron"
-import { fitted, Logs } from "./laid"
-import { HEIGHT } from "./page"
 import { pageResponse } from "./visuals"
 
-/** How tall the window is as the page first lays out, as T3 Code's. */
-const VIEWPORT = 800
-/** The tallest page it pictures. */
-const TALLEST = 4_000
 /** The pages being laid out now, by the address's ID. */
 const laying = new Map<string, string>()
 
@@ -55,15 +55,6 @@ function previews(): Electron.Session {
   )
   return made
 }
-
-/** Two frames, so what changed is painted. */
-const PAINTED = `new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))`
-
-/** The page's height as its frame would say it, once its fonts are in
- * and two frames painted. */
-const MEASURE = `document.fonts.ready
-  .then(() => ${PAINTED})
-  .then(() => { const root = document.documentElement; return ${HEIGHT} })`
 
 /** A page loaded in a window never shown, at `width`, in `look`'s
  * colours, with what its console says. */

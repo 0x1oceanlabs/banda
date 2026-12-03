@@ -1354,3 +1354,40 @@ so that the first can be tried and taken back.
 - **Not yet:** the Agents' old profiles stay on the disk, under the
   window's `Partitions/`; the window keeps its own Playwright for lent
   tabs beside the driver's.
+
+### A Visual's page is laid out on the machine (slice 5, step 1)
+
+- **Where.** `preview_visual` and the heights `show_visual` asks for go
+  to the machine's browser where it is set up: its driver runs, or this
+  Banda carries one with a Node and its Chromium is fetched and allowed.
+  The driver answers `heights` and `lay_out` as the window's main does
+  (`apps/browser/driver/src/laying.ts`). So an Agent checks its Visual
+  with every window closed, and on a machine with no screen.
+- **Where it is not set up**, the engine asks the window on this
+  machine, as before. A page's layout never fetches the browser and
+  never asks the Person for it: only `browser_open` does. That is this
+  step; the window's handlers go in step 2, once the machine's browser
+  was tried on macOS and Windows.
+- **A Chromium with no profile**, beside the Projects' own: started on
+  the first page, closed a minute after the last. Each page has a
+  context of its own that keeps nothing, with no permissions and no
+  downloads; a page it opens is closed, and a navigation away is
+  answered with no content, so the page stays. The page is served at an
+  address of no site, dressed and sandboxed by its response as the
+  window serves it.
+- **The look** is this machine's, as `banda look` says it there, read at
+  each ask: the engine gives it with the request, and the driver makes
+  the page's variables of it as the window does. A page checked on arc
+  wears arc's theme, not that of the device that watches the Task.
+- **One page for all.** What a Visual's page is dressed in, the look it
+  wears, how its height is read and what the check keeps of its console
+  and its picture moved to `sdk/contract/src/visual.ts`, which the
+  window's main, the Thread's frame and the driver all take.
+- **The agents' part does not know the browser's.** The engine hands it
+  what asks (`laying::LaysOut`), as it builds the browser's part.
+- **Tried:** the driver on Chrome for Testing 156 on devbox: heights at
+  two widths, the picture's size, a page taller than the check
+  pictures, a page that tries to leave; the engine's part with the fake
+  driver; and end to end, an Agent on a machine with no window checks
+  and shows a Visual; a page's picture in the look's dark and
+  light, by eye. **Not tried:** macOS and Windows.
