@@ -3020,7 +3020,7 @@ test("Alt+K is the key sheet: sections and families, and Tab binds or frees a ke
     .toContain('"Alt+K" = "column.maximize"')
   await search.fill("column the whole screen")
   const row = menu.getByRole("option").first()
-  const keys = row.locator("[data-slot=kbd-group]")
+  const keys = row.locator("[data-slot=menu-key]")
   await expect(keys).toHaveCount(2)
   await expect(keys.last()).toHaveAttribute("title", /^keys\.toml, line \d+$/)
 
@@ -8442,7 +8442,7 @@ test("an Agent binds Banda's keys for its Person: Alt+M fills the column, Ctrl+A
   await page.keyboard.press("Alt+KeyK")
   await search.fill("column the whole screen")
   await expect(
-    menu.getByRole("option").first().locator("[data-slot=kbd-group]")
+    menu.getByRole("option").first().locator("[data-slot=menu-key]")
   ).toHaveCount(2)
   await search.press("Escape")
   await expect(menu).toBeHidden()

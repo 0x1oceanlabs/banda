@@ -828,7 +828,7 @@ test("New terminal: Ctrl+Alt+Enter opens a shell, and its keys can be assigned, 
   await expect(
     menu
       .getByRole("option", { name: /^New terminal/ })
-      .locator("[data-slot=kbd-group]")
+      .locator("[data-slot=menu-key]")
   ).toHaveCount(1)
   await search.press("Escape")
   await expect(menu).toBeHidden()

@@ -10,6 +10,7 @@ import {
 } from "react"
 import type { Engine, ProjectId, ProjectSummary } from "@banda/contract"
 import type { Named } from "@banda/contract/machines"
+import { MENU_KEY, MENU_LABEL } from "@banda/ui/lib/menu-row"
 import { cn } from "@banda/ui/lib/utils"
 import type { Bind, Look } from "@banda/contract/look"
 import { ProjectSign } from "@banda/ui/components/project-sign"
@@ -806,7 +807,7 @@ function Menu({
       <SuggestionList
         id="banda-menu-list"
         aria-label="Banda menu"
-        className="min-h-0 flex-1 overflow-y-auto p-1.5"
+        className="min-h-0 flex-1 overflow-y-auto p-1"
       >
         {groups.map((group) => (
           <div
@@ -814,11 +815,7 @@ function Menu({
             role="group"
             aria-label={group.label || undefined}
           >
-            {group.label && (
-              <div className="px-2 pt-2 pb-1 text-meta text-muted-foreground">
-                {group.label}
-              </div>
-            )}
+            {group.label && <div className={MENU_LABEL}>{group.label}</div>}
             {group.rows.map((row) => (
               <Suggestion
                 key={row.id}
@@ -831,7 +828,6 @@ function Menu({
                 }
                 onMouseMove={() => setIndex(rows.indexOf(row))}
                 onClick={() => choose(row)}
-                className={row.kind === "answer" ? "gap-2.5" : "h-8 gap-2.5"}
               >
                 <RowView
                   row={row}
@@ -924,10 +920,9 @@ function ActList({
             selected={index === chosen}
             onMouseMove={() => onHover(index)}
             onClick={() => onChoose(act)}
-            className="h-7"
           >
             <span className="min-w-0 flex-1 truncate">{act.title}</span>
-            {act.key && <Keys keyOf={act.key} />}
+            {act.key && <RowKey>{keyLabel(act.key)}</RowKey>}
           </Suggestion>
         ))}
       </SuggestionList>
@@ -1060,11 +1055,12 @@ function RowView({
         <>
           <span className="min-w-0 flex-1 truncate">{row.action.title}</span>
           {row.action.keys?.map((key) => (
-            <Keys
+            <RowKey
               key={keyText(key)}
-              keyOf={key}
               bind={binds.find((bind) => sameKey(bind, key))}
-            />
+            >
+              {keyLabel(key)}
+            </RowKey>
           ))}
         </>
       )
@@ -1212,7 +1208,7 @@ function TwoLines({
  * 13). It is no answer, so the keys pass it by. */
 function Isolated({ cloned }: { cloned: boolean }) {
   return (
-    <div className="mx-1.5 mb-1.5 flex items-center gap-2.5 rounded-control px-2.5 py-1.5 text-ui text-muted-foreground">
+    <div className="mx-1 mb-1 flex min-h-7.5 items-center gap-2 rounded-control px-2 py-1 text-ui text-muted-foreground">
       <TwoLines
         icon={BoxIcon}
         title={ISOLATED.title}
@@ -1251,15 +1247,36 @@ function Detail({ children }: { children: React.ReactNode }) {
   )
 }
 
-/** A key as its caps: Alt, Shift, ↵. One the Person bound in keys.toml
- * is outlined, and says its line. */
-function Keys({ keyOf, bind }: { keyOf: Key; bind?: Bind }) {
+/** A key as its caps, in the legend at the menu's foot: Alt, Shift, ↵. */
+function Keys({ keyOf }: { keyOf: Key }) {
   return (
-    <KbdGroup title={bind && `${KEYS_FILE}, line ${bind.line}`}>
+    <>
       {keyCaps(keyOf).map((part) => (
-        <Cap key={part} part={part} mine={!!bind} />
+        <Kbd key={part}>
+          {part === "Return" ? <CornerDownLeftIcon /> : (ARROWS[part] ?? part)}
+        </Kbd>
       ))}
-    </KbdGroup>
+    </>
+  )
+}
+
+/** A row's key, as a menu's. One the Person bound in keys.toml is in the
+ * text's colour, and says its line. */
+function RowKey({
+  children,
+  bind,
+}: {
+  children: React.ReactNode
+  bind?: Bind
+}) {
+  return (
+    <span
+      data-slot="menu-key"
+      title={bind && `${KEYS_FILE}, line ${bind.line}`}
+      className={cn(MENU_KEY, "shrink-0", bind && "text-foreground")}
+    >
+      {children}
+    </span>
   )
 }
 
@@ -1272,23 +1289,16 @@ function FamilyKeys({ actions }: { actions: readonly Action<Shell>[] }) {
   const first = keys[0]
   if (!first || keys.some((key) => !sameKey(key, { ...first, code: key.code })))
     return null
-  const mods = keyCaps(first).slice(0, -1)
   const names = keys.map((key) => keyCaps({ code: key.code }).join(""))
   const run =
     names.every((name, n) => name === String(Number(names[0]) + n)) &&
     names.length > 2
-  return (
-    <KbdGroup>
-      {mods.map((mod) => (
-        <Cap key={mod} part={mod} />
-      ))}
-      <Kbd>
-        {run
-          ? `${names[0]}–${names.at(-1)}`
-          : names.map((name) => ARROWS[name] ?? name).join(" ")}
-      </Kbd>
-    </KbdGroup>
-  )
+  // The family's mods, then its keys, joined as any key is; a family of
+  // arrows shows them as arrows.
+  const code = run
+    ? `${names[0]}–${names.at(-1)}`
+    : names.map((name) => ARROWS[name] ?? name).join(" ")
+  return <RowKey>{keyLabel({ ...first, code })}</RowKey>
 }
 
 const ARROWS: Record<string, string> = {
@@ -1296,13 +1306,4 @@ const ARROWS: Record<string, string> = {
   Right: "→",
   Up: "↑",
   Down: "↓",
-}
-
-/** One cap: an arrow as its arrow, Return as ↵. */
-function Cap({ part, mine }: { part: string; mine?: boolean }) {
-  return (
-    <Kbd className={mine ? "border-primary/60 text-foreground" : undefined}>
-      {part === "Return" ? <CornerDownLeftIcon /> : (ARROWS[part] ?? part)}
-    </Kbd>
-  )
 }

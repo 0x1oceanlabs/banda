@@ -31,7 +31,8 @@ function SuggestionList({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
-/** One suggestion: its title, then what it does, on one line. A press
+/** One suggestion: its title, then what it does, on one line, as high and
+ * as wide at its sides as a menu's row (`lib/menu-row`). A press
  * picks it without taking the focus from the field. One that picks
  * nothing now takes `aria-disabled` and shows it. */
 function Suggestion({
@@ -46,7 +47,7 @@ function Suggestion({
       aria-selected={selected ?? false}
       data-slot="suggestion"
       className={cn(
-        "flex min-w-0 cursor-default items-center gap-2 rounded-control px-2.5 py-1.5 outline-none select-none hover:bg-accent/60 aria-disabled:opacity-50 aria-selected:bg-accent aria-selected:text-accent-foreground",
+        "flex min-h-7.5 min-w-0 cursor-default items-center gap-2 rounded-control px-2 py-1 outline-none select-none hover:bg-accent/60 aria-disabled:opacity-50 aria-selected:bg-accent aria-selected:text-accent-foreground",
         className
       )}
       onMouseDown={(event) => {
@@ -89,7 +90,10 @@ function SuggestionsEmpty({ className, ...props }: React.ComponentProps<"p">) {
   return (
     <p
       data-slot="suggestions-empty"
-      className={cn("px-2.5 py-1.5 text-muted-foreground", className)}
+      className={cn(
+        "flex min-h-7.5 items-center px-2 py-1 text-muted-foreground",
+        className
+      )}
       {...props}
     />
   )
