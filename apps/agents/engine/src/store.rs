@@ -785,7 +785,8 @@ fn read_thread(row: &Row<'_>) -> rusqlite::Result<ThreadSummary> {
         title: row.get(2)?,
         updated_at: row.get(3)?,
         was: row.get(4)?,
-        copy: row.get(6)?,
+        // By its name: the list's query has it elsewhere than `THREAD`.
+        copy: row.get("copy")?,
     })
 }
 
@@ -899,7 +900,7 @@ pub fn threads(sql: &Connection, doing: &AtWork) -> Result<Vec<ListedThread>, Er
     // The Person's marks come with each row, not by a query of their own.
     let mut statement = sql.prepare(
         "SELECT id, COALESCE(harness, ''), title, updated_at, was_title, agent, later,
-                seen, archived, parent
+                seen, archived, parent, copy
          FROM agents_threads ORDER BY updated_at DESC, id DESC",
     )?;
     let rows = statement.query_map([], |row| {

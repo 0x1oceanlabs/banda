@@ -574,9 +574,17 @@ async fn work(
     // Where it works: its Project's folder, or its own Copy of it (ADR
     // 0145), which may be gone since.
     let folder = match &copy {
-        Some(copy) => (project.in_copy(copy))
-            .map(|there| there.folder())
-            .map_err(|refused| unplanned(refused.message))?,
+        Some(copy) => {
+            let there = (project.in_copy(copy)).map_err(|refused| unplanned(refused.message))?;
+            let folder = there.folder();
+            if !folder.is_dir() {
+                return Err(unplanned(format!(
+                    "This Task's Copy {copy} is gone: its folder {} is not there.",
+                    folder.display()
+                )));
+            }
+            folder
+        }
         None => project.folder(),
     };
     let harness = match harness_id.as_str() {

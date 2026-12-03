@@ -72,8 +72,15 @@ pub fn let_go(live: &Arc<Live>, project: &ModuleProject, thread: ThreadId, copy:
         let Some(Leaves { name, lose }) = copy else {
             return;
         };
-        if let Err(kept) = of.remove_copy(&name, lose).await {
-            tracing::info!(copy = %name, why = %kept.message, "a deleted Task's Copy stays");
+        match of.remove_copy(&name, lose).await {
+            Ok(()) => {}
+            // Its Person said it goes, and it did not.
+            Err(kept) if lose => {
+                tracing::warn!(copy = %name, why = %kept.message, "a deleted Task's Copy could not be removed");
+            }
+            Err(kept) => {
+                tracing::info!(copy = %name, why = %kept.message, "a deleted Task's Copy stays");
+            }
         }
     });
     let data = project.data();

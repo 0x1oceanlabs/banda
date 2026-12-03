@@ -1275,7 +1275,7 @@ impl Agents {
             prompt,
         }: WriteAsk,
     ) -> Result<banda_kernel::Stream, Refusal> {
-        let (harness, settings) = match self.target(thread, harness)? {
+        let (harness, settings, copy) = match self.target(thread, harness)? {
             Target::Thread(thread) => {
                 let found = call
                     .project()
@@ -1283,7 +1283,8 @@ impl Agents {
                         let Some(summary) = store::thread(sql, thread)? else {
                             return Ok(None);
                         };
-                        Ok(Some((summary.harness, store::settings(sql, thread)?)))
+                        let settings = store::settings(sql, thread)?;
+                        Ok(Some((summary.harness, settings, summary.copy)))
                     })
                     .await?;
                 found.ok_or_else(|| Refusal::not_found("There is no such Task."))?
@@ -1296,14 +1297,18 @@ impl Agents {
                     .project()
                     .read(move |sql| fresh(sql, &on, &start, &fence))
                     .await?;
-                (harness, settings)
+                (harness, settings, None)
             }
         };
         if harness.is_empty() {
             return Err(Refusal::conflict("This Task's Harness is gone."));
         }
         let connection = self.running(call.project(), &harness).await?;
-        let folder = call.project().folder();
+        // Where the Thread works: its Copy's folder, when it has one.
+        let folder = match &copy {
+            Some(copy) => call.project().in_copy(copy)?.folder(),
+            None => call.project().folder(),
+        };
         let (say, heard) = tokio::sync::mpsc::channel(1);
         // Let go, the stream stops the run: its turn and its session.
         tokio::spawn(async move {
@@ -2232,6 +2237,16 @@ fn send(
             // An Agent's new Thread is the child of the Thread it writes
             // from (ADR 0098, decision 24).
             let parent = by.map(|(_, from)| from);
+            // Its Copy was made for it: one a Thread works in already,
+            // by a name that happened to be the same, is not its own.
+            if let Some(copy) = &start.copy
+                && store::threads_in_copy(tx.sql(), copy)? > 0
+            {
+                return Err(Refusal::conflict(format!(
+                    "Another Task works in the Copy {copy}: send it again for a Copy of its own."
+                ))
+                .into());
+            }
             let of = Starting {
                 harness,
                 title,
@@ -2384,9 +2399,6 @@ fn rewind(tx: &mut Tx<'_>, author: Participant, turn: TurnId) -> Result<(), Erro
     Ok(())
 }
 
-/// A new Thread on `harness`, and its own Agent, the only one: in
-/// `settings`, its Full access marked as `chosen` (ADR 0083), and the
-/// child of `parent`, the Thread whose Agent started it, if one did.
 /// What a Thread is as it starts, and stays: its Harness, its first
 /// title, the Thread whose Agent started it, and the Copy it works in.
 struct Starting<'a> {
@@ -2396,6 +2408,9 @@ struct Starting<'a> {
     copy: Option<&'a str>,
 }
 
+/// A new Thread as `of` says it, and its own Agent, the only one: in
+/// `settings`, its Full access marked as `chosen` (ADR 0083). A Copy
+/// another Thread works in is not its own to take.
 fn start_thread(
     tx: &mut Tx<'_>,
     author: Participant,

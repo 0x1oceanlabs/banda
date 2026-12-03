@@ -22,8 +22,10 @@ PR.
   its session closed, when no other Thread works there and nothing would
   be lost; with work that is nowhere else the Copy stays, the Project's
   still, unless `agents.delete` says `lose`. A Thread in a Copy does not
-  move to another Project yet. Not yet: the pass naming the Copy, so the
-  Agent's own `banda` calls act there, and the Panes beside it.
+  move to another Project or machine yet, and a turn whose Copy's folder
+  is gone fails and says so. Not yet: the pass naming the Copy, so the
+  Agent's own `banda` calls act there; the Panes beside it; and finding,
+  as the engine starts, a Copy whose Task is gone (#2079).
 - **A Thread is a session with a Harness** (ADR 0006). The first message
   starts it: `agents.send` with a `harness` and no `task`. Its Harness is
   its own from then on, and each Thread gets an Agent ID of its own. A new
