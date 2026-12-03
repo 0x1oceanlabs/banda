@@ -87,6 +87,9 @@ their own ADR (Later).
      theme out (ADR 0100). What is left of E5 is the web page's look,
      taken from the machine that served it and worked out where stage 4
      decides. W1 waits on that, never on E14.
+     _Decided 2026-12-03 by
+     [ADR 0146](0146-a-device-with-no-machine-of-its-own-shows-the-look-of-the-machine-that-serves-it.md):
+     that machine works it out, and its engine serves it._
 
 3. **Every settings file is shared, the device's or the machine's.**
    - **Shared**: what the Person means everywhere; a full copy on every

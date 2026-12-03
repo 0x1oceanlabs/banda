@@ -34,7 +34,7 @@ outside the repository (`~/Banda/artifacts/window-architecture/`).
 | **WS8** the window names no App | Settings sections, the menu's "New" rows and the Flow's file come from what Apps declare; the App-names ratchet reads `menu/` and `settings/` too and ends empty | turn an App off: its Settings section and its rows go; with story 2's 2c, an App an Agent wrote shows its own | 4 |
 | **WS9** changes come as events | a new, renamed or removed Project is a fact the window follows; nothing is read again "when the window comes to the front" | `banda project add` shows in an open window at once | 2 |
 | **WS10** the device is a port | ADR 0089 W1: the `Device` port in `client/core`, and Electron main as its parts by capability, with the bridge's answers out of `main.ts` | nothing changes on the screen; the window starts, hides and quits as before | 5 |
-| **WS11** the road of a theme | a theme is tokens the engine serves (no `banda look` child of main); one look store in `client/core`; what is behaviour leaves `look.toml`; the themes kept are Banda and macOS first | pick a theme in a browser tab and in the desktop window: both follow; a theme's file is the only place its colours are | 6 |
+| **WS11** the road of a theme | a theme is tokens the engine serves (no `banda look` child of main); one look store in `client/core`; what is behaviour leaves `look.toml`; the themes kept are Banda and macOS first | change the machine's theme: its desktop window and a browser tab it serves both follow (ADR 0146); a theme's file is the only place its colours are | 6 |
 
 ### The order, and what each waits for
 
