@@ -88,6 +88,34 @@ pub(super) fn forget(session: &SessionId) {
     TASKS.lock().unwrap().remove(session);
 }
 
+/// A command of `session`'s in its background list, in or out as `runs`
+/// says, as Claude lists one it sent there: no sub-agent and no Crew.
+pub(super) fn command(cx: &ConnectionTo<Client>, session: &SessionId, runs: bool) {
+    if !RAW.lock().unwrap().contains(session) {
+        return;
+    }
+    let tasks = {
+        let mut all = TASKS.lock().unwrap();
+        let tasks = all.entry(session.clone()).or_default();
+        tasks.retain(|task| task["task_id"] != "command-1");
+        if runs {
+            tasks.push(json!({
+                "task_id": "command-1", "task_type": "local_bash", "description": "Watch the build",
+            }));
+        }
+        tasks.clone()
+    };
+    let _ = cx.send_notification(SdkMessage {
+        session_id: session.clone(),
+        message: json!({
+            "type": "system",
+            "subtype": "background_tasks_changed",
+            "tasks": tasks,
+            "session_id": session.0,
+        }),
+    });
+}
+
 /// One Crew, as it runs.
 #[derive(Clone)]
 struct Crew {

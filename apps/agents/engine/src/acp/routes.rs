@@ -145,6 +145,16 @@ impl Routes {
         background.values().flatten().any(|task| !task.ambient)
     }
 
+    /// Whether a command of `session`'s goes on in the background. No
+    /// other task counts: a sub-agent and a Crew keep their Thread at work
+    /// themselves (ADR 0103, decision 19), and a kind Banda does not know
+    /// may never end.
+    pub(super) fn waits(&self, session: &acp::SessionId) -> bool {
+        let background = self.background.lock().unwrap();
+        (background.get(session).into_iter().flatten())
+            .any(|task| task.kind == TaskKind::Command && !task.ambient)
+    }
+
     /// What goes on in the background of `session` now, as Claude lists it.
     pub(super) fn set_background(&self, session: &acp::SessionId, tasks: Vec<Background>) {
         let mut background = self.background.lock().unwrap();

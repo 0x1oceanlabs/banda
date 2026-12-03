@@ -193,6 +193,12 @@ impl Session {
         self.connection.routes.prompting(&self.id)
     }
 
+    /// Whether a command the session started goes on in the background,
+    /// which it will go on with by itself (`Routes::waits`).
+    pub fn waits(&self) -> bool {
+        self.connection.routes.waits(&self.id)
+    }
+
     /// Hears what the session says between the engine's turns, from now on;
     /// `None` while someone already hears it. Nobody hears it any more once
     /// the Harness is gone.

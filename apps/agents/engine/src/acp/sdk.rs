@@ -59,7 +59,9 @@ pub enum TaskKind {
     Workflow,
     /// A sub-agent.
     Agent,
-    /// Anything else, as a command.
+    /// A command it sent to the background.
+    Command,
+    /// Anything else.
     Other,
 }
 
@@ -68,6 +70,7 @@ impl TaskKind {
         match said {
             Some("local_workflow") => TaskKind::Workflow,
             Some("local_agent") => TaskKind::Agent,
+            Some("local_bash") => TaskKind::Command,
             _ => TaskKind::Other,
         }
     }

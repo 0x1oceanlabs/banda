@@ -8,6 +8,15 @@
 //! into what it does; when a Person stops it; or after a minute in which it
 //! says nothing and asks nothing.
 //!
+//! While a command the session started still goes on in the background,
+//! the Agent has more to go on with, so its turn does not end by what it
+//! cost or by its silence: it waits, and the Thread stays at work and
+//! calls no one, until none is left (Roma, 2026-12-03). A Thread whose
+//! Agent checks on a build five times is done once, not five times. A
+//! Person's stop ends it all the same, and so do [`PATIENCE`] quiet
+//! minutes: a command that says nothing that long, as a server left
+//! running, is nothing to wait for.
+//!
 //! A Thread runs one turn at a time: what the Agent does by itself opens
 //! its turn once the turn that ran has ended ([`Event::Open`]), and a turn
 //! the outbox starts takes the Agent's own over. The writer (`writer.rs`)
@@ -36,6 +45,9 @@ use tokio::time::Instant;
 /// How long a turn the Agent went on with by itself waits for more before
 /// it ends, unless a tool call of it still runs or it asks a Person.
 pub const QUIET: Duration = Duration::from_secs(60);
+/// How many [`QUIET`]s in a row a turn the Agent went on with waits on a
+/// command in the background, with nothing said: half an hour.
+pub const PATIENCE: u32 = 30;
 /// How long what the Agent does by itself waits for the turn that ran to
 /// be written as ended; and a sub-agent's lane, for where its start was
 /// kept (`lanes.rs`).
@@ -138,8 +150,14 @@ impl Listener {
         calls.hear(&first);
         let _ = to_writer.send(first);
         let (quiet, harness) = (self.live.quiet(), &self.harness);
+        let (doings, project, thread) = (self.live.doings(), self.project.id(), self.thread);
         let asking = || run.asking();
+        // Whether it still has a command to go on with, which a Person's
+        // stop does not wait for.
+        let waits = || session.waits() && !run.stopped();
         let forward = async move {
+            // How many quiets in a row it waited.
+            let mut waited = 0;
             loop {
                 tokio::select! {
                     next = hear.recv() => match next {
@@ -150,13 +168,15 @@ impl Listener {
                             if !calls.hear(&said) {
                                 continue;
                             }
+                            waited = 0;
                             if let Said::Used { origin: Some(run), .. } = &said {
                                 went_on_with.lock().unwrap().push(run.clone());
                             }
-                            // Each time it goes on, it ends with what that cost.
+                            // Each time it goes on, it ends with what that
+                            // cost, unless it has more to go on with.
                             let done = matches!(&said, Said::Used { usage, .. } if usage.cost.is_some());
                             let _ = to_writer.send(said);
-                            if done {
+                            if done && !waits() {
                                 break Ending::new(TurnState::Done, None);
                             }
                         }
@@ -166,7 +186,12 @@ impl Listener {
                         ),
                     },
                     () = tokio::time::sleep(quiet) => if !calls.running() && !asking() {
-                        break Ending::new(TurnState::Done, None);
+                        if !waits() || waited >= PATIENCE {
+                            break Ending::new(TurnState::Done, None);
+                        }
+                        // It waits: its silence is not an Agent stuck.
+                        waited += 1;
+                        doings.waits(project, thread, turn.id);
                     },
                 }
             }

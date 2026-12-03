@@ -13,7 +13,9 @@ doing?: Doing,
 /**
  * When its turn last said anything, a sub-agent's words too, in
  * milliseconds since the epoch; the turn's start until it says
- * something. A window tells by it that an Agent is stuck.
+ * something. A window tells by it that an Agent is stuck. None while
+ * a turn the Agent opened itself waits on a command in the background
+ * (`between.rs`): its silence is no Agent stuck.
  */
 stepped?: number, 
 /**

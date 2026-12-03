@@ -3762,6 +3762,79 @@ async fn what_a_harness_does_by_itself_shows_in_a_turn_of_the_agents_own() {
     assert_eq!(refused.code, Code::Invalid);
 }
 
+/// While a command the Agent started still runs in the background, the
+/// turn it went on with by itself does not end, by what it cost or by its
+/// silence: the Thread stays at work and calls no one, and no silence of
+/// it reads as an Agent stuck. It ends once the command did (Roma,
+/// 2026-12-03).
+#[tokio::test]
+async fn the_agents_own_turn_waits_while_a_command_of_its_runs_in_the_background() {
+    let root = tempfile::tempdir().unwrap();
+    let agents = Agents::new(harnesses()).quiet_after(Duration::from_millis(300));
+    let world = World::new_with(root.path(), agents).await;
+    let mut heard = world.doing().await;
+    let sent = world.send(None, "background pending").await;
+    let view = went_on(&world, &sent, "Still running. ").await;
+    let own = json!(view.turns[1].id);
+    // It said what that cost, and its quiet passed: it stepped never, as
+    // far as a window hears, so its silence is not an Agent stuck.
+    world
+        .until(&sent["task"], |v| {
+            v.usage.as_ref().map(|u| u.used) == Some(50_000)
+        })
+        .await;
+    doing_of(&mut heard, &sent["task"], |one| {
+        one.get("stepped").is_none()
+    })
+    .await;
+    tokio::time::sleep(Duration::from_millis(900)).await;
+    let view = world.thread(&sent["task"]).await;
+    assert_eq!(state(&view, &own), Some(TurnState::Running));
+
+    std::fs::write(world.folder().await.join("ended"), "").unwrap();
+    let view = world
+        .until(&sent["task"], |v| state(v, &own) == Some(TurnState::Done))
+        .await;
+    assert_eq!(view.turns.len(), 2, "one turn of its own, not two");
+    assert_eq!(
+        texts(&view),
+        [
+            "message: background pending",
+            "message: Started a task.",
+            "notice: Fake went on by itself.",
+            "message: Still running. The task finished.",
+        ]
+    );
+}
+
+/// A turn of the Agent's own that waits on a command ends as its Person
+/// stops it, and by itself once the command said nothing for
+/// `between::PATIENCE` quiets, as a server left running.
+#[tokio::test]
+async fn the_agents_own_turn_that_waits_ends_at_a_stop_and_after_a_long_silence() {
+    let waiting = async |quiet: u64| {
+        let root = tempfile::tempdir().unwrap();
+        let agents = Agents::new(harnesses()).quiet_after(Duration::from_millis(quiet));
+        let world = World::new_with(root.path(), agents).await;
+        let sent = world.send(None, "background pending").await;
+        let view = went_on(&world, &sent, "Still running. ").await;
+        (root, world, sent.clone(), json!(view.turns[1].id))
+    };
+    let (_root, world, sent, own) = waiting(300).await;
+    world.on_turn("agents.stop", &own).await.unwrap();
+    world
+        .until(&sent["task"], |v| {
+            state(v, &own) == Some(TurnState::Stopped)
+        })
+        .await;
+
+    let (_root, world, sent, own) = waiting(50).await;
+    let view = world
+        .until(&sent["task"], |v| state(v, &own) == Some(TurnState::Done))
+        .await;
+    assert_eq!(last_reply(&view), "message: Still running. ");
+}
+
 #[tokio::test]
 async fn what_the_agent_does_at_once_after_a_turn_waits_for_that_turn_to_end() {
     for _ in 0..5 {
