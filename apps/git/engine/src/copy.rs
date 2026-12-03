@@ -212,8 +212,23 @@ async fn top_at(of: &Path, environment: Arc<dyn Environment>) -> Result<Repo, Re
     Ok(repo)
 }
 
+/// The repository `of` is the top of, when it has a commit to copy.
+async fn copied(of: &Path, environment: Arc<dyn Environment>) -> Result<Repo, Refusal> {
+    let repo = top_at(of, environment).await?;
+    if repo.head().await?.is_none() {
+        return Err(Refusal::invalid(
+            "This repository has no commit yet: there is nothing to copy.",
+        ));
+    }
+    Ok(repo)
+}
+
 #[async_trait::async_trait]
 impl banda_kernel::Copier for Worktrees {
+    async fn takes(&self, of: &Path, environment: Arc<dyn Environment>) -> Result<(), Refusal> {
+        copied(of, environment).await.map(|_| ())
+    }
+
     async fn make(
         &self,
         of: &Path,
@@ -221,12 +236,7 @@ impl banda_kernel::Copier for Worktrees {
         folder: &Path,
         name: &str,
     ) -> Result<banda_kernel::Made, Refusal> {
-        let repo = top_at(of, environment).await?;
-        if repo.head().await?.is_none() {
-            return Err(Refusal::invalid(
-                "This repository has no commit yet: there is nothing to copy.",
-            ));
-        }
+        let repo = copied(of, environment).await?;
         let made = repo.copy(folder, &format!("banda/{name}")).await?;
         Ok(banda_kernel::Made {
             branch: Some(made.branch),

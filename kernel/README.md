@@ -234,7 +234,9 @@ The kernel holds only what every module needs, and it names no module.
   Project's folder. `projects.copy` makes one, `projects.copies` lists
   them, `projects.copy_lost` says what removing one would lose, and
   `projects.uncopy` removes one, refused while that loses work that is
-  nowhere else unless `all` is said. A call or a stream may name a Copy
+  nowhere else unless `all` is said. `Project::may_copy` asks the
+  Copier whether the folder can be copied at all (`Copier::takes`), for
+  a module to say before anyone asks for one. A call or a stream may name a Copy
   of its Project, by its name, beside the Project (`copy` in its frame;
   `Kernel::answer_in`, `stream_in`): its module then sees the Copy's
   folder as the Project's (`ModuleProject::folder`; `own_folder` is the

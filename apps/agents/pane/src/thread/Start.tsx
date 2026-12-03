@@ -40,6 +40,7 @@ export function Start({
   now,
   groups,
   where,
+  works,
   why,
   asks,
   engine,
@@ -58,6 +59,9 @@ export function Start({
   groups: readonly WhoGroup[]
   /** The "where", as `NewThreadBar` draws it in the phrase. */
   where: React.ReactNode
+  /** Where it will work, its Project's folder or a Copy of its own: one
+   * quiet line under the phrase, as `WorksIn` draws it (ADR 0145). */
+  works?: React.ReactNode
   /** Why it starts on this account, when that needs saying: the default
    * is out. */
   why?: string
@@ -124,6 +128,7 @@ export function Start({
         <span>in</span>
         {where}
       </div>
+      {works}
       {(why || asks) && (
         <p className="-mt-2 max-w-md text-center text-meta text-muted-foreground">
           {why ?? "It asks you before anything that needs your yes."}

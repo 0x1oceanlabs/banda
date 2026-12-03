@@ -658,6 +658,13 @@ impl Project {
             .ok_or_else(|| Refusal::invalid("Nothing here makes a Copy of a Project's folder."))
     }
 
+    /// Whether a Copy of its folder can be made, or why not, in plain
+    /// words.
+    pub async fn may_copy(&self) -> Result<(), Refusal> {
+        let copier = self.copier()?;
+        copier.takes(&self.folder(), self.environment.clone()).await
+    }
+
     /// Makes a Copy of its folder named `name`, in a new folder under the
     /// root's `copies/`, and keeps it. Refused when it has one of that
     /// name, or its folder cannot be copied, as one that is no git
@@ -988,6 +995,11 @@ impl ModuleProject {
     /// The Project's Copies, the first made first.
     pub fn copies(&self) -> Vec<crate::ProjectCopy> {
         self.project.copies()
+    }
+
+    /// Whether a Copy of the Project's folder can be made, or why not.
+    pub async fn may_copy(&self) -> Result<(), Refusal> {
+        self.project.may_copy().await
     }
 
     /// Makes a Copy of the Project's folder ([`Project::copy`]).
