@@ -1,7 +1,9 @@
 /**
  * A Thread not yet started (ADR 0114, decisions 1 to 3): one phrase,
  * "Write to [who] in [where]", in the middle; a line under it when the
- * account it starts on needs saying; then the Project's latest Threads.
+ * account it starts on needs saying; what the Window offers in its place,
+ * where it is a new tile's screen (ADR 0143, decision 2); then the
+ * Project's latest Threads.
  * The Message box stays at the foot. While no Harness on the machine is
  * ready, the phrase gives way to "Connect an Agent" (ADR 0140, decision
  * 6).
@@ -45,7 +47,11 @@ export function Start({
   disabled,
   onWho,
   onOpen,
+  instead,
 }: {
+  /** What the Window offers in its place, as a new tile's first screen
+   * (`PaneProps.instead`): drawn under the phrase. */
+  instead?: React.ReactNode
   /** The account it starts on. */
   now: HarnessView | undefined
   /** Whom it may start on, each Harness's accounts under its title. */
@@ -123,6 +129,7 @@ export function Start({
           {why ?? "It asks you before anything that needs your yes."}
         </p>
       )}
+      {instead}
       {recent.shown.length > 0 && (
         <Recent threads={recent.shown} count={recent.count} onOpen={onOpen} />
       )}

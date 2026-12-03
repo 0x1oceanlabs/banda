@@ -24,11 +24,13 @@ import { expect, type Page, test } from "@playwright/test"
 import { install, read, reset, type Reading } from "./motion-probe"
 import { keysOf } from "./motion-report"
 import {
-  FREE,
   busy,
   firstThread,
+  FREE,
   layoutOf,
   newTerminal,
+  newTile,
+  openNew,
   pressAtOnce,
   read as fileText,
   startWindow,
@@ -194,11 +196,7 @@ async function pageSite(): Promise<string> {
 async function strip(page: Page, address: string) {
   await newTerminal(page)
   const open = async (kind: string) => {
-    await page.keyboard.press("Alt+KeyN")
-    await page
-      .getByRole("region", { name: "New Pane" })
-      .getByRole("button", { name: kind })
-      .click()
+    await openNew(page, kind)
   }
   const screens = page.getByRole("region", { name: "Terminal screen" })
   for (let i = 0; i < 2; i++) {
@@ -439,15 +437,7 @@ for (const latency of [0, 150]) {
       const { page } = window
       const { composer: box } = await firstThread(page)
       await expect(box).toBeFocused()
-      const launchers = page.getByRole("region", { name: "New Pane" })
-      for (let n = 1; n <= 3; n++) {
-        await page.keyboard.press("Alt+KeyN")
-        await expect(launchers).toHaveCount(n)
-        await expect(launchers.nth(n - 1)).toHaveAttribute(
-          "data-focused",
-          "true"
-        )
-      }
+      for (let n = 1; n <= 3; n++) await newTile(page)
       const [[thread], [one], [two], [three]] = await layoutOf(page)
       // roma-day.spec.ts's ten, in one task of the page.
       await pressAtOnce(page, TEN_KEYS)
@@ -635,11 +625,7 @@ test.describe("a key drawn before the engine answers", () => {
       })
     })
     const opened = Date.now()
-    await page.keyboard.press("Alt+KeyN")
-    await page
-      .getByRole("region", { name: "New Pane" })
-      .getByRole("button", { name: "Browser" })
-      .click()
+    await openNew(page, "Browser")
     const bar = page.getByRole("textbox", { name: "Address" })
     await bar.fill(address)
     await bar.press("Enter")

@@ -574,6 +574,27 @@ export async function firstThread(
   return { thread, composer }
 }
 
+/** The tile `id` where the Person reaches it, as a role finds one: not on
+ * a workspace off the screen, and not the look of it that fades out where
+ * it stood as it moves or closes, which keeps its id a moment. */
+const tileOf = (page: Page, id: string | null): Locator =>
+  page.locator(`section[data-tile="${id}"]:not([aria-hidden="true"] *)`)
+
+/** `tile` by its own id: the same tile once another is named as it is. */
+export async function byId(tile: Locator): Promise<Locator> {
+  return tileOf(tile.page(), await tile.getAttribute("data-tile"))
+}
+
+/** `firstThread`, its tile by its own id and the Message box in it: the
+ * same ones once a new tile, a new Task as it is, stands beside it. */
+export async function firstTask(
+  page: Page
+): Promise<{ thread: Locator; composer: Locator }> {
+  const thread = await byId((await firstThread(page)).thread)
+  const composer = thread.getByRole("textbox", { name: "Message to Fake AI" })
+  return { thread, composer }
+}
+
 /** Starts a New Thread with `text` in the Project in front, as the Person
  * does, from Alt+Enter: its region, which has the focus. */
 export async function startAgent(page: Page, text: string): Promise<Locator> {
@@ -877,15 +898,49 @@ export async function newTerminal(page: Page): Promise<Locator> {
   return screen
 }
 
+/** The tile in focus, by its own id: the same tile wherever the focus
+ * goes after. */
+async function tileInFocus(page: Page): Promise<string | null> {
+  return page
+    .locator('[data-tile][data-focused="true"]:not([aria-hidden="true"] *)')
+    .first()
+    .getAttribute("data-tile", { timeout: 1000 })
+    .catch(() => null)
+}
+
+/**
+ * A new tile, by Alt+N (ADR 0143, decision 2): it opens as a new Task,
+ * whose start offers the other Panes under "or open". Given by its own
+ * id, as other new Tasks may stand beside it.
+ */
+export async function newTile(page: Page): Promise<Locator> {
+  const before = await tileInFocus(page)
+  await page.keyboard.press("Alt+KeyN")
+  await expect
+    .poll(async () => {
+      const now = await tileInFocus(page)
+      return now !== null && now !== before
+    })
+    .toBe(true)
+  const tile = tileOf(page, await tileInFocus(page))
+  await expect(tile.getByRole("group", { name: "Or open" })).toBeVisible()
+  return tile
+}
+
+/** The button of Pane `name` in a new tile's "or open". */
+export const offered = (tile: Locator, name: string | RegExp): Locator =>
+  tile.getByRole("group", { name: "Or open" }).getByRole("button", { name })
+
+/** A new tile that becomes Pane `name`, picked in its "or open". */
+export async function openNew(page: Page, name: string): Promise<void> {
+  await offered(await newTile(page), name).click()
+}
+
 /** A shell opened from the Pane in focus, by Alt+N, and its screen once it
  * runs: as a key opens, right of that Pane's Group if it is in one (ADR
  * 0134, decision 2). */
 export async function openTerminal(page: Page): Promise<Locator> {
-  await page.keyboard.press("Alt+KeyN")
-  await page
-    .getByRole("region", { name: "New Pane" })
-    .getByRole("button", { name: "Terminal" })
-    .click()
+  await openNew(page, "Terminal")
   const screen = page.getByRole("region", { name: "Terminal screen" })
   await expect(screen).toHaveAttribute("data-state", "running")
   return screen

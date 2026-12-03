@@ -154,7 +154,6 @@ export const browserPane = definePane<KeptArgs>({
   },
   icon: GlobeIcon,
   start: NEW_BROWSER,
-  letter: "B",
   // A machine's tab is its machine's, watched through the API: a Pane
   // that holds only such tabs opens for a Project of another machine
   // too. One with a tab of this device's does not: its pages would load

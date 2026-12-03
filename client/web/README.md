@@ -136,6 +136,12 @@ PR.
   menu, a widget, a Pane, and from outside the window: `banda act` and an
   Agent's `act` tool, through the engine (`window/asked.ts`; ADR 0127,
   decision 2).
+- **A new tile** (`pane.new`, Alt+N, the sidebar's +) opens as the first
+  Pane the Window offers that has a start, a new Task while Tasks run
+  (ADR 0143, decision 2). While that Pane shows nothing yet, the Window
+  hands it `PaneProps.instead` (`launcher.tsx`): "or open", and a button
+  for each other Pane a tile can become, which takes its place. The
+  start screen draws it as it is; the Window names no App in it.
 - **The sidebar** lists every Thread of every Project, arranged as the
   Person's keys say (ADR 0008, as ADR 0098 amends it): grouped by Project
   or not at all; Your turn oldest or newest first; Open and the Working

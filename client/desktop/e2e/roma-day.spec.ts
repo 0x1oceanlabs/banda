@@ -14,13 +14,14 @@ import { join } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
 import {
   call,
-  FREE,
   countNotes,
   finish,
   firstThread,
+  FREE,
   fromLeft,
   layoutOf,
   leaveSidebar,
+  newTile,
   ON_SCREEN,
   openTerminal,
   pickerOf,
@@ -33,8 +34,8 @@ import {
   textOf,
   threadNamed,
   toastsOf,
-  type Window,
   widths,
+  type Window,
 } from "./window"
 
 let window: Window
@@ -661,12 +662,7 @@ test("ten tiling keys pressed faster than the Window draws land in order, each o
   // The keys go to the Window once the New Thread has the focus.
   const { composer: box } = await firstThread(page)
   await expect(box).toBeFocused()
-  const launchers = page.getByRole("region", { name: "New Pane" })
-  for (let n = 1; n <= 3; n++) {
-    await page.keyboard.press("Alt+KeyN")
-    await expect(launchers).toHaveCount(n)
-    await expect(launchers.nth(n - 1)).toHaveAttribute("data-focused", "true")
-  }
+  for (let n = 1; n <= 3; n++) await newTile(page)
   // The New Thread, a Group of its own, then three launchers.
   const [[thread], [one], [two], [three]] = await layoutOf(page)
 

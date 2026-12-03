@@ -12,13 +12,14 @@ import {
   test,
 } from "@playwright/test"
 import {
-  FREE,
   agentAnswers,
   agentCalls,
   agentSays,
   bandaMenu,
   firstThread,
+  FREE,
   GLASS,
+  openNew,
   pressInPage,
   SANDBOXED,
   startWindow,
@@ -87,11 +88,7 @@ function onPages<M extends "sendInputEvent" | "setZoomFactor">(
 
 /** Opens a browser beside the first Thread; returns its address bar. */
 async function openBrowser(page: Page): Promise<Locator> {
-  await page.keyboard.press("Alt+KeyN")
-  await page
-    .getByRole("region", { name: "New Pane" })
-    .getByRole("button", { name: "Browser" })
-    .click()
+  await openNew(page, "Browser")
   return addressBar(page)
 }
 
@@ -1640,11 +1637,7 @@ test("on glass a terminal and a browser's page are as clear as any tile", async 
   await expect(composer).toBeFocused()
 
   // A terminal's screen is clear where nothing is written: its tile shows.
-  await page.keyboard.press("Alt+KeyN")
-  await page
-    .getByRole("region", { name: "New Pane" })
-    .getByRole("button", { name: "Terminal" })
-    .click()
+  await openNew(page, "Terminal")
   const screen = page.getByRole("region", { name: "Terminal screen" })
   await expect(screen).toHaveAttribute("data-state", "running")
   const corner = await screen

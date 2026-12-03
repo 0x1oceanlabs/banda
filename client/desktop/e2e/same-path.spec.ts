@@ -23,7 +23,7 @@ import { connect } from "node:net"
 import { join } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
 import { type Arc, newArc, put, SHOTS, shot, withArc } from "./arc"
-import { agentSays, bandaMenu, git, read, type Window } from "./window"
+import { agentSays, bandaMenu, git, openNew, read, type Window } from "./window"
 
 let window: Window | undefined
 let arc: Arc | undefined
@@ -254,15 +254,11 @@ test("arc in a black hole: Stop sent into it waits for no answer, then says what
 // file, and turns on with the step it names (#1270): until then the window
 // says "Not on arc yet", or offers nothing, as hosts.spec.ts checks.
 
-/** A terminal on arc's "Same", from New Pane in arc's Thread; its screen,
+/** A terminal on arc's "Same", from a new tile by arc's Thread; its screen,
  * running. */
 async function terminalOn(page: Page, composer: Locator) {
   await composer.focus()
-  await page.keyboard.press("Alt+KeyN")
-  await page
-    .getByRole("region", { name: "New Pane" })
-    .getByRole("button", { name: "Terminal" })
-    .click()
+  await openNew(page, "Terminal")
   const screen = page.getByRole("region", { name: "Terminal screen" })
   await expect(screen).toHaveAttribute("data-state", "running")
   return screen

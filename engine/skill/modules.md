@@ -419,8 +419,6 @@ Its actions, which `keys.toml` binds by id, with their keys under Banda's own mo
 - Show Working (`sidebar.tab-working`), 2, `[binds.sidebar]`
 - Show Later (`sidebar.tab-later`), 3, `[binds.sidebar]`
 - Show the Archive (`sidebar.tab-archive`), 4, `[binds.sidebar]`
-- Open a Pane in the launcher's place (`launcher.open`), H for agents.task or T for terminal.terminal or B for browser.browser or D for git.diff or F for files.tree, `[binds.launcher]`; takes `kind` (the kind of Pane, as terminal.terminal)
-- Open a Pane beside the launcher (`launcher.open-beside`), Shift+H for agents.task or Shift+T for terminal.terminal or Shift+B for browser.browser or Shift+D for git.diff or Shift+F for files.tree, `[binds.launcher]`; takes `kind` (the kind of Pane, as terminal.terminal)
 - Search the settings (`settings.search`), /, `[binds.settings]`
 
-Its scopes, whose actions' keys work while the focus is in them and are bound in their own table of `keys.toml`: `launcher` (the Launcher, whose keys work with the mod still held too), `settings` (the Settings), `sidebar` (the Sidebar).
+Its scopes, whose actions' keys work while the focus is in them and are bound in their own table of `keys.toml`: `settings` (the Settings), `sidebar` (the Sidebar).

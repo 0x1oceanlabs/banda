@@ -179,9 +179,8 @@ test("the gate of a Pane on arc reads arc's Apps, as its welcome lists them, nev
     "Not on arc yet"
   )
   // A kind that does not open elsewhere is not on arc yet, whatever arc
-  // runs; New Pane, which has no App, opens there.
+  // runs.
   expect(shows("browser.browser", { arc: ["browser"] })).toBe("Not on arc yet")
-  expect(shows("window.launcher", { arc: [] })).toBe(true)
   // On this machine, its engine's modules, as before.
   expect(shows("terminal.terminal", { here: ["terminal"] })).toBe(true)
   expect(shows("terminal.terminal", { here: ["agents"] })).toBe(

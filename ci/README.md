@@ -103,7 +103,7 @@ namespace. It builds only the engine and the fake agent, and the window,
 and runs when a PR changes any code, and on every push to main; `ci`
 waits for it. More of the window's tests move to it slice by slice, a
 spec of `e2e/remote-*.spec.ts` each, which the part names as its step
-turns its road on: `remote-panes.spec.ts`, arc's Panes, New Pane on
+turns its road on: `remote-panes.spec.ts`, arc's Panes, a new tile on
 arc and an act arc does not run (step 1a), and arc's Thread restored as
 the window starts again while arc is away (step 1a″);
 `remote-terminal.spec.ts`, arc's terminal: keys, its size, a link, and a

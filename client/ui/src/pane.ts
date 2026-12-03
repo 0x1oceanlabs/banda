@@ -7,7 +7,7 @@
  * lists them. A Pane's `args` are its own small state; the window keeps
  * them with its workspaces, so a Pane comes back as it was.
  */
-import type { ComponentType } from "react"
+import type { ComponentType, ReactNode } from "react"
 import type { LucideIcon } from "lucide-react"
 import type { Engine, JsonValue, ProjectId } from "@banda/contract"
 import type { ChangedLines, Doing } from "@banda/contract/agents"
@@ -207,6 +207,14 @@ export type PaneProps<A> = {
    * beside it.
    */
   alone?: boolean
+  /**
+   * What the Window offers in this Pane's place while it shows its kind's
+   * start and is the Pane a new tile opens as (ADR 0143, decision 2): the
+   * other Panes a tile can become, under "or open". A start screen draws
+   * it as it is; picking one puts that Pane in this one's place. None once
+   * the Pane shows a thing, and none for any other kind.
+   */
+  instead?: ReactNode
 }
 
 export type PaneKind<A extends { [key: string]: JsonValue }> = {
@@ -223,9 +231,6 @@ export type PaneKind<A extends { [key: string]: JsonValue }> = {
   icon: LucideIcon
   /** When set, a Person can open the Pane from the menu with these args. */
   start?: A
-  /** The letter that opens it from the launcher, after Alt+N (ADR 0025,
-   * decision 4): `T`. */
-  letter?: string
   /** A list that sits beside other Panes: its new column opens at the
    * narrowest of the Tiling's widths, a third of the screen unless
    * `tiling.toml` says other steps, where no rule of its kind says a

@@ -190,7 +190,6 @@ export const treePane = definePane<TreeArgs>({
   icon: FolderTreeIcon,
   // The launcher's Files: the Project's folder.
   start: { dir: "" },
-  letter: "F",
   narrow: true,
   // One to go back to in a Project: the Banda menu's Files and "Show in
   // Files" find it again.

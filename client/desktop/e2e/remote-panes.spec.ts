@@ -1,7 +1,7 @@
 /**
  * Another machine's Panes run on its engine, and this device only draws
  * them (ADR 0106), slice by slice, on arc.ts's arc, 40 ms away a round
- * trip. Step 1a: New Pane on arc's Project lists what opens there and
+ * trip. Step 1a: a new tile on arc's Project offers what opens there and
  * shows the rest dimmed, "Not on arc yet" (decision 2); an act goes where
  * its values live, by one router, from a key, a menu or a Pane alike, and
  * one arc does not run says so in a toast, never a click that does
@@ -22,6 +22,8 @@ import {
   agentAnswers,
   bandaMenu,
   headerShows,
+  newTile,
+  offered,
   plateOf,
   type Window,
 } from "./window"
@@ -84,31 +86,20 @@ async function onArc(titles = [TITLE], before?: (arc: Arc) => void) {
   return { page, thread, composer, project }
 }
 
-test("New Pane on arc's Project lists what opens on arc and dims the rest, not on arc yet; its top says where; while arc is away nothing is picked", async () => {
+test("a new tile on arc's Project offers what opens on arc and dims the rest, not on arc yet; while arc is away nothing is picked", async () => {
   // ssh gives up on a silent link in about 20 s, and comes back after its
   // waits.
   test.setTimeout(SHOTS ? 300_000 : 180_000)
   const { page, composer } = await onArc()
   await composer.focus()
-  await page.keyboard.press("Alt+KeyN")
-  const launcher = page.getByRole("region", { name: "New Pane" })
-  // Its top says where what it opens opens: in banda on arc.
-  const top = launcher.locator("header").first()
-  expect(await headerShows(launcher)).toEqual([
-    "",
-    "New Pane",
-    "project",
-    "machine",
-    "buttons",
-  ])
-  await expect(top).toHaveText(/^New Pane\s*in\s*\S*\s*banda\s*on\s*arc/)
-  await expect(top.locator("[data-machine-icon]")).toHaveAttribute(
-    "data-machine-icon",
-    "server"
-  )
+  // The new tile is a new Task on arc.
+  const launcher = await newTile(page)
+  await expect(
+    launcher.getByRole("textbox", { name: "Message to Fake AI" })
+  ).toHaveAttribute("aria-placeholder", /^Write to Fake AI on arc\./)
   // What opens on arc is live; the rest stays in view, dimmed, with why.
-  const button = (name: string) => launcher.getByRole("button", { name })
-  for (const name of ["Task", "Terminal", "Files"])
+  const button = (name: string) => offered(launcher, name)
+  for (const name of ["Terminal", "Files"])
     await expect(button(name), name).toBeEnabled()
   for (const name of ["Browser"])
     await expect(button(name), name).toBeDisabled()
@@ -116,29 +107,22 @@ test("New Pane on arc's Project lists what opens on arc and dims the rest, not o
     launcher.getByText("Not on arc yet", { exact: true })
   ).toBeVisible()
   await shot(page, "new-pane-arc")
-  // A dimmed one's letter opens nothing.
-  await launcher.press("KeyB")
-  await expect(launcher).toBeVisible()
-  await expect(page.getByRole("region", { name: "Browser" })).toHaveCount(0)
 
-  // arc away: the Frame's pill says so, and nothing is picked, its letters
-  // neither.
+  // arc away: the Frame's pill says so, and nothing is picked.
   arc!.blackhole(true)
   const away = launcher.getByRole("status").filter({ hasText: "arc is away" })
   await expect(away).toBeVisible({ timeout: 60_000 })
-  await expect(button("Task")).toBeDisabled()
-  await launcher.press("KeyH")
-  await expect(launcher).toBeVisible()
+  await expect(button("Terminal")).toBeDisabled()
   await shot(page, "new-pane-arc-away")
 
-  // Back, a Thread picked there is a new Thread on arc.
+  // Back, a terminal picked there takes the tile's place, on arc.
   arc!.blackhole(false)
   await expect(away).toHaveCount(0, { timeout: 90_000 })
-  await button("Task").click()
-  await expect(launcher).toHaveCount(0)
+  await button("Terminal").click()
+  await expect(page.getByRole("group", { name: "Or open" })).toHaveCount(0)
   await expect(
-    page.getByRole("textbox", { name: "Message to Fake AI" }).last()
-  ).toHaveAttribute("aria-placeholder", /^Write to Fake AI on arc\./)
+    page.getByRole("region", { name: "Terminal screen" })
+  ).toHaveAttribute("data-state", "running")
 })
 
 test("an act arc does not run says so from the Banda menu and by its key alike, on arc's Project, and nothing opens", async () => {
@@ -334,11 +318,7 @@ test("a new Thread on arc starts on arc's account, by arc's agents.toml, in a Pr
     startsOnArc(on, "work")
   })
   await composer.focus()
-  await page.keyboard.press("Alt+KeyN")
-  await page
-    .getByRole("region", { name: "New Pane" })
-    .getByRole("button", { name: "Task" })
-    .click()
+  await newTile(page)
   const draft = page
     .getByRole("region", { name: "New Task" })
     .and(page.locator('[data-focused="true"]'))
@@ -370,11 +350,7 @@ test("a new Thread on arc starts on arc's account, by arc's agents.toml, in a Pr
   })
   await page.waitForTimeout(2_200)
   await message("Work").focus()
-  await page.keyboard.press("Alt+KeyN")
-  await page
-    .getByRole("region", { name: "New Pane" })
-    .getByRole("button", { name: "Task" })
-    .click()
+  await newTile(page)
   await expect(message("Work")).toBeVisible()
   // The new draft names its account at once, before arc has answered that
   // read: a blink would come a few round trips later.

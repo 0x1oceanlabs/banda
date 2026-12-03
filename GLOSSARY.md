@@ -690,7 +690,7 @@ sidebar list is the home screen (ADR 0087, ADR 0089).
 _Avoid_: place (in code, where a Pane opens), dock.
 
 **Top layer**:
-What sits over the tiles: the Banda menu, the launcher, the Drawer, the
+What sits over the tiles: the Banda menu, the Drawer, the
 Sheet, Quick Look, dialogs, menus and toasts. There is one of each at a time, but
 toasts, which stack up to three. The Drawer and Quick Look each hold one
 Pane; the Window draws the toasts (ADR 0011, ADR 0087). Its layers have

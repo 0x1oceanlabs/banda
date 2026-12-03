@@ -624,6 +624,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
           )}
           {thread === null ? (
             <Start
+              instead={props.instead}
               now={harnesses.find((one) => one.id === harness)}
               groups={startGroups}
               engine={engine}

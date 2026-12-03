@@ -59,9 +59,10 @@ import {
   call,
   finish,
   FREE,
+  leaveSidebar,
   loadACore,
   newTerminal,
-  leaveSidebar,
+  openNew,
   pressInPage,
   send,
   startAgent,
@@ -119,11 +120,7 @@ test("how the Tiling moves, against motion-budget.json", async () => {
   await page.keyboard.press("Enter")
 
   const open = async (kind: string) => {
-    await page.keyboard.press("Alt+KeyN")
-    await page
-      .getByRole("region", { name: "New Pane" })
-      .getByRole("button", { name: kind })
-      .click()
+    await openNew(page, kind)
   }
   for (let i = 0; i < 2; i++) {
     await open("Terminal")

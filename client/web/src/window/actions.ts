@@ -794,7 +794,7 @@ export const WINDOW_ACTIONS: readonly Action<Shell>[] = [
   ...SIDEBAR_KEYS.map(({ id, title, keys }) =>
     scoped(SIDEBAR, { id, title, section: "Sidebar", keys })
   ),
-  // The launcher's letters (ADR 0025, decision 4).
+  // The Window's own, as a module's (`registry.tsx`).
   ...windowModule.actions,
 ]
 

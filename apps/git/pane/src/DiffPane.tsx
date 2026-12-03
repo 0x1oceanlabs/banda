@@ -73,7 +73,6 @@ export const diffPane = definePane<DiffArgs>({
   title: () => "Diff",
   detail: (args) => labelOf(args.scope),
   icon: FileDiffIcon,
-  letter: "D",
   start: { scope: CHANGES, file: null },
   // It reads and acts on its engine alone, so it opens on another
   // machine's Project too (ADR 0106, decision 2).
