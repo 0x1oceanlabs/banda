@@ -23,7 +23,7 @@ Banda's own git, which reads your status and diffs and fetches a Project's upstr
 
 ## Where it does not hold whole
 
-Then a new Thread starts **Supervised**, which asks before it changes anything, unless you set its Harness's mode for new Threads in Settings → Agents. You may still pick Full access, and the mode menu says what it means there: the Agent is you, in Banda too. Full access counts as yours only as you pick it there or in a Thread's mode menu: `full_access` written into `agents.toml` by hand, or by anything else, does not, and a new Thread starts Supervised all the same. A Thread in Full access from where the fence held starts its next turn Supervised, and says so.
+Then a new Thread starts in **Auto** on Claude Code and Codex, which decide themselves what to ask about, and **Supervised**, which asks before it changes anything, on a Harness with no modes of its own, unless you set its Harness's mode for new Threads in Settings → Agents. You may still pick Full access, and the mode menu says what it means there: the Agent is you, in Banda too. Full access counts as yours only as you pick it there or in a Thread's mode menu: `full_access` written into `agents.toml` by hand, or by anything else, does not, and a new Thread starts as if the file named no mode. A Thread in Full access from where the fence held starts its next turn Supervised, and says so.
 
 | Settings says | Why | What to do |
 |---|---|---|

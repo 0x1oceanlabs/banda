@@ -80,8 +80,10 @@ const INSIDE = "Every Agent runs inside it; your Terminals don't."
 const starts = (mode: string) =>
   `New Tasks start ${mode}, unless you set another mode for them.`
 
-/** What a new Thread starts with where the fence does not hold whole. */
-const SUPERVISED = starts("Supervised")
+/** What a new Thread starts with where the fence does not hold whole
+ * (ADR 0144): on a Harness with no modes of its own it is Supervised,
+ * which `docs/fence.md` says, and this row has two lines. */
+const UNFENCED = starts("Auto")
 
 /**
  * Lets Banda's engine copies use user namespaces where Ubuntu's AppArmor
@@ -129,7 +131,7 @@ function shownOf(fence: Fence, quit: string, there?: string): Shown {
       return {
         word: "partly",
         layers,
-        about: `Partly. ${there ? `${there}'s` : "This"} Linux lacks a part the fence needs, so it has gaps. ${SUPERVISED}`,
+        about: `Partly. ${there ? `${there}'s` : "This"} Linux lacks a part the fence needs, so it has gaps. ${UNFENCED}`,
         more: (
           <>
             {fence.docker_group && (
@@ -160,8 +162,8 @@ function shownOf(fence: Fence, quit: string, there?: string): Shown {
           <>
             <Attention>
               You're in the docker group. Through Docker, an Agent could step
-              past the fence, so new Tasks start Supervised. Leave the group, or
-              use rootless Docker, and they start Full access again.
+              past the fence, so new Tasks don't start in Full access. Leave the
+              group, or use rootless Docker, and they start Full access again.
             </Attention>
             <Links fence={fence} />
           </>
@@ -175,7 +177,7 @@ function shownOf(fence: Fence, quit: string, there?: string): Shown {
       return {
         word: "partly",
         layers,
-        about: `Partly. ${INSIDE} ${SUPERVISED}`,
+        about: `Partly. ${INSIDE} ${UNFENCED}`,
         more: <Links fence={fence} />,
         lists: {
           kept: true,
@@ -190,7 +192,7 @@ function shownOf(fence: Fence, quit: string, there?: string): Shown {
       lists: { kept: false },
     }
   }
-  const off = (why: string, more?: React.ReactNode, then = SUPERVISED) => ({
+  const off = (why: string, more?: React.ReactNode, then = UNFENCED) => ({
     word: "off" as const,
     layers: "none",
     about: `Off. ${why} ${then}`,

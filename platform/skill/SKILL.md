@@ -176,7 +176,8 @@ so `git push` over ssh signs as they do. For anything else out of reach,
 give your Person the command to run in a terminal Pane, which runs
 outside the fence.
 `banda status` says whether the fence holds; where it does not, as on
-macOS and Windows, a new Task starts Supervised.
+macOS and Windows, a new Task starts in Auto on Claude Code and Codex,
+and Supervised on a Harness with no modes of its own.
 
 ## GitHub in a Project not trusted
 

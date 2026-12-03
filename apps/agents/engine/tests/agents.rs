@@ -2425,7 +2425,7 @@ async fn a_new_thread_starts_supervised_where_the_fence_does_not_hold_whole() {
 /// Full access in `agents.toml` is the Person's choice only as they chose
 /// it in Settings, which the engine keeps: one the file says by itself,
 /// written by hand or by anything else, is no one's, and where the fence
-/// does not hold a new Thread starts Supervised. Where it holds, nothing
+/// does not hold a new Thread starts as with no mode named. Where it holds, nothing
 /// changes (ADR 0083, F0-3; Roma, 2026-11-08).
 #[tokio::test]
 async fn full_access_in_agents_toml_is_the_persons_choice_only_as_they_chose_it_in_settings() {
@@ -2466,6 +2466,44 @@ async fn full_access_in_agents_toml_is_the_persons_choice_only_as_they_chose_it_
     let (_, view) = world.finish(None, "which settings").await;
     assert_eq!(view.settings.mode, Mode::FullAccess);
     assert!(!view.unfenced);
+}
+
+/// Where the fence does not hold, a new Thread nobody chose a mode for
+/// starts in Auto on a Harness Banda knows has modes of its own, and
+/// Supervised on any other, where the engine's Auto never asks (ADR 0083;
+/// Roma, 2026-12-03). Where it holds, both start in Full access.
+#[tokio::test]
+async fn a_new_thread_no_one_chose_a_mode_for_starts_in_auto_on_a_harness_with_modes_of_its_own() {
+    let agents = || {
+        // Banda's own entry, on the adapter it carries; and one a Person
+        // wrote under its name, on an adapter of their own.
+        let named = |id: &str, carried: Option<&str>| Harness {
+            id: id.into(),
+            carried: carried.map(str::to_owned),
+            ..fake_with(&[])
+        };
+        let list = vec![
+            fake_with(&[]),
+            named("claude", Some("claude.js")),
+            named("codex", None),
+        ];
+        Agents::new(Harnesses::new(list))
+    };
+    let mode = async |world: &World, harness: &str| {
+        let params = json!({ "harness": harness });
+        let said = world.call(world.person(), "agents.defaults", params).await;
+        said.unwrap()["settings"]["mode"].clone()
+    };
+    let root = tempfile::tempdir().unwrap();
+    let world = fenced_world(root.path(), agents(), missing()).await;
+    assert_eq!(mode(&world, "claude").await, "auto");
+    assert_eq!(mode(&world, "codex").await, "supervised");
+    assert_eq!(mode(&world, "fake").await, "supervised");
+
+    let root = tempfile::tempdir().unwrap();
+    let world = fenced_world(root.path(), agents(), holds()).await;
+    assert_eq!(mode(&world, "claude").await, "full_access");
+    assert_eq!(mode(&world, "fake").await, "full_access");
 }
 
 #[test]

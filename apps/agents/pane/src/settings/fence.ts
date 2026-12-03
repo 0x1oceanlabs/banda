@@ -1,7 +1,8 @@
 /**
  * The fence in a Thread's words (ADR 0083): what Full access means where
- * it holds and where it does not, and the one reason a new Thread starts
- * Supervised, which the mode menu, the Thread's line and the notice say.
+ * it holds and where it does not, and the one reason a new Thread does
+ * not start in Full access, which the mode menu, the Thread's line and
+ * the notice say.
  * The settings' Fence row says the rest. Plain data, so plain tests cover
  * it.
  */
@@ -20,7 +21,7 @@ export function fullAccessAbout(fence: Fence | undefined): string {
     : "Never asks. This Agent is you, in Banda too."
 }
 
-/** Why a new Thread starts Supervised here, in one sentence; none where
+/** Why a new Thread does not start in Full access here, in one sentence; none where
  * the fence holds whole, or before the engine said. */
 export function reasonOf(fence: Fence | undefined): string | undefined {
   if (!fence || holdsWhole(fence)) return undefined
@@ -81,7 +82,7 @@ export function noticeOf(fence: Fence): Args {
   return {
     key: "fence.supervised",
     kind: "done",
-    title: "Tasks now start Supervised",
+    title: "Tasks in Full access now run Supervised",
     ...(reason && { body: reason }),
     buttons: [
       {

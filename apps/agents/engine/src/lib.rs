@@ -309,9 +309,10 @@ impl Agents {
     /// Settings (ADR 0083, F0-3): one the file says by itself is no one's
     /// choice, and the fence's default holds.
     fn new_start(&self, id: &str) -> Result<sending::Start, Refusal> {
-        self.harness(id)?;
+        let harness = self.harness(id)?;
         let mut start =
             (self.agents_file()).map_or_else(Default::default, |file| sending::start(&file, id));
+        start.own_modes = harness.own_modes();
         let chosen = (self.modes.as_deref()).and_then(|modes| chosen_modes::chosen(modes, id));
         if start.mode == Some(model::Mode::FullAccess) && chosen != start.mode {
             start.mode = None;
@@ -2104,7 +2105,10 @@ fn fresh(
     fence: &Fence,
 ) -> Result<(Settings, Offer), Error> {
     let offer = store::latest_offer(sql, harness)?;
-    let settings = start.over(offer.as_ref(), full_access::unchosen(fence));
+    let settings = start.over(
+        offer.as_ref(),
+        full_access::unchosen(fence, start.own_modes),
+    );
     Ok((settings, offer.unwrap_or_default()))
 }
 

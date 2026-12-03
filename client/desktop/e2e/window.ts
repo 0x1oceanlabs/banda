@@ -191,7 +191,8 @@ export async function startWindow({
     XDG_CURRENT_DESKTOP: "",
     BANDA_LOG: "warn",
     // A new Thread's mode follows the fence (ADR 0083): off here, so it
-    // starts Supervised on every machine the tests run on.
+    // starts Supervised on the fake agent, which has no modes of its
+    // own, on every machine the tests run on.
     BANDA_FENCE: "off",
     // A new Thread keeps its first message's title (ADR 0118).
     BANDA_AUTO_TITLE: "off",

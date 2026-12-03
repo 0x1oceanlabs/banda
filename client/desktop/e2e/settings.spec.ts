@@ -377,7 +377,7 @@ test("General, how the sidebar groups and a card's lines, and hearing a sound", 
   // where each Harness's new Threads' mode is (ADR 0083).
   const fence = settings.locator('[data-key="fence"]')
   await expect(fence).toContainText(
-    "Off. It is off until it is designed whole (BANDA_FENCE=on turns it on). New Tasks start Supervised, unless you set another mode for them."
+    "Off. It is off until it is designed whole (BANDA_FENCE=on turns it on). New Tasks start Auto, unless you set another mode for them."
   )
   await expect(fence).toContainText(
     "In Full access, an Agent is you, in Banda too."

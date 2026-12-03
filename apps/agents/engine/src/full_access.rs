@@ -4,9 +4,11 @@
 //! knowing it does not.
 //!
 //! - A new Thread nobody chose a mode for starts in Full access where the
-//!   fence holds whole ([`Fence::holds_whole`]), and Supervised anywhere
-//!   else: a fence that holds partly, a user in the `docker` group, no
-//!   fence ([`unchosen`]).
+//!   fence holds whole ([`Fence::holds_whole`]). Anywhere else, a fence
+//!   that holds partly, a user in the `docker` group, no fence, it starts
+//!   in Auto on a Harness with modes of its own, which then decides what
+//!   to ask about, and Supervised on any other, where Auto never asks
+//!   ([`unchosen`]; ADR 0144).
 //! - As a Thread's mode becomes Full access, it is marked with how the
 //!   fence stood then ([`Chosen`]): one the Person chose where the fence
 //!   does not hold, as their own `agents.toml` says too, runs so.
@@ -30,11 +32,13 @@ pub enum Chosen {
     Unfenced,
 }
 
-/// The mode of a new Thread nobody chose one for, with `fence` as it is.
-pub fn unchosen(fence: &Fence) -> Mode {
-    match fence.holds_whole() {
-        true => Mode::FullAccess,
-        false => Mode::Supervised,
+/// The mode of a new Thread nobody chose one for, with `fence` as it is,
+/// on a Harness that has modes of its own (`own_modes`) or has none.
+pub fn unchosen(fence: &Fence, own_modes: bool) -> Mode {
+    match (fence.holds_whole(), own_modes) {
+        (true, _) => Mode::FullAccess,
+        (false, true) => Mode::Auto,
+        (false, false) => Mode::Supervised,
     }
 }
 
@@ -93,9 +97,14 @@ mod tests {
 
     #[test]
     fn a_new_thread_starts_in_full_access_only_where_the_fence_holds_whole() {
-        assert_eq!(unchosen(&holds()), Mode::FullAccess);
+        for own_modes in [true, false] {
+            assert_eq!(unchosen(&holds(), own_modes), Mode::FullAccess);
+        }
         for fence in [partly(), docker(), movable(), missing(), Fence::not_built()] {
-            assert_eq!(unchosen(&fence), Mode::Supervised, "{fence:?}");
+            // Its Harness decides what to ask about, if it has modes.
+            assert_eq!(unchosen(&fence, true), Mode::Auto, "{fence:?}");
+            // The engine's Auto never asks: as free as Full access.
+            assert_eq!(unchosen(&fence, false), Mode::Supervised, "{fence:?}");
         }
     }
 
