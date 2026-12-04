@@ -1,11 +1,12 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-04
 ---
 
 # A moved Task's room goes along: its Copy, the Panes beside it, its Harness's session
 
-_Proposed on 2026-12-04. It is slice SE13 of story 1, "one Banda on every
+_Proposed on 2026-12-04, and accepted by Roma the same day with the
+four calls below. It is slice SE13 of story 1, "one Banda on every
 machine" ([what we build](../what-we-build.md), principle 9), the last of
 the move. Code is cited from main at `576ebff`. The code says Thread
 where the glossary says Task. The mock is
@@ -154,16 +155,15 @@ Each is a PR that merges alone.
 3. **Codex's session, and what was left listening** (decisions 9 and
    10).
 
-## Roma's calls
+## Roma's calls (2026-12-04)
 
-Asked on 2026-12-04, with the mock. The choice recommended is first.
+Asked with the mock, and answered "as you recommend":
 
-1. **A busy folder there**: the Task arrives in a Copy (decision 1), or
-   it refuses as today.
+1. **A busy folder there**: the Task arrives in a Copy (decision 1). The
+   other choice was to refuse, as before.
 2. **The Copy a Task left**: removed once it arrived with its work
-   (decision 3), or kept until the Person removes it.
+   (decision 3). The other choice kept it until the Person removes it.
 3. **A terminal where a program runs**: it stays on its machine
-   (decision 6), or every terminal of the Group closes, as the earlier
-   plan said.
-4. **What was left listening**: named in the Task's line (decision 10),
-   or not said.
+   (decision 6). The other choice closed every terminal of the Group.
+4. **What was left listening**: named in the Task's line (decision 10).
+   The other choice said nothing of it.
