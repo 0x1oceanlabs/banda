@@ -44,9 +44,13 @@ is his.
      `terminal.new` through `act` (ADR 0127), as before.
 
 2. **The line is typed at the prompt and never run.**
-   - The Pane types the line into the shell its first open starts, with
-     no Enter, and then forgets it, as it forgets Run's (`typed`): a
-     reload or a reconnect types nothing.
+   - The engine types the line, with no Enter, into the shell the
+     Pane's first open starts, once that shell stands at its prompt.
+     One writer: the Pane's shell takes the Pane's ID, so every window
+     of the machine that shows the Pane opens the one shell, and the
+     engine types a terminal's line once while it runs. The Pane then
+     forgets the line, as it forgets Run's (`typed`): a reload or a
+     reconnect types nothing.
    - The engine refuses a line that could run or hide something by
      itself: an empty one, one over 1000 characters, and one with a
      control character (a line break, a tab, an escape) or a character
@@ -59,8 +63,9 @@ is his.
    - The Pane takes no focus and carries the mark of a Pane an Agent
      opened until the Person looks (ADR 0032, decision 3), so an Enter
      meant for another Pane cannot land in it.
-   - Until the Person's first key in it, the Pane says that the Agent
-     of that Task typed the line and that Enter runs it.
+   - Until the Person types in it, the Pane says that an Agent typed
+     the line and that Enter runs it. Whose Agent, its place says: it
+     opens beside its Task, in the Task's Group.
 
 4. **An Agent types into no terminal that is open.**
    - A terminal the Person opened, or one an Agent opened before, takes
@@ -84,6 +89,10 @@ is his.
   of decision 3 is what answers that.
 - The brief and the skill say when to use which: Run for a reply the
   Person reads, `open_pane` when they may not be reading.
+
+- Until a shell marks its prompt (OSC 133, #1833's step 4), the engine
+  takes a prompt to stand once the shell printed and went quiet. A
+  shell that asks a question as it starts gets the line as its answer.
 
 **Not now.** A line run with no Enter, by an allowance of the Project's
 (it would be a part of ADR 0112's access). An Agent that waits for the
