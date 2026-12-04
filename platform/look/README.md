@@ -25,12 +25,15 @@ reads again only when those files hold something else. A file that does
 not read keeps the last good look, with what is wrong in `problems`, as
 `--follow` does.
 
-**Not on Hyprland yet.** A machine's service has no session, so no
-compositor's socket: the engine asks no Hyprland, and `look.read` on a
-Hyprland machine answers without the compositor's corners, border and
-gaps, which `banda look` in a terminal there has. The device names the
-socket when the desktop window follows the engine (ADR 0146, decision 3).
-No client reads `look.read` yet.
+**On Hyprland** a machine's service has no session, so no compositor's
+socket of its own. The desktop window names the folder of Hyprland's
+sockets in `device.json`, beside what the system says of itself (ADR 0146,
+decision 3), and the engine's look asks Hyprland through it, so `look.read`
+has the compositor's corners, border and gaps, as `banda look` in a
+terminal there. The follower hears Hyprland reload its config through it
+too, which changes no file. With none named, as before a window ran there,
+or its socket gone, `look.read` answers without them. No client reads
+`look.read` yet.
 
 ## Where things are
 

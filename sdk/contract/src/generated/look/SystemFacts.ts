@@ -22,4 +22,11 @@ reduce_transparency: boolean,
  * The system raises contrast, or forces its own colours: glass is
  * off while it does (ADR 0100, decision 4).
  */
-high_contrast: boolean, };
+high_contrast: boolean, 
+/**
+ * The folder of the sockets of the Hyprland the window runs under,
+ * `$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE`; absent
+ * outside Hyprland. A machine's engine has no session to find it
+ * in, so the device names it (ADR 0146, decision 3).
+ */
+hyprland?: string, };
