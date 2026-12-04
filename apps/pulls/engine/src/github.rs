@@ -4,7 +4,7 @@
 //! an Agent could change (ADR 0083), the engine asks GitHub's API itself,
 //! with the token gh keeps ([`banda_kernel::gh`]).
 
-use crate::model::{Checks, Counted, Page, PullRef, Review, Said, Snapshot, State};
+use crate::model::{Check, Checks, Counted, Page, PullRef, Ran, Review, Said, Snapshot, State};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
@@ -139,6 +139,12 @@ fn parse_page(answer: &Value, pull: &PullRef, now: i64) -> Option<Page> {
         body: node["body"].as_str().unwrap_or_default().to_owned(),
         created_at: time(&node["createdAt"]).unwrap_or(now),
         snapshot,
+        checks: checks(
+            node["commits"]["nodes"][0]["commit"]["statusCheckRollup"]["contexts"]["nodes"]
+                .as_array()
+                .map(Vec::as_slice)
+                .unwrap_or_default(),
+        ),
         comments: comments
             .iter()
             .map(|said| Said {
@@ -272,9 +278,9 @@ const FIELDS: &str = "number url title state isDraft headRefName baseRefName add
 updatedAt mergedAt closedAt mergeable reviewDecision autoMergeRequest { enabledAt } \
 reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } } } } \
 commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes { \
-__typename ... on CheckRun { name status conclusion startedAt completedAt \
+__typename ... on CheckRun { name status conclusion startedAt completedAt detailsUrl \
 checkSuite { workflowRun { workflow { name } } } } \
-... on StatusContext { context state createdAt } } } } } } }";
+... on StatusContext { context state createdAt targetUrl } } } } } } }";
 
 /// One query for every pull request in `pulls`, and the alias each is
 /// answered under: `r0 { p0 }`. A name GitHub would not take is left out.
@@ -365,72 +371,21 @@ fn snapshot(node: &Value, viewer: &str, now: i64) -> Option<Snapshot> {
     })
 }
 
-/// How a check ended, once its re-runs are counted once.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Ended {
-    Passed,
-    Failed,
-    Running,
-    /// Skipped or neutral: it counts, and says nothing.
-    Quiet,
-}
-
 /// The checks summed up (ADR 0076, decision 2): any failure or cancel is
 /// failing, else any still running is running, else any success is
 /// passing. A check run again counts once, its newest run.
 pub fn rollup(contexts: &[Value]) -> (Option<Checks>, Counted) {
-    let mut newest: HashMap<String, (String, Ended)> = HashMap::new();
-    for context in contexts {
-        let (key, when, ended) = if context["__typename"] == "StatusContext" {
-            let ended = match context["state"].as_str() {
-                Some("SUCCESS") => Ended::Passed,
-                Some("FAILURE" | "ERROR") => Ended::Failed,
-                _ => Ended::Running,
-            };
-            let key = context["context"].as_str().unwrap_or_default().to_owned();
-            (key, context["createdAt"].as_str(), ended)
-        } else {
-            let ended = if context["status"].as_str() != Some("COMPLETED") {
-                Ended::Running
-            } else {
-                match context["conclusion"].as_str() {
-                    Some("SUCCESS") => Ended::Passed,
-                    Some("FAILURE" | "CANCELLED" | "TIMED_OUT" | "STARTUP_FAILURE") => {
-                        Ended::Failed
-                    }
-                    Some("ACTION_REQUIRED") => Ended::Running,
-                    _ => Ended::Quiet,
-                }
-            };
-            let workflow = context["checkSuite"]["workflowRun"]["workflow"]["name"]
-                .as_str()
-                .unwrap_or_default();
-            let name = context["name"].as_str().unwrap_or_default();
-            (
-                format!("{workflow}/{name}"),
-                context["startedAt"].as_str(),
-                ended,
-            )
-        };
-        let when = when.unwrap_or_default().to_owned();
-        match newest.get(&key) {
-            Some((was, _)) if *was > when => {}
-            _ => {
-                newest.insert(key, (when, ended));
-            }
-        }
-    }
     let mut counted = Counted::default();
-    for (_, ended) in newest.values() {
+    for check in checks(contexts) {
         counted.total += 1;
-        match ended {
-            Ended::Passed => counted.passed += 1,
-            Ended::Failed => counted.failed += 1,
-            Ended::Running => counted.running += 1,
-            Ended::Quiet => {}
+        match check.ran {
+            Ran::Passed => counted.passed += 1,
+            Ran::Failed => counted.failed += 1,
+            Ran::Running => counted.running += 1,
+            Ran::Skipped => {}
         }
     }
-    let checks = if counted.failed > 0 {
+    let summed = if counted.failed > 0 {
         Some(Checks::Failing)
     } else if counted.running > 0 {
         Some(Checks::Running)
@@ -439,7 +394,72 @@ pub fn rollup(contexts: &[Value]) -> (Option<Checks>, Counted) {
     } else {
         None
     };
-    (checks, counted)
+    (summed, counted)
+}
+
+/// The checks one by one, each its newest run: the failed first, then
+/// the running, the passed and the skipped, each by its name.
+pub fn checks(contexts: &[Value]) -> Vec<Check> {
+    // By name, with GitHub's own time to tell the newest: its text sorts
+    // as its time does.
+    let mut newest: HashMap<String, (String, Check)> = HashMap::new();
+    for context in contexts {
+        let text = |field: &str| context[field].as_str().map(str::to_owned);
+        let (when, check) = if context["__typename"] == "StatusContext" {
+            let ran = match context["state"].as_str() {
+                Some("SUCCESS") => Ran::Passed,
+                Some("FAILURE" | "ERROR") => Ran::Failed,
+                _ => Ran::Running,
+            };
+            let at = time(&context["createdAt"]);
+            let check = Check {
+                name: text("context").unwrap_or_default(),
+                ran,
+                url: text("targetUrl"),
+                started_at: at,
+                ended_at: at.filter(|_| ran != Ran::Running),
+            };
+            (text("createdAt"), check)
+        } else {
+            let ran = if context["status"].as_str() != Some("COMPLETED") {
+                Ran::Running
+            } else {
+                match context["conclusion"].as_str() {
+                    Some("SUCCESS") => Ran::Passed,
+                    Some("FAILURE" | "CANCELLED" | "TIMED_OUT" | "STARTUP_FAILURE") => Ran::Failed,
+                    Some("ACTION_REQUIRED") => Ran::Running,
+                    _ => Ran::Skipped,
+                }
+            };
+            let workflow = context["checkSuite"]["workflowRun"]["workflow"]["name"]
+                .as_str()
+                .unwrap_or_default();
+            let name = context["name"].as_str().unwrap_or_default();
+            let check = Check {
+                // A run of no workflow, as an App's own check, has its name alone.
+                name: if workflow.is_empty() {
+                    name.to_owned()
+                } else {
+                    format!("{workflow}/{name}")
+                },
+                ran,
+                url: text("detailsUrl"),
+                started_at: time(&context["startedAt"]),
+                ended_at: time(&context["completedAt"]),
+            };
+            (text("startedAt"), check)
+        };
+        let when = when.unwrap_or_default();
+        match newest.get(&check.name) {
+            Some((was, _)) if *was > when => {}
+            _ => {
+                newest.insert(check.name.clone(), (when, check));
+            }
+        }
+    }
+    let mut checks: Vec<Check> = newest.into_values().map(|(_, check)| check).collect();
+    checks.sort_by(|a, b| (a.ran, &a.name).cmp(&(b.ran, &b.name)));
+    checks
 }
 
 /// GitHub's `2026-11-06T10:00:00Z`, in ms since the epoch.
@@ -470,6 +490,51 @@ fn time(value: &Value) -> Option<i64> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn lists_the_checks_one_by_one_the_failed_first() {
+        let contexts = [
+            serde_json::json!({ "__typename": "CheckRun", "name": "web", "status": "COMPLETED",
+                "conclusion": "SUCCESS", "startedAt": "2026-11-06T10:00:00Z",
+                "completedAt": "2026-11-06T10:04:00Z", "detailsUrl": "https://ci.test/web",
+                "checkSuite": { "workflowRun": { "workflow": { "name": "ci" } } } }),
+            // A run again: the newer one stands, the older is not listed.
+            serde_json::json!({ "__typename": "CheckRun", "name": "window", "status": "COMPLETED",
+                "conclusion": "SUCCESS", "startedAt": "2026-11-06T10:00:00Z",
+                "checkSuite": { "workflowRun": { "workflow": { "name": "ci" } } } }),
+            serde_json::json!({ "__typename": "CheckRun", "name": "window", "status": "COMPLETED",
+                "conclusion": "FAILURE", "startedAt": "2026-11-06T11:00:00Z",
+                "checkSuite": { "workflowRun": { "workflow": { "name": "ci" } } } }),
+            serde_json::json!({ "__typename": "CheckRun", "name": "rust", "status": "IN_PROGRESS",
+                "startedAt": "2026-11-06T10:00:00Z",
+                "checkSuite": { "workflowRun": { "workflow": { "name": "ci" } } } }),
+            serde_json::json!({ "__typename": "CheckRun", "name": "Preview", "status": "COMPLETED",
+                "conclusion": "NEUTRAL", "startedAt": "2026-11-06T10:00:00Z" }),
+            serde_json::json!({ "__typename": "StatusContext", "context": "Vercel",
+                "state": "SUCCESS", "createdAt": "2026-11-06T10:01:00Z",
+                "targetUrl": "https://vercel.test/d" }),
+        ];
+        let listed = checks(&contexts);
+        let said: Vec<(&str, Ran)> = listed.iter().map(|c| (c.name.as_str(), c.ran)).collect();
+        assert_eq!(
+            said,
+            [
+                ("ci/window", Ran::Failed),
+                ("ci/rust", Ran::Running),
+                ("Vercel", Ran::Passed),
+                ("ci/web", Ran::Passed),
+                ("Preview", Ran::Skipped),
+            ]
+        );
+        let web = &listed[3];
+        assert_eq!(web.url.as_deref(), Some("https://ci.test/web"));
+        assert_eq!(
+            web.ended_at.unwrap() - web.started_at.unwrap(),
+            4 * 60 * 1000
+        );
+        assert_eq!(listed[1].ended_at, None);
+        assert_eq!(listed[2].url.as_deref(), Some("https://vercel.test/d"));
+    }
 
     #[test]
     fn sums_up_the_checks_a_re_run_counted_once() {

@@ -5,7 +5,7 @@
 Person's. It reads them through `gh`, one reader for the Project while
 something follows it, and works out what each needs and whose turn it is.
 A pull request's own Pane, `pulls.pull`, shows one read whole
-(`pulls.page`), and a link to one in a reply opens it beside the Task
+(`pulls.page`), its Summary and its checks one by one in tabs, and a link to one in a reply opens it beside the Task
 (ADR 0154): the module claims the address in its `links`, and the window
 names no App for it. Under the pointer the link has a card, the claim's
 `Card`: its state, checks and review, read as it opens and kept a minute

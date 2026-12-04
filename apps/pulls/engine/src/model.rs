@@ -279,6 +279,44 @@ pub struct Page {
     pub snapshot: Snapshot,
     /// Its conversation's comments, the oldest first, the last 50.
     pub comments: Vec<Said>,
+    /// Its checks one by one, a re-run counted once: the failed first,
+    /// then the running, the passed and the skipped, each by its name.
+    pub checks: Vec<Check>,
+}
+
+/// One check of a pull request, its newest run.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "pulls/")]
+pub struct Check {
+    /// `workflow / job`, or a status's context.
+    pub name: String,
+    pub ran: Ran,
+    /// Its page on GitHub or at its service, where it has one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub url: Option<String>,
+    /// When it started, in ms since the epoch.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub started_at: Option<i64>,
+    /// When it ended; none while it runs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub ended_at: Option<i64>,
+}
+
+/// How a check stands. Their order is the order they are shown in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export, export_to = "pulls/")]
+pub enum Ran {
+    /// It failed, was cancelled or timed out.
+    Failed,
+    /// It runs still, or waits for someone.
+    Running,
+    Passed,
+    /// Skipped or neutral: it counts, and says nothing.
+    Skipped,
 }
 
 /// A comment of a pull request's conversation.
