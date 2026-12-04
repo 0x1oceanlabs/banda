@@ -2,8 +2,10 @@
  * The page's side of the look (ADR 0007, decision 11): it only applies
  * what `banda look` resolved. Every variable goes on the root element,
  * over Banda's own in tokens.css (ADR 0080, decision 7), and the `dark`
- * class follows the scheme that shows. Until the first look comes, and
- * outside the desktop, Banda's own show in the system's light or dark.
+ * class follows the scheme that shows. Until the first look comes,
+ * Banda's own show in the system's light or dark. A browser at a
+ * machine's door follows that machine's look the same way (ADR 0146,
+ * decision 4).
  */
 import { useEffect, useState } from "react"
 import {
@@ -105,8 +107,8 @@ function paint() {
   )
 }
 
-/** Follows the desktop's look, the device's `look`, and the system's
- * light or dark. */
+/** Follows the device's `look`, the desktop's or, in a browser, its
+ * machine's, and the system's light or dark. */
 export function followLook(look: Device["look"]): void {
   paint()
   system?.addEventListener("change", paint)

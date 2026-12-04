@@ -32,8 +32,13 @@ decision 3), and the engine's look asks Hyprland through it, so `look.read`
 has the compositor's corners, border and gaps, as `banda look` in a
 terminal there. The follower hears Hyprland reload its config through it
 too, which changes no file. With none named, as before a window ran there,
-or its socket gone, `look.read` answers without them. No client reads
-`look.read` yet.
+or its socket gone, `look.read` answers without them.
+
+**Who reads it.** A browser tab and the phone, which follow the look of
+the machine that served them the page (`machineLook` in
+`client/web/src/boot/browser.ts`; ADR 0146, decision 4): solid, as there
+is no desk under a tab, and in their own system's light or dark. The
+desktop window still runs `banda look --follow` (decision 3).
 
 ## Where things are
 

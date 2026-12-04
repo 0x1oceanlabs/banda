@@ -12,8 +12,10 @@ import {
   doorOf,
   type Kept,
   machineAtDoor,
+  machineLook,
   selfOf,
 } from "./browser"
+import type { Look } from "@banda/contract/look"
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -264,4 +266,103 @@ test("two machines of one name are two hosts, and one handed twice is one", () =
     ["arc", "a"],
     ["arc 2", "b"],
   ])
+})
+
+/** A machine's look by a mark of its own, over glass with a picture, as
+ * a machine with a desk serves it. */
+const lookOf = (config: string) =>
+  ({
+    config,
+    desk: {
+      glass: true,
+      material: "banda",
+      sidebar: "desk",
+      wallpaper: { path: "/home/person/wall.png", modified: 1 },
+      wallpaper_dark: { path: "/home/person/night.png", modified: 1 },
+    },
+  }) as unknown as Look
+
+/** Once what was answered has reached who waited for it. */
+const answered = () => new Promise((done) => setTimeout(done))
+
+/** An engine whose look the test answers: each `look.read` waits to be
+ * `answer`ed, and `say` is the stream `look.changed`. */
+function lookEngine() {
+  const reads: {
+    done: (look: Look) => void
+    failed: (error: Error) => void
+  }[] = []
+  let say: (changed: { rev: string }) => void = () => undefined
+  const stop = vi.fn()
+  const heard: string[] = []
+  const engine = {
+    call: (method: string) => {
+      heard.push(method)
+      return new Promise<Look>((done, failed) => reads.push({ done, failed }))
+    },
+    stream: (
+      _project: undefined,
+      method: string,
+      _params: object,
+      onPiece: (changed: { rev: string }) => void
+    ) => {
+      heard.push(method)
+      say = onPiece
+      return stop
+    },
+  } as unknown as Parameters<typeof machineLook>[0]
+  return { engine, reads, heard, stop, say: (rev: string) => say({ rev }) }
+}
+
+test("a browser's look is its machine's, read of its engine, with no glass and no picture: a tab has no desk (ADR 0146, decision 4)", async () => {
+  const { engine, reads, heard } = lookEngine()
+  const look = machineLook(engine)
+  const first = look.current()
+  expect(heard).toEqual(["look.read"])
+  reads[0]!.done(lookOf("arc"))
+  expect(await first).toEqual({
+    config: "arc",
+    desk: { glass: false, material: "banda", sidebar: "desk" },
+  })
+  // A machine that serves none, as one from before it did: no look, and
+  // the page keeps Banda's own.
+  const none = look.current()
+  reads[1]!.failed(new Error("no such method"))
+  expect(await none).toBeNull()
+})
+
+test("a browser follows its machine's look: each new rev is read again and told, the same rev said again, as after a reconnect, reads nothing, and the last read wins", async () => {
+  const { engine, reads, heard, stop, say } = lookEngine()
+  const told: string[] = []
+  const end = machineLook(engine).listen((look) => {
+    told.push(look.config)
+    expect(look.desk.glass).toBe(false)
+  })
+  expect(heard).toEqual(["look.changed"])
+  // First as it is, then on each change.
+  say("r1")
+  reads[0]!.done(lookOf("first"))
+  await answered()
+  expect(told).toEqual(["first"])
+  // Heard again from its start once the connection is back: nothing new.
+  say("r1")
+  expect(reads).toHaveLength(1)
+  // Two changes, the first answered after the second: only what the
+  // machine shows now is told.
+  say("r2")
+  say("r3")
+  reads[2]!.done(lookOf("third"))
+  reads[1]!.done(lookOf("second"))
+  await answered()
+  expect(told).toEqual(["first", "third"])
+  // One that did not read is asked again when it is said again.
+  say("r4")
+  reads[3]!.failed(new Error("lost"))
+  await answered()
+  say("r4")
+  reads[4]!.done(lookOf("fourth"))
+  await answered()
+  expect(told).toEqual(["first", "third", "fourth"])
+  end!()
+  expect(stop).toHaveBeenCalled()
 })
