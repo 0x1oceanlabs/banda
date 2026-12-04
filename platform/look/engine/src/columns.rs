@@ -32,10 +32,18 @@ use ts_rs::TS;
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 pub struct WidthsSettings {
     /// Where its Pane does not ask for its own.
-    #[schemars(with = "Option<String>", title = "New column")]
+    #[schemars(
+        with = "Option<String>",
+        title = "New column",
+        extend("x-person" = true)
+    )]
     pub default: Option<Spanned<String>>,
     /// Until a second opens beside it: then both take a new column's.
-    #[schemars(with = "Option<String>", title = "A column alone")]
+    #[schemars(
+        with = "Option<String>",
+        title = "A column alone",
+        extend("x-person" = true)
+    )]
     pub alone: Option<Spanned<String>>,
     /// The widths the keys that widen and narrow a column go through.
     #[schemars(with = "Option<Vec<String>>", title = "Steps")]
@@ -45,7 +53,7 @@ pub struct WidthsSettings {
     pub heights: Option<Vec<Spanned<String>>>,
     /// Its Panes one above another, or as a Deck: one at a time, the
     /// others' names over it.
-    #[schemars(title = "A column shows")]
+    #[schemars(title = "A column shows", extend("x-person" = true))]
     pub display: Option<Display>,
 }
 

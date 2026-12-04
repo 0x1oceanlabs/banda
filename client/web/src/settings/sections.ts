@@ -127,7 +127,8 @@ export const SECTIONS: Section[] = [
     id: "sidebar",
     title: "Sidebar",
     icon: PanelLeftIcon,
-    files: [{ name: "sidebar.toml" }],
+    // Five rows in one card, where a table of one row made a card each.
+    files: [{ name: "sidebar.toml", title: "" }],
     about: aboutOf("sidebar.toml"),
   },
   {
@@ -279,7 +280,9 @@ const GROUPS = new Map(
       section,
       {
         groups: files.flatMap(({ file, drawn }) =>
-          file.title ? [{ title: file.title, rows: drawn }] : grouped(drawn)
+          file.title === undefined
+            ? grouped(drawn)
+            : [{ title: file.title, rows: drawn }]
         ),
         rest: files.flatMap(({ rest }) => rest),
       },

@@ -91,14 +91,16 @@ test("the Tiling has a section of its own: the Flow, the widths and the rules (A
     groups.map((group) => [group.title, group.rows.map((row) => row.title)])
   ).toEqual([
     ["", ["Flow"]],
-    [
-      "Widths",
-      ["New column", "A column alone", "Steps", "Heights", "A column shows"],
-    ],
+    ["Widths", ["New column", "A column alone", "A column shows"]],
   ])
   expect(groups.flatMap((group) => group.rows.map((row) => row.file))).toEqual(
-    Array(6).fill("tiling.toml")
+    Array(4).fill("tiling.toml")
   )
+  // The steps are the file's, the search's and an Agent's (ADR 0149).
+  expect(restOf(sectionOf("tiling")).map((row) => row.title)).toEqual([
+    "Steps",
+    "Heights",
+  ])
   // The Flow left Agents, and the widths left Appearance, where what is
   // the screen's stays.
   expect(keysOf("agents")).not.toContain("flow")
