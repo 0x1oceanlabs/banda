@@ -447,7 +447,7 @@ export const Strip = memo(function Strip({
           <Start
             args={startArgs}
             modules={modules}
-            focused={live}
+            live={live}
             run={frame.run}
             onArgs={setStartArgs}
             onStart={onStart}
