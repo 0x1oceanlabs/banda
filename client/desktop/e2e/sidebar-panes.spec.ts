@@ -68,7 +68,7 @@ test("the open Panes that are no Task's close the Inbox, each stands once, and a
   await expect(panes).toHaveCount(0)
 })
 
-test("a Group's Panes stand with its Task: rows under its card while it is in focus, icons on it else, and each goes to its Pane (ADR 0143, decision 3)", async () => {
+test("a Group's Panes stand with its Task: rows under its card while it is in focus, icons on it else (ADR 0143, decision 3)", async () => {
   window = await startWindow()
   const { page } = window
   const { composer, thread } = await firstThread(page)
@@ -106,13 +106,15 @@ test("a Group's Panes stand with its Task: rows under its card while it is in fo
   await expect(row).toHaveCount(0)
   await expect(list.locator('[data-place="Panes"] [data-pane]')).toHaveCount(1)
 
-  // The icon goes to its Pane. Its row comes back under the card once
-  // the pointer leaves the list: none comes in under it (ADR 0098,
-  // decision 6).
-  await icon.click()
-  await expect(focused).toHaveAttribute("data-tile", terminal)
+  // The card brings its Task into focus. Its Group's Pane is a row under
+  // it again once the pointer leaves the list: none comes in under it
+  // (ADR 0098, decision 6); and the row goes to its Pane.
+  await card.click()
+  await expect(focused).toHaveAccessibleName(/You said/)
   await expect(icon).toBeVisible()
   await leaveSidebar(page)
   await expect(row).toBeVisible()
   await expect(icon).toHaveCount(0)
+  await row.click()
+  await expect(focused).toHaveAttribute("data-tile", terminal)
 })

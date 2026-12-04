@@ -75,28 +75,43 @@ export function withPanes(
   for (const row of rows)
     if (row.task) owned.set(row.task, [...(owned.get(row.task) ?? []), row])
   const drawn = new Set<string>()
-  const placed = items.flatMap((item): Item[] => {
-    if (item.kind !== "card") return [item]
-    const key = rowKey(item.entry.row)
-    const panes = owned.get(key)
-    // Once: a Task drawn twice, as under two parents, keeps its Panes at
-    // its first card.
-    if (!panes || drawn.has(key)) return [item]
+  const placed: Item[] = []
+  // The rows that wait for the card in focus's children at work to pass:
+  // they stand under its family, never between it and a child.
+  let under: Item[] = []
+  for (const item of items) {
+    const child =
+      item.kind === "card"
+        ? item.entry.child?.under === true
+        : item.piece.kind === "more" && item.piece.of === "children"
+    if (!child) {
+      placed.push(...under)
+      under = []
+    }
+    const key = item.kind === "card" ? rowKey(item.entry.row) : undefined
+    const panes = key === undefined ? undefined : owned.get(key)
+    // Once: a Task drawn twice keeps its Panes at its first card.
+    if (key === undefined || !panes || drawn.has(key)) {
+      placed.push(item)
+      continue
+    }
     drawn.add(key)
-    if (key !== focus) return [{ ...item, panes }]
+    if (item.kind !== "card" || key !== focus) {
+      placed.push({ ...item, panes } as Item)
+      continue
+    }
+    placed.push(item)
     const { region, place, host } = item
-    return [
-      item,
-      ...panes.map((pane): Item => ({
-        kind: "piece",
-        key: paneKey(pane.id),
-        region,
-        ...(place === undefined ? {} : { place }),
-        ...(host === undefined ? {} : { host }),
-        piece: { kind: "pane", key: paneKey(pane.id), pane, under: true },
-      })),
-    ]
-  })
+    under = panes.map((pane): Item => ({
+      kind: "piece",
+      key: paneKey(pane.id),
+      region,
+      ...(place === undefined ? {} : { place }),
+      ...(host === undefined ? {} : { host }),
+      piece: { kind: "pane", key: paneKey(pane.id), pane, under: true },
+    }))
+  }
+  placed.push(...under)
   return {
     items: placed,
     loose: rows.filter((row) => !row.task || !drawn.has(row.task)),

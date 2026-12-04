@@ -268,7 +268,8 @@ export function cardOf(input: CardOf): CardModel {
 
 /** A card's three `lines` at `size` (decision 9, as amended again): all
  * three; line 1 and line 2; or line 1 alone. With fewer than three, line
- * 3's machine goes to line 1's right, before the time, by its icon. */
+ * 3's machine goes to line 1's right, before the time, by its icon, and
+ * its Group's Panes before that. */
 export function linesAt(
   lines: readonly [Line, Line, Line],
   size: Card
@@ -276,9 +277,16 @@ export function linesAt(
   const [first, second, third] = lines
   if (size === 3) return [first, second, third]
   const machine = third.right.find((slot) => slot.kind === "machine")
+  // Its Group's Panes go up with it: a Pane stands somewhere in the list
+  // whatever the card's size (ADR 0143, decision 3).
+  const panes = third.right.find((slot) => slot.kind === "panes")
   const top: Line = {
     left: first.left,
-    right: [...(machine ? [{ ...machine, named: false }] : []), ...first.right],
+    right: [
+      ...(panes ? [panes] : []),
+      ...(machine ? [{ ...machine, named: false }] : []),
+      ...first.right,
+    ],
   }
   return size === 2 ? [top, second] : [top]
 }
