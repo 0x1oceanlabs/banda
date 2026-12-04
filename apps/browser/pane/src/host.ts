@@ -4,7 +4,9 @@
  * of the bridge has (`hostOf`); none outside Banda's desktop window. Its
  * news goes to the pages and to the downloads here.
  */
+import { useEffect } from "react"
 import { hostOf } from "@banda/ui/desktop"
+import { useKeysIn, useMod } from "@banda/ui/hooks/use-key-of"
 import type {
   Actions,
   BROWSER_BRIDGE,
@@ -12,11 +14,22 @@ import type {
   BrowserNews,
   Download,
 } from "./desktop"
+import { BROWSER } from "./keys"
 
 /** The table's part, with the extensions' buttons the preload adds to it
  * (`BrowserHost`). */
 export function browserHost(): BrowserHost | undefined {
   return hostOf<typeof BROWSER_BRIDGE>("browser") as BrowserHost | undefined
+}
+
+/** Tells main the keys in force, which it takes from a page and gives
+ * the window (ADR 0071, decision 4): each Pane that shows a page does. */
+export function usePageKeys(): void {
+  const mod = useMod()
+  const keys = useKeysIn(BROWSER)
+  useEffect(() => {
+    browserHost()?.keys({ mod, keys })
+  }, [mod, keys])
 }
 
 /** Calls `listener` with the desktop's news; returns how to stop. */

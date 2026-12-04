@@ -28,7 +28,8 @@ import {
   type Wait,
 } from "./desktop"
 import { browserHost, hearNews } from "./host"
-import type { BrowserArgs } from "./tabs"
+import type { Does } from "./keys"
+import type { BrowserArgs, TabKey } from "./tabs"
 
 /** What the row shows of a page. */
 export type PageState = {
@@ -834,4 +835,16 @@ function hear(news: PageNews): void {
     else opening.get(page.id)?.(url)
   } else if (news.kind === "select") holder?.show(page.id)
   else holder?.close(page.id)
+}
+
+/** What the browser's keys do to a page, of those that act on one. */
+export type PageDoes = Exclude<Does, "address" | TabKey>
+
+/** What each of the browser's keys does to the page. */
+export const ON_PAGE: Record<PageDoes, (page: Page) => void> = {
+  reload: (page) => page.reload(),
+  "reload-hard": (page) => page.reload(true),
+  back: (page) => page.back(),
+  forward: (page) => page.forward(),
+  devtools: (page) => page.devtools(),
 }

@@ -82,7 +82,7 @@ function FindSites({ words, at, found }: FindProps) {
             window.open(
               paneOf(sitePane, { app: app.id, name: app.name, url: web }),
               project,
-              { again: false }
+              { again: false, update: true }
             ),
         },
       ]

@@ -3,7 +3,7 @@ import { createServer, type Server } from "node:http"
 import type { AddressInfo } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { expect, test } from "@playwright/test"
+import { expect, type Locator, test } from "@playwright/test"
 import { firstThread, startWindow, type Window } from "./window"
 
 let window: Window
@@ -55,6 +55,21 @@ function hubApp(): string {
   return app
 }
 
+/** Runs `code` in the page of `view`; 0 while it cannot yet. */
+function inPage(view: Locator, code: string): Promise<unknown> {
+  return view.evaluate(
+    (element, code) =>
+      (
+        element as unknown as {
+          executeJavaScript: (code: string) => Promise<unknown>
+        }
+      )
+        .executeJavaScript(code)
+        .catch(() => 0),
+    code
+  )
+}
+
 test("an App that is a site opens as a Pane of its name with no address line; what its page opens goes to a browser, and a site that is away says so (ADR 0148, decision 4)", async () => {
   const address = await serve({
     "/": '<title>Rooms</title><h1>The hub</h1><a href="/elsewhere" target="_blank">Out</a>',
@@ -85,19 +100,18 @@ test("an App that is a site opens as a Pane of its name with no address line; wh
   const view = page.locator(`webview[src^="${address}"]`)
   await expect(view).toHaveCount(1)
 
+  // What its page asks, the Pane asks its Person, as a browser's does.
+  await expect
+    .poll(() => inPage(view, 'setTimeout(() => alert("Hi")); 1'))
+    .toBe(1)
+  const asked = page.getByRole("dialog").filter({ hasText: "Hi" })
+  await expect(asked).toBeVisible()
+  await asked.getByRole("button", { name: "OK" }).click()
+  await expect(asked).toHaveCount(0)
+
   // A page its site opens is no part of the App: a browser shows it.
   await expect
-    .poll(() =>
-      view.evaluate((element) =>
-        (
-          element as unknown as {
-            executeJavaScript: (code: string) => Promise<unknown>
-          }
-        )
-          .executeJavaScript('document.querySelector("a").click(); 1')
-          .catch(() => 0)
-      )
-    )
+    .poll(() => inPage(view, 'document.querySelector("a").click(); 1'))
     .toBe(1)
   await expect(page.getByRole("tab", { name: "Elsewhere" })).toBeVisible()
   await expect(pane.getByRole("heading", { name: "Hub" })).toBeVisible()
@@ -111,4 +125,17 @@ test("an App that is a site opens as a Pane of its name with no address line; wh
   await pane.getByRole("button", { name: "Reload" }).click()
   await expect(pane.getByText("Hub does not answer")).toBeVisible()
   await expect(pane.getByRole("button", { name: "Try again" })).toBeVisible()
+
+  // Installed again at another address, the same Pane goes there: the
+  // menu opens no second one.
+  const moved = await serve({ "/": "<title>Rooms</title><h1>Moved</h1>" })
+  window.banda("app", "install", hubApp(), "--set", `server=${moved}`)
+  await page.keyboard.press("Alt+Space")
+  await menu.getByRole("combobox").fill("Hub")
+  await menu.getByRole("option", { name: /^Hub 127\.0\.0\.1/ }).click()
+  await expect(page.getByRole("region", { name: "Hub" })).toHaveCount(1)
+  await expect(page.locator(`webview[src^="${moved}"]`)).toHaveCount(1)
+  // Its page at the old address is let go: the browser's tab alone is
+  // still there.
+  await expect(page.locator(`webview[src^="${address}"]`)).toHaveCount(1)
 })
