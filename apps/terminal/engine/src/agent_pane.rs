@@ -19,7 +19,9 @@ pub const AGENT_PANES: [AgentPane; 1] = [AgentPane {
 const LONGEST: usize = 1000;
 
 /// What an Agent gives a terminal, and what it does for the rest.
-const SHAPE: &str = "A terminal an Agent opens has one shell line typed at its prompt,     which your Person runs with Enter: args {\"line\": \"<line>\"}, of one line.     An empty terminal is `act` with `terminal.new`.";
+const SHAPE: &str = "A terminal an Agent opens has one shell line typed at its prompt, \
+     which your Person runs with Enter: args {\"line\": \"<line>\"}, of one line. \
+     An empty terminal is `act` with `terminal.new`.";
 
 /// Refuses a terminal an Agent opens with anything but one line that a
 /// shell only shows until Enter. Its other args are the Person's and the
@@ -56,19 +58,31 @@ pub(crate) fn shown_only(line: &str) -> bool {
     !line.chars().any(|c| c.is_control() || hides(c))
 }
 
-/// Whether `c` reorders or hides the text around it: Unicode's bidi
-/// controls and its characters of no width.
+/// Whether `c` reorders or hides the text around it: Unicode's line and
+/// paragraph separators, its characters a screen shows nothing for
+/// (`Default_Ignorable_Code_Point`: the bidi controls, the characters of
+/// no width, the variation selectors, the fillers, the tags), and the
+/// marks of an annotation.
 fn hides(c: char) -> bool {
     matches!(
         c,
         '\u{00AD}'
+            | '\u{034F}'
             | '\u{061C}'
-            | '\u{180E}'
+            | '\u{115F}'..='\u{1160}'
+            | '\u{17B4}'..='\u{17B5}'
+            | '\u{180B}'..='\u{180F}'
             | '\u{200B}'..='\u{200F}'
-            | '\u{202A}'..='\u{202E}'
+            | '\u{2028}'..='\u{202E}'
             | '\u{2060}'..='\u{206F}'
+            | '\u{3164}'
+            | '\u{FE00}'..='\u{FE0F}'
             | '\u{FEFF}'
-            | '\u{FFF9}'..='\u{FFFB}'
+            | '\u{FFA0}'
+            | '\u{FFF0}'..='\u{FFFB}'
+            | '\u{1BCA0}'..='\u{1BCA3}'
+            | '\u{1D173}'..='\u{1D17A}'
+            | '\u{E0000}'..='\u{E0FFF}'
     )
 }
 
@@ -118,6 +132,11 @@ mod tests {
             "ls \u{202e}fdp.exe",
             "l\u{200b}s",
             "ls\u{feff}",
+            "ok\u{e0073}\u{e0065}\u{e0063}",
+            "ls\u{fe0f}",
+            "ls\u{3164}",
+            "ls\u{2028}rm",
+            "ls\u{1d173}",
         ] {
             assert_eq!(
                 opens(json!({ "line": line })).unwrap_err().code,
