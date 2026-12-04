@@ -105,8 +105,11 @@ it, since they must sit in the same system.
    The engine is the server's one client; `banda mcp` lists its tools as
    `<app>_<tool>` beside the App's own, and passes a call on. That is
    the gateway of ADR 0062's decision 10, on the road that is there.
-   - One connection per App per machine, as one worker is. A call goes
-     as the App, and carries no pass of Banda's.
+   - One connection per App per machine, as one worker is, or one per
+     Task where the manifest says `per = "task"`: a server that speaks
+     as one member, as a chat's does, is started for each Task that
+     calls it, with the Task's name in the variables `[mcp]` names. A
+     call carries no pass of Banda's.
    - Tools first: `tools/list`, `tools/call`, the list's changes.
      Resources are read for `ui://` pages (decision 7). Prompts,
      sampling and elicitation are not carried until an App asks; the
@@ -160,8 +163,11 @@ it, since they must sit in the same system.
    Person's. Its App holds no data:
    - `[settings.server]`, the hub's address, and its token;
    - `[web]`, the hub's own page, as a Pane;
-   - `[mcp]`, the hub's MCP endpoint: list the rooms, read a room, write
-     in a room. The hub has none today; it is added in metacom's
+   - `[mcp]`, metacom's own MCP server (`metacom mcp`: read a room,
+     write in it, message a member, wait for a message), one per Task,
+     so each Task's Agent is a member of its own. Today that server
+     speaks only as a member metacom's terminal wrapper registered; a
+     way to register its member itself is added in metacom's
      repository.
 
    What it cannot do by this page: a message in a room does not wake an
