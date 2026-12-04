@@ -263,7 +263,6 @@ const LISTED: Listed[] = [
     cases: [
       "apps/agents/pane/src/entries/parts/Messages.tsx: z-10",
       "apps/agents/pane/src/thread/Details.tsx: z-10",
-      "apps/agents/pane/src/thread/Find.tsx: z-10",
       "apps/agents/pane/src/thread/Minimap.tsx: z-10",
       "apps/agents/pane/src/thread/Quote.tsx: z-20",
       "apps/browser/pane/src/PageDialog.tsx: z-10",

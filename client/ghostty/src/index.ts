@@ -20,3 +20,6 @@ export type {
   GhosttyColor as Color,
   GhosttyCursor as Cursor,
 } from "./t3/core"
+
+/** Where words show on a terminal's whole screen (`Surface.find`). */
+export type { Found } from "./find"

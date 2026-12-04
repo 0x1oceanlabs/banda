@@ -3,7 +3,7 @@
  * 0044). */
 import type { ProjectId } from "@banda/contract"
 import { aboutOf } from "@banda/contract/settings"
-import { defineModule, zoomActions } from "@banda/ui/module"
+import { defineModule, scoped, zoomActions } from "@banda/ui/module"
 import { paneOf } from "@banda/ui/pane"
 import { TerminalIcon } from "lucide-react"
 import { ServersWidget } from "./Servers"
@@ -48,6 +48,15 @@ export const terminal = defineModule({
     },
     // Its own zoom, Ctrl with + − 0, as Ghostty's and kitty's.
     ...zoomActions(TERMINAL, "terminal", "the terminal", "Terminal"),
+    // Find in what it printed, its scrollback too (#1833): Ctrl+Shift+F,
+    // ⌘⇧F on a Mac, as Ghostty's own on Linux. Ctrl+F is the shell's, a
+    // letter forward.
+    scoped(TERMINAL, {
+      id: "terminal.find",
+      title: "Find in the terminal",
+      section: "Terminal",
+      keys: [{ code: "KeyF", primary: true, shift: true }],
+    }),
   ],
   scopes: [{ id: TERMINAL, title: "Terminal" }],
   settings: {
