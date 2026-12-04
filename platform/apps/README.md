@@ -43,9 +43,12 @@ this machine (ADR 0126).
   out, and never outside it. From there it is installed as a folder is,
   and what was fetched goes. `installed.json` keeps the address, the
   `rev` asked for and the commit. The same `git`, `rev` and `folder`
-  again is the update: with the commit that is installed, nothing is
-  installed. `banda app update <id>` is that call, and nothing updates by
-  itself.
+  again is the update: with the commit that is installed and runs,
+  nothing is installed. `banda app update <id>` is that call, and nothing
+  updates by itself. An address that carries a name or a token is
+  refused, for the address is kept and listed with the App. An Agent's
+  is an https or ssh address: a repository on this disk would be a
+  folder outside its Project.
 - **Who may.** It needs the right to write, and a pass reaches it: an
   Agent installs from a folder inside its own Project, with no click, for
   the App runs as the Person's user, as the Agent's shell does. The Person
