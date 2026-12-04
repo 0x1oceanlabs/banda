@@ -14,6 +14,8 @@ import {
   DropdownMenuTrigger,
 } from "@banda/ui/components/dropdown-menu"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
+import { MENU_KEY } from "@banda/ui/lib/menu-row"
+import { Suggestion } from "@banda/ui/components/suggestions"
 import { cn } from "@banda/ui/lib/utils"
 import {
   ChevronRightIcon,
@@ -346,27 +348,21 @@ function PathField({
             <p className="px-2 py-1 text-meta text-muted-foreground">{wrong}</p>
           ) : (
             shown.map((name, n) => (
-              <div
+              <Suggestion
                 key={name}
-                role="option"
-                aria-selected={n === picked}
+                selected={n === picked}
                 onClick={() => {
                   setTyped(`${folder}${name}/`)
                   field.current?.focus()
                 }}
-                className={cn(
-                  "flex h-6 cursor-default items-center gap-2 rounded-control px-2 font-mono text-meta",
-                  n === picked && "bg-foreground/8"
-                )}
+                className="font-mono text-meta"
               >
-                <FolderIcon className="size-3.5 shrink-0 text-muted-foreground" />
+                <FolderIcon className="size-4 shrink-0 text-muted-foreground" />
                 <span className="truncate">{name}</span>
                 {n === picked && (
-                  <span className="ml-auto font-sans text-small text-muted-foreground">
-                    Tab
-                  </span>
+                  <span className={cn(MENU_KEY, "font-sans")}>Tab</span>
                 )}
-              </div>
+              </Suggestion>
             ))
           )}
         </div>

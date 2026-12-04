@@ -229,7 +229,7 @@ export function AllModels({
         role="dialog"
         aria-modal
         aria-label="Models"
-        className="flex max-h-[calc(100%-3rem)] w-[min(28.75rem,calc(100%-2rem))] flex-col rounded-card bg-popover shadow-float ring-1 ring-foreground/12"
+        className="flex max-h-[calc(100%-3rem)] w-[min(28.75rem,calc(100%-2rem))] flex-col rounded-card bg-popover shadow-float ring-1 ring-foreground/10"
       >
         <div className="flex items-center gap-2 px-3 pt-3 pb-1 font-semibold">
           Models
