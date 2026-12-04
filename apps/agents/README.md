@@ -47,8 +47,10 @@ PR.
   carries its Copy (`Listed.copy`), and the delete dialog asks what would
   be lost there (`projects.copy_lost`): with work that is nowhere else it
   offers "Delete, keep the copy" and "Delete both" (`agents.delete`'s
-  `lose`). Not yet (#2097): Files, a terminal opened by its key and the
-  Diff's key (Mod+D) beside it, which still show the Project's folder.
+  `lose`). Its Pane says its Copy to the Window (`PaneKind.copy`), so
+  what a gesture opens beside it, as the Diff by its key or a terminal,
+  is in its Copy. Not yet (#2154): Files beside it, and a Pane its Agent
+  opens (`open_pane`).
   The App keeps the Copies it has to settle (`agents_copies`):
   one it makes, from before the folder is until its Thread is written,
   and one whose last Thread it deletes, until the folder went or was

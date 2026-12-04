@@ -237,6 +237,31 @@ export function showsOf(pane: PaneState): string | null {
   return told(() => kindOf(pane.kind)?.shows?.(pane.args) ?? null, null)
 }
 
+/** The Copy a Pane works in, as its kind names it (`PaneKind.copy`), or
+ * the string `copy` of its args. */
+export function copyOf(pane: PaneState): string | null {
+  return told(() => {
+    const named = kindOf(pane.kind)?.copy?.(pane.args)
+    if (named !== undefined) return named
+    const args = pane.args as { copy?: unknown } | null
+    return typeof args?.copy === "string" ? args.copy : null
+  }, null)
+}
+
+/**
+ * `pane` as it opens beside `near`, the Pane in focus, in the same
+ * Project (ADR 0145, decision 10): one that acts in a folder
+ * (`PaneKind.inCopy`) and names no Copy takes `near`'s. Any other, as it
+ * is.
+ */
+export function besideCopy(pane: PaneState, near: PaneState | null): PaneState {
+  if (!near || kindOf(pane.kind)?.inCopy !== true) return pane
+  if (copyOf(pane) !== null) return pane
+  const copy = copyOf(near)
+  if (copy === null) return pane
+  return { ...pane, args: { ...(pane.args as object), copy } }
+}
+
 /** Where a Pane of its kind stands in the row: on its Project's workspace
  * when its kind says so (`PaneKind.home`), else right of the Pane in
  * front. Whether the row is on is its caller's to ask. */

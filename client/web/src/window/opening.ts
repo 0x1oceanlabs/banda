@@ -8,10 +8,11 @@ import type { ProjectId } from "@banda/contract"
 import { besideOf, sightOf } from "../calls/sight"
 import type { Stores } from "../calls/stores"
 import { columnsOf } from "../look"
-import { identityOf, sheetsOf, showsOf } from "../registry"
+import { besideCopy, identityOf, sheetsOf, showsOf } from "../registry"
 import { shownOf } from "../tiling/layout"
 import {
   current,
+  find,
   focused,
   projectIn,
   samePane,
@@ -47,10 +48,11 @@ export function openerOf({
   placing: Placing
 }): Shell["open"] {
   return (
-    pane,
+    asked,
     project,
     { beside, again = true, update, toggle, drawer: inDrawer, ...how } = {}
   ) => {
+    let pane = asked
     if (inDrawer) return drawer.into(pane, project ?? home)
     if (sheetsOf(pane)) return sheet.show(pane, project, { toggle, again })
     // The Pane that peeks, opened in the workspace, peeks no more.
@@ -65,6 +67,15 @@ export function openerOf({
         ? besideOf(w, stores.items.get(), beside, showsOf)
         : null
       const into = project ?? at?.project ?? projectIn(w) ?? home
+      // Beside a Pane in a Copy of the same Project, it is in that Copy:
+      // the Pane it comes from, as a click in a tile or an Agent's
+      // Thread names it, else the one in focus, as a key's.
+      const origin = at?.from ?? how.from
+      const spot = origin === undefined ? undefined : find(w, origin)
+      const near = spot
+        ? w.list[spot.workspace]?.columns[spot.column]?.entries[spot.entry]
+        : focused(w)
+      if (near && near.project === into) pane = besideCopy(asked, near.pane)
       // Toggled, the one in focus closes when it is this one.
       const entry = toggle && focused(w)
       if (entry && samePane(entry, { project: into, pane }, identityOf))

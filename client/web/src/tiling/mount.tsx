@@ -48,7 +48,7 @@ import {
 import type { AnyPaneKind, Args } from "@banda/ui/module"
 import type { PaneProps, PaneState, Runs } from "@banda/ui/pane"
 import { insteadOf, KindsContext } from "../launcher"
-import { KINDS, kindAct, kindOf, kindRuns, showsOf } from "../registry"
+import { copyOf, KINDS, kindAct, kindOf, kindRuns, showsOf } from "../registry"
 
 /** What a Pane's host hands it to act on its place. */
 export type Handle = Pick<
@@ -296,6 +296,7 @@ export function PaneMount({
   run: ((action: string, args?: Args) => void) | undefined
 }) {
   const handles = usePaneHandles(owner, run, pane)
+  const copy = kind.inCopy === true ? copyOf(pane) : null
   const all = usePreviewers()
   const previewers = useMemo(
     () => (elsewhere ? elsewherePreviewers(all) : all),
@@ -306,7 +307,8 @@ export function PaneMount({
       <KindsContext value={KINDS}>
         <Previewers value={previewers}>
           <kind.Pane
-            engine={engine}
+            // In a Copy, what it asks of its Project is the Copy's.
+            engine={copy === null ? engine : engine.in(copy)}
             project={project}
             args={pane.args}
             {...(id !== undefined && !elsewhere && { id })}

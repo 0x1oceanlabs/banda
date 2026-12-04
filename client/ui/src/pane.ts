@@ -272,6 +272,20 @@ export type PaneKind<A extends { [key: string]: JsonValue }> = {
    */
   shows?: (args: A) => string | null
   /**
+   * The Copy of its Project's folder it works in, by its name (ADR 0145,
+   * decision 10), as a Task's that started in one: a Pane opened beside
+   * it that acts in a folder (`inCopy`) takes it. A string `copy` in its
+   * args, by default.
+   */
+  copy?: (args: A) => string | null
+  /**
+   * It acts in its Project's folder, so it may act in a Copy of it: with
+   * a string `copy` in its args, the Window gives it its engine as that
+   * Copy's (`Engine.in`), and opened by a gesture beside a Pane in a Copy
+   * with none of its own, it takes that Copy.
+   */
+  inCopy?: true
+  /**
    * What makes it this one Pane where its args also hold what changes as
    * it is used, as a Diff's scope: one Diff per Project. Args that change
    * but keep it are the same Pane, which has not left (`closed`). All its
