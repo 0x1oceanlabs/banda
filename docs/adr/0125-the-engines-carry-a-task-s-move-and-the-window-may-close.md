@@ -1,11 +1,12 @@
 ---
-status: proposed
-date: 2026-12-03
+status: accepted
+date: 2026-12-04
 ---
 
 # The engines carry a Task's move, and the window may close
 
-_Proposed on 2026-12-03, for Roma. It is slice SE11 of story 1, "one
+_Proposed on 2026-12-03, accepted by Roma on 2026-12-04 with the
+three calls below. It is slice SE11 of story 1, "one
 Banda on every machine" ([what we build](../what-we-build.md), principle
 9), and the ADR that ADR 0124 named for it. Code is cited from main at
 `fd26ef9`. The code says Thread where the glossary says Task._
@@ -170,19 +171,17 @@ and close the window, which on Linux quits the app while the engine goes
 on: when its turn ends, it is on devbox. Then on the Mac: "Stop and move
 now" with a message, and close the lid once it says Moved.
 
-## Questions for Roma
+## Roma's calls (2026-12-04)
 
-1. **How does one engine come to another?**
-   - **A (recommended).** As a guest by its host key, for one move
-     (decision 4). No secret travels, and nothing stays paired.
-   - B. A one-time secret the other machine mints, handed through the
-     device that asks. A new frame at the door, and a secret in a page.
-   - C. The machines pair with each other for good, as devices. Least
-     code, and any machine then acts as the Person on every other.
-2. **Two machines with no route between them** (decision 5)?
-   - **A (recommended).** Refuse, with what to set up. One carrier.
-   - B. Keep the window's carry for that case. Two carriers, and the
-     window must stay open again.
-3. **A move within one machine while the Task works** (decision 3)?
-   - **A (recommended).** The same job: it waits, or stops and moves.
-   - B. As now: only at rest, and no dialog.
+Each was asked with its other ways, and Roma took the recommended one.
+
+1. **How one engine comes to another**: as a guest by its host key, for
+   one move (decision 4). Not taken: a one-time secret the other machine
+   mints and the asking device hands over (a new frame at the door, and
+   a secret in a page); the machines paired with each other for good
+   (least code, and any machine then acts as the Person on every other).
+2. **Two machines with no route between them**: refused, with what to
+   set up (decision 5). Not taken: the window's carry kept for that
+   case, which is two carriers and a window that must stay open again.
+3. **A move within one machine while the Task works**: the same job
+   (decision 3). Not taken: as before, only at rest and with no dialog.
