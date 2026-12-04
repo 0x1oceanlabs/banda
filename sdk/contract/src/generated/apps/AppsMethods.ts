@@ -36,7 +36,11 @@ installed: CallMethod<Nothing, Array<InstalledApp>>,
  * own tables, and its methods are Agents' tools from then. A
  * Project where its tables did not come up to date is answered in
  * `off`, with why: there it is turned off, and the rest have it.
- * Refused, the App installed before goes on as it ran.
+ * Refused, the App installed before goes on as it ran. With
+ * `git`, the machine's git fetches the repository at one commit
+ * first, and the App is copied from there; the commit that is
+ * installed already is not installed again. Nothing updates by
+ * itself: an install of the same `git` and `rev` is the update.
  */
 install: CommandMethod<Install, Installing>, 
 /**

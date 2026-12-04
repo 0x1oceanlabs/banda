@@ -224,6 +224,111 @@ async fn an_app_is_installed_from_a_folder_listed_installed_again_and_removed() 
     assert_eq!(twice.unwrap_err().code, Code::NotFound);
 }
 
+/// Runs `git args` in `folder`, as its author would.
+fn git(folder: &Path, args: &[&str]) -> String {
+    let ran = std::process::Command::new("git")
+        .args([
+            "-c",
+            "user.name=Author",
+            "-c",
+            "user.email=author@example.com",
+        ])
+        .args([
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "init.defaultBranch=main",
+        ])
+        .args(args)
+        .current_dir(folder)
+        .output()
+        .unwrap();
+    assert!(ran.status.success(), "git {args:?}: {ran:?}");
+    String::from_utf8(ran.stdout).unwrap().trim().to_owned()
+}
+
+/// Commits everything in the repository `folder`, and answers the commit.
+fn commit(folder: &Path) -> String {
+    git(folder, &["add", "--all"]);
+    git(folder, &["commit", "--quiet", "--message", "an App"]);
+    git(folder, &["rev-parse", "HEAD"])
+}
+
+#[tokio::test]
+async fn an_app_is_installed_from_a_git_repository_at_a_commit_and_updated_by_hand() {
+    let host = host().await;
+    let repository = tempfile::tempdir().unwrap();
+    let (repository, inside) = (repository.path(), "apps/clients");
+    write_app(&repository.join(inside), "0.1.0");
+    git(repository, &["init", "--quiet"]);
+    let first = commit(repository);
+
+    // The App is a folder of the repository, at the commit HEAD names.
+    let install = json!({ "git": repository, "folder": inside });
+    let installed = host.call(host.person(), "apps.install", install.clone());
+    let installed = installed.await.unwrap();
+    assert_eq!(installed["version"], "0.1.0");
+    assert_eq!(installed["from"], inside);
+    let git_said = json!({ "address": repository, "commit": first });
+    assert_eq!(installed["git"], git_said);
+    assert_eq!(host.installed().await[0]["git"], git_said);
+    // What was fetched is gone: the copy is all that is kept.
+    let left = std::fs::read_dir(host.installed.join(".fetched")).unwrap();
+    assert_eq!(left.count(), 0);
+
+    // Nothing updates by itself, and the same install with nothing new
+    // installs nothing: the record is the one it was.
+    let record = || std::fs::read(host.installed.join("clients/installed.json")).unwrap();
+    let kept = record();
+    let same = host.call(host.person(), "apps.install", install.clone());
+    assert_eq!(same.await.unwrap()["git"]["commit"], first);
+    assert_eq!(record(), kept);
+
+    // With a newer commit there, the same install is the update.
+    write_app(&repository.join(inside), "0.2.0");
+    let second = commit(repository);
+    assert_eq!(host.installed().await[0]["version"], "0.1.0");
+    let updated = host.call(host.person(), "apps.install", install);
+    let updated = updated.await.unwrap();
+    assert_eq!(updated["version"], "0.2.0");
+    assert_eq!(updated["git"]["commit"], second);
+    assert_eq!(updated["from"], inside);
+
+    // A commit asked for by name is the one installed.
+    let install = json!({ "git": repository, "folder": inside, "rev": first });
+    let pinned = host.call(host.person(), "apps.install", install).await;
+    let pinned = pinned.unwrap();
+    assert_eq!(pinned["version"], "0.1.0");
+    assert_eq!(pinned["git"]["rev"], first);
+
+    // Refused in words: a folder that is not in the repository, one that
+    // leaves it, a name git would read as an option, no repository, and
+    // nothing named at all.
+    let refused = |install: Value| async {
+        let refused = host.call(host.person(), "apps.install", install).await;
+        refused.unwrap_err()
+    };
+    let none = refused(json!({ "git": repository, "folder": "apps/none" })).await;
+    assert_eq!(none.code, Code::NotFound, "{none:?}");
+    let outside = refused(json!({ "git": repository, "folder": ".." })).await;
+    assert_eq!(outside.message, ".. is outside the repository.");
+    let option = refused(json!({ "git": "--upload-pack=true" })).await;
+    assert!(
+        option.message.contains("does not start with a dash"),
+        "{option:?}"
+    );
+    let nowhere = refused(json!({ "git": repository.join("none") })).await;
+    assert!(
+        nowhere.message.starts_with("git did not fetch "),
+        "{nowhere:?}"
+    );
+    assert_eq!(refused(json!({})).await.code, Code::Invalid);
+    // Each left the App as it was, and nothing fetched behind.
+    assert_eq!(host.installed().await[0]["git"]["rev"], first);
+    let left = std::fs::read_dir(host.installed.join(".fetched")).unwrap();
+    assert_eq!(left.count(), 0);
+}
+
 #[tokio::test]
 async fn an_agent_installs_from_its_own_projects_folder_and_from_nowhere_else() {
     let host = host().await;

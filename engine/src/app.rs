@@ -1,5 +1,6 @@
 //! `banda app`: the Apps installed on this machine from a folder, which a
-//! Person's Agent writes (ADR 0126, decision 5). `new` writes a folder to
+//! Person's Agent writes (ADR 0126, decision 5), or from a git repository
+//! (ADR 0148, decision 1). `new` writes a folder to
 //! start from and `check` reads one, with no engine. The rest are each
 //! one call to the engine's apps module, under whoever calls: an Agent's
 //! pass installs from its own Project's folder. stdout holds only the
@@ -8,7 +9,7 @@
 use crate::Failure;
 use crate::client::Client;
 use crate::places::Places;
-use banda_kernel::CommandId;
+use banda_kernel::{CommandId, Refusal};
 use clap::Subcommand;
 use serde_json::{Value, json};
 use std::path::PathBuf;
@@ -30,16 +31,32 @@ pub enum AppCommand {
         #[arg(default_value = ".")]
         folder: PathBuf,
     },
-    /// Installs the App in FOLDER on this machine, or installs it again
+    /// Installs the App in FROM on this machine, or installs it again
     /// after a change: checks its app.toml, methods.json, migrations and
     /// entry, says what is wrong in them, copies the folder into Banda's
     /// data and adds it to the running engine. It runs at once, in every
     /// Project; `off` names those where its tables did not come up to
-    /// date, with why.
+    /// date, with why. FROM is a folder here, or a git repository's
+    /// address, which the machine's git fetches at one commit.
     Install {
-        /// The App's folder; where this runs when left out.
+        /// The App's folder, where this runs when left out; or a git
+        /// repository's address, as `https://github.com/owner/name`.
         #[arg(default_value = ".")]
-        folder: PathBuf,
+        from: String,
+        /// Of a repository, the branch, tag or commit to take; what it
+        /// calls HEAD when left out.
+        #[arg(long, value_name = "REV")]
+        rev: Option<String>,
+        /// Of a repository, the App's folder in it, from its root; the
+        /// root when left out.
+        #[arg(long, value_name = "FOLDER")]
+        folder: Option<String>,
+    },
+    /// Fetches again the git repository the App ID was installed from,
+    /// and installs what is there now. Nothing updates by itself.
+    Update {
+        /// Its id, as `clients`.
+        id: String,
     },
     /// Lists the Apps installed from a folder, one JSON object per line:
     /// each with its version, where it came from, and whether the engine
@@ -72,9 +89,40 @@ pub async fn app(places: &Places, what: AppCommand) -> Result<(), Failure> {
             });
             println!("{read}");
         }
-        AppCommand::Install { folder } => {
-            let folder = std::path::absolute(&folder).map_err(Failure::broken)?;
-            let installed = call(places, "apps.install", json!({ "folder": folder })).await?;
+        AppCommand::Install { from, rev, folder } => {
+            let install = if is_address(&from) {
+                json!({ "git": from, "rev": rev, "folder": folder })
+            } else if rev.is_some() || folder.is_some() {
+                return Err(Failure::Refused(Refusal::invalid(format!(
+                    "{from} is a folder here: --rev and --folder are a git repository's."
+                ))));
+            } else {
+                json!({ "folder": std::path::absolute(&from).map_err(Failure::broken)? })
+            };
+            let installed = call(places, "apps.install", install).await?;
+            println!("{installed}");
+        }
+        AppCommand::Update { id } => {
+            // The same repository, branch and folder, installed again.
+            let listed = call(places, "apps.installed", json!({})).await?;
+            let apps = listed.as_array().into_iter().flatten();
+            let Some(app) = apps.into_iter().find(|app| app["id"] == id.as_str()) else {
+                return Err(Failure::Refused(Refusal::not_found(format!(
+                    "No App named {id} is installed on this machine."
+                ))));
+            };
+            if app["git"].is_null() {
+                return Err(Failure::Refused(Refusal::invalid(format!(
+                    "{id} was installed from the folder {}: install it again from there.",
+                    app["from"].as_str().unwrap_or_default()
+                ))));
+            }
+            let again = json!({
+                "git": app["git"]["address"],
+                "rev": app["git"]["rev"],
+                "folder": app["from"],
+            });
+            let installed = call(places, "apps.install", again).await?;
             println!("{installed}");
         }
         AppCommand::List => {
@@ -88,6 +136,12 @@ pub async fn app(places: &Places, what: AppCommand) -> Result<(), Failure> {
         }
     }
     Ok(())
+}
+
+/// Whether `from` is a git repository's address, not a folder here: a URL,
+/// or `git@host:path` as ssh takes it.
+fn is_address(from: &str) -> bool {
+    from.contains("://") || (from.starts_with("git@") && from.contains(':'))
 }
 
 /// One call to the engine's apps module, under whoever calls.

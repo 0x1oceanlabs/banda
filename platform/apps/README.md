@@ -34,14 +34,26 @@ this machine (ADR 0126).
   the next begins. An id the engine runs or the kernel keeps is
   refused, and so is a tool's name another tool has. It writes the fact
   `installed` in the machine's log.
+- **`apps.install {git, rev?, folder?}`** installs from a git repository
+  (ADR 0148, decision 1). The machine's git fetches one commit of it into
+  `apps/.fetched/`, as Banda's own bookkeeping runs git: no hook, no
+  filter, no submodule, and nobody is asked for a password. `rev` is a
+  branch, a tag or a commit, and what the repository calls HEAD when left
+  out; `folder` is the App's folder in the repository, its root when left
+  out, and never outside it. From there it is installed as a folder is,
+  and what was fetched goes. `installed.json` keeps the address, the
+  `rev` asked for and the commit. The same `git`, `rev` and `folder`
+  again is the update: with the commit that is installed, nothing is
+  installed. `banda app update <id>` is that call, and nothing updates by
+  itself.
 - **Who may.** It needs the right to write, and a pass reaches it: an
   Agent installs from a folder inside its own Project, with no click, for
   the App runs as the Person's user, as the Agent's shell does. The Person
   names any folder, whole.
 - `apps.installed` lists them, each with whether the engine runs that
   version yet, and `apps.remove {id}` takes one away; what it kept in
-  each Project stays (ADR 0085, decision 6). `banda app install | list |
-  remove` are these calls, and `banda modules` prints the installed Apps
+  each Project stays (ADR 0085, decision 6). `banda app install | update |
+  list | remove` are these calls, and `banda modules` prints the installed Apps
   after Banda's own.
 - **A worker runs it.** As the engine starts, it takes each installed App
   as a module of its own (`Served`): its name is the App's id, its

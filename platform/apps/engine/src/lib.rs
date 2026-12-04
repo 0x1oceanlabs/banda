@@ -29,6 +29,7 @@
 //! then kept, in that order: the engine runs no copy it did not take, and
 //! one it refused leaves the App as it ran.
 
+mod fetched;
 pub mod folder;
 pub mod installed;
 pub mod new;
@@ -44,7 +45,7 @@ use banda_kernel::{
     Scope, Stream, TurnedOff, now_ms,
 };
 use folder::Folder;
-use installed::{Install as Kept, Installed, InstalledFrom};
+use installed::{Install as Kept, Installed, InstalledFrom, Repository};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -87,13 +88,36 @@ struct Serving {
     changing: tokio::sync::Mutex<()>,
 }
 
-/// The folder to install an App from.
+/// Where to install an App from: a folder on this machine, or a git
+/// repository.
 #[derive(Debug, Deserialize, JsonSchema, TS)]
 #[ts(export, export_to = "apps/")]
 pub struct Install {
     /// The App's folder: absolute, or from the Project's folder for an
-    /// Agent.
-    pub folder: String,
+    /// Agent. With `git`, the App's folder in the repository, from its
+    /// root; the root itself when left out.
+    #[ts(optional)]
+    #[serde(default)]
+    pub folder: Option<String>,
+    /// The address of the git repository to fetch the App from, as git
+    /// takes it: `https://github.com/owner/name`.
+    #[ts(optional)]
+    #[serde(default)]
+    pub git: Option<String>,
+    /// With `git`, the branch, tag or commit to take; what the repository
+    /// calls HEAD when left out.
+    #[ts(optional)]
+    #[serde(default)]
+    pub rev: Option<String>,
+}
+
+/// A repository's folder, fetched for an install, that goes with this.
+struct Fetched(PathBuf);
+
+impl Drop for Fetched {
+    fn drop(&mut self) {
+        let _ = banda_kernel::host::remove_all(&self.0);
+    }
 }
 
 /// An installed App to remove.
@@ -183,7 +207,11 @@ banda_kernel::methods! {
         /// own tables, and its methods are Agents' tools from then. A
         /// Project where its tables did not come up to date is answered in
         /// `off`, with why: there it is turned off, and the rest have it.
-        /// Refused, the App installed before goes on as it ran.
+        /// Refused, the App installed before goes on as it ran. With
+        /// `git`, the machine's git fetches the repository at one commit
+        /// first, and the App is copied from there; the commit that is
+        /// installed already is not installed again. Nothing updates by
+        /// itself: an install of the same `git` and `rev` is the update.
         command install(Install) -> Installing, Write, pass;
         /// Removes an App installed from a folder: it runs nothing from
         /// then. What it kept in each Project stays there, and installing
@@ -366,25 +394,99 @@ impl Apps {
     }
 
     async fn install(&self, call: Call, params: Install) -> Result<Installing, Refusal> {
-        // An Agent installs from its own Project's folder; the Person,
-        // from any folder they name whole.
-        let from = Reach::of_machine(&call, &params.folder).await?.into_path();
-        let from = InstalledFrom {
+        let Install { folder, git, rev } = params;
+        let Some(address) = git else {
+            let folder = folder.ok_or_else(|| {
+                Refusal::invalid("Name the App's folder, or the git repository it is in.")
+            })?;
+            // An Agent installs from its own Project's folder; the Person,
+            // from any folder they name whole.
+            let source = Reach::of_machine(&call, &folder).await?.into_path();
+            let from = self.from(&call, source.clone(), None);
+            return self.take(call, source, from, None).await;
+        };
+        let folder = PathBuf::from(folder.unwrap_or_else(|| ".".to_owned()));
+        let (fetched, commit) = self.fetch(&address, rev.as_deref()).await?;
+        let git = Some(Repository {
+            address,
+            rev,
+            commit,
+        });
+        // The commit that is installed already is not installed again:
+        // an update with nothing new changes nothing.
+        let (installed, same) = (self.installed.clone(), (folder.clone(), git.clone()));
+        let listed = tokio::task::spawn_blocking(move || installed.list()).await;
+        let kept = (listed.map_err(|_| Refusal::internal())?.into_iter())
+            .find(|kept| (&kept.from.from, &kept.from.git) == (&same.0, &same.1));
+        if let Some(kept) = kept {
+            return Ok(Installing {
+                app: self.listed(&kept.app, kept.from),
+                off: Vec::new(),
+            });
+        }
+        let from = self.from(&call, folder, git);
+        self.take_fetched(call, fetched, from).await
+    }
+
+    /// Who installs now, from `from`.
+    fn from(&self, call: &Call, from: PathBuf, git: Option<Repository>) -> InstalledFrom {
+        InstalledFrom {
             from,
+            git,
             by: call.participant(),
             project: call.wall().map(|wall| wall.project),
             at: now_ms(),
-        };
+        }
+    }
+
+    /// The repository at `address`, fetched at `rev` to a folder that
+    /// goes with what this answers, and its commit.
+    async fn fetch(&self, address: &str, rev: Option<&str>) -> Result<(Fetched, String), Refusal> {
+        let fetched = Fetched(self.installed.fetching(now_ms()));
+        let commit = fetched::fetch(&fetched.0, address, rev).await?;
+        Ok((fetched, commit))
+    }
+
+    /// Installs the App in the folder `from.from` of the repository
+    /// `fetched`: a folder inside it, whatever its links say.
+    async fn take_fetched(
+        &self,
+        call: Call,
+        fetched: Fetched,
+        from: InstalledFrom,
+    ) -> Result<Installing, Refusal> {
+        let inside = Reach::resolve(&fetched.0, &from.from, true).map_err(|refusal| {
+            // The wall's words are for an Agent and its Project.
+            if refusal.code != Code::Forbidden {
+                return refusal;
+            }
+            let folder = from.from.display();
+            Refusal::invalid(format!("{folder} is outside the repository."))
+        })?;
+        let source = inside.into_path();
+        self.take(call, source, from, Some(fetched)).await
+    }
+
+    /// Installs the App in the folder `source`, as `from` says; `fetched`
+    /// is held until it is copied.
+    async fn take(
+        &self,
+        call: Call,
+        source: PathBuf,
+        from: InstalledFrom,
+        fetched: Option<Fetched>,
+    ) -> Result<Installing, Refusal> {
         let _one_at_a_time = self.serving.changing.lock().await;
         // Staged: read, checked and copied to a folder of its own.
-        let (apps, staging) = (self.clone(), from.clone());
+        let (apps, at) = (self.clone(), from.at);
         let staged = tokio::task::spawn_blocking(move || {
-            let app = Folder::read(&staging.from)?;
+            let _fetched = fetched;
+            let app = Folder::read(&source)?;
             apps.fits(&app)?;
             // Its steps are tried before anything is copied, so a step
             // that fails leaves the App installed before as it runs.
             app.tried()?;
-            let copy = apps.installed.stage(&app, &staging)?;
+            let copy = apps.installed.stage(&app, &source, at)?;
             Ok::<_, Refusal>((app, copy))
         });
         let (app, copy) = staged.await.map_err(|_| Refusal::internal())??;
