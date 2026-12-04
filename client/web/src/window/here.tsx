@@ -26,7 +26,7 @@ import { paneHost } from "@banda/ui/pane"
 import { type ReactNode, useContext, useEffect, useState } from "react"
 import type { Shows } from "../calls/sight"
 import { type Stores, StoresContext } from "../calls/stores"
-import { labelOf, showsOf, useLabel } from "../registry"
+import { copyOf, labelOf, showsOf, useLabel } from "../registry"
 import {
   AsideContext,
   FlowContext,
@@ -79,6 +79,7 @@ export function hereOf(
   const workspace = current(state)
   const entry = focused(state)
   const subject = entry && shows(entry.pane)
+  const copy = entry && copyOf(entry.pane)
   const host = entry && hostOf(entry.project, paneHost(entry.pane))
   return {
     front: around.front,
@@ -95,6 +96,7 @@ export function hereOf(
           project: entry.project,
           ...(subject && { subject }),
           ...(host && { host }),
+          ...(copy && { copy }),
         }
       : null,
     project: projectIn(state) ?? around.home,

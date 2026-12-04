@@ -158,6 +158,10 @@ import { pinThere, useMachinePins } from "./pins"
 export type TreeArgs = {
   /** The folder, whole; `""` is the Project's, which it names once read. */
   dir: string
+  /** The Copy of the Project's folder it was opened in, by its name (ADR
+   * 0145, decision 10): `""` is that Copy's folder, and what a key opens
+   * beside it is in that Copy. */
+  copy?: string
   /** The folders open, from it, each ending with `/`. */
   open?: string[]
   /** The row picked, from it. */
@@ -192,8 +196,8 @@ export const treePane = definePane<TreeArgs>({
   start: { dir: "" },
   narrow: true,
   // One to go back to in a Project: the Banda menu's Files and "Show in
-  // Files" find it again.
-  identity: () => "files",
+  // Files" find it again. A Copy's is its own, as its Diff is.
+  identity: (args) => (args.copy ? `files ${args.copy}` : "files"),
   // Another machine's folders, on that machine's engine: every read and
   // act here goes through the Pane's session (ADR 0106, step 3b).
   elsewhere: true,
@@ -249,14 +253,30 @@ function TreePane(props: PaneProps<TreeArgs>) {
     )
   )
   const home = places.state === "ready" ? places.value.home : null
-  // The Project's folder, as the engine finds it.
+  // The Project's folder, as the engine finds it: its Copy's, for a Pane
+  // opened in one, which the engine names when the call is in that Copy.
+  const { copy } = args
   const top = useRead(
     useCallback(
-      () => engine.call("files.stat", { paths: [""] }, { project }),
-      [engine, project]
+      () =>
+        (copy ? engine.in(copy) : engine).call(
+          "files.stat",
+          { paths: [""] },
+          { project }
+        ),
+      [engine, project, copy]
     )
   )
   const projectTop = top.state === "ready" ? (top.value[0]?.path ?? null) : null
+  // A Copy that is gone has no folder: it shows the Project's, and says so.
+  const gone = copy !== undefined && args.dir === "" && top.state === "refused"
+  useEffect(() => {
+    if (!gone) return
+    toast.warning("This Task's copy is gone. Files shows the Project's folder.")
+    const rest = { ...args }
+    delete rest.copy
+    update(rest)
+  }, [gone, args, update])
   const finder = useFile(FILES_FILE)
   const { listed: projects } = useProjects(engine)
 
