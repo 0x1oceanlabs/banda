@@ -576,7 +576,9 @@ mod tests {
                 "browser.browser",
                 "files.file",
                 "files.tree",
-                "git.diff"
+                "git.diff",
+                // With a line typed and not run alone (ADR 0151).
+                "terminal.terminal"
             ]
         );
         // A browser's tabs are the Person's but those the Project's Agents

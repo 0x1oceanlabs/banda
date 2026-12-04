@@ -159,8 +159,12 @@ panes: CallMethod<Nothing, Array<SeenWorkspace>>,
  * Project (`files.tree`, args `{"dir": "<path>"}`, with
  * `"selected": "<name>"` to pick a row in it), or an App's screen
  * (`apps.view`, args `{"app": "<id>", "view": "<name>"}`, with
- * `"args": {…}` when the view takes any). A web page opens with
- * `browser_open`, and its tab shows beside your Task.
+ * `"args": {…}` when the view takes any), or a terminal with a
+ * shell line typed at its prompt, which your Person runs with
+ * Enter (`terminal.terminal`, args `{"line": "<line>"}` alone, of
+ * one line): for a command only they can run, as one with
+ * `sudo`. A web page opens with `browser_open`, and its tab
+ * shows beside your Task.
  * Only the args that choose what a Pane shows are yours to give;
  * the rest are your Person's. Beside a Pane `panes` lists; left
  * out, right of your Task, in its Group, when your Task is

@@ -114,6 +114,7 @@ pub(crate) fn agent_panes() -> Vec<banda_workspaces::AgentPane> {
         &banda_browser::AGENT_PANES,
         &banda_files::AGENT_PANES,
         &banda_git::AGENT_PANES,
+        &banda_terminal::AGENT_PANES,
     ]
     .concat()
 }

@@ -7,11 +7,12 @@ use serde_json::Value;
 
 /// A kind of Pane an Agent may open, as the App whose it is says: the
 /// engine hands the workspaces each App's, so they name no App for it. A
-/// kind is one when it shows, and runs nothing as the Person: a
-/// terminal's runs the Person's shell, and the command its `done` sends
-/// goes as the Person (ADR 0032). Only the Person's gesture acts as the
-/// Person (ADR 0083, decision 3), so `opens` refuses an Agent every arg
-/// that would send or start something.
+/// kind is one when it shows, and runs nothing as the Person (ADR 0032).
+/// Only the Person's gesture acts as the Person (ADR 0083, decision 3),
+/// so `opens` refuses an Agent every arg that would send or start
+/// something: a terminal's `done`, which goes as the Person, and all of
+/// its args but a line typed at the prompt, which the Person's Enter
+/// runs (ADR 0151).
 #[derive(Clone, Copy)]
 pub struct AgentPane {
     /// Its kind, `<module>.<pane>`.

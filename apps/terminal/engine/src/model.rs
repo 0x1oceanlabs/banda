@@ -72,6 +72,14 @@ pub struct Open {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(as = "Option<String>", optional)]
     pub pane: Option<Uuid>,
+    /// A line typed at the prompt of the shell this open starts, with no
+    /// Enter: one an Agent wrote, which its Person runs (ADR 0151). Typed
+    /// once the shell stands at its prompt, by the open that starts it:
+    /// one that finds it running types nothing, so two windows that show
+    /// its Pane type it once.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub line: Option<String>,
 }
 
 /// How a terminal's program ended.
