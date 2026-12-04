@@ -10,7 +10,8 @@
 //! - On Unix a program leads a process group of its own, so a request to
 //!   stop (TERM) and a kill (KILL) reach what it started too. One on a
 //!   terminal hears a hangup (HUP) before the request, as when its
-//!   terminal closes.
+//!   terminal closes, and both reach all in its session: a job in a group
+//!   of its own, or `nohup`'s. What left the session lives on (#464).
 //! - On Windows a program is born in a Job Object of its own, which a kill
 //!   ends with all in it. Windows has no TERM: a program on pipes is asked
 //!   to stop by its holder closing its stdin, so asked here it is killed.
@@ -141,11 +142,18 @@ impl Started {
         self.process.kill();
     }
 
-    /// Stops it and what it started: asked first, killed if it has not
-    /// ended within `grace`. Waits till it has ended.
+    /// Stops it and what it started: asked first, killed if it, or on a
+    /// terminal anything in its session, has not ended within `grace`.
+    /// Waits till it has ended. On a terminal it stops what its session
+    /// holds even once it ended, as a job its shell left.
     pub async fn stop(&mut self, grace: Duration) -> io::Result<ExitStatus> {
         self.ask_to_stop();
-        if let Ok(ended) = tokio::time::timeout(grace, self.wait()).await {
+        let ended = async {
+            let ended = self.wait().await;
+            self.process.emptied().await;
+            ended
+        };
+        if let Ok(ended) = tokio::time::timeout(grace, ended).await {
             return ended;
         }
         self.kill();

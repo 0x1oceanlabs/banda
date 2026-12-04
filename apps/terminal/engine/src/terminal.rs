@@ -200,11 +200,18 @@ impl Terminal {
     }
 
     /// Waits for the program to end, and stops it once the terminal is
-    /// closed: asked first, killed if it has not ended a moment after.
+    /// closed, with all in its session: asked first, killed if it has not
+    /// ended a moment after. A program that ended is held till then, so
+    /// what it left in its session, a job in the background or under
+    /// `nohup`, stops as the terminal closes too (#464).
     async fn wait(self: Arc<Self>, mut started: Started, reading: JoinHandle<()>) {
+        let mut closed = false;
         let status = tokio::select! {
             status = started.wait() => status,
-            () = self.closing.notified() => started.stop(GRACE).await,
+            () = self.closing.notified() => {
+                closed = true;
+                started.stop(GRACE).await
+            }
         };
         let ended = match status {
             Ok(status) => Ended {
@@ -221,6 +228,10 @@ impl Terminal {
         self.now.lock().unwrap().ended = Some(ended);
         self.changed.send_replace(());
         self.fronts.send_replace(());
+        if !closed {
+            self.closing.notified().await;
+            let _ = started.stop(GRACE).await;
+        }
     }
 
     /// The folder its shell was in, as its last look saw: one still
