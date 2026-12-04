@@ -4,12 +4,18 @@
  * corners and accent. The rest of look.toml is the schema's rows under
  * these. The cards and the mode are the Banda menu's rows (`../menu/theme`),
  * and each control writes its key of look.toml, as the menu does.
+ *
+ * A device with no pick of a theme, a browser tab or the phone, shows
+ * its machine's look (ADR 0146, decision 4): there the section says
+ * whose look it is and the theme's name, and has no control
+ * (`ShownLook`).
  */
 import type { CSSProperties } from "react"
 import type { JsonValue } from "@banda/contract"
 import type { Look, Preview } from "@banda/contract/look"
 import { type Row, tomlOf } from "@banda/contract/settings"
-import { Choice, Group, RowFrame } from "@banda/ui/components/setting-row"
+import { useHereNamed } from "@banda/core/react"
+import { Choice, Group, RowFrame, Rows } from "@banda/ui/components/setting-row"
 import { Switch } from "@banda/ui/components/switch"
 import { useWrite } from "@banda/ui/hooks/use-write"
 import { useLook } from "@banda/ui/lib/look"
@@ -21,6 +27,7 @@ import {
   schemeRows,
   type ThemeCard,
   themeCards,
+  themeDetail,
   themeNowOf,
 } from "../menu/theme"
 import {
@@ -169,6 +176,41 @@ export function Appearance({ lit }: SectionProps) {
           </div>
         </RowFrame>
       </Group>
+    </>
+  )
+}
+
+/** Whose look a device with no pick of its own shows, in the section's
+ * words: the machine's that serves it, by its name once its engine said
+ * it. */
+export function shownLookWords(machine?: string): string {
+  return machine
+    ? `This device shows ${machine}'s look. Change the theme in Banda's window on ${machine}.`
+    : "This device shows its machine's look. Change the theme in Banda's window there."
+}
+
+/** Appearance in a device with no pick of a theme (ADR 0146, decision 4;
+ * #2111): whose look it shows and the theme in force, as the Banda menu
+ * says it, to read. It writes nothing, so it has no control. */
+export function ShownLook() {
+  const machine = useHereNamed()?.name
+  const now = themeNowOf(useLook(whole, null))
+  return (
+    <>
+      <p data-shown-look="" className="text-ui text-muted-foreground">
+        {shownLookWords(machine)}
+      </p>
+      <Rows>
+        <div
+          data-key={THEME_ROW.key}
+          className="flex items-baseline gap-3 px-4 py-3 text-ui"
+        >
+          <span className="flex-1 font-medium">{THEME_ROW.title}</span>
+          <span className="min-w-0 text-right text-muted-foreground">
+            {themeDetail(now)}
+          </span>
+        </div>
+      </Rows>
     </>
   )
 }

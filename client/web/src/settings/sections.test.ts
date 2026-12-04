@@ -1,8 +1,11 @@
 import { rowsOf } from "@banda/contract/settings"
 import { expect, test } from "vitest"
 import { modules } from "../modules"
+import { shownLookWords } from "./Appearance"
 import {
+  appearanceFor,
   groupsOf,
+  ownFile,
   parseLink,
   restOf,
   search,
@@ -173,4 +176,28 @@ test("Appearance draws the theme, the mode, the glass, the corners and the accen
   expect(found("accent")).toContain("colors.accent")
   expect(found("corners")).toEqual(["shape.roundness"])
   expect(found("glass")).toContain("desk.glass")
+})
+
+test("in a device with no pick of a theme, a browser tab or the phone, Appearance names no file: no row, no search result, no file to open, only its Body (ADR 0146, decision 4; #2111)", () => {
+  const shown = appearanceFor(false)
+  expect(shown.files).toBeUndefined()
+  expect(shown.Body).toBeDefined()
+  expect(groupsOf(shown)).toEqual([])
+  expect(restOf(shown)).toEqual([])
+  expect(ownFile(shown)).toBeUndefined()
+  expect(switches(shown)).toBe(false)
+  // The desktop's, which the list has outside a window, is as it was.
+  const own = appearanceFor(true)
+  expect(own).toEqual(sectionOf("appearance"))
+  expect(ownFile(own)).toBe("look.toml")
+  expect(own.Body).not.toBe(shown.Body)
+})
+
+test("a device with no pick says whose look it shows by the machine's name, and without a machine's name until its engine said it", () => {
+  expect(shownLookWords("arc")).toBe(
+    "This device shows arc's look. Change the theme in Banda's window on arc."
+  )
+  expect(shownLookWords()).toBe(
+    "This device shows its machine's look. Change the theme in Banda's window there."
+  )
 })

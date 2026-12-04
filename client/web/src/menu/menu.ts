@@ -477,8 +477,10 @@ export type Sources = {
   actions: readonly Action<Shell>[]
   /** How the sidebar's list is grouped now. */
   group: GroupBy
-  /** The theme in force, and the themes there are. */
-  theme: Theming
+  /** The theme in force, and the themes there are; none in a device
+   * with no pick of a theme, which shows its machine's look and offers
+   * no row that would only refuse (ADR 0146, decision 4). */
+  theme?: Theming
   /** The clock a Thread's Later is read by (ADR 0074). */
   now: number
   /** A Thread's item actions, its App's and the sidebar list's (ADR
@@ -561,7 +563,7 @@ export function menuOf({
     ...actions.map(actionRow),
     VIEWS_BRANCH,
     ADD_BRANCH,
-    THEME_BRANCH,
+    ...(theme ? [THEME_BRANCH] : []),
   ]
   // What the sources found: the groups with a heading, by it in the
   // modules' order, and the rows with none.
@@ -618,7 +620,7 @@ export function menuOf({
         ),
       },
     ])
-  if (inside?.kind === "theme")
+  if (theme && inside?.kind === "theme")
     return nonEmpty([
       {
         label: "",
@@ -628,7 +630,7 @@ export function menuOf({
         ),
       },
     ])
-  if (inside?.kind === "themes")
+  if (theme && inside?.kind === "themes")
     return nonEmpty([
       {
         label: "",
@@ -712,7 +714,7 @@ export function menuOf({
       }
     }
     sections.get("Tasks")?.push(VIEWS_BRANCH)
-    sections.get("Banda")?.push(ADD_BRANCH, THEME_BRANCH)
+    sections.get("Banda")?.push(ADD_BRANCH, ...(theme ? [THEME_BRANCH] : []))
     return nonEmpty([...sections].map(([label, rows]) => ({ label, rows })))
   }
 

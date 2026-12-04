@@ -57,7 +57,7 @@ const actions = [
   action("sidebar.toggle", "Show or hide the sidebar", "Tasks"),
 ]
 
-const sources: Sources = {
+const sources = {
   lists,
   projects,
   actions,
@@ -70,7 +70,7 @@ const sources: Sources = {
   items: itemActionsOf,
   found: [],
   weight: () => 0,
-}
+} satisfies Sources
 
 const row = (id: string, title: string, acts?: MenuAct[]): MenuRow => ({
   id,
@@ -487,6 +487,23 @@ describe("its branches and acts", () => {
       },
     }
     expect(labels("", "root", theme, one)).toEqual([["", ["Themes ›"]]])
+  })
+
+  test("a device with no pick of a theme is offered none: not at the root, not on the key sheet, not by its words (ADR 0146, decision 4)", () => {
+    const none = { theme: undefined }
+    expect(labels("", "root", undefined, none)[1]).toEqual([
+      "Actions",
+      ["New Task", "New browser", "Show or hide the sidebar"],
+    ])
+    expect(
+      labels("theme", "root", undefined, none).flatMap(([, rows]) => rows)
+    ).not.toContain("Theme")
+    expect(labels("theme").flatMap(([, rows]) => rows)).toContain("Theme")
+    const sheet = labels("", "actions", undefined, none)
+    expect(sheet.find(([label]) => label === "Banda")).toEqual([
+      "Banda",
+      ["Add Project"],
+    ])
   })
 
   test("Themes… holds this device's, Banda's pairs, Omarchy's with a current one, then each listed, the one look.toml names ticked, each name once", () => {

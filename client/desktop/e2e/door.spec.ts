@@ -275,3 +275,74 @@ test("a browser at a machine's door shows that machine's look and follows its fi
   await tab.emulateMedia({ colorScheme: "light" })
   await expect(html).not.toHaveClass(/\bdark\b/)
 })
+
+test("Settings → Appearance in a browser at a machine's door says whose look it shows and the theme's name, and has no control a tab cannot work (ADR 0146, decision 4; #2111)", async () => {
+  test.setTimeout(120_000)
+  // A machine with a name of its own, a theme and glass.
+  const dir = mkdtempSync(join(tmpdir(), "banda-window-"))
+  mkdirSync(join(dir, "config"), { recursive: true })
+  writeFileSync(join(dir, "config/machine.toml"), 'name = "studio"\n')
+  window = await startWindow({
+    dir,
+    look: 'theme = "macos"\nmode = "dark"\n[motion]\noff = true\n[desk]\nglass = true\n',
+  })
+  const { app, page } = window
+  const { composer } = await firstThread(page)
+  await expect(composer).toBeVisible()
+  const { url } = await page.evaluate(() =>
+    (
+      globalThis as unknown as {
+        banda: { engine: () => Promise<{ url: string }> }
+      }
+    ).banda.engine()
+  )
+  const [tab] = await Promise.all([
+    app.waitForEvent("window"),
+    app.evaluate(
+      ({ BrowserWindow }, door) => {
+        const browser = new BrowserWindow({ show: false })
+        void browser.loadURL(door)
+      },
+      url.replace(/^ws/, "http").replace(/\/ws$/, "/")
+    ),
+  ])
+  await expect(tab.locator("[data-pairing]")).toHaveAttribute(
+    "data-pairing",
+    "asked"
+  )
+  await page
+    .locator("[data-devices-asking]")
+    .getByRole("button", { name: "Allow", exact: true })
+    .click()
+  await expect(
+    tab.getByRole("textbox", { name: "Message to Fake AI" })
+  ).toBeAttached({ timeout: 30_000 })
+
+  // A headless screen is small: the tab takes a laptop's size, so it has
+  // the window's form and not the phone's.
+  await tab.setViewportSize({ width: 1280, height: 800 })
+  await tab.keyboard.press("Alt+Comma")
+  const settings = tab.getByRole("region", { name: "Settings", exact: true })
+  await toSection(settings, "Appearance")
+  await expect(settings.locator("[data-shown-look]")).toHaveText(
+    "This device shows studio's look. Change the theme in Banda's window on studio."
+  )
+  await expect(settings.locator('[data-key="theme"]')).toHaveText(
+    /Theme.*Banda macOS · Dark/
+  )
+  // Nothing to pick, to switch, to open or to find.
+  await expect(settings.getByRole("radio")).toHaveCount(0)
+  await expect(settings.getByRole("switch")).toHaveCount(0)
+  await expect(settings.locator("[data-settings-more]")).toHaveCount(0)
+  await expect(settings.getByRole("button", { name: /^Open/ })).toHaveCount(0)
+  await expect(settings.locator("[data-whose]")).toHaveCount(0)
+  await settings.getByRole("textbox", { name: "Search settings" }).fill("glass")
+  await expect(settings.getByText("No setting says “glass”.")).toBeVisible()
+
+  // The desktop's own Appearance is as it was: its cards and its glass.
+  await page.keyboard.press("Alt+Comma")
+  const own = page.getByRole("region", { name: "Settings", exact: true })
+  await toSection(own, "Appearance")
+  await expect(own.getByRole("switch", { name: "Glass" })).toBeChecked()
+  await expect(own.locator('[data-theme="macos"]')).toBeChecked()
+})

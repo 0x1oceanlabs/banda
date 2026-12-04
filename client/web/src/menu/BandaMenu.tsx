@@ -74,6 +74,7 @@ import {
 } from "lucide-react"
 import { KEYS_FILE, writeBind } from "../actions/actions"
 import { useLists } from "../calls/stores"
+import { device } from "../boot"
 import { useLookSidebar, useThemes } from "../look"
 import { runs, sources as allSources } from "../registry"
 import type { Shell } from "../window/actions"
@@ -481,8 +482,11 @@ function Menu({
   // The theme in force, and the themes there are once Themes… is gone into.
   const look = useLook(whole, null)
   const listed = useThemes(inside?.kind === "themes")
+  // A device that writes no settings has no pick of a theme: it shows
+  // its machine's look, and the menu offers it no theme (ADR 0146).
   const theme = useMemo(
-    () => ({ now: themeNowOf(look), listed }),
+    () =>
+      device.settings.writes() ? { now: themeNowOf(look), listed } : undefined,
     [look, listed]
   )
   const sources: Sources = useMemo(
@@ -1022,7 +1026,7 @@ function RowView({
       )
     case "theme":
     case "themes": {
-      const { now } = sources.theme
+      const now = sources.theme?.now
       // Theme stands among the root's Actions, which have no icon, so it
       // has none; Themes… among the schemes, which each have one.
       const root = row.kind === "theme"
@@ -1034,7 +1038,7 @@ function RowView({
           <span className="min-w-0 flex-1 truncate">
             {root ? branchName(row) : THEMES_ROW}
           </span>
-          <Detail>{root ? themeDetail(now) : now.label}</Detail>
+          <Detail>{root ? now && themeDetail(now) : now?.label}</Detail>
           <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
         </>
       )
