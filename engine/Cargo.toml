@@ -21,6 +21,7 @@ banda-git-cli = { path = "../platform/git-cli" }
 banda-harnesses = { path = "../platform/harnesses/engine" }
 banda-terminal = { path = "../apps/terminal/engine" }
 banda-problems = { path = "../platform/problems/engine" }
+banda-screen = { path = "../platform/screen/engine" }
 banda-keys = { path = "../platform/keys/engine" }
 banda-machines = { path = "../platform/machines/engine" }
 banda-updates = { path = "../platform/updates/engine" }

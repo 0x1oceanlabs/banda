@@ -562,6 +562,8 @@ mod classes {
                 ],
             )],
         ),
+        // Who looks at a machine's screen is that machine's (ADR 0155).
+        ("screen.toml", &[(Machine, &["agents"])]),
         ("sharing.toml", &[(Machine, &["problems", "usage"])]),
     ];
 

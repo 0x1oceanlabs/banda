@@ -1,0 +1,5 @@
+#!/bin/sh
+# A compositor with no wlroots screencopy, as GNOME's and KDE's: what grim
+# says there.
+echo "compositor doesn't support the screen capture protocol" >&2
+exit 1

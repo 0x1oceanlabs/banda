@@ -284,6 +284,7 @@ mod tests {
                 "files.toml",
                 "harnesses.toml",
                 "machine.toml",
+                "screen.toml",
                 "sharing.toml",
             ]
         );

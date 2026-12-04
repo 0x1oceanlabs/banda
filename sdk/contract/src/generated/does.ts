@@ -242,6 +242,7 @@ export const DOES = {
   "problems.problem": "read",
   "problems.record": "act",
   "problems.send_issue": "act",
+  "screen.shot": "act",
   "sharing.state": "read",
   "sharing.new_id": "act",
   "sharing.example": "read",

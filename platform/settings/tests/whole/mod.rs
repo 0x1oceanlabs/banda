@@ -78,6 +78,11 @@ pub const PARTS: &[Part] = &[
         window: None,
     },
     Part {
+        id: "screen",
+        files: &banda_screen::SETTINGS,
+        window: None,
+    },
+    Part {
         id: "sharing",
         files: &banda_sharing::SETTINGS,
         window: None,

@@ -1,0 +1,16 @@
+# The screen module, as it declares itself (ADR 0022). What its code
+# says, its methods, its code declares; this holds the rest.
+id = "screen"
+kind = "platform"
+name = "Screen"
+about = "The screen of this machine as its Person sees it, for an Agent that works on it: one picture of it, taken by the engine, with its size, which part it is and when (ADR 0155). Every Agent may look, and one switch in screen.toml turns that off for all."
+version = "0.1.0"
+# The major of the App API it is written to (ADR 0062, ADR 0082).
+api = 1
+from-banda = true
+# The settings files it owns, in ~/.config/banda.
+settings = ["screen.toml"]
+
+# What it needs of Banda (ADR 0082, decision 2): it hears no other part,
+# and the rest it could declare here is not built yet.
+[needs]

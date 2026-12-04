@@ -1,0 +1,10 @@
+#:schema ./schemas/screen.schema.json
+# Who looks at this machine's screen (ADR 0155). Every key is optional:
+# what you leave out is Banda's default, written below. Check a change
+# with: banda settings check
+
+# Whether Agents may take a picture of this machine's screen, with the
+# tool screen_shot. Everything on the screen is in the picture: a message,
+# a password another program shows.
+# [agents]
+# enabled = true

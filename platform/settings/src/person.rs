@@ -180,6 +180,8 @@ mod tests {
             ("browser.toml", "agents.screenshots", Some("true")),
             ("browser.toml", "agents", Some("{ enabled = true }")),
             ("sharing.toml", "problems", Some("true")),
+            ("screen.toml", "agents.enabled", Some("false")),
+            ("screen.toml", "agents", None),
             ("machine.toml", "name", Some("\"m1pro\"")),
             ("machine.toml", "icon", None),
             ("machine.toml", "start-at-login", Some("false")),

@@ -140,6 +140,7 @@ leaves the others working
 | machines | A machine's name and icon, its battery, and no idle sleep while Agents work | [`platform/machines`](../platform/machines/README.md) |
 | notifications | Toasts, the desktop's notifications, and the bell on the bar | [`platform/notifications`](../platform/notifications/README.md) |
 | problems | What broke in Banda itself, kept on this computer | [`platform/problems`](../platform/problems/README.md) |
+| screen | The screen of this machine in one picture, taken by the engine for an Agent | [`platform/screen`](../platform/screen/README.md) |
 | sharing | The one part that sends anything anywhere, and only what the Person turned on | [`platform/sharing`](../platform/sharing/README.md) |
 | updates | Each machine updates its own Banda, with or without a window | [`platform/updates`](../platform/updates/README.md) |
 | workspaces | How this machine's Panes are arranged, and where a Pane opens | [`platform/workspaces`](../platform/workspaces/README.md) |

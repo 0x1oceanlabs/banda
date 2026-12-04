@@ -26,6 +26,7 @@ banda-agents = { path = "../../apps/agents/engine" }
 banda-browser = { path = "../../apps/browser/engine" }
 banda-files = { path = "../../apps/files/engine" }
 banda-machines = { path = "../../platform/machines/engine" }
+banda-screen = { path = "../../platform/screen/engine" }
 banda-sharing = { path = "../../platform/sharing/engine" }
 banda-terminal = { path = "../../apps/terminal/engine" }
 keyring-core.workspace = true
