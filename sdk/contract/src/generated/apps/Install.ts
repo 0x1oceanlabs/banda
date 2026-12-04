@@ -28,4 +28,4 @@ rev?: string,
  * what it is. An Agent gives those the App has none of yet; one the
  * Person gave is theirs to change (`apps.set`).
  */
-settings: { [key in string]: string }, };
+settings?: { [key in string]: string }, };

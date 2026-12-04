@@ -115,8 +115,9 @@ pub struct Install {
     /// left out keeps the value it had; one it never had is refused, with
     /// what it is. An Agent gives those the App has none of yet; one the
     /// Person gave is theirs to change (`apps.set`).
+    #[ts(optional)]
     #[serde(default)]
-    pub settings: BTreeMap<String, String>,
+    pub settings: Option<BTreeMap<String, String>>,
 }
 
 /// A value to give an installed App.
@@ -525,6 +526,7 @@ impl Apps {
             rev,
             settings,
         } = params;
+        let settings = settings.unwrap_or_default();
         let Some(address) = git else {
             let folder = folder.ok_or_else(|| {
                 Refusal::invalid("Name the App's folder, or the git repository it is in.")
