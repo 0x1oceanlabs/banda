@@ -184,20 +184,35 @@ export const SECTIONS: Section[] = [
   },
 ]
 
-/** Each section's rows in their tables, file by file; the schemas never
- * change, so once. */
+/** Each section's rows, file by file: those it draws in their tables,
+ * and the `rest`, which its files hold and it does not draw (ADR 0149,
+ * decision 1); the schemas never change, so once. */
 const GROUPS = new Map(
-  SECTIONS.map((section) => [
-    section,
-    (section.files ?? [])
+  SECTIONS.map((section) => {
+    const files = (section.files ?? [])
       // A Body draws its first file, and the tables it says it draws.
       .filter((file, i) => !(section.Body && i === 0) && !file.drawn)
-      .flatMap((file) =>
-        file.title
-          ? [{ title: file.title, rows: rowsFor(file) }]
-          : grouped(rowsFor(file))
-      ),
-  ])
+      .map((file) => {
+        const rows = rowsFor(file)
+        // Until each file's keys are marked (ADR 0149, step 3), a part
+        // of a file with no mark is drawn whole, as it was.
+        const marked = rows.some((row) => row.person)
+        return {
+          file,
+          drawn: marked ? rows.filter((row) => row.person) : rows,
+          rest: marked ? rows.filter((row) => !row.person) : [],
+        }
+      })
+    return [
+      section,
+      {
+        groups: files.flatMap(({ file, drawn }) =>
+          file.title ? [{ title: file.title, rows: drawn }] : grouped(drawn)
+        ),
+        rest: files.flatMap(({ rest }) => rest),
+      },
+    ] as const
+  })
 )
 
 function rowsFor(file: SectionFile): Row[] {
@@ -241,7 +256,13 @@ export function ownFile(section: Section): string | undefined {
 
 /** A section's rows in their tables. */
 export function groupsOf(section: Section): { title: string; rows: Row[] }[] {
-  return GROUPS.get(section) ?? []
+  return GROUPS.get(section)?.groups ?? []
+}
+
+/** The rows a section's files hold and it does not draw: the search
+ * finds them, and its foot says how many (ADR 0149, decisions 2, 3). */
+export function restOf(section: Section): Row[] {
+  return GROUPS.get(section)?.rest ?? []
 }
 
 /** Every row, with the words a search looks in. */
@@ -256,6 +277,7 @@ const INDEX = SECTIONS.flatMap((section) => {
     ...groupsOf(section).flatMap((group) =>
       group.rows.map((row) => entry(row))
     ),
+    ...restOf(section).map((row) => entry(row)),
     ...(section.files ?? []).flatMap((file) =>
       (file.found ?? []).map((row) => entry(row, file.others))
     ),

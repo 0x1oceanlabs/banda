@@ -27,6 +27,16 @@ async function openSettings(page: Page): Promise<Locator> {
   return settings
 }
 
+/** Goes to a row its section does not draw, as the search finds it (ADR
+ * 0149, decision 2). */
+async function find(settings: Locator, key: string) {
+  await settings.getByRole("textbox", { name: "Search settings" }).fill(key)
+  await settings
+    .getByRole("button", { name: new RegExp(`· ${key.replace(".", "\\.")}$`) })
+    .click()
+  await expect(settings.locator(`[data-key="${key}"]`)).toBeVisible()
+}
+
 test.afterEach(async () => {
   await window?.close()
 })
@@ -53,7 +63,13 @@ test("Alt+, opens the settings Pane, which writes the files and follows them (AD
   await expect(whose).toContainText("on this device")
   await expect(whose.locator(`[title="${file}"]`)).toHaveCount(1)
 
-  // Each value says where it comes from; the Person's has a ↶.
+  // Each value says where it comes from; the Person's has a ↶. A key the
+  // section does not draw is found by the search (ADR 0149).
+  await expect(settings.locator('[data-key="gaps.inner"]')).toHaveCount(0)
+  await expect(settings.locator("[data-settings-more]")).toContainText(
+    "more keys live in look.toml"
+  )
+  await find(settings, "gaps.inner")
   const inner = settings.locator('[data-key="gaps.inner"]')
   await expect(inner).toContainText("look.toml:3")
   await expect(inner.getByRole("spinbutton", { name: "Inner" })).toHaveValue(
@@ -61,6 +77,7 @@ test("Alt+, opens the settings Pane, which writes the files and follows them (AD
   )
 
   // A change applies at once, and keeps the file's comment.
+  await find(settings, "tile.border")
   const border = settings.locator('[data-key="tile.border"]')
   const field = border.getByRole("spinbutton", { name: "Border" })
   await field.fill("3")
@@ -86,6 +103,7 @@ test("Alt+, opens the settings Pane, which writes the files and follows them (AD
   await expect(border.getByRole("alert")).toHaveCount(0)
 
   // A hand edit shows as soon as it is saved.
+  await find(settings, "gaps.inner")
   writeFileSync(file, "[gaps]\ninner = 9\n")
   await expect(inner.getByRole("spinbutton", { name: "Inner" })).toHaveValue(
     "9"
@@ -93,6 +111,7 @@ test("Alt+, opens the settings Pane, which writes the files and follows them (AD
 
   // A value that does not read shows at its key's row, though the row's
   // value is still Banda's own.
+  await find(settings, "tile.border")
   writeFileSync(file, '[gaps]\ninner = 9\n\n[tile]\nborder = "thick"\n')
   await expect(border.getByRole("alert")).toContainText("thick")
   writeFileSync(file, "[gaps]\ninner = 9\n")
@@ -185,13 +204,23 @@ test("Appearance: a theme's card, the mode, the glass, the corners and the accen
   await expect.poll(said).not.toContain("accent")
 
   // Each is drawn once: the schema's rows for them are gone, and the old
-  // radius with them; the rest of the file's rows stay.
+  // radius with them; the rest of the file's keys are no rows (ADR 0149).
   for (const key of ["theme", "mode", "desk.glass", "shape.roundness"])
     await expect(settings.locator(`[data-key="${key}"]`)).toHaveCount(1)
   await expect(settings.locator('[data-key="radius"]')).toHaveCount(0)
   await expect(settings.locator('[data-key="colors"]')).toHaveCount(0)
-  await expect(settings.locator('[data-key="tile.border"]')).toBeVisible()
+  await expect(settings.locator('[data-key="tile.border"]')).toHaveCount(0)
   expect(said()).toContain("# Mine.")
+
+  // The foot says what else the file holds, and asks an Agent for it: a
+  // new Task, which takes the Sheet away (ADR 0149, decision 3).
+  const more = settings.locator("[data-settings-more]")
+  await expect(more).toContainText("more keys live in look.toml")
+  await more.getByRole("button", { name: "Ask an Agent" }).click()
+  await expect(settings).toHaveCount(0)
+  await expect(
+    page.getByText("I want to change Banda's settings in look.toml.").first()
+  ).toBeVisible()
 })
 
 test("Agents show each account as a card, its page who is signed in, and write harnesses.toml", async () => {
@@ -1106,12 +1135,16 @@ test("Settings → Tiling shows the Flow, the widths and the rules and writes ti
   expect(written()).toContain('presets = ["1/4", "1/3", "1/2", "1"]')
 
   // What is the screen's stays in Appearance; the Flow left Agents.
-  await sections.getByRole("button", { name: /Appearance/ }).click()
+  // They are no rows there, and the search finds each (ADR 0149).
+  await find(settings, "columns.min")
+  await expect(
+    settings.getByRole("heading", { name: "Appearance" })
+  ).toBeVisible()
   await expect(settings.locator('[data-key="columns.min"]')).toContainText(
     "look.toml:3"
   )
-  await expect(settings.locator('[data-key="columns.center"]')).toBeVisible()
-  await expect(settings.locator('[data-key="columns.snap"]')).toBeVisible()
+  await find(settings, "columns.center")
+  await find(settings, "columns.snap")
   await expect(settings.locator('[data-key="columns.default"]')).toHaveCount(0)
   await sections.getByRole("button", { name: /Agents/ }).click()
   await expect(settings.getByRole("heading", { name: "Agents" })).toBeVisible()

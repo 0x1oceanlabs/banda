@@ -56,9 +56,9 @@ every file.
      stands at its foot: how many, of what kind in a few words, and
      two buttons.
    - "Open the file" opens it, as the section's file name did.
-   - "Ask an Agent" opens a New Task with the request begun and not
-     sent: which file, and that the Person wants to change it. The
-     Person finishes the sentence.
+   - "Ask an Agent" opens a New Task that asks its Agent to change that
+     file: the Agent asks the Person what, and sets it. It starts as
+     Problems' "Look into" does, at the click.
    - The list of sections names no file. This changes ADR 0016,
      decision 3, in its last sentence.
 
