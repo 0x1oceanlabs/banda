@@ -226,5 +226,33 @@ A slice each, its own PR, the plan in an issue:
 invite` prints one.
   - The port's answer to an asking says why a device is not paired
     (`Asked::answer`), so a device hears the true reason.
-  - Not yet: any client that reads a link (J2, J3), and Settings →
+  - Not yet: a browser or a phone that reads a link (J3), and Settings →
     Devices saying a device was invited.
+- **A desktop asks at a door (J2).** Add a machine takes an `http` or
+  `https` address with no path as a door, and with an invitation in its
+  fragment as a link (`client/web/src/settings/join.ts`). Main reads the
+  door's one line for the machine's name and host key (`Hosts.door`),
+  and the page asks, as it is the page that comes in at that door after,
+  from Banda's own origin: main signs its `ask`, and nothing else by that
+  rule (`askBy`, `client/desktop/src/key.ts`): from `app://banda`, as a
+  desktop, by this device's key. What the door proves in its challenge
+  and its `paired` must be the key its line said, and the key a link
+  names. Paired, the machine is written to `hosts.toml` with `door` and
+  no `ssh` (`Hosts.join`), with what this device keeps of it beside the
+  other doors (`host-doors.json`).
+  - **Reached at its door alone.** Such a host has a go of its own
+    (`keepAtDoor`, `client/desktop/src/hosts.ts`): live while its door
+    answers, away when it does not, refused where this device keeps no
+    pairing with it. Nothing there is started, stopped, tested or
+    installed, and no port of it opens here: each says it needs its ssh
+    address, which the row's Address takes.
+  - **A door is under `ts.net`,** as the page's policy lets it connect
+    (ADR 0124's "not yet" for other tailnets), or this machine's own
+    loopback, for a try.
+  - **Its build is its own engine's word.** No ssh says it, so the core
+    takes it from the welcome (`KeptHosts`), and until then a row says
+    nothing of its build.
+  - **One machine is one host:** a host key another host proved is that
+    machine, and is not joined a second time.
+  - Not yet: the names of the tailnet's machines in Add (J4), and
+    whatever lets the other devices in on the machine joined (J6).

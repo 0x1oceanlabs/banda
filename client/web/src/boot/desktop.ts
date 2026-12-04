@@ -18,6 +18,7 @@ import {
   type Device,
   type EngineAt,
   follow,
+  type DoorFound,
   type HostEntry,
   type HostState,
   type HostTest,
@@ -168,6 +169,20 @@ export const device = {
      * desktop. */
     suggestions: (): Promise<string[]> =>
       desktop()?.sshSuggestions() ?? Promise.resolve([]),
+    /** What answers at `door`, and what this device asks there by (ADR
+     * 0152, decision 1). */
+    door: (door: string): Promise<DoorFound> =>
+      desktop()?.hostDoor(door) ?? elsewhere(),
+    /** This device's signature of its `ask` at a door. */
+    ask: (message: string): Promise<string> =>
+      desktop()?.hostAsk(message) ?? elsewhere(),
+    /** Adds the machine at `door`, which let this device in, and reaches
+     * it there. */
+    join: (machine: {
+      door: string
+      hostKey: string
+      device: string
+    }): Promise<HostEntry> => desktop()?.hostJoin(machine) ?? elsewhere(),
   },
   /** Panes in windows of their own (ADR 0025, decision 9): main keeps
    * which, and opens and closes their windows. */

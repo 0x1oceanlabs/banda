@@ -61,6 +61,7 @@ export {
   ask as askAtDoor,
   type Asker,
   type Asking,
+  type Invited,
   base64url,
   bytesOf,
 } from "./door"

@@ -112,6 +112,9 @@ const hostsLayer = ({
     suggestions: Effect.die("unused"),
     install: () => Effect.die("unused"),
     cancelInstall: () => Effect.die("unused"),
+    door: () => Effect.die("unused"),
+    asked: () => Effect.die("unused"),
+    join: () => Effect.die("unused"),
   })
 
 const main = (hosts = hostsLayer()) => Layer.merge(hereLayer(), hosts)

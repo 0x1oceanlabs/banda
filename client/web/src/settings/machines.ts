@@ -483,6 +483,9 @@ export const shownActs = (
 /** Words meant for the Person, which `failedWords` shows as they are. */
 export class Told extends Error {}
 
+/** A door's address as a row shows it: with no scheme. */
+export const doorWords = (door: string) => door.replace(/^https?:\/\//, "")
+
 /** What went wrong, in Banda's words: Settings' own (`Told`), the
  * window's without the desktop, main's refusal over the bridge without
  * Electron's words around it, or an engine's. */

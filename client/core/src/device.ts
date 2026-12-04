@@ -38,13 +38,18 @@ export type EngineAt = { url: string; latency?: number } & (
  * machine: the page puts the machine's name before it (ADR 0095, decision
  * 2). `name` is its key in `hosts.toml`, this device's own: the name and
  * icon the window draws are what the machine says on its own engine.
- * `ssh` and `banda` are its entry there, as Settings → Machines shows and
- * changes them (`hostSet`).
+ * `ssh`, `door` and `banda` are its entry there, as Settings → Machines
+ * shows and changes them (`hostSet`). One with a `door` and no `ssh` was
+ * joined at its door (ADR 0152): it is reached there alone.
  */
 export type HostState = {
   name: string
-  /** Where ssh goes, as `hosts.toml` says it. */
-  ssh: string
+  /** Where ssh goes, as `hosts.toml` says it; none for a machine joined
+   * at its door. */
+  ssh?: string
+  /** Where its door is served, as `hosts.toml` says it: an `https`
+   * address with no path. */
+  door?: string
   /** The `banda` it runs there; none to find this build's own there. */
   banda?: string
 } & (
@@ -65,10 +70,26 @@ export type HostState = {
   | { state: "refused"; why: string }
 )
 
-/** A machine of `hosts.toml`: this device's key for it, where ssh goes,
- * and the `banda` it runs there, or none to find this build's own there
- * (ADR 0081, decision 4; ADR 0095, decision 2). */
-export type HostEntry = { name: string; ssh: string; banda?: string }
+/** A machine of `hosts.toml`: this device's key for it, where ssh goes
+ * or where its door is served, one at least, and the `banda` it runs
+ * there, or none to find this build's own there (ADR 0081, decision 4;
+ * ADR 0095, decision 2; ADR 0152, decision 2). */
+export type HostEntry = {
+  name: string
+  ssh?: string
+  door?: string
+  banda?: string
+}
+
+/** What answers at a door's address, before this device asks there
+ * (ADR 0152): the machine's own name and the host key its door's line
+ * says, and this device's key and name, to ask by. */
+export type DoorFound = {
+  name: string
+  hostKey: string
+  key: string
+  device: string
+}
 
 /**
  * What Test, and Add's Connect, find at an address over ssh, starting
@@ -216,6 +237,18 @@ export interface Device extends Pick<PaneDevice, "has"> {
     cancelInstall: (ssh: string) => Promise<void>
     terminalArgs: (ssh: string, remote: string) => Promise<string[]>
     suggestions: () => Promise<string[]>
+    /** What answers at `door`, an `https` address, and what this device
+     * asks there by. */
+    door: (door: string) => Promise<DoorFound>
+    /** This device's signature of its `ask` at a door. */
+    ask: (message: string) => Promise<string>
+    /** Adds the machine at `door`, which let this device in as `device`
+     * and proved `hostKey`, and reaches it there. */
+    join: (machine: {
+      door: string
+      hostKey: string
+      device: string
+    }) => Promise<HostEntry>
   }
   /** Panes in windows of their own (ADR 0025, decision 9). */
   popped: {

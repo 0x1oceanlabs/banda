@@ -283,6 +283,9 @@ export function otherBuild(state: HostState): string | undefined {
   if (state.state !== "live") return undefined
   const { build, version, own } = state
   if (build === own.build && version === own.version) return undefined
+  // Not known yet, as of a machine joined at its door before its engine
+  // said its welcome: nothing is said of it.
+  if (build === null && version === null) return undefined
   const there = buildName({ build, version })
   const here = buildName(own)
   // The same version of two builds, as two checkouts make: by build.
@@ -355,6 +358,11 @@ export class KeptHosts implements Readable<readonly Shown[]> {
   readonly #powers = new Map<string, { engine: Engine; stop: () => void }>()
   /** The hosts as the desktop told them last. */
   #told: readonly HostState[] = []
+  /** The build each host's engine said of itself, as its welcome has it. */
+  readonly #builds = new Map<
+    string,
+    { build: string | null; version: string | null }
+  >()
   readonly #hereNamed = new Store<Named | undefined>(undefined)
   readonly #hereShown = new Store<Shown | undefined>(undefined)
 
@@ -579,9 +587,11 @@ export class KeptHosts implements Readable<readonly Shown[]> {
   take(hosts: readonly HostState[], at = Date.now()): void {
     this.#told = hosts
     const was = new Map(this.get().map((one) => [one.name, one]))
-    const now = hosts.map((host) =>
-      this.#shownNow(was.get(host.name) ?? this.#keptOf(host), host, at)
-    )
+    const now = hosts
+      .map((host) => this.#withBuild(host))
+      .map((host) =>
+        this.#shownNow(was.get(host.name) ?? this.#keptOf(host), host, at)
+      )
     for (const one of now) {
       if (!holds(one)) this.#listed.delete(one.name)
       // An engine that said goodbye tries no more: a host live again gets
@@ -597,6 +607,16 @@ export class KeptHosts implements Readable<readonly Shown[]> {
       else if (was.get(name)?.state.state !== "live") engine.wake()
     }
     this.#sendWaiting()
+  }
+
+  /** `host` as told, with the build its own engine said in its welcome
+   * where the device knows none: a machine joined at its door (ADR 0152,
+   * decision 2) is asked over no ssh, which is what says a build. */
+  #withBuild(host: HostState): HostState {
+    if (host.state !== "live" || host.build !== null || host.version !== null)
+      return host
+    const said = this.#builds.get(host.name)
+    return said ? { ...host, ...said } : host
   }
 
   /** Host `told`, which the Window shows for the first time, as this
@@ -743,6 +763,18 @@ export class KeptHosts implements Readable<readonly Shown[]> {
       this.#names.follow(engine, name, (named) => this.#named(name, named))
       engine.watch((status) => {
         if (status.state !== "open") return
+        const said = {
+          build: status.build ?? null,
+          version: status.version ?? null,
+        }
+        const before = this.#builds.get(name)
+        if (before?.build !== said.build || before.version !== said.version) {
+          this.#builds.set(name, said)
+          // Only a host the device says no build of shows it by this.
+          const told = this.#told.find((host) => host.name === name)
+          if (told?.state === "live" && told.build === null)
+            this.take(this.#told)
+        }
         if (status.machine) this.#scope(name, status.machine)
         this.#back(name, made, status.boot)
       })

@@ -79,6 +79,7 @@ import {
 } from "@banda/core/react"
 import { BatteryIcon } from "@banda/ui/components/battery-icon"
 import { device } from "../boot"
+import { type Door, doorIn, join, type Joining, Stopped } from "./join"
 import { useTurnsOn } from "../calls/battery"
 import { useLookProblems, useLookSettings } from "../look"
 import { MachinePicker } from "./MachinePicker"
@@ -108,6 +109,7 @@ import {
   shownOn,
   started,
   testWords,
+  doorWords,
   Told,
   type Wrote,
 } from "./machines"
@@ -746,13 +748,13 @@ function HostRow({
   const live = state.state === "live"
   // Its entry as hosts.toml has it: as main last wrote it, until its
   // state says it (a machine connecting again keeps its last state).
-  const inState = `${state.ssh}\n${state.banda ?? ""}`
+  const inState = `${state.ssh ?? ""}\n${state.door ?? ""}\n${state.banda ?? ""}`
   const [wrote, setWrote] = useState<{ was: string; entry: HostEntry }>()
   const entry =
     wrote?.was === inState
       ? wrote.entry
-      : { ssh: state.ssh, banda: state.banda }
-  const { ssh, banda } = entry
+      : { ssh: state.ssh, door: state.door, banda: state.banda }
+  const { ssh, door, banda } = entry
   const set = (change: { ssh?: string; banda?: string }) =>
     void ask(async () =>
       setWrote({ was: inState, entry: await device.hosts.set(key, change) })
@@ -779,6 +781,7 @@ function HostRow({
     void writeThere(field, value, renameWords(name))
   const test = () =>
     void ask(async () => {
+      if (ssh === undefined) return
       setTested(undefined)
       const test = await device.hosts.test(ssh, banda ?? null)
       setTested({ in: state.state, test })
@@ -837,7 +840,7 @@ function HostRow({
         />
         {ssh !== name && (
           <span className="min-w-0 truncate font-mono text-meta text-muted-foreground">
-            {ssh}
+            {ssh ?? (door === undefined ? "" : doorWords(door))}
           </span>
         )}
         <span
@@ -953,32 +956,50 @@ function HostRow({
               live={live}
               lit={lit === `${key}.updates`}
             />
+            {door !== undefined && (
+              <RowFrame
+                dataKey={`${key}.door`}
+                title="Door"
+                about={`Where ${name} lets this device in, on your tailnet.`}
+              >
+                <span className="font-mono text-meta text-muted-foreground">
+                  {doorWords(door)}
+                </span>
+              </RowFrame>
+            )}
             <RowFrame
               dataKey={`${key}.ssh`}
               title="Address"
-              about="The ssh destination. Enter saves it, and a change reconnects it."
+              about={
+                ssh === undefined
+                  ? `None: ${name} is reached at its door alone. Add its ssh address to test, start and stop Banda there from here.`
+                  : "The ssh destination. Enter saves it, and a change reconnects it."
+              }
             >
               <EntryField
                 label={`${name}'s address`}
-                value={ssh}
+                value={ssh ?? ""}
+                placeholder="user@machine"
                 enterOnly
                 onCommit={(text) => set({ ssh: text })}
               />
             </RowFrame>
-            <RowFrame
-              dataKey={`${key}.banda`}
-              title={`Banda on ${name}`}
-              about="Empty: Banda finds its own there."
-            >
-              <EntryField
-                label={`Banda on ${name}`}
-                value={banda ?? ""}
-                placeholder="its own"
-                empty
-                onCommit={(text) => set({ banda: text })}
-              />
-            </RowFrame>
-            {signedOut && (
+            {ssh !== undefined && (
+              <RowFrame
+                dataKey={`${key}.banda`}
+                title={`Banda on ${name}`}
+                about="Empty: Banda finds its own there."
+              >
+                <EntryField
+                  label={`Banda on ${name}`}
+                  value={banda ?? ""}
+                  placeholder="its own"
+                  empty
+                  onCommit={(text) => set({ banda: text })}
+                />
+              </RowFrame>
+            )}
+            {signedOut && ssh !== undefined && (
               <RowFrame
                 dataKey={`${key}.claude`}
                 title="Claude"
@@ -1011,21 +1032,30 @@ function HostRow({
               </RowFrame>
             )}
             <div className="flex flex-wrap items-center gap-1 px-2.5 py-2">
-              <Button size="sm" variant="ghost" disabled={busy} onClick={test}>
-                <PlugZapIcon />
-                Test connection
-              </Button>
-              {run && (live || state.state === "refused") && (
+              {ssh !== undefined && (
                 <Button
                   size="sm"
                   variant="ghost"
                   disabled={busy}
-                  onClick={() => run("hosts.stop", { name: key })}
+                  onClick={test}
                 >
-                  <PowerIcon />
-                  Stop Banda on {name}
+                  <PlugZapIcon />
+                  Test connection
                 </Button>
               )}
+              {run &&
+                ssh !== undefined &&
+                (live || state.state === "refused") && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={busy}
+                    onClick={() => run("hosts.stop", { name: key })}
+                  >
+                    <PowerIcon />
+                    Stop Banda on {name}
+                  </Button>
+                )}
               {state.state === "stopped" && (
                 <Button
                   size="sm"
@@ -1356,7 +1386,7 @@ function AddMachine({
   claude: ClaudeThere
 }) {
   const kept = useContext(HostsContext)
-  const reached = hosts.map((one) => one.state.ssh).join(" ")
+  const reached = hosts.flatMap((one) => one.state.ssh ?? []).join(" ")
   // Read again as a machine comes or goes: none reached is suggested.
   const suggest = useCallback(
     () =>
@@ -1377,12 +1407,45 @@ function AddMachine({
   // Agents need there is offered next.
   const [installed, setInstalled] = useState<{ ssh: string; name: string }>()
   const { busy, doing, problem, ask } = useAsk()
+  // A machine asked at its door (ADR 0152): who answered there, the code
+  // its Person allows, and how to stop asking.
+  const [joining, setJoining] = useState<Joining & { stop: () => void }>()
+  const joinAt = (at: Door) =>
+    void ask(async () => {
+      setFound(undefined)
+      const asking = join(at, (said) =>
+        setJoining({ ...said, stop: asking.stop })
+      )
+      try {
+        const { entry, name } = await asking.done
+        setAddress("")
+        setAdded({ name })
+        void settleAdded(kept.engine(entry.name), entry.name, () =>
+          shown(entry.name)
+        ).then((done) => done && setAdded({ name, ...done }))
+      } catch (error) {
+        if (!(error instanceof Stopped)) throw error
+      } finally {
+        setJoining(undefined)
+      }
+    }, "Looking for its door…")
   // One at a time: a second's answer could come before the first's.
   const connect = (to: string) => {
     const ssh = to.trim()
     if (!ssh || busy) return
     setAdded(undefined)
     setInstalled(undefined)
+    // A door's address, or an invitation's link: this device asks there.
+    const at = doorIn(ssh)
+    if (at === "cut")
+      return void ask(() =>
+        Promise.reject(
+          new Told(
+            "This invitation does not read: its link may be cut short. Make a new one on that machine."
+          )
+        )
+      )
+    if (at) return joinAt(at)
     void ask(async () => {
       setFound(undefined)
       setFound({ address: ssh, test: await device.hosts.test(ssh, null) })
@@ -1491,7 +1554,7 @@ function AddMachine({
       >
         <Input
           aria-label="Address of the machine to add"
-          placeholder="user@machine"
+          placeholder="Name, user@machine, or a link"
           value={address}
           spellCheck={false}
           className="h-8 flex-1 font-mono text-meta"
@@ -1509,11 +1572,48 @@ function AddMachine({
           Connect
         </Button>
       </form>
-      {doing && !installing && (
+      {doing && !installing && !joining && (
         <p className="flex items-center gap-2 text-meta text-muted-foreground">
           <Spinner className="size-3" />
           {doing}
         </p>
+      )}
+      {joining && (
+        <div
+          role="status"
+          className="flex flex-col gap-2 rounded-control border px-3 py-2.5"
+        >
+          <div className="flex flex-wrap items-baseline gap-x-2">
+            <span className="text-ui font-medium">{joining.name}</span>
+            <span className="text-meta text-muted-foreground">
+              at its door, {doorWords(joining.door)}
+            </span>
+          </div>
+          {joining.code ? (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span
+                aria-label="Code"
+                className="font-mono text-title tracking-wide whitespace-nowrap"
+              >
+                {joining.code}
+              </span>
+              <span className="min-w-0 flex-1 text-meta text-muted-foreground">
+                Allow this code on {joining.name}, or on a device {joining.name}{" "}
+                already lets in. It waits 5 minutes.
+              </span>
+            </div>
+          ) : (
+            <p className="flex items-center gap-2 text-meta text-muted-foreground">
+              <Spinner className="size-3" />
+              Asking {joining.name}…
+            </p>
+          )}
+          <div className="flex justify-end">
+            <Button size="sm" variant="ghost" onClick={joining.stop}>
+              Cancel
+            </Button>
+          </div>
+        </div>
       )}
       {installing && (
         <Installing

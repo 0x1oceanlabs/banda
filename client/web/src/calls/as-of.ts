@@ -64,8 +64,8 @@ function isRows(value: unknown): value is Rows {
 export const ROWS: Shelf<Rows> = { name: "rows@1", is: isRows }
 
 /** Where a host's key goes: its ssh address and the `banda` it runs. */
-const whereOf = (host: Pick<HostState, "ssh" | "banda">) =>
-  JSON.stringify([host.ssh, host.banda ?? null])
+const whereOf = (host: Pick<HostState, "ssh" | "door" | "banda">) =>
+  JSON.stringify([host.ssh ?? host.door ?? null, host.banda ?? null])
 
 /**
  * What `cache` kept of the other machines' rows, read once for each as

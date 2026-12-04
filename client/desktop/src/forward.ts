@@ -168,7 +168,7 @@ export class Forwards extends Context.Service<
          * whether it listens, and then it runs until ssh ends or the
          * machine is no longer live. */
         const run = (
-          machine: HostState,
+          machine: HostState & { ssh: string },
           port: number,
           here: number,
           ready: Deferred.Deferred<boolean>,
@@ -245,11 +245,24 @@ export class Forwards extends Context.Service<
             // One that listens since this open began to wait.
             const have = kept.get(`${host.name}:${port}`)
             if (have !== undefined) return asked(have, port, same)
+            // A port is carried by ssh, which a machine joined at its
+            // door has none of (ADR 0152, decision 2).
+            const { ssh } = host
+            if (ssh === undefined)
+              return yield* new Refused({
+                message: `${host.name} is reached at its door alone: add its ssh address in Settings → Machines to open its ports here.`,
+              })
             for (const here of same ? [port] : candidates(port)) {
               if (yield* taken(here)) continue
               const ready = yield* Deferred.make<boolean>()
               yield* Effect.forkIn(
-                run(host, port, here, ready, same ? SIGN_IN : undefined),
+                run(
+                  { ...host, ssh },
+                  port,
+                  here,
+                  ready,
+                  same ? SIGN_IN : undefined
+                ),
                 scope
               )
               if (yield* Deferred.await(ready)) return here
