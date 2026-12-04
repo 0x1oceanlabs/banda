@@ -13,18 +13,23 @@
       "x-class": "machine"
     },
     "hidden": {
+      "title": "Hidden files",
       "description": "Whether a Files Pane shows hidden files, whose names start with a\ndot. Each Pane can show them or not for itself.",
       "type": "boolean",
+      "x-person": true,
       "x-class": "device"
     },
     "ignored": {
+      "title": "Ignored files",
       "description": "Whether a Files Pane shows what git ignores, greyed. Off hides it.",
       "type": "boolean",
+      "x-person": true,
       "x-class": "device"
     },
     "editor": {
       "description": "The editor a file opens in, by its id, as `zed` or `vscode`: Files'\n\"Open in\", and a path in a reply with Ctrl or ⌘. Empty is the first\none found on this machine.",
       "type": "string",
+      "x-person": true,
       "x-class": "device"
     },
     "previewers": {
@@ -38,6 +43,7 @@
     "thumbnails": {
       "description": "Whether a row of the tree shows a picture's small picture in place\nof its icon. Off keeps the tree quiet; the Gallery shows them\nalways.",
       "type": "boolean",
+      "x-person": true,
       "x-class": "device"
     }
   },
