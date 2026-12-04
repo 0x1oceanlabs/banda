@@ -23,7 +23,7 @@ pub struct FontSettings {
     pub mono: Option<String>,
     /// The interface's usual text, in pixels; everything measured in text
     /// grows with it, as with a zoom.
-    #[schemars(range(min = 8, max = 32))]
+    #[schemars(range(min = 8, max = 32), extend("x-person" = true))]
     pub size: Option<f64>,
 }
 

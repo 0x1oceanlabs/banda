@@ -1,7 +1,14 @@
 import { rowsOf } from "@banda/contract/settings"
 import { expect, test } from "vitest"
 import { modules } from "../modules"
-import { groupsOf, parseLink, search, SECTIONS, switches } from "./sections"
+import {
+  groupsOf,
+  parseLink,
+  restOf,
+  search,
+  SECTIONS,
+  switches,
+} from "./sections"
 
 test("each section has an id of its own, so a link can open any of them", () => {
   const ids = SECTIONS.map((section) => section.id)
@@ -95,11 +102,11 @@ test("the Tiling has a section of its own: the Flow, the widths and the rules (A
   // The Flow left Agents, and the widths left Appearance, where what is
   // the screen's stays.
   expect(keysOf("agents")).not.toContain("flow")
-  expect(keysOf("appearance").filter((key) => /^columns\b/.test(key))).toEqual([
-    "columns.center",
-    "columns.min",
-    "columns.snap",
-  ])
+  expect(
+    restOf(sectionOf("appearance"))
+      .map((row) => row.key)
+      .filter((key) => /^columns\b/.test(key))
+  ).toEqual(["columns.center", "columns.min", "columns.snap"])
 })
 
 test("a search finds the Flow, the widths, the steps and the rules in the Tiling's section, and a link opens each", () => {
@@ -147,10 +154,15 @@ test("Appearance draws the theme, the mode, the glass, the corners and the accen
   // The old radius is read from a file still, and drawn no more.
   expect(keys).not.toContain("radius")
   expect(rowsOf("look.toml").map((row) => row.key)).toContain("radius")
-  // The rest of look.toml stays, as the schema draws it.
-  expect(keys).toEqual(
+  // Of the rest of look.toml, it draws the keys marked a Person's; the
+  // others are no rows, and the search finds them (ADR 0149).
+  expect(keys).toEqual(["font.size"])
+  const rest = restOf(sectionOf("appearance")).map((row) => row.key)
+  expect(rest).toEqual(
     expect.arrayContaining(["tile.border", "gaps.inner", "shape.window"])
   )
+  for (const key of ["theme", "mode", "desk.glass", "radius", "font.size"])
+    expect(rest).not.toContain(key)
   const found = (words: string) =>
     search(words)
       .filter(({ section }) => section.id === "appearance")

@@ -40,6 +40,9 @@ export type Schema = {
   /** Of a file, and of a top-level key that is not as its file: whose
    * copy it is (ADR 0101, decision 3). */
   "x-class"?: Class
+  /** Of a key: a Person changes it, so the settings draw it as a row
+   * (ADR 0149, decision 1). */
+  "x-person"?: boolean
 }
 
 /** Every settings file Banda reads, by name, with its schema. */
@@ -91,6 +94,10 @@ export type Row = {
   /** Its doc comment in Rust. */
   about: string
   control: Control
+  /** Its struct marks it a Person's (ADR 0149, decision 1): a section
+   * draws it. A key with no mark is found by the search, the file and
+   * the skill. */
+  person: boolean
 }
 
 /** The rows of `file`, in the order its struct has them. */
@@ -115,6 +122,7 @@ export function rowsOf(file: string): Row[] {
         title: property.title ?? titleOf(name),
         about: oneLine(property.description ?? resolved.description ?? ""),
         control: controlOf(schema, resolved),
+        person: property["x-person"] === true,
       })
     }
   }

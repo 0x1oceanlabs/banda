@@ -45,12 +45,14 @@ import {
   ExternalLinkIcon,
   LaptopIcon,
   SearchIcon,
+  SparklesIcon,
 } from "lucide-react"
 import { problemWords } from "../bar/problems/Problems"
 import { useLookConfig, useLookProblems, useLookSettings } from "../look"
 import {
   groupsOf,
   ownFile,
+  restOf,
   parseLink,
   search,
   SECTIONS,
@@ -66,7 +68,7 @@ import {
   routingOnly,
   usePaneHandles,
 } from "../tiling/mount"
-import { kindOf } from "../registry"
+import { kindOf, usual } from "../registry"
 import { MachinePill } from "../window/named"
 import { classOf, throughEngine, useMachineSettings } from "./machine-settings"
 import { device } from "../boot"
@@ -248,8 +250,15 @@ export function Settings({
     )
   }
   const sectionGroups = groupsOf(section)
+  // What its files hold and it does not draw (ADR 0149): the one a link
+  // or the search names is drawn, and the foot says how many there are.
+  const rest = restOf(section)
+  const pointed = rest.find((r) => r.key === at.key)
   const shown = new Set(
-    sectionGroups.flatMap((g) => g.rows.map((r) => `${r.file}:${r.key}`))
+    [
+      ...sectionGroups.flatMap((g) => g.rows),
+      ...(pointed ? [pointed] : []),
+    ].map((r) => `${r.file}:${r.key}`)
   )
   // A group that is not whose its file is says so at its heading, or at
   // the rows that differ.
@@ -274,6 +283,12 @@ export function Settings({
     (wrong.get(name) ?? NONE).filter((p) => !shown.has(`${name}:${p.key}`))
   )
   const own = ownFile(section)
+  const more = rest.length > 0 && own !== undefined && on === undefined
+  const start = usual?.id
+  const ask =
+    start && acts.run
+      ? (file: string) => acts.run?.(start, { ask: askFor(file) })
+      : undefined
 
   // A Pane as wide as a column: in a narrow one, the sections are a row
   // of icons over the page; in a wide one, a list beside it.
@@ -412,9 +427,12 @@ export function Settings({
                         {section.about}
                       </p>
                     </div>
-                    {own && on === undefined && section.openFile !== false && (
-                      <OpenFile file={own} words="Open file" />
-                    )}
+                    {own &&
+                      on === undefined &&
+                      !more &&
+                      section.openFile !== false && (
+                        <OpenFile file={own} words="Open file" />
+                      )}
                     {own && on !== undefined && machine.paths[own] && (
                       <ThereFile path={machine.paths[own]} on={shownOn} />
                     )}
@@ -426,7 +444,17 @@ export function Settings({
                   )}
                   {bodyLine && firstLine}
                   {groups}
+                  {pointed && (
+                    <Group title={`In ${pointed.file}`}>{row(pointed)}</Group>
+                  )}
                   {section.Foot && <section.Foot {...body} />}
+                  {more && (
+                    <More
+                      file={own}
+                      count={rest.length}
+                      onAsk={ask && (() => ask(own))}
+                    />
+                  )}
                   {!bodyLine && firstLine}
                   {restLines}
                   {above.length > 0 && (
@@ -573,6 +601,48 @@ function FileLine({
       <span aria-hidden>·</span>
       <WhoseMark of={of} named={named} />
     </p>
+  )
+}
+
+/** What the Apps' usual Action, a new Task, asks its Agent, to change
+ * `file` for the Person (ADR 0149, decision 3): the Agent asks what, and
+ * sets it. */
+const askFor = (file: string) =>
+  `I want to change Banda's settings in ${file}. Read the Banda skill on it, ask me what I want to change, then set it with the settings tools.`
+
+/** A section's foot (ADR 0149, decision 3): how many keys its file
+ * holds that the section does not draw, and the two ways to them. */
+function More({
+  file,
+  count,
+  onAsk,
+}: {
+  file: string
+  count: number
+  onAsk?: () => void
+}) {
+  return (
+    <div
+      data-settings-more=""
+      className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-card bg-foreground/4 px-4 py-3"
+    >
+      <SparklesIcon className="size-4 shrink-0 text-muted-foreground" />
+      <div className="min-w-0 flex-1">
+        <p className="text-ui font-medium">Want something finer?</p>
+        <p className="text-meta text-muted-foreground">
+          {count} more {count === 1 ? "key lives" : "keys live"} in {file}. Say
+          what you want, and an Agent sets it.
+        </p>
+      </div>
+      <div className="flex items-center gap-1.5">
+        <OpenFile file={file} words={`Open ${file}`} />
+        {onAsk && (
+          <Button size="sm" onClick={onAsk}>
+            Ask an Agent
+          </Button>
+        )}
+      </div>
+    </div>
   )
 }
 

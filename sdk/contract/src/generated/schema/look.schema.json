@@ -670,7 +670,8 @@
           "type": "number",
           "format": "double",
           "minimum": 8,
-          "maximum": 32
+          "maximum": 32,
+          "x-person": true
         }
       },
       "additionalProperties": false
