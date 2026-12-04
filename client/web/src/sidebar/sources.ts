@@ -22,10 +22,10 @@ import { sameData, sameEach } from "@banda/core"
 import { useCallback, useContext, useDeferredValue, useMemo } from "react"
 import { useLaterClock, useLists } from "../calls/stores"
 import { type Named, NamingContext, useTiled } from "../tiling/kept"
-import { type Entry, focused, type Workspaces } from "../tiling/model"
+import { type Column, focused, type Workspaces } from "../tiling/model"
 import { useNotNow } from "../trust/not-now"
 import { useElsewhere } from "./model/order"
-import type { Open, PaneRow } from "./model/panes"
+import type { Open, Opened, PaneRow } from "./model/panes"
 
 export function useSources() {
   return {
@@ -36,39 +36,60 @@ export function useSources() {
   }
 }
 
-/** Every Pane the workspaces hold, top down and along each Strip. */
-const held = (workspaces: Workspaces): readonly Entry[] =>
-  workspaces.list.flatMap((workspace) =>
-    workspace.columns.flatMap((column) => column.entries)
-  )
+/** Each workspace's columns, top down. */
+const columnsOf = (workspaces: Workspaces): readonly (readonly Column[])[] =>
+  workspaces.list.map((workspace) => workspace.columns)
 
-/** The same Panes: each as the Tiling holds it, which a key that moves
- * the focus keeps and compares no args; else by what they are. */
-const same = (a: readonly Entry[], b: readonly Entry[]) =>
-  sameEach(a, b) || sameData(a, b)
+/** The same columns: each as the Tiling holds it, which most keys keep
+ * and compare nothing of; else by what they are. */
+const same = (
+  a: readonly (readonly Column[])[],
+  b: readonly (readonly Column[])[]
+) => sameEach(a, b) || sameData(a, b)
+
+const focusOf = (workspaces: Workspaces) => focused(workspaces)?.id
 
 /**
- * The open Panes, for the list at the Window's left: the counts and the
- * small inbox list none, and read none. They are the same while none
- * opens, goes, moves or shows another thing: never anew as the focus
- * moves among them, nor as one is named anew, which its row alone draws
- * (`usePaneNamed`).
+ * The open Panes, top down and along each Strip, each with the Task its
+ * Group is (`Naming.tasks`), and the Task in focus: the one whose Pane,
+ * or whose Group's, has the focus. For the list at the Window's left:
+ * the counts and the small inbox list none, and read none. They follow
+ * the key that moved, opened or closed one: the list waits for no key's
+ * drawing (ADR 0088, decision 11). What a Pane is called is its row's
+ * alone to draw (`usePaneNamed`).
  */
-export function useOpenPanes(): readonly Open[] {
-  // After the key that moved, opened or closed one: the list waits for
-  // no key's drawing (ADR 0088, decision 11).
-  const entries = useDeferredValue(useTiled(held, same))
-  const { shows } = useContext(NamingContext)
-  return useMemo(
-    () =>
-      entries.map(({ id, project, pane }) => ({
-        id,
-        project,
-        pane,
-        shows: shows(pane),
-      })),
-    [entries, shows]
-  )
+export function useOpenPanes(): Opened {
+  const lists = useLists()
+  const columns = useDeferredValue(useTiled(columnsOf, same))
+  const focus = useDeferredValue(useTiled(focusOf))
+  const { shows, tasks } = useContext(NamingContext)
+  return useMemo(() => {
+    const all = columns.flatMap((workspace) => {
+      const owned = tasks(workspace)
+      return workspace.flatMap(({ entries, group }) =>
+        entries.map(({ id, project, pane }) => {
+          const thing = shows(pane)
+          const of = group === undefined ? undefined : owned.get(group)
+          // Its own Task, where it shows one an App lists.
+          const own =
+            thing !== null && lists[project]?.some((one) => one.id === thing)
+              ? `${project}:${thing}`
+              : undefined
+          const open: Open = {
+            id,
+            project,
+            pane,
+            shows: thing,
+            ...(of ? { task: of } : {}),
+          }
+          return { open, own }
+        })
+      )
+    })
+    const at = all.find(({ open }) => open.id === focus)
+    const task = at && (at.own ?? at.open.task)
+    return { open: all.map(({ open }) => open), ...(task ? { task } : {}) }
+  }, [columns, focus, lists, shows, tasks])
 }
 
 /** What the Window calls the Pane of `row` now (`Naming`), drawn again

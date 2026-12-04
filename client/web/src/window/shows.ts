@@ -10,7 +10,8 @@
 import { groupState } from "@banda/ui/components/banda-mark"
 import type { Listed, Lists, PaneState } from "@banda/ui/pane"
 import { listedIn, type Stores } from "../calls/stores"
-import { type Entry, isShowing } from "../tiling/model"
+import { ownersOf } from "../tiling/groups"
+import { type Column, type Entry, isShowing } from "../tiling/model"
 import type { Owner, Shows } from "../tiling/shows"
 
 /** The Tiling's port to `stores`, the same for the Window's life, with
@@ -50,4 +51,31 @@ function ownersIn(lists: Lists): ReadonlyMap<Owner, Listed> {
     if (listed.agent !== undefined && !owners.has(listed.agent))
       owners.set(listed.agent, listed)
   return owners
+}
+
+/**
+ * The Task each Group of `columns` is, by the Group's id, as its
+ * `project:thing` key: the Item of the Group's owner, as the Tiling says
+ * who that is (`ownersOf`), so the sidebar lists a Group's Panes with the
+ * Task whose Mark colours the Group (ADR 0143, decision 3). None for a
+ * Group no listed Item owns.
+ */
+export function groupTasks(
+  lists: Lists,
+  columns: readonly Column[],
+  showsOf: (pane: PaneState) => string | null
+): ReadonlyMap<string, string> {
+  const owners = ownersOf(
+    columns,
+    (entry) => listedIn(lists, entry, showsOf)?.agent
+  )
+  const tasks = new Map<string, string>()
+  for (const [group, owner] of owners)
+    for (const [project, listed] of Object.entries(lists)) {
+      const item = listed.find((one) => one.agent === owner)
+      if (!item) continue
+      tasks.set(group, `${project}:${item.id}`)
+      break
+    }
+  return tasks
 }

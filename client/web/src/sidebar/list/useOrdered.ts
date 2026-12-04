@@ -13,7 +13,7 @@ import type { Item } from "../model/flat"
 import type { Settings } from "../model/settings"
 import { stillOf } from "../model/still"
 import { useSources } from "../sources"
-import type { Open } from "../model/panes"
+import type { Opened } from "../model/panes"
 
 /** How long no card shows its actions by the pointer after a wheel, a
  * scroll or a key that moves in the list, in ms (spec S7a): a card that
@@ -43,7 +43,7 @@ export function useDrawn(
   { tab, more, folded, someday }: SidebarInput["view"],
   /** The open Panes, where they are listed too: the list at the Window's
    * left lists them, the counts and the small inbox do not. */
-  open?: readonly Open[]
+  opened?: Opened
 ) {
   // What every module lists; the Later clock, by which each Thread's
   // standing is read (ADR 0074); the other machines of `hosts.toml` the
@@ -58,7 +58,8 @@ export function useDrawn(
         elsewhere,
         settings,
         putOff,
-        open,
+        ...(opened ? { open: opened.open } : {}),
+        ...(opened?.task ? { focus: opened.task } : {}),
         view: { tab, more, folded, someday },
       }),
     [
@@ -68,7 +69,7 @@ export function useDrawn(
       elsewhere,
       settings,
       putOff,
-      open,
+      opened,
       tab,
       more,
       folded,
@@ -93,10 +94,14 @@ export function useOrdered(
   projects: readonly ProjectSummary[],
   settings: Settings,
   view: SidebarInput["view"],
-  open?: readonly Open[]
+  opened?: Opened
 ) {
   const { tab, more, folded } = view
-  const { drawn: fresh, now, putOff } = useDrawn(projects, settings, view, open)
+  const {
+    drawn: fresh,
+    now,
+    putOff,
+  } = useDrawn(projects, settings, view, opened)
   // The list as it was drawn when the pointer came over it; none while
   // the pointer is elsewhere.
   const [under, setUnder] = useState<readonly Item[]>()

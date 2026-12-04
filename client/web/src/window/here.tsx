@@ -23,7 +23,7 @@ import {
 import { inFront } from "@banda/ui/hooks/use-in-front"
 import { ItemsContext } from "@banda/ui/hooks/use-item"
 import { paneHost } from "@banda/ui/pane"
-import { type ReactNode, useContext, useEffect, useState } from "react"
+import { type ReactNode, useContext, useEffect, useMemo, useState } from "react"
 import type { Shows } from "../calls/sight"
 import { type Stores, StoresContext } from "../calls/stores"
 import { copyOf, labelOf, showsOf, useLabel } from "../registry"
@@ -43,6 +43,7 @@ import {
   type Workspace,
   type Workspaces,
 } from "../tiling/model"
+import { groupTasks } from "./shows"
 import { useSteady } from "./steady"
 
 /** What the Window and the device say besides the Tiling. */
@@ -172,13 +173,14 @@ export function useKeptHere(
 
 /** How the Window names its Panes where they are listed (`Naming`): what
  * a Pane says it shows now, else its kind's name, with its kind's icon. */
-const NAMING: Naming = {
+const namingOf = (stores: Stores): Naming => ({
   shows: showsOf,
+  tasks: (columns) => groupTasks(stores.items.get(), columns, showsOf),
   useNamed: ({ id, pane }) => {
     const { title, detail, Icon } = labelOf(pane, useLabel(id))
     return { title, detail, Icon }
   },
-}
+})
 
 /** What the Window keeps outside React, for all it draws to read by
  * selector: the items and the calls (ADR 0088, decision 7), Here, and
@@ -201,6 +203,7 @@ export function Kept({
   run: Run
   children: ReactNode
 }) {
+  const naming = useMemo(() => namingOf(stores), [stores])
   return (
     <StoresContext value={stores}>
       <ItemsContext value={stores.items}>
@@ -208,7 +211,7 @@ export function Kept({
           <TilingContext value={tiled.store}>
             <AsideContext value={tiled.aside}>
               <FlowContext value={tiled.flow}>
-                <NamingContext value={NAMING}>
+                <NamingContext value={naming}>
                   <RunContext value={run}>{children}</RunContext>
                 </NamingContext>
               </FlowContext>

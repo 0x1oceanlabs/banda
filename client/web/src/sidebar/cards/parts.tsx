@@ -14,6 +14,9 @@ import { projectLabel } from "@banda/ui/lib/projects"
 import { cn } from "@banda/ui/lib/utils"
 import { DiamondIcon } from "lucide-react"
 import type { ReactNode } from "react"
+import { useRun } from "@banda/core/react"
+import type { PaneRow } from "../model/panes"
+import { usePaneNamed } from "../sources"
 import {
   PULL_GLYPHS,
   type PullChip as Pull,
@@ -213,3 +216,47 @@ export function Strayed() {
     </span>
   )
 }
+
+/** One open Pane of a Task's Group, by its kind's icon: a click goes to
+ * it, and its name is its tooltip. */
+function PaneIcon({ pane }: { pane: PaneRow }) {
+  const run = useRun()
+  const { Icon, title } = usePaneNamed(pane)
+  if (!Icon) return null
+  return (
+    <button
+      type="button"
+      tabIndex={-1}
+      aria-label={title}
+      title={title}
+      data-pane-icon={pane.id}
+      className="flex shrink-0 rounded-small text-muted-foreground/70 outline-none hover:text-foreground"
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={(event) => {
+        // The icon's own: not the card's click under it.
+        event.stopPropagation()
+        run("pane.pick", { entry: pane.id })
+      }}
+    >
+      <Icon className="size-3" />
+    </button>
+  )
+}
+
+/** The open Panes of a Task's Group, small and muted on its card's line
+ * 3 (ADR 0143, decision 3): the first few, then how many more. */
+export function PaneIcons({ panes }: { panes: readonly PaneRow[] }) {
+  const shown = panes.slice(0, PANE_ICONS)
+  const more = panes.length - shown.length
+  return (
+    <span data-panes="" className="flex shrink-0 items-center gap-1">
+      {shown.map((pane) => (
+        <PaneIcon key={pane.id} pane={pane} />
+      ))}
+      {more > 0 && <Meta>+{more}</Meta>}
+    </span>
+  )
+}
+
+/** How many of a Group's Panes a card shows by their icons. */
+const PANE_ICONS = 4

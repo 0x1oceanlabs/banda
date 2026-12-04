@@ -1,12 +1,16 @@
 /**
  * The open Panes the sidebar lists (ADR 0143, decision 3): each thing
- * stands in it once. A Pane that shows a Task is that Task's row already;
- * every other one stands in the last section, "Panes", in the order of
- * the workspaces and of each Strip. Pure. What each is called is the
+ * stands in it once. A Pane that shows a Task is that Task's row already.
+ * A Pane of a Task's Group stands with that Task's card, where the tab
+ * draws it: as rows under it for the Task in focus, as icons on it for
+ * any other. Every other one stands in the last section, "Panes", in the
+ * order of the workspaces and of each Strip. Pure. What each is called is the
  * Window's to say, where its row is drawn (`Named`).
  */
 import type { ProjectId, ProjectSummary } from "@banda/contract"
 import type { Lists, PaneState } from "@banda/ui/pane"
+import type { Item } from "./flat"
+import { rowKey } from "./rows"
 
 /** An open Pane as its source gives it: its id on the workspaces, its
  * Project, what it is, and the one thing it shows, as an Item's id; none
@@ -16,11 +20,17 @@ export type Open = {
   project: ProjectId
   pane: PaneState
   shows: string | null
+  /** The Task its Group is, as that Task's `project:thing` key. */
+  task?: string
 }
+
+/** The open Panes, and the Task in focus: the one whose Pane, or whose
+ * Group's, has the focus, by its `project:thing` key. */
+export type Opened = { open: readonly Open[]; task?: string }
 
 /** A Pane's row: the Pane, and its Project as the list signs it, where
  * this machine has it. */
-export type PaneRow = Pick<Open, "id" | "project" | "pane"> & {
+export type PaneRow = Pick<Open, "id" | "project" | "pane" | "task"> & {
   summary?: ProjectSummary
 }
 
@@ -34,10 +44,61 @@ export function panesOf(
   lists: Lists,
   projects: readonly ProjectSummary[]
 ): PaneRow[] {
-  return open.flatMap(({ id, project, pane, shows }) => {
+  return open.flatMap(({ id, project, pane, shows, task }) => {
     if (shows !== null && lists[project]?.some((one) => one.id === shows))
       return []
     const summary = projects.find((known) => known.id === project)
-    return [{ id, project, pane, ...(summary ? { summary } : {}) }]
+    return [
+      {
+        id,
+        project,
+        pane,
+        ...(task ? { task } : {}),
+        ...(summary ? { summary } : {}),
+      },
+    ]
   })
+}
+
+/**
+ * `items` with the Panes of each Task's Group at its card: under the card
+ * of `focus`, the Task in focus, as stops of their own; on any other, for
+ * the card to draw as icons. `loose` are the rest, a Task's Panes whose
+ * card the tab does not draw among them: the section "Panes".
+ */
+export function withPanes(
+  items: readonly Item[],
+  rows: readonly PaneRow[],
+  focus: string | undefined
+): { items: Item[]; loose: PaneRow[] } {
+  const owned = new Map<string, PaneRow[]>()
+  for (const row of rows)
+    if (row.task) owned.set(row.task, [...(owned.get(row.task) ?? []), row])
+  const drawn = new Set<string>()
+  const placed = items.flatMap((item): Item[] => {
+    if (item.kind !== "card") return [item]
+    const key = rowKey(item.entry.row)
+    const panes = owned.get(key)
+    // Once: a Task drawn twice, as under two parents, keeps its Panes at
+    // its first card.
+    if (!panes || drawn.has(key)) return [item]
+    drawn.add(key)
+    if (key !== focus) return [{ ...item, panes }]
+    const { region, place, host } = item
+    return [
+      item,
+      ...panes.map((pane): Item => ({
+        kind: "piece",
+        key: paneKey(pane.id),
+        region,
+        ...(place === undefined ? {} : { place }),
+        ...(host === undefined ? {} : { host }),
+        piece: { kind: "pane", key: paneKey(pane.id), pane, under: true },
+      })),
+    ]
+  })
+  return {
+    items: placed,
+    loose: rows.filter((row) => !row.task || !drawn.has(row.task)),
+  }
 }

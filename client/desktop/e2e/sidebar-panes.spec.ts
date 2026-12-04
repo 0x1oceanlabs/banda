@@ -5,6 +5,7 @@
 import { expect, test } from "@playwright/test"
 import {
   firstThread,
+  leaveSidebar,
   openNew,
   openTerminal,
   sidebarOf,
@@ -65,4 +66,53 @@ test("the open Panes that are no Task's close the Inbox, each stands once, and a
   // The other tabs list no Pane.
   await sidebar.getByRole("tab", { name: /Working/ }).click()
   await expect(panes).toHaveCount(0)
+})
+
+test("a Group's Panes stand with its Task: rows under its card while it is in focus, icons on it else, and each goes to its Pane (ADR 0143, decision 3)", async () => {
+  window = await startWindow()
+  const { page } = window
+  const { composer, thread } = await firstThread(page)
+  const sidebar = sidebarOf(page)
+  const list = sidebar.getByRole("listbox")
+  // The reply starts with “You said: ”, so a fence cannot.
+  await composer.fill("Some code:\n\n```bash\necho hi\n```")
+  await composer.press("Enter")
+  const card = list.locator("[data-card]")
+  await expect(card).toHaveCount(1)
+
+  // Run opens a terminal in the Task's Group, with the focus: it is a row
+  // under the Task's card, and none of "Panes".
+  await thread
+    .locator("[data-quotable] [data-streamdown=code-block]")
+    .getByRole("button", { name: "Run", exact: true })
+    .click()
+  const focused = page.locator('section[data-tile][data-focused="true"]')
+  await expect(
+    focused.getByRole("region", { name: "Terminal screen" })
+  ).toBeVisible()
+  const terminal = (await focused.getAttribute("data-tile"))!
+  const row = list.locator(`[data-pane="${terminal}"]`)
+  await expect(row).toBeVisible()
+  await expect(list.locator('[data-place="Panes"]')).toHaveCount(0)
+  await expect(card.locator("[data-pane-icon]")).toHaveCount(0)
+
+  // A terminal the Person opens by a key stands beside the Group, and in
+  // "Panes" (ADR 0134); the focus there, the Task's Pane is an icon on
+  // its card, and its row is gone.
+  await page.keyboard.press("Control+Alt+Enter")
+  await expect(focused).not.toHaveAttribute("data-tile", terminal)
+  const icon = card.locator(`[data-pane-icon="${terminal}"]`)
+  await expect(icon).toBeVisible()
+  await expect(row).toHaveCount(0)
+  await expect(list.locator('[data-place="Panes"] [data-pane]')).toHaveCount(1)
+
+  // The icon goes to its Pane. Its row comes back under the card once
+  // the pointer leaves the list: none comes in under it (ADR 0098,
+  // decision 6).
+  await icon.click()
+  await expect(focused).toHaveAttribute("data-tile", terminal)
+  await expect(icon).toBeVisible()
+  await leaveSidebar(page)
+  await expect(row).toBeVisible()
+  await expect(icon).toHaveCount(0)
 })

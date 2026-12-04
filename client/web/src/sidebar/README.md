@@ -37,17 +37,29 @@ it; `client/web/README.md` says what it shows.
 ## The open Panes
 
 Each thing stands in the list once (ADR 0143, decision 3; `model/panes.ts`).
-A Pane that shows a Task is that Task's row. Every other open Pane
-stands in a last section, "Panes", which closes the Inbox under every
-machine's part, in the order of the workspaces and of each Strip: its
-kind's icon, what it is called now, its detail and its Project's Sign
-(`list/PaneRow.tsx`). A Pane of a Task's Group stands there too, until it
-stands under that Task's card (#2036, stage 5b). What a Pane is called is
+A Pane that shows a Task is that Task's row.
+
+A Pane of a Task's Group stands with that Task's card, where the tab
+draws it: as rows under the card for the Task in focus, the one whose
+Pane or whose Group's has the focus; as its kind's icon on line 3 of any
+other's card, the first four and how many more (`PaneIcons`). Which Task
+a Group is the Tiling says, by the Group's owner (`Naming.tasks`, from
+`ownersOf`): what the Task's Agent opened and what the Person opened from
+inside it (ADR 0134), never what a key opened beside it.
+
+Every other open Pane stands in a last section, "Panes", which closes the
+Inbox under every machine's part, in the order of the workspaces and of
+each Strip: its kind's icon, what it is called now, its detail and its
+Project's Sign (`list/PaneRow.tsx`).
+
+A click on a row or an icon, or Enter on a row picked, goes to the Pane
+by its id (`pane.pick` with `entry`), as one that shows no one thing, a
+terminal, would open again by its kind and args. What a Pane is called is
 the Window's to say (`Naming` in `tiling/kept.ts`), and its row alone is
-drawn again as it changes. The counts and the small inbox list no Pane. A
-click, or Enter on the pick, goes to it by its id (`pane.pick` with
-`entry`), as one that shows no one thing, a terminal, would open again by
-its kind and args.
+drawn again as it changes. The counts and the small inbox list no Pane.
+Under the pointer no row comes in under a card: a Task that comes into
+focus there keeps its Panes as icons until the pointer leaves
+(`model/still.ts`).
 
 A new kind of row comes in as a source in `sources.ts` and a piece of
 `model/flat.ts`, through the same pick and keys.

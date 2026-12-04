@@ -7,6 +7,7 @@
  * moment and a kind, put into words as it is drawn, against the minute
  * the cards are drawn as of (`useMinute`).
  */
+import type { PaneRow } from "../model/panes"
 import type { ProjectSummary } from "@banda/contract"
 import type { DoingKind } from "@banda/contract/agents"
 import type { Named } from "@banda/contract/machines"
@@ -87,6 +88,9 @@ export type Slot =
   | { kind: "machine"; host?: string; machine: Named; named: boolean }
   /** Its Harness's emblem. */
   | { kind: "harness"; id: string; name: string }
+  /** The open Panes of its Group, each by its kind's icon (ADR 0143,
+   * decision 3). */
+  | { kind: "panes"; panes: readonly PaneRow[] }
   /** On line 3, that its machine is out of reach, and since when
    * (`CardModel.away`, `awayShort`): after a dot where the machine shows
    * before it, "arc · away 12m" (decision 18). */
@@ -161,6 +165,8 @@ export type CardOf = {
   strayed?: boolean
   /** Its parent, when another Agent started it (`inbox.ts`). */
   child?: Child
+  /** The open Panes of its Group, where it is not the Task in focus. */
+  panes?: readonly PaneRow[]
 }
 
 /** Each call's word, by its colour. */
@@ -213,6 +219,9 @@ export function cardOf(input: CardOf): CardModel {
           ? []
           : [{ kind: "project", project: row.project }],
       right: [
+        ...(input.panes?.length
+          ? [{ kind: "panes" as const, panes: input.panes }]
+          : []),
         ...(machine ? [machineSlot(row, machine)] : []),
         ...(away === undefined
           ? []
@@ -544,6 +553,10 @@ function slotSaid(slot: Slot, now: number): string[] {
       return [projectLabel(slot.project)]
     case "machine":
       return [slot.machine.name]
+    case "panes":
+      return [
+        `${slot.panes.length} open ${slot.panes.length === 1 ? "Pane" : "Panes"}`,
+      ]
     case "harness":
       return [slot.name]
     case "diff":

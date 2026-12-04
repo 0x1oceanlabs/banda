@@ -26,9 +26,9 @@ const PANES_REGION = `region:${PANES}`
 export const closes = (item: Item): boolean => item.region === PANES_REGION
 
 export type Piece =
-  | Exclude<Block, { kind: "rows" | "panes" }>
-  /** One open Pane, in the section "Panes". */
-  | { kind: "pane"; key: string; pane: PaneRow }
+  | Exclude<Block, { kind: "rows" }>
+  /** One open Pane: in the section "Panes", or `under` its Task's card. */
+  | { kind: "pane"; key: string; pane: PaneRow; under?: true }
 
 /** One item of the list, in its region: a card, or a piece. */
 export type Item = {
@@ -50,6 +50,9 @@ export type Item = {
       block: string
       stand: Stand
       entry: Entry
+      /** The Panes of its Task's Group, which its card draws as icons;
+       * none for the Task in focus, whose Panes are rows under it. */
+      panes?: PaneRow[]
     }
   | { kind: "piece"; piece: Piece }
 )
@@ -131,20 +134,30 @@ export function itemsOf(blocks: readonly Block[]): Item[] {
       case "more":
         put(block)
         break
-      case "panes":
-        at = { region: PANES_REGION, place: PANES }
-        grouped = false
-        put({
-          kind: "head",
-          key: `${block.key}:head`,
-          label: PANES,
-          count: block.rows.length,
-        })
-        for (const pane of block.rows)
-          put({ kind: "pane", key: paneKey(pane.id), pane })
-        break
     }
   return items
+}
+
+/** The section "Panes" of `rows`, which closes the list: its head with
+ * their count, and each as a stop. None for no rows. */
+export function panesSection(rows: readonly PaneRow[]): Item[] {
+  if (rows.length === 0) return []
+  const at = { region: PANES_REGION, place: PANES }
+  const head: Piece = {
+    kind: "head",
+    key: "panes:head",
+    label: PANES,
+    count: rows.length,
+  }
+  return [
+    { kind: "piece", key: head.key, ...at, piece: head },
+    ...rows.map((pane): Item => ({
+      kind: "piece",
+      key: paneKey(pane.id),
+      ...at,
+      piece: { kind: "pane", key: paneKey(pane.id), pane },
+    })),
+  ]
 }
 
 /** What parts `item` from the one above it, in px. */

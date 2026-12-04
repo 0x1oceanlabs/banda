@@ -14,7 +14,7 @@ import { type Readable, useStore } from "@banda/core/react"
 import type { LucideIcon } from "lucide-react"
 import { createContext, useContext } from "react"
 import type { PaneState } from "@banda/ui/pane"
-import type { Entry, Workspaces } from "./model"
+import type { Column, Entry, Workspaces } from "./model"
 import { WAITING } from "./unheard"
 
 /** What the Window gives of its Tiling to what it draws. */
@@ -60,6 +60,10 @@ export type Named = {
 export type Naming = {
   /** The one thing a Pane shows, if it shows one, as an Item's id. */
   shows: (pane: PaneState) => string | null
+  /** What each Group of a workspace's `columns` stands with where they
+   * are listed, by the Group's id: its owner's row, by its key, as the
+   * Window has it now. */
+  tasks: (columns: readonly Column[]) => ReadonlyMap<string, string>
   /** What the Pane of `entry` is called now, drawn again only as it says
    * another name: a hook. */
   useNamed: (entry: Pick<Entry, "id" | "pane">) => Named
@@ -68,6 +72,7 @@ export type Naming = {
 /** The Window's `Naming`: a Pane's kind where no Window says. */
 export const NamingContext = createContext<Naming>({
   shows: () => null,
+  tasks: () => new Map(),
   useNamed: ({ pane }) => ({ title: pane.kind, detail: null }),
 })
 

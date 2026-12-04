@@ -17,11 +17,15 @@ export function PaneRow({
   pane,
   stop,
   picked,
+  under = false,
 }: {
   pane: Row
   /** Its key among the list's stops. */
   stop: string
   picked: boolean
+  /** It stands under its Task's card, set in from it, with no Sign: its
+   * Project is the card's. */
+  under?: boolean
 }) {
   const open = useOpen()
   const current = useInFocus(pane.id)
@@ -36,6 +40,7 @@ export function PaneRow({
       tabIndex={-1}
       className={cn(
         "flex w-full min-w-0 items-center gap-2 rounded-control px-2 py-1 text-left text-ui text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground",
+        under && "pl-7",
         current && "bg-foreground/8 text-foreground"
       )}
       onMouseDown={(event) => event.preventDefault()}
@@ -50,7 +55,7 @@ export function PaneRow({
           {detail}
         </span>
       )}
-      {summary && (
+      {summary && !under && (
         <span className="shrink-0" title={projectLabel(summary)}>
           <ProjectSign project={summary} size={14} />
         </span>

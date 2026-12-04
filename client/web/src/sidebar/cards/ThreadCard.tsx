@@ -46,6 +46,7 @@ import {
   Diff,
   MarkCell,
   Meta,
+  PaneIcons,
   Parent,
   ProjectName,
   PullChip,
@@ -310,6 +311,8 @@ function Piece({
         </MachineCard>
       )
     }
+    case "panes":
+      return <PaneIcons panes={slot.panes} />
     case "harness":
       // Its account's emblem (ADR 0093, decision 1).
       return <Emblem of={emblemOf(harnesses, slot.id, slot.name)} />

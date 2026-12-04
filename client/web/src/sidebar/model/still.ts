@@ -8,6 +8,7 @@
  * hand. Pure, so plain tests cover it.
  */
 import { closes, type Item } from "./flat"
+import type { PaneRow } from "./panes"
 
 /** Whether `item` draws a card: a Thread's, or a Project's that waits. */
 const card = (item: Item) =>
@@ -25,14 +26,40 @@ export function stillOf(
   fresh: readonly Item[]
 ): Item[] {
   const byKey = new Map(fresh.map((item) => [item.key, item]))
+  // The rows `fresh` has under a card that `drawn` has not, by that card.
+  const had = new Set(drawn.map((item) => item.key))
+  const waiting = new Map<string, PaneRow[]>()
+  let above: string | undefined
+  for (const item of fresh) {
+    if (item.kind === "card") above = item.key
+    else if (item.piece.kind !== "pane" || !item.piece.under) above = undefined
+    else if (above !== undefined && !had.has(item.key))
+      waiting.set(above, [...(waiting.get(above) ?? []), item.piece.pane])
+  }
   // The Panes, which close the list, come and go at once: none of them
   // is above a card, so none moves one.
   const still = drawn.flatMap((item): Item[] => {
     if (closes(item)) return []
     const latest = byKey.get(item.key)
     if (latest?.kind === "piece" && item.kind === "piece") return [latest]
-    if (latest?.kind === "card" && item.kind === "card")
-      return [{ ...item, entry: latest.entry }]
+    if (latest?.kind === "card" && item.kind === "card") {
+      // Its Group's Panes that would come as rows under it wait on it as
+      // icons: no row comes in above a card under the pointer.
+      const panes = latest.panes ?? waiting.get(latest.key)
+      return [
+        {
+          kind: "card",
+          key: item.key,
+          region: item.region,
+          ...(item.place === undefined ? {} : { place: item.place }),
+          ...(item.host === undefined ? {} : { host: item.host }),
+          block: item.block,
+          stand: item.stand,
+          entry: latest.entry,
+          ...(panes ? { panes } : {}),
+        },
+      ]
+    }
     return []
   })
   return still.some(card) ? [...still, ...fresh.filter(closes)] : [...fresh]

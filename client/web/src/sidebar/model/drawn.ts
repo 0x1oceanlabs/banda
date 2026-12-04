@@ -18,7 +18,7 @@ import type { Count } from "@banda/contract/sidebar"
 import { loudest, type MarkState, works } from "@banda/ui/lib/mark-state"
 import type { Lists } from "@banda/ui/pane"
 import { isAway, lookOf, takes } from "@banda/ui/status"
-import { type Item, itemsOf } from "./flat"
+import { type Item, itemsOf, panesSection } from "./flat"
 import {
   inboxOf,
   projectCallsOf,
@@ -26,7 +26,7 @@ import {
   type TabCount,
   type Zero,
 } from "./inbox"
-import { type Open, panesOf } from "./panes"
+import { type Open, panesOf, withPanes } from "./panes"
 import { type Elsewhere, type Row, rowsOf } from "./rows"
 import type { Settings } from "./settings"
 
@@ -52,6 +52,9 @@ export type SidebarInput = {
    * workspaces and of each Strip; none where they are not listed, as in
    * the bar's small inbox. */
   open?: readonly Open[]
+  /** The Task in focus, by its `project:thing` key: its Group's Panes
+   * are rows under its card. */
+  focus?: string
   /** How the Person has the list in view. */
   view: {
     tab: Tab
@@ -114,6 +117,7 @@ export function sidebarOf({
   settings,
   putOff,
   open = [],
+  focus,
   view,
 }: SidebarInput): Drawn {
   const rows = [
@@ -131,11 +135,18 @@ export function sidebarOf({
       none: projects.every((project) => project.scratch),
     }
   )
-  const loose = panesOf(open, lists, projects)
   // What is put away, Later or archived, the bar counts not, nor looks at.
   const present = rows.flatMap((row) =>
     isAway(row.stand) ? [] : [{ row, look: lookOf(row.listed, now).look }]
   )
+  // In the Inbox, each open Pane that is no Task's: with its Group's Task
+  // where the tab draws its card, else in "Panes", which closes the list
+  // (ADR 0143, decision 3).
+  const listed = (items: Item[]): Item[] => {
+    if (view.tab !== "inbox" || open.length === 0) return items
+    const placed = withPanes(items, panesOf(open, lists, projects), focus)
+    return [...placed.items, ...panesSection(placed.loose)]
+  }
   const countOf = (count: Count): BarCount => {
     const taken = present.filter(({ row }) =>
       takes(count, row.stand, row.listed.mark)
@@ -147,12 +158,7 @@ export function sidebarOf({
   }
   return {
     ...inbox,
-    // The Panes that are no Task's close the Inbox (ADR 0143, decision 3).
-    items: itemsOf(
-      view.tab === "inbox" && loose.length > 0
-        ? [...blocks, { kind: "panes", key: "panes", rows: loose }]
-        : blocks
-    ),
+    items: listed(itemsOf(blocks)),
     counts: {
       asking: countOf("asking"),
       done: countOf("done"),
