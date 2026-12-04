@@ -92,6 +92,12 @@ impl Scanner {
     }
 }
 
+/// `project`'s servers now, read once: for what asks one time, as a
+/// Task that leaves the Project (ADR 0150, decision 10).
+pub async fn now(project: ProjectId) -> Servers {
+    of(project, &look().await)
+}
+
 /// `project`'s servers out of every Project's.
 fn of(project: ProjectId, found: &[Found]) -> Servers {
     Servers {

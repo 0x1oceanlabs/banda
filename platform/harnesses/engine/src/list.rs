@@ -305,6 +305,39 @@ impl Harness {
             .await?
     }
 
+    /// The journal of `session` in its home, for a Harness that keeps
+    /// its sessions there and not in the Project, as Codex: the file,
+    /// and its place beneath the home's sessions, by which it goes to
+    /// another machine (ADR 0150, decision 9). None for any other, and
+    /// where there is none.
+    pub async fn journal(&self, session: &str) -> std::io::Result<Option<(PathBuf, PathBuf)>> {
+        let Some(home) = self.journals_home() else {
+            return Ok(None);
+        };
+        let session = session.to_owned();
+        tokio::task::spawn_blocking(move || shadow::journal(&home, &session)).await?
+    }
+
+    /// Takes the journal `from`, carried from another machine, to `at`
+    /// in its home, so `session` goes on here ([`shadow::take_journal`]).
+    /// Refused by a Harness that keeps no session in its home.
+    pub async fn take_journal(&self, at: &Path, from: &Path, session: &str) -> std::io::Result<()> {
+        let Some(home) = self.journals_home() else {
+            return Err(std::io::Error::other("its sessions are not in its home"));
+        };
+        let (at, from, session) = (at.to_owned(), from.to_owned(), session.to_owned());
+        tokio::task::spawn_blocking(move || shadow::take_journal(&home, &at, &from, &session))
+            .await?
+    }
+
+    /// Its home, where its sessions stay in it: Codex's.
+    fn journals_home(&self) -> Option<PathBuf> {
+        let stays = self
+            .row()
+            .is_some_and(|row| row.sessions.is_none() && row.shadows);
+        stays.then(|| shadow::home(&self.env)).flatten()
+    }
+
     /// The entry as its process for a Project starts, from the entry and
     /// its [`Place`] alone (ADR 0108, decision 6): it, and every program
     /// it starts, an Agent's server too, carries the Project (ADR 0044,

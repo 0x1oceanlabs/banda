@@ -154,6 +154,98 @@ pub fn forget_reasoning(home: &Path, session: &str) -> io::Result<bool> {
     Ok(true)
 }
 
+/// The rollout of `session` in `home`, and where it is beneath the
+/// home's `sessions`: `2026/12/04/rollout-…-<session>.jsonl`. Codex
+/// finds a session's rollout by that place, so it goes to another
+/// machine's home by it (ADR 0150, decision 9).
+pub fn journal(home: &Path, session: &str) -> io::Result<Option<(PathBuf, PathBuf)>> {
+    let sessions = home.join("sessions");
+    let Some(file) = rollout(&sessions, session)? else {
+        return Ok(None);
+    };
+    let at = file.strip_prefix(&sessions).map(Path::to_owned);
+    Ok(at.ok().map(|at| (file, at)))
+}
+
+/// Whether `at` is where a rollout of `session` is beneath a home's
+/// `sessions`: plain names all the way, the rollout's own last, and a
+/// session named by an ID, in letters, digits and dashes.
+pub fn journal_at(at: &Path, session: &str) -> bool {
+    let plain = (at.components()).all(|part| matches!(part, std::path::Component::Normal(_)));
+    let name = at.file_name().unwrap_or_default().to_string_lossy();
+    let id = (1..=64).contains(&session.len())
+        && session
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-');
+    plain && id && name.starts_with("rollout-") && name.ends_with(&format!("-{session}.jsonl"))
+}
+
+/// The most a rollout that comes from another machine may hold: one
+/// larger stays there, and the session's history is handed instead.
+const MOST_JOURNAL: u64 = 256 * 1024 * 1024;
+
+/// Puts the rollout `from`, carried from another machine, at `at` beneath
+/// `home`'s `sessions`, for `session` to go on here.
+///
+/// - A rollout another account sealed its reasoning in comes without
+///   it, as this one cannot read it: the account is the one `home` is
+///   signed in to.
+/// - One there already is the session as this machine has it. The one
+///   that comes takes its place only where it goes on from it, as a
+///   session that left and comes back. Any other is refused, and
+///   nothing is written: no rollout here is another machine's to
+///   change.
+pub fn take_journal(home: &Path, at: &Path, from: &Path, session: &str) -> io::Result<()> {
+    let refused = |why: &str| io::Error::new(io::ErrorKind::InvalidInput, why.to_owned());
+    if !journal_at(at, session) {
+        return Err(refused("no rollout's place"));
+    }
+    if std::fs::metadata(from)?.len() > MOST_JOURNAL {
+        return Err(refused("a rollout too large to take"));
+    }
+    let text = std::fs::read_to_string(from)?;
+    let ours = sealed_by(&text).is_some() && sealed_by(&text) == signed_in(home);
+    let coming = match ours {
+        true => text,
+        false => unsealed(&text),
+    };
+    let to = home.join("sessions").join(at);
+    match std::fs::read_to_string(&to) {
+        Ok(here) if unsealed(&coming).starts_with(&unsealed(&here)) => {}
+        Ok(_) => return Err(refused("another rollout is there")),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error),
+    }
+    if let Some(folder) = to.parent() {
+        std::fs::create_dir_all(folder)?;
+    }
+    let new = to.with_extension("jsonl.banda");
+    std::fs::write(&new, coming)?;
+    banda_kernel::host::rename(&new, &to)
+}
+
+/// A rollout's lines but its reasoning.
+fn unsealed(rollout: &str) -> String {
+    (rollout.lines().filter(|line| !reasoning(line)))
+        .flat_map(|line| [line, "\n"])
+        .collect()
+}
+
+/// The account a rollout was written by, as its first line says.
+fn sealed_by(rollout: &str) -> Option<String> {
+    let first: serde_json::Value = serde_json::from_str(rollout.lines().next()?).ok()?;
+    let account = first.get("payload")?.get("creator_account_id")?.as_str()?;
+    Some(account.to_owned())
+}
+
+/// The account `home` is signed in to, as its `auth.json` names it.
+fn signed_in(home: &Path) -> Option<String> {
+    let said = std::fs::read(home.join("auth.json")).ok()?;
+    let said: serde_json::Value = serde_json::from_slice(&said).ok()?;
+    let account = said.get("tokens")?.get("account_id")?.as_str()?;
+    Some(account.to_owned())
+}
+
 /// Whether a rollout's line is a reasoning item.
 fn reasoning(line: &str) -> bool {
     if !line.contains("\"reasoning\"") {
@@ -308,5 +400,76 @@ mod tests {
             !forget_reasoning(dir.path(), "s2").unwrap(),
             "no such session"
         );
+    }
+
+    #[test]
+    fn a_rollout_goes_to_another_home_by_its_place_and_forgets_reasoning_another_account_sealed() {
+        let (dir, session) = (
+            tempfile::tempdir().unwrap(),
+            "01a242a9-f61c-7a03-af72-856ec2d51574",
+        );
+        let (ours, theirs, other) = (
+            dir.path().join("ours"),
+            dir.path().join("theirs"),
+            dir.path().join("other"),
+        );
+        let name = format!("2026/12/04/rollout-2026-12-04T21-06-04-{session}.jsonl");
+        let at = Path::new(&name);
+        let meta = r#"{"type":"session_meta","payload":{"creator_account_id":"acct-1"}}"#;
+        let thought =
+            r#"{"type":"response_item","payload":{"type":"reasoning","encrypted_content":"x"}}"#;
+        let said = r#"{"type":"response_item","payload":{"type":"message","role":"user"}}"#;
+        fs::create_dir_all(ours.join("sessions").join(at).parent().unwrap()).unwrap();
+        let text = format!("{meta}\n{thought}\n{said}\n");
+        fs::write(ours.join("sessions").join(at), &text).unwrap();
+        // Found in its home, with its place beneath the sessions.
+        let (file, found) = journal(&ours, session).unwrap().unwrap();
+        assert_eq!(found, at);
+        assert!(journal(&ours, "another").unwrap().is_none());
+
+        // A home signed in to the same account takes it whole.
+        let signed = |home: &Path, account: &str| {
+            fs::create_dir_all(home).unwrap();
+            let auth = format!(r#"{{"tokens":{{"account_id":"{account}"}}}}"#);
+            fs::write(home.join("auth.json"), auth).unwrap();
+        };
+        signed(&theirs, "acct-1");
+        take_journal(&theirs, at, &file, session).unwrap();
+        let read = |home: &Path| fs::read_to_string(home.join("sessions").join(at)).unwrap();
+        assert_eq!(read(&theirs), text);
+        // The session went on there and comes back: it takes the place
+        // of the one this home kept. One that does not go on from it is
+        // refused, and this home's stays.
+        let more = format!("{text}{said}\n");
+        fs::write(&file, &more).unwrap();
+        take_journal(&theirs, at, &file, session).unwrap();
+        assert_eq!(read(&theirs), more);
+        fs::write(&file, format!("{meta}\nanother\n")).unwrap();
+        take_journal(&theirs, at, &file, session).unwrap_err();
+        assert_eq!(read(&theirs), more);
+        fs::write(&file, &text).unwrap();
+
+        // Another account cannot read what the first sealed: it keeps
+        // the conversation, and forgets the reasoning.
+        signed(&other, "acct-2");
+        take_journal(&other, at, &file, session).unwrap();
+        assert_eq!(read(&other), format!("{meta}\n{said}\n"));
+
+        // A place that is no rollout's of that session is refused, and
+        // a session named in more than letters, digits and dashes.
+        let bad = [
+            format!("../rollout-x-{session}.jsonl"),
+            format!("/tmp/rollout-x-{session}.jsonl"),
+            "2026/rollout-x-other.jsonl".to_owned(),
+            format!("2026/notes-{session}.jsonl"),
+        ];
+        for bad in &bad {
+            assert!(
+                take_journal(&theirs, Path::new(bad), &file, session).is_err(),
+                "{bad}"
+            );
+        }
+        let odd = Path::new("2026/rollout-x-a.b.jsonl");
+        assert!(take_journal(&theirs, odd, &file, "a.b").is_err());
     }
 }

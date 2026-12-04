@@ -348,6 +348,15 @@ async fn carry(roads: &Reach, moved: &Carried, watch: &dyn Watch) -> Result<(), 
     let packed: Packed = said(roads.here(from, "agents.pack_task", ask).await?)?;
     let (id, ours_in) = (&packed.id, packed.copy.as_deref());
     watch.goes_on().await?;
+    // What an Agent started here that listens: its line there names it
+    // (ADR 0150, decision 10). A machine that knows none says none.
+    let listening: Vec<Value> = match roads.here(from, "terminal.servers", json!({})).await {
+        Ok(found) => (found["servers"].as_array().into_iter().flatten())
+            .filter(|server| server["by"] == "agent")
+            .map(|server| json!({ "port": server["port"], "program": server["program"] }))
+            .collect(),
+        Err(_) => Vec::new(),
+    };
 
     // What the move does with the folder's work (ADR 0116, decision 8).
     let folder_of = |answer: Result<Value, Refusal>| match answer {
@@ -413,7 +422,7 @@ async fn carry(roads: &Reach, moved: &Carried, watch: &dyn Watch) -> Result<(), 
     let copy = landed.as_ref().and_then(|landed| landed.copy.as_deref());
     let unpack = json!({
         "move": id, "sha256": packed.sha256, "from": roads.named(), "on": to.machine,
-        "folder": folder.is_some(), "copy": copy,
+        "folder": folder.is_some(), "copy": copy, "listening": listening,
     });
     if let Err(refusal) = door.call("agents.unpack_task", unpack).await {
         let Some(landed) = &landed else {
