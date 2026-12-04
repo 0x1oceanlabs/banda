@@ -727,9 +727,7 @@ test("a card's menu: a right click opens it at the pointer, Shift+F10 and the Me
   await page.keyboard.press("Delete")
   const ask = askOf(page, first)
   await expect(ask).toBeVisible()
-  await expect(ask).toContainText(
-    "Its messages and its worktree go. This can't be undone."
-  )
+  await expect(ask).toContainText("Its messages go. This can't be undone.")
   await expect(ask.getByRole("button", { name: "Cancel" })).toBeFocused()
   await page.keyboard.press("Enter")
   await expect(ask).toBeHidden()
