@@ -41,9 +41,16 @@ export const files = defineModule({
         const dir = typeof args.dir === "string" ? args.dir : ""
         // Opened from a Thread, it marks and follows that Thread's turns.
         const thread = at?.project === project ? at?.subject : undefined
+        // Beside a Pane in a Copy, the Project's folder asked for is the
+        // Copy's (ADR 0145, decision 10), which the Pane names once read.
+        const copy = at?.project === project ? at?.copy : undefined
         openTree(
           window,
-          { dir, ...(thread && { thread }) },
+          {
+            dir,
+            ...(thread && { thread }),
+            ...(dir === "" && copy && { copy }),
+          },
           project,
           dir !== ""
         )

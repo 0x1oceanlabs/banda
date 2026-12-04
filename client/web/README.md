@@ -287,8 +287,9 @@ A Pane may work in a Copy of its Project's folder (ADR 0145, decision
 10), named by a string `copy` in its args, or as its kind says
 (`PaneKind.copy`: a Task's Pane names the Copy it started in). A kind
 that acts in a folder says `inCopy`: the Diff and a terminal. Files and
-a file do not yet: they name whole paths, which a Copy must not take
-over.
+a file do not: they name whole paths. Files' key gives its Pane the
+Copy `Here.pane` says the Pane in focus works in, and that Pane reads
+only its top folder there.
 
 - **At the mount** (`tiling/mount.tsx`), such a Pane with a Copy gets its
   engine as that Copy's (`Engine.in`), so what it asks of its Project

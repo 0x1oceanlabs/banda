@@ -32,6 +32,10 @@ export type Here = {
     project: ProjectId
     subject?: string
     host?: string
+    /** The Copy of its Project's folder it works in, by its name (ADR
+     * 0145), as a Task's that started in one: what a key opens beside it
+     * may open there. */
+    copy?: string
   } | null
   /** The Project the Person is in: the Pane's, else the workspace's,
    * else the Window's home. */

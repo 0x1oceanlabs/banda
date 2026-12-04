@@ -100,3 +100,17 @@ the same PR.
   it was opened from, or takes the Pane that shows it to the new line
   (`WindowApi.open` with `update`). A reply's paths and a terminal's
   carry their line.
+
+## Beside a Task in a Copy
+
+Files names folders by their whole path, so its calls are in no Copy
+(ADR 0145, decision 10). Its key pressed beside a Pane in a Copy
+(`Here.pane.copy`) opens Files with that Copy in its args
+(`TreeArgs.copy`), and the Pane reads the folder `""` names in that Copy
+(`Engine.in`), which is the Copy's. It is a Pane of its own beside the
+Project's Files (its identity names the Copy), so the key pressed again
+goes back to it as it was, and what a key opens beside it is in that
+Copy. A Copy that is gone shows the Project's folder, and says so. Not
+yet (#2154): the launcher's Files, which opens the Project's folder. A
+path in such a Task's reply already resolves into its Copy
+(`files.locate`).
