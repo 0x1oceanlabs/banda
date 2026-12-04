@@ -977,6 +977,15 @@ impl ModuleProject {
         self.project.folder()
     }
 
+    /// The Project as it is seen in no Copy: for what is the whole
+    /// Project's, as its Harness's process.
+    pub fn outside_copy(&self) -> ModuleProject {
+        ModuleProject {
+            copy: None,
+            ..self.clone()
+        }
+    }
+
     /// The Copy it is seen in, when its call named one.
     pub fn copy(&self) -> Option<&crate::ProjectCopy> {
         self.copy.as_deref()
@@ -1087,9 +1096,13 @@ impl ModuleProject {
         thread: Option<Uuid>,
         runs: Option<&str>,
     ) -> Result<Pass, Error> {
-        self.project
-            .passes
-            .issue(agent, self.project.id, thread, runs)
+        // A session's, asked of the Project seen in a Copy, names that
+        // Copy: its calls act there (ADR 0145, decision 7). One that names
+        // no Thread is its Harness's process's, which every Task of it
+        // shares: it names none.
+        let copy = (self.copy.as_ref()).filter(|_| thread.is_some());
+        let copy = copy.map(|copy| copy.name.as_str());
+        (self.project.passes).issue(agent, self.project.id, thread, runs, copy)
     }
 
     /// Asks the window `what`, under this module's name, for `by` in this

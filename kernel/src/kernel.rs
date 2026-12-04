@@ -150,6 +150,16 @@ impl Entry {
         }
     }
 
+    /// The folder of its Copy `name` (ADR 0145), if it has one so named.
+    pub(crate) fn copy_folder(&self, name: &str) -> Option<PathBuf> {
+        let copies = match self {
+            Entry::Open(project) => project.copies(),
+            Entry::Missing { manifest, .. } => manifest.copies.clone(),
+        };
+        let found = copies.into_iter().find(|copy| copy.name == name);
+        found.map(|copy| copy.folder)
+    }
+
     pub(crate) fn folder(&self) -> PathBuf {
         match self {
             Entry::Open(project) => project.folder(),
@@ -248,6 +258,7 @@ impl Kernel {
         Some(Caller {
             thread: holder.thread,
             runs: holder.runs,
+            copy: holder.copy,
             ..Caller::agent(holder.agent, holder.project)
         })
     }

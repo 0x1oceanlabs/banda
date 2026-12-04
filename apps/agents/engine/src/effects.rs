@@ -571,22 +571,22 @@ async fn work(
         .map(|summary| (summary.harness, summary.copy))
         .unwrap_or_default();
     let (harness_id, copy) = harness_id;
-    // Where it works: its Project's folder, or its own Copy of it (ADR
-    // 0145), which may be gone since.
-    let folder = match &copy {
+    // The Project as its Thread sees it: in its own Copy of the folder,
+    // when it has one (ADR 0145), which may be gone since.
+    let there = match &copy {
         Some(copy) => {
             let there = (project.in_copy(copy)).map_err(|refused| unplanned(refused.message))?;
-            let folder = there.folder();
-            if !folder.is_dir() {
+            if !there.folder().is_dir() {
                 return Err(unplanned(format!(
                     "This Task's Copy {copy} is gone: its folder {} is not there.",
-                    folder.display()
+                    there.folder().display()
                 )));
             }
-            folder
+            there
         }
-        None => project.folder(),
+        None => project.clone(),
     };
+    let folder = there.folder();
     let harness = match harness_id.as_str() {
         "" => Err("This Task names no Harness: its Agent's file is gone.".to_owned()),
         id => harnesses.get(id),
@@ -641,7 +641,9 @@ async fn work(
     };
     // A session that opens reaches Banda with a pass of its own, which
     // names its Thread (ADR 0019; ADR 0083, decision 2).
-    let banda = || live.banda(project, turn.agent, thread, &harness.id);
+    // In its Copy, the pass names the Copy too: what its tools ask of
+    // Banda acts there (ADR 0145, decision 7).
+    let banda = || live.banda(&there, turn.agent, thread, &harness.id);
     let (session, opened) = connection
         .session(
             thread,

@@ -4,7 +4,7 @@
 
 use banda_kernel::{
     AgentId, Call, Caller, Code, CommandId, Copier, Environment, Kernel, Kind, Lost, Made, Module,
-    Participant, PersonId, ProjectCopy, ProjectId, Refusal, Right,
+    Participant, PersonId, ProjectCopy, ProjectId, Reach, Refusal, Right, Scope,
 };
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -39,6 +39,43 @@ impl Module for Where {
             "own": project.own_folder(),
             "copy": project.copy().map(|copy| copy.name.clone()),
         }))
+    }
+}
+
+/// A module of the machine, which is in no Project: `here.at` says where
+/// a path its caller names is.
+#[derive(Clone)]
+struct Here;
+
+#[async_trait::async_trait]
+impl Module for Here {
+    fn name(&self) -> &'static str {
+        "here"
+    }
+
+    fn scope(&self) -> Scope {
+        Scope::Machine
+    }
+
+    fn passes_reach(&self, method: &str) -> bool {
+        method == "at"
+    }
+
+    fn migrations(&self) -> &'static [&'static str] {
+        &[]
+    }
+
+    fn right(&self, method: &str) -> Option<Right> {
+        (method == "at").then_some(Right::Read)
+    }
+
+    fn kind(&self, method: &str) -> Option<Kind> {
+        (method == "at").then_some(Kind::Call)
+    }
+
+    async fn call(&self, call: Call, _: &str, params: Value) -> Result<Value, Refusal> {
+        let asked = params["path"].as_str().unwrap_or_default();
+        Ok(json!(Reach::of_machine(&call, asked).await?.path()))
     }
 }
 
@@ -108,7 +145,9 @@ impl World {
         let root = dir.path().to_owned();
         let owner = PersonId::new();
         let kernel = Kernel::builder(&root, root.join(".data"), owner)
+            .machine(root.join(".machine"))
             .module(Where)
+            .module(Here)
             .copier(Folders)
             .open()
             .await
@@ -300,6 +339,87 @@ async fn an_agents_pass_reads_only_its_own_projects_copies() {
         .kernel
         .call(agent(), "projects.copies", None, None, own);
     assert_eq!(listed.await.unwrap(), json!([]));
+}
+
+/// An Agent whose pass names a Copy acts there with no word of its own
+/// (ADR 0145, decision 7): a call of its that names none is in its Copy's
+/// folder, and it names no other Copy. A pass that names none may name
+/// any Copy of its Project. The kernel's own methods take either.
+#[tokio::test]
+async fn a_call_under_a_pass_that_names_a_copy_is_held_in_that_copy() {
+    let world = World::new().await;
+    let mine = world.copy("mine").await.unwrap();
+    let other = world.copy("other").await.unwrap();
+    let in_mine = || Caller::agent(AgentId::new(), world.project).in_copy("mine");
+    let in_folder = || Caller::agent(AgentId::new(), world.project);
+    let at = async |caller: Caller, copy: Option<&'static str>| {
+        let project = Some(world.project);
+        let answer = (world.kernel)
+            .answer_in(
+                caller,
+                "where.folder",
+                project,
+                copy,
+                None,
+                None,
+                Value::Null,
+            )
+            .await;
+        answer.map(|answer| answer.value["folder"].clone())
+    };
+    assert_eq!(at(in_mine(), None).await.unwrap(), json!(mine.folder));
+    assert_eq!(
+        at(in_mine(), Some("mine")).await.unwrap(),
+        json!(mine.folder)
+    );
+    let refused = at(in_mine(), Some("other")).await.unwrap_err();
+    assert_eq!(refused.code, Code::Forbidden, "{refused:?}");
+    // One that works in the Project's folder, as its Harness's shells.
+    assert_eq!(at(in_folder(), None).await.unwrap(), json!(world.folder));
+    assert_eq!(
+        at(in_folder(), Some("other")).await.unwrap(),
+        json!(other.folder)
+    );
+
+    let ask = json!({ "project": world.project });
+    let listed = world
+        .kernel
+        .call(in_mine(), "projects.copies", None, None, ask);
+    assert_eq!(listed.await.unwrap().as_array().unwrap().len(), 2);
+    // Its Copy removed since: its call says so, and acts nowhere else.
+    let gone = json!({ "project": world.project, "name": "mine" });
+    world.own("projects.uncopy", gone).await.unwrap();
+    assert_eq!(at(in_mine(), None).await.unwrap_err().code, Code::NotFound);
+}
+
+/// A module of the machine is seen in no Project's Copy, so a pass that
+/// names one still reaches it; a path its Agent names there starts at its
+/// Copy's folder, and is held in it. A Copy named for such a module is a
+/// mistake, said so.
+#[tokio::test]
+async fn a_module_of_the_machine_takes_a_pass_that_names_a_copy_and_starts_its_paths_there() {
+    let world = World::new().await;
+    let mine = world.copy("mine").await.unwrap();
+    let in_mine = || Caller::agent(AgentId::new(), world.project).in_copy("mine");
+    let in_folder = || Caller::agent(AgentId::new(), world.project);
+    let at = async |caller: Caller, path: &str, copy: Option<&'static str>| {
+        let ask = json!({ "path": path });
+        let answer = (world.kernel).answer_in(caller, "here.at", None, copy, None, None, ask);
+        answer.await.map(|answer| answer.value)
+    };
+    let real = |path: &Path| dunce::canonicalize(path).unwrap();
+    let there = at(in_mine(), "of", None).await.unwrap();
+    assert_eq!(there, json!(real(&mine.folder).join("of")));
+    let here = at(in_folder(), "a.txt", None).await.unwrap();
+    assert_eq!(here, json!(real(&world.folder).join("a.txt")));
+    // Held in its Copy: the Project's own folder is outside it.
+    let outside = world.folder.join("a.txt");
+    let refused = at(in_mine(), outside.to_str().unwrap(), None)
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code, Code::Forbidden, "{refused:?}");
+    let named = at(in_folder(), "a.txt", Some("mine")).await.unwrap_err();
+    assert_eq!(named.code, Code::Invalid, "{named:?}");
 }
 
 /// A Project with Copies is not removed: forgotten with it, nothing would

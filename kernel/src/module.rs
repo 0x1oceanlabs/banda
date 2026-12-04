@@ -265,6 +265,9 @@ pub struct Call {
     thread: Option<Uuid>,
     runs: Option<String>,
     device: Option<DeviceId>,
+    /// The Copy its caller's pass names (ADR 0145, decision 7), for a call
+    /// to a module of the machine, which is seen in no Project's Copy.
+    works_in: Option<String>,
     /// Every Project of this machine, which a call of their owner's may
     /// reach ([`Call::other`]); none for a stream.
     projects: Option<Projects>,
@@ -307,7 +310,16 @@ impl Call {
             thread,
             runs,
             device: None,
+            works_in: None,
             projects: None,
+        }
+    }
+
+    /// The call, of a caller whose pass names the Copy `copy`.
+    pub(crate) fn working_in(self, copy: Option<String>) -> Self {
+        Self {
+            works_in: copy,
+            ..self
         }
     }
 
@@ -372,7 +384,13 @@ impl Call {
     pub(crate) async fn walled_folder(&self) -> Option<std::path::PathBuf> {
         let wall = self.wall?;
         let projects = self.projects.as_ref()?.read().await;
-        projects.get(&wall.project).map(|entry| entry.folder())
+        let entry = projects.get(&wall.project)?;
+        // Its pass names the Copy its session works in: that is where it
+        // is held, and where its relative paths start (ADR 0145).
+        match &self.works_in {
+            Some(copy) => entry.copy_folder(copy),
+            None => Some(entry.folder()),
+        }
     }
 
     /// This module in `project`, another open Project of this machine, for
