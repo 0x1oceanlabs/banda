@@ -103,6 +103,7 @@ export const Strip = memo(function Strip({
   frame,
   onStep,
   onStart,
+  started,
 }: {
   workspace: Workspace
   /**
@@ -144,6 +145,10 @@ export const Strip = memo(function Strip({
   onStep: (by: 1 | -1) => void
   /** Opens a first Pane on this empty workspace, in `project`. */
   onStart: (pane: PaneState, project: ProjectId) => void
+  /** The window's arrangement has moved to the engine (`useTiling`):
+   * before, an empty workspace may be the very first start's, whose first
+   * Pane is on its way, and shows no start of its own. */
+  started: boolean
 }) {
   const holdsMod = useHoldsMod()
   const scroller = useRef<HTMLDivElement>(null)
@@ -190,7 +195,7 @@ export const Strip = memo(function Strip({
   if (!empty && startArgs) setStartArgs(undefined)
   // Drawn after the key that brought the workspace on screen, so that
   // key's move is not held up by a Pane drawn whole.
-  const starts = useDeferredValue(empty && (live || selected))
+  const starts = useDeferredValue(empty && started && (live || selected))
 
   // Columns grow, shrink and go to new places on the look's springs.
   const motion = useRef(new ColumnMotion())

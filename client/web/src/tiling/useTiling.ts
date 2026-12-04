@@ -189,6 +189,9 @@ export function useTiling({
   )
 
   // The window's arrangement moves to the engine once (decision 2).
+  // Until it has, an empty workspace may be the very first start's, whose
+  // first Pane is on its way: it shows no start of its own yet.
+  const [moved, setMoved] = useState(false)
   useEffect(() => {
     if (!machine || modules.length === 0) return
     const first = startable(modules)[0]
@@ -204,6 +207,7 @@ export function useTiling({
     )
       .then((kept) => kept && store.set(look(store.get(), kept)))
       .catch(logged)
+      .finally(() => setMoved(true))
   }, [engine, machine, modules, home, store])
   // An empty workspace the Person left goes, as niri's: through the
   // queue, so it is drawn gone at once and goes after what was sent
@@ -285,6 +289,7 @@ export function useTiling({
   const aside = (ready && live.view.aside) || null
   return {
     ready,
+    moved,
     aside,
     workspaces,
     standing,
