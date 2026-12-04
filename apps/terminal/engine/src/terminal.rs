@@ -227,12 +227,19 @@ impl Terminal {
     /// it exactly (#1833).
     pub async fn type_at_prompt(self: Arc<Self>, line: String) {
         let mut changed = self.changed.subscribe();
-        let printed = !self.now.lock().unwrap().history.all().is_empty();
+        // How much it printed: a size or a title ticks `changed` too.
+        let printed = || self.now.lock().unwrap().history.place().at;
         let prompt = async {
-            if !printed && changed.changed().await.is_err() {
-                return;
+            let mut heard = 0;
+            loop {
+                let quiet = tokio::time::timeout(QUIET, changed.changed()).await;
+                let now = printed();
+                match quiet {
+                    Ok(Err(_)) => return,
+                    Err(_) if now > 0 && now == heard => return,
+                    _ => heard = now,
+                }
             }
-            while let Ok(Ok(())) = tokio::time::timeout(QUIET, changed.changed()).await {}
         };
         let _ = tokio::time::timeout(PROMPT, prompt).await;
         if !self.ended() {

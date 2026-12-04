@@ -117,6 +117,9 @@ function listed(
   return [{ ...done, project }]
 }
 
+/** The keys that type nothing by themselves. */
+const MODIFIERS = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock"])
+
 /** A new shell in the focused Project, from a key or the Pane launcher. */
 export const NEW_TERMINAL: TerminalArgs = {
   terminal: null,
@@ -167,8 +170,12 @@ function TerminalPane({
 }: PaneProps<TerminalArgs>) {
   // One an Agent opened has its line alone: the rest is a new shell's.
   const args: TerminalArgs = { ...NEW_TERMINAL, ...given }
-  const [picked] = useState(newId)
-  const chosen = args.line && id ? (id as TerminalId) : picked
+  // One an Agent opened takes the Pane's own ID for its shell's, so every
+  // window of this machine that shows it opens the one shell. Chosen
+  // once: forgetting the line leaves the Pane as fresh as it was.
+  const [chosen] = useState(() =>
+    given.terminal == null && given.line && id ? (id as TerminalId) : newId()
+  )
   // The Pane that picks its shell's ID opened it just now. One that came
   // with an ID, restored after a restart, types no line: only the shell
   // its first open started takes one (ADR 0106, decision 4).
@@ -771,8 +778,14 @@ function Screen({
           cover the footer and its button. */}
       <div
         className="relative flex min-h-0 flex-1 flex-col"
-        // The Person's first key in it: the line is theirs from here.
-        onKeyDownCapture={() => setByAgent(false)}
+        // What the Person types or pastes makes the line theirs: a key
+        // of the window's, as Alt with an arrow, types nothing.
+        onKeyDownCapture={(event) => {
+          const { key, altKey, metaKey } = event
+          const types = !altKey && !metaKey && !MODIFIERS.has(key)
+          if (types) setByAgent(false)
+        }}
+        onPasteCapture={() => setByAgent(false)}
       >
         <ContextMenu>
           <ContextMenuTrigger
@@ -798,7 +811,10 @@ function Screen({
             inBanda={inBanda}
             opensHere={opensHere}
             selectAll={() => surface.current?.selectAll()}
-            type={(data) => typed.current(data)}
+            type={(data) => {
+              setByAgent(false)
+              typed.current(data)
+            }}
             paste={
               paste &&
               (() => {

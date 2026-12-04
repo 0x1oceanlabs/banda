@@ -418,6 +418,22 @@ async fn a_line_is_typed_once_into_a_new_terminal_and_not_run() {
     let (screen, _) = until(&mut watching, |_| false).await;
     assert!(screen.contains("ran [echo hi]"), "typed once: {screen:?}");
 
+    // A window that still holds the line, as another device's that shows
+    // the Pane later, starts the shell again and types nothing.
+    world.call("terminal.open", open("echo hi")).await.unwrap();
+    let mut again = world.watch(terminal).await;
+    until(&mut again, |s| s.contains("> ")).await;
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    world
+        .call(
+            "terminal.write",
+            json!({ "terminal": terminal, "data": "\r" }),
+        )
+        .await
+        .unwrap();
+    let (screen, _) = until(&mut again, |_| false).await;
+    assert!(screen.contains("ran []"), "typed once ever: {screen:?}");
+
     // A line that would run by itself opens nothing.
     for runs in ["ls\r", "ls\nrm -rf ~", "ls\u{1b}[A"] {
         let mut asked = open(runs);

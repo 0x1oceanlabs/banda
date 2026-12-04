@@ -38,8 +38,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 #[cfg(unix)]
 use servers::Scanner;
-use std::collections::HashMap;
 use std::collections::hash_map::Entry;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 #[cfg(unix)]
 use terminal::Terminal;
@@ -64,6 +64,10 @@ pub struct Terminals {
     /// Every Project's open terminals: each Project's `running` counts
     /// its own.
     open: Arc<Mutex<HashMap<TerminalId, Arc<Terminal>>>>,
+    /// The terminals a line was typed into, each once while the engine
+    /// runs: a window that still holds the line, as another device's that
+    /// shows the Pane later, types it into no second shell (ADR 0151).
+    lines: Mutex<HashSet<TerminalId>>,
     /// Ticks as a terminal opens or closes, or a program comes to its
     /// front or leaves it, so each Project's `running` counts again.
     fronts: watch::Sender<()>,
@@ -319,6 +323,7 @@ impl Terminals {
                 "A line typed into a new terminal is one line of plain text.",
             ));
         }
+        let id = open.terminal;
         let started = {
             let mut open_now = self.open.lock().unwrap();
             let ended = match open_now.get(&open.terminal) {
@@ -330,7 +335,6 @@ impl Terminals {
                 Some(found) if !found.ended() => return Ok(()),
                 found => found.cloned(),
             };
-            let id = open.terminal;
             let started =
                 Terminal::start(project, open, self.fronts.clone()).map_err(Refusal::invalid)?;
             open_now.insert(id, started.clone());
@@ -342,7 +346,9 @@ impl Terminals {
             }
             started
         };
-        if let Some(line) = line {
+        if let Some(line) = line
+            && self.lines.lock().unwrap().insert(id)
+        {
             tokio::spawn(started.type_at_prompt(line));
         }
         Ok(())

@@ -2796,8 +2796,14 @@ test("an Agent opens a Pane beside its Thread without the focus, marked until th
   await page.screenshot({ path: "test-results/18l-agent-typed-a-line.png" })
   expect(existsSync(ran)).toBe(false)
   await typed.getByRole("region", { name: "Terminal screen" }).click()
-  await page.keyboard.press("Enter")
-  await expect.poll(() => existsSync(ran)).toBe(true)
+  // The engine types it once the shell stands at its prompt, which the
+  // canvas does not say: an Enter before that runs nothing.
+  await expect
+    .poll(async () => {
+      await page.keyboard.press("Enter")
+      return existsSync(ran)
+    })
+    .toBe(true)
   await expect(whose).toHaveCount(0)
   await agentAnswers(window, "close_pane", { pane: shell })
   await expect(typed).toHaveCount(0)
