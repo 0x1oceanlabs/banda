@@ -67,8 +67,13 @@ jobs:
           shared-key: windows-test
           save-if: ${{ github.ref == 'refs/heads/main' }}
           cache-on-failure: true
-      # Every test binary runs, so a red run shows all that fails.
-      - run: cargo test --workspace --no-fail-fast
+      # Every test binary runs, so a red run shows all that fails. Each has
+      # ten minutes, where a whole run takes ten or so: a test that hangs
+      # fails its binary, and the rest still run (#1997). The limit is Git's
+      # `timeout`, as Windows' own only waits.
+      - run: >-
+          cargo test --workspace --no-fail-fast
+          --config "target.x86_64-pc-windows-msvc.runner=['C:\Program Files\Git\usr\bin\timeout.exe', '10m']"
       # Built for the engine's own tests: a debug build, unsigned. Its
       # line tables are kept, as Cargo.toml's dev profile keeps them, unlike
       # devbox's (ci/Dockerfile): a PE gets its CodeView record, and with it
