@@ -88,6 +88,15 @@ pub struct Repository {
     pub commit: String,
 }
 
+/// What the Person gave an App for one of its settings.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Given {
+    pub value: String,
+    /// Whether the App asked for it as a secret then: one given as a
+    /// secret is never said, whatever the App installed later asks.
+    pub secret: bool,
+}
+
 /// What `installed.json` holds.
 #[derive(Serialize, Deserialize)]
 struct Kept {
@@ -240,7 +249,7 @@ impl Installed {
 
     /// What the Person gave the App `id`, by name; nothing when it asks
     /// for nothing or is not installed.
-    pub fn settings(&self, id: &str) -> BTreeMap<String, String> {
+    pub fn settings(&self, id: &str) -> BTreeMap<String, Given> {
         let kept = std::fs::read(self.root.join(id).join(SETTINGS)).ok();
         kept.and_then(|bytes| serde_json::from_slice(&bytes).ok())
             .unwrap_or_default()
@@ -251,7 +260,7 @@ impl Installed {
     pub fn keep_settings(
         &self,
         id: &str,
-        settings: &BTreeMap<String, String>,
+        settings: &BTreeMap<String, Given>,
     ) -> Result<(), Refusal> {
         let file = self.root.join(id).join(SETTINGS);
         let written = serde_json::to_vec_pretty(settings)

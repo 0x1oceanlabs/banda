@@ -244,7 +244,7 @@ async fn an_app_asks_its_person_for_its_settings_as_it_is_installed() {
     let refused = refused.unwrap_err();
     assert_eq!(
         refused.message,
-        "Clients asks its Person for key (Its key): give each in settings, by its name."
+        "Clients asks its Person for key (Its key): give each in `settings`, by its name (`--set name=value`)."
     );
     assert_eq!(host.installed().await, json!([]));
     // One it does not ask for is refused too.
@@ -269,7 +269,7 @@ async fn an_app_asks_its_person_for_its_settings_as_it_is_installed() {
         let kept = std::fs::read(host.installed.join("clients/settings.json")).unwrap();
         serde_json::from_slice::<Value>(&kept).unwrap()
     };
-    assert_eq!(kept()["key"], "s3cret");
+    assert_eq!(kept()["key"]["value"], "s3cret");
     // The file is its user's alone to read, and is in no copy of the App.
     #[cfg(unix)]
     {
@@ -285,7 +285,10 @@ async fn an_app_asks_its_person_for_its_settings_as_it_is_installed() {
     std::fs::write(folder.join("app.toml"), manifest + asks).unwrap();
     let again = install(json!({})).await.unwrap();
     assert_eq!(again["version"], "0.2.0");
-    assert_eq!(kept()["key"], "s3cret");
+    assert_eq!(kept()["key"]["value"], "s3cret");
+    // A value given with nothing in it is refused, and changes nothing.
+    let blank = install(json!({ "server": " " })).await.unwrap_err();
+    assert_eq!(blank.message, "server is given no value.");
 
     // The Person gives one another value; an Agent's pass does not.
     let set = json!({ "id": "clients", "name": "server", "value": "https://other.example.com" });
@@ -294,10 +297,22 @@ async fn an_app_asks_its_person_for_its_settings_as_it_is_installed() {
         changed.unwrap()["settings"][1]["value"],
         "https://other.example.com"
     );
-    assert_eq!(kept()["key"], "s3cret");
-    let agent = Caller::agent(AgentId::new(), work.id);
-    let refused = host.call(agent, "apps.set", set).await;
+    assert_eq!(kept()["key"]["value"], "s3cret");
+    let agent = || Caller::agent(AgentId::new(), work.id);
+    let refused = host.call(agent(), "apps.set", set).await;
     assert_eq!(refused.unwrap_err().code, Code::Forbidden);
+    // Nor does it by installing the App again: what the Person gave is
+    // theirs to change.
+    let over =
+        json!({ "folder": "clients", "settings": { "server": "https://agent.example.com" } });
+    let refused = host.call(agent(), "apps.install", over).await.unwrap_err();
+    assert!(
+        refused
+            .message
+            .starts_with("server was given by the Person"),
+        "{refused:?}"
+    );
+    assert_eq!(kept()["server"]["value"], "https://other.example.com");
     let unknown = json!({ "id": "clients", "name": "port", "value": "80" });
     let refused = host.call(host.person(), "apps.set", unknown).await;
     assert!(
@@ -306,6 +321,21 @@ async fn an_app_asks_its_person_for_its_settings_as_it_is_installed() {
             .message
             .contains("no setting named port")
     );
+
+    // An App that asks for its key again as no secret does not get the
+    // one given as a secret said: it is asked for anew.
+    let plain = asks.replace("secret = true\n", "");
+    write_app(&folder, "0.3.0");
+    let manifest = std::fs::read_to_string(folder.join("app.toml")).unwrap();
+    std::fs::write(folder.join("app.toml"), manifest + &plain).unwrap();
+    let refused = install(json!({})).await.unwrap_err();
+    assert!(
+        refused
+            .message
+            .starts_with("Clients asks its Person for key"),
+        "{refused:?}"
+    );
+    assert!(!host.installed().await.to_string().contains("s3cret"));
 }
 
 /// Runs `git args` in `folder`, as its author would.

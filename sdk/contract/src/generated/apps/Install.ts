@@ -25,6 +25,7 @@ rev?: string,
  * What the App asks its Person for in `[settings]` of its app.toml,
  * by name: the address of a server of theirs, a key. One that is
  * left out keeps the value it had; one it never had is refused, with
- * what it is.
+ * what it is. An Agent gives those the App has none of yet; one the
+ * Person gave is theirs to change (`apps.set`).
  */
 settings: { [key in string]: string }, };

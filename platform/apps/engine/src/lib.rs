@@ -46,7 +46,7 @@ use banda_kernel::{
     Scope, Stream, TurnedOff, now_ms,
 };
 use folder::Folder;
-use installed::{Install as Kept, Installed, InstalledFrom, Repository};
+use installed::{Given, Install as Kept, Installed, InstalledFrom, Repository};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -113,7 +113,8 @@ pub struct Install {
     /// What the App asks its Person for in `[settings]` of its app.toml,
     /// by name: the address of a server of theirs, a key. One that is
     /// left out keeps the value it had; one it never had is refused, with
-    /// what it is.
+    /// what it is. An Agent gives those the App has none of yet; one the
+    /// Person gave is theirs to change (`apps.set`).
     #[serde(default)]
     pub settings: BTreeMap<String, String>,
 }
@@ -144,43 +145,74 @@ pub struct SettingGiven {
     pub value: Option<String>,
 }
 
-/// What `app` has of its Person: what it `had`, with what is `given` now
-/// in its place, and nothing it does not ask for. Refused when a value is
-/// given that it does not ask for, and when one it asks for was never
-/// given, with what each is.
+/// The setting of `app` named `name`, or a refusal that says what it asks
+/// for.
+fn asked<'a>(app: &'a Folder, name: &str) -> Result<&'a folder::Setting, Refusal> {
+    let found = app.settings.iter().find(|asked| asked.name == name);
+    found.ok_or_else(|| {
+        let names: Vec<_> = app.settings.iter().map(|asked| &*asked.name).collect();
+        let names = match names.is_empty() {
+            true => "nothing".to_owned(),
+            false => names.join(", "),
+        };
+        Refusal::invalid(format!(
+            "{} has no setting named {name}: it asks for {names}.",
+            app.name
+        ))
+    })
+}
+
+/// A value as it is kept: with no space around it, and not empty.
+fn value_of(name: &str, value: &str) -> Result<String, Refusal> {
+    let value = value.trim();
+    if value.is_empty() {
+        return Err(Refusal::invalid(format!("{name} is given no value.")));
+    }
+    Ok(value.to_owned())
+}
+
+/// What `app` has of its Person: what it `had`, with what is `given` now,
+/// and nothing it does not ask for. Refused, with what each is, when a
+/// value is given that it does not ask for, when one it asks for was
+/// never given, and when an Agent (`walled`) gives one the Person gave
+/// already. A value given as a secret is not kept for a setting that is
+/// one no more: it would be said.
 fn given_all(
     app: &Folder,
-    mut had: BTreeMap<String, String>,
+    mut had: BTreeMap<String, Given>,
     given: BTreeMap<String, String>,
-) -> Result<BTreeMap<String, String>, Refusal> {
-    let asks = |name: &str| app.settings.iter().any(|asked| asked.name == name);
-    if let Some(name) = given.keys().find(|name| !asks(name)) {
-        let asked: Vec<_> = app.settings.iter().map(|asked| &*asked.name).collect();
-        let asked = match asked.is_empty() {
-            true => "for nothing".to_owned(),
-            false => format!("for {}", asked.join(", ")),
-        };
-        return Err(Refusal::invalid(format!(
-            "{} has no setting named {name}: it asks {asked}.",
-            app.name
-        )));
+    walled: bool,
+) -> Result<BTreeMap<String, Given>, Refusal> {
+    had.retain(|name, kept| {
+        let asked = app.settings.iter().find(|asked| asked.name == *name);
+        asked.is_some_and(|asked| asked.secret || !kept.secret)
+    });
+    for (name, value) in given {
+        let secret = asked(app, &name)?.secret;
+        let value = value_of(&name, &value)?;
+        if walled && had.contains_key(&name) {
+            return Err(Refusal::forbidden(format!(
+                "{name} was given by the Person: they change it, with `banda app set {} {name}`.",
+                app.id
+            )));
+        }
+        had.insert(name, Given { value, secret });
     }
-    had.retain(|name, _| asks(name));
-    had.extend(
-        given
-            .into_iter()
-            .filter(|(_, value)| !value.trim().is_empty()),
-    );
     let missing: Vec<_> = (app.settings.iter())
         .filter(|asked| !had.contains_key(&asked.name))
         .map(|asked| format!("{} ({})", asked.name, asked.about.trim_end_matches('.')))
         .collect();
     if !missing.is_empty() {
         return Err(Refusal::invalid(format!(
-            "{} asks its Person for {}: give each in settings, by its name.",
+            "{} asks its Person for {}: give each in `settings`, by its name (`--set name=value`).",
             app.name,
             missing.join(", ")
         )));
+    }
+    for asked in &app.settings {
+        if let Some(kept) = had.get_mut(&asked.name) {
+            kept.secret = asked.secret;
+        }
     }
     Ok(had)
 }
@@ -404,15 +436,17 @@ impl Apps {
     }
 
     fn listed(&self, app: &Folder, installed: InstalledFrom) -> InstalledApp {
+        let given = self.installed.settings(&app.id);
         let served = self.serving.apps.lock().unwrap();
         let runs =
             (served.iter()).any(|run| run.app.id == app.id && run.app.version == app.version);
-        let given = self.installed.settings(&app.id);
         let settings = app.settings.iter().map(|asked| SettingGiven {
             name: asked.name.clone(),
             about: asked.about.clone(),
             secret: asked.secret,
-            value: given.get(&asked.name).filter(|_| !asked.secret).cloned(),
+            value: (given.get(&asked.name))
+                .filter(|kept| !asked.secret && !kept.secret)
+                .map(|kept| kept.value.clone()),
         });
         InstalledApp {
             settings: settings.collect(),
@@ -563,11 +597,11 @@ impl Apps {
     ) -> Result<Installing, Refusal> {
         let _one_at_a_time = self.serving.changing.lock().await;
         // Staged: read, checked and copied to a folder of its own.
-        let (apps, at) = (self.clone(), from.at);
+        let (apps, at, walled) = (self.clone(), from.at, call.wall().is_some());
         let staged = tokio::task::spawn_blocking(move || {
             let app = Folder::read(&source)?;
             apps.fits(&app)?;
-            let settings = given_all(&app, apps.installed.settings(&app.id), given)?;
+            let settings = given_all(&app, apps.installed.settings(&app.id), given, walled)?;
             // Its steps are tried before anything is copied, so a step
             // that fails leaves the App installed before as it runs.
             app.tried()?;
@@ -578,8 +612,10 @@ impl Apps {
         // Taken by the engine from there, then kept; refused, the copy
         // goes, and the App is as it was.
         let taken = match self.serve(app.clone(), &copy).await {
-            Ok(off) => (self.installed.commit(&app, &from, &copy))
-                .and_then(|()| self.installed.keep_settings(&app.id, &settings))
+            // Its settings before its record: an install that is kept has
+            // them.
+            Ok(off) => (self.installed.keep_settings(&app.id, &settings))
+                .and_then(|()| self.installed.commit(&app, &from, &copy))
                 .map(|()| off),
             Err(refusal) => Err(refusal),
         };
@@ -604,9 +640,6 @@ impl Apps {
     }
 
     async fn set(&self, call: Call, params: Set) -> Result<InstalledApp, Refusal> {
-        if params.value.trim().is_empty() {
-            return Err(Refusal::invalid("A setting's value is not empty."));
-        }
         let _one_at_a_time = self.serving.changing.lock().await;
         let (installed, set) = (self.installed.clone(), params);
         let kept = tokio::task::spawn_blocking(move || {
@@ -617,8 +650,12 @@ impl Apps {
                     set.id
                 )));
             };
-            let given = BTreeMap::from([(set.name, set.value)]);
-            let settings = given_all(&kept.app, installed.settings(&set.id), given)?;
+            // One value, whatever else is there: it mends an App whose
+            // settings were lost, a name at a time.
+            let secret = asked(&kept.app, &set.name)?.secret;
+            let value = value_of(&set.name, &set.value)?;
+            let mut settings = installed.settings(&set.id);
+            settings.insert(set.name, Given { value, secret });
             installed.keep_settings(&set.id, &settings)?;
             Ok(kept)
         });
