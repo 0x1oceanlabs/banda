@@ -4,7 +4,7 @@
 //! an Agent could change (ADR 0083), the engine asks GitHub's API itself,
 //! with the token gh keeps ([`banda_kernel::gh`]).
 
-use crate::model::{Checks, Counted, PullRef, Review, Snapshot, State};
+use crate::model::{Checks, Counted, Page, PullRef, Review, Said, Snapshot, State};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
@@ -61,11 +61,93 @@ async fn read_where(
         });
     };
     let (query, names) = query(pulls);
-    let answer = match guarded {
-        true => asked_api(&at(&host), banda_kernel::gh::token(&host).await, &query).await?,
-        false => asked_gh(gh, &host, &query).await?,
-    };
+    let answer = asked(gh, &host, &query, guarded, at).await?;
     Ok(parse(&answer, &names, now))
+}
+
+/// What GitHub on `host` answers `query` with: through `gh`, or, where
+/// `guarded`, from the API at the address `at` names.
+async fn asked(
+    gh: &Path,
+    host: &str,
+    query: &str,
+    guarded: bool,
+    at: impl Fn(&str) -> String,
+) -> Result<Value, Missed> {
+    match guarded {
+        true => asked_api(&at(host), banda_kernel::gh::token(host).await, query).await,
+        false => asked_gh(gh, host, query).await,
+    }
+}
+
+/// One pull request with its words and conversation (ADR 0154, decision
+/// 4), at `now`. None where GitHub has no such pull request.
+pub async fn page(gh: &Path, pull: &PullRef, now: i64) -> Result<Option<Page>, Missed> {
+    let Some(query) = page_query(pull) else {
+        return Ok(None);
+    };
+    let guarded = banda_kernel::host::guarded();
+    let answer = asked(gh, &pull.host, &query, guarded, api).await?;
+    Ok(parse_page(&answer, pull, now))
+}
+
+/// The query for one pull request's Pane; none for a name GitHub would
+/// not take.
+fn page_query(pull: &PullRef) -> Option<String> {
+    let (owner, name) = owner_and_name(&pull.repo)?;
+    Some(format!(
+        "query {{ viewer {{ login }} repository(owner: \"{owner}\", name: \"{name}\") {{ \
+         pullRequest(number: {}) {{ {FIELDS} {PAGE} }} }} }}",
+        pull.number
+    ))
+}
+
+/// A repository's owner and name, as a query may hold them: none for a
+/// name with a character GitHub's names have not, which would end the
+/// query's string.
+fn owner_and_name(repo: &str) -> Option<(&str, &str)> {
+    let (owner, name) = repo.split_once('/')?;
+    let plain = |part: &str| {
+        part.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+    };
+    (plain(owner) && plain(name)).then_some((owner, name))
+}
+
+/// A pull request's Pane as GitHub's answer has it.
+fn parse_page(answer: &Value, pull: &PullRef, now: i64) -> Option<Page> {
+    let data = &answer["data"];
+    let node = &data["repository"]["pullRequest"];
+    let viewer = data["viewer"]["login"].as_str().unwrap_or_default();
+    let snapshot = snapshot(node, viewer, now)?;
+    let login = |node: &Value| {
+        node["author"]["login"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let comments = node["comments"]["nodes"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    Some(Page {
+        pull: pull.clone(),
+        url: node["url"]
+            .as_str()
+            .map_or_else(|| pull.url(), str::to_owned),
+        author: login(node),
+        body: node["body"].as_str().unwrap_or_default().to_owned(),
+        created_at: time(&node["createdAt"]).unwrap_or(now),
+        snapshot,
+        comments: comments
+            .iter()
+            .map(|said| Said {
+                author: login(said),
+                body: said["body"].as_str().unwrap_or_default().to_owned(),
+                at: time(&said["createdAt"]).unwrap_or(now),
+            })
+            .collect(),
+    })
 }
 
 /// The address of `host`'s GraphQL API: github.com's own, a GitHub
@@ -181,6 +263,10 @@ fn missed(stderr: &str, stdout: &str) -> Missed {
     Missed::Failed(format!("GitHub could not be read: {line}"))
 }
 
+/// The fields a pull request's Pane reads besides [`FIELDS`].
+const PAGE: &str = "body createdAt author { login } \
+comments(last: 50) { nodes { body createdAt author { login } } }";
+
 /// The fields read of each pull request.
 const FIELDS: &str = "number url title state isDraft headRefName baseRefName additions deletions \
 updatedAt mergedAt closedAt mergeable reviewDecision autoMergeRequest { enabledAt } \
@@ -200,16 +286,9 @@ fn query(pulls: &[PullRef]) -> (String, BTreeMap<(String, String), PullRef>) {
     let mut names = BTreeMap::new();
     let mut query = String::from("query { viewer { login } ");
     for (r, (repo, pulls)) in repos.into_iter().enumerate() {
-        let Some((owner, name)) = repo.split_once('/') else {
+        let Some((owner, name)) = owner_and_name(repo) else {
             continue;
         };
-        let plain = |part: &str| {
-            part.chars()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
-        };
-        if !plain(owner) || !plain(name) {
-            continue;
-        }
         query.push_str(&format!(
             "r{r}: repository(owner: \"{owner}\", name: \"{name}\") {{ "
         ));
@@ -444,6 +523,56 @@ mod tests {
             Some(1_793_959_200_000)
         );
         assert_eq!(time(&json!(null)), None);
+    }
+
+    #[test]
+    fn a_pull_requests_pane_reads_its_words_and_conversation() {
+        let pull = PullRef {
+            host: "github.com".into(),
+            repo: "o/r".into(),
+            number: 7,
+        };
+        let query = page_query(&pull).unwrap();
+        assert!(query.contains("repository(owner: \"o\", name: \"r\")"));
+        assert!(query.contains("pullRequest(number: 7)") && query.contains("comments(last: 50)"));
+        let odd = PullRef {
+            repo: "o/r\") { x".into(),
+            ..pull.clone()
+        };
+        assert_eq!(page_query(&odd), None);
+
+        let answer = serde_json::json!({ "data": {
+            "viewer": { "login": "me" },
+            "repository": { "pullRequest": {
+                "state": "OPEN", "isDraft": false, "title": "A title",
+                "headRefName": "feat/a", "baseRefName": "main",
+                "additions": 3, "deletions": 1, "url": "https://github.com/o/r/pull/7",
+                "body": "What it does.", "createdAt": "2026-12-04T10:00:00Z",
+                "author": { "login": "ann" },
+                "comments": { "nodes": [
+                    { "body": "Looks good", "createdAt": "2026-12-04T11:00:00Z", "author": { "login": "bob" } },
+                    { "body": "Gone", "createdAt": "2026-12-04T12:00:00Z", "author": null }
+                ] }
+            } }
+        } });
+        let page = parse_page(&answer, &pull, 5).unwrap();
+        assert_eq!(
+            (page.author.as_str(), page.body.as_str()),
+            ("ann", "What it does.")
+        );
+        assert_eq!(page.snapshot.title, "A title");
+        assert_eq!(page.comments.len(), 2);
+        assert_eq!(
+            (
+                page.comments[0].author.as_str(),
+                page.comments[1].author.as_str()
+            ),
+            ("bob", "")
+        );
+        assert!(page.comments[0].at < page.comments[1].at);
+
+        let none = serde_json::json!({ "data": { "repository": { "pullRequest": null } } });
+        assert_eq!(parse_page(&none, &pull, 5), None);
     }
 
     #[test]

@@ -253,3 +253,40 @@ pub struct ThreadAsk {
     #[ts(optional, rename = "thread")]
     pub thread: Option<String>,
 }
+
+/// What `page` is asked: a pull request, by its URL or `#42` in the
+/// Project's own repository.
+#[derive(Clone, Debug, Deserialize, TS, JsonSchema)]
+#[ts(export, export_to = "pulls/")]
+pub struct PageAsk {
+    pub pull: String,
+}
+
+/// A pull request as its Pane shows it (ADR 0154, decision 4): what the
+/// list knows of it, and its words and conversation, read while the Pane
+/// is open.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "pulls/")]
+pub struct Page {
+    pub pull: PullRef,
+    pub url: String,
+    /// Its author's login; empty for a deleted account.
+    pub author: String,
+    /// Its description, in GitHub's Markdown.
+    pub body: String,
+    #[ts(type = "number")]
+    pub created_at: i64,
+    pub snapshot: Snapshot,
+    /// Its conversation's comments, the oldest first, the last 50.
+    pub comments: Vec<Said>,
+}
+
+/// A comment of a pull request's conversation.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "pulls/")]
+pub struct Said {
+    pub author: String,
+    pub body: String,
+    #[ts(type = "number")]
+    pub at: i64,
+}

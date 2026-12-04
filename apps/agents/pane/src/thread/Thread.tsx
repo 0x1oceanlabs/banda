@@ -2,6 +2,7 @@
  * A Thread: its transcript, what docks on its message box, and the box
  * (ADR 0058, ADR 0091 decision 5). The Pane only holds it.
  */
+import { useLinkClaims } from "@banda/ui/lib/claims"
 import { MarkdownFiles } from "@banda/ui/components/markdown-file"
 import { cn } from "@banda/ui/lib/utils"
 import {
@@ -261,9 +262,10 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     device,
     file,
   })
+  const claims = useLinkClaims()
   const links = useMemo(
-    () => linksOf({ run, runs }, project),
-    [run, runs, project]
+    () => linksOf({ run, runs }, project, claims),
+    [run, runs, project, claims]
   )
   const root = useRef<HTMLDivElement>(null)
   const composer = useRef<ComposerHandle>(null)

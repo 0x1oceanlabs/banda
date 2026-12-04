@@ -2,6 +2,7 @@
  * The Thread as a Pane (ADR 0091, decision 5): its kind, and what it gives
  * the Thread it holds. The Thread is `thread/Thread.tsx`.
  */
+import { useLinkClaims } from "@banda/ui/lib/claims"
 import { unreachedWords, usePlaced } from "@banda/core/react"
 import { seenNamed, useStatus } from "@banda/ui/hooks/use-status"
 import { ThreadMedia } from "./thread/ThreadMedia"
@@ -58,9 +59,10 @@ function ThreadPane(props: PaneProps<ThreadArgs>) {
     () => runLineOf(run, project, host, away, worksIn),
     [run, project, host, away, worksIn]
   )
+  const claims = useLinkClaims()
   const links = useMemo(
-    () => linksOf({ run, runs }, project),
-    [run, runs, project]
+    () => linksOf({ run, runs }, project, claims),
+    [run, runs, project, claims]
   )
   return (
     <ThreadMedia engine={engine} project={project}>

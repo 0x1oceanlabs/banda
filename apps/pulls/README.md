@@ -4,6 +4,10 @@
 (ADR 0076): Create PR's, an Agent's own `gh pr create`, its tools' and the
 Person's. It reads them through `gh`, one reader for the Project while
 something follows it, and works out what each needs and whose turn it is.
+A pull request's own Pane, `pulls.pull`, shows one read whole
+(`pulls.page`), and a link to one in a reply opens it beside the Task
+(ADR 0154): the module claims the address in its `links`, and the window
+names no App for it.
 
 ## Where things are
 
@@ -19,6 +23,7 @@ something follows it, and works out what each needs and whose turn it is.
 [The index](../../docs/adr/README.md) says which of them still bind.
 
 - [ADR 0076](../../docs/adr/0076-a-thread-s-pull-requests-are-watched-and-the-bar-shows-whose-turn-it-is.md): A Thread's pull requests are watched, and the bar shows whose turn it is
+- [ADR 0154](../../docs/adr/0154-a-pr-an-issue-or-a-commit-of-the-project-opens-in-banda.md): A PR, an issue or a commit of the Project opens in Banda
 
 [The architecture](../../docs/architecture.md#modules) is the map this page
 is one part of. A change to this part changes this page in the same PR.

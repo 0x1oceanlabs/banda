@@ -11,6 +11,7 @@ publish.workspace = true
 async-trait.workspace = true
 banda-git-cli = { path = "../../../platform/git-cli" }
 banda-kernel = { path = "../../../kernel" }
+banda-tiling = { path = "../../../platform/tiling" }
 rusqlite.workspace = true
 schemars.workspace = true
 serde.workspace = true

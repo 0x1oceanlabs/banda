@@ -1,4 +1,5 @@
 import type { ProjectId } from "@banda/contract"
+import type { LinkClaim } from "@banda/ui/lib/claims"
 import type { Runs } from "@banda/ui/pane"
 import { expect, test } from "vitest"
 import { linksOf } from "./links"
@@ -6,7 +7,7 @@ import { linksOf } from "./links"
 const R1 = "r1" as ProjectId
 
 /** A Thread's links, its acts answered as the router would. */
-function links(answers: Record<string, Runs>) {
+function links(answers: Record<string, Runs>, claims: LinkClaim[] = []) {
   const ran: [string, unknown][] = []
   return {
     ran,
@@ -18,7 +19,8 @@ function links(answers: Record<string, Runs>) {
             ? answers[what]!
             : { runs: true },
       },
-      R1
+      R1,
+      claims
     ),
   }
 }
@@ -59,4 +61,35 @@ test("where no window runs actions, nothing opens in Banda", () => {
   const on = linksOf({}, R1)
   expect(on.inBanda("https://a.test/")).toBe(false)
   on.open("https://a.test/", false)
+})
+
+/** An App's claim on a pull request's address, as `pulls` makes it. */
+const PULLS: LinkClaim = {
+  claims: (url) => url.pathname.includes("/pull/"),
+  action: "pulls.open",
+}
+const PR = "https://github.com/o/r/pull/7"
+
+test("a link an App claims opens in that App, and with Ctrl in this device's", () => {
+  const { links: on, ran } = links({}, [PULLS])
+  on.open(PR, false)
+  on.open(PR, true)
+  on.open("https://a.test/", false)
+  expect(ran).toEqual([
+    ["pulls.open", { address: PR, project: R1 }],
+    ["link.open", { url: PR }],
+    ["browser.open", { address: "https://a.test/", project: R1 }],
+  ])
+  expect(on.inBanda(PR)).toBe(true)
+  expect(on.title(PR)).toMatch(/Click to open in Banda/)
+})
+
+test("a claim whose action runs not in that Project opens as any link", () => {
+  const { links: on, ran } = links(
+    { "pulls.open": NOT_ON_ARC, "browser.open": NOT_ON_ARC },
+    [PULLS]
+  )
+  on.open(PR, false)
+  expect(ran).toEqual([["link.open", { url: PR }]])
+  expect(on.inBanda(PR)).toBe(false)
 })

@@ -1,14 +1,36 @@
 /** The pulls App's window part (ADR 0076): each Thread's pull requests,
- * listed on that Thread for its card to show (ADR 0098, decision 8). It
- * shows nothing of its own yet: the bar's widget and its popover come
- * with ADR 0076's step 3. */
+ * listed on that Thread for its card to show (ADR 0098, decision 8), and
+ * a pull request's own Pane, which a link to it in a reply opens beside
+ * the Task (ADR 0154, decisions 2 to 4). */
+import type { ProjectId } from "@banda/contract"
 import { defineModule } from "@banda/ui/module"
+import { isPull, openPull, pullPane } from "./PullPane"
 import { pullsWatch } from "./PullsWatch"
 import { keepItems } from "./threads"
 
 export const pulls = defineModule({
   id: "pulls",
   engine: true,
+  panes: [pullPane],
+  actions: [
+    {
+      // What a link to a pull request runs (ADR 0154, decision 2).
+      id: "pulls.open",
+      title: "Open a pull request",
+      section: "Panes",
+      unlisted: true,
+      run: (window, args = {}) => {
+        const { address, project } = args
+        if (typeof address !== "string") return
+        openPull(
+          window,
+          address,
+          typeof project === "string" ? (project as ProjectId) : undefined
+        )
+      },
+    },
+  ],
+  links: [{ claims: isPull, action: "pulls.open" }],
   watches: [pullsWatch],
   start: (window) => keepItems(window.items),
 })

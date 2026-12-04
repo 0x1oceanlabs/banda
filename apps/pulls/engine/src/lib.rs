@@ -24,12 +24,17 @@ use banda_kernel::{
     Call, Error, Kind, Module, ModuleProject, Nothing, Participant, ProjectId, Refusal, Right,
     Stream,
 };
-use model::{By, LinkAsk, Listed, Pull, PullRef, ThreadAsk};
+use model::{By, LinkAsk, Listed, Page, PageAsk, Pull, PullRef, ThreadAsk};
 use reader::Live;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+
+/// The kinds of Pane of this App an Agent may open: a pull request's,
+/// which only shows it (ADR 0154, decision 8).
+pub const AGENT_PANES: [banda_tiling::agent::AgentPane; 1] =
+    [banda_tiling::agent::AgentPane::shows("pulls.pull")];
 
 pub struct Pulls {
     /// The `gh` it reads GitHub with.
@@ -88,6 +93,10 @@ banda_kernel::methods! {
         /// Agent's own Task's when it asks. Not to check on CI: Banda
         /// watches them.
         call list_task(ThreadAsk) -> Vec<Pull>, Read, tool "list_task_pull_requests", was "list_thread_pull_requests";
+        /// A pull request as its Pane shows it: what GitHub says of it now,
+        /// its description and its conversation (ADR 0154, decision 4). By
+        /// its URL, of any repository, or `#42` in the Project's own.
+        call page(PageAsk) -> Page, Read;
     }
 }
 
@@ -200,6 +209,19 @@ impl Pulls {
         }
         self.live(call.project()).poke(false);
         Ok(())
+    }
+
+    async fn page(&self, call: Call, ask: PageAsk) -> Result<Page, Refusal> {
+        let pull = pull_of(call.project(), &ask.pull).await?;
+        let now = banda_kernel::now_ms();
+        match github::page(&self.gh, &pull, now).await {
+            Ok(Some(page)) => Ok(page),
+            Ok(None) => Err(Refusal::not_found(format!(
+                "GitHub has no pull request #{} in {}.",
+                pull.number, pull.repo
+            ))),
+            Err(missed) => Err(Refusal::conflict(missed.words())),
+        }
     }
 
     async fn list_task(&self, call: Call, ask: ThreadAsk) -> Result<Vec<Pull>, Refusal> {
