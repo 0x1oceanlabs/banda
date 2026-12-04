@@ -47,7 +47,10 @@ struct Paired {
 }
 
 /// A device's asking, and who hears the Person's answer to it.
-type Waiting = (Asking, tokio::sync::oneshot::Sender<Option<DeviceId>>);
+type Waiting = (
+    Asking,
+    tokio::sync::oneshot::Sender<Result<DeviceId, Refusal>>,
+);
 
 impl Paired {
     /// The asking with `code`, taken out to be answered.
@@ -608,7 +611,7 @@ async fn a_device_asks_at_the_door_and_is_paired_once_the_person_allows_its_code
 
     // Allowed: it hears the device it is here, in the machine's own word.
     let device = world.paired.pair(&phone, world.owner, Some(BROWSER));
-    answer.send(Some(device)).unwrap();
+    answer.send(Ok(device)).unwrap();
     let paired = next(&mut socket).await;
     assert_eq!(paired["type"], "paired");
     assert_eq!(paired["device"], json!(device));
@@ -636,7 +639,14 @@ async fn an_asking_refused_or_out_of_time_or_not_its_own_gets_a_goodbye_and_one_
     let (mut socket, challenge) = knock(world.address, Some(BROWSER)).await;
     say(&mut socket, asks(&challenge)).await;
     let said = next(&mut socket).await["code"].as_str().unwrap().to_owned();
-    world.paired.asked(&said).1.send(None).unwrap();
+    world
+        .paired
+        .asked(&said)
+        .1
+        .send(Err(Refusal::forbidden(
+            "This device was not allowed to join this machine.",
+        )))
+        .unwrap();
     let goodbye = next(&mut socket).await;
     assert_eq!(goodbye["type"], "goodbye");
     assert_eq!(goodbye["reason"]["code"], "forbidden");

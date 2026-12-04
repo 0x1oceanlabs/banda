@@ -8,6 +8,11 @@ and a device removed loses its sessions at once. The machine's log says
 the removal, `removed` with the device for its subject: the part's one
 fact, which the workspaces hear to let go of that device's arrangement.
 
+A device this machine has not paired asks at its door, and the Person
+allows it by its code; or they make an invitation first
+(`devices.invite`, ADR 0152), a secret for one device and five minutes,
+and the device that proves it holds it is paired with no one asked.
+
 Another of the Person's machines that brings a Task here is a guest (ADR
 0125): `devices.expect` lets its host key in for one move into one Project,
 a day at most, and the kernel holds it to the methods a move needs.
@@ -25,6 +30,7 @@ a day at most, and the kernel holds it to the methods a move needs.
 
 - [ADR 0124](../../docs/adr/0124-every-client-reaches-every-machine-by-one-road-at-its-door-by-its-own-key.md): Every client reaches every machine by one road: at its door, by its own key
 - [ADR 0125](../../docs/adr/0125-the-engines-carry-a-task-s-move-and-the-window-may-close.md): The engines carry a Task's move, and the window may close
+- [ADR 0152](../../docs/adr/0152-a-device-joins-a-machine-by-asking-at-its-door-and-an-invitation-carries-the-door.md): A device joins a machine by asking at its door, and an invitation carries the door
 
 [The architecture](../../docs/architecture.md#modules) is the map this page
 is one part of. A change to this part changes this page in the same PR.

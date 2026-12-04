@@ -57,6 +57,11 @@ export const askMessage = (
 ): string =>
   `banda-door/ask/1\n${doorNonce}\n${hostKey}\n${origin}\n${key}\n${kind}\n${name}`
 
+/** What a device's proof of an invitation is made over, under the
+ * invitation's secret: the door's nonce and the device's own key. */
+export const invitedMessage = (doorNonce: string, key: string): string =>
+  `banda-door/invited/1\n${doorNonce}\n${key}`
+
 /** What a host key signs in a `paired`: the door's nonce, the key of the
  * device that asked, and the device it is there. */
 export const pairedMessage = (
@@ -117,6 +122,18 @@ const NOT_THE_MACHINE: Refusal = {
   code: "forbidden",
   message:
     "This is not the machine this device paired with: it did not prove its host key.",
+}
+
+const NOT_THE_INVITING_MACHINE: Refusal = {
+  code: "forbidden",
+  message:
+    "This is not the machine that made the invitation: its door proves another host key.",
+}
+
+const NO_INVITATION: Refusal = {
+  code: "invalid",
+  message:
+    "This invitation does not read: its link may be cut short. Make a new one on that machine.",
 }
 
 const NOT_A_DOOR: Refusal = {
@@ -307,6 +324,48 @@ export type Asker = {
   kind: DeviceKind
 }
 
+/** An invitation a machine made (`devices.invite`, ADR 0152, decision
+ * 3), as its link carries it. */
+export type Invited = {
+  /** The host key of the machine that made it: the door is held to it
+   * from its first frame. */
+  hostKey: string
+  /** What lets one device in, as base64url. */
+  secret: string
+}
+
+/** The key an invitation's proofs are made under, from its `secret`;
+ * none for one that does not read as 32 bytes. */
+async function secretOf(secret: string): Promise<CryptoKey | undefined> {
+  try {
+    const bytes = bytesOf(secret)
+    if (bytes.length !== 32) return undefined
+    return await crypto.subtle.importKey(
+      "raw",
+      bytes,
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["sign"]
+    )
+  } catch {
+    return undefined
+  }
+}
+
+/** The proof that the device of `key` holds the invitation `under`, on
+ * the connection the door gave `doorNonce`: an HMAC-SHA-256, as
+ * base64url. */
+async function proofOf(
+  under: CryptoKey,
+  doorNonce: string,
+  key: string
+): Promise<string> {
+  const said = new TextEncoder().encode(invitedMessage(doorNonce, key))
+  return base64url(
+    new Uint8Array(await crypto.subtle.sign("HMAC", under, said))
+  )
+}
+
 /**
  * How a device's asking at a door stands:
  * - `asked`: the door keeps it, under `code`, until `until` by the
@@ -328,12 +387,19 @@ export type Asking =
  * tells `heard` how it stands, last `paired`, `refused` or `lost`. The
  * host key is the one the door's challenge says and proves: a device
  * trusts it on first use, as its route to the door is what it trusts.
+ * With `invited`, the door must prove the host key the invitation names,
+ * or nothing is asked of it, and an invitation that does not read asks
+ * nothing either; the device sends its proof of the secret,
+ * and a door that knows invitations answers `asked` and then `paired`
+ * with no one asked. A door from before them answers `asked` alone, and
+ * the Person allows the code as ever.
  * Returns how to stop asking, which the door hears.
  */
 export function ask(
   url: string,
   asker: Asker,
-  heard: (asking: Asking) => void
+  heard: (asking: Asking) => void,
+  invited?: Invited
 ): () => void {
   const socket = new WebSocket(url)
   /** What the challenge said, once it proved its own key. */
@@ -358,14 +424,21 @@ export function ask(
         const said = challengeMessage(nonce, host_key, time, protocol)
         if (door || !(await signed(host_key, said, sig)))
           return end({ state: "refused", refusal: NOT_THE_MACHINE })
+        if (invited && invited.hostKey !== host_key)
+          return end({ state: "refused", refusal: NOT_THE_INVITING_MACHINE })
         door = { nonce, hostKey: host_key }
         const origin = globalThis.location?.origin ?? ""
         const { key, kind, name } = asker
         let signature: string
+        let proof: string | undefined
         try {
           signature = await asker.sign(
             askMessage(nonce, host_key, origin, key, kind, name)
           )
+          const under = invited && (await secretOf(invited.secret))
+          if (invited && !under)
+            return end({ state: "refused", refusal: NO_INVITATION })
+          proof = under && (await proofOf(under, nonce, key))
         } catch {
           return end({ state: "lost" })
         }
@@ -376,6 +449,7 @@ export function ask(
           name,
           kind,
           sig: signature,
+          ...(proof === undefined ? {} : { invited: proof }),
         }
         socket.send(JSON.stringify(asks))
         return

@@ -8,9 +8,12 @@ mod common;
 mod socket;
 
 use banda_kernel::PROTOCOL;
-use banda_kernel::devices::{ask_message, hello_message, paired_message, welcome_message};
+use banda_kernel::devices::{
+    ask_message, hello_message, invited_message, paired_message, welcome_message,
+};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use ring::hmac;
 use ring::rand::SystemRandom;
 use ring::signature::{ED25519, Ed25519KeyPair, KeyPair, UnparsedPublicKey};
 use serde_json::{Value, json};
@@ -36,7 +39,24 @@ impl Engine {
     }
 
     fn start_in(dir: tempfile::TempDir) -> Engine {
-        let mut child = banda(&dir, &["serve", "--with-parent"])
+        Self::start_on(dir, None)
+    }
+
+    /// One whose door a `tailscale` of the test's own says it serves, at
+    /// [`SERVED`].
+    #[cfg(unix)]
+    fn start_served() -> Engine {
+        let dir = tempfile::tempdir().unwrap();
+        let path = fake_tailscale(&dir);
+        Self::start_on(dir, Some(path))
+    }
+
+    fn start_on(dir: tempfile::TempDir, path: Option<String>) -> Engine {
+        let mut serve = banda(&dir, &["serve", "--with-parent"]);
+        if let Some(path) = path {
+            serve.env("PATH", path);
+        }
+        let mut child = serve
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -384,6 +404,26 @@ const BROWSER: &str = "https://arc.example";
 /// `BROWSER` and asks to be paired as `name`: the door's answer, and the
 /// socket it waits on.
 async fn ask(port: u64, key: &Ed25519KeyPair, name: &str) -> (Socket, Value, Value) {
+    ask_invited(port, key, name, None).await
+}
+
+/// The proof that the device of `key` holds the invitation of `secret`,
+/// on the connection the door gave `nonce`.
+fn proof(secret: &str, nonce: &str, key: &Ed25519KeyPair) -> String {
+    let secret = URL_SAFE_NO_PAD.decode(secret).unwrap();
+    let secret = hmac::Key::new(hmac::HMAC_SHA256, &secret);
+    let said = invited_message(nonce, &public(key));
+    URL_SAFE_NO_PAD.encode(hmac::sign(&secret, said.as_bytes()))
+}
+
+/// As [`ask`], with what `invited` makes of the door's nonce as its proof
+/// of an invitation.
+async fn ask_invited(
+    port: u64,
+    key: &Ed25519KeyPair,
+    name: &str,
+    invited: Option<&dyn Fn(&str) -> String>,
+) -> (Socket, Value, Value) {
     let mut request = format!("ws://127.0.0.1:{port}/ws")
         .into_client_request()
         .unwrap();
@@ -398,13 +438,16 @@ async fn ask(port: u64, key: &Ed25519KeyPair, name: &str) -> (Socket, Value, Val
         "browser",
         name,
     );
-    let asks = json!({
+    let mut asks = json!({
         "type": "ask",
         "key": public(key),
         "name": name,
         "kind": "browser",
         "sig": URL_SAFE_NO_PAD.encode(key.sign(said.as_bytes())),
     });
+    if let Some(invited) = invited {
+        asks["invited"] = json!(invited(challenge["nonce"].as_str().unwrap()));
+    }
     say(&mut socket, asks).await;
     let answer = next(&mut socket).await;
     (socket, challenge, answer)
@@ -462,6 +505,128 @@ async fn a_browser_asks_at_the_door_and_the_person_allows_it_by_the_code_on_its_
     assert_eq!(goodbye["reason"]["code"], "forbidden", "{goodbye}");
     let listed = engine.banda(&["devices", "list"]);
     assert_eq!(listed["ok"]["devices"].as_array().unwrap().len(), 1);
+}
+
+/// Where the test's `tailscale` says a door is served.
+#[cfg(unix)]
+const SERVED: &str = "https://arc.example.ts.net";
+
+/// A `tailscale` for the test, in `bin` of `dir`: asked what it serves,
+/// it says the door of the engine whose state is in `dir`, at [`SERVED`].
+#[cfg(unix)]
+fn fake_tailscale(dir: &tempfile::TempDir) -> String {
+    use std::os::unix::fs::PermissionsExt;
+    let script = "#!/bin/sh\n\
+         port=$(sed -n 's/.*\"door\": *\\([0-9]*\\).*/\\1/p' \"$BANDA_STATE/engine.json\")\n\
+         printf '{\"Web\":{\"arc.example.ts.net:443\":{\"Handlers\":{\"/\":\
+         {\"Proxy\":\"http://127.0.0.1:%s\"}}}}}' \"$port\"\n";
+    let bin = dir.path().join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    std::fs::write(bin.join("tailscale"), script).unwrap();
+    std::fs::set_permissions(
+        bin.join("tailscale"),
+        std::fs::Permissions::from_mode(0o755),
+    )
+    .unwrap();
+    format!(
+        "{}:{}",
+        bin.display(),
+        std::env::var("PATH").unwrap_or_default()
+    )
+}
+
+#[test]
+fn a_machine_whose_door_is_served_nowhere_makes_no_invitation() {
+    let engine = Engine::start_on(tempfile::tempdir().unwrap(), Some(String::new()));
+    let refused = engine.refused(&["devices", "invite"]);
+    assert_eq!(refused["error"]["code"], "conflict", "{refused}");
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_device_with_an_invitation_is_paired_with_no_one_asked_and_no_second_one_is() {
+    let engine = Engine::start_served();
+    let invitation = engine.banda(&["devices", "invite"])["ok"].clone();
+    let secret = invitation["secret"].as_str().unwrap().to_owned();
+    assert_eq!(invitation["host_key"], engine.host_key());
+    // Its link is the door, the host key and the secret.
+    let link = format!("{SERVED}/#{}.{secret}", engine.host_key());
+    assert_eq!(invitation["links"], json!([link]));
+
+    // A proof made for another device's key lets this one in nowhere,
+    // and uses nothing up.
+    let (phone, other) = (key(), key());
+    let stolen = |nonce: &str| proof(&secret, nonce, &phone);
+    let (_, _, goodbye) = ask_invited(engine.door(), &other, "Not the phone", Some(&stolen)).await;
+    assert_eq!(goodbye["reason"]["code"], "forbidden", "{goodbye}");
+
+    // The device it is for asks with its proof: asked, then paired, and
+    // nobody allowed it.
+    let mine = |nonce: &str| proof(&secret, nonce, &phone);
+    let (mut socket, challenge, asked) =
+        ask_invited(engine.door(), &phone, "Roma's phone", Some(&mine)).await;
+    assert_eq!(asked["type"], "asked", "{asked}");
+    let paired = next(&mut socket).await;
+    assert_eq!(paired["type"], "paired", "{paired}");
+    let listed = engine.banda(&["devices", "list"]);
+    let devices = listed["ok"]["devices"].as_array().unwrap();
+    assert_eq!(devices.len(), 1, "{listed}");
+    let device = &devices[0];
+    assert_eq!(device["id"], paired["device"]);
+    assert_eq!(device["name"], "Roma's phone");
+    assert_eq!(device["origin"], BROWSER);
+    assert_eq!(device["invited"], true);
+    // The machine's own word, as for a device the Person allowed.
+    let said = paired_message(
+        challenge["nonce"].as_str().unwrap(),
+        &public(&phone),
+        serde_json::from_value(device["id"].clone()).unwrap(),
+    );
+    let host = URL_SAFE_NO_PAD.decode(engine.host_key()).unwrap();
+    let sig = URL_SAFE_NO_PAD
+        .decode(paired["sig"].as_str().unwrap())
+        .unwrap();
+    assert!(
+        UnparsedPublicKey::new(&ED25519, host)
+            .verify(said.as_bytes(), &sig)
+            .is_ok()
+    );
+    // It comes in as that device.
+    let (_, welcome) = come_in_from(engine.door(), &device["id"], &phone, Some(BROWSER)).await;
+    assert_eq!(welcome["type"], "welcome", "{welcome}");
+
+    // The invitation is used: a second device with the same secret, and
+    // its own true proof, stays a stranger.
+    let second = |nonce: &str| proof(&secret, nonce, &other);
+    let (_, _, goodbye) = ask_invited(engine.door(), &other, "A second", Some(&second)).await;
+    assert_eq!(goodbye["reason"]["code"], "forbidden", "{goodbye}");
+    // The device it let in may have lost the door's word on the way: it
+    // asks again by the same link, and is told the device it is already.
+    let (mut socket, _, asked) =
+        ask_invited(engine.door(), &phone, "Roma's phone", Some(&mine)).await;
+    assert_eq!(asked["type"], "asked", "{asked}");
+    assert_eq!(next(&mut socket).await["device"], device["id"]);
+    let listed = engine.banda(&["devices", "list"]);
+    assert_eq!(listed["ok"]["devices"].as_array().unwrap().len(), 1);
+
+    // What a device invited comes in no more once that device is removed.
+    let (mut session, _) = come_in_from(engine.door(), &device["id"], &phone, Some(BROWSER)).await;
+    let made = called(
+        &mut session,
+        json!({
+            "type": "call", "id": 1, "method": "devices.invite",
+            "command": banda_kernel::CommandId::new(), "params": {},
+        }),
+    )
+    .await;
+    let theirs = made["ok"]["secret"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{made}"));
+    let theirs = theirs.to_owned();
+    engine.banda(&["devices", "remove", "Roma's phone"]);
+    let late = |nonce: &str| proof(&theirs, nonce, &other);
+    let (_, _, goodbye) = ask_invited(engine.door(), &other, "Too late", Some(&late)).await;
+    assert_eq!(goodbye["reason"]["code"], "forbidden", "{goodbye}");
 }
 
 /// An `ssh` for the test, in `bin` of `here`: the machine it reaches is

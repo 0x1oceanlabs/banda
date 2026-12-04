@@ -199,3 +199,32 @@ A slice each, its own PR, the plan in an issue:
 4. What is near: `devices.nearby`, and its rows in Add a machine.
 5. The switch that serves the door.
 6. Both ways: a desktop takes the machines it is handed.
+
+## As built
+
+- **The invitation in the engine (J1).** `devices.invite` makes a secret
+  of 32 random bytes, kept in memory with who made it, eight at most at
+  once (`platform/devices/engine/src/lib.rs`), and answers it with a link
+  for each place the door is served, `https://<door>/#<host key>.<secret>`;
+  where nothing serves the door it makes none, and says so. A device's
+  `ask` carries `invited`: an HMAC-SHA-256 under that secret over the
+  door's nonce and its own key (`invited_message`,
+  `kernel/src/devices.rs`). The door answers `asked` and then `paired`,
+  the frames it had, and the asking never shows in `devices.asking`. The
+  device's record says `invited`, and `added_by` names the device whose
+  session made the invitation, none for the console.
+  - **One device, and that device again.** The invitation stays with the
+    key it let in until its time is out: that device, asking again as
+    where the door's word was lost on the way, is told the device it is
+    already; another is refused, `forbidden`. One whose record was not
+    kept uses nothing up.
+  - **Removing the device that made an invitation takes the invitation
+    back.**
+  - The contract's client (`ask`, `sdk/contract/src/door.ts`) takes the
+    invitation, holds the door to its host key before it asks, refuses
+    one whose secret does not read, and makes the proof. `banda devices
+invite` prints one.
+  - The port's answer to an asking says why a device is not paired
+    (`Asked::answer`), so a device hears the true reason.
+  - Not yet: any client that reads a link (J2, J3), and Settings →
+    Devices saying a device was invited.

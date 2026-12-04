@@ -22,7 +22,14 @@ kind: string,
  * That key's signature over the door's nonce, the host key, the
  * origin, the key, the kind and the name ([`ask_message`]).
  */
-sig: string, } | { "type": "hello", 
+sig: string, 
+/**
+ * Its proof of an invitation the Person made on this machine: an
+ * HMAC-SHA-256 under the invitation's secret over
+ * [`invited_message`]. None for a device that waits to be
+ * allowed by its code.
+ */
+invited?: string, } | { "type": "hello", 
 /**
  * The protocols the client speaks; the door picks one.
  */

@@ -42,6 +42,14 @@
 //! with `hello`. The engine keeps the askings ([`Devices::ask`]): a few
 //! at a time, each for a few minutes.
 //!
+//! A device that holds an invitation says so in its `ask` (ADR 0152,
+//! decision 3): `invited`, an HMAC under the invitation's secret over the
+//! door's nonce and the device's own key ([`invited_message`]), so what a
+//! pipe hears lets in no other device and opens no other connection. The
+//! Person allowed it as they made the invitation, so the door answers
+//! `asked` and then `paired` with no one asked. The engine keeps the
+//! invitations and checks the proof ([`Devices::ask`]).
+//!
 //! After `welcome` the frames are the API's. A device's session acts as
 //! the Person it was paired by, and every act of it names the device
 //! ([`Caller::device`]). Removing a device ends its sessions at once, each
@@ -156,15 +164,22 @@ pub struct Asking {
     pub origin: Option<String>,
     /// The code both screens show, which the Person compares ([`code`]).
     pub code: String,
+    /// The door's nonce on the connection it asks on, which its proof of
+    /// an invitation is made over.
+    pub nonce: String,
+    /// Its proof that it holds an invitation, as it sent it; none for one
+    /// that waits for the Person's answer.
+    pub invited: Option<String>,
 }
 
 /// An asking the port kept.
 pub struct Asked {
     /// When its time is out, in ms since the epoch.
     pub until: i64,
-    /// Hears the Person's answer: the device it is here now, or none
-    /// where they refused. Let go of unanswered, the asking is forgotten.
-    pub answer: oneshot::Receiver<Option<DeviceId>>,
+    /// Hears the answer: the device it is here now, or why it is none,
+    /// as where the Person refused it. Let go of unanswered, the asking
+    /// is forgotten.
+    pub answer: oneshot::Receiver<Result<DeviceId, Refusal>>,
 }
 
 /// The letters of a code: digits and capitals, none that reads as
@@ -244,6 +259,13 @@ pub enum DeviceFrame {
         /// That key's signature over the door's nonce, the host key, the
         /// origin, the key, the kind and the name ([`ask_message`]).
         sig: String,
+        /// Its proof of an invitation the Person made on this machine: an
+        /// HMAC-SHA-256 under the invitation's secret over
+        /// [`invited_message`]. None for a device that waits to be
+        /// allowed by its code.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        invited: Option<String>,
     },
     Hello {
         /// The protocols the client speaks; the door picks one.
@@ -294,6 +316,13 @@ pub fn ask_message(
     name: &str,
 ) -> String {
     format!("banda-door/ask/1\n{door_nonce}\n{host_key}\n{origin}\n{key}\n{kind}\n{name}")
+}
+
+/// What a device's proof of an invitation is made over, under the
+/// invitation's secret: the door's nonce, so it opens this connection
+/// alone, and the device's own key, so it lets in no other.
+pub fn invited_message(door_nonce: &str, key: &str) -> String {
+    format!("banda-door/invited/1\n{door_nonce}\n{key}")
 }
 
 /// What a host key signs in a `paired`: the door's nonce, the key of the
@@ -498,6 +527,7 @@ fn asking(
         name,
         kind,
         sig,
+        invited,
     } = asks
     else {
         return Err(invalid());
@@ -539,6 +569,8 @@ fn asking(
         kind,
         origin,
         code,
+        nonce: door_nonce.to_owned(),
+        invited,
     };
     Ok((asking, said))
 }
@@ -593,10 +625,8 @@ async fn asked(
         // An answer that came as its time ran out counts.
         biased;
         answer = answer => match answer {
-            Ok(Some(device)) => Ok(device),
-            Ok(None) => Err(Some(Refusal::forbidden(
-                "This device was not allowed to join this machine.",
-            ))),
+            Ok(Ok(device)) => Ok(device),
+            Ok(Err(reason)) => Err(Some(reason)),
             Err(_) => Err(Some(Refusal::expired(
                 "This device asks no more here: it asked again, or its time ran out.",
             ))),

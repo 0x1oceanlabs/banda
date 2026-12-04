@@ -9,6 +9,7 @@ import type { Ask } from "./Ask";
 import type { Expect } from "./Expect";
 import type { Expected } from "./Expected";
 import type { Hand } from "./Hand";
+import type { Invitation } from "./Invitation";
 import type { Listed } from "./Listed";
 import type { Machine } from "./Machine";
 import type { PairedDevice } from "./PairedDevice";
@@ -48,6 +49,16 @@ allow: CommandMethod<Answer, PairedDevice>,
  * Sends the device that asks with this code away.
  */
 refuse: CommandMethod<Answer, null>, 
+/**
+ * Makes an invitation (ADR 0152, decision 3): a secret that lets
+ * one device in at this machine's door with no one asked, for
+ * five minutes, and a link that carries it for each place the
+ * door is served. Refused where nothing serves the door beyond
+ * this machine: no other device would reach it. Whoever holds
+ * the link joins as the Person: give it only to a device of
+ * theirs.
+ */
+invite: CommandMethod<Nothing, Invitation>, 
 /**
  * Hands a device the other machines it was let in on, in place
  * of those it had: it reads them in its own record

@@ -13,7 +13,7 @@ import {
 } from "node:fs"
 import { type AddressInfo, createServer, type Socket } from "node:net"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { delimiter, join } from "node:path"
 import { createInterface } from "node:readline"
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest"
 import { decodeFact } from "../src/agents"
@@ -63,10 +63,11 @@ afterEach(async () => {
 })
 
 /** Starts the engine as a window does, and waits for its first line. */
-function serve(): Promise<void> {
+function serve(more: Record<string, string> = {}): Promise<void> {
   const child = spawn(program("banda"), ["serve", "--with-parent"], {
     env: {
       ...process.env,
+      ...more,
       BANDA_ROOT: join(dir, "root"),
       BANDA_DATA: join(dir, "data"),
       BANDA_STATE: join(dir, "state"),
@@ -205,6 +206,113 @@ test("a device paired at the machine's console comes in at its door by its own k
     signed: true,
   })
 })
+
+/** A `tailscale` for the test, first on the PATH it answers: asked what
+ * it serves, it says the door of the engine whose state is in `dir`. */
+function servedPath(): string {
+  const bin = join(dir, "bin")
+  mkdirSync(bin, { recursive: true })
+  const script = `#!/bin/sh
+port=$(sed -n 's/.*"door": *\\([0-9]*\\).*/\\1/p' "$BANDA_STATE/engine.json")
+printf '{"Web":{"arc.example.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:%s"}}}}}' "$port"
+`
+  writeFileSync(join(bin, "tailscale"), script, { mode: 0o755 })
+  return `${bin}${delimiter}${process.env.PATH ?? ""}`
+}
+
+// The test's `tailscale` is a shell script.
+test.skipIf(process.platform === "win32")(
+  "a device with an invitation joins with no one asked, by the host key the invitation names, and no second device does (ADR 0152, decision 3)",
+  async () => {
+    await serve({ PATH: servedPath() })
+    const running = JSON.parse(
+      readFileSync(join(dir, "state/engine.json"), "utf8")
+    ) as { door: number; host_key: string }
+    const url = `ws://127.0.0.1:${running.door}/ws`
+    client = new Engine(address)
+    await until(client, "open")
+    const invitation = await client.command("devices.invite", {})
+    expect(invitation.host_key).toBe(running.host_key)
+    const invited = { hostKey: invitation.host_key, secret: invitation.secret }
+    expect(invitation.links).toEqual([
+      `https://arc.example.ts.net/#${invited.hostKey}.${invited.secret}`,
+    ])
+
+    const device = async (name: string) => {
+      const made = (await crypto.subtle.generateKey("Ed25519", false, [
+        "sign",
+        "verify",
+      ])) as CryptoKeyPair
+      const key = base64url(
+        new Uint8Array(await crypto.subtle.exportKey("raw", made.publicKey))
+      )
+      const sign = async (message: string) =>
+        base64url(
+          new Uint8Array(
+            await crypto.subtle.sign(
+              "Ed25519",
+              made.privateKey,
+              new TextEncoder().encode(message)
+            )
+          )
+        )
+      return { key, sign, name, kind: "phone" } as const
+    }
+
+    // An invitation that names another machine's key asks nothing of this
+    // door, and uses nothing up.
+    const elsewhere: Asking[] = []
+    const phone = await device("Roma's phone")
+    askAtDoor(url, phone, (asking) => elsewhere.push(asking), {
+      ...invited,
+      hostKey: phone.key,
+    })
+    await expect.poll(() => elsewhere.at(-1)?.state).toBe("refused")
+    expect(elsewhere).toHaveLength(1)
+    // Nor does one whose secret was cut short on the way: it is told so.
+    const cut: Asking[] = []
+    askAtDoor(url, phone, (asking) => cut.push(asking), {
+      ...invited,
+      secret: invited.secret.slice(0, 20),
+    })
+    await expect.poll(() => cut.at(-1)?.state).toBe("refused")
+    expect(cut).toMatchObject([
+      { state: "refused", refusal: { code: "invalid" } },
+    ])
+
+    // The device it is for: asked, then paired, and nobody allowed it.
+    const heard: Asking[] = []
+    askAtDoor(url, phone, (asking) => heard.push(asking), invited)
+    await expect.poll(() => heard.at(-1)?.state).toBe("paired")
+    const paired = heard.at(-1) as Extract<Asking, { state: "paired" }>
+    expect(paired.hostKey).toBe(running.host_key)
+    expect((await client.call("devices.list", {})).devices).toMatchObject([
+      { id: paired.device, kind: "phone", name: "Roma's phone", invited: true },
+    ])
+    // It comes in by its own key.
+    other = new Engine(async () => ({
+      url,
+      door: {
+        device: paired.device,
+        hostKey: running.host_key,
+        sign: phone.sign,
+      },
+    }))
+    await until(other, "open")
+
+    // The invitation is used: a second device is told so, and stays out.
+    const second: Asking[] = []
+    askAtDoor(
+      url,
+      await device("A second"),
+      (asking) => second.push(asking),
+      invited
+    )
+    await expect.poll(() => second.at(-1)?.state).toBe("refused")
+    expect(second.at(-1)).toMatchObject({ refusal: { code: "forbidden" } })
+    expect((await client.call("devices.list", {})).devices).toHaveLength(1)
+  }
+)
 
 test("a device asks at the door, the Person allows it by its code from a session of theirs, and it comes in by its own key (ADR 0124, decision 6)", async () => {
   await serve()
