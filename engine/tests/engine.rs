@@ -136,7 +136,7 @@ impl Places {
 
     fn call(&self, method: &str, project: Option<&str>, params: Value) -> Output {
         let params = params.to_string();
-        let mut args = vec!["call", method, "--params", &params];
+        let mut args = vec!["call", method, &params];
         if let Some(project) = project {
             args.extend(["--project", project]);
         }
@@ -787,6 +787,18 @@ fn bad_params_are_refused_before_the_engine_is_reached() {
         .output()
         .unwrap();
     assert_eq!(refusal(&output), "invalid");
+    // As a plain argument too, as `banda call projects.list '{}'`.
+    let output = places
+        .banda(&["call", "projects.list", "{not json"])
+        .output()
+        .unwrap();
+    assert_eq!(refusal(&output), "invalid");
+    // Given both ways, it is the command line that is wrong.
+    let output = places
+        .banda(&["call", "projects.list", "{}", "--params", "{}"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
 }
 
 /// The adapters Banda carries, as the harnesses' host package builds them
