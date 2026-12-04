@@ -6,8 +6,15 @@ import { cn } from "../lib/utils"
 function ScrollArea({
   className,
   children,
+  stop = true,
   ...props
-}: ScrollAreaPrimitive.Root.Props) {
+}: ScrollAreaPrimitive.Root.Props & {
+  /** Whether the viewport is a Tab stop of its own while it scrolls, as a
+   * scroller with nothing to focus in it must be. Not where what it holds
+   * takes the focus and scrolls by its keys, as a list does: Tab would
+   * stop twice. */
+  stop?: boolean
+}) {
   return (
     <ScrollAreaPrimitive.Root
       data-slot="scroll-area"
@@ -16,6 +23,7 @@ function ScrollArea({
     >
       <ScrollAreaPrimitive.Viewport
         data-slot="scroll-area-viewport"
+        {...(stop ? {} : { tabIndex: -1 })}
         className="size-full rounded-[inherit] transition-[color,box-shadow] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-1"
       >
         {/* The content is watched apart from the viewport: when it grows

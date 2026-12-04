@@ -132,6 +132,7 @@ export function Sidebar({
             instead of a line. */}
             <ScrollArea
               ref={scrollsIn}
+              stop={false}
               {...list}
               className="min-h-0 flex-1 data-overflow-y-end:mask-b-from-[calc(100%-1.5rem)]"
             >
