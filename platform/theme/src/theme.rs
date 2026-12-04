@@ -34,7 +34,9 @@ pub struct Places {
     /// 0047). `None`: the system names no font.
     pub fontconfig: Option<PathBuf>,
     /// The desktop's names, lowercased, as `XDG_CURRENT_DESKTOP` lists
-    /// them: which reader finds its wallpaper (ADR 0030).
+    /// them: which reader finds its wallpaper (ADR 0030). Empty where the
+    /// environment names none, as in a machine's service: the names the
+    /// device gives hold then ([`crate::SystemFacts::desktops`]).
     pub desktops: Vec<String>,
     /// The Person's config folder, `~/.config`, where KDE, XFCE and
     /// hyprpaper keep their wallpaper, and dconf GNOME's.
@@ -110,12 +112,7 @@ impl Places {
                 Some(set) => Some(set),
                 None => cfg!(target_os = "linux").then(|| config_home.join("fontconfig")),
             },
-            desktops: std::env::var("XDG_CURRENT_DESKTOP")
-                .unwrap_or_default()
-                .split(':')
-                .filter(|name| !name.is_empty())
-                .map(str::to_lowercase)
-                .collect(),
+            desktops: desktops_of(&std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default()),
             gsettings: match var("BANDA_GSETTINGS") {
                 Some(set) if set.as_os_str().is_empty() => None,
                 Some(set) => Some(set),
@@ -135,6 +132,14 @@ impl Places {
     pub fn own_themes(&self) -> PathBuf {
         self.config.join("themes")
     }
+}
+
+/// The desktop's names in what `XDG_CURRENT_DESKTOP` says, lowercased.
+pub(crate) fn desktops_of(said: &str) -> Vec<String> {
+    said.split(':')
+        .filter(|name| !name.is_empty())
+        .map(str::to_lowercase)
+        .collect()
 }
 
 /// Where a theme comes from.

@@ -29,4 +29,11 @@ high_contrast: boolean,
  * outside Hyprland. A machine's engine has no session to find it
  * in, so the device names it (ADR 0146, decision 3).
  */
-hyprland?: string, };
+hyprland?: string, 
+/**
+ * The desktop's names as the window's session says them, the value
+ * of `XDG_CURRENT_DESKTOP`; absent where it names none. A machine's
+ * engine has no session to read it in, so the device names them
+ * (ADR 0146, decision 3): which reader finds the wallpaper.
+ */
+desktop?: string, };

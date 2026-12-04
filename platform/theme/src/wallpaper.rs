@@ -7,6 +7,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use crate::SystemFacts;
 use crate::theme::Places;
 
 /// What a desktop shows: its picture, the one for a dark desktop when it
@@ -19,8 +20,14 @@ pub struct Found {
 }
 
 /// The desktop's wallpaper: Omarchy's current background, else the
-/// wallpaper of the desktop `XDG_CURRENT_DESKTOP` names.
-pub fn of_desktop(places: &Places, followed: &mut Vec<PathBuf>) -> Option<Found> {
+/// wallpaper of the desktop `XDG_CURRENT_DESKTOP` names. Where the
+/// environment names none, as in a machine's service, the desktop is the
+/// one `device` names (ADR 0146, decision 3).
+pub fn of_desktop(
+    places: &Places,
+    device: &SystemFacts,
+    followed: &mut Vec<PathBuf>,
+) -> Option<Found> {
     if let Some(background) = &places.omarchy_background {
         return Some(Found {
             light: background.clone(),
@@ -28,7 +35,13 @@ pub fn of_desktop(places: &Places, followed: &mut Vec<PathBuf>) -> Option<Found>
             from: "Omarchy",
         });
     }
-    places.desktops.iter().find_map(|name| {
+    let named = device.desktops();
+    let desktops = if places.desktops.is_empty() {
+        &named
+    } else {
+        &places.desktops
+    };
+    desktops.iter().find_map(|name| {
         let (light, dark, from) = match name.as_str() {
             "gnome" | "ubuntu" | "unity" | "budgie" | "pantheon" => {
                 let said = gsettings(places, followed, "org.gnome.desktop.background")?;

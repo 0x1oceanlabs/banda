@@ -34,6 +34,15 @@ terminal there. The follower hears Hyprland reload its config through it
 too, which changes no file. With none named, as before a window ran there,
 or its socket gone, `look.read` answers without them.
 
+**The desktop's names** are the session's too (`XDG_CURRENT_DESKTOP`),
+and they say which reader finds the desktop's wallpaper for Banda's glass.
+The desktop window writes them in `device.json` on Linux, and the look
+takes them from there where its own environment names none, as in the
+machine's service; where the environment names a desktop, as in a
+terminal, that one holds. The rule is in one place, the wallpaper's
+(`platform/theme/src/wallpaper.rs`). With none named either way, the desk
+is solid, as before a window ran there.
+
 **Who reads it.** A browser tab and the phone, which follow the look of
 the machine that served them the page (`machineLook` in
 `client/web/src/boot/browser.ts`; ADR 0146, decision 4): solid, as there
