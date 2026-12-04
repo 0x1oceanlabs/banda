@@ -110,7 +110,10 @@ test("a Group's Panes stand with its Task: rows under its card while it is in fo
   // it again once the pointer leaves the list: none comes in under it
   // (ADR 0098, decision 6); and the row goes to its Pane.
   await card.click()
-  await expect(focused).toHaveAccessibleName(/You said/)
+  await expect(focused).toHaveAttribute(
+    "data-tile",
+    (await thread.getAttribute("data-tile"))!
+  )
   await expect(icon).toBeVisible()
   await leaveSidebar(page)
   await expect(row).toBeVisible()
