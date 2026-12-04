@@ -45,6 +45,7 @@ ADR 0005 promised a theme file (decision 11) and "one look, and honest motion" (
    - `omarchy` follows Omarchy's current theme, live. The engine watches `theme.generation` and repaints on a change. This is the default when Omarchy is installed (_decided_).
    - `banda` is ours: today's neutral look, with the orange `--attention`, light and dark. The default elsewhere.
    - Any other name is a folder: `~/.config/banda/themes/<name>/` first, then Omarchy's `~/.config/omarchy/themes/<name>/`. So any installed Omarchy theme can be picked by name without switching the whole desktop.
+   - _Changed on 2026-12-04, by Roma._ Omarchy's themes are no longer picked by name: they were some twenty rows in the list of themes beside the one that matters there, `omarchy`, which follows the theme Omarchy shows. A name is now only a folder of the Person's, `~/.config/banda/themes/<name>/`; an Omarchy theme copied there is picked as before. A `look.toml` that names one of Omarchy's falls back to this device's theme, with the problem said.
 
 4. **Light and dark.**
    - `mode = "system"` (the default), `"light"` or `"dark"`.

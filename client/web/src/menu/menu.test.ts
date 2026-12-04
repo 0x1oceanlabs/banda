@@ -514,7 +514,7 @@ describe("its branches and acts", () => {
             origin: "current" as const,
           },
           { name: "banda", mode: "light" as const, origin: "yours" as const },
-          { name: "nord", mode: "dark" as const, origin: "omarchy" as const },
+          { name: "nord", mode: "dark" as const, origin: "yours" as const },
         ],
       },
     }
