@@ -56,6 +56,7 @@ export const agentsSection: Section = {
   id: "agents",
   title: "Agents",
   icon: BotIcon,
+  work: true,
   files: [
     { name: "harnesses.toml" },
     { name: "agents.toml", tables: ["start"], drawn: true },

@@ -2,6 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
 import {
+  toSection,
   bandaMenu,
   firstThread,
   FREE,
@@ -50,10 +51,7 @@ test("Alt+, opens the settings Pane, which writes the files and follows them (AD
 
   const settings = await openSettings(page)
   await expect(settings.getByRole("heading", { name: "General" })).toBeVisible()
-  await settings
-    .getByRole("navigation", { name: "Settings sections" })
-    .getByRole("button", { name: /Appearance/ })
-    .click()
+  await toSection(settings, "Appearance")
 
   // Under the section's rows, one line: where its file is, and whose
   // copy it is (#1736, point 4). The look is this device's.
@@ -71,7 +69,10 @@ test("Alt+, opens the settings Pane, which writes the files and follows them (AD
   )
   await find(settings, "gaps.inner")
   const inner = settings.locator('[data-key="gaps.inner"]')
-  await expect(inner).toContainText("look.toml:3")
+  await expect(inner.getByRole("button", { name: /^Reset / })).toHaveAttribute(
+    "title",
+    /look\.toml:3$/
+  )
   await expect(inner.getByRole("spinbutton", { name: "Inner" })).toHaveValue(
     "6"
   )
@@ -86,7 +87,10 @@ test("Alt+, opens the settings Pane, which writes the files and follows them (AD
     .poll(() => readFileSync(file, "utf8"))
     .toBe("# Mine.\n[gaps]\ninner = 6\n\n[tile]\nborder = 3\n")
   await expect(page.locator("html")).toHaveCSS("--tile-border", "3px")
-  await expect(border).toContainText("look.toml:6")
+  await expect(border.getByRole("button", { name: /^Reset / })).toHaveAttribute(
+    "title",
+    /look\.toml:6$/
+  )
   await page.screenshot({ path: "test-results/settings-appearance.png" })
 
   // A value the file would not take is refused, said at the row.
@@ -122,7 +126,7 @@ test("Alt+, opens the settings Pane, which writes the files and follows them (AD
   await page.keyboard.type("volume")
   await settings.getByRole("button", { name: /Volume/ }).click()
   await expect(
-    settings.getByRole("heading", { name: "Sounds & calls" })
+    settings.getByRole("heading", { name: "Notifications" })
   ).toBeVisible()
 
   // One Sheet, in the window: the sidebar's gear goes to it, where it is,
@@ -133,7 +137,7 @@ test("Alt+, opens the settings Pane, which writes the files and follows them (AD
     .click()
   await expect(settings).toHaveCount(1)
   await expect(
-    settings.getByRole("heading", { name: "Sounds & calls" })
+    settings.getByRole("heading", { name: "Notifications" })
   ).toBeVisible()
   expect(app.windows()).toHaveLength(1)
   await settings.getByRole("button", { name: "Close Settings" }).click()
@@ -148,10 +152,7 @@ test("Appearance: a theme's card, the mode, the glass, the corners and the accen
   const { composer } = await firstThread(page)
   await expect(composer).toBeVisible()
   const settings = await openSettings(page)
-  await settings
-    .getByRole("navigation", { name: "Settings sections" })
-    .getByRole("button", { name: /Appearance/ })
-    .click()
+  await toSection(settings, "Appearance")
 
   // The themes are cards, this device's first and in force, each with a
   // picture of its two schemes; a card pressed writes `theme`.
@@ -235,10 +236,7 @@ test("Agents show each account as a card, its page who is signed in, and write h
   const agents = join(dir, "config/agents.toml")
   writeFileSync(agents, '[start.fake]\nmode = "full_access"\n')
   const settings = await openSettings(page)
-  await settings
-    .getByRole("navigation", { name: "Settings sections" })
-    .getByRole("button", { name: /Agents/ })
-    .click()
+  await toSection(settings, "Agents")
 
   // Each account is a card, by Harness (ADR 0093, decision 9); the card
   // opens its page, which takes the card's name.
@@ -391,10 +389,7 @@ test("General, how the sidebar groups and a card's lines, and hearing a sound", 
   const { composer } = await firstThread(page)
   await expect(composer).toBeVisible()
   const settings = await openSettings(page)
-  const sections = settings.getByRole("navigation", {
-    name: "Settings sections",
-  })
-  await sections.getByRole("button", { name: /General/ }).click()
+  await toSection(settings, "General")
   await expect(settings.getByText(/^banda \d/)).toBeVisible()
   // These settings say how they come and go.
   await expect(
@@ -414,7 +409,7 @@ test("General, how the sidebar groups and a card's lines, and hearing a sound", 
   await fence.getByRole("button", { name: "New Tasks' mode" }).click()
   await expect(settings.getByRole("group", { name: "Fake AI" })).toBeVisible()
 
-  await sections.getByRole("button", { name: /Sidebar/ }).click()
+  await toSection(settings, "Sidebar")
   // No preset row: Group by is one key, None or Project (ADR 0098,
   // decision 7, as amended).
   await expect(settings.locator('[data-key="preset"]')).toHaveCount(0)
@@ -443,7 +438,7 @@ test("General, how the sidebar groups and a card's lines, and hearing a sound", 
     .poll(() => textOf(join(dir, "config/sidebar.toml")))
     .toMatch(/^card = 1$/m)
 
-  await sections.getByRole("button", { name: /Sounds/ }).click()
+  await toSection(settings, "Notifications")
   await settings.getByRole("button", { name: "Play done" }).click()
   await expect(settings.locator('[data-key="notify.done"]')).toContainText(
     "finished"
@@ -462,9 +457,7 @@ test("Settings files lists every settings file and whether it reads, apart from 
   const sections = settings.getByRole("navigation", {
     name: "Settings sections",
   })
-  await sections
-    .getByRole("button", { name: "Settings files", exact: true })
-    .click()
+  await toSection(settings, "Settings files")
   await expect(
     settings.getByRole("heading", { name: "Settings files" })
   ).toBeVisible()
@@ -483,7 +476,7 @@ test("Settings files lists every settings file and whether it reads, apart from 
   await expect(look).toContainText("look.toml:1")
 
   // The Files App's section keeps its own name and file.
-  await sections.getByRole("button", { name: /^Files/ }).click()
+  await toSection(settings, "Files")
   await expect(
     settings.getByRole("heading", { name: "Files", exact: true })
   ).toBeVisible()
@@ -504,15 +497,15 @@ test("Keys: the lines of keys.toml, a key changed and taken out, and the reset c
   const { composer } = await firstThread(page)
   await expect(composer).toBeVisible()
   const settings = await openSettings(page)
-  await settings
-    .getByRole("navigation", { name: "Settings sections" })
-    .getByRole("button", { name: /Keys/ })
-    .click()
+  await toSection(settings, "Keys")
 
   // Each line: its key, what it runs, and where it is.
   const close = settings.locator('[data-key="Alt+J"]')
   await expect(close).toContainText("pane.close")
-  await expect(close).toContainText("keys.toml:3")
+  await expect(close.getByRole("button", { name: /^Reset / })).toHaveAttribute(
+    "title",
+    /keys\.toml:3$/
+  )
   await expect(settings.locator('[data-key="Alt+W"]')).toContainText(
     "goes to the Pane"
   )
@@ -527,9 +520,11 @@ test("Keys: the lines of keys.toml, a key changed and taken out, and the reset c
     .poll(() => readFileSync(file, "utf8"))
     .toBe('[binds]\n# mine\n"Alt+Q" = "pane.close"\n"Alt+W" = "none"\n')
   // It stays on its line, its comment above it.
-  await expect(settings.locator('[data-key="Alt+Q"]')).toContainText(
-    "keys.toml:3"
-  )
+  await expect(
+    settings
+      .locator('[data-key="Alt+Q"]')
+      .getByRole("button", { name: /^Reset / })
+  ).toHaveAttribute("title", /keys\.toml:3$/)
 
   // The reset chord brings the window's own keys back, and goes to Keys:
   // Alt+Q is nothing again, and Alt+W closes the Pane. Esc takes the
@@ -742,10 +737,7 @@ test("Keys: the main key moves Banda's keys, and the Person's lines with it (ADR
   const { composer } = await firstThread(page)
   await expect(composer).toBeVisible()
   const settings = await openSettings(page)
-  await settings
-    .getByRole("navigation", { name: "Settings sections" })
-    .getByRole("button", { name: /Keys/ })
-    .click()
+  await toSection(settings, "Keys")
 
   // Ctrl+Alt is written, and the lines that held Alt are shown to move:
   // Alt+M to Ctrl+Alt+M, and Alt+F's none goes.
@@ -799,10 +791,7 @@ test("New terminal: Ctrl+Alt+Enter opens a shell, and its keys can be assigned, 
   // New terminal is in the same key sheet as every other action. A key
   // assigned there is a line in Settings > Keys, ready to change.
   const settings = await openSettings(page)
-  await settings
-    .getByRole("navigation", { name: "Settings sections" })
-    .getByRole("button", { name: /Keys/ })
-    .click()
+  await toSection(settings, "Keys")
   await settings.getByRole("button", { name: "Open the key sheet" }).click()
   const menu = page.getByRole("dialog", { name: "Banda menu" })
   const search = menu.getByRole("combobox", { name: "Search" })
@@ -880,10 +869,7 @@ test("Sharing: nothing on and no ID, then an ID as a switch turns on, and a Band
   const { composer } = await firstThread(page)
   await expect(composer).toBeVisible()
   const settings = await openSettings(page)
-  await settings
-    .getByRole("navigation", { name: "Settings sections" })
-    .getByRole("button", { name: /Sharing/ })
-    .click()
+  await toSection(settings, "Sharing")
 
   const problems = settings.locator('[data-key="problems"]').getByRole("switch")
   await expect(problems).toHaveAttribute("aria-checked", "false")
@@ -960,10 +946,7 @@ test("Terminal: terminal.toml's rows write the file, and a terminal open follows
   await page.keyboard.press("Enter")
 
   const settings = await openSettings(page)
-  await settings
-    .getByRole("navigation", { name: "Settings sections" })
-    .getByRole("button", { name: /Terminal/ })
-    .click()
+  await toSection(settings, "Terminal")
   const ligatures = settings
     .locator('[data-key="ligatures"]')
     .getByRole("switch")
@@ -1005,10 +988,7 @@ test("Settings → Tiling shows the Flow, the widths and the rules and writes ti
   await expect.poll(() => sharesOf(thread)).toEqual([50])
 
   const settings = await openSettings(page)
-  const sections = settings.getByRole("navigation", {
-    name: "Settings sections",
-  })
-  await sections.getByRole("button", { name: /Tiling/ }).click()
+  await toSection(settings, "Tiling")
   await expect(settings.getByRole("heading", { name: "Tiling" })).toBeVisible()
   // The Tiling is the Person's everywhere: its file says so under its
   // rows, once, though the section names it twice (#1736, point 4).
@@ -1025,7 +1005,10 @@ test("Settings → Tiling shows the Flow, the widths and the rules and writes ti
   const width = settings.locator('[data-key="columns.default"]')
   const menu = width.getByRole("combobox", { name: "New column" })
   await expect(menu).toContainText("1/3")
-  await expect(width).toContainText("look.toml:3")
+  await expect(width.getByRole("button", { name: /^Reset / })).toHaveAttribute(
+    "title",
+    /look\.toml:3$/
+  )
   // The Steps and the Heights are chips; the last one is not taken out.
   const steps = settings.getByRole("list", { name: "Steps" })
   await expect(steps.getByRole("listitem")).toHaveText([
@@ -1070,7 +1053,10 @@ test("Settings → Tiling shows the Flow, the widths and the rules and writes ti
   expect(readFileSync(look, "utf8")).toBe(
     '[columns]\nalone = "1/2"\nmin = 10\n'
   )
-  await expect(width).toContainText(/tiling\.toml:\d+/)
+  await expect(width.getByRole("button", { name: /^Reset / })).toHaveAttribute(
+    "title",
+    /tiling\.toml:\d+$/
+  )
   // Another share is written through Other…, which is a field in the
   // menu's place; no step, it is shown, first in the menu.
   const field = width.getByRole("textbox", { name: "New column" })
@@ -1140,13 +1126,15 @@ test("Settings → Tiling shows the Flow, the widths and the rules and writes ti
   await expect(
     settings.getByRole("heading", { name: "Appearance" })
   ).toBeVisible()
-  await expect(settings.locator('[data-key="columns.min"]')).toContainText(
-    "look.toml:3"
-  )
+  await expect(
+    settings
+      .locator('[data-key="columns.min"]')
+      .getByRole("button", { name: /^Reset / })
+  ).toHaveAttribute("title", /look\.toml:3$/)
   await find(settings, "columns.center")
   await find(settings, "columns.snap")
   await expect(settings.locator('[data-key="columns.default"]')).toHaveCount(0)
-  await sections.getByRole("button", { name: /Agents/ }).click()
+  await toSection(settings, "Agents")
   await expect(settings.getByRole("heading", { name: "Agents" })).toBeVisible()
   await expect(settings.locator('[data-key="flow"]')).toHaveCount(0)
 

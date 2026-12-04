@@ -8,6 +8,7 @@
  * checkout's engine takes no update of its own. With `BANDA_E2E_SHOTS`,
  * pictures at 1440 and 728 wide, light and dark, the glass off.
  */
+import { toSection } from "./window"
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -227,10 +228,7 @@ test("the update widget shows every machine in a word, asks before it stops Agen
   // Settings → Machines: the same line, and the setting.
   await page.keyboard.press("Alt+Comma")
   const settings = page.getByRole("region", { name: "Settings", exact: true })
-  await settings
-    .getByRole("navigation", { name: "Settings sections" })
-    .getByRole("button", { name: /Machines/ })
-    .click()
+  await toSection(settings, "Machines")
   await settings.getByRole("button", { name: /^arc / }).click()
   const arcUpdates = settings.locator('[data-key="arc.updates"]')
   await expect(arcUpdates).toContainText("1751 → 1763")

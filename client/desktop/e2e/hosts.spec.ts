@@ -57,6 +57,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test"
 import type { Host } from "../src/bridge"
 import { service, serviceFor } from "./arc"
 import {
+  toSection,
   bandaMenu,
   headerShows,
   leaveSidebar,
@@ -2745,10 +2746,7 @@ test("Settings → Machines: this machine names itself, arc is renamed on arc, t
   // This machine: its name, its icon and what it is, Banda's build too.
   await page.keyboard.press("Alt+Comma")
   const settings = page.getByRole("region", { name: "Settings", exact: true })
-  await settings
-    .getByRole("navigation", { name: "Settings sections" })
-    .getByRole("button", { name: /Machines/ })
-    .click()
+  await toSection(settings, "Machines")
   // The pictures take the settings as wide as their column goes, as the
   // mock draws them.
   if (shots) await page.keyboard.press("Alt+KeyF")
@@ -3067,11 +3065,7 @@ test("Settings → Machines, Show: only with another machine; how it shows on it
   // One machine: no Show card, and a search finds neither of its keys.
   await sidebar.getByRole("button", { name: "Settings", exact: true }).click()
   const settings = page.getByRole("region", { name: "Settings", exact: true })
-  const section = (name: RegExp) =>
-    settings
-      .getByRole("navigation", { name: "Settings sections" })
-      .getByRole("button", { name })
-  await section(/Machines/).click()
+  await toSection(settings, "Machines")
   if (shots) await page.keyboard.press("Alt+KeyF")
   const show = settings.getByRole("group", { name: "Show", exact: true })
   await expect(
@@ -3101,9 +3095,9 @@ test("Settings → Machines, Show: only with another machine; how it shows on it
   await settingsScrolledTo(show)
   await settingsShot(page, "show-card")
   const cardKeys = settings.locator('[data-key^="machines."]')
-  await section(/Sidebar/).click()
+  await toSection(settings, "Sidebar")
   await expect(cardKeys).toHaveCount(0)
-  await section(/Machines/).click()
+  await toSection(settings, "Machines")
   await expect(show).toBeVisible()
 
   // The search finds them now, and lands on the row, lit.
@@ -3112,7 +3106,11 @@ test("Settings → Machines, Show: only with another machine; how it shows on it
     .getByRole("button")
     .filter({ hasText: "Name this machine too" })
     .click()
-  await expect(section(/Machines/)).toHaveAttribute("aria-current", "page")
+  await expect(
+    settings
+      .getByRole("navigation", { name: "Settings sections" })
+      .getByRole("button", { name: "Machines", exact: true })
+  ).toHaveAttribute("aria-current", "page")
   await expect(show.locator('[data-key="machines.this-too"]')).toHaveClass(
     /bg-accent\/60/
   )

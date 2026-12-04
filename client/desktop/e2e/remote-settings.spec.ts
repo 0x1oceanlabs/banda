@@ -9,7 +9,7 @@ import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
 import { type Arc, newArc, put, shot, withArc } from "./arc"
-import { recordProblem, type Window } from "./window"
+import { toSection, recordProblem, type Window } from "./window"
 
 let window: Window | undefined
 let arc: Arc | undefined
@@ -53,10 +53,7 @@ async function settingsAt(page: Page, name: string): Promise<Locator> {
   await page.keyboard.press("Alt+Comma")
   const settings = page.getByRole("region", { name: "Settings", exact: true })
   await expect(settings).toBeVisible()
-  await settings
-    .getByRole("navigation", { name: "Settings sections" })
-    .getByRole("button", { name: new RegExp(name) })
-    .click()
+  await toSection(settings, name)
   return settings
 }
 
@@ -164,10 +161,7 @@ test("General, Projects and Problems switch with Settings for: arc's engine, its
 
   // Problems: arc's alone, with no logs folder to open from here, and a
   // Thread that looks into one starts on arc.
-  await settings
-    .getByRole("navigation", { name: "Settings sections" })
-    .getByRole("button", { name: /Problems/ })
-    .click()
+  await toSection(settings, "Problems")
   await expect(theirs).toHaveAttribute("aria-checked", "true")
   const broke = settings.getByRole("button", { name: /arc's watch broke/ })
   await expect(broke).toBeVisible()

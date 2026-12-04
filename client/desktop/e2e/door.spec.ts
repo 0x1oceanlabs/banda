@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test"
-import { firstThread, startWindow, type Window } from "./window"
+import { toSection, firstThread, startWindow, type Window } from "./window"
 
 let window: Window
 
@@ -155,10 +155,7 @@ test("a browser at this machine's door shows a code; the window asks the Person,
   // which pairs itself and is not removed, and the browser.
   await page.keyboard.press("Alt+Comma")
   const settings = page.getByRole("region", { name: "Settings", exact: true })
-  await settings
-    .getByRole("navigation", { name: "Settings sections" })
-    .getByRole("button", { name: /Devices/ })
-    .click()
+  await toSection(settings, "Devices")
   const row = settings.locator(`[data-device="${paired!.id}"]`)
   await expect(row).toContainText("The test's browser")
   await expect(row).toContainText(`from ${new URL(door).host}`)
