@@ -12,8 +12,10 @@ use std::time::Duration;
 use sysinfo::{ProcessRefreshKind, ProcessStatus, ProcessesToUpdate, System};
 use tokio::process::{Child, Command};
 
-/// How often a stop looks whether its session is empty.
+/// How often it first looks whether its session is empty, and at most:
+/// each look waits twice the last, as a job may run on for hours.
 const LOOKS_EVERY: Duration = Duration::from_millis(50);
+const LOOKS_AT_MOST: Duration = Duration::from_secs(2);
 
 /// A program on Unix, and the group it leads.
 #[derive(Debug)]
@@ -22,10 +24,13 @@ pub(super) struct Process {
     /// The process group it leads, by its number as it started: a signal
     /// to it reaches what the program started too.
     group: Option<Pid>,
-    /// It leads a session on a terminal, and hears its hangup: when it
-    /// started, in seconds since the epoch, as the system says. A process
-    /// in a session of its number that started before is another's.
-    terminal: Option<u64>,
+    /// It leads a session on a terminal, and hears its hangup.
+    terminal: bool,
+    /// When it started on a terminal, in seconds since the epoch, as the
+    /// system says: a process in a session of its number that started
+    /// before is another's. None where the system said not: then its
+    /// session is not looked in, and its group alone is signalled.
+    since: Option<u64>,
 }
 
 impl Process {
@@ -33,21 +38,24 @@ impl Process {
     /// killed once let go of.
     pub(super) fn spawn(mut command: Command) -> io::Result<Process> {
         let child = command.process_group(0).kill_on_drop(true).spawn()?;
-        Ok(Process::of(child, None))
+        Ok(Process::of(child, false))
     }
 
     pub(super) fn on_terminal(child: Child) -> Process {
-        let leader = child.id().unwrap_or_default();
-        let started = starts([leader]).get(&leader).copied().unwrap_or_default();
-        Process::of(child, Some(started))
+        let mut process = Process::of(child, true);
+        if let Some(leader) = process.child.id() {
+            process.since = starts([leader]).get(&leader).copied();
+        }
+        process
     }
 
-    fn of(child: Child, terminal: Option<u64>) -> Process {
+    fn of(child: Child, terminal: bool) -> Process {
         let leader = child.id().and_then(|id| i32::try_from(id).ok());
         Process {
             group: leader.and_then(Pid::from_raw),
             child,
             terminal,
+            since: None,
         }
     }
 
@@ -72,7 +80,7 @@ impl Process {
             if self.group.is_none() {
                 let _ = self.child.start_kill();
             } else {
-                if self.terminal.is_some() {
+                if self.terminal {
                     self.signal(Signal::HUP);
                 }
                 self.signal(Signal::TERM);
@@ -81,32 +89,42 @@ impl Process {
         self.send(&[Signal::HUP, Signal::TERM, Signal::CONT]);
     }
 
-    /// KILL to its group, and to it, should it have left the group; on a
-    /// terminal, to all in its session too.
+    /// KILL to its group, and to it, should it have left the group. On a
+    /// terminal, to all in its session, and to its group only while it
+    /// runs: once its session is gone, its number may be another's.
     pub(super) fn kill(&mut self) {
-        self.signal(Signal::KILL);
+        if !self.terminal || self.child.id().is_some() {
+            self.signal(Signal::KILL);
+        }
         self.send(&[Signal::KILL]);
         let _ = self.child.start_kill();
     }
 
-    /// Waits till nothing runs in its session that ran as it was looked
-    /// at: at once for a program not on a terminal.
+    /// Waits till nothing runs in its session: at once for a program not
+    /// on a terminal. What joins it meanwhile is waited for too.
     pub(super) async fn emptied(&self) {
-        let in_it = self.session();
+        let mut every = LOOKS_EVERY;
         loop {
-            let starts = starts(in_it.keys().copied());
-            let running = |(pid, started): (&u32, &u64)| starts.get(pid) == Some(started);
-            if !in_it.iter().any(running) {
+            let in_it = self.session();
+            if in_it.is_empty() {
                 return;
             }
-            tokio::time::sleep(LOOKS_EVERY).await;
+            loop {
+                let starts = starts(in_it.keys().copied());
+                let running = |(pid, started): (&u32, &u64)| starts.get(pid) == Some(started);
+                if !in_it.iter().any(running) {
+                    break;
+                }
+                tokio::time::sleep(every).await;
+                every = (every * 2).min(LOOKS_AT_MOST);
+            }
         }
     }
 
     /// What runs in the session it leads on a terminal, by number and
     /// start: none for a program not on a terminal.
     fn session(&self) -> BTreeMap<u32, u64> {
-        let (Some(leader), Some(since)) = (self.group, self.terminal) else {
+        let (Some(leader), Some(since)) = (self.group, self.since) else {
             return BTreeMap::new();
         };
         let Ok(mut system) = System::new() else {

@@ -128,11 +128,12 @@ async fn a_program_on_a_terminal_leads_its_session_there() {
 /// A terminal's program stops with all in its session, even once it
 /// ended: a job in a group of its own and one that does not hear the
 /// hangup or TERM. What left the session, as `setsid` does, lives on
-/// (#464).
+/// (#464). Linux's `setsid` starts one apart; macOS has none.
+#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn a_terminals_stop_ends_its_session_and_spares_what_left_it() {
     let script = "set -m; sleep 300 & echo job $!; \
-        (trap '' HUP TERM; exec sleep 301) & echo deaf $!; \
+        trap '' HUP TERM; sleep 301 & echo deaf $!; trap - HUP TERM; \
         setsid sh -c 'echo apart $$; echo started; exec sleep 302' &";
     let program = Program::terminal("/bin/sh", args(script));
     let (mut started, mut pty) = Local.pty(&program, SIZE).unwrap();
@@ -167,6 +168,22 @@ async fn a_terminals_stop_ends_its_session_and_spares_what_left_it() {
     assert!(gone(deaf), "the job deaf to TERM ran on");
     assert!(runs(apart), "what left the session was stopped");
     let _ = rustix::process::kill_process(apart, rustix::process::Signal::KILL);
+}
+
+/// A terminal's program that ended is held while its session holds what
+/// it left, and let go of once that ended too (#464).
+#[tokio::test]
+async fn a_terminals_session_is_empty_once_what_its_program_left_ended() {
+    let program = Program::terminal("/bin/sh", args("trap '' HUP; sleep 1 & echo started"));
+    let (mut started, mut pty) = Local.pty(&program, SIZE).unwrap();
+    printed(&mut pty, &mut String::new(), "started").await;
+    assert!(started.wait().await.unwrap().success());
+    let soon = Duration::from_millis(300);
+    assert!(
+        timeout(soon, started.emptied()).await.is_err(),
+        "its job runs"
+    );
+    timeout(SOON, started.emptied()).await.unwrap();
 }
 
 /// Inside a Banda, `banda` is the Banda one is in (ADR 0141, decision 4):
