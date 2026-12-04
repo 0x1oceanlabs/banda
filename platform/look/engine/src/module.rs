@@ -13,13 +13,15 @@
 //! changes, which the engine's one watcher tells it, and a file that does
 //! not read keeps the last good look in force, with the new problems.
 //!
-//! It asks no Hyprland: a machine's service has no session, so no
-//! compositor's socket. On a Hyprland machine `read` answers without the
-//! compositor's corners, border and gaps, until the device names the
-//! socket (ADR 0146, decision 3).
+//! A machine's service has no session, so no compositor's socket of its
+//! own: on Hyprland the device names it in `device.json` (ADR 0146,
+//! decision 3), and the look asks Hyprland through it, and reads again
+//! when Hyprland reloads its config. With none named, or its socket
+//! gone, `read` answers without the compositor's corners, border and
+//! gaps.
 
 use crate::keys::Manifests;
-use crate::{Files, Listed, Look, Places, SettingsFile, kept};
+use crate::{Files, Hyprland, Listed, Look, Places, SettingsFile, SystemFacts, kept};
 use banda_kernel::{
     Call, Error, Kind, Module, ModuleProject, Nothing, Refusal, Right, Scope, Stream, Tool, Watch,
     WeakModuleProject,
@@ -30,7 +32,7 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{Notify, mpsc, watch};
 use ts_rs::TS;
 
 /// The look reads otherwise now.
@@ -53,7 +55,14 @@ struct Source {
 
 impl Source {
     fn resolve(&self) -> crate::Resolved {
-        crate::resolve(&self.places, &|| None, &self.also, &self.manifests)
+        let windows = || self.hyprland()?.windows().ok();
+        crate::resolve(&self.places, &windows, &self.also, &self.manifests)
+    }
+
+    /// The Hyprland the device names in `device.json`, which the look
+    /// reads and follows already; none while its socket is not there.
+    fn hyprland(&self) -> Option<Hyprland> {
+        SystemFacts::read(self.places.device.as_deref()?).hyprland()
     }
 }
 
@@ -144,8 +153,9 @@ fn said(mut now: watch::Receiver<Option<Arc<Now>>>) -> Stream {
 
 /// Reads the look and keeps `now` current, until the engine's watcher
 /// stops or the machine's store is closed: again each time a folder one
-/// of its files is in changes, when the files hold something else then.
-/// It keeps no store open.
+/// of its files is in changes, when the files hold something else then,
+/// and each time the Hyprland the device names reloads its config, which
+/// changes no file. It keeps no store open.
 async fn follow(
     source: Arc<Source>,
     now: Arc<watch::Sender<Option<Arc<Now>>>>,
@@ -155,13 +165,21 @@ async fn follow(
     let mut good: Option<Look> = None;
     let mut watch: Option<Watch> = None;
     let mut folders: Vec<PathBuf> = Vec::new();
+    let reloaded = Arc::new(Notify::new());
+    // The Hyprland whose reloads are heard, until its event socket closes.
+    let mut heard: Option<Hyprland> = None;
     loop {
         let reads = source.clone();
-        let Some((read, look)) = blocking(files, move |files| files.read(|| reads.resolve())).await
-        else {
+        let read = move |files: &mut Files| (files.read(|| reads.resolve()), reads.hyprland());
+        let Some((read, (look, hyprland))) = blocking(files, read).await else {
             return;
         };
         files = read;
+        if let Some(hyprland) = hyprland.filter(|named| heard.as_ref() != Some(named)) {
+            let reloaded = reloaded.clone();
+            hyprland.on_reload(move || reloaded.notify_one());
+            heard = Some(hyprland);
+        }
         let wanted = folders_of(&files.watched, &files.followed);
         if wanted != folders {
             let Some(project) = project.upgrade() else {
@@ -191,8 +209,11 @@ async fn follow(
             let Some(watch) = &mut watch else {
                 return;
             };
-            if watch.next().await.is_none() {
-                return;
+            tokio::select! {
+                next = watch.next() => if next.is_none() {
+                    return;
+                },
+                () = reloaded.notified() => break,
             }
         }
     }
@@ -273,9 +294,9 @@ banda_kernel::methods! {
         /// itself, resolved, with both schemes when the mode follows the
         /// system, so light or dark is picked where the screen is. A file
         /// that does not read keeps the last good look, with what is
-        /// wrong in `problems`. It asks no Hyprland, so on a Hyprland
-        /// machine the compositor's corners, border and gaps are not in
-        /// it.
+        /// wrong in `problems`. On Hyprland it has the compositor's
+        /// corners, border and gaps while the device names its socket
+        /// (`device.json`) and the socket is there.
         call read(Nothing) -> Look, Read;
         /// The themes this machine has, as `banda look themes` lists
         /// them: each scheme of a theme of both by itself, with what its
@@ -353,7 +374,8 @@ mod tests {
             let folder = tempfile::tempdir().unwrap();
             let config = folder.path().join("config");
             std::fs::create_dir_all(&config).unwrap();
-            let places = Places::at(&config);
+            let mut places = Places::at(&config);
+            places.device = Some(folder.path().join("state/device.json"));
             let owner = PersonId::new();
             let root = folder.path().join("kernel");
             let kernel = Kernel::builder(root.join("projects"), root.join("data"), owner)
@@ -469,6 +491,122 @@ mod tests {
         let read = machine.call("look.read").await;
         assert_ne!(read, before);
         assert_eq!(read, machine.resolved());
+    }
+
+    /// A Hyprland of a test's: its two sockets in a folder, as rounded
+    /// as `rounding` says.
+    #[cfg(target_os = "linux")]
+    struct FakeHyprland {
+        folder: PathBuf,
+        rounding: Arc<std::sync::atomic::AtomicU32>,
+        /// Who listens on its event socket.
+        listeners: Arc<std::sync::Mutex<Vec<std::os::unix::net::UnixStream>>>,
+    }
+
+    #[cfg(target_os = "linux")]
+    impl FakeHyprland {
+        fn start(folder: PathBuf, rounding: u32) -> FakeHyprland {
+            use std::io::{Read, Write};
+            use std::os::unix::net::UnixListener;
+            use std::sync::atomic::{AtomicU32, Ordering};
+            std::fs::create_dir_all(&folder).unwrap();
+            let rounding = Arc::new(AtomicU32::new(rounding));
+            let asked = UnixListener::bind(folder.join(".socket.sock")).unwrap();
+            let round = rounding.clone();
+            std::thread::spawn(move || {
+                for socket in asked.incoming() {
+                    let Ok(mut socket) = socket else { return };
+                    let mut request = [0; 256];
+                    let read = socket.read(&mut request).unwrap_or(0);
+                    let request = String::from_utf8_lossy(&request[..read]);
+                    let answer = match request.trim_start_matches("j/getoption ") {
+                        "decoration:rounding" => json!({ "int": round.load(Ordering::SeqCst) }),
+                        "general:border_size" => json!({ "int": 2 }),
+                        "general:gaps_in" => json!({ "custom": "5 5 5 5" }),
+                        "animations:enabled" => json!({ "int": 1 }),
+                        _ => json!({ "int": 0 }),
+                    };
+                    let _ = socket.write_all(answer.to_string().as_bytes());
+                }
+            });
+            let events = UnixListener::bind(folder.join(".socket2.sock")).unwrap();
+            let listeners = Arc::new(std::sync::Mutex::new(Vec::new()));
+            let listening = listeners.clone();
+            std::thread::spawn(move || {
+                for socket in events.incoming().flatten() {
+                    listening.lock().unwrap().push(socket);
+                }
+            });
+            FakeHyprland {
+                folder,
+                rounding,
+                listeners,
+            }
+        }
+
+        /// Its config says `rounding` now, and it reloads it, once
+        /// someone listens.
+        async fn reload(&self, rounding: u32) {
+            use std::io::Write;
+            (self.rounding).store(rounding, std::sync::atomic::Ordering::SeqCst);
+            while self.listeners.lock().unwrap().is_empty() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            for listener in self.listeners.lock().unwrap().iter_mut() {
+                listener.write_all(b"configreloaded>>\n").unwrap();
+            }
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn the_hyprland_the_device_names_is_asked_and_its_reload_heard() {
+        let machine = Machine::open().await;
+        let hyprland = FakeHyprland::start(machine._folder.path().join("hypr"), 12);
+        let mut changed = (machine.kernel)
+            .stream(machine.person, "look.changed", None, Value::Null)
+            .await
+            .unwrap();
+        std::fs::write(
+            machine.places.look_file(),
+            "theme = \"banda\"\nhyprland = true\n",
+        )
+        .unwrap();
+        // The window writes it, into a folder it makes.
+        let device = machine.places.device.clone().unwrap();
+        std::fs::create_dir_all(device.parent().unwrap()).unwrap();
+        let facts = json!({ "hyprland": hyprland.folder });
+        std::fs::write(&device, facts.to_string()).unwrap();
+        let mut read = machine.call("look.read").await;
+        while read["vars"]["--window-radius"] != json!("12px") {
+            next(&mut changed).await;
+            read = machine.call("look.read").await;
+        }
+        assert_eq!(read["vars"]["--tile-border"], json!("2px"));
+        assert_eq!(read["vars"]["--gap-inner"], json!("5px"));
+        assert_eq!(read["problems"], json!([]));
+
+        // A reload changes no file.
+        hyprland.reload(4).await;
+        while read["vars"]["--window-radius"] != json!("4px") {
+            next(&mut changed).await;
+            read = machine.call("look.read").await;
+        }
+
+        // Its socket gone, the look is as with no Hyprland, and nothing
+        // is wrong.
+        std::fs::remove_file(hyprland.folder.join(".socket.sock")).unwrap();
+        std::fs::write(
+            machine.places.look_file(),
+            "theme = \"banda\"\nhyprland = true\n\n[tile]\nborder = 3\n",
+        )
+        .unwrap();
+        while read != machine.resolved() {
+            next(&mut changed).await;
+            read = machine.call("look.read").await;
+        }
+        assert_eq!(read["vars"]["--tile-border"], json!("3px"));
+        assert_eq!(read["problems"], json!([]));
     }
 
     #[tokio::test]

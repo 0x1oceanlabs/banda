@@ -71,6 +71,13 @@ pub struct SystemFacts {
     /// off while it does (ADR 0100, decision 4).
     #[serde(default)]
     pub high_contrast: bool,
+    /// The folder of the sockets of the Hyprland the window runs under,
+    /// `$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE`; absent
+    /// outside Hyprland. A machine's engine has no session to find it
+    /// in, so the device names it (ADR 0146, decision 3).
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hyprland: Option<String>,
 }
 
 impl SystemFacts {
@@ -78,6 +85,11 @@ impl SystemFacts {
     /// raises contrast.
     pub fn plain(&self) -> bool {
         self.reduce_transparency || self.high_contrast
+    }
+
+    /// The Hyprland the device names, while its socket is there.
+    pub fn hyprland(&self) -> Option<hyprland::Hyprland> {
+        hyprland::Hyprland::at(std::path::Path::new(self.hyprland.as_deref()?))
     }
 
     /// The system's facts in the file at `path`; a file that is not there,

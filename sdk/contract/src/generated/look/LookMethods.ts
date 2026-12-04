@@ -13,9 +13,9 @@ export type LookMethods = {
  * itself, resolved, with both schemes when the mode follows the
  * system, so light or dark is picked where the screen is. A file
  * that does not read keeps the last good look, with what is
- * wrong in `problems`. It asks no Hyprland, so on a Hyprland
- * machine the compositor's corners, border and gaps are not in
- * it.
+ * wrong in `problems`. On Hyprland it has the compositor's
+ * corners, border and gaps while the device names its socket
+ * (`device.json`) and the socket is there.
  */
 read: CallMethod<Nothing, Look>, 
 /**

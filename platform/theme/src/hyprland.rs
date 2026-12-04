@@ -11,6 +11,7 @@
 use std::io::{BufRead, BufReader, Read, Write};
 #[cfg(target_os = "linux")]
 use std::os::unix::net::UnixStream;
+use std::path::Path;
 #[cfg(target_os = "linux")]
 use std::path::PathBuf;
 #[cfg(target_os = "linux")]
@@ -29,21 +30,26 @@ pub struct Windows {
     pub animations: bool,
 }
 
-/// The Hyprland instance this program runs under.
+/// A Hyprland instance: the one this program runs under, or the one
+/// whose folder of sockets the device names.
 #[cfg(target_os = "linux")]
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Hyprland {
     folder: PathBuf,
 }
 
 /// None: Hyprland runs on Linux only.
 #[cfg(not(target_os = "linux"))]
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Hyprland {}
 
 #[cfg(not(target_os = "linux"))]
 impl Hyprland {
     pub fn from_env() -> Option<Hyprland> {
+        None
+    }
+
+    pub fn at(_: &Path) -> Option<Hyprland> {
         None
     }
 
@@ -63,7 +69,14 @@ impl Hyprland {
     pub fn from_env() -> Option<Hyprland> {
         let signature = std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE")?;
         let runtime = std::env::var_os("XDG_RUNTIME_DIR")?;
-        let folder = PathBuf::from(runtime).join("hypr").join(signature);
+        Hyprland::at(&PathBuf::from(runtime).join("hypr").join(signature))
+    }
+
+    /// The instance whose sockets are in `folder`, as a device names it
+    /// for a program with no session ([`crate::SystemFacts::hyprland`]);
+    /// `None` when its socket is not there.
+    pub fn at(folder: &Path) -> Option<Hyprland> {
+        let folder = folder.to_owned();
         folder
             .join(".socket.sock")
             .exists()

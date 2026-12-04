@@ -4,13 +4,16 @@
  * decision 1). Its accent, so the macos theme's focus, rings and buttons
  * take the Person's colour (ADR 0075, decision 6); and whether it reduces
  * transparency or raises contrast, which turns glass off while it does
- * (ADR 0100, decision 4). Written as main starts, and again each time the
+ * (ADR 0100, decision 4). On Hyprland, where its sockets are too: the
+ * machine's engine has no session to find them in (ADR 0146, decision
+ * 3). Written as main starts, and again each time the
  * Person changes one in the system's settings.
  *
  * A part of the device's window (ADR 0089, decision 9): nothing asks it
  * anything, so it is a layer with no service, as the road's is (road.ts).
  */
 import type { SystemFacts } from "@banda/contract/look"
+import { join } from "node:path"
 import { writeWhole } from "@banda/desktop-kit"
 import { Effect, FiberSet, Layer } from "effect"
 import { nativeTheme, systemPreferences } from "electron"
@@ -35,12 +38,26 @@ function accentOf(platform: NodeJS.Platform): string | null {
     : null
 }
 
+/** The folder of the sockets of the Hyprland main runs under, as
+ * `hyprctl` finds it; none outside Hyprland, which is Linux's only. */
+export function hyprlandOf(
+  platform: NodeJS.Platform,
+  env: NodeJS.ProcessEnv
+): string | null {
+  const { XDG_RUNTIME_DIR: runtime, HYPRLAND_INSTANCE_SIGNATURE: signature } =
+    env
+  if (platform !== "linux" || !runtime || !signature) return null
+  return join(runtime, "hypr", signature)
+}
+
 /** The system Electron runs on. */
 export const thisSystem = (platform = process.platform): System => ({
   says: () => {
     const accent = accentOf(platform)
+    const hyprland = hyprlandOf(platform, process.env)
     return {
       ...(accent && { accent }),
+      ...(hyprland && { hyprland }),
       reduce_transparency: nativeTheme.prefersReducedTransparency,
       // Windows' high contrast forces its own colours.
       high_contrast:

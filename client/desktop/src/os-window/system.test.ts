@@ -15,7 +15,7 @@ import { Look } from "@banda/desktop-kit"
 import { lookLayer } from "../look"
 import { Program } from "../program"
 import { script } from "../testing"
-import { type System, systemLayer } from "./system"
+import { hyprlandOf, type System, systemLayer } from "./system"
 
 const PLAIN: SystemFacts = { reduce_transparency: false, high_contrast: false }
 
@@ -139,3 +139,19 @@ it.live(
       expect(Option.getOrNull(first)).toEqual(PLAIN)
     })
 )
+
+it("names Hyprland's sockets on Linux under Hyprland, and nowhere else (ADR 0146, decision 3)", () => {
+  const under = {
+    XDG_RUNTIME_DIR: "/run/user/1000",
+    HYPRLAND_INSTANCE_SIGNATURE: "abc_1",
+  }
+  expect(hyprlandOf("linux", under)).toBe(
+    join("/run/user/1000", "hypr", "abc_1")
+  )
+  expect(hyprlandOf("linux", { XDG_RUNTIME_DIR: "/run/user/1000" })).toBeNull()
+  expect(
+    hyprlandOf("linux", { HYPRLAND_INSTANCE_SIGNATURE: "abc_1" })
+  ).toBeNull()
+  expect(hyprlandOf("darwin", under)).toBeNull()
+  expect(hyprlandOf("win32", under)).toBeNull()
+})
