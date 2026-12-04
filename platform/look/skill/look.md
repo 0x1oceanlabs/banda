@@ -68,10 +68,10 @@ Every key, with its default:
   in its accessibility settings, and back once it stops (ADR 0100,
   decision 4); `[desk]` `glass` stays as the Person set it.
 - The corners are the theme's (ADR 0100, decision 11): `banda` is round,
-  window 34 and control 14; `omarchy` takes Hyprland's rounding as the
+  window 28 and control 14; `omarchy` takes Hyprland's rounding as the
   window's and a third of it as a control's, so a square Hyprland makes
   Banda square; `macos` has the Mac's window, 18, and Banda's corners
-  inside it, a tile 20, a card 18 and a control 14.
+  inside it, a tile 20, a card and a control 14.
 - `banda look themes` lists every theme there is, one JSON line each; a
   theme of light and dark as `<name>-light` and `<name>-dark`. Each has
   its `preview`, the colours and corners Settings draws its card with,

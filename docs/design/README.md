@@ -51,9 +51,9 @@ the [GLOSSARY](../../GLOSSARY.md)'s.
    by default).
 6. **Large, nested radii.** Five levels, each inner corner its outer one
    less the room between them, so nothing looks pinched ([0080] d6,
-   [0100] d3). Banda's numbers are window 34, tile 26, card 18, control
+   [0100] d3). Banda's numbers are window 28, tile 20, card 14, control
    14, small 8, with 8 px gaps, as shadcn's with a large radius has them
-   (Roma, 2026-12-02; [below](#radii-and-spacing)).
+   (Roma, 2026-12-04; [below](#radii-and-spacing)).
 7. **One row, no plates.** Pane headers and the bar are one row of text
    and small icons: no pills, no boxed buttons, no line under a Thread's
    header ([0066], [0024] d2, [0031] d8).
@@ -187,9 +187,9 @@ Five levels ([0080] d6), each inside the one above it:
 
 | Level | Banda | What |
 |---|---|---|
-| window | 34 | the window, the desk |
-| tile | 26 | a Pane's tile, the sidebar's panel (window − the 8 px gap) |
-| card | 18 | a card, a Thread's blocks, the bubble, the message box, what docks on it, menus, toasts |
+| window | 28 | the window, the desk |
+| tile | 20 | a Pane's tile, the sidebar's panel (window − the 8 px gap) |
+| card | 14 | a card, a Thread's blocks, the bubble, the message box, what docks on it, menus, toasts |
 | control | 14 | a button, an input, a row in a list, a menu's item |
 | small | 8 | a chip, inline code, a kbd, a tag, a tooltip |
 | round | full | the send button, satellites, the Mark's dots |
@@ -215,7 +215,7 @@ Five levels ([0080] d6), each inside the one above it:
   2026-11-10: so window ≥ tile ≥ card ≥ control ≥ small), unless the
   theme says `card`, the small 0.6 of a control, in whole pixels.
   macOS has the Mac's window, 18, and Banda's corners inside it: a tile
-  20, a card 18, a control 14 ([0100] d11, amended 2026-12-02).
+  20, a card 14, a control 14 ([0100] d11, amended 2026-12-04).
   Omarchy takes Hyprland's rounding for the window's corner and a third
   of it for a control's, so Hyprland square is Banda square ([0100] d11,
   way A). shadcn's ladder lands on them: `sm` small, `md` and `lg`
@@ -287,7 +287,7 @@ something ([0099] d4):
 
 ![The kit's demo window in the light theme, glass on: the sidebar, a Thread with its work opened and a question docked, and a terminal Pane](shots/light.jpg)
 
-- In a mock the window is a rounded screen (34) with a 1 px light line, a
+- In a mock the window is a rounded screen (28) with a 1 px light line, a
   highlight on its top edge and a soft drop shadow, over a wallpaper.
 - The desk inside it is the wallpaper, blurred and tinted (above); with
   glass off it is the solid `--desk`. Under the bar: the sidebar's panel, then

@@ -95,9 +95,9 @@
   --gap-inner: 8px;
   --gap-outer: 8px;
   --bar-height: 36px;
-  --window-radius: 34px;
-  --tile-radius: 26px;
-  --card-radius: 18px;
+  --window-radius: 28px;
+  --tile-radius: 20px;
+  --card-radius: 14px;
   --control-radius: 14px;
   --small-radius: 8px;
   --font-family-sans: "Inter Variable", sans-serif;
