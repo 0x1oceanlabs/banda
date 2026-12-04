@@ -38,7 +38,7 @@ drawn.
    A PR's URL of another repository on github.com opens in Banda too,
    as the Person's `gh` reads it: the window tells it by its address
    alone, before any Project's remote is read (changed on 2026-12-04,
-   as step 1 was built). An issue's and a commit's of another
+   as step 1 was built; Roma, the same day). An issue's and a commit's of another
    repository stay web pages, as does every other host's.
 
 2. **An App claims the addresses it opens.** `pulls` says it opens a
@@ -74,10 +74,21 @@ drawn.
      "Merge when ready"; it asks once more (ADR 0034, decision 6).
    - Checks run: **Merge when ready** (GitHub's auto-merge).
    - A check failed: **Fix with the Agent**. Conflicts: **Resolve with
-     the Agent**. Each writes to the Task the PR is linked to, as the
-     Person's message; with none, it opens New Task in the Project with
-     the words, for the Person to send.
-   - A draft: **Ready for review**. Merged: **Delete branch**.
+     the Agent**. A review asked for changes: **Answer with the
+     Agent**. Each writes its words into the composer of the Task the
+     PR is linked to, and with none into a New Task of the Project: the
+     Person reads them and sends, and nothing is sent by itself (Roma,
+     2026-12-04, on the mock `git-links/flow`).
+   - A review is required: no button, and the reason says who is
+     waited for. A draft: **Ready for review**. Merged: **Delete
+     branch**. Closed: **Reopen**. A repository the Person may not
+     write to: no button.
+   - What was read is older than GitHub's last answer allows (offline,
+     its limit): the last read stays with its age, the button is **Read
+     again**, and nothing merges from it.
+   - `gh` is missing or not signed in: the Pane says so, and its button
+     opens a terminal with `gh auth login` typed, the Enter the
+     Person's (ADR 0151).
    - Under `⋯`: Check out the branch, Convert to draft, Close or
      Reopen, Delete the branch, Open on GitHub.
    - Each is a method of `pulls`, which acts as the Person and is no
