@@ -181,13 +181,9 @@ impl Terminal {
     /// background or under `nohup`, stops as the terminal closes too
     /// (#464).
     async fn wait(self: Arc<Self>, mut started: Started, reading: JoinHandle<()>) {
-        let mut closed = false;
-        let status = tokio::select! {
-            status = started.wait() => status,
-            () = self.closing.notified() => {
-                closed = true;
-                started.stop(GRACE).await
-            }
+        let (status, closed) = tokio::select! {
+            status = started.wait() => (status, false),
+            () = self.closing.notified() => (started.stop(GRACE).await, true),
         };
         let ended = match status {
             Ok(status) => Ended {
