@@ -14,7 +14,8 @@ import { actionOf, BROWSER, BROWSER_KEYS, LEND } from "./keys"
 import { openWith } from "./pages"
 import { placeBeside } from "./placing"
 import { BrowserFoot } from "./SettingsFoot"
-import { webSource } from "./sources"
+import { sitePane } from "./SitePane"
+import { sitesSource, webSource } from "./sources"
 import { tabCards } from "./TabCards"
 import { browserAt, NEW_BROWSER } from "./tabs"
 import { followThreads, waitsWatch } from "./threads"
@@ -27,7 +28,9 @@ export const browser = defineModule({
   // decision 2). A machine's tab is its machine's: what the Person does
   // in it goes to that machine's engine, which is no act of the window's.
   device: true,
-  panes: [browserPane],
+  // A browser, and the Pane of an App that is a site, which the browser
+  // draws (ADR 0148, decision 4).
+  panes: [browserPane, sitePane],
   actions: [
     {
       id: "browser.new",
@@ -80,7 +83,7 @@ export const browser = defineModule({
     }),
   ],
   scopes: [{ id: BROWSER, title: "Browser" }],
-  sources: [webSource],
+  sources: [webSource, sitesSource],
   watches: [waitsWatch],
   // A card for each machine's tab of a Task, docked on its composer.
   slots: [tabCards],

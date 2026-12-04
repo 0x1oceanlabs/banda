@@ -2,6 +2,9 @@
   "panes": [
     {
       "kind": "browser.browser"
+    },
+    {
+      "kind": "browser.site"
     }
   ],
   "actions": [
@@ -377,6 +380,10 @@
     {
       "id": "browser.web",
       "label": ""
+    },
+    {
+      "id": "browser.sites",
+      "label": "Apps"
     }
   ],
   "watches": 1,
