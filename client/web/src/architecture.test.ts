@@ -1414,7 +1414,6 @@ test("the Window asks an App's engine part by name no more than the list holds",
  */
 const APP_RUNS = [
   "apps/agents/pane/src/thread/Thread.tsx: browser.open",
-  "apps/agents/pane/src/thread/links.ts: browser.open",
   "apps/agents/pane/src/thread/run-line.ts: terminal.run",
   "apps/files/pane/src/views/markdown.tsx: browser.open",
   "apps/git/pane/src/index.ts: agents.task.details",

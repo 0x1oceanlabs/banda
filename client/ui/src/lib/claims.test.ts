@@ -1,13 +1,19 @@
 import type { ProjectId } from "@banda/contract"
-import type { LinkClaim } from "@banda/ui/lib/claims"
-import type { Runs } from "@banda/ui/pane"
+import type { Runs } from "../pane"
 import { expect, test } from "vitest"
-import { linksOf } from "./links"
+import { type LinkClaim, linksOf, ordered } from "./claims"
 
 const R1 = "r1" as ProjectId
 
-/** A Thread's links, its acts answered as the router would. */
-function links(answers: Record<string, Runs>, claims: LinkClaim[] = []) {
+/** The browser's claim, as its module makes it: every page, asked last. */
+const BROWSER: LinkClaim = {
+  claims: () => true,
+  action: "browser.open",
+  rest: true,
+}
+
+/** A Pane's links, its acts answered as the router would. */
+function links(answers: Record<string, Runs>, claims = [BROWSER]) {
   const ran: [string, unknown][] = []
   return {
     ran,
@@ -58,7 +64,7 @@ test("an address of that machine's own says whose it is", () => {
 })
 
 test("where no window runs actions, nothing opens in Banda", () => {
-  const on = linksOf({}, R1)
+  const on = linksOf({}, R1, [BROWSER])
   expect(on.inBanda("https://a.test/")).toBe(false)
   on.open("https://a.test/", false)
 })
@@ -71,7 +77,7 @@ const PULLS: LinkClaim = {
 const PR = "https://github.com/o/r/pull/7"
 
 test("a link an App claims opens in that App, and with Ctrl in this device's", () => {
-  const { links: on, ran } = links({}, [PULLS])
+  const { links: on, ran } = links({}, ordered([BROWSER, PULLS]))
   on.open(PR, false)
   on.open(PR, true)
   on.open("https://a.test/", false)
@@ -87,7 +93,7 @@ test("a link an App claims opens in that App, and with Ctrl in this device's", (
 test("a claim whose action runs not in that Project opens as any link", () => {
   const { links: on, ran } = links(
     { "pulls.open": NOT_ON_ARC, "browser.open": NOT_ON_ARC },
-    [PULLS]
+    ordered([BROWSER, PULLS])
   )
   on.open(PR, false)
   expect(ran).toEqual([["link.open", { url: PR }]])

@@ -2,18 +2,16 @@
  * The Thread as a Pane (ADR 0091, decision 5): its kind, and what it gives
  * the Thread it holds. The Thread is `thread/Thread.tsx`.
  */
-import { cardOf, useLinkClaims } from "@banda/ui/lib/claims"
 import { unreachedWords, usePlaced } from "@banda/core/react"
 import { seenNamed, useStatus } from "@banda/ui/hooks/use-status"
 import { ThreadMedia } from "./thread/ThreadMedia"
 import { MarkdownShell } from "@banda/ui/components/markdown-code"
-import { MarkdownLinks } from "@banda/ui/components/markdown-link"
-import { useCallback, useMemo } from "react"
+import { PaneLinks } from "@banda/ui/components/pane-links"
+import { useMemo } from "react"
 import { definePane, type PaneProps } from "@banda/ui/pane"
 import { MessageSquareIcon } from "lucide-react"
 import { runLineOf } from "./thread/run-line"
 import { NEW_THREAD, type ThreadArgs } from "./thread/session"
-import { linksOf } from "./thread/links"
 import { Thread } from "./thread/Thread"
 
 export const threadPane = definePane<ThreadArgs>({
@@ -42,7 +40,7 @@ export const threadPane = definePane<ThreadArgs>({
 
 function ThreadPane(props: PaneProps<ThreadArgs>) {
   const project = props.args.scratch ?? props.project
-  const { run, runs, engine } = props
+  const { run, engine } = props
   // The machine that has its Project, as Send reads it (ADR 0095,
   // decision 7): on another (ADR 0081), its media come from that machine
   // and its links go through the router to this device (ADR 0106, law 2).
@@ -59,24 +57,13 @@ function ThreadPane(props: PaneProps<ThreadArgs>) {
     () => runLineOf(run, project, host, away, worksIn),
     [run, project, host, away, worksIn]
   )
-  const claims = useLinkClaims()
-  const links = useMemo(
-    () => linksOf({ run, runs }, project, claims),
-    [run, runs, project, claims]
-  )
-  const card = useCallback(
-    // No card where no click would open it: nothing runs actions here.
-    (address: string) =>
-      run ? cardOf(claims, address, project, engine, runs) : null,
-    [claims, project, engine, run, runs]
-  )
   return (
     <ThreadMedia engine={engine} project={project}>
-      <MarkdownLinks open={links.open} hint={links.title} card={card}>
+      <PaneLinks pane={props} project={project}>
         <MarkdownShell run={runLine}>
           <Thread {...props} project={project} />
         </MarkdownShell>
-      </MarkdownLinks>
+      </PaneLinks>
     </ThreadMedia>
   )
 }
