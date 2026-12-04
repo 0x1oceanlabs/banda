@@ -1,7 +1,7 @@
 /**
- * An issue the Agent drafted about a Problem of Banda's (ADR 0039,
- * decision 3): a card that asks the Person to send it to Banda on
- * GitHub, with Send, Edit and Cancel. Only the Person sends it: the
+ * An issue the Agent drafted (ADR 0039, decision 3), about a Problem of
+ * Banda's or, with no fingerprint, about none: a card that asks the
+ * Person to send it to Banda on GitHub, with Send, Edit and Cancel. Only the Person sends it: the
  * problems module sends it (`problems.send_issue`), with `gh` or by the
  * browser, and the agents module keeps the answer; both need `Decide`.
  */
@@ -19,7 +19,7 @@ import {
 } from "@banda/ui/components/trace"
 import { useAct } from "@banda/ui/hooks/use-act"
 import { copyText } from "@banda/ui/lib/clipboard"
-import { BugIcon, CheckIcon, XIcon } from "lucide-react"
+import { BugIcon, CheckIcon, LightbulbIcon, XIcon } from "lucide-react"
 import { Card, CardBody } from "./Card"
 import type { IssueBody } from "../../thread/state"
 
@@ -87,16 +87,14 @@ function Draft({ engine, project, item, issue, openLink }: Props) {
     )
   return (
     <Card
-      icon={<BugIcon />}
-      title={
-        comment_on === undefined
-          ? "Send this report to Banda on GitHub?"
-          : `Add this to issue #${comment_on} on GitHub?`
-      }
+      icon={fingerprint ? <BugIcon /> : <LightbulbIcon />}
+      title={asks(issue)}
       action={
-        <span className="font-mono text-meta text-muted-foreground">
-          {fingerprint}
-        </span>
+        fingerprint ? (
+          <span className="font-mono text-meta text-muted-foreground">
+            {fingerprint}
+          </span>
+        ) : undefined
       }
     >
       <CardBody>
@@ -127,8 +125,8 @@ function Draft({ engine, project, item, issue, openLink }: Props) {
           </div>
         )}
         <p className="text-meta text-muted-foreground">
-          What goes is exactly this text: no paths, no Pane's args, no Task's
-          words. With gh signed in, Banda files it; else GitHub opens with it
+          What goes is exactly this text, as your Agent wrote it: read it before
+          you send. With gh signed in, Banda files it; else GitHub opens with it
           filled in.
         </p>
         <div className="flex items-center gap-2">
@@ -160,6 +158,15 @@ function Draft({ engine, project, item, issue, openLink }: Props) {
       </CardBody>
     </Card>
   )
+}
+
+/** What the card asks: a report is about a Problem, by its fingerprint. */
+export function asks(issue: Pick<IssueBody, "fingerprint" | "comment_on">) {
+  if (issue.comment_on !== undefined)
+    return `Add this to issue #${issue.comment_on} on GitHub?`
+  return issue.fingerprint
+    ? "Send this report to Banda on GitHub?"
+    : "Send this to Banda on GitHub?"
 }
 
 /** What became of it: where it went, or that it did not. */

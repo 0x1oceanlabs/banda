@@ -1,5 +1,7 @@
-//! An issue about a Problem of Banda's, which a Thread's Agent drafts and
-//! only its Person sends (ADR 0039, decision 3). The draft is a Thread
+//! An issue for Banda, which a Thread's Agent drafts and only its Person
+//! sends (ADR 0039, decision 3): about a Problem of Banda's, by its
+//! fingerprint, or about none, as something Banda lacks or a fault that
+//! left no Problem, with an empty fingerprint. The draft is a Thread
 //! item the window draws as a card. The problems module sends it
 //! (`problems.send_issue`); this keeps how the Person answered, with a
 //! command that needs `Decide`, so the yes is in Banda's code, not in the
@@ -21,11 +23,17 @@ Only they send it: don't send it yourself, and don't repeat it in your reply.";
 #[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
 pub struct DraftIssue {
-    /// The Problem's fingerprint, as `problem` says it.
-    pub fingerprint: String,
-    /// What the Person saw, in a few words.
+    /// The Problem's fingerprint, as `problem` says it. Leave it out for
+    /// an issue about no Problem: something Banda lacks, or a fault that
+    /// left none.
+    #[serde(default)]
+    #[ts(optional)]
+    pub fingerprint: Option<String>,
+    /// What the Person saw, or what is asked for, in a few words.
     pub title: String,
-    /// Markdown: what you found, then the report's `text`.
+    /// Markdown: what you found, then the report's `text` when it is
+    /// about a Problem. Your Person sends it as it is: no words of their
+    /// Tasks, no paths outside Banda's code, no secrets.
     pub body: String,
     /// The issue that has the fingerprint already, to comment on instead.
     #[serde(default)]
@@ -62,6 +70,19 @@ pub fn draft(tx: &mut Tx<'_>, agent: AgentId, draft: DraftIssue) -> Result<(), E
         body,
         comment_on,
     } = draft;
+    // About no Problem, its fingerprint is empty, as the Thread keeps it.
+    // One given blank is a mistake, not an issue about none.
+    if fingerprint
+        .as_deref()
+        .is_some_and(|given| given.trim().is_empty())
+    {
+        return Err(Refusal::invalid(
+            "The fingerprint is blank: give the Problem's, as `problem` says it, or leave \
+             `fingerprint` out for an issue about no Problem.",
+        )
+        .into());
+    }
+    let fingerprint = fingerprint.unwrap_or_default();
     let body = Body::Issue {
         fingerprint,
         title,

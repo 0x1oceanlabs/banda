@@ -582,11 +582,12 @@ banda_kernel::methods! {
         /// one scheme has no other to check. The page's rules are
         /// show_visual's.
         call preview_visual(PreviewVisual) -> Previewed, Read, tool "preview_visual";
-        /// Drafts an issue about a Problem of Banda's for your Person to
-        /// send to Banda on GitHub, as the Banda skill's `problems` topic
-        /// says: they see it as a card with Send, Edit and Cancel, and only
-        /// they send it. `comment_on` an issue that has the fingerprint
-        /// already, rather than open another.
+        /// Drafts an issue for your Person to send to Banda on GitHub, as
+        /// the Banda skill's `problems` topic says: about a Problem of
+        /// Banda's, by its fingerprint, or with none about something Banda
+        /// lacks or a fault that left no Problem. They see it as a card
+        /// with Send, Edit and Cancel, and only they send it. `comment_on`
+        /// an issue that says it already, rather than open another.
         command draft_issue(DraftIssue) -> String, Write, tool "draft_issue";
         /// Keeps how the Person answered a drafted issue: sent, as the
         /// problems module sent it (`problems.send_issue`), or not.

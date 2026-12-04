@@ -60,3 +60,22 @@ open an issue or comment yourself, with `gh` or otherwise: the Person
 sends it, or not.
 A report holds no Task's words, no paths outside Banda's code, and the
 Panes by their kinds alone; keep it so.
+
+## Something Banda lacks, or a fault that left no Problem
+
+When the Person asks you to tell Banda of something that is no Problem
+here (a thing Banda cannot do, a tool that answered wrongly, words that
+mislead), draft it with `draft_issue` and no `fingerprint`:
+
+1. Search Banda's issues first, closed ones too: `gh search issues
+   "<its words>" --repo 0x1oceanlabs/banda`. One says it already: draft a
+   comment, `comment_on` its number, with what is new.
+2. Its title is what was wanted or what went wrong, in a few words. Its
+   body says what was wanted, in your own words, what you found, each
+   with the Banda command or the answer that shows it, what would help,
+   and Banda's version and system (`banda status`).
+3. It goes to a public repository as you wrote it, and Banda checks none
+   of it. Leave out your Person's own words and their Tasks', the names
+   of their Projects, machines and people, paths outside Banda's code,
+   addresses and anything secret. The card and the rule above are the
+   same: your Person sends it, never you.
