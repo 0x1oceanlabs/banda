@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
-import type { Engine, Fence, ProjectId, Status } from "@banda/contract"
+import type { Channel, Engine, Fence, ProjectId, Status } from "@banda/contract"
 import {
   MACHINE_NAMED,
   type MachineIcon,
@@ -43,7 +43,7 @@ export const useMachine = (engine: Engine): ProjectId | undefined =>
 
 /** Which Banda the engine is, `dev` say (ADR 0141, decision 5), from when
  * it first said it; a connection that breaks keeps it, as the machine. */
-export const useChannel = (engine: Engine): string | undefined =>
+export const useChannel = (engine: Engine): Channel | undefined =>
   useLastSaid(engine, (open) => open.channel)
 
 /** What `pick` reads in the engine's open status, from when it first said

@@ -19,6 +19,6 @@ test('the Mark is named by the state it shows, "Banda: Asks you", by another mac
 test("the logo's lower tile wears Banda Dev's and a checkout's colour, and no other (ADR 0141, decision 5)", () => {
   expect(tileOf("dev")).toBe("fill-channel-dev")
   expect(tileOf("local")).toBe("fill-channel-local")
-  for (const plain of [undefined, "stable", "constructor"])
-    expect(tileOf(plain), plain).toBeUndefined()
+  expect(tileOf("stable")).toBeUndefined()
+  expect(tileOf(undefined)).toBeUndefined()
 })

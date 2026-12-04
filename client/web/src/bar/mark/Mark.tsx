@@ -18,7 +18,7 @@
  *         which machine is away with Agents at work: then it sleeps,
  *         offline (decision 18)
  */
-import type { Engine, Status } from "@banda/contract"
+import type { Channel, Engine, Status } from "@banda/contract"
 import {
   BandaMark,
   loudest,
@@ -85,12 +85,15 @@ export function Mark({ engine }: { engine: Engine }) {
 
 /** The class of the logo's lower tile of each Banda with a colour of its
  * own (ADR 0141, decision 5): Banda's is the text's. */
-export const tileOf = (channel: string | undefined): string | undefined =>
-  channel === "dev"
-    ? "fill-channel-dev"
-    : channel === "local"
-      ? "fill-channel-local"
-      : undefined
+export const tileOf = (channel: Channel | undefined): string | undefined =>
+  channel && TILES[channel]
+
+/** Each Banda's tile, so a channel the contract gains is named here. */
+const TILES: Readonly<Record<Channel, string | undefined>> = {
+  stable: undefined,
+  dev: "fill-channel-dev",
+  local: "fill-channel-local",
+}
 
 /**
  * What the Mark says after its name (ADR 0098, decision 22, as amended):

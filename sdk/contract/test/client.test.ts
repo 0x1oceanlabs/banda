@@ -312,6 +312,28 @@ test("the status names the machine, as its welcome does", async () => {
   older.close()
 })
 
+test("the status says which Banda the engine is, and none for a word this build does not know", async () => {
+  const said = async (channel: string, at: number) => {
+    const engine = new Engine(address)
+    await flush()
+    const socket = Socket.made[at]
+    socket.onopen?.()
+    socket.say({
+      type: "welcome",
+      engine: "test",
+      modules: [],
+      boot: "b",
+      channel,
+    })
+    const status = engine.status
+    engine.close()
+    return status
+  }
+  expect(await said("dev", 0)).toMatchObject({ state: "open", channel: "dev" })
+  for (const [at, word] of ["nightly", "constructor"].entries())
+    expect(await said(word, at + 1)).not.toHaveProperty("channel")
+})
+
 test("an engine that refuses the secret it welcomed started again: the client asks its address again, and a secret never welcomed stays refused", async () => {
   let secret = "old"
   const engine = new Engine(async () => ({ url: "ws://engine", secret }))
