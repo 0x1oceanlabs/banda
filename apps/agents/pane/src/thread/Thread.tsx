@@ -161,6 +161,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     moveTo,
     fork,
     rewind,
+    rewindable,
     queue,
     editLast,
     looking,
@@ -460,11 +461,12 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     openVisual: (visual) => open(paneOf(visualPane, visual), "group"),
     openThread: (other) => open(threadPaneOf(other), "right"),
     fork,
-    rewind: (turn, message) =>
-      void rewind(turn).then((back) => {
+    rewind: (turn, message, files) =>
+      void rewind(turn, files).then((back) => {
         if (back && message.body.kind === "message")
           composer.current?.putBack(message.body.text, message.body.images)
       }),
+    ...(rewindable && { rewindable }),
     retry,
     retryOn,
     putOff:

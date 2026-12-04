@@ -9,7 +9,7 @@
  * (ADR 0105).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { newId, type Engine, type ProjectId } from "@banda/contract"
+import { newId, Refused, type Engine, type ProjectId } from "@banda/contract"
 import {
   KEEP,
   Unreachable,
@@ -230,6 +230,10 @@ export function named<T>(
       return undefined
     })
 }
+
+/** Said when a Copy's files went back and its Thread then did not. */
+const FILES_ONLY =
+  "The files went back, but the Task did not. Edit from here again."
 
 /** The Thread a Pane with `args` shows, and what its Person may do there. */
 export function useThreadSession({
@@ -714,6 +718,8 @@ export function useThreadSession({
     },
   }
 
+  // The Copy the Thread works in, by its name (ADR 0145).
+  const worksIn = state?.copy
   return {
     live,
     /** Where a Thread not yet started will work (ADR 0145), as its Person
@@ -784,13 +790,48 @@ export function useThreadSession({
     /** Forks the Thread at the end of `turn` and opens the fork. */
     fork,
     /** Takes the Thread back to before `turn`'s message; resolves
-     * whether it went. */
-    rewind: async (turn: TurnView) =>
+     * whether it went. With `files`, for a Thread in a Copy, the Copy's
+     * files go back first to how they were as the turn began (ADR 0153):
+     * git's to do, before the rewind's fact lets its checkpoints go. */
+    rewind: async (turn: TurnView, files = false) =>
       (await acting.act(
-        named("Edit", () =>
-          engine.command("agents.rewind", { turn: turn.id }, project)
-        )
+        named("Edit", async () => {
+          const back = files && thread !== null && worksIn !== undefined
+          if (back) {
+            // Asked first whether the Thread may go back: one that may
+            // not leaves its files as they are. Each goes once, so
+            // nothing of it lands later, by itself (ADR 0106, law 4).
+            const once = { project, once: true }
+            await engine.call("agents.may_rewind", { turn: turn.id }, once)
+            await engine
+              .in(worksIn)
+              .call("git.rewind", { thread, turn: turn.id }, once)
+          }
+          try {
+            await engine.command("agents.rewind", { turn: turn.id }, project)
+          } catch (error) {
+            // Refused, it did not go; lost on the way, it may have.
+            if (back && error instanceof Refused) toast.warning(FILES_ONLY)
+            throw error
+          }
+          return true
+        })
       )) !== undefined,
+    /** How many of its Copy's files would go back with a rewind to before
+     * `turn`'s message, none where Banda kept no checkpoint of them; left
+     * out for a Thread that works in its Project's folder. */
+    rewindable:
+      thread === null || worksIn === undefined
+        ? undefined
+        : (turn: TurnView) =>
+            engine
+              .in(worksIn)
+              .call(
+                "git.rewindable",
+                { thread, turn: turn.id },
+                { project, once: true }
+              )
+              .then((answer) => answer.files ?? null),
     queue,
     /** Opens the last waiting message to edit, from ↑ in the composer. */
     editLast: last && (() => setEditing(last.item.id)),

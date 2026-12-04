@@ -1852,6 +1852,9 @@ async fn main() -> Result<(), Error> {
                             cx: ConnectionTo<Client>| {
                     tell_shells(request.meta.as_ref());
                     let id = fake.new_session();
+                    // A fork works in the folder it is opened in, as a new
+                    // session does: a Task's own Copy, when it has one.
+                    fake.at_folder(id.clone(), request.cwd.clone());
                     crew::asked(&id, request.meta.as_ref());
                     let at = request
                         .meta
@@ -1889,6 +1892,7 @@ async fn main() -> Result<(), Error> {
                         return responder.respond_with_error(Error::resource_not_found(None));
                     }
                     tell_shells(request.meta.as_ref());
+                    fake.at_folder(request.session_id.clone(), request.cwd.clone());
                     crew::asked(&request.session_id, request.meta.as_ref());
                     let options = fake.options(&request.session_id);
                     responder.respond(ResumeSessionResponse::new().config_options(options))

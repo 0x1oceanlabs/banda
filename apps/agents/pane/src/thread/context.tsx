@@ -40,8 +40,13 @@ export type ThreadActs = {
   openThread: (thread: ListedThread) => void
   /** Forks the Thread at the end of `turn`. */
   fork: (turn: TurnView) => void
-  /** Takes the Thread back to before `message`, which `turn` ran first. */
-  rewind: (turn: TurnView, message: Item) => void
+  /** Takes the Thread back to before `message`, which `turn` ran first;
+   * with `files`, its Copy's files too (ADR 0153). */
+  rewind: (turn: TurnView, message: Item, files?: boolean) => void
+  /** How many of its Copy's files a rewind to before `turn`'s message
+   * would put back, none where Banda kept no checkpoint; left out for a
+   * Thread that works in its Project's folder. */
+  rewindable?: (turn: TurnView) => Promise<number | null>
   /** Sends `turn`'s message again. */
   retry: (turn: TurnView) => void
   /** Moves the Thread to account `harness`, then sends `turn`'s message
@@ -175,13 +180,19 @@ export function ThreadAroundProvider({
   const canOpen = acts.openSubagent !== undefined
   const canOpenCrew = acts.openCrew !== undefined
   const canDraft = acts.draft !== undefined
+  const canRewindFiles = acts.rewindable !== undefined
   const stable = useMemo<ThreadActs>(
     () => ({
       openDiff: (turn, path) => latest.current.openDiff(turn, path),
       openVisual: (visual) => latest.current.openVisual(visual),
       openThread: (other) => latest.current.openThread(other),
       fork: (turn) => latest.current.fork(turn),
-      rewind: (turn, message) => latest.current.rewind(turn, message),
+      rewind: (turn, message, files) =>
+        latest.current.rewind(turn, message, files),
+      ...(canRewindFiles && {
+        rewindable: (turn: TurnView) =>
+          latest.current.rewindable?.(turn) ?? Promise.resolve(null),
+      }),
       retry: (turn) => latest.current.retry(turn),
       retryOn: (turn, harness) => latest.current.retryOn(turn, harness),
       putOff: canPutOff
@@ -198,7 +209,7 @@ export function ThreadAroundProvider({
         : undefined,
       draft: canDraft ? (text) => latest.current.draft?.(text) : undefined,
     }),
-    [canPutOff, canSet, canOpen, canOpenCrew, canDraft]
+    [canPutOff, canSet, canOpen, canOpenCrew, canDraft, canRewindFiles]
   )
   // Kept by sub-agent IDs, which no other Thread has.
   const [opened] = useState(openedRows)

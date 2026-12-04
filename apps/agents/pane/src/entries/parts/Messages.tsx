@@ -1,8 +1,9 @@
-import { Fragment, useState } from "react"
+import { Fragment, useEffect, useId, useState } from "react"
 import { GitForkIcon, PencilIcon } from "lucide-react"
 import type { Image, ListedThread, Subagent } from "@banda/contract/agents"
 import { Bubble, BubbleContent } from "@banda/ui/components/bubble"
 import { Button } from "@banda/ui/components/button"
+import { Checkbox } from "@banda/ui/components/checkbox"
 import { CopyButton } from "@banda/ui/components/copy-button"
 import {
   Dialog,
@@ -14,11 +15,17 @@ import {
   DialogTitle,
 } from "@banda/ui/components/dialog"
 import { Emblem, emblemOf } from "@banda/ui/components/emblem"
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldLabel,
+} from "@banda/ui/components/field"
 import { Markdown } from "@banda/ui/components/markdown"
 import { Message, MessageContent } from "@banda/ui/components/message"
 import { Satellite } from "@banda/ui/components/satellite"
 import { cn } from "@banda/ui/lib/utils"
-import { fullDate } from "@banda/ui/lib/words"
+import { fullDate, problem } from "@banda/ui/lib/words"
 import { clock } from "@banda/core/react"
 import { type ImageReader, MessageImages } from "./MessageImages"
 import { clamped, piecesOf } from "./messageText"
@@ -42,6 +49,7 @@ export function PersonMessage({
   at,
   reader,
   onEdit,
+  files,
 }: {
   text: string
   images: Image[]
@@ -52,8 +60,11 @@ export function PersonMessage({
   reader: ImageReader
   /** Takes the Thread back to before it, its text and images back in the
    * composer, as T3 Code's "Edit from here" (ADR 0027, decision 1); null
-   * while it cannot. */
-  onEdit?: (() => void) | null
+   * while it cannot. With `files`, its Copy's files go back too. */
+  onEdit?: ((files: boolean) => void) | null
+  /** For a Thread in a Copy: how many of the Copy's files would go back
+   * with it, none where Banda kept no checkpoint (ADR 0153). */
+  files?: (() => Promise<number | null>) | undefined
 }) {
   const clamp = useClamp(text, "max-h-44", "Show full message")
   // The pencil and the Thread's menu ask the same question.
@@ -84,6 +95,7 @@ export function PersonMessage({
             onEdit !== undefined && (
               <EditFromHere
                 onEdit={onEdit}
+                files={files}
                 asking={asking}
                 onAsking={setAsking}
               />
@@ -124,13 +136,21 @@ function Chipped({
   })
 }
 
-/** The pencil of a Person's message, which asks first, as T3 Code's. */
+/** What a rewind of the Copy's files would do, as the dialog reads it:
+ * how many differ, none with no checkpoint, or why it could not be read. */
+type Back = { files: number | null } | { problem: string }
+
+/** The pencil of a Person's message, which asks first, as T3 Code's. For
+ * a Thread in a Copy the question has one more line, off as it opens:
+ * the Copy's files go back too (ADR 0153). */
 function EditFromHere({
   onEdit,
+  files,
   asking,
   onAsking: setAsking,
 }: {
-  onEdit: (() => void) | null
+  onEdit: ((files: boolean) => void) | null
+  files?: (() => Promise<number | null>) | undefined
   asking: boolean
   onAsking: (asking: boolean) => void
 }) {
@@ -148,30 +168,95 @@ function EditFromHere({
       </Button>
       <Dialog open={asking} onOpenChange={setAsking}>
         <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Edit from here?</DialogTitle>
-            <DialogDescription>
-              The Task goes back to before this message, and its text and images
-              return to the composer. Files the Agent changed stay as they are.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <DialogClose render={<Button variant="outline" />}>
-              Cancel
-            </DialogClose>
-            <Button
-              onClick={() => {
-                setAsking(false)
-                onEdit?.()
-              }}
-            >
-              Edit from here
-            </Button>
-          </DialogFooter>
+          <EditQuestion
+            files={files}
+            onEdit={(too) => {
+              setAsking(false)
+              onEdit?.(too)
+            }}
+          />
         </DialogContent>
       </Dialog>
     </>
   )
+}
+
+/** The question itself, there while the dialog is open: it reads what
+ * the Copy's files would do each time it opens, as they change between
+ * two looks. */
+function EditQuestion({
+  files,
+  onEdit,
+}: {
+  files: (() => Promise<number | null>) | undefined
+  onEdit: (files: boolean) => void
+}) {
+  const id = useId()
+  const [too, setToo] = useState(false)
+  const [back, setBack] = useState<Back>()
+  // Asked once, as it opens.
+  const [ask] = useState(() => files)
+  const asked = ask !== undefined
+  useEffect(() => {
+    let gone = false
+    ask?.().then(
+      (files) => !gone && setBack({ files }),
+      (error: unknown) => !gone && setBack({ problem: problem(error) })
+    )
+    return () => {
+      gone = true
+    }
+  }, [ask])
+  const count = back && "files" in back ? back.files : null
+  const can = count !== null && count > 0
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>Edit from here?</DialogTitle>
+        <DialogDescription>
+          The Task goes back to before this message, and its text and images
+          return to the composer.
+          {!asked && " Files the Agent changed stay as they are."}
+        </DialogDescription>
+      </DialogHeader>
+      {asked && (
+        <Field
+          orientation="horizontal"
+          className="rounded-control border px-3 py-2.5"
+          data-disabled={!can || undefined}
+        >
+          <Checkbox
+            id={id}
+            aria-describedby={`${id}-about`}
+            checked={too && can}
+            disabled={!can}
+            onCheckedChange={(on) => setToo(on === true)}
+          />
+          <FieldContent>
+            <FieldLabel htmlFor={id}>Revert files too</FieldLabel>
+            <FieldDescription id={`${id}-about`}>
+              {filesWords(back)}
+            </FieldDescription>
+          </FieldContent>
+        </Field>
+      )}
+      <DialogFooter>
+        <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
+        <Button onClick={() => onEdit(too && can)}>Edit from here</Button>
+      </DialogFooter>
+    </>
+  )
+}
+
+/** What the line of the Copy's files says under its name. */
+export function filesWords(back: Back | undefined): string {
+  if (back === undefined) return "Looking at its copy…"
+  if ("problem" in back) return back.problem
+  if (back.files === null)
+    return "Banda kept no picture of the files before this message, so they stay as they are."
+  if (back.files === 0) return "Its copy is as it was before this message."
+  const many = back.files === 1 ? "1 file" : `${back.files} files`
+  return `Its copy goes back to how it was before this message: ${many} changed since.`
 }
 
 /** Long text clamped to `height` until its Person opens it, as in T3

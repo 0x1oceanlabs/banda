@@ -47,8 +47,11 @@ files.
    calls no git: the window calls `git.rewind`, then `agents.rewind`,
    and `banda call` does the same two.
    - The files first, since the rewind's fact lets the checkpoints go.
-     A revert that fails leaves the Task as it was, and the Pane says
-     why. A rewind refused after it leaves the files back and the
+     Before them, the window asks whether the Thread may go back
+     (`agents.may_rewind`, a read): one that may
+     not leaves its files as they are, and the Pane says why.
+   - A revert that fails leaves the Task as it was, and the Pane says
+     why. A rewind that fails after the files went back leaves the
      conversation whole: the Pane says so, and the Person may ask again.
 3. **Back means the files, not the history.**
    - Every file the checkpoint holds is as it was. A file made since is

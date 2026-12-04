@@ -36,7 +36,7 @@ struct Files {
 }
 
 const NO_CHECKPOINT: &str = "Banda kept no checkpoint of the files before this message.";
-const TOO_MANY: &str = "This copy has too many new files for its files to go back.";
+const TOO_MANY: &str = "This copy has too many new files for its files to go back: remove some, or have git ignore them.";
 
 /// The repository of the Copy the call is in, for a rewind of `thread`'s
 /// files: refused outside a Copy, and for a Thread that did not start in
@@ -72,13 +72,16 @@ pub async fn stopped(project: &ModuleProject) -> Result<(), Refusal> {
 }
 
 /// How many files differ from how they were as `turn` of `thread` began;
-/// none when Banda kept no checkpoint of it, or the work tree has more
-/// new files than a checkpoint takes in.
+/// none when Banda kept no checkpoint of it. Refused when the work tree
+/// has more new files than a checkpoint takes in.
 pub async fn differ(repo: &Repo, thread: &str, turn: &str) -> Result<Option<u32>, Refusal> {
-    Ok(match since(repo, thread, turn).await? {
-        Since::Files(Files { files, .. }) => Some(u32::try_from(files.len()).unwrap_or(u32::MAX)),
-        Since::NoCheckpoint | Since::TooMany => None,
-    })
+    match since(repo, thread, turn).await? {
+        Since::Files(Files { files, .. }) => {
+            Ok(Some(u32::try_from(files.len()).unwrap_or(u32::MAX)))
+        }
+        Since::NoCheckpoint => Ok(None),
+        Since::TooMany => Err(Refusal::conflict(TOO_MANY)),
+    }
 }
 
 /// Makes the work tree what the checkpoint of `turn`'s start holds: each
