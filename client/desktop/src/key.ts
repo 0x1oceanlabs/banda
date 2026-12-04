@@ -43,6 +43,22 @@ export function helloTo(message: string, hostKey: string): boolean {
   )
 }
 
+/** Whether `message` is the `ask` a window of Banda's signs at a door, as
+ * the device of `key` (`askMessage` in the contract; ADR 0152, decision
+ * 1): from Banda's own origin, as a desktop, by this key and no other. An
+ * `ask` lets nothing in by itself: the Person allows it there, or holds
+ * an invitation. */
+export function askBy(message: string, key: string): boolean {
+  const lines = message.split("\n")
+  return (
+    lines.length === 7 &&
+    lines[0] === "banda-door/ask/1" &&
+    lines[3] === ORIGIN &&
+    lines[4] === key &&
+    lines[5] === "desktop"
+  )
+}
+
 /** The key a window of Banda's is paired by (ADR 0124), kept in Banda's
  * `state`; none for a page served for development (`dev`), which is of
  * another origin than the one a window pairs from: it reaches its own

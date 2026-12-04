@@ -17,6 +17,7 @@ import type {
   ActAnswer,
   ActAsk,
   EngineAt,
+  DoorFound,
   HostEntry,
   HostState,
   HostTest,
@@ -109,6 +110,22 @@ export const BRIDGE = bridge({
   /** The Hosts of `~/.ssh/config` to suggest in Add a machine: no
    * pattern, none `hosts.toml` reaches already. */
   sshSuggestions: invoke<[], string[]>(),
+  /** What answers at `door`, a door's address: the machine's own name
+   * and host key, as its door's line says them, and this device's key
+   * and name, to ask there by (ADR 0152, decision 1). Fails with why
+   * not. */
+  hostDoor: invoke<[door: string], DoorFound>(),
+  /** This device's signature of the page's `ask` at a door; fails for
+   * anything else. */
+  hostAsk: invoke<[message: string], string>(),
+  /** Adds the machine at `door`, which let this device in as `device`
+   * and proved `hostKey`, to `hosts.toml` with a `door` and no `ssh`, and
+   * reaches it there. The entry written; fails for a machine another
+   * host is. */
+  hostJoin: invoke<
+    [machine: { door: string; hostKey: string; device: string }],
+    HostEntry
+  >(),
   /** This machine's look, as the desktop hears it from its engine. */
   look: {
     /** The last look; none before the first. */

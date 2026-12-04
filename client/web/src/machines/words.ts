@@ -25,9 +25,12 @@ export function stateWords(state: HostState): string {
     case "signin":
       return "sign in to Tailscale"
     case "live": {
+      // Its build is not known before its own engine says it, where no
+      // ssh did (ADR 0152): then nothing is said of it.
+      const known = state.build !== null || state.version !== null
       const build = otherBuild(state) ? "other build" : "same build"
       // The slower road is named; its door on the tailnet says nothing.
-      return `live · ${build}${state.route === "ssh" ? " · via ssh" : ""}`
+      return `live${known ? ` · ${build}` : ""}${state.route === "ssh" ? " · via ssh" : ""}`
     }
     case "away":
       return "away"
@@ -67,6 +70,8 @@ export const sameBuild = (a: Build, b: Build) =>
  * known. */
 export function buildWords(state: HostState): string | undefined {
   if (state.state !== "live") return undefined
+  // Not known before its own engine says it (ADR 0152).
+  if (state.build === null && state.version === null) return undefined
   return otherBuild(state) ?? `${buildName(state)}, same as here`
 }
 

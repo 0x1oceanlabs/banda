@@ -2778,3 +2778,214 @@ it("the network back after it was gone is said once each time, and not while it 
     vi.useRealTimers()
   }
 })
+
+const HARBOR = "https://harbor.tail1234.ts.net"
+
+it("a host of hosts.toml may have a door in place of ssh, and one with neither, or a door that is no tailnet's, is refused (ADR 0152, decision 2)", () => {
+  const { hosts, refused } = hostsOf(`
+[[hosts]]
+name = "harbor"
+door = "${HARBOR}"
+
+[[hosts]]
+name = "arc"
+ssh = "arc"
+door = "https://arc.tail1234.ts.net:8443"
+
+[[hosts]]
+name = "again"
+door = "${HARBOR}"
+
+[[hosts]]
+name = "elsewhere"
+door = "https://banda.example.com"
+
+[[hosts]]
+name = "pathed"
+door = "${HARBOR}/x"
+
+[[hosts]]
+name = "nothing"
+`)
+  expect(hosts).toEqual([
+    { name: "harbor", door: HARBOR },
+    { name: "arc", ssh: "arc", door: "https://arc.tail1234.ts.net:8443" },
+  ])
+  expect(refused).toEqual([
+    "host 3: harbor is in hosts.toml already; it is left out",
+    "host 4: `door` is not an https address under ts.net, with no path; it is left out",
+    "host 5: `door` is not an https address under ts.net, with no path; it is left out",
+    "host 6: `ssh` is not letters, digits and . _ @ : [ ] / -, not starting with -; it is left out",
+  ])
+})
+
+it("a machine joined at its door is written with its door and no ssh, named from the door's address; it gets an ssh address in place, its door kept; and a changed door is a host reached again", () => {
+  const added = addOf("", { door: HARBOR })
+  expect(added).toEqual({
+    text: `[[hosts]]\nname = "harbor"\ndoor = "${HARBOR}"\n`,
+    value: { name: "harbor", door: HARBOR },
+  })
+  if ("why" in added) throw new Error(added.why)
+  // The same door is the same machine.
+  expect(addOf(added.text, { door: HARBOR })).toEqual({
+    why: "harbor is in hosts.toml already",
+  })
+  // "Add ssh…": the line goes after its last, and the door stays.
+  expect(setOf(added.text, "harbor", { ssh: "roma@harbor" })).toEqual({
+    text: `[[hosts]]\nname = "harbor"\ndoor = "${HARBOR}"\nssh = "roma@harbor"\n`,
+    value: { name: "harbor", ssh: "roma@harbor", door: HARBOR },
+  })
+  // Not one that another host reaches.
+  const beside = `${added.text}\n[[hosts]]\nname = "arc"\nssh = "arc"\n`
+  expect(setOf(beside, "harbor", { ssh: "roma@arc" })).toEqual({
+    why: "arc is in hosts.toml already",
+  })
+  const before = [{ name: "harbor", door: HARBOR }]
+  expect(
+    diffOf(before, [{ name: "harbor", door: `${HARBOR}:8443` }])
+  ).toMatchObject({ changed: ["harbor"] })
+})
+
+/** Whether the fake ssh ran at all: it notes its first run in a file. */
+const sshRan = (fake: ReturnType<typeof fakeSsh>) =>
+  existsSync(join(fake.dir, "calls"))
+
+/** What a door says of itself to a program that asks for no page, here
+ * on loopback: `line`, until closed. */
+const lineOf = (line: string) =>
+  Effect.acquireRelease(
+    Effect.callback<Server>((resume) => {
+      const server = createServer((socket) => {
+        socket.once("data", () =>
+          socket.end(
+            `HTTP/1.1 200 OK\r\ncontent-type: text/plain\r\ncontent-length: ${Buffer.byteLength(line)}\r\nconnection: close\r\n\r\n${line}`
+          )
+        )
+        socket.on("error", () => {})
+      })
+      server.listen(0, "127.0.0.1", () => resume(Effect.succeed(server)))
+    }),
+    (server) => Effect.sync(() => server.close())
+  )
+
+/** The `ask` a window of this device signs at the door of `hostKey`. */
+const asks = (hostKey: string, key = KEY.public, kind = "desktop") =>
+  ["banda-door/ask/1", "nonce", hostKey, "app://banda", key, kind, "Mac"].join(
+    "\n"
+  )
+
+it.live(
+  "what answers at a door is read by its line, and this device signs only its own ask there (ADR 0152, decision 1)",
+  () =>
+    Effect.gen(function* () {
+      const key = "d".repeat(43)
+      const banda = yield* lineOf(`Banda on harbor · ${key}\n`)
+      const other = yield* lineOf("<html>nginx</html>")
+      const at = (server: Server) =>
+        `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+      const fake = fakeSsh({})
+      yield* Effect.gen(function* () {
+        const hosts = yield* Hosts
+        expect(yield* hosts.door(at(banda))).toEqual({
+          name: "harbor",
+          hostKey: key,
+          key: KEY.public,
+          device: hostname(),
+        })
+        for (const [door, why] of [
+          [at(other), "is not the door of a Banda engine"],
+          ["http://127.0.0.1:9", "Nothing answers at"],
+          ["https://banda.example.com", "under ts.net"],
+          ["roma@arc", "under ts.net"],
+        ] as const)
+          expect((yield* Effect.flip(hosts.door(door))).message).toContain(why)
+        // Its own ask, as a desktop, from Banda's origin; nothing else.
+        expect(yield* hosts.asked(asks(key))).toBe(`signed:${asks(key)}`)
+        for (const message of [
+          asks(key, "another-key"),
+          asks(key, KEY.public, "phone"),
+          asks(key).replace("app://banda", "https://evil.example"),
+          hello(key),
+          `${asks(key)}\nmore`,
+        ])
+          expect(yield* hosts.asked(message)).toBeUndefined()
+        expect(sshRan(fake)).toBe(false)
+      }).pipe(Effect.scoped, Effect.provide(hostsOn(fake, {}, "")))
+    }).pipe(Effect.scoped),
+  20_000
+)
+
+it.live(
+  "a machine joined at its door is reached there with no ssh at all: live while its door answers, away once it does not, and asked again; what only ssh does says so; and a machine another host is is not joined twice (ADR 0152, decision 2)",
+  () =>
+    Effect.gen(function* () {
+      const key = "j".repeat(43)
+      const door = yield* doorOf(key)
+      const { port } = door.address() as AddressInfo
+      const at = `http://127.0.0.1:${port}`
+      const fake = fakeSsh({})
+      const proved = join(fake.dir, "host-keys.json")
+      yield* Effect.gen(function* () {
+        const hosts = yield* Hosts
+        expect(yield* hosts.current).toEqual([])
+        const entry = yield* hosts.join({
+          door: at,
+          hostKey: key,
+          device: "device-7",
+        })
+        expect(entry).toMatchObject({ door: at })
+        expect(entry.ssh).toBeUndefined()
+        expect(yield* hosts.address(entry.name)).toEqual({
+          url: `ws://127.0.0.1:${port}/ws`,
+          door: { device: "device-7", hostKey: key },
+        })
+        const live = yield* reaches((host) => host.state === "live")
+        expect(live).toMatchObject({ door: at, route: "tailnet", build: null })
+        expect(live.ssh).toBeUndefined()
+        expect(yield* hosts.signed(hello(key))).toBe(`signed:${hello(key)}`)
+        // Only ssh stops an engine there.
+        expect(
+          (yield* Effect.flip(hosts.stop(entry.name, false))).message
+        ).toContain("add its ssh address")
+        // The same machine, by another door, is that machine.
+        const twice = yield* Effect.flip(
+          hosts.join({
+            door: "http://127.0.0.1:9",
+            hostKey: key,
+            device: "device-8",
+          })
+        )
+        expect(twice.message).toContain("is that machine")
+        // Its door silent, it is away, with no ssh tried; back, it is live.
+        yield* Effect.sync(() => door.close())
+        const gone = yield* reaches((host) => host.state === "away")
+        expect(gone).toMatchObject({
+          why: expect.stringContaining("stopped answering"),
+        })
+        expect(sshRan(fake)).toBe(false)
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          hostsOn(fake, { first: 50, door: 200 }, "", undefined, KEY, proved)
+        )
+      )
+      // A new run of Banda reads the host from its file.
+      const toml = readFileSync(join(fake.dir, "hosts.toml"), "utf8")
+      expect(toml).toContain(`door = "${at}"`)
+      expect(toml).not.toContain("ssh =")
+      // One whose pairing this device does not keep says to add it again.
+      rmSync(join(fake.dir, "host-doors.json"))
+      yield* Effect.gen(function* () {
+        const refused = yield* reaches((host) => host.state === "refused")
+        expect(refused).toMatchObject({
+          why: expect.stringContaining("remove it and add it again"),
+        })
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          hostsOn(fake, { first: 50, door: 200 }, toml, undefined, KEY, proved)
+        )
+      )
+    }).pipe(Effect.scoped),
+  30_000
+)

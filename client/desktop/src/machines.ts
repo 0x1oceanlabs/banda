@@ -6,7 +6,7 @@
  * into its table.
  */
 import { Effect, Schema } from "effect"
-import { type Answers, none, tellPage, text } from "@banda/desktop-kit"
+import { type Answers, none, Refused, tellPage, text } from "@banda/desktop-kit"
 import { BRIDGE } from "./bridge"
 import { OwnEngine } from "./engine"
 import { signedHello } from "./forward"
@@ -30,6 +30,9 @@ type Machines = Pick<
   | "hostInstalling"
   | "hostStop"
   | "sshSuggestions"
+  | "hostDoor"
+  | "hostAsk"
+  | "hostJoin"
 >
 
 /**
@@ -115,5 +118,31 @@ export function machinesAnswers(latency: number) {
       ([name, force]) => Hosts.use((hosts) => hosts.stop(name, force)),
     ],
     sshSuggestions: [none, () => Hosts.use((hosts) => hosts.suggestions)],
+    hostDoor: [text, ([door]) => Hosts.use((hosts) => hosts.door(door))],
+    hostAsk: [
+      text,
+      ([message]) =>
+        Hosts.use((hosts) => hosts.asked(message)).pipe(
+          Effect.flatMap((signed) =>
+            signed === undefined
+              ? Effect.fail(
+                  new Refused({
+                    message: "This window signs only its own ask at a door.",
+                  })
+                )
+              : Effect.succeed(signed)
+          )
+        ),
+    ],
+    hostJoin: [
+      Schema.Tuple([
+        Schema.Struct({
+          door: Schema.String,
+          hostKey: Schema.String,
+          device: Schema.String,
+        }),
+      ]),
+      ([machine]) => Hosts.use((hosts) => hosts.join(machine)),
+    ],
   } satisfies Answers<Machines, OwnEngine | Hosts>
 }

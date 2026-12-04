@@ -139,6 +139,10 @@ test("another build says both, the host's first", () => {
   // Two builds of one version, as two checkouts make.
   expect(otherBuild({ ...live, own })).toBe("abc123 vs def456")
   expect(otherBuild(away)).toBeUndefined()
+  // One whose build the device does not know yet says nothing of it.
+  expect(
+    otherBuild({ ...live, build: null, version: null, own })
+  ).toBeUndefined()
 })
 
 test("a second host of a machine shown says so once, not for each of its Projects", async () => {

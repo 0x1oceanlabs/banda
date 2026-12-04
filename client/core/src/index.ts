@@ -8,6 +8,7 @@ export {
   type ActAsk,
   type Cap,
   type Device,
+  type DoorFound,
   type HostEntry,
   type HostState,
   type HostTest,

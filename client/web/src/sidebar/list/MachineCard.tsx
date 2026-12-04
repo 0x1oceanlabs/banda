@@ -101,7 +101,12 @@ function Drawn({ shown }: { shown: Shown }) {
     rows.push(["Battery", <BatteryFact battery={power.battery} />])
   if (power) rows.push(["Awake", awakeWords(power.awake, turns).short])
   if (build) rows.push(["Build", build])
-  rows.push(["Address", <span className="font-mono">{state.ssh}</span>])
+  rows.push([
+    "Address",
+    <span className="font-mono">
+      {state.ssh ?? state.door?.replace(/^https?:\/\//, "")}
+    </span>,
+  ])
   return (
     <div role="group" aria-label={`${named.name} facts`}>
       <div className="flex items-center gap-3 px-3 pt-2.5 pb-2">

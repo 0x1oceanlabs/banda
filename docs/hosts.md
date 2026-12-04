@@ -133,6 +133,29 @@ ssh = "devbox"                    # what you give ssh: a Host of ~/.ssh/config, 
 banda = "~/.local/bin/banda-dev"  # optional; else this build's own, found there
 ```
 
+A machine may be joined at its door instead, with no ssh at all (ADR
+0152): its entry has `door`, an `https` address under `ts.net` with no
+path, in place of `ssh`, or beside it.
+
+```toml
+[[hosts]]
+name = "harbor"
+door = "https://harbor.tail1234.ts.net"
+```
+
+In Add a machine, an address that starts with `https://` is a door:
+Banda reads the one line that door says of itself, its machine's name
+and host key, and this window asks there to be let in. It shows a code,
+which you allow on that machine (`banda devices allow <code>`) or on a
+device it already lets in. A link that is an invitation, as `banda
+devices invite` prints it there, lets this window in with no one asked,
+and the door must prove the host key the link names. The machine is
+then written with its `door`, and reached there: live while its door
+answers, away while it does not. What only ssh does is not offered for
+it, and its row says so: Test connection, Start and Stop Banda, Install
+and its ports on this device. Its Address row takes an ssh address,
+which adds them. Its build shows once its own engine has said it.
+
 With no `banda`, Banda looks there for this app's own, in this order,
 written here as Banda Dev's (Banda's are `banda` and `Banda.app`):
 `banda-dev` on the PATH ssh gives, which seldom has `~/.local/bin`; the

@@ -71,9 +71,15 @@ import { homedir, hostname } from "node:os"
 import { basename, dirname, join } from "node:path"
 import { type MachineIcon, type Named, PROTOCOL } from "@banda/contract"
 import { Refused, writeWhole, writeWholeIf } from "@banda/desktop-kit"
-import type { EngineAt, HostEntry, HostState, HostTest } from "@banda/core"
+import type {
+  DoorFound,
+  EngineAt,
+  HostEntry,
+  HostState,
+  HostTest,
+} from "@banda/core"
 import { parse } from "smol-toml"
-import { type DeviceKey, helloTo, ORIGIN } from "./key"
+import { askBy, type DeviceKey, helloTo, ORIGIN } from "./key"
 import {
   Cause,
   Clock,
@@ -95,10 +101,19 @@ import { channel, CHANNELS } from "./channel"
 import { command } from "./child"
 import { Program, SAID, versionOf } from "./program"
 
-/** One host of `hosts.toml`: this device's key for it, where ssh goes,
- * and the `banda` it runs there, or none to find this build's own there.
- * The shape stays for `banda --host` (ADR 0081, decision 13). */
-type Entry = HostEntry
+/** One host of `hosts.toml` that ssh reaches: this device's key for it,
+ * where ssh goes, and the `banda` it runs there, or none to find this
+ * build's own there. The shape stays for `banda --host` (ADR 0081,
+ * decision 13). */
+type Entry = HostEntry & { ssh: string }
+
+/** Any host of `hosts.toml`: one ssh reaches, or one joined at its door
+ * (ADR 0152, decision 2), which has a `door` and no `ssh`. */
+type Listed = HostEntry
+
+/** What a host's kept records go by, its host key and its door: its ssh
+ * address, or its door where it has none. */
+const whereOf = (host: Listed) => host.ssh ?? host.door ?? host.name
 
 /** A host's name: plain, and none of the names Banda keeps for its own. */
 const NAME = /^[a-z0-9-]+$/
@@ -107,6 +122,11 @@ const KEPT = new Set(["local", "this"])
  * `ssh://` link, in characters no shell takes for its own, should a
  * `ProxyCommand` hand it one; not an option. */
 const DESTINATION = /^(?!-)[A-Za-z0-9._@:[\]/-]+$/
+/** Where a door is served: an `https` address with no path, under
+ * `ts.net`, as the page's policy lets it reach a door (os-window/page.ts);
+ * or this machine's own loopback, as a test's. */
+const DOOR =
+  /^(?:https:\/\/[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\.ts\.net(?::\d{1,5})?|http:\/\/127\.0\.0\.1:\d{1,5})$/
 /** The `banda` there: a whole path, or one from home, in characters the
  * remote shell takes as they are. */
 const BANDA = /^(?:\/|~\/)[A-Za-z0-9._/~-]+$/
@@ -123,7 +143,7 @@ function tableOf(text: string): Record<string, unknown> | string {
 /** The good hosts of `hosts.toml`'s `text`, and why each other one is
  * refused. A host with no `banda` runs this build's own there, as the
  * window finds it (`throughSh`). */
-export function hostsOf(text: string): { hosts: Entry[]; refused: string[] } {
+export function hostsOf(text: string): { hosts: Listed[]; refused: string[] } {
   const table = tableOf(text)
   return typeof table === "string"
     ? { hosts: [], refused: [table] }
@@ -134,23 +154,23 @@ export function hostsOf(text: string): { hosts: Entry[]; refused: string[] } {
  * refused: one no good, or one of a machine an earlier host reaches, as
  * Add and a change refuse it (`reachedBy`). */
 function hostsIn(table: Record<string, unknown>): {
-  hosts: Entry[]
+  hosts: Listed[]
   refused: string[]
 } {
   const listed = table.hosts
   if (listed === undefined) return { hosts: [], refused: [] }
   if (!Array.isArray(listed))
     return { hosts: [], refused: ["`hosts` is not a list of [[hosts]]"] }
-  const hosts: Entry[] = []
+  const hosts: Listed[] = []
   const refused: string[] = []
   listed.forEach((entry: unknown, at) => {
     const why =
       refusalOf(entry, hosts) ??
-      reachedBy((entry as { ssh: string }).ssh, hosts)
+      reachedBy(entry as { ssh?: string; door?: string }, hosts)
     if (why) refused.push(`host ${at + 1}: ${why}; it is left out`)
     else {
-      const { name, ssh, banda } = entry as Record<string, string>
-      hosts.push({ name, ssh, banda })
+      const { name, ssh, door, banda } = entry as Record<string, string>
+      hosts.push({ name: name!, ssh, door, banda })
     }
   })
   return { hosts, refused }
@@ -163,19 +183,29 @@ function refusalOf(
 ): string | undefined {
   if (typeof entry !== "object" || entry === null || Array.isArray(entry))
     return "it is not a table"
-  const { name, ssh, banda } = entry as Record<string, unknown>
+  const { name, ssh, banda, door } = entry as Record<string, unknown>
   if (typeof name !== "string" || !NAME.test(name))
     return "`name` is not lowercase letters, digits and -"
   if (KEPT.has(name)) return `\`name\` ${JSON.stringify(name)} is Banda's own`
   if (taken.some((one) => one.name === name))
     return `\`name\` ${JSON.stringify(name)} is taken by an earlier host`
-  return addressRefusal(ssh, banda)
+  return addressRefusal(ssh, banda, door)
 }
 
-/** Why `ssh` and `banda` are no good; none when they are. */
-function addressRefusal(ssh: unknown, banda: unknown): string | undefined {
-  if (typeof ssh !== "string" || !DESTINATION.test(ssh))
+/** Why `ssh`, `banda` and `door` are no good; none when they are. A host
+ * has an `ssh` or a `door`, or both. */
+function addressRefusal(
+  ssh: unknown,
+  banda: unknown,
+  door?: unknown
+): string | undefined {
+  if (
+    (ssh !== undefined || door === undefined) &&
+    (typeof ssh !== "string" || !DESTINATION.test(ssh))
+  )
     return "`ssh` is not letters, digits and . _ @ : [ ] / -, not starting with -"
+  if (door !== undefined && (typeof door !== "string" || !DOOR.test(door)))
+    return "`door` is not an https address under ts.net, with no path"
   if (banda !== undefined && (typeof banda !== "string" || !BANDA.test(banda)))
     return "`banda` is not a whole path or one from ~/, in letters, digits and . _ / ~ -"
   return undefined
@@ -193,19 +223,24 @@ function textOf(file: string): { text: string } | { why: string } {
 }
 
 /** What changes from hosts `before` to hosts `after`, by name: the hosts
- * that come, those that go, and those whose `ssh` or `banda` changed,
- * which are reached again. */
-export function diffOf(before: readonly Entry[], after: readonly Entry[]) {
+ * that come, those that go, and those whose `ssh`, `door` or `banda`
+ * changed, which are reached again. */
+export function diffOf(before: readonly Listed[], after: readonly Listed[]) {
   const was = new Map(before.map((one) => [one.name, one]))
   const now = new Set(after.map(({ name }) => name))
-  const names = (list: readonly Entry[]) => list.map(({ name }) => name)
+  const names = (list: readonly Listed[]) => list.map(({ name }) => name)
   return {
     added: names(after.filter(({ name }) => !was.has(name))),
     removed: names(before.filter(({ name }) => !now.has(name))),
     changed: names(
       after.filter((one) => {
         const old = was.get(one.name)
-        return old && (old.ssh !== one.ssh || old.banda !== one.banda)
+        return (
+          old &&
+          (old.ssh !== one.ssh ||
+            old.door !== one.door ||
+            old.banda !== one.banda)
+        )
       })
     ),
   }
@@ -247,13 +282,14 @@ function checked(
  * quotes are TOML's. */
 export function addedTo(
   text: string,
-  entry: Entry
+  entry: Listed
 ): { text: string } | { why: string } {
   const table = tableOf(text)
   if (typeof table === "string") return { why: `hosts.toml: ${table}` }
   const added = {
     name: entry.name,
-    ssh: entry.ssh,
+    ...(entry.ssh === undefined ? {} : { ssh: entry.ssh }),
+    ...(entry.door === undefined ? {} : { door: entry.door }),
     ...(entry.banda === undefined ? {} : { banda: entry.banda }),
   }
   const lines = [
@@ -428,40 +464,47 @@ export function nameFrom(
 /** The hosts listed in `text`'s `table` that are tables, good or not. */
 const tablesIn = (table: Record<string, unknown> | string) =>
   (typeof table === "string" ? [] : listOf(table)).filter(
-    (one): one is { name?: unknown; ssh?: unknown } =>
+    (one): one is { name?: unknown; ssh?: unknown; door?: unknown } =>
       typeof one === "object" && one !== null && !Array.isArray(one)
   )
 
-/** Why `ssh` cannot go beside the hosts `others`: one of them reaches
- * its machine already, at this address or another (`machineOf`), as
- * `roma@arc` and `arc` do. */
+/** Why a host at `ssh`, or at `door`, cannot go beside the hosts
+ * `others`: one of them reaches its machine already, at this address or
+ * another (`machineOf`), as `roma@arc` and `arc` do, or at this door. */
 function reachedBy(
-  ssh: string,
-  others: readonly { name?: unknown; ssh?: unknown }[]
+  { ssh, door }: { ssh?: string; door?: string },
+  others: readonly { name?: unknown; ssh?: unknown; door?: unknown }[]
 ): string | undefined {
-  const machine = machineOf(ssh)
+  const machine = ssh === undefined ? undefined : machineOf(ssh)
   const there = others.find(
-    (one) => typeof one.ssh === "string" && machineOf(one.ssh) === machine
+    (one) =>
+      (machine !== undefined &&
+        typeof one.ssh === "string" &&
+        machineOf(one.ssh) === machine) ||
+      (door !== undefined && one.door === door)
   )
   if (!there) return undefined
-  const name = typeof there.name === "string" ? there.name : machine
+  const name = typeof there.name === "string" ? there.name : (machine ?? door)
   return `${name} is in hosts.toml already`
 }
 
 /** `hosts.toml`'s `text` with `machine` added (`addedTo`), and the entry
- * written: its name made from `ssh` when it has none. Or why not: a host
- * Banda refuses, a name taken, or a machine there already. */
+ * written: its name made from `ssh`, or from its door's address, when it
+ * has none. Or why not: a host Banda refuses, a name taken, or a machine
+ * there already. */
 export function addOf(
   text: string,
-  machine: { name?: string; ssh: string; banda?: string }
-): { text: string; value: Entry } | { why: string } {
+  machine: { name?: string; ssh?: string; door?: string; banda?: string }
+): { text: string; value: Listed } | { why: string } {
   const taken = tablesIn(tableOf(text))
-  const entry: Entry = {
-    name: machine.name || nameFrom(machine.ssh, taken),
-    ssh: machine.ssh,
+  const at = machine.ssh ?? machine.door?.replace(/^https?:\/\//, "") ?? ""
+  const entry: Listed = {
+    name: machine.name || nameFrom(at, taken),
+    ...(machine.ssh === undefined ? {} : { ssh: machine.ssh }),
+    ...(machine.door === undefined ? {} : { door: machine.door }),
     ...(machine.banda ? { banda: machine.banda } : {}),
   }
-  const why = refusalOf(entry, taken) ?? reachedBy(entry.ssh, taken)
+  const why = refusalOf(entry, taken) ?? reachedBy(entry, taken)
   if (why) return { why }
   const added = addedTo(text, entry)
   return "why" in added ? added : { text: added.text, value: entry }
@@ -475,7 +518,7 @@ export function setOf(
   text: string,
   name: string,
   change: { ssh?: string; banda?: string }
-): { text: string; value: Entry } | { why: string } {
+): { text: string; value: Listed } | { why: string } {
   const table = tableOf(text)
   if (typeof table === "string") return { why: `hosts.toml: ${table}` }
   const listed = tablesIn(table)
@@ -483,22 +526,26 @@ export function setOf(
   const was = listed[at] as Record<string, unknown> | undefined
   if (!was) return { why: noHostWords(name) }
   const banda = change.banda ?? was.banda
+  const ssh = change.ssh ?? was.ssh
   const entry = {
     name,
-    ssh: change.ssh ?? was.ssh,
+    ...(ssh === undefined ? {} : { ssh }),
+    ...(was.door === undefined ? {} : { door: was.door }),
     ...(banda === undefined || banda === "" ? {} : { banda }),
   }
   // Only an address moved to another machine is checked, so a machine the
-  // file has twice from before stays editable.
-  const ssh = String(entry.ssh)
-  const moved = machineOf(ssh) !== machineOf(String(was.ssh))
+  // file has twice from before stays editable. One joined at its door
+  // that gets an ssh address has none to have moved from.
+  const moved =
+    typeof ssh === "string" &&
+    (typeof was.ssh !== "string" || machineOf(ssh) !== machineOf(was.ssh))
   const others = listed.filter((_, index) => index !== at)
   const why =
     refusalOf(entry, listed.slice(0, at)) ??
-    (moved ? reachedBy(ssh, others) : undefined)
+    (moved ? reachedBy({ ssh: String(ssh) }, others) : undefined)
   if (why) return { why }
   const set = setIn(text, name, change)
-  return "why" in set ? set : { text: set.text, value: entry as Entry }
+  return "why" in set ? set : { text: set.text, value: entry as Listed }
 }
 
 /** Banda's words for a `hosts.toml` that changed by hand again as Banda
@@ -538,8 +585,13 @@ export function rewrite<A>(
  * order, once each: no pattern (`*`, `?`, `!`), none that is not a
  * destination Banda takes, and none of a machine `taken` reaches already.
  * A Match names no Host. */
-export function suggestionsOf(text: string, taken: readonly Entry[]): string[] {
-  const reached = new Set(taken.map(({ ssh }) => machineOf(ssh)))
+export function suggestionsOf(
+  text: string,
+  taken: readonly Listed[]
+): string[] {
+  const reached = new Set(
+    taken.flatMap(({ ssh }) => (ssh === undefined ? [] : [machineOf(ssh)]))
+  )
   const found = new Set<string>()
   for (const line of text.split(/\r?\n/)) {
     const [, keyword, rest = ""] =
@@ -1110,7 +1162,8 @@ type Link = Without<HostState>
  * and what starts the next go at once while it is stopped or refused. */
 type Kept = {
   readonly name: string
-  readonly ssh: string
+  readonly ssh?: string
+  readonly door?: string
   readonly banda?: string
   readonly link: Link
   readonly address?: EngineAt
@@ -1192,7 +1245,25 @@ export class Hosts extends Context.Service<
       name?: string
       ssh: string
       banda?: string
-    }) => Effect.Effect<Entry, Refused>
+    }) => Effect.Effect<HostEntry, Refused>
+    /** What answers at `door`, an address a door is served at, by the
+     * line a door says of itself: the machine's own name, as it says it,
+     * and its host key; and this device's key and name, to ask there by
+     * (ADR 0152, decision 1). It fails for an address Banda takes for no
+     * door, one nothing answers at, and what is not Banda's door. */
+    readonly door: (door: string) => Effect.Effect<DoorFound, Refused>
+    /** This device's signature of the page's `ask` at a door; none for
+     * anything else. */
+    readonly asked: (message: string) => Effect.Effect<string | undefined>
+    /** Adds the machine at `door`, which let this device in as `device`
+     * and proved `hostKey` to the page, as a `[[hosts]]` with a `door`
+     * and no `ssh`, and reaches it there at once. The entry written; it
+     * fails for a door refused, and for a machine another host is. */
+    readonly join: (machine: {
+      door: string
+      hostKey: string
+      device: string
+    }) => Effect.Effect<HostEntry, Refused>
     /** Changes host `name`'s `ssh` or `banda` in `hosts.toml`, in place,
      * the rest as it was, and reaches it again; an empty `banda` is none.
      * The entry written; it fails for a host not there, an address
@@ -1200,7 +1271,7 @@ export class Hosts extends Context.Service<
     readonly set: (
       name: string,
       change: { ssh?: string; banda?: string }
-    ) => Effect.Effect<Entry, Refused>
+    ) => Effect.Effect<HostEntry, Refused>
     /** Takes host `name` out of `hosts.toml`, the rest as it was, and ends
      * its ssh. */
     readonly remove: (name: string) => Effect.Effect<void, Refused>
@@ -1293,7 +1364,7 @@ export class Hosts extends Context.Service<
           key: key?.public,
           proved,
           reached: Effect.map(SubscriptionRef.get(all), (list) =>
-            list.map((one) => one.ssh)
+            list.map(whereOf)
           ),
         }
         // The Installs running, by address, each with its Cancel.
@@ -1302,7 +1373,7 @@ export class Hosts extends Context.Service<
          * that keeps it reached. */
         const reached = new Map<
           string,
-          { entry: Entry; fiber: Fiber.Fiber<unknown> }
+          { entry: Listed; fiber: Fiber.Fiber<unknown> }
         >()
         /** The text of `hosts.toml` last applied; none before the first. */
         let applied: string | undefined
@@ -1318,7 +1389,7 @@ export class Hosts extends Context.Service<
         /** Keeps `host` reached, until the layer's scope closes or it goes
          * from `hosts.toml`; `stopped`, it first waits for the page to start
          * it, as the Person stopped its engine. */
-        const reach = (host: Entry, stopped = false, quick = false) =>
+        const reach = (host: Listed, stopped = false, quick = false) =>
           Effect.gen(function* () {
             const change = (to: (one: Kept) => Kept) =>
               SubscriptionRef.update(all, (list) =>
@@ -1331,6 +1402,7 @@ export class Hosts extends Context.Service<
                 change((one) => ({
                   name: one.name,
                   ssh: one.ssh,
+                  door: one.door,
                   banda: one.banda,
                   link,
                   go: one.go + 1,
@@ -1353,7 +1425,7 @@ export class Hosts extends Context.Service<
          * an away or refused one would start the engine again at its next
          * try. Nothing, when `host` went from `hosts.toml` or changed
          * meanwhile. */
-        const hold = (host: Entry) =>
+        const hold = (host: Listed) =>
           Effect.gen(function* () {
             const one = reached.get(host.name)
             if (one?.entry !== host) return
@@ -1365,7 +1437,7 @@ export class Hosts extends Context.Service<
         /** Makes the hosts reached `hosts`, in their order: a host that
          * went has its ssh ended, and one that changed is reached anew,
          * without the address it had. */
-        const apply = (hosts: readonly Entry[]) =>
+        const apply = (hosts: readonly Listed[]) =>
           Effect.gen(function* () {
             const changes = diffOf(
               [...reached.values()].map(({ entry }) => entry),
@@ -1378,13 +1450,14 @@ export class Hosts extends Context.Service<
             )
             for (const name of ended) reached.delete(name)
             yield* SubscriptionRef.update(all, (before) =>
-              hosts.map(({ name, ssh, banda }): Kept => {
+              hosts.map(({ name, ssh, door, banda }): Kept => {
                 const was = before.find((one) => one.name === name)
                 return was && reached.has(name)
                   ? was
                   : {
                       name,
                       ssh,
+                      door,
                       banda,
                       link: { state: "connecting" },
                       go: was?.go ?? 0,
@@ -1456,9 +1529,10 @@ export class Hosts extends Context.Service<
           )
 
         const seen = (list: readonly Kept[]): HostState[] =>
-          list.map(({ name, ssh, banda, link }) => ({
+          list.map(({ name, ssh, door, banda, link }) => ({
             name,
-            ssh,
+            ...(ssh !== undefined && { ssh }),
+            ...(door !== undefined && { door }),
             ...(banda !== undefined && { banda }),
             ...link,
           }))
@@ -1541,6 +1615,55 @@ export class Hosts extends Context.Service<
             })
           ),
           add: (machine) => change((text) => addOf(text, machine)),
+          door: (door) =>
+            Effect.gen(function* () {
+              const refuse = (message: string) => new Refused({ message })
+              if (!key)
+                return yield* refuse(
+                  "A window served for development pairs with no machine."
+                )
+              if (!DOOR.test(door))
+                return yield* refuse(
+                  "Banda reaches a door on your tailnet: an https address under ts.net, with no path."
+                )
+              const said = yield* lineAt(door, times.answer)
+              const [, name, hostKey] =
+                /^Banda on (.{1,64}) · ([\w-]{43})\s*$/.exec(said ?? "") ?? []
+              if (said === undefined)
+                return yield* refuse(`Nothing answers at ${door}.`)
+              if (name === undefined || hostKey === undefined)
+                return yield* refuse(
+                  `What answers at ${door} is not the door of a Banda engine.`
+                )
+              return { name, hostKey, key: key.public, device: hostname() }
+            }),
+          asked: (message: string) =>
+            Effect.sync(() =>
+              key && askBy(message, key.public) ? key.sign(message) : undefined
+            ),
+          join: ({ door, hostKey, device }) =>
+            Effect.gen(function* () {
+              const refuse = (message: string) => new Refused({ message })
+              if (!DOOR.test(door) || !HOST_KEY.test(hostKey))
+                return yield* refuse("That is no door and host key of Banda's.")
+              if (!/^[\w-]{1,64}$/.test(device))
+                return yield* refuse("That is no device of a machine's.")
+              // One machine is one host: a key another host proved is
+              // that machine, by another address.
+              const holder = provedKept(run)[hostKey]
+              const there = [...reached.values()].find(
+                ({ entry }) => whereOf(entry) === holder
+              )
+              if (there && whereOf(there.entry) !== door)
+                return yield* refuse(
+                  `${there.entry.name} is that machine: it is added already.`
+                )
+              // Kept before the host is, so its first go finds it.
+              doorsKept(run, {
+                [door]: { hostKey, device, build: null, version: null, door },
+              })
+              return yield* change((text) => addOf(text, { door }))
+            }),
           set: (name, to) => change((text) => setOf(text, name, to)),
           remove: (name) =>
             Effect.asVoid(
@@ -1590,7 +1713,13 @@ export class Hosts extends Context.Service<
             Effect.gen(function* () {
               const host = reached.get(name)?.entry
               if (!host) return yield* noHost(name)
-              const done = yield* stopThere(host, force, run)
+              // Only ssh stops and starts an engine there.
+              const { ssh } = host
+              if (ssh === undefined)
+                return yield* new Refused({
+                  message: `${name} is reached at its door alone: add its ssh address to stop Banda there.`,
+                })
+              const done = yield* stopThere({ ...host, ssh }, force, run)
               if (done === "stopped") yield* lock.withPermit(hold(host))
               return done
             }),
@@ -1690,6 +1819,47 @@ type Run = {
  * stopped it. A refused one is tried again after a long wait, or as the
  * page asks. */
 const keep = (
+  host: Listed,
+  tell: Tell,
+  run: Run,
+  held?: Deferred.Deferred<void>,
+  first = false
+) =>
+  host.ssh === undefined
+    ? keepAtDoor(host, tell, run)
+    : keepBySsh({ ...host, ssh: host.ssh }, tell, run, held, first)
+
+/** Keeps `host`, which was joined at its door and has no ssh (ADR 0152,
+ * decision 2), reached there: live while its door answers, away while it
+ * does not, and asked again after a wait, or at once as the page asks.
+ * It starts nothing there: only ssh does. One this device keeps no
+ * pairing with is refused, in words that say to add it again. */
+const keepAtDoor = (host: Listed, { set, begin }: Tell, run: Run) =>
+  Effect.gen(function* () {
+    const { times } = run
+    let wait = times.first
+    while (true) {
+      const next = yield* Deferred.make<void>()
+      yield* begin(next)
+      const paired = doorsKept(run)[whereOf(host)] !== undefined
+      const ended: Ended | undefined = paired
+        ? yield* Effect.scoped(direct(host, set, run))
+        : {
+            state: "refused",
+            why: "this device keeps no pairing with it: remove it and add it again",
+          }
+      const end = ended ?? away("its door on the tailnet does not answer")
+      if (!ended?.live) yield* set(linkOf(end))
+      if (ended?.live) wait = times.first
+      yield* Console.error(
+        `banda: ${host.name} is ${end.state}${"why" in end ? ` (${end.why})` : ""}; Banda asks its door again in ${wait} ms, or when asked`
+      )
+      yield* Effect.raceFirst(Effect.sleep(wait), Deferred.await(next))
+      wait = Math.min(wait * 2, times.longest)
+    }
+  })
+
+const keepBySsh = (
   host: Entry,
   { set, begin }: Tell,
   run: Run,
@@ -2109,12 +2279,12 @@ const doorAnswers = (url: string, hostKey: string, within: number) =>
  * and says the build the last go over ssh said.
  */
 const direct = (
-  host: Entry,
+  host: Listed,
   set: (link: Link, address?: EngineAt) => Effect.Effect<void>,
   run: Run
 ): Effect.Effect<Ended | undefined> =>
   Effect.gen(function* () {
-    const kept = doorsKept(run)[host.ssh]
+    const kept = doorsKept(run)[whereOf(host)]
     if (run.key === undefined || kept?.door === undefined) return undefined
     const { door, hostKey, device, build, version } = kept
     if (!(yield* provedBy(host, hostKey, run))) return undefined
@@ -2156,37 +2326,55 @@ const provedHere: Record<string, string> = {}
  * runs; one taken out of `hosts.toml` frees its key. A machine refused
  * here is not reached, and the log says so.
  */
-const provedBy = (host: Entry, hostKey: string, run: Run) =>
+const provedBy = (host: Listed, hostKey: string, run: Run) =>
   Effect.gen(function* () {
-    const read = (): Record<string, string> => {
-      if (run.proved === undefined) return provedHere
-      try {
-        const kept: unknown = JSON.parse(readFileSync(run.proved, "utf8"))
-        return typeof kept === "object" && kept !== null
-          ? Object.fromEntries(
-              Object.entries(kept).filter(
-                (one): one is [string, string] => typeof one[1] === "string"
-              )
-            )
-          : {}
-      } catch {
-        return {}
-      }
-    }
-    const kept = read()
+    const kept = provedKept(run)
     const by = kept[hostKey]
-    if (by === host.ssh) return true
+    if (by === whereOf(host)) return true
     if (by !== undefined && (yield* run.reached).includes(by)) {
       yield* Console.error(
         `banda: ${host.name} says the host key that ${by} proved; it is not held to it, and is not reached`
       )
       return false
     }
-    kept[hostKey] = host.ssh
+    kept[hostKey] = whereOf(host)
     if (run.proved !== undefined)
       writeWhole(run.proved, `${JSON.stringify(kept, null, 2)}\n`, 0o600)
     return true
   }).pipe(Effect.orElseSucceed(() => false))
+
+/** The host keys kept, each with the address of the machine that said
+ * it: `host-keys.json`, or this run's own with no file. One that does not
+ * read is none. */
+const provedKept = (run: Run): Record<string, string> => {
+  if (run.proved === undefined) return provedHere
+  try {
+    const kept: unknown = JSON.parse(readFileSync(run.proved, "utf8"))
+    return typeof kept === "object" && kept !== null
+      ? Object.fromEntries(
+          Object.entries(kept).filter(
+            (one): one is [string, string] => typeof one[1] === "string"
+          )
+        )
+      : {}
+  } catch {
+    return {}
+  }
+}
+
+/** The one line a door says of itself at `door`, to a program that asks
+ * for no page (`door_says` in the engine); none where nothing answers
+ * `within` ms, or it answers something else. Read only up to 256
+ * characters: it is another machine's word. */
+const lineAt = (door: string, within: number) =>
+  Effect.tryPromise(async () => {
+    const answer = await fetch(`${door}/`, {
+      headers: { accept: "text/plain" },
+      redirect: "error",
+      signal: AbortSignal.timeout(within),
+    })
+    return answer.ok ? (await answer.text()).slice(0, 256) : undefined
+  }).pipe(Effect.orElseSucceed(() => undefined))
 
 /** Pairs this device, by `key`, on `host` over its ssh login: its device
  * there, or none, said in the log, when that machine would not. */
