@@ -662,11 +662,12 @@ export class KeptHosts implements Readable<readonly Shown[]> {
     const heard = engine?.heard
     if (told.state !== "live" || !engine?.stale)
       return shownOf(was, told, at, this.seen, heard)
-    const { name, ssh, banda } = told
+    const { name, ssh, door, banda } = told
     const why = notAnswered(was?.named ?? this.seen(name), heard)
     const away: HostState = {
       name,
-      ssh,
+      ...(ssh !== undefined && { ssh }),
+      ...(door !== undefined && { door }),
       ...(banda !== undefined && { banda }),
       state: "away",
       why,

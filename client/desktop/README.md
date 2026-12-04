@@ -15,7 +15,9 @@ page is one part of. A change to main changes this page in the same PR.
   engine starts, by this device's key, kept in `device.key` in Banda's
   state for its owner alone (`client/desktop/src/key.ts`), and hands the
   page the door, the device and the host key. It signs the page's `hello`
-  to that door (`window.banda.sign`) and nothing else, so the page holds
+  to that door (`window.banda.sign`), and the `ask` this window makes at
+  a door it is added by (`hostAsk`, ADR 0152: from Banda's own origin, as
+  a desktop, by this device's key), and nothing else, so the page holds
   no key, and no owner secret where its engine has a door and paired the
   window. An engine with no door yet, or one that would not pair, is
   reached by the secret, as before, and main's log says so. The page is served from `app://banda` with a

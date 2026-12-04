@@ -115,6 +115,16 @@ type Listed = HostEntry
  * address, or its door where it has none. */
 const whereOf = (host: Listed) => host.ssh ?? host.door ?? host.name
 
+/** What this device keeps of `host`'s door: under what it goes by, or
+ * under its door, as it was joined there before it got an ssh address. */
+const doorKept = (host: Listed, run: Run): Door | undefined => {
+  const kept = doorsKept(run)
+  return (
+    kept[whereOf(host)] ??
+    (host.door === undefined ? undefined : kept[host.door])
+  )
+}
+
 /** A host's name: plain, and none of the names Banda keeps for its own. */
 const NAME = /^[a-z0-9-]+$/
 const KEPT = new Set(["local", "this"])
@@ -526,7 +536,11 @@ export function setOf(
   const was = listed[at] as Record<string, unknown> | undefined
   if (!was) return { why: noHostWords(name) }
   const banda = change.banda ?? was.banda
-  const ssh = change.ssh ?? was.ssh
+  // An empty ssh is none, for a machine that keeps its door.
+  const ssh =
+    change.ssh === "" && was.door !== undefined
+      ? undefined
+      : (change.ssh ?? was.ssh)
   const entry = {
     name,
     ...(ssh === undefined ? {} : { ssh }),
@@ -1528,6 +1542,19 @@ export class Hosts extends Context.Service<
             })
           )
 
+        /** The host that is the machine at `door`, or the one that proved
+         * `hostKey`, by its name; none where no host is. One machine is
+         * one host: a key another host proved is that machine, by
+         * another address. */
+        const addedAs = (door: string, hostKey: string) => {
+          const holder = provedKept(run)[hostKey]
+          return [...reached.values()].find(
+            ({ entry }) =>
+              entry.door === door ||
+              (holder !== undefined && whereOf(entry) === holder)
+          )?.entry.name
+        }
+
         const seen = (list: readonly Kept[]): HostState[] =>
           list.map(({ name, ssh, door, banda, link }) => ({
             name,
@@ -1627,13 +1654,23 @@ export class Hosts extends Context.Service<
                   "Banda reaches a door on your tailnet: an https address under ts.net, with no path."
                 )
               const said = yield* lineAt(door, times.answer)
-              const [, name, hostKey] =
-                /^Banda on (.{1,64}) · ([\w-]{43})\s*$/.exec(said ?? "") ?? []
+              const [, says, hostKey] =
+                /^Banda on (.{1,64}) · ([\w-]{43})\s*$/u.exec(said ?? "") ?? []
               if (said === undefined)
                 return yield* refuse(`Nothing answers at ${door}.`)
-              if (name === undefined || hostKey === undefined)
+              // Another machine's word, cleaned as a Welcome's name is.
+              const name = cleaned(says, 16)
+              if (name === null || hostKey === undefined)
                 return yield* refuse(
                   `What answers at ${door} is not the door of a Banda engine.`
+                )
+              // Said before this device asks there: an asking allowed, or
+              // an invitation used, for a machine that is added already
+              // would be spent on nothing.
+              const already = addedAs(door, hostKey)
+              if (already)
+                return yield* refuse(
+                  `That machine is added already: it is ${already} in hosts.toml.`
                 )
               return { name, hostKey, key: key.public, device: hostname() }
             }),
@@ -1648,15 +1685,10 @@ export class Hosts extends Context.Service<
                 return yield* refuse("That is no door and host key of Banda's.")
               if (!/^[\w-]{1,64}$/.test(device))
                 return yield* refuse("That is no device of a machine's.")
-              // One machine is one host: a key another host proved is
-              // that machine, by another address.
-              const holder = provedKept(run)[hostKey]
-              const there = [...reached.values()].find(
-                ({ entry }) => whereOf(entry) === holder
-              )
-              if (there && whereOf(there.entry) !== door)
+              const already = addedAs(door, hostKey)
+              if (already)
                 return yield* refuse(
-                  `${there.entry.name} is that machine: it is added already.`
+                  `That machine is added already: it is ${already} in hosts.toml.`
                 )
               // Kept before the host is, so its first go finds it.
               doorsKept(run, {
@@ -1841,21 +1873,28 @@ const keepAtDoor = (host: Listed, { set, begin }: Tell, run: Run) =>
     while (true) {
       const next = yield* Deferred.make<void>()
       yield* begin(next)
-      const paired = doorsKept(run)[whereOf(host)] !== undefined
-      const ended: Ended | undefined = paired
-        ? yield* Effect.scoped(direct(host, set, run))
-        : {
-            state: "refused",
-            why: "this device keeps no pairing with it: remove it and add it again",
-          }
+      const kept = doorKept(host, run)
+      const refused = (why: string): Ended => ({ state: "refused", why })
+      // What no asking again changes is refused, and waits as long.
+      const ended: Ended | undefined =
+        run.key === undefined
+          ? refused("a window served for development pairs with no machine")
+          : kept === undefined
+            ? refused(
+                "this device keeps no pairing with it: remove it and add it again"
+              )
+            : !(yield* provedBy(host, kept.hostKey, run))
+              ? refused("it says the host key that another machine proved")
+              : yield* Effect.scoped(direct(host, set, run))
       const end = ended ?? away("its door on the tailnet does not answer")
       if (!ended?.live) yield* set(linkOf(end))
-      if (ended?.live) wait = times.first
+      if (ended?.live || end.state === "refused") wait = times.first
+      const pause = end.state === "refused" ? times.refused : wait
       yield* Console.error(
-        `banda: ${host.name} is ${end.state}${"why" in end ? ` (${end.why})` : ""}; Banda asks its door again in ${wait} ms, or when asked`
+        `banda: ${host.name} is ${end.state}${"why" in end ? ` (${end.why})` : ""}; Banda asks its door again in ${pause} ms, or when asked`
       )
-      yield* Effect.raceFirst(Effect.sleep(wait), Deferred.await(next))
-      wait = Math.min(wait * 2, times.longest)
+      yield* Effect.raceFirst(Effect.sleep(pause), Deferred.await(next))
+      if (end.state !== "refused") wait = Math.min(wait * 2, times.longest)
     }
   })
 
@@ -2284,7 +2323,7 @@ const direct = (
   run: Run
 ): Effect.Effect<Ended | undefined> =>
   Effect.gen(function* () {
-    const kept = doorsKept(run)[whereOf(host)]
+    const kept = doorKept(host, run)
     if (run.key === undefined || kept?.door === undefined) return undefined
     const { door, hostKey, device, build, version } = kept
     if (!(yield* provedBy(host, hostKey, run))) return undefined
@@ -2364,8 +2403,8 @@ const provedKept = (run: Run): Record<string, string> => {
 
 /** The one line a door says of itself at `door`, to a program that asks
  * for no page (`door_says` in the engine); none where nothing answers
- * `within` ms, or it answers something else. Read only up to 256
- * characters: it is another machine's word. */
+ * `within` ms, or it answers something else. Only its first bytes are
+ * read (`LINE_MOST`): it is another machine's word. */
 const lineAt = (door: string, within: number) =>
   Effect.tryPromise(async () => {
     const answer = await fetch(`${door}/`, {
@@ -2373,8 +2412,23 @@ const lineAt = (door: string, within: number) =>
       redirect: "error",
       signal: AbortSignal.timeout(within),
     })
-    return answer.ok ? (await answer.text()).slice(0, 256) : undefined
+    const body = answer.ok ? answer.body?.getReader() : undefined
+    if (!body) return undefined
+    // No more is taken than a line needs, however much it sends.
+    const read: Uint8Array[] = []
+    for (let size = 0; size < LINE_MOST;) {
+      const { done, value } = await body.read()
+      if (done) break
+      read.push(value)
+      size += value.length
+    }
+    await body.cancel().catch(() => undefined)
+    return Buffer.concat(read).subarray(0, LINE_MOST).toString("utf8")
   }).pipe(Effect.orElseSucceed(() => undefined))
+
+/** The most bytes of a door's line that are read: a name of 64
+ * characters, a host key and the words between. */
+const LINE_MOST = 512
 
 /** Pairs this device, by `key`, on `host` over its ssh login: its device
  * there, or none, said in the log, when that machine would not. */
