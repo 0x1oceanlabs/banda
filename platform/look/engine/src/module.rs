@@ -31,7 +31,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use tokio::sync::{Notify, mpsc, watch};
 use ts_rs::TS;
 
@@ -82,11 +82,29 @@ impl Now {
     }
 }
 
+/// The follower's checks of its files, by number: a check finished says
+/// `now` is the look of the files as they were when it started.
+#[derive(Clone, Copy, Default)]
+struct Checks {
+    started: u64,
+    finished: u64,
+}
+
+/// How `read` asks the follower to check its files now.
+struct Asks {
+    /// Wakes the follower for one check.
+    asked: Arc<Notify>,
+    /// The follower's checks; closed once the follower is gone.
+    checks: watch::Receiver<Checks>,
+}
+
 /// The look module, over this machine's places.
 pub struct LookModule {
     source: Arc<Source>,
     /// The look as the follower last read it; none until it has.
     now: Arc<watch::Sender<Option<Arc<Now>>>>,
+    /// The follower's, once it is started.
+    asks: OnceLock<Asks>,
 }
 
 impl LookModule {
@@ -100,15 +118,33 @@ impl LookModule {
                 manifests,
             }),
             now: Arc::new(watch::Sender::new(None)),
+            asks: OnceLock::new(),
         }
     }
 
     async fn read(&self, _: Call, _: Nothing) -> Result<Look, Refusal> {
+        self.as_the_files_are().await
+    }
+
+    /// The look of the files as they are when it is asked: the follower
+    /// checks them once more, and reads them again if they hold something
+    /// else, before this answers what it keeps. A check that started
+    /// before the ask may have read a file before it changed, so the ask
+    /// waits for one that started after it; many asks share one.
+    async fn as_the_files_are(&self) -> Result<Look, Refusal> {
+        if let Some(asks) = self.asks.get() {
+            let mut checks = asks.checks.clone();
+            let before = checks.borrow().started;
+            asks.asked.notify_one();
+            // The follower gone, as with the watcher stopped, what is
+            // kept is the answer.
+            let _ = checks.wait_for(|checks| checks.finished > before).await;
+        }
         let held = self.now.borrow().clone();
         if let Some(now) = held {
             return Ok(now.look.clone());
         }
-        // Asked before the follower read it once.
+        // No follower has read it.
         let source = self.source.clone();
         let read = tokio::task::spawn_blocking(move || source.resolve().look);
         read.await.map_err(|_| Refusal::internal())
@@ -154,11 +190,14 @@ fn said(mut now: watch::Receiver<Option<Arc<Now>>>) -> Stream {
 /// stops or the machine's store is closed: again each time a folder one
 /// of its files is in changes, when the files hold something else then,
 /// and each time the Hyprland the device names reloads its config, which
-/// changes no file. It keeps no store open.
+/// changes no file. It checks its files again each time `read` is
+/// `asked`, and counts each check in `checks`. It keeps no store open.
 async fn follow(
     source: Arc<Source>,
     now: Arc<watch::Sender<Option<Arc<Now>>>>,
     project: WeakModuleProject,
+    asked: Arc<Notify>,
+    checks: watch::Sender<Checks>,
 ) {
     let mut files = Files::default();
     let mut good: Option<Look> = None;
@@ -198,6 +237,7 @@ async fn follow(
         // First with no change heard: one from before the folders were
         // watched is seen so.
         loop {
+            checks.send_modify(|checks| checks.started += 1);
             let Some((read, changed)) = blocking(files, |files| files.changed()).await else {
                 return;
             };
@@ -205,6 +245,8 @@ async fn follow(
             if changed {
                 break;
             }
+            // `now` is the look of the files as this check found them.
+            checks.send_modify(|checks| checks.finished = checks.started);
             let Some(watch) = &mut watch else {
                 return;
             };
@@ -212,6 +254,7 @@ async fn follow(
                 next = watch.next() => if next.is_none() {
                     return;
                 },
+                () = asked.notified() => {}
                 () = reloaded.notified() => break,
             }
         }
@@ -335,10 +378,20 @@ impl Module for LookModule {
 
     /// Starts the one follower of this machine's look.
     async fn opened(&self, project: ModuleProject) -> Result<(), Error> {
+        let asked = Arc::new(Notify::new());
+        let (checked, checks) = watch::channel(Checks::default());
+        let asks = Asks {
+            asked: asked.clone(),
+            checks,
+        };
+        // Opened twice, the first follower is the one asked.
+        let _ = self.asks.set(asks);
         tokio::spawn(follow(
             self.source.clone(),
             self.now.clone(),
             project.downgrade(),
+            asked,
+            checked,
         ));
         Ok(())
     }
@@ -435,6 +488,69 @@ mod tests {
         }
         assert_eq!(read["vars"]["--tile-border"], json!("3px"));
         assert_eq!(read["problems"], json!([]));
+    }
+
+    /// The engine's watcher tells of a change only once its folder has
+    /// been quiet a moment, so each of these asks comes before it does.
+    #[tokio::test]
+    async fn read_answers_a_file_as_it_was_just_written() {
+        let machine = Machine::open().await;
+        let asked = async |method| {
+            tokio::time::timeout(Duration::from_secs(20), machine.call(method))
+                .await
+                .expect("the look did not answer")
+        };
+        for border in 1..=12 {
+            let said = format!("[tile]\nborder = {border}\n");
+            std::fs::write(machine.places.look_file(), said).unwrap();
+            let read = asked("look.read").await;
+            assert_eq!(read["vars"]["--tile-border"], json!(format!("{border}px")));
+        }
+        // And what the device says, in a folder it makes as it writes.
+        std::fs::write(machine.places.look_file(), "theme = \"macos\"\n").unwrap();
+        let device = machine.places.device.clone().unwrap();
+        std::fs::create_dir_all(device.parent().unwrap()).unwrap();
+        for accent in ["#c2410c", "#0369a1", "#15803d"] {
+            let facts = json!({ "accent": accent });
+            std::fs::write(&device, facts.to_string()).unwrap();
+            let read = asked("look.read").await;
+            assert!(read["schemes"].to_string().contains(accent), "{accent}");
+            assert_eq!(read, machine.resolved());
+        }
+        // Many asks at once all answer.
+        std::fs::write(machine.places.look_file(), "[tile]\nborder = 7\n").unwrap();
+        let (one, two, three) =
+            tokio::join!(asked("look.read"), asked("look.read"), asked("look.read"));
+        assert_eq!(one["vars"]["--tile-border"], json!("7px"));
+        assert_eq!((&two, &three), (&one, &one));
+    }
+
+    #[tokio::test]
+    async fn read_answers_with_the_follower_gone_or_never_started() {
+        let folder = tempfile::tempdir().unwrap();
+        let places = Places::at(folder.path());
+        std::fs::write(places.look_file(), "[tile]\nborder = 3\n").unwrap();
+        let module = LookModule::new(places, Vec::new(), Manifests::default());
+        let read = async || {
+            tokio::time::timeout(Duration::from_secs(20), module.as_the_files_are())
+                .await
+                .expect("the look did not answer")
+                .unwrap()
+        };
+        // Never started, it reads the look itself.
+        let kept = read().await;
+        assert_eq!(kept.vars["--tile-border"], "3px");
+
+        // Gone, as when the engine's watcher stopped: what it kept.
+        let (checked, checks) = watch::channel(Checks::default());
+        let asked = Arc::new(Notify::new());
+        assert!(module.asks.set(Asks { asked, checks }).is_ok());
+        module
+            .now
+            .send_replace(Some(Arc::new(Now::of(kept.clone()))));
+        drop(checked);
+        std::fs::write(module.source.places.look_file(), "[tile]\nborder = 9\n").unwrap();
+        assert_eq!(read().await, kept);
     }
 
     #[tokio::test]

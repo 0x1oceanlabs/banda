@@ -25,6 +25,15 @@ reads again only when those files hold something else. A file that does
 not read keeps the last good look, with what is wrong in `problems`, as
 `--follow` does.
 
+`look.read` answers the files as they are when it is asked, not as the
+watcher last told: it wakes the follower, which checks whether its files
+hold something else and reads them again if so, and answers once a check
+that started after the ask is done. So a window that writes `device.json`
+as it starts and asks at once has what it wrote in its first look. Asks
+that come together share one check, and one that finds nothing changed
+reads a few small files and resolves nothing. With the follower gone, as
+when the engine's watcher has stopped, it answers the look that was kept.
+
 **On Hyprland** a machine's service has no session, so no compositor's
 socket of its own. The desktop window names the folder of Hyprland's
 sockets in `device.json`, beside what the system says of itself (ADR 0146,
