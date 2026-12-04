@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { createServer, type Server } from "node:http"
 import type { AddressInfo } from "node:net"
@@ -187,4 +188,59 @@ test("Settings lists the Apps installed with where each came from, and one dialo
       .getByRole("dialog", { name: "Hub settings" })
       .getByRole("textbox", { name: "Server" })
   ).toHaveValue("https://new.example")
+})
+
+test("Add App looks at a git repository, shows what the App is and asks for, and installs it (ADR 0148, decisions 1 and 3)", async () => {
+  window = await startWindow()
+  const { page } = window
+  await firstThread(page)
+  // The App's repository, a folder of this machine's.
+  const repository = hubApp()
+  const git = (...args: string[]) =>
+    execFileSync(
+      "git",
+      ["-c", "user.name=Ada", "-c", "user.email=ada@example.com", ...args],
+      { cwd: repository }
+    )
+  git("init", "--quiet")
+  git("add", ".")
+  git("commit", "--quiet", "-m", "Hub")
+
+  await page.keyboard.press("Alt+Comma")
+  const settings = page.getByRole("region", { name: "Settings", exact: true })
+  await toSection(settings, "Installed Apps")
+  await expect(settings).toContainText("No Apps yet.")
+  await settings.getByRole("button", { name: "Add App…" }).click()
+
+  // What is no repository is refused in the engine's words.
+  let dialog = page.getByRole("dialog", { name: "Add an App" })
+  const address = dialog.getByRole("textbox", { name: "Repository" })
+  await address.fill(`${repository}-nowhere`)
+  await address.press("Enter")
+  await expect(dialog.getByRole("alert")).toBeVisible()
+
+  // The App there: what it is, what it asks for and what it declares,
+  // before anything is installed.
+  await address.fill(repository)
+  await address.press("Enter")
+  dialog = page.getByRole("dialog", { name: "Add Hub" })
+  await expect(dialog).toContainText("Rooms where people and Agents work.")
+  await expect(dialog).toContainText("A site, shown in a Pane.")
+  await expect(dialog).toContainText("It runs no code on this machine.")
+  await expect(dialog).toContainText("It keeps no data.")
+  expect(window.banda("app", "list").trim()).toBe("")
+  // Add waits for what the App asks for.
+  const add = dialog.getByRole("button", { name: "Add" })
+  await expect(add).toBeDisabled()
+  await dialog
+    .getByRole("textbox", { name: "Server" })
+    .fill("https://hub.example")
+  await add.click()
+
+  // It is in the list, from its repository, with what was given.
+  await expect(dialog).toBeHidden()
+  const row = settings.locator('[data-key="hub"]')
+  await expect(row).toContainText(`0.1.0 · ${repository}`)
+  const installed = JSON.parse(window.banda("call", "apps.installed", "{}"))
+  expect(installed.ok[0].web).toBe("https://hub.example")
 })

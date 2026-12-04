@@ -9,6 +9,8 @@ import type { ExportPiece } from "./ExportPiece";
 import type { Install } from "./Install";
 import type { InstalledApp } from "./InstalledApp";
 import type { Installing } from "./Installing";
+import type { Look } from "./Look";
+import type { Looked } from "./Looked";
 import type { Remove } from "./Remove";
 import type { Set } from "./Set";
 
@@ -27,6 +29,18 @@ describe: CallMethod<Nothing, Array<AppMethods>>,
  * whether this engine serves that version.
  */
 installed: CallMethod<Nothing, Array<InstalledApp>>, 
+/**
+ * What the App in a folder, or in a git repository, is, before
+ * it is installed: its name and what it is for, what it asks its
+ * Person for, whether it shows a site, runs code and keeps data,
+ * and the version of it installed now. With `git`, the machine's
+ * git fetches the repository first, and the commit read is
+ * answered: an install that names it as `at` installs what was
+ * looked at, or is refused.
+ * Refused as an install would be, with what is wrong in its
+ * files. It installs nothing and runs none of its code.
+ */
+look: CallMethod<Look, Looked>, 
 /**
  * Installs the App in a folder on this machine, or installs it
  * again after a change: reads its app.toml and, of an App with
