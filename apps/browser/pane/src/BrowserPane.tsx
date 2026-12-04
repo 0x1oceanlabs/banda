@@ -79,7 +79,7 @@ import {
 import { addressOf, siteOf } from "./address"
 import { Extensions, WEB_STORE } from "./Extensions"
 import type { Download, Driver, Point, SiteAnswer, Wait } from "./desktop"
-import { browserHost, downloadsNow, watchDownloads } from "./host"
+import { browserHost, downloadsNow, usePageKeys, watchDownloads } from "./host"
 import { HELD, typed, useCovered, writes } from "./keyboard"
 import { readMachineTabs, useMachineTabs } from "./machine-tabs"
 import {
@@ -104,6 +104,7 @@ import {
   useTurnOf,
 } from "./threads"
 import {
+  ON_PAGE,
   BLANK,
   drop,
   type Holder,
@@ -137,7 +138,7 @@ import {
 import { useWatch, type Watch } from "./use-watch"
 import { drives, gettingWords, openedTab, overWords, placed } from "./watching"
 import { usePhone } from "@banda/ui/hooks/use-phone"
-import { useKeyLabel, useKeysIn, useMod } from "@banda/ui/hooks/use-key-of"
+import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { useScope } from "@banda/ui/hooks/use-scope"
 import { zoomHandlers } from "@banda/ui/hooks/use-zoom"
 
@@ -193,11 +194,7 @@ function BrowserPane({
   runs,
 }: PaneProps<KeptArgs>) {
   // Main gives the window a page's keys in force (ADR 0071, decision 4).
-  const mod = useMod()
-  const inForce = useKeysIn(BROWSER)
-  useEffect(() => {
-    browserHost()?.keys({ mod, keys: inForce })
-  }, [mod, inForce])
+  usePageKeys()
   const settings = useFile(BROWSER_FILE)
   // Any page's change draws the tabs again: their titles, icons, loads.
   const version = useSyncExternalStore(watchPages, pagesVersion)
@@ -2155,15 +2152,4 @@ function Words({
       {action && <EmptyContent>{action}</EmptyContent>}
     </Empty>
   )
-}
-
-type PageDoes = Exclude<Does, "address" | TabKey>
-
-/** What each of the browser's keys does to the page. */
-const ON_PAGE: Record<PageDoes, (page: Page) => void> = {
-  reload: (page) => page.reload(),
-  "reload-hard": (page) => page.reload(true),
-  back: (page) => page.back(),
-  forward: (page) => page.forward(),
-  devtools: (page) => page.devtools(),
 }

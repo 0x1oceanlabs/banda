@@ -253,13 +253,20 @@ PR.
   `browser.site`, with args `{app, name, url}`: the App's name and its
   site's host in the frame's header, Reload and Open in the browser
   beside them, and no address line and no tabs
-  (`apps/browser/pane/src/SitePane.tsx`). Its page is a browser's page,
-  in the Person's profile, kept by the App and its address, so it is
-  found as it was left. It is held by no browser Pane: what it opens in
-  a new page goes to one (`browser.open`), and a site that does not load
-  says "does not answer", with Try again. The apps module says which
-  Apps have a site (`apps.installed`, `web`), and the source
-  `browser.sites` puts each in the Banda menu by its name. An Agent
-  opens none and sees none: the kind is in no `AGENT_PANES`. It shows in
-  Banda's desktop window only. A link followed inside the page, to
-  another site, stays in it: no scope is held yet.
+  (`apps/browser/pane/src/SitePane.tsx`). It is one Pane for an App in a
+  Project (`identity`): opened again from the menu it takes the name and
+  the address the App has now, and a kept one reads them as it is drawn
+  (`apps.installed`). Its page is a browser's page, in the Person's
+  profile, kept by the Project, the App and its address, so it is found
+  as it was left; the page at an address the Pane left is let go. It is
+  held by no browser Pane: what it opens in a new page goes to one
+  (`browser.open`), and a site that does not load says "does not
+  answer", with Try again. As a browser's page it takes the focus with
+  its tile, gives Banda's keys to the window (`usePageKeys`), asks its
+  Person what the page asks (`PageDialog`), and has the browser's keys
+  that act on a page: reload, back, forward, the tools and the zoom. The
+  source `browser.sites` puts each App that has a site in the Banda menu
+  by its name, read from the engine of the Project the menu looks in. An
+  Agent opens none and sees none: the kind is in no `AGENT_PANES`. It
+  shows in Banda's desktop window only. A link followed inside the page,
+  to another site, stays in it: no scope is held yet.
