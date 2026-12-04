@@ -332,7 +332,7 @@ export function useSaid(): ReadonlyMap<string, Label> {
  * says another. */
 export function useLabel(entry: string): Label | undefined {
   const read = useCallback(() => said.get(entry), [entry])
-  return useSyncExternalStore(hearSaid, read)
+  return useSyncExternalStore(hearSaid, read, read)
 }
 
 /** A Pane's title, quieter detail and icon: what it said it shows `now`,

@@ -22,7 +22,9 @@ it; `client/web/README.md` says what it shows.
 ## How a row gets drawn
 
 1. `sources.ts` reads what every module lists (`Lists`), the Later clock,
-   the other machines and the trust put off.
+   the other machines and the trust put off; and, for the list at the
+   Window's left alone, the open Panes of this device's arrangement
+   (`useOpenPanes`).
 2. `sidebarOf` (`model/drawn.ts`), pure, says what is drawn of them as the
    Person's settings and view have it: each tab's rows and counts, and the
    one order Alt+U walks.
@@ -32,9 +34,23 @@ it; `client/web/README.md` says what it shows.
    `menu.open`, an Item's verb through `itemActionOf`): the sidebar does
    nothing itself.
 
-A new kind of row, as an open Pane's (ADR 0143, decision 3), comes in as
-a source in `sources.ts` and a row of `cards/model.ts`, through the same
-pick, keys, menu and still order.
+## The open Panes
+
+Each thing stands in the list once (ADR 0143, decision 3; `model/panes.ts`).
+A Pane that shows a Task is that Task's row. Every other open Pane
+stands in a last section, "Panes", which closes the Inbox under every
+machine's part, in the order of the workspaces and of each Strip: its
+kind's icon, what it is called now, its detail and its Project's Sign
+(`list/PaneRow.tsx`). A Pane of a Task's Group stands there too, until it
+stands under that Task's card (#2036, stage 5b). What a Pane is called is
+the Window's to say (`Naming` in `tiling/kept.ts`), and its row alone is
+drawn again as it changes. The counts and the small inbox list no Pane. A
+click, or Enter on the pick, goes to it by its id (`pane.pick` with
+`entry`), as one that shows no one thing, a terminal, would open again by
+its kind and args.
+
+A new kind of row comes in as a source in `sources.ts` and a piece of
+`model/flat.ts`, through the same pick and keys.
 
 ## Checks
 

@@ -159,6 +159,8 @@ function line(block: Piece): string {
       return `[${block.key}] ${block.waiting} wait, ${block.working} work${block.folded ? ", folded" : ""}`
     case "divider":
       return "---"
+    case "pane":
+      return `pane: ${block.pane.id}`
     case "more":
       return `+ ${block.count} ${block.of}`
     case "zero": {

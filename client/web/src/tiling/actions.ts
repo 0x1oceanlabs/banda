@@ -65,6 +65,7 @@ import {
   entries,
   even,
   fill,
+  focusEntry,
   focused,
   focusedColumn,
   fresh,
@@ -732,14 +733,21 @@ export const TILING_ACTIONS: readonly Action<Tiling>[] = [
     title: "Go to a Pane where a workspace shows it, or open it",
     unlisted: true,
     run: (tiling, args) => {
-      const picked = pickOf(args)
-      if (!picked) return
+      // An open Pane by its own id (`entry`), as the sidebar's list of
+      // them names it: one that shows no one thing, as a terminal, would
+      // open again by its kind and args (ADR 0143, decision 3).
+      const entry = args?.entry
+      const picked = typeof entry === "string" ? undefined : pickOf(args)
+      if (typeof entry !== "string" && !picked) return
       // To a Pane, even the one in focus, which no focus goes to: what
       // lies over the Panes goes (ADR 0102, decision 5).
       tiling.uncover()
-      const { project } = picked
-      const pane = tiling.paneOn(project, picked.pane)
-      tiling.reach((w) => picking(w, project, pane, tiling.placing()))
+      const pane = picked && tiling.paneOn(picked.project, picked.pane)
+      tiling.reach((w) =>
+        picked && pane
+          ? picking(w, picked.project, pane, tiling.placing())
+          : focusEntry(w, entry as string)
+      )
     },
   },
   {

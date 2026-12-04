@@ -12,12 +12,13 @@ import { type CardView, callWordOf, LATER_BY_AGENT } from "../cards/model"
 import { type CardAct, SignMenu } from "../cards/ThreadCard"
 import { ChildArrow } from "../cards/parts"
 import { EmptyPlace } from "./Empty"
-import { gapAbove, type Item } from "../model/flat"
+import { closes, gapAbove, type Item } from "../model/flat"
 import { itemActionOf } from "../../window/items"
 import { keyId } from "../model/keys"
 import { EDGE } from "./MachineCard"
 import { HerePart } from "./HostPart"
 import { GroupHeader } from "./GroupHeader"
+import { PaneRow } from "./PaneRow"
 import { ProjectCard } from "../cards/ProjectCard"
 import { ProjectMenu } from "./ProjectMenu"
 import type { Settings } from "../model/settings"
@@ -89,7 +90,11 @@ export function SectionView({
   // decision 4). The label names only this machine's cards: another's,
   // in the No Project group they share, still name theirs.
   const here = useThisNamed(settings.machines.thisToo)
-  const label = !named && view.group === "project" ? here : undefined
+  // The Panes' section is no machine's: no label names it.
+  const label =
+    !named && view.group === "project" && !items.every(closes)
+      ? here
+      : undefined
   const actOn = useActs()
   const archiveAll = useArchiveAll()
   // Your turn's cards that are done, as drawn: not one that asks, failed
@@ -209,6 +214,12 @@ export function SectionView({
       case "zero":
       case "empty":
         return <EmptyPlace place={block} />
+      case "pane": {
+        const stop = pieceKey(host, item.key)
+        return (
+          <PaneRow pane={block.pane} stop={stop} picked={stop === picked} />
+        )
+      }
       case "project": {
         const stop = pieceKey(host, item.key)
         return <ProjectCard call={block} stop={stop} picked={stop === picked} />

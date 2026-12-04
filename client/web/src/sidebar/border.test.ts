@@ -82,7 +82,15 @@ const OUT: Record<string, string[]> = {
   "list/write-setting.ts": ["settings/write"],
   "model/inbox.ts": ["calls/later-time"],
   "model/undo.ts": ["window/items"],
-  "sources.ts": ["calls/stores", "trust/not-now"],
+  // The rows' sources. The Tiling's two came with the open Panes (ADR
+  // 0143, decisions 3 and 4): a Pane's row is the Tiling's, and comes in
+  // here as the Tasks' rows do.
+  "sources.ts": [
+    "calls/stores",
+    "tiling/kept",
+    "tiling/model",
+    "trust/not-now",
+  ],
 }
 
 test("the sidebar takes of the rest of the page only what its list holds", () => {

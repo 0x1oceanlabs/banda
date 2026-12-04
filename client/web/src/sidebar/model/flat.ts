@@ -13,10 +13,22 @@
 import { NO_PROJECT } from "@banda/ui/lib/projects"
 import { STAND_WORDS, type Stand } from "@banda/ui/status"
 import type { Block, Entry } from "./inbox"
+import { paneKey, type PaneRow } from "./panes"
 import { itemKey } from "./rows"
 
 /** A block that is not cards. */
-export type Piece = Exclude<Block, { kind: "rows" }>
+/** The last section's name: the open Panes that are no Task's. */
+const PANES = "Panes"
+const PANES_REGION = `region:${PANES}`
+
+/** Whether `item` is of the section that closes the list, "Panes": it
+ * stands under every machine's part, and is no machine's. */
+export const closes = (item: Item): boolean => item.region === PANES_REGION
+
+export type Piece =
+  | Exclude<Block, { kind: "rows" | "panes" }>
+  /** One open Pane, in the section "Panes". */
+  | { kind: "pane"; key: string; pane: PaneRow }
 
 /** One item of the list, in its region: a card, or a piece. */
 export type Item = {
@@ -118,6 +130,18 @@ export function itemsOf(blocks: readonly Block[]): Item[] {
       }
       case "more":
         put(block)
+        break
+      case "panes":
+        at = { region: PANES_REGION, place: PANES }
+        grouped = false
+        put({
+          kind: "head",
+          key: `${block.key}:head`,
+          label: PANES,
+          count: block.rows.length,
+        })
+        for (const pane of block.rows)
+          put({ kind: "pane", key: paneKey(pane.id), pane })
         break
     }
   return items

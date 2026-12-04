@@ -10,6 +10,7 @@
  * out where a Thread stands, only where it goes in its place. Pure, with
  * no DOM and no React; its tests go through `sidebarOf`.
  */
+import type { PaneRow } from "./panes"
 import type { ProjectSummary } from "@banda/contract"
 import { loudest, type MarkState } from "@banda/ui/lib/mark-state"
 import { lookOf, STAND_WORDS, type Stand } from "@banda/ui/status"
@@ -131,6 +132,9 @@ export type Block =
   /** A place with nothing in it, which says what goes there (decision
    * 25). */
   | { kind: "empty"; key: string; tab: EmptyAt }
+  /** The open Panes that are no Task's, which close the Inbox (ADR 0143,
+   * decision 3). */
+  | { kind: "panes"; key: string; rows: PaneRow[] }
 
 /** A group's header, when the list is grouped. */
 export type GroupBlock = Extract<Block, { kind: "group" }>

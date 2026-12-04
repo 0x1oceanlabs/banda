@@ -11,8 +11,10 @@
  */
 import type { Aside, Flow } from "@banda/contract/workspaces"
 import { type Readable, useStore } from "@banda/core/react"
+import type { LucideIcon } from "lucide-react"
 import { createContext, useContext } from "react"
-import type { Workspaces } from "./model"
+import type { PaneState } from "@banda/ui/pane"
+import type { Entry, Workspaces } from "./model"
 import { WAITING } from "./unheard"
 
 /** What the Window gives of its Tiling to what it draws. */
@@ -40,6 +42,34 @@ export const AsideContext = createContext<Aside | null>(null)
 
 /** The Flow as this device shows it: the row where no Window says. */
 export const FlowContext = createContext<Flow>("row")
+
+/** What a Pane is called and drawn by where it is listed, as the sidebar
+ * lists it: its title and quieter detail, as it says them now, else its
+ * kind's; and its kind's icon. */
+export type Named = {
+  title: string
+  detail: string | null
+  Icon?: LucideIcon
+}
+
+/**
+ * How the Window names its Panes where they are listed. It works them
+ * out by a Pane's kind today; they are to be a Pane's own, beside its
+ * kind and args, for every client to read (ADR 0143, decision 5).
+ */
+export type Naming = {
+  /** The one thing a Pane shows, if it shows one, as an Item's id. */
+  shows: (pane: PaneState) => string | null
+  /** What the Pane of `entry` is called now, drawn again only as it says
+   * another name: a hook. */
+  useNamed: (entry: Pick<Entry, "id" | "pane">) => Named
+}
+
+/** The Window's `Naming`: a Pane's kind where no Window says. */
+export const NamingContext = createContext<Naming>({
+  shows: () => null,
+  useNamed: ({ pane }) => ({ title: pane.kind, detail: null }),
+})
 
 /** The Flow as this device shows it (`flow.ts`). */
 export function useFlow(): Flow {

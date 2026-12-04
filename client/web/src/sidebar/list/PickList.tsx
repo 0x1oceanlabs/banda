@@ -111,6 +111,14 @@ export function useSidebarKeys(
     if (!at) return
     const asks = at.getAttribute("data-asks") as ProjectAsks | null
     if (asks || !at.hasAttribute("data-card")) {
+      // An open Pane's row: Enter goes to it, as a click does.
+      if (at.hasAttribute("data-pane")) {
+        // The one in focus takes the keys, as a card's open Pane does.
+        if (does !== "open") return
+        if (at.hasAttribute("data-current")) toPane()
+        else (at as HTMLElement).click()
+        return
+      }
       if (does === "menu") openCardMenu(at)
       else if (does !== "open") return
       else if (asks)
