@@ -162,13 +162,22 @@ fn asked<'a>(app: &'a Folder, name: &str) -> Result<&'a folder::Setting, Refusal
     })
 }
 
-/// A value as it is kept: with no space around it, and not empty.
-fn value_of(name: &str, value: &str) -> Result<String, Refusal> {
-    let value = value.trim();
+/// Gives `app` the `value` of its setting `name`, among what it `had`:
+/// with no space around it, and marked a secret as the App asks for it.
+/// Refused when it asks for none of that name, or the value is empty.
+fn give(
+    app: &Folder,
+    had: &mut BTreeMap<String, Given>,
+    name: String,
+    value: &str,
+) -> Result<(), Refusal> {
+    let secret = asked(app, &name)?.secret;
+    let value = value.trim().to_owned();
     if value.is_empty() {
         return Err(Refusal::invalid(format!("{name} is given no value.")));
     }
-    Ok(value.to_owned())
+    had.insert(name, Given { value, secret });
+    Ok(())
 }
 
 /// What `app` has of its Person: what it `had`, with what is `given` now,
@@ -185,18 +194,18 @@ fn given_all(
 ) -> Result<BTreeMap<String, Given>, Refusal> {
     had.retain(|name, kept| {
         let asked = app.settings.iter().find(|asked| asked.name == *name);
-        asked.is_some_and(|asked| asked.secret || !kept.secret)
+        let keeps = asked.is_some_and(|asked| asked.secret || !kept.secret);
+        kept.secret = asked.is_some_and(|asked| asked.secret);
+        keeps
     });
     for (name, value) in given {
-        let secret = asked(app, &name)?.secret;
-        let value = value_of(&name, &value)?;
         if walled && had.contains_key(&name) {
             return Err(Refusal::forbidden(format!(
                 "{name} was given by the Person: they change it, with `banda app set {} {name}`.",
                 app.id
             )));
         }
-        had.insert(name, Given { value, secret });
+        give(app, &mut had, name, &value)?;
     }
     let missing: Vec<_> = (app.settings.iter())
         .filter(|asked| !had.contains_key(&asked.name))
@@ -208,11 +217,6 @@ fn given_all(
             app.name,
             missing.join(", ")
         )));
-    }
-    for asked in &app.settings {
-        if let Some(kept) = had.get_mut(&asked.name) {
-            kept.secret = asked.secret;
-        }
     }
     Ok(had)
 }
@@ -643,21 +647,13 @@ impl Apps {
         let _one_at_a_time = self.serving.changing.lock().await;
         let (installed, set) = (self.installed.clone(), params);
         let kept = tokio::task::spawn_blocking(move || {
-            let listed = installed.list();
-            let Some(kept) = listed.into_iter().find(|kept| kept.app.id == set.id) else {
-                return Err(Refusal::not_found(format!(
-                    "No App named {} is installed on this machine.",
-                    set.id
-                )));
-            };
+            let kept = installed.get(&set.id)?;
             // One value, whatever else is there: it mends an App whose
             // settings were lost, a name at a time.
-            let secret = asked(&kept.app, &set.name)?.secret;
-            let value = value_of(&set.name, &set.value)?;
             let mut settings = installed.settings(&set.id);
-            settings.insert(set.name, Given { value, secret });
+            give(&kept.app, &mut settings, set.name, &set.value)?;
             installed.keep_settings(&set.id, &settings)?;
-            Ok(kept)
+            Ok::<_, Refusal>(kept)
         });
         let kept = kept.await.map_err(|_| Refusal::internal())??;
         let app = self.listed(&kept.app, kept.from);

@@ -315,15 +315,19 @@ impl Installed {
         }
     }
 
+    /// The App `id` as it is installed, or that none is.
+    pub fn get(&self, id: &str) -> Result<Install, Refusal> {
+        let installed = is_id(id) && self.record(id).is_file();
+        (installed.then(|| self.read(id)).flatten()).ok_or_else(|| not_installed(id))
+    }
+
     /// Says the App `id` is installed no more: its record goes, and its
     /// copies stay for [`Installed::tidy`]. Its data stays in each Project (ADR 0085,
     /// decision 6).
     pub fn remove(&self, id: &str) -> Result<(), Refusal> {
         let record = self.record(id);
         if !is_id(id) || !record.is_file() {
-            return Err(Refusal::not_found(format!(
-                "No App named {id} is installed on this machine."
-            )));
+            return Err(not_installed(id));
         }
         host::tried(|| std::fs::remove_file(&record))
             .map_err(|e| broke("an installed App was not removed", e))
@@ -337,6 +341,10 @@ fn not_taken(place: &Path, at: i64) -> PathBuf {
         .map(|again| place.join(format!("{at}{}", "-".repeat(again))))
         .find(|folder| !folder.exists())
         .expect("a name not taken")
+}
+
+fn not_installed(id: &str) -> Refusal {
+    Refusal::not_found(format!("No App named {id} is installed on this machine."))
 }
 
 /// How much of a folder was copied so far.
