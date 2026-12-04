@@ -15,11 +15,10 @@ import {
 import { ChildProcessSpawner } from "effect/process"
 import { TestClock } from "effect/testing"
 import { command, keepRunning, letGo, lines } from "./child"
-import { Engine, Look } from "@banda/desktop-kit"
+import { Engine } from "@banda/desktop-kit"
 import { engineLayer, EngineStopped, OwnEngine, Stop } from "./engine"
 import { helloTo } from "./key"
 import { deviceKey } from "./key"
-import { firstLook, lookLayer } from "./look"
 import { Program } from "./program"
 import { script } from "./testing"
 
@@ -48,13 +47,6 @@ function fakeSpawner(ends: (run: number) => Effect.Effect<number>) {
   )
   return { starts, spawner }
 }
-
-/** The look's layer, its program `program`. */
-const lookOf = (program: string) =>
-  lookLayer.pipe(
-    Layer.provide(Program.layer({ program })),
-    Layer.provide(NodeServices.layer)
-  )
 
 /** Runs a program that `fake` spawns for `ms` of the test clock. */
 const runFor = (
@@ -356,45 +348,4 @@ it.live(
           )
         ).toBe(false)
     })
-)
-
-it.live(
-  "each line the look prints is the look; one that is not is left out",
-  () =>
-    Effect.gen(function* () {
-      const program = script(
-        `echo '{"mode":"dark"}'\nsleep 0.3\necho 'not a look'\necho '{"mode":"light"}'\nexec sleep 60`
-      )
-      const modes = yield* Look.use((look) =>
-        look.changes.pipe(
-          Stream.map((each) => each.mode),
-          Stream.changes,
-          Stream.take(2),
-          Stream.runCollect
-        )
-      ).pipe(Effect.provide(lookOf(program)))
-      expect(modes).toEqual(["dark", "light"])
-    })
-)
-
-it.live(
-  "the look is asked to watch the window, so it goes when the window goes",
-  () =>
-    Effect.gen(function* () {
-      const program = script(
-        `echo "$@" > "$(dirname "$0")/args"\necho '{"mode":"dark"}'\nexec sleep 60`
-      )
-      yield* firstLook(5000).pipe(Effect.provide(lookOf(program)))
-      expect(readFileSync(join(dirname(program), "args"), "utf8").trim()).toBe(
-        "look --follow --with-parent"
-      )
-    })
-)
-
-it.live("the window opens without its look when none came in time", () =>
-  Effect.gen(function* () {
-    const program = script("exec sleep 60")
-    const first = yield* firstLook(50).pipe(Effect.provide(lookOf(program)))
-    expect(first).toBeNull()
-  })
 )

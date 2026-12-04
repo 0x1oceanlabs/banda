@@ -109,6 +109,17 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
         }
         Err(TryLockError::Error(error)) => return Err(Failure::broken(error)),
     }
+    // Each settings file's schema goes where the files' `#:schema` lines
+    // point, for an editor (ADR 0016): written by the engine, which every
+    // window and every `banda` of this machine reaches.
+    let schemas = places.config.join("schemas");
+    if let Err(error) = apps::SETTINGS.export(&schemas) {
+        tracing::warn!(
+            folder = %schemas.display(),
+            %error,
+            "the settings' schemas were not written"
+        );
+    }
     let (before, last_port) = run::before(&places);
     let last_door = run::door_before(&places);
     // Whatever `engine.json` says now, the run before said: no client

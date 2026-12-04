@@ -1,6 +1,6 @@
 //! What the window starts as its child watches it through stdin:
-//! `banda serve --with-parent` and `banda look --follow --with-parent`
-//! (ADR 0086, decision 2). The window holds the pipe's other end, so it
+//! `banda serve --with-parent`, `banda start --with-parent` and `banda
+//! status --follow --with-parent` (ADR 0086, decision 2). The window holds the pipe's other end, so it
 //! closes when the window goes, however it goes, and the child goes with
 //! it instead of living on from a place that may be gone.
 

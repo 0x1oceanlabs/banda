@@ -3,10 +3,9 @@
 
 mod common;
 
-use common::{banda, wait_for};
+use common::banda;
 use std::io::{BufRead, BufReader};
 use std::process::Stdio;
-use std::time::Duration;
 
 #[test]
 fn look_prints_the_resolved_look_as_json() {
@@ -61,25 +60,22 @@ fn look_themes_lists_bandas_own_one_per_line() {
 }
 
 #[test]
-fn look_follow_with_a_parent_stops_once_its_stdin_closes() {
+fn look_follow_prints_the_look_first_and_takes_no_parent() {
     let config = tempfile::tempdir().unwrap();
     let mut look = common::on(config.path())
-        .args(["look", "--follow", "--with-parent"])
-        .stdin(Stdio::piped())
+        .args(["look", "--follow"])
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();
     let mut said = BufReader::new(look.stdout.take().unwrap());
     let mut first = String::new();
     said.read_line(&mut first).unwrap();
+    look.kill().unwrap();
+    look.wait().unwrap();
     assert!(first.starts_with('{'), "{first}");
 
-    // The window goes: the look goes with it, though nothing changed and
-    // it has nothing to print.
-    drop(look.stdin.take());
-    let Some(status) = wait_for(Duration::from_secs(5), || look.try_wait().unwrap()) else {
-        look.kill().unwrap();
-        panic!("the look did not stop within five seconds of its parent");
-    };
-    assert!(status.success(), "{status:?}");
+    // The window follows its machine's engine for the look, so nothing
+    // runs this as a child to stop with it (ADR 0146, decision 3).
+    let out = banda(config.path(), &["look", "--follow", "--with-parent"]);
+    assert_eq!(out.status.code(), Some(2));
 }

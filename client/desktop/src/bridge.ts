@@ -109,7 +109,7 @@ export const BRIDGE = bridge({
   /** The Hosts of `~/.ssh/config` to suggest in Add a machine: no
    * pattern, none `hosts.toml` reaches already. */
   sshSuggestions: invoke<[], string[]>(),
-  /** `banda look --follow --with-parent`, as the desktop hears it. */
+  /** This machine's look, as the desktop hears it from its engine. */
   look: {
     /** The last look; none before the first. */
     current: invoke<[], Look | null>(),

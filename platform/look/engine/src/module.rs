@@ -1,6 +1,7 @@
 //! The look's part in the engine (ADR 0146, decision 2): a machine's
-//! engine serves its machine's look, for a device with no files of its
-//! own, as a browser tab and the phone.
+//! engine serves its machine's look, to the desktop window on it
+//! (decision 3) and to a device with no files of its own, as a browser
+//! tab and the phone.
 //!
 //! `read` answers the [`Look`] as `banda look` prints it here, from this
 //! machine's `look.toml`, its theme folders and what its system says of

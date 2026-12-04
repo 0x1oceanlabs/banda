@@ -8,7 +8,7 @@
  * stops them; where Banda lives in the menu bar or the tray closing it
  * hides it, its icon there saying who works and who waits (closing.ts,
  * menubar.ts, tray.ts). It also
- * runs `banda look --follow` and hands the page each look (ADR 0007),
+ * follows its machine's look and hands the page each look (ADR 0007),
  * opens `sidebar.toml` in the Person's editor (sidebar.ts), and
  * answers for the device's files, clipboard and pickers (device/), and a
  * Pane in a window of its own, the same page at `#pane/<id>` (ADR 0025,
@@ -142,8 +142,8 @@ if (process.platform === "win32") app.setAppUserModelId(channel.appId)
 // `app:` is named to Chromium before the app is ready (os-window/page.ts).
 appScheme()
 
-/** Main's services (ADR 0020): the engine and the look as children, the
- * settings, all three on the window's `banda` (program.ts), over them the
+/** Main's services (ADR 0020): the engine as a child and the settings,
+ * both on the window's `banda` (program.ts), the look, over them the
  * modules' own, the browser's and the notifications' (modules.ts), and
  * the road that answers what the modules' engine parts ask (road.ts).
  * Beside them, not under them, the other machines' engines (hosts.ts):
@@ -159,27 +159,9 @@ const runtime = ManagedRuntime.make(
     Layer.provideMerge(modules.layer),
     Layer.provideMerge(
       Layer.mergeAll(
-        engineLayer(
-          loginPath({
-            platform: process.platform,
-            shell: process.env.SHELL ?? userInfo().shell ?? undefined,
-            own: process.env.PATH,
-            term: process.env.TERM,
-          }),
-          node,
-          // Quit Banda stopped the engine, here or by `banda stop`: the
-          // window goes with it, unless an update restarts it. Stopped by
-          // anything else, the window stays (engine.ts).
-          () =>
-            runtime.runSync(
-              Quitting.use((quitting) => Effect.sync(quitting.engineStopped))
-            ),
-          key
-        ),
         // The windows (os-window/windows.ts), over what they are made of
-        // (os-window/material.ts), over the look. What the system says of
-        // itself is written before the look starts, so the first look has
-        // it too (os-window/system.ts).
+        // (os-window/material.ts), over this machine's look (look.ts), asked
+        // once what the system says of itself is written (os-window/system.ts).
         Windows.layer({
           opened: (contents) => runtime.runSync(modules.opened(contents)),
           closePopped: () => popped?.closeAll(),
@@ -198,6 +180,24 @@ const runtime = ManagedRuntime.make(
         // The settings open their files with `Editors.edit`.
         settingsLayer.pipe(Layer.provideMerge(Editors.layer))
       ).pipe(
+        Layer.provideMerge(
+          engineLayer(
+            loginPath({
+              platform: process.platform,
+              shell: process.env.SHELL ?? userInfo().shell ?? undefined,
+              own: process.env.PATH,
+              term: process.env.TERM,
+            }),
+            node,
+            // Quit Banda stopped it, here or by `banda stop`: the window goes
+            // too, unless an update restarts it; else it stays (engine.ts).
+            () =>
+              runtime.runSync(
+                Quitting.use((quitting) => Effect.sync(quitting.engineStopped))
+              ),
+            key
+          )
+        ),
         Layer.provideMerge(
           Quitting.layer(thisApp()).pipe(Layer.provideMerge(Stop.layer))
         )
@@ -248,8 +248,8 @@ let popped: Popped["Service"] | null = null
 let quitting: Quitting["Service"] | null = null
 let dock: Dock["Service"] | null = null
 
-/** How long the window waits for its look, so it opens in its colours. */
-const LOOK_WAIT = 300
+/** The longest the window waits for its look, while its engine starts. */
+const LOOK_WAIT = 2000
 
 if (process.env.APPIMAGE_EXIT_AFTER_INSTALL === "true") {
   // A Banda older than ADR 0137's step 4 updates through electron-updater,
