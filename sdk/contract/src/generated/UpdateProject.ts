@@ -4,6 +4,10 @@ import type { SignPick } from "./SignPick";
 
 export type UpdateProject = { project: ProjectId, name?: string, pinned?: boolean, archived?: boolean, sees_others?: boolean, 
 /**
+ * What starts in it starts in a Copy of its folder (ADR 0145).
+ */
+starts_in_copy?: boolean, 
+/**
  * `false` makes a Project of a scratch one, which needs a name then.
  * No Project takes no Project back.
  */

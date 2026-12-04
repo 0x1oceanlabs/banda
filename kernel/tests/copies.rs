@@ -423,6 +423,33 @@ async fn a_module_of_the_machine_takes_a_pass_that_names_a_copy_and_starts_its_p
     assert_eq!(named, json!(real(&world.folder).join("a.txt")));
 }
 
+/// A Project says whether what starts in it starts in a Copy: its Person
+/// sets it, its summary says it, and a scratch Project takes none.
+#[tokio::test]
+async fn a_project_says_whether_what_starts_in_it_starts_in_a_copy() {
+    let world = World::new().await;
+    let set = |project: ProjectId, to: bool| {
+        world.own(
+            "projects.update",
+            json!({ "project": project, "starts_in_copy": to }),
+        )
+    };
+    assert_eq!(
+        set(world.project, true).await.unwrap()["starts_in_copy"],
+        true
+    );
+    let listed = world.own("projects.list", Value::Null).await.unwrap();
+    assert_eq!(listed[0]["starts_in_copy"], true);
+    let off = set(world.project, false).await.unwrap();
+    assert_eq!(off.get("starts_in_copy"), None, "left out when it is off");
+
+    let scratch = (world.own("projects.create", json!({ "scratch": true })))
+        .await
+        .unwrap();
+    let scratch: ProjectId = serde_json::from_value(scratch["id"].clone()).unwrap();
+    assert_eq!(set(scratch, true).await.unwrap_err().code, Code::Invalid);
+}
+
 /// A Project with Copies is not removed: forgotten with it, nothing would
 /// find their folders again. And a method that acts in no Project's
 /// folder takes no Copy.

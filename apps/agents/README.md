@@ -50,6 +50,11 @@ PR.
   `lose`). Not yet (#2097): Files, a terminal opened by its key and the
   Diff's key (Mod+D) beside it, which still show the Project's folder; and finding, as the engine starts, a Copy whose Task is
   gone (#2079).
+  `agents.send` that says no `copy` starts a new Task as its Project's
+  settings say (`starts_in_copy`), in the folder where a Copy cannot be
+  made; the start's line shows that, its menu's foot says it and leads to
+  the Project's settings, and the window says `copy` only as its Person
+  chose for this Task.
 - **A Thread is a session with a Harness** (ADR 0006). The first message
   starts it: `agents.send` with a `harness` and no `task`. Its Harness is
   its own from then on, and each Thread gets an Agent ID of its own. A new

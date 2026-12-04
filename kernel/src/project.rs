@@ -91,6 +91,9 @@ pub(crate) struct Manifest {
     /// Its Copies (ADR 0145), the first made first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub copies: Vec<crate::ProjectCopy>,
+    /// What starts in it starts in a Copy ([`ProjectSummary::starts_in_copy`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub starts_in_copy: bool,
     /// Which [`VERSION`] wrote it: none in a manifest from before the fence,
     /// whose trust the upgrade says once ([`crate::old::said_before_fence`]).
     #[serde(default)]
@@ -147,6 +150,7 @@ impl Manifest {
             trust_said: false,
             said: None,
             copies: Vec::new(),
+            starts_in_copy: false,
             version: VERSION,
         }
     }
@@ -160,6 +164,7 @@ impl Manifest {
             pinned: self.pinned,
             archived: self.archived,
             sees_others: self.sees_others,
+            starts_in_copy: self.starts_in_copy,
             scratch: self.scratch,
             missing,
             sign: Sign::of(&self.name, self.sign.as_ref(), self.picture.as_ref()),
@@ -1060,6 +1065,12 @@ impl ModuleProject {
     /// Whether it is one Thread's Project, in No Project (ADR 0046).
     pub fn scratch(&self) -> bool {
         self.project.scratch()
+    }
+
+    /// Whether what starts in it starts in a Copy of its folder, as its
+    /// Person set it (ADR 0145, decision 1).
+    pub fn starts_in_copy(&self) -> bool {
+        self.project.manifest.lock().unwrap().starts_in_copy
     }
 
     /// The same module in `other`, as a call that reaches it from this

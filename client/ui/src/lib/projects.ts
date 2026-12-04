@@ -41,6 +41,7 @@ export function sameProjects(
         one.scratch === b[n].scratch &&
         one.trusted === b[n].trusted &&
         one.trust_said === b[n].trust_said &&
+        (one.starts_in_copy ?? false) === (b[n].starts_in_copy ?? false) &&
         sameSign(one.sign, b[n].sign)
     )
   )

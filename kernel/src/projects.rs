@@ -182,6 +182,10 @@ struct UpdateProject {
     #[serde(default)]
     #[ts(optional)]
     sees_others: Option<bool>,
+    /// What starts in it starts in a Copy of its folder (ADR 0145).
+    #[serde(default)]
+    #[ts(optional)]
+    starts_in_copy: Option<bool>,
     /// `false` makes a Project of a scratch one, which needs a name then.
     /// No Project takes no Project back.
     #[serde(default)]
@@ -888,6 +892,12 @@ impl Kernel {
         };
         // A scratch Project has no name; a Project has one.
         let was = entry.scratch();
+        // One Task's own folder has nothing to copy for another (ADR 0145).
+        if update.starts_in_copy == Some(true) && update.scratch.unwrap_or(was) {
+            return Err(Refusal::invalid(
+                "A Task in No Project works in a folder of its own already.",
+            ));
+        }
         match (was, update.scratch.unwrap_or(was), name.is_some()) {
             (false, true, _) => {
                 return Err(Refusal::invalid(
@@ -996,6 +1006,9 @@ impl Kernel {
             }
             if let Some(sees_others) = update.sees_others {
                 manifest.sees_others = sees_others;
+            }
+            if let Some(starts_in_copy) = update.starts_in_copy {
+                manifest.starts_in_copy = starts_in_copy;
             }
             if let Some(scratch) = update.scratch {
                 manifest.scratch = scratch;

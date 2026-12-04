@@ -867,13 +867,15 @@ struct Send {
     #[ts(optional = nullable)]
     #[schemars(skip)]
     from: Option<WrittenFrom>,
-    /// A new Task works in a Copy of its Project's folder, made for it,
-    /// not in the folder itself (ADR 0145): a git worktree on a branch of
-    /// its own, in the Person's Banda folder. Chosen as the Task starts,
-    /// it stays; refused for a Project whose folder is no git repository.
+    /// Whether a new Task works in a Copy of its Project's folder, made
+    /// for it, or in the folder itself (ADR 0145): a git worktree on a
+    /// branch of its own, in the Person's Banda folder. Chosen as the Task
+    /// starts, it stays. Left out, it starts as its Project's settings
+    /// say, in the folder where a Copy cannot be made; `true` is refused
+    /// for a Project whose folder is no git repository.
     #[serde(default)]
-    #[ts(as = "Option<bool>", optional)]
-    copy: bool,
+    #[ts(optional = nullable)]
+    copy: Option<bool>,
 }
 
 /// A waiting message's new text, by the turn it waits for.
@@ -1455,16 +1457,38 @@ impl Agents {
         // part of a transaction: named by the command, so one sent again
         // finds its own.
         let project = call.project().clone();
-        let made = match (&mut target, copy) {
+        // Nobody said: as its Project starts what starts in it.
+        let said = copy;
+        let wanted = match (&target, said) {
+            (_, Some(said)) => said,
+            (Target::New(..), None) => project.starts_in_copy(),
+            (Target::Thread(_), None) => false,
+        };
+        let made = match (&mut target, wanted) {
             (Target::New(_, start), true) => {
                 let id = call.command_id()?.to_string();
                 let name = banda_kernel::copy_named(&message.text, &id);
                 let new = !project.copies().iter().any(|one| one.name == name);
-                if new {
-                    project.make_copy(&name).await?;
+                let made = match new {
+                    true => project.make_copy(&name).await.map(|_| ()),
+                    false => Ok(()),
+                };
+                match made {
+                    Ok(()) => {
+                        start.copy = Some(name.clone());
+                        new.then_some(name)
+                    }
+                    // Its Project's settings asked, not its Person, and
+                    // no Copy of this folder can be made, as its Copier
+                    // says by `invalid`: it starts in the folder. Any
+                    // other failure is said, and nothing starts.
+                    Err(refused)
+                        if said.is_none() && refused.code == banda_kernel::Code::Invalid =>
+                    {
+                        None
+                    }
+                    Err(refused) => return Err(refused),
                 }
-                start.copy = Some(name.clone());
-                new.then_some(name)
             }
             (Target::Thread(_), true) => {
                 return Err(Refusal::invalid(
@@ -1491,11 +1515,21 @@ impl Agents {
                 Ok(sent)
             })
             .await;
-        // A Task that did not start leaves no Copy of its own behind.
-        if let (Err(_), Some(name)) = (&sent, &made)
-            && let Err(refused) = project.remove_copy(name, false).await
-        {
-            tracing::warn!(%refused, copy = %name, "a Copy stayed of a Task that did not start");
+        // A Task that did not start leaves no Copy of its own behind; nor
+        // does one sent again, whose first try started it elsewhere, as in
+        // the folder before its Project's settings changed.
+        if let Some(name) = &made {
+            let unused = match &sent {
+                Err(_) => true,
+                Ok(sent) => {
+                    let thread = sent.thread;
+                    let found = project.read(move |sql| store::thread(sql, thread)).await;
+                    found.is_ok_and(|found| found.is_some_and(|it| it.copy.as_ref() != Some(name)))
+                }
+            };
+            if unused && let Err(refused) = project.remove_copy(name, false).await {
+                tracing::warn!(%refused, copy = %name, "a Copy stayed of a Task that did not start in it");
+            }
         }
         sent
     }
