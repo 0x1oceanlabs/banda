@@ -65,6 +65,19 @@
         }
       ],
       "scope": "terminal"
+    },
+    {
+      "id": "terminal.find",
+      "title": "Find in the terminal",
+      "section": "Terminal",
+      "keys": [
+        {
+          "code": "KeyF",
+          "primary": true,
+          "shift": true
+        }
+      ],
+      "scope": "terminal"
     }
   ],
   "scopes": [

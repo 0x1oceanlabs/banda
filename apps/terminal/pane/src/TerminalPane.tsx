@@ -32,6 +32,7 @@ import {
   ContextMenu,
   ContextMenuTrigger,
 } from "@banda/ui/components/context-menu"
+import { FindBar } from "@banda/ui/components/find-bar"
 import { MODS } from "@banda/ui/lib/keys"
 import { linkHint, outsideClick, outsideHint } from "@banda/ui/lib/links"
 import { problem as words } from "@banda/ui/lib/words"
@@ -783,10 +784,41 @@ function Screen({
     surface.current?.fit()
   }, [said])
 
-  // Its keys (ADR 0071): the zoom, which draws its font again.
-  const scope = useScope(TERMINAL, zoomHandlers("terminal", by), {
-    tile: true,
-  })
+  // Find (#1833): the words, and which place of them is shown. Each
+  // look reads the screen again, so what the program printed meanwhile
+  // is found too.
+  const [find, setFind] = useState<{ query: string; at: number }>()
+  const findField = useRef<HTMLInputElement>(null)
+  const [found, setFound] = useState({ count: 0, current: 0 })
+  useEffect(() => {
+    const drawn = surface.current
+    if (!find || !drawn) return
+    const places = drawn.find(find.query)
+    const count = places.length
+    // The first look starts at the last place, the newest output.
+    const current = count === 0 ? 0 : ((find.at % count) + count) % count
+    setFound({ count, current })
+    if (count > 0) drawn.showFound(places[current]!)
+  }, [find])
+  const closeFind = () => {
+    setFind(undefined)
+    surface.current?.clearSelection()
+    surface.current?.focus()
+  }
+
+  // Its keys (ADR 0071): the zoom, which draws its font again, and find.
+  const scope = useScope(
+    TERMINAL,
+    {
+      ...zoomHandlers("terminal", by),
+      "terminal.find": () => {
+        setFind((now) => now ?? { query: "", at: -1 })
+        findField.current?.select()
+        return true
+      },
+    },
+    { tile: true }
+  )
   useEffect(() => refont.current(), [zoom])
 
   return (
@@ -855,6 +887,17 @@ function Screen({
           )
         )}
       </div>
+      {find && (
+        <FindBar
+          field={findField}
+          query={find.query}
+          found={found}
+          onQuery={(query) => setFind({ query, at: -1 })}
+          onStep={(by) => setFind({ ...find, at: found.current + by })}
+          onClose={closeFind}
+          label="Find in terminal"
+        />
+      )}
       <ZoomBadge zoom={zoomShown} />
       <Status
         now={now}

@@ -1,4 +1,5 @@
 import { isMacPlatform } from "./lib/shared";
+import { findIn, type Found } from "../find";
 import { SELECTION_MULTI_CLICK_INTERVAL_MS } from "./lib/shared";
 import { collectWrappedTerminalLinkLine, extractTerminalLinks } from "./lib/terminal-links";
 import {
@@ -1166,6 +1167,29 @@ export class GhosttyTerminalSurface {
     this.setSelectionAutoscroll(0);
     this.options.onSelectionChange();
     // Selection highlights span rows Ghostty may not mark dirty for this change.
+    this.forceFullRender = true;
+    this.requestRender();
+  }
+
+  // Banda: find (#1833). Where `query` shows on the whole screen, its
+  // scrollback too, from the top; and one of them shown as the selection,
+  // its row scrolled into view.
+  find(query: string): Found[] {
+    const screen = this.core.screenText();
+    return screen ? findIn(screen.text, screen.start, query) : [];
+  }
+
+  showFound(found: Found): void {
+    this.clearPrimedCopy();
+    const start = { x: found.x, y: found.y, tag: 2 as const };
+    const end = { x: found.x + found.cells - 1, y: found.y, tag: 2 as const };
+    this.core.revealScreenRow(found.y);
+    this.core.setSelection(start, end);
+    this.selectionAnchorScreen = { x: start.x, y: start.y };
+    this.selectionEnd = this.core.screenPointToViewport(end.x, end.y);
+    this.selectionMode = "cell";
+    this.selectionBase = null;
+    this.options.onSelectionChange();
     this.forceFullRender = true;
     this.requestRender();
   }

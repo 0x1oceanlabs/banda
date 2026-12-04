@@ -1015,6 +1015,65 @@ export class GhosttyTerminalCore {
     return text;
   }
 
+  // Banda: the text of the whole screen, its scrollback too, one line a
+  // row, for find; and where its first row and column are on the screen.
+  // It leaves the Person's selection as it is.
+  screenText(): { readonly text: string; readonly start: { x: number; y: number } } | null {
+    this.ensureActive();
+    const layout = this.runtime.layout("GhosttySelection");
+    const selection = this.runtime.alloc(layout.size);
+    const options = this.runtime.alloc(SELECTION_FORMAT_OPTIONS_SIZE);
+    const written = this.runtime.call("ghostty_wasm_alloc_usize");
+    let output = 0;
+    let outputSize = 0;
+    try {
+      this.runtime.setField(selection, "GhosttySelection", "size", layout.size);
+      if (
+        this.runtime.call("ghostty_terminal_select_all", this.terminal, selection) !==
+        GHOSTTY_SUCCESS
+      ) {
+        return null;
+      }
+      const start = this.pointFromGridRef(selection + layout.fields.start!.offset, 2);
+      if (!start) return null;
+      const view = this.runtime.view(options, SELECTION_FORMAT_OPTIONS_SIZE);
+      view.setUint32(0, SELECTION_FORMAT_OPTIONS_SIZE, true);
+      view.setUint32(4, 0, true);
+      // Each row a line of its own, a soft wrap too, so a line is a row.
+      view.setUint8(8, 0);
+      view.setUint8(9, 1);
+      view.setUint32(12, selection, true);
+      const format = (into: number, size: number) =>
+        this.runtime.call(
+          "ghostty_terminal_selection_format_buf",
+          this.terminal,
+          options,
+          into,
+          size,
+          written,
+        );
+      if (format(0, 0) !== GHOSTTY_OUT_OF_SPACE) return { text: "", start };
+      outputSize = this.runtime.view(written, 4).getUint32(0, true);
+      output = this.runtime.alloc(outputSize);
+      if (format(output, outputSize) !== GHOSTTY_SUCCESS) return null;
+      const length = this.runtime.view(written, 4).getUint32(0, true);
+      return { text: decoder.decode(this.runtime.bytes(output, length)), start };
+    } finally {
+      if (output) this.runtime.free(output, outputSize);
+      this.runtime.call("ghostty_wasm_free_usize", written);
+      this.runtime.free(options, SELECTION_FORMAT_OPTIONS_SIZE);
+      this.runtime.free(selection, layout.size);
+    }
+  }
+
+  // Banda: the viewport moved so the screen's `row` shows, a third down.
+  revealScreenRow(row: number): void {
+    const bar = this.scrollbarState();
+    if (!bar) return;
+    if (row >= bar.offset && row < bar.offset + bar.len) return;
+    this.scroll(row - bar.offset - Math.floor(bar.len / 3));
+  }
+
   viewportPointToScreen(col: number, row: number): { x: number; y: number } | null {
     return this.convertPoint(col, row, 1, 2);
   }

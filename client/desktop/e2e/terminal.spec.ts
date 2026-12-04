@@ -113,3 +113,38 @@ test("Ctrl with + − 0 zooms a terminal, and the shell hears its new size", asy
   await expect(badge).toHaveText("100%")
   expect(await cols()).toBe(before)
 })
+
+test("Ctrl+Shift+F finds in a terminal's scrollback, steps from the newest, and Escape gives the keys back (#1833)", async () => {
+  window = await startWindow()
+  const { page, dir } = window
+  const project = join(dir, "root", "Work")
+  const screen = await newTerminal(page)
+  await screen.click()
+  // More rows than it shows, so the first is in its scrollback.
+  await page.keyboard.type(
+    "for n in $(seq 1 80); do echo row $n; done; echo needle-top; : > printed"
+  )
+  await page.keyboard.press("Enter")
+  await expect.poll(() => readFile(join(project, "printed"))).toBe("")
+
+  await page.keyboard.press("Control+Shift+F")
+  const field = page.getByRole("textbox", { name: "Find in terminal" })
+  await expect(field).toBeFocused()
+  await field.fill("ROW 7")
+  // row 7 and row 70 to 79, the newest first.
+  await expect(page.getByText("11 of 11")).toBeVisible()
+  await page.screenshot({ path: "test-results/terminal-find.png" })
+  await field.press("Enter")
+  await expect(page.getByText("1 of 11")).toBeVisible()
+  await field.press("Shift+Enter")
+  await expect(page.getByText("11 of 11")).toBeVisible()
+  await field.fill("nothing like it")
+  await expect(page.getByText("No results")).toBeVisible()
+
+  // Escape closes it, and what is typed goes to the shell again.
+  await field.press("Escape")
+  await expect(field).toHaveCount(0)
+  await page.keyboard.type(": > after-find")
+  await page.keyboard.press("Enter")
+  await expect.poll(() => readFile(join(project, "after-find"))).toBe("")
+})

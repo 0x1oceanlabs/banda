@@ -54,7 +54,8 @@ import { drawerOf } from "./claims"
 import { DockedSlot, useClaims } from "./Docked"
 import { PlanReady } from "../entries/parts/ProposedPlan"
 import { planTitle } from "../entries/parts/messageText"
-import { FindBar, useFound } from "./Find"
+import { FindBar } from "@banda/ui/components/find-bar"
+import { useFound } from "./Find"
 import { visualPane } from "../visual/VisualPane"
 import { AllModels, HowPicker } from "../composer/HowPicker"
 import { changed, howOf, starred } from "../composer/how"
@@ -631,6 +632,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
               onQuery={(query) => setFind({ ...find, query, at: 0 })}
               onStep={(by) => setFind({ ...find, at: found.current + by })}
               onClose={() => setFind(undefined)}
+              label="Find in thread"
             />
           )}
           {thread === null ? (
