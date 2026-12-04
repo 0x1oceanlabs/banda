@@ -21,7 +21,7 @@ use toml::Spanned;
 use ts_rs::TS;
 
 /// The file as Banda writes it first.
-pub const TEMPLATE: &str = include_str!("../keys.toml");
+pub const TEMPLATE: &str = include_str!("../../keys.toml");
 
 /// What a key bound to it runs: nothing, so the key is the Pane's.
 pub const NONE: &str = "none";

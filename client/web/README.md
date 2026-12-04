@@ -156,7 +156,7 @@ PR.
   input and output are the contract the engine fills in SE7. The window
   keeps of its own only the order under the pointer (`still.ts`).
   `banda look` resolves the keys from `sidebar.toml`
-  (`platform/look/src/sidebar.rs`; a file that still names a preset,
+  (`platform/look/engine/src/sidebar.rs`; a file that still names a preset,
   `card = "auto"` or `group = "machine"` reads as one list of three-line
   cards, and is told so), and the view menu writes them into the file, keeping the Person's other keys and
   comments. The sidebar
@@ -233,7 +233,7 @@ PR.
     and holds it (ADR 0090, decision 7). The end-to-end tests run with a recorded desktop
     (`BANDA_DESKTOP=recorded`), so nothing reaches the screen.
   - Every step of this is the Person's to choose: `[notify]` in
-    `look.toml` (`platform/look/src/notify.rs`) turns the system notifications to
+    `look.toml` (`platform/look/engine/src/notify.rs`) turns the system notifications to
     always or off and the toasts to always or off, drops the words, keeps
     no quiet but its own, or leaves done, asking or failed to the Marks.
     The window holds Banda's defaults till the look comes
@@ -248,7 +248,7 @@ PR.
     sound, measured so done is the softest and asking the clearest in
     every family. Their noise is seeded, so a sound is the same every
     time.
-  - What the Person chose is `[sound]` in `look.toml` (`platform/look/src/sound.rs`):
+  - What the Person chose is `[sound]` in `look.toml` (`platform/look/engine/src/sound.rs`):
     the family, the volume, the room, and each call on, off or borrowed
     from another family. The page takes it with the look
     (`useLookSound`); until the first look comes, the defaults play.

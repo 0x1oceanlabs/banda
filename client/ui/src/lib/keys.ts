@@ -139,7 +139,7 @@ export const isMac =
   /Mac|iPhone|iPad|iPod/.test(navigator.platform)
 
 /** How a key code reads where it is not its own name, as `keys.toml`
- * writes it (`platform/look/src/keys.rs`). */
+ * writes it (`platform/look/engine/src/keys.rs`). */
 const NAMES: Record<string, string> = {
   Enter: "Return",
   BracketLeft: "[",

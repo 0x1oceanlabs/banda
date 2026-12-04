@@ -392,7 +392,7 @@ const RETIRED: &[Retired] = &[
 
 /// What the view menu writes when there is no `sidebar.toml` yet: every
 /// key with its default, commented out.
-pub const TEMPLATE: &str = include_str!("../sidebar.toml");
+pub const TEMPLATE: &str = include_str!("../../sidebar.toml");
 
 impl SidebarSettings {
     /// `self` laid over `under`: what `self` says wins, key by key.

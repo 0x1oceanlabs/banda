@@ -78,12 +78,12 @@ fn generated() -> PathBuf {
     std::env::var_os("TS_RS_EXPORT_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| {
-            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../sdk/contract/src/generated")
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../sdk/contract/src/generated")
         })
         .join("look")
 }
 
-const WRITTEN: &str = "Written by platform/look/tests/tokens.rs from the list in\n \
+const WRITTEN: &str = "Written by platform/look/engine/tests/tokens.rs from the list in\n \
                        * platform/theme/src/tokens.rs and Banda's own theme: change them there.";
 
 fn css(light: &BTreeMap<&str, &str>, dark: &BTreeMap<&str, &str>) -> String {

@@ -15,7 +15,7 @@ dirs.workspace = true
 dunce.workspace = true
 futures.workspace = true
 banda-kernel = { path = "../../../kernel" }
-banda-look = { path = "../../../platform/look" }
+banda-look = { path = "../../../platform/look/engine" }
 icu_normalizer.workspace = true
 keyring-core.workspace = true
 reqwest.workspace = true

@@ -1,7 +1,7 @@
 /*
  * Banda's tokens as `banda look` gives them with no files: what the
  * page shows before the first look comes (ADR 0080, decision 7).
- * Written by platform/look/tests/tokens.rs from the list in
+ * Written by platform/look/engine/tests/tokens.rs from the list in
  * platform/theme/src/tokens.rs and Banda's own theme: change them there.
  */
 :root {
