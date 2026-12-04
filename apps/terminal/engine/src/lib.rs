@@ -12,7 +12,9 @@
 //! its step 8. Until then `open`, `ports` and `stop_server` refuse there
 //! and say so.
 
+mod agent_pane;
 pub mod model;
+pub use agent_pane::AGENT_PANES;
 pub mod settings;
 
 #[cfg(unix)]
@@ -36,8 +38,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 #[cfg(unix)]
 use servers::Scanner;
-use std::collections::HashMap;
 use std::collections::hash_map::Entry;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 #[cfg(unix)]
 use terminal::Terminal;
@@ -62,6 +64,10 @@ pub struct Terminals {
     /// Every Project's open terminals: each Project's `running` counts
     /// its own.
     open: Arc<Mutex<HashMap<TerminalId, Arc<Terminal>>>>,
+    /// The terminals a line was typed into, each once while the engine
+    /// runs: a window that still holds the line, as another device's that
+    /// shows the Pane later, types it into no second shell (ADR 0151).
+    lines: Mutex<HashSet<TerminalId>>,
     /// Ticks as a terminal opens or closes, or a program comes to its
     /// front or leaves it, so each Project's `running` counts again.
     fronts: watch::Sender<()>,
@@ -303,9 +309,15 @@ impl Module for Terminals {
 }
 
 impl Terminals {
-    async fn open(&self, call: Call, open: Open) -> Result<(), Refusal> {
+    async fn open(&self, call: Call, mut open: Open) -> Result<(), Refusal> {
         allowed(open.size)?;
         let project = call.project();
+        // A line to type is a new shell's, and one it only shows: the
+        // Enter is the Person's (ADR 0151, decision 2).
+        let line = open.line.take();
+        if let Some(line) = &line {
+            agent_pane::plain(line)?;
+        }
         let mut open_now = self.open.lock().unwrap();
         let ended = match open_now.get(&open.terminal) {
             Some(found) if found.project != project.id() => {
@@ -319,12 +331,17 @@ impl Terminals {
         let id = open.terminal;
         let started =
             Terminal::start(project, open, self.fronts.clone()).map_err(Refusal::invalid)?;
-        open_now.insert(id, started);
+        open_now.insert(id, started.clone());
         drop(open_now);
         // A program opened as a terminal's own runs in front from now.
         self.fronts.send_replace(());
         if let Some(ended) = ended {
             ended.close();
+        }
+        if let Some(line) = line
+            && self.lines.lock().unwrap().insert(id)
+        {
+            tokio::spawn(started.type_at_prompt(line));
         }
         Ok(())
     }

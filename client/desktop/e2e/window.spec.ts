@@ -2773,12 +2773,40 @@ test("an Agent opens a Pane beside its Thread without the focus, marked until th
   })
   expect(browser.isError).toBe(true)
   expect(browser.content[0]!.text).toContain("browser_open")
-  // A terminal would run as the Person: not an Agent's to open.
-  const terminal = await agentCalls(window, "open_pane", {
+  // A terminal would run as the Person: an Agent opens none but with a
+  // line typed, and nothing that runs by itself (ADR 0151).
+  for (const args of [{}, { line: "ls\n" }, { line: "ls", typed: "ls" }]) {
+    const terminal = await agentCalls(window, "open_pane", {
+      kind: "terminal.terminal",
+      args,
+    })
+    expect(terminal.isError).toBe(true)
+  }
+  // The line waits at the prompt: the Enter is the Person's.
+  const ran = join(dir, "root", "Work", "ran-by-enter")
+  const { pane: shell } = await agentAnswers(window, "open_pane", {
     kind: "terminal.terminal",
-    args: {},
+    args: { line: "touch ran-by-enter" },
   })
-  expect(terminal.isError).toBe(true)
+  const typed = page.locator(`[data-tile="${shell}"]`)
+  await expect(typed).toHaveAttribute("data-marked", "true")
+  const whose = typed.getByText("An Agent typed this line. Enter runs it.")
+  await expect(whose).toBeVisible()
+  await expect(hello).toHaveAttribute("data-focused", "true")
+  await page.screenshot({ path: "test-results/18l-agent-typed-a-line.png" })
+  expect(existsSync(ran)).toBe(false)
+  await typed.getByRole("region", { name: "Terminal screen" }).click()
+  // The engine types it once the shell stands at its prompt, which the
+  // canvas does not say: an Enter before that runs nothing.
+  await expect
+    .poll(async () => {
+      await page.keyboard.press("Enter")
+      return existsSync(ran)
+    })
+    .toBe(true)
+  await expect(whose).toHaveCount(0)
+  await agentAnswers(window, "close_pane", { pane: shell })
+  await expect(typed).toHaveCount(0)
   // Nor is the Person's Pane its to close.
   expect(
     (await agentCalls(window, "close_pane", { pane: mine.id })).isError

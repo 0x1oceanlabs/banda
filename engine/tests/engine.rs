@@ -1289,8 +1289,10 @@ fn an_agent_reaches_banda_through_banda_mcp() {
         "open_pane",
         json!({ "kind": "terminal.terminal", "args": {} }),
     );
+    // A terminal with no line would be a shell opened as the Person: an
+    // Agent's has one line typed, which the Person runs (ADR 0151).
     assert!(
-        error && said.contains("run nothing as your Person"),
+        error && said.contains("your Person runs with Enter"),
         "{said}"
     );
     // The words a Thread's Pane sends first are the Person's to give

@@ -930,6 +930,7 @@ dependencies = [
  "banda-environments",
  "banda-kernel",
  "banda-look",
+ "banda-tiling",
  "dirs",
  "rusqlite",
  "rustix",

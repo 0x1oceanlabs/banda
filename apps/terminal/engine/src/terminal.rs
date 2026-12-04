@@ -36,6 +36,11 @@ const TYPING: Duration = Duration::from_secs(5);
 /// slow to start it at the second.
 const LOOKS: [Duration; 2] = [Duration::from_millis(250), Duration::from_secs(1)];
 
+/// How long a program prints nothing before its prompt is taken to stand.
+const QUIET: Duration = Duration::from_millis(150);
+/// How long a line waits for a prompt at most.
+const PROMPT: Duration = Duration::from_secs(3);
+
 pub struct Terminal {
     pub project: ProjectId,
     input: tokio::sync::Mutex<Box<dyn AsyncWrite + Send + Unpin>>,
@@ -210,6 +215,32 @@ impl Terminal {
         match tokio::time::timeout(TYPING, input.write_all(data.as_bytes())).await {
             Ok(written) => written.map_err(plain),
             Err(_) => Err("The program in this terminal does not read what you type.".to_owned()),
+        }
+    }
+
+    /// Types `line` once the program stands at its prompt, so the line
+    /// shows there alone: typed ahead of the prompt, the terminal would
+    /// echo it once before the shell draws it again. A prompt is taken to
+    /// stand once the program printed and then printed nothing for
+    /// [`QUIET`]; a program that says no prompt gets the line after
+    /// [`PROMPT`]. A shell's own mark of its prompt (OSC 133) would say
+    /// it exactly (#1833).
+    pub async fn type_at_prompt(self: Arc<Self>, line: String) {
+        let mut changed = self.changed.subscribe();
+        // How much it printed: a size or a title ticks `changed` too.
+        let printed = || self.now.lock().unwrap().history.place().at;
+        let prompt = async {
+            loop {
+                match tokio::time::timeout(QUIET, changed.changed()).await {
+                    Ok(Err(_)) => return,
+                    Err(_) if printed() > 0 => return,
+                    _ => {}
+                }
+            }
+        };
+        let _ = tokio::time::timeout(PROMPT, prompt).await;
+        if !self.ended() {
+            let _ = self.write(&line).await;
         }
     }
 
