@@ -97,18 +97,20 @@ export function HostPart({
             </DropdownMenuItem>
             {/* Only while Banda answers there: away, connecting or
                 waiting for Tailscale sign-in, ssh would not reach it. */}
-            {(host.state.state === "live" ||
-              host.state.state === "refused") && (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  onClick={() => run("hosts.stop", { name: host.name })}
-                >
-                  <PowerIcon />
-                  Stop Banda on {name}
-                </DropdownMenuItem>
-              </>
-            )}
+            {/* Nor for one joined at its door, which no ssh reaches. */}
+            {host.state.ssh !== undefined &&
+              (host.state.state === "live" ||
+                host.state.state === "refused") && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    onClick={() => run("hosts.stop", { name: host.name })}
+                  >
+                    <PowerIcon />
+                    Stop Banda on {name}
+                  </DropdownMenuItem>
+                </>
+              )}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>

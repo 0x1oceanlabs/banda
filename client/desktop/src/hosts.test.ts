@@ -2835,6 +2835,12 @@ it("a machine joined at its door is written with its door and no ssh, named from
     text: `[[hosts]]\nname = "harbor"\ndoor = "${HARBOR}"\nssh = "roma@harbor"\n`,
     value: { name: "harbor", ssh: "roma@harbor", door: HARBOR },
   })
+  // And loses it again, emptied: it keeps its door.
+  const both = `[[hosts]]\nname = "harbor"\ndoor = "${HARBOR}"\nssh = "roma@harbor"\n`
+  expect(setOf(both, "harbor", { ssh: "" })).toEqual({
+    text: added.text,
+    value: { name: "harbor", door: HARBOR },
+  })
   // Not one that another host reaches.
   const beside = `${added.text}\n[[hosts]]\nname = "arc"\nssh = "arc"\n`
   expect(setOf(beside, "harbor", { ssh: "roma@arc" })).toEqual({
@@ -2879,7 +2885,9 @@ it.live(
   () =>
     Effect.gen(function* () {
       const key = "d".repeat(43)
-      const banda = yield* lineOf(`Banda on harbor · ${key}\n`)
+      // Its name is another machine's word: what does not draw as itself
+      // is taken out of it.
+      const banda = yield* lineOf(`Banda on har\u202Ebor · ${key}\n`)
       const other = yield* lineOf("<html>nginx</html>")
       const at = (server: Server) =>
         `http://127.0.0.1:${(server.address() as AddressInfo).port}`
@@ -2923,7 +2931,8 @@ it.live(
       const door = yield* doorOf(key)
       const { port } = door.address() as AddressInfo
       const at = `http://127.0.0.1:${port}`
-      const fake = fakeSsh({})
+      // Its ssh, once it has an address, reaches nothing.
+      const fake = fakeSsh({ engines: [[{ out: "", exit: 255 }]] })
       const proved = join(fake.dir, "host-keys.json")
       yield* Effect.gen(function* () {
         const hosts = yield* Hosts
@@ -2955,14 +2964,25 @@ it.live(
             device: "device-8",
           })
         )
-        expect(twice.message).toContain("is that machine")
-        // Its door silent, it is away, with no ssh tried; back, it is live.
+        expect(twice.message).toContain("is added already")
+        expect(sshRan(fake)).toBe(false)
+        // Given an ssh address that reaches nothing, it is still reached
+        // at its door, by the pairing it was joined with.
+        yield* hosts.set(entry.name, { ssh: "nowhere" })
+        const still = yield* reaches(
+          (host) => host.ssh === "nowhere" && host.state === "live"
+        )
+        expect(still).toMatchObject({ door: at, route: "tailnet" })
+        yield* hosts.set(entry.name, { ssh: "" })
+        yield* reaches(
+          (host) => host.ssh === undefined && host.state === "live"
+        )
+        // Its door silent, it is away; back, it is live.
         yield* Effect.sync(() => door.close())
         const gone = yield* reaches((host) => host.state === "away")
         expect(gone).toMatchObject({
           why: expect.stringContaining("stopped answering"),
         })
-        expect(sshRan(fake)).toBe(false)
       }).pipe(
         Effect.scoped,
         Effect.provide(

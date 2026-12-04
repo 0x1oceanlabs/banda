@@ -980,6 +980,7 @@ function HostRow({
                 label={`${name}'s address`}
                 value={ssh ?? ""}
                 placeholder="user@machine"
+                empty={door !== undefined}
                 enterOnly
                 onCommit={(text) => set({ ssh: text })}
               />
@@ -1410,12 +1411,16 @@ function AddMachine({
   // A machine asked at its door (ADR 0152): who answered there, the code
   // its Person allows, and how to stop asking.
   const [joining, setJoining] = useState<Joining & { stop: () => void }>()
+  // An asking ends with the form that shows it: none goes on unseen.
+  const asked = useRef<() => void>(undefined)
+  useEffect(() => () => asked.current?.(), [])
   const joinAt = (at: Door) =>
     void ask(async () => {
       setFound(undefined)
       const asking = join(at, (said) =>
         setJoining({ ...said, stop: asking.stop })
       )
+      asked.current = asking.stop
       try {
         const { entry, name } = await asking.done
         setAddress("")
@@ -1426,6 +1431,7 @@ function AddMachine({
       } catch (error) {
         if (!(error instanceof Stopped)) throw error
       } finally {
+        asked.current = undefined
         setJoining(undefined)
       }
     }, "Looking for its door…")

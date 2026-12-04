@@ -48,18 +48,27 @@ pub fn named() -> Option<&'static str> {
     HOST.get().map(String::as_str)
 }
 
-/// One machine of `hosts.toml`.
-#[derive(Debug, Deserialize, PartialEq, Eq)]
+/// One machine of `hosts.toml` that ssh reaches.
+#[derive(Debug, PartialEq, Eq)]
 struct Entry {
     name: String,
     ssh: String,
     banda: Option<String>,
 }
 
+/// One machine of `hosts.toml`, as the file has it: one joined at its
+/// door has no `ssh` (ADR 0152, decision 2).
+#[derive(Deserialize)]
+struct Listed {
+    name: String,
+    ssh: Option<String>,
+    banda: Option<String>,
+}
+
 #[derive(Deserialize)]
 struct Hosts {
     #[serde(default)]
-    hosts: Vec<Entry>,
+    hosts: Vec<Listed>,
 }
 
 /// What this device keeps of a machine it paired at.
@@ -95,6 +104,21 @@ fn entry_in(text: &str, name: &str) -> Result<Entry, Failure> {
     let hosts: Hosts = toml::from_str(text)
         .map_err(|error| invalid(format!("hosts.toml does not read: {error}")))?;
     let found = hosts.hosts.into_iter().find(|one| one.name == name);
+    // This program goes by ssh alone.
+    let found = match found {
+        Some(Listed { ssh: None, .. }) => {
+            return Err(invalid(format!(
+                "{name} is reached at its door alone: it has no ssh in hosts.toml, which \
+                 this command goes by. Add its ssh address in Settings → Machines."
+            )));
+        }
+        Some(Listed {
+            name,
+            ssh: Some(ssh),
+            banda,
+        }) => Some(Entry { name, ssh, banda }),
+        None => None,
+    };
     match found {
         Some(entry) if plain(&entry) => Ok(entry),
         Some(_) => Err(invalid(format!(
@@ -375,6 +399,16 @@ mod tests {
         let mac = entry_in(TOML, "mac").ok().unwrap();
         assert_eq!(mac.banda.as_deref(), Some("~/bin/banda-dev"));
         assert!(matches!(entry_in(TOML, "evil"), Err(Failure::Refused(_))));
+        // One joined at its door, with no ssh, is no machine to go to by
+        // ssh, and takes no other machine's road away.
+        let beside = format!(
+            "{TOML}\n[[hosts]]\nname = \"harbor\"\ndoor = \"https://harbor.tail1.ts.net\"\n"
+        );
+        assert_eq!(entry_in(&beside, "arc").ok().unwrap().ssh, "roma@arc");
+        let Err(Failure::Refused(alone)) = entry_in(&beside, "harbor") else {
+            panic!("a machine with no ssh is refused");
+        };
+        assert!(alone.message.contains("at its door alone"), "{alone:?}");
         assert!(matches!(
             entry_in(TOML, "nowhere"),
             Err(Failure::Refused(_))

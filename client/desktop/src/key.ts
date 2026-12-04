@@ -32,7 +32,7 @@ export const ORIGIN = "app://banda"
 
 /** Whether `message` is the `hello` a page of Banda's signs for the door
  * that proves `hostKey` (`helloMessage` in the contract): nothing else is
- * signed with this device's key. */
+ * signed with this device's key, but its own `ask` at a door (`askBy`). */
 export function helloTo(message: string, hostKey: string): boolean {
   const lines = message.split("\n")
   return (
