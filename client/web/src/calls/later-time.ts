@@ -6,7 +6,7 @@
 import { DAY, HOUR, MINUTE } from "@banda/ui/lib/words"
 
 /** The longest a Later lasts: a year, as the engine takes it
- * (`platform/look/src/later.rs`). */
+ * (`platform/look/engine/src/later.rs`). */
 const LONGEST = 365 * DAY
 
 /** One preset, as the picker lists it. */

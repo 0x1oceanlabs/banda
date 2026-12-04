@@ -238,7 +238,7 @@ const NOT_AN_APP: [(&str, &str); 5] = [
 /// Where the platform's Rust still names an App, and how often.
 const PLATFORM_NAMES: &[(&str, usize)] = &[
     // Two widgets of the Bar by their ids.
-    ("platform/look/src/settings.rs", 2),
+    ("platform/look/engine/src/settings.rs", 2),
     // agents.toml, for the account a new Thread starts with.
     ("platform/settings/src/accounts.rs", 6),
     // A Thread's Pane kind, for the words an Agent's Pane never keeps.

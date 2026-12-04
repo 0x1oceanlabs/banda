@@ -10,7 +10,7 @@ publish.workspace = true
 [dependencies]
 async-trait.workspace = true
 banda-kernel = { path = "../../../kernel" }
-banda-look = { path = "../../../platform/look" }
+banda-look = { path = "../../../platform/look/engine" }
 dunce.workspace = true
 schemars.workspace = true
 serde.workspace = true

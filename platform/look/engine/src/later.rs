@@ -169,7 +169,7 @@ mod tests {
 
     #[test]
     fn it_reads_what_the_field_reads_and_no_more() {
-        let words: Words = serde_json::from_str(include_str!("../later-words.json")).unwrap();
+        let words: Words = serde_json::from_str(include_str!("../../later-words.json")).unwrap();
         for text in &words.reads {
             assert!(reads(text), "{text}");
         }

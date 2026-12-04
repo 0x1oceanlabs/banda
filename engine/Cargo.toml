@@ -29,7 +29,7 @@ banda-sharing = { path = "../platform/sharing/engine" }
 banda-devices = { path = "../platform/devices/engine" }
 banda-workspaces = { path = "../platform/workspaces/engine" }
 banda-kernel = { path = "../kernel" }
-banda-look = { path = "../platform/look" }
+banda-look = { path = "../platform/look/engine" }
 banda-settings = { path = "../platform/settings" }
 banda-skill = { path = "../platform/skill" }
 base64.workspace = true

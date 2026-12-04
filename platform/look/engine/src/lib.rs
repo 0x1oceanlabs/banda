@@ -501,7 +501,7 @@ fn check_settings(path: &Path, text: &str, settings: &Settings, problems: &mut V
 
 /// What `look.toml` can say, every key with its default and commented
 /// out: the Banda skill's reference shows it, and it is an example too.
-pub const TEMPLATE: &str = include_str!("../look.toml");
+pub const TEMPLATE: &str = include_str!("../../look.toml");
 
 /// One resolution: the look, and every file it read or looked for, so a
 /// follower knows what to watch.

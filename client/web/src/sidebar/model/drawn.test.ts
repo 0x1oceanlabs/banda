@@ -99,7 +99,7 @@ const archive = (lists: Lists, ids: readonly string[]): Lists =>
 const ids = ({ rows }: Drawn) => rows.map((row) => [row.listed.id, row.stand])
 
 /** What `banda look` gives for `group`, the Person's other `keys` with it
- * (platform/look/src/sidebar.rs, whose tests lay the layers). */
+ * (platform/look/engine/src/sidebar.rs, whose tests lay the layers). */
 const resolve = (group: GroupBy, keys: Partial<Settings> = {}): Settings => ({
   ...DEFAULT_SIDEBAR,
   group,

@@ -3,7 +3,7 @@
  * value is and its group, and Banda's own theme as `banda look` gives
  * it with no files, light and dark, for a client to draw before its
  * first look comes.
- * Written by platform/look/tests/tokens.rs from the list in
+ * Written by platform/look/engine/tests/tokens.rs from the list in
  * platform/theme/src/tokens.rs and Banda's own theme: change them there.
  */
 export type TokenKind = "colour" | "length" | "number" | "percentage" | "font" | "shadow"

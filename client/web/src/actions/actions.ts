@@ -175,7 +175,7 @@ export function keysInForce<Context>(
   }
 }
 
-/** The chord no file binds (ADR 0005, decision 11), as `platform/look/src/keys.rs`
+/** The chord no file binds (ADR 0005, decision 11), as `platform/look/engine/src/keys.rs`
  * has it, `RESET`: its action brings the window's own keys back. */
 export const RESET_KEY: Key = {
   code: "KeyK",

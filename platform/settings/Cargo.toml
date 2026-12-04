@@ -11,7 +11,7 @@ publish.workspace = true
 banda-harnesses = { path = "../../platform/harnesses/engine" }
 # A file written whole is put in place as the host does it (ADR 0090).
 banda-kernel = { path = "../../kernel" }
-banda-look = { path = "../../platform/look" }
+banda-look = { path = "../../platform/look/engine" }
 banda-workspaces = { path = "../../platform/workspaces/engine" }
 dunce.workspace = true
 schemars.workspace = true

@@ -47,7 +47,7 @@ test("a primary key is Ctrl, or ⌘ too on a Mac; any other is exact", () => {
 test("every action, a module's or the window's, has its own id and key", () => {
   const ids = ACTIONS.map((action) => action.id)
   expect(new Set(ids).size).toBe(ids.length)
-  // The reset chord is its own action's, as platform/look/src/keys.rs names it.
+  // The reset chord is its own action's, as platform/look/engine/src/keys.rs names it.
   expect(keyText(RESET_KEY)).toBe("Ctrl+Alt+Shift+K")
   expect(
     actionFor(

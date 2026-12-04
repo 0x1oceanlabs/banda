@@ -8,8 +8,8 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-banda-theme = { path = "../theme" }
-banda-tiling = { path = "../tiling" }
+banda-theme = { path = "../../theme" }
+banda-tiling = { path = "../../tiling" }
 dunce.workspace = true
 image.workspace = true
 tracing.workspace = true

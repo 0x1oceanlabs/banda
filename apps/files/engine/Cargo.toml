@@ -13,7 +13,7 @@ base64.workspace = true
 banda-git-cli = { path = "../../../platform/git-cli" }
 banda-kernel = { path = "../../../kernel" }
 banda-tiling = { path = "../../../platform/tiling" }
-banda-look = { path = "../../../platform/look" }
+banda-look = { path = "../../../platform/look/engine" }
 calamine.workspace = true
 dirs.workspace = true
 dunce.workspace = true

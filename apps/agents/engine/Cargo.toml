@@ -15,7 +15,7 @@ banda-bytes = { path = "../../../platform/bytes/engine" }
 banda-harnesses = { path = "../../../platform/harnesses/engine" }
 banda-kernel = { path = "../../../kernel" }
 banda-tiling = { path = "../../../platform/tiling" }
-banda-look = { path = "../../../platform/look" }
+banda-look = { path = "../../../platform/look/engine" }
 rusqlite.workspace = true
 schemars.workspace = true
 serde.workspace = true
