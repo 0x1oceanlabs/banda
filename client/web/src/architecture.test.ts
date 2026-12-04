@@ -1183,7 +1183,7 @@ test("a mark's rank is read only to pick the loudest, where the list holds", () 
  * `sidebarOf` works the arrangement out, so the engine can give it in its
  * place (SE7). Each places another machine's Threads alike (ADR 0079,
  * decision 4; #999): the list and the counts take the other machines
- * from `useElsewhere` in `useDrawn`, and Alt+U takes them on the key,
+ * from `useElsewhere` in `useDrawn`, by its sources, and Alt+U takes them on the key,
  * through `useOrderNow`. Alt+U sorts what it shows by its keys in
  * `byOrder`: the sidebar list's file, the counts', Alt+U's, and a file
  * that reads a place in it, as Alt+U's start does, sort nothing by
@@ -1244,7 +1244,13 @@ test("the sidebar list, the counts and Alt+U go by one order", () => {
     "web/src/sidebar/list/useOrdered.ts",
     "web/src/sidebar/model/order.ts",
   ])
-  expect(taken.get(list)?.[ordering]).toContain("useElsewhere")
+  // The other machines come in with the rows' other sources, which only
+  // the list's hook reads (ADR 0143, decision 4).
+  const origin = join(sidebar, "sources")
+  expect(taken.get("web/src/sidebar/sources.ts")?.[ordering]).toContain(
+    "useElsewhere"
+  )
+  expect(taking(origin, "useSources")).toEqual([list])
   expect(taking(using, "useDrawn")).toEqual([counts])
   expect(taking(ordering, "useOrderNow")).toEqual([altU])
   // The parts that draw the list take its order as it comes.
