@@ -722,9 +722,11 @@ pub enum Body {
         #[serde(default)]
         heights: Vec<Fit>,
     },
-    /// An issue about a Problem of Banda's the Agent drafted, for its
-    /// Person to send to Banda on GitHub, or not (ADR 0039, decision 3).
+    /// An issue the Agent drafted, for its Person to send to Banda on
+    /// GitHub, or not (ADR 0039, decision 3): about a Problem of Banda's,
+    /// or about none.
     Issue {
+        /// The Problem's; empty for an issue about no Problem.
         fingerprint: String,
         title: String,
         body: String,

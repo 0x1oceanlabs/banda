@@ -97,8 +97,9 @@ banda_kernel::methods! {
         /// fingerprint: a new one is said in an event, one known counts
         /// once more.
         command record(Record) -> Recorded, Write;
-        /// Sends an issue about a Problem to Banda on GitHub, as the
-        /// Person wrote it, the one thing this module sends anywhere: `gh`
+        /// Sends an issue to Banda on GitHub, about a Problem by its
+        /// fingerprint or about none with an empty one, as the Person
+        /// wrote it, the one thing this module sends anywhere: `gh`
         /// files it, or the answer is the page that sends it from the
         /// browser.
         command send_issue(Issue) -> Sent, Decide;
@@ -216,12 +217,16 @@ impl Problems {
 
     async fn send_issue(&self, call: Call, issue: Issue) -> Result<Sent, Refusal> {
         issue::may_send(&issue)?;
-        let fingerprint = issue.problem.fingerprint.clone();
-        let problems = call.project().read(all).await?;
-        if !problems.iter().any(|one| one.fingerprint == fingerprint) {
-            return Err(Refusal::not_found(format!(
-                "No Problem has the fingerprint \"{fingerprint}\"."
-            )));
+        let fingerprint = issue.fingerprint.clone();
+        // About no Problem, with no fingerprint, there is none to find: it
+        // goes as the Person wrote it (ADR 0039, decision 3, amended).
+        if !fingerprint.is_empty() {
+            let problems = call.project().read(all).await?;
+            if !problems.iter().any(|one| one.fingerprint == fingerprint) {
+                return Err(Refusal::not_found(format!(
+                    "No Problem has the fingerprint \"{fingerprint}\"."
+                )));
+            }
         }
         Ok(issue::send(&self.gh, &issue).await)
     }

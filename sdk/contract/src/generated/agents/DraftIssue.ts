@@ -5,15 +5,19 @@
  */
 export type DraftIssue = { 
 /**
- * The Problem's fingerprint, as `problem` says it.
+ * The Problem's fingerprint, as `problem` says it. Leave it out for
+ * an issue about no Problem: something Banda lacks, or a fault that
+ * left none.
  */
-fingerprint: string, 
+fingerprint?: string, 
 /**
- * What the Person saw, in a few words.
+ * What the Person saw, or what is asked for, in a few words.
  */
 title: string, 
 /**
- * Markdown: what you found, then the report's `text`.
+ * Markdown: what you found, then the report's `text` when it is
+ * about a Problem. Your Person sends it as it is: no words of their
+ * Tasks, no paths outside Banda's code, no secrets.
  */
 body: string, 
 /**

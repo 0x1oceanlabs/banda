@@ -197,6 +197,18 @@ async fn only_the_person_sends_an_issue_about_a_problem_that_is_kept() {
     );
     let body = std::fs::read_to_string(root.path().join("body")).unwrap();
     assert_eq!(body, "## What broke");
+
+    // About no Problem, with no fingerprint, it goes the same way; never
+    // an Agent's.
+    assert_eq!(
+        send(agent, &json!("")).await.unwrap_err().code,
+        Code::Forbidden
+    );
+    std::fs::remove_file(root.path().join("body")).unwrap();
+    let sent = send(person, &json!("")).await.unwrap();
+    assert_eq!(sent["filed"], true);
+    let body = std::fs::read_to_string(root.path().join("body")).unwrap();
+    assert_eq!(body, "## What broke");
 }
 
 #[tokio::test]

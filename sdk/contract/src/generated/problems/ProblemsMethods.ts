@@ -30,8 +30,9 @@ problem: CallMethod<Fingerprint, Report>,
  */
 record: CommandMethod<Record, Recorded>, 
 /**
- * Sends an issue about a Problem to Banda on GitHub, as the
- * Person wrote it, the one thing this module sends anywhere: `gh`
+ * Sends an issue to Banda on GitHub, about a Problem by its
+ * fingerprint or about none with an empty one, as the Person
+ * wrote it, the one thing this module sends anywhere: `gh`
  * files it, or the answer is the page that sends it from the
  * browser.
  */
