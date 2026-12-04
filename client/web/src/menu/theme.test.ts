@@ -231,7 +231,6 @@ describe("the themes as cards", () => {
       folder: "/c/themes/latte",
       preview: pic("l"),
     },
-    { name: "nord", mode: "dark", origin: "omarchy", preview: pic("n") },
   ]
   const now = { theme: "platform", mode: "system" as const, both: true }
   const said = (cards: ReturnType<typeof themeCards>) =>
@@ -251,11 +250,10 @@ describe("the themes as cards", () => {
       ["macos", "Banda macOS", "The Mac's, light and dark", "ml", "md"],
       ["omarchy", "Banda Omarchy", "Follows Omarchy", undefined, "o"],
       ["latte", "latte", "Yours · light only", "l", undefined],
-      ["nord", "nord", "Omarchy's · dark only", undefined, "n"],
     ])
     expect(cards.map((card) => card.current)).toEqual([
       true,
-      ...Array<boolean>(5).fill(false),
+      ...Array<boolean>(4).fill(false),
     ])
     expect(cards.map((card) => card.id)).toEqual(
       themeRows(now, listed).map((row) => row.id)

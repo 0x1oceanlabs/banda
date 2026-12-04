@@ -3,4 +3,4 @@
 /**
  * Where a theme comes from.
  */
-export type Origin = "banda" | "yours" | "omarchy" | "current";
+export type Origin = "banda" | "yours" | "current";

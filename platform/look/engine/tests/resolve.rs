@@ -59,11 +59,6 @@ impl Machine {
         let dir = tempfile::tempdir().unwrap();
         let config = dir.path().join("banda");
         fs::create_dir_all(&config).unwrap();
-        let omarchy_themes = dir.path().join("omarchy-themes");
-        write(
-            &omarchy_themes.join("tokyo-night-light/colors.toml"),
-            TOKYO_LIGHT,
-        );
         let omarchy_current = omarchy.then(|| {
             let current = dir.path().join("omarchy-current/theme");
             write(&current.join("colors.toml"), FOREST_DUSK);
@@ -77,7 +72,6 @@ impl Machine {
                     .map(|theme: &PathBuf| theme.parent().unwrap().join("background")),
                 omarchy_current,
                 home: None,
-                omarchy_themes: vec![omarchy_themes],
                 fontconfig: None,
                 desktops: Vec::new(),
                 config_home: None,
@@ -559,8 +553,17 @@ fn the_bar_s_widgets_stand_where_look_toml_lists_them() {
 }
 
 #[test]
-fn any_omarchy_theme_by_name_and_a_pair_for_the_system() {
+fn a_theme_of_the_persons_by_name_and_a_pair_for_the_system() {
     let machine = Machine::new(true);
+    // An Omarchy theme the Person copied: Omarchy's own are not picked
+    // by name, Banda follows the one Omarchy shows.
+    write(
+        &machine
+            .places
+            .own_themes()
+            .join("tokyo-night-light/colors.toml"),
+        TOKYO_LIGHT,
+    );
     machine.look_toml("theme = \"tokyo-night-light\"\n");
     let look = machine.look();
     assert_eq!(look.mode, Shown::Light);

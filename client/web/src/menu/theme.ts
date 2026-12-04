@@ -232,7 +232,6 @@ function schemesOf(name: string, listed: readonly Listed[]): Listed[] {
 /** Whose a theme is, before what it is, where it is not Banda's. */
 const WHOSE: { readonly [origin in Listed["origin"]]?: string } = {
   yours: "Yours",
-  omarchy: "Omarchy's",
 }
 
 const sentence = (words: string) =>

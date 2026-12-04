@@ -28,8 +28,6 @@ pub struct Places {
     pub omarchy_background: Option<PathBuf>,
     /// The Person's home, which `~/` in a path names.
     pub home: Option<PathBuf>,
-    /// Omarchy's theme folders: the Person's first, then the system's.
-    pub omarchy_themes: Vec<PathBuf>,
     /// fontconfig's folder of the Person's, `~/.config/fontconfig`, where
     /// Omarchy sets the system's monospace font. Linux's only: elsewhere a
     /// fontconfig is one some program brought, not the system's (ADR
@@ -67,7 +65,6 @@ impl Places {
             omarchy_current: None,
             omarchy_background: None,
             home: None,
-            omarchy_themes: Vec::new(),
             fontconfig: None,
             desktops: Vec::new(),
             config_home: None,
@@ -108,10 +105,6 @@ impl Places {
                 .map(|current| current.join("background")),
             omarchy_current,
             home: home_set,
-            omarchy_themes: vec![
-                config_home.join("omarchy/themes"),
-                PathBuf::from("/usr/share/omarchy/themes"),
-            ],
             fontconfig: match var("BANDA_FONTCONFIG") {
                 Some(set) if set.as_os_str().is_empty() => None,
                 Some(set) => Some(set),
@@ -153,8 +146,6 @@ pub enum Origin {
     Banda,
     /// The Person's, in `~/.config/banda/themes/`.
     Yours,
-    /// Omarchy's, by name.
-    Omarchy,
     /// Whatever theme Omarchy shows now.
     Current,
 }
@@ -348,18 +339,10 @@ pub struct Found {
 }
 
 impl Places {
-    /// The folders a theme of this name may be in, in the order they win.
-    fn candidates(&self, name: &str) -> Vec<(Origin, PathBuf)> {
-        if name.is_empty() || name.contains(['/', '\\']) || name.starts_with('.') {
-            return Vec::new();
-        }
-        let mut folders = vec![(Origin::Yours, self.own_themes().join(name))];
-        folders.extend(
-            self.omarchy_themes
-                .iter()
-                .map(|f| (Origin::Omarchy, f.join(name))),
-        );
-        folders
+    /// The folder a theme of this name is in, where it is the Person's.
+    fn own_theme(&self, name: &str) -> Option<PathBuf> {
+        let named = !(name.is_empty() || name.contains(['/', '\\']) || name.starts_with('.'));
+        named.then(|| self.own_themes().join(name))
     }
 
     /// The theme `"platform"` names on this device, its own (ADR 0100,
@@ -376,8 +359,8 @@ impl Places {
     }
 
     /// The theme `name`, as `look.toml`'s `theme` names it: `"platform"`;
-    /// `omarchy`, Omarchy's current one; Banda's own; the Person's and
-    /// Omarchy's by name. `<theme>-light` and `<theme>-dark` are one scheme
+    /// `omarchy`, Omarchy's current one; Banda's own; the Person's by
+    /// name. `<theme>-light` and `<theme>-dark` are one scheme
     /// of a theme of both. Each file it reads or looks for goes to
     /// `watched`, and what is wrong in them to `wrong`. `None` when there
     /// is no such theme.
@@ -437,17 +420,17 @@ impl Places {
         {
             return Ok(half(self.find(stem, seen, watched, wrong)?, mode));
         }
-        let candidates = self.candidates(name);
-        for (_, folder) in &candidates {
+        let own = self.own_theme(name);
+        if let Some(folder) = &own {
             for file in ["theme.toml", "colors.toml", "banda.toml"] {
                 watched.push(folder.join(file));
             }
         }
-        let found = candidates.into_iter().find(|(_, folder)| {
+        let found = own.filter(|folder| {
             folder.join("theme.toml").is_file() || folder.join("colors.toml").is_file()
         });
         match (found, scheme) {
-            (Some((origin, folder)), _) => self.folder(name, origin, &folder, seen, watched, wrong),
+            (Some(folder), _) => self.folder(name, Origin::Yours, &folder, seen, watched, wrong),
             (None, Some((stem, mode))) => Ok(half(self.find(stem, seen, watched, wrong)?, mode)),
             (None, None) => Ok(None),
         }
@@ -514,8 +497,10 @@ impl Places {
         Ok(Some(over(name, origin, Some(folder), layer, &file, base)))
     }
 
-    /// Every theme there is, Banda's first, then Omarchy's current one,
-    /// the Person's and Omarchy's by name.
+    /// Every theme there is, Banda's first, then Omarchy's current one
+    /// and the Person's by name. Omarchy's other themes are not Banda's
+    /// to pick: Banda follows the one Omarchy shows (ADR 0007, decision
+    /// 3).
     pub fn every_theme(&self) -> Vec<Found> {
         let mut found = Vec::new();
         let (mut watched, mut wrong) = (Vec::new(), Vec::new());
@@ -525,15 +510,8 @@ impl Places {
             let theme = self.theme(name, &mut watched, &mut wrong);
             found.extend(theme.map(|theme| Found { theme, platform }));
         }
-        let roots = std::iter::once((Origin::Yours, self.own_themes())).chain(
-            self.omarchy_themes
-                .iter()
-                .map(|f| (Origin::Omarchy, f.clone())),
-        );
-        for (origin, root) in roots {
-            let Ok(entries) = std::fs::read_dir(&root) else {
-                continue;
-            };
+        let root = self.own_themes();
+        if let Ok(entries) = std::fs::read_dir(&root) {
             let mut names: Vec<String> = entries
                 .filter_map(|e| e.ok()?.file_name().into_string().ok())
                 .filter(|n| !n.starts_with('.'))
@@ -543,7 +521,7 @@ impl Places {
                 let folder = root.join(&name);
                 let read = self.folder(
                     &name,
-                    origin,
+                    Origin::Yours,
                     &folder,
                     &mut Vec::new(),
                     &mut watched,
