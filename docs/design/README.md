@@ -104,6 +104,7 @@ the `banda` theme
 | `--warning` | `oklch(0.8 0.15 80)` | `oklch(0.65 0.16 70)` | a limit that is near ([0024] d2) |
 | `--account-claude` | `#d97757` | `#c96442` | Claude's Emblem ([0093]) |
 | effort's top level | `#e879f9` | `#c026d3` | the top effort word only, as Ultracode, in the kit ([0031] d3) |
+| `--channel-dev`, `--channel-local` | `#f26b1d`, `#f5c542` | the same | Banda Dev's and a checkout's sign: the bar's logo's lower tile, as the tray's mark ([0141] d5) |
 
 The chat's two fills are mixed from the ground and the ink, so every theme
 has them ([0058] d1): a **block** is the text at 3.5% over the
@@ -786,4 +787,5 @@ kit's own demos. Each is a JPEG at quality 85.
 [0111]: ../adr/0111-the-desk-s-density-is-measured-over-the-wallpaper-banda-draws.md
 [0113]: ../adr/0113-banda-ui-is-one-vocabulary-the-window-and-every-app-draw-with.md
 [0117]: ../adr/0117-what-loops-forever-steps-twelve-times-a-second.md
+[0141]: ../adr/0141-banda-is-promoted-on-roma-s-word-a-person-reads-one-number-and-each-app-has-its-own-command.md
 [0143]: ../adr/0143-the-sidebar-is-one-list-of-tasks-and-panes-and-holds-search-and-plus.md

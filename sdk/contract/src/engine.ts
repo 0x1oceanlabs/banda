@@ -66,6 +66,10 @@ export type Status =
        * 0119, decision 6). None from an engine older than both. */
       version?: string
       build?: string
+      /** Which Banda the engine is, `stable`, `dev` or `local`: the
+       * window wears its sign (ADR 0141, decision 5). None from an engine
+       * older than the word. */
+      channel?: string
       /** Each App the engine runs, and each part of the platform, with its
        * version and the major of the App API it is written to (ADR 0082,
        * decision 14); `apps.describe` says their methods. None from an
@@ -1249,6 +1253,7 @@ export class Engine {
           ...(frame.named && { named: frame.named }),
           ...(frame.version && { version: frame.version }),
           ...(frame.build && { build: frame.build }),
+          ...(frame.channel && { channel: frame.channel }),
           ...(frame.apps && { apps: frame.apps }),
         })
         break

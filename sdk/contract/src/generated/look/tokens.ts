@@ -8,7 +8,7 @@
  */
 export type TokenKind = "colour" | "length" | "number" | "percentage" | "font" | "shadow"
 
-export type TokenGroup = "shadcn" | "sidebar" | "state" | "focus" | "desk" | "tile" | "chat" | "sign" | "account" | "terminal" | "layout" | "radius" | "font" | "elevation"
+export type TokenGroup = "shadcn" | "sidebar" | "state" | "focus" | "desk" | "tile" | "chat" | "sign" | "account" | "channel" | "terminal" | "layout" | "radius" | "font" | "elevation"
 
 export const TOKENS = {
   "background": { kind: "colour", group: "shadcn" },
@@ -79,6 +79,8 @@ export const TOKENS = {
   "account-3": { kind: "colour", group: "account" },
   "account-4": { kind: "colour", group: "account" },
   "account-5": { kind: "colour", group: "account" },
+  "channel-dev": { kind: "colour", group: "channel" },
+  "channel-local": { kind: "colour", group: "channel" },
   "selection": { kind: "colour", group: "terminal" },
   "selection-foreground": { kind: "colour", group: "terminal" },
   "cursor": { kind: "colour", group: "terminal" },
@@ -213,6 +215,8 @@ export const BANDA: Readonly<
     "account-3": "#189a69",
     "account-4": "#424242",
     "account-5": "#eda100",
+    "channel-dev": "#f26b1d",
+    "channel-local": "#f5c542",
     "selection": "#cfe1fb",
     "selection-foreground": "#09090b",
     "cursor": "#09090b",
@@ -333,6 +337,8 @@ export const BANDA: Readonly<
     "account-3": "#15b77c",
     "account-4": "#b7b7b7",
     "account-5": "#c98500",
+    "channel-dev": "#f26b1d",
+    "channel-local": "#f5c542",
     "selection": "#1e3a5f",
     "selection-foreground": "#ffffff",
     "cursor": "#ffffff",

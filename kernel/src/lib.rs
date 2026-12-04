@@ -209,6 +209,19 @@ pub fn set_version(version: &'static str) {
     let _ = VERSION.set(version);
 }
 
+static CHANNEL: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
+
+/// Which Banda this engine is, `stable`, `dev` or `local`, as it was built
+/// (ADR 0141, decision 5); none before the engine told it.
+pub fn channel() -> Option<&'static str> {
+    CHANNEL.get().copied()
+}
+
+/// Tells the kernel which Banda it is; the engine does, once, as it starts.
+pub fn set_channel(channel: &'static str) {
+    let _ = CHANNEL.set(channel);
+}
+
 static BUILT: std::sync::OnceLock<(&'static str, &'static str)> = std::sync::OnceLock::new();
 
 /// The commit Banda was built from and that commit's date, as

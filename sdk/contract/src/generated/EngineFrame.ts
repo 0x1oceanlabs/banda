@@ -45,6 +45,12 @@ named?: Named,
  */
 version?: string, build?: string, 
 /**
+ * Which Banda this engine is, `stable`, `dev` or `local`: the
+ * window wears its sign (ADR 0141, decision 5). An engine that
+ * says none is older than the word.
+ */
+channel?: string, 
+/**
  * Each App this engine runs, and each part of the platform, with
  * its version and the major of the App API it is written to (ADR
  * 0082, decision 14); `apps.describe` says their methods. An
