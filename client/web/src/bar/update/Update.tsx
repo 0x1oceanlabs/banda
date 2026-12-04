@@ -44,6 +44,7 @@ import {
 } from "@banda/ui/components/dialog"
 import { useNow } from "@banda/ui/hooks/use-now"
 import { kept } from "@banda/ui/lib/kept"
+import { MENU_SEPARATOR } from "@banda/ui/lib/menu-row"
 import { cn } from "@banda/ui/lib/utils"
 import { MINUTE } from "@banda/ui/lib/words"
 import {
@@ -257,7 +258,7 @@ export function UpdateWidget({ engine }: { engine: Engine }) {
           <UpdateIcon worst={drawn} />
         </PopoverTrigger>
         <PopoverContent
-          className="w-80 gap-0 p-1.5 text-ui"
+          className="w-80 gap-0 p-1 text-ui"
           initialFocus={() => acts.current?.querySelector("button") ?? true}
         >
           <About
@@ -365,7 +366,7 @@ function About({
   }
   return (
     <>
-      <div className="px-2.5 pt-2 pb-0.5">
+      <div className="px-2 pt-1.5 pb-0.5">
         <div className="text-ui font-semibold" data-update-title>
           {title}
         </div>
@@ -394,7 +395,8 @@ function About({
             />
           ))}
         </div>
-        <div className="mt-1 flex items-center border-t border-border pt-1 pr-0.5 pl-2.5">
+        <div role="separator" className={MENU_SEPARATOR} />
+        <div className="flex items-center pl-2">
           <span className="text-meta text-muted-foreground">
             {lookedWords(lookedOf(machines), now)}
           </span>
@@ -466,7 +468,7 @@ function MachineRow({
       data-machine={machine.host ?? "here"}
       data-row={row.kind}
       className={cn(
-        "grid min-h-8 grid-cols-[18px_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-0.5 rounded-control py-1 pr-1.5 pl-2.5",
+        "grid min-h-7.5 grid-cols-[--spacing(4)_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 rounded-control py-1 pr-1 pl-2",
         row.kind === "away" && "opacity-55",
         lit && "bg-accent/60"
       )}
@@ -499,7 +501,7 @@ function MachineRow({
         </span>
       )}
       {row.command && (
-        <span className="col-span-2 col-start-2 mt-0.5 flex items-center gap-1.5 rounded-control bg-muted py-1 pr-1 pl-2.5">
+        <span className="col-span-2 col-start-2 mt-0.5 flex items-center gap-1.5 rounded-control bg-muted py-1 pr-1 pl-2">
           <code className="min-w-0 flex-1 truncate text-meta text-foreground">
             {row.command}
           </code>
