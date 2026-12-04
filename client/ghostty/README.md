@@ -27,8 +27,7 @@ Import paths, so the files find each other here, and the tests import
 `Banda:` in `src/t3/`, that a newer pin keeps by hand:
 
 - find (#1833): the core gives the whole screen's text, its scrollback
-  too, a line a row (`screenText`), and scrolls a row into view
-  (`revealScreenRow`); the surface finds in it (`find`, Banda's
+  too, a line a row (`screenText`); the surface finds in it (`find`, Banda's
   `src/find.ts`), shows a place as the selection, its cells read from the
   row as Ghostty drew it (`showFound`), and lets go of that selection
   alone (`clearFound`);

@@ -1,14 +1,9 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
-import type { Found } from "@banda/ui/components/find-bar"
+import { type Found, round } from "@banda/ui/components/find-bar"
 
 /** The names the window's CSS marks found words by. */
 const FOUND = "find"
 const CURRENT = "find-current"
-
-/** The `at`th of `count`, counted round either way. */
-function round(at: number, count: number): number {
-  return count === 0 ? 0 : ((at % count) + count) % count
-}
 
 /** Where `query` shows as text under `root`, in any case, in order. Words
  * only a screen reader hears, and the find bar's own, are not found. */
