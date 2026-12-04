@@ -202,7 +202,7 @@ pub(crate) struct Worker {
     runner: PathBuf,
     /// The copy of the App's folder, and its entry in it.
     copy: PathBuf,
-    entry: String,
+    entry: Option<String>,
     /// The methods its `methods.json` declares, which its entry exports.
     declared: Vec<String>,
     state: tokio::sync::Mutex<State>,
@@ -222,7 +222,7 @@ impl Worker {
             runner,
             copy,
             // An App with none has no method, so nothing starts it.
-            entry: app.entry.clone().unwrap_or_default(),
+            entry: app.entry.clone(),
             declared: (app.methods.iter().map(|m| m.name.clone())).collect(),
             state: Default::default(),
             answers_within: ANSWERS_WITHIN,
@@ -262,16 +262,15 @@ impl Worker {
     }
 
     async fn start(&self, environment: &dyn Environment) -> Result<Running, Refusal> {
-        if self.entry.is_empty() {
-            return Err(self.unavailable("It has no code to run."));
-        }
+        let entry =
+            (self.entry.as_deref()).ok_or_else(|| self.unavailable("It has no code to run."))?;
         let node = (self.node.as_ref()).ok_or_else(|| self.unavailable(NO_NODE))?;
         let path = |path: &PathBuf| path.display().to_string();
         let holes = Holes {
             reads: vec![self.copy.clone(), self.runner.clone()],
             ..Holes::default()
         };
-        let args = vec![path(&self.runner), path(&self.copy.join(&self.entry))];
+        let args = vec![path(&self.runner), path(&self.copy.join(entry))];
         let mut program = Program::worker(path(&node.program), args, holes);
         program.cwd = Some(self.copy.clone());
         if node.electron {
@@ -291,7 +290,7 @@ impl Worker {
         if let Some(missing) = (self.declared.iter()).find(|name| !exports.contains(name)) {
             return Err(self.unavailable(format!(
                 "methods.json declares {missing}, and {} exports no method of that name.",
-                self.entry
+                entry
             )));
         }
         Ok(running)

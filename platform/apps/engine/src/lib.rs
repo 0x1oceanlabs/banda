@@ -163,6 +163,11 @@ fn asked<'a>(app: &'a Folder, name: &str) -> Result<&'a folder::Setting, Refusal
     })
 }
 
+/// The setting of `app` whose value is the address of its site.
+fn site_setting(app: &Folder) -> Option<&str> {
+    app.web.as_ref().and_then(Address::setting)
+}
+
 /// Gives `app` the `value` of its setting `name`, among what it `had`:
 /// with no space around it, and marked a secret as the App asks for it.
 /// Refused when it asks for none of that name, or the value is empty.
@@ -178,11 +183,7 @@ fn give(
         return Err(Refusal::invalid(format!("{name} is given no value.")));
     }
     // The setting that is the address of the App's site is one.
-    if app.web
-        == Some(Address::Given {
-            setting: name.clone(),
-        })
-    {
+    if site_setting(app) == Some(&name) {
         folder::web_address(&name, &value)?;
     }
     had.insert(name, Given { value, secret });
@@ -205,10 +206,7 @@ fn given_all(
         let asked = app.settings.iter().find(|asked| asked.name == *name);
         // What was given before the setting was the site's address is
         // held to one now, or asked for again.
-        let site = app.web
-            == Some(Address::Given {
-                setting: name.clone(),
-            });
+        let site = site_setting(app) == Some(name);
         let fits = !site || folder::web_address(name, &kept.value).is_ok();
         let keeps = fits && asked.is_some_and(|asked| asked.secret || !kept.secret);
         kept.secret = asked.is_some_and(|asked| asked.secret);
