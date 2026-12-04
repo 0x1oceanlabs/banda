@@ -109,14 +109,7 @@ export function RowFrame({
       <div className="flex items-center gap-3">
         <div className="min-w-40 flex-1">
           <div className="flex flex-wrap items-baseline gap-x-1.5 text-ui font-medium">
-            {mine && (
-              <span
-                aria-label="Set in your file"
-                className="size-1.5 shrink-0 self-center rounded-full bg-primary"
-              />
-            )}
             {title}
-            {file && <Origin from={from} file={file} />}
             {where && <Whose>{where}</Whose>}
           </div>
           {about && (
@@ -129,7 +122,7 @@ export function RowFrame({
             size="icon-sm"
             className="text-muted-foreground"
             aria-label={`Reset ${dataKey}`}
-            title="Reset: take your line out"
+            title={`Reset: take your line out of ${lineOf(from, file)}`}
             onClick={onReset}
           >
             <Undo2Icon />
@@ -146,23 +139,13 @@ export function RowFrame({
   )
 }
 
-/** Where the value comes from, when it is not Banda's own. */
-function Origin({ from, file }: { from?: From; file: string }) {
-  if (!from || from.layer === "defaults") return null
-  // A key that moved is still the Person's line in the file it left,
-  // while that one says it (ADR 0069 grace).
-  const said = from.path?.split(/[\\/]/).pop() ?? file
-  const words =
-    from.layer === "file"
-      ? `${said}${from.line ? `:${from.line}` : ""}`
-      : from.layer === "hyprland"
-        ? "from Hyprland"
-        : `from the ${from.layer}`
-  return (
-    <span className="font-mono text-meta font-normal text-muted-foreground">
-      {words}
-    </span>
-  )
+/** The Person's line a value comes from, as ↶ says it: `look.toml:125`.
+ * A key that moved is still their line in the file it left, while that
+ * one says it (ADR 0069 grace). The window says no file and no line
+ * beside a row (ADR 0149, decision 6). */
+function lineOf(from: From | undefined, file: string | undefined): string {
+  const said = from?.path?.split(/[\\/]/).pop() ?? file ?? "your file"
+  return `${said}${from?.line ? `:${from.line}` : ""}`
 }
 
 /** An option as a key and a value of a list: `true` and `"true"` apart. */

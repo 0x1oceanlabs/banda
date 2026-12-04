@@ -1295,3 +1295,26 @@ export const recordProblem = (
       ],
     })
   )
+
+/** Where a section went that is a part of another's page (ADR 0149,
+ * decision 4): the line of the settings' list it is under. */
+const UNDER: { [section: string]: string } = {
+  Tiling: "Layout",
+  Sidebar: "Layout",
+  Devices: "Machines",
+  General: "About & privacy",
+  Sharing: "About & privacy",
+  Problems: "About & privacy",
+  "Settings files": "About & privacy",
+}
+
+/** Goes to a section of the settings by its name: its line of the list,
+ * and its tab where it shares the line's page. */
+export async function toSection(settings: Locator, name: string) {
+  await settings
+    .getByRole("navigation", { name: "Settings sections" })
+    .getByRole("button", { name: UNDER[name] ?? name, exact: true })
+    .click()
+  if (UNDER[name])
+    await settings.getByRole("tab", { name, exact: true }).click()
+}

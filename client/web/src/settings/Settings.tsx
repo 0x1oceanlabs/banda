@@ -50,12 +50,13 @@ import {
 import { problemWords } from "../bar/problems/Problems"
 import { useLookConfig, useLookProblems, useLookSettings } from "../look"
 import {
+  entryOf,
   groupsOf,
+  NAV,
   ownFile,
   restOf,
   parseLink,
   search,
-  SECTIONS,
   switches,
 } from "./sections"
 import type { SettingsArgs } from "./pane"
@@ -218,6 +219,7 @@ export function Settings({
     () => (words.trim() ? search(words, others) : []),
     [words, others]
   )
+  const current = entryOf(section)
   const go = (next: Section, key?: string) => {
     setWords("")
     const link = key ? `${next.id}/${key}` : next.id
@@ -321,50 +323,54 @@ export function Settings({
               <kbd className="text-small">/</kbd>
             </InputGroupAddon>
           </InputGroup>
-          <div className="flex gap-0.5 overflow-x-auto @3xl:flex-col">
-            {SECTIONS.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                title={s.title}
-                aria-current={s === section && !words ? "page" : undefined}
-                onClick={() => go(s)}
+          <div className="flex min-h-0 flex-1 gap-0.5 overflow-x-auto @3xl:flex-col @3xl:overflow-x-visible">
+            {NAV.map((group, at) => (
+              <div
+                key={group.label ?? at}
+                role="group"
+                aria-label={group.label}
                 className={cn(
-                  "flex shrink-0 items-center gap-2 rounded-control px-2 py-1.5 text-left text-ui text-muted-foreground hover:bg-accent/60",
-                  s === section && !words && "bg-accent text-foreground"
+                  "flex shrink-0 gap-0.5 @3xl:flex-col",
+                  group.foot && "@3xl:mt-auto"
                 )}
               >
-                <s.icon className="size-4" />
-                <span className="sr-only flex-1 @3xl:not-sr-only">
-                  {s.title}
-                </span>
-                {/* Its file, for the eye: the button is named by its
-                    section alone, in the list as in the row of icons. */}
-                <span
-                  aria-hidden
-                  className="hidden font-mono text-meta opacity-70 @3xl:inline"
-                >
-                  {ownFile(s)}
-                </span>
-              </button>
+                {group.label && (
+                  <div className="hidden px-2 pt-3 pb-0.5 text-small font-medium text-muted-foreground @3xl:block">
+                    {group.label}
+                  </div>
+                )}
+                {group.entries.map((entry) => {
+                  const here = entry === current && !words
+                  return (
+                    <button
+                      key={entry.title}
+                      type="button"
+                      title={entry.title}
+                      aria-current={here ? "page" : undefined}
+                      onClick={() => go(entry.sections[0]!)}
+                      className={cn(
+                        "flex min-h-7.5 shrink-0 items-center gap-2 rounded-control px-2 py-1 text-left text-ui text-muted-foreground hover:bg-accent/60",
+                        here && "bg-accent text-foreground"
+                      )}
+                    >
+                      <entry.icon className="size-4" />
+                      <span className="sr-only flex-1 @3xl:not-sr-only">
+                        {entry.title}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
             ))}
           </div>
-          <div
-            className={cn(
-              "mt-auto hidden items-center gap-2 px-2 pt-2 text-meta text-muted-foreground @3xl:flex",
-              first && "text-attention"
-            )}
-          >
-            <span
-              className={cn(
-                "size-1.5 rounded-full",
-                first ? "bg-attention" : "bg-primary"
-              )}
-            />
-            {first
-              ? `${nameOf(first.path)}${first.line ? `:${first.line}` : ""} is wrong`
-              : "Every file reads"}
-          </div>
+          {/* A file that does not read is said here, whatever section
+              shows; one that reads says nothing. */}
+          {first && (
+            <div className="hidden items-center gap-2 px-2 pt-2 text-meta text-attention @3xl:flex">
+              <span className="size-1.5 rounded-full bg-attention" />
+              {`${nameOf(first.path)}${first.line ? `:${first.line}` : ""} is wrong`}
+            </div>
+          )}
         </nav>
         <main className="flex min-h-0 min-w-0 flex-1 flex-col">
           <PaneHeader
@@ -377,6 +383,29 @@ export function Settings({
               {words ? "Search" : section.title}
             </b>
           </PaneHeader>
+          {current.sections.length > 1 && !words && (
+            <div
+              role="tablist"
+              aria-label={current.title}
+              className="flex gap-1 border-b px-4 py-2"
+            >
+              {current.sections.map((part) => (
+                <button
+                  key={part.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={part === section}
+                  onClick={() => go(part)}
+                  className={cn(
+                    "rounded-control px-2.5 py-1 text-ui text-muted-foreground hover:bg-accent/60",
+                    part === section && "bg-accent text-foreground"
+                  )}
+                >
+                  {part.title}
+                </button>
+              ))}
+            </div>
+          )}
           {switching && !words && (
             <SettingsFor
               hosts={hosts}
@@ -472,10 +501,6 @@ export function Settings({
               )}
             </div>
           </ScrollArea>
-          <footer className="border-t px-4 py-2 text-meta text-muted-foreground">
-            Changes apply as you make them, written to the file with its
-            comments kept. Edit a file by hand and the settings follow.
-          </footer>
         </main>
       </div>
       <PaneOver

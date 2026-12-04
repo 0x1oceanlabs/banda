@@ -18,6 +18,7 @@ import {
   PanelLeftIcon,
   SettingsIcon,
   Share2Icon,
+  ShieldIcon,
   TabletSmartphoneIcon,
 } from "lucide-react"
 import { DevicesSettings } from "../devices/Settings"
@@ -96,8 +97,7 @@ export const SECTIONS: Section[] = [
       { name: LOOK, found: FOUND },
       { name: LOOK, drawnKeys: DRAWN },
     ],
-    about:
-      "How Banda looks on this device. Under the theme, each row is a layer over the one before: Banda, the theme, Hyprland, then your look.toml. Reset takes your line out, and the layer below shows again.",
+    about: "How Banda looks on this device.",
     Body: Appearance,
   },
   {
@@ -132,7 +132,7 @@ export const SECTIONS: Section[] = [
   },
   {
     id: "sounds",
-    title: "Sounds & calls",
+    title: "Notifications",
     icon: BellIcon,
     files: [{ name: "look.toml", tables: ["sound", "notify"] }],
     about:
@@ -183,6 +183,77 @@ export const SECTIONS: Section[] = [
       "Every file Banda reads its settings from, and whether it reads. Edit one by hand and this window follows.",
   },
 ]
+
+/** One line of the list of sections (ADR 0149, decision 4): a section, or
+ * the few that go together, each a part of its page. */
+export type Entry = {
+  title: string
+  icon: Section["icon"]
+  sections: Section[]
+}
+
+const sectionBy = (id: string) => SECTIONS.find((s) => s.id === id)!
+const one = (id: string): Entry => {
+  const section = sectionBy(id)
+  return { title: section.title, icon: section.icon, sections: [section] }
+}
+const several = (
+  title: string,
+  icon: Section["icon"],
+  ...ids: string[]
+): Entry => ({ title, icon, sections: ids.map(sectionBy) })
+
+/** The list of sections, in its groups (ADR 0149, decision 4): the
+ * window's own; `Work`, who works and where; `Apps`, each App's own, as
+ * it declares it; and at the foot, Banda itself. */
+export const NAV: { label?: string; foot?: boolean; entries: Entry[] }[] = [
+  {
+    entries: [
+      one("appearance"),
+      several("Layout", Columns3Icon, "tiling", "sidebar"),
+      one("sounds"),
+      one("keys"),
+    ],
+  },
+  {
+    label: "Work",
+    entries: [
+      ...modules
+        .flatMap((module) => module.settings ?? [])
+        .filter((section) => section.work)
+        .map((section) => one(section.id)),
+      one("projects"),
+      several("Machines", MonitorSmartphoneIcon, "machines", "devices"),
+    ],
+  },
+  {
+    label: "Apps",
+    entries: modules
+      .flatMap((module) => module.settings ?? [])
+      .filter((section) => !section.work)
+      .map((section) => one(section.id)),
+  },
+  {
+    foot: true,
+    entries: [
+      several(
+        "About & privacy",
+        ShieldIcon,
+        "general",
+        "sharing",
+        "problems",
+        "settings-files"
+      ),
+    ],
+  },
+]
+
+/** The line of the list a section is under. */
+export function entryOf(section: Section): Entry {
+  return NAV.flatMap((group) => group.entries).find((entry) =>
+    entry.sections.includes(section)
+  )!
+}
 
 /** Each section's rows, file by file: those it draws in their tables,
  * and the `rest`, which its files hold and it does not draw (ADR 0149,

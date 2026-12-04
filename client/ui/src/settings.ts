@@ -53,6 +53,10 @@ export type Section = {
   id: string
   title: string
   icon: LucideIcon
+  /** An App's section of who works for the Person: the list has it under
+   * Work, with the Projects and the machines, not among the Apps' (ADR
+   * 0149, decision 4). */
+  work?: boolean
   /** The files its rows are in, its own first: the one it opens, and
    * the one its Body draws. None for Settings files, which lists them. */
   files?: SectionFile[]

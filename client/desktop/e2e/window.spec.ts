@@ -10,6 +10,7 @@ import {
 import { join, resolve } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
 import {
+  toSection,
   addProject,
   agentAnswers,
   agentCalls,
@@ -1083,10 +1084,7 @@ test("where the fence holds whole, a new Thread starts Full access, with the Per
 
   await page.keyboard.press("Alt+Comma")
   const settings = page.getByRole("region", { name: "Settings", exact: true })
-  await settings
-    .getByRole("navigation", { name: "Settings sections" })
-    .getByRole("button", { name: /General/ })
-    .click()
+  await toSection(settings, "General")
   const row = fenceRow(page)
   await expect(row).toContainText(
     "New Tasks start Full access, unless you set another mode for them."
@@ -1098,10 +1096,7 @@ test("where the fence holds whole, a new Thread starts Full access, with the Per
   // Its Project is trusted, as nothing marked it foreign: its Agents get
   // the GitHub token and the ssh-agent only once the Person says they
   // trust it.
-  await settings
-    .getByRole("navigation", { name: "Settings sections" })
-    .getByRole("button", { name: /Projects/ })
-    .click()
+  await toSection(settings, "Projects")
   const trust = settings.locator('[data-key="trust"]')
   await expect(trust).toContainText(
     "Its Agents get your GitHub token and ssh-agent once you say you trust it."

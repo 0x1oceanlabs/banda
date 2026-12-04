@@ -71,7 +71,9 @@ every file.
      Terminal, Browser, Files.
    - At the foot: About & privacy (General, Sharing, Problems, and the
      settings files' list).
-   - A link to a section by its old id still opens where its rows went.
+   - A line that holds more than one section shows them as tabs over
+     its page: Layout has Tiling and Sidebar. A section keeps its id,
+     so a link to it opens its line at its tab.
 
 5. **An Agent reads a setting as it writes one.**
    - `settings_set`, `settings_reset` and `settings_rename` are an
@@ -80,6 +82,19 @@ every file.
    - What an Agent may not change stays as ADR 0083 has it: the keys,
      a Harness's command and account, a New Task's mode, the browser's
      `[agents]`, sharing and the machine's file.
+
+6. **The window says no file and no line.** _Added 2026-12-04, by Roma:
+   they are noise to a Person, who comes to change a thing and close
+   the settings; an Agent reads the file._
+   - A row has no dot for "set in your file" and no `look.toml:125`
+     beside its title. Its ↶ shows as before when the value is the
+     Person's, and says the line in its tip. This changes ADR 0016,
+     decision 6, in how a row shows its layer.
+   - The list of sections says nothing while every file reads, and
+     names the file and line of the first that does not.
+   - The page has no line under it on how changes are written.
+   - Where a file is, and whose copy, stays under its section for now:
+     it is needed where the settings show another machine's.
 
 **What it costs.** A key nobody marked is not found by looking down a
 section, only by the search, the file or an Agent. That is the point,
