@@ -202,8 +202,10 @@ impl Machine {
     async fn close(self, root: &Path) {
         drop(self);
         let projects = std::fs::read_dir(root.join("data/projects"));
+        // The machine's own scope holds a lock of its own, as each Project.
         let locks: Vec<_> = (projects.into_iter().flatten().flatten())
             .map(|entry| entry.path().join("project.lock"))
+            .chain([root.join("state/machine/project.lock")])
             .collect();
         for _ in 0..500 {
             let held = |lock: &std::path::PathBuf| {
