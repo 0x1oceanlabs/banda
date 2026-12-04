@@ -126,7 +126,8 @@ impl Started {
     }
 
     /// Asks it and what it started to stop, while it runs: TERM to its
-    /// group on Unix, with HUP before it on a terminal. On Windows, which
+    /// group on Unix, with HUP before it on a terminal, and there to all
+    /// in its session, even once it ended. On Windows, which
     /// has no TERM, its Job Object ends: a Harness's adapter is asked by
     /// its stdin closing, which its holder closes.
     pub fn ask_to_stop(&mut self) {
@@ -137,9 +138,18 @@ impl Started {
     /// `npx`, may have ended while what it started holds its pipes. On
     /// Unix that is KILL to its group, whose number is another's only once
     /// all of it ended, so a holder kills soon after it ended or not at
-    /// all. On Windows its Job Object ends, with all in it.
+    /// all; on a terminal, KILL to all in its session too. On Windows its
+    /// Job Object ends, with all in it.
     pub fn kill(&mut self) {
         self.process.kill();
+    }
+
+    /// Waits till nothing runs in its session, on a terminal on Unix: what
+    /// its program left there, as a job in the background, once it ended.
+    /// At once for any other. A holder lets go of it then, as its number
+    /// may be another's once its session is gone.
+    pub async fn emptied(&self) {
+        self.process.emptied().await;
     }
 
     /// Stops it and what it started: asked first, killed if it, or on a

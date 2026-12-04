@@ -286,7 +286,8 @@ The kernel holds only what every module needs, and it names no module.
   a terminal (`pty`), where it leads a session of its own. Either hands
   back the kernel's `Started`, the handle that asks it and what it started
   to stop and kills them (ADR 0090, decision 3): TERM and KILL to its
-  group on Unix, with HUP first on a terminal; on Windows, where each is
+  group on Unix, with HUP first on a terminal, and there to all in its
+  session, which a holder may wait to be empty (#464); on Windows, where each is
   born in a Job Object that none of it may leave, both end the Job
   Object, and a Harness's adapter is asked by its stdin closing. On
   Windows `local` starts only a program it found itself, on the host's
