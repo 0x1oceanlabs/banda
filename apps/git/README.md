@@ -27,6 +27,16 @@ it.
   with no remote, from `HEAD`. When git fails, neither the folder nor the
   branch stays, so the name can be tried again; a worktree made whole
   whose checkout's hook failed is a Copy.
+- **Its ignored files.** What git ignores is in no checkout, so a new
+  Copy takes from the repository's own folder the files
+  `.worktreeinclude` at its top names (ADR 0145, decision 4): the file
+  Claude Code, Codex and Conductor read, in `.gitignore`'s syntax, as
+  `.env*`. Only a file that matches it and that git ignores, in the
+  repository's folder and in the Copy, goes: one the Copy's own checkout
+  does not ignore would read as work there. Nothing in the Copy is
+  written over, a link is passed by and none is written through, a file
+  over 16 MiB stays, and at most 1000 files go, the nearest the top
+  first.
 - **What removing one would lose.** Its files changed or new and not
   committed, ignored ones left out; and the commits of what it has
   checked out, and of the branch made with it, that are on no other

@@ -8,7 +8,7 @@
 //! LFS's. Reading what would be lost is Banda's own bookkeeping.
 
 use crate::repo::Repo;
-use crate::run::{Failure, Opts, Reason, git};
+use crate::run::{Failure, Opts, Pool, Reason, git};
 use banda_kernel::{Environment, Lost, Refusal};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -26,6 +26,17 @@ pub struct Made {
     /// the repository's `HEAD`.
     pub from: Option<String>,
 }
+
+/// The file at a repository's top that names the ignored files a new Copy
+/// takes, in `.gitignore`'s syntax.
+const INCLUDE: &str = ".worktreeinclude";
+/// The most files a new Copy takes by it: it is for an `.env`, not for a
+/// folder of dependencies.
+const INCLUDED: usize = 1000;
+/// The largest file a new Copy takes by it.
+const INCLUDED_BYTES: u64 = 16 * 1024 * 1024;
+/// How long git may walk the folder for the files it names.
+const INCLUDE_WALK: Duration = Duration::from_secs(120);
 
 /// How long the fetch of a new Copy's base may take: past it, the Copy
 /// starts from the remote's branch as it is here.
@@ -77,12 +88,101 @@ impl Repo {
             }
             tracing::warn!(folder = %folder.display(), "a Copy was made, and its checkout's hook failed");
         }
+        // What git ignores is in no checkout: the files the repository
+        // names for a new Copy come from its own folder.
+        match self.include(folder).await {
+            Ok(0) => {}
+            Ok(copied) => tracing::info!(copied, "a Copy took its ignored files"),
+            Err(error) => {
+                tracing::warn!(?error, "a Copy's ignored files were not all copied");
+            }
+        }
         Ok(Made {
             folder: folder.to_owned(),
             branch: branch.to_owned(),
             base,
             from: from.map(|tip| tip.name),
         })
+    }
+
+    /// Copies into the Copy at `folder` the files `.worktreeinclude` at
+    /// the repository's top names (ADR 0145, decision 4): the file Claude
+    /// Code, Codex and Conductor read, in `.gitignore`'s syntax. Only a
+    /// file that matches it and that git ignores, here and in the Copy, is
+    /// copied, as `.env`: a tracked one is in the checkout already, and
+    /// one the Copy's own `.gitignore` does not ignore would read as work
+    /// there. Nothing in the Copy is written over, a link is passed by and
+    /// none is written through, a file over [`INCLUDED_BYTES`] stays, and
+    /// at most [`INCLUDED`] files go, the nearest the top first. It
+    /// answers how many went; with no such file, none.
+    async fn include(&self, folder: &Path) -> Result<usize, Failure> {
+        let named = self.top.join(INCLUDE);
+        if !named.is_file() {
+            return Ok(0);
+        }
+        // What matches its patterns and is not tracked, each file: a walk
+        // of every untracked folder, so it takes its own time.
+        let mut from = std::ffi::OsString::from("--exclude-from=");
+        from.push(&named);
+        let listed = [
+            "ls-files".as_ref(),
+            "--others".as_ref(),
+            "--ignored".as_ref(),
+            "-z".as_ref(),
+            from.as_os_str(),
+        ];
+        let walk = Opts {
+            time: Some(INCLUDE_WALK),
+            pool: Pool::Long,
+            ..Opts::default()
+        };
+        let ran = self.run(listed, walk).await?;
+        let mut matched = ran.stdout;
+        if ran.truncated {
+            // Cut at the cap: the name it was cut in is no file's.
+            let whole = matched
+                .iter()
+                .rposition(|byte| *byte == 0)
+                .map_or(0, |at| at + 1);
+            matched.truncate(whole);
+            tracing::warn!("the files .worktreeinclude names are too many: not all were read");
+        }
+        if matched.is_empty() {
+            return Ok(0);
+        }
+        // Of those, what git ignores, here and in the Copy.
+        let here = ignored(&self.top, matched).await?;
+        let both = ignored(folder, here).await?;
+        let mut names: Vec<String> = both
+            .split(|byte| *byte == 0)
+            .filter(|name| !name.is_empty())
+            .filter_map(|name| match std::str::from_utf8(name) {
+                Ok(name) => Some(name.to_owned()),
+                Err(_) => {
+                    tracing::warn!(
+                        "a file .worktreeinclude names has a name that is no text: left"
+                    );
+                    None
+                }
+            })
+            .collect();
+        // The nearest the top first, so an `.env` there goes before the
+        // many that dependencies bring.
+        names.sort_by_key(|name| name.matches('/').count());
+        if names.len() > INCLUDED {
+            tracing::warn!(
+                left = names.len() - INCLUDED,
+                "a Copy takes {INCLUDED} files at most"
+            );
+            names.truncate(INCLUDED);
+        }
+        let (top, folder) = (self.top.clone(), folder.to_owned());
+        let copied = tokio::task::spawn_blocking(move || {
+            (names.iter())
+                .filter(|name| take(&top, &folder, name))
+                .count()
+        });
+        copied.await.map_err(|_| Failure(Reason::Other))
     }
 
     /// Fetches `branch` from `remote`, as the Person's own git does, for a
@@ -184,6 +284,63 @@ impl Repo {
                 .await?;
         }
         Ok(())
+    }
+}
+
+/// Of `names`, NUL-ended, those git ignores in `folder`, NUL-ended. git
+/// answers 1 when none is, which is no failure.
+async fn ignored(folder: &Path, names: Vec<u8>) -> Result<Vec<u8>, Failure> {
+    if names.is_empty() {
+        return Ok(names);
+    }
+    let opts = Opts {
+        stdin: Some(names),
+        ..Opts::default()
+    };
+    let ran = git(folder, ["check-ignore", "-z", "--stdin"], opts).await?;
+    match ran.success || ran.stdout.is_empty() && ran.quiet() {
+        true => Ok(ran.stdout),
+        false => Err(ran.failure()),
+    }
+}
+
+/// Copies the file `name` of `top` into `folder`, the Copy's, and says
+/// whether it went: a plain file, not too large, to a place that is not
+/// there yet and that no link on the way leads out of the Copy.
+fn take(top: &Path, folder: &Path, name: &str) -> bool {
+    let (source, target) = (top.join(name), folder.join(name));
+    let Ok(meta) = std::fs::symlink_metadata(&source) else {
+        return false;
+    };
+    if !meta.is_file() || target.symlink_metadata().is_ok() {
+        return false;
+    }
+    if meta.len() > INCLUDED_BYTES {
+        tracing::warn!(file = name, "too large for a Copy to take: left");
+        return false;
+    }
+    let Some(parent) = target.parent() else {
+        return false;
+    };
+    let within = || {
+        let (parent, folder) = (dunce::canonicalize(parent)?, dunce::canonicalize(folder)?);
+        Ok::<_, std::io::Error>(parent.starts_with(folder))
+    };
+    let made = std::fs::create_dir_all(parent).and_then(|()| within());
+    match made {
+        Ok(true) => match std::fs::copy(&source, &target) {
+            Ok(_) => true,
+            Err(error) => {
+                tracing::warn!(%error, file = name, "a Copy did not take a file");
+                false
+            }
+        },
+        // A link the checkout put on the way leads elsewhere.
+        Ok(false) => false,
+        Err(error) => {
+            tracing::warn!(%error, file = name, "a Copy did not take a file");
+            false
+        }
     }
 }
 
@@ -438,6 +595,70 @@ mod tests {
         let folder = copies.join("d");
         let made = Repo::at(repo).copy(&folder, "banda/d").await.unwrap();
         assert_eq!(made.base, second);
+    }
+
+    #[tokio::test]
+    async fn a_new_copy_takes_the_ignored_files_worktreeinclude_names() {
+        let (_root, repo, copies) = world();
+        std::fs::write(repo.join(".gitignore"), ".env*\nsecret/\nbuild/\n").unwrap();
+        std::fs::write(
+            repo.join(".worktreeinclude"),
+            ".env*\nsecret/\nb.txt\nnotes.txt\n",
+        )
+        .unwrap();
+        std::fs::write(repo.join("b.txt"), "tracked\n").unwrap();
+        sh(&repo, &["add", "."]);
+        sh(&repo, &["commit", "--quiet", "-m", "names"]);
+        // Ignored and named: they go. Ignored and not named, named and
+        // not ignored, and a link: they do not.
+        std::fs::write(repo.join(".env"), "KEY=1\n").unwrap();
+        std::fs::write(repo.join(".env.local"), "KEY=2\n").unwrap();
+        std::fs::create_dir_all(repo.join("secret/deep")).unwrap();
+        std::fs::write(repo.join("secret/deep/key"), "k\n").unwrap();
+        std::fs::create_dir_all(repo.join("build")).unwrap();
+        std::fs::write(repo.join("build/out"), "o\n").unwrap();
+        std::fs::write(repo.join("notes.txt"), "untracked, not ignored\n").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(repo.join(".env"), repo.join(".env.link")).unwrap();
+
+        let folder = copies.join("c");
+        Repo::at(repo.clone())
+            .copy(&folder, "banda/c")
+            .await
+            .unwrap();
+        let read = |name: &str| std::fs::read_to_string(folder.join(name)).ok();
+        assert_eq!(read(".env").as_deref(), Some("KEY=1\n"));
+        assert_eq!(read(".env.local").as_deref(), Some("KEY=2\n"));
+        assert_eq!(read("secret/deep/key").as_deref(), Some("k\n"));
+        assert_eq!(
+            read("b.txt").as_deref(),
+            Some("tracked\n"),
+            "from the checkout"
+        );
+        assert_eq!(read("build/out"), None, "ignored, and not named");
+        assert_eq!(read("notes.txt"), None, "named, and not ignored");
+        assert!(
+            folder.join(".env.link").symlink_metadata().is_err(),
+            "a link"
+        );
+        // Nearer the top goes first, and what the Copy's own checkout
+        // does not ignore stays out of it: on a base with no such rule
+        // it would read as work there.
+        sh(&repo, &["switch", "--quiet", "--orphan", "bare"]);
+        std::fs::write(repo.join("c.txt"), "c\n").unwrap();
+        sh(&repo, &["add", "c.txt"]);
+        sh(&repo, &["commit", "--quiet", "-m", "no ignore rule"]);
+        std::fs::write(repo.join(".gitignore"), ".env*\n").unwrap();
+        std::fs::write(repo.join(".worktreeinclude"), ".env*\n").unwrap();
+        let other = copies.join("d");
+        Repo::at(repo.clone())
+            .copy(&other, "banda/d")
+            .await
+            .unwrap();
+        assert!(!other.join(".env").exists(), "not ignored in that Copy");
+        // They are ignored there too: nothing would be lost with it.
+        let lost = lost(&folder, Some("banda/c"), local()).await.unwrap();
+        assert!(lost.nothing(), "{lost:?}");
     }
 
     #[tokio::test]
