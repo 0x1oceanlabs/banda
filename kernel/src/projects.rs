@@ -651,6 +651,17 @@ impl Kernel {
         command: CommandId,
     ) -> Result<ProjectSummary, Refusal> {
         let name = Project::plain_name(name)?;
+        // The root's own folders, where the scratch Projects' and every
+        // Project's Copies go, are no Project's: in any case of letters,
+        // as some file systems tell none apart.
+        if [SCRATCH, crate::copies::COPIES]
+            .iter()
+            .any(|own| own.eq_ignore_ascii_case(name))
+        {
+            return Err(Refusal::invalid(format!(
+                "Banda keeps its own in a folder named {name}: give the Project another name."
+            )));
+        }
         let folder = self.root.join(name);
         if let Ok(canonical) = dunce::canonicalize(&folder) {
             return match self.at(&canonical).await {

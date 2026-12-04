@@ -450,6 +450,23 @@ async fn a_project_says_whether_what_starts_in_it_starts_in_a_copy() {
     assert_eq!(set(scratch, true).await.unwrap_err().code, Code::Invalid);
 }
 
+/// The root's own folders are no Project's: one named as they are would
+/// take every Project's Copies, or the scratch Projects, as its own work.
+#[tokio::test]
+async fn no_project_is_made_in_the_roots_own_folders() {
+    let world = World::new().await;
+    for name in ["copies", "Copies", "scratch", "SCRATCH"] {
+        let refused = (world.own("projects.create", json!({ "name": name })))
+            .await
+            .unwrap_err();
+        assert_eq!(refused.code, Code::Invalid, "{name}: {refused:?}");
+    }
+    world
+        .own("projects.create", json!({ "name": "copies of mine" }))
+        .await
+        .unwrap();
+}
+
 /// A Project with Copies is not removed: forgotten with it, nothing would
 /// find their folders again. And a method that acts in no Project's
 /// folder takes no Copy.
