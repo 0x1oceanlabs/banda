@@ -69,8 +69,8 @@ use banda_kernel::{
     ProjectId, Reach, Refusal, Right, Scope, Tool, Tx, Wall,
 };
 pub use commands::{
-    Arrange, Fill, Height, Maximize, MoveColumn, MovePane, MoveWorkspace, OneColumn, OnePane, Open,
-    Regroup, ShowAs, Size, Take, Tidy, Update,
+    Arrange, Fill, Follow, Followed, Height, Maximize, MoveColumn, MovePane, MoveWorkspace,
+    OneColumn, OnePane, Open, Regroup, ShowAs, Size, Take, Tidy, Update,
 };
 use model::{Arrangement, ColumnId, Opening, PaneId, Place, Seed, Shown, Side, WorkspaceId};
 use placing::{Asked, By, Facts};
@@ -314,6 +314,13 @@ banda_kernel::methods! {
         /// and the rest last, or of no Project on a free one (ADR 0102,
         /// decisions 7 and 9; ADR 0134, decision 3).
         command arrange(Arrange) -> Done, Write;
+        /// A Thread moved to another Project, on this machine or another:
+        /// its Pane and the Panes of its Group are put again on that
+        /// Project, each as its App says for its kind (ADR 0150, decisions
+        /// 6 to 8). A window that shows the Thread asks once it hears that
+        /// it left. Once it followed, no Pane shows the Thread where it
+        /// was, so a second window's ask changes nothing.
+        command follow(Follow) -> Done, Write;
         /// Puts a window's arrangement over the engine's, once (ADR 0025,
         /// decision 2).
         command take(Take) -> Done, Write;
@@ -1051,6 +1058,19 @@ impl Workspaces {
                 keep_arranged(tx, whose, last.as_ref())
             },
         )
+        .await
+        .map(|()| Done {})
+    }
+
+    async fn follow(&self, call: Call, mut follow: Follow) -> Result<Done, Refusal> {
+        let facts = self.facts();
+        if follow.leads.is_none() {
+            follow.leads = Some(self.grouped.iter().cloned().collect());
+        }
+        self.change(&call, "moved", None, Say::Whole, move |list, _, seed| {
+            commands::follow(list, follow, &facts, seed)?;
+            Ok(())
+        })
         .await
         .map(|()| Done {})
     }

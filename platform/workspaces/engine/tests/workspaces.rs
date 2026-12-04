@@ -1683,6 +1683,61 @@ async fn a_pane_moved_to_another_project_goes_home_and_the_one_it_was_leaves() {
     assert!(group_of(&list, &now).is_string());
 }
 
+#[tokio::test]
+async fn a_moved_threads_group_follows_it_to_its_new_project_once() {
+    let root = tempfile::tempdir().unwrap();
+    let machine = Machine::in_the_row(root.path(), PersonId::new()).await;
+    let work = machine.project("Work").await;
+    // The Project it moved to is another machine's: this engine knows
+    // it by its ID alone, and the window says it has a workspace.
+    let there = ProjectId::new();
+    let args = json!({ "n": 1, "thread": "one" });
+    let task = json!({ "project": work, "kind": "agents.task", "args": args });
+    let lead = machine.command("workspaces.open", task).await.unwrap()["pane"].clone();
+    let group = json!({ "place": { "to": "group", "pane": lead } });
+    let beside =
+        |kind, n| machine.command("workspaces.open", numbered(work, kind, n, group.clone()));
+    let files = beside("files.tree", 2).await.unwrap()["pane"].clone();
+    let busy = beside("terminal.terminal", 3).await.unwrap()["pane"].clone();
+    let before = machine.events().await.len();
+
+    let follow = json!({
+        "thread": "one", "from": work, "to": there, "projects": [work, there],
+        "panes": [{ "pane": files, "args": { "n": 20 } }],
+    });
+    machine
+        .command("workspaces.follow", follow.clone())
+        .await
+        .unwrap();
+    // One command, one event, and no leads said: the kinds that open
+    // grouped lead.
+    let events = machine.events().await;
+    assert_eq!(events.len(), before + 1);
+    let list = machine.list().await;
+    let (kind, said) = events.last().unwrap();
+    assert_eq!(kind, "moved");
+    assert_eq!(said["workspaces"], list["workspaces"]);
+    assert_eq!(list["workspaces"][0]["project"], json!(work));
+    assert_eq!(layout(&list), [vec![], vec![vec![1], vec![20, 3]], vec![]]);
+    assert_eq!(list["workspaces"][1]["project"], json!(there));
+    let panes = |c: usize| list["workspaces"][1]["columns"][c]["panes"].clone();
+    assert_eq!(panes(0)[0]["id"], lead, "it keeps its ID");
+    assert_eq!(panes(0)[0]["project"], json!(there));
+    assert_eq!(
+        (&panes(1)[0]["id"], &panes(1)[0]["project"]),
+        (&files, &json!(there))
+    );
+    // The one its App said nothing of stays the Project's it left.
+    assert_eq!(
+        (&panes(1)[1]["id"], &panes(1)[1]["project"]),
+        (&busy, &json!(work))
+    );
+
+    // A second window that heard the same fact changes nothing.
+    machine.command("workspaces.follow", follow).await.unwrap();
+    assert_eq!(machine.events().await.len(), before + 1);
+}
+
 /// Two Projects, each with a Pane on its own workspace where the Flow is
 /// the row, and a stray Pane of Work beside Home's, which a Pane opened at
 /// a named place may be. Answers the Projects and the three Panes.

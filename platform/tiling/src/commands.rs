@@ -56,6 +56,7 @@ pub const METHODS: &[&str] = &[
     "tidy",
     "arrange",
     "take",
+    "follow",
 ];
 
 #[derive(Deserialize, TS)]
@@ -271,6 +272,94 @@ pub struct Arrange {
     #[serde(default)]
     #[ts(optional)]
     pub leads: Option<Vec<String>>,
+}
+
+/// A Thread moved to another Project, and the Panes beside it follow
+/// (ADR 0150, decisions 6 to 8).
+#[derive(Deserialize, TS)]
+#[ts(export_to = "workspaces/")]
+pub struct Follow {
+    /// The Thread, as its Pane's args name it.
+    pub thread: String,
+    /// The Project it left.
+    pub from: ProjectId,
+    /// The Project it moved to, on any machine.
+    pub to: ProjectId,
+    /// What its own Pane shows there, as that Project lists it. Left
+    /// out, the args it has.
+    #[serde(default)]
+    #[ts(optional)]
+    pub args: Option<Value>,
+    /// What each Pane beside it shows there, as its App says for its
+    /// kind. One left out stays as it is.
+    #[serde(default)]
+    #[ts(as = "Option<Vec<Followed>>", optional)]
+    pub panes: Vec<Followed>,
+    /// The Projects that have a workspace of their own, as `arrange`
+    /// takes them: the Group goes to `to`'s in the row, and to a free
+    /// one when `to` is not among them.
+    #[serde(default)]
+    #[ts(as = "Option<Vec<ProjectId>>", optional)]
+    pub projects: Vec<ProjectId>,
+    /// The kinds of Pane that lead a Group, as `arrange` takes them.
+    #[serde(default)]
+    #[ts(optional)]
+    pub leads: Option<Vec<String>>,
+}
+
+/// A Pane beside a Thread that moved: what it shows where the Thread is
+/// now.
+#[derive(Deserialize, TS)]
+#[ts(export_to = "workspaces/")]
+pub struct Followed {
+    pub pane: PaneId,
+    /// Its args there. Left out, with `close`, it closes.
+    #[serde(default)]
+    #[ts(optional)]
+    pub args: Option<Value>,
+    /// It closes: what it showed is the other Project's alone.
+    #[serde(default)]
+    #[ts(optional)]
+    pub close: Option<bool>,
+}
+
+/// Puts a moved Thread's Group again on the Project it moved to, as
+/// `workspaces.follow` says: by the row's rule in the row, and where it
+/// stands in any other Flow. Whether a Pane showed the Thread.
+pub fn follow(
+    list: &mut Arrangement,
+    follow: Follow,
+    facts: &Facts,
+    seed: &Seed,
+) -> Result<bool, Refusal> {
+    let Follow {
+        thread,
+        from,
+        to,
+        args,
+        panes,
+        projects,
+        leads,
+    } = follow;
+    let leads = leads.unwrap_or_else(|| facts.leads.iter().cloned().collect());
+    let panes = (panes.into_iter())
+        .filter_map(|one| match (one.args, one.close) {
+            (Some(args), _) => Some((one.pane, model::Again::Shows(args))),
+            (None, Some(true)) => Some((one.pane, model::Again::Closes)),
+            (None, _) => None,
+        })
+        .collect();
+    let home = (facts.flow == placing::Flow::Row).then_some(projects.as_slice());
+    model::follow(
+        list,
+        &leads,
+        &Value::String(thread),
+        (from, to),
+        args,
+        panes,
+        home,
+        seed,
+    )
 }
 
 #[derive(Deserialize, TS)]
@@ -552,6 +641,10 @@ pub fn apply(
         "take" => {
             let Take { workspaces } = read(list, seed, params)?;
             model::take(list, workspaces, seed)?;
+        }
+        "follow" => {
+            let following = read(list, seed, params)?;
+            follow(list, following, facts, seed)?;
         }
         other => {
             return Err(Refusal::invalid(format!(

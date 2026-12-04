@@ -6,6 +6,7 @@ import type { Arrange } from "./Arrange";
 import type { Arranged } from "./Arranged";
 import type { Done } from "./Done";
 import type { Fill } from "./Fill";
+import type { Follow } from "./Follow";
 import type { Height } from "./Height";
 import type { Maximize } from "./Maximize";
 import type { MoveColumn } from "./MoveColumn";
@@ -118,6 +119,15 @@ tidy: CommandMethod<Tidy, Done>,
  * decisions 7 and 9; ADR 0134, decision 3).
  */
 arrange: CommandMethod<Arrange, Done>, 
+/**
+ * A Thread moved to another Project, on this machine or another:
+ * its Pane and the Panes of its Group are put again on that
+ * Project, each as its App says for its kind (ADR 0150, decisions
+ * 6 to 8). A window that shows the Thread asks once it hears that
+ * it left. Once it followed, no Pane shows the Thread where it
+ * was, so a second window's ask changes nothing.
+ */
+follow: CommandMethod<Follow, Done>, 
 /**
  * Puts a window's arrangement over the engine's, once (ADR 0025,
  * decision 2).

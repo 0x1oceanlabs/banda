@@ -1036,35 +1036,132 @@ pub fn arrange(
         }
     }
     let mut made = 0;
-    for Moving {
+    for moving in moving {
+        land(list, moving, seed, &mut made);
+    }
+    normalize(list, seed);
+}
+
+/// Puts what `arrange` moves where it goes: on its Project's workspace,
+/// or a free one. `made` counts the workspaces the command made so far.
+fn land(list: &mut Arrangement, moving: Moving, seed: &Seed, made: &mut usize) {
+    let Moving {
         home,
         columns,
         first,
         filled,
-    } in moving
-    {
-        let w = match home {
-            Some(project) => project_workspace(list, project),
-            None => free_workspace(list),
-        };
-        let group = columns[0].group;
-        let to = &mut list[w];
-        let at = if first {
-            at_start(to)
-        } else {
-            to.columns.len()
-        };
-        to.columns.splice(at..at, columns);
-        if filled && to.filled.is_none() {
-            to.filled = group;
-        }
-        // The empty one at the bottom taken: a new one under it.
-        if w == list.len() - 1 {
-            list.push(blank(seed.nth(made)));
-            made += 1;
+    } = moving;
+    let w = match home {
+        Some(project) => project_workspace(list, project),
+        None => free_workspace(list),
+    };
+    let group = columns[0].group;
+    let to = &mut list[w];
+    let at = if first {
+        at_start(to)
+    } else {
+        to.columns.len()
+    };
+    to.columns.splice(at..at, columns);
+    if filled && to.filled.is_none() {
+        to.filled = group;
+    }
+    // The empty one at the bottom taken: a new one under it.
+    if w == list.len() - 1 {
+        list.push(blank(seed.nth(*made)));
+        *made += 1;
+    }
+}
+
+/// What a Pane of a Group that follows its Thread shows on the Project
+/// the Thread moved to.
+pub enum Again {
+    /// These args, there.
+    Shows(Value),
+    /// Nothing: it closes.
+    Closes,
+}
+
+/// Puts the Group of `thread`'s Pane of `from` again on `to`, the
+/// Project the Thread moved to (ADR 0150, decision 6). Its lead shows
+/// the Thread there, with `lead`'s args when given; each Pane of `from`
+/// in the Group that `beside` names shows what it says there, or closes,
+/// and any other stays as it is. Each keeps its ID and its place. With
+/// `home`, in the row, the Group then goes where the row would have
+/// opened it, as `arrange` puts one: on `to`'s workspace when it is one
+/// of `projects`, else on a free one. Whether a Pane showed the Thread:
+/// with none, as once it followed, nothing changes.
+#[allow(clippy::too_many_arguments)]
+pub fn follow(
+    list: &mut Arrangement,
+    leads: &[String],
+    thread: &Value,
+    (from, to): (ProjectId, ProjectId),
+    lead: Option<Value>,
+    beside: Vec<(PaneId, Again)>,
+    home: Option<&[ProjectId]>,
+    seed: &Seed,
+) -> Result<bool, Refusal> {
+    let led = panes(list).find(|pane| {
+        pane.shows.project == from
+            && leads.contains(&pane.shows.kind)
+            && pane.shows.args.get("thread") == Some(thread)
+    });
+    let Some(led) = led.map(|pane| pane.id) else {
+        return Ok(false);
+    };
+    let at = spot(list, led)?;
+    let group = run(&list[at.workspace].columns, at.column);
+    let mut closes = Vec::new();
+    for column in &mut list[at.workspace].columns[group] {
+        for pane in &mut column.panes {
+            if pane.shows.project != from {
+                continue;
+            }
+            if pane.id == led {
+                pane.shows.project = to;
+                if let Some(args) = &lead {
+                    pane.shows.args = args.clone();
+                }
+                continue;
+            }
+            match beside.iter().find(|(named, _)| *named == pane.id) {
+                Some((_, Again::Shows(args))) => {
+                    pane.shows.project = to;
+                    pane.shows.args = args.clone();
+                }
+                Some((_, Again::Closes)) => closes.push(pane.id),
+                None => {}
+            }
         }
     }
+    for pane in closes {
+        close(list, pane, seed)?;
+    }
+    let Some(projects) = home else {
+        return Ok(true);
+    };
+    let at = spot(list, led)?;
+    let workspace = &mut list[at.workspace];
+    let home = projects.contains(&to).then_some(to);
+    if workspace.project == home {
+        return Ok(true);
+    }
+    let group = run(&workspace.columns, at.column);
+    let id = workspace.columns[at.column].group;
+    let filled = id.is_some() && id == workspace.filled;
+    if filled {
+        workspace.filled = None;
+    }
+    let moving = Moving {
+        home,
+        columns: workspace.columns.drain(group).collect(),
+        first: false,
+        filled,
+    };
+    land(list, moving, seed, &mut 0);
     normalize(list, seed);
+    Ok(true)
 }
 
 /// Puts back `before`, the workspaces as they stood before the last

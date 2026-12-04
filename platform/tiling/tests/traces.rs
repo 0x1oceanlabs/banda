@@ -1714,6 +1714,80 @@ fn clicks_and_keys() -> Tracing {
     t
 }
 
+fn followed() -> Tracing {
+    let mut t = Tracing::new(
+        22,
+        "followed",
+        "A Thread moved to another Project takes its Group along. Its Pane and the \
+         Panes its Group holds of the Project it left show the new Project, each with \
+         the args said for it, or close; one not named stays as it is, and so does a \
+         Pane outside the Group. Each keeps its ID. In the Flow free the Group stays \
+         where it stands; in the row it goes to its new Project's workspace, or a free \
+         one for a Project with none. Asked again, nothing changes.",
+    );
+    t.led_by_threads();
+    let task = |project: &str, n: u32, id: &str| {
+        let args = json!({ "n": n, "thread": id });
+        json!({ "project": project, "kind": THREAD, "args": args, "grouped": true })
+    };
+    let lead = t.opened(task(WORK, 1, "one"));
+    let group = json!({ "place": { "to": "group", "pane": lead } });
+    let files = t.opened(and(shows(WORK, "files.tree", 2), group.clone()));
+    let idle = t.opened(and(shows(WORK, "terminal.terminal", 3), group.clone()));
+    t.ok(
+        "open",
+        and(shows(WORK, "terminal.terminal", 4), group.clone()),
+    );
+    t.ok("open", and(shows(THIRD, "a.a", 5), group));
+    t.opened(shows(WORK, "a.a", 6));
+    let follow = |from: &str, to: &str, id: &str, panes: Value| {
+        json!({
+            "thread": id, "from": from, "to": to, "panes": panes,
+            "projects": [WORK, HOME],
+        })
+    };
+    let beside = json!([
+        { "pane": files, "args": { "n": 20 } },
+        { "pane": idle, "close": true },
+        // One outside the Group is not the Thread's to take.
+        { "pane": t.pane(0, 2, 0), "args": { "n": 60 } },
+    ]);
+    t.ok("follow", follow(WORK, HOME, "one", beside.clone()));
+    // Free: where it stands. 4 was not named, and 5 is another Project's.
+    assert_eq!(t.layout()[0], [vec![1], vec![20, 4, 5], vec![6]]);
+    let of = |t: &Tracing, c: usize, p: usize| t.list()[0].columns[c].panes[p].shows.project;
+    assert_eq!(of(&t, 0, 0).to_string(), HOME);
+    assert_eq!(of(&t, 1, 0).to_string(), HOME);
+    assert_eq!(of(&t, 1, 1).to_string(), WORK);
+    assert_eq!(of(&t, 1, 2).to_string(), THIRD);
+    assert_eq!((t.pane(0, 0, 0), t.pane(0, 1, 0)), (lead, files));
+    // Again, as a second window asks: no Pane shows it there.
+    let before = t.list().clone();
+    t.ok("follow", follow(WORK, HOME, "one", beside));
+    assert_eq!(t.list(), &before);
+
+    // In the row it goes home: its Project's workspace, made when it has
+    // none, and with new args for its own Pane.
+    t.in_the_flow(Flow::Row);
+    let mut back = follow(HOME, THIRD, "one", json!([]));
+    back["projects"] = json!([WORK, HOME, THIRD]);
+    back["args"] = json!({ "n": 10, "thread": "one" });
+    t.ok("follow", back);
+    let third = (t.list().iter()).position(|w| w.project.is_some_and(|p| p.to_string() == THIRD));
+    let third = third.expect("a workspace of its Project");
+    assert_eq!(t.layout()[third], [vec![10], vec![20, 4, 5]]);
+    // One of a Project with no workspace of its own: a free one.
+    t.ok("follow", follow(THIRD, FIFTH, "one", json!([])));
+    let at = (t.layout().iter()).position(|w| w.contains(&vec![10]));
+    assert_eq!(t.list()[at.unwrap()].project, None);
+    assert_eq!(t.layout()[at.unwrap()], [vec![6], vec![10], vec![20, 4, 5]]);
+    // A Thread no Pane shows moves nothing.
+    let before = t.list().clone();
+    t.ok("follow", follow(FIFTH, WORK, "two", json!([])));
+    assert_eq!(t.list(), &before);
+    t
+}
+
 #[test]
 fn the_traces_the_clients_copy_replays_are_what_the_engine_does() {
     let traces = [
@@ -1738,6 +1812,7 @@ fn the_traces_the_clients_copy_replays_are_what_the_engine_does() {
         rules(),
         clicks_and_keys(),
         rule_lines(),
+        followed(),
     ];
     let steps = || traces.iter().flat_map(|t| &t.trace.steps);
 
