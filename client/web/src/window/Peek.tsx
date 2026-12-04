@@ -209,10 +209,9 @@ export function Peek({
   )
 }
 
-/** The room a part of the Top layer stands centred in, Quick Look's tile
- * and the Sheet: the middle beside the sidebar, less the outer gap. Each
- * adds its layer. */
-export const CENTRED =
+/** The room Quick Look's tile stands centred in: the middle beside the
+ * sidebar, less the outer gap. */
+const CENTRED =
   "pointer-events-none absolute inset-0 flex items-center justify-center py-(--gap-outer) pr-(--gap-outer) pl-[calc(var(--gap-outer)+var(--sidebar-inset))]"
 
 /** The card what floats over the desk is drawn on, Quick Look's tile and

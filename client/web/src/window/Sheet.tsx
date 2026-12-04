@@ -26,7 +26,7 @@ import { type Entry, entries, type Workspaces } from "../tiling/model"
 import { closing } from "../tiling/opening"
 import type { Shell } from "./actions"
 import { MachinePill } from "./named"
-import { CENTRED, FLOATING, FloatingPane } from "./Peek"
+import { FLOATING, FloatingPane } from "./Peek"
 import { useTop } from "./top"
 
 /** What the Sheet shows: a Pane of a Project. */
@@ -210,7 +210,9 @@ export function Sheet({
   if (!sheet) return null
   const { project, pane } = sheet
   return (
-    <div className={`${CENTRED} z-sheet`}>
+    // In the window's centre, over the sidebar where it reaches it, less
+    // the outer gap: not Quick Look's room beside the sidebar.
+    <div className="pointer-events-none absolute inset-0 z-sheet flex items-center justify-center p-(--gap-outer)">
       {/* The scrim dims and blurs the whole window, the bar and the
           sidebar too, as under a dialog (`dialog.tsx`), and takes no
           press: the bar and the sidebar stay in use under it. */}
@@ -239,7 +241,7 @@ export function Sheet({
         data-sheet=""
         data-top="sheet"
         data-focused="true"
-        className={`${FLOATING} pointer-events-auto relative flex h-[min(100%,44rem)] w-[min(100%,60rem)] animate-in flex-col overflow-hidden duration-200 ease-out fade-in-0 outline-none zoom-in-95 motion-reduce:animate-none`}
+        className={`${FLOATING} pointer-events-auto relative flex h-[min(100%,48rem)] w-[min(100%,68rem)] animate-in flex-col overflow-hidden duration-200 ease-out fade-in-0 outline-none zoom-in-95 motion-reduce:animate-none`}
       >
         <TileHeader value={header}>
           <FloatingPane

@@ -511,20 +511,22 @@ test("Keys: the lines of keys.toml, a key changed and taken out, and the reset c
   await composer.click()
   await page.keyboard.press("Control+Alt+Shift+KeyK")
   await expect(settings).toHaveAttribute("data-focused", "true")
-  // Centred in the middle's room beside the sidebar: a click on the scrim
-  // beside it takes it away too, and the keys go back to the composer.
-  const [sheet, sidebar, middle] = await Promise.all([
+  // Centred in the window: a click on the scrim beside it takes it away
+  // too, and the keys go back to the composer.
+  const [sheet, middle] = await Promise.all([
     settings.boundingBox(),
-    page.getByRole("complementary", { name: "Sidebar" }).boundingBox(),
     // The window's, not the settings' own.
     page.getByRole("main").first().boundingBox(),
   ])
-  const room = sidebar!.x + sidebar!.width
+  const edge = middle!.x + middle!.width
   expect(sheet!.x + sheet!.width / 2).toBeCloseTo(
-    (room + middle!.x + middle!.width) / 2,
+    middle!.x + middle!.width / 2,
     0
   )
-  await page.mouse.click((room + sheet!.x) / 2, sheet!.y + sheet!.height / 2)
+  await page.mouse.click(
+    (sheet!.x + sheet!.width + edge) / 2,
+    sheet!.y + sheet!.height / 2
+  )
   await expect(settings).toHaveCount(0)
   await expect(composer).toBeFocused()
   await page.keyboard.press("Alt+KeyQ")
@@ -646,7 +648,9 @@ test("the Sheet is the one top layer: it has the keys while it shows, Esc and Al
     .getByRole("option", { name: /^typed,/ })
   await expect(row).toBeVisible()
   await openSettings(page)
-  await row.click()
+  // The Sheet stands in the window's centre, over the sidebar's far
+  // side: the card is pressed at its near side, which shows.
+  await row.click({ position: { x: 12, y: 12 } })
   await expect(settings).toHaveCount(0)
   // And in the Banda menu.
   await openSettings(page)
