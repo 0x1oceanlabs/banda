@@ -2329,6 +2329,7 @@ fn ssh_to_this_machine(dir: &Path) -> String {
 }
 
 /// The Tasks a Project lists, by their IDs.
+#[cfg(unix)]
 fn tasks(places: &Places, project: &str) -> Vec<String> {
     let listed = places.ok("agents.tasks", Some(project), json!({}));
     let all = listed["tasks"].as_array().or(listed["threads"].as_array());
@@ -2338,6 +2339,7 @@ fn tasks(places: &Places, project: &str) -> Vec<String> {
 }
 
 /// What a Task's notices say, in order.
+#[cfg(unix)]
 fn lines(places: &Places, project: &str, task: &str) -> Vec<String> {
     let view = places.ok("agents.task", Some(project), json!({ "thread": task }));
     (view["items"].as_array().expect("its items").iter())
