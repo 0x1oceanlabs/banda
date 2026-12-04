@@ -179,6 +179,9 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
     // Inside this Banda, `banda` is this program (ADR 0141, decision 4).
     crate::places::also_named(&program, &places.data);
     let environment = environment.banda(&program);
+    // An engine started before the desktop told the user manager of its
+    // display lends its programs the one it told of since.
+    let environment = environment.session(crate::service::lent);
     let kept = environment.kept();
     // Each Harness's and Terminal's program noted while it runs, for the
     // next engine to stop should this one crash.

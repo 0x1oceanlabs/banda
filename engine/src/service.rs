@@ -490,6 +490,58 @@ fn session(starter: &[(String, String)], manager: &[(String, String)]) -> Vec<(S
         .collect()
 }
 
+/// How long a Harness or a Terminal that starts waits for the user
+/// manager to say its environment ([`lent`]).
+const LENT_WITHIN: Duration = Duration::from_secs(2);
+
+/// What a Harness or a Terminal this engine starts is lent of the
+/// session's variables ([`SESSION`]) it lacks itself: the user manager's,
+/// as it says them as the program starts. An engine the manager started
+/// at login, before the desktop told it of its display, has none of its
+/// own; what it starts after gets the display told of since. The unit's
+/// own, taken from its starter ([`session`]), the engine has as its own.
+/// Only on Linux, and none where the manager does not answer in time.
+pub fn lent() -> Vec<(String, String)> {
+    if !cfg!(target_os = "linux") {
+        return Vec::new();
+    }
+    let own: Vec<(String, String)> = (SESSION.iter())
+        .filter_map(|name| Some(((*name).to_owned(), std::env::var(name).ok()?)))
+        .collect();
+    lent_by(&own, || {
+        let (tell, hear) = std::sync::mpsc::channel();
+        std::thread::spawn(move || tell.send(User.environment()));
+        hear.recv_timeout(LENT_WITHIN).unwrap_or_default()
+    })
+}
+
+/// What `own` lacks of the [`SESSION`]'s, as `manager` says it, asked
+/// only then: the ssh agent, and the display whole, as its variables go
+/// together, where `own` has none.
+fn lent_by(
+    own: &[(String, String)],
+    manager: impl FnOnce() -> Vec<(String, String)>,
+) -> Vec<(String, String)> {
+    let display = ["DISPLAY", "WAYLAND_DISPLAY"]
+        .iter()
+        .all(|name| given(own, name).is_none());
+    let agent = given(own, banda_kernel::SSH_AGENT).is_none();
+    if !display && !agent {
+        return Vec::new();
+    }
+    let manager = manager();
+    (SESSION.iter())
+        .filter(|name| {
+            if **name == banda_kernel::SSH_AGENT {
+                agent
+            } else {
+                display
+            }
+        })
+        .filter_map(|name| Some(((*name).to_owned(), given(&manager, name)?)))
+        .collect()
+}
+
 /// The files of `places`' engine's unit `name`, as `manager` names the
 /// folders: for the default state folder's engine, on Linux, never a
 /// checkout's.
@@ -1074,6 +1126,43 @@ mod tests {
         let env = kept(&from_appimage, &places, &[], None);
         assert!(!env.iter().any(|(name, _)| name == "BANDA_NODE"));
         assert!(!env.iter().any(|(name, _)| name == "PATH"));
+    }
+
+    /// An engine the user manager started before the desktop told it of
+    /// its display lends its Harnesses and Terminals the display told of
+    /// since, whole, and keeps what it has of its own.
+    #[test]
+    fn what_the_engine_lacks_of_the_session_its_programs_get_as_the_manager_says_it_now() {
+        let manager = || {
+            pairs(&[
+                ("PATH", "/usr/bin"),
+                ("WAYLAND_DISPLAY", "wayland-1"),
+                ("DISPLAY", ":0"),
+                ("XDG_SESSION_TYPE", "wayland"),
+                ("SSH_AUTH_SOCK", "/run/user/1000/gcr/ssh"),
+            ])
+        };
+        let own = pairs(&[("SSH_AUTH_SOCK", "/run/user/1000/ssh-agent.socket")]);
+        assert_eq!(
+            lent_by(&own, manager),
+            pairs(&[
+                ("DISPLAY", ":0"),
+                ("WAYLAND_DISPLAY", "wayland-1"),
+                ("XDG_SESSION_TYPE", "wayland"),
+            ])
+        );
+        // A display of its own is never made up of another session's.
+        let x = pairs(&[("DISPLAY", ":1")]);
+        assert_eq!(
+            lent_by(&x, manager),
+            pairs(&[("SSH_AUTH_SOCK", "/run/user/1000/gcr/ssh")])
+        );
+        // An engine with a display and an ssh agent asks nothing.
+        let whole = pairs(&[
+            ("SSH_AUTH_SOCK", "/run/user/1000/ssh-agent.socket"),
+            ("WAYLAND_DISPLAY", "wayland-0"),
+        ]);
+        assert_eq!(lent_by(&whole, || panic!("asked")), Vec::new());
     }
 
     #[test]

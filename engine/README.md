@@ -71,7 +71,11 @@ same PR.
   pass or Project), the places its starter set or its XDG folders moved,
   the session's display and ssh agent where the manager lacks them, and
   PATH from the login shell, asked with the manager's PATH, before the
-  manager's. The unit has `OOMPolicy=continue` and `KillMode=mixed`:
+  manager's. Where the engine lacks the session's display or ssh agent,
+  as one started at login before the desktop told the user manager of
+  them, each Harness and Terminal it starts outside the fence gets them
+  as the manager says them then: the display whole, where the engine has
+  none (`service::lent`). The unit has `OOMPolicy=continue` and `KillMode=mixed`:
   SIGTERM goes to the engine, which stops its Harnesses and Terminals,
   and what is left is killed after 15 s. An engine that crashed starts
   again (`Restart=on-failure`), but not after three crashes in a minute.

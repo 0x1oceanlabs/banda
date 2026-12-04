@@ -154,6 +154,61 @@ async fn each_program_finds_this_banda_first_on_its_path_and_is_told_where_it_is
     assert!(started.wait().await.unwrap().success());
 }
 
+/// The session's display, as said when a program starts.
+fn the_session() -> Vec<(String, String)> {
+    vec![
+        ("WAYLAND_DISPLAY".to_owned(), "wayland-lent".to_owned()),
+        (
+            "SSH_AUTH_SOCK".to_owned(),
+            "/run/user/1000/agent".to_owned(),
+        ),
+    ]
+}
+
+/// What the engine lacks of the session's, its programs get as it is
+/// said as they start: a terminal's and a Harness's, but not what the
+/// program sets or takes away itself, as the ssh agent of a Project not
+/// trusted; an act and a Harness asked about itself get none.
+#[tokio::test]
+async fn each_program_gets_what_the_session_lends_but_what_it_sets_itself() {
+    let fence = banda_kernel::Fence::missing(banda_kernel::FenceWhy::Off, "off");
+    let here = Local::unfenced(fence).session(the_session);
+    let script = "echo \"${WAYLAND_DISPLAY-none} ${SSH_AUTH_SOCK-none}\"; echo told";
+
+    let on_pipes = &here;
+    let said = |program: Program| async move {
+        let ended = on_pipes.spawn(&program, Input::Null).unwrap();
+        let ended = ended.wait_with_output().await.unwrap();
+        String::from_utf8_lossy(&ended.stdout).into_owned()
+    };
+    let mut harness = Program::harness("/bin/sh", args(script), Holes::default());
+    assert_eq!(
+        said(harness.clone()).await,
+        "wayland-lent /run/user/1000/agent\ntold\n"
+    );
+    harness.unset.push("SSH_AUTH_SOCK".to_owned());
+    harness
+        .env
+        .insert("WAYLAND_DISPLAY".to_owned(), "wayland-9".to_owned());
+    assert_eq!(said(harness).await, "wayland-9 none\ntold\n");
+    for program in [
+        Program::harness_probe("/bin/sh", args(script)),
+        Program::act("/bin/sh", args(script)),
+    ] {
+        assert!(!said(program).await.contains("lent"));
+    }
+
+    let terminal = Program::terminal("/bin/sh", args(script));
+    let (mut started, mut pty) = here.pty(&terminal, SIZE).unwrap();
+    let mut said = String::new();
+    printed(&mut pty, &mut said, "told").await;
+    assert_eq!(
+        said.replace('\r', ""),
+        "wayland-lent /run/user/1000/agent\ntold\n"
+    );
+    assert!(started.wait().await.unwrap().success());
+}
+
 /// The PTY's own end stays the engine's: a program started after a
 /// terminal opened, as an Agent's, could otherwise type into it. Read in
 /// `/proc`, Linux's.
