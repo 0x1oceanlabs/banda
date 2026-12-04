@@ -20,6 +20,7 @@ import {
 } from "@banda/ui/components/suggestions"
 import { clock, Store, useRun, useStore } from "@banda/core/react"
 import { useMinute } from "@banda/ui/hooks/use-now"
+import { MENU_LABEL } from "@banda/ui/lib/menu-row"
 import { cn } from "@banda/ui/lib/utils"
 import { left } from "@banda/ui/lib/words"
 import type { Args } from "@banda/ui/module"
@@ -226,7 +227,7 @@ export function LaterPicker() {
           align="start"
           sideOffset={6}
           finalFocus={focusBack}
-          className="w-72 gap-0 p-1.5"
+          className="w-72 gap-0 p-1"
         >
           <Picking
             key={`${target.thread.project}:${target.thread.listed.id}`}
@@ -294,11 +295,11 @@ function Picking({
   }
   return (
     <>
-      <div className="truncate px-1.5 pt-0.5 pb-1.5 text-meta text-muted-foreground">
+      <div className={cn(MENU_LABEL, "truncate pb-1.5")}>
         Later · <span className="text-foreground/80">{listed.title}</span>
       </div>
       {listed.mark === "asking" && (
-        <p className="px-1.5 pb-1.5 text-meta text-muted-foreground">
+        <p className="px-2 pb-1.5 text-meta text-muted-foreground">
           It waits with its question
         </p>
       )}
@@ -329,14 +330,14 @@ function Picking({
       {passed !== undefined ? (
         <p
           role="status"
-          className="px-1.5 pt-1.5 text-meta text-muted-foreground"
+          className="px-2 pt-1.5 text-meta text-muted-foreground"
         >
           {clock(passed, now)} has passed. Pick another time.
         </p>
       ) : (
         text.trim() &&
         typed === undefined && (
-          <p className="px-1.5 pt-1.5 text-meta text-muted-foreground">
+          <p className="px-2 pt-1.5 text-meta text-muted-foreground">
             Not a time yet: try 45m, 3h, 18, tomorrow 10, fri.
           </p>
         )
@@ -348,11 +349,11 @@ function Picking({
             id={`${id}-${index}`}
             selected={index === picked}
             className={cn(
-              "px-1.5",
               // A gap and a hairline, drawn by the line itself, so the
-              // list holds nothing but its options.
+              // list holds nothing but its options: at a menu
+              // separator's inset.
               choice.apart &&
-                "relative mt-2 before:pointer-events-none before:absolute before:-inset-x-1.5 before:-top-1 before:h-px before:bg-border"
+                "relative mt-2 before:pointer-events-none before:absolute before:inset-x-1.5 before:-top-1 before:h-px before:bg-border"
             )}
             onPointerMove={() => setAt(index)}
             onClick={() => pick(choice)}
@@ -369,7 +370,7 @@ function Picking({
           </Suggestion>
         ))}
       </SuggestionList>
-      <div className="flex gap-2 px-1.5 pt-1.5 pb-0.5 text-small text-muted-foreground">
+      <div className="flex gap-2 px-2 pt-1.5 pb-1 text-small text-muted-foreground">
         <span>↑↓ Enter</span>
         <span>Esc</span>
       </div>
