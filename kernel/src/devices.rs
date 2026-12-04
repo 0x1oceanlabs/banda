@@ -47,13 +47,19 @@
 //! ([`Caller::device`]). Removing a device ends its sessions at once, each
 //! told `revoked` ([`Devices::removals`]).
 //!
+//! A guest comes in the same way (ADR 0125, decision 4): another of the
+//! Person's machines, which a device that is the Person here told this one
+//! to expect, by its host key, for one move into one Project. It says
+//! `hello` as the device it is here, and its session is held to what a
+//! move needs ([`Caller::guest`]), until this machine expects it no more.
+//!
 //! Keys, nonces and signatures go as base64url with no padding. What is
 //! signed is text: a line that names the message, then its fields, each on
 //! a line of its own, as they are sent.
 
 use crate::access::Caller;
 use crate::api;
-use crate::{Code, DeviceId, Kernel, PROTOCOL, Participant, PersonId, Refusal, now_ms};
+use crate::{Code, DeviceId, Kernel, PROTOCOL, Participant, PersonId, ProjectId, Refusal, now_ms};
 use axum::Router;
 use axum::extract::State;
 use axum::extract::ws::{WebSocket, WebSocketUpgrade};
@@ -92,6 +98,18 @@ pub struct Device {
     /// pair again. Its record is kept for that, so only the device itself
     /// learns it.
     pub removed: bool,
+    /// It is a guest (ADR 0125, decision 4): another of the Person's
+    /// machines, expected here for one move. None for a paired device.
+    pub guest: Option<Guest>,
+}
+
+/// What a guest is let in for: one Project, until a time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Guest {
+    /// The Project its Task comes into: its session acts in no other.
+    pub project: ProjectId,
+    /// When this machine expects it no more, in ms since the epoch.
+    pub until: i64,
 }
 
 /// The devices port (ADR 0124, decisions 1 and 6): this machine's host key
@@ -412,7 +430,7 @@ async fn serve(door: Arc<Door>, origin: Option<String>, socket: WebSocket) {
             "The first frame at the door must be hello, signed by a device this machine paired.",
         )),
     };
-    let (caller, device, welcome) = match admitted {
+    let (caller, device, welcome, until) = match admitted {
         Ok(admitted) => admitted,
         Err(reason) => {
             let farewell = door.farewell(reason, &nonce, origin.as_deref(), heard.as_ref());
@@ -420,18 +438,41 @@ async fn serve(door: Arc<Door>, origin: Option<String>, socket: WebSocket) {
         }
     };
     let kernel = door.kernel.clone();
-    let removed = async {
-        loop {
-            if removals.changed().await.is_err() {
-                // What keeps the devices is gone: none is removed now.
-                return std::future::pending().await;
-            }
-            if !(door.devices.device(device)).is_some_and(|device| !device.removed) {
-                return door.farewell(revoked(), &nonce, origin.as_deref(), heard.as_ref());
-            }
+    // A guest's session ends as its time does, and with its record.
+    let gone = || match until {
+        Some(_) => unexpected(),
+        None => revoked(),
+    };
+    let over = async {
+        match until {
+            Some(until) => tokio::time::sleep(left(until)).await,
+            None => std::future::pending().await,
         }
     };
+    let removed = async {
+        let removed = async {
+            loop {
+                if removals.changed().await.is_err() {
+                    // What keeps the devices is gone: none is removed now.
+                    return std::future::pending().await;
+                }
+                if !(door.devices.device(device)).is_some_and(|device| !device.removed) {
+                    return;
+                }
+            }
+        };
+        tokio::select! {
+            () = removed => {}
+            () = over => {}
+        }
+        door.farewell(gone(), &nonce, origin.as_deref(), heard.as_ref())
+    };
     api::session(kernel, &door.engine, caller, welcome, sink, stream, removed).await
+}
+
+/// How long is left until `until`, in ms since the epoch.
+fn left(until: i64) -> std::time::Duration {
+    std::time::Duration::from_millis((until - now_ms()).max(0).unsigned_abs())
 }
 
 /// How long a name a device asks by may be, in characters.
@@ -541,7 +582,7 @@ async fn asked(
         drop(answer);
         return door.devices.left(&code);
     }
-    let left = std::time::Duration::from_millis((until - now_ms()).max(0).unsigned_abs());
+    let left = left(until);
     // It says nothing more while it waits, but what keeps a connection
     // alive: gone, or saying more, its asking goes with it.
     let gone = async {
@@ -603,15 +644,16 @@ impl Door {
     }
 }
 
-/// Who a `hello` is, the device its session is, and what its `welcome`
-/// says of the door; or why it gets none. Only a `hello` that proves a
-/// device this machine knows learns more than `forbidden`.
+/// Who a `hello` is, the device its session is, what its `welcome` says
+/// of the door, and until when a guest's session lasts; or why it gets
+/// none. Only a `hello` that proves a device this machine knows learns
+/// more than `forbidden`.
 fn admit(
     door: &Door,
     door_nonce: &str,
     origin: Option<&str>,
     hello: DeviceFrame,
-) -> Result<(Caller, DeviceId, api::Welcomed), Refusal> {
+) -> Result<(Caller, DeviceId, api::Welcomed, Option<i64>), Refusal> {
     let forbidden =
         || Refusal::forbidden("This machine has not paired this device, or its key does not fit.");
     let DeviceFrame::Hello {
@@ -640,6 +682,9 @@ fn admit(
     if paired.removed {
         return Err(revoked());
     }
+    if paired.guest.is_some_and(|guest| now_ms() >= guest.until) {
+        return Err(unexpected());
+    }
     let welcome = api::Welcomed {
         protocol: pick(protocol)?,
         door: Some(Proved {
@@ -652,7 +697,16 @@ fn admit(
         }),
     };
     let caller = Caller::from(Participant::Person(paired.person)).on(device);
-    Ok((caller, device, welcome))
+    let caller = match paired.guest {
+        Some(guest) => caller.as_guest(guest.project),
+        None => caller,
+    };
+    Ok((
+        caller,
+        device,
+        welcome,
+        paired.guest.map(|guest| guest.until),
+    ))
 }
 
 /// The newest protocol both this engine and a client that speaks `theirs`
@@ -677,6 +731,16 @@ fn revoked() -> Refusal {
     Refusal::new(
         Code::Revoked,
         "This device was removed from this machine. Pair it again.",
+    )
+}
+
+/// Why a guest this machine expects no more gets no session, and loses
+/// the one it has: its time ran out, its move ended, or the Person
+/// removed it.
+fn unexpected() -> Refusal {
+    Refusal::new(
+        Code::Revoked,
+        "This machine expects no Task from that one now. Ask for the move again.",
     )
 }
 

@@ -22,6 +22,7 @@ fn runs() -> Vec<AppMethods> {
         does: Does::Read,
         tool: Some("jot_down"),
         pass: false,
+        guest: false,
         about: "Every note.".to_owned(),
     };
     let add = Method {
@@ -31,6 +32,7 @@ fn runs() -> Vec<AppMethods> {
         does: Does::Act,
         tool: None,
         pass: false,
+        guest: false,
         about: "Adds a note.".to_owned(),
     };
     let app = |id: &str, version: &str, methods| AppMethods {
@@ -131,9 +133,9 @@ async fn describe_says_each_app_the_engine_runs_with_its_methods() {
         json!([
             { "id": "notes", "version": "0.2.0", "api": 1, "methods": [
                 { "name": "list", "kind": "call", "right": "read", "does": "read",
-                  "tool": "jot_down", "pass": false, "about": "Every note." },
+                  "tool": "jot_down", "pass": false, "guest": false, "about": "Every note." },
                 { "name": "add", "kind": "command", "right": "write", "does": "act",
-                  "tool": null, "pass": false, "about": "Adds a note." },
+                  "tool": null, "pass": false, "guest": false, "about": "Adds a note." },
             ] },
             { "id": "clock", "version": "0.1.0", "api": 1, "methods": [] },
         ])

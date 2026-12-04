@@ -678,8 +678,9 @@ banda_kernel::methods! {
         /// Keeps a piece of one of a move's files, carried from another
         /// machine, in this Project's data: the next one, or one kept
         /// already; `part` as `packed` takes it. Only a Person carries
-        /// one.
-        command take_piece(TakePiece) -> (), Write;
+        /// one, or the machine it comes from, as this one's guest (ADR
+        /// 0125, decision 4).
+        command take_piece(TakePiece) -> (), Write, guest;
         /// Unpacks a move's artefact, once every piece is here and its
         /// SHA-256 is the one it was packed with, into this Project: the
         /// Thread whole, with the line that says where it came from. An
@@ -693,7 +694,7 @@ banda_kernel::methods! {
         /// session that came along, as Claude Code's, goes on, and one
         /// that stayed there, as Codex's, hands its next turn the
         /// Thread's history (ADR 0116, decision 5).
-        command unpack_task(Unpack) -> Unpacked, Write;
+        command unpack_task(Unpack) -> Unpacked, Write, guest;
         /// Takes a packed Thread out of this Project, for the `project`
         /// it was unpacked in, if it is still as it was packed and at
         /// rest; else it stays, and `give_back` there takes its copy out.
@@ -703,7 +704,7 @@ banda_kernel::methods! {
         /// stayed where it was: only while nothing went on with it here.
         /// Asked only once `leave_task` refused: after a Thread left,
         /// its copy here is the Thread.
-        command give_back(OneMove) -> (), Write;
+        command give_back(OneMove) -> (), Write, guest;
     }
 }
 
@@ -1886,6 +1887,10 @@ impl Module for Agents {
 
     fn kind(&self, method: &str) -> Option<Kind> {
         Self::method_kind(method)
+    }
+
+    fn guests_reach(&self, method: &str) -> bool {
+        Self::method_guests(method)
     }
 
     /// A title waits for a Harness's model to write it.

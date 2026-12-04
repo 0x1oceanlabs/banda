@@ -8,6 +8,10 @@ and a device removed loses its sessions at once. The machine's log says
 the removal, `removed` with the device for its subject: the part's one
 fact, which the workspaces hear to let go of that device's arrangement.
 
+Another of the Person's machines that brings a Task here is a guest (ADR
+0125): `devices.expect` lets its host key in for one move into one Project,
+a day at most, and the kernel holds it to the methods a move needs.
+
 ## Where things are
 
 - **`engine/`**, its part in the engine. The head of `engine/src/lib.rs`
@@ -20,6 +24,7 @@ fact, which the workspaces hear to let go of that device's arrangement.
 [The index](../../docs/adr/README.md) says which of them still bind.
 
 - [ADR 0124](../../docs/adr/0124-every-client-reaches-every-machine-by-one-road-at-its-door-by-its-own-key.md): Every client reaches every machine by one road: at its door, by its own key
+- [ADR 0125](../../docs/adr/0125-the-engines-carry-a-task-s-move-and-the-window-may-close.md): The engines carry a Task's move, and the window may close
 
 [The architecture](../../docs/architecture.md#modules) is the map this page
 is one part of. A change to this part changes this page in the same PR.

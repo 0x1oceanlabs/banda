@@ -16,7 +16,8 @@ use serde_json::{Value, json};
 
 #[derive(Subcommand)]
 pub enum DevicesCommand {
-    /// Prints this machine's host key and the devices it paired, as JSON.
+    /// Prints this machine's host key, the devices it paired, and the
+    /// machines it expects to bring a Task, as JSON.
     List,
     /// Pairs a device by its public key and prints it. One paired already
     /// by that key prints as it is.
@@ -39,7 +40,8 @@ pub enum DevicesCommand {
         #[arg(long, conflicts_with = "here")]
         origin: Option<String>,
     },
-    /// Removes a device, by its ID or its name: its sessions end at once.
+    /// Removes a device, or a machine expected to bring a Task, by its ID
+    /// or its name: its sessions end at once.
     Remove { device: String },
     /// Pairs the device that asks at the door with this code, as its own
     /// screen shows it: `banda devices allow 4F7K-92QD`. Prints it.
@@ -77,9 +79,11 @@ pub async fn devices(places: &Places, what: DevicesCommand) -> Result<(), Failur
             let listed = ask(&mut client, "devices.list", json!({})).await?;
             let named =
                 |one: &&Value| one["id"] == device.as_str() || one["name"] == device.as_str();
-            let found: Vec<&Value> = (listed["devices"].as_array())
-                .map(|all| all.iter().filter(named).collect())
-                .unwrap_or_default();
+            let found: Vec<&Value> = (["devices", "guests"].iter())
+                .filter_map(|kept| listed[*kept].as_array())
+                .flatten()
+                .filter(named)
+                .collect();
             let [one] = found[..] else {
                 return Err(Failure::broken(match found.len() {
                     0 => format!("This machine has no device {device}. See: banda devices list"),

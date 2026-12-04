@@ -298,6 +298,7 @@ impl Folder {
             does: Does::Read,
             tool: Some(kept(self.tool_name(screen::METHOD))),
             pass: false,
+            guest: false,
             about: screen::about(self),
         });
         self.methods
@@ -313,6 +314,7 @@ impl Folder {
                 },
                 tool: method.tool.then(|| kept(self.tool_name(&method.name))),
                 pass: false,
+                guest: false,
                 about: method.about.clone(),
             })
             .chain(screen)

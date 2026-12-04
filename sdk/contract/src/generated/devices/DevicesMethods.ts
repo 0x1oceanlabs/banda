@@ -6,6 +6,8 @@ import type { StreamMethod } from "../StreamMethod";
 import type { Add } from "./Add";
 import type { Answer } from "./Answer";
 import type { Ask } from "./Ask";
+import type { Expect } from "./Expect";
+import type { Expected } from "./Expected";
 import type { Hand } from "./Hand";
 import type { Listed } from "./Listed";
 import type { Machine } from "./Machine";
@@ -59,6 +61,20 @@ hand: CommandMethod<Hand, PairedDevice>,
  * as which device. None for a program on the machine.
  */
 machines: StreamMethod<Nothing, Array<Machine>>, 
+/**
+ * Expects another of the Person's machines, by its host key, to
+ * bring one Task into this Project (ADR 0125, decision 4): it
+ * comes in at this machine's door as a guest, calls only what a
+ * move needs there, and is expected for a day at most. Answers
+ * the device it is here, which its `hello` names, this machine's
+ * host key, and where its door is reached.
+ */
+expect: CommandMethod<Expect, Expected>, 
+/**
+ * Said by a guest as its move ended, whichever way: this machine
+ * expects it no more, and its session ends.
+ */
+leave: CommandMethod<Nothing, null>, 
 /**
  * Says where a push reaches the device that asks while it is
  * not looking, as its browser's subscription has it; with none,

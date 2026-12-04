@@ -334,7 +334,8 @@ impl Kernel {
     /// names, or its caller's pass names, behind the Project wall. A pass
     /// reaches the machine only through its tools, and what the module
     /// says passes reach ([`Module::passes_reach`]), which are handed the
-    /// wall they see behind (ADR 0032).
+    /// wall they see behind (ADR 0032). A `guest` reaches there what the
+    /// module says guests do ([`Module::guests_reach`]).
     pub(crate) async fn place(
         &self,
         module: &dyn Module,
@@ -342,6 +343,7 @@ impl Kernel {
         rest: &str,
         named: Option<ProjectId>,
         only: Option<ProjectId>,
+        guest: bool,
     ) -> Result<(Arc<Project>, Option<Wall>), Refusal> {
         if module.scope() == Scope::Project {
             let id = named.or(only);
@@ -366,7 +368,8 @@ impl Kernel {
         let wall = match only {
             None => None,
             Some(project)
-                if self.runs().tools.iter().any(|tool| tool.method == method)
+                if (guest && module.guests_reach(rest))
+                    || self.runs().tools.iter().any(|tool| tool.method == method)
                     || module.passes_reach(rest) =>
             {
                 let sees_others = self.project(project).await?.sees_others();

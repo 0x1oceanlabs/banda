@@ -30,6 +30,11 @@ tool: string | null,
  */
 pass: boolean, 
 /**
+ * Whether a guest reaches it, a machine that brings a Task (ADR
+ * 0125): its line's `guest`.
+ */
+guest: boolean, 
+/**
  * What it does, from its `///`.
  */
 about: string, };

@@ -1,9 +1,12 @@
 /**
  * The devices module's words for TypeScript (ADR 0124): a device a
- * machine paired, and one that asks at its door to be.
+ * machine paired, one that asks at its door to be, and another machine it
+ * expects to bring a Task (ADR 0125).
  */
 export type { Ask } from "./generated/devices/Ask"
 export type { DeviceKind } from "./generated/devices/DeviceKind"
+export type { Expected } from "./generated/devices/Expected"
+export type { Guest } from "./generated/devices/Guest"
 export type { Listed } from "./generated/devices/Listed"
 export type { Machine } from "./generated/devices/Machine"
 export type { PairedDevice } from "./generated/devices/PairedDevice"
