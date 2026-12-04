@@ -40,7 +40,8 @@ pub enum AppCommand {
     /// address, which the machine's git fetches at one commit.
     Install {
         /// The App's folder, where this runs when left out; or a git
-        /// repository's address, as `https://github.com/owner/name`.
+        /// repository's address: a URL, as
+        /// `https://github.com/owner/name`, or `user@host:path`.
         #[arg(default_value = ".")]
         from: String,
         /// Of a repository, the branch, tag or commit to take; what it
@@ -91,7 +92,7 @@ pub async fn app(places: &Places, what: AppCommand) -> Result<(), Failure> {
             println!("{read}");
         }
         AppCommand::Install { from, rev, folder } => {
-            let install = if is_address(&from) || rev.is_some() || folder.is_some() {
+            let install = if banda_apps::is_address(&from) || rev.is_some() || folder.is_some() {
                 json!({ "git": from, "rev": rev, "folder": folder })
             } else {
                 json!({ "folder": std::path::absolute(&from).map_err(Failure::broken)? })
@@ -102,8 +103,8 @@ pub async fn app(places: &Places, what: AppCommand) -> Result<(), Failure> {
         AppCommand::Update { id } => {
             // The same repository, branch and folder, installed again.
             let listed = call(places, "apps.installed", json!({})).await?;
-            let apps = listed.as_array().into_iter().flatten();
-            let Some(app) = apps.into_iter().find(|app| app["id"] == id.as_str()) else {
+            let mut apps = listed.as_array().into_iter().flatten();
+            let Some(app) = apps.find(|app| app["id"] == id.as_str()) else {
                 return Err(Failure::Refused(Refusal::not_found(format!(
                     "No App named {id} is installed on this machine."
                 ))));
@@ -133,16 +134,6 @@ pub async fn app(places: &Places, what: AppCommand) -> Result<(), Failure> {
         }
     }
     Ok(())
-}
-
-/// Whether `from` is a git repository's address, not a folder here: a URL,
-/// or `user@host:path` as ssh takes it. A repository in a folder here is
-/// one by its `--rev` or `--folder`.
-fn is_address(from: &str) -> bool {
-    let scp = from.split_once(':').is_some_and(|(host, path)| {
-        host.contains('@') && !host.contains(['/', '\\']) && !path.is_empty()
-    });
-    from.contains("://") || scp
 }
 
 /// One call to the engine's apps module, under whoever calls.

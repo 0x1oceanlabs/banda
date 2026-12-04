@@ -71,10 +71,8 @@ fn addressed(address: &str, remote: bool) -> Result<(), Refusal> {
             "The address carries a name or a token, and Banda keeps an App's address where its Agents read it: leave it out, and let git's credential helper or ssh sign in.",
         ));
     }
-    let scp = address.split_once(':').is_some_and(|(host, path)| {
-        host.contains('@') && !host.contains(['/', '\\']) && !path.is_empty()
-    });
-    let reaches = matches!(url, Some(("https" | "ssh", _))) || (url.is_none() && scp);
+    let reaches =
+        matches!(url, Some(("https" | "ssh", _))) || (url.is_none() && is_address(address));
     if remote && !reaches {
         return Err(Refusal::invalid(
             "An Agent installs from a repository by its https or ssh address, or from a folder of its own Project.",
@@ -83,14 +81,20 @@ fn addressed(address: &str, remote: bool) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// Whether `from` is a git repository's address and not a folder of this
+/// machine: a URL, or `user@host:path` as ssh takes it.
+pub fn is_address(from: &str) -> bool {
+    let scp = from.split_once(':').is_some_and(|(host, path)| {
+        host.contains('@') && !host.contains(['/', '\\']) && !path.is_empty()
+    });
+    from.contains("://") || scp
+}
+
 /// Runs `git args` in `folder`, and answers what it printed; what it said
 /// of an error is the error.
 async fn git(folder: &Path, args: &[&str]) -> std::io::Result<String> {
     let mut git = banda_git_cli::bookkeeping(folder, args).await?;
-    // It asks no one for a name or a password: there is no terminal.
-    git.env("GIT_TERMINAL_PROMPT", "0");
     git.stdin(std::process::Stdio::null());
-    git.kill_on_drop(true);
     let ran = git.output().await?;
     if ran.status.success() {
         return Ok(String::from_utf8_lossy(&ran.stdout).into_owned());
