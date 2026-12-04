@@ -37,8 +37,14 @@ PR.
   names no Thread and so no Copy, and a `banda` run from a shell acts in
   the Project's folder unless it says `--copy`. A Harness's process is
   the whole Project's, started in its folder whichever Copy asked for it
-  (`Live::connection`). Not yet: the Panes
-  beside it; and finding, as the engine starts, a Copy whose Task is
+  (`Live::connection`). Once started, its Pane's header names its
+  Copy after its title (`ThreadArgs.worksIn`). The Diff it opens beside
+  itself shows the Copy, a sub-agent's too (`turnDiffPane`), and its
+  details card reads the Copy: its engine there is the Copy's view
+  (`Engine.in`), and a Pane a row opens is given the Copy
+  (`DetailsProps.copy`). Not yet: Files and a terminal beside it, and
+  the key that opens the Diff (Mod+D), which still show the Project's
+  folder; and finding, as the engine starts, a Copy whose Task is
   gone (#2079).
 - **A Thread is a session with a Harness** (ADR 0006). The first message
   starts it: `agents.send` with a `harness` and no `task`. Its Harness is

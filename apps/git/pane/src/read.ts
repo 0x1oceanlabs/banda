@@ -157,7 +157,9 @@ export function useDiffRead(
             if (!noCheckpoint(error)) throw error
             return null
           }),
-          engine.call("agents.changes", asked, { project }),
+          // Asked of the Project whole: it reads no folder, and a Copy
+          // removed since still has its turns.
+          engine.in(undefined).call("agents.changes", asked, { project }),
         ])
         return turnRead(kept, changes)
       },

@@ -73,7 +73,7 @@ fn in_time(not_after: Option<i64>) -> Result<(), Refusal> {
 ///   One that names none, as its Harness's shells' or a Task's in the
 ///   Project's folder, may name any Copy of its Project.
 /// - A module of the machine is seen in no Project's Copy: a Copy named
-///   for it is a mistake, and the pass's is the call's to know
+///   for it changes nothing, and the pass's is the call's to know
 ///   ([`Call::working_in`]).
 fn seen(
     project: &Arc<crate::Project>,
@@ -82,19 +82,16 @@ fn seen(
     own: Option<&str>,
 ) -> Result<crate::ModuleProject, Refusal> {
     let scope = project.module(module.name());
+    // A window's Pane in a Copy names it in all it asks of its Project
+    // (`Engine.in`), whichever module answers: this one is in none.
     if module.scope() == crate::Scope::Machine {
-        return match copy {
-            Some(_) => Err(Refusal::invalid(format!(
-                "{} is this machine's, not a Project's: it takes no Copy.",
-                module.name()
-            ))),
-            None => Ok(scope),
+        return match (copy, own) {
+            (Some(named), Some(own)) if named != own => Err(held(own)),
+            _ => Ok(scope),
         };
     }
     match (copy, own) {
-        (Some(named), Some(own)) if named != own => Err(Refusal::forbidden(format!(
-            "This Task works in the Copy {own}, and reaches no other."
-        ))),
+        (Some(named), Some(own)) if named != own => Err(held(own)),
         (Some(name), _) | (None, Some(name)) => scope.in_copy(name),
         (None, None) => Ok(scope),
     }
@@ -109,6 +106,13 @@ fn guest_only(guest: bool, reached: bool, method: &str) -> Result<(), Refusal> {
         ))),
         false => Ok(()),
     }
+}
+
+/// Why a pass that names the Copy `own` names no other.
+fn held(own: &str) -> Refusal {
+    Refusal::forbidden(format!(
+        "This Task works in the Copy {own}, and reaches no other."
+    ))
 }
 
 fn no_method(method: &str) -> Refusal {

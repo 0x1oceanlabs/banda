@@ -265,6 +265,9 @@ export type Answered<M extends MethodOf<"command">> = {
  * left out by default, and a caller names only what it needs.
  */
 export type CommandOptions = {
+  /** A Copy of the command's Project, by its name (ADR 0145): it acts in
+   * the Copy's folder. `Engine.in` gives it to every call of a Pane. */
+  copy?: string
   /**
    * Sent now, once at most: while the engine is not open it fails at
    * once, and when the connection breaks after it went, it fails then
@@ -305,6 +308,8 @@ type Following = {
 
 type Hearing = {
   project: ProjectId | undefined
+  /** A Copy of that Project it is heard in, by its name. */
+  copy?: string
   method: string
   /** What it is asked with: as given, or as its caller says each time it
    * is asked, so one heard again goes on from what it heard. */
@@ -554,7 +559,7 @@ export class Engine {
   call<M extends MethodOf<"call">>(
     method: M,
     params: Params<M>,
-    options: { project?: ProjectId; once?: boolean } = {}
+    options: { project?: ProjectId; once?: boolean; copy?: string } = {}
   ): Promise<Answer<M>> {
     return this.#call(method, params, options)
   }
@@ -566,7 +571,7 @@ export class Engine {
   async read<M extends ReadMethod>(
     method: M,
     params: Params<M>,
-    options: { project?: ProjectId; once?: boolean } = {}
+    options: { project?: ProjectId; once?: boolean; copy?: string } = {}
   ): Promise<Read<Answer<M>>> {
     const result = await this.#ask(method, params, options)
     const said = result.as_of?.at
@@ -582,7 +587,7 @@ export class Engine {
   async #call<T>(
     method: string,
     params: unknown,
-    options: { project?: ProjectId; once?: boolean }
+    options: { project?: ProjectId; once?: boolean; copy?: string }
   ): Promise<T> {
     const result = await this.#ask(method, params, options)
     return (result.ok ?? null) as T
@@ -595,6 +600,7 @@ export class Engine {
     params: unknown,
     options: {
       project?: ProjectId
+      copy?: string
       command?: CommandId
       once?: boolean
       notAfter?: number
@@ -623,6 +629,7 @@ export class Engine {
       id,
       method,
       project: options.project,
+      ...(options.copy !== undefined && { copy: options.copy }),
       command: options.command,
       not_after: hostTime(options.notAfter, this.#offset ?? options.ahead),
       params: params as JsonValue,
@@ -668,7 +675,7 @@ export class Engine {
     params: Params<M>,
     project?: ProjectId,
     command: CommandId = newId(),
-    { once = false, notAfter, ahead }: CommandOptions = {}
+    { once = false, notAfter, ahead, copy }: CommandOptions = {}
   ): Promise<Answered<M>> {
     let went = false
     const sent = () => void (went = true)
@@ -676,6 +683,7 @@ export class Engine {
       try {
         const result = await this.#ask(method, params, {
           project,
+          copy,
           command,
           once,
           notAfter,
@@ -697,6 +705,113 @@ export class Engine {
       }
     }
   }
+
+  /**
+   * This engine as a Pane that works in `copy`, a Copy of its Project's
+   * folder, reaches it (ADR 0145, decision 10): the same connection, and
+   * every call, command and stream of a Project's names the Copy, so
+   * what a module does there, as git's status or a folder's files, is
+   * the Copy's with no word of it from the Pane. What is no Project's
+   * goes as it is: the kernel's own `projects.*`, the window's, and a
+   * call that names no Project. With no Copy it is this engine itself,
+   * and one Copy's view is one object, so what is kept by its engine is
+   * kept once.
+   */
+  in(copy: string | undefined): Engine {
+    if (copy === undefined) return this
+    const kept = this.#views.get(copy)
+    if (kept) return kept
+    // Whether `method`, asked of `project`, acts in a Project's folder.
+    const placed = (method: string, project: ProjectId | undefined) =>
+      project !== undefined &&
+      !method.startsWith("projects.") &&
+      !method.startsWith("window.")
+    const named = <T extends object>(
+      method: string,
+      project: ProjectId | undefined,
+      options: T | undefined
+    ): T & { copy?: string } => ({
+      ...(options as T),
+      ...(placed(method, project) && { copy }),
+    })
+    const over: Partial<Record<keyof Engine, unknown>> = {
+      in: (other: string | undefined) => this.in(other),
+      call: (method: never, params: never, options: { project?: ProjectId }) =>
+        this.call(method, params, named(method, options?.project, options)),
+      read: (method: never, params: never, options: { project?: ProjectId }) =>
+        this.read(method, params, named(method, options?.project, options)),
+      command: (
+        method: never,
+        params: never,
+        project?: ProjectId,
+        command?: CommandId
+      ) =>
+        this.commandAt(
+          method,
+          params,
+          project,
+          command,
+          named(method, project, {})
+        ).then(({ answer }) => answer),
+      commandAt: (
+        method: never,
+        params: never,
+        project?: ProjectId,
+        command?: CommandId,
+        options?: CommandOptions
+      ) =>
+        this.commandAt(
+          method,
+          params,
+          project,
+          command,
+          named(method, project, options)
+        ),
+      run: (call: CommandCall, project?: ProjectId) =>
+        this.commandAt(
+          call.method,
+          call.params as never,
+          project,
+          call.command,
+          named(call.method, project, {})
+        ).then(({ answer }) => answer),
+      stream: (
+        project: ProjectId | undefined,
+        method: never,
+        params: never,
+        onPiece: never,
+        onEnd: never,
+        options?: { once?: boolean }
+      ) =>
+        this.stream(
+          project,
+          method,
+          params,
+          onPiece,
+          onEnd,
+          named(method, project, options)
+        ),
+    }
+    // The rest is the engine's own, asked of the engine itself: its
+    // private parts are its alone.
+    // Each of the engine's own methods bound once, so a view's is one
+    // function however often it is read.
+    const bound = new Map<PropertyKey, unknown>()
+    const view = new Proxy(this, {
+      get(target, key) {
+        if (Object.hasOwn(over, key)) return over[key as keyof Engine]
+        const value: unknown = Reflect.get(target, key, target)
+        if (typeof value !== "function") return value
+        if (!bound.has(key)) bound.set(key, value.bind(target))
+        return bound.get(key)
+      },
+    })
+    this.#views.set(copy, view)
+    return view
+  }
+
+  /** Each Copy's view of this engine, made once ({@link in}). */
+  readonly #views = new Map<string, Engine>()
 
   /** Runs a command made elsewhere, as a Pane's args carry one. */
   run(call: CommandCall, project?: ProjectId): Promise<unknown> {
@@ -762,11 +877,12 @@ export class Engine {
     params: Params<M> | (() => Params<M>),
     onPiece: (piece: Answer<M>) => void,
     onEnd: (refusal?: Refusal, error?: Error) => void,
-    { once = false }: { once?: boolean } = {}
+    { once = false, copy }: { once?: boolean; copy?: string } = {}
   ): () => void {
     const id = this.#nextId++
     const hearing: Hearing = {
       project,
+      ...(copy !== undefined && { copy }),
       method,
       params: params as JsonValue | (() => JsonValue),
       onPiece: onPiece as (piece: unknown) => void,
@@ -1101,6 +1217,7 @@ export class Engine {
       type: "stream",
       id,
       project: hearing.project,
+      ...(hearing.copy !== undefined && { copy: hearing.copy }),
       method: hearing.method,
       params:
         typeof hearing.params === "function"

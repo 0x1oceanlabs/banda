@@ -29,6 +29,7 @@ function GitRows({
   engine,
   project,
   thread,
+  copy,
   harness,
   open,
   opening,
@@ -89,7 +90,7 @@ function GitRows({
           icon={<FileDiffIcon />}
           title="Open the Diff on what is not committed yet"
           end={<DiffCounts added={status.added} removed={status.removed} />}
-          onClick={() => open(diffOn({ kind: "uncommitted" }))}
+          onClick={() => open(diffOn({ kind: "uncommitted" }, copy))}
         >
           Changes
           <span className="text-muted-foreground">
@@ -104,8 +105,8 @@ function GitRows({
 
 /** The Diff on `scope`: the branch's changes for Alt+D, what a commit
  * would take for the Changes row. */
-export const diffOn = (scope: Scope = CHANGES) =>
-  paneOf(diffPane, { scope, file: null })
+export const diffOn = (scope: Scope = CHANGES, copy?: string) =>
+  paneOf(diffPane, { scope, file: null, ...(copy !== undefined && { copy }) })
 
 /** Git's rows in Threads' Slot `thread.details`. */
 export const gitDetails: Filler<"thread.details"> = {

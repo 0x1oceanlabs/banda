@@ -65,12 +65,17 @@ type DiffArgs = {
   thread?: string | null
   /** The file to show once it is read, as a Thread's changed file opens. */
   file: string | null
+  /** The Copy of its Project's folder it shows, by its name (ADR 0145,
+   * decision 10), as one opened beside a Task that works in a Copy:
+   * every call of it names the Copy. None shows the Project's folder. */
+  copy?: string
 }
 
 export const diffPane = definePane<DiffArgs>({
   kind: "git.diff",
   name: "Diff",
-  title: () => "Diff",
+  // In a Copy, it says so: what it reverts there is the Copy's.
+  title: (args) => (args.copy === undefined ? "Diff" : `Diff · ${args.copy}`),
   detail: (args) => labelOf(args.scope),
   icon: FileDiffIcon,
   start: { scope: CHANGES, file: null },
@@ -84,12 +89,14 @@ export const diffPane = definePane<DiffArgs>({
 })
 
 function DiffPane({
-  engine,
+  engine: whole,
   project,
   args,
   update,
   close,
 }: PaneProps<DiffArgs>) {
+  // In a Copy, what it asks of git is the Copy's.
+  const engine = whole.in(args.copy)
   const scope = args.scope
   // As wide as a Thread holds its card beside the messages, the tree has
   // room beside the lines; narrower, as at half a screen, it would take
@@ -212,7 +219,12 @@ function DiffPane({
 
   return (
     <div ref={root} className="@container/diff flex h-full min-h-0 flex-col">
-      <PaneHeader title="Diff" icon={diffPane.icon} onClose={close}>
+      <PaneHeader
+        // In a Copy, it says so: what it reverts is the Copy's.
+        title={args.copy === undefined ? "Diff" : `Diff · ${args.copy}`}
+        icon={diffPane.icon}
+        onClose={close}
+      >
         <ScopeMenu
           engine={engine}
           project={project}

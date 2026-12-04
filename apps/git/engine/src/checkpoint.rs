@@ -22,6 +22,8 @@ const STARTED: &str = "turn.started";
 const ENDED: &str = "turn.ended";
 const REWOUND: &str = "thread.rewound";
 const DELETED: &str = "thread.deleted";
+/// A Thread's start, which names the Copy it works in.
+const THREAD_STARTED: &str = "thread.started";
 
 /// The name of git's listener of the turns, which the kernel keeps its
 /// place in the log by (ADR 0082, decision 6), and its `app.toml` declares
@@ -220,7 +222,24 @@ async fn on(project: &ModuleProject, event: &Event, late: bool) -> Result<(), Re
     let Some(thread) = &event.subject else {
         return Ok(());
     };
-    let Some(repo) = Repo::find(project).await? else {
+    // A Thread's start is heard only to be read as a turn's is.
+    if event.kind == THREAD_STARTED {
+        return Ok(());
+    }
+    // A turn's checkpoints are of the folder its Thread works in: its own
+    // Copy, when it has one (ADR 0145). What lets go of them reads the
+    // Project's own repository, whose refs every Copy of it shares, as
+    // the Copy may be gone by then.
+    let works = matches!(event.kind.as_str(), STARTED | ENDED);
+    let there = match works {
+        true => match works_in(project, event, thread).await? {
+            Some(there) => there,
+            // Its Copy is gone: there is no tree to keep.
+            None => return Ok(()),
+        },
+        false => project.outside_copy(),
+    };
+    let Some(repo) = Repo::find(&there).await? else {
         return Ok(());
     };
     match (event.kind.as_str(), turn_of(event)) {
@@ -265,6 +284,29 @@ async fn on(project: &ModuleProject, event: &Event, late: bool) -> Result<(), Re
         _ => {}
     }
     Ok(())
+}
+
+/// The Project as `thread` works in it: seen in its Copy, when its start
+/// names one (`thread.started`), none when that Copy is gone; else as it
+/// is.
+async fn works_in(
+    project: &ModuleProject,
+    event: &Event,
+    thread: &str,
+) -> Result<Option<ModuleProject>, Refusal> {
+    let filter = EventFilter {
+        module: event.module.clone().into(),
+        subject: Some(thread.to_owned()),
+        kinds: Some(vec![THREAD_STARTED.into()]),
+    };
+    let started = project.events_after(0, filter, 1).await?;
+    let copy = started
+        .first()
+        .and_then(|fact| fact.payload["copy"].as_str());
+    Ok(match copy {
+        Some(name) => project.in_copy(name).ok(),
+        None => Some(project.outside_copy()),
+    })
 }
 
 /// The facts of each turn of `thread` that began, the first first, from

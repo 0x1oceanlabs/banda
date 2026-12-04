@@ -83,8 +83,11 @@ export function ScopeMenu({
       async () =>
         thread === null
           ? []
-          : (await engine.call("agents.changes", { thread }, { project }))
-              .turns,
+          : (
+              await engine
+                .in(undefined)
+                .call("agents.changes", { thread }, { project })
+            ).turns,
       [engine, project, thread]
     )
   )

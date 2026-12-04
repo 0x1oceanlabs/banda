@@ -298,6 +298,8 @@ export function useSubagentLane(
   return {
     lanes,
     placed,
+    /** The Copy its Thread works in, by its name (ADR 0145). */
+    copy: view?.copy,
     drawn,
     own,
     harness,
@@ -362,7 +364,8 @@ export function SubagentBody({
   // What its entries ask. It forks, rewinds and tries nothing again: none
   // of them offers it here.
   const acts: ThreadActs = {
-    openDiff: (turn, path) => open(turnDiffPane(threadId, turn, path), "group"),
+    openDiff: (turn, path) =>
+      open(turnDiffPane(threadId, turn, path, lane.copy), "group"),
     openVisual: (visual) => open(paneOf(visualPane, visual), "group"),
     openThread: () => {},
     fork: () => {},

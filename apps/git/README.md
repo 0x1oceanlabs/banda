@@ -44,6 +44,12 @@ it.
   before anyone asks for one, as `invalid`, which a new Task's start
   shows (`projects.may_copy`).
 
+A turn's checkpoints are of the folder its Thread works in: its Copy,
+when its start names one (`checkpoint.rs`, which hears `thread.started`
+for it); their refs are the repository's, which every Copy of it shares.
+A Diff whose args name a Copy asks all it asks in that Copy
+(`Engine.in`), as the one a Task in a Copy opens beside itself.
+
 ## Its decisions
 
 [The index](../../docs/adr/README.md) says which of them still bind.
