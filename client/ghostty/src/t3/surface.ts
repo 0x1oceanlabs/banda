@@ -1,5 +1,5 @@
 import { isMacPlatform } from "./lib/shared";
-import { findIn, type Found } from "../find";
+import { cellsOf, findIn, type Found } from "../find";
 import { SELECTION_MULTI_CLICK_INTERVAL_MS } from "./lib/shared";
 import { collectWrappedTerminalLinkLine, extractTerminalLinks } from "./lib/terminal-links";
 import {
@@ -10,6 +10,7 @@ import {
   ghosttyCellWide,
   type GhosttyGrid,
   type GhosttyScrollbar,
+  type GhosttySelectionRange,
   type GhosttySnapshot,
   type GhosttyCursor,
   type GhosttyTheme,
@@ -645,6 +646,10 @@ export class GhosttyTerminalSurface {
   private originY = CONTENT_PADDING;
   private mountHeight = 0;
   private selectionEnd: { x: number; y: number } | null = null;
+  // Banda: where the screen's text for find starts, and the selection find
+  // made, so closing it lets go of that one alone.
+  private screenStart: { x: number; y: number } | null = null;
+  private foundShown: GhosttySelectionRange["screen"] | null = null;
   private selectionAnchorScreen: { x: number; y: number } | null = null;
   private selectionMode: "cell" | "word" | "line" = "cell";
   private selectionBase: {
@@ -1172,19 +1177,30 @@ export class GhosttyTerminalSurface {
   }
 
   // Banda: find (#1833). Where `query` shows on the whole screen, its
-  // scrollback too, from the top; and one of them shown as the selection,
-  // its row scrolled into view.
+  // scrollback too, from the top; one of them shown as the selection, its
+  // row scrolled into view; and that selection let go, if it is still the
+  // one find made.
   find(query: string): Found[] {
+    if (!query) return [];
     const screen = this.core.screenText();
-    return screen ? findIn(screen.text, screen.start, query) : [];
+    this.screenStart = screen?.start ?? null;
+    return screen ? findIn(screen.text, screen.start.y, query) : [];
   }
 
-  showFound(found: Found): void {
-    this.clearPrimedCopy();
-    const start = { x: found.x, y: found.y, tag: 2 as const };
-    const end = { x: found.x + found.cells - 1, y: found.y, tag: 2 as const };
+  showFound(found: Found): boolean {
     this.core.revealScreenRow(found.y);
+    const row = this.core.screenPointToViewport(0, found.y)?.y;
+    if (row === undefined) return false;
+    // The row as Ghostty holds it now that it shows: its cells' text and
+    // widths say where each letter is.
+    const from = found.y === this.screenStart?.y ? this.screenStart.x : 0;
+    const cells = cellsOf(this.core.snapshot().grid, row, from, found);
+    if (!cells) return false;
+    this.clearPrimedCopy();
+    const start = { x: cells.first, y: found.y, tag: 2 as const };
+    const end = { x: cells.last, y: found.y, tag: 2 as const };
     this.core.setSelection(start, end);
+    this.foundShown = this.core.selectionRange();
     this.selectionAnchorScreen = { x: start.x, y: start.y };
     this.selectionEnd = this.core.screenPointToViewport(end.x, end.y);
     this.selectionMode = "cell";
@@ -1192,6 +1208,14 @@ export class GhosttyTerminalSurface {
     this.options.onSelectionChange();
     this.forceFullRender = true;
     this.requestRender();
+    return true;
+  }
+
+  clearFound(): void {
+    const now = this.core.selectionRange();
+    const shown = this.foundShown;
+    this.foundShown = null;
+    if (now && shown && JSON.stringify(now) === JSON.stringify(shown)) this.clearSelection();
   }
 
   scrollToBottom(): void {

@@ -26,6 +26,12 @@ Import paths, so the files find each other here, and the tests import
 `vitest` instead of T3's `vite-plus/test`. And these changes, marked
 `Banda:` in `src/t3/`, that a newer pin keeps by hand:
 
+- find (#1833): the core gives the whole screen's text, its scrollback
+  too, a line a row (`screenText`), and scrolls a row into view
+  (`revealScreenRow`); the surface finds in it (`find`, Banda's
+  `src/find.ts`), shows a place as the selection, its cells read from the
+  row as Ghostty drew it (`showFound`), and lets go of that selection
+  alone (`clearFound`);
 - the canvas has alpha, and the default background is left clear rather
   than filled, so the Pane's tile shows through it (ADR 0023);
 - a row is whole screen pixels tall and starts on a screen pixel's edge, at

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { beforeAll, expect, it, vi } from "vitest"
-import { findIn } from "./find"
+import { cellsOf, findIn } from "./find"
 import { GhosttyTerminalCore } from "./t3/core"
 
 beforeAll(() => {
@@ -19,16 +19,16 @@ const THEME = {
   cursor: { r: 255, g: 255, b: 255 },
 }
 
-it("finds words in any case, a row each, after wide letters in their cell", () => {
-  const text = "make build\n\nok: Build done\n漢字 build"
-  expect(findIn(text, { x: 0, y: 5 }, "BUILD")).toEqual([
-    { x: 5, y: 5, cells: 5 },
-    { x: 4, y: 7, cells: 5 },
-    { x: 5, y: 8, cells: 5 },
+it("finds words in any case, a row each, at their offsets in the row", () => {
+  const text = "make build\n\nok: Build done\nİstanbul BUILD"
+  expect(findIn(text, 5, "build")).toEqual([
+    { y: 5, at: 5, length: 5 },
+    { y: 7, at: 4, length: 5 },
+    { y: 8, at: 9, length: 5 },
   ])
-  expect(findIn(text, { x: 0, y: 0 }, "")).toEqual([])
-  // Its first row may start past the first column.
-  expect(findIn("ab", { x: 3, y: 0 }, "b")).toEqual([{ x: 4, y: 0, cells: 1 }])
+  // Not by the locale: FILE is file anywhere.
+  expect(findIn("a file", 0, "FILE")).toEqual([{ y: 0, at: 2, length: 4 }])
+  expect(findIn(text, 0, "")).toEqual([])
 })
 
 it("reads the whole screen, the scrollback too, a line a row", async () => {
@@ -37,8 +37,8 @@ it("reads the whole screen, the scrollback too, a line a row", async () => {
     const lines = Array.from({ length: 12 }, (_, n) => `line ${n}`)
     core.write(lines.join("\r\n") + "\r\n" + "x".repeat(25))
     const screen = core.screenText()!
-    const found = findIn(screen.text, screen.start, "line 3")
-    expect(found).toEqual([{ x: 0, y: screen.start.y + 3, cells: 6 }])
+    const found = findIn(screen.text, screen.start.y, "line 3")
+    expect(found).toEqual([{ y: screen.start.y + 3, at: 0, length: 6 }])
     // A line longer than a row wraps: each row is a line of its own.
     expect(screen.text.split("\n").slice(-2)).toEqual(["x".repeat(20), "xxxxx"])
     // The Person's selection stays as it was: none.
@@ -47,6 +47,28 @@ it("reads the whole screen, the scrollback too, a line a row", async () => {
     const bar = core.scrollbarState()!
     expect(found[0]!.y).toBeGreaterThanOrEqual(bar.offset)
     expect(found[0]!.y).toBeLessThan(bar.offset + bar.len)
+  } finally {
+    core.dispose()
+  }
+})
+
+it("takes the cells Ghostty drew a place in: after wide letters, emoji and marks", async () => {
+  const core = await GhosttyTerminalCore.create(30, 3, 8, 16, THEME, () => {})
+  try {
+    core.write("漢字 ✅ e\u0301 build here")
+    const screen = core.screenText()!
+    const [found] = findIn(screen.text, screen.start.y, "build")
+    const row = core.screenPointToViewport(0, found!.y)!.y
+    // 漢 字 take 2 cells each, ✅ 2, é 1: build starts at cell 10.
+    expect(cellsOf(core.snapshot().grid, row, screen.start.x, found!)).toEqual({
+      first: 10,
+      last: 14,
+    })
+    const [wide] = findIn(screen.text, screen.start.y, "字")
+    expect(cellsOf(core.snapshot().grid, row, screen.start.x, wide!)).toEqual({
+      first: 2,
+      last: 3,
+    })
   } finally {
     core.dispose()
   }
