@@ -80,7 +80,10 @@ for (const line of log
 
 const work = mkdtempSync(join(tmpdir(), "banda-contract-"))
 try {
-  const archive = execFileSync("git", ["archive", base, GENERATED])
+  // The generated types are over Node's megabyte for a child's output.
+  const archive = execFileSync("git", ["archive", base, GENERATED], {
+    maxBuffer: 1 << 28,
+  })
   execFileSync("tar", ["-x", "-C", work], { input: archive })
   cpSync(join(work, GENERATED), join(work, "old"), { recursive: true })
   cpSync(GENERATED, join(work, "new"), { recursive: true })
