@@ -84,7 +84,7 @@ The third track (Roma, 2026-11-13). Its rules are [the window](../window.md), it
 | WS6 the Top layer is one stack (ADR 0110, step 3) | Esc gives the caret back to the field it left |
 | WS7 actions by their owner, WS8 the window names no App | nothing on the screen; an App turned off takes its Settings section with it |
 | WS9 changes come as events | `banda project add` shows in an open window at once |
-| WS10 the device is a port, WS11 the road of a theme | a theme picked in a browser tab is the one the desktop window shows |
+| WS10 the device is a port, WS11 the road of a theme | a browser tab shows its machine's theme and follows it as it changes (ADR 0146) |
 
 ### 5. The other stories
 

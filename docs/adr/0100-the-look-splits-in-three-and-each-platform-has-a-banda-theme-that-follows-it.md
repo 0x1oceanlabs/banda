@@ -75,6 +75,10 @@ Research, the same day: `docs/research/2026-11-09-platform-themes.md`
    - Where the web works a theme out is decided with the web (stage 4).
      The resolver is a pure function, so it can run on the host with the
      device's inputs sent, or in the page as WebAssembly.
+   - _Decided 2026-12-03 by
+     [ADR 0146](0146-a-device-with-no-machine-of-its-own-shows-the-look-of-the-machine-that-serves-it.md):
+     a machine works it out. A browser tab and the phone show the look of
+     the machine that serves them, and no resolver runs in the page._
 
 2. **Banda ships one theme of its own and one theme per platform.**
 
