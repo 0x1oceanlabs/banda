@@ -5,9 +5,13 @@
 //! checkpoints on. The Project's log keeps what the Thread said, as after a
 //! rewind, since the log is never rewritten (ADR 0002, decision 6).
 //!
-//! A Thread has no git worktree of its own yet (ADR 0034: later), so no
-//! folder goes: the Project's stays, and so does a scratch Thread's, as
-//! Banda deletes no folder it made by itself (ADR 0046, decision 5).
+//! The Project's folder stays, and so does a scratch Thread's, as Banda
+//! deletes no folder it made by itself (ADR 0046, decision 5). A Copy the
+//! Thread worked in is settled once (ADR 0145, decision 5): it goes when
+//! no other Thread works there and nothing would be lost, or its Person
+//! said it goes; else it stays, the Project's from then on. [`let_go`]
+//! does it after the delete, and [`sweep_copies`] as the Project opens,
+//! for one the engine's stop left unsettled.
 
 use crate::images::Images;
 use crate::live::Live;
@@ -44,9 +48,58 @@ pub fn delete(
     emit(tx, author, thread, &Fact::ThreadDeleted { thread })?;
     // A fork works where its source does: the Copy stays while one does.
     Ok(match summary.copy {
-        Some(copy) if store::threads_in_copy(tx.sql(), &copy)? == 0 => Some(copy),
+        Some(copy) if store::threads_in_copy(tx.sql(), &copy)? == 0 => {
+            // It is to settle from now, should the engine stop first.
+            store::keep_copy(tx.sql(), &copy, tx.now())?;
+            Some(copy)
+        }
         _ => None,
     })
+}
+
+/// How old a Copy no Thread works in is before the sweep takes it: one
+/// just made is a Task's that is being written.
+const SETTLED_MS: i64 = 10 * 60 * 1000;
+
+/// Settles the Copies this App left unsettled, as a Project first opens
+/// (ADR 0145, decision 5): one whose Task was deleted as the engine
+/// stopped, or was never written. As a deleted Task's, it goes when
+/// nothing would be lost, and stays otherwise, the Project's from then
+/// on: each is looked at once. One a Thread works in by now is left.
+pub async fn sweep_copies(project: ModuleProject) {
+    let before = banda_kernel::now_ms() - SETTLED_MS;
+    let unused = project
+        .read(move |sql| store::unsettled_copies(sql, before))
+        .await;
+    let Ok(unused) = unused else {
+        return;
+    };
+    for name in unused {
+        // One a Thread works in, as a send sent again took it, is that
+        // Task's: nothing to do but forget it.
+        let asked = name.clone();
+        let taken = project
+            .read(move |sql| store::threads_in_copy(sql, &asked))
+            .await;
+        let Ok(taken) = taken else {
+            continue;
+        };
+        if taken == 0 && project.copies().iter().any(|copy| copy.name == name) {
+            match project.remove_copy(&name, false).await {
+                Ok(()) => tracing::info!(copy = %name, "a Copy no Task works in was removed"),
+                Err(kept) if kept.code == banda_kernel::Code::Conflict => {
+                    tracing::info!(copy = %name, why = %kept.message, "a Copy no Task works in stays");
+                }
+                Err(failed) => {
+                    tracing::warn!(copy = %name, why = %failed.message, "a Copy no Task works in was not removed");
+                }
+            }
+        }
+        let settled = name.clone();
+        let _ = project
+            .write(move |tx| store::forget_copy(tx.sql(), &settled))
+            .await;
+    }
 }
 
 /// The Copy a deleted Thread leaves, which no other works in, and whether
@@ -82,6 +135,10 @@ pub fn let_go(live: &Arc<Live>, project: &ModuleProject, thread: ThreadId, copy:
                 tracing::info!(copy = %name, why = %kept.message, "a deleted Task's Copy stays");
             }
         }
+        // Gone or kept, it is settled: the Project's from now on.
+        let _ = of
+            .write(move |tx| store::forget_copy(tx.sql(), &name))
+            .await;
     });
     let data = project.data();
     tokio::spawn(sweep(project.clone(), Images::of(data)));

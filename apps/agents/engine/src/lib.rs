@@ -166,6 +166,9 @@ pub struct Agents {
     lays: laying::LaysOut,
     /// The moves asked and not ended (ADR 0125).
     moves: Arc<moving::Moves>,
+    /// The Projects whose Copies were looked over as they first opened
+    /// ([`deleting::sweep_copies`]).
+    swept: Arc<std::sync::Mutex<std::collections::HashSet<banda_kernel::ProjectId>>>,
     /// The roads a move's job takes, which the engine gives.
     carries: moving::Carries,
 }
@@ -243,6 +246,7 @@ impl Agents {
             names: false,
             lays: laying::LaysOut::new(),
             moves: Arc::default(),
+            swept: Arc::default(),
             carries: moving::Carries::new(),
         }
     }
@@ -1520,10 +1524,23 @@ impl Agents {
                 let id = call.command_id()?.to_string();
                 let name = banda_kernel::copy_named(&message.text, &id);
                 let new = !project.copies().iter().any(|one| one.name == name);
+                // Kept before it is made, and again as a send sent again
+                // finds it, so one whose Task is never written is found
+                // (`deleting::sweep_copies`), and none is taken from under
+                // a Task being written.
+                let kept = name.clone();
+                project
+                    .write(move |tx| store::keep_copy(tx.sql(), &kept, tx.now()))
+                    .await?;
                 let made = match new {
                     true => project.make_copy(&name).await.map(|_| ()),
                     false => Ok(()),
                 };
+                if made.is_err() {
+                    let unmade = name.clone();
+                    let forgotten = project.write(move |tx| store::forget_copy(tx.sql(), &unmade));
+                    forgotten.await?;
+                }
                 match made {
                     Ok(()) => {
                         start.copy = Some(name.clone());
@@ -1580,6 +1597,13 @@ impl Agents {
             };
             if unused && let Err(refused) = project.remove_copy(name, false).await {
                 tracing::warn!(%refused, copy = %name, "a Copy stayed of a Task that did not start in it");
+            }
+        }
+        // Its Task is written, or it is gone: it is settled.
+        if let Some(name) = made.clone() {
+            let settled = project.write(move |tx| store::forget_copy(tx.sql(), &name));
+            if let Err(error) = settled.await {
+                tracing::warn!(%error, "a Copy that is settled was not forgotten");
             }
         }
         sent
@@ -2086,6 +2110,11 @@ impl Module for Agents {
     /// account changed (ADR 0040, decision 4).
     async fn opened(&self, project: ModuleProject) -> Result<(), Error> {
         self.moves.opened(&project);
+        // Once for a Project, as the engine starts: nothing of this run
+        // is in its way then.
+        if self.swept.lock().unwrap().insert(project.id()) {
+            tokio::spawn(deleting::sweep_copies(project.clone()));
+        }
         let agents = old_agents::read(project.data());
         project
             .write(move |tx| {
