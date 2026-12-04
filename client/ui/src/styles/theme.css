@@ -44,6 +44,8 @@
   --color-account-3: var(--account-3);
   --color-account-4: var(--account-4);
   --color-account-5: var(--account-5);
+  --color-channel-dev: var(--channel-dev);
+  --color-channel-local: var(--channel-local);
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);

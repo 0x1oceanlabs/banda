@@ -129,6 +129,7 @@ export function BandaMark({
   beat = "",
   current = false,
   failedSubagents = 0,
+  tile,
   label,
   className,
 }: {
@@ -167,6 +168,9 @@ export function BandaMark({
   /** How many of its Thread's sub-agents failed while it works: the
    * Agent's tile then shows a red satellite (ADR 0103, decision 13). */
   failedSubagents?: number
+  /** The class of the logo's lower tile, which no state changes: the bar
+   * draws which Banda it is there (ADR 0141, decision 5). */
+  tile?: string
   /** Names the mark for a screen reader; without it the mark is decoration. */
   label?: string
   className?: string
@@ -252,6 +256,7 @@ export function BandaMark({
             height="45"
             rx="15"
             fill="currentColor"
+            className={tile}
           />
         </>
       )}

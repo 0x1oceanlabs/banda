@@ -1087,3 +1087,9 @@ test("a working Thread's Mark shows a failed sub-agent as a red satellite, and o
     'data-satellite="failed"'
   )
 })
+
+test("the logo's lower tile takes the class it is given, and the others none", () => {
+  const drawn = renderToStaticMarkup(<BandaMark tile="fill-channel-dev" />)
+  expect(drawn).toMatch(/<rect x="52"[^>]*class="fill-channel-dev"/)
+  expect(drawn.match(/fill-channel-dev/g)).toHaveLength(1)
+})

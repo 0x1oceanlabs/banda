@@ -59,6 +59,8 @@ pub enum Group {
     Sign,
     /// An account's emblem (ADR 0093).
     Account,
+    /// Which Banda it is (ADR 0141, decision 5).
+    Channel,
     /// The terminal's colours.
     Terminal,
     /// The gaps and the bar.
@@ -97,6 +99,7 @@ impl Group {
             Group::Chat => "chat",
             Group::Sign => "sign",
             Group::Account => "account",
+            Group::Channel => "channel",
             Group::Terminal => "terminal",
             Group::Layout => "layout",
             Group::Radius => "radius",
@@ -180,6 +183,9 @@ pub const TOKENS: &[Token] = list! {
         "account-own", "account-claude", "account-1", "account-2", "account-3",
         "account-4", "account-5",
     ];
+    // Which Banda it is, Banda Dev's and a checkout's, as their icons and
+    // the tray's mark have it: the logo's lower tile (ADR 0141, decision 5).
+    Channel Colour ["channel-dev", "channel-local"];
     Terminal Colour [
         "selection", "selection-foreground", "cursor", "ansi-0", "ansi-1",
         "ansi-2", "ansi-3", "ansi-4", "ansi-5", "ansi-6", "ansi-7", "ansi-8",
@@ -279,6 +285,10 @@ const FIXED: &[(&str, &str, &str)] = &[
     // Ultracode and Codex's Ultra, as the design reference has it (ADR
     // 0031, decision 3; ADR 0103, decision 31).
     ("effort-top", "#c026d3", "#e879f9"),
+    // Banda Dev's and a checkout's colour, as client/desktop/src/channel.ts
+    // names it, the same in both themes (ADR 0141, decision 5).
+    ("channel-dev", "#f26b1d", "#f26b1d"),
+    ("channel-local", "#f5c542", "#f5c542"),
     // An Agent at work, as its Group's plate shows it (ADR 0065).
     ("working", "oklch(0.6 0.15 255)", "oklch(0.72 0.13 255)"),
     // A Project's sign, when the Person picks a colour: a quiet palette

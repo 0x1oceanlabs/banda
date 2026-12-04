@@ -503,6 +503,7 @@ mod tests {
                     named: None,
                     version: None,
                     build: None,
+                    channel: None,
                     apps: vec![],
                     door: None,
                 };
