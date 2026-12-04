@@ -36,6 +36,7 @@ mod deleting;
 mod doing;
 mod drive;
 mod effects;
+mod entries;
 mod full_access;
 mod handoff;
 mod images;
@@ -83,6 +84,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use changes::{ChangesAsk, TurnChanges};
 use doing::ThreadsDoing;
+use entries::{EntriesAsk, TaskEntries};
 use full_access::Chosen;
 use images::Images;
 use issues::{AnswerIssue, DraftIssue};
@@ -437,9 +439,16 @@ banda_kernel::methods! {
         /// and Harness, what it was last asked, how its latest turn stands,
         /// and the Questions it waits on.
         call tasks(Nothing) -> ThreadList, Read, tool "tasks", was "threads";
-        /// One Task of this Project as its Person reads it: its messages and
-        /// replies, its turns and what each may do now, and its settings.
-        call task(OneThread) -> ThreadView, Read, tool "read";
+        /// One Task of this Project whole, as the window draws it: every
+        /// entry with all it holds, its turns and what each may do now,
+        /// and its settings. An Agent reads it with `entries`.
+        call task(OneThread) -> ThreadView, Read;
+        /// One Task of this Project, in few words: its latest messages
+        /// and replies whole, each call by its title and how it stands,
+        /// and how its turns stand. `earlier` in the answer says more came
+        /// before: pass it as `before`. `entry` reads one entry whole, as
+        /// a call with what its command printed.
+        call entries(EntriesAsk) -> TaskEntries, Read, tool "read";
         /// One sub-agent of a Thread, read only, as its Pane and its row
         /// opened in place show it: its record, its own entries and the
         /// Questions it asked, and the sub-agents it started (ADR 0103,
@@ -1236,6 +1245,48 @@ impl Agents {
             .await?;
         let view = found.ok_or_else(|| Refusal::not_found("There is no such Task."))?;
         Ok(ThreadView { at, ..view })
+    }
+
+    async fn entries(&self, call: Call, ask: EntriesAsk) -> Result<TaskEntries, Refusal> {
+        let EntriesAsk {
+            task: thread,
+            before,
+            entry,
+        } = ask;
+        if entry.is_some() && before.is_some() {
+            return Err(Refusal::invalid(
+                "`entry` reads one entry and `before` a page: give one of them.",
+            ));
+        }
+        let (at, read) = call
+            .project()
+            .view(move |sql| {
+                let Some(task) = store::thread(sql, thread)? else {
+                    return Ok(None);
+                };
+                let turns = store::turns(sql, thread)?;
+                // One entry is one row; a page reads the Task's.
+                if let Some(entry) = entry {
+                    let found = store::item(sql, entry)?.filter(|(of, _)| *of == thread);
+                    return Ok(Some(Err((task, turns, found.map(|(_, item)| item)))));
+                }
+                Ok(Some(Ok(entries::Kept {
+                    task,
+                    agent: store::agent_of(sql, thread)?,
+                    items: store::items(sql, thread)?,
+                    turns,
+                    subagents: store::subagents(sql, thread)?,
+                    crews: store::crews(sql, thread)?,
+                })))
+            })
+            .await?;
+        match read.ok_or_else(|| Refusal::not_found("There is no such Task."))? {
+            Ok(kept) => entries::page(at, kept, before),
+            Err((task, turns, entry)) => {
+                let entry = entry.ok_or_else(entries::missing)?;
+                Ok(entries::whole(at, task, &turns, entry))
+            }
+        }
     }
 
     async fn subagent(

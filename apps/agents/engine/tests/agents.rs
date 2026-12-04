@@ -6193,6 +6193,7 @@ async fn threads_one_thread_send_show_visual_and_preview_visual_are_an_agents_to
         "format": "uuid",
         "description": "The Task's ID, as `tasks` lists it."
     });
+    let read = tools[1].clone();
     assert_eq!(
         tools,
         json!([
@@ -6208,18 +6209,161 @@ async fn threads_one_thread_send_show_visual_and_preview_visual_are_an_agents_to
             },
             {
                 "name": "read",
-                "method": "agents.task",
+                "method": "agents.entries",
                 "kind": "call",
-                "description": "One Task of this Project as its Person reads it: its messages \
-                    and replies, its turns and what each may do now, and its settings.",
-                "schema": {
-                    "type": "object",
-                    "properties": { "task": thread },
-                    "required": ["task"]
-                }
+                "description": "One Task of this Project, in few words: its latest messages \
+                    and replies whole, each call by its title and how it stands, and how its \
+                    turns stand. `earlier` in the answer says more came before: pass it as \
+                    `before`. `entry` reads one entry whole, as a call with what its command \
+                    printed.",
+                "schema": read["schema"].clone()
             }
         ])
     );
+    let fields = read["schema"]["properties"].as_object().unwrap();
+    let mut names: Vec<_> = fields.keys().map(String::as_str).collect();
+    names.sort();
+    assert_eq!(names, ["before", "entry", "task"]);
+    assert_eq!(read["schema"]["properties"]["task"], thread);
+    assert_eq!(read["schema"]["required"], json!(["task"]));
+}
+
+/// An Agent reads a Task in few words (#331): a message with its text, a
+/// call by its title and how much it holds, no thought; and one entry
+/// whole when it asks for it.
+#[tokio::test]
+async fn an_agent_reads_a_task_in_few_words_and_one_entry_whole() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (task, view) = world.finish(None, "run the tests").await;
+    let read = (world.call(world.agent(), "agents.entries", json!({ "task": task })))
+        .await
+        .unwrap();
+    assert_eq!(read["task"]["id"], task);
+    assert_eq!(read["at"], json!(view.at));
+    let turns = json!([{ "id": view.turns[0].id, "state": "done" }]);
+    assert_eq!(read["turns"], turns);
+    assert_eq!(
+        (&read["earlier"], &read["whole"]),
+        (&Value::Null, &Value::Null)
+    );
+    let entries = read["entries"].as_array().unwrap();
+    let shown: Vec<&Item> = (view.items.iter())
+        .filter(|item| !matches!(item.body, Body::Thought { .. }))
+        .collect();
+    let ids: Vec<Value> = shown.iter().map(|item| json!(item.id)).collect();
+    let read_ids: Vec<Value> = entries.iter().map(|entry| entry["id"].clone()).collect();
+    assert_eq!(read_ids, ids, "every entry but a thought, in its order");
+    assert_eq!(
+        entries[0],
+        json!({
+            "id": shown[0].id,
+            "turn": view.turns[0].id,
+            "by": "person",
+            "at": shown[0].at,
+            "body": { "kind": "message", "text": "run the tests" }
+        })
+    );
+    let call = (entries.iter())
+        .find(|entry| entry["body"]["kind"] == "tool")
+        .expect("its call");
+    let printed = "test one ... ok\ntest two ... ok\n";
+    assert_eq!(call["by"], "agent");
+    assert_eq!(
+        (&call["body"]["status"], &call["body"]["holds"]),
+        (&json!("done"), &json!(printed.chars().count()))
+    );
+    let mut fields: Vec<&str> = (call["body"].as_object().unwrap().keys())
+        .map(String::as_str)
+        .collect();
+    fields.sort();
+    assert_eq!(fields, ["holds", "kind", "status", "title", "tool"]);
+
+    // One entry whole: what its command printed.
+    let ask = json!({ "task": task, "entry": call["id"] });
+    let whole = (world.call(world.agent(), "agents.entries", ask))
+        .await
+        .unwrap();
+    assert_eq!(whole["whole"]["body"]["output"]["text"], printed);
+    assert_eq!((&whole["entries"], &whole["turns"]), (&json!([]), &turns));
+
+    // A message whole names the turn it asked for, as on the page.
+    let ask = json!({ "task": task, "entry": shown[0].id });
+    let whole = (world.call(world.agent(), "agents.entries", ask))
+        .await
+        .unwrap();
+    assert_eq!(whole["whole"]["body"]["text"], "run the tests");
+    assert_eq!(whole["turns"], turns);
+
+    // One entry or a page, not both.
+    let ask = json!({ "task": task, "entry": call["id"], "before": call["id"] });
+    let refused = (world.call(world.agent(), "agents.entries", ask))
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code, Code::Invalid);
+
+    let ask = json!({ "task": task, "entry": ItemId::new() });
+    let refused = (world.call(world.agent(), "agents.entries", ask))
+        .await
+        .unwrap_err();
+    assert_eq!(
+        (refused.code, refused.message.as_str()),
+        (Code::NotFound, "This Task has no such entry.")
+    );
+}
+
+/// A long Task is read a page at a time, the latest first, and a long
+/// message keeps its start and its end (#331).
+#[tokio::test]
+async fn a_long_task_is_read_in_pages_and_a_long_message_keeps_its_ends() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let long = format!("start {} end", "x".repeat(9_000));
+    let (task, _) = world.finish(None, &long).await;
+    for _ in 0..3 {
+        world.finish(Some(&task), &long).await;
+    }
+    let (_, view) = world.finish(Some(&task), "the last").await;
+    let shown: Vec<Value> = (view.items.iter())
+        .filter(|item| !matches!(item.body, Body::Thought { .. }))
+        .map(|item| json!(item.id))
+        .collect();
+    assert!(shown.len() < view.items.len(), "the Agent thought");
+
+    let mut pages: Vec<Vec<Value>> = Vec::new();
+    let mut ask = json!({ "task": task });
+    loop {
+        let read = (world.call(world.agent(), "agents.entries", ask.clone()))
+            .await
+            .unwrap();
+        let entries = read["entries"].as_array().unwrap();
+        let size: usize = (entries.iter())
+            .map(|entry| entry["body"]["text"].as_str().map_or(0, str::len))
+            .sum();
+        assert!(size <= 25_000, "a page stays small: {size}");
+        pages.push(entries.iter().map(|entry| entry["id"].clone()).collect());
+        if pages.len() == 1 {
+            let last = entries.last().unwrap();
+            assert_eq!(last["body"]["text"], "You said: the last");
+            let cut = &entries[entries.len() - 3]["body"];
+            let text = cut["text"].as_str().unwrap();
+            assert!(text.starts_with("You said: start xxx"), "{text}");
+            assert!(text.ends_with("xxx end"), "{text}");
+            let left_out = cut["left_out"].as_u64().unwrap();
+            assert!(text.contains(&format!("\n[… {left_out} characters left out …]\n")));
+            assert_eq!(left_out, long.chars().count() as u64 + 10 - 4_000);
+        }
+        match &read["earlier"] {
+            Value::Null => break,
+            earlier => {
+                assert_eq!(earlier, &pages.last().unwrap()[0]);
+                ask = json!({ "task": task, "before": earlier });
+            }
+        }
+    }
+    assert!(pages.len() > 1, "it takes more than a page");
+    pages.reverse();
+    assert_eq!(pages.concat(), shown, "each entry once, in its order");
 }
 
 /// The Agent at work in a Thread, as its replies name it.
@@ -6516,6 +6660,17 @@ async fn an_agent_writes_to_another_thread_and_its_answer_comes_back() {
     assert!(said_in_a[5].starts_with(&from), "{}", said_in_a[5]);
     // An answer is not asked again.
     assert_eq!(world.thread(&b).await.turns.len(), 2);
+
+    // An Agent that reads B sees whose each message is (`agents.entries`):
+    // its Person's, its own Agent's, and A's Agent's, which asked.
+    let read = (world.call(world.agent(), "agents.entries", json!({ "thread": b })))
+        .await
+        .unwrap();
+    let by_whom: Vec<&str> = (read["entries"].as_array().unwrap().iter())
+        .filter(|entry| entry["body"]["kind"] == "message")
+        .map(|entry| entry["by"].as_str().unwrap())
+        .collect();
+    assert_eq!(by_whom, ["person", "agent", "another_agent", "agent"]);
 }
 
 #[tokio::test]

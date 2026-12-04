@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: proposed
 date: 2026-12-03
 ---
 
@@ -16,8 +16,6 @@ everything is an App._
 Roma, on 2026-12-03, after a real Agent wrote a deals App from the skill
 alone: what Apps will be asked for is not known yet, so the ground is
 made ready, for building on without breaking what was written.
-
-Roma accepted it on 2026-12-04, with variant A in decisions 3 and 4.
 
 ## Where it stands
 

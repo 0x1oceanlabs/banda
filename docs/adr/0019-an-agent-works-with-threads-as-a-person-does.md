@@ -78,7 +78,7 @@ Roma asked for the simple version: "не хочется усложнять, чт
      | Tool | Method | What it does |
      |---|---|---|
      | `threads` | `agents.threads` | The Threads of this Space |
-     | `read` | `agents.thread` | One Thread, as the window reads it |
+     | `read` | `agents.thread` | One Thread, as the window reads it _Since #331 its method is `agents.entries`: the Task in few words, a page at a time; `agents.task` is the window's read._ |
      | `send` | `agents.send` | Writes into a Thread, or starts one on a Harness |
      | `skill` | none: `banda_skill::topic` | A topic of the Banda skill |
 

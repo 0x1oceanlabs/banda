@@ -1,0 +1,590 @@
+//! A Task as an Agent reads it (`agents.entries`, its tool `read`): its
+//! entries in few words, the latest page of them, so a long Task does not
+//! fill its reader's context (#331). A message comes with its text; a
+//! call with its title, how it stands and how much it holds, never with
+//! what it holds; a thought not at all. A long message keeps its start
+//! and its end. `before` reads the page before ([`page`]), and `entry`
+//! one entry whole, its long texts shortened the same way ([`whole`]).
+//!
+//! `agents.task` answers the whole Task, as the window draws it; this is
+//! the same Task for a reader that pays for every character.
+
+use crate::model::{
+    Body, Crew, CrewId, CrewState, IssueState, Item, ItemId, PlanStep, QuestionState, Subagent,
+    SubagentId, SubagentState, ThreadId, ThreadSummary, ToolContent, ToolKind, ToolStatus, TurnId,
+    TurnState, TurnView,
+};
+use crate::rules::title::one_line;
+use banda_kernel::{AgentId, Participant, Refusal};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+/// What `agents.entries` is asked: a Task, and which of its entries.
+#[derive(Deserialize, TS, JsonSchema)]
+#[ts(export, export_to = "agents/")]
+pub struct EntriesAsk {
+    /// The Task's ID, as `tasks` lists it.
+    #[serde(alias = "thread")]
+    pub task: ThreadId,
+    /// An answer's `earlier`, to read the entries before that page.
+    #[serde(default)]
+    #[ts(optional)]
+    pub before: Option<ItemId>,
+    /// An entry's `id`, to read that one entry whole, in place of a page:
+    /// a call with what it holds and what its command printed, a long
+    /// message's middle.
+    #[serde(default)]
+    #[ts(optional)]
+    pub entry: Option<ItemId>,
+}
+
+/// What `agents.entries` answers: the Task, and a page of its entries in
+/// the order they came, or one entry whole.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[ts(export, export_to = "agents/")]
+pub struct TaskEntries {
+    /// The log position it is current at.
+    #[ts(type = "number")]
+    pub at: i64,
+    pub task: ThreadSummary,
+    /// The turns its entries here are of, in the order they were asked
+    /// for: how each stands, and why it ended when that is worth saying.
+    pub turns: Vec<TurnRead>,
+    /// The entries, the latest last.
+    pub entries: Vec<Entry>,
+    /// More came before: what to pass as `before` to read it.
+    #[ts(optional)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub earlier: Option<ItemId>,
+    /// The entry asked for by `entry`, whole.
+    #[ts(optional)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub whole: Option<Item>,
+}
+
+/// A turn, in few words.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[ts(export, export_to = "agents/")]
+pub struct TurnRead {
+    pub id: TurnId,
+    pub state: TurnState,
+    #[ts(optional)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+/// One entry, in few words.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[ts(export, export_to = "agents/")]
+pub struct Entry {
+    pub id: ItemId,
+    /// The turn it is of: for a message that asked for one, that turn.
+    #[ts(optional)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub turn: Option<TurnId>,
+    pub by: By,
+    /// When it was written, in milliseconds since the epoch.
+    #[ts(type = "number")]
+    pub at: i64,
+    pub body: Said,
+}
+
+/// Who wrote an entry.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export, export_to = "agents/")]
+pub enum By {
+    Person,
+    /// The Task's own Agent.
+    Agent,
+    /// Another Task's Agent, which asked this one or answers it.
+    AnotherAgent,
+}
+
+/// What an entry holds, in few words: each kind of [`Body`] but a
+/// thought.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[ts(export, export_to = "agents/")]
+pub enum Said {
+    Message {
+        text: String,
+        /// How many characters of its middle are left out, when it is
+        /// long: `entry` reads it whole.
+        #[ts(optional)]
+        #[serde(skip_serializing_if = "Option::is_none")]
+        left_out: Option<u32>,
+        /// How many images it carries.
+        #[ts(optional)]
+        #[serde(skip_serializing_if = "Option::is_none")]
+        images: Option<u32>,
+        /// It answers what this Task's Agent asked another Task's.
+        #[ts(as = "Option<bool>", optional)]
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        answers: bool,
+    },
+    Tool {
+        /// On one line: a long one keeps its start and its end.
+        title: String,
+        tool: ToolKind,
+        status: ToolStatus,
+        /// How many characters `entry` reads more: what it holds, what
+        /// its command printed, and what its title leaves out.
+        holds: u32,
+    },
+    Plan {
+        steps: Vec<PlanStep>,
+    },
+    Question {
+        title: String,
+        /// The answers it offers, by their names.
+        choices: Vec<String>,
+        state: QuestionState,
+        #[ts(optional)]
+        #[serde(skip_serializing_if = "Option::is_none")]
+        answer: Option<String>,
+        /// The plan the Agent asks to carry out, a long one's start and
+        /// end.
+        #[ts(optional)]
+        #[serde(skip_serializing_if = "Option::is_none")]
+        plan: Option<String>,
+        /// What each answer means.
+        #[ts(optional)]
+        #[serde(skip_serializing_if = "Option::is_none")]
+        note: Option<String>,
+        /// It has a form, which `entry` reads with what was filled in.
+        #[ts(as = "Option<bool>", optional)]
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        form: bool,
+    },
+    Notice {
+        text: String,
+    },
+    Moved {
+        from: String,
+        to: String,
+    },
+    Visual {
+        title: String,
+    },
+    Issue {
+        title: String,
+        state: IssueState,
+        #[ts(optional)]
+        #[serde(skip_serializing_if = "Option::is_none")]
+        url: Option<String>,
+    },
+    /// Where a sub-agent started: what its parent calls it, what it is
+    /// for, and how it stands.
+    Subagent {
+        subagent: SubagentId,
+        title: String,
+        #[ts(optional)]
+        #[serde(skip_serializing_if = "Option::is_none")]
+        role: Option<String>,
+        #[ts(optional)]
+        #[serde(skip_serializing_if = "Option::is_none")]
+        state: Option<SubagentState>,
+    },
+    Messaged {
+        subagent: SubagentId,
+        #[ts(optional)]
+        #[serde(skip_serializing_if = "Option::is_none")]
+        text: Option<String>,
+    },
+    /// Where a Crew started: its script's name, and how it stands.
+    Crew {
+        crew: CrewId,
+        title: String,
+        #[ts(optional)]
+        #[serde(skip_serializing_if = "Option::is_none")]
+        state: Option<CrewState>,
+    },
+}
+
+/// A Task as its store holds it, for [`page`].
+pub struct Kept {
+    pub task: ThreadSummary,
+    /// The Agent at work in it.
+    pub agent: Option<AgentId>,
+    pub items: Vec<Item>,
+    pub turns: Vec<TurnView>,
+    pub subagents: Vec<Subagent>,
+    pub crews: Vec<Crew>,
+}
+
+/// How many characters a page holds at most, each entry counted with
+/// what it costs beside its text; its latest entry comes whatever it
+/// holds.
+const PAGE: usize = 24_000;
+
+/// What an entry costs a page beside its text, in characters: its IDs,
+/// its time and its fields' names.
+const ENTRY: usize = 200;
+
+/// How many characters of a text a page keeps: longer, it keeps its start
+/// and its end.
+const TEXT: usize = 4_000;
+
+/// How many characters a title keeps on a page.
+const TITLE: usize = 200;
+
+/// How many characters of text an entry read whole keeps, over all its
+/// texts, and the least each of them keeps once that is spent.
+const WHOLE: usize = 40_000;
+const LEAST: usize = 400;
+
+/// One entry of the Task whole, its long texts shortened.
+pub fn whole(at: i64, task: ThreadSummary, turns: &[TurnView], mut entry: Item) -> TaskEntries {
+    let turn = entry.turn.or_else(|| asked(turns, entry.id));
+    shorten(&mut entry.body);
+    TaskEntries {
+        at,
+        task,
+        turns: turns_of(turns, turn.into_iter()),
+        entries: Vec::new(),
+        earlier: None,
+        whole: Some(entry),
+    }
+}
+
+/// A page of the Task's entries: those before `before`, or its latest.
+pub fn page(at: i64, kept: Kept, before: Option<ItemId>) -> Result<TaskEntries, Refusal> {
+    let Kept { items, turns, .. } = &kept;
+    let until = match before {
+        Some(before) => (items.iter().position(|item| item.id == before)).ok_or_else(missing)?,
+        None => items.len(),
+    };
+    // From the latest back, while the page has room: the first entry that
+    // has none is where more came before.
+    let mut entries: Vec<Entry> = Vec::new();
+    let mut room = PAGE;
+    let mut earlier = None;
+    for item in items[..until].iter().rev() {
+        let Some(body) = said(&item.body, &kept) else {
+            continue;
+        };
+        let size = ENTRY + size(&body);
+        if size > room && !entries.is_empty() {
+            earlier = entries.last().map(|entry| entry.id);
+            break;
+        }
+        room = room.saturating_sub(size);
+        entries.push(Entry {
+            id: item.id,
+            turn: item.turn.or_else(|| asked(turns, item.id)),
+            by: match item.author {
+                Participant::Person(_) => By::Person,
+                Participant::Agent(agent) if kept.agent.is_none_or(|own| own == agent) => By::Agent,
+                Participant::Agent(_) => By::AnotherAgent,
+            },
+            at: item.at,
+            body,
+        });
+    }
+    entries.reverse();
+    let turns = turns_of(turns, entries.iter().filter_map(|entry| entry.turn));
+    Ok(TaskEntries {
+        at,
+        task: kept.task,
+        turns,
+        entries,
+        earlier,
+        whole: None,
+    })
+}
+
+/// The refusal for an entry the Task has not.
+pub fn missing() -> Refusal {
+    Refusal::not_found("This Task has no such entry.")
+}
+
+/// The turn the message `item` asked for: a message names none itself.
+fn asked(turns: &[TurnView], item: ItemId) -> Option<TurnId> {
+    (turns.iter().find(|turn| turn.message == item)).map(|turn| turn.id)
+}
+
+/// The turns `of` names, in the Task's order, each once.
+fn turns_of(turns: &[TurnView], of: impl Iterator<Item = TurnId>) -> Vec<TurnRead> {
+    let of: Vec<TurnId> = of.collect();
+    let read = |turn: &TurnView| TurnRead {
+        id: turn.id,
+        state: turn.state,
+        reason: turn.reason.clone(),
+    };
+    (turns.iter().filter(|turn| of.contains(&turn.id)))
+        .map(read)
+        .collect()
+}
+
+/// An entry's body in few words; none for a thought. Each kind of entry
+/// is decided here, so a new one does not compile until it is.
+fn said(body: &Body, kept: &Kept) -> Option<Said> {
+    Some(match body {
+        Body::Thought { .. } => return None,
+        Body::Message {
+            text,
+            images,
+            answers,
+        } => {
+            let (text, left_out) = middle_out(text, TEXT);
+            Said::Message {
+                text,
+                left_out,
+                images: (!images.is_empty()).then_some(count(images.len())),
+                answers: *answers,
+            }
+        }
+        Body::Tool {
+            title,
+            tool,
+            status,
+            content,
+            output,
+        } => {
+            let (title, left_out) = title_line(title, TITLE);
+            let holds = content.iter().map(held).sum::<usize>()
+                + output.as_ref().map_or(0, |output| chars(&output.text));
+            Said::Tool {
+                title,
+                tool: *tool,
+                status: *status,
+                holds: count(holds + left_out),
+            }
+        }
+        Body::Plan { steps } => Said::Plan {
+            steps: steps.clone(),
+        },
+        Body::Question {
+            title,
+            choices,
+            state,
+            answer,
+            plan,
+            note,
+            form,
+            ..
+        } => Said::Question {
+            title: title_line(title, TEXT).0,
+            choices: choices.iter().map(|choice| choice.name.clone()).collect(),
+            state: *state,
+            answer: answer.clone(),
+            plan: plan.as_deref().map(|plan| middle_out(plan, TEXT).0),
+            note: note.clone(),
+            form: form.is_some(),
+        },
+        Body::Notice { text } => Said::Notice {
+            text: middle_out(text, TEXT).0,
+        },
+        Body::Moved { from, to, .. } => Said::Moved {
+            from: from.clone(),
+            to: to.clone(),
+        },
+        Body::Visual { title, .. } => Said::Visual {
+            title: title.clone(),
+        },
+        Body::Issue {
+            title, state, url, ..
+        } => Said::Issue {
+            title: title.clone(),
+            state: *state,
+            url: url.clone(),
+        },
+        Body::Subagent { subagent } => {
+            let record = kept.subagents.iter().find(|one| one.id == *subagent);
+            Said::Subagent {
+                subagent: *subagent,
+                title: record.map_or_else(String::new, |one| title_line(&one.title, TITLE).0),
+                role: record.and_then(|one| one.role.clone()),
+                state: record.map(|one| one.state),
+            }
+        }
+        Body::Messaged { subagent, text } => Said::Messaged {
+            subagent: *subagent,
+            text: text.as_deref().map(|text| middle_out(text, TEXT).0),
+        },
+        Body::Crew { crew } => {
+            let record = kept.crews.iter().find(|one| one.id == *crew);
+            Said::Crew {
+                crew: *crew,
+                title: record.map_or_else(String::new, |one| title_line(&one.title, TITLE).0),
+                state: record.map(|one| one.state),
+            }
+        }
+    })
+}
+
+/// How many characters of text an entry adds to a page.
+fn size(said: &Said) -> usize {
+    let of = |text: &Option<String>| text.as_deref().map_or(0, chars);
+    match said {
+        Said::Message { text, .. } | Said::Notice { text } => chars(text),
+        Said::Tool { title, .. }
+        | Said::Visual { title }
+        | Said::Issue { title, .. }
+        | Said::Subagent { title, .. }
+        | Said::Crew { title, .. } => chars(title),
+        Said::Plan { steps } => steps.iter().map(|step| chars(&step.text)).sum(),
+        Said::Question {
+            title,
+            choices,
+            answer,
+            plan,
+            note,
+            ..
+        } => {
+            let choices: usize = choices.iter().map(|choice| chars(choice)).sum();
+            chars(title) + choices + of(answer) + of(plan) + of(note)
+        }
+        Said::Messaged { text, .. } => of(text),
+        Said::Moved { from, to } => chars(from) + chars(to),
+    }
+}
+
+/// How many characters a call's content holds.
+fn held(content: &ToolContent) -> usize {
+    match content {
+        ToolContent::Text { text } => chars(text),
+        ToolContent::Diff { old, new, .. } => old.as_deref().map_or(0, chars) + chars(new),
+        ToolContent::Image { .. } | ToolContent::Terminal => 0,
+    }
+}
+
+/// Shortens the texts of an entry read whole, so that together they keep
+/// [`WHOLE`] characters: each in its order takes what is left of that,
+/// and [`LEAST`] once it is spent, so a call with many long diffs still
+/// shows a little of each.
+fn shorten(body: &mut Body) {
+    let mut left = WHOLE;
+    let mut cut = |text: &mut String| {
+        *text = middle_out(text, left.max(LEAST)).0;
+        left = left.saturating_sub(chars(text));
+    };
+    match body {
+        Body::Message { text, .. } | Body::Thought { text } | Body::Notice { text } => cut(text),
+        Body::Tool {
+            content, output, ..
+        } => {
+            // What its command printed first: it is what a reader asks
+            // a call for.
+            output.iter_mut().for_each(|output| cut(&mut output.text));
+            for one in content {
+                match one {
+                    ToolContent::Text { text } => cut(text),
+                    ToolContent::Diff { old, new, .. } => {
+                        cut(new);
+                        old.iter_mut().for_each(&mut cut);
+                    }
+                    ToolContent::Image { .. } | ToolContent::Terminal => {}
+                }
+            }
+        }
+        Body::Plan { steps } => steps.iter_mut().for_each(|step| cut(&mut step.text)),
+        Body::Question { plan, .. } => plan.iter_mut().for_each(cut),
+        Body::Issue { body, .. } => cut(body),
+        Body::Messaged { text, .. } => text.iter_mut().for_each(cut),
+        Body::Moved { .. } | Body::Visual { .. } | Body::Subagent { .. } | Body::Crew { .. } => {}
+    }
+}
+
+fn chars(text: &str) -> usize {
+    text.chars().count()
+}
+
+fn count(size: usize) -> u32 {
+    u32::try_from(size).unwrap_or(u32::MAX)
+}
+
+/// The start and the end of a `text` longer than `most` characters, three
+/// quarters and a quarter of `most`, and how many characters between
+/// them are left out; none for a text that fits.
+fn ends(text: &str, most: usize) -> Option<(&str, &str, usize)> {
+    let all = chars(text);
+    if all <= most {
+        return None;
+    }
+    let (head, tail) = (most - most / 4, most / 4);
+    let at = |nth: usize| {
+        text.char_indices()
+            .nth(nth)
+            .map_or(text.len(), |(at, _)| at)
+    };
+    Some((&text[..at(head)], &text[at(all - tail)..], all - most))
+}
+
+/// `text` in `most` characters at most: longer, its start and its end
+/// with a line between them that says how many characters are left out,
+/// which is the count it answers too.
+fn middle_out(text: &str, most: usize) -> (String, Option<u32>) {
+    match ends(text, most) {
+        None => (text.to_owned(), None),
+        Some((start, end, left_out)) => (
+            format!("{start}\n[… {left_out} characters left out …]\n{end}"),
+            Some(count(left_out)),
+        ),
+    }
+}
+
+/// `text` on one line, in `most` characters at most: longer, its start
+/// and its end with `…` between them, and how many characters are left
+/// out.
+fn title_line(text: &str, most: usize) -> (String, usize) {
+    let line = one_line(text);
+    match ends(&line, most) {
+        None => (line, 0),
+        Some((start, end, left_out)) => (format!("{start} … {end}"), left_out),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_short_text_is_whole_and_a_long_one_keeps_its_start_and_its_end() {
+        assert_eq!(middle_out("привіт", 6), ("привіт".to_owned(), None));
+        let long: String = ('a'..='z').cycle().take(100).collect();
+        let (text, left_out) = middle_out(&long, 20);
+        assert_eq!(left_out, Some(80));
+        assert_eq!(text, "abcdefghijklmno\n[… 80 characters left out …]\nrstuv");
+        // Cut between characters, never inside one.
+        let (text, left_out) = middle_out(&"ї".repeat(10), 4);
+        assert_eq!(left_out, Some(6));
+        assert!(text.starts_with("їїї\n") && text.ends_with("\nї"), "{text}");
+    }
+
+    #[test]
+    fn a_title_stays_on_one_line() {
+        assert_eq!(
+            title_line("cargo test\n  -p banda", 40).0,
+            "cargo test -p banda"
+        );
+        let (title, left_out) = title_line(&"ab ".repeat(40), 20);
+        assert_eq!((title.as_str(), left_out), ("ab ab ab ab ab  … ab ab", 99));
+    }
+
+    #[test]
+    fn an_entry_read_whole_keeps_so_much_text_over_all_it_holds() {
+        let diff = |n: usize| ToolContent::Diff {
+            path: format!("/work/{n}.rs"),
+            old: Some("o".repeat(30_000)),
+            new: "n".repeat(30_000),
+        };
+        let mut body = Body::Tool {
+            title: "Edit thirty files".into(),
+            tool: ToolKind::Edit,
+            status: ToolStatus::Done,
+            content: (0..30).map(diff).collect(),
+            output: None,
+        };
+        shorten(&mut body);
+        let Body::Tool { content, .. } = &body else {
+            unreachable!()
+        };
+        let kept: usize = content.iter().map(held).sum();
+        assert!(kept < WHOLE + 60 * (LEAST + 40), "{kept}");
+        // Each still shows a little.
+        assert!(content.iter().all(|one| held(one) > 2 * LEAST));
+    }
+}

@@ -14,6 +14,7 @@ import type { Defaults } from "./Defaults";
 import type { DeleteThread } from "./DeleteThread";
 import type { DraftIssue } from "./DraftIssue";
 import type { Edit } from "./Edit";
+import type { EntriesAsk } from "./EntriesAsk";
 import type { Forked } from "./Forked";
 import type { Found } from "./Found";
 import type { GoOn } from "./GoOn";
@@ -55,6 +56,7 @@ import type { Since } from "./Since";
 import type { SubagentView } from "./SubagentView";
 import type { Switch } from "./Switch";
 import type { TakePiece } from "./TakePiece";
+import type { TaskEntries } from "./TaskEntries";
 import type { ThreadList } from "./ThreadList";
 import type { ThreadView } from "./ThreadView";
 import type { ThreadsDoing } from "./ThreadsDoing";
@@ -76,10 +78,19 @@ export type AgentsMethods = {
  */
 tasks: CallMethod<Nothing, ThreadList>, 
 /**
- * One Task of this Project as its Person reads it: its messages and
- * replies, its turns and what each may do now, and its settings.
+ * One Task of this Project whole, as the window draws it: every
+ * entry with all it holds, its turns and what each may do now,
+ * and its settings. An Agent reads it with `entries`.
  */
 task: CallMethod<OneThread, ThreadView>, 
+/**
+ * One Task of this Project, in few words: its latest messages
+ * and replies whole, each call by its title and how it stands,
+ * and how its turns stand. `earlier` in the answer says more came
+ * before: pass it as `before`. `entry` reads one entry whole, as
+ * a call with what its command printed.
+ */
+entries: CallMethod<EntriesAsk, TaskEntries>, 
 /**
  * One sub-agent of a Thread, read only, as its Pane and its row
  * opened in place show it: its record, its own entries and the

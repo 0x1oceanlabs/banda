@@ -7,7 +7,7 @@
 //! Not a summary: a choice of whole items, as T3 Code makes it. The first
 //! request, the latest request and the latest reply go first, then the
 //! newest items back until the budget is spent. What is left out the
-//! Agent reads with Banda's `read` tool.
+//! Agent reads with Banda's `read` tool, a page at a time (`entries.rs`).
 
 use crate::model::{Body, Handed, Item, ThreadId, ToolStatus};
 use banda_kernel::Participant;
@@ -46,8 +46,9 @@ pub fn handoff(thread: ThreadId, from: &str, items: &[Item]) -> Option<History> 
     );
     if left_out > 0 {
         text.push_str(&format!(
-            " {left_out} earlier entries are left out: read the whole Task with Banda's \
-             `read` tool, task {thread}, when you need them."
+            " {left_out} earlier entries are left out: read them with Banda's `read` tool, \
+             task {thread}, when you need them. It answers the latest page, and `before` \
+             reads the page before."
         ));
     }
     text.push_str("]\n\n<history>\n");
@@ -82,7 +83,7 @@ pub fn missed(thread: ThreadId, on: &str, items: &[Item]) -> Option<History> {
     if left_out > 0 {
         text.push_str(&format!(
             " {left_out} entries are left out: read them with Banda's `read` tool, task \
-             {thread}."
+             {thread}. It answers the latest page, and `before` reads the page before."
         ));
     }
     text.push_str("]\n\n<missed>\n");
