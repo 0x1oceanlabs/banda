@@ -26,9 +26,12 @@ import { paneHost } from "@banda/ui/pane"
 import { type ReactNode, useContext, useEffect, useState } from "react"
 import type { Shows } from "../calls/sight"
 import { type Stores, StoresContext } from "../calls/stores"
+import { labelOf, showsOf, useLabel } from "../registry"
 import {
   AsideContext,
   FlowContext,
+  type Naming,
+  NamingContext,
   type Tiled,
   TilingContext,
 } from "../tiling/kept"
@@ -165,6 +168,16 @@ export function useKeptHere(
   return here
 }
 
+/** How the Window names its Panes where they are listed (`Naming`): what
+ * a Pane says it shows now, else its kind's name, with its kind's icon. */
+const NAMING: Naming = {
+  shows: showsOf,
+  useNamed: ({ id, pane }) => {
+    const { title, detail, Icon } = labelOf(pane, useLabel(id))
+    return { title, detail, Icon }
+  },
+}
+
 /** What the Window keeps outside React, for all it draws to read by
  * selector: the items and the calls (ADR 0088, decision 7), Here, and
  * the Tiling's workspaces as it draws them, with its port, the aside and
@@ -193,7 +206,9 @@ export function Kept({
           <TilingContext value={tiled.store}>
             <AsideContext value={tiled.aside}>
               <FlowContext value={tiled.flow}>
-                <RunContext value={run}>{children}</RunContext>
+                <NamingContext value={NAMING}>
+                  <RunContext value={run}>{children}</RunContext>
+                </NamingContext>
               </FlowContext>
             </AsideContext>
           </TilingContext>

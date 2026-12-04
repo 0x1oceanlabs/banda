@@ -221,7 +221,7 @@ export function usePick({
         break
       case "ArrowRight":
         if (at && unfolded(at)) to(1)
-        else if (at && !isCard(at)) expand(at)
+        else if (at && !isCard(at) && !at.hasAttribute("data-pane")) expand(at)
         break
       default:
         return

@@ -15,6 +15,8 @@ import { ProjectRows } from "./ProjectMenu"
 import { SectionView } from "./SectionView"
 import { PickList, useSidebarKeys } from "./PickList"
 import { Tabs } from "./Tabs"
+import { closes } from "../model/flat"
+import { useOpenPanes } from "../sources"
 import { useOrdered } from "./useOrdered"
 import { useSidebarView, ViewContext } from "./view"
 
@@ -62,7 +64,7 @@ export function Sidebar({
   // The other machines of `hosts.toml`, below this one's (ADR 0081): each
   // host's state by its name.
   const hosts = useHosts()
-  const ordering = useOrdered(projects, settings, state)
+  const ordering = useOrdered(projects, settings, state, useOpenPanes())
   const { ordered, now, list } = ordering
   // The aside, the keys' scope, goes to it alone, as the list's element.
   const { aside, ...keys } = useSidebarKeys(
@@ -73,8 +75,10 @@ export function Sidebar({
   )
   // The items of `host`, another machine, or this one's: grouped,
   // another machine's groups follow under its label.
-  const drawn = (host?: string) => {
-    const held = ordered.items.filter((item) => item.host === host)
+  const drawn = (host?: string, last = false) => {
+    const held = ordered.items.filter(
+      (item) => item.host === host && closes(item) === last
+    )
     return (
       held.length > 0 && (
         <SectionView
@@ -139,6 +143,7 @@ export function Sidebar({
                   machine's, and the foot says how it stands. */}
                   {settings.group === "project" &&
                     hosts.map((host) => part(host, drawn(host.name)))}
+                  {drawn(undefined, true)}
                 </PickList>
               </div>
             </ScrollArea>

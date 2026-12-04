@@ -7,7 +7,7 @@
  * decides the list (`sidebarOf`), the window keeps it still under the
  * hand. Pure, so plain tests cover it.
  */
-import type { Item } from "./flat"
+import { closes, type Item } from "./flat"
 
 /** Whether `item` draws a card: a Thread's, or a Project's that waits. */
 const card = (item: Item) =>
@@ -25,12 +25,15 @@ export function stillOf(
   fresh: readonly Item[]
 ): Item[] {
   const byKey = new Map(fresh.map((item) => [item.key, item]))
+  // The Panes, which close the list, come and go at once: none of them
+  // is above a card, so none moves one.
   const still = drawn.flatMap((item): Item[] => {
+    if (closes(item)) return []
     const latest = byKey.get(item.key)
     if (latest?.kind === "piece" && item.kind === "piece") return [latest]
     if (latest?.kind === "card" && item.kind === "card")
       return [{ ...item, entry: latest.entry }]
     return []
   })
-  return still.some(card) ? still : [...fresh]
+  return still.some(card) ? [...still, ...fresh.filter(closes)] : [...fresh]
 }

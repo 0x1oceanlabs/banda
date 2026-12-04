@@ -26,6 +26,7 @@ import {
   type TabCount,
   type Zero,
 } from "./inbox"
+import { type Open, panesOf } from "./panes"
 import { type Elsewhere, type Row, rowsOf } from "./rows"
 import type { Settings } from "./settings"
 
@@ -47,6 +48,10 @@ export type SidebarInput = {
   /** This machine's Projects whose trust the Person put off on this
    * device (ADR 0083, decision 5). */
   putOff: ReadonlySet<ProjectId>
+  /** The open Panes of this device's arrangement, in the order of the
+   * workspaces and of each Strip; none where they are not listed, as in
+   * the bar's small inbox. */
+  open?: readonly Open[]
   /** How the Person has the list in view. */
   view: {
     tab: Tab
@@ -108,6 +113,7 @@ export function sidebarOf({
   elsewhere,
   settings,
   putOff,
+  open = [],
   view,
 }: SidebarInput): Drawn {
   const rows = [
@@ -125,6 +131,7 @@ export function sidebarOf({
       none: projects.every((project) => project.scratch),
     }
   )
+  const loose = panesOf(open, lists, projects)
   // What is put away, Later or archived, the bar counts not, nor looks at.
   const present = rows.flatMap((row) =>
     isAway(row.stand) ? [] : [{ row, look: lookOf(row.listed, now).look }]
@@ -140,7 +147,12 @@ export function sidebarOf({
   }
   return {
     ...inbox,
-    items: itemsOf(blocks),
+    // The Panes that are no Task's close the Inbox (ADR 0143, decision 3).
+    items: itemsOf(
+      view.tab === "inbox" && loose.length > 0
+        ? [...blocks, { kind: "panes", key: "panes", rows: loose }]
+        : blocks
+    ),
     counts: {
       asking: countOf("asking"),
       done: countOf("done"),
