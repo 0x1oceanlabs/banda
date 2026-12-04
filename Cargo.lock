@@ -772,6 +772,8 @@ dependencies = [
 name = "banda-look"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
+ "banda-kernel",
  "banda-theme",
  "banda-tiling",
  "dunce",
@@ -779,7 +781,9 @@ dependencies = [
  "schemars 1.2.3",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "tempfile",
+ "tokio",
  "toml",
  "toml_edit",
  "tracing",

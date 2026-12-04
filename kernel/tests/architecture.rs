@@ -126,7 +126,7 @@ fn apps() -> Vec<PathBuf> {
 }
 
 /// Every folder of `platform/`: a part with no `app.toml`, as `settings`
-/// and `look`, is the platform's too.
+/// and `theme`, is the platform's too.
 fn platform() -> Vec<PathBuf> {
     let found: Vec<PathBuf> = std::fs::read_dir(repository().join("platform"))
         .unwrap()

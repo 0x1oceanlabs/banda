@@ -8,9 +8,11 @@
 //! into shadcn/ui's tokens; this crate lays its `banda.toml` and the
 //! Person's settings over it (ADR 0100, decision 1).
 //!
-//! It is the window's machine's, not a Project's, so it is no module of the
-//! engine: `banda look` prints it, and `banda look --follow` prints it
-//! again on every change. The window runs that and applies what it reads.
+//! It is its machine's, not a Project's: `banda look` prints it with no
+//! engine, and `banda look --follow` prints it again on every change. The
+//! desktop window runs that and applies what it reads. The machine's
+//! engine serves it too ([`module`], ADR 0146, decision 2), for a device
+//! with no files of its own.
 //! The sidebar's `sidebar.toml` (ADR 0008) is this machine's too, so it
 //! comes with the look: [`sidebar`]; so do its keys, [`keys`]. A module's
 //! own file the window reads, as the browser's `browser.toml`, comes in
@@ -22,6 +24,7 @@ pub mod keyed;
 pub mod keys;
 pub mod later;
 mod measure;
+pub mod module;
 pub mod motion;
 pub mod notify;
 pub mod settings;
@@ -1235,36 +1238,10 @@ pub fn follow(
     let windows = || hyprland.as_ref().and_then(|h| h.windows().ok());
     let mut good: Option<Look> = None;
     let mut last: Option<Look> = None;
-    let mut watched: Vec<PathBuf> = Vec::new();
-    let mut followed: Vec<PathBuf> = Vec::new();
-    let state =
-        |watched: &[PathBuf], followed: &[PathBuf]| (fingerprint(watched), targets(followed));
+    let mut files = Files::default();
     loop {
-        // The files as they were before they are read, so a save while they
-        // are read, or before the look is out, is still a change to come.
-        let before = state(&watched, &followed);
-        let resolved = resolve(places, &windows, also, manifests);
-        let seen = if resolved.watched == watched && resolved.followed == followed {
-            before
-        } else {
-            state(&resolved.watched, &resolved.followed)
-        };
-        let look = resolved.look;
-        watched = resolved.watched;
-        followed = resolved.followed;
-        // A value that does not read is left out and the rest applies; a
-        // file left out whole keeps the last good look.
-        let whole = look.problems.iter().any(|problem| problem.left_out);
-        let shown = match (&good, whole) {
-            (Some(good), true) => Look {
-                problems: look.problems.clone(),
-                ..good.clone()
-            },
-            _ => {
-                good = Some(look.clone());
-                look
-            }
-        };
+        let look = files.read(|| resolve(places, &windows, also, manifests));
+        let shown = kept(&mut good, look);
         if last.as_ref() != Some(&shown) {
             if !emit(&shown) {
                 return;
@@ -1280,11 +1257,71 @@ pub fn follow(
                     std::thread::sleep(Duration::from_millis(250))
                 }
             }
-            if state(&watched, &followed) != seen {
+            if files.changed() {
                 break;
             }
         }
     }
+}
+
+/// The files a follower last read the look from, and what they held then.
+#[derive(Default)]
+struct Files {
+    watched: Vec<PathBuf>,
+    followed: Vec<PathBuf>,
+    seen: State,
+}
+
+impl Files {
+    /// The look `resolve` reads now, and its files kept as they were
+    /// before they were read: a save while they are read, or before the
+    /// look is out, is still a change to come.
+    fn read(&mut self, resolve: impl FnOnce() -> Resolved) -> Look {
+        let before = state(&self.watched, &self.followed);
+        let resolved = resolve();
+        self.seen = if resolved.watched == self.watched && resolved.followed == self.followed {
+            before
+        } else {
+            state(&resolved.watched, &resolved.followed)
+        };
+        self.watched = resolved.watched;
+        self.followed = resolved.followed;
+        resolved.look
+    }
+
+    /// Whether they hold something else than as they were read.
+    fn changed(&self) -> bool {
+        state(&self.watched, &self.followed) != self.seen
+    }
+}
+
+/// What a follower shows of `look`: a value that does not read is left
+/// out and the rest applies; a file left out whole keeps `good`, the last
+/// good look, with the new problems.
+fn kept(good: &mut Option<Look>, look: Look) -> Look {
+    let whole = look.problems.iter().any(|problem| problem.left_out);
+    match (&*good, whole) {
+        (Some(good), true) => Look {
+            problems: look.problems,
+            ..good.clone()
+        },
+        _ => {
+            *good = Some(look.clone());
+            look
+        }
+    }
+}
+
+/// What tells the files a look was read from changed: those `watched` by
+/// what they hold ([`fingerprint`]), those `followed` by where they lead
+/// ([`targets`]).
+type State = (
+    Vec<Option<u64>>,
+    Vec<Option<(PathBuf, u64, Option<std::time::SystemTime>)>>,
+);
+
+fn state(watched: &[PathBuf], followed: &[PathBuf]) -> State {
+    (fingerprint(watched), targets(followed))
 }
 
 /// What tells a file changed: its bytes, or for a folder the names in it,

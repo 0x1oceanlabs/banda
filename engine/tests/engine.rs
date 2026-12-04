@@ -329,6 +329,55 @@ fn a_resend_with_its_command_id_answers_what_it_did() {
     assert!(engine.wait().unwrap().success());
 }
 
+/// A machine's engine serves its machine's look (ADR 0146, decision 2):
+/// `look.read` answers what `banda look` prints there, again after
+/// `look.toml` changed, and `look.themes` lists what `banda look themes`
+/// does.
+#[test]
+fn the_engine_serves_the_look_banda_look_prints() {
+    let places = Places::new();
+    std::fs::create_dir_all(&places.config).unwrap();
+    let look_toml = places.config.join("look.toml");
+    std::fs::write(&look_toml, "theme = \"banda\"\n[tile]\nborder = 3\n").unwrap();
+    let (mut engine, stdin, _) = places.serve();
+    // No compositor's socket, as a machine's service has none.
+    let printed = |args: &[&str]| {
+        let look = (places.banda(args))
+            .env_remove("HYPRLAND_INSTANCE_SIGNATURE")
+            .output()
+            .unwrap();
+        assert!(look.status.success(), "{look:?}");
+        look.stdout
+    };
+    let prints = || serde_json::from_slice::<Value>(&printed(&["look"])).unwrap();
+    let serves = |border: &str| {
+        wait_for(Duration::from_secs(20), || {
+            let read = places.ok("look.read", None, Value::Null);
+            (read["vars"]["--tile-border"] == border && read == prints()).then_some(())
+        })
+    };
+    assert!(
+        serves("3px").is_some(),
+        "look.read is not what banda look prints"
+    );
+
+    std::fs::write(&look_toml, "theme = \"banda\"\n[tile]\nborder = 5\n").unwrap();
+    assert!(
+        serves("5px").is_some(),
+        "look.read did not follow look.toml"
+    );
+
+    let listed: Vec<Value> = String::from_utf8(printed(&["look", "themes"]))
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(places.ok("look.themes", None, Value::Null), json!(listed));
+
+    drop(stdin);
+    assert!(engine.wait().unwrap().success());
+}
+
 /// `banda app` installs an App from a folder, lists it and removes it, and
 /// `banda modules` prints it after Banda's own (ADR 0126, decision 5).
 #[test]

@@ -150,7 +150,7 @@ fn apps() {
         for folder in folders {
             // A folder with a part's files is a part, and declares itself
             // in its manifest. One of platform/ with none is a crate of
-            // the platform's, as the look; one of apps/ with none is what
+            // the platform's, as the theme; one of apps/ with none is what
             // git leaves of a part moved or gone, as its ignored
             // `node_modules`.
             if !folder.join(MANIFEST).is_file() {

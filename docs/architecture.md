@@ -136,6 +136,7 @@ leaves the others working
 | devices | The devices this machine lets in at its door, and its host key | [`platform/devices`](../platform/devices/README.md) |
 | harnesses | The machine's Harnesses, their Accounts and their usage | [`platform/harnesses`](../platform/harnesses/README.md) |
 | keys | Every action with its keys, and the one writer of settings for an Agent | [`platform/keys`](../platform/keys/README.md) |
+| look | How Banda looks on a machine, resolved from its files: `banda look` prints it, and its engine serves it (ADR 0146) | [`platform/look`](../platform/look/README.md) |
 | machines | A machine's name and icon, its battery, and no idle sleep while Agents work | [`platform/machines`](../platform/machines/README.md) |
 | notifications | Toasts, the desktop's notifications, and the bell on the bar | [`platform/notifications`](../platform/notifications/README.md) |
 | problems | What broke in Banda itself, kept on this computer | [`platform/problems`](../platform/problems/README.md) |
@@ -198,7 +199,6 @@ banda/
   platform/           what the Apps stand on; it names no App (ADR 0062): its modules are in that table, and beside them
     skill/            Rust: the Banda skill, its core and the topics it gathers (ADR 0012)
     tiling/           Rust: the Tiling's model, a leaf the engine runs; wasm/ the file the window loads it as (ADR 0135)
-    look/             Rust: banda look, the look, the sidebar's arrangement and the browser's; skill/ its topics
     settings/         Rust: Banda's settings files, each described once, and the one writer that changes them (ADR 0016)
     git-cli/          Rust: how Banda starts git: its own bookkeeping, which runs no program a repository names, and the acts the Person asks for
     environments/     Rust: where a Project's programs run, the adapters of the kernel's Environment port: local (ADR 0084)

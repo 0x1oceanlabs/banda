@@ -12,6 +12,7 @@ import type { BytesMethods } from "./bytes/BytesMethods"
 import type { DevicesMethods } from "./devices/DevicesMethods"
 import type { HarnessesMethods } from "./harnesses/HarnessesMethods"
 import type { KeysMethods } from "./keys/KeysMethods"
+import type { LookMethods } from "./look/LookMethods"
 import type { MachinesMethods } from "./machines/MachinesMethods"
 import type { ProblemsMethods } from "./problems/ProblemsMethods"
 import type { SharingMethods } from "./sharing/SharingMethods"
@@ -38,6 +39,7 @@ export type Methods = Prefixed<"projects", ProjectsMethods> &
   Prefixed<"devices", DevicesMethods> &
   Prefixed<"harnesses", HarnessesMethods> &
   Prefixed<"keys", KeysMethods> &
+  Prefixed<"look", LookMethods> &
   Prefixed<"machines", MachinesMethods> &
   Prefixed<"problems", ProblemsMethods> &
   Prefixed<"sharing", SharingMethods> &

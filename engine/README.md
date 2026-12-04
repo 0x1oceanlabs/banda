@@ -179,7 +179,9 @@ same PR.
 - **The look is the window's machine's** (ADR 0007). `banda look`
   reads Omarchy's theme, Hyprland's windows and `~/.config/banda/look.toml`
   and prints the CSS variables as JSON, with no engine; `--follow` prints
-  each change, and `check` names a broken file's line. The theme is
+  each change, and `check` names a broken file's line. The machine's
+  engine serves the same look, for a device with no files of its own
+  (ADR 0146; [`platform/look`](../platform/look/README.md)). The theme is
   `platform/theme`'s: where a theme is found and what it extends, its
   palette worked into tokens, its fonts, the wallpaper and Hyprland's
   windows; `platform/look` reads a theme's shape and lays the Person's
