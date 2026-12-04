@@ -312,6 +312,9 @@ same PR.
   (ADR 0145): the method acts in the Copy's folder, as `banda call
   git.status --project <id> --copy <name>` reads the Copy's changes.
   `projects.copy` makes one and `projects.copies` lists them.
+- **`banda call <method> ['<params>']`** takes the method's parameters
+  as a JSON object after its name, `banda call agents.task
+  '{"task": "<id>"}'`, or by name, `--params '<params>'`; none is `{}`.
 - **The CLI prints JSON.** `banda call <method>` prints `{"ok": …}`, as
   `banda project add <path>` does with the Project it added.
   `banda follow` prints events, one per line. When the engine refuses

@@ -173,6 +173,13 @@ enum Command {
     Call {
         /// For example projects.list or agents.send.
         method: String,
+        /// The method's parameters, as a JSON object: `banda call
+        /// agents.task '{"task": "<id>"}'`. None is `{}`.
+        #[arg(value_name = "PARAMS", conflicts_with = "params")]
+        given: Option<String>,
+        /// The Project it is called in, by its ID, as `projects.list`
+        /// says it: a Project's method needs one. An Agent's own Project
+        /// when left out.
         // `--space` before ADR 0069 (grace).
         #[arg(long, alias = "space")]
         project: Option<ProjectId>,
@@ -180,9 +187,9 @@ enum Command {
         /// them: the method acts in the Copy's folder.
         #[arg(long, requires = "project")]
         copy: Option<String>,
-        /// The method's parameters, as a JSON object.
-        #[arg(long, default_value = "{}")]
-        params: String,
+        /// The same, by name, as a script may write it.
+        #[arg(long)]
+        params: Option<String>,
         /// Repeats an earlier command safely: it runs once per ID.
         #[arg(long)]
         command: Option<CommandId>,
@@ -326,9 +333,9 @@ enum Command {
         #[command(subcommand)]
         what: account::SecretCommand,
     },
-    /// Banda's settings files in ~/.config/banda: look.toml, sidebar.toml
-    /// and harnesses.toml. Agents and people edit them; this checks them
-    /// and prints what each may hold.
+    /// Banda's settings files, in its config folder: `schema` with no
+    /// file lists them. Agents and people change them; this checks them,
+    /// prints what each may hold, and sets, resets and renames a key.
     Settings {
         #[command(subcommand)]
         what: SettingsCommand,
@@ -954,13 +961,19 @@ async fn run(command: Command, places: Places) -> Result<(), Failure> {
         Command::Stop { force } => control::stop(&places, force).await,
         Command::Call {
             method,
+            given,
             project,
             copy,
             params,
             command,
         } => {
+            let params = given.or(params).unwrap_or_else(|| "{}".to_owned());
             let params: Value = serde_json::from_str(&params).map_err(|error| {
-                Failure::Refused(Refusal::invalid(format!("--params is not JSON: {error}")))
+                let words = format!(
+                    "The parameters {params:?} are not JSON: {error}. They are one JSON \
+                     object after the method's name; a Project goes in --project."
+                );
+                Failure::Refused(Refusal::invalid(words))
             })?;
             let mut client = Client::connect(&places).await?.in_copy(copy);
             let command = command.unwrap_or_default();

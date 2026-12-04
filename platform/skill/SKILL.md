@@ -249,9 +249,12 @@ killing its process group: send its main process SIGTERM.
 
 ## Where things live
 
-`~/.config/banda/` (or `$BANDA_CONFIG`) holds what belongs to this machine.
-Banda Dev keeps it in `~/.config/banda-dev/`, a Banda built from a checkout
-in `~/.config/banda-local/`, as their data and state too:
+`~/.config/banda/` (or `$BANDA_CONFIG`) holds what belongs to this machine;
+on macOS it is `~/Library/Application Support/banda/`, and on Windows
+`%LOCALAPPDATA%\banda\config\`. Banda Dev keeps it in `banda-dev`, a Banda
+built from a checkout in `banda-local`, as their data and state too. You
+need not find the folder: `banda settings` and the `settings_*` tools
+reach its files by their names.
 
 | File | What it sets |
 |---|---|
