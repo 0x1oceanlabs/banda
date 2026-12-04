@@ -64,6 +64,18 @@ this machine (ADR 0126).
   The window shows them in Settings → Installed Apps
   (`pane/src/Settings.tsx`): each App with where it came from, and one
   dialog that gives its settings other values, by `apps.set`.
+- **A look before an install.** `apps.look {folder | git, rev}` reads an
+  App where it is and installs nothing: what it is, what it asks for
+  (with what an App of its id installed already was given), whether it
+  shows a site, runs code and keeps data, the commit that was read, and
+  the version installed now. It refuses what an install would, in the
+  same words. It is the Person's call: an Agent installs, and reads the
+  refusal. Add App… in Settings → Installed Apps asks it for a git
+  address, shows the answer with the App's settings as fields, and
+  installs by `apps.install` with `at`, the commit that was read: a
+  repository that has another by then is refused, so what is installed
+  is what was shown. Each setting says whether it is `given`, which is
+  all a secret says.
 - **A site** (ADR 0148, decision 4). `[web]` in `app.toml` holds
   `address`: an `http` or `https` address written there, or `{ setting =
   "server" }`, a setting of the App's that is no secret, whose value is

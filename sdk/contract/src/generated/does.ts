@@ -175,6 +175,7 @@ export const DOES = {
   "terminal.running": "read",
   "apps.describe": "read",
   "apps.installed": "read",
+  "apps.look": "read",
   "apps.install": "act",
   "apps.remove": "act",
   "apps.set": "act",

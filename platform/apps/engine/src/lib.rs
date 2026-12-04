@@ -118,6 +118,78 @@ pub struct Install {
     #[ts(optional)]
     #[serde(default)]
     pub settings: Option<BTreeMap<String, String>>,
+    /// With `git`, the commit a look read (`apps.look`): an install of a
+    /// repository that has another now is refused, so what is installed
+    /// is what was looked at. The record follows `rev` as without it.
+    #[ts(optional)]
+    #[serde(default)]
+    pub at: Option<String>,
+}
+
+/// Where an App to look at is: as [`Install`] names it, with nothing to
+/// give it.
+#[derive(Debug, Deserialize, JsonSchema, TS)]
+#[ts(export, export_to = "apps/")]
+pub struct Look {
+    /// The App's folder: absolute. With `git`, the App's folder in the
+    /// repository, from its root; the root itself when left out.
+    #[ts(optional)]
+    #[serde(default)]
+    pub folder: Option<String>,
+    /// The address of the git repository the App is in, as git takes it.
+    #[ts(optional)]
+    #[serde(default)]
+    pub git: Option<String>,
+    /// With `git`, the branch, tag or commit to look at; what the
+    /// repository calls HEAD when left out.
+    #[ts(optional)]
+    #[serde(default)]
+    pub rev: Option<String>,
+}
+
+/// What an App is, read where it is before it is installed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[ts(export, export_to = "apps/")]
+pub struct Looked {
+    pub id: String,
+    pub name: String,
+    /// What it is for, in words.
+    pub about: String,
+    pub version: String,
+    /// The major of the App API it is written to.
+    pub api: u32,
+    /// Its folder: on this machine, or in the repository `git` names,
+    /// from its root.
+    #[ts(type = "string")]
+    pub from: PathBuf,
+    /// The repository it was read from, with the commit that was read;
+    /// none for a folder on this machine.
+    #[ts(optional)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub git: Option<Repository>,
+    /// What it asks its Person for, each with what they gave an App of
+    /// its id installed already: an install keeps those, and asks for
+    /// the rest.
+    pub settings: Vec<SettingGiven>,
+    /// The address of the site it shows in a Pane: written in its
+    /// app.toml, or what its Person gave already for the setting it
+    /// names. Left out for an App with none, and for one not given yet.
+    #[ts(optional)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub web: Option<String>,
+    /// Whether it shows a site in a Pane.
+    pub site: bool,
+    /// Whether it runs code on this machine: a worker, with methods that
+    /// are Agents' tools.
+    pub code: bool,
+    /// Whether it keeps data in each Project: tables, or what its
+    /// commands tell.
+    pub data: bool,
+    /// The version of it installed on this machine now; none when it is
+    /// not installed.
+    #[ts(optional)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub installed: Option<String>,
 }
 
 /// A value to give an installed App.
@@ -140,6 +212,9 @@ pub struct SettingGiven {
     pub about: String,
     /// A token or a key: its value is said to no one.
     pub secret: bool,
+    /// Whether it has a value: a secret's is said to no one, so this is
+    /// all that says one was given.
+    pub given: bool,
     /// What was given; left out for a secret, and for one not given yet.
     #[ts(optional)]
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -190,18 +265,10 @@ fn give(
     Ok(())
 }
 
-/// What `app` has of its Person: what it `had`, with what is `given` now,
-/// and nothing it does not ask for. Refused, with what each is, when a
-/// value is given that it does not ask for, when one it asks for was
-/// never given, and when an Agent (`walled`) gives one the Person gave
-/// already. A value given as a secret is not kept for a setting that is
-/// one no more: it would be said.
-fn given_all(
-    app: &Folder,
-    mut had: BTreeMap<String, Given>,
-    given: BTreeMap<String, String>,
-    walled: bool,
-) -> Result<BTreeMap<String, Given>, Refusal> {
+/// What of `had` the App `app` keeps: nothing it does not ask for. A
+/// value given as a secret is not kept for a setting that is one no
+/// more: it would be said.
+fn kept(app: &Folder, mut had: BTreeMap<String, Given>) -> BTreeMap<String, Given> {
     had.retain(|name, kept| {
         let asked = app.settings.iter().find(|asked| asked.name == *name);
         // What was given before the setting was the site's address is
@@ -212,6 +279,22 @@ fn given_all(
         kept.secret = asked.is_some_and(|asked| asked.secret);
         keeps
     });
+    had
+}
+
+/// What `app` has of its Person: what it `had`, with what is `given` now,
+/// and nothing it does not ask for. Refused, with what each is, when a
+/// value is given that it does not ask for, when one it asks for was
+/// never given, and when an Agent (`walled`) gives one the Person gave
+/// already. A value given as a secret is not kept for a setting that is
+/// one no more: it would be said.
+fn given_all(
+    app: &Folder,
+    had: BTreeMap<String, Given>,
+    given: BTreeMap<String, String>,
+    walled: bool,
+) -> Result<BTreeMap<String, Given>, Refusal> {
+    let mut had = kept(app, had);
     for (name, value) in given {
         if walled && had.contains_key(&name) {
             return Err(Refusal::forbidden(format!(
@@ -241,6 +324,30 @@ struct Fetched(PathBuf);
 impl Drop for Fetched {
     fn drop(&mut self) {
         let _ = banda_kernel::host::remove_all(&self.0);
+    }
+}
+
+/// The folder of an App to read, and where it is from.
+struct Found {
+    /// The folder itself, on this disk.
+    path: PathBuf,
+    /// As its record says it: the folder, or its place in the repository.
+    from: PathBuf,
+    git: Option<Repository>,
+    /// The repository's folder, which goes with this.
+    fetched: Option<Fetched>,
+}
+
+impl Found {
+    /// A refusal in words of the repository, not of the folder it was
+    /// fetched to, which goes with the call.
+    fn said(&self, mut refusal: Refusal) -> Refusal {
+        if let Some(fetched) = &self.fetched {
+            let place = dunce::canonicalize(&fetched.0).unwrap_or_else(|_| fetched.0.clone());
+            let place = place.display().to_string();
+            refusal.message = refusal.message.replace(&place, "the repository");
+        }
+        refusal
     }
 }
 
@@ -330,6 +437,16 @@ banda_kernel::methods! {
         /// with its version, where it was installed from and when, and
         /// whether this engine serves that version.
         call installed(Nothing) -> Vec<InstalledApp>, Read, pass;
+        /// What the App in a folder, or in a git repository, is, before
+        /// it is installed: its name and what it is for, what it asks its
+        /// Person for, whether it shows a site, runs code and keeps data,
+        /// and the version of it installed now. With `git`, the machine's
+        /// git fetches the repository first, and the commit read is
+        /// answered: an install that names it as `at` installs what was
+        /// looked at, or is refused.
+        /// Refused as an install would be, with what is wrong in its
+        /// files. It installs nothing and runs none of its code.
+        call look(Look) -> Looked, Read;
         /// Installs the App in a folder on this machine, or installs it
         /// again after a change: reads its app.toml and, of an App with
         /// code, its methods.json, migrations and entry, tries its steps,
@@ -461,15 +578,17 @@ impl Apps {
         self.own.iter().chain(served.iter()).cloned().collect()
     }
 
-    fn listed(&self, app: &Folder, installed: InstalledFrom) -> InstalledApp {
-        let given = self.installed.settings(&app.id);
-        let served = self.serving.apps.lock().unwrap();
-        let runs =
-            (served.iter()).any(|run| run.app.id == app.id && run.app.version == app.version);
+    /// What `app` asks its Person for, each with what an App of its id
+    /// installed here was given, and the address of its site. As an
+    /// install of it keeps them: what it does not ask for, or takes no
+    /// more, is not said as given.
+    fn given(&self, app: &Folder) -> (Vec<SettingGiven>, Option<String>) {
+        let given = kept(app, self.installed.settings(&app.id));
         let settings = app.settings.iter().map(|asked| SettingGiven {
             name: asked.name.clone(),
             about: asked.about.clone(),
             secret: asked.secret,
+            given: given.contains_key(&asked.name),
             value: (given.get(&asked.name))
                 .filter(|kept| !asked.secret && !kept.secret)
                 .map(|kept| kept.value.clone()),
@@ -480,9 +599,17 @@ impl Apps {
                 .filter(|kept| !kept.secret)
                 .map(|kept| kept.value.clone()),
         });
+        (settings.collect(), web)
+    }
+
+    fn listed(&self, app: &Folder, installed: InstalledFrom) -> InstalledApp {
+        let (settings, web) = self.given(app);
+        let served = self.serving.apps.lock().unwrap();
+        let runs =
+            (served.iter()).any(|run| run.app.id == app.id && run.app.version == app.version);
         InstalledApp {
             web,
-            settings: settings.collect(),
+            settings,
             id: app.id.clone(),
             name: app.name.clone(),
             about: app.about.clone(),
@@ -547,23 +674,28 @@ impl Apps {
             .collect())
     }
 
-    async fn install(&self, call: Call, params: Install) -> Result<Installing, Refusal> {
-        let Install {
-            folder,
-            git,
-            rev,
-            settings,
-        } = params;
-        let settings = settings.unwrap_or_default();
+    /// The folder of the App that `folder`, `git` and `rev` name: found
+    /// on this machine, or fetched at one commit first.
+    async fn found(
+        &self,
+        call: &Call,
+        folder: Option<String>,
+        git: Option<String>,
+        rev: Option<String>,
+    ) -> Result<Found, Refusal> {
         let Some(address) = git else {
             let folder = folder.ok_or_else(|| {
                 Refusal::invalid("Name the App's folder, or the git repository it is in.")
             })?;
             // An Agent installs from its own Project's folder; the Person,
             // from any folder they name whole.
-            let source = Reach::of_machine(&call, &folder).await?.into_path();
-            let from = self.from(&call, source.clone(), None);
-            return self.take(call, source, from, settings).await;
+            let path = Reach::of_machine(call, &folder).await?.into_path();
+            return Ok(Found {
+                from: path.clone(),
+                path,
+                git: None,
+                fetched: None,
+            });
         };
         let folder = PathBuf::from(folder.unwrap_or_else(|| ".".to_owned()));
         // An Agent's is a repository out on the network: one on this disk
@@ -571,28 +703,8 @@ impl Apps {
         let remote = call.wall().is_some();
         let fetched = Fetched(self.installed.fetching(now_ms())?);
         let commit = fetched::fetch(&fetched.0, &address, rev.as_deref(), remote).await?;
-        let git = Some(Repository {
-            address,
-            rev,
-            commit,
-        });
-        // The commit that is installed and runs is not installed again:
-        // an update with nothing new changes nothing. One that does not
-        // run is, which is how it is mended.
-        let installed = self.installed.clone();
-        let listed = tokio::task::spawn_blocking(move || installed.list()).await;
-        let kept = (listed.map_err(|_| Refusal::internal())?.into_iter())
-            .find(|kept| kept.from.from == folder && kept.from.git == git)
-            .map(|kept| self.listed(&kept.app, kept.from))
-            .filter(|app| app.runs || self.registry.is_none())
-            .filter(|_| settings.is_empty());
-        if let Some(app) = kept {
-            let off = Vec::new();
-            return Ok(Installing { app, off });
-        }
         // The App's folder is one inside the repository, whatever its
-        // links say. What is wrong is said of the repository, not of the
-        // folder it was fetched to, which goes with this call.
+        // links say.
         let inside = Reach::resolve(&fetched.0, &folder, false)?;
         if !inside.inside() {
             let folder = folder.display();
@@ -600,14 +712,89 @@ impl Apps {
                 "{folder} is outside the repository."
             )));
         }
-        let place = dunce::canonicalize(&fetched.0).unwrap_or_else(|_| fetched.0.clone());
-        let place = place.display().to_string();
-        let from = self.from(&call, folder, git);
-        let taken = self.take(call, inside.into_path(), from, settings).await;
-        taken.map_err(|mut refusal| {
-            refusal.message = refusal.message.replace(&place, "the repository");
-            refusal
+        Ok(Found {
+            path: inside.into_path(),
+            from: folder,
+            git: Some(Repository {
+                address,
+                rev,
+                commit,
+            }),
+            fetched: Some(fetched),
         })
+    }
+
+    async fn look(&self, call: Call, params: Look) -> Result<Looked, Refusal> {
+        let Look { folder, git, rev } = params;
+        let found = self.found(&call, folder, git, rev).await?;
+        let (apps, path) = (self.clone(), found.path.clone());
+        let (from, git) = (found.from.clone(), found.git.clone());
+        let read = tokio::task::spawn_blocking(move || {
+            // Its steps are tried as an install tries them; none of its
+            // code runs.
+            let app = Folder::check(&path)?;
+            apps.fits(&app)?;
+            let installed = apps.installed.get(&app.id).ok();
+            let (settings, web) = apps.given(&app);
+            Ok::<_, Refusal>(Looked {
+                site: app.web.is_some(),
+                code: app.entry.is_some(),
+                // Its tables, and the events its commands tell.
+                data: !app.migrations.is_empty()
+                    || app
+                        .methods
+                        .iter()
+                        .any(|method| method.kind == Kind::Command),
+                installed: installed.map(|kept| kept.app.version),
+                settings,
+                web,
+                id: app.id,
+                name: app.name,
+                about: app.about,
+                version: app.version,
+                api: app.api,
+                from,
+                git,
+            })
+        });
+        let read = read.await.map_err(|_| Refusal::internal())?;
+        read.map_err(|refusal| found.said(refusal))
+    }
+
+    async fn install(&self, call: Call, params: Install) -> Result<Installing, Refusal> {
+        let Install {
+            folder,
+            git,
+            rev,
+            settings,
+            at,
+        } = params;
+        let settings = settings.unwrap_or_default();
+        let found = self.found(&call, folder, git, rev).await?;
+        if at.is_some() && at.as_ref() != found.git.as_ref().map(|git| &git.commit) {
+            return Err(Refusal::conflict(
+                "The repository changed since it was looked at: look at it again.",
+            ));
+        }
+        if found.git.is_some() {
+            // The commit that is installed and runs is not installed
+            // again: an update with nothing new changes nothing. One that
+            // does not run is, which is how it is mended.
+            let installed = self.installed.clone();
+            let listed = tokio::task::spawn_blocking(move || installed.list()).await;
+            let kept = (listed.map_err(|_| Refusal::internal())?.into_iter())
+                .find(|kept| kept.from.from == found.from && kept.from.git == found.git)
+                .map(|kept| self.listed(&kept.app, kept.from))
+                .filter(|app| app.runs || self.registry.is_none())
+                .filter(|_| settings.is_empty());
+            if let Some(app) = kept {
+                let off = Vec::new();
+                return Ok(Installing { app, off });
+            }
+        }
+        let from = self.from(&call, found.from.clone(), found.git.clone());
+        let taken = self.take(call, found.path.clone(), from, settings).await;
+        taken.map_err(|refusal| found.said(refusal))
     }
 
     /// Who installs now, from `from`.

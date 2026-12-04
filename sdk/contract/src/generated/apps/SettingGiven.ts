@@ -13,6 +13,11 @@ about: string,
  */
 secret: boolean, 
 /**
+ * Whether it has a value: a secret's is said to no one, so this is
+ * all that says one was given.
+ */
+given: boolean, 
+/**
  * What was given; left out for a secret, and for one not given yet.
  */
 value?: string, };

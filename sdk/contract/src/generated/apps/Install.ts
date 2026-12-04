@@ -28,4 +28,10 @@ rev?: string,
  * what it is. An Agent gives those the App has none of yet; one the
  * Person gave is theirs to change (`apps.set`).
  */
-settings?: { [key in string]: string }, };
+settings?: { [key in string]: string }, 
+/**
+ * With `git`, the commit a look read (`apps.look`): an install of a
+ * repository that has another now is refused, so what is installed
+ * is what was looked at. The record follows `rev` as without it.
+ */
+at?: string, };

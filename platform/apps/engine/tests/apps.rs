@@ -258,9 +258,9 @@ async fn an_app_asks_its_person_for_its_settings_as_it_is_installed() {
     let given = json!({ "server": "https://hub.example.com", "key": "s3cret" });
     let installed = install(given).await.unwrap();
     let said = json!([
-        { "name": "key", "about": "Its key.", "secret": true },
+        { "name": "key", "about": "Its key.", "secret": true, "given": true },
         { "name": "server", "about": "Your server's address.", "secret": false,
-          "value": "https://hub.example.com" },
+          "given": true, "value": "https://hub.example.com" },
     ]);
     assert_eq!(installed["settings"], said);
     assert_eq!(host.installed().await[0]["settings"], said);
@@ -647,4 +647,97 @@ async fn a_link_in_an_apps_folder_is_refused_and_leaves_what_was_installed() {
         .map(|entry| entry.file_name())
         .collect();
     assert_eq!(left, ["clients"], "no copy cut short is left");
+}
+
+#[tokio::test]
+async fn an_app_is_looked_at_before_it_is_installed_and_nothing_is_kept() {
+    let host = host().await;
+    let look = |look: Value| host.call(host.person(), "apps.look", look);
+
+    // A site alone, in a repository: what it is, what it asks for, and
+    // the commit that was read.
+    let repository = tempfile::tempdir().unwrap();
+    let (repository, inside) = (repository.path(), "apps/hub");
+    std::fs::create_dir_all(repository.join(inside)).unwrap();
+    let manifest = "id = \"hub\"\nname = \"Hub\"\nabout = \"Rooms.\"\nversion = \"0.1.0\"\napi = 1\n\n\
+                    [settings.server]\nabout = \"Your hub's address.\"\n\n\
+                    [web]\naddress = { setting = \"server\" }\n";
+    std::fs::write(repository.join(inside).join("app.toml"), manifest).unwrap();
+    git(repository, &["init", "--quiet"]);
+    let first = commit(repository);
+    let from = json!({ "git": repository, "folder": inside });
+    let looked = look(from.clone()).await.unwrap();
+    let asks = json!([
+        { "name": "server", "about": "Your hub's address.", "secret": false, "given": false }
+    ]);
+    assert_eq!(
+        looked,
+        json!({
+            "id": "hub", "name": "Hub", "about": "Rooms.", "version": "0.1.0", "api": 1,
+            "from": inside, "git": { "address": repository, "commit": first },
+            "settings": asks, "site": true, "code": false, "data": false,
+        })
+    );
+    // Nothing was installed, and what was fetched is gone.
+    assert_eq!(host.installed().await, json!([]));
+    let left = std::fs::read_dir(host.installed.join(".fetched")).unwrap();
+    assert_eq!(left.count(), 0);
+
+    // Installed, it says the version there is, and what its Person gave.
+    let mut install = from.clone();
+    install["settings"] = json!({ "server": "https://hub.example.com" });
+    host.call(host.person(), "apps.install", install)
+        .await
+        .unwrap();
+    let again = look(from.clone()).await.unwrap();
+    assert_eq!(again["installed"], "0.1.0");
+    assert_eq!(again["settings"][0]["value"], "https://hub.example.com");
+    assert_eq!(again["web"], "https://hub.example.com");
+    assert_eq!(again["settings"][0]["given"], true);
+
+    // An install of what was looked at names its commit: one of a
+    // repository that moved on since is refused, and nothing changes.
+    let app_toml = repository.join(inside).join("app.toml");
+    std::fs::write(&app_toml, manifest.replace("0.1.0", "0.2.0")).unwrap();
+    commit(repository);
+    let stale = json!({ "git": repository, "folder": inside, "at": first });
+    let refused = host.call(host.person(), "apps.install", stale).await;
+    assert_eq!(refused.unwrap_err().code, Code::Conflict);
+    assert_eq!(host.installed().await[0]["version"], "0.1.0");
+    let now = look(json!({ "git": repository, "folder": inside }))
+        .await
+        .unwrap();
+    assert_eq!(
+        (&now["version"], &now["installed"]),
+        (&json!("0.2.0"), &json!("0.1.0"))
+    );
+    let fresh = json!({ "git": repository, "folder": inside, "at": now["git"]["commit"] });
+    let updated = host
+        .call(host.person(), "apps.install", fresh)
+        .await
+        .unwrap();
+    assert_eq!(updated["version"], "0.2.0");
+
+    // An App with code, in a folder: it runs code and keeps data.
+    let work = host.project("Work").await;
+    let folder = Path::new(&work.folder).join("clients");
+    write_app(&folder, "0.1.0");
+    let looked = look(json!({ "folder": folder })).await.unwrap();
+    assert_eq!(looked["code"], true);
+    assert_eq!(looked["site"], false);
+    assert_eq!(looked["from"], json!(folder));
+    assert_eq!(looked.get("git"), None);
+
+    // What an install would refuse, a look refuses in the same words,
+    // of the repository and not of where it was fetched to.
+    std::fs::write(repository.join(inside).join("app.toml"), "id = 1\n").unwrap();
+    commit(repository);
+    let refused = look(json!({ "git": repository, "folder": inside })).await;
+    let refused = refused.unwrap_err();
+    assert_eq!(refused.code, Code::Invalid);
+    assert!(!refused.message.contains(".fetched"), "{}", refused.message);
+    // An Agent does not look: it installs, and reads the refusal.
+    let agent = Caller::agent(AgentId::new(), work.id);
+    let walled = host.call(agent, "apps.look", json!({ "folder": "clients" }));
+    assert_eq!(walled.await.unwrap_err().code, Code::Forbidden);
 }
