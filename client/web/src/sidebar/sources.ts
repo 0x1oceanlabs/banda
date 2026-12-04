@@ -40,12 +40,23 @@ export function useSources() {
 const columnsOf = (workspaces: Workspaces): readonly (readonly Column[])[] =>
   workspaces.list.map((workspace) => workspace.columns)
 
-/** The same columns: each as the Tiling holds it, which most keys keep
- * and compare nothing of; else by what they are. */
+/** The same Panes in the same Groups: each as the Tiling holds it, which
+ * a key that moves the focus keeps, whatever column it makes anew. */
 const same = (
   a: readonly (readonly Column[])[],
   b: readonly (readonly Column[])[]
-) => sameEach(a, b) || sameData(a, b)
+) =>
+  a.length === b.length &&
+  a.every(
+    (columns, w) =>
+      columns.length === b[w].length &&
+      columns.every(
+        (column, c) =>
+          column.group === b[w][c].group &&
+          (sameEach(column.entries, b[w][c].entries) ||
+            sameData(column.entries, b[w][c].entries))
+      )
+  )
 
 const focusOf = (workspaces: Workspaces) => focused(workspaces)?.id
 
@@ -55,41 +66,47 @@ const focusOf = (workspaces: Workspaces) => focused(workspaces)?.id
  * or whose Group's, has the focus. For the list at the Window's left:
  * the counts and the small inbox list none, and read none. They follow
  * the key that moved, opened or closed one: the list waits for no key's
- * drawing (ADR 0088, decision 11). What a Pane is called is its row's
- * alone to draw (`usePaneNamed`).
+ * drawing (ADR 0088, decision 11). They are the same while no Pane
+ * opens, goes or moves and the focus stays with one Task: a move of the
+ * focus among a Task's Panes, or among those of none, works nothing out
+ * again. What a Pane is called is its row's alone to draw
+ * (`usePaneNamed`).
  */
 export function useOpenPanes(): Opened {
   const lists = useLists()
   const columns = useDeferredValue(useTiled(columnsOf, same))
   const focus = useDeferredValue(useTiled(focusOf))
   const { shows, tasks } = useContext(NamingContext)
-  return useMemo(() => {
-    const all = columns.flatMap((workspace) => {
-      const owned = tasks(workspace)
-      return workspace.flatMap(({ entries, group }) =>
-        entries.map(({ id, project, pane }) => {
-          const thing = shows(pane)
-          const of = group === undefined ? undefined : owned.get(group)
-          // Its own Task, where it shows one an App lists.
-          const own =
-            thing !== null && lists[project]?.some((one) => one.id === thing)
-              ? `${project}:${thing}`
-              : undefined
-          const open: Open = {
-            id,
-            project,
-            pane,
-            shows: thing,
-            ...(of ? { task: of } : {}),
-          }
-          return { open, own }
-        })
-      )
-    })
-    const at = all.find(({ open }) => open.id === focus)
-    const task = at && (at.own ?? at.open.task)
-    return { open: all.map(({ open }) => open), ...(task ? { task } : {}) }
-  }, [columns, focus, lists, shows, tasks])
+  const all = useMemo(
+    () =>
+      columns.flatMap((workspace) => {
+        const owned = tasks(workspace)
+        return workspace.flatMap(({ entries, group }) =>
+          entries.map(({ id, project, pane }) => {
+            const thing = shows(pane)
+            const of = group === undefined ? undefined : owned.get(group)
+            // Its own Task, where it shows one an App lists.
+            const own =
+              thing !== null && lists[project]?.some((one) => one.id === thing)
+                ? `${project}:${thing}`
+                : undefined
+            const open: Open = {
+              id,
+              project,
+              pane,
+              shows: thing,
+              ...(of ? { task: of } : {}),
+            }
+            return { open, own }
+          })
+        )
+      }),
+    [columns, lists, shows, tasks]
+  )
+  const open = useMemo(() => all.map((one) => one.open), [all])
+  const at = all.find((one) => one.open.id === focus)
+  const task = at && (at.own ?? at.open.task)
+  return useMemo(() => ({ open, ...(task ? { task } : {}) }), [open, task])
 }
 
 /** What the Window calls the Pane of `row` now (`Naming`), drawn again

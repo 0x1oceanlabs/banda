@@ -27,7 +27,10 @@ export function stillOf(
 ): Item[] {
   const byKey = new Map(fresh.map((item) => [item.key, item]))
   // The rows `fresh` has under a card that `drawn` has not, by that card.
-  const had = new Set(drawn.map((item) => item.key))
+  // Not those of the closing section, which come and go at once.
+  const had = new Set(
+    drawn.filter((item) => !closes(item)).map((item) => item.key)
+  )
   const waiting = new Map<string, PaneRow[]>()
   let above: string | undefined
   for (const item of fresh) {
@@ -41,7 +44,9 @@ export function stillOf(
   const still = drawn.flatMap((item): Item[] => {
     if (closes(item)) return []
     const latest = byKey.get(item.key)
-    if (latest?.kind === "piece" && item.kind === "piece") return [latest]
+    // Not one that left for the closing section, which has it already.
+    if (latest?.kind === "piece" && item.kind === "piece")
+      return closes(latest) ? [] : [latest]
     if (latest?.kind === "card" && item.kind === "card") {
       // Its Group's Panes that would come as rows under it wait on it as
       // icons: no row comes in above a card under the pointer.

@@ -7,6 +7,7 @@
  * Group's name. After B7a `item@1`'s owner takes the Agent's place here,
  * and the Tiling stays as it is (ADR 0087).
  */
+import type { ProjectId } from "@banda/contract"
 import { groupState } from "@banda/ui/components/banda-mark"
 import type { Listed, Lists, PaneState } from "@banda/ui/pane"
 import { listedIn, type Stores } from "../calls/stores"
@@ -65,17 +66,29 @@ export function groupTasks(
   columns: readonly Column[],
   showsOf: (pane: PaneState) => string | null
 ): ReadonlyMap<string, string> {
-  const owners = ownersOf(
-    columns,
-    (entry) => listedIn(lists, entry, showsOf)?.agent
-  )
+  // Where each owner was found: its Group's Pane's Project, where its
+  // Item is looked for first, as two Projects may list one Agent.
+  const found = new Map<Owner, string>()
+  const owners = ownersOf(columns, (entry) => {
+    const owner = listedIn(lists, entry, showsOf)?.agent
+    if (owner !== undefined && !found.has(owner))
+      found.set(owner, entry.project)
+    return owner
+  })
   const tasks = new Map<string, string>()
-  for (const [group, owner] of owners)
-    for (const [project, listed] of Object.entries(lists)) {
-      const item = listed.find((one) => one.agent === owner)
+  for (const [group, owner] of owners) {
+    const first = found.get(owner)
+    const projects = Object.keys(lists).sort(
+      (a, b) => Number(b === first) - Number(a === first)
+    )
+    for (const project of projects) {
+      const item = lists[project as ProjectId]?.find(
+        (one) => one.agent === owner
+      )
       if (!item) continue
       tasks.set(group, `${project}:${item.id}`)
       break
     }
+  }
   return tasks
 }

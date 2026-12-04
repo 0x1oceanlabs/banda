@@ -11,6 +11,7 @@ const P = "p" as ProjectId
 const project = { id: P, name: "site", trusted: true } as ProjectSummary
 const task = { id: "t1", title: "Pick a colour" } as Listed
 const lists: Lists = { [P]: [task] }
+const task1 = { ...task, pane: { kind: "t", args: {} } } as Listed
 const open = (id: string, shows: string | null = null): Open => ({
   id,
   project: P,
@@ -127,4 +128,32 @@ test("a Group's Panes stand with its Task: rows under the card of the Task in fo
   // comes in under the pointer.
   const waits = stillOf(drawn(), drawn("p:t1"))
   expect(lines(waits).slice(0, 2)).toEqual(["t1 [diff]", "t2 [shell]"])
+})
+
+test("under the pointer a Pane that leaves its Task's card for Panes, or Panes for a card, stands once", () => {
+  const drawn = (task: boolean) =>
+    sidebarOf({
+      ...input,
+      lists: { [P]: [task1] },
+      open: [
+        open("thread", "t1"),
+        { ...open("shell"), ...(task ? { task: "p:t1" } : {}) },
+      ],
+      focus: "p:t1",
+      view: { tab: "inbox" },
+    }).items
+  const ids = (items: readonly Item[]) =>
+    items.flatMap((item) =>
+      item.kind === "card"
+        ? [
+            `card${item.panes ? ` [${item.panes.map((pane) => pane.id).join()}]` : ""}`,
+          ]
+        : item.piece.kind === "pane"
+          ? [`${item.piece.under ? "under " : ""}${item.piece.pane.id}`]
+          : []
+    )
+  // Out of the Group: in "Panes" alone.
+  expect(ids(stillOf(drawn(true), drawn(false)))).toEqual(["card", "shell"])
+  // Into the Group: on the card, as an icon, until the pointer leaves.
+  expect(ids(stillOf(drawn(false), drawn(true)))).toEqual(["card [shell]"])
 })
