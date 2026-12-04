@@ -11,10 +11,11 @@ import { MarkdownLinks } from "@banda/ui/components/markdown-link"
 import { Spinner } from "@banda/ui/components/spinner"
 import { useRead } from "@banda/ui/hooks/use-read"
 import { useNow } from "@banda/ui/hooks/use-now"
-import { claimOf, useLinkClaims } from "@banda/ui/lib/claims"
+import { cardOf, claimOf, useLinkClaims } from "@banda/ui/lib/claims"
 import { linkHint, outsideHint } from "@banda/ui/lib/links"
 import { MINUTE, short } from "@banda/ui/lib/words"
 import { definePane, paneOf, type PaneProps } from "@banda/ui/pane"
+import { readPull } from "./reads"
 import type { ProjectId } from "@banda/contract"
 import {
   ArrowRightIcon,
@@ -99,11 +100,7 @@ function PullPane({
   const minute = useNow(MINUTE)
   const read = useCallback(() => {
     void minute // A new minute is a new read.
-    return engine.call(
-      "pulls.page",
-      { pull: args.pull },
-      { project }
-    ) as Promise<Page>
+    return readPull(engine, project, args.pull, 0)
   }, [engine, project, args.pull, minute])
   const reading = useRead(read)
   const [last, setLast] = useState<{ pull: string; page: Page } | null>(null)
@@ -134,6 +131,12 @@ function PullPane({
         : outsideHint(address),
     [claims, project, runs]
   )
+  const card = useCallback(
+    // No card where no click would open it: nothing runs actions here.
+    (address: string) =>
+      run ? cardOf(claims, address, project, engine, runs) : null,
+    [claims, project, engine, run, runs]
+  )
   const title = page.state === "ready" ? page.value.snapshot.title : null
   // The header says its title once it is read.
   useEffect(() => {
@@ -152,7 +155,7 @@ function PullPane({
       </div>
     )
   return (
-    <MarkdownLinks open={open} hint={hint}>
+    <MarkdownLinks open={open} hint={hint} card={card}>
       <Shown page={page.value} now={minute} />
     </MarkdownLinks>
   )
@@ -223,7 +226,7 @@ function Shown({ page, now }: { page: Page; now: number }) {
 const words = (ago: string) => (ago === "now" ? "now" : `${ago} ago`)
 
 /** Its state, as GitHub draws it: open, a draft, merged or closed. */
-function State({ page }: { page: Page }) {
+export function State({ page }: { page: Page }) {
   const { state, draft } = page.snapshot
   const [Icon, said, tone] =
     state === "merged"
@@ -241,10 +244,21 @@ function State({ page }: { page: Page }) {
   )
 }
 
-/** Its checks in short: how many passed, failed and still run. */
+/** Its checks under their heading; nothing for one that has none. */
 function Checks({ page }: { page: Page }) {
+  const { passed, failed, running } = page.snapshot.counted
+  if (passed + failed + running === 0) return null
+  return (
+    <section className="grid gap-1.5">
+      <h2 className="text-meta font-medium text-muted-foreground">Checks</h2>
+      <Counts page={page} />
+    </section>
+  )
+}
+
+/** Its checks in short: how many failed, still run and passed. */
+export function Counts({ page }: { page: Page }) {
   const { counted } = page.snapshot
-  if (counted.total === 0) return null
   const parts = [
     [CircleXIcon, counted.failed, "failed", "text-destructive"],
     [
@@ -255,19 +269,17 @@ function Checks({ page }: { page: Page }) {
     ],
     [CircleCheckIcon, counted.passed, "passed", "text-added"],
   ] as const
+  const shown = parts.filter(([, count]) => count > 0)
+  // None ran, or each was skipped: nothing to say.
+  if (shown.length === 0) return null
   return (
-    <section className="grid gap-1.5">
-      <h2 className="text-meta font-medium text-muted-foreground">Checks</h2>
-      <div className="flex flex-wrap gap-x-4 gap-y-1">
-        {parts
-          .filter(([, count]) => count > 0)
-          .map(([Icon, count, said, tone]) => (
-            <span key={said} className="inline-flex items-center gap-1.5">
-              <Icon className={`size-3.5 ${tone}`} />
-              {count} {said}
-            </span>
-          ))}
-      </div>
-    </section>
+    <div className="flex flex-wrap gap-x-4 gap-y-1">
+      {shown.map(([Icon, count, said, tone]) => (
+        <span key={said} className="inline-flex items-center gap-1.5">
+          <Icon className={`size-3.5 ${tone}`} />
+          {count} {said}
+        </span>
+      ))}
+    </div>
   )
 }

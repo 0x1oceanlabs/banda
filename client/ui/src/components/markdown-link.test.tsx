@@ -70,3 +70,20 @@ test("a reply's notes are its own, under their label, and never open a window (A
   expect(html).not.toContain("sr-only")
   expect(html).not.toMatch(/href="#[^"]*"[^>]*target=/)
 })
+
+test("a link the host has a card for leaves its hint to the card, and no other does (ADR 0154)", () => {
+  const html = renderToStaticMarkup(
+    <MarkdownLinks
+      open={() => {}}
+      card={(url) => (url.includes("/pull/") ? <b>a card</b> : null)}
+    >
+      <Markdown>
+        {"https://github.com/o/r/pull/7 and https://a.test/page"}
+      </Markdown>
+    </MarkdownLinks>
+  )
+  const [pull, page] = html.split(" and ")
+  expect(pull).toContain('href="https://github.com/o/r/pull/7"')
+  expect(pull).not.toContain("title=")
+  expect(page).toContain("Click to open in Banda")
+})

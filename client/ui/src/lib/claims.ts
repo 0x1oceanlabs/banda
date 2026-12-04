@@ -4,8 +4,14 @@
  * a Pane follows asks here first. The window gives every module's claims
  * to what it draws (`LinkClaims`); it names no App for them.
  */
-import type { JsonValue, ProjectId } from "@banda/contract"
-import { createContext, useContext } from "react"
+import type { Engine, JsonValue, ProjectId } from "@banda/contract"
+import {
+  type ComponentType,
+  createContext,
+  createElement,
+  type ReactNode,
+  useContext,
+} from "react"
 import type { Runs } from "../pane"
 
 /** An App's claim on some web addresses. */
@@ -14,7 +20,13 @@ export type LinkClaim = {
   claims: (url: URL) => boolean
   /** The action that opens it, which takes `{address, project}`. */
   action: string
+  /** What says of it under the pointer, before a click (ADR 0154,
+   * decision 3); none, the link's own hint. */
+  Card?: ComponentType<CardProps>
 }
+
+/** What a claim's card is given: the address, and whose engine reads it. */
+export type CardProps = { address: string; project: ProjectId; engine: Engine }
 
 const Claimed = createContext<readonly LinkClaim[]>([])
 
@@ -40,4 +52,17 @@ export function claimOf(
       claim.claims(url) &&
       runs?.(claim.action, { address, project }).runs !== false
   )
+}
+
+/** The card of `address` under the pointer, as the App that claims it
+ * draws it; none where no claim has one. */
+export function cardOf(
+  claims: readonly LinkClaim[],
+  address: string,
+  project: ProjectId,
+  engine: Engine,
+  runs?: (action: string, args: { [key: string]: JsonValue }) => Runs
+): ReactNode {
+  const Card = claimOf(claims, address, project, runs)?.Card
+  return Card ? createElement(Card, { address, project, engine }) : null
 }
