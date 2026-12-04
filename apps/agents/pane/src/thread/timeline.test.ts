@@ -145,6 +145,29 @@ test("a Visual stays out of its turn's fold, where the Agent showed it", () => {
   ])
 })
 
+test("an Issue the Agent drafted stays out of its turn's fold, for its Person to send", () => {
+  const state = play(
+    asked(),
+    event("turn.started", { turn: "u" }),
+    tool("a"),
+    event("issue.drafted", {
+      item: "i",
+      turn: "u",
+      fingerprint: "f",
+      title: "The bar is blank",
+      body: "What I found.",
+    }),
+    reply("r"),
+    event("turn.ended", { turn: "u", state: "done" })
+  )
+  expect(shape(timeline(state, "Claude"))).toEqual([
+    "m",
+    { fold: ["a"] },
+    "i",
+    "r",
+  ])
+})
+
 test("the reply a turn in plan mode ended with is its plan", () => {
   const planning = { ...EMPTY, settings: { ...EMPTY.settings, plan: true } }
   const state = [
