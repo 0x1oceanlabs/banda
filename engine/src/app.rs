@@ -53,6 +53,20 @@ pub enum AppCommand {
         /// root when left out.
         #[arg(long, value_name = "FOLDER")]
         folder: Option<String>,
+        /// What the App asks its Person for, as `server=https://…`; once
+        /// for each. An App installed again keeps what it was given.
+        #[arg(long = "set", value_name = "NAME=VALUE")]
+        settings: Vec<String>,
+    },
+    /// Gives the installed App ID another value for its setting NAME.
+    /// VALUE left out, it is read from stdin, so a key stays out of the
+    /// shell's history.
+    Set {
+        /// Its id, as `clients`.
+        id: String,
+        /// The setting's name in its app.toml, as `server`.
+        name: String,
+        value: Option<String>,
     },
     /// Fetches again the git repository the App ID was installed from,
     /// and installs what is there now. Nothing updates by itself.
@@ -91,14 +105,41 @@ pub async fn app(places: &Places, what: AppCommand) -> Result<(), Failure> {
             });
             println!("{read}");
         }
-        AppCommand::Install { from, rev, folder } => {
-            let install = if banda_apps::is_address(&from) || rev.is_some() || folder.is_some() {
+        AppCommand::Install {
+            from,
+            rev,
+            folder,
+            settings,
+        } => {
+            let mut given = serde_json::Map::new();
+            for setting in settings {
+                let Some((name, value)) = setting.split_once('=') else {
+                    return Err(Failure::Refused(Refusal::invalid(format!(
+                        "--set {setting}: a setting is given as name=value."
+                    ))));
+                };
+                given.insert(name.to_owned(), value.into());
+            }
+            let mut install = if banda_apps::is_address(&from) || rev.is_some() || folder.is_some()
+            {
                 json!({ "git": from, "rev": rev, "folder": folder })
             } else {
                 json!({ "folder": std::path::absolute(&from).map_err(Failure::broken)? })
             };
+            install["settings"] = given.into();
             let installed = call(places, "apps.install", install).await?;
             println!("{installed}");
+        }
+        AppCommand::Set { id, name, value } => {
+            let value = match value {
+                Some(value) => value,
+                None => std::io::read_to_string(std::io::stdin())
+                    .map_err(Failure::broken)?
+                    .trim()
+                    .to_owned(),
+            };
+            let set = json!({ "id": id, "name": name, "value": value });
+            println!("{}", call(places, "apps.set", set).await?);
         }
         AppCommand::Update { id } => {
             // The same repository, branch and folder, installed again.

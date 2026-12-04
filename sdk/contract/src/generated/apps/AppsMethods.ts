@@ -10,6 +10,7 @@ import type { Install } from "./Install";
 import type { InstalledApp } from "./InstalledApp";
 import type { Installing } from "./Installing";
 import type { Remove } from "./Remove";
+import type { Set } from "./Set";
 
 export type AppsMethods = { 
 /**
@@ -49,6 +50,11 @@ install: CommandMethod<Install, Installing>,
  * it again brings it back.
  */
 remove: CommandMethod<Remove, null>, 
+/**
+ * Gives an installed App another value for one of its settings.
+ * The Person's own call: an Agent gives them as it installs.
+ */
+set: CommandMethod<Set, InstalledApp>, 
 /**
  * What an App keeps in a Project, as lines anyone can read (ADR
  * 0085, decision 10), in pieces, each the lines of one file of

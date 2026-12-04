@@ -56,6 +56,31 @@ struct Manifest {
     /// so a need in it is refused.
     #[serde(default)]
     needs: BTreeMap<String, toml::Value>,
+    /// What only its Person knows, asked as it is installed (ADR 0148,
+    /// decision 3), by name.
+    #[serde(default)]
+    settings: BTreeMap<String, AskedFor>,
+}
+
+/// One `[settings.<name>]` of `app.toml`, as it is written.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AskedFor {
+    about: String,
+    #[serde(default)]
+    secret: bool,
+}
+
+/// A value an App asks its Person for as it is installed: the address of
+/// a server of theirs, a key.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Setting {
+    pub name: String,
+    /// What it is, in words: the Person, or their Agent, reads it to
+    /// answer.
+    pub about: String,
+    /// A token or a key: Banda shows it to no one once it is given.
+    pub secret: bool,
 }
 
 /// One method of `methods.json`, as it is written.
@@ -104,6 +129,8 @@ pub struct Folder {
     pub methods: Vec<Declared>,
     /// Its migration steps, in order: `migrations/001.sql` first.
     pub migrations: Vec<String>,
+    /// What it asks its Person for as it is installed, by name.
+    pub settings: Vec<Setting>,
 }
 
 fn invalid(file: &str, why: impl std::fmt::Display) -> Refusal {
@@ -194,6 +221,7 @@ impl Folder {
             kind,
             from_banda,
             needs,
+            settings,
         } = manifest;
         let said = |what: &str, value: &str| {
             if value.trim().is_empty() {
@@ -233,6 +261,23 @@ impl Folder {
                 format!("[needs] names {need}, and no need is built yet: leave [needs] empty."),
             ));
         }
+        let mut asked = Vec::new();
+        for (name, AskedFor { about, secret }) in settings {
+            if !method_name(&name) {
+                return Err(invalid(
+                    MANIFEST,
+                    format!(
+                        "[settings] names {name:?}, and a setting's name is lowercase letters, digits and _, as \"server\"."
+                    ),
+                ));
+            }
+            said(&format!("[settings.{name}] about"), &about)?;
+            asked.push(Setting {
+                name,
+                about,
+                secret,
+            });
+        }
         let inside = Path::new(&entry)
             .components()
             .all(|part| matches!(part, std::path::Component::Normal(_)));
@@ -251,6 +296,7 @@ impl Folder {
             version,
             api,
             entry,
+            settings: asked,
         })
     }
 
@@ -567,7 +613,7 @@ mod tests {
             let (from, to) = change.split_once(" -> ").unwrap();
             MANIFEST_OK.replace(from, to)
         };
-        let cases: [(&str, String, &str); 17] = [
+        let cases: [(&str, String, &str); 20] = [
             (
                 MANIFEST,
                 manifest("\"clients\" -> \"Clients2\""),
@@ -607,6 +653,21 @@ mod tests {
                 MANIFEST,
                 format!("{MANIFEST_OK}[needs]\nnet = [\"example.com\"]\n"),
                 "app.toml: [needs] names net",
+            ),
+            (
+                MANIFEST,
+                format!("{MANIFEST_OK}[settings.Server]\nabout = \"Your server.\"\n"),
+                "app.toml: [settings] names \"Server\"",
+            ),
+            (
+                MANIFEST,
+                format!("{MANIFEST_OK}[settings.server]\nabout = \"\"\n"),
+                "app.toml: [settings.server] about is empty",
+            ),
+            (
+                MANIFEST,
+                format!("{MANIFEST_OK}[settings.server]\nabout = \"Your server.\"\nask = true\n"),
+                "app.toml: unknown field `ask`",
             ),
             (
                 MANIFEST,

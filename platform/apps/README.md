@@ -49,6 +49,15 @@ this machine (ADR 0126).
   refused, for the address is kept and listed with the App. An Agent's
   is an https or ssh address: a repository on this disk would be a
   folder outside its Project.
+- **Settings** (ADR 0148, decision 3). `[settings.<name>]` in `app.toml`,
+  with its `about` and `secret = true` for a key, is what only the Person
+  knows. `apps.install` takes them as `settings`, by name, and refuses an
+  install that lacks one, with what each is; one that is left out keeps
+  the value it had. They are kept in `apps/<id>/settings.json`, for the
+  Person's user alone to read, beside the copies and in none. `apps.set
+  {id, name, value}` gives another value, and is the Person's call, not a
+  pass's; `apps.installed` says each with its value, and no secret's.
+  Nothing reads them yet: `[web]` and `[mcp]` will.
 - **Who may.** It needs the right to write, and a pass reaches it: an
   Agent installs from a folder inside its own Project, with no click, for
   the App runs as the Person's user, as the Agent's shell does. The Person

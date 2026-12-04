@@ -1243,6 +1243,7 @@ mod tests {
                 method("home", Kind::View, false, none),
             ],
             migrations: Vec::new(),
+            settings: Vec::new(),
         }
     }
 

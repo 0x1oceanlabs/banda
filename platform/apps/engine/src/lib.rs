@@ -51,7 +51,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use served::{Served, Turns};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
@@ -110,6 +110,79 @@ pub struct Install {
     #[ts(optional)]
     #[serde(default)]
     pub rev: Option<String>,
+    /// What the App asks its Person for in `[settings]` of its app.toml,
+    /// by name: the address of a server of theirs, a key. One that is
+    /// left out keeps the value it had; one it never had is refused, with
+    /// what it is.
+    #[serde(default)]
+    pub settings: BTreeMap<String, String>,
+}
+
+/// A value to give an installed App.
+#[derive(Debug, Deserialize, JsonSchema, TS)]
+#[ts(export, export_to = "apps/")]
+pub struct Set {
+    /// The App's id, as `clients`.
+    pub id: String,
+    /// The setting's name in the App's app.toml, as `server`.
+    pub name: String,
+    pub value: String,
+}
+
+/// A setting of an installed App, and what its Person gave.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[ts(export, export_to = "apps/")]
+pub struct SettingGiven {
+    pub name: String,
+    /// What it is, in words.
+    pub about: String,
+    /// A token or a key: its value is said to no one.
+    pub secret: bool,
+    /// What was given; left out for a secret, and for one not given yet.
+    #[ts(optional)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
+}
+
+/// What `app` has of its Person: what it `had`, with what is `given` now
+/// in its place, and nothing it does not ask for. Refused when a value is
+/// given that it does not ask for, and when one it asks for was never
+/// given, with what each is.
+fn given_all(
+    app: &Folder,
+    mut had: BTreeMap<String, String>,
+    given: BTreeMap<String, String>,
+) -> Result<BTreeMap<String, String>, Refusal> {
+    let asks = |name: &str| app.settings.iter().any(|asked| asked.name == name);
+    if let Some(name) = given.keys().find(|name| !asks(name)) {
+        let asked: Vec<_> = app.settings.iter().map(|asked| &*asked.name).collect();
+        let asked = match asked.is_empty() {
+            true => "for nothing".to_owned(),
+            false => format!("for {}", asked.join(", ")),
+        };
+        return Err(Refusal::invalid(format!(
+            "{} has no setting named {name}: it asks {asked}.",
+            app.name
+        )));
+    }
+    had.retain(|name, _| asks(name));
+    had.extend(
+        given
+            .into_iter()
+            .filter(|(_, value)| !value.trim().is_empty()),
+    );
+    let missing: Vec<_> = (app.settings.iter())
+        .filter(|asked| !had.contains_key(&asked.name))
+        .map(|asked| format!("{} ({})", asked.name, asked.about.trim_end_matches('.')))
+        .collect();
+    if !missing.is_empty() {
+        return Err(Refusal::invalid(format!(
+            "{} asks its Person for {}: give each in settings, by its name.",
+            app.name,
+            missing.join(", ")
+        )));
+    }
+    Ok(had)
 }
 
 /// A repository's folder, fetched for an install, that goes with this.
@@ -173,6 +246,8 @@ pub struct InstalledApp {
     pub installed: InstalledFrom,
     /// Whether this engine serves the version installed.
     pub runs: bool,
+    /// What it asks its Person for, and what they gave.
+    pub settings: Vec<SettingGiven>,
 }
 
 /// What an install answers: the App as installed, and where it is off.
@@ -218,6 +293,9 @@ banda_kernel::methods! {
         /// then. What it kept in each Project stays there, and installing
         /// it again brings it back.
         command remove(Remove) -> (), Write, pass;
+        /// Gives an installed App another value for one of its settings.
+        /// The Person's own call: an Agent gives them as it installs.
+        command set(Set) -> InstalledApp, Write;
         /// What an App keeps in a Project, as lines anyone can read (ADR
         /// 0085, decision 10), in pieces, each the lines of one file of
         /// the export: first `app.json`, with its ledger and each table's
@@ -329,7 +407,15 @@ impl Apps {
         let served = self.serving.apps.lock().unwrap();
         let runs =
             (served.iter()).any(|run| run.app.id == app.id && run.app.version == app.version);
+        let given = self.installed.settings(&app.id);
+        let settings = app.settings.iter().map(|asked| SettingGiven {
+            name: asked.name.clone(),
+            about: asked.about.clone(),
+            secret: asked.secret,
+            value: given.get(&asked.name).filter(|_| !asked.secret).cloned(),
+        });
         InstalledApp {
+            settings: settings.collect(),
             id: app.id.clone(),
             name: app.name.clone(),
             about: app.about.clone(),
@@ -395,7 +481,12 @@ impl Apps {
     }
 
     async fn install(&self, call: Call, params: Install) -> Result<Installing, Refusal> {
-        let Install { folder, git, rev } = params;
+        let Install {
+            folder,
+            git,
+            rev,
+            settings,
+        } = params;
         let Some(address) = git else {
             let folder = folder.ok_or_else(|| {
                 Refusal::invalid("Name the App's folder, or the git repository it is in.")
@@ -404,7 +495,7 @@ impl Apps {
             // from any folder they name whole.
             let source = Reach::of_machine(&call, &folder).await?.into_path();
             let from = self.from(&call, source.clone(), None);
-            return self.take(call, source, from).await;
+            return self.take(call, source, from, settings).await;
         };
         let folder = PathBuf::from(folder.unwrap_or_else(|| ".".to_owned()));
         // An Agent's is a repository out on the network: one on this disk
@@ -425,7 +516,8 @@ impl Apps {
         let kept = (listed.map_err(|_| Refusal::internal())?.into_iter())
             .find(|kept| kept.from.from == folder && kept.from.git == git)
             .map(|kept| self.listed(&kept.app, kept.from))
-            .filter(|app| app.runs || self.registry.is_none());
+            .filter(|app| app.runs || self.registry.is_none())
+            .filter(|_| settings.is_empty());
         if let Some(app) = kept {
             let off = Vec::new();
             return Ok(Installing { app, off });
@@ -443,7 +535,7 @@ impl Apps {
         let place = dunce::canonicalize(&fetched.0).unwrap_or_else(|_| fetched.0.clone());
         let place = place.display().to_string();
         let from = self.from(&call, folder, git);
-        let taken = self.take(call, inside.into_path(), from).await;
+        let taken = self.take(call, inside.into_path(), from, settings).await;
         taken.map_err(|mut refusal| {
             refusal.message = refusal.message.replace(&place, "the repository");
             refusal
@@ -467,6 +559,7 @@ impl Apps {
         call: Call,
         source: PathBuf,
         from: InstalledFrom,
+        given: BTreeMap<String, String>,
     ) -> Result<Installing, Refusal> {
         let _one_at_a_time = self.serving.changing.lock().await;
         // Staged: read, checked and copied to a folder of its own.
@@ -474,17 +567,20 @@ impl Apps {
         let staged = tokio::task::spawn_blocking(move || {
             let app = Folder::read(&source)?;
             apps.fits(&app)?;
+            let settings = given_all(&app, apps.installed.settings(&app.id), given)?;
             // Its steps are tried before anything is copied, so a step
             // that fails leaves the App installed before as it runs.
             app.tried()?;
             let copy = apps.installed.stage(&app, &source, at)?;
-            Ok::<_, Refusal>((app, copy))
+            Ok::<_, Refusal>((app, copy, settings))
         });
-        let (app, copy) = staged.await.map_err(|_| Refusal::internal())??;
+        let (app, copy, settings) = staged.await.map_err(|_| Refusal::internal())??;
         // Taken by the engine from there, then kept; refused, the copy
         // goes, and the App is as it was.
         let taken = match self.serve(app.clone(), &copy).await {
-            Ok(off) => (self.installed.commit(&app, &from, &copy)).map(|()| off),
+            Ok(off) => (self.installed.commit(&app, &from, &copy))
+                .and_then(|()| self.installed.keep_settings(&app.id, &settings))
+                .map(|()| off),
             Err(refusal) => Err(refusal),
         };
         let off = taken.inspect_err(|_| self.installed.discard(&copy))?;
@@ -505,6 +601,31 @@ impl Apps {
         })
         .await?;
         Ok(answer)
+    }
+
+    async fn set(&self, call: Call, params: Set) -> Result<InstalledApp, Refusal> {
+        if params.value.trim().is_empty() {
+            return Err(Refusal::invalid("A setting's value is not empty."));
+        }
+        let _one_at_a_time = self.serving.changing.lock().await;
+        let (installed, set) = (self.installed.clone(), params);
+        let kept = tokio::task::spawn_blocking(move || {
+            let listed = installed.list();
+            let Some(kept) = listed.into_iter().find(|kept| kept.app.id == set.id) else {
+                return Err(Refusal::not_found(format!(
+                    "No App named {} is installed on this machine.",
+                    set.id
+                )));
+            };
+            let given = BTreeMap::from([(set.name, set.value)]);
+            let settings = given_all(&kept.app, installed.settings(&set.id), given)?;
+            installed.keep_settings(&set.id, &settings)?;
+            Ok(kept)
+        });
+        let kept = kept.await.map_err(|_| Refusal::internal())??;
+        let app = self.listed(&kept.app, kept.from);
+        call.command(|_| Ok(())).await?;
+        Ok(app)
     }
 
     async fn remove(&self, call: Call, params: Remove) -> Result<(), Refusal> {

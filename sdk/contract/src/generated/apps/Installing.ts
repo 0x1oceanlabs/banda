@@ -2,6 +2,7 @@
 import type { Participant } from "../Participant";
 import type { TurnedOff } from "../TurnedOff";
 import type { Repository } from "./Repository";
+import type { SettingGiven } from "./SettingGiven";
 
 /**
  * What an install answers: the App as installed, and where it is off.
@@ -24,6 +25,10 @@ api: number,
  * Whether this engine serves the version installed.
  */
 runs: boolean, 
+/**
+ * What it asks its Person for, and what they gave.
+ */
+settings: Array<SettingGiven>, 
 /**
  * The folder it was copied from: on this machine, or in the
  * repository `git` names, from its root.

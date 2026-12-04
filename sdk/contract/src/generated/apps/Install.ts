@@ -20,4 +20,11 @@ git?: string,
  * With `git`, the branch, tag or commit to take; what the repository
  * calls HEAD when left out.
  */
-rev?: string, };
+rev?: string, 
+/**
+ * What the App asks its Person for in `[settings]` of its app.toml,
+ * by name: the address of a server of theirs, a key. One that is
+ * left out keeps the value it had; one it never had is refused, with
+ * what it is.
+ */
+settings: { [key in string]: string }, };
