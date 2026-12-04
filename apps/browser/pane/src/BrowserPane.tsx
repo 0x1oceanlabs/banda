@@ -20,7 +20,7 @@ import { BROWSER_FILE, type Browser as Settings } from "@banda/contract/browser"
 import type { Question } from "@banda/contract/browser"
 import { useMachineOf } from "@banda/core/react"
 import { BandaMark } from "@banda/ui/components/banda-mark"
-import { PageDialog } from "./PageDialog"
+import { PageDialogOver } from "./PageDialog"
 import { Button } from "@banda/ui/components/button"
 import {
   Dialog,
@@ -872,25 +872,7 @@ function Browser({
             />
           )}
         </div>
-        {page && state.dialog && contents !== null && (
-          <DrawnIn element={page.over}>
-            <PageDialog
-              key={state.dialog.id}
-              dialog={state.dialog}
-              focused={focused}
-              initialText={page.dialogDraft ?? state.dialog.default_prompt}
-              onText={(text) => {
-                page.draftDialog(text)
-              }}
-              onAnswer={(accept, text) =>
-                browserHost()!.dialog(contents, state.dialog!.id, accept, text)
-              }
-              onDone={() => {
-                if (!page.state.dialog) page.focus()
-              }}
-            />
-          </DrawnIn>
-        )}
+        {page && <PageDialogOver page={page} focused={focused} />}
         {page && state.driver && (
           <DrawnIn element={page.over}>
             <Driving

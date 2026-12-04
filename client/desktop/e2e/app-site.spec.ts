@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { expect, type Locator, test } from "@playwright/test"
-import { firstThread, startWindow, type Window } from "./window"
+import { bandaMenu, firstThread, startWindow, type Window } from "./window"
 
 let window: Window
 let site: Server | undefined
@@ -83,8 +83,7 @@ test("an App that is a site opens as a Pane of its name with no address line; wh
   window.banda("app", "install", hubApp(), "--set", `server=${address}`)
 
   // The Banda menu finds it by its name, as an App.
-  await page.keyboard.press("Alt+Space")
-  const menu = page.getByRole("dialog", { name: "Banda menu" })
+  let menu = await bandaMenu(page)
   await menu.getByRole("combobox").fill("Hub")
   const row = menu.getByRole("option", { name: /^Hub 127\.0\.0\.1/ })
   await expect(row).toBeVisible()
@@ -130,7 +129,7 @@ test("an App that is a site opens as a Pane of its name with no address line; wh
   // menu opens no second one.
   const moved = await serve({ "/": "<title>Rooms</title><h1>Moved</h1>" })
   window.banda("app", "install", hubApp(), "--set", `server=${moved}`)
-  await page.keyboard.press("Alt+Space")
+  menu = await bandaMenu(page)
   await menu.getByRole("combobox").fill("Hub")
   await menu.getByRole("option", { name: /^Hub 127\.0\.0\.1/ }).click()
   await expect(page.getByRole("region", { name: "Hub" })).toHaveCount(1)
