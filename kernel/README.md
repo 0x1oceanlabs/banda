@@ -246,6 +246,10 @@ The kernel holds only what every module needs, and it names no module.
   else: its data, its log, its trust. What makes and removes a Copy is
   a port, `Copier`, as the Environment is: the kernel knows no git, and
   the engine gives it git's worktree. With none, no Project has a Copy.
+  A Project says whether what starts in it starts in a Copy
+  (`starts_in_copy` in its manifest and its summary, set by
+  `projects.update`, only the Person's; `ModuleProject::starts_in_copy`):
+  the module that starts work reads it, as agents does for a new Task.
   A module makes and removes them through its Project
   (`ModuleProject::make_copy`, `copy_lost`, `remove_copy`). A pass
   reads and changes only its own Project's. `projects.copy` and

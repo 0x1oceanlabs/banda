@@ -198,6 +198,12 @@ pub struct ProjectSummary {
     /// Its Agents see the other Projects' Panes (ADR 0032). Only the Person
     /// sets it.
     pub sees_others: bool,
+    /// What starts in it starts in a Copy of its folder, not in the folder
+    /// (ADR 0145, decision 1), unless whoever starts it says otherwise: a
+    /// new Task, by the agents App. Only the Person sets it.
+    #[ts(optional, as = "Option<bool>")]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub starts_in_copy: bool,
     /// One Thread's Project, in No Project (ADR 0046): its name is empty, and
     /// the Project pickers leave it out.
     pub scratch: bool,

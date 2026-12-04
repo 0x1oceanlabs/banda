@@ -8,9 +8,11 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@banda/ui/components/dropdown-menu"
 import { useProjects } from "@banda/ui/hooks/use-projects"
@@ -39,6 +41,12 @@ export function folderWords(name: string | undefined): string {
 /** What the line says: where this Task will work. */
 export function worksWords(copy: boolean, name: string | undefined): string {
   return copy ? "Works in a copy of its own" : `Works in ${folderWords(name)}`
+}
+
+/** What the menu's foot says: how the Project's new Tasks start. */
+export function usualWords(usual: boolean, name: string | undefined): string {
+  const of = name?.trim() ? `New Tasks in ${name.trim()}` : "New Tasks here"
+  return `${of} start in ${usual ? "a copy" : "its folder"}`
 }
 
 /**
@@ -72,24 +80,39 @@ function useWhyNot(engine: Engine, project: ProjectId, open: boolean) {
 export function WorksIn({
   engine,
   project,
-  copy,
+  copy: chosen,
   disabled,
   onChange,
+  onSettings,
 }: {
   engine: Engine
   project: ProjectId
-  /** It will work in a Copy of its own. */
-  copy: boolean
+  /** What its Person chose for it: a Copy of its own, or the folder;
+   * neither, and its Project's settings say. */
+  copy: boolean | undefined
+  /** Opens the Project's settings, where what its new Tasks start in is
+   * set; none where no window runs it. */
+  onSettings?: () => void
   disabled: boolean
-  onChange: (copy: boolean) => void
+  /** What its Person chooses; none, as its Project's settings say. */
+  onChange: (copy: boolean | undefined) => void
 }) {
   const [open, setOpen] = useState(false)
   const why = useWhyNot(engine, project, open)
   const { listed } = useProjects(engine)
-  const name =
+  const its =
     listed.state === "ready"
-      ? listed.value.find((one) => one.id === project)?.name
+      ? listed.value.find((one) => one.id === project)
       : undefined
+  const name = its?.name
+  // As its Project's new Tasks start, where a Copy can be made here.
+  const usual = its?.starts_in_copy === true
+  const copy = why === undefined && (chosen ?? usual)
+  // A Copy chosen where none can be made now is taken back, so what the
+  // line says is what the first message asks for.
+  useEffect(() => {
+    if (why !== undefined && chosen === true) onChange(undefined)
+  }, [why, chosen, onChange])
   const folder = folderWords(name)
   const Icon = copy ? CopyIcon : FolderIcon
   return (
@@ -115,7 +138,10 @@ export function WorksIn({
           <DropdownMenuLabel>This Task works in</DropdownMenuLabel>
           <DropdownMenuRadioGroup
             value={copy ? "copy" : "folder"}
-            onValueChange={(value) => onChange(value === "copy")}
+            onValueChange={(value) => {
+              const to = value === "copy"
+              onChange(to === usual ? undefined : to)
+            }}
           >
             <DropdownMenuRadioItem value="folder" closeOnClick>
               <FolderIcon />
@@ -149,6 +175,15 @@ export function WorksIn({
             </p>
           )}
         </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          className="justify-between text-meta text-muted-foreground"
+          disabled={!onSettings}
+          onClick={onSettings}
+        >
+          <span>{usualWords(usual, name)}</span>
+          {onSettings && <span>Project settings…</span>}
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   )

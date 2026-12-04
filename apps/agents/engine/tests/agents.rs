@@ -8734,10 +8734,11 @@ impl banda_kernel::Copier for Folders {
     async fn make(
         &self,
         of: &Path,
-        _: Arc<dyn banda_kernel::Environment>,
+        environment: Arc<dyn banda_kernel::Environment>,
         folder: &Path,
         name: &str,
     ) -> Result<banda_kernel::Made, banda_kernel::Refusal> {
+        self.takes(of, environment).await?;
         std::fs::create_dir(folder).unwrap();
         std::fs::write(folder.join("of"), of.display().to_string()).unwrap();
         Ok(banda_kernel::Made {
@@ -8835,6 +8836,42 @@ async fn a_task_started_in_a_copy_works_in_its_copys_folder_not_the_projects() {
             .unwrap_err();
         assert_eq!(refused.code, Code::Invalid, "{refused:?}");
     }
+}
+
+/// A Project whose settings say so starts a new Task in a Copy when
+/// nobody says where (ADR 0145, decision 1); one that says `copy: false`
+/// works in the folder all the same, and where a Copy cannot be made the
+/// Task starts in the folder.
+#[tokio::test]
+async fn a_new_task_starts_as_its_projects_settings_say_unless_it_is_said() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let set = json!({ "project": world.project, "starts_in_copy": true });
+    let updated = (world.kernel)
+        .call(
+            world.person(),
+            "projects.update",
+            None,
+            Some(CommandId::new()),
+            set,
+        )
+        .await
+        .unwrap();
+    assert_eq!(updated["starts_in_copy"], true);
+
+    let (_, view) = world.finish(None, "hello").await;
+    assert!(view.thread.copy.is_some(), "as its Project says");
+    let params = json!({ "harness": world.harness, "text": "hello", "copy": false });
+    let sent = world
+        .call(world.person(), "agents.send", params)
+        .await
+        .unwrap();
+    let view = world.thread(&sent["task"]).await;
+    assert_eq!(view.thread.copy, None, "as it was said");
+    // No Copy can be made here: in the folder, and no refusal.
+    std::fs::write(world.folder().await.join("plain"), "").unwrap();
+    let (_, view) = world.finish(None, "hello").await;
+    assert_eq!(view.thread.copy, None);
 }
 
 /// The pass of a Task's session in a Copy names the Copy (ADR 0145,

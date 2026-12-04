@@ -93,9 +93,10 @@ export type ThreadArgs = {
    * the draft is there after a restart (#838). */
   draft?: string
   /** A Thread not yet started will work in a Copy of its Project's folder
-   * (ADR 0145): kept with the draft, so a reload does not take the choice
-   * back. */
-  copy?: true
+   * (ADR 0145), or in the folder, as its Person chose for it: kept with
+   * the draft, so a reload does not take the choice back. None while
+   * they chose neither: it starts as its Project's settings say. */
+  copy?: boolean
   /** The Copy a started Thread works in, by its name: what its header
    * says after its title, kept so it reads at once after a restart. */
   worksIn?: string
@@ -357,11 +358,14 @@ export function useThreadSession({
   // Kept in the Pane's args, as its draft is: a reload does not take it
   // back. None of it in No Project, whose folder is the Task's own.
   const placed = Boolean(machine) && project !== machine && !args.scratch
-  const copy = thread === null && placed && args.copy === true
-  const chooseCopy = (to: boolean) => {
+  // What its Person chose for it; none, and its Project's settings say.
+  const copy = thread === null && placed ? args.copy : undefined
+  // Chosen as its Project's settings say, it is no choice of its own:
+  // it follows them from then on.
+  const chooseCopy = (to: boolean | undefined) => {
     const next = { ...args }
-    if (to) next.copy = true
-    else delete next.copy
+    if (to === undefined) delete next.copy
+    else next.copy = to
     update(next)
   }
   const [drafts, setDrafts] = useState<Record<string, Settings>>({})
@@ -504,7 +508,9 @@ export function useThreadSession({
                 : (next ?? null),
             steer,
             from,
-            ...(copy ? { copy: true } : {}),
+            // Said only as its Person chose: else its engine starts it
+            // as its Project's settings say.
+            ...(copy !== undefined && { copy }),
           },
           target
         )
@@ -710,9 +716,10 @@ export function useThreadSession({
 
   return {
     live,
-    /** Where a Thread not yet started will work (ADR 0145): in a Copy of
-     * its own, or its Project's folder; why not a Copy, when it cannot;
-     * and how to choose. None of it for one in No Project. */
+    /** Where a Thread not yet started will work (ADR 0145), as its Person
+     * chose: in a Copy of its own, or its Project's folder; neither, and
+     * its Project's settings say; and how to choose. None of it for one
+     * in No Project. */
     works: placed ? { copy, choose: chooseCopy } : undefined,
     /** Whether the Person looks at the Thread, not only passes it. */
     looking,

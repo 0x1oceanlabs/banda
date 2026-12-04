@@ -40,9 +40,11 @@ steer?: boolean,
  */
 from?: WrittenFrom | null, 
 /**
- * A new Task works in a Copy of its Project's folder, made for it,
- * not in the folder itself (ADR 0145): a git worktree on a branch of
- * its own, in the Person's Banda folder. Chosen as the Task starts,
- * it stays; refused for a Project whose folder is no git repository.
+ * Whether a new Task works in a Copy of its Project's folder, made
+ * for it, or in the folder itself (ADR 0145): a git worktree on a
+ * branch of its own, in the Person's Banda folder. Chosen as the Task
+ * starts, it stays. Left out, it starts as its Project's settings
+ * say, in the folder where a Copy cannot be made; `true` is refused
+ * for a Project whose folder is no git repository.
  */
-copy?: boolean, };
+copy?: boolean | null, };

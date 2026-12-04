@@ -193,6 +193,17 @@ function Project({ engine, lit, run, runs }: Props) {
         {!project.scratch && (
           <>
             <RowFrame
+              dataKey="starts-in-copy"
+              title="New Tasks"
+              about="Each starts in a copy of the folder and works apart: you look at its changes, then take them or drop them. Needs git here, for now; you can still choose for one Task as you start it."
+            >
+              <Switch
+                label="Start new Tasks in a copy"
+                on={project.starts_in_copy === true}
+                onChange={(starts_in_copy) => change({ starts_in_copy })}
+              />
+            </RowFrame>
+            <RowFrame
               dataKey="trust"
               title={
                 <span className="flex items-center gap-1.5">

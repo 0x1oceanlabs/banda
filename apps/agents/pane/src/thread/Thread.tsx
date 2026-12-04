@@ -664,6 +664,9 @@ export function Thread(props: PaneProps<ThreadArgs>) {
                     copy={works.copy}
                     disabled={sending}
                     onChange={works.choose}
+                    onSettings={
+                      run && (() => run("projects.settings", { project }))
+                    }
                   />
                 )
               }
