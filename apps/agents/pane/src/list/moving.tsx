@@ -143,7 +143,13 @@ export async function move(
     "agents.moving",
     {},
     (moving) => {
-      if (moving.some((one) => one.thread === thread)) return
+      // This move, not one asked since for another Project.
+      if (
+        moving.some(
+          (one) => one.thread === thread && one.project === to.project
+        )
+      )
+        return
       stop()
       from.engine.call("agents.tasks", {}, { project, once: true }).then(
         ({ tasks }) => {
