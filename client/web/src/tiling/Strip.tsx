@@ -6,6 +6,7 @@ import {
   memo,
   useEffect,
   useLayoutEffect,
+  useDeferredValue,
   useRef,
   useState,
 } from "react"
@@ -187,6 +188,9 @@ export const Strip = memo(function Strip({
   // another workspace hides it, and dropped once the workspace has a Pane.
   const [startArgs, setStartArgs] = useState<Args>()
   if (!empty && startArgs) setStartArgs(undefined)
+  // Drawn after the key that brought the workspace on screen, so that
+  // key's move is not held up by a Pane drawn whole.
+  const starts = useDeferredValue(empty && (live || selected))
 
   // Columns grow, shrink and go to new places on the look's springs.
   const motion = useRef(new ColumnMotion())
@@ -433,7 +437,7 @@ export const Strip = memo(function Strip({
       {/* The Strip stays when its last Pane goes, so that Pane fades out
           over New Task's start, which an empty workspace shows (ADR 0143,
           decision 2). Only the one on screen draws it. */}
-      {empty && (live || selected) && (
+      {empty && starts && (
         <div className="absolute inset-0 flex flex-col gap-(--gap-inner) p-(--gap-outer) pl-[calc(var(--gap-outer)+var(--sidebar-inset))]">
           <Start
             args={startArgs}
