@@ -11,11 +11,13 @@ import { type Row, type Setting, tomlOf } from "@banda/contract/settings"
 import { Button } from "@banda/ui/components/button"
 import { Input } from "@banda/ui/components/input"
 import { Choice, Many, RowFrame } from "@banda/ui/components/setting-row"
+import { Slider } from "@banda/ui/components/slider"
 import { Switch } from "@banda/ui/components/switch"
 import { useWrite } from "@banda/ui/hooks/use-write"
 import { cn } from "@banda/ui/lib/utils"
 import type { CustomRow, SettingsWriter } from "@banda/ui/settings"
 import { FileCogIcon } from "lucide-react"
+import { useState } from "react"
 import { onThisDevice } from "./machine-settings"
 import { device } from "../boot"
 
@@ -122,6 +124,19 @@ function Control({
         />
       )
     case "number":
+      if (control.min !== undefined && control.max !== undefined)
+        return (
+          <Range
+            // The file's new value starts it afresh.
+            key={String(value)}
+            label={row.title}
+            value={value}
+            min={control.min}
+            max={control.max}
+            step={control.integer ? 1 : (control.max - control.min) / 100}
+            onCommit={onSet}
+          />
+        )
       return (
         <Field
           label={row.title}
@@ -164,6 +179,58 @@ function Control({
         </Button>
       )
   }
+}
+
+/** A number between two: a slider, and its field beside it. The slider
+ * writes when it is let go, so a drag is one change to the file, and
+ * holds where it was let go till the file says it back. */
+function Range({
+  label,
+  value,
+  min,
+  max,
+  step,
+  onCommit,
+}: {
+  label: string
+  value?: JsonValue
+  min: number
+  max: number
+  step: number
+  onCommit: (text: string) => void
+}) {
+  const now = typeof value === "number" ? value : min
+  const [dragged, setDragged] = useState<number>()
+  // As many places as the step has: 0.6, not 0.6000000000000001.
+  const places = Math.max(0, -Math.floor(Math.log10(step)))
+  const round = (n: number) => Number(n.toFixed(places))
+  return (
+    <div className="flex items-center gap-3">
+      <Slider
+        aria-label={label}
+        className="w-36"
+        min={min}
+        max={max}
+        step={step}
+        value={dragged ?? now}
+        onChange={(n) => setDragged(round(n))}
+        onValueCommitted={(n) => {
+          const next = round(Number(n))
+          if (next !== now) onCommit(String(next))
+        }}
+      />
+      <Field
+        label={label}
+        type="number"
+        className="w-16"
+        value={dragged ?? value}
+        min={min}
+        max={max}
+        step={step < 1 ? "any" : 1}
+        onCommit={onCommit}
+      />
+    </div>
+  )
 }
 
 /** A field that writes on Enter, or when it loses the focus. */

@@ -138,6 +138,7 @@ export const SECTIONS: Section[] = [
     about:
       "Banda's sounds, and how it tells you a Task calls for you. Kept in look.toml.",
     custom: {
+      "sound.family": PlaySound,
       "sound.done": PlaySound,
       "sound.asking": PlaySound,
       "sound.failed": PlaySound,

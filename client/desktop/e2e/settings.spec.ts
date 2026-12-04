@@ -439,6 +439,13 @@ test("General, how the sidebar groups and a card's lines, and hearing a sound", 
     .toMatch(/^card = 1$/m)
 
   await toSection(settings, "Notifications")
+  await settings.getByRole("button", { name: "Play the sounds" }).click()
+  // A number between two is a slider, and a step of it one write.
+  await settings.getByRole("slider", { name: "Volume" }).press("ArrowRight")
+  await expect
+    .poll(() => textOf(join(dir, "config/look.toml")))
+    .toMatch(/^volume = 0\.61$/m)
+  await find(settings, "sound.done")
   await settings.getByRole("button", { name: "Play done" }).click()
   await expect(settings.locator('[data-key="notify.done"]')).toContainText(
     "finished"

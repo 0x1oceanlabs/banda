@@ -681,6 +681,8 @@
       "type": "object",
       "properties": {
         "family": {
+          "title": "Sounds",
+          "x-person": true,
           "$ref": "#/$defs/Families"
         },
         "volume": {
@@ -688,7 +690,8 @@
           "type": "number",
           "format": "double",
           "minimum": 0,
-          "maximum": 1
+          "maximum": 1,
+          "x-person": true
         },
         "room": {
           "description": "A soft room around each sound.",
@@ -744,11 +747,15 @@
       "type": "object",
       "properties": {
         "system": {
+          "title": "Desktop notifications",
           "description": "When a call becomes a system notification.",
+          "x-person": true,
           "$ref": "#/$defs/System"
         },
         "window": {
+          "title": "Toasts in the window",
           "description": "When a call becomes a toast in the window.",
+          "x-person": true,
           "$ref": "#/$defs/Toasts"
         },
         "detail": {
@@ -757,20 +764,27 @@
         },
         "quiet": {
           "title": "Do Not Disturb",
-          "description": "Whether the desktop's Do Not Disturb keeps Banda quiet too: no\ntoast, no notice and no sound while it is on. Banda's own Quiet,\nthe bell at the sidebar's foot, is apart from it.",
+          "description": "Whether the desktop's Do Not Disturb keeps Banda quiet too.",
+          "x-person": true,
           "$ref": "#/$defs/Quiet"
         },
         "done": {
+          "title": "A Task finished",
           "description": "Whether a Task that finished tells you.",
-          "type": "boolean"
+          "type": "boolean",
+          "x-person": true
         },
         "asking": {
+          "title": "A Task asks",
           "description": "Whether a Task that asks you something tells you.",
-          "type": "boolean"
+          "type": "boolean",
+          "x-person": true
         },
         "failed": {
+          "title": "A Task failed",
           "description": "Whether a Task that failed tells you.",
-          "type": "boolean"
+          "type": "boolean",
+          "x-person": true
         },
         "problems": {
           "description": "Whether something new that broke in Banda itself tells you, with\nno sound (ADR 0039).",
