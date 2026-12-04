@@ -95,6 +95,7 @@ pub fn notice(from: &str, from_folder: &Path, to_folder: &Path, most: usize) -> 
 pub fn notice_across(
     (from, from_machine, from_folder): (&str, &str, &Path),
     (to_machine, to_folder): (&str, &Path),
+    copy: bool,
     folder: bool,
     most: usize,
 ) -> String {
@@ -115,15 +116,24 @@ pub fn notice_across(
         true => String::new(),
         false => format!(", not in {}", from_folder.display()),
     };
+    // In a Copy, the Project's own folder is not where it works.
+    let a_copy = match copy {
+        true => ", a Copy of this Project's folder,",
+        false => "",
+    };
     let named = format!(
-        "{came} Its Agent works in {} on {to_machine} from now on{not_in}; {work}.",
+        "{came} Its Agent works in {}{a_copy} on {to_machine} from now on{not_in}; {work}.",
         to_folder.display()
     );
     let plain = !named.contains(['\n', '\r']);
     if plain && named.chars().count() <= most {
         return named;
     }
-    format!("{came} Its Agent works in this Project's folder on {to_machine} from now on; {work}.")
+    let short = match copy {
+        true => "a Copy of this Project's folder",
+        false => "this Project's folder",
+    };
+    format!("{came} Its Agent works in {short} on {to_machine} from now on; {work}.")
 }
 
 #[cfg(test)]
@@ -171,7 +181,7 @@ mod tests {
         let (mac, server) = (Path::new("/Users/roma/banda"), Path::new("/work/banda"));
         let from = ("banda", "m1pro", mac);
         assert_eq!(
-            notice_across(from, ("devbox", server), true, 500),
+            notice_across(from, ("devbox", server), false, true, 500),
             "Moved here from “banda” on m1pro. Its Agent works in /work/banda on devbox from \
              now on, not in /Users/roma/banda; what was not committed there came with it, but \
              for ignored files, which stay on m1pro."
@@ -179,13 +189,33 @@ mod tests {
         // The same path on both says it once; a folder that did not come
         // stays there.
         assert_eq!(
-            notice_across(("banda", "m1pro", server), ("devbox", server), false, 500),
+            notice_across(
+                ("banda", "m1pro", server),
+                ("devbox", server),
+                false,
+                false,
+                500
+            ),
             "Moved here from “banda” on m1pro. Its Agent works in /work/banda on devbox from \
              now on; what it changed there stays on m1pro."
         );
+        // In a Copy there, it says so, with the Copy's folder.
+        let copy = Path::new("/home/roma/Banda/copies/banda-1a2b3c4d/feed-3f2a");
+        assert_eq!(
+            notice_across(from, ("devbox", copy), true, true, 500),
+            "Moved here from “banda” on m1pro. Its Agent works in \
+             /home/roma/Banda/copies/banda-1a2b3c4d/feed-3f2a, a Copy of this Project's \
+             folder, on devbox from now on, not in /Users/roma/banda; what was not committed \
+             there came with it, but for ignored files, which stay on m1pro."
+        );
+        assert_eq!(
+            notice_across(from, ("devbox", copy), true, false, 60),
+            "Moved here from “banda” on m1pro. Its Agent works in a Copy of this Project's \
+             folder on devbox from now on; what it changed there stays on m1pro."
+        );
         // Past the most it names no folder.
         assert_eq!(
-            notice_across(from, ("devbox", server), false, 60),
+            notice_across(from, ("devbox", server), false, false, 60),
             "Moved here from “banda” on m1pro. Its Agent works in this Project's folder on \
              devbox from now on; what it changed there stays on m1pro."
         );

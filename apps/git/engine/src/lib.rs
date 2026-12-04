@@ -39,7 +39,7 @@ use banda_kernel::{Call, Error, Kind, Module, ModuleProject, Nothing, Refusal, R
 use model::{
     ActAsk, BranchAsk, ChangeAsk, Commit, CommitsAsk, Contents, ContentsAsk, Diff, DiffAsk,
     FolderAsk, FolderFor, Message, PackFolder, PackedFolder, Progress, PromptAsk, Prompted, Ref,
-    RefsAsk, Status, SwitchAsk, UnpackFolder, WrittenAsk,
+    RefsAsk, Status, SwitchAsk, UnpackFolder, UnpackedFolder, WrittenAsk,
 };
 use repo::Repo;
 use serde_json::Value;
@@ -193,11 +193,14 @@ banda_kernel::methods! {
         call pack_folder(PackFolder) -> PackedFolder, Run;
         /// Takes a move's bundle carried here, and puts the folder as the
         /// one it comes from was: the same branch at the same commit, the
-        /// snapshot's changes not committed. A folder with changes of its
-        /// own refuses, and a branch of that name that went another way.
-        /// The machine it comes from asks it too, as this one's guest
-        /// (ADR 0125, decision 4).
-        call unpack_folder(UnpackFolder) -> (), Run, guest;
+        /// snapshot's changes not committed. With `copy`, it makes a Copy
+        /// of the folder by that name and puts that so, and the folder
+        /// itself is not touched (ADR 0150); else a folder with changes
+        /// of its own refuses. So does a branch of that name that went
+        /// another way. It answers the Copy and the branch the work is
+        /// on. The machine it comes from asks it too, as this one's
+        /// guest (ADR 0125, decision 4).
+        call unpack_folder(UnpackFolder) -> UnpackedFolder, Run, guest;
     }
 }
 
@@ -355,7 +358,11 @@ impl Git {
         folder::pack(call.project(), ask).await
     }
 
-    async fn unpack_folder(&self, call: Call, ask: UnpackFolder) -> Result<(), Refusal> {
+    async fn unpack_folder(
+        &self,
+        call: Call,
+        ask: UnpackFolder,
+    ) -> Result<UnpackedFolder, Refusal> {
         folder::person_only(&call)?;
         let repo = Repo::open(call.project()).await?;
         let _writing = self.writing.of(&repo.top).hold().await;

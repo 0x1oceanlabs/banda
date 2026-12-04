@@ -7,18 +7,20 @@
 //! and writes a bundle of it without the commits the other machine has
 //! ([`pack`]), in the Project's data beside the Thread's artefact:
 //! `moves/<move>.bundle`, which the Thread's engine carries in pieces as
-//! it carries the Thread (ADR 0125). The other machine takes the bundle's objects and
-//! puts its folder as the old one was ([`unpack`]): the same branch at
-//! the same commit, the snapshot's changes not committed. Only into a
-//! folder that is free ([`folder_for`]): one with changes of its own
-//! refuses, and so does a branch of that name that went another way.
+//! it carries the Thread (ADR 0125). The other machine takes the
+//! bundle's objects and puts its folder as the old one was ([`unpack`]):
+//! the same branch at the same commit, the snapshot's changes not
+//! committed. Into its own folder only when that is free
+//! ([`folder_for`]), and else into a Copy made for it (ADR 0150): nothing
+//! of the folder's own is touched. A branch of that name that went
+//! another way refuses.
 //!
 //! The snapshot and the bundle are Banda's own git, which runs no hook
 //! and no filter; putting the folder as it was is an act the Person asked
 //! for, and runs as their own git does.
 
 use crate::checkpoint;
-use crate::model::{FolderAsk, FolderFor, PackFolder, PackedFolder, UnpackFolder};
+use crate::model::{FolderAsk, FolderFor, PackFolder, PackedFolder, UnpackFolder, UnpackedFolder};
 use crate::repo::Repo;
 use crate::run::Opts;
 use banda_kernel::{Call, Error, ModuleProject, Refusal};
@@ -97,6 +99,7 @@ pub async fn folder_for(
             free: true,
             tips: Vec::new(),
             has: Vec::new(),
+            in_copy: false,
         });
     };
     let mut has = Vec::new();
@@ -128,6 +131,7 @@ pub async fn folder_for(
         free,
         tips,
         has,
+        in_copy: project.starts_in_copy(),
     })
 }
 
@@ -183,17 +187,61 @@ pub async fn pack(
 
 /// Takes the bundle carried here as move `id`, and puts this folder as
 /// the one it comes from was: `branch` at `head`, the snapshot's changes
-/// not committed.
-pub async fn unpack(
+/// not committed. Asked for a Copy, it makes one of the Project's folder
+/// and puts that so: a Copy that got none of the work is removed again.
+pub async fn unpack(project: &ModuleProject, ask: UnpackFolder) -> Result<UnpackedFolder, Refusal> {
+    let Some(wanted) = ask.copy.clone() else {
+        let branch = unpack_into(project, None, ask).await?;
+        return Ok(UnpackedFolder { copy: None, branch });
+    };
+    let name = free_name(project, &wanted)?;
+    project.make_copy(&name).await?;
+    let unpacked = match project.in_copy(&name) {
+        Ok(copy) => unpack_into(&copy, Some(&name), ask).await,
+        Err(refusal) => Err(refusal),
+    };
+    match unpacked {
+        Ok(branch) => Ok(UnpackedFolder {
+            copy: Some(name),
+            branch,
+        }),
+        Err(refusal) => {
+            if let Err(error) = project.remove_copy(&name, true).await {
+                tracing::warn!(%error, "a Copy made for a move that did not come stays");
+            }
+            Err(refusal)
+        }
+    }
+}
+
+/// The name `wanted` as this Project has no Copy yet: itself, or with a
+/// number after it.
+fn free_name(project: &ModuleProject, wanted: &str) -> Result<String, Refusal> {
+    let taken = project.copies();
+    let free = |name: &str| !taken.iter().any(|copy| copy.name == name);
+    let mut names =
+        std::iter::once(wanted.to_owned()).chain((2..10).map(|n| format!("{wanted}-{n}")));
+    names.find(|name| free(name)).ok_or_else(|| {
+        Refusal::conflict(format!(
+            "This Project has Copies named {wanted} already: remove one, then move the Task."
+        ))
+    })
+}
+
+/// Puts `project`'s folder, its Copy `copy`'s when it is seen in one, as
+/// the folder the bundle comes from was, and answers the branch it is on.
+async fn unpack_into(
     project: &ModuleProject,
+    copy: Option<&str>,
     UnpackFolder {
         id,
         thread,
         branch,
         head,
         sha256: sha,
+        ..
     }: UnpackFolder,
-) -> Result<(), Refusal> {
+) -> Result<Option<String>, Refusal> {
     let repo = Repo::open(project).await?;
     let (reference, path) = (reference(&thread)?, bundle(project, &id, true)?);
     if !commit(&head) {
@@ -236,7 +284,22 @@ pub async fn unpack(
         Opts::default(),
     )
     .await?;
-    if let Some(branch) = &branch {
+    // In a Copy, a branch another folder here has checked out is not
+    // this one's to take: it keeps the branch made with it, at the same
+    // commit (ADR 0150, decision 1). That branch was made a moment ago,
+    // from this folder's own base: it has no way of its own to keep.
+    let own = copy.map(crate::copy::branch_of);
+    let mut branch = branch;
+    if let (Some(asked), Some(own)) = (&branch, &own)
+        && asked != own
+        && checked_out(&repo, asked).await?
+    {
+        branch = Some(own.clone());
+    }
+    if let Some(branch) = branch
+        .as_ref()
+        .filter(|branch| Some(*branch) != own.as_ref())
+    {
         went_another_way(&repo, branch, &head).await?;
     }
     let checkout = match &branch {
@@ -255,7 +318,7 @@ pub async fn unpack(
     if let Err(error) = std::fs::remove_file(&path) {
         tracing::warn!(%error, "a move's bundle could not be taken away");
     }
-    Ok(())
+    Ok(branch)
 }
 
 fn not_free(project: &ModuleProject) -> Refusal {
@@ -264,6 +327,15 @@ fn not_free(project: &ModuleProject) -> Refusal {
          Task.",
         project.name()
     ))
+}
+
+/// Whether a folder of this repository has `branch` checked out: its own,
+/// or a worktree's.
+async fn checked_out(repo: &Repo, branch: &str) -> Result<bool, Refusal> {
+    let named = format!("refs/heads/{branch}");
+    let asked = ["for-each-ref", "--format=%(worktreepath)", named.as_str()];
+    let listed = repo.run(asked, Opts::default()).await?.text();
+    Ok(listed.lines().any(|folder| !folder.trim().is_empty()))
 }
 
 /// Refuses a `branch` here that is not on the way to `head`: its commits

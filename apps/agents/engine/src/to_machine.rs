@@ -32,7 +32,7 @@ use crate::images::blocking;
 use crate::kept;
 use crate::live::{Hold, Live};
 use crate::model::Moved;
-use crate::model::{Fact, ThreadId, VERSION};
+use crate::model::{Fact, ThreadId};
 use crate::notices::NOTICE;
 use crate::rules::to_project::{may_go_to, notice, notice_across};
 use crate::store::{self, ImageRow, ThreadRows};
@@ -55,6 +55,11 @@ pub const PIECE: usize = 512 * 1024;
 /// The largest artefact an engine takes.
 const MOST: u64 = 8 * 1024 * 1024 * 1024;
 /// How long a move that never ended keeps its files.
+/// How a move is carried and what its steps are asked: two machines
+/// that say the same may move a Thread between them (`agents.keeps`).
+/// 2: a Thread works in a Copy where it arrives (ADR 0150).
+const CARRIED: u32 = 2;
+
 const DAY: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
 
 /// What `agents.pack_task` answers: the move, and its artefact's size
@@ -73,6 +78,14 @@ pub struct Packed {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub harness: Option<Ran>,
+    /// The Copy it works in here: its work is packed there, and it works
+    /// in a Copy where it arrives (ADR 0150, decision 2).
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copy: Option<String>,
+    /// A name for the Copy it gets where it arrives, if it gets one: the
+    /// one it works in here, else one from its title.
+    pub copy_as: String,
 }
 
 /// The account a Thread runs on, as its machine has it: the entry's ID,
@@ -165,6 +178,11 @@ pub struct Unpack {
     #[serde(default)]
     #[ts(optional)]
     pub folder: Option<bool>,
+    /// The Copy of this Project's folder it works in from now on, as
+    /// `git.unpack_folder` made it; none for the folder itself.
+    #[serde(default)]
+    #[ts(optional)]
+    pub copy: Option<String>,
 }
 
 /// What `agents.unpack_task` answers: the Thread that came.
@@ -187,6 +205,11 @@ pub struct Leave {
     #[serde(default)]
     #[ts(optional)]
     pub machine: Option<String>,
+    /// Whether the folder's work went with it: the Copy it worked in
+    /// here is removed then (ADR 0150, decision 3).
+    #[serde(default)]
+    #[ts(optional)]
+    pub folder: Option<bool>,
 }
 
 /// What `agents.give_back` is asked: the move whose copy goes.
@@ -339,7 +362,7 @@ pub async fn pack(
     let _held = live.hold(thread, Hold::Moving).map_err(Hold::refused)?;
     let (leaving, shape, on) = here
         .read(move |sql| {
-            let leaving = to_project::leaving(sql, thread)?;
+            let leaving = to_project::leaving(sql, thread, true)?;
             let on = store::thread(sql, thread)?.map(|found| found.harness);
             Ok((leaving, ThreadRows::shape(sql)?, on))
         })
@@ -352,14 +375,26 @@ pub async fn pack(
         earlier,
     } = leaving;
     files.kept = rows.kept_in(&kept::folder(here.data()));
+    // Where it works: its Copy's folder, which its line names there.
+    let copy = rows.own("copy").map(str::to_owned);
+    let folder = match &copy {
+        Some(name) => here.in_copy(name)?.folder(),
+        None => here.folder(),
+    };
+    let copy_as = match &copy {
+        Some(name) => name.clone(),
+        None => {
+            banda_kernel::copy_named(rows.own("title").unwrap_or_default(), &thread.to_string())
+        }
+    };
     let carried = Carried {
-        version: VERSION,
+        version: CARRIED,
         shape,
         thread,
         from: From {
             project: here.id(),
             name: here.name(),
-            folder: here.folder().display().to_string(),
+            folder: folder.display().to_string(),
             data: here.data().display().to_string(),
         },
         rows,
@@ -378,6 +413,8 @@ pub async fn pack(
         size,
         sha256,
         harness: ran,
+        copy,
+        copy_as,
     })
 }
 
@@ -650,10 +687,16 @@ pub async fn unpack(
         from: from_machine,
         on,
         folder,
+        copy,
     } = ask;
     person_only(call)?;
     let here = call.project();
     may_go_to(here.scratch())?;
+    // Where it works from now on: the Copy made for it, or the folder.
+    let works_in = match &copy {
+        Some(name) => here.in_copy(name)?.folder(),
+        None => here.folder(),
+    };
     let (author, id) = (call.participant(), named(&id)?);
     let data = here.data().to_owned();
     let opened = blocking(move || open_artefact(&data, id, &sha256)).await;
@@ -676,15 +719,27 @@ pub async fn unpack(
         ran,
     } = carried;
     let ours = here.read(ThreadRows::shape).await?;
-    if version != VERSION || shape != ours {
+    if version != CARRIED || shape != ours {
         return Err(Refusal::conflict(
             "This machine keeps a Task another way than the one it comes from: update Banda \
              on both, then move the Task.",
         ));
     }
     let _held = live.hold(thread, Hold::Moving).map_err(Hold::refused)?;
+    // The Copy made for it is no other Task's: a move names none that
+    // one works in, so giving it back takes none from under one.
+    if let Some(name) = copy.clone() {
+        let taken = here.read(move |sql| store::threads_in_copy(sql, &name));
+        if taken.await? > 0 {
+            return Err(Refusal::conflict(
+                "Another Task works in that Copy here: the Task that comes gets one of its own.",
+            ));
+        }
+    }
     let theirs = kept::folder(Path::new(&from.data));
-    let mut came = rows.kept_moved(&theirs, &kept::folder(here.data()), &files.kept);
+    let mut came = rows
+        .kept_moved(&theirs, &kept::folder(here.data()), &files.kept)
+        .with_own_or_none("copy", copy.clone());
     if let Some(earlier) = earlier {
         came = came.with_own("sessions", earlier);
     }
@@ -730,11 +785,12 @@ pub async fn unpack(
                 from_machine.as_deref().unwrap_or("another machine"),
                 Path::new(&from.folder),
             ),
-            (on.as_deref().unwrap_or("this machine"), &here.folder()),
+            (on.as_deref().unwrap_or("this machine"), &works_in),
+            copy.is_some(),
             folder.unwrap_or(false),
             NOTICE,
         ),
-        false => notice(&from.name, Path::new(&from.folder), &here.folder(), NOTICE),
+        false => notice(&from.name, Path::new(&from.folder), &works_in, NOTICE),
     };
     let home = (from.project, from_machine.filter(|_| elsewhere));
     let written = came.clone();
@@ -815,6 +871,7 @@ pub async fn leave(live: &Live, call: &Call, ask: Leave) -> Result<(), Refusal> 
         id,
         project,
         machine: to,
+        folder: went,
     } = ask;
     let to = (project, machine(to));
     person_only(call)?;
@@ -829,10 +886,26 @@ pub async fn leave(live: &Live, call: &Call, ask: Leave) -> Result<(), Refusal> 
     .await
     .map_err(|_| no_move())?;
     let (thread, rows) = (carried.thread, carried.rows);
+    let copy = rows.own("copy").map(str::to_owned);
     let _held = live.hold(thread, Hold::Moving).map_err(Hold::refused)?;
-    call.command(move |tx| to_project::leave(tx, author, thread, &rows, to))
+    // Its Copy went with it, all but ignored files: nothing is left
+    // here to keep it for (ADR 0150, decision 3). But a fork works where
+    // its source does: the Copy stays while one does.
+    let lone = call
+        .command(move |tx| {
+            to_project::leave(tx, author, thread, &rows, to)?;
+            Ok(match &copy {
+                Some(name) if store::threads_in_copy(tx.sql(), name)? == 0 => copy,
+                _ => None,
+            })
+        })
         .await?;
     live.forget_thread(here.id(), thread).await;
+    if let (Some(name), Some(true)) = (lone, went)
+        && let Err(refusal) = here.remove_copy(&name, true).await
+    {
+        tracing::warn!(%refusal, "the Copy a moved Task left stays");
+    }
     let path = artefact(here.data(), id);
     let folder = packed_file(here.data(), id, Part::Folder);
     let tidied = blocking(move || {
@@ -857,7 +930,7 @@ pub async fn keeps(call: &Call) -> Result<Keeps, Refusal> {
         .map(|byte| format!("{byte:02x}"))
         .collect();
     Ok(Keeps {
-        version: VERSION,
+        version: CARRIED,
         shape,
     })
 }
@@ -891,6 +964,7 @@ pub async fn give_back(live: &Live, call: &Call, OneMove { id }: OneMove) -> Res
         return Ok(());
     };
     let _held = live.hold(thread, Hold::Moving).map_err(Hold::refused)?;
+    let made = rows.own("copy").map(str::to_owned);
     call.command(move |tx| {
         match ThreadRows::read(tx.sql(), thread)? {
             None => return Ok(()),
@@ -910,6 +984,12 @@ pub async fn give_back(live: &Live, call: &Call, OneMove { id }: OneMove) -> Res
     })
     .await?;
     live.forget_thread(here.id(), thread).await;
+    // The Copy made for it here goes with it.
+    if let Some(name) = made
+        && let Err(refusal) = here.remove_copy(&name, true).await
+    {
+        tracing::warn!(%refusal, "the Copy made for a Task that stayed where it was stays");
+    }
     if let Err(error) = blocking(move || fs::remove_dir_all(&staged)).await {
         tracing::warn!(%error, "a move's copy could not be tidied");
     }

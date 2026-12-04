@@ -136,11 +136,24 @@ impl Reach {
         method: &str,
         params: Value,
     ) -> Result<Value, Refusal> {
+        self.here_in(project, None, method, params).await
+    }
+
+    /// One method of this engine, in `project` seen in its Copy `copy`,
+    /// where a Task works in one.
+    async fn here_in(
+        &self,
+        project: ProjectId,
+        copy: Option<&str>,
+        method: &str,
+        params: Value,
+    ) -> Result<Value, Refusal> {
         let person = Participant::Person(self.owner);
         let command = Some(CommandId::new());
-        (self.kernel)
-            .call(person, method, Some(project), command, params)
-            .await
+        let answer = (self.kernel)
+            .answer_in(person, method, Some(project), copy, command, None, params)
+            .await?;
+        Ok(answer.value)
     }
 
     /// Comes to the door of `to` as its guest, by this machine's host
@@ -231,6 +244,17 @@ struct FolderFor {
     has: Vec<String>,
     #[serde(default)]
     free: bool,
+    #[serde(default)]
+    in_copy: bool,
+}
+
+/// What `git.unpack_folder` answers.
+#[derive(Default, Deserialize)]
+struct UnpackedFolder {
+    #[serde(default)]
+    copy: Option<String>,
+    #[serde(default)]
+    branch: Option<String>,
 }
 
 /// What `git.pack_folder` answers.
@@ -250,6 +274,10 @@ struct Packed {
     id: String,
     size: u64,
     sha256: String,
+    /// The Copy it works in here, and a name for one where it arrives.
+    #[serde(default)]
+    copy: Option<String>,
+    copy_as: String,
 }
 
 /// What `agents.packed` answers.
@@ -297,8 +325,6 @@ async fn carry(roads: &Reach, moved: &Carried, watch: &dyn Watch) -> Result<(), 
         }
         return Ok(());
     };
-    let name = moved.name.as_deref().unwrap_or("its Project");
-    let there = format!("{name} on {}", to.machine);
     let mut door = reach(roads, watch, to).await?;
 
     // The two keep a Task the same way, or nothing is packed.
@@ -316,6 +342,13 @@ async fn carry(roads: &Reach, moved: &Carried, watch: &dyn Watch) -> Result<(), 
         )));
     }
 
+    // Packed first: it says whether the Task works in a Copy here, whose
+    // work is what goes (ADR 0150, decision 2).
+    let ask = json!({ "thread": thread });
+    let packed: Packed = said(roads.here(from, "agents.pack_task", ask).await?)?;
+    let (id, ours_in) = (&packed.id, packed.copy.as_deref());
+    watch.goes_on().await?;
+
     // What the move does with the folder's work (ADR 0116, decision 8).
     let folder_of = |answer: Result<Value, Refusal>| match answer {
         Ok(answer) => said::<FolderFor>(answer).map(Some),
@@ -323,30 +356,25 @@ async fn carry(roads: &Reach, moved: &Carried, watch: &dyn Watch) -> Result<(), 
         Err(refusal) => Err(refusal),
     };
     let ask = json!({ "commits": [] });
-    let ours = folder_of(roads.here(from, "git.folder_for", ask).await)?;
-    let mut have = None;
+    let looked = roads.here_in(from, ours_in, "git.folder_for", ask).await;
+    let ours = folder_of(looked)?;
+    // The commits the other folder has, and whether the work goes into
+    // a Copy there: as the Task had one, as that folder has changes of
+    // its own, or as its Project starts its Tasks in Copies (ADR 0150,
+    // decision 1).
+    let mut goes = None;
     if let Some(ours) = ours.filter(|ours| ours.git) {
         let ask = json!({ "commits": ours.tips });
         let theirs = folder_of(door.call("git.folder_for", ask).await)?;
         if let Some(theirs) = theirs.filter(|theirs| theirs.git && !theirs.has.is_empty()) {
-            if !theirs.free {
-                return Err(Stayed::Cannot(format!(
-                    "{there} has changes that are not committed: commit or stash them there, \
-                     then move the Task."
-                )));
-            }
-            have = Some(theirs.has);
+            let copy = ours_in.is_some() || !theirs.free || theirs.in_copy;
+            goes = Some((theirs.has, copy.then_some(&packed.copy_as)));
         }
     }
-
-    let ask = json!({ "thread": thread });
-    let packed: Packed = said(roads.here(from, "agents.pack_task", ask).await?)?;
-    let id = &packed.id;
-    watch.goes_on().await?;
-    let folder = match have {
-        Some(have) => {
+    let folder = match &goes {
+        Some((have, _)) => {
             let ask = json!({ "move": id, "thread": thread, "have": have });
-            let packed = roads.here(from, "git.pack_folder", ask).await?;
+            let packed = roads.here_in(from, ours_in, "git.pack_folder", ask).await?;
             Some(said::<PackedFolder>(packed)?)
         }
         None => None,
@@ -372,31 +400,42 @@ async fn carry(roads: &Reach, moved: &Carried, watch: &dyn Watch) -> Result<(), 
     watch.goes_on().await?;
     // From here the other machine changes: it goes through.
     watch.arriving();
-    if let Some(folder) = &folder {
+    let mut landed = None;
+    if let (Some(folder), Some((_, copy))) = (&folder, &goes) {
         let unpack = json!({
             "move": id, "thread": thread, "branch": folder.branch, "head": folder.head,
-            "sha256": folder.sha256,
+            "sha256": folder.sha256, "copy": copy,
         });
-        door.call("git.unpack_folder", unpack).await?;
+        let unpacked = door.call("git.unpack_folder", unpack).await?;
+        // An answer of nothing is one of the folder itself.
+        landed = Some(said::<Option<UnpackedFolder>>(unpacked)?.unwrap_or_default());
     }
+    let copy = landed.as_ref().and_then(|landed| landed.copy.as_deref());
     let unpack = json!({
         "move": id, "sha256": packed.sha256, "from": roads.named(), "on": to.machine,
-        "folder": folder.is_some(),
+        "folder": folder.is_some(), "copy": copy,
     });
     if let Err(refusal) = door.call("agents.unpack_task", unpack).await {
-        let Some(folder) = &folder else {
+        let Some(landed) = &landed else {
             return Err(refusal.into());
         };
-        let on = match &folder.branch {
+        let on = match &landed.branch {
             Some(branch) => format!(", on {branch}"),
             None => String::new(),
         };
+        let inside = match &landed.copy {
+            Some(copy) => format!(", in the Copy {copy}"),
+            None => String::new(),
+        };
         return Err(Stayed::Cannot(format!(
-            "{} The folder's work is on {} already{on}.",
+            "{} The folder's work is on {} already{inside}{on}.",
             refusal.message, to.machine
         )));
     }
-    let leave = json!({ "move": id, "project": moved.project, "machine": to.machine });
+    let leave = json!({
+        "move": id, "project": moved.project, "machine": to.machine,
+        "folder": folder.is_some(),
+    });
     if let Err(refusal) = roads.here(from, "agents.leave_task", leave).await {
         // It stays where it was, so its copy goes: asked only now, as
         // after a Task left its copy is the Task.

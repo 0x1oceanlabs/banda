@@ -11,8 +11,9 @@
 //! one's. Its session goes on there from its next turn, in the new
 //! Project's folder, and the Thread says so in a notice its Agent reads
 //! before its next message. What its Agent changed stays in the old
-//! folder: a Thread has no worktree of its own yet (ADR 0034, decision
-//! 11), so there is none to move or to refuse. The old Project's log keeps
+//! folder. A Thread that works in a Copy does not move here: its Copy is
+//! of its Project's folder, and another Project's is another (ADR 0150,
+//! decision 4). The old Project's log keeps
 //! what the Thread said there, and a Thread whose parent it is, or that
 //! is its parent, names it still.
 //!
@@ -92,7 +93,7 @@ pub async fn move_task(
         images,
         mut files,
         earlier,
-    } = here.read(move |sql| leaving(sql, thread)).await?;
+    } = here.read(move |sql| leaving(sql, thread, false)).await?;
     // The files kept for its Person's messages go too, and there its
     // messages name them there.
     let ours = kept::folder(here.data());
@@ -149,17 +150,20 @@ pub(crate) struct Files {
     pub(crate) kept: Vec<String>,
 }
 
-/// `thread` whole, if it may move.
-pub(crate) fn leaving(sql: &Connection, thread: ThreadId) -> Result<Leaving, Error> {
+/// `thread` whole, if it may move: `across`, to another machine, where
+/// its Copy's work goes with it, or to another Project of this one.
+pub(crate) fn leaving(sql: &Connection, thread: ThreadId, across: bool) -> Result<Leaving, Error> {
     let rows = ThreadRows::read(sql, thread)?
         .ok_or_else(|| Refusal::not_found("There is no such Task."))?;
     may_move(stands(sql, thread)?)?;
-    // What its Agent changed is in its Copy, which is this Project's, on
-    // this machine: it goes to no other Project and no other machine with
-    // the Task yet (ADR 0145, decision 9).
-    if store::thread(sql, thread)?.is_some_and(|summary| summary.copy.is_some()) {
+    // What its Agent changed is in its Copy, which is of this Project's
+    // folder: it goes with the Task to another machine, into a Copy
+    // there, and to no other Project of this one (ADR 0150, decisions 2
+    // and 4).
+    if !across && rows.own("copy").is_some() {
         return Err(Refusal::conflict(
-            "This Task works in a Copy of this Project's folder, which does not move with it yet.",
+            "This Task works in a Copy of this Project's folder, which goes to no other \
+             Project of this machine. It moves to another machine with its Copy's work.",
         )
         .into());
     }

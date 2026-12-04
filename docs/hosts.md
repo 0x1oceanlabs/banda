@@ -76,8 +76,8 @@ with it picked, which first says what goes (ADR 0116):
   and its Later. Claude Code goes on there in the same session; another
   Harness, whose session stays on the old machine, starts one there and
   is handed the Thread's history.
-- **The folder's work**, when both folders are the same git repository
-  and the other one has nothing of its own to commit: the branch, its
+- **The folder's work**, when both folders are the same git
+  repository: the branch, its
   commits that were never pushed and the files changed and not
   committed, as a git snapshot, with no push. The other folder comes out
   on the same branch at the same commit, the changes not committed.
@@ -85,8 +85,14 @@ with it picked, which first says what goes (ADR 0116):
 - Where a folder is no git repository, or the other has none of the
   branch's commits, the Thread moves alone, and the dialog says the code
   stays.
-- A folder there with changes that are not committed refuses the move:
-  commit or stash them there first.
+- A folder there with changes that are not committed is not touched:
+  the Thread arrives in a Copy of it, with the work
+  ([ADR 0145](adr/0145-a-task-works-in-its-projects-folder-or-in-a-copy-of-its-own.md)).
+  So does a Thread that worked in a Copy, and one that arrives in a
+  Project whose Tasks start in Copies. The Copy it left is removed once
+  it arrived with its work.
+- A Thread in a Copy moves to another machine, and to no other Project
+  of its own.
 
 The box under it takes a message for the Agent on the other machine. It
 is sent once the Thread arrived, so the work goes on there. A Thread at

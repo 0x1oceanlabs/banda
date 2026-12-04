@@ -9,7 +9,7 @@
  * is arc's: its card, its Pane, its Agent, which goes on with the
  * message; and arc's folder is as this machine's was, on the same branch
  * and commit with the same changes not committed. A folder on arc with
- * changes of its own refuses the move before anything is carried. A
+ * changes of its own takes the Thread into a Copy, and stays as it was. A
  * Project of this machine takes the Thread at once, from the same
  * dialog. A Thread at work waits for its turn's end, as its own line
  * over the composer says, with Cancel; arc expects this machine
@@ -215,22 +215,43 @@ test("a Thread moves to arc's Project with its folder's work, its Agent goes on 
   await shot(page, "move-4-on-arc")
 })
 
-test("a folder on arc with changes of its own refuses the move, and the Thread stays", async () => {
+test("a folder on arc with changes of its own takes the Thread into a Copy, and is not touched (ADR 0150)", async () => {
   test.setTimeout(SHOTS ? 300_000 : 180_000)
-  const { page, there, ours, theirs } = await onBoth()
+  const { page, here, there, ours, theirs } = await onBoth()
   put(there, { "feed.txt": "arc's own\n" })
 
   const dialog = await moveToArc(page)
+  await expect(dialog).toContainText("with 2 files not committed.")
   await expect(dialog).toContainText(
-    "banda on arc has changes that are not committed: commit or stash them there, then move the Task."
+    /banda on arc has changes of its own, so the Task works in a Copy there\. Ignored files stay on \S+\./
   )
-  await expect(dialog.getByRole("button", { name: /^Move/ })).toBeDisabled()
-  await shot(page, "move-5-refused")
-  await dialog.getByRole("button", { name: "Cancel" }).click()
-  await expect(dialog).toBeHidden()
-  expect(threadsOf(window!.banda, ours)).toEqual([[TITLE, "done"]])
-  expect(threadsOf(arc!.banda, theirs)).toEqual([])
+  await shot(page, "move-5-into-a-copy")
+  await dialog.getByRole("button", { name: "Move", exact: true }).click()
+  await expect(toastsOf(page)).toContainText("Moved to banda on arc")
+  await expect.poll(() => threadsOf(window!.banda, ours)).toEqual([])
+  expect(threadsOf(arc!.banda, theirs).map(([title]) => title)).toEqual([TITLE])
+
+  // arc's folder is as it was, and the work is in a Copy of it, as this
+  // machine's folder has it.
   expect(readFileSync(join(there, "feed.txt"), "utf8")).toBe("arc's own\n")
+  const { ok } = JSON.parse(
+    arc!.banda(
+      "call",
+      "projects.copies",
+      "--params",
+      JSON.stringify({ project: theirs })
+    )
+  ) as { ok: { folder: string }[] | { copies: { folder: string }[] } }
+  const [copy] = Array.isArray(ok) ? ok : ok.copies
+  // Read as files: its git is arc's, by arc's own paths.
+  const landed = arc!.disk(copy!.folder)
+  for (const name of ["feed.txt", "notes.txt"])
+    expect(readFileSync(join(landed, name), "utf8"), name).toBe(
+      readFileSync(join(here, name), "utf8")
+    )
+  // The Thread's line says where it works.
+  const thread = page.getByRole("region", { name: TITLE, exact: true })
+  await expect(thread).toContainText("a Copy of this Project's folder")
 })
 
 test("Move to Project… in the Pane's Thread menu opens Move Thread, and a Project of this machine takes the Thread with the keys alone", async () => {

@@ -10,4 +10,9 @@ export type Leave = { move: string, project: ProjectId,
  * The name of the machine that Project is on, as the window shows
  * it.
  */
-machine?: string, };
+machine?: string, 
+/**
+ * Whether the folder's work went with it: the Copy it worked in
+ * here is removed then (ADR 0150, decision 3).
+ */
+folder?: boolean, };

@@ -30,6 +30,9 @@ export type End = {
   machine: string
   /** The Project's name. */
   name: string
+  /** The Copy of the Project's folder the Thread works in, on the end
+   * it leaves (ADR 0145). */
+  copy?: string
   /** The machine's key, as the Window lists it, its name in this
    * machine's `hosts.toml`; none for this machine. */
   host?: string
@@ -45,28 +48,33 @@ export type Way = { thread: ThreadId; from: End; to: End }
 export type Looked =
   /** It goes: the branch, how many files are changed and not committed,
    * how many commits its upstream lacks, and the commits the other folder
-   * has already. */
+   * has already. With `copy`, it goes into a Copy there, and that says
+   * why (ADR 0150, decisions 1 and 2): the Thread works in a Copy here,
+   * the folder there has changes of its own, or its Project starts its
+   * Tasks in Copies. */
   | {
       kind: "goes"
       branch?: string
       changed: number
       ahead: number
       have: readonly string[]
+      copy?: "had" | "busy" | "starts"
     }
   /** The Thread moves alone, and `why` says so. */
   | { kind: "stays"; why: string }
-  /** Nothing moves, and `why` says what to do first. */
-  | { kind: "refused"; why: string }
 
 /** A read of an engine that fails at once while its machine is away. */
 const read = <M extends "git.folder_for" | "git.status">(
-  { engine, project }: End,
+  { engine, project, copy }: End,
   method: M,
   params: Parameters<Engine["call"]>[1]
 ): Promise<Answer<M>> =>
-  engine.call(method, params as never, { project, once: true }) as Promise<
-    Answer<M>
-  >
+  engine.call(method, params as never, {
+    project,
+    once: true,
+    // Where the Thread works: its Copy's folder is what goes.
+    ...(copy !== undefined && { copy }),
+  }) as Promise<Answer<M>>
 
 /** Whether `error` says a machine's engine has no such method, as one
  * whose Git App is off. */
@@ -76,9 +84,8 @@ const lacks = (error: unknown) =>
 
 /**
  * What the move does with the folder's work: it goes when both folders
- * are the same repository and the other one is free; else the Thread
- * moves alone, or, where the other folder has changes of its own, nothing
- * moves.
+ * are the same repository, into the other folder when that is free, and
+ * else into a Copy of it; where they are not, the Thread moves alone.
  */
 export async function look({ from, to }: Omit<Way, "thread">): Promise<Looked> {
   const stays = (why: string): Looked => ({
@@ -104,11 +111,14 @@ export async function look({ from, to }: Omit<Way, "thread">): Promise<Looked> {
   if (!theirs.git) return stays(`${there} is not a git repository`)
   if (theirs.has.length === 0)
     return stays(`${there} has none of this branch's commits`)
-  if (!theirs.free)
-    return {
-      kind: "refused",
-      why: `${there} has changes that are not committed: commit or stash them there, then move the Task.`,
-    }
+  const copy =
+    from.copy !== undefined
+      ? "had"
+      : !theirs.free
+        ? "busy"
+        : theirs.in_copy
+          ? "starts"
+          : undefined
   const status = await read(from, "git.status", {})
   return {
     kind: "goes",
@@ -116,6 +126,7 @@ export async function look({ from, to }: Omit<Way, "thread">): Promise<Looked> {
     changed: status.files.length,
     ahead: status.ahead ?? 0,
     have: theirs.has,
+    ...(copy && { copy }),
   }
 }
 
