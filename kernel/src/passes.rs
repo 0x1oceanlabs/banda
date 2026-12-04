@@ -615,18 +615,23 @@ mod tests {
     fn a_pass_no_session_holds_lasts_the_term_its_last_engine_gave_it_and_a_use_does_not_renew_it()
     {
         let dir = tempfile::tempdir().unwrap();
-        let term = Duration::from_millis(600);
+        // Long enough for a slow machine to open the store again within it:
+        // the whole term is waited once, from before the engine stopped.
+        let term = Duration::from_secs(2);
         let passes = open(&dir, term);
         let (agent, project) = (AgentId::new(), ProjectId::new());
         let pass = passes.issue(agent, project, None, None, None).unwrap();
         let secret = pass.secret().to_owned();
+        let stopped = std::time::Instant::now();
         passes.stopping();
         drop(pass);
         drop(passes);
         let again = open(&dir, term);
-        std::thread::sleep(term / 2);
         assert!(again.holder(&secret, Audience::Ws).is_some());
-        std::thread::sleep(term * 3 / 4);
+        // The term is over a little after it began, though the pass was
+        // used within it.
+        let over = stopped + term + Duration::from_millis(100);
+        std::thread::sleep(over.saturating_duration_since(std::time::Instant::now()));
         assert_eq!(again.holder(&secret, Audience::Ws), None);
         // And it goes from the store as the next engine opens it.
         drop(again);
