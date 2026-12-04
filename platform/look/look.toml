@@ -30,7 +30,7 @@
 # below 0. The old `radius` still reads, as `roundness` of it over 7:
 # `radius = 7` is the theme's own, `radius = 0` square.
 # [shape]
-# window = 34                        # the window, the desk
+# window = 28                        # the window, the desk
 # control = 14                       # a button, an input, a select
 # pill = false                       # true: controls and chips are pills
 # roundness = 1                      # times every corner: 0 square, 1.2 rounder

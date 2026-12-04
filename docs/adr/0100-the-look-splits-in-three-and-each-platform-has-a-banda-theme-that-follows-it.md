@@ -241,6 +241,12 @@ with Roma._
     - **`banda` is as round as shadcn's with a large radius**, which is
       friendlier, and as Claude's own app is: window 34, so tile 26 and
       card 18; control 14, small 8. A chip's corner is a whole pixel.
+      _Corrected 2026-12-04, by Roma, who found that too round:_
+      shadcn's large radius is 14, a button's and a menu's, and its
+      card's and dialog's is 20. So a tile is 20 and the window 28
+      around the gap, a card 14, no smaller than a control; control 14
+      and small 8 as they were. Banda macOS has the same inside its
+      window of 18: tile 20, card 14.
     - **Banda macOS takes the Mac's window and Banda's corners inside
       it**, not the system's shape whole. macOS 27 draws every window at
       17.5, with a toolbar or without (measured on Roma's Mac from a

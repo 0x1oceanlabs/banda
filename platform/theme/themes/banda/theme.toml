@@ -19,11 +19,11 @@
 name = "Banda"
 
 # Banda's shape is airy and round (ADR 0100, decisions 3 and 11), as
-# shadcn's with a large radius is: the window 34, so a tile 26 inside the
-# 8 of the outer gap, and a card 18 inside the tile's padding; a control
-# 14, a chip 8.
+# shadcn's with a large radius is: a tile 20, as its card is, so the
+# window 28 around the 8 of the outer gap; a card and a control 14, as
+# its menu and its button are, a chip 8.
 [shape]
-window = 34
+window = 28
 control = 14
 
 [colors]

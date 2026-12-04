@@ -14,7 +14,6 @@ name = "macOS"
 [shape]
 window = 18
 tile.radius = 20
-card = 18
 control = 14
 bar.height = 38
 

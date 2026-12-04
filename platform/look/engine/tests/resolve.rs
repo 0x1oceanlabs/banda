@@ -162,13 +162,13 @@ fn without_omarchy_banda_shows_its_own_light_and_dark_as_today() {
     let look = machine.look();
     assert_eq!(look.mode, Shown::System);
     assert!(look.problems.is_empty(), "{:?}", look.problems);
-    // Banda's shape (ADR 0100, decisions 3 and 11): the window 34, so a
-    // tile 26 in the gap of 8 and a card 18 in the tile's padding, a
-    // control 14 and a chip 8, in whole pixels; hairlines, gaps 8, and the focused tile
+    // Banda's shape (ADR 0100, decisions 3 and 11): the window 28, so a
+    // tile 20 in the gap of 8, a card no smaller than a control, 14,
+    // and a chip 8, in whole pixels; hairlines, gaps 8, and the focused tile
     // lifts off the desk.
-    assert_eq!(look.vars["--window-radius"], "34px");
-    assert_eq!(look.vars["--tile-radius"], "26px");
-    assert_eq!(look.vars["--card-radius"], "18px");
+    assert_eq!(look.vars["--window-radius"], "28px");
+    assert_eq!(look.vars["--tile-radius"], "20px");
+    assert_eq!(look.vars["--card-radius"], "14px");
     assert_eq!(look.vars["--control-radius"], "14px");
     assert_eq!(look.vars["--small-radius"], "8px");
     assert_eq!(look.vars["--tile-border"], "1px");
@@ -420,7 +420,7 @@ fn look_toml_wins_key_by_key_and_can_turn_hyprland_off() {
 
     machine.look_toml("hyprland = false\n");
     let look = machine.under_hyprland();
-    assert_eq!(look.vars["--tile-radius"], "26px");
+    assert_eq!(look.vars["--tile-radius"], "20px");
     assert!(!look.sources.iter().any(|s| s.layer == "hyprland"));
 }
 
@@ -961,7 +961,7 @@ fn a_mac_starts_on_the_macos_theme_with_its_shape() {
     // the card's, which are not worked out from the window's.
     assert_eq!(look.vars["--window-radius"], "18px");
     assert_eq!(look.vars["--tile-radius"], "20px");
-    assert_eq!(look.vars["--card-radius"], "18px");
+    assert_eq!(look.vars["--card-radius"], "14px");
     assert_eq!(look.vars["--control-radius"], "14px");
     assert_eq!(look.vars["--small-radius"], "8px");
     // The accent is the system's, which the window writes for the look

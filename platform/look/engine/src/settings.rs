@@ -729,7 +729,7 @@ impl Settings {
             radius: None,
             // Banda's own, as its theme says them (ADR 0100, decision 11).
             shape: Shape {
-                window: Some(34.0),
+                window: Some(28.0),
                 control: Some(14.0),
                 card: None,
                 pill: Some(false),
@@ -852,7 +852,7 @@ mod tests {
         let look = mine.over(theirs.over(Settings::defaults(Material::Banda)));
         // The old radius scales Banda's own corners, as it scaled its own.
         assert_eq!(look.shape.roundness, Some(6.0 / 7.0));
-        assert_eq!(look.shape.window, Some(34.0));
+        assert_eq!(look.shape.window, Some(28.0));
         assert_eq!(look.gaps.inner, Some(9.0));
         assert_eq!(look.gaps.outer, Some(3.0));
         assert_eq!(look.tile.border, Some(1.0));

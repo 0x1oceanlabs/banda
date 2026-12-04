@@ -205,12 +205,12 @@
   --figure-size: 28px;
   --figure-leading: 32px;
   --chat-gutter: 16px;
-  /* Five concentric levels (ADR 0080 d6, Banda shape): window 34, gap 8,
-     tile = window − gap, card = tile − pad, control 14, small = 0.6 × control.
+  /* Five concentric levels (ADR 0080 d6, Banda shape): window 28, gap 8,
+     tile = window − gap, card = tile − pad but no smaller than a control, control 14, small = 0.6 × control.
      A row in a panel and a menu's item are a control's. */
-  --window-radius: 34px;
-  --tile-radius: 26px;
-  --card-radius: 18px;
+  --window-radius: 28px;
+  --tile-radius: 20px;
+  --card-radius: 14px;
   --control-radius: 14px;
   --small-radius: 8px;
   /* The elevations (ADR 0113 d4), the theme's: what floats (menus,
