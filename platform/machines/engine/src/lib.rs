@@ -15,6 +15,11 @@
 //! The kernel's `machine.power` stream says the battery and why the
 //! machine is awake now to other machines' windows, read only while one
 //! hears it ([`power::Meter`]).
+//!
+//! One rule for an Agent's pass (#843): it reads all of this, as its
+//! Person does, and changes none of it. The welcome and both streams say
+//! it to a pass, and `get` answers one (its line's `pass`); the settings'
+//! `set` refuses a pass for `machine.toml`.
 
 mod about;
 pub mod awake;
@@ -171,7 +176,8 @@ banda_kernel::methods! {
         /// stays awake, and whether it has a battery. The settings' `set`
         /// changes them, in machine.toml, which only the Person does; the
         /// stream `machine.named` says each change of the name and icon.
-        call get(Nothing) -> Naming, Read;
+        /// An Agent's pass reads it too, as it hears the name (#843).
+        call get(Nothing) -> Naming, Read, pass;
     }
 }
 
@@ -240,6 +246,10 @@ impl Module for Machines {
 
     fn kind(&self, method: &str) -> Option<Kind> {
         Self::method_kind(method)
+    }
+
+    fn passes_reach(&self, method: &str) -> bool {
+        Self::method_passes(method)
     }
 
     /// Follows the config folder, so a change by hand, or by the

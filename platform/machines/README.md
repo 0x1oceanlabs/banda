@@ -10,6 +10,10 @@ Agents work, and while on power if the Person says so, as machine.toml says,
 and says its battery and why it is awake on the stream machine.power, read
 only while a window hears it (ADR 0097).
 
+An Agent's pass reads all of this, as its Person does, and changes none of
+it (#843): the welcome and both streams say it to a pass, `machines.get`
+answers one, and the settings' `set` refuses a pass for machine.toml.
+
 ## Where things are
 
 - **`engine/`**, its part in the engine. The head of `engine/src/lib.rs`
