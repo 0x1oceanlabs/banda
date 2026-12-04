@@ -14,6 +14,7 @@ import {
 } from "@banda/contract/agents"
 import { sameData } from "@banda/core/react"
 import { READ_AGAIN, type Source } from "@banda/ui/hooks/use-live"
+import type { Left } from "@banda/ui/pane"
 
 /** How much of a message the list keeps, as the engine does. */
 export const LISTED_MESSAGE = 200
@@ -62,6 +63,12 @@ export const THREADS_FILTER = {
     "crew.ended",
   ] satisfies Fact["kind"][],
 } satisfies EventFilter
+
+/** The Threads that left the list for another Project since it was
+ * read, each once (ADR 0150, decision 7); none after a read. */
+export function leftOf(state: ThreadList): readonly Left[] | undefined {
+  return (state as ThreadList & { left?: readonly Left[] }).left
+}
 
 /** A Project's Threads, read and then followed. Keep it in `useMemo`. */
 export function threadsSource(
@@ -284,9 +291,15 @@ function applied(state: ThreadList, event: Event): ThreadList {
     case "thread.left": {
       const { thread: id } = fact.payload
       const threads = state.tasks.filter((thread) => thread.id !== id)
-      return threads.length === state.tasks.length
-        ? state
-        : { ...state, tasks: threads }
+      if (threads.length === state.tasks.length) return state
+      // Where it went, for the Panes that show it to follow.
+      const went: Left[] =
+        fact.kind === "thread.left" ? [{ item: id, to: fact.payload.to }] : []
+      return {
+        ...state,
+        tasks: threads,
+        ...(went.length > 0 && { left: [...(leftOf(state) ?? []), ...went] }),
+      }
     }
     default:
       return state

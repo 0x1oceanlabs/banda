@@ -1,0 +1,131 @@
+import { useEffect } from "react"
+import type { JsonValue, ProjectId, ProjectSummary } from "@banda/contract"
+import type { Listed } from "@banda/ui/pane"
+import { itemIn, type Moved, type Stores } from "../calls/stores"
+import { copyOf, kindOf, leads, showsOf } from "../registry"
+import type { Change, Plan } from "../tiling/arrange"
+import { entries, find, focused, runOf, type Workspaces } from "../tiling/model"
+import type { Placing } from "../tiling/opening"
+import { useMadeGoesHome } from "./made"
+
+/** How long the Window waits for the Project a thing moved to to list
+ * it, in ms: past it, as for a machine this device has not joined, the
+ * Panes stay as they are. */
+export const WAIT = 60_000
+
+/** The Panes follow what they show to another Project: one of no
+ * Project made a Project's goes to its workspace (`made.ts`), and a
+ * Task that moved takes its Group along. */
+export function usePanesFollow(
+  projects: readonly ProjectSummary[],
+  stores: Stores,
+  placing: Placing,
+  change: (how: Change) => unknown
+): void {
+  useMadeGoesHome(projects, placing, change)
+  useMovedFollow(stores, placing, change)
+}
+
+/**
+ * A Task that moved to another Project takes the Panes beside it along
+ * (ADR 0150, decisions 6 to 8). Its Project's Watch says it left
+ * (`Report.left`); once the Project it went to lists it, the Window asks
+ * its own engine to put its Group again there, `workspaces.follow`: the
+ * engine places, and the Window only says what each Pane shows there, as
+ * its kind answers (`PaneKind.moved`). Every window that shows the Task
+ * does, each for its own arrangement, and the engine changes it once.
+ */
+function useMovedFollow(
+  stores: Stores,
+  placing: Placing,
+  change: (how: Change) => unknown
+): void {
+  useEffect(() => {
+    let wait: ReturnType<typeof setTimeout> | undefined
+    const look = () => {
+      clearTimeout(wait)
+      const now = Date.now()
+      const still: Moved[] = []
+      for (const moved of stores.moved.get()) {
+        const there = itemIn(stores.items.get(), moved.to, moved.item)
+        if (there) void change((w) => following(w, moved, there, placing))
+        else if (now - moved.heard < WAIT) still.push(moved)
+      }
+      if (still.length !== stores.moved.get().length) stores.moved.set(still)
+      // One never listed there is let go, with nothing else to wake this.
+      const oldest = Math.min(...still.map((moved) => moved.heard))
+      if (still.length > 0) wait = setTimeout(look, oldest + WAIT - now)
+    }
+    const stops = [stores.moved.subscribe(look), stores.items.subscribe(look)]
+    look()
+    return () => {
+      clearTimeout(wait)
+      for (const stop of stops) stop()
+    }
+  }, [stores, placing, change])
+}
+
+/**
+ * What to ask the engine once `moved` is listed `there`, in the Project
+ * it went to: none when no Pane shows it where it was, as in a window
+ * that followed already. Its own Pane shows it as that Project lists it;
+ * each Pane of its Group that was the Project's it left shows what its
+ * kind says, with the Copy the Task works in there, or closes; a kind
+ * that says nothing is not named, and stays.
+ */
+export function following(
+  workspaces: Workspaces,
+  moved: Pick<Moved, "item" | "from" | "to">,
+  there: Pick<Listed, "pane">,
+  { scratch }: Pick<Placing, "scratch">
+): Plan | undefined {
+  const all = entries(workspaces)
+  const lead = all.find(
+    (entry) =>
+      entry.project === moved.from &&
+      leads(entry) &&
+      showsOf(entry.pane) === moved.item
+  )
+  const at = lead && find(workspaces, lead.id)
+  if (!lead || !at || !there.pane) return undefined
+  const columns = workspaces.list[at.workspace].columns
+  const { start, end } = runOf(columns, at.column)
+  const copy = copyOf(there.pane) ?? undefined
+  const panes = columns
+    .slice(start, end)
+    .flatMap((column) => column.entries)
+    .filter((entry) => entry !== lead && entry.project === moved.from)
+    .flatMap((entry) => {
+      const says = kindOf(entry.pane.kind)?.moved
+      if (!says) return []
+      const args = says(entry.pane.args, copy === undefined ? {} : { copy })
+      return [
+        args === null
+          ? { pane: entry.id, close: true }
+          : { pane: entry.id, args: args as JsonValue },
+      ]
+    })
+  // As Arrange names them: the Projects that have a workspace of their
+  // own, and the kinds that lead a Group.
+  const named = new Set<ProjectId>([
+    ...all.map((entry) => entry.project),
+    moved.to,
+  ])
+  const kinds = new Set(all.filter(leads).map((entry) => entry.pane.kind))
+  return {
+    command: {
+      method: "workspaces.follow",
+      params: {
+        thread: moved.item,
+        from: moved.from,
+        to: moved.to,
+        args: there.pane.args,
+        panes,
+        projects: [...named].filter((project) => !scratch(project)),
+        leads: [...kinds],
+      },
+    },
+    // The Pane in front stays in front, where it is put.
+    want: focused(workspaces)?.id,
+  }
+}

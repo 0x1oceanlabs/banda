@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react"
 import type { Engine, ProjectId, ProjectSummary } from "@banda/contract"
@@ -23,13 +24,14 @@ import {
   type Shown,
   useHostsBy,
 } from "@banda/core/react"
-import type { Listed, Report, Watch } from "@banda/ui/pane"
+import type { Left, Listed, Report, Watch } from "@banda/ui/pane"
 import { toast } from "@banda/ui/components/sonner"
 import {
   dropHost,
   markAway,
   type Stores,
   StoresContext,
+  takeLeft,
   takeLists,
 } from "./stores"
 import { AS_OF, followRows } from "./as-of"
@@ -67,18 +69,33 @@ export const Watches = memo(function Watches({
   // has none to wait for.
   const [told, setTold] = useState(host === undefined)
   const says = told || projects.length === 0
-  const hear = useCallback((key: string, heard?: Heard) => {
-    if (heard) setTold(true)
-    setReports((reports) => {
-      const before = reports[key]
-      if (before && heard && before.listed === heard.listed) return reports
-      if (!before && !heard) return reports
-      const next = { ...reports }
-      if (heard) next[key] = heard
-      else delete next[key]
-      return next
-    })
-  }, [])
+  // What each Watch said left its Project, to take each once: its
+  // list only grows, until it reads anew and starts another.
+  const taken = useRef(new Map<string, readonly Left[]>())
+  const hear = useCallback(
+    (key: string, heard?: Heard) => {
+      const left = heard?.left
+      const before = taken.current.get(key)
+      if (left && left !== before) {
+        const grew = before?.every((one, i) => one === left[i]) ?? false
+        const news = grew ? left.slice(before?.length) : left
+        takeLeft(stores, heard.project, news)
+      }
+      if (left) taken.current.set(key, left)
+      else taken.current.delete(key)
+      if (heard) setTold(true)
+      setReports((reports) => {
+        const before = reports[key]
+        if (before && heard && before.listed === heard.listed) return reports
+        if (!before && !heard) return reports
+        const next = { ...reports }
+        if (heard) next[key] = heard
+        else delete next[key]
+        return next
+      })
+    },
+    [stores]
+  )
 
   const lists = useMemo(() => {
     const lists: Record<ProjectId, readonly Listed[]> = {}

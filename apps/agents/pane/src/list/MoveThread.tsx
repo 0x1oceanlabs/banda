@@ -163,7 +163,7 @@ function MoveThread({
     if (!picked || !ready) return
     onClose()
     try {
-      void move(window, asked, ends(picked), {
+      void move(asked, ends(picked), {
         ...(across && { message }),
         stop,
       })

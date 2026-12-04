@@ -306,6 +306,14 @@ export type PaneKind<A extends { [key: string]: JsonValue }> = {
     project: ProjectId
     args: A
   }) => Promise<unknown> | void
+  /**
+   * What it shows once the Task it stands beside, in its Group, moved to
+   * another Project (ADR 0150, decision 8): its args there, with the Copy
+   * of that Project's folder the Task works in now, if any; or `null`,
+   * when what it showed is the other Project's alone and it closes. A
+   * kind that says nothing stays as it is, on the Project the Task left.
+   */
+  moved?: (args: A, there: { copy?: string }) => A | null
   Pane: ComponentType<PaneProps<A>>
 }
 
@@ -539,7 +547,21 @@ export function listedOf(
 
 /** What a Watch says about one Project: its list, from which the window
  * reads what calls the Person (`status.ts`). */
-export type Report = { listed: readonly Listed[] }
+export type Report = {
+  listed: readonly Listed[]
+  /** What left the Project for another since the Watch read its list,
+   * each once: the Window puts the Panes that showed it again where it
+   * went (ADR 0150, decision 7). */
+  left?: readonly Left[]
+}
+
+/** A thing a Watch listed that moved to another Project, on this
+ * machine or another. */
+export type Left = {
+  /** Its ID in the Project it left (`Listed.id`). */
+  item: string
+  to: ProjectId
+}
 
 export type WatchProps = {
   engine: Engine

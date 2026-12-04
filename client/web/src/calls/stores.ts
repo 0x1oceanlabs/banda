@@ -17,6 +17,7 @@ import { type Readable, sameData, Store, useStore } from "@banda/core/react"
 import {
   type Attention,
   type Call,
+  type Left,
   type Listed,
   type Lists,
   type PaneState,
@@ -48,6 +49,25 @@ export type Stores = {
    * whose lists stand marked as last heard (`markAway`), until their
    * Watches list again. */
   away: Set<string>
+  /** What left a Project for another, as its Watch said, until the
+   * Window put the Panes that showed it again there (`window/moved.ts`). */
+  moved: Store<readonly Moved[]>
+}
+
+/** A thing an App listed in `from` that moved to the Project `to`, and
+ * when the Window heard of it, in ms. */
+export type Moved = Left & { from: ProjectId; heard: number }
+
+/** Keeps what `left` the Project `from`, for the Window to follow. */
+export function takeLeft(
+  stores: Stores,
+  from: ProjectId,
+  left: readonly Left[],
+  heard = Date.now()
+): void {
+  if (left.length === 0) return
+  const moved = left.map((one) => ({ ...one, from, heard }))
+  stores.moved.set([...stores.moved.get(), ...moved])
 }
 
 /** This machine, as the stores name the host of what it lists: a name
@@ -60,6 +80,7 @@ export function newStores(now = Date.now()): Stores {
     calls: new Store<Calls>({ attention: QUIET, now, list: [] }),
     hosts: new Map(),
     away: new Set(),
+    moved: new Store<readonly Moved[]>([]),
   }
 }
 
