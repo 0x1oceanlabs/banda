@@ -224,7 +224,8 @@ The browser, the terminal, Files, Git, pull requests, problems, usage.
 | [0060](0060-the-browser-owns-its-page-dialogs.md) | The browser owns its page dialogs | done | amended 0013 no-preload rule and 0029 decision 3; before-unload left out |
 | [0061](0061-agents-can-request-bounded-browser-screenshots.md) | Agents can request bounded browser screenshots | **standing** |  |
 | [0073](0073-files-is-a-finder-with-quick-look-for-any-folder.md) | Files is a Finder with Quick Look, for any folder | **standing** | decision 9 amended by 0103; 5, 10, 13 by 0106; 10 by 0120 |
-| [0076](0076-a-thread-s-pull-requests-are-watched-and-the-bar-shows-whose-turn-it-is.md) | A Thread's pull requests are watched, and the bar shows whose turn it is | **standing** | links, reader and widget built; Auto-fix watch not built yet |
+| [0076](0076-a-thread-s-pull-requests-are-watched-and-the-bar-shows-whose-turn-it-is.md) | A Thread's pull requests are watched, and the bar shows whose turn it is | **standing** | links, reader and widget built; Auto-fix watch not built yet; 8's `pulls.pull` taken by 0154 |
+| [0154](0154-a-pr-an-issue-or-a-commit-of-the-project-opens-in-banda.md) | A PR, an issue or a commit of the Project opens in Banda | **standing** | builds 0034 decisions 6, 7; takes 0076's `pulls.pull`; not built yet |
 
 ### Look
 
