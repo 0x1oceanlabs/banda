@@ -20,7 +20,7 @@ The kernel holds only what every module needs, and it names no module.
   starts, each as a foreign Project, not trusted, and only to a folder no
   Project names (ADR 0083, F0-3): what a folder holds is anyone's to
   write. The kernel's own methods manage them: `projects.create` makes a
-  new folder, `projects.add` adds any folder (resolved, so one folder is one
+  new folder (none named `scratch` or `copies`, the root's own), `projects.add` adds any folder (resolved, so one folder is one
   Project), `projects.browse` lists folders as a path is typed,
   `projects.update` renames, pins or archives, and `projects.remove` forgets
   a Project: its modules stop what runs there (`Module::closing`), its data
