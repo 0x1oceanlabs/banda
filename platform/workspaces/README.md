@@ -48,7 +48,16 @@ and close the Pane in every one that has it, and list them together.
   (`apps.view`) is the platform's own. A new kind is a line in its App,
   and one in that list. `open_pane` is its one door, and `banda files` in
   an Agent's shell goes through it (ADR 0134, decision 4):
-  `workspaces.open` is refused an Agent's pass.
+  `workspaces.open` is refused an Agent's pass. A kind that takes the Copy
+  its Agent's session works in says so (`AgentPane.takes_copy`: the
+  Diff, a terminal, Files): opened from such a session, its arg `copy`
+  names that Copy and no other, as the call's pass does
+  (`Call::works_in`; ADR 0145, decision 10), whatever its Agent gave
+  there. Placed for another machine's Agent (`place_asked`), its kind's
+  rule is asked of its args without that `copy`. Not yet (#2154): a
+  file opened by a path from the Project's folder (`files.file`), which
+  is the Project's; and a Pane opened under the pass a Harness's
+  process hands its shells, which names no Copy.
 - Its settings: `~/.config/banda/tiling.toml`.
 - **`app.toml`**, what no code says ([how a module declares
   itself](../../apps/README.md)).

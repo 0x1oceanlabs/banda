@@ -331,6 +331,13 @@ impl Call {
         }
     }
 
+    /// The Copy its caller's pass names, where its session works (ADR
+    /// 0145); none for a caller in no Copy. For a module of the machine,
+    /// whose calls are in no Copy themselves.
+    pub fn works_in(&self) -> Option<&str> {
+        self.works_in.as_deref()
+    }
+
     /// The call, in a session that `device`'s key opened at the door.
     pub(crate) fn on(self, device: Option<DeviceId>) -> Self {
         Self { device, ..self }

@@ -72,7 +72,9 @@ the same PR.
     Project, or with none, the machine (ADR 0040, decision 5). Its ID keeps
     each once only. Then the Pane closes.
   - An Agent opens it with a line alone (`open_pane`, args `{line}`; ADR
-    0151): one line of plain text, which `agent_pane.rs` holds. The Pane
+    0151): one line of plain text, which `agent_pane.rs` holds. From a
+    session in a Copy, the workspaces add that Copy (`copy`), so its
+    shell starts there (ADR 0145, decision 10). The Pane
     takes its own ID for its shell's and hands the line to
     `terminal.open`. The engine types it with no Enter into the shell
     that open starts, once the shell printed and went quiet (its prompt
