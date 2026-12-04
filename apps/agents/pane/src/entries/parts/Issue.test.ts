@@ -11,13 +11,23 @@ vi.mock("@banda/ui/lib/clipboard", () => ({
   },
 }))
 
-const { openToPaste } = await import("./Issue")
+const { asks, openToPaste } = await import("./Issue")
 
 const PAGE = "https://github.com/0x1oceanlabs/banda/issues/new"
 
 beforeEach(() => {
   copied.texts.length = 0
   copied.done = Promise.resolve()
+})
+
+test("the card asks to send a report for a Problem, and plainly for an issue about none", () => {
+  expect(asks({ fingerprint: "3124d1bf35ad" })).toBe(
+    "Send this report to Banda on GitHub?"
+  )
+  expect(asks({ fingerprint: "" })).toBe("Send this to Banda on GitHub?")
+  expect(asks({ fingerprint: "", comment_on: 2082 })).toBe(
+    "Add this to issue #2082 on GitHub?"
+  )
 })
 
 test("an issue gh did not file opens GitHub's page through the router, and copies nothing", async () => {
