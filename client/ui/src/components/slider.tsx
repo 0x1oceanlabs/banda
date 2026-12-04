@@ -26,8 +26,12 @@ function Slider({
     >
       <SliderPrimitive.Control className="flex h-5 w-full touch-none items-center select-none">
         <SliderPrimitive.Track className="relative h-1.5 w-full rounded-full bg-muted">
-          <SliderPrimitive.Indicator className="rounded-full bg-primary" />
+          <SliderPrimitive.Indicator
+            data-slot="slider-indicator"
+            className="rounded-full bg-primary"
+          />
           <SliderPrimitive.Thumb
+            data-slot="slider-thumb"
             // The input the slider is, named as the slider is.
             getAriaLabel={label ? () => label : undefined}
             className="size-4 rounded-full border border-primary bg-background shadow-float outline-none focus-visible:ring-3 focus-visible:ring-ring/50"

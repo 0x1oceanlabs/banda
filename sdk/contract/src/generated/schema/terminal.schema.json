@@ -7,6 +7,7 @@
     "font": {
       "description": "The font: a font's name, or a CSS list of them. Left out, the\nlook's mono font.",
       "type": "string",
+      "x-person": true,
       "x-class": "device"
     },
     "size": {
@@ -15,11 +16,14 @@
       "format": "double",
       "minimum": 6,
       "maximum": 32,
+      "multipleOf": 0.5,
+      "x-person": true,
       "x-class": "device"
     },
     "ligatures": {
       "description": "Whether -> => != and the like are drawn as one sign, as the font\ndraws them.",
       "type": "boolean",
+      "x-person": true,
       "x-class": "device"
     },
     "echo": {
@@ -56,12 +60,16 @@
       "type": "object",
       "properties": {
         "style": {
+          "title": "Cursor",
           "description": "Its shape: the whole cell, a line before it, or a line under it.",
+          "x-person": true,
           "$ref": "#/$defs/CursorStyle"
         },
         "blink": {
+          "title": "Blinking cursor",
           "description": "Whether it blinks.",
-          "type": "boolean"
+          "type": "boolean",
+          "x-person": true
         }
       },
       "additionalProperties": false

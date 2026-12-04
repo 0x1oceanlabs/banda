@@ -133,7 +133,10 @@ function Control({
             value={value}
             min={control.min}
             max={control.max}
-            step={control.integer ? 1 : (control.max - control.min) / 100}
+            step={
+              control.step ??
+              (control.integer ? 1 : (control.max - control.min) / 100)
+            }
             onCommit={onSet}
           />
         )
@@ -199,8 +202,11 @@ function Range({
   step: number
   onCommit: (text: string) => void
 }) {
-  const now = typeof value === "number" ? value : min
   const [dragged, setDragged] = useState<number>()
+  // Left out, the file's key is the program's own: the field says Auto,
+  // and the slider has no thumb at a number it does not have.
+  const unset = typeof value !== "number" && dragged === undefined
+  const now = typeof value === "number" ? value : (min + max) / 2
   // As many places as the step has: 0.6, not 0.6000000000000001.
   const places = Math.max(0, -Math.floor(Math.log10(step)))
   const round = (n: number) => Number(n.toFixed(places))
@@ -208,7 +214,11 @@ function Range({
     <div className="flex items-center gap-3">
       <Slider
         aria-label={label}
-        className="w-36"
+        className={cn(
+          "w-36",
+          unset &&
+            "not-focus-within:**:data-[slot=slider-indicator]:opacity-0 not-focus-within:**:data-[slot=slider-thumb]:opacity-0"
+        )}
         min={min}
         max={max}
         step={step}
@@ -216,13 +226,14 @@ function Range({
         onChange={(n) => setDragged(round(n))}
         onValueCommitted={(n) => {
           const next = round(Number(n))
-          if (next !== now) onCommit(String(next))
+          if (next !== value) onCommit(String(next))
         }}
       />
       <Field
         label={label}
         type="number"
-        className="w-16"
+        className="w-20"
+        placeholder="Auto"
         value={dragged ?? value}
         min={min}
         max={max}
@@ -250,6 +261,7 @@ export function Field({
   min?: number
   max?: number
   step?: number | string
+  placeholder?: string
 }) {
   const shown = value === undefined || value === null ? "" : String(value)
   const commit = (text: string) => {

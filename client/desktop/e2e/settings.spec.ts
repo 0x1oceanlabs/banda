@@ -961,6 +961,15 @@ test("Terminal: terminal.toml's rows write the file, and a terminal open follows
   await expect(settings.locator('[data-key="cursor.style"]')).toContainText(
     "bar"
   )
+  // A size the file leaves out is the look's: Auto, and no thumb at a
+  // number it is not; a step of the slider writes one, by half pixels.
+  const size = settings.locator('[data-key="size"]')
+  await expect(size.getByRole("spinbutton", { name: "Size" })).toHaveAttribute(
+    "placeholder",
+    "Auto"
+  )
+  await size.getByRole("slider", { name: "Size" }).press("ArrowRight")
+  await expect.poll(() => readFileSync(file, "utf8")).toMatch(/^size = 19\.5$/m)
   await page.screenshot({ path: "test-results/settings-terminal.png" })
 
   await ligatures.click()
