@@ -35,6 +35,9 @@ use ts_rs::TS;
 const KEPT: &str = "installed.json";
 /// The copy's folder in an install from before each had its own.
 const FIRST_COPY: &str = "app";
+/// Where repositories are fetched to, each in a folder of its own, for
+/// the time of its install. No App's id has a dot.
+const FETCHED: &str = ".fetched";
 
 /// The most an App's folder holds: its files, and their bytes together.
 const FILES_MOST: usize = 2000;
@@ -45,9 +48,15 @@ const BYTES_MOST: u64 = 32 * 1024 * 1024;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "apps/")]
 pub struct InstalledFrom {
-    /// The folder it was copied from.
+    /// The folder it was copied from: on this machine, or in the
+    /// repository `git` names, from its root.
     #[ts(type = "string")]
     pub from: PathBuf,
+    /// The repository it was fetched from; none when it was copied from a
+    /// folder on this machine.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub git: Option<Repository>,
     /// Who installed it.
     pub by: Participant,
     /// The Project its installer worked in; none when the Person
@@ -57,6 +66,21 @@ pub struct InstalledFrom {
     pub project: Option<ProjectId>,
     /// When, in ms since the epoch.
     pub at: i64,
+}
+
+/// The git repository an App was fetched from (ADR 0148, decision 1).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "apps/")]
+pub struct Repository {
+    /// Its address, as git takes it.
+    pub address: String,
+    /// The branch, tag or commit that was asked for; none for what the
+    /// repository calls HEAD. An update follows it.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rev: Option<String>,
+    /// The commit that is installed.
+    pub commit: String,
 }
 
 /// What `installed.json` holds.
@@ -163,18 +187,20 @@ impl Installed {
         }
     }
 
-    /// Copies `app`, read from the folder `from.from`, into a folder of
-    /// its own beside the copy that runs: where the copy is, for the
+    /// A folder that is not there yet, to fetch a repository to at `at`.
+    /// Whoever makes it takes it away; one left behind goes as the engine
+    /// starts ([`Installed::sweep`]).
+    pub fn fetching(&self, at: i64) -> PathBuf {
+        not_taken(&self.root.join(FETCHED), at)
+    }
+
+    /// Copies `app`, read from the folder `source` at `at`, into a folder
+    /// of its own beside the copy that runs: where the copy is, for the
     /// engine to take the App from.
-    pub fn stage(&self, app: &Folder, from: &InstalledFrom) -> Result<PathBuf, Refusal> {
-        let place = self.root.join(&app.id);
-        // By when it was installed, and apart from one made that moment.
-        let copy = (0..)
-            .map(|again| place.join(format!("{}{}", from.at, "-".repeat(again))))
-            .find(|copy| !copy.exists())
-            .expect("a name not taken");
+    pub fn stage(&self, app: &Folder, source: &Path, at: i64) -> Result<PathBuf, Refusal> {
+        let copy = not_taken(&self.root.join(&app.id), at);
         let mut copied = Copied::default();
-        if let Err(refusal) = copy_folder(&from.from, &copy, &mut copied) {
+        if let Err(refusal) = copy_folder(source, &copy, &mut copied) {
             self.discard(&copy);
             return Err(refusal);
         }
@@ -237,6 +263,7 @@ impl Installed {
     /// [`Installed::tidy`] of every App with a folder here, as the engine
     /// starts, when no worker reads a copy.
     pub fn sweep(&self) {
+        let _ = host::remove_all(&self.root.join(FETCHED));
         for id in self.ids().collect::<Vec<_>>() {
             self.tidy(&id);
         }
@@ -255,6 +282,15 @@ impl Installed {
         host::tried(|| std::fs::remove_file(&record))
             .map_err(|e| broke("an installed App was not removed", e))
     }
+}
+
+/// A folder in `place` named by `at`, and apart from one made that
+/// moment.
+fn not_taken(place: &Path, at: i64) -> PathBuf {
+    (0..)
+        .map(|again| place.join(format!("{at}{}", "-".repeat(again))))
+        .find(|folder| !folder.exists())
+        .expect("a name not taken")
 }
 
 /// How much of a folder was copied so far.

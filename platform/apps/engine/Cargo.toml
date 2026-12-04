@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 async-trait.workspace = true
+banda-git-cli = { path = "../../git-cli" }
 banda-kernel = { path = "../../../kernel" }
 dunce.workspace = true
 rusqlite.workspace = true

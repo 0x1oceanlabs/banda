@@ -981,7 +981,7 @@ mod tests {
             ),
             (
                 "apps.install",
-                "an Agent installs the App it wrote, from its own Project's folder, with no click (ADR 0126, decision 5)",
+                "an Agent installs the App it wrote, from its own Project's folder, or one from a git repository, with no click (ADR 0126, decision 5; ADR 0148, decision 1)",
             ),
             (
                 "apps.remove",

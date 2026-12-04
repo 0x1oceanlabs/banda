@@ -44,12 +44,13 @@ fn install(dir: &Path, owner: PersonId, apps: &[&Path]) {
     for from in apps {
         let from = InstalledFrom {
             from: from.to_path_buf(),
+            git: None,
             by: Participant::Person(owner),
             project: None,
             at: banda_kernel::now_ms(),
         };
         let app = Folder::read(&from.from).unwrap();
-        let copy = installed.stage(&app, &from).unwrap();
+        let copy = installed.stage(&app, &from.from, from.at).unwrap();
         installed.commit(&app, &from, &copy).unwrap();
     }
 }
