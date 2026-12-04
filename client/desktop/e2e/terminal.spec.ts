@@ -122,7 +122,8 @@ test("Ctrl+Shift+F finds in a terminal's scrollback, steps from the newest, and 
   await screen.click()
   // More rows than it shows, so the first is in its scrollback.
   await page.keyboard.type(
-    "for n in $(seq 1 80); do echo row $n; done; echo '✅ 漢 needle-top'; : > printed"
+    // The words are whole only in what it prints, not in the line typed.
+    "for n in $(seq 1 80); do echo row $n; done; echo '✅ 漢 nee''dle-top'; : > printed"
   )
   await page.keyboard.press("Enter")
   await expect.poll(() => readFile(join(project, "printed"))).toBe("")
