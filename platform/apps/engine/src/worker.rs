@@ -262,6 +262,9 @@ impl Worker {
     }
 
     async fn start(&self, environment: &dyn Environment) -> Result<Running, Refusal> {
+        if self.entry.is_empty() {
+            return Err(self.unavailable("It has no code to run."));
+        }
         let node = (self.node.as_ref()).ok_or_else(|| self.unavailable(NO_NODE))?;
         let path = |path: &PathBuf| path.display().to_string();
         let holes = Holes {

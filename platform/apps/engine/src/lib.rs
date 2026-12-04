@@ -203,7 +203,14 @@ fn given_all(
 ) -> Result<BTreeMap<String, Given>, Refusal> {
     had.retain(|name, kept| {
         let asked = app.settings.iter().find(|asked| asked.name == *name);
-        let keeps = asked.is_some_and(|asked| asked.secret || !kept.secret);
+        // What was given before the setting was the site's address is
+        // held to one now, or asked for again.
+        let site = app.web
+            == Some(Address::Given {
+                setting: name.clone(),
+            });
+        let fits = !site || folder::web_address(name, &kept.value).is_ok();
+        let keeps = fits && asked.is_some_and(|asked| asked.secret || !kept.secret);
         kept.secret = asked.is_some_and(|asked| asked.secret);
         keeps
     });
@@ -326,10 +333,12 @@ banda_kernel::methods! {
         /// whether this engine serves that version.
         call installed(Nothing) -> Vec<InstalledApp>, Read, pass;
         /// Installs the App in a folder on this machine, or installs it
-        /// again after a change: reads its app.toml, methods.json,
-        /// migrations and entry and tries its steps, says what is wrong
-        /// in them, copies the folder into Banda's data, and adds it to
-        /// the running engine.
+        /// again after a change: reads its app.toml and, of an App with
+        /// code, its methods.json, migrations and entry, tries its steps,
+        /// says what is wrong in them, copies the folder into Banda's
+        /// data, and adds it to the running engine. An App that is a site
+        /// alone (`[web]` and no `entry`) has no code, and what is
+        /// answered says its address as `web`.
         /// Every Project of this machine gets it at once, each with its
         /// own tables, and its methods are Agents' tools from then. A
         /// Project where its tables did not come up to date is answered in
@@ -469,7 +478,9 @@ impl Apps {
         });
         let web = app.web.as_ref().and_then(|address| match address {
             Address::Written(address) => Some(address.clone()),
-            Address::Given { setting } => given.get(setting).map(|kept| kept.value.clone()),
+            Address::Given { setting } => (given.get(setting))
+                .filter(|kept| !kept.secret)
+                .map(|kept| kept.value.clone()),
         });
         InstalledApp {
             web,

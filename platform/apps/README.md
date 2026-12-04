@@ -68,7 +68,9 @@ this machine (ADR 0126).
   is a site alone: it has no `methods.json` and no `migrations/`, the
   kernel takes it as a module with no method, and no worker starts for
   it. `apps.installed` says its address as `web`, which is what a window
-  shows in the App's Pane; the engine fetches nothing from it.
+  shows in the App's Pane; the engine fetches nothing from it. `[web]`
+  has no other key yet: the ADR's `scope` is the address's own origin
+  until an App asks for another.
 - **Who may.** It needs the right to write, and a pass reaches it: an
   Agent installs from a folder inside its own Project, with no click, for
   the App runs as the Person's user, as the Agent's shell does. The Person
