@@ -1138,6 +1138,20 @@ pub fn follow(
     for pane in closes {
         close(list, pane, seed)?;
     }
+    // Any other Pane that shows the Thread shows it there too, where it
+    // stands: the Group is its first Pane's.
+    for pane in panes_mut(list) {
+        let shows = &mut pane.shows;
+        if shows.project == from
+            && leads.contains(&shows.kind)
+            && shows.args.get("thread") == Some(thread)
+        {
+            shows.project = to;
+            if let Some(args) = &lead {
+                shows.args = args.clone();
+            }
+        }
+    }
     let Some(projects) = home else {
         return Ok(true);
     };

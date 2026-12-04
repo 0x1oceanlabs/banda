@@ -319,6 +319,10 @@ export function PaneMount({
               its links follow the modules' claims (ADR 0154, decision 2). */}
           <LinkClaims value={claims}>
             <kind.Pane
+              // On another Project it is drawn anew, as a Pane that
+              // followed its Task there: nothing it kept of the folder
+              // it left is the new one's (ADR 0150, decision 6).
+              key={project}
               // In a Copy, what it asks of its Project is the Copy's.
               engine={copy === null ? engine : engine.in(copy)}
               project={project}

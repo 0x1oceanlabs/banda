@@ -20,10 +20,11 @@ export function usePanesFollow(
   projects: readonly ProjectSummary[],
   stores: Stores,
   placing: Placing,
-  change: (how: Change) => unknown
+  change: (how: Change) => unknown,
+  ready: boolean
 ): void {
   useMadeGoesHome(projects, placing, change)
-  useMovedFollow(stores, placing, change)
+  useMovedFollow(stores, placing, change, ready)
 }
 
 /**
@@ -38,11 +39,18 @@ export function usePanesFollow(
 function useMovedFollow(
   stores: Stores,
   placing: Placing,
-  change: (how: Change) => unknown
+  change: (how: Change) => unknown,
+  ready: boolean
 ): void {
   useEffect(() => {
+    // What it heard waits for the workspaces to be read.
+    if (!ready) return
     let wait: ReturnType<typeof setTimeout> | undefined
+    let looking = false
     const look = () => {
+      // Taking what it followed out of the store tells it again.
+      if (looking) return
+      looking = true
       clearTimeout(wait)
       const now = Date.now()
       const still: Moved[] = []
@@ -55,6 +63,7 @@ function useMovedFollow(
       // One never listed there is let go, with nothing else to wake this.
       const oldest = Math.min(...still.map((moved) => moved.heard))
       if (still.length > 0) wait = setTimeout(look, oldest + WAIT - now)
+      looking = false
     }
     const stops = [stores.moved.subscribe(look), stores.items.subscribe(look)]
     look()
@@ -62,21 +71,22 @@ function useMovedFollow(
       clearTimeout(wait)
       for (const stop of stops) stop()
     }
-  }, [stores, placing, change])
+  }, [stores, placing, change, ready])
 }
 
 /**
  * What to ask the engine once `moved` is listed `there`, in the Project
  * it went to: none when no Pane shows it where it was, as in a window
- * that followed already. Its own Pane shows it as that Project lists it;
- * each Pane of its Group that was the Project's it left shows what its
- * kind says, with the Copy the Task works in there, or closes; a kind
- * that says nothing is not named, and stays.
+ * that followed already. Its own Pane keeps what the Person set on it,
+ * and shows the Task as that Project lists it; each Pane of its Group
+ * that was the Project's it left shows what its kind says, in the Copy
+ * the Task works in there (`Listed.copy`), or closes; a kind that says
+ * nothing is not named, and stays.
  */
 export function following(
   workspaces: Workspaces,
   moved: Pick<Moved, "item" | "from" | "to">,
-  there: Pick<Listed, "pane">,
+  there: Pick<Listed, "pane" | "copy">,
   { scratch }: Pick<Placing, "scratch">
 ): Plan | undefined {
   const all = entries(workspaces)
@@ -90,7 +100,7 @@ export function following(
   if (!lead || !at || !there.pane) return undefined
   const columns = workspaces.list[at.workspace].columns
   const { start, end } = runOf(columns, at.column)
-  const copy = copyOf(there.pane) ?? undefined
+  const copy = there.copy ?? copyOf(there.pane) ?? undefined
   const panes = columns
     .slice(start, end)
     .flatMap((column) => column.entries)
@@ -119,7 +129,7 @@ export function following(
         thread: moved.item,
         from: moved.from,
         to: moved.to,
-        args: there.pane.args,
+        args: { ...lead.pane.args, ...there.pane.args },
         panes,
         projects: [...named].filter((project) => !scratch(project)),
         leads: [...kinds],

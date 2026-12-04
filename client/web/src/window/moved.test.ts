@@ -74,16 +74,20 @@ const moved = { item: "one", from: WORK, to: THERE }
 const placing = { scratch: () => false }
 
 test("a moved Task's Group follows it: each Pane as its kind says, in the Task's Copy there, and a kind that says nothing stays (ADR 0150, decisions 6 and 8)", () => {
-  const there = { pane: task({ worksIn: "feed-9" }) }
-  const plan = following(shown(), moved, there, placing)
+  // As the Project it went to lists it: its Copy beside its Pane.
+  const there = { pane: task({ title: "Feed, on arc" }), copy: "feed-9" }
+  const kept = shown()
+  kept.list[0].columns[0].entries[0].pane = task({ details: false })
+  const plan = following(kept, moved, there, placing)
   expect(plan?.command).toEqual({
     method: "workspaces.follow",
     params: {
       thread: "one",
       from: WORK,
       to: THERE,
-      // Its own Pane, as the Project it went to lists it.
-      args: there.pane.args,
+      // Its own Pane, as the Project it went to lists it, with what the
+      // Person set on it.
+      args: { ...there.pane.args, details: false },
       panes: [
         // Files from the folder's top, in the Task's Copy there.
         { pane: pane(2), args: { dir: "", copy: "feed-9", hidden: true } },
