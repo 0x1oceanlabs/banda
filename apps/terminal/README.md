@@ -71,6 +71,13 @@ the same PR.
     before went through, as `a && b` does. Each says where it runs: a
     Project, or with none, the machine (ADR 0040, decision 5). Its ID keeps
     each once only. Then the Pane closes.
+  - An Agent opens it with a line alone (`open_pane`, args `{line}`; ADR
+    0151): one line of plain text, which `agent_pane.rs` holds. The Pane
+    takes its own ID for its shell's and hands the line to
+    `terminal.open`, which types it once, with no Enter, into the shell
+    that open starts, so two windows that show the Pane type it once.
+    The Pane says "An Agent typed this line. Enter runs it." till the
+    Person's first key. An Agent types into no terminal that is open.
   - It sends what the Person types one call after another, as the engine
     runs calls side by side.
   - Closing the Pane closes its terminal. Moving it to another column or
