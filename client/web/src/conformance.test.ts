@@ -145,6 +145,38 @@ const GIVEN: Record<
     answers: diffAnswers,
     reads: ["Scope", "Base", "Refresh"],
   },
+  // A pull request read through arc's gh: nothing in it but to look.
+  "pulls.pull": {
+    args: { pull: "https://github.com/o/r/pull/7" },
+    answers: (method) =>
+      method === "pulls.page"
+        ? {
+            pull: { host: "github.com", repo: "o/r", number: 7 },
+            url: "https://github.com/o/r/pull/7",
+            author: "roma",
+            body: "What it does.",
+            created_at: 0,
+            snapshot: {
+              state: "open",
+              draft: false,
+              title: "A change",
+              head: "feat/a",
+              base: "main",
+              checks: "passing",
+              counted: { passed: 3, failed: 0, running: 0, total: 3 },
+              asked_of_you: false,
+              conflicts: false,
+              auto_merge: false,
+              additions: 4,
+              deletions: 1,
+              updated_at: 0,
+              synced_at: 0,
+            },
+            comments: [{ author: "ci", body: "Green.", at: 0 }],
+          }
+        : undefined,
+    gestures: {},
+  },
   // arc's Usage: its tabs, periods and charts only read what arc counted.
   "harnesses.usage": {
     answers: usageAnswers,

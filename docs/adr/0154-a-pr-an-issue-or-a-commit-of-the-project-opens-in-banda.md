@@ -35,7 +35,11 @@ drawn.
    - short SHA of a commit the repository has (seven characters or
      more, hexadecimal, checked by the engine before it is a link).
 
-   A link to another repository stays a web page.
+   A PR's URL of another repository on github.com opens in Banda too,
+   as the Person's `gh` reads it: the window tells it by its address
+   alone, before any Project's remote is read (changed on 2026-12-04,
+   as step 1 was built). An issue's and a commit's of another
+   repository stay web pages, as does every other host's.
 
 2. **An App claims the addresses it opens.** `pulls` says it opens a
    PR's and an issue's, `git` a commit's, each with a pattern the

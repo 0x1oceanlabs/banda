@@ -5,6 +5,7 @@
  * and another machine's name. A Pane or a Watch runs only while the
  * engine runs its module.
  */
+import type { LinkClaim } from "@banda/ui/lib/claims"
 import { type Engine, Unreachable } from "@banda/contract"
 import { type Act, HERE, type KeptHosts } from "@banda/core"
 import {
@@ -120,6 +121,12 @@ export const sources: readonly { source: Source; module: Module }[] =
  * order: a Pane that shows a file picks among them. */
 export const previewers: readonly Previewer[] = all.flatMap(
   (module) => module.previewers
+)
+
+/** The web addresses the modules open in Banda (ADR 0154, decision 2), in
+ * their order: a link a Pane follows opens in the first that claims it. */
+export const claims: readonly LinkClaim[] = all.flatMap(
+  (module) => module.links
 )
 
 /** What the modules show on the bar, each with its module, by its id.

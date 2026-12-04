@@ -1,6 +1,19 @@
 {
-  "panes": [],
-  "actions": [],
+  "panes": [
+    {
+      "kind": "pulls.pull",
+      "elsewhere": true
+    }
+  ],
+  "actions": [
+    {
+      "id": "pulls.open",
+      "title": "Open a pull request",
+      "section": "Panes",
+      "keys": [],
+      "unlisted": true
+    }
+  ],
   "sources": [],
   "watches": 1,
   "bar": []

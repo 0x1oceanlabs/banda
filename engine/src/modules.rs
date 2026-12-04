@@ -577,6 +577,8 @@ mod tests {
                 "files.file",
                 "files.tree",
                 "git.diff",
+                // Shows a pull request (ADR 0154, decision 8).
+                "pulls.pull",
                 // With a line typed and not run alone (ADR 0151).
                 "terminal.terminal"
             ]

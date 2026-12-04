@@ -13,6 +13,7 @@
  * Banda shows a Harness's sub-agents and manages none (ADR 0103, call
  * 11): no Stop, and no message to it but through its Thread's Agent.
  */
+import { useLinkClaims } from "@banda/ui/lib/claims"
 import { Fragment, useEffect, useMemo, useRef } from "react"
 import { AtSignIcon, ChevronRightIcon, OrbitIcon } from "lucide-react"
 import type { Engine, ProjectId } from "@banda/contract"
@@ -381,9 +382,10 @@ export function SubagentBody({
     device,
     file,
   })
+  const claims = useLinkClaims()
   const links = useMemo(
-    () => linksOf({ run, runs }, project),
-    [run, runs, project]
+    () => linksOf({ run, runs }, project, claims),
+    [run, runs, project, claims]
   )
   const prompt = own?.prompt
   const { words, look } = said?.asked ?? {}

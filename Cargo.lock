@@ -847,6 +847,7 @@ dependencies = [
  "async-trait",
  "banda-git-cli",
  "banda-kernel",
+ "banda-tiling",
  "rusqlite",
  "schemars 1.2.3",
  "serde",

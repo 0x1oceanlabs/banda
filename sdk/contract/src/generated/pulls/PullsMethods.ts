@@ -5,6 +5,8 @@ import type { Nothing } from "../Nothing";
 import type { StreamMethod } from "../StreamMethod";
 import type { LinkAsk } from "./LinkAsk";
 import type { Listed } from "./Listed";
+import type { Page } from "./Page";
+import type { PageAsk } from "./PageAsk";
 import type { Pull } from "./Pull";
 import type { ThreadAsk } from "./ThreadAsk";
 
@@ -40,4 +42,10 @@ unlink: CommandMethod<LinkAsk, null>,
  * Agent's own Task's when it asks. Not to check on CI: Banda
  * watches them.
  */
-list_task: CallMethod<ThreadAsk, Array<Pull>>, };
+list_task: CallMethod<ThreadAsk, Array<Pull>>, 
+/**
+ * A pull request as its Pane shows it: what GitHub says of it now,
+ * its description and its conversation (ADR 0154, decision 4). By
+ * its URL, of any repository, or `#42` in the Project's own.
+ */
+page: CallMethod<PageAsk, Page>, };

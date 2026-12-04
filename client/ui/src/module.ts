@@ -26,6 +26,7 @@ export {
   type Previewer,
   type PreviewProps,
 } from "./previewer"
+import type { LinkClaim } from "./lib/claims"
 import type { Previewer } from "./previewer"
 
 /**
@@ -594,6 +595,9 @@ export type Module = {
   /** How it draws kinds of file, wherever a file is shown (ADR 0073,
    * decision 6). */
   previewers: readonly Previewer[]
+  /** The web addresses it opens in Banda, as `pulls` a pull request's
+   * (ADR 0154, decision 2): a link a Pane follows opens there. */
+  links: readonly LinkClaim[]
   /** What the Person can do to one of the Items it lists (ADR 0087,
    * decision 12): its rows in the Thread menu, the Pane menu and the
    * Banda menu, in their order; actions all the same, by a key too. */
@@ -628,6 +632,7 @@ export function defineModule<const P extends readonly Args[]>(module: {
   bar?: readonly Widget[]
   slots?: readonly Filler[]
   previewers?: readonly Previewer[]
+  links?: readonly LinkClaim[]
   items?: readonly ItemAction[]
   top?: readonly TopPart[]
   settings?: Section
@@ -647,6 +652,7 @@ export function defineModule<const P extends readonly Args[]>(module: {
     bar: module.bar ?? [],
     slots: module.slots ?? [],
     previewers: module.previewers ?? [],
+    links: module.links ?? [],
     items: module.items ?? [],
     top: module.top ?? [],
     ...(module.settings && { settings: module.settings }),
