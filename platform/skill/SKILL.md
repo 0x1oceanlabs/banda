@@ -174,10 +174,21 @@ stops trusting the Project, once the turn ends.
 In a Project your Person said they trust, the SSH agent stays in reach,
 so `git push` over ssh signs as they do. For anything else out of reach,
 give your Person the command to run in a terminal Pane, which runs
-outside the fence.
+outside the fence, as the next section says.
 `banda status` says whether the fence holds; where it does not, as on
 macOS and Windows, a new Task starts in Auto on Claude Code and Codex,
 and Supervised on a Harness with no modes of its own.
+
+## A command your Person runs
+
+When your Person must run a command you cannot, as one with `sudo`, a
+desktop tool, or anything else behind Banda's fence, never ask them to
+open a terminal and paste it. Give it as one line in a block marked
+`sh`: the window shows Run on it, which opens a terminal beside your
+Task and runs the line there, so `sudo` asks for their password in it.
+A block of more lines, or of no language, has no Run: steps in order are
+one line joined with `&&`, or a block each. `act` with `terminal.new`
+opens an empty terminal; nothing you send types into it.
 
 ## GitHub in a Project not trusted
 
