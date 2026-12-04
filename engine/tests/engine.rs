@@ -83,10 +83,6 @@ impl Places {
             // The test's own engine, as its owner, wherever the tests run:
             // in an Agent's shell too, which hands `banda` a pass and names
             // its Project.
-            .env_remove("BANDA_TOKEN")
-            .env_remove("BANDA_ENGINE")
-            .env_remove("BANDA_PROJECT")
-            .env_remove("BANDA_SPACE")
             // A checkout's engine is the window's child, or a `banda
             // serve` of the test's own: never the session's service.
             .env_remove("BANDA_ENGINE_AS")
@@ -95,6 +91,9 @@ impl Places {
             .env_remove(NODE_VARIABLE)
             .env_remove(ADAPTERS_VARIABLE)
             .env_remove("ELECTRON_RUN_AS_NODE");
+        for variable in common::AGENTS {
+            command.env_remove(variable);
+        }
         command
     }
 

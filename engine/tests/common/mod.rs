@@ -31,8 +31,24 @@ pub fn on(config: &Path) -> Command {
         .env("XDG_CURRENT_DESKTOP", "")
         .env("BANDA_FONTCONFIG", "")
         .env_remove("HYPRLAND_INSTANCE_SIGNATURE");
+    // The test's own files, as their owner, wherever the tests run: in an
+    // Agent's shell too, which hands `banda` a pass and names its Project.
+    // With them, `banda settings set` goes to that Agent's engine and
+    // changes its Person's own settings, not the test's (#2060).
+    for variable in AGENTS {
+        command.env_remove(variable);
+    }
     command
 }
+
+/// What an Agent's shell hands `banda`: its pass, the engine that gave it,
+/// and its Project by either name.
+pub const AGENTS: [&str; 4] = [
+    "BANDA_TOKEN",
+    "BANDA_ENGINE",
+    "BANDA_PROJECT",
+    "BANDA_SPACE",
+];
 
 /// What `found` finds, asked every ten milliseconds until `within` passes.
 pub fn wait_for<T>(within: Duration, mut found: impl FnMut() -> Option<T>) -> Option<T> {
