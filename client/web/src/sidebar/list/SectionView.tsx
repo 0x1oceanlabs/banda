@@ -139,6 +139,7 @@ export function SectionView({
         named={named || (label !== undefined && row.host === undefined)}
         machines={settings.machines}
         {...(child ? { child } : {})}
+        {...(item.panes ? { panes: item.panes } : {})}
         acts={actsFor(row)}
       />
     )
@@ -217,7 +218,12 @@ export function SectionView({
       case "pane": {
         const stop = pieceKey(host, item.key)
         return (
-          <PaneRow pane={block.pane} stop={stop} picked={stop === picked} />
+          <PaneRow
+            pane={block.pane}
+            stop={stop}
+            picked={stop === picked}
+            under={block.under}
+          />
         )
       }
       case "project": {

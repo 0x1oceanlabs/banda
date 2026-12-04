@@ -77,3 +77,54 @@ test("under the pointer the Panes come and go at once, as no card runs from a cl
   const still = stillOf(items("one"), items("two", "three"))
   expect(section(still).slice(-3)).toEqual(["# Panes · 2", "two", "three"])
 })
+
+test("a Group's Panes stand with its Task: rows under the card of the Task in focus, icons on any other's, and in Panes where the tab draws no card of it", () => {
+  const other = { ...task, id: "t2", title: "Rework" } as Listed
+  const drawn = (focus?: string, tab: "inbox" | "working" = "inbox") =>
+    sidebarOf({
+      ...input,
+      lists: { [P]: [task, other] },
+      open: [
+        open("thread", "t1"),
+        { ...open("diff"), task: "p:t1" },
+        { ...open("shell"), task: "p:t2" },
+        open("loose"),
+      ],
+      ...(focus ? { focus } : {}),
+      view: { tab },
+    }).items
+  const lines = (items: readonly Item[]) =>
+    items.flatMap((item) =>
+      item.kind === "card"
+        ? [
+            `${item.entry.row.listed.id}${item.panes ? ` [${item.panes.map((pane) => pane.id).join()}]` : ""}`,
+          ]
+        : item.piece.kind === "pane"
+          ? [`${item.piece.under ? "  under " : ""}${item.piece.pane.id}`]
+          : item.piece.kind === "head" && item.piece.label === "Panes"
+            ? [`# Panes · ${item.piece.count}`]
+            : []
+    )
+  // No Task in focus: each card has its Group's Panes as icons.
+  expect(lines(drawn())).toEqual([
+    "t1 [diff]",
+    "t2 [shell]",
+    "# Panes · 1",
+    "loose",
+  ])
+  // In focus, its Panes are rows under its card, stops of their own.
+  expect(lines(drawn("p:t1"))).toEqual([
+    "t1",
+    "  under diff",
+    "t2 [shell]",
+    "# Panes · 1",
+    "loose",
+  ])
+  // Under the pointer a card's icons follow, as they move no card.
+  const still = stillOf(drawn("p:t1"), drawn())
+  expect(lines(still).slice(0, 2)).toEqual(["t1 [diff]", "t2 [shell]"])
+  // And a Task that comes into focus there keeps them as icons: no row
+  // comes in under the pointer.
+  const waits = stillOf(drawn(), drawn("p:t1"))
+  expect(lines(waits).slice(0, 2)).toEqual(["t1 [diff]", "t2 [shell]"])
+})
