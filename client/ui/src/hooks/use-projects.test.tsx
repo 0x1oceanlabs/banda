@@ -13,7 +13,7 @@ import {
 import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, beforeEach, expect, test } from "vitest"
-import { useProjects } from "./use-projects"
+import { useFound, useProjects } from "./use-projects"
 
 const flags = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 beforeEach(() => {
@@ -255,4 +255,39 @@ test("an engine from before the fact gives its list, which is followed from the 
   expect(hook.names()).toEqual(["work"])
   expect(old.calls).toEqual(["projects.listed", "projects.list"])
   expect(old.following).toMatchObject([{ project: MACHINE, after: 0 }])
+})
+
+test("a Pane refused as its Project's folder is gone hears once it is found, and follows the list only while refused", async () => {
+  const arc = machine()
+  arc.keeps([project("work", { missing: true })])
+  let found = 0
+  let waiting = true
+  const again = () => void (found += 1)
+  function Probe() {
+    useFound(arc.engine, "work" as ProjectId, waiting, again)
+    return null
+  }
+  const root = createRoot(document.createElement("div"))
+  mounted.push(root)
+  await act(async () => root.render(<Probe />))
+  expect(found).toBe(0)
+
+  // Located, or its disk mounted after the engine started.
+  await act(async () =>
+    arc.says([project("work")], { project: "work", change: "updated" })
+  )
+  expect(found).toBe(1)
+  // Said again as it was, nothing more is heard.
+  await act(async () =>
+    arc.says([project("work", { name: "Work" })], {
+      project: "work",
+      change: "updated",
+    })
+  )
+  expect(found).toBe(1)
+
+  // A Pane that reads its Thread follows no list.
+  waiting = false
+  await act(async () => root.render(<Probe />))
+  expect(arc.following).toEqual([])
 })

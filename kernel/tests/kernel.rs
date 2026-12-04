@@ -3702,6 +3702,37 @@ async fn a_missing_folder_added_back_opens_its_project_again() {
     assert!(!again.missing);
 }
 
+/// A folder on a disk mounted after the engine starts, as at a login,
+/// opens its Project by itself once it is there.
+#[tokio::test]
+async fn a_missing_folder_back_where_it_was_opens_its_project_by_itself() {
+    let root = tempfile::tempdir().unwrap();
+    let (owner, notes) = (PersonId::new(), Notes::default());
+    let person = Participant::Person(owner);
+    let kernel = open(root.path(), owner, &notes).await;
+    let project = create(&kernel, owner, "Work").await;
+    add(&kernel, person, &project, "kept").await.unwrap();
+    let_go(kernel, &root.path().join(".data"), &[]).await;
+    let folder = root.path().join("Work");
+    std::fs::rename(&folder, root.path().join("Away")).unwrap();
+    let kernel = reopen(root.path(), owner, &notes, 1).await;
+    assert!(kernel.projects().await[0].missing);
+
+    std::fs::rename(root.path().join("Away"), &folder).unwrap();
+    for _ in 0..200 {
+        if !kernel.projects().await[0].missing {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(!kernel.projects().await[0].missing, "it opened again");
+    let listed = kernel
+        .call(person, "notes.list", Some(project.id), None, Value::Null)
+        .await
+        .unwrap();
+    assert!(listed["items"].to_string().contains("kept"));
+}
+
 #[tokio::test]
 async fn a_missing_project_is_removed_with_its_data() {
     let root = tempfile::tempdir().unwrap();

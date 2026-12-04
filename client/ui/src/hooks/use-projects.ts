@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   type Engine,
+  type ProjectId,
   type ProjectList,
   type ProjectSummary,
   Refused,
@@ -114,4 +115,33 @@ export function useProjects(engine: Engine): {
     return refusal ? { state: "refused", refusal } : LOADING
   }, [projects, refusal])
   return { listed, put }
+}
+
+/**
+ * Calls `found` each time `engine`'s machine lists `project` as missing
+ * no more: its folder located, or back where it was, as a disk mounted
+ * after the engine started. It follows the list only while `waiting`, as
+ * while a Pane of the Project is refused, so a Pane that is not follows
+ * nothing more.
+ */
+export function useFound(
+  engine: Engine,
+  project: ProjectId,
+  waiting: boolean,
+  found: () => void
+): void {
+  const source = useMemo(
+    () => (waiting ? listOf(engine) : null),
+    [engine, waiting]
+  )
+  const live = useMachineLive(engine, source, useStarts(engine))
+  const missing =
+    live.state === "ready"
+      ? live.view.projects.find((one) => one.id === project)?.missing
+      : undefined
+  const was = useRef(missing)
+  useEffect(() => {
+    if (was.current === true && missing === false) found()
+    if (missing !== undefined) was.current = missing
+  }, [missing, found])
 }
