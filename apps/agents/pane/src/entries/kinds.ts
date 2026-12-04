@@ -2,8 +2,8 @@
  * What the timeline does with each kind of entry (ADR 0091, decision 2):
  * thoughts and calls are work, which folds into one line (ADR 0058,
  * decision 4); a Visual stays out of a turn's fold, as it was shown to be
- * seen (ADR 0037), and so does a divider where the Thread moved (ADR
- * 0078). Pure, so the timeline and its tests read it; a kind
+ * seen (ADR 0037), and so do an Issue drafted for the Person to send (ADR
+ * 0039) and a divider where the Thread moved (ADR 0078). Pure, so the timeline and its tests read it; a kind
  * missing here does not compile.
  */
 import type { Body } from "@banda/contract/agents"
@@ -23,7 +23,10 @@ export const ENTRY_KINDS: Record<Body["kind"], Rules> = {
   question: {},
   notice: {},
   moved: { stays: true },
-  issue: {},
+  // An Issue the Agent drafted waits for its Person's Send or Cancel: it
+  // stays out of its turn's fold, as a Visual does, where they see it
+  // (ADR 0039, decision 3; #2083).
+  issue: { stays: true },
   visual: { stays: true },
   // A sub-agent's row, where it started: it stays out of its turn's fold,
   // as a Visual does, since it may outlive it (ADR 0103, decision 15).
