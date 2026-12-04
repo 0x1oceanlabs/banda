@@ -230,14 +230,11 @@ impl Terminal {
         // How much it printed: a size or a title ticks `changed` too.
         let printed = || self.now.lock().unwrap().history.place().at;
         let prompt = async {
-            let mut heard = 0;
             loop {
-                let quiet = tokio::time::timeout(QUIET, changed.changed()).await;
-                let now = printed();
-                match quiet {
+                match tokio::time::timeout(QUIET, changed.changed()).await {
                     Ok(Err(_)) => return,
-                    Err(_) if now > 0 && now == heard => return,
-                    _ => heard = now,
+                    Err(_) if printed() > 0 => return,
+                    _ => {}
                 }
             }
         };
