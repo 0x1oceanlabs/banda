@@ -45,7 +45,7 @@ use banda_kernel::{
     App, AppMethods, Call, Code, Kind, Module, Nothing, ProjectId, Reach, Refusal, Registry, Right,
     Scope, Stream, TurnedOff, now_ms,
 };
-use folder::Folder;
+use folder::{Address, Folder};
 use installed::{Given, Install as Kept, Installed, InstalledFrom, Repository};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -177,6 +177,14 @@ fn give(
     if value.is_empty() {
         return Err(Refusal::invalid(format!("{name} is given no value.")));
     }
+    // The setting that is the address of the App's site is one.
+    if app.web
+        == Some(Address::Given {
+            setting: name.clone(),
+        })
+    {
+        folder::web_address(&name, &value)?;
+    }
     had.insert(name, Given { value, secret });
     Ok(())
 }
@@ -283,6 +291,12 @@ pub struct InstalledApp {
     pub installed: InstalledFrom,
     /// Whether this engine serves the version installed.
     pub runs: bool,
+    /// The address of the site it shows in a Pane (`[web]` of its
+    /// app.toml): written there, or what its Person gave for the setting
+    /// it names. Left out for an App with no site.
+    #[ts(optional)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub web: Option<String>,
     /// What it asks its Person for, and what they gave.
     pub settings: Vec<SettingGiven>,
 }
@@ -453,7 +467,12 @@ impl Apps {
                 .filter(|kept| !asked.secret && !kept.secret)
                 .map(|kept| kept.value.clone()),
         });
+        let web = app.web.as_ref().and_then(|address| match address {
+            Address::Written(address) => Some(address.clone()),
+            Address::Given { setting } => given.get(setting).map(|kept| kept.value.clone()),
+        });
         InstalledApp {
+            web,
             settings: settings.collect(),
             id: app.id.clone(),
             name: app.name.clone(),

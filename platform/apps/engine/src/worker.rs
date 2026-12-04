@@ -221,7 +221,8 @@ impl Worker {
             node,
             runner,
             copy,
-            entry: app.entry.clone(),
+            // An App with none has no method, so nothing starts it.
+            entry: app.entry.clone().unwrap_or_default(),
             declared: (app.methods.iter().map(|m| m.name.clone())).collect(),
             state: Default::default(),
             answers_within: ANSWERS_WITHIN,

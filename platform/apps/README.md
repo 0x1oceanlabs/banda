@@ -59,8 +59,16 @@ this machine (ADR 0126).
   pass's: an Agent that installs gives the settings the App has none of,
   and one the Person gave is refused it. `apps.installed` says each with
   its value, and no secret's; a value given as a secret is asked for
-  again when the App installed later asks for it as none. Nothing reads
-  them yet: `[web]` and `[mcp]` will.
+  again when the App installed later asks for it as none. `[web]` reads
+  one as its address; `[mcp]` will.
+- **A site** (ADR 0148, decision 4). `[web]` in `app.toml` holds
+  `address`: an `http` or `https` address written there, or `{ setting =
+  "server" }`, a setting of the App's that is no secret, whose value is
+  held to an address as it is given. An App with a `[web]` and no `entry`
+  is a site alone: it has no `methods.json` and no `migrations/`, the
+  kernel takes it as a module with no method, and no worker starts for
+  it. `apps.installed` says its address as `web`, which is what a window
+  shows in the App's Pane; the engine fetches nothing from it.
 - **Who may.** It needs the right to write, and a pass reaches it: an
   Agent installs from a folder inside its own Project, with no click, for
   the App runs as the Person's user, as the Agent's shell does. The Person
