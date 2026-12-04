@@ -24,11 +24,12 @@ const SIGNS: Record<Ran, [typeof CircleCheckIcon, string, string]> = {
 /** How long it took, or for how long it runs. */
 function took(check: Check, now: number): string {
   if (check.started_at === undefined) return ""
-  if (check.ended_at !== undefined)
-    return duration(check.ended_at - check.started_at)
-  return check.ran === "running"
-    ? `running ${duration(now - check.started_at)}`
-    : ""
+  // One that waits for someone has an end and runs still.
+  if (check.ran === "running")
+    return `running ${duration(now - check.started_at)}`
+  return check.ended_at === undefined
+    ? ""
+    : duration(check.ended_at - check.started_at)
 }
 
 export function PullChecks({

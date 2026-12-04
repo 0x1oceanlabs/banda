@@ -116,6 +116,15 @@ function PullPane({
       ? ({ state: "ready", value: last.page } as const)
       : reading
   const { links } = usePaneLinks({ run, runs, engine }, project)
+  // Held here, so a read that failed and came back keeps the tab.
+  const [tab, setTab] = useState<Tab>("summary")
+  // A check's page under a pull request's own address would only name
+  // its Pane: that one opens in this device's browser.
+  const open = useCallback(
+    (address: string, outside: boolean) =>
+      links.open(address, outside || pageOf(address) !== null),
+    [links]
+  )
   const title = page.state === "ready" ? page.value.snapshot.title : null
   // The header says its title once it is read.
   useEffect(() => {
@@ -135,7 +144,13 @@ function PullPane({
     )
   return (
     <PaneLinks pane={{ run, runs, engine }} project={project}>
-      <Shown page={page.value} now={minute} open={links.open} />
+      <Shown
+        page={page.value}
+        now={minute}
+        open={open}
+        tab={tab}
+        setTab={setTab}
+      />
     </PaneLinks>
   )
 }
@@ -147,13 +162,16 @@ function Shown({
   page,
   now,
   open,
+  tab,
+  setTab,
 }: {
   page: Page
   now: number
   open: (address: string, outside: boolean) => void
+  tab: Tab
+  setTab: (tab: Tab) => void
 }) {
   const { snapshot: pr } = page
-  const [tab, setTab] = useState<Tab>("summary")
   const { failed } = pr.counted
   return (
     <div className="h-full overflow-y-auto">
@@ -227,7 +245,8 @@ function Shown({
           )}
         </TabsContent>
         <TabsContent value="checks" className="px-2.5 py-2">
-          <PullChecks checks={page.checks} now={now} open={open} />
+          {/* An older engine, as another machine's, lists none yet. */}
+          <PullChecks checks={page.checks ?? []} now={now} open={open} />
         </TabsContent>
       </Tabs>
     </div>
@@ -267,6 +286,7 @@ function Checks({ page, show }: { page: Page; show: () => void }) {
       {/* In short here; a click shows them one by one. */}
       <button
         type="button"
+        aria-label="Show the checks"
         className="-mx-1.5 rounded-control px-1.5 py-0.5 hover:bg-accent"
         onClick={show}
       >
@@ -293,13 +313,13 @@ export function Counts({ page }: { page: Page }) {
   // None ran, or each was skipped: nothing to say.
   if (shown.length === 0) return null
   return (
-    <div className="flex flex-wrap gap-x-4 gap-y-1">
+    <span className="flex flex-wrap gap-x-4 gap-y-1">
       {shown.map(([Icon, count, said, tone]) => (
         <span key={said} className="inline-flex items-center gap-1.5">
           <Icon className={`size-3.5 ${tone}`} />
           {count} {said}
         </span>
       ))}
-    </div>
+    </span>
   )
 }
