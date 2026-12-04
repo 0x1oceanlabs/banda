@@ -4,10 +4,45 @@ import { useEffect, useId, useRef, useState } from "react"
 import type { Dialog } from "@banda/contract/browser"
 import { Button } from "@banda/ui/components/button"
 import { Input } from "@banda/ui/components/input"
+import { DrawnIn } from "@banda/ui/components/top-layer"
 import { GlobeIcon } from "lucide-react"
 import { siteOf } from "./desktop"
+import { browserHost } from "./host"
+import type { Page } from "./pages"
 
-export function PageDialog({
+/** What `page` asks now, drawn over it, and answered through main; its
+ * page takes the focus back once it asks no more. Nothing while it asks
+ * nothing. */
+export function PageDialogOver({
+  page,
+  focused,
+}: {
+  page: Page
+  focused: boolean
+}) {
+  const { dialog } = page.state
+  const { contents } = page
+  if (!dialog || contents === null) return null
+  return (
+    <DrawnIn element={page.over}>
+      <PageDialog
+        key={dialog.id}
+        dialog={dialog}
+        focused={focused}
+        initialText={page.dialogDraft ?? dialog.default_prompt}
+        onText={(text) => page.draftDialog(text)}
+        onAnswer={(accept, text) =>
+          browserHost()!.dialog(contents, dialog.id, accept, text)
+        }
+        onDone={() => {
+          if (!page.state.dialog) page.focus()
+        }}
+      />
+    </DrawnIn>
+  )
+}
+
+function PageDialog({
   dialog,
   focused,
   onAnswer,

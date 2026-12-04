@@ -22,22 +22,20 @@ import {
   EmptyTitle,
 } from "@banda/ui/components/empty"
 import { InHeader } from "@banda/ui/components/pane-header"
-import { DrawnIn } from "@banda/ui/components/top-layer"
 import { useRead } from "@banda/ui/hooks/use-read"
 import { useScope } from "@banda/ui/hooks/use-scope"
 import { zoomHandlers } from "@banda/ui/hooks/use-zoom"
 import { definePane, HOLDS, type PaneProps } from "@banda/ui/pane"
 import { AppWindowIcon, ExternalLinkIcon, RotateCwIcon } from "lucide-react"
 import { siteOf } from "./desktop"
-import { browserHost, usePageKeys } from "./host"
-import { actionOf, BROWSER } from "./keys"
-import { PageDialog } from "./PageDialog"
+import { usePageKeys } from "./host"
+import { actionOf, BROWSER, type Does } from "./keys"
+import { PageDialogOver } from "./PageDialog"
 import {
   BLANK,
   drop,
   ON_PAGE,
   opensTo,
-  type PageDoes,
   pageOf,
   pagesVersion,
   watchPages,
@@ -59,9 +57,15 @@ function pageId(project: ProjectId, { app, url }: SiteArgs): string {
   return `site:${project}:${app}:${url}`
 }
 
-/** The browser's keys that act in an App's site: its page's, and none
- * of a tab's or the address's, which it has not. */
-const SITE_KEYS = Object.keys(ON_PAGE) as PageDoes[]
+/** The Pane's args of an installed App, as `apps.installed` says it,
+ * where it has a site. */
+export function siteArgsOf(app: {
+  id: string
+  name: string
+  web?: string | null
+}): SiteArgs | null {
+  return app.web ? { app: app.id, name: app.name, url: app.web } : null
+}
 
 export const sitePane = definePane<SiteArgs>({
   kind: "browser.site",
@@ -91,7 +95,6 @@ function SitePane({
   const id = pageId(project, args)
   const page = pageOf(id, args.url)
   const state = page?.state ?? BLANK
-  const contents = page?.contents ?? null
   const slot = useRef<HTMLDivElement>(null)
 
   // A Pane kept since the App was installed again says the name and the
@@ -99,16 +102,12 @@ function SitePane({
   // gives it later are not taken back.
   const read = useMemo(() => () => engine.call("apps.installed", {}), [engine])
   const apps = useRead(read)
-  const now = useRef({ args, update })
-  useEffect(() => {
-    now.current = { args, update }
-  })
   useEffect(() => {
     if (apps.state !== "ready") return
-    const { args, update } = now.current
-    const app = apps.value.find((each) => each.id === args.app)
-    if (app?.web && (app.web !== args.url || app.name !== args.name))
-      update({ app: app.id, name: app.name, url: app.web })
+    const now = apps.value.flatMap((app) => siteArgsOf(app) ?? [])
+    const mine = now.find((each) => each.app === args.app)
+    if (mine && (mine.url !== args.url || mine.name !== args.name)) update(mine)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as it is read
   }, [apps])
   // The page at an address the Pane has left is let go.
   const last = useRef(id)
@@ -126,10 +125,12 @@ function SitePane({
   const scope = useScope(
     BROWSER,
     {
+      // The browser's keys that act on a page: it has no tab's and no
+      // address's.
       ...Object.fromEntries(
-        SITE_KEYS.map((does) => [
-          actionOf(does),
-          () => page !== null && (ON_PAGE[does](page), true),
+        Object.entries(ON_PAGE).map(([does, act]) => [
+          actionOf(does as Does),
+          () => page !== null && (act(page), true),
         ])
       ),
       ...zoomHandlers(BROWSER, (step) => page?.zoom(step)),
@@ -195,23 +196,7 @@ function SitePane({
           </Button>
         </Away>
       </div>
-      {page && state.dialog && contents !== null && (
-        <DrawnIn element={page.over}>
-          <PageDialog
-            key={state.dialog.id}
-            dialog={state.dialog}
-            focused={focused}
-            initialText={page.dialogDraft ?? state.dialog.default_prompt}
-            onText={(text) => page.draftDialog(text)}
-            onAnswer={(accept, text) =>
-              browserHost()!.dialog(contents, state.dialog!.id, accept, text)
-            }
-            onDone={() => {
-              if (!page.state.dialog) page.focus()
-            }}
-          />
-        </DrawnIn>
-      )}
+      {page && <PageDialogOver page={page} focused={focused} />}
     </>
   )
 }

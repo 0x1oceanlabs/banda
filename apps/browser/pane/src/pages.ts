@@ -838,7 +838,7 @@ function hear(news: PageNews): void {
 }
 
 /** What the browser's keys do to a page, of those that act on one. */
-export type PageDoes = Exclude<Does, "address" | TabKey>
+type PageDoes = Exclude<Does, "address" | TabKey>
 
 /** What each of the browser's keys does to the page. */
 export const ON_PAGE: Record<PageDoes, (page: Page) => void> = {

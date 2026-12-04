@@ -8,7 +8,7 @@ import { paneOf } from "@banda/ui/pane"
 import { AppWindowIcon, GlobeIcon } from "lucide-react"
 import { isAddress, useAddressOf } from "./address"
 import { siteOf } from "./desktop"
-import { sitePane } from "./SitePane"
+import { siteArgsOf, sitePane } from "./SitePane"
 
 export const webSource: Source = {
   id: "browser.web",
@@ -68,22 +68,22 @@ function FindSites({ words, at, found }: FindProps) {
     if (!typing || apps.state !== "ready") return []
     const typed = words.toLowerCase()
     return apps.value.flatMap((app): MenuRow[] => {
-      const { web } = app
-      if (!web || !app.name.toLowerCase().includes(typed)) return []
+      const args = siteArgsOf(app)
+      if (!args || !args.name.toLowerCase().includes(typed)) return []
       return [
         {
-          id: `browser.site.${app.id}`,
-          title: app.name,
-          detail: siteOf(web),
+          id: `browser.site.${args.app}`,
+          title: args.name,
+          detail: siteOf(args.url),
           icon: (
             <AppWindowIcon className="size-4 shrink-0 text-muted-foreground" />
           ),
+          // One already shown takes the name and the address of now.
           run: (window) =>
-            window.open(
-              paneOf(sitePane, { app: app.id, name: app.name, url: web }),
-              project,
-              { again: false, update: true }
-            ),
+            window.open(paneOf(sitePane, args), project, {
+              again: false,
+              update: true,
+            }),
         },
       ]
     })
