@@ -13,8 +13,8 @@
  * Banda shows a Harness's sub-agents and manages none (ADR 0103, call
  * 11): no Stop, and no message to it but through its Thread's Agent.
  */
-import { useLinkClaims } from "@banda/ui/lib/claims"
-import { Fragment, useEffect, useMemo, useRef } from "react"
+import { cardOf, useLinkClaims } from "@banda/ui/lib/claims"
+import { Fragment, useCallback, useEffect, useMemo, useRef } from "react"
 import { AtSignIcon, ChevronRightIcon, OrbitIcon } from "lucide-react"
 import type { Engine, ProjectId } from "@banda/contract"
 import type { SubagentId, ThreadId } from "@banda/contract/agents"
@@ -387,6 +387,12 @@ export function SubagentBody({
     () => linksOf({ run, runs }, project, claims),
     [run, runs, project, claims]
   )
+  const card = useCallback(
+    // No card where no click would open it: nothing runs actions here.
+    (address: string) =>
+      run ? cardOf(claims, address, project, engine, runs) : null,
+    [claims, project, engine, run, runs]
+  )
   const prompt = own?.prompt
   const { words, look } = said?.asked ?? {}
   const brief = useMemo(
@@ -426,7 +432,7 @@ export function SubagentBody({
           </Centered>
         ) : (
           <ThreadMedia engine={engine} project={project}>
-            <MarkdownLinks open={links.open} hint={links.title}>
+            <MarkdownLinks open={links.open} hint={links.title} card={card}>
               <MarkdownFiles key={sub} host={files}>
                 <ThreadAroundProvider
                   engine={engine}

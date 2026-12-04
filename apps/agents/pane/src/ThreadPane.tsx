@@ -2,13 +2,13 @@
  * The Thread as a Pane (ADR 0091, decision 5): its kind, and what it gives
  * the Thread it holds. The Thread is `thread/Thread.tsx`.
  */
-import { useLinkClaims } from "@banda/ui/lib/claims"
+import { cardOf, useLinkClaims } from "@banda/ui/lib/claims"
 import { unreachedWords, usePlaced } from "@banda/core/react"
 import { seenNamed, useStatus } from "@banda/ui/hooks/use-status"
 import { ThreadMedia } from "./thread/ThreadMedia"
 import { MarkdownShell } from "@banda/ui/components/markdown-code"
 import { MarkdownLinks } from "@banda/ui/components/markdown-link"
-import { useMemo } from "react"
+import { useCallback, useMemo } from "react"
 import { definePane, type PaneProps } from "@banda/ui/pane"
 import { MessageSquareIcon } from "lucide-react"
 import { runLineOf } from "./thread/run-line"
@@ -64,9 +64,15 @@ function ThreadPane(props: PaneProps<ThreadArgs>) {
     () => linksOf({ run, runs }, project, claims),
     [run, runs, project, claims]
   )
+  const card = useCallback(
+    // No card where no click would open it: nothing runs actions here.
+    (address: string) =>
+      run ? cardOf(claims, address, project, engine, runs) : null,
+    [claims, project, engine, run, runs]
+  )
   return (
     <ThreadMedia engine={engine} project={project}>
-      <MarkdownLinks open={links.open} hint={links.title}>
+      <MarkdownLinks open={links.open} hint={links.title} card={card}>
         <MarkdownShell run={runLine}>
           <Thread {...props} project={project} />
         </MarkdownShell>

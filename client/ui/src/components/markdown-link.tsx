@@ -7,6 +7,7 @@ import {
 } from "react"
 import { linkPath } from "../lib/file-links"
 import { linkHint, outsideClick } from "../lib/links"
+import { HoverCard, HoverCardContent, HoverCardTrigger } from "./hover-card"
 import { MarkdownFileLink } from "./markdown-file"
 
 /** The host supplies navigation; Markdown knows neither modules nor Electron. */
@@ -17,18 +18,30 @@ const Opener = createContext<OpenLink | null>(null)
 type LinkTitle = (url: string) => string
 const Titled = createContext<LinkTitle>(linkHint)
 
+/** What a link shows under the pointer in place of its hint, where the
+ * host has a card for it: a pull request's state (ADR 0154, decision 3). */
+type LinkCard = (url: string) => ReactNode
+const Carded = createContext<LinkCard | null>(null)
+
+/** How long the pointer rests on a link before its card opens, in ms. */
+const RESTS = 500
+
 export function MarkdownLinks({
   open,
   hint = linkHint,
+  card = null,
   children,
 }: {
   open: OpenLink
   hint?: LinkTitle
+  card?: LinkCard | null
   children: ReactNode
 }) {
   return (
     <Opener value={open}>
-      <Titled value={hint}>{children}</Titled>
+      <Titled value={hint}>
+        <Carded value={card}>{children}</Carded>
+      </Titled>
     </Opener>
   )
 }
@@ -59,6 +72,7 @@ export function MarkdownLink({
 }: ComponentProps<"a"> & NoteMarks) {
   const open = useContext(Opener)
   const hint = useContext(Titled)
+  const carded = useContext(Carded)
   if (href?.startsWith("#"))
     return (
       <PlaceLink
@@ -84,14 +98,16 @@ export function MarkdownLink({
     event.preventDefault()
     open(href, outsideClick(event))
   }
-  return (
+  const card = url && open && href ? carded?.(href) : null
+  const link = (
     <a
       href={href}
       target="_blank"
       rel="noopener noreferrer"
       data-streamdown="link"
       className="font-medium wrap-anywhere text-ring"
-      title={url && open && href ? hint(href) : title}
+      // The card says the hint's words too, and the two would overlap.
+      title={card ? undefined : url && open && href ? hint(href) : title}
       onClick={follow}
       onContextMenu={(event) => {
         // macOS emits contextmenu instead of click for Ctrl+click.
@@ -113,6 +129,20 @@ export function MarkdownLink({
         </span>
       )}
     </a>
+  )
+  if (!card) return link
+  return (
+    <HoverCard>
+      <HoverCardTrigger delay={RESTS} render={link} />
+      <HoverCardContent align="start" className="grid w-80 gap-2">
+        {card}
+        {/* The hint's words in every state of the card: where it goes
+            and what a click does. */}
+        <p className="text-meta wrap-anywhere whitespace-pre-line text-muted-foreground">
+          {hint(href!)}
+        </p>
+      </HoverCardContent>
+    </HoverCard>
   )
 }
 

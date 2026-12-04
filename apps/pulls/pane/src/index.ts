@@ -4,6 +4,7 @@
  * the Task (ADR 0154, decisions 2 to 4). */
 import type { ProjectId } from "@banda/contract"
 import { defineModule } from "@banda/ui/module"
+import { PullCard } from "./PullCard"
 import { isPull, openPull, pullPane } from "./PullPane"
 import { pullsWatch } from "./PullsWatch"
 import { keepItems } from "./threads"
@@ -30,7 +31,7 @@ export const pulls = defineModule({
       },
     },
   ],
-  links: [{ claims: isPull, action: "pulls.open" }],
+  links: [{ claims: isPull, action: "pulls.open", Card: PullCard }],
   watches: [pullsWatch],
   start: (window) => keepItems(window.items),
 })
