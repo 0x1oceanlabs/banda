@@ -506,6 +506,7 @@ mod tests {
                 method("books", Kind::View, Right::Manage, false),
             ],
             migrations: Vec::new(),
+            settings: Vec::new(),
         }
     }
 

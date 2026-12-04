@@ -224,6 +224,90 @@ async fn an_app_is_installed_from_a_folder_listed_installed_again_and_removed() 
     assert_eq!(twice.unwrap_err().code, Code::NotFound);
 }
 
+#[tokio::test]
+async fn an_app_asks_its_person_for_its_settings_as_it_is_installed() {
+    let host = host().await;
+    let work = host.project("Work").await;
+    let folder = Path::new(&work.folder).join("clients");
+    write_app(&folder, "0.1.0");
+    let asks = "\n[settings.server]\nabout = \"Your server's address.\"\n\n\
+                [settings.key]\nabout = \"Its key.\"\nsecret = true\n";
+    let manifest = std::fs::read_to_string(folder.join("app.toml")).unwrap();
+    std::fs::write(folder.join("app.toml"), manifest + asks).unwrap();
+    let install = |settings: Value| {
+        let install = json!({ "folder": folder, "settings": settings });
+        host.call(host.person(), "apps.install", install)
+    };
+
+    // Without them it is not installed, and says what each is.
+    let refused = install(json!({ "server": "https://hub.example.com" })).await;
+    let refused = refused.unwrap_err();
+    assert_eq!(
+        refused.message,
+        "Clients asks its Person for key (Its key): give each in settings, by its name."
+    );
+    assert_eq!(host.installed().await, json!([]));
+    // One it does not ask for is refused too.
+    let refused = install(json!({ "port": "80" })).await.unwrap_err();
+    assert_eq!(
+        refused.message,
+        "Clients has no setting named port: it asks for key, server."
+    );
+
+    // Given, it is installed; a secret's value is said to no one.
+    let given = json!({ "server": "https://hub.example.com", "key": "s3cret" });
+    let installed = install(given).await.unwrap();
+    let said = json!([
+        { "name": "key", "about": "Its key.", "secret": true },
+        { "name": "server", "about": "Your server's address.", "secret": false,
+          "value": "https://hub.example.com" },
+    ]);
+    assert_eq!(installed["settings"], said);
+    assert_eq!(host.installed().await[0]["settings"], said);
+    assert!(!host.installed().await.to_string().contains("s3cret"));
+    let kept = || {
+        let kept = std::fs::read(host.installed.join("clients/settings.json")).unwrap();
+        serde_json::from_slice::<Value>(&kept).unwrap()
+    };
+    assert_eq!(kept()["key"], "s3cret");
+    // The file is its user's alone to read, and is in no copy of the App.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let file = host.installed.join("clients/settings.json");
+        let mode = std::fs::metadata(file).unwrap().permissions().mode();
+        assert_eq!(mode & 0o077, 0);
+    }
+
+    // Installed again with none given, it keeps what it had.
+    write_app(&folder, "0.2.0");
+    let manifest = std::fs::read_to_string(folder.join("app.toml")).unwrap();
+    std::fs::write(folder.join("app.toml"), manifest + asks).unwrap();
+    let again = install(json!({})).await.unwrap();
+    assert_eq!(again["version"], "0.2.0");
+    assert_eq!(kept()["key"], "s3cret");
+
+    // The Person gives one another value; an Agent's pass does not.
+    let set = json!({ "id": "clients", "name": "server", "value": "https://other.example.com" });
+    let changed = host.call(host.person(), "apps.set", set.clone()).await;
+    assert_eq!(
+        changed.unwrap()["settings"][1]["value"],
+        "https://other.example.com"
+    );
+    assert_eq!(kept()["key"], "s3cret");
+    let agent = Caller::agent(AgentId::new(), work.id);
+    let refused = host.call(agent, "apps.set", set).await;
+    assert_eq!(refused.unwrap_err().code, Code::Forbidden);
+    let unknown = json!({ "id": "clients", "name": "port", "value": "80" });
+    let refused = host.call(host.person(), "apps.set", unknown).await;
+    assert!(
+        refused
+            .unwrap_err()
+            .message
+            .contains("no setting named port")
+    );
+}
+
 /// Runs `git args` in `folder`, as its author would.
 fn git(folder: &Path, args: &[&str]) -> String {
     let ran = std::process::Command::new("git")

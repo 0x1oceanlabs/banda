@@ -71,6 +71,12 @@ is installed for it). Each file is at most 1 MB.
   (`clients_people`). One Banda keeps for itself is refused.
 - `about` is what the App is for, in a sentence.
 - Raise `version` when you change it.
+- What only your Person knows, as the address of a server of theirs or
+  a key, is a setting: `[settings.server]` with `about = "…"`, what it
+  is in a sentence, and `secret = true` for a key. Ask your Person for
+  each and give them as you install: `banda app install clients --set
+  server=https://…`. Installed again, the App keeps what it was given.
+  Your code does not read them yet.
 - Write no other key in it.
 
 ### methods.json

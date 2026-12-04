@@ -171,6 +171,7 @@ export const DOES = {
   "apps.installed": "read",
   "apps.install": "act",
   "apps.remove": "act",
+  "apps.set": "act",
   "apps.export": "read",
   "bytes.issue": "read",
   "devices.list": "read",

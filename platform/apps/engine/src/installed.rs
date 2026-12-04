@@ -5,6 +5,7 @@
 //! <data>/apps/
 //!   clients/
 //!     installed.json    who installed it, from where and when, and its copy
+//!     settings.json     what its Person gave it, for their user alone to read
 //!     1794588292418/    the folder, as it was copied at that install
 //! ```
 //!
@@ -28,11 +29,15 @@ use crate::folder::Folder;
 use crate::folder::is_id;
 use banda_kernel::{Participant, ProjectId, Refusal, host};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use ts_rs::TS;
 
 /// Who installed it and which copy runs, beside the copies.
 const KEPT: &str = "installed.json";
+/// What the Person gave an App as it was installed, by name, beside its
+/// copies: not in a copy, so an install put in another's place keeps it.
+const SETTINGS: &str = "settings.json";
 /// The copy's folder in an install from before each had its own.
 const FIRST_COPY: &str = "app";
 /// Where repositories are fetched to, each in a folder of its own, for
@@ -231,6 +236,28 @@ impl Installed {
             host::rename(&new, &self.record(&app.id))
         };
         written().map_err(|e| broke("an install was not kept", e))
+    }
+
+    /// What the Person gave the App `id`, by name; nothing when it asks
+    /// for nothing or is not installed.
+    pub fn settings(&self, id: &str) -> BTreeMap<String, String> {
+        let kept = std::fs::read(self.root.join(id).join(SETTINGS)).ok();
+        kept.and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default()
+    }
+
+    /// Keeps `settings` as what the Person gave the installed App `id`,
+    /// for their user alone to read: a key may be among them.
+    pub fn keep_settings(
+        &self,
+        id: &str,
+        settings: &BTreeMap<String, String>,
+    ) -> Result<(), Refusal> {
+        let file = self.root.join(id).join(SETTINGS);
+        let written = serde_json::to_vec_pretty(settings)
+            .map_err(std::io::Error::other)
+            .and_then(|bytes| host::write_private(&file, &bytes));
+        written.map_err(|e| broke("an App's settings were not kept", e))
     }
 
     /// Takes away `copy`, staged and not taken: its App is as it was, and
