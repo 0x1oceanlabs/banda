@@ -209,16 +209,47 @@ pub fn set_version(version: &'static str) {
     let _ = VERSION.set(version);
 }
 
-static CHANNEL: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
+/// Which Banda an engine is, as `BANDA_CHANNEL` named it when it was built
+/// (ADR 0033, decision 1): Banda, Banda Dev, or a build from a checkout.
+/// Its window wears its sign (ADR 0141, decision 5).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, ts_rs::TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum Channel {
+    Stable,
+    Dev,
+    Local,
+}
 
-/// Which Banda this engine is, `stable`, `dev` or `local`, as it was built
-/// (ADR 0141, decision 5); none before the engine told it.
-pub fn channel() -> Option<&'static str> {
+impl Channel {
+    /// Its word, as `BANDA_CHANNEL` says it: `stable`, `dev` or `local`.
+    pub fn word(self) -> &'static str {
+        match self {
+            Channel::Stable => "stable",
+            Channel::Dev => "dev",
+            Channel::Local => "local",
+        }
+    }
+
+    /// Reads a channel said on the wire or on disk: one this build does not
+    /// know reads as none, so a newer Banda's welcome still reads.
+    pub fn lenient<'de, D: serde::Deserializer<'de>>(said: D) -> Result<Option<Channel>, D::Error> {
+        use serde::Deserialize as _;
+        let said = Option::<serde_json::Value>::deserialize(said)?;
+        Ok(said.and_then(|said| serde_json::from_value(said).ok()))
+    }
+}
+
+static CHANNEL: std::sync::OnceLock<Channel> = std::sync::OnceLock::new();
+
+/// Which Banda this engine is, as it was built (ADR 0141, decision 5);
+/// none before the engine told it.
+pub fn channel() -> Option<Channel> {
     CHANNEL.get().copied()
 }
 
 /// Tells the kernel which Banda it is; the engine does, once, as it starts.
-pub fn set_channel(channel: &'static str) {
+pub fn set_channel(channel: Channel) {
     let _ = CHANNEL.set(channel);
 }
 

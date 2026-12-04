@@ -57,10 +57,15 @@ pub struct Status {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub build: Option<String>,
-    /// Which Banda it is: `stable`, `dev` or `local`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// Which Banda it is; one this build does not know, as another
+    /// machine's newer Banda may say, reads as none.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "banda_kernel::Channel::lenient"
+    )]
     #[ts(optional)]
-    pub channel: Option<String>,
+    pub channel: Option<banda_kernel::Channel>,
     /// Which Banda this is, as its app is called: `Banda`, `Banda Dev` or
     /// `Banda Local`, as `banda --version` says first (ADR 0141, decision
     /// 4). None under an Agent's pass or of another machine, where the
@@ -235,7 +240,7 @@ pub fn said(running: &Running) -> Status {
         protocol: Some(running.protocol),
         version: running.version.clone(),
         build: running.build.clone(),
-        channel: running.channel.clone(),
+        channel: running.channel,
         since: running.since,
         pid: running.pid,
         unit: running.unit.clone(),
@@ -735,7 +740,7 @@ mod tests {
             secret: "never said".into(),
             build: Some("16da2821".into()),
             version: Some("0.3.0".into()),
-            channel: Some("dev".into()),
+            channel: Some(banda_kernel::Channel::Dev),
             since: Some(1_794_000_000_000),
             pid: Some(42),
             unit: Some("banda-engine".into()),

@@ -4,6 +4,7 @@
  * bundles main, as engine/build.rs fixes the engine's: both name the same
  * folder, which is the window's class too.
  */
+import type { Channel } from "@banda/contract"
 import { homedir } from "node:os"
 import { posix, win32 } from "node:path"
 
@@ -17,7 +18,7 @@ export const REPOSITORY = { owner: "0x1oceanlabs", repo: "banda" } as const
  * Each channel's name, folder, app ID, icon (build.mjs,
  * electron-builder.config.mjs) and colour: its sign wherever a Person
  * meets it (ADR 0141, decision 5), named here alone. The icon's plate is
- * of it, drawn by icons/draw.mjs.
+ * of it, drawn by icons/draw.mjs. One for each channel the contract names.
  */
 export const CHANNELS = {
   stable: {
@@ -41,7 +42,7 @@ export const CHANNELS = {
     icon: "icons/banda-local.png",
     color: "#f5c542",
   },
-} as const
+} as const satisfies Record<Channel, unknown>
 
 /**
  * The folder of what `one` has as its own where every Banda's files lie

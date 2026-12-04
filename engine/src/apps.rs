@@ -343,7 +343,7 @@ mod build {
     pub fn sharing(host: &HostContext<'_>) -> Sharing {
         let places = host.places;
         let sharing = Sharing::new(&places.config, &places.state)
-            .channel(channel())
+            .channel(channel().word())
             .example_panes(crate::modules::pane_kinds().into_iter().take(2));
         if from_checkout() {
             sharing.never(Never::Checkout)
@@ -360,7 +360,7 @@ mod build {
     /// Turn runs and the Person has nothing in hand.
     pub fn updates(host: &HostContext<'_>) -> Updates {
         let banda = banda_updates::Banda {
-            channel: channel(),
+            channel: channel().word(),
             folder: crate::places::FOLDER,
             version: banda_kernel::version().to_owned(),
             program: std::env::current_exe().ok(),
