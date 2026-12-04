@@ -127,6 +127,7 @@ export const terminalPane = definePane<TerminalArgs>({
   // Pane, and its program.
   identity: (args) => ({ ...args, typed: null }),
   icon: TerminalIcon,
+  inCopy: true,
   start: NEW_TERMINAL,
   // The shell runs on its Project's machine and this device only draws
   // it (ADR 0106, decision 4).
@@ -145,7 +146,7 @@ export const terminalPane = definePane<TerminalArgs>({
 })
 
 function TerminalPane({
-  engine: whole,
+  engine,
   project,
   args,
   id,
@@ -156,8 +157,6 @@ function TerminalPane({
   run,
   runs,
 }: PaneProps<TerminalArgs>) {
-  // In a Copy, its shell is the Copy's: it starts in its folder.
-  const engine = args.copy === undefined ? whole : whole.in(args.copy)
   const [chosen] = useState(newId)
   // The Pane that picks its shell's ID opened it just now. One that came
   // with an ID, restored after a restart, types no line: only the shell

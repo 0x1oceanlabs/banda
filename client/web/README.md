@@ -281,6 +281,27 @@ PR.
   files first (`engine/src/page.rs`). The desktop's window loads the
   page's own, whichever Banda it is.
 
+### A Pane in a Copy
+
+A Pane may work in a Copy of its Project's folder (ADR 0145, decision
+10), named by a string `copy` in its args, or as its kind says
+(`PaneKind.copy`: a Task's Pane names the Copy it started in). A kind
+that acts in a folder says `inCopy`: the Diff and a terminal. Files and
+a file do not yet: they name whole paths, which a Copy must not take
+over.
+
+- **At the mount** (`tiling/mount.tsx`), such a Pane with a Copy gets its
+  engine as that Copy's (`Engine.in`), so what it asks of its Project
+  is the Copy's with no word of it from the Pane.
+- **As it opens** (`window/opening.ts`), one that names no Copy takes
+  the Copy of the Pane in focus, when that is in the same Project
+  (`besideCopy`): the Diff's key and a new terminal beside a Task in a
+  Copy are in its Copy. The Pane it comes from, as a click in a tile or
+  an Agent's Thread names it, says the Copy before the one in focus
+  does. The Copy is kept in the Pane's args, so it stays as the Pane
+  moves. A Pane sent to the drawer, or one that peeks, takes none; and
+  one whose Copy is gone says so, by the engine's refusal.
+
 ## Checks
 
 - **Architecture tests.** In the window

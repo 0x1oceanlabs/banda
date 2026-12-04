@@ -22,6 +22,8 @@ export const threadPane = definePane<ThreadArgs>({
   // The Copy it works in, after its title (ADR 0145, decision 10).
   detail: (args) => args.worksIn ?? null,
   shows: (args) => args.thread,
+  // What opens beside it by a gesture is in its Copy (ADR 0145).
+  copy: (args) => args.worksIn ?? null,
   icon: MessageSquareIcon,
   // No line under it: the messages fade out under it (ADR 0031).
   header: "bare",

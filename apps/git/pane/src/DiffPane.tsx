@@ -84,19 +84,19 @@ export const diffPane = definePane<DiffArgs>({
   elsewhere: true,
   header: false,
   // One Diff per Project: another scope is the same Pane.
-  identity: () => "diff",
+  // One Diff for the Project's folder, and one for each Copy of it.
+  identity: (args) => (args.copy === undefined ? "diff" : `diff ${args.copy}`),
+  inCopy: true,
   Pane: DiffPane,
 })
 
 function DiffPane({
-  engine: whole,
+  engine,
   project,
   args,
   update,
   close,
 }: PaneProps<DiffArgs>) {
-  // In a Copy, what it asks of git is the Copy's.
-  const engine = args.copy === undefined ? whole : whole.in(args.copy)
   const scope = args.scope
   // As wide as a Thread holds its card beside the messages, the tree has
   // room beside the lines; narrower, as at half a screen, it would take
