@@ -21,8 +21,10 @@ import type { PromptAsk } from "./PromptAsk";
 import type { Prompted } from "./Prompted";
 import type { Ref } from "./Ref";
 import type { RefsAsk } from "./RefsAsk";
+import type { Rewindable } from "./Rewindable";
 import type { Status } from "./Status";
 import type { SwitchAsk } from "./SwitchAsk";
+import type { TurnAsk } from "./TurnAsk";
 import type { UnpackFolder } from "./UnpackFolder";
 import type { UnpackedFolder } from "./UnpackedFolder";
 import type { WrittenAsk } from "./WrittenAsk";
@@ -67,6 +69,21 @@ unstage: CallMethod<ChangeAsk, null>,
  * the index has them; an untracked file goes. It cannot be undone.
  */
 revert: CallMethod<ChangeAsk, null>, 
+/**
+ * How many files of the Copy the call is in differ from how they
+ * were as a turn of its Thread began, by the turn's checkpoint;
+ * none where Banda kept no checkpoint (ADR 0153). Refused outside
+ * a Copy, and for a Thread that did not start in that Copy.
+ */
+rewindable: CallMethod<TurnAsk, Rewindable>, 
+/**
+ * Puts the files of the Copy the call is in back as they were
+ * when a turn of its Thread began: a file made since goes, one
+ * changed or removed since is as it was. `HEAD`, the branch, the
+ * index and the files git ignores stay. It cannot be undone, and
+ * is refused while the Thread works.
+ */
+rewind: CallMethod<TurnAsk, null>, 
 /**
  * The status again each time it changes, first as it is now. It
  * fetches the upstream's remote every 30 seconds meanwhile.

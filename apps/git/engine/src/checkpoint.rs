@@ -60,19 +60,25 @@ pub async fn find(repo: &Repo, reference: &str) -> Result<Option<String>, Refusa
         .await?)
 }
 
-/// Keeps the work tree as it is now under `reference`: every file but
-/// those git ignores, as a commit whose parent is `HEAD`, so a later look
-/// can tell whether `HEAD` moved. A file a filter driver cleans is kept as
-/// the index has it, or not at all, since Banda's own git runs no filter
-/// and would keep its bytes as they are on disk (`banda_git_cli`). With
-/// more untracked files than a diff takes in, none is kept: the turn shows
-/// what its tool calls changed.
-pub async fn capture(repo: &Repo, reference: &str) -> Result<(), Refusal> {
-    let (own, head) = futures::join!(own_index(repo), repo.head());
-    let ((_folder, index), head) = (own?, head?);
+/// The work tree as it is now, as a tree: every file but those git
+/// ignores. A file a filter driver cleans is in it as the index has it, or
+/// not at all, since Banda's own git runs no filter and would keep its
+/// bytes as they are on disk (`banda_git_cli`): `filtered` names each.
+pub struct Now {
+    pub tree: String,
+    pub filtered: BTreeSet<Vec<u8>>,
+    /// The index of the engine's own the tree was written through, which
+    /// goes with its folder.
+    pub index: std::path::PathBuf,
+    _folder: tempfile::TempDir,
+}
+
+/// The work tree as it is now, through an index of the engine's own; none
+/// with more untracked files than a diff takes in.
+pub async fn now(repo: &Repo) -> Result<Option<Now>, Refusal> {
+    let (folder, index) = own_index(repo).await?;
     let Some(filtered) = filtered(repo, &index).await? else {
-        tracing::info!(%reference, "too many untracked or changed files for a checkpoint");
-        return Ok(());
+        return Ok(None);
     };
     let opts = |stdin| Opts {
         index: Some(&index),
@@ -88,6 +94,25 @@ pub async fn capture(repo: &Repo, reference: &str) -> Result<(), Refusal> {
     let add = [&INDEX[..], &add].concat();
     repo.run(add, opts(Some(all_but(&filtered)))).await?;
     let tree = repo.run(["write-tree"], opts(None)).await?.text();
+    Ok(Some(Now {
+        tree,
+        filtered,
+        index,
+        _folder: folder,
+    }))
+}
+
+/// Keeps the work tree as it is now ([`now`]) under `reference`, as a
+/// commit whose parent is `HEAD`, so a later look can tell whether `HEAD`
+/// moved. With more untracked files than a diff takes in, none is kept:
+/// the turn shows what its tool calls changed.
+pub async fn capture(repo: &Repo, reference: &str) -> Result<(), Refusal> {
+    let (now, head) = futures::join!(now(repo), repo.head());
+    let (now, head) = (now?, head?);
+    let Some(Now { tree, .. }) = now else {
+        tracing::info!(%reference, "too many untracked or changed files for a checkpoint");
+        return Ok(());
+    };
     let mut commit = vec![
         "-c",
         "user.name=Banda",
@@ -132,11 +157,27 @@ async fn filtered(repo: &Repo, index: &Path) -> Result<Option<BTreeSet<Vec<u8>>>
         return Ok(None);
     }
     let names = [untracked.stdout, changed.stdout].concat();
+    cleaned(repo, index, names).await
+}
+
+/// The ones of `names`, each ended with a NUL, a filter driver cleans, as
+/// the attributes say now, read through `index`; none when they are more
+/// than a git's output holds.
+pub async fn cleaned(
+    repo: &Repo,
+    index: &Path,
+    names: Vec<u8>,
+) -> Result<Option<BTreeSet<Vec<u8>>>, Failure> {
     if names.is_empty() {
         return Ok(Some(BTreeSet::new()));
     }
+    let opts = Opts {
+        index: Some(index),
+        stdin: Some(names),
+        ..Opts::default()
+    };
     let check = ["check-attr", "--stdin", "-z", "filter"];
-    let said = repo.run(check, opts(Some(names))).await?;
+    let said = repo.run(check, opts).await?;
     Ok((!said.truncated).then(|| with_filter(&said.stdout)))
 }
 
@@ -294,19 +335,62 @@ async fn works_in(
     event: &Event,
     thread: &str,
 ) -> Result<Option<ModuleProject>, Refusal> {
+    let copy = started_in(project, event.module.clone().into(), thread).await?;
+    Ok(match copy {
+        Some(name) => project.in_copy(&name).ok(),
+        None => Some(project.outside_copy()),
+    })
+}
+
+/// The Copy `thread` started in, by its name, as its start says
+/// (`thread.started` of `module`); none for one that works in its
+/// Project's folder.
+pub async fn started_in(
+    project: &ModuleProject,
+    module: Option<String>,
+    thread: &str,
+) -> Result<Option<String>, Refusal> {
     let filter = EventFilter {
-        module: event.module.clone().into(),
+        module,
         subject: Some(thread.to_owned()),
         kinds: Some(vec![THREAD_STARTED.into()]),
     };
     let started = project.events_after(0, filter, 1).await?;
-    let copy = started
+    Ok(started
         .first()
-        .and_then(|fact| fact.payload["copy"].as_str());
-    Ok(match copy {
-        Some(name) => project.in_copy(name).ok(),
-        None => Some(project.outside_copy()),
-    })
+        .and_then(|fact| fact.payload["copy"].as_str())
+        .map(str::to_owned))
+}
+
+/// Whether a turn runs now of any Thread that started in the Copy
+/// `copy`, as a fork works where its source does: the newest its facts
+/// say of it is that a turn began.
+pub async fn runs_in(
+    project: &ModuleProject,
+    module: Option<String>,
+    copy: &str,
+) -> Result<bool, Refusal> {
+    let filter = EventFilter {
+        module: module.clone(),
+        subject: None,
+        kinds: Some(vec![THREAD_STARTED.into()]),
+    };
+    let started = project.events_after(0, filter, usize::MAX).await?;
+    let threads = (started.iter())
+        .filter(|fact| fact.payload["copy"].as_str() == Some(copy))
+        .filter_map(|fact| fact.subject.clone());
+    for thread in threads {
+        let filter = EventFilter {
+            module: module.clone(),
+            subject: Some(thread),
+            kinds: Some(vec![STARTED.into(), ENDED.into(), DELETED.into()]),
+        };
+        let newest = project.event_before(i64::MAX, filter).await?;
+        if newest.is_some_and(|fact| fact.kind == STARTED) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// The facts of each turn of `thread` that began, the first first, from

@@ -36,14 +36,15 @@ files.
      checkpoint it shows, cannot be turned on and says why.
 2. **git puts them back, since git keeps the checkpoints.** Two methods
    of the git App, called in the Copy (`copy` in the call):
-   - `git.reverts { thread, turn }`, a read: how many files differ from
+   - `git.rewindable { thread, turn }`, a read: how many files differ from
      the turn's `before` checkpoint, or none where there is no
      checkpoint.
-   - `git.revert { thread, turn }`, a command: makes the Copy's work
+   - `git.rewind { thread, turn }`, a command: makes the Copy's work
      tree what the checkpoint holds.
+   `git.revert` is taken: it puts a file back as the index has it.
    Both refuse a call that names no Copy, and a Thread that did not
    start in that Copy (its `thread.started` names it). The agents App
-   calls no git: the window calls `git.revert`, then `agents.rewind`,
+   calls no git: the window calls `git.rewind`, then `agents.rewind`,
    and `banda call` does the same two.
    - The files first, since the rewind's fact lets the checkpoints go.
      A revert that fails leaves the Task as it was, and the Pane says
@@ -57,7 +58,8 @@ files.
    - `HEAD`, the branch and the index are not touched. Commits the
      Agent made since stay on the Copy's branch, and the work tree then
      differs from them: the Diff shows it.
-4. **Not while a turn runs**, as the rewind (ADR 0027, decision 4).
+4. **Not while a turn runs** in the Copy, the Task's or a fork's that
+   works there too, as the rewind (ADR 0027, decision 4).
 
 **Not now.**
 
@@ -76,5 +78,5 @@ files.
 - ADR 0145's undo "before a Copy" for plain folders is still to come;
   this is the undo inside a Copy.
 
-**Plan.** One PR each: (1) `git.reverts` and `git.revert`, tried with
+**Plan.** One PR each: (1) `git.rewindable` and `git.rewind`, tried with
 `banda call --copy`; (2) the dialog's line, tried in a trial.
