@@ -23,7 +23,7 @@ import {
   type TerminalId,
   type Title,
 } from "@banda/contract/terminal"
-import { type Clock, Surface } from "@banda/ghostty"
+import { type Clock, type Found, Surface } from "@banda/ghostty"
 import { usePlaced } from "@banda/core/react"
 import { Button } from "@banda/ui/components/button"
 import { afterMoves, cancelFrame } from "@banda/ui/lib/frames"
@@ -58,6 +58,9 @@ import { zoomOf } from "@banda/ui/lib/zoom"
 
 /** How long a size holds before the shell hears it, in ms. */
 const SETTLE = 120
+
+/** How long the words of find settle before the screen is read, in ms. */
+const SETTLE_FIND = 120
 
 /** The screen draws on the window's clock, after the moves, once a tick
  * at most and only when it changed (ADR 0088, decision 3). */
@@ -784,25 +787,35 @@ function Screen({
     surface.current?.fit()
   }, [said])
 
-  // Find (#1833): the words, and which place of them is shown. Each
-  // look reads the screen again, so what the program printed meanwhile
-  // is found too.
-  const [find, setFind] = useState<{ query: string; at: number }>()
+  // Find (#1833): the words, the places they show, read from the screen
+  // as the words settle or the key asks again, and which one is shown.
+  // A step goes through those places; what the program prints meanwhile
+  // is found at the next read.
+  const [find, setFind] = useState<{ query: string; read: number }>()
+  const [places, setPlaces] = useState<readonly Found[]>([])
+  const [at, setAt] = useState(0)
   const findField = useRef<HTMLInputElement>(null)
-  const [found, setFound] = useState({ count: 0, current: 0 })
   useEffect(() => {
     const drawn = surface.current
     if (!find || !drawn) return
-    const places = drawn.find(find.query)
-    const count = places.length
-    // The first look starts at the last place, the newest output.
-    const current = count === 0 ? 0 : ((find.at % count) + count) % count
-    setFound({ count, current })
-    if (count > 0) drawn.showFound(places[current]!)
+    const reading = setTimeout(() => {
+      const read = drawn.find(find.query)
+      setPlaces(read)
+      // The first is the newest, at the bottom, where the Person looks.
+      setAt(read.length - 1)
+      if (read.length === 0) drawn.clearFound()
+    }, SETTLE_FIND)
+    return () => clearTimeout(reading)
   }, [find])
+  useEffect(() => {
+    const shown = places[at]
+    if (shown) surface.current?.showFound(shown)
+  }, [places, at])
+  const found = { count: places.length, current: at }
   const closeFind = () => {
     setFind(undefined)
-    surface.current?.clearSelection()
+    setPlaces([])
+    surface.current?.clearFound()
     surface.current?.focus()
   }
 
@@ -812,7 +825,10 @@ function Screen({
     {
       ...zoomHandlers("terminal", by),
       "terminal.find": () => {
-        setFind((now) => now ?? { query: "", at: -1 })
+        setFind((now) => ({
+          query: now?.query ?? "",
+          read: (now?.read ?? 0) + 1,
+        }))
         findField.current?.select()
         return true
       },
@@ -892,8 +908,12 @@ function Screen({
           field={findField}
           query={find.query}
           found={found}
-          onQuery={(query) => setFind({ query, at: -1 })}
-          onStep={(by) => setFind({ ...find, at: found.current + by })}
+          onQuery={(query) => setFind({ ...find, query })}
+          onStep={(by) =>
+            setAt((now) =>
+              places.length ? (now + by + places.length) % places.length : 0
+            )
+          }
           onClose={closeFind}
           label="Find in terminal"
         />

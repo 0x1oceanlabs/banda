@@ -1052,7 +1052,9 @@ export class GhosttyTerminalCore {
           size,
           written,
         );
-      if (format(0, 0) !== GHOSTTY_OUT_OF_SPACE) return { text: "", start };
+      const asked = format(0, 0);
+      if (asked === GHOSTTY_SUCCESS) return { text: "", start };
+      if (asked !== GHOSTTY_OUT_OF_SPACE) return null;
       outputSize = this.runtime.view(written, 4).getUint32(0, true);
       output = this.runtime.alloc(outputSize);
       if (format(output, outputSize) !== GHOSTTY_SUCCESS) return null;

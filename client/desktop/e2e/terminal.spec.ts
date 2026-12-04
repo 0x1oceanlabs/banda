@@ -122,7 +122,7 @@ test("Ctrl+Shift+F finds in a terminal's scrollback, steps from the newest, and 
   await screen.click()
   // More rows than it shows, so the first is in its scrollback.
   await page.keyboard.type(
-    "for n in $(seq 1 80); do echo row $n; done; echo needle-top; : > printed"
+    "for n in $(seq 1 80); do echo row $n; done; echo '✅ 漢 needle-top'; : > printed"
   )
   await page.keyboard.press("Enter")
   await expect.poll(() => readFile(join(project, "printed"))).toBe("")
@@ -132,14 +132,17 @@ test("Ctrl+Shift+F finds in a terminal's scrollback, steps from the newest, and 
   await expect(field).toBeFocused()
   await field.fill("ROW 7")
   // row 7 and row 70 to 79, the newest first.
-  await expect(page.getByText("11 of 11")).toBeVisible()
+  await expect(page.getByText("11 of 11", { exact: true })).toBeVisible()
   await page.screenshot({ path: "test-results/terminal-find.png" })
   await field.press("Enter")
-  await expect(page.getByText("1 of 11")).toBeVisible()
+  await expect(page.getByText("1 of 11", { exact: true })).toBeVisible()
   await field.press("Shift+Enter")
-  await expect(page.getByText("11 of 11")).toBeVisible()
+  await expect(page.getByText("11 of 11", { exact: true })).toBeVisible()
+  // An emoji and a wide letter before the words: the selection is on them.
+  await field.fill("needle")
+  await expect(page.getByText("1 of 1", { exact: true })).toBeVisible()
   await field.fill("nothing like it")
-  await expect(page.getByText("No results")).toBeVisible()
+  await expect(page.getByText("No results", { exact: true })).toBeVisible()
 
   // Escape closes it, and what is typed goes to the shell again.
   await field.press("Escape")
