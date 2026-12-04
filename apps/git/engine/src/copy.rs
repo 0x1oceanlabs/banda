@@ -518,6 +518,9 @@ mod tests {
         let (repo, copies) = (top.join("repo"), top.join("copies"));
         std::fs::create_dir_all(&repo).unwrap();
         sh(&repo, &["init", "--quiet", "--initial-branch=main"]);
+        // Git for Windows checks a file out with CRLF by default, and these
+        // tests read a Copy's files as they were written.
+        sh(&repo, &["config", "core.autocrlf", "false"]);
         std::fs::write(repo.join("a.txt"), "one\n").unwrap();
         sh(&repo, &["add", "."]);
         sh(&repo, &["commit", "--quiet", "-m", "one"]);
