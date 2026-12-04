@@ -1,0 +1,200 @@
+---
+status: proposed
+date: 2026-12-04
+---
+
+# A device joins a machine by asking at its door, and an invitation carries the door
+
+_Proposed. It serves story 1 and principles 5, 6 and 9 of
+[what we build](../what-we-build.md). It amends ADR 0124, decisions 4 and
+6, and builds no part of ADR 0083, decision 6 (the Person key), which
+stays the end shape of who is the Person's. Three questions are Roma's,
+at the end. Code is cited from main at `a38ac858`._
+
+Roma, on 2026-12-04 (translated): "what problem can come up for someone
+who is not a developer? How do we make it convenient while there is no
+Banda Cloud?", and then: "let us do it beautifully as computer science
+has it, but convenient for the user."
+
+**Where it stands.**
+
+- **The road is one, the way in is not.** Every client reaches every
+  machine at its door by its own key (ADR 0124). A browser or a phone
+  joins by `ask` and a code the Person allows. A desktop joins another
+  machine only by its ssh login: `ssh <machine> banda devices add --key …`
+  (`pairCommand`, `client/desktop/src/hosts.ts:685`). Main signs a
+  `hello` and nothing else (`helloTo`, `client/desktop/src/key.ts:36`), so
+  a desktop cannot ask.
+- **A machine in a desktop's list is an ssh name.** `hosts.toml` holds
+  `name`, `ssh` and `banda` (`HostEntry`, `client/core/src/device.ts:71`).
+  The door on the tailnet is found only through ssh first (`servedAt`,
+  `hosts.ts:2059`), though once found it needs no ssh.
+- **So adding a machine asks of a Person** an ssh key, an ssh config, and
+  a login on that machine. On 2026-12-04 a machine of Roma's own tailnet
+  refused him: `Permission denied (publickey)`. A Person who does not
+  write code has none of the three.
+- **A door is served only by hand.** The engine reads `tailscale serve
+status --json` and never runs `tailscale serve`
+  (`platform/devices/engine/src/served.rs:69`). The door listens on
+  loopback alone (`engine/src/serve.rs:423`).
+- **A device trusts the host key it first hears.** "It is no guard against
+  someone between the device and the door" (ADR 0124, as built, SE5). The
+  code ties an Allow to a screen, not a door to a machine.
+- **Nothing finds a machine.** There is no invitation, no QR, no list of
+  the tailnet's computers and no `banda://` link. The door's one line
+  already says who it is: `Banda on arc · <host key>`
+  (`door_says`, `engine/src/serve.rs:445`).
+- **The window that lets a device in hands it the machines** (`allow` and
+  `hand`, `client/web/src/devices/asking.ts:43`), for a browser and a
+  phone. A desktop takes no machine that way: its list is its own file.
+
+## Decision
+
+1. **One way in: a device asks at the door.** A desktop's window joins
+   another machine as a browser does, with the `ask` frame and its own
+   device key. Who says Allow is the only thing that differs:
+
+   | Who allows | How | When |
+   | --- | --- | --- |
+   | the machine's console | `devices.add` with `here`; `banda devices allow <code>` | its own window; someone sits at it |
+   | the Person's ssh login | `banda devices add --key …`, as today | ssh gets in, and nobody is there |
+   | a device paired there | the card with the code, as today | any window that reaches it |
+   | an invitation | decision 3 | the Person made one there |
+
+   - ssh stays what ADR 0124, decision 7, left it: it installs Banda,
+     starts an engine, allows by its login, and is a pipe. It is no longer
+     the only way in for a desktop.
+   - Main signs an `ask` only for a door the Person named in Add a
+     machine, from Banda's own origin, as it signs a `hello` only for a
+     machine it reaches.
+
+2. **A machine in a device's list is a door or an ssh name, or both.** An
+   entry of `hosts.toml` may hold `door`, an `https` address with no
+   path, in place of `ssh`, or beside it.
+   - With a door and no ssh, the route is `tailnet`, and what only ssh
+     does is not offered there and says so: Install, Start and Stop.
+   - The host key the machine proved is held to that entry, as today
+     (`host-keys.json`), and a machine is told from another by its host
+     key, never by the name or address it was added under (ADR 0124's
+     "hosts by host key"; #835, #1826).
+
+3. **An invitation is a link to a door, with its host key and a secret
+   for one use.** `https://<door>/#<host key>.<secret>`.
+   - A machine makes one for the Person: `devices.invite`, from a window
+     that is the Person there, and `banda devices invite` at its console.
+     It lives five minutes and lets one device in, as an asking does, and
+     the engine keeps it in memory only. A machine whose door is served
+     nowhere makes none for another device, and says why.
+   - A device that holds one asks with a proof of the secret, made over
+     the door's nonce and the device's own key, so a pipe on the way can
+     use it for no other device. The door pairs it with no second Allow.
+   - The device holds the door to the host key the link says, from the
+     first frame. That closes the first-use gap for whoever joins by a
+     link.
+   - It is one text for every client. Add a machine takes it pasted. A
+     browser that opens it is at the door's page and joins. A phone reads
+     it as a QR code, which is the same link drawn.
+   - The device's record says it came in by an invitation, where one let
+     in by a device names that device (`added_by`), and Settings → Devices
+     shows it, with Remove.
+
+4. **The engine may serve its own door on the tailnet, when the Person
+   says so.** A key of `machine.toml`, off by default, the Person's alone
+   to change: the engine then runs `tailscale serve` for its door and
+   takes it down when the key goes. Settings → Machines shows it as one
+   switch, "Reach this machine from your other devices", with the address
+   it got, or why it got none: no Tailscale, not signed in, HTTPS off in
+   the tailnet.
+
+5. **What is near is a suggestion, never a trust.** A machine's engine
+   lists the tailnet's computers whose door answers with Banda's line:
+   each one's name, door and host key (`devices.nearby`, read only). Add a
+   machine shows them above the ssh suggestions, and a click asks at that
+   door (decision 1). A browser and a phone get the same list from the
+   machine that serves them.
+
+6. **Joined once, there from every device, and both ways.** The window
+   that joins a machine does for it what Allow on every machine does for
+   a device (ADR 0124, SE5): it lets the Person's other devices in there,
+   and hands each the new door; and it lets the new machine's own window
+   in on the machines it reaches, and hands it their doors.
+   - A desktop takes the machines it is handed (`devices.machines` of its
+     own machine) as a browser does, beside its `hosts.toml`.
+   - A machine still vouches for no other: the window the Person holds
+     does. A machine that did not answer is named, as today.
+   - This is the stand-in for the Person key (ADR 0083, decision 6): once
+     a signed list of members says who is the Person's, any device carries
+     it to any machine, and nothing is left to hand. This ADR adds no
+     debt book for a machine that was away: that is the Person key's work.
+
+7. **Not now.**
+   - A door on a local network with no tailnet. It needs `direct` TLS in
+     the engine or a relay, which the backlog puts after SE7
+     ([the backlog](../research/2026-11-13-backlog.md)).
+   - Banda Cloud. When it comes it is one more pipe and one more place to
+     find a door; the way in stays decision 1.
+   - What an Agent may do to add a machine (#2082). Joining is the
+     Person's gesture; that issue says how an Agent asks for it.
+
+## Consequences
+
+- **What it amends.**
+  - ADR 0124, decision 6: a desktop pairs with another machine by asking
+    at its door too, and by an invitation; its ssh login is one who
+    allows.
+  - ADR 0124, decision 4: the engine may run `tailscale serve` for its
+    own door (decision 4 here); before, it only read it.
+  - ADR 0081, decision 2, is carried out for "a code or a QR on the
+    host".
+- **For a Person who does not write code,** two machines with Tailscale
+  join with no terminal: a switch on each, then a click on a name, or a
+  link from one to the other, and an Allow.
+- **The door's contract grows by one field and one method:** `ask` may
+  carry the proof of an invitation, and `devices.invite` makes one. A
+  door from before reads an `ask` without the field
+  (`DeviceFrame::Ask`, `kernel/src/devices.rs:237`) and answers it as any
+  asking, with a code, which the device then shows: nothing breaks, and
+  the Person allows it as today.
+- **A new right to hold.** An invitation lets a device in with no Allow.
+  So only a caller that is the Person makes one, never an Agent's pass,
+  as with every method of `devices` (`Right::Manage`,
+  `kernel/src/access.rs:33`), and the check says so in a test of its own.
+- **How it is checked.**
+  - A Mac's window joins arc with no ssh login on arc, by a click on its
+    name and an Allow on arc, and by a pasted link with no Allow.
+  - A link used once lets no second device in, nor one after five
+    minutes, nor a device another key asks for.
+  - A door that proves another host key than the link's is refused before
+    anything is asked.
+  - After the join, the phone shows the new machine, and the new
+    machine's window shows the Mac's.
+  - No client branch on "this machine or another" is added (ADR 0106, law
+    6).
+
+## Roma's calls
+
+1. **Does an invitation let a device in with no second Allow?**
+   Recommended: yes. The Person made it at that machine, for five minutes
+   and one device, and sent it themselves. With a second Allow it only
+   saves typing an address.
+2. **Does the engine run `tailscale serve` itself?** Recommended: yes, by
+   the switch of decision 4. Without it a Person must run a command in a
+   terminal on each machine, which is what this ADR takes away. It is the
+   first time Banda changes a setting of a program that is not its own.
+3. **Does the join go both ways by itself (decision 6)?** Recommended:
+   yes. The other answer is that the Person adds each machine again from
+   each window, as arc's `hosts.toml` and the Mac's are written apart
+   today.
+
+## The order
+
+A slice each, its own PR, the plan in an issue:
+
+1. The invitation in the engine: `devices.invite`, the proof on `ask`,
+   `banda devices invite`. Tried with `banda call` and a browser.
+2. A desktop asks: main signs an `ask`, `hosts.toml` takes `door`, Add a
+   machine takes an address or a link. Its mock first.
+3. A browser and a phone open a link and join; the QR code.
+4. What is near: `devices.nearby`, and its rows in Add a machine.
+5. The switch that serves the door.
+6. Both ways: a desktop takes the machines it is handed.
