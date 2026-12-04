@@ -63,7 +63,8 @@ export const terminal = defineModule({
     id: "terminal",
     title: "Terminal",
     icon: TerminalIcon,
-    files: [{ name: "terminal.toml" }],
+    // Its five rows in one card.
+    files: [{ name: "terminal.toml", title: "" }],
     about: aboutOf("terminal.toml"),
   },
   bar: [

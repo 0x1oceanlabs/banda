@@ -49,8 +49,10 @@ pub enum Echo {
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 pub struct CursorSettings {
     /// Its shape: the whole cell, a line before it, or a line under it.
+    #[schemars(title = "Cursor", extend("x-person" = true))]
     pub style: Option<CursorStyle>,
     /// Whether it blinks.
+    #[schemars(title = "Blinking cursor", extend("x-person" = true))]
     pub blink: Option<bool>,
 }
 
@@ -61,13 +63,15 @@ pub struct CursorSettings {
 pub struct TerminalSettings {
     /// The font: a font's name, or a CSS list of them. Left out, the
     /// look's mono font.
+    #[schemars(extend("x-person" = true))]
     pub font: Option<String>,
     /// The text's size, in pixels. Left out, three quarters of the look's
     /// text size.
-    #[schemars(range(min = 6, max = 32))]
+    #[schemars(range(min = 6, max = 32), extend("multipleOf" = 0.5), extend("x-person" = true))]
     pub size: Option<f64>,
     /// Whether -> => != and the like are drawn as one sign, as the font
     /// draws them.
+    #[schemars(extend("x-person" = true))]
     pub ligatures: Option<bool>,
     /// Whether a letter typed over a slow link is drawn, underlined,
     /// before its machine sends it back: "auto" or "off".

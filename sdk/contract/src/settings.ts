@@ -36,6 +36,7 @@ export type Schema = {
   items?: Schema
   minimum?: number
   maximum?: number
+  multipleOf?: number
   $defs?: { [name: string]: Schema }
   /** Of a file, and of a top-level key that is not as its file: whose
    * copy it is (ADR 0101, decision 3). */
@@ -73,7 +74,14 @@ export type Option = { value: JsonValue; about?: string }
 export type Control =
   | { kind: "switch" }
   | { kind: "choice"; options: Option[] }
-  | { kind: "number"; min?: number; max?: number; integer: boolean }
+  | {
+      kind: "number"
+      min?: number
+      max?: number
+      integer: boolean
+      /** What it steps by, where the schema says. */
+      step?: number
+    }
   /** Words, written as a string. */
   | { kind: "text" }
   /** A value of more than one type, typed as TOML: `12`, or `lg`. */
@@ -142,6 +150,7 @@ function controlOf(root: Schema, at: Schema): Control {
       min: at.minimum,
       max: at.maximum,
       integer: type === "integer",
+      ...(at.multipleOf !== undefined && { step: at.multipleOf }),
     }
   }
   if (type === "string") return { kind: "text" }
