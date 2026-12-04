@@ -468,6 +468,18 @@ PR.
   could not take, the Agent by itself, or another Thread's Agent that
   asked or answered (`from_thread` names that Thread); "by itself" is read
   from it.
+- **An Agent reads a Task in few words** (`agents.entries`, its tool
+  `read`; `entries.rs`; #331). `agents.task` answers the whole Task, as
+  the window draws it, and one long Task filled its reader's context. An
+  Agent gets the latest page of its entries, 24 000 characters at most:
+  a message with its text, a long one's start and end, and whose it is
+  (its Person's, its own Agent's, another Task's Agent's); a call by its
+  title, how it stands and how many characters it holds; a sub-agent and
+  a Crew by their names and how they stand; no thought; and how the turns
+  of those entries stand. `earlier` says more came before, and `before`
+  reads it; `entry` reads one entry whole, its texts shortened to 40 000
+  characters together. The handoff's own choice of entries for a Harness
+  (`handoff.rs`) is another rule, by bytes and for one prompt.
 - **Agents talk by writing to each other's Threads** (ADR 0019, decision
   4). The Agent of Thread A calls `send` (the `agents.send` tool, with only
   `task` or `harness`, and `text`); B gets a message by A's Agent and a

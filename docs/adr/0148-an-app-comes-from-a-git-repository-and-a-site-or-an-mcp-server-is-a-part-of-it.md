@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: proposed
 date: 2026-12-04
 ---
 
@@ -22,8 +22,6 @@ first is written now, in a repository apart from Banda's, so that the
 border is tried from the first day: it installs and works, and Banda's
 code is changed until it does. MCP and MCP Apps are thought through with
 it, since they must sit in the same system.
-
-Roma accepted it on 2026-12-04, with the variant taken in decisions 4 and 5.
 
 ## Where it stands
 

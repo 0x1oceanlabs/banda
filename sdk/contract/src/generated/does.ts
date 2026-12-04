@@ -31,6 +31,7 @@ export const DOES = {
   "window.answer": "act",
   "agents.tasks": "read",
   "agents.task": "read",
+  "agents.entries": "read",
   "agents.subagent": "read",
   "agents.crew": "read",
   "agents.defaults": "read",

@@ -107,13 +107,13 @@ Apps, their manifests, and the SDK.
 | ADR | It says | State | Note |
 | --- | --- | --- | --- |
 | [0022](0022-a-module-declares-itself-in-its-code-and-a-short-module-toml.md) | A module declares itself in its code and a short module.toml | **standing** | module.toml became app.toml by 0062; changed by 0082 (1), 0071 (3), 0085 (1, 5) |
-| [0062](0062-banda-is-a-kernel-a-platform-and-apps-built-on-one-sdk.md) | Banda is a kernel, a platform and Apps built on one SDK | **standing** | decisions 9, 13, 17, 18 amended by 0101; 4 and 14 by 0126 |
+| [0062](0062-banda-is-a-kernel-a-platform-and-apps-built-on-one-sdk.md) | Banda is a kernel, a platform and Apps built on one SDK | **standing** | decisions 9, 13, 17, 18 amended by 0101; 4 and 14 by 0126 (proposed) |
 | [0085](0085-apps-are-disposable-and-their-data-is-durable.md) | Apps are disposable, and their data is durable | **standing** | only decision 8 built; decision 12 (rename to threads) replaced by 0138, decision 2 amended by it; export, purge and move not built |
 | [0138](0138-the-app-stays-agents-and-what-a-person-gives-an-agent-is-a-task.md) | The App stays `agents`, and what a Person gives an Agent is a Task | **standing** | replaces 0085 decision 12, amends its decision 2; built: the words a Person and an Agent read, methods, Pane kinds, actions and the tools' fields; the other fields, events and types keep `thread` (step 3 closed 2026-12-01); decision 5 amended: no second names between machines |
-| [0126](0126-an-app-an-agent-writes-is-a-folder-and-a-worker-runs-it.md) | An App an Agent writes is a folder, and a worker runs it | **standing** | amends 0062 decision 4; accepted as built by 0147 (decision 1): what it wrote is App API 1 |
+| [0126](0126-an-app-an-agent-writes-is-a-folder-and-a-worker-runs-it.md) | An App an Agent writes is a folder, and a worker runs it | proposed | amends 0062 decision 4 once accepted; apps.install already in code |
 | [0139](0139-an-app-s-screen-is-read-by-an-agent-as-its-person-reads-it.md) | An App's screen is read by an Agent as its Person reads it | **standing** | amends 0126 decision 8: a tool of each App, `<app>_screen`, answers a view as text with each control's tool (built); `confirm` as the author's option and what a Person looks at are not built |
-| [0147](0147-an-app-from-a-folder-is-app-api-1-and-grows-to-banda-s-own-apps-a-need-at-a-time.md) | An App from a folder is App API 1, and it grows to Banda's own Apps a need at a time | **standing** | accepts 0126 as built; Roma took variant A in decisions 3 and 4; nothing built: its plan is #2115, stage A |
-| [0148](0148-an-app-comes-from-a-git-repository-and-a-site-or-an-mcp-server-is-a-part-of-it.md) | An App comes from a git repository, and a site or an MCP server is a part of it | **standing** | carries out 0062 decisions 9 to 11 as parts of one manifest; builds on 0126 and 0147; built: decision 1 (an install from git) and 3 (settings); the rest is #2115, from B3 on |
+| [0147](0147-an-app-from-a-folder-is-app-api-1-and-grows-to-banda-s-own-apps-a-need-at-a-time.md) | An App from a folder is App API 1, and it grows to Banda's own Apps a need at a time | proposed | accepts 0126 once accepted; nothing built: five steps in its plan |
+| [0148](0148-an-app-comes-from-a-git-repository-and-a-site-or-an-mcp-server-is-a-part-of-it.md) | An App comes from a git repository, and a site or an MCP server is a part of it | proposed | carries out 0062 decisions 9 to 11 as parts of one manifest; builds on 0126 and 0147 (proposed); nothing built |
 
 ### Agents
 
