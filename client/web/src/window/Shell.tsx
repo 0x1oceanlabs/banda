@@ -45,7 +45,7 @@ import { useFlowHere } from "../tiling/flow"
 import { Drawer, useDrawer } from "./Drawer"
 import { Peek, usePeek } from "./Peek"
 import { Sheet, useSheet, useSheetTilesGo } from "./Sheet"
-import { useMadeGoesHome } from "./made"
+import { usePanesFollow } from "./moved"
 import { usePlacing } from "./placing"
 import { Overview } from "../tiling/Overview"
 import {} from "../tiling/store"
@@ -158,7 +158,7 @@ export function Shell({
   // Alt+C's column to the middle, and a Pane picked, from a row, a call
   // or Alt+U, to the left (ADR 0065, decision 8): once each.
   const [reveal, setReveal] = useState<Reveal>()
-  useMadeGoesHome(projects, placing, change)
+  usePanesFollow(projects, stores, placing, change)
   // How many Agents worked as the Person asked to quit, while Banda asks
   // whether to stop them (ADR 0086, decision 3).
   const [quitting, setQuitting] = useState<number | null>(null)

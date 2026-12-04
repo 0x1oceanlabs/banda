@@ -109,6 +109,21 @@ async function onBoth() {
   }
 }
 
+/** The Panes this machine's window shows, as its engine keeps them. */
+function panesOf(): {
+  id: string
+  project: string
+  kind: string
+  args: { selected?: string | null; thread?: string | null }
+}[] {
+  const { workspaces } = JSON.parse(window!.banda("call", "workspaces.list")).ok
+  const all: ReturnType<typeof panesOf> = workspaces.flatMap(
+    (one: { columns: { panes: [] }[] }) =>
+      one.columns.flatMap((column) => column.panes)
+  )
+  return all.filter((pane) => pane.kind !== "agents.task" || pane.args.thread)
+}
+
 /** The card's "Move to Project", open: this machine's other Projects,
  * then arc's under arc. */
 async function movesOf(page: Page) {
@@ -148,6 +163,20 @@ test("a Thread moves to arc's Project with its folder's work, its Agent goes on 
   const { page, here, there, ours, theirs } = await onBoth()
   const was = git(here, "status", "--porcelain")
   const head = git(here, "rev-parse", "HEAD")
+  // Files beside the Thread, in its Group, on a folder of this machine.
+  const [lead] = panesOf()
+  const files = { dir: here, open: [], selected: "feed.txt" }
+  const place = { to: "group", pane: lead!.id }
+  window!.banda(
+    "call",
+    "workspaces.open",
+    "--params",
+    JSON.stringify({ project: ours, kind: "files.tree", args: files, place })
+  )
+  await expect
+    .poll(() => panesOf().map((pane) => pane.kind))
+    .toEqual(["agents.task", "files.tree"])
+  const [, beside] = panesOf()
 
   const dialog = await moveToArc(page)
   // It lists this machine's other Project first, then arc's under arc,
@@ -194,6 +223,26 @@ test("a Thread moves to arc's Project with its folder's work, its Agent goes on 
   // What it said here came along, and its Agent on arc reads it too.
   await expect(
     thread.getByText(`You said: ${TITLE}`, { exact: true }).first()
+  ).toBeVisible()
+  // The Panes went along, each the one it was (ADR 0150, decision 6):
+  // the Thread's, and Files, on arc's folder from its top, with no row
+  // of this machine's picked.
+  await expect
+    .poll(() =>
+      panesOf().map(({ id, project, args }) => [
+        id,
+        project,
+        args.selected ?? null,
+      ])
+    )
+    .toEqual([
+      [lead!.id, theirs, null],
+      [beside!.id, theirs, null],
+    ])
+  await expect(
+    page
+      .getByRole("region", { name: "banda", exact: true })
+      .getByRole("treeitem", { name: /^notes\.txt/ })
   ).toBeVisible()
   await expect(thread).toContainText(/Moved here from “banda” on \S+\./)
   await expect(thread).toContainText("came with it")

@@ -7,6 +7,7 @@ import type {
 import { expect, test, vi } from "vitest"
 import {
   applyThreads,
+  leftOf,
   type Doings,
   hearDoing,
   readsAgain,
@@ -357,6 +358,16 @@ test("a Thread moved to another Project leaves this list, and the other reads it
   expect(gone.at).toBe(out.seq)
   // One this list does not have changes nothing.
   expect(applyThreads(gone, left("t1"))).toBe(gone)
+  // Where each went is said once, for its Panes to follow (ADR 0150,
+  // decision 7): the list only grows, and what it held stays the same.
+  expect(leftOf(two)).toBeUndefined()
+  expect(leftOf(gone)).toEqual([{ item: "t1", to: "p2" }])
+  const both = leftOf(applyThreads(gone, left("t2")))
+  expect(both).toEqual([
+    { item: "t1", to: "p2" },
+    { item: "t2", to: "p2" },
+  ])
+  expect(both?.[0]).toBe(leftOf(gone)?.[0])
   const came = event(
     "thread.arrived",
     { thread: "t3", from: "p1" },

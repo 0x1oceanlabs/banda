@@ -13,11 +13,8 @@ import type { ThreadId } from "@banda/contract/agents"
 import { toast } from "@banda/ui/components/sonner"
 import { problem } from "@banda/ui/lib/words"
 import type { MarkState } from "@banda/ui/lib/mark-state"
-import type { WindowApi } from "@banda/ui/module"
 import type { Listed } from "@banda/ui/pane"
 import { mayArchive } from "@banda/ui/status"
-import { paneOf } from "@banda/ui/pane"
-import { threadPane } from "../ThreadPane"
 import { ask, type End, type How } from "./move"
 /** The Top layer part that moves a Thread, as `WindowApi.top` asks for
  * it: its args are the Thread's `project` and `item`, and `to`, the
@@ -80,33 +77,15 @@ export function sized(bytes: number): string {
   return `${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB`
 }
 
-/** Shows the Thread in the Project it moved to, in place of the Panes
- * that showed it where it was. */
-function follow(
-  window: WindowApi,
-  from: ProjectId,
-  to: ProjectId,
-  { id, harness, title }: Listed
-) {
-  window.run("pane.put-away", { project: from, item: id })
-  window.run("pane.pick", {
-    project: to,
-    pane: paneOf(threadPane, {
-      thread: id as ThreadId,
-      harness: harness ?? "",
-      title,
-    }),
-  })
-}
-
 /**
  * Asks the Thread's engine to move it to `to` (`ask`), and, while this
- * Window is open, says how it ended: moved, it is shown where it went;
- * else it stays, and its own line says why. A Thread at work moves when
- * its turn ends, or now with `how.stop`, whether or not a window is open.
+ * Window is open, says how it ended: moved, or it stays, and its own
+ * line says why. The Panes that show it follow it by themselves, in
+ * every window, as its Project says it left (ADR 0150, decision 7). A
+ * Thread at work moves when its turn ends, or now with `how.stop`,
+ * whether or not a window is open.
  */
 export async function move(
-  window: WindowApi,
   { project, listed }: Asked,
   { from, to }: { from: End; to: End },
   how: How = {}
@@ -155,7 +134,6 @@ export async function move(
         ({ tasks }) => {
           if (tasks.some((one) => one.id === thread))
             return end(`Not moved: the Task stays in ${from.name}.`)
-          follow(window, project, to.project, listed)
           end(`Moved to ${where}`)
         },
         () => end()

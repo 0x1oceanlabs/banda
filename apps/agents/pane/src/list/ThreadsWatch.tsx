@@ -2,7 +2,13 @@ import { useEffect, useMemo, useState } from "react"
 import { useLive } from "@banda/ui/hooks/use-live"
 import type { Watch, WatchProps } from "@banda/ui/pane"
 import { harnessName, useHarnesses } from "../harnesses"
-import { type Doings, hearDoing, threadsSource, withDoing } from "./list"
+import {
+  type Doings,
+  hearDoing,
+  leftOf,
+  threadsSource,
+  withDoing,
+} from "./list"
 import { move } from "./marks-moved"
 import { listedOf } from "./rows"
 import { settle, shown, useSending } from "./sent"
@@ -75,9 +81,10 @@ function ThreadsWatch({ engine, project, host, report }: WatchProps) {
     [threads, harnesses, project]
   )
   // It reports once it read its list: what calls then already was.
+  const left = list && leftOf(list)
   useEffect(() => {
-    if (listed) report({ listed })
-  }, [report, listed])
+    if (listed) report({ listed, ...(left && { left }) })
+  }, [report, listed, left])
   return null
 }
 
