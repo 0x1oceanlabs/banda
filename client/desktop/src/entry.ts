@@ -14,6 +14,11 @@
  * decision 4): a script that runs the newest engine the app keeps, and
  * answers to no other name. Banda knows the file it wrote by a line in
  * it, and never writes over another.
+ *
+ * On Omarchy Banda and Banda Dev each put the template of their icon in
+ * the Person's part of Omarchy's set (`~/.config/omarchy/icons/papercraft`),
+ * which Omarchy draws in the theme's colours, as its own apps' icons. It
+ * knows the file it wrote by its description, and never writes over another.
  */
 import { existsSync, lstatSync, readFileSync } from "node:fs"
 import { homedir } from "node:os"
@@ -21,6 +26,7 @@ import { join, win32 } from "node:path"
 import { writeWhole } from "@banda/desktop-kit"
 import { app, shell, type ShortcutDetails } from "electron"
 import { CHANNELS, channel, DESCRIPTION } from "./channel"
+import { launch } from "./editors"
 
 /** The packed entry, starting the AppImage at `image` (the spec's quoting). */
 export function entryText(packed: string, image: string): string {
@@ -217,9 +223,75 @@ function listCommand(copies: string | undefined): void {
   if (why) console.warn(`${channel.name} did not put its command: ${why}`)
 }
 
+/** What `file` holds, or nothing where there is none. */
+function readOr(file: string): string | undefined {
+  try {
+    return readFileSync(file, "utf8")
+  } catch {
+    return undefined
+  }
+}
+
+/** Puts the template of this Banda's icon in Omarchy's set at `set`, or
+ * writes it again when it is its own and says something else: true when
+ * it wrote it. A file there that it did not write stays as it is, and a
+ * set cloned with git is its author's and stays whole. */
+export function putOmarchyIcon(
+  set: string,
+  template: string,
+  own: Own = channel
+): boolean {
+  if (existsSync(join(set, ".git"))) return false
+  const file = join(set, `${own.folder}.svg.tpl`)
+  const there = readOr(file)
+  if (there === template) return false
+  if (there !== undefined && !there.includes(ownIcon(own.name))) return false
+  writeWhole(file, template)
+  return true
+}
+
+/** The words by which the template of `name`'s icon is known as its own,
+ * in its description (icons/draw.mjs). */
+export const ownIcon = (name: string) =>
+  `${name} writes this file again as it starts.`
+
+/**
+ * Puts this Banda's icon in Omarchy's papercraft set, where Omarchy is:
+ * Banda's and Banda Dev's, not with `BANDA_DATA`, as a test does. Omarchy
+ * draws it again, in the set in use, once it changed or while it is not
+ * drawn. Omarchy's own sets are where `OMARCHY_PATH` says, which a window
+ * started outside Omarchy's session lacks: without it Omarchy would take
+ * every other icon it drew away. It never stops the start.
+ */
+function listOmarchyIcon(): void {
+  if (process.platform !== "linux" || channel === CHANNELS.local) return
+  if (process.env.BANDA_DATA) return
+  const now = join(homedir(), ".local", "state", "omarchy", "current")
+  if (!existsSync(now)) return
+  const template = readOr(
+    join(import.meta.dirname, "omarchy", `${channel.folder}.svg.tpl`)
+  )
+  if (!template) return
+  try {
+    const set = join(homedir(), ".config", "omarchy", "icons", "papercraft")
+    const wrote = putOmarchyIcon(set, template)
+    if (!wrote && existsSync(join(now, "icons", `${channel.folder}.svg`)))
+      return
+    launch("omarchy-theme-set-icons", [], {
+      OMARCHY_PATH: process.env.OMARCHY_PATH || "/usr/share/omarchy",
+    }).catch((error: unknown) =>
+      console.warn("Omarchy did not draw Banda's icon:", error)
+    )
+  } catch (error) {
+    console.warn("Banda could not put its icon in Omarchy's set:", error)
+  }
+}
+
 /** What this Banda puts where its system looks, as it starts: its entry
- * among the desktop's apps, and its command among the Person's. */
+ * among the desktop's apps, its icon in Omarchy's set, and its command
+ * among the Person's. */
 export function listOwn(copies: string | undefined): void {
   listApp()
+  listOmarchyIcon()
   listCommand(copies)
 }

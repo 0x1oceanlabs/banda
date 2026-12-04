@@ -10,7 +10,13 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import { CHANNELS } from "./channel"
-import { entryText, putCommand, shortcutOf } from "./entry"
+import {
+  entryText,
+  ownIcon,
+  putCommand,
+  putOmarchyIcon,
+  shortcutOf,
+} from "./entry"
 
 const PACKED = `[Desktop Entry]
 Name=Banda Dev
@@ -29,6 +35,41 @@ TryExec=/home/a "b"/$x.AppImage
 Icon=banda-dev
 StartupWMClass=banda-dev
 `)
+  })
+})
+
+describe("Banda's icon in Omarchy's set", () => {
+  const drawn = (name: string) =>
+    readFileSync(
+      join(import.meta.dirname, "../icons/omarchy", `${name}.svg.tpl`),
+      "utf8"
+    )
+
+  it("is drawn for Banda and Banda Dev, the theme's orange Dev's alone", () => {
+    expect(drawn("banda")).not.toContain("icon_orange")
+    expect(drawn("banda-dev")).toContain("{{ icon_orange }}")
+    expect(drawn("banda")).toContain(ownIcon(CHANNELS.stable.name))
+    expect(drawn("banda-dev")).toContain(ownIcon(CHANNELS.dev.name))
+  })
+
+  it("is put, written again when it is its own, and never over another", () => {
+    const set = join(mkdtempSync(join(tmpdir(), "omarchy-")), "papercraft")
+    const own = CHANNELS.dev
+    const file = join(set, "banda-dev.svg.tpl")
+    expect(putOmarchyIcon(set, drawn("banda-dev"), own)).toBe(true)
+    expect(readFileSync(file, "utf8")).toBe(drawn("banda-dev"))
+    expect(putOmarchyIcon(set, drawn("banda-dev"), own)).toBe(false)
+    writeFileSync(file, drawn("banda-dev").replace("icon_orange", "icon_red"))
+    expect(putOmarchyIcon(set, drawn("banda-dev"), own)).toBe(true)
+    writeFileSync(file, "<svg>the Person's own</svg>")
+    expect(putOmarchyIcon(set, drawn("banda-dev"), own)).toBe(false)
+    expect(readFileSync(file, "utf8")).toBe("<svg>the Person's own</svg>")
+  })
+
+  it("leaves a set cloned with git whole", () => {
+    const set = mkdtempSync(join(tmpdir(), "omarchy-"))
+    mkdirSync(join(set, ".git"))
+    expect(putOmarchyIcon(set, drawn("banda"), CHANNELS.stable)).toBe(false)
   })
 })
 

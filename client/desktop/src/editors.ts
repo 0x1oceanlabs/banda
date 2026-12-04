@@ -366,11 +366,16 @@ export function noAppFor(
   return platform === "win32" && /\.toml$/i.test(path)
 }
 
-/** Starts `command` with `args`, on its own: no shell, its output
- * nowhere, and Banda not waiting on it. Done once it started. */
-function launch(command: string, args: readonly string[]): Promise<void> {
+/** Starts `command` with `args`, and `more` in its environment, on its
+ * own: no shell, its output nowhere, and Banda not waiting on it. Done
+ * once it started. */
+export function launch(
+  command: string,
+  args: readonly string[],
+  more: NodeJS.ProcessEnv = {}
+): Promise<void> {
   // VS Code's command runs Electron as Node when this is set.
-  const env = { ...process.env }
+  const env = { ...process.env, ...more }
   delete env.ELECTRON_RUN_AS_NODE
   return new Promise((done, fail) => {
     const child = spawn(command, args, {

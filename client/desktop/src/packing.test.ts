@@ -114,6 +114,16 @@ test("the app carries the menu bar's icons and the tray's, beside main", async (
   expect((await config()).files).toEqual(["out/**"])
 })
 
+test("the app carries Omarchy's templates of its icon, beside main", async () => {
+  // Main reads them from `omarchy/` beside itself (entry.ts).
+  expect(text("client/desktop/build.mjs")).toContain(
+    'cpSync("icons/omarchy", "out/omarchy", { recursive: true })'
+  )
+  expect(text("client/desktop/src/entry.ts")).toContain(
+    'join(import.meta.dirname, "omarchy", `${channel.folder}.svg.tpl`)'
+  )
+})
+
 test("each system's app carries its own engine, and Windows' its updater, line tables and Node", async () => {
   const { linux, mac, win } = await config()
   const engine = { from: "../../target/release/banda", to: "banda" }
