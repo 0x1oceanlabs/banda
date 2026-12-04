@@ -253,9 +253,21 @@ The kernel holds only what every module needs, and it names no module.
   as a checkout may take minutes; each Project does one at a time. A
   Project that has Copies is not removed, as only its manifest names
   their folders: `projects.remove` says to remove them first. A method
-  of the kernel's own or of the window's takes no Copy. Not yet: a
-  fact that says a Project's Copies changed, and a pass that names its
-  Agent's Copy (the ADR's steps 2 and 3).
+  of the kernel's own or of the window's takes no Copy. A session's pass
+  asked of a Project seen in a Copy (`in_copy(name)?.pass(…)`) names
+  that Copy (`router.rs`, `seen`): a call under it that names none acts
+  there, so a session's tools need no word of it, and it names no other
+  Copy, as the Project wall holds an Agent in its Project's folder, this
+  holds one in its Copy's. A pass that names none, as the one a Harness's
+  process hands its shells, or a Task's in the Project's folder, may
+  name any Copy of its Project. A module of the machine is seen in no
+  Project's Copy: it takes a pass that names one, a path its Agent names
+  there starts at its Copy's folder and is held in it
+  (`Reach::of_machine`), and a Copy named for it is refused. A Copy
+  removed under a session refuses that session's calls, which say so.
+  Not yet: reading the Project's own folder from a Copy through Banda,
+  which the ADR allows; and a fact that says a Project's Copies
+  changed.
 - **Environment** (ADR 0084, decision 1). A port beside Identity: where a
   Project's programs run. A module starts each through its Project's
   (`ModuleProject::environment`), never itself: a `Program` (its

@@ -64,16 +64,39 @@ fn in_time(not_after: Option<i64>) -> Result<(), Refusal> {
     }
 }
 
-/// `scope` as a call that names the Copy `copy` sees it (ADR 0145,
-/// decision 7): the Project in that Copy, or the refusal that it has none
-/// so named. A call that names none sees the Project's own folder.
-fn in_copy(
-    scope: crate::ModuleProject,
+/// `project` as `module` sees it in a call that names the Copy `copy`,
+/// whose caller's pass names `own` (ADR 0145, decision 7).
+///
+/// - A call that names none acts where its caller's pass says its Thread
+///   works, so a session's tools need no word of it.
+/// - A pass that names a Copy holds its caller there: it names no other.
+///   One that names none, as its Harness's shells' or a Task's in the
+///   Project's folder, may name any Copy of its Project.
+/// - A module of the machine is seen in no Project's Copy: a Copy named
+///   for it is a mistake, and the pass's is the call's to know
+///   ([`Call::working_in`]).
+fn seen(
+    project: &Arc<crate::Project>,
+    module: &dyn Module,
     copy: Option<&str>,
+    own: Option<&str>,
 ) -> Result<crate::ModuleProject, Refusal> {
-    match copy {
-        Some(name) => scope.in_copy(name),
-        None => Ok(scope),
+    let scope = project.module(module.name());
+    if module.scope() == crate::Scope::Machine {
+        return match copy {
+            Some(_) => Err(Refusal::invalid(format!(
+                "{} is this machine's, not a Project's: it takes no Copy.",
+                module.name()
+            ))),
+            None => Ok(scope),
+        };
+    }
+    match (copy, own) {
+        (Some(named), Some(own)) if named != own => Err(Refusal::forbidden(format!(
+            "This Task works in the Copy {own}, and reaches no other."
+        ))),
+        (Some(name), _) | (None, Some(name)) => scope.in_copy(name),
+        (None, None) => Ok(scope),
     }
 }
 
@@ -231,6 +254,7 @@ impl Kernel {
             thread,
             runs,
             device,
+            copy: own_copy,
         } = caller.into();
         // The window's methods and the kernel's own are no Project's
         // module: a Copy named for one is a mistake, said so.
@@ -267,7 +291,7 @@ impl Kernel {
         let _moving = project.moving.read().await;
         let (module, right) = served(&project, &participant, &*module, method, rest, right)?;
         let kind = module.kind(rest).ok_or_else(|| no_method(method))?;
-        let scope = in_copy(project.module(module.name()), copy)?;
+        let scope = seen(&project, &*module, copy, own_copy.as_deref())?;
         if kind != Kind::Command {
             access::decide(&participant, right, project.owner())?;
             let call = Call::new(
@@ -279,7 +303,8 @@ impl Kernel {
                 thread,
                 runs,
             )
-            .on(device);
+            .on(device)
+            .working_in(own_copy.clone());
             let call = call.reaching(self.projects.clone());
             return module.call(call, rest, params).await.map(plain);
         }
@@ -304,7 +329,8 @@ impl Kernel {
                     thread,
                     runs,
                 )
-                .on(device);
+                .on(device)
+                .working_in(own_copy.clone());
                 let call = call.reaching(self.projects.clone());
                 module.call(call, rest, params).await
             }
@@ -393,6 +419,7 @@ impl Kernel {
             thread,
             runs,
             device,
+            copy: own_copy,
         } = caller.into();
         if let Some(own) = method.strip_prefix("window.")
             && let Some(right) = Window::right(own)
@@ -424,14 +451,15 @@ impl Kernel {
         access::decide(&participant, right, project.owner())?;
         let call = Call::new(
             participant,
-            in_copy(project.module(module.name()), copy)?,
+            seen(&project, &*module, copy, own_copy.as_deref())?,
             method.to_owned(),
             None,
             wall,
             thread,
             runs,
         )
-        .on(device);
+        .on(device)
+        .working_in(own_copy.clone());
         module.stream(call, rest, params).await
     }
 

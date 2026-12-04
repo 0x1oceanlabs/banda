@@ -8837,6 +8837,35 @@ async fn a_task_started_in_a_copy_works_in_its_copys_folder_not_the_projects() {
     }
 }
 
+/// The pass of a Task's session in a Copy names the Copy (ADR 0145,
+/// decision 7), so what its Agent's tools ask of Banda acts there; the
+/// process's, which every Task of its Harness shares, names none, and one
+/// that works in the Project's folder names none either.
+#[tokio::test]
+async fn the_pass_of_a_session_in_a_copy_names_its_copy() {
+    let root = tempfile::tempdir().unwrap();
+    let shells = root.path().join("shells.json");
+    let pipe = Pipe {
+        program: PathBuf::from("/bin/banda"),
+        engine: "ws://127.0.0.1:4000/ws".to_owned(),
+    };
+    let fake = harnesses_with(&[("FAKE_AGENT_SHELLS", shells.to_str().unwrap())]);
+    let agents = (Agents::new(fake).piped(pipe)).idle_after(Duration::from_secs(5));
+    let world = World::new_with(root.path(), agents).await;
+    let copy_of = |which: &str| -> Option<String> {
+        let told: Value = serde_json::from_slice(&std::fs::read(&shells).unwrap()).unwrap();
+        let pass = told[which]["BANDA_TOKEN"].as_str().expect("a pass");
+        world.kernel.caller(pass).expect("its caller").copy
+    };
+    let (_, view) = world.finish_in_a_copy("hello").await;
+    let name = view.thread.copy.clone().expect("its Copy");
+    assert_eq!(copy_of("session"), Some(name));
+    assert_eq!(copy_of("process"), None);
+
+    world.finish(None, "hello").await;
+    assert_eq!(copy_of("session"), None);
+}
+
 /// Deleting a Task removes its Copy when nothing would be lost; one with
 /// work that is nowhere else stays, unless its Person says it goes too
 /// (ADR 0145, decision 5). And a Task in a Copy does not move to another

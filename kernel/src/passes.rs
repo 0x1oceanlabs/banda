@@ -73,6 +73,12 @@ ALTER TABLE passes ADD COLUMN thread TEXT;
     r#"
 ALTER TABLE passes ADD COLUMN runs TEXT;
 "#,
+    // The Copy of its Project's folder the session works in, by its name
+    // (ADR 0145, decision 7): none for one that works in the folder, for
+    // a Harness process's, and for one made before.
+    r#"
+ALTER TABLE passes ADD COLUMN copy TEXT;
+"#,
 ];
 
 /// 32 bytes no one can guess, from the system's random source.
@@ -113,6 +119,8 @@ pub(crate) struct Holder {
     pub(crate) project: ProjectId,
     pub(crate) thread: Option<Uuid>,
     pub(crate) runs: Option<String>,
+    /// The Copy its session works in, by its name.
+    pub(crate) copy: Option<String>,
 }
 
 /// A pass's row, as the store keeps it.
@@ -121,6 +129,7 @@ struct Row {
     project: String,
     thread: Option<String>,
     runs: Option<String>,
+    copy: Option<String>,
     audience: String,
     expires_at: i64,
 }
@@ -239,19 +248,23 @@ impl Passes {
 
     /// A new pass for `agent` in `project`, and in the session of
     /// `thread` when it is a Thread's, of a process or a session that
-    /// `runs` names, taken by the API, which its session holds.
+    /// `runs` names, taken by the API, which its session holds. For a
+    /// session that works in `copy`, a Copy of the Project's folder, it
+    /// names that: its calls act there (ADR 0145, decision 7).
     pub(crate) fn issue(
         self: &Arc<Self>,
         agent: AgentId,
         project: ProjectId,
         thread: Option<Uuid>,
         runs: Option<&str>,
+        copy: Option<&str>,
     ) -> Result<Pass, Error> {
         let secret = secret()?;
         let hash = hash(&secret);
         self.sql().execute(
-            "INSERT INTO passes (hash, agent, project, thread, runs, audience, issued_at, expires_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            "INSERT INTO passes
+             (hash, agent, project, thread, runs, audience, issued_at, expires_at, copy)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
             params![
                 hash,
                 agent.to_string(),
@@ -260,7 +273,8 @@ impl Passes {
                 runs,
                 Audience::Ws.word(),
                 now_ms(),
-                self.until()
+                self.until(),
+                copy
             ],
         )?;
         self.held().insert(hash.clone());
@@ -293,6 +307,7 @@ impl Passes {
             // Agent's pass.
             thread: row.thread.and_then(|thread| thread.parse().ok()),
             runs: row.runs,
+            copy: row.copy,
         })
     }
 
@@ -308,7 +323,8 @@ impl Passes {
         let row = self
             .sql()
             .query_row(
-                "SELECT agent, project, thread, runs, audience, expires_at FROM passes WHERE hash = ?1",
+                "SELECT agent, project, thread, runs, audience, expires_at, copy
+                 FROM passes WHERE hash = ?1",
                 params![hash],
                 |row| {
                     Ok(Row {
@@ -318,6 +334,7 @@ impl Passes {
                         runs: row.get(3)?,
                         audience: row.get(4)?,
                         expires_at: row.get(5)?,
+                        copy: row.get(6)?,
                     })
                 },
             )
@@ -416,14 +433,14 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let passes = open(&dir, TERM);
         let (agent, project) = (AgentId::new(), ProjectId::new());
-        let pass = passes.issue(agent, project, None, None).unwrap();
+        let pass = passes.issue(agent, project, None, None, None).unwrap();
         assert_eq!(pass.secret().len(), 64);
         assert!(pass.secret().bytes().all(|b| b.is_ascii_hexdigit()));
         assert_eq!(
             passes.holder(pass.secret(), Audience::Ws),
             Some((agent, project))
         );
-        let other = passes.issue(agent, project, None, None).unwrap();
+        let other = passes.issue(agent, project, None, None, None).unwrap();
         assert_ne!(other.secret(), pass.secret(), "a session gets its own");
         assert_eq!(passes.holder("", Audience::Ws), None);
         assert_eq!(passes.holder(&secret().unwrap(), Audience::Ws), None);
@@ -451,8 +468,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let passes = open(&dir, TERM);
         let (agent, project, thread) = (AgentId::new(), ProjectId::new(), Uuid::now_v7());
-        let session = passes.issue(agent, project, Some(thread), None).unwrap();
-        let process = passes.issue(agent, project, None, None).unwrap();
+        let session = passes
+            .issue(agent, project, Some(thread), None, None)
+            .unwrap();
+        let process = passes.issue(agent, project, None, None, None).unwrap();
         assert_eq!(
             passes.named(session.secret(), Audience::Ws),
             Some(Holder {
@@ -460,6 +479,7 @@ mod tests {
                 project,
                 thread: Some(thread),
                 runs: None,
+                copy: None,
             })
         );
         assert_eq!(
@@ -469,6 +489,7 @@ mod tests {
                 project,
                 thread: None,
                 runs: None,
+                copy: None,
             })
         );
         // A Thread that does not read names none, and the pass is still
@@ -492,9 +513,11 @@ mod tests {
         let passes = open(&dir, TERM);
         let (agent, project, thread) = (AgentId::new(), ProjectId::new(), Uuid::now_v7());
         let session = passes
-            .issue(agent, project, Some(thread), Some("gw"))
+            .issue(agent, project, Some(thread), Some("gw"), None)
             .unwrap();
-        let process = passes.issue(agent, project, None, Some("claude")).unwrap();
+        let process = passes
+            .issue(agent, project, None, Some("claude"), None)
+            .unwrap();
         let runs = |pass: &Pass| (passes.named(pass.secret(), Audience::Ws)).map(|h| h.runs);
         assert_eq!(runs(&session), Some(Some("gw".to_owned())));
         assert_eq!(runs(&process), Some(Some("claude".to_owned())));
@@ -530,10 +553,13 @@ mod tests {
                 project,
                 thread: None,
                 runs: None,
+                copy: None,
             })
         );
         let thread = Uuid::now_v7();
-        let session = passes.issue(agent, project, Some(thread), None).unwrap();
+        let session = passes
+            .issue(agent, project, Some(thread), None, None)
+            .unwrap();
         assert_eq!(
             (passes.named(session.secret(), Audience::Ws)).map(|holder| holder.thread),
             Some(Some(thread))
@@ -545,7 +571,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let passes = open(&dir, TERM);
         let pass = passes
-            .issue(AgentId::new(), ProjectId::new(), None, None)
+            .issue(AgentId::new(), ProjectId::new(), None, None, None)
             .unwrap();
         let secret = pass.secret().to_owned();
         passes.stopping();
@@ -571,12 +597,12 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let passes = open(&dir, TERM);
         let (agent, project) = (AgentId::new(), ProjectId::new());
-        let ended = passes.issue(agent, project, None, None).unwrap();
+        let ended = passes.issue(agent, project, None, None, None).unwrap();
         let secret = ended.secret().to_owned();
         drop(ended);
         assert_eq!(passes.holder(&secret, Audience::Ws), None);
 
-        let going_on = passes.issue(agent, project, None, None).unwrap();
+        let going_on = passes.issue(agent, project, None, None, None).unwrap();
         let secret = going_on.secret().to_owned();
         passes.stopping();
         drop(going_on);
@@ -592,7 +618,7 @@ mod tests {
         let term = Duration::from_millis(600);
         let passes = open(&dir, term);
         let (agent, project) = (AgentId::new(), ProjectId::new());
-        let pass = passes.issue(agent, project, None, None).unwrap();
+        let pass = passes.issue(agent, project, None, None, None).unwrap();
         let secret = pass.secret().to_owned();
         passes.stopping();
         drop(pass);
@@ -622,7 +648,7 @@ mod tests {
         .unwrap();
         let passes = open(&dir, TERM);
         let pass = passes
-            .issue(AgentId::new(), ProjectId::new(), None, None)
+            .issue(AgentId::new(), ProjectId::new(), None, None, None)
             .unwrap();
         assert!(passes.holder(pass.secret(), Audience::Ws).is_some());
         assert!(dir.path().join("passes.sqlite3.broken").exists());
@@ -634,8 +660,8 @@ mod tests {
         let term = Duration::from_millis(50);
         let passes = open(&dir, term);
         let (agent, work, home) = (AgentId::new(), ProjectId::new(), ProjectId::new());
-        let at_work = passes.issue(agent, work, None, None).unwrap();
-        let at_home = passes.issue(agent, home, None, None).unwrap();
+        let at_work = passes.issue(agent, work, None, None, None).unwrap();
+        let at_home = passes.issue(agent, home, None, None, None).unwrap();
         std::thread::sleep(term * 2);
         assert!(passes.holder(at_work.secret(), Audience::Ws).is_some());
         passes.revoke_project(work);

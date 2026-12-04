@@ -31,9 +31,15 @@ PR.
   (`projects.may_copy`), and shows the reason under the choice it turns
   off, as for a folder that is no git repository; an engine from before
   Copies turns it off too. The choice is kept with the draft
-  (`ThreadArgs.copy`). A Task in No Project has no such line. Not yet: the pass naming the Copy, so the
-  Agent's own `banda` calls act there; the Panes beside it; and finding,
-  as the engine starts, a Copy whose Task is gone (#2079).
+  (`ThreadArgs.copy`). A Task in No Project has no such line. The pass of a
+  session in a Copy names the Copy (`effects.rs`), so what its tools ask
+  of Banda acts there; the pass its Harness's process hands every shell
+  names no Thread and so no Copy, and a `banda` run from a shell acts in
+  the Project's folder unless it says `--copy`. A Harness's process is
+  the whole Project's, started in its folder whichever Copy asked for it
+  (`Live::connection`). Not yet: the Panes
+  beside it; and finding, as the engine starts, a Copy whose Task is
+  gone (#2079).
 - **A Thread is a session with a Harness** (ADR 0006). The first message
   starts it: `agents.send` with a `harness` and no `task`. Its Harness is
   its own from then on, and each Thread gets an Agent ID of its own. A new

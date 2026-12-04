@@ -66,6 +66,11 @@ pub struct Caller {
     /// Person sat. None for a program on this machine, which comes by the
     /// API with the owner's secret or a pass.
     pub device: Option<DeviceId>,
+    /// The Copy of its Project's folder its pass names, by its name (ADR
+    /// 0145, decision 7): where its Thread works, so a call of its that
+    /// names none acts there. None for the owner and for a pass of a
+    /// session that works in the Project's folder.
+    pub copy: Option<String>,
 }
 
 impl Caller {
@@ -78,6 +83,7 @@ impl Caller {
             thread: None,
             runs: None,
             device: None,
+            copy: None,
         }
     }
 
@@ -105,6 +111,14 @@ impl Caller {
             ..self
         }
     }
+
+    /// This caller, under a pass of a session that works in `copy`.
+    pub fn in_copy(self, copy: &str) -> Caller {
+        Caller {
+            copy: Some(copy.to_owned()),
+            ..self
+        }
+    }
 }
 
 impl From<Participant> for Caller {
@@ -115,6 +129,7 @@ impl From<Participant> for Caller {
             thread: None,
             runs: None,
             device: None,
+            copy: None,
         }
     }
 }

@@ -336,6 +336,9 @@ impl Live {
         project: &ModuleProject,
         harness: &Harness,
     ) -> Result<Arc<Connection>, Failed> {
+        // The process is the whole Project's, whichever Copy its caller
+        // is seen in: its folder, and the pass its shells share.
+        let project = &project.outside_copy();
         let pass = self.process_pass(project, harness);
         let (id, data) = (project.id(), project.data());
         let (folder, trusted) = (project.folder(), project.trusted());
