@@ -270,6 +270,7 @@ export const DOES = {
   "workspaces.fill": "act",
   "workspaces.tidy": "act",
   "workspaces.arrange": "act",
+  "workspaces.follow": "act",
   "workspaces.take": "act",
   "workspaces.set_aside": "act",
   "workspaces.bring_back": "act",
