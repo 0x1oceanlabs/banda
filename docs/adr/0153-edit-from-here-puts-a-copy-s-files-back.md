@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-04
 ---
 
@@ -15,9 +15,10 @@ the Copy (ADR 0034, decision 2; `apps/git/engine/src/checkpoint.rs`).
 T3 Code reverts files in the same case only: a worktree of the thread's
 own ([the research](../research/2026-12-03-a-folder-of-its-own-for-a-task.md)).
 
-On 2026-12-04 Roma chose where undo starts, a Task in a Copy only, and
-its place, in "Edit from here". The dialog's shape is his to pick from
-[the mock](../research/2026-12-03-a-folder-of-its-own-for-a-task/mocks/02-edit-from-here.html).
+On 2026-12-04 Roma chose where undo starts, a Task in a Copy only, its
+place, in "Edit from here", and the dialog's shape, a checkbox, from
+[the mock](../research/2026-12-03-a-folder-of-its-own-for-a-task/mocks/02-edit-from-here.html)'s
+variant A, and accepted this ADR with it.
 It serves [what we build](../what-we-build.md)'s principle 7, "Banda is
 an adapter": one undo for every Harness, with no Harness's own rewind of
 files.
