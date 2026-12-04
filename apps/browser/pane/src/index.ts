@@ -31,6 +31,9 @@ export const browser = defineModule({
   // A browser, and the Pane of an App that is a site, which the browser
   // draws (ADR 0148, decision 4).
   panes: [browserPane, sitePane],
+  // Every page no other App claims opens here, where Banda's browser runs
+  // for the Project (`browser.open` says whether it does).
+  links: [{ claims: () => true, action: "browser.open", rest: true }],
   actions: [
     {
       id: "browser.new",

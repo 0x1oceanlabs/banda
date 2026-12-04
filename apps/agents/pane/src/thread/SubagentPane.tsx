@@ -13,15 +13,14 @@
  * Banda shows a Harness's sub-agents and manages none (ADR 0103, call
  * 11): no Stop, and no message to it but through its Thread's Agent.
  */
-import { cardOf, useLinkClaims } from "@banda/ui/lib/claims"
-import { Fragment, useCallback, useEffect, useMemo, useRef } from "react"
+import { Fragment, useEffect, useMemo, useRef } from "react"
 import { AtSignIcon, ChevronRightIcon, OrbitIcon } from "lucide-react"
 import type { Engine, ProjectId } from "@banda/contract"
 import type { SubagentId, ThreadId } from "@banda/contract/agents"
 import { Button } from "@banda/ui/components/button"
 import { emblemOf } from "@banda/ui/components/emblem"
 import { MarkdownFiles } from "@banda/ui/components/markdown-file"
-import { MarkdownLinks } from "@banda/ui/components/markdown-link"
+import { PaneLinks } from "@banda/ui/components/pane-links"
 import { PaneHeader } from "@banda/ui/components/pane-header"
 import { Satellite } from "@banda/ui/components/satellite"
 import { Spinner } from "@banda/ui/components/spinner"
@@ -63,7 +62,6 @@ import { useThread } from "./live-thread"
 import { turnDiffPane, zoomKey } from "./session"
 import { showBeside } from "./shown-beside"
 import { Centered } from "./Thread"
-import { linksOf } from "./links"
 import { useThreadFiles } from "./ThreadFiles"
 import { ThreadMedia } from "./ThreadMedia"
 import { Transcript } from "./Transcript"
@@ -382,17 +380,6 @@ export function SubagentBody({
     device,
     file,
   })
-  const claims = useLinkClaims()
-  const links = useMemo(
-    () => linksOf({ run, runs }, project, claims),
-    [run, runs, project, claims]
-  )
-  const card = useCallback(
-    // No card where no click would open it: nothing runs actions here.
-    (address: string) =>
-      run ? cardOf(claims, address, project, engine, runs) : null,
-    [claims, project, engine, run, runs]
-  )
   const prompt = own?.prompt
   const { words, look } = said?.asked ?? {}
   const brief = useMemo(
@@ -432,7 +419,7 @@ export function SubagentBody({
           </Centered>
         ) : (
           <ThreadMedia engine={engine} project={project}>
-            <MarkdownLinks open={links.open} hint={links.title} card={card}>
+            <PaneLinks pane={{ run, runs, engine }} project={project}>
               <MarkdownFiles key={sub} host={files}>
                 <ThreadAroundProvider
                   engine={engine}
@@ -453,7 +440,7 @@ export function SubagentBody({
                   />
                 </ThreadAroundProvider>
               </MarkdownFiles>
-            </MarkdownLinks>
+            </PaneLinks>
           </ThreadMedia>
         )}
       </div>

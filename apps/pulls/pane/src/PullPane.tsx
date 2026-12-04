@@ -7,12 +7,10 @@
 import type { Page } from "@banda/contract/pulls"
 import type { WindowApi } from "@banda/ui/module"
 import { Markdown } from "@banda/ui/components/markdown"
-import { MarkdownLinks } from "@banda/ui/components/markdown-link"
+import { PaneLinks } from "@banda/ui/components/pane-links"
 import { Spinner } from "@banda/ui/components/spinner"
 import { useRead } from "@banda/ui/hooks/use-read"
 import { useNow } from "@banda/ui/hooks/use-now"
-import { cardOf, claimOf, useLinkClaims } from "@banda/ui/lib/claims"
-import { linkHint, outsideHint } from "@banda/ui/lib/links"
 import { MINUTE, short } from "@banda/ui/lib/words"
 import { definePane, paneOf, type PaneProps } from "@banda/ui/pane"
 import { readPull } from "./reads"
@@ -110,33 +108,6 @@ function PullPane({
     reading.state === "loading" && last?.pull === args.pull
       ? ({ state: "ready", value: last.page } as const)
       : reading
-  // Its words' links: another pull request opens beside it, the rest in
-  // this device's browser, as the window opens a link (ADR 0154,
-  // decision 3).
-  const claims = useLinkClaims()
-  const open = useCallback(
-    (address: string, outside: boolean) => {
-      const claim = outside
-        ? undefined
-        : claimOf(claims, address, project, runs)
-      if (claim) run?.(claim.action, { address, project })
-      else run?.("link.open", { url: address })
-    },
-    [claims, project, run, runs]
-  )
-  const hint = useCallback(
-    (address: string) =>
-      claimOf(claims, address, project, runs)
-        ? linkHint(address)
-        : outsideHint(address),
-    [claims, project, runs]
-  )
-  const card = useCallback(
-    // No card where no click would open it: nothing runs actions here.
-    (address: string) =>
-      run ? cardOf(claims, address, project, engine, runs) : null,
-    [claims, project, engine, run, runs]
-  )
   const title = page.state === "ready" ? page.value.snapshot.title : null
   // The header says its title once it is read.
   useEffect(() => {
@@ -155,9 +126,9 @@ function PullPane({
       </div>
     )
   return (
-    <MarkdownLinks open={open} hint={hint} card={card}>
+    <PaneLinks pane={{ run, runs, engine }} project={project}>
       <Shown page={page.value} now={minute} />
-    </MarkdownLinks>
+    </PaneLinks>
   )
 }
 
