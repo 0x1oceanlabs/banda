@@ -44,6 +44,10 @@ impl Terminal {
         match self.none {}
     }
 
+    pub async fn type_at_prompt(self: Arc<Self>, _: String) {
+        match self.none {}
+    }
+
     pub async fn resize(&self, _: Size) -> Result<(), String> {
         match self.none {}
     }
