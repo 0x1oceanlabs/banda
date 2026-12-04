@@ -56,6 +56,12 @@ const MANIFESTS = ["Cargo.lock", "Cargo.toml", "rust-toolchain.toml"]
 
 const checked = new Map<string, string | null>()
 
+/** What an Agent's shell hands `banda`: its pass, the engine that gave it,
+ * and its Project by either name. A test's `banda` takes this process's
+ * variables, and with them would act as that Agent, toward its engine and
+ * its Person's own settings, not the test's (#2060). */
+const AGENTS = ["BANDA_TOKEN", "BANDA_ENGINE", "BANDA_PROJECT", "BANDA_SPACE"]
+
 /** The path of target/debug/`name`, once this checkout's sources are what
  * it was built from; throws, saying how to build it, when they are not. */
 export function program(name: string): string {
@@ -64,6 +70,8 @@ export function program(name: string): string {
     "target/debug",
     name + (process.platform === "win32" ? ".exe" : "")
   )
+  // Every test that starts a program asks for it here, before it does.
+  for (const variable of AGENTS) delete process.env[variable]
   if (!checked.has(path)) checked.set(path, stale(path, repository))
   const problem = checked.get(path)
   if (problem) throw new Error(problem)
