@@ -23,6 +23,6 @@ mod recorded;
 
 #[cfg(target_os = "linux")]
 pub use fenced::probe;
-pub use fenced::{Fenced, SshAgents};
+pub use fenced::{Fenced, Session, SshAgents};
 pub use local::Local;
 pub use recorded::{Asked, Asks, How, Recorded};

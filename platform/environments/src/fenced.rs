@@ -16,7 +16,7 @@
 //! ([`SshAgents`]).
 
 use crate::local::Local;
-use banda_kernel::{Environment, Fence, Input, Program, Pty, PtySize, Started};
+use banda_kernel::{Environment, Fence, Input, Program, Pty, PtySize, Started, Whose};
 #[cfg(target_os = "linux")]
 use banda_kernel::{FenceLayer, FenceWhy};
 #[cfg(target_os = "linux")]
@@ -63,7 +63,14 @@ pub struct Fenced {
     /// This Banda's own `banda`, which each program started here is told
     /// of ([`Fenced::banda`]); none in a test that names none.
     banda: Option<PathBuf>,
+    /// What the session lends a program started outside the fence
+    /// ([`Fenced::session`]); none in a test that names none.
+    session: Option<Session>,
 }
+
+/// What says the session's variables the engine lacks, as they are at the
+/// moment a program starts: its display and ssh agent.
+pub type Session = fn() -> Vec<(String, String)>;
 
 /// The Person's SSH agents, as the engine finds them as it starts (ADR
 /// 0083, F0-3): a program given the agent reaches the one `SSH_AUTH_SOCK`
@@ -101,6 +108,7 @@ impl Local {
             fence,
             launcher: launcher(),
             banda: None,
+            session: None,
         }
     }
 
@@ -113,6 +121,7 @@ impl Local {
             fence,
             launcher: launcher(),
             banda: None,
+            session: None,
         }
     }
 }
@@ -148,6 +157,35 @@ impl Fenced {
         let mut program = program.clone();
         if let Some(banda) = &self.banda {
             banda_kernel::host::inside(banda, &mut program.env, &program.unset);
+        }
+        program
+    }
+
+    /// What `session` says the session has that the engine lacks, as its
+    /// display and ssh agent: an engine started before the desktop told
+    /// the user manager of them has none of its own. A Harness's program
+    /// and a terminal's started outside the fence get them as they are
+    /// said as it starts; an act, a worker and a Harness asked about
+    /// itself, which start often or run no one's display, do not.
+    pub fn session(mut self, session: Session) -> Self {
+        self.session = Some(session);
+        self
+    }
+
+    /// `program`, lent what the session has that the engine lacks, but
+    /// what it sets or takes away itself, as the ssh agent of a Project
+    /// not trusted.
+    fn lent(&self, mut program: Program) -> Program {
+        let Some(session) = self.session else {
+            return program;
+        };
+        if !matches!(program.whose(), Whose::Harness | Whose::Terminal) {
+            return program;
+        }
+        for (name, value) in blocking(session) {
+            if !program.unset.contains(&name) {
+                program.env.entry(name).or_insert(value);
+            }
         }
         program
     }
@@ -356,29 +394,33 @@ impl Fenced {
         // Its end of the status pipe goes with the command, so the pipe
         // ends once the program runs.
         let started = Started::spawn(command)?;
-        // Within milliseconds, as a rule: off the runtime's own threads,
-        // where it has others for them.
-        let heard = || hears.started(STARTS_WITHIN);
-        match tokio::runtime::Handle::try_current().map(|runtime| runtime.runtime_flavor()) {
-            Ok(tokio::runtime::RuntimeFlavor::MultiThread) => tokio::task::block_in_place(heard),
-            _ => heard(),
-        }?;
+        // Within milliseconds, as a rule.
+        blocking(|| hears.started(STARTS_WITHIN))?;
         Ok(started)
+    }
+}
+
+/// What `wait` returns, off the runtime's own threads where it has others
+/// for them.
+fn blocking<T>(wait: impl FnOnce() -> T) -> T {
+    match tokio::runtime::Handle::try_current().map(|runtime| runtime.runtime_flavor()) {
+        Ok(tokio::runtime::RuntimeFlavor::MultiThread) => tokio::task::block_in_place(wait),
+        _ => wait(),
     }
 }
 
 impl Environment for Fenced {
     fn spawn(&self, program: &Program, input: Input) -> io::Result<Started> {
-        let program = &self.inside(program);
+        let program = self.inside(program);
         #[cfg(target_os = "linux")]
         if let (Some(base), Some(holes)) = (&self.base, program.holes()) {
-            return self.behind(base, program, holes, input);
+            return self.behind(base, &program, holes, input);
         }
-        Local.spawn(program, input)
+        Local.spawn(&self.lent(program), input)
     }
 
     fn pty(&self, program: &Program, size: PtySize) -> io::Result<(Started, Pty)> {
-        Local.pty(&self.inside(program), size)
+        Local.pty(&self.lent(self.inside(program)), size)
     }
 
     fn fence(&self) -> Fence {
