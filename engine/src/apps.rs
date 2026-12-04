@@ -1007,6 +1007,10 @@ mod tests {
                 "harnesses.secret",
                 "a gateway account's own Harness asks for its key",
             ),
+            (
+                "machines.get",
+                "an Agent reads what this machine is, as its pass hears the name in the welcome and on `machine.named` (#843)",
+            ),
         ];
         let passed: Vec<String> = (every_method().into_iter())
             .filter(|(_, method)| method.pass)

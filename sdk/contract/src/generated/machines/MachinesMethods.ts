@@ -10,5 +10,6 @@ export type MachinesMethods = {
  * stays awake, and whether it has a battery. The settings' `set`
  * changes them, in machine.toml, which only the Person does; the
  * stream `machine.named` says each change of the name and icon.
+ * An Agent's pass reads it too, as it hears the name (#843).
  */
 get: CallMethod<Nothing, Naming>, };

@@ -418,6 +418,22 @@ async fn an_agent_hears_the_name_and_names_no_machine() {
             );
         }
 
+        // It reads what the machine is, as it hears its name (#843).
+        let got = kernel
+            .call(caller.clone(), "machines.get", None, None, Value::Null)
+            .await
+            .unwrap();
+        assert_eq!(
+            (&got["name"], &got["icon"]),
+            (&json!("arc"), &json!("server"))
+        );
+        // What the welcome does not say comes too.
+        assert!(got["found"].is_object(), "{got}");
+        assert!(
+            got["awake"].is_object() && got["battery"].is_boolean(),
+            "{got}"
+        );
+
         let mut named = kernel
             .stream(caller.clone(), "machine.named", None, Value::Null)
             .await
