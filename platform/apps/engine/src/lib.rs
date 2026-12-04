@@ -406,23 +406,27 @@ impl Apps {
             return self.take(call, source, from, None).await;
         };
         let folder = PathBuf::from(folder.unwrap_or_else(|| ".".to_owned()));
-        let (fetched, commit) = self.fetch(&address, rev.as_deref()).await?;
+        // An Agent's is a repository out on the network: one on this disk
+        // would be a folder outside its Project.
+        let remote = call.wall().is_some();
+        let fetched = Fetched(self.installed.fetching(now_ms())?);
+        let commit = fetched::fetch(&fetched.0, &address, rev.as_deref(), remote).await?;
         let git = Some(Repository {
             address,
             rev,
             commit,
         });
-        // The commit that is installed already is not installed again:
-        // an update with nothing new changes nothing.
+        // The commit that is installed and runs is not installed again:
+        // an update with nothing new changes nothing. One that does not
+        // run is, which is how it is mended.
         let (installed, same) = (self.installed.clone(), (folder.clone(), git.clone()));
         let listed = tokio::task::spawn_blocking(move || installed.list()).await;
         let kept = (listed.map_err(|_| Refusal::internal())?.into_iter())
             .find(|kept| (&kept.from.from, &kept.from.git) == (&same.0, &same.1));
-        if let Some(kept) = kept {
-            return Ok(Installing {
-                app: self.listed(&kept.app, kept.from),
-                off: Vec::new(),
-            });
+        let kept = kept.map(|kept| self.listed(&kept.app, kept.from));
+        if let Some(app) = kept.filter(|app| app.runs || self.registry.is_none()) {
+            let off = Vec::new();
+            return Ok(Installing { app, off });
         }
         let from = self.from(&call, folder, git);
         self.take_fetched(call, fetched, from).await
@@ -437,14 +441,6 @@ impl Apps {
             project: call.wall().map(|wall| wall.project),
             at: now_ms(),
         }
-    }
-
-    /// The repository at `address`, fetched at `rev` to a folder that
-    /// goes with what this answers, and its commit.
-    async fn fetch(&self, address: &str, rev: Option<&str>) -> Result<(Fetched, String), Refusal> {
-        let fetched = Fetched(self.installed.fetching(now_ms()));
-        let commit = fetched::fetch(&fetched.0, address, rev).await?;
-        Ok((fetched, commit))
     }
 
     /// Installs the App in the folder `from.from` of the repository
@@ -464,7 +460,14 @@ impl Apps {
             Refusal::invalid(format!("{folder} is outside the repository."))
         })?;
         let source = inside.into_path();
-        self.take(call, source, from, Some(fetched)).await
+        // What is wrong is said of the repository, not of the folder it
+        // was fetched to, which is gone by then.
+        let place = fetched.0.display().to_string();
+        let taken = self.take(call, source, from, Some(fetched)).await;
+        taken.map_err(|mut refusal| {
+            refusal.message = refusal.message.replace(&place, "the repository");
+            refusal
+        })
     }
 
     /// Installs the App in the folder `source`, as `from` says; `fetched`

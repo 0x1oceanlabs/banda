@@ -44,7 +44,8 @@ pub enum AppCommand {
         #[arg(default_value = ".")]
         from: String,
         /// Of a repository, the branch, tag or commit to take; what it
-        /// calls HEAD when left out.
+        /// calls HEAD when left out. With it, FROM is a repository, one
+        /// in a folder here too.
         #[arg(long, value_name = "REV")]
         rev: Option<String>,
         /// Of a repository, the App's folder in it, from its root; the
@@ -90,12 +91,8 @@ pub async fn app(places: &Places, what: AppCommand) -> Result<(), Failure> {
             println!("{read}");
         }
         AppCommand::Install { from, rev, folder } => {
-            let install = if is_address(&from) {
+            let install = if is_address(&from) || rev.is_some() || folder.is_some() {
                 json!({ "git": from, "rev": rev, "folder": folder })
-            } else if rev.is_some() || folder.is_some() {
-                return Err(Failure::Refused(Refusal::invalid(format!(
-                    "{from} is a folder here: --rev and --folder are a git repository's."
-                ))));
             } else {
                 json!({ "folder": std::path::absolute(&from).map_err(Failure::broken)? })
             };
@@ -139,9 +136,13 @@ pub async fn app(places: &Places, what: AppCommand) -> Result<(), Failure> {
 }
 
 /// Whether `from` is a git repository's address, not a folder here: a URL,
-/// or `git@host:path` as ssh takes it.
+/// or `user@host:path` as ssh takes it. A repository in a folder here is
+/// one by its `--rev` or `--folder`.
 fn is_address(from: &str) -> bool {
-    from.contains("://") || (from.starts_with("git@") && from.contains(':'))
+    let scp = from.split_once(':').is_some_and(|(host, path)| {
+        host.contains('@') && !host.contains(['/', '\\']) && !path.is_empty()
+    });
+    from.contains("://") || scp
 }
 
 /// One call to the engine's apps module, under whoever calls.

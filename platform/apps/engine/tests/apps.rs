@@ -317,6 +317,24 @@ async fn an_app_is_installed_from_a_git_repository_at_a_commit_and_updated_by_ha
         option.message.contains("does not start with a dash"),
         "{option:?}"
     );
+    // An address with a token in it would be kept where Agents read it.
+    let token = refused(json!({ "git": "https://name:token@example.com/app" })).await;
+    assert!(
+        token.message.contains("carries a name or a token"),
+        "{token:?}"
+    );
+    // An Agent's repository is out on the network: one on this disk is a
+    // folder outside its Project.
+    let work = host.project("Work").await;
+    let agent = Caller::agent(AgentId::new(), work.id);
+    let local = json!({ "git": repository, "folder": inside });
+    let walled = host.call(agent, "apps.install", local).await.unwrap_err();
+    assert!(
+        walled
+            .message
+            .starts_with("An Agent installs from a repository"),
+        "{walled:?}"
+    );
     let nowhere = refused(json!({ "git": repository.join("none") })).await;
     assert!(
         nowhere.message.starts_with("git did not fetch "),

@@ -14,16 +14,23 @@ use std::time::Duration;
 /// The longest a repository is waited for.
 const WITHIN: Duration = Duration::from_secs(120);
 
-/// Fetches `rev` of the repository at `address` into the folder `into`,
-/// which is made: a branch, a tag or a commit, or what the repository
-/// calls HEAD when none is named. Answers the commit that is there.
-pub async fn fetch(into: &Path, address: &str, rev: Option<&str>) -> Result<String, Refusal> {
-    named("address", address)?;
-    if let Some(rev) = rev {
-        named("rev", rev)?;
+/// Fetches `rev` of the repository at `address` into the empty folder
+/// `into`: a branch, a tag or a commit, or what the repository calls HEAD
+/// when none is named. Answers the commit that is there. `remote` holds
+/// the address to one over https or ssh, as an Agent's is.
+pub async fn fetch(
+    into: &Path,
+    address: &str,
+    rev: Option<&str>,
+    remote: bool,
+) -> Result<String, Refusal> {
+    addressed(address, remote)?;
+    if rev.is_some_and(|rev| !word(rev) || rev.contains(char::is_whitespace)) {
+        return Err(Refusal::invalid(
+            "A rev is a branch, a tag or a commit: one word, with no dash before it.",
+        ));
     }
     let fetching = async {
-        std::fs::create_dir_all(into)?;
         git(into, &["init", "--quiet"]).await?;
         let rev = rev.unwrap_or("HEAD");
         let fetch = ["fetch", "--quiet", "--depth=1", "--no-tags", "--"];
@@ -39,16 +46,41 @@ pub async fn fetch(into: &Path, address: &str, rev: Option<&str>) -> Result<Stri
     Ok(commit.trim().to_owned())
 }
 
-/// Refuses a name git would read as an option, or one that is no single
-/// word.
-fn named(what: &str, name: &str) -> Result<(), Refusal> {
-    let whole = !name.is_empty() && !name.contains(|c: char| c.is_whitespace() || c.is_control());
-    if whole && !name.starts_with('-') {
-        return Ok(());
+/// Whether git reads `name` as a name and not as an option.
+fn word(name: &str) -> bool {
+    !name.is_empty() && !name.starts_with('-') && !name.contains(char::is_control)
+}
+
+/// Refuses an address git would read as an option, one that carries a
+/// password or a token, which Banda would keep and show with the App, and,
+/// when it must be `remote`, one that is a folder of this machine.
+fn addressed(address: &str, remote: bool) -> Result<(), Refusal> {
+    if !word(address) {
+        return Err(Refusal::invalid(
+            "A git address is not empty, and does not start with a dash.",
+        ));
     }
-    Err(Refusal::invalid(format!(
-        "{name:?} is no git {what}: it is one word, and does not start with a dash."
-    )))
+    let url = address.split_once("://");
+    let user = url.and_then(|(_, rest)| {
+        let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
+        host.rsplit_once('@').map(|(user, _)| user)
+    });
+    let web = url.is_some_and(|(scheme, _)| scheme.starts_with("http"));
+    if user.is_some_and(|user| web || user.contains(':')) {
+        return Err(Refusal::invalid(
+            "The address carries a name or a token, and Banda keeps an App's address where its Agents read it: leave it out, and let git's credential helper or ssh sign in.",
+        ));
+    }
+    let scp = address.split_once(':').is_some_and(|(host, path)| {
+        host.contains('@') && !host.contains(['/', '\\']) && !path.is_empty()
+    });
+    let reaches = matches!(url, Some(("https" | "ssh", _))) || (url.is_none() && scp);
+    if remote && !reaches {
+        return Err(Refusal::invalid(
+            "An Agent installs from a repository by its https or ssh address, or from a folder of its own Project.",
+        ));
+    }
+    Ok(())
 }
 
 /// Runs `git args` in `folder`, and answers what it printed; what it said

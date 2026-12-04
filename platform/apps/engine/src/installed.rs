@@ -187,11 +187,21 @@ impl Installed {
         }
     }
 
-    /// A folder that is not there yet, to fetch a repository to at `at`.
-    /// Whoever makes it takes it away; one left behind goes as the engine
-    /// starts ([`Installed::sweep`]).
-    pub fn fetching(&self, at: i64) -> PathBuf {
-        not_taken(&self.root.join(FETCHED), at)
+    /// A new, empty folder to fetch a repository to at `at`, which no
+    /// other fetch has. Whoever asked takes it away; one left behind goes
+    /// as the engine starts ([`Installed::sweep`]).
+    pub fn fetching(&self, at: i64) -> Result<PathBuf, Refusal> {
+        let place = self.root.join(FETCHED);
+        let made = std::fs::create_dir_all(&place).and_then(|()| {
+            loop {
+                let folder = not_taken(&place, at);
+                match std::fs::create_dir(&folder) {
+                    Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+                    made => return made.map(|()| folder),
+                }
+            }
+        });
+        made.map_err(|e| broke("a folder to fetch a repository to was not made", e))
     }
 
     /// Copies `app`, read from the folder `source` at `at`, into a folder
