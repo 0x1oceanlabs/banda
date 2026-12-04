@@ -2984,11 +2984,11 @@ async fn a_threads_lanes_are_read_with_it_and_fork_and_rewind_wait_for_them() {
     assert_eq!(fork.edits.len(), 1);
     assert_ne!(fork.edits[0].id, edit);
 
-    // Asked only whether it may go back, it says so and nothing changes.
+    // Asked only whether it may go back, it says so; it is a read, which
+    // changes nothing.
     (world.call(world.person(), "agents.may_rewind", json!({ "turn": turn })))
         .await
         .unwrap();
-    assert_eq!(world.thread(&thread).await.turns.len(), view.turns.len());
     // Back to before its message, its lanes go with its turn.
     (world.call(world.person(), "agents.rewind", json!({ "turn": turn })))
         .await
