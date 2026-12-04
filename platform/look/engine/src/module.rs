@@ -21,7 +21,7 @@
 //! gaps.
 
 use crate::keys::Manifests;
-use crate::{Files, Hyprland, Listed, Look, Places, SettingsFile, SystemFacts, kept};
+use crate::{Files, Hyprland, Listed, Look, Places, SettingsFile, kept};
 use banda_kernel::{
     Call, Error, Kind, Module, ModuleProject, Nothing, Refusal, Right, Scope, Stream, Tool, Watch,
     WeakModuleProject,
@@ -55,14 +55,13 @@ struct Source {
 
 impl Source {
     fn resolve(&self) -> crate::Resolved {
-        let windows = || self.hyprland()?.windows().ok();
-        crate::resolve(&self.places, &windows, &self.also, &self.manifests)
+        crate::resolve_for_service(&self.places, &self.also, &self.manifests)
     }
 
     /// The Hyprland the device names in `device.json`, which the look
     /// reads and follows already; none while its socket is not there.
     fn hyprland(&self) -> Option<Hyprland> {
-        SystemFacts::read(self.places.device.as_deref()?).hyprland()
+        crate::hyprland_named(&self.places)
     }
 }
 
@@ -376,6 +375,10 @@ mod tests {
             std::fs::create_dir_all(&config).unwrap();
             let mut places = Places::at(&config);
             places.device = Some(folder.path().join("state/device.json"));
+            // Where a desktop keeps its wallpaper, for the test that
+            // names one.
+            places.home = Some(folder.path().to_owned());
+            places.config_home = Some(folder.path().join("config-home"));
             let owner = PersonId::new();
             let root = folder.path().join("kernel");
             let kernel = Kernel::builder(root.join("projects"), root.join("data"), owner)
@@ -606,6 +609,49 @@ mod tests {
             read = machine.call("look.read").await;
         }
         assert_eq!(read["vars"]["--tile-border"], json!("3px"));
+        assert_eq!(read["problems"], json!([]));
+    }
+
+    #[tokio::test]
+    async fn the_desktop_the_device_names_gives_its_wallpaper() {
+        let machine = Machine::open().await;
+        let home = machine._folder.path().to_owned();
+        let sea = home.join("Pictures/the sea.jpg");
+        std::fs::create_dir_all(sea.parent().unwrap()).unwrap();
+        std::fs::write(&sea, "a picture").unwrap();
+        let hyprpaper = home.join("config-home/hypr/hyprpaper.conf");
+        std::fs::create_dir_all(hyprpaper.parent().unwrap()).unwrap();
+        std::fs::write(&hyprpaper, "wallpaper = DP-1, ~/Pictures/the sea.jpg\n").unwrap();
+        let mut changed = (machine.kernel)
+            .stream(machine.person, "look.changed", None, Value::Null)
+            .await
+            .unwrap();
+        // A service's environment names no desktop: none named by the
+        // device either, the desk is solid as before.
+        next(&mut changed).await;
+        let mut read = machine.call("look.read").await;
+        assert_eq!(read["desk"]["wallpaper"], Value::Null);
+        assert_eq!(read, machine.resolved());
+
+        // The window writes it, into a folder it makes: here the folder
+        // comes whole, so one change says both.
+        let device = machine.places.device.clone().unwrap();
+        let made = home.join("state.new");
+        std::fs::create_dir_all(&made).unwrap();
+        let facts = json!({ "desktop": "Hyprland:wlroots" });
+        std::fs::write(made.join("device.json"), facts.to_string()).unwrap();
+        std::fs::rename(&made, device.parent().unwrap()).unwrap();
+        while read["desk"]["wallpaper"] == Value::Null {
+            next(&mut changed).await;
+            read = machine.call("look.read").await;
+        }
+        let found = dunce::canonicalize(&sea).unwrap();
+        assert_eq!(read["desk"]["wallpaper"]["from"], json!("hyprpaper"));
+        assert_eq!(
+            read["desk"]["wallpaper"]["path"],
+            json!(found.display().to_string())
+        );
+        assert_eq!(read["desk"]["glass"], json!(true));
         assert_eq!(read["problems"], json!([]));
     }
 

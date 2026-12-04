@@ -4,10 +4,10 @@
  * decision 1). Its accent, so the macos theme's focus, rings and buttons
  * take the Person's colour (ADR 0075, decision 6); and whether it reduces
  * transparency or raises contrast, which turns glass off while it does
- * (ADR 0100, decision 4). On Hyprland, where its sockets are too: the
- * machine's engine has no session to find them in (ADR 0146, decision
- * 3). Written as main starts, and again each time the
- * Person changes one in the system's settings.
+ * (ADR 0100, decision 4). On Hyprland, where its sockets are too, and on
+ * Linux its desktop's names: the machine's engine has no session to find
+ * them in (ADR 0146, decision 3). Written as main starts, and again each
+ * time the Person changes one in the system's settings.
  *
  * A part of the device's window (ADR 0089, decision 9): nothing asks it
  * anything, so it is a layer with no service, as the road's is (road.ts).
@@ -50,14 +50,25 @@ export function hyprlandOf(
   return join(runtime, "hypr", signature)
 }
 
+/** The desktop's names as the session main runs in says them, the value
+ * of `XDG_CURRENT_DESKTOP`; none where it names none, and Linux's only. */
+export function desktopOf(
+  platform: NodeJS.Platform,
+  env: NodeJS.ProcessEnv
+): string | null {
+  return (platform === "linux" && env.XDG_CURRENT_DESKTOP) || null
+}
+
 /** The system Electron runs on. */
 export const thisSystem = (platform = process.platform): System => ({
   says: () => {
     const accent = accentOf(platform)
     const hyprland = hyprlandOf(platform, process.env)
+    const desktop = desktopOf(platform, process.env)
     return {
       ...(accent && { accent }),
       ...(hyprland && { hyprland }),
+      ...(desktop && { desktop }),
       reduce_transparency: nativeTheme.prefersReducedTransparency,
       // Windows' high contrast forces its own colours.
       high_contrast:

@@ -940,6 +940,16 @@ fn a_linux_desktop_gives_its_wallpaper() {
     );
     assert_eq!(from(&machine), Some(("hyprpaper", sea.clone())));
 
+    // A machine's service has no session to name its desktop in: the
+    // names the device gives hold then, and never over the environment's
+    // (ADR 0146, decision 3).
+    let device = home.join("device.json");
+    write(&device, r#"{"desktop":"XFCE"}"#);
+    machine.places.device = Some(device);
+    assert_eq!(from(&machine), Some(("hyprpaper", sea.clone())));
+    machine.places.desktops.clear();
+    assert_eq!(from(&machine), Some(("XFCE", sea.clone())));
+
     // The key still wins over the desktop's.
     let mine = picture("mine.webp");
     machine.look_toml(&format!("[desk]\nwallpaper = \"{mine}\"\n"));

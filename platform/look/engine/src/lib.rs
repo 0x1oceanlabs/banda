@@ -549,6 +549,24 @@ fn checked<T>(read: impl FnOnce(&mut Vec<Problem>) -> T) -> Vec<Problem> {
     problems
 }
 
+/// The Hyprland the device names in `device.json`, for a program with no
+/// session of its own (ADR 0146, decision 3); none while its socket is
+/// not there.
+pub fn hyprland_named(places: &Places) -> Option<Hyprland> {
+    SystemFacts::read(places.device.as_deref()?).hyprland()
+}
+
+/// Resolves the look as a machine's service does, which has no session:
+/// [`resolve`], asking the Hyprland the device names.
+pub fn resolve_for_service(
+    places: &Places,
+    also: &[SettingsFile],
+    manifests: &keys::Manifests,
+) -> Resolved {
+    let windows = || hyprland_named(places)?.windows().ok();
+    resolve(places, &windows, also, manifests)
+}
+
 /// Resolves the look on this machine. `windows` asks Hyprland for its
 /// window settings, and is asked only when `look.toml` lets it. The
 /// files in `also`, the modules', are watched and resolved too, into
@@ -679,18 +697,11 @@ pub fn resolve(
         keyed_layers.push(keyed::Layer::new("theme", &theme.settings, file));
         layers = theme.settings.clone().over(layers);
     }
-    // The desk, which Hyprland leaves alone: glass when there is a picture
-    // to make Banda's of, or when the system makes it.
-    let desk = mine.desk.clone().over(layers.desk.clone());
-    let wanted = desk.glass.unwrap_or(true);
-    let (wallpaper, wallpaper_dark) = if wanted && material == Material::Banda {
-        wallpapers(places, &desk, &look_file, &mut problems, &mut followed)
-    } else {
-        (None, None)
-    };
     // What the system says of itself: its accent (ADR 0100,
     // decision 1), and whether it reduces transparency or raises contrast,
-    // which turns glass off while it does (ADR 0100, decision 4).
+    // which turns glass off while it does (ADR 0100, decision 4); and its
+    // desktop's names, where this program has no session to read them in
+    // (ADR 0146, decision 3).
     let device = places
         .device
         .as_ref()
@@ -698,6 +709,22 @@ pub fn resolve(
             watched.push(path.clone());
             SystemFacts::read(path)
         });
+    // The desk, which Hyprland leaves alone: glass when there is a picture
+    // to make Banda's of, or when the system makes it.
+    let desk = mine.desk.clone().over(layers.desk.clone());
+    let wanted = desk.glass.unwrap_or(true);
+    let (wallpaper, wallpaper_dark) = if wanted && material == Material::Banda {
+        wallpapers(
+            places,
+            &desk,
+            &device,
+            &look_file,
+            &mut problems,
+            &mut followed,
+        )
+    } else {
+        (None, None)
+    };
     let glass = wanted
         && !device.plain()
         && (material == Material::System || wallpaper.is_some() || wallpaper_dark.is_some());
@@ -872,6 +899,7 @@ const DRAWN: [&str; 9] = [
 fn wallpapers(
     places: &Places,
     desk: &settings::Desk,
+    device: &SystemFacts,
     look_file: &Path,
     problems: &mut Vec<Problem>,
     followed: &mut Vec<PathBuf>,
@@ -891,7 +919,7 @@ fn wallpapers(
             "look.toml",
         )
     } else {
-        match wallpaper::of_desktop(places, followed) {
+        match wallpaper::of_desktop(places, device, followed) {
             Some(found) => (Some(found.light), found.dark, found.from),
             None => return (None, None),
         }

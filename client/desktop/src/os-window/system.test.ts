@@ -15,7 +15,7 @@ import { Look } from "@banda/desktop-kit"
 import { lookLayer } from "../look"
 import { Program } from "../program"
 import { script } from "../testing"
-import { hyprlandOf, type System, systemLayer } from "./system"
+import { desktopOf, hyprlandOf, type System, systemLayer } from "./system"
 
 const PLAIN: SystemFacts = { reduce_transparency: false, high_contrast: false }
 
@@ -154,4 +154,13 @@ it("names Hyprland's sockets on Linux under Hyprland, and nowhere else (ADR 0146
   ).toBeNull()
   expect(hyprlandOf("darwin", under)).toBeNull()
   expect(hyprlandOf("win32", under)).toBeNull()
+})
+
+it("names the desktop as the session says it on Linux, and nowhere else (ADR 0146, decision 3)", () => {
+  const under = { XDG_CURRENT_DESKTOP: "ubuntu:GNOME" }
+  expect(desktopOf("linux", under)).toBe("ubuntu:GNOME")
+  expect(desktopOf("linux", {})).toBeNull()
+  expect(desktopOf("linux", { XDG_CURRENT_DESKTOP: "" })).toBeNull()
+  expect(desktopOf("darwin", under)).toBeNull()
+  expect(desktopOf("win32", under)).toBeNull()
 })

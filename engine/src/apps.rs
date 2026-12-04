@@ -147,6 +147,16 @@ const fn typed<M: MethodTable>(_build: fn(&HostContext<'_>) -> M) -> (&'static s
 /// serves one for each App with an engine part: an App with no builder
 /// here fails the build, and a builder with no App is code nothing calls,
 /// which clippy refuses.
+/// The look's places on this machine, in this Banda's config folder, with
+/// what the window writes of the system, for the theme (ADR 0100,
+/// decision 1): `banda look` and the engine's look read the same.
+pub fn look_places(places: &Places) -> banda_look::Places {
+    banda_look::Places {
+        device: Some(places.state.join("device.json")),
+        ..banda_look::Places::from_env(places.config.clone())
+    }
+}
+
 mod build {
     use super::*;
 
@@ -195,23 +205,15 @@ mod build {
     }
 
     /// How this machine looks now, as `banda look` says it, for a page
-    /// its browser lays out: its look.toml and its theme, read at each
-    /// ask, so a change holds from the next.
+    /// its browser lays out: its look.toml and its theme, with the
+    /// corners of the Hyprland the device names, read at each ask, so a
+    /// change holds from the next.
     fn look_of(places: &Places) -> impl Fn() -> serde_json::Value + Send + Sync + use<> {
         let places = look_places(places);
         move || {
             let none = banda_look::keys::Manifests::default();
-            let resolved = banda_look::resolve(&places, &|| None, &[], &none);
+            let resolved = banda_look::resolve_for_service(&places, &[], &none);
             serde_json::to_value(resolved.look).unwrap_or_default()
-        }
-    }
-
-    /// The look's places on this machine, with what the window writes of
-    /// the system, as `banda look` reads them.
-    fn look_places(places: &Places) -> banda_look::Places {
-        banda_look::Places {
-            device: Some(places.state.join("device.json")),
-            ..banda_look::Places::from_env(places.config.clone())
         }
     }
 

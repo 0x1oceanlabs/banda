@@ -78,6 +78,13 @@ pub struct SystemFacts {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hyprland: Option<String>,
+    /// The desktop's names as the window's session says them, the value
+    /// of `XDG_CURRENT_DESKTOP`; absent where it names none. A machine's
+    /// engine has no session to read it in, so the device names them
+    /// (ADR 0146, decision 3): which reader finds the wallpaper.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub desktop: Option<String>,
 }
 
 impl SystemFacts {
@@ -90,6 +97,12 @@ impl SystemFacts {
     /// The Hyprland the device names, while its socket is there.
     pub fn hyprland(&self) -> Option<hyprland::Hyprland> {
         hyprland::Hyprland::at(std::path::Path::new(self.hyprland.as_deref()?))
+    }
+
+    /// The desktop's names the device gives, as [`Places::desktops`]
+    /// holds them.
+    pub fn desktops(&self) -> Vec<String> {
+        theme::desktops_of(self.desktop.as_deref().unwrap_or_default())
     }
 
     /// The system's facts in the file at `path`; a file that is not there,
