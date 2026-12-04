@@ -400,26 +400,27 @@ pub fn rollup(contexts: &[Value]) -> (Option<Checks>, Counted) {
 /// The checks one by one, each its newest run: the failed first, then
 /// the running, the passed and the skipped, each by its name.
 pub fn checks(contexts: &[Value]) -> Vec<Check> {
-    // By name, with GitHub's own time to tell the newest: its text sorts
-    // as its time does.
+    // By what it is a run of, with GitHub's own time to tell the newest:
+    // its text sorts as its time does. A status and a check run of one
+    // name are two checks, so the key says which it is.
     let mut newest: HashMap<String, (String, Check)> = HashMap::new();
     for context in contexts {
         let text = |field: &str| context[field].as_str().map(str::to_owned);
-        let (when, check) = if context["__typename"] == "StatusContext" {
+        let (key, when, check) = if context["__typename"] == "StatusContext" {
             let ran = match context["state"].as_str() {
                 Some("SUCCESS") => Ran::Passed,
                 Some("FAILURE" | "ERROR") => Ran::Failed,
                 _ => Ran::Running,
             };
-            let at = time(&context["createdAt"]);
             let check = Check {
                 name: text("context").unwrap_or_default(),
                 ran,
                 url: text("targetUrl"),
-                started_at: at,
-                ended_at: at.filter(|_| ran != Ran::Running),
+                // GitHub says when a status was set, not when its work began.
+                started_at: None,
+                ended_at: time(&context["createdAt"]).filter(|_| ran != Ran::Running),
             };
-            (text("createdAt"), check)
+            (format!("status:{}", check.name), text("createdAt"), check)
         } else {
             let ran = if context["status"].as_str() != Some("COMPLETED") {
                 Ran::Running
@@ -447,13 +448,13 @@ pub fn checks(contexts: &[Value]) -> Vec<Check> {
                 started_at: time(&context["startedAt"]),
                 ended_at: time(&context["completedAt"]),
             };
-            (text("startedAt"), check)
+            (format!("{workflow}/{name}"), text("startedAt"), check)
         };
         let when = when.unwrap_or_default();
-        match newest.get(&check.name) {
+        match newest.get(&key) {
             Some((was, _)) if *was > when => {}
             _ => {
-                newest.insert(check.name.clone(), (when, check));
+                newest.insert(key, (when, check));
             }
         }
     }
@@ -510,6 +511,9 @@ mod tests {
                 "checkSuite": { "workflowRun": { "workflow": { "name": "ci" } } } }),
             serde_json::json!({ "__typename": "CheckRun", "name": "Preview", "status": "COMPLETED",
                 "conclusion": "NEUTRAL", "startedAt": "2026-11-06T10:00:00Z" }),
+            // A status and a check run of one name are two checks.
+            serde_json::json!({ "__typename": "CheckRun", "name": "Vercel", "status": "COMPLETED",
+                "conclusion": "FAILURE", "startedAt": "2026-11-06T09:00:00Z" }),
             serde_json::json!({ "__typename": "StatusContext", "context": "Vercel",
                 "state": "SUCCESS", "createdAt": "2026-11-06T10:01:00Z",
                 "targetUrl": "https://vercel.test/d" }),
@@ -519,6 +523,7 @@ mod tests {
         assert_eq!(
             said,
             [
+                ("Vercel", Ran::Failed),
                 ("ci/window", Ran::Failed),
                 ("ci/rust", Ran::Running),
                 ("Vercel", Ran::Passed),
@@ -526,14 +531,15 @@ mod tests {
                 ("Preview", Ran::Skipped),
             ]
         );
-        let web = &listed[3];
+        let web = &listed[4];
         assert_eq!(web.url.as_deref(), Some("https://ci.test/web"));
         assert_eq!(
             web.ended_at.unwrap() - web.started_at.unwrap(),
             4 * 60 * 1000
         );
-        assert_eq!(listed[1].ended_at, None);
-        assert_eq!(listed[2].url.as_deref(), Some("https://vercel.test/d"));
+        assert_eq!(listed[2].ended_at, None);
+        assert_eq!(listed[3].url.as_deref(), Some("https://vercel.test/d"));
+        assert_eq!(listed[3].started_at, None);
     }
 
     #[test]
