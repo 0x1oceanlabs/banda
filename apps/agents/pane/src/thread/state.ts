@@ -46,6 +46,9 @@ export type ThreadState = {
   title: string
   /** The Harness it runs on, by its ID. */
   harness: string
+  /** The Copy of its Project's folder it works in, by its name (ADR
+   * 0145); none for one that works in the folder. */
+  copy?: string
   items: Item[]
   turns: TurnView[]
   settings: Settings
@@ -103,12 +106,13 @@ export const EMPTY: ThreadState = {
  * so nothing after has them (ADR 0103, decision 10). */
 export function fromView(view: ThreadView): ThreadState {
   const { at, items, turns, settings, offer, usage, held } = view
-  const { title, harness } = view.task
+  const { title, harness, copy } = view.task
   const forkedFrom = view.forked_from
   return {
     at,
     title,
     harness,
+    ...(copy !== undefined && { copy }),
     items: items.filter(knownItem),
     turns,
     settings,
@@ -574,6 +578,7 @@ function project(state: ThreadState, event: Event): ThreadState {
         ...next,
         title: fact.payload.title,
         harness: fact.payload.harness ?? next.harness,
+        ...(fact.payload.copy !== undefined && { copy: fact.payload.copy }),
       }
     case "thread.renamed":
       return { ...next, title: fact.payload.title }

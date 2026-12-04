@@ -96,6 +96,9 @@ export type ThreadArgs = {
    * (ADR 0145): kept with the draft, so a reload does not take the choice
    * back. */
   copy?: true
+  /** The Copy a started Thread works in, by its name: what its header
+   * says after its title, kept so it reads at once after a restart. */
+  worksIn?: string
 }
 
 /** A Thread not yet started, on this computer's first Harness. */
@@ -110,12 +113,15 @@ export const zoomKey = (thread: string | null) => `thread ${thread ?? "new"}`
 export function turnDiffPane(
   thread: ThreadId,
   turn: string,
-  path?: string
+  path?: string,
+  copy?: string
 ): PaneState {
   return {
     kind: "git.diff",
     args: {
       scope: { kind: "turn", thread, turn, title: "" },
+      // Beside a Task in a Copy, it shows the Copy (ADR 0145).
+      ...(copy !== undefined && { copy }),
       file: path ?? null,
     },
   }
@@ -315,15 +321,22 @@ export function useThreadSession({
   const short = harnessShort(harnesses, harness) || name
 
   // The header follows the Thread: its title, once the first message gives
-  // it one, and its Harness come back with the Pane.
+  // it one, its Harness and the Copy it works in come back with the Pane.
   useEffect(() => {
     if (
       thread !== null &&
       state &&
-      (state.title !== args.title || state.harness !== args.harness)
+      (state.title !== args.title ||
+        state.harness !== args.harness ||
+        state.copy !== args.worksIn)
     )
-      update({ thread, harness: state.harness, title: state.title })
-  }, [thread, state, args.title, args.harness, update])
+      update({
+        thread,
+        harness: state.harness,
+        title: state.title,
+        ...(state.copy !== undefined && { worksIn: state.copy }),
+      })
+  }, [thread, state, args.title, args.harness, args.worksIn, update])
 
   // A Person who looks at the Thread, its Pane focused in the window in
   // front, sees how its latest turn ended, which settles its mark in the
@@ -627,7 +640,8 @@ export function useThreadSession({
   // Diff already open, or beside the Thread, in its Group (ADR 0034; ADR
   // 0065, decision 7).
   const openDiff = (turn: string, path?: string) => {
-    if (thread !== null) open(turnDiffPane(thread, turn, path), "group")
+    if (thread !== null)
+      open(turnDiffPane(thread, turn, path, state?.copy), "group")
   }
   const stop = (turn: TurnView) =>
     void acting.act(

@@ -16,7 +16,8 @@ settings = []
 [needs]
 
 # A turn's start and end, for the checkpoints of the work tree, and what
-# lets go of them.
+# lets go of them; and a Thread's start, which says the Copy of the
+# Project's folder it works in (ADR 0145): its checkpoints are of that.
 [needs.listens.checkpoints]
 from = "agents"
-kinds = ["turn.started", "turn.ended", "thread.rewound", "thread.deleted"]
+kinds = ["turn.started", "turn.ended", "thread.rewound", "thread.deleted", "thread.started"]

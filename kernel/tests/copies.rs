@@ -394,8 +394,8 @@ async fn a_call_under_a_pass_that_names_a_copy_is_held_in_that_copy() {
 
 /// A module of the machine is seen in no Project's Copy, so a pass that
 /// names one still reaches it; a path its Agent names there starts at its
-/// Copy's folder, and is held in it. A Copy named for such a module is a
-/// mistake, said so.
+/// Copy's folder, and is held in it. A Copy named for such a module
+/// changes nothing.
 #[tokio::test]
 async fn a_module_of_the_machine_takes_a_pass_that_names_a_copy_and_starts_its_paths_there() {
     let world = World::new().await;
@@ -418,8 +418,9 @@ async fn a_module_of_the_machine_takes_a_pass_that_names_a_copy_and_starts_its_p
         .await
         .unwrap_err();
     assert_eq!(refused.code, Code::Forbidden, "{refused:?}");
-    let named = at(in_folder(), "a.txt", Some("mine")).await.unwrap_err();
-    assert_eq!(named.code, Code::Invalid, "{named:?}");
+    // A Copy named for it changes nothing: it is in no Project's Copy.
+    let named = at(in_folder(), "a.txt", Some("mine")).await.unwrap();
+    assert_eq!(named, json!(real(&world.folder).join("a.txt")));
 }
 
 /// A Project with Copies is not removed: forgotten with it, nothing would

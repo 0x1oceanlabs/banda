@@ -14,6 +14,11 @@ export type DetailsProps = {
   project: ProjectId
   /** The Thread the card is in; none while a new one is written. */
   thread: string | null
+  /** The Copy of its Project's folder the Thread works in, by its name
+   * (ADR 0145); none for one in the folder. `engine` is then that Copy's
+   * view (`Engine.in`), so a row reads the Copy, and a Pane a row opens
+   * is given this to show it too. */
+  copy?: string
   /** The Harness the Thread runs on, or a new one starts on: its id, and
    * what a sentence calls it (`Claude`); none when no Harness is on. */
   harness: { id: string; name: string } | null

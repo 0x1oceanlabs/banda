@@ -602,7 +602,9 @@ export function Thread(props: PaneProps<ThreadArgs>) {
           />
           {!unplaced && (
             <ThreadDetails
-              engine={engine}
+              // In its Copy, its card reads the Copy (ADR 0145).
+              engine={engine.in(state?.copy)}
+              copy={state?.copy}
               project={project}
               thread={thread}
               harness={harness ? { id: harness, name: short } : null}
