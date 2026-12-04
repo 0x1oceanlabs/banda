@@ -75,3 +75,10 @@ the same PR.
     runs calls side by side.
   - Closing the Pane closes its terminal. Moving it to another column or
     workspace draws it again and does not.
+
+## In a Copy
+
+A terminal whose args name a Copy of its Project's folder (ADR 0145,
+decision 10) asks all it asks in that Copy (`Engine.in`), so its shell
+starts in the Copy's folder, and its header says the Copy after what
+runs. `terminal.run` takes the Copy from the Task that ran the line.

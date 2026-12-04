@@ -96,7 +96,7 @@ function DiffPane({
   close,
 }: PaneProps<DiffArgs>) {
   // In a Copy, what it asks of git is the Copy's.
-  const engine = whole.in(args.copy)
+  const engine = args.copy === undefined ? whole : whole.in(args.copy)
   const scope = args.scope
   // As wide as a Thread holds its card beside the messages, the tree has
   // room beside the lines; narrower, as at half a screen, it would take

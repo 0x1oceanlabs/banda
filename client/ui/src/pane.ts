@@ -334,6 +334,10 @@ export const NO_REASON = "The turn failed"
 export type Listed = {
   id: string
   title: string
+  /** The Copy of its Project's folder it works in, by its name (ADR
+   * 0145); none for what works in the folder. Deleting it asks about
+   * what is only there. */
+  copy?: string
   mark: MarkState
   /** When it last changed, in milliseconds since the epoch. */
   changed: number

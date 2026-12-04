@@ -84,6 +84,10 @@ export type TerminalArgs = {
    * forgotten, so a reload or a reconnect never types it: a reply's Run
    * (ADR 0063, decision 6; ADR 0106, decision 4). */
   typed?: string | null
+  /** The Copy of its Project's folder its shell starts in, by its name
+   * (ADR 0145, decision 10), as one a Task in a Copy runs a line in.
+   * None starts in the Project's folder. */
+  copy?: string
 }
 
 /**
@@ -117,6 +121,8 @@ export const terminalPane = definePane<TerminalArgs>({
   kind: "terminal.terminal",
   name: "Terminal",
   title: (args) => args.title,
+  // The Copy it is in, after what runs in it.
+  detail: (args) => args.copy ?? null,
   // A line typed once is not what the Pane is: forgetting it keeps the
   // Pane, and its program.
   identity: (args) => ({ ...args, typed: null }),
@@ -130,12 +136,16 @@ export const terminalPane = definePane<TerminalArgs>({
   closed: ({ engine, project, args }) =>
     args.terminal === null
       ? undefined
-      : engine.call("terminal.close", { terminal: args.terminal }, { project }),
+      : (args.copy === undefined ? engine : engine.in(args.copy)).call(
+          "terminal.close",
+          { terminal: args.terminal },
+          { project }
+        ),
   Pane: TerminalPane,
 })
 
 function TerminalPane({
-  engine,
+  engine: whole,
   project,
   args,
   id,
@@ -146,6 +156,8 @@ function TerminalPane({
   run,
   runs,
 }: PaneProps<TerminalArgs>) {
+  // In a Copy, its shell is the Copy's: it starts in its folder.
+  const engine = args.copy === undefined ? whole : whole.in(args.copy)
   const [chosen] = useState(newId)
   // The Pane that picks its shell's ID opened it just now. One that came
   // with an ID, restored after a restart, types no line: only the shell
