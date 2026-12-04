@@ -99,6 +99,7 @@ Several machines, their doors, and what one draws of another.
 | [0120](0120-what-stage-2-left-for-another-machine-goes-by-the-roads-it-built.md) | What stage 2 left for another machine goes by the roads it built | **standing** | built, steps 1 to 11 |
 | [0142](0142-a-link-from-another-machine-s-pane-opens-in-banda-s-browser-on-this-device.md) | A link to another machine's own address opens in Banda's browser, as a tab of that machine | proposed | rewritten 2026-12-02 by ADR 0132's road (a machine's tab, no forward into a device's tab); amends 0120 decision 2 once built; nothing built |
 | [0124](0124-every-client-reaches-every-machine-by-one-road-at-its-door-by-its-own-key.md) | Every client reaches every machine by one road: at its door, by its own key | **standing** | built through SE5; old ssh road stays until every machine has the door |
+| [0152](0152-a-device-joins-a-machine-by-asking-at-its-door-and-an-invitation-carries-the-door.md) | A device joins a machine by asking at its door, and an invitation carries the door | proposed | amends 0124 decisions 4 and 6 once accepted: a desktop asks at a door as a browser does, an invitation is a link with the host key, the engine may serve its own door on the tailnet; three calls wait for Roma; nothing built |
 
 ### Apps
 
