@@ -8,11 +8,12 @@ mod common;
 mod socket;
 
 use banda_kernel::PROTOCOL;
-use banda_kernel::devices::{
-    ask_message, hello_message, invited_message, paired_message, welcome_message,
-};
+#[cfg(unix)]
+use banda_kernel::devices::invited_message;
+use banda_kernel::devices::{ask_message, hello_message, paired_message, welcome_message};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+#[cfg(unix)]
 use ring::hmac;
 use ring::rand::SystemRandom;
 use ring::signature::{ED25519, Ed25519KeyPair, KeyPair, UnparsedPublicKey};
@@ -409,6 +410,7 @@ async fn ask(port: u64, key: &Ed25519KeyPair, name: &str) -> (Socket, Value, Val
 
 /// The proof that the device of `key` holds the invitation of `secret`,
 /// on the connection the door gave `nonce`.
+#[cfg(unix)]
 fn proof(secret: &str, nonce: &str, key: &Ed25519KeyPair) -> String {
     let secret = URL_SAFE_NO_PAD.decode(secret).unwrap();
     let secret = hmac::Key::new(hmac::HMAC_SHA256, &secret);
