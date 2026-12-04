@@ -158,7 +158,7 @@ export function Shell({
   // Alt+C's column to the middle, and a Pane picked, from a row, a call
   // or Alt+U, to the left (ADR 0065, decision 8): once each.
   const [reveal, setReveal] = useState<Reveal>()
-  usePanesFollow(projects, stores, placing, change)
+  usePanesFollow(projects, stores, placing, change, ready)
   // How many Agents worked as the Person asked to quit, while Banda asks
   // whether to stop them (ADR 0086, decision 3).
   const [quitting, setQuitting] = useState<number | null>(null)

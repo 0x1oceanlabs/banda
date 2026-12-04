@@ -1760,7 +1760,7 @@ fn followed() -> Tracing {
     assert_eq!(of(&t, 1, 0).to_string(), HOME);
     assert_eq!(of(&t, 1, 1).to_string(), WORK);
     assert_eq!(of(&t, 1, 2).to_string(), THIRD);
-    assert_eq!((t.pane(0, 0, 0), t.pane(0, 1, 0)), (lead, files));
+    assert_eq!((t.pane(0, 0, 0), t.pane(0, 1, 0)), (lead.clone(), files));
     // Again, as a second window asks: no Pane shows it there.
     let before = t.list().clone();
     t.ok("follow", follow(WORK, HOME, "one", beside));
@@ -1781,9 +1781,30 @@ fn followed() -> Tracing {
     let at = (t.layout().iter()).position(|w| w.contains(&vec![10]));
     assert_eq!(t.list()[at.unwrap()].project, None);
     assert_eq!(t.layout()[at.unwrap()], [vec![6], vec![10], vec![20, 4, 5]]);
+    // A second Pane that shows the Thread shows it there too, where it
+    // stands: no Pane is left on a Project that has it no more.
+    let again = json!({ "to": "free" });
+    let mut second = task(FIFTH, 11, "one");
+    second["place"] = again;
+    second["again"] = json!(true);
+    let second = t.opened(second);
+    t.ok("follow", follow(FIFTH, WORK, "one", json!([])));
+    let shows = |t: &Tracing, id: &str| {
+        let pane = (t
+            .list()
+            .iter()
+            .flat_map(|w| &w.columns)
+            .flat_map(|c| &c.panes))
+        .find(|pane| pane.id.to_string() == id);
+        pane.unwrap().shows.project.to_string()
+    };
+    assert_eq!(
+        (shows(&t, &lead), shows(&t, &second)),
+        (WORK.into(), WORK.into())
+    );
     // A Thread no Pane shows moves nothing.
     let before = t.list().clone();
-    t.ok("follow", follow(FIFTH, WORK, "two", json!([])));
+    t.ok("follow", follow(FIFTH, THIRD, "two", json!([])));
     assert_eq!(t.list(), &before);
     t
 }
