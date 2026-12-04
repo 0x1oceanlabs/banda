@@ -212,6 +212,12 @@ page is one part of. A change to main changes this page in the same PR.
   `electron-builder.config.mjs` packs the channel's as every system's.
   A window started from a checkout, not packed, has no icon of Banda's:
   the system gives it Electron's.
+  On Omarchy Banda and Banda Dev each put a template of their icon,
+  drawn by the same script into `icons/omarchy/`, in the Person's part of
+  Omarchy's icon set (`~/.config/omarchy/icons/papercraft/`) as they
+  start, and have Omarchy draw it in the theme's colours, as its own
+  apps' icons, in the set in use (`entry.ts`). A file there that
+  Banda did not write stays, as does a set cloned with git.
 - **A packed Banda runs its own copy of `banda`** (ADR 0086, decision
   2), never the one inside its AppImage or its app, whose folder may go
   while the program runs. Main copies it into `<data>/engine/<version>/`,

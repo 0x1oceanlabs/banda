@@ -75,3 +75,5 @@ cpSync("icons/menu-bar", "out/menu-bar", {
   recursive: true,
   filter: (from) => !from.endsWith(".mjs"),
 })
+// The templates Omarchy draws Banda's icon from (icons/draw.mjs; src/entry.ts).
+cpSync("icons/omarchy", "out/omarchy", { recursive: true })
