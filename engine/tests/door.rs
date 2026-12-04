@@ -138,17 +138,29 @@ const NONCE: &str = "a-nonce-of-the-device";
 /// `device` knocks at the door on `port` from Banda's window and says
 /// `hello`, signed by `key`: the door's answer, and the socket.
 async fn come_in(port: u64, device: &Value, key: &Ed25519KeyPair) -> (Socket, Value) {
+    come_in_from(port, device, key, Some(WINDOW)).await
+}
+
+/// As [`come_in`], from a page of `origin`, or from a program with none.
+async fn come_in_from(
+    port: u64,
+    device: &Value,
+    key: &Ed25519KeyPair,
+    origin: Option<&str>,
+) -> (Socket, Value) {
     let mut request = format!("ws://127.0.0.1:{port}/ws")
         .into_client_request()
         .unwrap();
-    (request.headers_mut()).insert("origin", WINDOW.parse().unwrap());
+    if let Some(origin) = origin {
+        (request.headers_mut()).insert("origin", origin.parse().unwrap());
+    }
     let (mut socket, _) = tokio_tungstenite::connect_async(request).await.unwrap();
     let challenge = next(&mut socket).await;
     assert_eq!(challenge["type"], "challenge", "{challenge}");
     let said = hello_message(
         challenge["nonce"].as_str().unwrap(),
         challenge["host_key"].as_str().unwrap(),
-        WINDOW,
+        origin.unwrap_or_default(),
         NONCE,
     );
     let hello = json!({
@@ -572,4 +584,107 @@ fn the_cli_pairs_by_its_ssh_login_and_acts_on_another_machine_as_a_device_of_its
     let (ok, refused, _) = mine(&["--host", "arc", "call", "devices.list"]);
     assert!(!ok);
     assert_eq!(refused["error"]["code"], "revoked", "{refused}");
+}
+
+/// What the engine answers the call `frame` on `socket`.
+async fn called(socket: &mut Socket, frame: Value) -> Value {
+    say(socket, frame).await;
+    next(socket).await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_machine_the_person_expects_comes_in_by_its_host_key_for_one_move_and_leaves() {
+    let engine = Engine::start();
+    let made = engine.banda(&["call", "projects.create", "--params", r#"{"name":"Work"}"#]);
+    let project = made["ok"]["id"].as_str().unwrap().to_owned();
+
+    // The Person, at this machine, tells it to expect arc by arc's host
+    // key: it answers the device arc is here, and how its door is found.
+    let arc = key();
+    let params = json!({ "key": public(&arc), "name": "arc", "project": project });
+    let expected = engine.banda(&["call", "devices.expect", "--params", &params.to_string()]);
+    let guest = &expected["ok"]["guest"];
+    assert_eq!(expected["ok"]["host_key"], engine.host_key());
+    assert_eq!(guest["name"], "arc");
+    let listed = engine.banda(&["devices", "list"]);
+    assert_eq!(listed["ok"]["guests"][0]["id"], guest["id"]);
+    assert_eq!(listed["ok"]["devices"], json!([]));
+
+    // arc's engine comes in by that key, from no page, and the host
+    // proves its own.
+    let (mut socket, welcome) = come_in_from(engine.door(), &guest["id"], &arc, None).await;
+    assert_eq!(welcome["type"], "welcome", "{welcome}");
+    assert_eq!(welcome["door"]["host_key"], engine.host_key());
+    // Another key gets nothing by its ID.
+    let (_, posing) = come_in_from(engine.door(), &guest["id"], &key(), None).await;
+    assert_eq!(posing["reason"]["code"], "forbidden", "{posing}");
+
+    // What a move needs reaches its handler, which refuses a move it
+    // does not know in its own words: the door let it through.
+    let command = || banda_kernel::CommandId::new();
+    let piece = json!({
+        "type": "call", "id": 1, "method": "agents.take_piece", "command": command(),
+        "params": { "move": "none", "part": "task", "at": 0, "data": "" },
+    });
+    let taken = called(&mut socket, piece).await;
+    assert_ne!(taken["error"]["code"], "forbidden", "{taken}");
+    // Nothing else does, though the Person may: it sends no message,
+    // reads no Task, lists no device, and hears no log.
+    for (method, params) in [
+        ("agents.send", json!({ "text": "hello" })),
+        ("agents.packed", json!({ "move": "none", "at": 0 })),
+        ("devices.list", json!({})),
+        ("devices.expect", params.clone()),
+        ("projects.list", json!({})),
+    ] {
+        let call = json!({
+            "type": "call", "id": 2, "method": method, "command": command(), "params": params,
+        });
+        let refused = called(&mut socket, call).await;
+        assert_eq!(refused["error"]["code"], "forbidden", "{method}: {refused}");
+        let words = refused["error"]["message"].as_str().unwrap();
+        assert!(
+            words.contains("only what its move needs"),
+            "{method}: {words}"
+        );
+    }
+    let follow = json!({ "type": "subscribe", "id": 3, "project": project, "after": 0 });
+    assert_eq!(
+        called(&mut socket, follow).await["error"]["code"],
+        "forbidden"
+    );
+
+    // Its move ended: it says so, its session ends, and this machine
+    // expects it no more.
+    let leave = json!({
+        "type": "call", "id": 4, "method": "devices.leave", "command": command(),
+    });
+    say(&mut socket, leave).await;
+    let (mut left, mut goodbye) = (false, false);
+    for _ in 0..2 {
+        let frame = next(&mut socket).await;
+        left |= frame["id"] == 4 && frame.get("error").is_none();
+        goodbye |= frame["reason"]["code"] == "revoked";
+    }
+    assert!(left && goodbye, "it left, and was told its session ended");
+    assert_eq!(
+        engine.banda(&["devices", "list"])["ok"]["guests"],
+        json!([])
+    );
+    let (_, after) = come_in_from(engine.door(), &guest["id"], &arc, None).await;
+    assert_eq!(after["reason"]["code"], "forbidden", "{after}");
+
+    // Expected again, the Person removes it by its name from the
+    // console, as a device.
+    let again = engine.banda(&["call", "devices.expect", "--params", &params.to_string()]);
+    let guest = &again["ok"]["guest"];
+    let (mut socket, welcome) = come_in_from(engine.door(), &guest["id"], &arc, None).await;
+    assert_eq!(welcome["type"], "welcome", "{welcome}");
+    engine.banda(&["devices", "remove", "arc"]);
+    let goodbye = next(&mut socket).await;
+    assert_eq!(goodbye["reason"]["code"], "revoked", "{goodbye}");
+    assert_eq!(
+        engine.banda(&["devices", "list"])["ok"]["guests"],
+        json!([])
+    );
 }

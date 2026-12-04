@@ -3,11 +3,11 @@
 //! their own keys.
 
 use banda_kernel::devices::{
-    self, Asked, Asking, Device, Devices, PROTOCOLS, ask_message, challenge_message, code,
+    self, Asked, Asking, Device, Devices, Guest, PROTOCOLS, ask_message, challenge_message, code,
     goodbye_message, hello_message, paired_message, welcome_message,
 };
 use banda_kernel::{
-    Call, DeviceId, Kernel, Kind, Module, PROTOCOL, PersonId, Refusal, Right, Scope,
+    Call, DeviceId, Kernel, Kind, Module, PROTOCOL, PersonId, ProjectId, Refusal, Right, Scope,
 };
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -64,9 +64,31 @@ impl Paired {
             person,
             origin: origin.map(str::to_owned),
             removed: false,
+            guest: None,
         };
         self.known.lock().unwrap().insert(id, device);
         id
+    }
+
+    /// Expects another machine, by its host key, as an engine does: a
+    /// guest in `project` until `until`.
+    fn expect(
+        &self,
+        key: &Ed25519KeyPair,
+        person: PersonId,
+        project: ProjectId,
+        until: i64,
+    ) -> DeviceId {
+        let id = self.pair(key, person, None);
+        let guest = Some(Guest { project, until });
+        (self.known.lock().unwrap().get_mut(&id).unwrap()).guest = guest;
+        id
+    }
+
+    /// Expects a guest no more: its record goes, then its sessions hear.
+    fn forget(&self, id: DeviceId) {
+        self.known.lock().unwrap().remove(&id);
+        self.removals.send_modify(|removed| *removed += 1);
     }
 
     /// Removes a device as an engine does: its record says so, then its
@@ -129,15 +151,59 @@ impl Module for Seen {
     }
 
     fn right(&self, method: &str) -> Option<Right> {
-        (method == "device").then_some(Right::Read)
+        matches!(method, "device" | "leave").then_some(Right::Read)
     }
 
     fn kind(&self, method: &str) -> Option<Kind> {
-        (method == "device").then_some(Kind::Call)
+        matches!(method, "device" | "leave").then_some(Kind::Call)
+    }
+
+    fn guests_reach(&self, method: &str) -> bool {
+        method == "leave"
     }
 
     async fn call(&self, call: Call, _method: &str, _params: Value) -> Result<Value, Refusal> {
         Ok(json!({ "device": call.device(), "participant": call.participant() }))
+    }
+
+    async fn stream(&self, _: Call, _: &str, _: Value) -> Result<banda_kernel::Stream, Refusal> {
+        Ok(tokio::sync::mpsc::channel(1).1)
+    }
+}
+
+/// A Project's module with what a move needs, `carry.take`, which a guest
+/// reaches, and `carry.peek`, which it does not. Each answers the Project
+/// it ran in.
+struct Carry;
+
+#[async_trait::async_trait]
+impl Module for Carry {
+    fn name(&self) -> &'static str {
+        "carry"
+    }
+
+    fn scope(&self) -> Scope {
+        Scope::Project
+    }
+
+    fn migrations(&self) -> &'static [&'static str] {
+        &[]
+    }
+
+    fn right(&self, method: &str) -> Option<Right> {
+        matches!(method, "take" | "peek").then_some(Right::Run)
+    }
+
+    fn kind(&self, method: &str) -> Option<Kind> {
+        matches!(method, "take" | "peek").then_some(Kind::Call)
+    }
+
+    fn guests_reach(&self, method: &str) -> bool {
+        method == "take"
+    }
+
+    async fn call(&self, call: Call, _method: &str, _params: Value) -> Result<Value, Refusal> {
+        Ok(json!({ "project": call.project().id(), "device": call.device() }))
     }
 }
 
@@ -146,6 +212,7 @@ struct World {
     _root: tempfile::TempDir,
     owner: PersonId,
     paired: Paired,
+    kernel: Arc<Kernel>,
     address: std::net::SocketAddr,
     device: DeviceId,
     key: Ed25519KeyPair,
@@ -166,12 +233,13 @@ async fn world() -> World {
     let kernel = Kernel::builder(root.path(), root.path().join(".data"), owner)
         .machine(root.path().join(".machine"))
         .module(Seen)
+        .module(Carry)
         .open()
         .await
         .unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
-    let door = devices::router(kernel, paired.clone(), "test");
+    let door = devices::router(kernel.clone(), paired.clone(), "test");
     tokio::spawn(async move { axum::serve(listener, door).await.unwrap() });
     let key = key();
     let device = paired.pair(&key, owner, Some(WINDOW));
@@ -179,6 +247,7 @@ async fn world() -> World {
         _root: root,
         owner,
         paired,
+        kernel,
         address,
         device,
         key,
@@ -654,4 +723,155 @@ async fn an_asking_refused_or_out_of_time_or_not_its_own_gets_a_goodbye_and_one_
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     panic!("the door says an asking whose device went waits no more");
+}
+
+/// A Project of the world's, made by its owner.
+async fn project(world: &World, name: &str) -> ProjectId {
+    let owner = banda_kernel::Participant::Person(world.owner);
+    let command = Some(banda_kernel::CommandId::new());
+    let made = (world.kernel).call(
+        owner,
+        "projects.create",
+        None,
+        command,
+        json!({ "name": name }),
+    );
+    serde_json::from_value(made.await.unwrap()["id"].clone()).unwrap()
+}
+
+/// What the door answers the call `frame`, sent as `id`.
+async fn asked(socket: &mut Socket, id: u64, mut frame: Value) -> Value {
+    frame["id"] = json!(id);
+    say(socket, frame).await;
+    let answer = next(socket).await;
+    assert_eq!(answer["id"], id, "{answer}");
+    answer
+}
+
+#[tokio::test]
+async fn a_guest_comes_in_by_its_host_key_and_calls_only_what_a_move_needs_in_its_project() {
+    let world = world().await;
+    let (work, other) = (
+        project(&world, "Work").await,
+        project(&world, "Other").await,
+    );
+    let arc = key();
+    let until = banda_kernel::now_ms() + 60_000;
+    let guest = world.paired.expect(&arc, world.owner, work, until);
+
+    let (mut socket, challenge) = knock(world.address, None).await;
+    say(&mut socket, hello(guest, &arc, &challenge, "")).await;
+    let welcome = next(&mut socket).await;
+    assert_eq!(welcome["type"], "welcome", "{welcome}");
+    assert_eq!(welcome["door"]["device"], json!(guest));
+
+    // What a move needs runs, in the Project it was expected in, named
+    // or not, as the Person, and names the guest.
+    let call = |method: &str| json!({ "type": "call", "method": method });
+    for named in [json!(work), Value::Null] {
+        let mut take = call("carry.take");
+        if !named.is_null() {
+            take["project"] = named;
+        }
+        let took = asked(&mut socket, 1, take).await;
+        assert_eq!(took["ok"], json!({ "project": work, "device": guest }));
+    }
+    // The machine's own method a guest reaches, too.
+    let left = asked(&mut socket, 2, call("seen.leave")).await;
+    assert_eq!(left["ok"]["device"], json!(guest), "{left}");
+    assert_eq!(left["ok"]["participant"]["id"], json!(world.owner));
+
+    // In no other Project.
+    let mut elsewhere = call("carry.take");
+    elsewhere["project"] = json!(other);
+    let refused = asked(&mut socket, 3, elsewhere).await;
+    assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
+    let words = refused["error"]["message"].as_str().unwrap();
+    assert!(words.contains("only in the Project it was expected in"));
+
+    // Nothing else: no other method of that module, none of another's,
+    // none of the kernel's own, no stream and no log.
+    let creating = json!({
+        "type": "call", "method": "projects.create",
+        "command": banda_kernel::CommandId::new(), "params": { "name": "Theirs" }
+    });
+    let frames = [
+        call("carry.peek"),
+        call("seen.device"),
+        call("projects.list"),
+        creating,
+        json!({ "type": "stream", "method": "seen.leave" }),
+        json!({ "type": "subscribe", "project": work, "after": 0 }),
+    ];
+    for frame in frames {
+        let refused = asked(&mut socket, 4, frame.clone()).await;
+        assert_eq!(refused["error"]["code"], "forbidden", "{frame}: {refused}");
+        let words = refused["error"]["message"].as_str().unwrap();
+        assert!(
+            words.contains("only what its move needs"),
+            "{frame}: {words}"
+        );
+    }
+
+    // A paired device is held to none of it.
+    let (mut window, challenge) = knock(world.address, Some(WINDOW)).await;
+    let came = hello(world.device, &world.key, &challenge, WINDOW);
+    say(&mut window, came).await;
+    assert_eq!(next(&mut window).await["type"], "welcome");
+    let mut peek = call("carry.peek");
+    peek["project"] = json!(other);
+    assert_eq!(
+        asked(&mut window, 1, peek).await["ok"]["project"],
+        json!(other)
+    );
+}
+
+#[tokio::test]
+async fn a_guest_is_let_in_until_its_time_is_out_or_this_machine_expects_it_no_more() {
+    let world = world().await;
+    let work = project(&world, "Work").await;
+    let host = world.paired.host_key();
+    let now = banda_kernel::now_ms();
+
+    // Its time runs out while it is in: the session ends, told why by
+    // the machine's own word.
+    let arc = key();
+    let brief = world.paired.expect(&arc, world.owner, work, now + 400);
+    let (mut socket, challenge) = knock(world.address, None).await;
+    let came = hello(brief, &arc, &challenge, "");
+    say(&mut socket, came.clone()).await;
+    assert_eq!(next(&mut socket).await["type"], "welcome");
+    let goodbye = next(&mut socket).await;
+    assert_eq!(goodbye["type"], "goodbye", "{goodbye}");
+    assert_eq!(goodbye["reason"]["code"], "revoked");
+    let words = goodbye["reason"]["message"].as_str().unwrap();
+    assert!(words.contains("expects no Task"), "{words}");
+    assert!(the_machine_s(host, &challenge, "", &came, &goodbye));
+
+    // Past it, it gets no session.
+    let (mut late, challenge) = knock(world.address, None).await;
+    say(&mut late, hello(brief, &arc, &challenge, "")).await;
+    let refused = next(&mut late).await;
+    assert_eq!(refused["type"], "goodbye", "{refused}");
+    assert_eq!(refused["reason"]["code"], "revoked");
+
+    // Expected no more, as its move ended or the Person removed it, its
+    // session ends at once, and its key opens no other.
+    let devbox = key();
+    let guest = (world.paired).expect(&devbox, world.owner, work, now + 60_000);
+    let (mut socket, challenge) = knock(world.address, None).await;
+    say(&mut socket, hello(guest, &devbox, &challenge, "")).await;
+    assert_eq!(next(&mut socket).await["type"], "welcome");
+    world.paired.forget(guest);
+    let goodbye = next(&mut socket).await;
+    assert_eq!(goodbye["reason"]["code"], "revoked", "{goodbye}");
+    assert!(
+        goodbye["reason"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("expects no Task")
+    );
+    let (mut again, challenge) = knock(world.address, None).await;
+    say(&mut again, hello(guest, &devbox, &challenge, "")).await;
+    assert_eq!(next(&mut again).await["reason"]["code"], "forbidden");
 }

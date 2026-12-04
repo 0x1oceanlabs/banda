@@ -71,6 +71,14 @@ pub struct Caller {
     /// names none acts there. None for the owner and for a pass of a
     /// session that works in the Project's folder.
     pub copy: Option<String>,
+    /// The session is a guest's (ADR 0125, decision 4): another of the
+    /// Person's machines, which this one expected, brings a Task. It acts
+    /// as the Person in the one Project `only` names, and reaches only
+    /// what a module says a guest does ([`Module::guests_reach`]): no
+    /// stream, no log, and nothing of the kernel's own.
+    ///
+    /// [`Module::guests_reach`]: crate::Module::guests_reach
+    pub guest: bool,
 }
 
 impl Caller {
@@ -84,6 +92,7 @@ impl Caller {
             runs: None,
             device: None,
             copy: None,
+            guest: false,
         }
     }
 
@@ -91,6 +100,15 @@ impl Caller {
     pub fn on(self, device: DeviceId) -> Caller {
         Caller {
             device: Some(device),
+            ..self
+        }
+    }
+
+    /// This caller as a guest, expected in `project` for one move.
+    pub fn as_guest(self, project: ProjectId) -> Caller {
+        Caller {
+            only: Some(project),
+            guest: true,
             ..self
         }
     }
@@ -130,6 +148,7 @@ impl From<Participant> for Caller {
             runs: None,
             device: None,
             copy: None,
+            guest: false,
         }
     }
 }

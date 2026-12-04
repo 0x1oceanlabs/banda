@@ -176,6 +176,8 @@ export const DOES = {
   "devices.refuse": "act",
   "devices.hand": "act",
   "devices.machines": "read",
+  "devices.expect": "act",
+  "devices.leave": "act",
   "devices.push_to": "act",
   "devices.push_try": "act",
   "devices.front": "read",

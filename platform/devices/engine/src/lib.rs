@@ -20,6 +20,15 @@
 //! `devices.allow` pairs one, `devices.refuse` sends it away. An engine
 //! that restarts forgets them: the device asks again.
 //!
+//! Another of the Person's machines that brings a Task here is a guest
+//! (ADR 0125, decision 4): `devices.expect`, from a device that is the
+//! Person here, lets its host key in at the door for one move into one
+//! Project, for a day at most, and `devices.leave`, which the guest itself
+//! says as its move ended, lets go of it. The guests are kept in
+//! `guests.json`, so a Task that works for hours still arrives after this
+//! engine restarted. The Person reads them in `devices.list` and removes
+//! one as a device.
+//!
 //! A device says where a push reaches it while it is not looking
 //! (`devices.push_to`, [`push`]), and this machine pushes there
 //! ([`Paired::push`]).
@@ -30,11 +39,11 @@ mod served;
 pub use push::{Pushed, Subscription};
 
 use banda_kernel::api::APP_ORIGIN;
-use banda_kernel::devices::{Asked, Asking, Device, Devices};
+use banda_kernel::devices::{self, Asked, Asking, Device, Devices};
 use banda_kernel::methods::Nothing;
 use banda_kernel::{
-    Call, DeviceId, Kind, Module, PersonId, Refusal, Right, Scope, Stream, now_ms, watching,
-    watching_as,
+    Call, DeviceId, Kind, Module, PersonId, ProjectId, Refusal, Right, Scope, Stream, now_ms,
+    watching, watching_as,
 };
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -53,6 +62,17 @@ const HOST_KEY: &str = "host.key";
 
 /// The devices' file in the engine's state.
 const DEVICES: &str = "devices.json";
+
+/// The guests' file in the engine's state.
+const GUESTS: &str = "guests.json";
+
+/// How many machines this one expects at once: more are refused, so the
+/// file stays small whatever asks.
+const GUESTS_MOST: usize = 16;
+
+/// How long a guest is expected at most, in ms: a day, for a Task that
+/// works for hours before it moves.
+const GUEST_FOR: i64 = 24 * 60 * 60 * 1000;
 
 /// The fact that a device was removed: its subject is the device's ID.
 pub const REMOVED: &str = "removed";
@@ -143,6 +163,32 @@ pub struct PairedDevice {
     pub machines: Vec<Machine>,
 }
 
+/// Another machine this one expects, to bring a Task (ADR 0125, decision
+/// 4), as this machine keeps it and as `devices.list` says it.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize, TS)]
+#[ts(export, export_to = "devices/")]
+pub struct Guest {
+    /// The device it is at this machine's door: its `hello` names it.
+    pub id: DeviceId,
+    /// What the Person reads that machine by: "arc".
+    pub name: String,
+    /// Its host key, public: Ed25519, 32 bytes, as base64url.
+    pub key: String,
+    /// The Project its Task comes into: it acts in no other.
+    pub project: ProjectId,
+    /// When it was expected, in ms since the epoch.
+    #[ts(type = "number")]
+    pub expected_at: i64,
+    /// The device whose session expected it; none for this machine's
+    /// console.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub expected_by: Option<DeviceId>,
+    /// When this machine expects it no more.
+    #[ts(type = "number")]
+    pub until: i64,
+}
+
 /// A device that asks to be paired, as `devices.asking` says it.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize, TS)]
 #[ts(export, export_to = "devices/")]
@@ -187,6 +233,9 @@ struct Kept {
     /// The devices as the file has them: the door reads them on every
     /// connection, so a change is put here only once it is written.
     known: Mutex<Vec<PairedDevice>>,
+    /// The machines this one expects, as their file has them.
+    guests: Mutex<Vec<Guest>>,
+    guests_file: PathBuf,
     /// Held by one change at a time, across its write.
     changing: Mutex<()>,
     removals: watch::Sender<u64>,
@@ -222,6 +271,11 @@ impl Paired {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
             Err(error) => return Err(error),
         };
+        // Guests that do not read are let go of: each is asked for again.
+        let guests_file = state.join(GUESTS);
+        let guests = (std::fs::read(&guests_file).ok())
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default();
         Ok(Paired(Arc::new(Kept {
             waiting: Mutex::new(Vec::new()),
             asking: watch::channel(Vec::new()).0,
@@ -230,6 +284,8 @@ impl Paired {
             file,
             owner,
             known: Mutex::new(known),
+            guests: Mutex::new(guests),
+            guests_file,
             changing: Mutex::new(()),
             removals: watch::channel(0).0,
             kept: watch::channel(0).0,
@@ -380,8 +436,95 @@ impl Paired {
         doors
     }
 
+    /// The machines this one expects now, the oldest first.
+    fn expected(&self) -> Vec<Guest> {
+        let now = now_ms();
+        let guests = self.0.guests.lock().unwrap();
+        guests
+            .iter()
+            .filter(|one| one.until > now)
+            .cloned()
+            .collect()
+    }
+
+    /// Expects the machine `expect` describes, by `by`'s session, none
+    /// for the console: a guest at the door from now on, for one move.
+    /// Expected already by that key for that Project, it is the same
+    /// guest, with its time begun anew.
+    fn expect(&self, expect: Expect, by: Option<DeviceId>) -> Result<Guest, Refusal> {
+        let name = expect.name.trim();
+        if name.is_empty() || name.chars().count() > NAME_MOST {
+            return Err(Refusal::invalid(format!(
+                "A machine's name has 1 to {NAME_MOST} characters."
+            )));
+        }
+        if !matches!(URL_SAFE_NO_PAD.decode(&expect.key), Ok(key) if key.len() == 32) {
+            return Err(Refusal::invalid(
+                "A machine's host key is an Ed25519 public key: 32 bytes, as base64url.",
+            ));
+        }
+        if expect.key == self.host_key_text() {
+            return Err(Refusal::invalid(
+                "That is this machine's own key: a Task moves within it with no guest.",
+            ));
+        }
+        let _changing = self.0.changing.lock().unwrap();
+        let now = now_ms();
+        let mut guests = self.expected();
+        let same = |one: &Guest| one.key == expect.key && one.project == expect.project;
+        let id = match guests.iter().position(same) {
+            Some(at) => guests.remove(at).id,
+            None => DeviceId::new(),
+        };
+        if guests.len() >= GUESTS_MOST {
+            return Err(Refusal::conflict(
+                "This machine expects too many Tasks now. Remove a machine it expects: banda devices list",
+            ));
+        }
+        let guest = Guest {
+            id,
+            name: name.to_owned(),
+            key: expect.key,
+            project: expect.project,
+            expected_at: now,
+            expected_by: by,
+            until: now + GUEST_FOR,
+        };
+        guests.push(guest.clone());
+        self.keep_guests(guests)?;
+        Ok(guest)
+    }
+
+    /// Expects the guest `device` no more: its sessions end. Whether it
+    /// was one.
+    fn unexpect(&self, device: DeviceId) -> Result<bool, Refusal> {
+        let _changing = self.0.changing.lock().unwrap();
+        let mut guests = self.expected();
+        let Some(at) = guests.iter().position(|one| one.id == device) else {
+            return Ok(false);
+        };
+        guests.remove(at);
+        self.keep_guests(guests)?;
+        self.0.removals.send_modify(|removed| *removed += 1);
+        Ok(true)
+    }
+
+    /// Writes the guests' file, whole, and only then has the door read
+    /// them so.
+    fn keep_guests(&self, guests: Vec<Guest>) -> Result<(), Refusal> {
+        let bytes = serde_json::to_vec_pretty(&guests).map_err(internal)?;
+        banda_kernel::host::write_private(&self.0.guests_file, &bytes).map_err(internal)?;
+        *self.0.guests.lock().unwrap() = guests;
+        self.0.kept.send_modify(|kept| *kept += 1);
+        Ok(())
+    }
+
     /// Removes `device`: its record stays, marked, and its sessions end.
+    /// A guest is expected no more, and keeps no record.
     fn remove(&self, device: DeviceId) -> Result<(), Refusal> {
+        if self.unexpect(device)? {
+            return Ok(());
+        }
         let _changing = self.0.changing.lock().unwrap();
         let mut known = self.0.known.lock().unwrap().clone();
         let Some(one) = (known.iter_mut()).find(|one| one.id == device && one.removed_at.is_none())
@@ -550,14 +693,29 @@ impl Devices for Paired {
     }
 
     fn device(&self, id: DeviceId) -> Option<Device> {
+        let key = |key: &str| URL_SAFE_NO_PAD.decode(key).ok()?.try_into().ok();
+        // A guest past its time stays known, so it is told why it gets
+        // no session, until the next change lets go of it.
+        if let Some(guest) = (self.0.guests.lock().unwrap().iter()).find(|one| one.id == id) {
+            return Some(Device {
+                key: key(&guest.key)?,
+                person: self.0.owner,
+                origin: None,
+                removed: false,
+                guest: Some(devices::Guest {
+                    project: guest.project,
+                    until: guest.until,
+                }),
+            });
+        }
         let known = self.0.known.lock().unwrap();
         let one = known.iter().find(|one| one.id == id)?;
-        let key = URL_SAFE_NO_PAD.decode(&one.key).ok()?.try_into().ok()?;
         Some(Device {
-            key,
+            key: key(&one.key)?,
             person: self.0.owner,
             origin: one.origin.clone(),
             removed: one.removed_at.is_some(),
+            guest: None,
         })
     }
 
@@ -693,6 +851,16 @@ banda_kernel::methods! {
         /// as this machine's devices change: where it reaches each, and
         /// as which device. None for a program on the machine.
         stream machines(Nothing) -> Vec<Machine>, Manage, read;
+        /// Expects another of the Person's machines, by its host key, to
+        /// bring one Task into this Project (ADR 0125, decision 4): it
+        /// comes in at this machine's door as a guest, calls only what a
+        /// move needs there, and is expected for a day at most. Answers
+        /// the device it is here, which its `hello` names, this machine's
+        /// host key, and where its door is reached.
+        command expect(Expect) -> Expected, Manage;
+        /// Said by a guest as its move ended, whichever way: this machine
+        /// expects it no more, and its session ends.
+        command leave(Nothing) -> (), Manage, guest;
         /// Says where a push reaches the device that asks while it is
         /// not looking, as its browser's subscription has it; with none,
         /// this machine pushes to it no more.
@@ -719,6 +887,33 @@ pub struct Answer {
     code: String,
 }
 
+/// The machine `devices.expect` is asked to expect.
+#[derive(Debug, Deserialize, JsonSchema, TS)]
+#[ts(export, export_to = "devices/")]
+pub struct Expect {
+    /// Its host key, public, as the device that asks pinned it: Ed25519,
+    /// 32 bytes, as base64url.
+    key: String,
+    /// What the Person reads that machine by.
+    name: String,
+    /// The Project of this machine its Task comes into.
+    project: ProjectId,
+}
+
+/// What `devices.expect` answers: how the machine it expects comes in.
+#[derive(Debug, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "devices/")]
+pub struct Expected {
+    /// The guest, as this machine keeps it: `id` is the device its
+    /// `hello` names.
+    pub guest: Guest,
+    /// This machine's host key, which its door proves.
+    pub host_key: String,
+    /// Where this machine's door is served beyond loopback now; none
+    /// where nothing serves it.
+    pub doors: Vec<String>,
+}
+
 /// What `devices.list` answers.
 #[derive(Debug, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "devices/")]
@@ -726,6 +921,9 @@ pub struct Listed {
     /// This machine's host key, public: Ed25519, as base64url.
     pub host_key: String,
     pub devices: Vec<PairedDevice>,
+    /// The machines it expects now, each to bring a Task (ADR 0125).
+    #[serde(default)]
+    pub guests: Vec<Guest>,
     /// Where this machine's door is served beyond loopback now, as
     /// `https://arc.example.ts.net`: none where nothing serves it.
     #[serde(default)]
@@ -779,15 +977,20 @@ pub struct Hand {
 }
 
 impl DevicesModule {
-    async fn list(&self, _: Call, _: Nothing) -> Result<Listed, Refusal> {
-        let doors = match self.paired.0.door.get() {
+    /// Where this machine's door is served beyond loopback now.
+    async fn doors(&self) -> Vec<String> {
+        match self.paired.0.door.get() {
             Some(port) => served::doors(*port).await,
             None => Vec::new(),
-        };
+        }
+    }
+
+    async fn list(&self, _: Call, _: Nothing) -> Result<Listed, Refusal> {
         Ok(Listed {
             host_key: self.paired.host_key_text(),
             devices: self.paired.listed(),
-            doors,
+            guests: self.paired.expected(),
+            doors: self.doors().await,
             pushed: self.paired.pushed(),
         })
     }
@@ -812,6 +1015,26 @@ impl DevicesModule {
             Ok(paired.remove(device)?)
         })
         .await
+    }
+
+    async fn expect(&self, call: Call, expect: Expect) -> Result<Expected, Refusal> {
+        let (paired, by) = (self.paired.clone(), call.device());
+        let guest = written(move || paired.expect(expect, by)).await?;
+        Ok(Expected {
+            guest,
+            host_key: self.paired.host_key_text(),
+            doors: self.doors().await,
+        })
+    }
+
+    async fn leave(&self, call: Call, _: Nothing) -> Result<(), Refusal> {
+        let (paired, guest) = (self.paired.clone(), asks(&call)?);
+        match written(move || paired.unexpect(guest)).await? {
+            true => Ok(()),
+            false => Err(Refusal::invalid(
+                "Only a machine this one expects says it leaves.",
+            )),
+        }
     }
 
     async fn asking(&self, _: Call, _: Nothing) -> Result<Stream, Refusal> {
@@ -919,6 +1142,10 @@ impl Module for DevicesModule {
 
     fn kind(&self, method: &str) -> Option<Kind> {
         Self::method_kind(method)
+    }
+
+    fn guests_reach(&self, method: &str) -> bool {
+        Self::method_guests(method)
     }
 
     async fn call(&self, call: Call, method: &str, params: Value) -> Result<Value, Refusal> {
@@ -1153,6 +1380,107 @@ mod tests {
             .collect();
         let device = Some(phone.id.to_string());
         assert_eq!(said, [(REMOVED.to_owned(), device, Value::Null)]);
+    }
+
+    #[test]
+    fn a_machine_is_expected_by_its_host_key_for_one_project_and_a_day_and_let_go_of() {
+        let state = tempfile::tempdir().unwrap();
+        let paired = Paired::open(state.path(), PersonId::new()).unwrap();
+        let (work, other) = (ProjectId::new(), ProjectId::new());
+        let expect = |key: &str, name: &str, project| Expect {
+            key: key.to_owned(),
+            name: name.to_owned(),
+            project,
+        };
+        let arc = URL_SAFE_NO_PAD.encode([3u8; 32]);
+        for (key, name) in [
+            ("not a key", "arc"),
+            (arc.as_str(), " "),
+            // Its own key is no other machine's.
+            (paired.host_key_text().as_str(), "this one"),
+        ] {
+            let refused = paired.expect(expect(key, name, work), None).unwrap_err();
+            assert_eq!(refused.code, banda_kernel::Code::Invalid, "{key} {name}");
+        }
+        let by = DeviceId::new();
+        let guest = paired
+            .expect(expect(&arc, " arc ", work), Some(by))
+            .unwrap();
+        assert_eq!((guest.name.as_str(), guest.project), ("arc", work));
+        assert_eq!(guest.expected_by, Some(by));
+        assert!(guest.until - guest.expected_at == GUEST_FOR);
+        // The door lets it in as a guest, in that Project, as the owner,
+        // from no page.
+        let known = paired.device(guest.id).unwrap();
+        assert_eq!(
+            (known.key, known.origin, known.removed),
+            ([3u8; 32], None, false)
+        );
+        let held = known.guest.unwrap();
+        assert_eq!((held.project, held.until), (work, guest.until));
+        // It is no paired device: the list says it apart.
+        assert!(paired.listed().is_empty());
+        assert_eq!(paired.expected(), std::slice::from_ref(&guest));
+
+        // Expected again for that Project it is the same guest; for
+        // another, another.
+        let again = paired.expect(expect(&arc, "arc", work), None).unwrap();
+        assert_eq!(again.id, guest.id);
+        let elsewhere = paired.expect(expect(&arc, "arc", other), None).unwrap();
+        assert_ne!(elsewhere.id, guest.id);
+        assert_eq!(paired.expected().len(), 2);
+
+        // Kept: an engine that starts again still expects them.
+        let reopened = Paired::open(state.path(), PersonId::new()).unwrap();
+        assert_eq!(reopened.expected().len(), 2);
+        assert!(reopened.device(guest.id).unwrap().guest.is_some());
+
+        // Let go of, as its move ended or the Person removed it, its
+        // sessions hear, and it is known no more.
+        let removals = paired.removals();
+        assert!(paired.unexpect(guest.id).unwrap());
+        assert!(removals.has_changed().unwrap());
+        assert!(paired.device(guest.id).is_none());
+        assert!(!paired.unexpect(guest.id).unwrap());
+        paired.remove(elsewhere.id).unwrap();
+        assert!(paired.expected().is_empty());
+
+        // Only so many at once.
+        for at in 0..GUESTS_MOST as u8 {
+            let key = URL_SAFE_NO_PAD.encode([100 + at; 32]);
+            paired.expect(expect(&key, "one", work), None).unwrap();
+        }
+        let full = paired.expect(expect(&arc, "arc", work), None).unwrap_err();
+        assert_eq!(full.code, banda_kernel::Code::Conflict);
+    }
+
+    #[test]
+    fn a_guest_past_its_time_is_expected_no_more() {
+        let state = tempfile::tempdir().unwrap();
+        let paired = Paired::open(state.path(), PersonId::new()).unwrap();
+        let past = Guest {
+            id: DeviceId::new(),
+            name: "arc".to_owned(),
+            key: URL_SAFE_NO_PAD.encode([3u8; 32]),
+            project: ProjectId::new(),
+            expected_at: now_ms() - GUEST_FOR - 1000,
+            expected_by: None,
+            until: now_ms() - 1000,
+        };
+        paired.keep_guests(vec![past.clone()]).unwrap();
+        // The list has it no more; the door still knows whom to tell.
+        assert!(paired.expected().is_empty());
+        assert!(paired.device(past.id).unwrap().guest.unwrap().until < now_ms());
+        assert!(!paired.unexpect(past.id).unwrap());
+        // The next change lets go of its record.
+        let key = URL_SAFE_NO_PAD.encode([4u8; 32]);
+        let expect = Expect {
+            key,
+            name: "devbox".to_owned(),
+            project: past.project,
+        };
+        paired.expect(expect, None).unwrap();
+        assert!(paired.device(past.id).is_none());
     }
 
     #[test]

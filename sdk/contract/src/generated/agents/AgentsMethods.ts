@@ -423,7 +423,8 @@ packed: CallMethod<PieceAsk, Piece>,
  * Keeps a piece of one of a move's files, carried from another
  * machine, in this Project's data: the next one, or one kept
  * already; `part` as `packed` takes it. Only a Person carries
- * one.
+ * one, or the machine it comes from, as this one's guest (ADR
+ * 0125, decision 4).
  */
 take_piece: CommandMethod<TakePiece, null>, 
 /**

@@ -170,6 +170,14 @@ pub trait Module: Send + Sync + 'static {
         false
     }
 
+    /// Whether a guest reaches `method`: another of the Person's machines,
+    /// let in at the door to bring one Task into one Project (ADR 0125,
+    /// decision 4). The lines of its `methods!` table marked `guest`,
+    /// `Self::method_guests(method)`; a guest calls nothing else.
+    fn guests_reach(&self, _method: &str) -> bool {
+        false
+    }
+
     /// Runs once a Project opens, after the outbox settled what a restart cut
     /// short and before any effect runs: a module can pick up its work here,
     /// and finds it as the last boot left it.

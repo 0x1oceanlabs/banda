@@ -125,5 +125,7 @@ pack_folder: CallMethod<PackFolder, PackedFolder>,
  * one it comes from was: the same branch at the same commit, the
  * snapshot's changes not committed. A folder with changes of its
  * own refuses, and a branch of that name that went another way.
+ * The machine it comes from asks it too, as this one's guest
+ * (ADR 0125, decision 4).
  */
 unpack_folder: CallMethod<UnpackFolder, null>, };

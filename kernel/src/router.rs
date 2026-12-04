@@ -100,6 +100,17 @@ fn seen(
     }
 }
 
+/// A guest (ADR 0125, decision 4), a machine that brings a Task, is held
+/// to what a move needs: `reached` says whether `method` is that.
+fn guest_only(guest: bool, reached: bool, method: &str) -> Result<(), Refusal> {
+    match guest && !reached {
+        true => Err(Refusal::forbidden(format!(
+            "A machine that brings a Task calls only what its move needs: {method} is not that."
+        ))),
+        false => Ok(()),
+    }
+}
+
 fn no_method(method: &str) -> Refusal {
     Refusal::invalid(format!("There is no method \"{method}\"."))
 }
@@ -255,6 +266,7 @@ impl Kernel {
             runs,
             device,
             copy: own_copy,
+            guest,
         } = caller.into();
         // The window's methods and the kernel's own are no Project's
         // module: a Copy named for one is a mistake, said so.
@@ -268,6 +280,7 @@ impl Kernel {
             && let Some(right) = Window::right(own)
         {
             no_copy()?;
+            guest_only(guest, false, method)?;
             access::decide(&participant, right, self.owner)?;
             return self.window.call(participant, own, params).await.map(plain);
         }
@@ -275,6 +288,7 @@ impl Kernel {
             && let Some(right) = Self::own_right(own)
         {
             no_copy()?;
+            guest_only(guest, false, method)?;
             access::within(only, project.or(only))?;
             access::decide(&participant, right, self.owner)?;
             let ask = Own {
@@ -287,9 +301,17 @@ impl Kernel {
         }
         let (module, rest, right) = self.method(method)?;
         let method = &*named(&*module, method, rest);
-        let (project, wall) = self.place(&*module, method, rest, project, only).await?;
+        guest_only(guest, module.guests_reach(rest), method)?;
+        if guest && project.is_some_and(|named| Some(named) != only) {
+            return Err(Refusal::forbidden(
+                "A machine that brings a Task works only in the Project it was expected in.",
+            ));
+        }
+        let (project, wall) = (self.place(&*module, method, rest, project, only, guest)).await?;
         let _moving = project.moving.read().await;
         let (module, right) = served(&project, &participant, &*module, method, rest, right)?;
+        // As the Project runs it now, which may be another module.
+        guest_only(guest, module.guests_reach(rest), method)?;
         let kind = module.kind(rest).ok_or_else(|| no_method(method))?;
         let scope = seen(&project, &*module, copy, own_copy.as_deref())?;
         if kind != Kind::Command {
@@ -420,7 +442,9 @@ impl Kernel {
             runs,
             device,
             copy: own_copy,
+            guest,
         } = caller.into();
+        guest_only(guest, false, method)?;
         if let Some(own) = method.strip_prefix("window.")
             && let Some(right) = Window::right(own)
         {
@@ -446,7 +470,7 @@ impl Kernel {
         }
         let (module, rest, right) = self.method(method)?;
         let method = &*named(&*module, method, rest);
-        let (project, wall) = self.place(&*module, method, rest, project, only).await?;
+        let (project, wall) = (self.place(&*module, method, rest, project, only, false)).await?;
         let (module, right) = served(&project, &participant, &*module, method, rest, right)?;
         access::decide(&participant, right, project.owner())?;
         let call = Call::new(
@@ -484,8 +508,12 @@ impl Kernel {
         project: ProjectId,
     ) -> Result<Arc<Project>, Refusal> {
         let Caller {
-            participant, only, ..
+            participant,
+            only,
+            guest,
+            ..
         } = caller.into();
+        guest_only(guest, false, "A Project's log")?;
         let project = match &self.machine {
             Some(machine) if machine.id() == project => {
                 // Its log holds every Project's Panes: no pass follows it.

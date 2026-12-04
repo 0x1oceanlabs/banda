@@ -997,6 +997,43 @@ mod tests {
         }
     }
 
+    /// A guest, a machine that brings a Task, reaches only the lines that
+    /// say `guest` (ADR 0125, decision 4): these alone, each with why. A
+    /// mark taken in error would let any machine the Person expects for
+    /// one move do more here as the Person, so a new one is added here
+    /// with its reason.
+    #[test]
+    fn only_these_methods_a_guest_reaches() {
+        let marked = [
+            (
+                "agents.take_piece",
+                "it carries the packed Task's files here, a piece at a time",
+            ),
+            (
+                "agents.unpack_task",
+                "it has this machine unpack the Task it carried",
+            ),
+            (
+                "agents.give_back",
+                "it takes its copy back out when the Task stayed where it was",
+            ),
+            (
+                "git.unpack_folder",
+                "it puts the folder's work the Task goes on with here, before the Task",
+            ),
+            (
+                "devices.leave",
+                "it says its move ended, so this machine expects it no more",
+            ),
+        ];
+        let reached: Vec<String> = (every_method().into_iter())
+            .filter(|(_, method)| method.guest)
+            .map(|(name, _)| name)
+            .collect();
+        let listed: Vec<&str> = marked.iter().map(|(name, _)| *name).collect();
+        assert_eq!(reached, listed, "the methods that say `guest`");
+    }
+
     /// The workspace forbids `unsafe` (`[workspace.lints]`), and a crate
     /// is held to that only as it takes the workspace's lints. These do
     /// not: each denies it and allows it where its manifest says, with
