@@ -51,6 +51,7 @@ export const DOES = {
   "agents.retry": "act",
   "agents.fork": "act",
   "agents.rewind": "act",
+  "agents.may_rewind": "read",
   "agents.answer": "act",
   "agents.attach": "act",
   "agents.image": "read",

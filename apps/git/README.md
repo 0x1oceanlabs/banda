@@ -80,7 +80,7 @@ turn's checkpoint "before", or none where there is no checkpoint, and
   driver cleans now, as Git LFS's. It cannot be undone.
 - A file made since that cannot be removed refuses it: the rest went
   back, and it may be asked again. With more new files than a checkpoint
-  takes in, there is no count and no rewind.
+  takes in, both refuse and say so.
 - The window asks `git.rewind` before `agents.rewind`, whose fact lets
   the checkpoints go.
 

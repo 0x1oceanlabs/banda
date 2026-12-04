@@ -15,7 +15,10 @@ export function MessageEntry({
   const body = item.body
   return item.author.kind === "person" ? (
     <PersonMessage
-      onEdit={edits && (() => acts.rewind(edits, item))}
+      onEdit={edits && ((files) => acts.rewind(edits, item, files))}
+      files={
+        edits && acts.rewindable ? () => acts.rewindable!(edits) : undefined
+      }
       text={body.text}
       images={body.images}
       about={about}

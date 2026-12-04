@@ -2922,6 +2922,14 @@ async fn a_threads_lanes_are_read_with_it_and_fork_and_rewind_wait_for_them() {
         refused.message,
         "The Task can go back once its sub-agents end."
     );
+    let refused = (world.call(world.person(), "agents.may_rewind", json!({ "turn": turn })))
+        .await
+        .unwrap_err();
+    assert_eq!(
+        refused.code,
+        Code::Conflict,
+        "asked first, it says the same"
+    );
 
     // The lane's edit counts in the turn it started in.
     let changes = |turn: Option<TurnId>| {
@@ -2976,6 +2984,11 @@ async fn a_threads_lanes_are_read_with_it_and_fork_and_rewind_wait_for_them() {
     assert_eq!(fork.edits.len(), 1);
     assert_ne!(fork.edits[0].id, edit);
 
+    // Asked only whether it may go back, it says so and nothing changes.
+    (world.call(world.person(), "agents.may_rewind", json!({ "turn": turn })))
+        .await
+        .unwrap();
+    assert_eq!(world.thread(&thread).await.turns.len(), view.turns.len());
     // Back to before its message, its lanes go with its turn.
     (world.call(world.person(), "agents.rewind", json!({ "turn": turn })))
         .await

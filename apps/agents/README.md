@@ -64,6 +64,12 @@ PR.
   made; the start's line shows that, its menu's foot says it and leads to
   the Project's settings, and the window says `copy` only as its Person
   chose for this Task.
+  "Edit from here" on a Thread in a Copy asks one thing more, "Revert
+  files too", off as it opens (ADR 0153): the Pane reads how many files
+  would change (`git.rewindable`), and with the box on asks whether the
+  Thread may go back (`agents.may_rewind`), then git for the
+  files (`git.rewind`), then the rewind itself; git's two are asked in
+  the Copy. A Thread in its Project's folder is asked as before.
 - **A Thread is a session with a Harness** (ADR 0006). The first message
   starts it: `agents.send` with a `harness` and no `task`. Its Harness is
   its own from then on, and each Thread gets an Agent ID of its own. A new

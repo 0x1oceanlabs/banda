@@ -211,6 +211,13 @@ fork: CommandMethod<OneTurn, Forked>,
  */
 rewind: CommandMethod<OneTurn, null>, 
 /**
+ * Whether `rewind` would take the Thread back to before a turn's
+ * message now: refused as it would be, and nothing changes. Asked
+ * before a Copy's files go back with it (ADR 0153), so a rewind
+ * that would be refused leaves them.
+ */
+may_rewind: CallMethod<OneTurn, null>, 
+/**
  * Answers a Question; `values` fill its form.
  */
 answer: CommandMethod<Answer, null>, 

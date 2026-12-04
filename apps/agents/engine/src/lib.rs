@@ -534,6 +534,11 @@ banda_kernel::methods! {
         /// that turn and the ones after it leave it, and its session goes
         /// back to the reply before (ADR 0027).
         command rewind(OneTurn) -> (), Write;
+        /// Whether `rewind` would take the Thread back to before a turn's
+        /// message now: refused as it would be, and nothing changes. Asked
+        /// before a Copy's files go back with it (ADR 0153), so a rewind
+        /// that would be refused leaves them.
+        call may_rewind(OneTurn) -> (), Read;
         /// Answers a Question; `values` fill its form.
         command answer(Answer) -> (), Decide;
         /// An image a message will carry.
@@ -1664,6 +1669,12 @@ impl Agents {
         call.command(move |tx| rewind(tx, author, turn)).await
     }
 
+    async fn may_rewind(&self, call: Call, OneTurn { turn }: OneTurn) -> Result<(), Refusal> {
+        let may = call.project().read(move |sql| rewinds_to(sql, turn));
+        may.await?;
+        Ok(())
+    }
+
     async fn retry(&self, call: Call, OneTurn { turn }: OneTurn) -> Result<Option<Sent>, Refusal> {
         let author = call.participant();
         call.command(move |tx| retry(tx, author, turn)).await
@@ -2588,21 +2599,33 @@ fn fork(tx: &mut Tx<'_>, author: Participant, turn: TurnId) -> Result<Forked, Er
     Ok(Forked { thread, title })
 }
 
-fn rewind(tx: &mut Tx<'_>, author: Participant, turn: TurnId) -> Result<(), Error> {
-    let found = turn_of(tx, turn)?;
+/// The Thread `turn` is of and the reply its session goes back to, none
+/// before its first message, when it may go back to before `turn`'s
+/// message; else why it may not.
+fn rewinds_to(
+    sql: &rusqlite::Connection,
+    turn: TurnId,
+) -> Result<(ThreadId, Option<String>), Error> {
+    let found =
+        store::turn(sql, turn)?.ok_or_else(|| Refusal::not_found("There is no such turn."))?;
     let thread = found.thread;
-    let turns = store::turns(tx.sql(), thread)?;
-    let lanes = store::lanes_at_work(tx.sql(), thread)?;
-    rules::may_rewind(turn, &turns, &store::openers(tx.sql(), thread)?, lanes)?;
+    let turns = store::turns(sql, thread)?;
+    let lanes = store::lanes_at_work(sql, thread)?;
+    rules::may_rewind(turn, &turns, &store::openers(sql, thread)?, lanes)?;
     // Its session goes back to the last reply before the message, or
     // starts anew before the first.
-    let reply = store::named_reply_before(tx.sql(), thread, found.message)?;
+    let reply = store::named_reply_before(sql, thread, found.message)?;
     let ran_before = (turns.iter().take_while(|one| one.id != turn))
         .any(|one| one.state != TurnState::Withdrawn);
     if reply.is_none() && ran_before {
         let cannot = "Its Agent named no reply before this message to go back to.";
         return Err(Refusal::conflict(cannot).into());
     }
+    Ok((thread, reply))
+}
+
+fn rewind(tx: &mut Tx<'_>, author: Participant, turn: TurnId) -> Result<(), Error> {
+    let (thread, reply) = rewinds_to(tx.sql(), turn)?;
     if let Some(evidence) = store::evidence::<acp::Evidence>(tx.sql(), thread)? {
         let back = evidence.forked_at(acp::ForkAt { message: reply });
         store::set_evidence(tx.sql(), thread, &back)?;
