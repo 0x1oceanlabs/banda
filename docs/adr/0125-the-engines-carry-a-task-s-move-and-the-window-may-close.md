@@ -69,14 +69,16 @@ over to the server and close the laptop, and the task goes on."
    - The device the Person asks from tells the other machine to expect
      the move: `devices.expect {key, project}`, with the host key of the
      Task's machine, which that device has pinned. It needs the Person
-     there, as pairing does. The answer says where that machine's door
-     is reached, its host key, and the shape it keeps a Task in.
+     there, as pairing does. The answer says the device the guest is
+     there, where that machine's door is reached, and its host key.
    - The door then lets that key in as a **guest**: it says `hello` as
-     any device does, and proves the key (ADR 0124's handshake,
+     any device does, as the device that answer named, and proves the key (ADR 0124's handshake,
      unchanged). A guest's session acts as the Person who expected it,
      and may call only what a move needs, in that one Project: take a
-     piece, unpack the folder's work, unpack the Task, give it back, and
-     send the Person's message along.
+     piece, unpack the folder's work, unpack the Task, give it back,
+     send the Person's message along, and say that it leaves. A module
+     marks those lines `guest` in its table of methods, and the kernel
+     refuses a guest every other, every stream and every log.
    - A guest is let in until its move ended, and a day at most. It is
      kept in the machine's state, so a Task that works for hours still
      arrives. `banda devices list` shows it, and the Person removes it as
@@ -93,8 +95,8 @@ over to the server and close the laptop, and the task goes on."
    a route: it may be gone.
 
 6. **The two machines agree before anything is packed.** The Task's
-   engine compares the other machine's shape with its own as the job
-   starts. One that differs refuses then, and names the machine to
+   engine asks the other machine's shape at its door as the job starts,
+   and compares it with its own. One that differs refuses then, and names the machine to
    update. The check at unpack stays, as the last guard.
 
 7. **The Person's message goes with the job.** "Move and go on" hands
@@ -157,7 +159,7 @@ over to the server and close the laptop, and the task goes on."
 Each step is its own PR, after this ADR.
 
 1. **The other machine's side.** The guest at the door (kernel and the
-   devices part), `devices.expect`, and the shape in its answer.
+   devices part), `devices.expect` and `devices.leave`.
 2. **The Task's engine.** The job: the ask, the wait, Stop and move
    now, the cancel, the carry over the door with the host key checked,
    the message sent along, the facts, and going on after a restart.
