@@ -344,8 +344,12 @@ banda_kernel::methods! {
         /// Project (`files.tree`, args `{"dir": "<path>"}`, with
         /// `"selected": "<name>"` to pick a row in it), or an App's screen
         /// (`apps.view`, args `{"app": "<id>", "view": "<name>"}`, with
-        /// `"args": {…}` when the view takes any). A web page opens with
-        /// `browser_open`, and its tab shows beside your Task.
+        /// `"args": {…}` when the view takes any), or a terminal with a
+        /// shell line typed at its prompt, which your Person runs with
+        /// Enter (`terminal.terminal`, args `{"line": "<line>"}` alone, of
+        /// one line): for a command only they can run, as one with
+        /// `sudo`. A web page opens with `browser_open`, and its tab
+        /// shows beside your Task.
         /// Only the args that choose what a Pane shows are yours to give;
         /// the rest are your Person's. Beside a Pane `panes` lists; left
         /// out, right of your Task, in its Group, when your Task is
@@ -502,12 +506,12 @@ pub struct SeenPane {
 #[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "workspaces/")]
 pub struct OpenPane {
-    /// The kind: `agents.task`, `git.diff`, `files.file`, `files.tree` or
-    /// `apps.view`.
+    /// The kind: `agents.task`, `git.diff`, `files.file`, `files.tree`,
+    /// `apps.view` or `terminal.terminal`.
     pub kind: String,
     /// The kind's own, an object, only those that choose what it shows:
     /// a Task's ID alone for a Task's Pane, a folder of your Project for
-    /// Files.
+    /// Files, a line alone for a terminal.
     #[schemars(with = "serde_json::Map<String, Value>")]
     pub args: Value,
     /// A Pane `panes` lists, to open it beside. Left out, right of your

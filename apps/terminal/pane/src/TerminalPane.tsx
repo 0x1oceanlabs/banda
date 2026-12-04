@@ -36,6 +36,7 @@ import { linkHint, outsideClick, outsideHint } from "@banda/ui/lib/links"
 import { problem as words } from "@banda/ui/lib/words"
 import { definePane, type PaneProps, PROGRAM_KEYS } from "@banda/ui/pane"
 import {
+  BotIcon,
   KeyboardOffIcon,
   PowerIcon,
   RotateCcwIcon,
@@ -84,6 +85,13 @@ export type TerminalArgs = {
    * forgotten, so a reload or a reconnect never types it: a reply's Run
    * (ADR 0063, decision 6; ADR 0106, decision 4). */
   typed?: string | null
+  /** A line an Agent wrote, which the engine types at the prompt of the
+   * shell this Pane's first open starts, with no Enter: that is the
+   * Person's. Then forgotten, as `typed` is. An Agent opens the Pane
+   * with this alone, so every other arg may be missing till the Pane
+   * fills them in, and its shell takes the Pane's ID, so every window
+   * that shows the Pane opens the one shell (ADR 0151). */
+  line?: string | null
   /** The Copy of its Project's folder its shell starts in, by its name
    * (ADR 0145, decision 10), as one a Task in a Copy runs a line in.
    * None starts in the Project's folder. */
@@ -120,12 +128,12 @@ export const NEW_TERMINAL: TerminalArgs = {
 export const terminalPane = definePane<TerminalArgs>({
   kind: "terminal.terminal",
   name: "Terminal",
-  title: (args) => args.title,
+  title: (args) => args.title ?? NEW_TERMINAL.title,
   // The Copy it is in, after what runs in it.
   detail: (args) => args.copy ?? null,
   // A line typed once is not what the Pane is: forgetting it keeps the
   // Pane, and its program.
-  identity: (args) => ({ ...args, typed: null }),
+  identity: (args) => ({ ...args, typed: null, line: null }),
   icon: TerminalIcon,
   start: NEW_TERMINAL,
   // The shell runs on its Project's machine and this device only draws
@@ -134,7 +142,7 @@ export const terminalPane = definePane<TerminalArgs>({
   // Its shell stops with it; one its machine did not hear, as it was
   // away, stops there once it is back (ADR 0106, decision 4).
   closed: ({ engine, project, args }) =>
-    args.terminal === null
+    args.terminal == null
       ? undefined
       : (args.copy === undefined ? engine : engine.in(args.copy)).call(
           "terminal.close",
@@ -147,7 +155,7 @@ export const terminalPane = definePane<TerminalArgs>({
 function TerminalPane({
   engine: whole,
   project,
-  args,
+  args: given,
   id,
   focused,
   update,
@@ -156,16 +164,20 @@ function TerminalPane({
   run,
   runs,
 }: PaneProps<TerminalArgs>) {
+  // One an Agent opened has its line alone: the rest is a new shell's.
+  const args: TerminalArgs = { ...NEW_TERMINAL, ...given }
   // In a Copy, its shell is the Copy's: it starts in its folder.
   const engine = args.copy === undefined ? whole : whole.in(args.copy)
-  const [chosen] = useState(newId)
+  const [picked] = useState(newId)
+  const chosen = args.line && id ? (id as TerminalId) : picked
   // The Pane that picks its shell's ID opened it just now. One that came
   // with an ID, restored after a restart, types no line: only the shell
   // its first open started takes one (ADR 0106, decision 4).
   const fresh = args.terminal === chosen
   useEffect(() => {
     if (args.terminal === null) update({ ...args, terminal: chosen })
-    else if (args.typed && !fresh) update({ ...args, typed: null })
+    else if ((args.typed || args.line) && !fresh)
+      update({ ...args, typed: null, line: null })
   })
   // Only a shell's: the engine follows what runs in front of a shell. It
   // changes too often to keep in the layout.
@@ -233,7 +245,8 @@ function TerminalPane({
       paste={can("edit.paste") ? () => run?.("edit.paste") : undefined}
       fresh={fresh}
       line={fresh ? (args.typed ?? null) : null}
-      lineTyped={() => update({ ...args, typed: null })}
+      offered={fresh ? (args.line ?? null) : null}
+      lineTyped={() => update({ ...args, typed: null, line: null })}
     />
   )
 }
@@ -268,6 +281,7 @@ function Screen({
   paste,
   fresh,
   line,
+  offered,
   lineTyped,
 }: {
   engine: Engine
@@ -298,6 +312,10 @@ function Screen({
   /** A line to type into the shell the first open starts; `lineTyped`
    * once it is, or once that open failed and it never will be. */
   line: string | null
+  /** A line an Agent wrote: the engine types it with no Enter as the
+   * first open starts the shell, and the Pane says whose it is till the
+   * Person's first key (ADR 0151). */
+  offered: string | null
   lineTyped: () => void
 }) {
   // The newest, so a title heard in a stream started earlier reaches the
@@ -376,6 +394,9 @@ function Screen({
   // a reconnect or a restart (ADR 0106, decision 4).
   const forget = useEffectEvent(lineTyped)
   const lineLeft = useRef(line)
+  const offeredLeft = useRef(offered)
+  // An Agent's line stands at the prompt, not run yet.
+  const [byAgent, setByAgent] = useState(false)
   // Once only in this Pane; the command's ID keeps it once everywhere.
   const sent = useRef(false)
   useEffect(() => {
@@ -460,12 +481,21 @@ function Screen({
       setNow(next)
     }
     const fail = (error: unknown) => told({ is: "gone", why: words(error) })
-    const start = () =>
-      call("terminal.open", {
+    // This open carried an Agent's line.
+    let offering = false
+    const start = () => {
+      // An Agent's line goes with the first open alone, whatever comes
+      // of it: a shell started again later is the Person's.
+      const line = offeredLeft.current
+      offeredLeft.current = null
+      if (line) offering = true
+      return call("terminal.open", {
         terminal,
         size: { cols: drawn?.cols ?? 80, rows: drawn?.rows ?? 24 },
         ...paneOf(),
+        ...(line ? { line } : {}),
       })
+    }
     // How much of the terminal's output this screen has drawn, as its
     // pieces said: after a reconnect the watch goes on from here, with no
     // screen again (`terminal.watch {after}`). None from an engine older
@@ -669,12 +699,15 @@ function Screen({
           if (text) {
             input.type(`${text}\r`)
             forget()
+          } else if (offering) {
+            setByAgent(true)
+            forget()
           }
           follow()
         },
         (error: unknown) => {
           if (left) return
-          if (lineLeft.current) forget()
+          if (lineLeft.current || offering) forget()
           lineLeft.current = null
           if (!(error instanceof Unreachable)) return fail(error)
           // Its machine is away: the pill says so, nothing here does. The
@@ -737,7 +770,11 @@ function Screen({
     <div ref={scope} className="relative flex h-full min-h-0 flex-col">
       {/* The refused key's words sit in the screen's corner, so they never
           cover the footer and its button. */}
-      <div className="relative flex min-h-0 flex-1 flex-col">
+      <div
+        className="relative flex min-h-0 flex-1 flex-col"
+        // The Person's first key in it: the line is theirs from here.
+        onKeyDownCapture={() => setByAgent(false)}
+      >
         <ContextMenu>
           <ContextMenuTrigger
             onContextMenu={(event) => {
@@ -772,6 +809,15 @@ function Screen({
             }
           />
         </ContextMenu>
+        {byAgent && !notSent && (
+          <div
+            role="status"
+            className="absolute right-2.5 bottom-2 z-10 inline-flex h-5 items-center gap-1.5 rounded-small border border-input bg-popover px-1.5 text-meta whitespace-nowrap shadow-float"
+          >
+            <BotIcon className="size-3.5 text-muted-foreground" />
+            <span>An Agent typed this line. Enter runs it.</span>
+          </div>
+        )}
         {notSent && (
           <div
             role="status"

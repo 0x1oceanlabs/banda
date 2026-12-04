@@ -34,8 +34,15 @@ open a terminal and paste it. Give it as one line in a block marked
 `sh`: the window shows Run on it, which opens a terminal beside your
 Task and runs the line there, so `sudo` asks for their password in it.
 A block of more lines, or of no language, has no Run: steps in order are
-one line joined with `&&`, or a block each. `act` with `terminal.new`
-opens an empty terminal; nothing you send types into it.
+one line joined with `&&`, or a block each.
+
+When they may not be reading your Task, as while you work on and need
+the command run to go on, open the terminal yourself: `open_pane` with
+`terminal.terminal` and args `{"line": "<line>"}` puts a new terminal
+beside your Task with the line typed at its prompt, and their Enter
+runs it. It is one line of plain text; you type into no terminal that
+is open, and read none: check what the command did yourself, or ask.
+`act` with `terminal.new` opens an empty one.
 
 ## GitHub in a Project not trusted
 

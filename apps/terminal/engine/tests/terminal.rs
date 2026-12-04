@@ -387,3 +387,42 @@ async fn a_terminal_belongs_to_its_project() {
     world.call("terminal.write", typed).await.unwrap();
     world.call("terminal.close", closing).await.unwrap();
 }
+
+/// A line an Agent wrote is typed once into the shell its open starts,
+/// and never run: the Enter is the Person's (ADR 0151, decision 2).
+#[tokio::test]
+async fn a_line_is_typed_once_into_a_new_terminal_and_not_run() {
+    let world = World::new().await;
+    let terminal = TerminalId::new();
+    let open = |line: &str| {
+        json!({
+            "terminal": terminal, "program": "sh",
+            "args": ["-c", "printf '> '; read said; echo \"ran [$said]\""],
+            "size": { "cols": 100, "rows": 30 }, "line": line,
+        })
+    };
+    world.call("terminal.open", open("echo hi")).await.unwrap();
+    let mut watching = world.watch(terminal).await;
+    let (screen, _) = until(&mut watching, |s| s.contains("echo hi")).await;
+    assert!(!screen.contains("ran ["), "nothing ran: {screen:?}");
+
+    // Another window that shows its Pane opens it too, and types nothing.
+    world.call("terminal.open", open("echo hi")).await.unwrap();
+    world
+        .call(
+            "terminal.write",
+            json!({ "terminal": terminal, "data": "\r" }),
+        )
+        .await
+        .unwrap();
+    let (screen, _) = until(&mut watching, |_| false).await;
+    assert!(screen.contains("ran [echo hi]"), "typed once: {screen:?}");
+
+    // A line that would run by itself opens nothing.
+    for runs in ["ls\r", "ls\nrm -rf ~", "ls\u{1b}[A"] {
+        let mut asked = open(runs);
+        asked["terminal"] = json!(TerminalId::new());
+        let refused = world.call("terminal.open", asked).await.unwrap_err();
+        assert_eq!(refused.code, Code::Invalid, "{runs:?}");
+    }
+}

@@ -13,4 +13,11 @@ export type Open = { terminal: TerminalId, program?: string, args?: Array<string
  * in `BANDA_PANE`, so `banda` opens a Pane from there (ADR 0134,
  * decision 4). None where no Pane does, as a dialog's terminal.
  */
-pane?: string, };
+pane?: string, 
+/**
+ * A line typed at the prompt of the shell this open starts, with no
+ * Enter: one an Agent wrote, which its Person runs (ADR 0151). Typed
+ * once, by the open that starts the shell: one that finds it running
+ * types nothing, so two windows that show its Pane type it once.
+ */
+line?: string, };
