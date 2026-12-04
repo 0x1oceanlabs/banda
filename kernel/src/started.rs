@@ -160,7 +160,7 @@ impl Started {
         self.ask_to_stop();
         let ended = async {
             let ended = self.wait().await;
-            self.process.emptied().await;
+            self.emptied().await;
             ended
         };
         if let Ok(ended) = tokio::time::timeout(grace, ended).await {

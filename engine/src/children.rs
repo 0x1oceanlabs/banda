@@ -40,15 +40,16 @@
 
 use crate::places::{Places, write_private_unsynced};
 use crate::run::{Before, Left};
+use banda_kernel::processes::{ended_within, runs, send, starts};
 use banda_kernel::{Environment, Fence, Input, Program, Pty, PtySize, Started, Whose};
-use rustix::process::{Pid, Signal, getpgid, getsid, kill_process};
+use rustix::process::{Pid, Signal, getpgid, getsid};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use sysinfo::{ProcessRefreshKind, ProcessStatus, ProcessesToUpdate, System, UpdateKind};
+use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
 /// The file in the state that holds the notes.
 const FILE: &str = "children.json";
@@ -61,9 +62,6 @@ const TERM_WITHIN: Duration = Duration::from_secs(3);
 
 /// How long what was killed is waited for, to say what still runs.
 const KILL_WITHIN: Duration = Duration::from_secs(1);
-
-/// How often it looks whether they ended.
-const LOOKS_EVERY: Duration = Duration::from_millis(50);
 
 /// The note of one program the engine started.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -449,42 +447,6 @@ fn under(
     found
 }
 
-/// Sends each of `signals` to each of `processes` that is still the one it
-/// was found as.
-fn send(processes: &BTreeMap<u32, u64>, signals: &[Signal]) {
-    for pid in still(processes).into_keys().filter(|&pid| pid > 1) {
-        let Some(process) = i32::try_from(pid).ok().and_then(Pid::from_raw) else {
-            continue;
-        };
-        for &signal in signals {
-            let _ = kill_process(process, signal);
-        }
-    }
-}
-
-/// Waits up to `within` for each of `processes` to end; returns those that
-/// still run.
-async fn ended_within(processes: &BTreeMap<u32, u64>, within: Duration) -> BTreeMap<u32, u64> {
-    let began = tokio::time::Instant::now();
-    loop {
-        let running = still(processes);
-        if running.is_empty() || began.elapsed() >= within {
-            return running;
-        }
-        tokio::time::sleep(LOOKS_EVERY).await;
-    }
-}
-
-/// Those of `processes` that still run as the ones found: of the same
-/// number, started at the same time.
-fn still(processes: &BTreeMap<u32, u64>) -> BTreeMap<u32, u64> {
-    let starts = starts(processes.keys().copied());
-    (processes.iter())
-        .filter(|&(pid, &started)| starts.get(pid) == Some(&(started, true)))
-        .map(|(&pid, &started)| (pid, started))
-        .collect()
-}
-
 /// This user's processes that run, as the system says.
 fn table() -> Table {
     let Ok(mut system) = System::new() else {
@@ -513,31 +475,6 @@ fn table() -> Table {
             Some((number, found))
         })
         .collect()
-}
-
-/// When each of `pids` started, in seconds since the epoch, and whether it
-/// still runs.
-fn starts(pids: impl IntoIterator<Item = u32>) -> HashMap<u32, (u64, bool)> {
-    let Ok(mut system) = System::new() else {
-        return HashMap::new();
-    };
-    let pids: Vec<sysinfo::Pid> = pids.into_iter().map(sysinfo::Pid::from_u32).collect();
-    system.refresh_processes_specifics(
-        ProcessesToUpdate::Some(&pids),
-        true,
-        ProcessRefreshKind::nothing().without_tasks(),
-    );
-    (system.processes().iter())
-        .map(|(pid, process)| (pid.as_u32(), (process.start_time(), runs(process))))
-        .collect()
-}
-
-/// Whether `process` runs: it neither ended nor waits to be waited for.
-fn runs(process: &sysinfo::Process) -> bool {
-    !matches!(
-        process.status(),
-        ProcessStatus::Zombie | ProcessStatus::Dead
-    )
 }
 
 fn number(pid: Pid) -> Option<u32> {
