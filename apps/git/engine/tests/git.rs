@@ -68,7 +68,9 @@ impl World {
     async fn engine(root: &std::path::Path, owner: PersonId, git: bool) -> (Arc<Kernel>, Asks) {
         let environment = Recorded::new(Local);
         let asks = environment.asks();
-        let builder = Kernel::builder(root, root.join(".data"), owner).environment(environment);
+        let builder = Kernel::builder(root, root.join(".data"), owner)
+            .environment(environment)
+            .copier(banda_git::copy::Worktrees);
         let builder = if git {
             builder.module(Git::new())
         } else {
@@ -2293,4 +2295,151 @@ async fn a_branch_that_went_another_way_there_takes_no_folders_work() {
     assert!(refused.message.contains("another way"), "{refused:?}");
     assert_eq!(run_git(&home_folder, &["status", "--porcelain"]), "");
     assert!(home_folder.join("theirs.txt").is_file());
+}
+
+/// A Copy of the world's Project named `name`, and its folder.
+async fn copy_of(world: &World, name: &str) -> PathBuf {
+    let made = (world.kernel)
+        .call(
+            Participant::Person(world.owner),
+            "projects.copy",
+            None,
+            Some(CommandId::new()),
+            json!({ "project": world.project, "name": name }),
+        )
+        .await
+        .unwrap();
+    PathBuf::from(made["folder"].as_str().unwrap())
+}
+
+/// `method` of git asked in the world's Copy `copy`, or in none.
+async fn in_copy(
+    world: &World,
+    copy: Option<&str>,
+    method: &str,
+    params: &Value,
+) -> Result<Value, Refusal> {
+    let person = Participant::Person(world.owner);
+    (world.kernel)
+        .answer_in(
+            person,
+            method,
+            Some(world.project),
+            copy,
+            None,
+            None,
+            params.clone(),
+        )
+        .await
+        .map(|answer| answer.value)
+}
+
+/// "Edit from here" with its files (ADR 0153): the Copy's work tree goes
+/// back to how it was as the turn began, and nothing else of the
+/// repository does.
+#[tokio::test]
+async fn a_copys_files_go_back_to_how_they_were_as_a_turn_began() {
+    let world = World::committed().await;
+    // Git for Windows would check the Copy's files out with CRLF.
+    world.git(&["config", "core.autocrlf", "false"]);
+    let folder = copy_of(&world, "quiet-3f2a").await;
+    let write = |path: &str, text: &str| {
+        let file = folder.join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+    };
+    let read = |path: &str| std::fs::read_to_string(folder.join(path)).ok();
+    let (thread, turn) = (ProjectId::new().to_string(), ProjectId::new().to_string());
+    let ask = json!({ "thread": thread, "turn": turn });
+    let copy = Some("quiet-3f2a");
+
+    world
+        .tell(json!({ "kind": "thread.started", "thread": thread, "copy": "quiet-3f2a" }))
+        .await;
+    // Before the turn: a change of the Person's not committed, which the
+    // checkpoint holds, and files git ignores, which it does not.
+    write(".gitignore", "ignored/\n.env\n");
+    write("a.txt", "one\nmine\nthree\n");
+    write("ignored/kept.txt", "before\n");
+    write(".env", "KEY=1\n");
+    // And a file a filter driver cleans, committed, which a checkpoint
+    // holds only as the index has it.
+    write(".gitattributes", "*.bin filter=keep\n");
+    write("big.bin", "v1\n");
+    run_git(&folder, &["add", ".gitattributes", "big.bin"]);
+    run_git(&folder, &["commit", "--quiet", "-m", "a filtered file"]);
+    world.say("turn.started", &thread, &turn).await;
+    world.checkpoints(1).await;
+
+    // No checkpoint of another turn; and while this one runs, no rewind,
+    // nor while a fork that works in the same Copy does.
+    let other = json!({ "thread": thread, "turn": ProjectId::new().to_string() });
+    let none = in_copy(&world, copy, "git.rewindable", &other).await;
+    assert_eq!(none.unwrap(), json!({}));
+    let working = in_copy(&world, copy, "git.rewind", &ask).await.unwrap_err();
+    assert_eq!(working.code, Code::Conflict);
+
+    // The turn changes a file, removes one, makes two, one in a folder of
+    // its own, commits a part of it, and writes where git ignores.
+    write("a.txt", "one\nits\nthree\n");
+    std::fs::remove_file(folder.join("d.txt")).unwrap();
+    write("new.txt", "new\n");
+    write("big.bin", "v2\n");
+    run_git(&folder, &["add", "new.txt", "big.bin"]);
+    run_git(&folder, &["commit", "--quiet", "-m", "the turn's"]);
+    write("made/deep/new.txt", "new\n");
+    write("ignored/kept.txt", "after\n");
+    // It stops ignoring a file that was there before it: in no checkpoint,
+    // so not one it made.
+    write(".gitignore", "ignored/\n");
+    world.say("turn.ended", &thread, &turn).await;
+    world.checkpoints(2).await;
+    let (fork, forks) = (ProjectId::new().to_string(), ProjectId::new().to_string());
+    world
+        .tell(json!({ "kind": "thread.started", "thread": fork, "copy": "quiet-3f2a" }))
+        .await;
+    world.say("turn.started", &fork, &forks).await;
+    world.checkpoints(3).await;
+    let working = in_copy(&world, copy, "git.rewind", &ask).await.unwrap_err();
+    assert_eq!(working.code, Code::Conflict, "its fork works there");
+    world.say("turn.ended", &fork, &forks).await;
+    world.checkpoints(4).await;
+    let head = run_git(&folder, &["rev-parse", "HEAD"]);
+    let index = std::fs::read(folder.join(run_git(&folder, &["rev-parse", "--git-path", "index"])));
+
+    // Only in the Copy the Thread started in.
+    for wrong in [None, Some("other")] {
+        if wrong.is_some() {
+            copy_of(&world, "other").await;
+        }
+        let refused = in_copy(&world, wrong, "git.rewind", &ask)
+            .await
+            .unwrap_err();
+        assert_eq!(refused.code, Code::Invalid, "{wrong:?}");
+    }
+
+    let differ = in_copy(&world, copy, "git.rewindable", &ask).await.unwrap();
+    // a, d, new and made/deep/new, and .gitignore with the .env it let in.
+    assert_eq!(differ, json!({ "files": 6 }));
+    in_copy(&world, copy, "git.rewind", &ask).await.unwrap();
+
+    assert_eq!(read("a.txt").as_deref(), Some("one\nmine\nthree\n"));
+    assert_eq!(read("d.txt").as_deref(), Some("doomed\n"));
+    assert_eq!(read("new.txt"), None);
+    assert!(
+        !folder.join("made").exists(),
+        "the folders it left empty go"
+    );
+    assert_eq!(read("ignored/kept.txt").as_deref(), Some("after\n"));
+    assert_eq!(read(".gitignore").as_deref(), Some("ignored/\n.env\n"));
+    assert_eq!(read(".env").as_deref(), Some("KEY=1\n"), "ignored then");
+    assert_eq!(read("big.bin").as_deref(), Some("v2\n"), "a filter's");
+    // The history and the index stay: the turn's commit is still `HEAD`.
+    assert_eq!(run_git(&folder, &["rev-parse", "HEAD"]), head);
+    let after = std::fs::read(folder.join(run_git(&folder, &["rev-parse", "--git-path", "index"])));
+    assert!(index.unwrap() == after.unwrap(), "the index was written");
+    // The Project's own folder is as it was.
+    assert_eq!(world.git(&["status", "--porcelain"]), "");
+    let again = in_copy(&world, copy, "git.rewindable", &ask).await.unwrap();
+    assert_eq!(again, json!({ "files": 0 }));
 }

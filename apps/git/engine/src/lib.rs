@@ -30,6 +30,7 @@ mod message;
 mod parse;
 mod refs;
 mod repo;
+mod rewind;
 mod run;
 mod stage;
 mod status;
@@ -39,7 +40,7 @@ use banda_kernel::{Call, Error, Kind, Module, ModuleProject, Nothing, Refusal, R
 use model::{
     ActAsk, BranchAsk, ChangeAsk, Commit, CommitsAsk, Contents, ContentsAsk, Diff, DiffAsk,
     FolderAsk, FolderFor, Message, PackFolder, PackedFolder, Progress, PromptAsk, Prompted, Ref,
-    RefsAsk, Status, SwitchAsk, UnpackFolder, UnpackedFolder, WrittenAsk,
+    RefsAsk, Rewindable, Status, SwitchAsk, TurnAsk, UnpackFolder, UnpackedFolder, WrittenAsk,
 };
 use repo::Repo;
 use serde_json::Value;
@@ -155,6 +156,17 @@ banda_kernel::methods! {
         /// Puts files, or the lines of one hunk, in the work tree back as
         /// the index has them; an untracked file goes. It cannot be undone.
         call revert(ChangeAsk) -> (), Run;
+        /// How many files of the Copy the call is in differ from how they
+        /// were as a turn of its Thread began, by the turn's checkpoint;
+        /// none where Banda kept no checkpoint (ADR 0153). Refused outside
+        /// a Copy, and for a Thread that did not start in that Copy.
+        call rewindable(TurnAsk) -> Rewindable, Read;
+        /// Puts the files of the Copy the call is in back as they were
+        /// when a turn of its Thread began: a file made since goes, one
+        /// changed or removed since is as it was. `HEAD`, the branch, the
+        /// index and the files git ignores stay. It cannot be undone, and
+        /// is refused while the Thread works.
+        call rewind(TurnAsk) -> (), Run;
         /// The status again each time it changes, first as it is now. It
         /// fetches the upstream's remote every 30 seconds meanwhile.
         stream watch(Nothing) -> Status, Read;
@@ -288,6 +300,21 @@ impl Git {
 
     async fn revert(&self, call: Call, ask: ChangeAsk) -> Result<(), Refusal> {
         self.change(call, stage::Act::Revert, ask).await
+    }
+
+    async fn rewindable(&self, call: Call, ask: TurnAsk) -> Result<Rewindable, Refusal> {
+        let repo = rewind::copy_of(call.project(), &ask.thread).await?;
+        let files = rewind::differ(&repo, &ask.thread, &ask.turn).await?;
+        Ok(Rewindable { files })
+    }
+
+    async fn rewind(&self, call: Call, ask: TurnAsk) -> Result<(), Refusal> {
+        let repo = rewind::copy_of(call.project(), &ask.thread).await?;
+        // Asked once it holds the repository: a turn that began while it
+        // waited is seen.
+        let _writing = self.writing.of(&repo.top).hold().await;
+        rewind::stopped(call.project()).await?;
+        rewind::rewind(&repo, &ask.thread, &ask.turn).await
     }
 
     async fn change(&self, call: Call, act: stage::Act, ask: ChangeAsk) -> Result<(), Refusal> {

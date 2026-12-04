@@ -60,6 +60,30 @@ for it); their refs are the repository's, which every Copy of it shares.
 A Diff whose args name a Copy asks all it asks in that Copy
 (`Engine.in`), as the one a Task in a Copy opens beside itself.
 
+A Copy's files go back to how they were as a turn of its Task began
+(ADR 0153; `rewind.rs`), for "Edit from here" with its files:
+`git.rewindable { thread, turn }` says how many files differ from the
+turn's checkpoint "before", or none where there is no checkpoint, and
+`git.rewind` makes the work tree what the checkpoint holds.
+
+- Both are asked in the Copy (`copy` in the call), and refuse a call in
+  none and a Thread that did not start in that Copy. `git.rewind`
+  refuses while a turn runs in that Copy, of its Thread or of a fork
+  that works there too, asked once it holds the repository.
+- A file changed or removed since is written as it was, through an index
+  of the engine's own; then each made since goes, with the folders it
+  leaves empty, read again once the rules of what git ignores are back
+  as they were. So a file ignored as the turn began, which no checkpoint
+  holds, is not taken for one made since.
+- `HEAD`, the branch and the Person's index stay, and so does what a
+  checkpoint does not hold: the files git ignores, and those a filter
+  driver cleans now, as Git LFS's. It cannot be undone.
+- A file made since that cannot be removed refuses it: the rest went
+  back, and it may be asked again. With more new files than a checkpoint
+  takes in, there is no count and no rewind.
+- The window asks `git.rewind` before `agents.rewind`, whose fact lets
+  the checkpoints go.
+
 ## Its decisions
 
 [The index](../../docs/adr/README.md) says which of them still bind.

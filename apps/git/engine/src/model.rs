@@ -585,3 +585,23 @@ pub struct Message {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub branch: Option<String>,
 }
+
+/// What `git.rewindable` and `git.rewind` are asked: a turn of a Thread
+/// that works in the Copy the call is in (ADR 0153).
+#[derive(Clone, Debug, Deserialize, TS)]
+#[ts(export, export_to = "git/")]
+pub struct TurnAsk {
+    pub thread: String,
+    pub turn: String,
+}
+
+/// What a rewind of a Copy's files to a turn's start would change.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "git/")]
+pub struct Rewindable {
+    /// How many files differ from how they were as the turn began; none
+    /// when Banda kept no checkpoint of it, so its files cannot go back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub files: Option<u32>,
+}

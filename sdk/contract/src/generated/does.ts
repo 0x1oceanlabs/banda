@@ -144,6 +144,8 @@ export const DOES = {
   "git.stage": "act",
   "git.unstage": "act",
   "git.revert": "act",
+  "git.rewindable": "read",
+  "git.rewind": "act",
   "git.watch": "read",
   "git.act": "act",
   "git.switch": "act",
