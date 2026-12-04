@@ -312,6 +312,7 @@ export function Shell({
                       // A first Pane started on an empty workspace opens as a
                       // key opens it, in its Project (ADR 0143, decision 2).
                       onStart={parts.open}
+                      started={tiling.moved}
                     />
                   )}
                   <Toaster />

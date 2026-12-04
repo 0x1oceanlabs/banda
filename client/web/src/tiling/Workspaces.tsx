@@ -43,6 +43,7 @@ export function Workspaces({
   onStep,
   onGo,
   onStart,
+  started,
 }: {
   workspaces: State
   /** The overview or the drawer covers them: no Pane has the focus. */
@@ -79,6 +80,8 @@ export function Workspaces({
    * in the bar does. */
   onGo: (id: string) => void
   onStart: (pane: PaneState, project: ProjectId) => void
+  /** The first start's Pane is not on its way any more (`Strip`). */
+  started: boolean
 }) {
   const root = useRef<HTMLDivElement>(null)
   // The stack's place, in workspaces: it moves on the look's spring.
@@ -244,6 +247,7 @@ export function Workspaces({
               frame={frame}
               onStep={onStep}
               onStart={onStart}
+              started={started}
             />
           </div>
         )
