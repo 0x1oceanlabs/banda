@@ -1,15 +1,16 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-04
 ---
 
 # A device joins a machine by asking at its door, and an invitation carries the door
 
-_Proposed. It serves story 1 and principles 5, 6 and 9 of
+_Accepted by Roma on 2026-12-04, with each of his three calls as
+recommended (at the end). It serves story 1 and principles 5, 6 and 9 of
 [what we build](../what-we-build.md). It amends ADR 0124, decisions 4 and
 6, and builds no part of ADR 0083, decision 6 (the Person key), which
-stays the end shape of who is the Person's. Three questions are Roma's,
-at the end. Code is cited from main at `a38ac858`._
+stays the end shape of who is the Person's. Code is cited from main at
+`a38ac858`._
 
 Roma, on 2026-12-04 (translated): "what problem can come up for someone
 who is not a developer? How do we make it convenient while there is no
@@ -173,16 +174,16 @@ status --json` and never runs `tailscale serve`
 
 ## Roma's calls
 
-1. **Does an invitation let a device in with no second Allow?**
-   Recommended: yes. The Person made it at that machine, for five minutes
+1. **Does an invitation let a device in with no second Allow?** Yes
+   (Roma, 2026-12-04). The Person made it at that machine, for five minutes
    and one device, and sent it themselves. With a second Allow it only
    saves typing an address.
-2. **Does the engine run `tailscale serve` itself?** Recommended: yes, by
-   the switch of decision 4. Without it a Person must run a command in a
+2. **Does the engine run `tailscale serve` itself?** Yes, by the switch
+   of decision 4 (Roma, 2026-12-04). Without it a Person must run a command in a
    terminal on each machine, which is what this ADR takes away. It is the
    first time Banda changes a setting of a program that is not its own.
-3. **Does the join go both ways by itself (decision 6)?** Recommended:
-   yes. The other answer is that the Person adds each machine again from
+3. **Does the join go both ways by itself (decision 6)?** Yes (Roma,
+   2026-12-04). The other answer is that the Person adds each machine again from
    each window, as arc's `hosts.toml` and the Mac's are written apart
    today.
 
