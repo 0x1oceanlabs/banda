@@ -22,4 +22,10 @@ tips: Array<string>,
 /**
  * The commits asked for that it has.
  */
-has: Array<string>, };
+has: Array<string>, 
+/**
+ * Whether what starts in its Project starts in a Copy (ADR 0145,
+ * decision 1): a Task that arrives there works in one too (ADR
+ * 0150, decision 1).
+ */
+in_copy: boolean, };

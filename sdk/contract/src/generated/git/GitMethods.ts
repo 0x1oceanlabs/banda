@@ -24,6 +24,7 @@ import type { RefsAsk } from "./RefsAsk";
 import type { Status } from "./Status";
 import type { SwitchAsk } from "./SwitchAsk";
 import type { UnpackFolder } from "./UnpackFolder";
+import type { UnpackedFolder } from "./UnpackedFolder";
 import type { WrittenAsk } from "./WrittenAsk";
 
 export type GitMethods = { 
@@ -123,9 +124,12 @@ pack_folder: CallMethod<PackFolder, PackedFolder>,
 /**
  * Takes a move's bundle carried here, and puts the folder as the
  * one it comes from was: the same branch at the same commit, the
- * snapshot's changes not committed. A folder with changes of its
- * own refuses, and a branch of that name that went another way.
- * The machine it comes from asks it too, as this one's guest
- * (ADR 0125, decision 4).
+ * snapshot's changes not committed. With `copy`, it makes a Copy
+ * of the folder by that name and puts that so, and the folder
+ * itself is not touched (ADR 0150); else a folder with changes
+ * of its own refuses. So does a branch of that name that went
+ * another way. It answers the Copy and the branch the work is
+ * on. The machine it comes from asks it too, as this one's
+ * guest (ADR 0125, decision 4).
  */
-unpack_folder: CallMethod<UnpackFolder, null>, };
+unpack_folder: CallMethod<UnpackFolder, UnpackedFolder>, };

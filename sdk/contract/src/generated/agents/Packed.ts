@@ -11,4 +11,14 @@ export type Packed = { move: string, thread: ThreadId, size: number, sha256: str
  * The account it runs on here, for the window to ask the other
  * machine for one of the same Harness before it carries anything.
  */
-harness?: Ran, };
+harness?: Ran, 
+/**
+ * The Copy it works in here: its work is packed there, and it works
+ * in a Copy where it arrives (ADR 0150, decision 2).
+ */
+copy?: string, 
+/**
+ * A name for the Copy it gets where it arrives, if it gets one: the
+ * one it works in here, else one from its title.
+ */
+copy_as: string, };

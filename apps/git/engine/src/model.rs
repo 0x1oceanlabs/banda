@@ -442,6 +442,11 @@ pub struct FolderFor {
     pub tips: Vec<String>,
     /// The commits asked for that it has.
     pub has: Vec<String>,
+    /// Whether what starts in its Project starts in a Copy (ADR 0145,
+    /// decision 1): a Task that arrives there works in one too (ADR
+    /// 0150, decision 1).
+    #[serde(default)]
+    pub in_copy: bool,
 }
 
 /// What `git.pack_folder` is asked: the move, the Thread whose snapshot
@@ -484,6 +489,28 @@ pub struct UnpackFolder {
     pub branch: Option<String>,
     pub head: String,
     pub sha256: String,
+    /// The name of a Copy to make of this Project's folder and to unpack
+    /// into, in place of the folder itself (ADR 0150, decisions 1 and 2):
+    /// for a Task that worked in a Copy, and for a folder with changes of
+    /// its own.
+    #[serde(default)]
+    #[ts(optional)]
+    pub copy: Option<String>,
+}
+
+/// What `git.unpack_folder` answers: where the folder's work is now.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "git/")]
+pub struct UnpackedFolder {
+    /// The Copy made for it, by the name it got here; none when it is
+    /// in the Project's own folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub copy: Option<String>,
+    /// The branch it is on; none for a detached `HEAD`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub branch: Option<String>,
 }
 
 /// What `git.switch` is asked: a branch here, or a remote's, which a

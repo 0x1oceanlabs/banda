@@ -4,4 +4,11 @@
  * What `git.unpack_folder` is asked: the move, its Thread, and the
  * folder as `pack_folder` answered it.
  */
-export type UnpackFolder = { move: string, thread: string, branch?: string, head: string, sha256: string, };
+export type UnpackFolder = { move: string, thread: string, branch?: string, head: string, sha256: string, 
+/**
+ * The name of a Copy to make of this Project's folder and to unpack
+ * into, in place of the folder itself (ADR 0150, decisions 1 and 2):
+ * for a Task that worked in a Copy, and for a folder with changes of
+ * its own.
+ */
+copy?: string, };

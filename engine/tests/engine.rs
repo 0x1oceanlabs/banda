@@ -2516,3 +2516,194 @@ fn a_move_asked_before_the_engine_restarts_is_carried_by_the_next() {
     assert!(moved.is_some(), "arc: {:?}", lines(&arc, here, &task));
     assert!(tasks(&arc, here).is_empty());
 }
+
+/// Runs git in `folder`, as a Person with a name would.
+#[cfg(unix)]
+fn git(folder: &Path, args: &[&str]) -> String {
+    let ran = Command::new("git")
+        .current_dir(folder)
+        .args(["-c", "user.name=Roma", "-c", "user.email=roma@banda.so"])
+        .args(args)
+        .env_remove("GIT_DIR")
+        .output()
+        .unwrap();
+    assert!(ran.status.success(), "git {args:?}: {ran:?}");
+    String::from_utf8(ran.stdout).unwrap()
+}
+
+#[cfg(unix)]
+#[test]
+fn a_task_in_a_copy_moves_with_its_copys_work_into_a_copy_and_a_busy_folder_there_is_not_touched() {
+    let (arc, devbox) = (Places::new(), Places::new());
+    let path = ssh_to_this_machine(arc._dir.path());
+    let hosts = "[[hosts]]\nname = \"devbox\"\nssh = \"roma@devbox\"\n";
+    std::fs::write(arc.config.join("hosts.toml"), hosts).unwrap();
+    let (arc_engine, _arc_stdin, arc_runs) = arc.serve_with(&[("PATH", &path)]);
+    let (devbox_engine, _devbox_stdin, _devbox_runs) = devbox.serve();
+    let _ends = (Ends(arc_engine), Ends(devbox_engine));
+
+    // One repository on both, and devbox's folder has work of its own.
+    let here = arc.ok("projects.create", None, json!({ "name": "Work" }));
+    let there = devbox.ok("projects.create", None, json!({ "name": "Work" }));
+    let (ours, theirs) = (
+        PathBuf::from(text(&here["folder"])),
+        PathBuf::from(text(&there["folder"])),
+    );
+    let (here, there) = (text(&here["id"]), text(&there["id"]));
+    std::fs::write(ours.join("feed.txt"), "one\n").unwrap();
+    git(&ours, &["init", "-q", "-b", "main"]);
+    git(&ours, &["add", "-A"]);
+    git(&ours, &["commit", "-qm", "First"]);
+    git(&theirs, &["init", "-q", "-b", "main"]);
+    git(
+        &theirs,
+        &["pull", "-q", &ours.display().to_string(), "main"],
+    );
+    // devbox's main went on since, so a Copy made there starts later
+    // than the one on arc did.
+    std::fs::write(theirs.join("later.txt"), "later\n").unwrap();
+    git(&theirs, &["add", "-A"]);
+    git(&theirs, &["commit", "-qm", "Later, on devbox"]);
+    std::fs::write(theirs.join("feed.txt"), "devbox's own\n").unwrap();
+
+    // A Task in a Copy on arc, at rest, with work that is not committed.
+    let sent = arc.ok(
+        "agents.send",
+        Some(here),
+        json!({ "harness": "fake", "text": "feed", "copy": true }),
+    );
+    let task = text(&sent["task"]).to_owned();
+    let copies = |places: &Places, project: &str| {
+        let listed = places.ok("projects.copies", None, json!({ "project": project }));
+        let all = listed.as_array().or(listed["copies"].as_array()).cloned();
+        all.expect("its Copies")
+    };
+    let made = copies(&arc, here);
+    assert_eq!(made.len(), 1, "{made:?}");
+    let copy = PathBuf::from(text(&made[0]["folder"]));
+    let rested = common::wait_for(Duration::from_secs(30), || {
+        let view = arc.ok("agents.task", Some(here), json!({ "thread": task }));
+        (view["turns"][0]["state"] == "done").then_some(())
+    });
+    assert!(rested.is_some(), "its turn ended");
+    std::fs::write(copy.join("feed.txt"), "one\ntwo\n").unwrap();
+    std::fs::write(copy.join("notes.txt"), "new\n").unwrap();
+    let branch = git(&copy, &["symbolic-ref", "--short", "HEAD"]);
+    let was = git(&copy, &["status", "--porcelain"]);
+
+    let expect = json!({ "key": arc_runs["host_key"], "name": "arc", "project": there });
+    let expected = devbox.ok("devices.expect", None, expect);
+    let to = json!({
+        "machine": "devbox", "host_key": expected["host_key"],
+        "device": expected["guest"]["id"], "project": there, "port": expected["port"],
+    });
+    let ask = json!({ "thread": task, "project": there, "name": "Work", "there": to });
+    arc.ok("agents.move_to", Some(here), ask);
+    let moved = common::wait_for(Duration::from_secs(60), || {
+        (tasks(&devbox, there).contains(&task) && tasks(&arc, here).is_empty()).then_some(())
+    });
+    assert!(moved.is_some(), "arc: {:?}", lines(&arc, here, &task));
+
+    // It works in a Copy on devbox, as its Copy on arc was: the branch,
+    // and the changes not committed. devbox's folder is as it was.
+    let landed = copies(&devbox, there);
+    assert_eq!(landed.len(), 1, "{landed:?}");
+    let arrived = PathBuf::from(text(&landed[0]["folder"]));
+    assert_eq!(git(&arrived, &["symbolic-ref", "--short", "HEAD"]), branch);
+    assert_eq!(git(&arrived, &["status", "--porcelain"]), was);
+    let read = |folder: &Path, name: &str| std::fs::read_to_string(folder.join(name)).unwrap();
+    assert_eq!(read(&arrived, "feed.txt"), "one\ntwo\n");
+    assert_eq!(read(&arrived, "notes.txt"), "new\n");
+    assert_eq!(read(&theirs, "feed.txt"), "devbox's own\n");
+    let listed = devbox.ok("agents.tasks", Some(there), json!({}));
+    assert_eq!(listed["tasks"][0]["copy"], landed[0]["name"]);
+    let said = lines(&devbox, there, &task).join(" ");
+    assert!(said.contains("a Copy of this Project's folder"), "{said}");
+    // The Copy it left on arc is removed: all of it went along.
+    let left = common::wait_for(Duration::from_secs(10), || {
+        copies(&arc, here).is_empty().then_some(())
+    });
+    assert!(left.is_some(), "arc keeps no Copy");
+    assert!(!copy.exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_task_that_moves_to_a_folder_with_changes_of_its_own_works_in_a_copy_there() {
+    let (arc, devbox) = (Places::new(), Places::new());
+    let path = ssh_to_this_machine(arc._dir.path());
+    let hosts = "[[hosts]]\nname = \"devbox\"\nssh = \"roma@devbox\"\n";
+    std::fs::write(arc.config.join("hosts.toml"), hosts).unwrap();
+    let (arc_engine, _arc_stdin, arc_runs) = arc.serve_with(&[("PATH", &path)]);
+    let (devbox_engine, _devbox_stdin, _devbox_runs) = devbox.serve();
+    let _ends = (Ends(arc_engine), Ends(devbox_engine));
+
+    let here = arc.ok("projects.create", None, json!({ "name": "Work" }));
+    let there = devbox.ok("projects.create", None, json!({ "name": "Work" }));
+    let (ours, theirs) = (
+        PathBuf::from(text(&here["folder"])),
+        PathBuf::from(text(&there["folder"])),
+    );
+    let (here, there) = (text(&here["id"]), text(&there["id"]));
+    std::fs::write(ours.join("feed.txt"), "one\n").unwrap();
+    git(&ours, &["init", "-q", "-b", "main"]);
+    git(&ours, &["add", "-A"]);
+    git(&ours, &["commit", "-qm", "First"]);
+    git(&theirs, &["init", "-q", "-b", "main"]);
+    git(
+        &theirs,
+        &["pull", "-q", &ours.display().to_string(), "main"],
+    );
+    std::fs::write(theirs.join("feed.txt"), "devbox's own\n").unwrap();
+
+    // A Task in arc's own folder, at rest, with work not committed.
+    let sent = arc.ok(
+        "agents.send",
+        Some(here),
+        json!({ "harness": "fake", "text": "feed" }),
+    );
+    let task = text(&sent["task"]).to_owned();
+    let rested = common::wait_for(Duration::from_secs(30), || {
+        let view = arc.ok("agents.task", Some(here), json!({ "thread": task }));
+        (view["turns"][0]["state"] == "done").then_some(())
+    });
+    assert!(rested.is_some(), "its turn ended");
+    std::fs::write(ours.join("feed.txt"), "one\ntwo\n").unwrap();
+
+    let expect = json!({ "key": arc_runs["host_key"], "name": "arc", "project": there });
+    let expected = devbox.ok("devices.expect", None, expect);
+    let to = json!({
+        "machine": "devbox", "host_key": expected["host_key"],
+        "device": expected["guest"]["id"], "project": there, "port": expected["port"],
+    });
+    let ask = json!({ "thread": task, "project": there, "name": "Work", "there": to });
+    arc.ok("agents.move_to", Some(here), ask);
+    let moved = common::wait_for(Duration::from_secs(60), || {
+        (tasks(&devbox, there).contains(&task) && tasks(&arc, here).is_empty()).then_some(())
+    });
+    assert!(moved.is_some(), "arc: {:?}", lines(&arc, here, &task));
+
+    // devbox made it a Copy, named from its words. Its folder has `main`
+    // checked out, so the Copy keeps the branch made with it, at the
+    // same commit, with the work not committed.
+    let listed = devbox.ok("projects.copies", None, json!({ "project": there }));
+    let landed = listed.as_array().or(listed["copies"].as_array()).cloned();
+    let landed = landed.expect("its Copies");
+    assert_eq!(landed.len(), 1, "{landed:?}");
+    let (name, arrived) = (
+        text(&landed[0]["name"]),
+        PathBuf::from(text(&landed[0]["folder"])),
+    );
+    assert!(name.starts_with("feed-"), "{name}");
+    let branch = git(&arrived, &["symbolic-ref", "--short", "HEAD"]);
+    assert_eq!(branch.trim(), format!("banda/{name}"));
+    assert_eq!(
+        git(&arrived, &["rev-parse", "HEAD"]),
+        git(&ours, &["rev-parse", "HEAD"])
+    );
+    let read = |folder: &Path| std::fs::read_to_string(folder.join("feed.txt")).unwrap();
+    assert_eq!(read(&arrived), "one\ntwo\n");
+    assert_eq!(read(&theirs), "devbox's own\n");
+    // arc's folder is as it was: the work is not taken out of it.
+    assert_eq!(read(&ours), "one\ntwo\n");
+}

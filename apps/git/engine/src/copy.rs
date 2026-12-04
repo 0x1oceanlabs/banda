@@ -42,6 +42,11 @@ const INCLUDE_WALK: Duration = Duration::from_secs(120);
 /// starts from the remote's branch as it is here.
 const FETCH: Duration = Duration::from_secs(20);
 
+/// The branch a Copy named `name` is made with (ADR 0145, decision 8).
+pub fn branch_of(name: &str) -> String {
+    format!("banda/{name}")
+}
+
 impl Repo {
     /// Makes a Copy in `folder`, which is not there yet, on a new `branch`:
     /// from the tip of the default branch on its primary remote, fetched
@@ -394,7 +399,7 @@ impl banda_kernel::Copier for Worktrees {
         name: &str,
     ) -> Result<banda_kernel::Made, Refusal> {
         let repo = copied(of, environment).await?;
-        let made = repo.copy(folder, &format!("banda/{name}")).await?;
+        let made = repo.copy(folder, &branch_of(name)).await?;
         Ok(banda_kernel::Made {
             branch: Some(made.branch),
             base: Some(made.base),

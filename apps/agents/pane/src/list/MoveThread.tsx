@@ -119,6 +119,7 @@ function MoveThread({
       machine: nameOf(listed.host),
       name: own?.name ?? "its Project",
       ...(listed.host !== undefined && { host: listed.host }),
+      ...(listed.copy !== undefined && { copy: listed.copy }),
     },
     to: {
       engine: window.sessionOf(to.project),
@@ -149,8 +150,13 @@ function MoveThread({
   const said: Said =
     heard && heard.of === to?.project ? heard.said : { kind: "asking" }
 
+  // Its Copy is of its Project's folder: it goes to another machine with
+  // the Thread, and to no other Project of this one (ADR 0150, decision
+  // 4).
+  const held = picked !== undefined && !across && listed.copy !== undefined
   const ready =
     picked !== undefined &&
+    !held &&
     (!across || said.kind === "goes" || said.kind === "stays")
   /** Asks for the move, and for its turn's stop first with `stop`. */
   const go = (stop = false) => {
@@ -189,7 +195,7 @@ function MoveThread({
   const shown = groups.filter(
     ({ machine, places }) => places.length > 0 || machine.state === "away"
   )
-  const stops = across && (said.kind === "refused" || said.kind === "failed")
+  const stops = across && said.kind === "failed"
   const works = busy(listed.mark)
   const who = listed.by ?? "its Agent"
   return (
@@ -283,7 +289,17 @@ function MoveThread({
               ))}
             </div>
           )}
-          {picked && !across && (
+          {held && (
+            <p className="flex gap-2">
+              <CircleAlertIcon className="mt-0.5 size-4 shrink-0 text-destructive" />
+              <span>
+                It works in a Copy of this Project's folder, which goes to no
+                other Project of {nameOf(listed.host)}. It moves to another
+                machine with its Copy's work.
+              </span>
+            </p>
+          )}
+          {picked && !across && !held && (
             <p className="text-muted-foreground">
               {who} works in {picked.name} from now on. What it changed here
               stays in this folder.
@@ -305,7 +321,11 @@ function MoveThread({
                 </dd>
                 <dt className="text-muted-foreground">Folder</dt>
                 <dd aria-live="polite">
-                  <Folder said={said} from={nameOf(listed.host)} />
+                  <Folder
+                    said={said}
+                    from={nameOf(listed.host)}
+                    to={{ name: picked.name, machine: nameOf(picked.host) }}
+                  />
                 </dd>
               </dl>
               <Textarea
@@ -357,7 +377,15 @@ function MoveThread({
 
 /** What the move does with the folder's work, in a line or two, where
  * it goes or stays. */
-function Folder({ said, from }: { said: Said; from: string }) {
+function Folder({
+  said,
+  from,
+  to,
+}: {
+  said: Said
+  from: string
+  to: { name: string; machine: string }
+}) {
   switch (said.kind) {
     case "asking":
       return (
@@ -388,14 +416,19 @@ function Folder({ said, from }: { said: Said; from: string }) {
           )}
           {branch ? work : `The folder's work, ${work}`}
           <span className="block text-muted-foreground">
-            Ignored files stay on {from}.
+            {said.copy === "had"
+              ? `It works in a Copy on ${from}, and in one on ${to.machine} from now on. Its Copy on ${from} is removed once it arrived: all of it went along but ignored files.`
+              : said.copy === "busy"
+                ? `${to.name} on ${to.machine} has changes of its own, so the Task works in a Copy there. Ignored files stay on ${from}.`
+                : said.copy === "starts"
+                  ? `Tasks in ${to.name} on ${to.machine} work in Copies, so it works in one there. Ignored files stay on ${from}.`
+                  : `Ignored files stay on ${from}.`}
           </span>
         </>
       )
     }
     case "stays":
       return <span className="text-muted-foreground">{said.why}</span>
-    case "refused":
     case "failed":
       return null
   }

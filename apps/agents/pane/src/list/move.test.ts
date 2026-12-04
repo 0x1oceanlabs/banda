@@ -6,7 +6,12 @@ import { ask, type Looked, look, type Way } from "./move"
 const THREAD = "t1" as ThreadId
 const [HERE, THERE] = ["s1" as ProjectId, "s2" as ProjectId]
 
-type Asked = [machine: string, method: string, params: Record<string, unknown>]
+type Asked = [
+  machine: string,
+  method: string,
+  params: Record<string, unknown>,
+  copy?: string,
+]
 
 /**
  * Two machines' engines, which answer as engines do and keep what they
@@ -18,8 +23,18 @@ function machines(
   folders = { m1pro: {}, devbox: {} } as Record<string, object>
 ) {
   const asked: Asked[] = []
-  const answer = (machine: string, method: string, params: object) => {
-    asked.push([machine, method, params as Record<string, unknown>])
+  const answer = (
+    machine: string,
+    method: string,
+    params: object,
+    copy?: string
+  ) => {
+    asked.push([
+      machine,
+      method,
+      params as Record<string, unknown>,
+      ...(copy === undefined ? [] : [copy]),
+    ] as Asked)
     const given = answers[`${machine}:${method}`] ?? answers[method]
     if (given instanceof Error) return Promise.reject(given)
     if (given !== undefined)
@@ -43,7 +58,8 @@ function machines(
   }
   const engine = (machine: string) =>
     ({
-      call: (method: string, params: object) => answer(machine, method, params),
+      call: (method: string, params: object, options?: { copy?: string }) =>
+        answer(machine, method, params, options?.copy),
       commandAt: (method: string, params: object) =>
         answer(machine, method, params).then((answer) => ({ answer, at: 1 })),
     }) as unknown as Engine
@@ -109,14 +125,22 @@ test("the Thread moves alone where a folder is no repository, or the other has n
   })
 })
 
-test("a folder there with changes of its own refuses the move, and nothing is packed", async () => {
-  const { way, methods } = machines({}, { devbox: { free: false } })
-  const looked = await look(way)
-  expect(looked).toEqual({
-    kind: "refused",
-    why: "banda on devbox has changes that are not committed: commit or stash them there, then move the Task.",
-  })
-  expect(methods().some((asked) => asked.includes("pack"))).toBe(false)
+test("a folder there with changes of its own, a Project that starts in Copies, and a Thread in a Copy each take the work into a Copy there", async () => {
+  const busy = machines({}, { devbox: { free: false } })
+  expect(await look(busy.way)).toEqual({ ...goes, copy: "busy" })
+  const starts = machines({}, { devbox: { in_copy: true } })
+  expect(await look(starts.way)).toEqual({ ...goes, copy: "starts" })
+  // A Thread in a Copy: its Copy's folder is the one asked.
+  const { way, asked } = machines({}, { devbox: { free: false } })
+  const had = { ...way, from: { ...way.from, copy: "feed-3f2a" } }
+  expect(await look(had)).toEqual({ ...goes, copy: "had" })
+  expect(
+    asked.map(([machine, method, , copy]) => [machine, method, copy])
+  ).toEqual([
+    ["m1pro", "git.folder_for", "feed-3f2a"],
+    ["devbox", "git.folder_for", undefined],
+    ["m1pro", "git.status", "feed-3f2a"],
+  ])
 })
 
 test("a move to another machine has it expect the Thread's, then asks the Thread's engine with what it answered", async () => {
