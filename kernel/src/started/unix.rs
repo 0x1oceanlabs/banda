@@ -4,17 +4,17 @@
 //! `setsid` does, a daemon, tmux or an editor's window, lives on.
 
 use super::Pipes;
-use rustix::process::{Pid, Signal, kill_process, kill_process_group};
+use crate::processes::{LOOKS_EVERY, runs, send, starts, still};
+use rustix::process::{Pid, Signal, kill_process_group};
 use std::collections::BTreeMap;
 use std::io;
 use std::process::ExitStatus;
 use std::time::Duration;
-use sysinfo::{ProcessRefreshKind, ProcessStatus, ProcessesToUpdate, System};
+use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
 use tokio::process::{Child, Command};
 
-/// How often it first looks whether its session is empty, and at most:
-/// each look waits twice the last, as a job may run on for hours.
-const LOOKS_EVERY: Duration = Duration::from_millis(50);
+/// How long [`Process::emptied`] waits at most between its looks: each
+/// waits twice the last, as a job may run on for hours.
 const LOOKS_AT_MOST: Duration = Duration::from_secs(2);
 
 /// A program on Unix, and the group it leads.
@@ -42,11 +42,12 @@ impl Process {
     }
 
     pub(super) fn on_terminal(child: Child) -> Process {
-        let mut process = Process::of(child, true);
-        if let Some(leader) = process.child.id() {
-            process.since = starts([leader]).get(&leader).copied();
+        let leader = child.id();
+        let since = leader.and_then(|leader| Some(starts([leader]).get(&leader)?.0));
+        Process {
+            since,
+            ..Process::of(child, true)
         }
-        process
     }
 
     fn of(child: Child, terminal: bool) -> Process {
@@ -72,31 +73,37 @@ impl Process {
         self.child.wait().await
     }
 
-    /// TERM to its group, with HUP before it on a terminal, while it runs;
-    /// and on a terminal to all in its session, with CONT for one stopped
-    /// by job control, even once it ended.
+    /// TERM to its group, with HUP before it on a terminal, while it runs.
+    /// On a terminal whose start the system said, to all in its session
+    /// instead, with CONT for one stopped by job control, even once it
+    /// ended.
     pub(super) fn ask_to_stop(&mut self) {
-        if self.child.id().is_some() {
-            if self.group.is_none() {
-                let _ = self.child.start_kill();
-            } else {
-                if self.terminal {
-                    self.signal(Signal::HUP);
-                }
-                self.signal(Signal::TERM);
-            }
+        if self.since.is_some() {
+            return send(&self.session(), &[Signal::HUP, Signal::TERM, Signal::CONT]);
         }
-        self.send(&[Signal::HUP, Signal::TERM, Signal::CONT]);
+        if self.child.id().is_none() {
+            return;
+        }
+        if self.group.is_none() {
+            let _ = self.child.start_kill();
+            return;
+        }
+        if self.terminal {
+            self.signal(Signal::HUP);
+        }
+        self.signal(Signal::TERM);
     }
 
-    /// KILL to its group, and to it, should it have left the group. On a
-    /// terminal, to all in its session, and to its group only while it
-    /// runs: once its session is gone, its number may be another's.
+    /// KILL to its group, and to it, should it have left the group; on a
+    /// terminal whose start the system said, to all in its session
+    /// instead: once its session is gone, its group's number may be
+    /// another's.
     pub(super) fn kill(&mut self) {
-        if !self.terminal || self.child.id().is_some() {
+        if self.since.is_some() {
+            send(&self.session(), &[Signal::KILL]);
+        } else {
             self.signal(Signal::KILL);
         }
-        self.send(&[Signal::KILL]);
         let _ = self.child.start_kill();
     }
 
@@ -105,24 +112,21 @@ impl Process {
     pub(super) async fn emptied(&self) {
         let mut every = LOOKS_EVERY;
         loop {
-            let in_it = self.session();
-            if in_it.is_empty() {
-                return;
-            }
-            loop {
-                let starts = starts(in_it.keys().copied());
-                let running = |(pid, started): (&u32, &u64)| starts.get(pid) == Some(started);
-                if !in_it.iter().any(running) {
-                    break;
-                }
+            let mut in_it = self.session();
+            while !in_it.is_empty() {
                 tokio::time::sleep(every).await;
                 every = (every * 2).min(LOOKS_AT_MOST);
+                in_it = still(&in_it);
+            }
+            if self.session().is_empty() {
+                return;
             }
         }
     }
 
     /// What runs in the session it leads on a terminal, by number and
-    /// start: none for a program not on a terminal.
+    /// start: none for a program not on a terminal, or whose start the
+    /// system said not.
     fn session(&self) -> BTreeMap<u32, u64> {
         let (Some(leader), Some(since)) = (self.group, self.since) else {
             return BTreeMap::new();
@@ -146,19 +150,6 @@ impl Process {
             .collect()
     }
 
-    /// Sends each of `signals` to each process in its session on a
-    /// terminal.
-    fn send(&self, signals: &[Signal]) {
-        for pid in self.session().into_keys() {
-            let Some(pid) = i32::try_from(pid).ok().and_then(Pid::from_raw) else {
-                continue;
-            };
-            for &signal in signals {
-                let _ = kill_process(pid, signal);
-            }
-        }
-    }
-
     /// Sends `signal` to each process in its group; a group already gone
     /// stays so.
     fn signal(&self, signal: Signal) {
@@ -166,29 +157,4 @@ impl Process {
             let _ = kill_process_group(group, signal);
         }
     }
-}
-
-/// When each of `pids` that runs started, in seconds since the epoch.
-fn starts(pids: impl IntoIterator<Item = u32>) -> BTreeMap<u32, u64> {
-    let Ok(mut system) = System::new() else {
-        return BTreeMap::new();
-    };
-    let pids: Vec<sysinfo::Pid> = pids.into_iter().map(sysinfo::Pid::from_u32).collect();
-    system.refresh_processes_specifics(
-        ProcessesToUpdate::Some(&pids),
-        true,
-        ProcessRefreshKind::nothing().without_tasks(),
-    );
-    (system.processes().iter())
-        .filter(|(_, process)| runs(process))
-        .map(|(pid, process)| (pid.as_u32(), process.start_time()))
-        .collect()
-}
-
-/// Whether `process` runs: it neither ended nor waits to be waited for.
-fn runs(process: &sysinfo::Process) -> bool {
-    !matches!(
-        process.status(),
-        ProcessStatus::Zombie | ProcessStatus::Dead
-    )
 }
