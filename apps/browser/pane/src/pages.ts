@@ -614,6 +614,19 @@ export type Holder = {
 /** The tabs a browser Pane holds now, by their pages' IDs. */
 const held = new Map<string, Holder>()
 
+/** Where a page that no browser Pane holds sends the pages it opens, by
+ * its ID: an App's site, which is no tab (`SitePane`). */
+const opening = new Map<string, (url: string) => void>()
+
+/** Sends what the page of `id` opens to `open`, until what it returns is
+ * called. */
+export function opensTo(id: string, open: (url: string) => void): () => void {
+  opening.set(id, open)
+  return () => {
+    if (opening.get(id) === open) opening.delete(id)
+  }
+}
+
 /**
  * Keeps the pages of `ids` while a Pane holds them, shown or not, and
  * hands it what they open; returns how to let go. The window lets a
@@ -817,7 +830,8 @@ function hear(news: PageNews): void {
   else if (news.kind === "lent") page.lend(news.lend)
   else if (news.kind === "open") {
     const { url, background } = news
-    holder?.open(url, { from: page.id, background })
+    if (holder) holder.open(url, { from: page.id, background })
+    else opening.get(page.id)?.(url)
   } else if (news.kind === "select") holder?.show(page.id)
   else holder?.close(page.id)
 }

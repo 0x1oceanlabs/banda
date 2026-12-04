@@ -2,9 +2,13 @@
  * words typed as a page, the address or a search for them. Its tabs and
  * history come later. */
 import { useLayoutEffect, useMemo } from "react"
+import { useRead } from "@banda/ui/hooks/use-read"
 import type { FindProps, MenuRow, Source } from "@banda/ui/module"
-import { GlobeIcon } from "lucide-react"
+import { paneOf } from "@banda/ui/pane"
+import { AppWindowIcon, GlobeIcon } from "lucide-react"
 import { isAddress, useAddressOf } from "./address"
+import { siteOf } from "./desktop"
+import { sitePane } from "./SitePane"
 
 export const webSource: Source = {
   id: "browser.web",
@@ -37,6 +41,53 @@ function FindWeb({ words, at, found }: FindProps) {
           ],
     [entered, words, project, addressOf]
   )
+  useLayoutEffect(() => found(rows), [found, rows])
+  return null
+}
+
+/** The Apps of this machine that are a site (ADR 0148, decision 4), by
+ * name: Enter opens the App's Pane in the Project the menu looks in. */
+export const sitesSource: Source = {
+  id: "browser.sites",
+  label: "Apps",
+  Find: FindSites,
+}
+
+function FindSites({ words, at, found }: FindProps) {
+  const { engine, project } = at
+  // Read as the Person starts to type, each time: an App may have been
+  // installed or removed since, and the sources are drawn while the menu
+  // is shut too.
+  const typing = words !== ""
+  const read = useMemo(
+    () => (typing ? () => engine.call("apps.installed", {}) : null),
+    [engine, typing]
+  )
+  const apps = useRead(read)
+  const rows = useMemo((): MenuRow[] => {
+    if (!typing || apps.state !== "ready") return []
+    const typed = words.toLowerCase()
+    return apps.value.flatMap((app): MenuRow[] => {
+      const { web } = app
+      if (!web || !app.name.toLowerCase().includes(typed)) return []
+      return [
+        {
+          id: `browser.site.${app.id}`,
+          title: app.name,
+          detail: siteOf(web),
+          icon: (
+            <AppWindowIcon className="size-4 shrink-0 text-muted-foreground" />
+          ),
+          run: (window) =>
+            window.open(
+              paneOf(sitePane, { app: app.id, name: app.name, url: web }),
+              project,
+              { again: false }
+            ),
+        },
+      ]
+    })
+  }, [typing, apps, words, project])
   useLayoutEffect(() => found(rows), [found, rows])
   return null
 }
