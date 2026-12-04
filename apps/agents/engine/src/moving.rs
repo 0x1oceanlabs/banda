@@ -1,0 +1,589 @@
+//! A Task's move as a job of its engine (ADR 0125): the Person asks once,
+//! on any device, and that device has no more to do. This engine waits
+//! for the Task's rest, packs it, carries it to the other machine, has it
+//! unpacked there, and lets it leave here.
+//!
+//! - **The wait is the outbox's.** The job is an effect under the Task's
+//!   key, so it runs after the turn that runs now ([`MOVE`]): with every
+//!   window closed, and after a restart, as the outbox replays it.
+//! - **The ask is kept on disk**, in the Project's data,
+//!   `moves/asked.json`: where the Task goes, and the message that goes
+//!   with it. The effect only names it. Cancelled, the ask is gone, and
+//!   the effect finds nothing to do.
+//! - **The carry is the one ADR 0116 says**, step for step, through the
+//!   methods a window called. The engine's binary takes them
+//!   ([`Carrier`]): it knows every App a move takes a step of, and has
+//!   the road to the other machine's door, where it comes as a guest.
+//! - **Until the other machine unpacks, nothing there changed**, and the
+//!   Person cancels. From then on it goes through.
+//! - **A job that cannot go on says why in the Task**, as its line, and
+//!   ends: the Task stays where it was.
+//!
+//! A move to another Project of this machine is the same job: it waits
+//! for rest the same way, and its carrier takes the one step.
+
+use crate::images::blocking;
+use crate::model::ThreadId;
+use crate::store;
+use crate::transcript::notice;
+use banda_kernel::{
+    Call, DeviceId, Effect, Error, ModuleProject, Outcome, Participant, ProjectId, Refusal, Stream,
+    now_ms, watching_as,
+};
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock};
+use tokio::sync::watch;
+use ts_rs::TS;
+use uuid::Uuid;
+
+/// The effect that moves a Task, under the Task's key.
+pub const MOVE: &str = "task.move";
+
+/// How long an ask is kept: a day, as the other machine expects its
+/// guest. One older is let go of as the next is asked.
+const KEPT: i64 = 24 * 60 * 60 * 1000;
+
+/// The other machine a Task moves to, as the device that asks learned it
+/// from that machine's `devices.expect`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "agents/")]
+pub struct There {
+    /// What the Person reads that machine by: "devbox".
+    pub machine: String,
+    /// Its host key, which its door must prove.
+    pub host_key: String,
+    /// The guest this machine is there: its `hello` names it.
+    pub device: DeviceId,
+    /// The Project it was expected in, where its Task goes.
+    pub project: ProjectId,
+    /// Where its door is served beyond loopback, as `https://name`.
+    #[serde(default)]
+    pub doors: Vec<String>,
+    /// The port of its door on its loopback, for this machine's own ssh
+    /// to it.
+    #[serde(default)]
+    #[ts(optional)]
+    pub port: Option<u16>,
+}
+
+/// What `agents.move_to` is asked.
+#[derive(Deserialize, TS)]
+#[ts(export_to = "agents/")]
+pub struct MoveTo {
+    pub thread: ThreadId,
+    /// The Project it moves to: one of the other machine's with `there`,
+    /// else another of this machine's.
+    pub project: ProjectId,
+    /// That Project's name, for the words a refusal says.
+    #[serde(default)]
+    #[ts(optional)]
+    pub name: Option<String>,
+    /// The other machine; none for a move within this one.
+    #[serde(default)]
+    #[ts(optional)]
+    pub there: Option<There>,
+    /// What the Person writes to its Agent there, sent once it arrived.
+    #[serde(default)]
+    #[ts(optional)]
+    pub message: Option<String>,
+    /// Stops the turn that runs, as Stop does, so it moves now.
+    #[serde(default)]
+    #[ts(optional, as = "Option<bool>")]
+    pub stop: bool,
+}
+
+/// How far a move is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export, export_to = "agents/")]
+pub enum Step {
+    /// It waits for the Task's rest.
+    #[default]
+    Waiting,
+    /// It is packed and carried: nothing there changed yet.
+    Carrying,
+    /// The other machine unpacks it: it goes through from here.
+    Arriving,
+}
+
+/// A move that was asked and has not ended, as `agents.moving` says it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "agents/")]
+pub struct Moving {
+    pub thread: ThreadId,
+    /// The Project it goes to.
+    pub project: ProjectId,
+    /// The machine it goes to; none within this one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub machine: Option<String>,
+    pub step: Step,
+    /// The bytes carried, of all there are.
+    #[ts(type = "number")]
+    pub done: u64,
+    #[ts(type = "number")]
+    pub of: u64,
+    /// When it was asked, in ms since the epoch.
+    #[ts(type = "number")]
+    pub asked_at: i64,
+}
+
+/// An ask as it is kept until its move ends.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct Asked {
+    id: Uuid,
+    thread: ThreadId,
+    project: ProjectId,
+    name: Option<String>,
+    there: Option<There>,
+    message: Option<String>,
+    asked_at: i64,
+}
+
+/// What the effect carries: the ask it runs, and its Task, for the line
+/// of a job that never ran to its end.
+#[derive(Serialize, Deserialize)]
+struct Job {
+    ask: Uuid,
+    thread: ThreadId,
+}
+
+/// A move as its carrier reads it: the Task, where it goes, and the
+/// Person's words for its Agent there.
+#[derive(Clone, Debug)]
+pub struct Carried {
+    pub thread: ThreadId,
+    /// The Project it leaves.
+    pub from: ProjectId,
+    /// The Project it goes to, and its name where the ask said one.
+    pub project: ProjectId,
+    pub name: Option<String>,
+    /// The other machine; none within this one.
+    pub there: Option<There>,
+    pub message: Option<String>,
+}
+
+/// Why a Task stayed where it was.
+pub enum Stayed {
+    /// The Person cancelled its move.
+    Cancelled,
+    /// It cannot go on, and the words say why, for the Task's line.
+    Cannot(String),
+}
+
+impl From<Refusal> for Stayed {
+    fn from(refusal: Refusal) -> Self {
+        Stayed::Cannot(refusal.message)
+    }
+}
+
+/// What a carrier asks and tells of the move it carries.
+#[async_trait::async_trait]
+pub trait Watch: Send + Sync {
+    /// Refuses once the Person cancelled: asked before each step that
+    /// may still be undone.
+    async fn goes_on(&self) -> Result<(), Stayed>;
+    /// It is packed, `of` bytes in all, and carried from now.
+    fn carrying(&self, of: u64);
+    /// `more` bytes were carried.
+    fn carried(&self, more: u64);
+    /// The other machine unpacks it: it goes through from here.
+    fn arriving(&self);
+}
+
+/// Who carries a Task once it is at rest: the engine's binary, which
+/// knows every App a move takes a step of, and has the road to another
+/// machine's door (ADR 0125, decisions 1 and 5). It takes ADR 0116's
+/// steps in their order, and leaves the Task whole where it was if one
+/// refuses before the other machine unpacks.
+#[async_trait::async_trait]
+pub trait Carrier: Send + Sync + 'static {
+    async fn carry(&self, moved: &Carried, watch: &dyn Watch) -> Result<(), Stayed>;
+}
+
+/// The carrier, once the engine said: none until then, and in a test
+/// that gives none.
+#[derive(Clone, Default)]
+pub struct Carries(Arc<OnceLock<Arc<dyn Carrier>>>);
+
+impl Carries {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Moves are carried by `carrier` from now on.
+    pub fn by(&self, carrier: Arc<dyn Carrier>) {
+        // The first holds: an engine has one kernel and one door.
+        let _ = self.0.set(carrier);
+    }
+
+    fn carrier(&self) -> Result<Arc<dyn Carrier>, Refusal> {
+        self.0.get().cloned().ok_or_else(|| {
+            Refusal::app_unavailable("This Banda carries no Task: its engine gave it no carrier.")
+        })
+    }
+}
+
+/// The moves asked and not ended, of every Project, while the engine
+/// runs: what `agents.moving` says, and where a cancel reaches a job.
+#[derive(Default)]
+pub struct Moves {
+    said: watch::Sender<Vec<(ProjectId, Moving)>>,
+    /// Held across a read and a write of a Project's asks.
+    file: Mutex<()>,
+}
+
+fn file(data: &Path) -> PathBuf {
+    data.join("moves").join("asked.json")
+}
+
+fn read(data: &Path) -> Vec<Asked> {
+    (std::fs::read(file(data)).ok())
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default()
+}
+
+fn write(data: &Path, asked: &[Asked]) -> std::io::Result<()> {
+    let path = file(data);
+    if let Some(folder) = path.parent() {
+        std::fs::create_dir_all(folder)?;
+    }
+    let bytes = serde_json::to_vec_pretty(asked).map_err(std::io::Error::other)?;
+    banda_kernel::host::write_private(&path, &bytes)
+}
+
+impl Asked {
+    fn moving(&self) -> Moving {
+        Moving {
+            thread: self.thread,
+            project: self.project,
+            machine: self.there.as_ref().map(|there| there.machine.clone()),
+            step: Step::Waiting,
+            done: 0,
+            of: 0,
+            asked_at: self.asked_at,
+        }
+    }
+
+    /// Where it goes, as a line says it: "Work on devbox".
+    fn to(&self) -> String {
+        let name = self.name.as_deref().unwrap_or("another Project");
+        match &self.there {
+            Some(there) => format!("{name} on {}", there.machine),
+            None => name.to_owned(),
+        }
+    }
+}
+
+impl Moves {
+    /// Changes the asks kept in `data`, and answers what `change` does.
+    fn change<T>(
+        &self,
+        data: &Path,
+        change: impl FnOnce(&mut Vec<Asked>) -> T,
+    ) -> Result<T, Error> {
+        let _held = self.file.lock().unwrap();
+        let mut asked = read(data);
+        let now = now_ms();
+        asked.retain(|one| now - one.asked_at < KEPT);
+        let answer = change(&mut asked);
+        write(data, &asked)?;
+        Ok(answer)
+    }
+
+    /// What `agents.moving` says of `project` from now on is `change`d.
+    fn say(&self, project: ProjectId, change: impl FnOnce(&mut Vec<Moving>)) {
+        self.said.send_modify(|said| {
+            let (mut ours, others): (Vec<_>, Vec<_>) =
+                said.drain(..).partition(|(of, _)| *of == project);
+            let mut moving: Vec<Moving> = ours.drain(..).map(|(_, one)| one).collect();
+            change(&mut moving);
+            *said = others;
+            said.extend(moving.into_iter().map(|one| (project, one)));
+        });
+    }
+
+    fn forget(&self, project: ProjectId, thread: ThreadId) {
+        self.say(project, |moving| moving.retain(|one| one.thread != thread));
+    }
+
+    fn step(&self, project: ProjectId, thread: ThreadId, change: impl FnOnce(&mut Moving)) {
+        self.say(project, |moving| {
+            if let Some(one) = moving.iter_mut().find(|one| one.thread == thread) {
+                change(one);
+            }
+        });
+    }
+
+    /// The asks a Project kept, said again as it opens: each waits, or is
+    /// carried again from the start, as the outbox replays its job.
+    pub fn opened(&self, project: &ModuleProject) {
+        let asked = read(project.data());
+        self.say(project.id(), |moving| {
+            *moving = asked.iter().map(Asked::moving).collect();
+        });
+    }
+
+    /// The moves of a Project, now and as each changes.
+    pub fn moving(&self, project: ProjectId) -> Stream {
+        watching_as(self.said.subscribe(), move |said| {
+            let ours: Vec<&Moving> = (said.iter())
+                .filter(|(of, _)| *of == project)
+                .map(|(_, one)| one)
+                .collect();
+            serde_json::to_value(ours).ok()
+        })
+    }
+
+    /// Ends the ask `id` of `thread`: kept no more, and said no more.
+    async fn ended(self: &Arc<Self>, project: &ModuleProject, id: Uuid, thread: ThreadId) {
+        let (moves, data) = (self.clone(), project.data().to_owned());
+        let gone = blocking(move || {
+            (moves.change(&data, |asked| asked.retain(|one| one.id != id)))
+                .map_err(std::io::Error::other)
+        });
+        if let Err(error) = gone.await {
+            tracing::warn!(%error, "a move's ask could not be let go of");
+        }
+        self.forget(project.id(), thread);
+    }
+
+    /// Whether the ask `id` is still kept: not cancelled.
+    async fn asked(self: &Arc<Self>, project: &ModuleProject, id: Uuid) -> Option<Asked> {
+        let (moves, data) = (self.clone(), project.data().to_owned());
+        let found = blocking(move || {
+            let _held = moves.file.lock().unwrap();
+            Ok(read(&data).into_iter().find(|one| one.id == id))
+        });
+        found.await.ok().flatten()
+    }
+}
+
+fn person_only(call: &Call) -> Result<(), Refusal> {
+    match call.participant().agent() {
+        Some(_) => Err(Refusal::forbidden("Only a Person moves a Task.")),
+        None => Ok(()),
+    }
+}
+
+/// `agents.move_to`: keeps the ask, stops the turn that runs when asked
+/// to, and queues the job behind the Task's turn.
+pub async fn ask(moves: &Arc<Moves>, call: &Call, ask: MoveTo) -> Result<(), Refusal> {
+    person_only(call)?;
+    let MoveTo {
+        thread,
+        project,
+        name,
+        there,
+        message,
+        stop,
+    } = ask;
+    let here = call.project();
+    if there.is_none() && project == here.id() {
+        return Err(Refusal::invalid("The Task is in that Project already."));
+    }
+    let known = here.read(move |sql| Ok(store::thread(sql, thread)?.is_some()));
+    if !known.await? {
+        return Err(Refusal::not_found("There is no such Task."));
+    }
+    let short =
+        |words: Option<String>| words.map(|w| w.trim().to_owned()).filter(|w| !w.is_empty());
+    let asked = Asked {
+        id: Uuid::new_v4(),
+        thread,
+        project,
+        name: short(name),
+        there,
+        message: short(message),
+        asked_at: now_ms(),
+    };
+    let (id, said) = (asked.id, asked.moving());
+    let (kept, data) = (moves.clone(), here.data().to_owned());
+    let taken = blocking(move || {
+        let taken = kept.change(&data, |all| {
+            let moves_already = all.iter().any(|one| one.thread == thread);
+            if !moves_already {
+                all.push(asked);
+            }
+            !moves_already
+        });
+        taken.map_err(std::io::Error::other)
+    });
+    if !taken.await.map_err(Error::from)? {
+        return Err(Refusal::conflict(
+            "This Task waits to move already. Cancel that move first.",
+        ));
+    }
+    moves.say(here.id(), |moving| moving.push(said));
+    let author = call.participant();
+    let queued = call
+        .command(move |tx| {
+            if stop && let Some(running) = store::running(tx.sql(), thread)? {
+                crate::stop(tx, author, running.id)?;
+            }
+            tx.enqueue(MOVE, &thread.to_string(), &Job { ask: id, thread })
+        })
+        .await;
+    if queued.is_err() {
+        moves.ended(here, id, thread).await;
+    }
+    queued
+}
+
+/// `agents.cancel_move`: the Task stays, while the other machine has not
+/// begun to unpack it.
+pub async fn cancel(moves: &Arc<Moves>, call: &Call, thread: ThreadId) -> Result<(), Refusal> {
+    person_only(call)?;
+    let here = call.project();
+    let arriving = (moves.said.borrow().iter())
+        .any(|(of, one)| *of == here.id() && one.thread == thread && one.step == Step::Arriving);
+    if arriving {
+        return Err(Refusal::conflict(
+            "The other machine unpacks this Task now: its move goes through.",
+        ));
+    }
+    let (kept, data) = (moves.clone(), here.data().to_owned());
+    let found = blocking(move || {
+        let found = kept.change(&data, |all| {
+            let before = all.len();
+            all.retain(|one| one.thread != thread);
+            all.len() < before
+        });
+        found.map_err(std::io::Error::other)
+    });
+    if !found.await.map_err(Error::from)? {
+        return Err(Refusal::not_found("This Task waits for no move."));
+    }
+    moves.forget(here.id(), thread);
+    Ok(())
+}
+
+/// What a carrier asks and tells of one ask's move.
+struct Watching<'a> {
+    moves: &'a Arc<Moves>,
+    project: &'a ModuleProject,
+    ask: Uuid,
+    thread: ThreadId,
+}
+
+impl Watching<'_> {
+    fn step(&self, change: impl FnOnce(&mut Moving)) {
+        self.moves.step(self.project.id(), self.thread, change);
+    }
+}
+
+#[async_trait::async_trait]
+impl Watch for Watching<'_> {
+    async fn goes_on(&self) -> Result<(), Stayed> {
+        match self.moves.asked(self.project, self.ask).await {
+            Some(_) => Ok(()),
+            None => Err(Stayed::Cancelled),
+        }
+    }
+
+    fn carrying(&self, of: u64) {
+        self.step(|one| (one.step, one.of) = (Step::Carrying, of));
+    }
+
+    fn carried(&self, more: u64) {
+        self.step(|one| one.done += more);
+    }
+
+    fn arriving(&self) {
+        self.step(|one| one.step = Step::Arriving);
+    }
+}
+
+/// Runs the job of `effect`: the Task is at rest now, as its turn's
+/// effect ended before this one began.
+pub async fn run(
+    moves: &Arc<Moves>,
+    carries: &Carries,
+    project: ModuleProject,
+    effect: &Effect,
+) -> Outcome {
+    let Ok(Job { ask, thread }) = serde_json::from_value(effect.payload.clone()) else {
+        return Outcome::Fail("The move could not be read.".to_owned());
+    };
+    // Cancelled while it waited.
+    let Some(asked) = moves.asked(&project, ask).await else {
+        return Outcome::Done;
+    };
+    let moved = Carried {
+        thread,
+        from: project.id(),
+        project: asked.project,
+        name: asked.name.clone(),
+        there: asked.there.clone(),
+        message: asked.message.clone(),
+    };
+    let watch = Watching {
+        moves,
+        project: &project,
+        ask,
+        thread,
+    };
+    let carried = match carries.carrier() {
+        Ok(carrier) => carrier.carry(&moved, &watch).await,
+        Err(refusal) => Err(refusal.into()),
+    };
+    moves.ended(&project, ask, thread).await;
+    match carried {
+        Ok(()) | Err(Stayed::Cancelled) => Outcome::Done,
+        Err(Stayed::Cannot(why)) => {
+            let line = format!("This Task did not move to {}. {why}", asked.to());
+            Outcome::done_writing(move |tx| {
+                // Gone meanwhile, as one deleted, it takes no line.
+                if let Some(agent) = store::agent_of(tx.sql(), thread)? {
+                    notice(tx, Participant::Agent(agent), thread, None, line.clone())?;
+                }
+                Ok(())
+            })
+        }
+    }
+}
+
+/// The line of a job the outbox gave up on, as one a restart cut short
+/// too often.
+pub fn settle(tx: &mut banda_kernel::Tx<'_>, effect: &Effect) -> Result<(), Error> {
+    let Ok(Job { thread, .. }) = serde_json::from_value(effect.payload.clone()) else {
+        return Ok(());
+    };
+    if let Some(agent) = store::agent_of(tx.sql(), thread)? {
+        let banda = Participant::Agent(agent);
+        let line = "This Task did not move: Banda could not carry it. Ask for the move again.";
+        notice(tx, banda, thread, None, line.to_owned())?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn asks_are_kept_until_they_end_and_one_older_than_a_day_is_let_go_of() {
+        let data = tempfile::tempdir().unwrap();
+        let moves = Moves::default();
+        let ask = |at: i64| Asked {
+            id: Uuid::new_v4(),
+            thread: ThreadId::new(),
+            project: ProjectId::new(),
+            name: Some("Work".to_owned()),
+            there: None,
+            message: None,
+            asked_at: at,
+        };
+        let (old, new) = (ask(now_ms() - KEPT - 1), ask(now_ms()));
+        write(data.path(), &[old]).unwrap();
+        (moves.change(data.path(), |all| all.push(new.clone()))).unwrap();
+        // A new engine reads what the last kept, without the old one.
+        let kept = read(data.path());
+        assert_eq!(kept.len(), 1);
+        assert_eq!(kept[0].id, new.id);
+        assert_eq!(new.to(), "Work");
+        (moves.change(data.path(), |all| all.retain(|one| one.id != new.id))).unwrap();
+        assert!(read(data.path()).is_empty());
+    }
+}

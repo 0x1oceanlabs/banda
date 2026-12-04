@@ -47,6 +47,7 @@ pub mod laying;
 mod live;
 mod marks;
 pub mod model;
+pub mod moving;
 mod notes;
 mod notices;
 mod old_agents;
@@ -93,6 +94,7 @@ use model::{
     Settings, SubagentId, SubagentView, ThreadId, ThreadList, ThreadSummary, ThreadView, TurnId,
     TurnState, VERSION, VisualId, WrittenFrom,
 };
+use moving::{MoveTo, Moving};
 use notes::Notify;
 use rules::Event;
 use schemars::JsonSchema;
@@ -104,7 +106,9 @@ use std::fmt::Display;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
-use to_machine::{Leave, OneMove, Packed, Piece, PieceAsk, TakePiece, Unpack, Unpacked};
+use to_machine::{
+    Keeps, Leave, MovedOn, OneMove, Packed, Piece, PieceAsk, TakePiece, Unpack, Unpacked,
+};
 use to_project::MoveThread;
 use touching::Touching;
 use ts_rs::TS;
@@ -158,6 +162,10 @@ pub struct Agents {
     /// Who lays a Visual's page out: the machine's browser, where the
     /// engine gave one.
     lays: laying::LaysOut,
+    /// The moves asked and not ended (ADR 0125).
+    moves: Arc<moving::Moves>,
+    /// The roads a move's job takes, which the engine gives.
+    carries: moving::Carries,
 }
 
 /// How an Agent reaches Banda from its session: the engine's own program
@@ -232,7 +240,15 @@ impl Agents {
             bytes: Bytes::new(),
             names: false,
             lays: laying::LaysOut::new(),
+            moves: Arc::default(),
+            carries: moving::Carries::new(),
         }
+    }
+
+    /// A Task's move takes the roads `carries` has, this engine's own
+    /// methods and another machine's door (ADR 0125, decision 1).
+    pub fn carried_by(self, carries: moving::Carries) -> Self {
+        Self { carries, ..self }
     }
 
     /// Lays a Visual's page out through `lays`, the machine's browser
@@ -705,6 +721,32 @@ banda_kernel::methods! {
         /// Asked only once `leave_task` refused: after a Thread left,
         /// its copy here is the Thread.
         command give_back(OneMove) -> (), Write, guest;
+        /// Moves a Task to another Project, of this machine or, with
+        /// `there`, of another, as a job of this engine (ADR 0125): it
+        /// waits for the Task's rest, with every window closed, then
+        /// packs it, carries it to that machine's door as its guest, and
+        /// lets it leave. `stop` stops the turn that runs first. `there`
+        /// is what that machine's `devices.expect` answered. `message` is
+        /// sent to its Agent once it arrived. A job that cannot go on
+        /// says why in the Task. Only a Person asks.
+        command move_to(MoveTo) -> (), Write;
+        /// Cancels a Task's move, while the other machine has not begun
+        /// to unpack it: the Task stays. Only a Person cancels.
+        command cancel_move(OneThread) -> (), Write;
+        /// The moves asked in this Project and not ended, now and as each
+        /// changes: where each goes, whether it waits, is carried or
+        /// arrives, and the bytes carried.
+        stream moving(Nothing) -> Vec<Moving>, Read;
+        /// How this engine keeps a Task: the version of its facts and a
+        /// hash of the tables its rows are in. Two machines move a Task
+        /// between them only where both say the same, which the one it
+        /// leaves asks before it packs (ADR 0125, decision 6).
+        call keeps(Nothing) -> Keeps, Read, guest;
+        /// Sends the Person's message to the Task a move brought here,
+        /// once it left its machine: the words they wrote as they asked
+        /// for the move (ADR 0125, decision 7). Only for a Task that
+        /// move unpacked here.
+        command moved_on(MovedOn) -> Sent, Write, guest;
     }
 }
 
@@ -1748,6 +1790,34 @@ impl Agents {
         to_machine::give_back(&self.live, &call, ask).await
     }
 
+    async fn move_to(&self, call: Call, ask: MoveTo) -> Result<(), Refusal> {
+        moving::ask(&self.moves, &call, ask).await
+    }
+
+    async fn cancel_move(
+        &self,
+        call: Call,
+        OneThread { thread }: OneThread,
+    ) -> Result<(), Refusal> {
+        moving::cancel(&self.moves, &call, thread).await
+    }
+
+    async fn moving(&self, call: Call, _: Nothing) -> Result<banda_kernel::Stream, Refusal> {
+        Ok(self.moves.moving(call.project().id()))
+    }
+
+    async fn keeps(&self, call: Call, _: Nothing) -> Result<Keeps, Refusal> {
+        to_machine::keeps(&call).await
+    }
+
+    async fn moved_on(&self, call: Call, ask: MovedOn) -> Result<Sent, Refusal> {
+        let MovedOn { id, text } = ask;
+        let thread = to_machine::brought(&call, &id).await?;
+        let send = serde_json::json!({ "thread": thread, "text": text });
+        let send = serde_json::from_value(send).map_err(|_| Refusal::internal())?;
+        self.send(call, send).await
+    }
+
     async fn suggest_title(
         &self,
         call: Call,
@@ -1922,6 +1992,7 @@ impl Module for Agents {
             questions::REPLY => questions::reply(&self.live, &effect),
             effects::STEER => effects::steer(&self.live, project, &effect).await,
             titles::AUTO => self.auto_title(project, &effect).await,
+            moving::MOVE => moving::run(&self.moves, &self.carries, project, &effect).await,
             other => Outcome::Fail(format!("agents runs no effect of kind {other}")),
         }
     }
@@ -1929,6 +2000,7 @@ impl Module for Agents {
     /// From now on, a Project lets go of its hosts of a Harness whose
     /// account changed (ADR 0040, decision 4).
     async fn opened(&self, project: ModuleProject) -> Result<(), Error> {
+        self.moves.opened(&project);
         let agents = old_agents::read(project.data());
         project
             .write(move |tx| {
@@ -2013,12 +2085,18 @@ impl Module for Agents {
     }
 
     /// Every effect of this module dies with the Harness's process.
-    fn on_restart(&self, _kind: &str) -> OnRestart {
-        OnRestart::Abandon
+    fn on_restart(&self, kind: &str) -> OnRestart {
+        match kind {
+            // A move cut short is carried again from the start, as ADR
+            // 0116 lets one be (ADR 0125, decision 2).
+            moving::MOVE => OnRestart::Replay,
+            _ => OnRestart::Abandon,
+        }
     }
 
     fn settle(&self, tx: &mut Tx<'_>, effect: &Effect, settled: &Settled) -> Result<(), Error> {
         match effect.kind.as_str() {
+            moving::MOVE => moving::settle(tx, effect),
             // An answer that never reached the Harness closes its Question.
             questions::REPLY => questions::abandoned(tx, effect),
             _ => effects::settle(tx, effect, settled),

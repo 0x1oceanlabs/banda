@@ -304,33 +304,60 @@ pub async fn connect(places: &Places, name: &str) -> Result<Client, Failure> {
             "This device is not paired on {name}. Pair it once: banda pair {name}"
         )));
     };
+    let pipe = door_through_ssh(&entry, kept.door, true)?;
+    let nowhere = format!(
+        "{name}'s door does not answer through ssh: its Banda may be stopped. Start it there, \
+         or pair again: banda pair {name}"
+    );
+    let key = key(places)?;
+    let sign = |said: &[u8]| key.sign(said).as_ref().to_vec();
+    Client::at_door(pipe, &kept, &sign, &nowhere).await
+}
+
+/// The door on loopback `port` of the machine `entry` names, its bytes on
+/// the pipes of an `ssh -W` to it. With `person`, someone sits at a
+/// terminal: ssh says what it has to say there, and may ask. It ends as
+/// its pipes close.
+fn door_through_ssh(
+    entry: &Entry,
+    port: u16,
+    person: bool,
+) -> Result<Box<dyn crate::client::Pipe>, Failure> {
+    let (asks, errors) = match person {
+        true => ("BatchMode=no", Stdio::inherit()),
+        false => ("BatchMode=yes", Stdio::null()),
+    };
     let mut ssh = tokio::process::Command::new("ssh")
         .args(SSH)
+        .args(["-o", asks])
         .arg("-W")
-        .arg(format!("127.0.0.1:{}", kept.door))
+        .arg(format!("127.0.0.1:{port}"))
         .arg("--")
         .arg(&entry.ssh)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::inherit())
+        .stderr(errors)
         .spawn()
         .map_err(|error| Failure::broken(format!("ssh did not start: {error}")))?;
     let (Some(to), Some(from)) = (ssh.stdin.take(), ssh.stdout.take()) else {
         return Err(Failure::broken("ssh gave no pipe."));
     };
-    // It ends as its pipes close, with this program.
     drop(ssh);
-    let nowhere = format!(
-        "{name}'s door does not answer through ssh: its Banda may be stopped. Start it there, \
-         or pair again: banda pair {name}"
-    );
-    Client::at_door(
-        Box::new(tokio::io::join(from, to)),
-        &kept,
-        &key(places)?,
-        &nowhere,
-    )
-    .await
+    Ok(Box::new(tokio::io::join(from, to)))
+}
+
+/// The door on loopback `port` of machine `name` of the `hosts.toml` in
+/// `config`, through this machine's own ssh to it, for an engine that
+/// comes there as a guest (ADR 0125, decision 5); none where `hosts.toml`
+/// names no such machine, or ssh does not start.
+pub async fn pipe(
+    config: &std::path::Path,
+    name: &str,
+    port: u16,
+) -> Option<Box<dyn crate::client::Pipe>> {
+    let text = std::fs::read_to_string(config.join("hosts.toml")).unwrap_or_default();
+    let entry = entry_in(&text, name).ok()?;
+    door_through_ssh(&entry, port, false).ok()
 }
 
 #[cfg(test)]

@@ -114,6 +114,11 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 tokio-tungstenite = "0.29"
+# TLS for the engine's own road to another machine's door on the tailnet
+# (ADR 0125): the rustls reqwest already brings, with the system's
+# certificates.
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12"] }
+rustls-native-certs = "0.8.5"
 ts-rs = { version = "12.0.1", features = ["uuid-impl", "serde-json-impl"] }
 # The host of a page's address, as a browser reads it; reqwest brings it
 # already.

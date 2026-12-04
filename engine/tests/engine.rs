@@ -2307,3 +2307,210 @@ fn an_engine_that_was_killed_is_kept_as_a_crash_by_the_next() {
     drop(stdin);
     assert!(engine.wait().unwrap().success());
 }
+
+/// An `ssh` for an engine's own road to another machine: with `-W` it
+/// carries its stdin and stdout to the port named, on this machine, as
+/// ssh does there. The `PATH` that finds it first.
+#[cfg(unix)]
+fn ssh_to_this_machine(dir: &Path) -> String {
+    use std::os::unix::fs::PermissionsExt;
+    let script = "#!/bin/bash\nwhile [ $# -gt 0 ]; do\n  if [ \"$1\" = -W ]; then\n    \
+                  exec 3<>\"/dev/tcp/127.0.0.1/${2#127.0.0.1:}\" || exit 255\n    \
+                  cat <&3 &\n    cat >&3\n    kill $!\n    exit 0\n  fi\n  shift\ndone\nexit 255\n";
+    let bin = dir.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    std::fs::write(bin.join("ssh"), script).unwrap();
+    std::fs::set_permissions(bin.join("ssh"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    format!(
+        "{}:{}",
+        bin.display(),
+        std::env::var("PATH").unwrap_or_default()
+    )
+}
+
+/// The Tasks a Project lists, by their IDs.
+fn tasks(places: &Places, project: &str) -> Vec<String> {
+    let listed = places.ok("agents.tasks", Some(project), json!({}));
+    let all = listed["tasks"].as_array().or(listed["threads"].as_array());
+    (all.expect("a list of Tasks").iter())
+        .map(|task| text(&task["id"]).to_owned())
+        .collect()
+}
+
+/// What a Task's notices say, in order.
+fn lines(places: &Places, project: &str, task: &str) -> Vec<String> {
+    let view = places.ok("agents.task", Some(project), json!({ "thread": task }));
+    (view["items"].as_array().expect("its items").iter())
+        .filter(|item| item["body"]["kind"] == "notice")
+        .map(|item| text(&item["body"]["text"]).to_owned())
+        .collect()
+}
+
+#[cfg(unix)]
+#[test]
+fn the_engines_carry_a_task_at_work_to_another_machine_when_its_turn_ends() {
+    let (arc, devbox) = (Places::new(), Places::new());
+    // arc's own ssh reaches devbox, as its hosts.toml names it.
+    let path = ssh_to_this_machine(arc._dir.path());
+    let hosts = "[[hosts]]\nname = \"devbox\"\nssh = \"roma@devbox\"\n";
+    std::fs::write(arc.config.join("hosts.toml"), hosts).unwrap();
+    let (arc_engine, _arc_stdin, arc_runs) = arc.serve_with(&[("PATH", &path)]);
+    let (devbox_engine, _devbox_stdin, devbox_runs) = devbox.serve();
+    let _ends = (Ends(arc_engine), Ends(devbox_engine));
+
+    let here = arc.ok("projects.create", None, json!({ "name": "Work" }));
+    let there = devbox.ok("projects.create", None, json!({ "name": "Work" }));
+    let (here, there) = (text(&here["id"]), text(&there["id"]));
+
+    // A Task at work on arc.
+    let sent = arc.ok(
+        "agents.send",
+        Some(here),
+        json!({ "harness": "fake", "text": "slow" }),
+    );
+    let task = text(&sent["task"]).to_owned();
+
+    // The device the Person asks from tells devbox to expect arc, then
+    // asks arc's engine, and has no more to do.
+    let expect = json!({ "key": arc_runs["host_key"], "name": "arc", "project": there });
+    let expected = devbox.ok("devices.expect", None, expect);
+    assert_eq!(expected["host_key"], devbox_runs["host_key"]);
+    let to = json!({
+        "machine": "devbox", "host_key": expected["host_key"],
+        "device": expected["guest"]["id"], "project": there, "port": expected["port"],
+    });
+    let ask = json!({
+        "thread": task, "project": there, "name": "Work", "there": to, "message": "go on",
+    });
+    arc.ok("agents.move_to", Some(here), ask.clone());
+    // It waits for the turn, and is asked once.
+    assert_eq!(tasks(&arc, here), std::slice::from_ref(&task));
+    let again = arc.call("agents.move_to", Some(here), ask);
+    assert_eq!(refusal(&again), "conflict");
+
+    // The turn ends, and the Task is on devbox, and no more on arc.
+    let moved = common::wait_for(Duration::from_secs(60), || {
+        (tasks(&devbox, there).contains(&task) && tasks(&arc, here).is_empty()).then_some(())
+    });
+    assert!(moved.is_some(), "arc: {:?}", lines(&arc, here, &task));
+    // Its Agent there took the Person's message, and devbox expects arc
+    // no more.
+    let went_on = common::wait_for(Duration::from_secs(30), || {
+        let view = devbox.ok("agents.task", Some(there), json!({ "thread": task }));
+        let said = view["items"].to_string();
+        said.contains("go on").then_some(())
+    });
+    assert!(went_on.is_some(), "the message went along");
+    let left = common::wait_for(Duration::from_secs(10), || {
+        let listed = devbox.ok("devices.list", None, json!({}));
+        (listed["guests"] == json!([])).then_some(())
+    });
+    assert!(left.is_some(), "the guest left");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_move_that_cannot_go_on_says_why_in_the_task_and_one_cancelled_leaves_it() {
+    let arc = Places::new();
+    let (engine, _stdin, _) = arc.serve();
+    let _ends = Ends(engine);
+    let here = arc.ok("projects.create", None, json!({ "name": "Work" }));
+    let here = text(&here["id"]);
+    let sent = arc.ok(
+        "agents.send",
+        Some(here),
+        json!({ "harness": "fake", "text": "wait" }),
+    );
+    let task = text(&sent["task"]).to_owned();
+
+    // A machine arc has no road to: no door on the tailnet, and none in
+    // its hosts.toml.
+    let to = json!({
+        "machine": "devbox", "host_key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "device": uuid::Uuid::now_v7(), "project": uuid::Uuid::now_v7(),
+    });
+    let ask = json!({ "thread": task, "project": to["project"], "name": "Work", "there": to });
+    arc.ok("agents.move_to", Some(here), ask.clone());
+    // Cancelled while it waits, the Task stays, and may be asked again.
+    arc.ok("agents.cancel_move", Some(here), json!({ "thread": task }));
+    let none = arc.call("agents.cancel_move", Some(here), json!({ "thread": task }));
+    assert_eq!(refusal(&none), "not_found");
+
+    // Asked again with Stop and move now: the turn stops, and the job
+    // says in the Task why it did not move.
+    let mut now = ask;
+    now["stop"] = json!(true);
+    arc.ok("agents.move_to", Some(here), now);
+    let said = common::wait_for(Duration::from_secs(60), || {
+        (lines(&arc, here, &task).into_iter()).find(|line| line.contains("did not move"))
+    });
+    let said = said.expect("its line");
+    assert!(
+        said.contains("Work on devbox") && said.contains("no road to devbox"),
+        "{said}"
+    );
+    assert_eq!(tasks(&arc, here), std::slice::from_ref(&task));
+
+    // To another Project of this machine it is the same job: asked at
+    // work, it moves when its turn ends, with the message.
+    let other = arc.ok("projects.create", None, json!({ "name": "Other" }));
+    let other = text(&other["id"]);
+    arc.ok(
+        "agents.send",
+        Some(here),
+        json!({ "thread": task, "text": "slow" }),
+    );
+    let ask = json!({ "thread": task, "project": other, "name": "Other", "message": "go on" });
+    arc.ok("agents.move_to", Some(here), ask);
+    let moved = common::wait_for(Duration::from_secs(60), || {
+        (tasks(&arc, other).contains(&task) && tasks(&arc, here).is_empty()).then_some(())
+    });
+    assert!(moved.is_some(), "{:?}", lines(&arc, here, &task));
+    let went_on = common::wait_for(Duration::from_secs(30), || {
+        let view = arc.ok("agents.task", Some(other), json!({ "thread": task }));
+        view["items"].to_string().contains("go on").then_some(())
+    });
+    assert!(went_on.is_some(), "the message went along");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_move_asked_before_the_engine_restarts_is_carried_by_the_next() {
+    let (arc, devbox) = (Places::new(), Places::new());
+    let path = ssh_to_this_machine(arc._dir.path());
+    let hosts = "[[hosts]]\nname = \"devbox\"\nssh = \"roma@devbox\"\n";
+    std::fs::write(arc.config.join("hosts.toml"), hosts).unwrap();
+    let (arc_engine, arc_stdin, arc_runs) = arc.serve_with(&[("PATH", &path)]);
+    let (devbox_engine, _devbox_stdin, _) = devbox.serve();
+    let _devbox_ends = Ends(devbox_engine);
+    let here = arc.ok("projects.create", None, json!({ "name": "Work" }));
+    let there = devbox.ok("projects.create", None, json!({ "name": "Work" }));
+    let (here, there) = (text(&here["id"]), text(&there["id"]));
+    // A turn that never ends by itself.
+    let sent = arc.ok(
+        "agents.send",
+        Some(here),
+        json!({ "harness": "fake", "text": "wait" }),
+    );
+    let task = text(&sent["task"]).to_owned();
+    let expect = json!({ "key": arc_runs["host_key"], "name": "arc", "project": there });
+    let expected = devbox.ok("devices.expect", None, expect);
+    let to = json!({
+        "machine": "devbox", "host_key": expected["host_key"],
+        "device": expected["guest"]["id"], "project": there, "port": expected["port"],
+    });
+    let ask = json!({ "thread": task, "project": there, "name": "Work", "there": to });
+    arc.ok("agents.move_to", Some(here), ask);
+
+    // arc's engine goes, with the turn it ran, and the next finds the
+    // ask: the Task is at rest now, so it carries it.
+    drop(arc_stdin);
+    drop(Ends(arc_engine));
+    let (again, _stdin, _) = arc.serve_with(&[("PATH", &path)]);
+    let _arc_ends = Ends(again);
+    let moved = common::wait_for(Duration::from_secs(60), || {
+        tasks(&devbox, there).contains(&task).then_some(())
+    });
+    assert!(moved.is_some(), "arc: {:?}", lines(&arc, here, &task));
+    assert!(tasks(&arc, here).is_empty());
+}

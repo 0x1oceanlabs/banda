@@ -912,6 +912,11 @@ pub struct Expected {
     /// Where this machine's door is served beyond loopback now; none
     /// where nothing serves it.
     pub doors: Vec<String>,
+    /// The port of its door on its own loopback, which an ssh to this
+    /// machine reaches; none before the engine opened it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub port: Option<u16>,
 }
 
 /// What `devices.list` answers.
@@ -1024,6 +1029,7 @@ impl DevicesModule {
             guest,
             host_key: self.paired.host_key_text(),
             doors: self.doors().await,
+            port: self.paired.0.door.get().copied(),
         })
     }
 

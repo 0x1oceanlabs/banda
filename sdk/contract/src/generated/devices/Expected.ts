@@ -18,4 +18,9 @@ host_key: string,
  * Where this machine's door is served beyond loopback now; none
  * where nothing serves it.
  */
-doors: Array<string>, };
+doors: Array<string>, 
+/**
+ * The port of its door on its own loopback, which an ssh to this
+ * machine reaches; none before the engine opened it.
+ */
+port?: number, };

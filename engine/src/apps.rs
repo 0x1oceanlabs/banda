@@ -93,6 +93,9 @@ pub struct HostContext<'a> {
     /// says so as it is built, and the agents' asks it (ADR 0132,
     /// decision 7).
     pub lays: &'a banda_agents::laying::LaysOut,
+    /// The roads a Task's move takes, which the engine says once its
+    /// kernel is open (ADR 0125).
+    pub carries: &'a banda_agents::moving::Carries,
 }
 
 include!(concat!(env!("OUT_DIR"), "/apps.rs"));
@@ -159,6 +162,7 @@ mod build {
                     .clone()
                     .looking(std::sync::Arc::new(look_of(host.places))),
             )
+            .carried_by(host.carries.clone())
             // `BANDA_AUTO_TITLE=off` keeps the first message's titles, for
             // the end-to-end tests (ADR 0118).
             .names_new_threads(std::env::var("BANDA_AUTO_TITLE").map_or(true, |said| said != "off"))
@@ -430,6 +434,7 @@ pub(crate) fn on_a_test_host<R>(with: impl FnOnce(&HostContext<'_>) -> R) -> R {
         devices: &devices,
         node: None,
         lays: &banda_agents::laying::LaysOut::new(),
+        carries: &banda_agents::moving::Carries::new(),
     })
 }
 
@@ -1034,6 +1039,18 @@ mod tests {
             (
                 "agents.give_back",
                 "it takes its copy back out when the Task stayed where it was",
+            ),
+            (
+                "agents.keeps",
+                "it asks how this machine keeps a Task, before it packs one for here",
+            ),
+            (
+                "agents.moved_on",
+                "it sends the Person's message to the Task it brought, and to no other",
+            ),
+            (
+                "git.folder_for",
+                "it asks whether this folder takes the folder's work, before it packs any",
             ),
             (
                 "git.unpack_folder",

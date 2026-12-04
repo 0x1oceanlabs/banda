@@ -80,6 +80,7 @@ mod parent;
 mod places;
 mod problems;
 mod quit;
+mod reach;
 mod run;
 mod serve;
 mod service;
