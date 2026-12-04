@@ -6,12 +6,16 @@
  * the window asks the Person then (`AskingDialog.tsx`), so nothing here adds
  * one.
  *
+ * Under them, while that machine expects another to bring a Task (ADR
+ * 0125, decision 4), which machine, into which Project and until when:
+ * it leaves the list as the Task arrived, and Remove ends it at once.
+ *
  * Over them, in a browser that has pushes, whether this device takes
  * them (SE7; `push.ts`): the switch the phone's list asks with once, and
  * a push to try it by, from the machine shown.
  */
 import { useCallback, useEffect, useState } from "react"
-import type { PairedDevice } from "@banda/contract/devices"
+import type { Guest, PairedDevice } from "@banda/contract/devices"
 import { Button } from "@banda/ui/components/button"
 import {
   Dialog,
@@ -31,6 +35,8 @@ import { useAct } from "@banda/ui/hooks/use-act"
 import { useNow } from "@banda/ui/hooks/use-now"
 import { useRead } from "@banda/ui/hooks/use-read"
 import type { SectionProps } from "@banda/ui/settings"
+import { clock } from "@banda/core/react"
+import { MonitorUpIcon } from "lucide-react"
 import { hearAsking, named, type Reached } from "./asking"
 import { ChoiceCard } from "./ChoiceCard"
 import { pairedWords, remove } from "./paired"
@@ -61,7 +67,7 @@ export function DevicesSettings({ engine }: SectionProps) {
   if (listed.state === "loading") return <Spinner />
   if (listed.state === "refused")
     return <p className="text-ui text-destructive">{listed.refusal.message}</p>
-  const { devices, pushed } = listed.value
+  const { devices, pushed, guests } = listed.value
   return (
     <div className="flex flex-col gap-3">
       <Pushes at={at} all={[at, ...others]} />
@@ -120,6 +126,14 @@ export function DevicesSettings({ engine }: SectionProps) {
         Each device reaches {at.name} as you, by a key of its own. Remove one
         and it is cut from {at.name} at once.
       </p>
+      {guests.length > 0 && (
+        <Expected
+          engine={engine}
+          guests={guests}
+          now={now}
+          onRemoved={() => setRound((round) => round + 1)}
+        />
+      )}
       {removing && (
         <RemoveDevice
           key={removing.id}
@@ -133,6 +147,76 @@ export function DevicesSettings({ engine }: SectionProps) {
         />
       )}
     </div>
+  )
+}
+
+/** The machines this one expects, each to bring one Task into one
+ * Project, a day at most. */
+function Expected({
+  engine,
+  guests,
+  now,
+  onRemoved,
+}: {
+  engine: SectionProps["engine"]
+  guests: readonly Guest[]
+  now: number
+  onRemoved: () => void
+}) {
+  // The machine's Projects, for their names.
+  const read = useCallback(() => engine.call("projects.list", {}), [engine])
+  const projects = useRead(read)
+  const { busy, problem, act } = useAct()
+  const nameOf = (guest: Guest) =>
+    (projects.state === "ready"
+      ? projects.value.find((one) => one.id === guest.project)?.name
+      : undefined) ?? "a Project"
+  return (
+    <>
+      <Group title="Expected, to bring a Task">
+        <Rows>
+          {guests.map((guest) => (
+            <div
+              key={guest.id}
+              data-guest={guest.id}
+              className="flex items-center gap-3 px-3 py-2.5"
+            >
+              <MonitorUpIcon
+                aria-hidden
+                className="size-4 shrink-0 text-muted-foreground"
+              />
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="truncate text-ui font-medium">
+                  {guest.name}
+                </span>
+                <span className="truncate text-meta text-muted-foreground">
+                  Into {nameOf(guest)} · until {clock(guest.until, now)}
+                </span>
+              </div>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={busy}
+                aria-label={`Remove ${guest.name}`}
+                onClick={() =>
+                  void act(async () => {
+                    await engine.command("devices.remove", { device: guest.id })
+                    onRemoved()
+                  }, "Remove")
+                }
+              >
+                Remove
+              </Button>
+            </div>
+          ))}
+        </Rows>
+      </Group>
+      {problem && (
+        <p role="alert" className="px-1 text-meta text-destructive">
+          {problem}
+        </p>
+      )}
+    </>
   )
 }
 

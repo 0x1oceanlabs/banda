@@ -12,6 +12,10 @@ export type Moving = { thread: ThreadId,
  */
 project: ProjectId, 
 /**
+ * That Project's name, where the ask said one.
+ */
+name?: string, 
+/**
  * The machine it goes to; none within this one.
  */
 machine?: string, step: Step, 

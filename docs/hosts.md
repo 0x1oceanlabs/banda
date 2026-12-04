@@ -89,17 +89,25 @@ with it picked, which first says what goes (ADR 0116):
   commit or stash them there first.
 
 The box under it takes a message for the Agent on the other machine. It
-is sent once the Thread arrived, so the work goes on there and this
-machine may close. A Thread at work moves once its turn ends, while this
-window is open.
+is sent once the Thread arrived, so the work goes on there. A Thread at
+work moves when its turn ends, and "Stop and move now" stops the turn,
+as Stop does, to move it at once.
 
-The window carries it: it reads the Thread from its machine and writes it
-to the other, and a toast says how far it is. Cancel there stops it
-while nothing changed yet. Once the other machine unpacks, it goes
-through; then the Thread's Pane shows it where it went, and its line
-says where it came from. Both machines must be live, and run a Banda
-that keeps a Thread the same way; one that does not says which to
-update. A machine with none of the Thread's Harness refuses it.
+The Thread's engine carries it, not the window (ADR 0125): once asked,
+you may close Banda on every device. The Thread says how far
+its move is in a line over its message box, in every window and on the
+phone, with Cancel while nothing changed on the other machine yet. Once
+that machine unpacks, it goes through; then the Thread's Pane shows it
+where it went, and its line says where it came from. A move that could
+not go on says why in the Thread, which stays where it was.
+
+The other machine lets the Thread's machine in for this one move, into
+that one Project, a day at most: its Settings → Devices list it under
+"Expected, to bring a Task", with Remove. The Thread's machine reaches
+the other at its door on your tailnet, or by its own ssh, where its own
+`hosts.toml` names that machine. Both must run a Banda that keeps a
+Thread the same way; one that does not says which to update. A machine
+with none of the Thread's Harness refuses it.
 
 ## hosts.toml
 

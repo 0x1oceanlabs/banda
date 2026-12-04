@@ -1,6 +1,7 @@
 /**
- * A Thread moves to a Project on another machine, and the Window carries
- * it (ADR 0116), on arc.ts's arc, 40 ms away a round trip. The Person
+ * A Thread moves to a Project on another machine, and its engine carries
+ * it there as the Window asked (ADR 0116, ADR 0125), on arc.ts's arc, 40
+ * ms away a round trip. The Person
  * works on this machine, in a repository with a commit never pushed and
  * changes not committed; "Move to Project" on the Thread's card lists
  * arc's Project under arc, and it opens "Move Thread", which says what
@@ -10,14 +11,17 @@
  * and commit with the same changes not committed. A folder on arc with
  * changes of its own refuses the move before anything is carried. A
  * Project of this machine takes the Thread at once, from the same
- * dialog. With BANDA_E2E_SHOTS set to a folder, it leaves pictures of
+ * dialog. A Thread at work waits for its turn's end, as its own line
+ * over the composer says, with Cancel; arc expects this machine
+ * meanwhile, as its Settings → Devices say; and "Stop and move now"
+ * stops the turn and moves it. With BANDA_E2E_SHOTS set to a folder, it leaves pictures of
  * what it checks.
  */
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, type Page, test } from "@playwright/test"
 import { type Arc, newArc, put, SHOTS, shot, withArc } from "./arc"
-import { git, sidebarOf, toastsOf, type Window } from "./window"
+import { git, sidebarOf, toastsOf, toSection, type Window } from "./window"
 
 let window: Window | undefined
 let arc: Arc | undefined
@@ -264,4 +268,83 @@ test("Move to Project… in the Pane's Thread menu opens Move Thread, and a Proj
   const thread = page.getByRole("region", { name: TITLE, exact: true })
   await expect(thread).toContainText("Moved here from “banda”.")
   expect(git(here, "status", "--porcelain")).toBe(was)
+})
+
+test("a Thread at work waits to move, its line over the composer cancels it, arc's Settings say whom it expects, and Stop and move now moves it", async () => {
+  test.setTimeout(SHOTS ? 300_000 : 180_000)
+  const { page, thread, ours, theirs } = await onBoth()
+  const { ok } = JSON.parse(
+    window!.banda("call", "agents.tasks", "--project", ours)
+  ) as { ok: { tasks: { id: string }[] } }
+  // Its Agent works on until it is stopped.
+  window!.banda(
+    "call",
+    "agents.send",
+    "--project",
+    ours,
+    "--params",
+    JSON.stringify({ thread: ok.tasks[0]!.id, text: "wait" })
+  )
+  await expect
+    .poll(() => threadsOf(window!.banda, ours))
+    .toEqual([[TITLE, "running"]])
+
+  let dialog = await moveToArc(page)
+  await expect(dialog).toContainText(
+    "It is at work. It moves when its turn ends, and you can close Banda meanwhile."
+  )
+  await expect(
+    dialog.getByRole("button", { name: "Stop and move now" })
+  ).toBeEnabled()
+  await shot(page, "move-7-at-work")
+  await dialog.getByRole("button", { name: "Move", exact: true }).click()
+  await expect(dialog).toBeHidden()
+
+  // Its engine waits, and the Thread says so, in every window.
+  const line = thread.getByRole("group", { name: "Move", exact: true })
+  await expect(line).toContainText("Moves to banda on arc when its turn ends")
+  await expect(line.getByRole("button", { name: "Move now" })).toBeVisible()
+  await shot(page, "move-8-waits")
+
+  // arc expects this machine for it, into that Project.
+  await page.keyboard.press("Alt+Comma")
+  const settings = page.getByRole("region", { name: "Settings", exact: true })
+  await toSection(settings, "Devices")
+  await settings
+    .getByRole("radiogroup", { name: "Settings for" })
+    .getByRole("radio", { name: "arc" })
+    .click()
+  const guest = settings.locator("[data-guest]")
+  await expect(guest).toContainText("Into banda · until ")
+  await shot(page, "move-9-expected")
+  await page.keyboard.press("Escape")
+
+  // Cancelled, it stays, at work as it was.
+  await line.getByRole("button", { name: "Cancel" }).click()
+  await expect(line).toBeHidden()
+  await expect(toastsOf(page)).toContainText(
+    "Not moved: the Task stays in banda."
+  )
+  expect(threadsOf(window!.banda, ours)).toEqual([[TITLE, "running"]])
+  expect(threadsOf(arc!.banda, theirs)).toEqual([])
+
+  // Asked again with its turn stopped, it moves now.
+  dialog = await moveToArc(page)
+  await dialog.getByRole("button", { name: "Stop and move now" }).click()
+  await expect(toastsOf(page)).toContainText("Moved to banda on arc")
+  await expect.poll(() => threadsOf(window!.banda, ours)).toEqual([])
+  await expect
+    .poll(() => threadsOf(arc!.banda, theirs).map(([title]) => title))
+    .toEqual([TITLE])
+  // arc expects it no more.
+  await expect
+    .poll(
+      () =>
+        (
+          JSON.parse(arc!.banda("call", "devices.list")) as {
+            ok: { guests: unknown[] }
+          }
+        ).ok.guests
+    )
+    .toEqual([])
 })

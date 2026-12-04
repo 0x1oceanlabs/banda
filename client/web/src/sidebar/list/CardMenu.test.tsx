@@ -31,20 +31,20 @@ test("the card's menu by place: Open, its acts, its names, Copy and Show folder;
   ).toEqual(["rename", "fork"])
 })
 
-test("an asking card keeps Archive, which S's toast refuses, but no Mark as unread, and neither forks nor moves", () => {
+test("an asking card keeps Archive, which S's toast refuses, but no Mark as unread, and does not fork; it moves, once its turn ends", () => {
   expect(entriesOf("turn", { mark: "asking", seen: true }, MOVES)).toEqual([
     ["open", "beside"],
     ["archive", "later"],
-    ["rename"],
+    ["rename", "move"],
     ["copy", "folder"],
   ])
 })
 
-test("a working card: Later…, Later — when done and Stop, in Archive's place; it neither forks nor moves", () => {
+test("a working card: Later…, Later — when done and Stop, in Archive's place; it does not fork, and moves once its turn ends", () => {
   expect(entriesOf("working", { mark: "working" }, MOVES)).toEqual([
     ["open", "beside"],
     ["later", "done", "stop"],
-    ["rename"],
+    ["rename", "move"],
     ["copy", "folder"],
   ])
 })
@@ -54,8 +54,11 @@ test("in Later, Wake now, then Later… for another time", () => {
     "wake",
     "later",
   ])
-  // Put off at work, it neither forks nor moves.
-  expect(entriesOf("later", { mark: "working" }, MOVES)[2]).toEqual(["rename"])
+  // Put off at work, it does not fork.
+  expect(entriesOf("later", { mark: "working" }, MOVES)[2]).toEqual([
+    "rename",
+    "move",
+  ])
 })
 
 test("in the Archive: Unarchive, and Delete… last, on its own", () => {
@@ -82,6 +85,7 @@ test("in No Project: Make a Project from it…, last of its names, whatever it d
   ])
   expect(entriesOf("turn", { mark: "asking" }, scratch)[2]).toEqual([
     "rename",
+    "move",
     "make",
   ])
 })

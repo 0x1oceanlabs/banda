@@ -4,11 +4,12 @@
  * Projects of every machine the Window reaches, the Thread's own machine
  * first, and moves the Thread to the one picked.
  *
- * To a Project of its own machine it moves at once, as before. To
- * another machine it says first what goes and what stays, as both
+ * For another machine it says first what goes and what stays, as both
  * folders say it (`look`), and takes a message for the Agent there, sent
- * once the Thread arrived, so the work goes on and this device may
- * close. The move goes on after the dialog closed (`moveTo`).
+ * once the Thread arrived, so the work goes on. The Thread's engine
+ * moves it (`move`; ADR 0125): one at work moves when its turn ends, with
+ * this Window open or closed, or now, as "Stop and move now" stops the
+ * turn.
  */
 import type { Named, ProjectId } from "@banda/contract"
 import { type Machine, useMachines } from "@banda/core/react"
@@ -36,17 +37,9 @@ import {
 } from "@banda/ui/module"
 import { CircleAlertIcon, GitBranchIcon } from "lucide-react"
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react"
-import type { End, Looked } from "./carry"
-import { look } from "./carry"
-import {
-  type Asked,
-  busy,
-  MOVE,
-  moveBeside,
-  moveTo,
-  type Place,
-  placesOf,
-} from "./moving"
+import type { End, Looked } from "./move"
+import { look } from "./move"
+import { type Asked, busy, MOVE, move, type Place, placesOf } from "./moving"
 
 /** This machine before its engine says its name. */
 const THIS_MACHINE: Named = { name: "This machine", icon: "desktop" }
@@ -125,12 +118,14 @@ function MoveThread({
       project,
       machine: nameOf(listed.host),
       name: own?.name ?? "its Project",
+      ...(listed.host !== undefined && { host: listed.host }),
     },
     to: {
       engine: window.sessionOf(to.project),
       project: to.project,
       machine: nameOf(to.host),
       name: to.name,
+      ...(to.host !== undefined && { host: to.host }),
     },
   })
 
@@ -157,15 +152,15 @@ function MoveThread({
   const ready =
     picked !== undefined &&
     (!across || said.kind === "goes" || said.kind === "stays")
-  const move = () => {
+  /** Asks for the move, and for its turn's stop first with `stop`. */
+  const go = (stop = false) => {
     if (!picked || !ready) return
     onClose()
     try {
-      const both = ends(picked)
-      if (!across) void moveBeside(window, both.from.engine, asked, picked)
-      // Asked again as it moves: what the folders say may have changed
-      // while a Thread at work ended its turn.
-      else void moveTo(window, asked, both, () => look(both), message)
+      void move(window, asked, ends(picked), {
+        ...(across && { message }),
+        stop,
+      })
     } catch (error) {
       toast.error(problem(error, "Move to Project"))
     }
@@ -178,7 +173,7 @@ function MoveThread({
     const at = options.indexOf(document.activeElement as HTMLButtonElement)
     if (event.key === "Enter" && options[at]?.ariaSelected === "true") {
       event.preventDefault()
-      move()
+      go()
       return
     }
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
@@ -208,7 +203,7 @@ function MoveThread({
           className="flex min-w-0 flex-col gap-4"
           onSubmit={(event) => {
             event.preventDefault()
-            move()
+            go()
           }}
         >
           <DialogHeader>
@@ -263,7 +258,7 @@ function MoveThread({
                             : undefined
                         }
                         onClick={() => setPicked(place)}
-                        onDoubleClick={move}
+                        onDoubleClick={() => go()}
                         className={cn(
                           "flex h-8 shrink-0 items-center gap-2 rounded-control px-2 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50",
                           on && "bg-accent text-accent-foreground"
@@ -320,7 +315,7 @@ function MoveThread({
                   // As the message box: Enter sends, Shift+Enter breaks.
                   if (event.key === "Enter" && !event.shiftKey) {
                     event.preventDefault()
-                    move()
+                    go()
                   }
                 }}
                 rows={2}
@@ -328,18 +323,28 @@ function MoveThread({
                 aria-label={`A message for ${who} on ${nameOf(picked.host)}`}
                 placeholder={`Write to ${who} on ${nameOf(picked.host)}, to go on there…`}
               />
-              {works && (
-                <p className="text-muted-foreground">
-                  It is at work: it moves once its turn ends, while this window
-                  is open.
-                </p>
-              )}
             </>
+          )}
+          {picked && works && !stops && (
+            <p className="text-muted-foreground">
+              It is at work. It moves when its turn ends, and you can close
+              Banda meanwhile.
+            </p>
           )}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel
             </Button>
+            {works && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!ready}
+                onClick={() => go(true)}
+              >
+                Stop and move now
+              </Button>
+            )}
             <Button type="submit" disabled={!ready}>
               {across && message.trim() ? "Move and send" : "Move"}
             </Button>
