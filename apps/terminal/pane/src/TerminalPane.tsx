@@ -32,6 +32,7 @@ import {
   ContextMenu,
   ContextMenuTrigger,
 } from "@banda/ui/components/context-menu"
+import { MODS } from "@banda/ui/lib/keys"
 import { linkHint, outsideClick, outsideHint } from "@banda/ui/lib/links"
 import { problem as words } from "@banda/ui/lib/words"
 import { definePane, type PaneProps, PROGRAM_KEYS } from "@banda/ui/pane"
@@ -72,9 +73,9 @@ const CLOCK: Clock = { ask: afterMoves, cancel: cancelFrame }
  */
 export type TerminalArgs = {
   /** `null` until the Pane picks the ID of the shell it starts. */
-  terminal: TerminalId | null
+  terminal?: TerminalId | null
   /** Its header's words till the engine says what runs in front. */
-  title: string
+  title?: string
   /** It runs the Person's shell, which starts again when it is gone. */
   shell: boolean
   /** What to send once the program ended with code 0, in order, each
@@ -117,9 +118,6 @@ function listed(
   return [{ ...done, project }]
 }
 
-/** The keys that type nothing by themselves. */
-const MODIFIERS = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock"])
-
 /** A new shell in the focused Project, from a key or the Pane launcher. */
 export const NEW_TERMINAL: TerminalArgs = {
   terminal: null,
@@ -131,7 +129,7 @@ export const NEW_TERMINAL: TerminalArgs = {
 export const terminalPane = definePane<TerminalArgs>({
   kind: "terminal.terminal",
   name: "Terminal",
-  title: (args) => args.title ?? NEW_TERMINAL.title,
+  title: (args) => args.title ?? "Terminal",
   // The Copy it is in, after what runs in it.
   detail: (args) => args.copy ?? null,
   // A line typed once is not what the Pane is: forgetting it keeps the
@@ -154,6 +152,25 @@ export const terminalPane = definePane<TerminalArgs>({
         ),
   Pane: TerminalPane,
 })
+
+/** A word of the Pane's over the screen's corner. */
+function Chip({
+  title,
+  children,
+}: {
+  title?: string
+  children: React.ReactNode
+}) {
+  return (
+    <div
+      role="status"
+      title={title}
+      className="absolute right-2.5 bottom-2 z-10 inline-flex h-5 items-center gap-1.5 rounded-small border border-input bg-popover px-1.5 text-meta whitespace-nowrap shadow-float"
+    >
+      {children}
+    </div>
+  )
+}
 
 function TerminalPane({
   engine: whole,
@@ -182,7 +199,7 @@ function TerminalPane({
   // its first open started takes one (ADR 0106, decision 4).
   const fresh = args.terminal === chosen
   useEffect(() => {
-    if (args.terminal === null) update({ ...args, terminal: chosen })
+    if (args.terminal == null) update({ ...args, terminal: chosen })
     else if ((args.typed || args.line) && !fresh)
       update({ ...args, typed: null, line: null })
   })
@@ -229,7 +246,7 @@ function TerminalPane({
     if (!target || !("link" in target) || inBanda(target)) return hintOf(target)
     return whyNot(target) ?? outsideHint(target.link.url)
   }
-  if (args.terminal === null) return null
+  if (args.terminal == null) return null
   return (
     <Screen
       key={args.terminal}
@@ -783,7 +800,7 @@ function Screen({
         // of the window's, as Alt with an arrow, types nothing.
         onKeyDownCapture={(event) => {
           const { key, altKey, metaKey } = event
-          const types = !altKey && !metaKey && !MODIFIERS.has(key)
+          const types = !altKey && !metaKey && !MODS.has(key)
           if (types) setByAgent(false)
         }}
         onPasteCapture={() => setByAgent(false)}
@@ -825,24 +842,18 @@ function Screen({
             }
           />
         </ContextMenu>
-        {byAgent && !notSent && (
-          <div
-            role="status"
-            className="absolute right-2.5 bottom-2 z-10 inline-flex h-5 items-center gap-1.5 rounded-small border border-input bg-popover px-1.5 text-meta whitespace-nowrap shadow-float"
-          >
-            <BotIcon className="size-3.5 text-muted-foreground" />
-            <span>An Agent typed this line. Enter runs it.</span>
-          </div>
-        )}
-        {notSent && (
-          <div
-            role="status"
-            title={notSent.note}
-            className="absolute right-2.5 bottom-2 z-10 inline-flex h-5 items-center gap-1.5 rounded-small border border-input bg-popover px-1.5 text-meta whitespace-nowrap shadow-float"
-          >
+        {notSent ? (
+          <Chip title={notSent.note}>
             <KeyboardOffIcon className="size-3.5 text-attention" />
             <span>{notSent.said}</span>
-          </div>
+          </Chip>
+        ) : (
+          byAgent && (
+            <Chip>
+              <BotIcon className="size-3.5 text-muted-foreground" />
+              <span>An Agent typed this line. Enter runs it.</span>
+            </Chip>
+          )
         )}
       </div>
       <ZoomBadge zoom={zoomShown} />

@@ -31,9 +31,17 @@ const SHAPE: &str = "A terminal an Agent opens has one shell line typed at its p
 /// Person another line than the shell runs (ADR 0151, decision 2).
 fn a_line(args: &Value) -> Result<(), Refusal> {
     shows_only(args, &["line"])?;
-    let Some(line) = args.get("line").and_then(Value::as_str) else {
-        return Err(Refusal::invalid(SHAPE));
-    };
+    match args.get("line").and_then(Value::as_str) {
+        Some(line) => plain(line),
+        None => Err(Refusal::invalid(SHAPE)),
+    }
+}
+
+/// Refuses a line a shell would not only show until Enter, whoever
+/// hands it to a terminal: an empty one, one too long to read, and one
+/// with a character that is a control, or reorders or hides the text
+/// around it (`banda_kernel::hidden`).
+pub(crate) fn plain(line: &str) -> Result<(), Refusal> {
     if line.trim().is_empty() {
         return Err(Refusal::invalid(SHAPE));
     }
@@ -43,47 +51,13 @@ fn a_line(args: &Value) -> Result<(), Refusal> {
              of your Project and type the line that runs it."
         )));
     }
-    if !shown_only(line) {
+    if line.chars().any(banda_kernel::hidden) {
         return Err(Refusal::invalid(format!(
             "A line an Agent types is one line of plain text, with no line break, tab, \
              escape, or character that reorders or hides text: join steps with `&&`. {SHAPE}"
         )));
     }
     Ok(())
-}
-
-/// Whether a shell only shows `line` until Enter: it has no control
-/// character and none that reorders or hides text.
-pub(crate) fn shown_only(line: &str) -> bool {
-    !line.chars().any(|c| c.is_control() || hides(c))
-}
-
-/// Whether `c` reorders or hides the text around it: Unicode's line and
-/// paragraph separators, its characters a screen shows nothing for
-/// (`Default_Ignorable_Code_Point`: the bidi controls, the characters of
-/// no width, the variation selectors, the fillers, the tags), and the
-/// marks of an annotation.
-fn hides(c: char) -> bool {
-    matches!(
-        c,
-        '\u{00AD}'
-            | '\u{034F}'
-            | '\u{061C}'
-            | '\u{115F}'..='\u{1160}'
-            | '\u{17B4}'..='\u{17B5}'
-            | '\u{180B}'..='\u{180F}'
-            | '\u{200B}'..='\u{200F}'
-            | '\u{2028}'..='\u{202E}'
-            | '\u{2060}'..='\u{206F}'
-            | '\u{3164}'
-            | '\u{FE00}'..='\u{FE0F}'
-            | '\u{FEFF}'
-            | '\u{FFA0}'
-            | '\u{FFF0}'..='\u{FFFB}'
-            | '\u{1BCA0}'..='\u{1BCA3}'
-            | '\u{1D173}'..='\u{1D17A}'
-            | '\u{E0000}'..='\u{E0FFF}'
-    )
 }
 
 /// A terminal as an Agent of its Project sees it: its title alone. Its

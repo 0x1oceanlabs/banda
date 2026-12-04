@@ -115,7 +115,7 @@ export function matches(event: Pressed, key: Key, mac = isMac): boolean {
 }
 
 /** Keys that are only mods: a key to bind comes with them, not alone. */
-const MODS = new Set(["Alt", "AltGraph", "Control", "Shift", "Meta"])
+export const MODS = new Set(["Alt", "AltGraph", "Control", "Shift", "Meta"])
 
 /** What a press gives a key waiting to be bound: the key as it is
  * pressed, Super too; nothing while only mods are held. keys.toml says

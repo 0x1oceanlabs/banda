@@ -315,37 +315,29 @@ impl Terminals {
         // A line to type is a new shell's, and one it only shows: the
         // Enter is the Person's (ADR 0151, decision 2).
         let line = open.line.take();
-        if line
-            .as_deref()
-            .is_some_and(|line| !agent_pane::shown_only(line))
-        {
-            return Err(Refusal::invalid(
-                "A line typed into a new terminal is one line of plain text.",
-            ));
+        if let Some(line) = &line {
+            agent_pane::plain(line)?;
         }
-        let id = open.terminal;
-        let started = {
-            let mut open_now = self.open.lock().unwrap();
-            let ended = match open_now.get(&open.terminal) {
-                Some(found) if found.project != project.id() => {
-                    return Err(Refusal::conflict(
-                        "That terminal ID is taken: open a new terminal.",
-                    ));
-                }
-                Some(found) if !found.ended() => return Ok(()),
-                found => found.cloned(),
-            };
-            let started =
-                Terminal::start(project, open, self.fronts.clone()).map_err(Refusal::invalid)?;
-            open_now.insert(id, started.clone());
-            drop(open_now);
-            // A program opened as a terminal's own runs in front from now.
-            self.fronts.send_replace(());
-            if let Some(ended) = ended {
-                ended.close();
+        let mut open_now = self.open.lock().unwrap();
+        let ended = match open_now.get(&open.terminal) {
+            Some(found) if found.project != project.id() => {
+                return Err(Refusal::conflict(
+                    "That terminal ID is taken: open a new terminal.",
+                ));
             }
-            started
+            Some(found) if !found.ended() => return Ok(()),
+            found => found.cloned(),
         };
+        let id = open.terminal;
+        let started =
+            Terminal::start(project, open, self.fronts.clone()).map_err(Refusal::invalid)?;
+        open_now.insert(id, started.clone());
+        drop(open_now);
+        // A program opened as a terminal's own runs in front from now.
+        self.fronts.send_replace(());
+        if let Some(ended) = ended {
+            ended.close();
+        }
         if let Some(line) = line
             && self.lines.lock().unwrap().insert(id)
         {
