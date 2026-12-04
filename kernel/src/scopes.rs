@@ -287,6 +287,7 @@ impl KernelBuilder {
             crate::old::upgraded(&self.data);
         }
         kernel.find_signs();
+        kernel.find_missing();
         Ok(kernel)
     }
 }

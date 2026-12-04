@@ -272,6 +272,9 @@ pub struct ProjectList {
 /// log: the prefix of its own methods, which no module takes.
 const PROJECTS: &str = "projects";
 
+/// How often a missing Project's folder is looked for again.
+const LOOK_AGAIN: std::time::Duration = std::time::Duration::from_secs(2);
+
 /// The kernel's one fact of this machine's Projects (ADR 0127): one for
 /// each Project whose line in `projects.list` reads otherwise than the
 /// log last said, written as `projects` in this machine's log, its
@@ -514,6 +517,47 @@ impl Kernel {
         let found = tokio::task::spawn_blocking(move || project.find_sign()).await;
         let summary = found.map_err(|_| Refusal::internal())??;
         Ok(self.lettered(summary).await)
+    }
+
+    /// Looks again, every [`LOOK_AGAIN`], for the folder of each Project
+    /// missing as the engine started, and opens the Project as `locate`
+    /// does once its folder is back where it was: a disk that is
+    /// unlocked or mounted after the engine starts, as at a login. It
+    /// stops once none is missing, or the kernel closes.
+    pub(crate) fn find_missing(self: &Arc<Self>) {
+        let kernel = Arc::downgrade(self);
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(LOOK_AGAIN).await;
+                let Some(kernel) = kernel.upgrade() else {
+                    return;
+                };
+                let missing: Vec<(ProjectId, PathBuf)> = (kernel.projects.read().await.values())
+                    .filter_map(|entry| match entry {
+                        Entry::Missing { manifest, .. } => {
+                            Some((manifest.id, manifest.folder.clone()))
+                        }
+                        Entry::Open(_) => None,
+                    })
+                    .collect();
+                if missing.is_empty() {
+                    return;
+                }
+                for (id, folder) in missing {
+                    if !folder.is_dir() {
+                        continue;
+                    }
+                    let _adding = kernel.adding.lock().await;
+                    kernel.note().await;
+                    // Located or removed meanwhile, it has nothing left to open.
+                    if let Ok(found) = kernel.open_missing(id, &folder).await {
+                        tracing::info!(folder = %folder.display(), "a Project's folder is back");
+                        let _ = kernel.find_sign_now(found).await;
+                    }
+                    kernel.tell(Participant::Person(kernel.owner)).await;
+                }
+            }
+        });
     }
 
     async fn copies(

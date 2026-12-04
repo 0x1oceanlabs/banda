@@ -1,5 +1,5 @@
 /** A Thread as a Pane follows it: loaded once, then each of its events. */
-import { useMemo } from "react"
+import { useCallback, useMemo, useState } from "react"
 import type { Engine, Event, ProjectId } from "@banda/contract"
 import {
   decodeFact,
@@ -11,6 +11,7 @@ import {
   type WhySupervised,
 } from "@banda/contract/agents"
 import { useLive } from "@banda/ui/hooks/use-live"
+import { useFound } from "@banda/ui/hooks/use-projects"
 import { changedBy, ends, namedBy, startedBy, subOf } from "./facts"
 import { apply, fromView, type ThreadState } from "./state"
 
@@ -141,5 +142,10 @@ export function useThread(
           },
     [engine, project, thread]
   )
-  return useLive(engine, project, source)
+  // Refused as its Project's folder is gone, it reads again once found.
+  const [round, setRound] = useState(0)
+  const live = useLive(engine, project, source, round)
+  const again = useCallback(() => setRound((count) => count + 1), [])
+  useFound(engine, project, live.state === "refused", again)
+  return live
 }
