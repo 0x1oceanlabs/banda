@@ -165,11 +165,15 @@ impl Machine {
                     opens: one_thread,
                     ..AgentPane::shows("agents.task")
                 },
-                AgentPane::shows("git.diff"),
+                AgentPane {
+                    takes_copy: true,
+                    ..AgentPane::shows("git.diff")
+                },
                 AgentPane::shows("files.file"),
                 AgentPane {
                     opens: a_folder,
                     folder: Some(("dir", "selected")),
+                    takes_copy: true,
                     ..AgentPane::shows("files.tree")
                 },
                 AgentPane {
@@ -2768,4 +2772,63 @@ async fn an_agents_command_sent_again_after_a_close_on_one_device_places_nothing
     assert_eq!(machine.list().await, window);
     assert_eq!(tab.list().await, shown);
     assert!(!ids(&shown).contains(&first.value["pane"]));
+}
+
+/// A Pane an Agent opens from a session in a Copy is in that Copy, when
+/// its kind acts in the Project's folder (ADR 0145, decision 10).
+#[tokio::test]
+async fn a_pane_an_agent_opens_from_a_copy_is_in_that_copy() {
+    let root = tempfile::tempdir().unwrap();
+    let machine = Machine::open(root.path(), PersonId::new()).await;
+    let work = machine.project("Work").await;
+    let agent = AgentId::new();
+    let open = |caller: Caller, kind: &'static str, args: Value| {
+        let ask = json!({ "kind": kind, "args": args });
+        machine.answer_from(CommandId::new(), caller, "workspaces.open_pane", ask)
+    };
+    let in_copy = || Caller::agent(agent, work).in_copy("quiet-3f2a");
+    // Its args, as an Agent of its Project sees them: whole.
+    let shown = async |pane: &Value| {
+        let seen = (machine.agent(agent, work, "workspaces.panes", json!({}))).await;
+        let seen = panes(&seen.unwrap());
+        let found = seen.iter().find(|one| one["id"] == *pane);
+        found.expect("the Pane is shown")["args"].clone()
+    };
+    // The Diff acts in the folder: it takes the session's Copy.
+    let diff = open(in_copy(), "git.diff", json!({})).await.unwrap().value;
+    assert_eq!(shown(&diff["pane"]).await["copy"], "quiet-3f2a");
+    // Its pass names no other Copy, so neither do its Panes, whatever it
+    // gave there; args that are no object become one. A kind that takes
+    // no Copy, and a session in none, get none.
+    for given in [
+        json!({ "copy": "other", "file": "b" }),
+        json!({ "copy": null, "file": "c" }),
+    ] {
+        let named = open(in_copy(), "git.diff", given).await.unwrap().value;
+        assert_eq!(shown(&named["pane"]).await["copy"], "quiet-3f2a");
+    }
+    let none = open(in_copy(), "git.diff", Value::Null)
+        .await
+        .unwrap()
+        .value;
+    assert_eq!(shown(&none["pane"]).await, json!({ "copy": "quiet-3f2a" }));
+    let file = json!({ "path": "/work/a.txt" });
+    let plain = open(in_copy(), "files.file", file).await.unwrap().value;
+    assert!(shown(&plain["pane"]).await.get("copy").is_none());
+    // Placed for another machine's Agent, the Copy that machine's
+    // workspaces wrote is not held against its kind's rule, which lets an
+    // Agent give Files a folder alone: it gets as far as what this window
+    // shows of another machine.
+    let asked = json!({ "from": ProjectId::new(), "at": 1, "by": agent,
+        "thread": uuid::Uuid::now_v7(), "project": work, "kind": "files.tree",
+        "args": { "dir": "/work", "copy": "quiet-3f2a" } });
+    let placed = machine.command("workspaces.place_asked", asked).await;
+    assert_eq!(placed.unwrap_err().code, Code::Invalid, "not Forbidden");
+    let outside = open(
+        Caller::agent(agent, work),
+        "git.diff",
+        json!({ "file": "a" }),
+    );
+    let outside = outside.await.unwrap().value;
+    assert!(shown(&outside["pane"]).await.get("copy").is_none());
 }

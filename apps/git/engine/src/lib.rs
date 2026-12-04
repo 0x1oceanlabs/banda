@@ -50,9 +50,12 @@ use std::sync::{Arc, Mutex};
 
 /// The kinds of Pane of this App an Agent may open: the Diff, whose args
 /// choose only what it shows. Staging, reverting and committing wait for
-/// the Person's click (ADR 0083, decision 3).
-pub const AGENT_PANES: [banda_tiling::agent::AgentPane; 1] =
-    [banda_tiling::agent::AgentPane::shows("git.diff")];
+/// the Person's click (ADR 0083, decision 3). Opened from a session in a
+/// Copy, it shows that Copy's changes (ADR 0145, decision 10).
+pub const AGENT_PANES: [banda_tiling::agent::AgentPane; 1] = [banda_tiling::agent::AgentPane {
+    takes_copy: true,
+    ..banda_tiling::agent::AgentPane::shows("git.diff")
+}];
 
 #[derive(Default)]
 pub struct Git {

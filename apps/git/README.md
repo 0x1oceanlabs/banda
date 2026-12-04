@@ -58,7 +58,8 @@ A turn's checkpoints are of the folder its Thread works in: its Copy,
 when its start names one (`checkpoint.rs`, which hears `thread.started`
 for it); their refs are the repository's, which every Copy of it shares.
 A Diff whose args name a Copy asks all it asks in that Copy
-(`Engine.in`), as the one a Task in a Copy opens beside itself.
+(`Engine.in`), as the one a Task in a Copy opens beside itself, and the
+one its Agent opens (`open_pane`), whose Copy the workspaces name.
 
 A Copy's files go back to how they were as a turn of its Task began
 (ADR 0153; `rewind.rs`), for "Edit from here" with its files:

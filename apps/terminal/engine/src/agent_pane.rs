@@ -13,6 +13,7 @@ pub const AGENT_PANES: [AgentPane; 1] = [AgentPane {
     opens: a_line,
     seen: Some(titled),
     folder: None,
+    takes_copy: true,
 }];
 
 /// The longest line an Agent types, in characters.

@@ -26,6 +26,13 @@ pub struct AgentPane {
     /// both inside the Agent's Project, and keep the folder whole (ADR
     /// 0073, decision 14).
     pub folder: Option<(&'static str, &'static str)>,
+    /// It takes the Copy its Agent's session works in: opened from one,
+    /// its arg `copy` names that Copy and no other, which the workspaces
+    /// write (ADR 0145, decision 10). The Diff and a terminal act there
+    /// by it, and Files is that Copy's Pane. It is not what the window
+    /// says of a kind whose engine is its Copy's (`PaneKind.inCopy`):
+    /// Files takes a Copy and asks its files in none.
+    pub takes_copy: bool,
 }
 
 impl AgentPane {
@@ -37,6 +44,7 @@ impl AgentPane {
             opens: |_| Ok(()),
             seen: None,
             folder: None,
+            takes_copy: false,
         }
     }
 }

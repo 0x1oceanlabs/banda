@@ -427,6 +427,33 @@ async fn in_its_project(call: &Call, kind: &AgentPane, args: &mut Value) -> Resu
     Ok(())
 }
 
+/// Names the Copy the caller's session works in, in the arg `copy` of a
+/// Pane whose kind takes one (ADR 0145, decision 10): that Copy and no
+/// other, as its pass names no other (the kernel's `seen`), whatever its
+/// Agent gave there. Args that are no object become one.
+fn in_its_copy(call: &Call, kind: &AgentPane, args: &mut Value) {
+    let Some(copy) = call.works_in().filter(|_| kind.takes_copy) else {
+        return;
+    };
+    if !args.is_object() {
+        *args = Value::Object(serde_json::Map::new());
+    }
+    args["copy"] = copy.into();
+}
+
+/// The args an Agent gave a Pane, without the Copy the workspaces wrote
+/// for a kind that takes one: what its kind's rule is asked again of, as
+/// another machine's window places it.
+fn as_given(kind: &AgentPane, args: &Value) -> Value {
+    let mut given = args.clone();
+    if kind.takes_copy
+        && let Some(given) = given.as_object_mut()
+    {
+        given.remove("copy");
+    }
+    given
+}
+
 /// How much of a Pane a caller sees (ADR 0032).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Sight {
@@ -1235,6 +1262,7 @@ impl Workspaces {
         let mut args = open.args;
         let kind = self.an_agents(&open.kind, &args)?;
         in_its_project(&call, kind, &mut args).await?;
+        in_its_copy(&call, kind, &mut args);
         let shows = Shown {
             project: wall.project,
             kind: open.kind,
@@ -1303,8 +1331,13 @@ impl Workspaces {
 
     async fn place_asked(&self, call: Call, asked: PlaceAsked) -> Result<Placed, Refusal> {
         // Checked as an Agent's, though the window asks: what the other
-        // machine's log says is no more than its Agent could ask here.
-        self.an_agents(&asked.kind, &asked.args)?;
+        // machine's log says is no more than its Agent could ask here,
+        // but for the Copy that machine's workspaces wrote.
+        let kind = (self.agents().find(|pane| pane.kind == asked.kind)).copied();
+        match kind {
+            Some(kind) => self.an_agents(&asked.kind, &as_given(&kind, &asked.args))?,
+            None => self.an_agents(&asked.kind, &asked.args)?,
+        };
         if !self.elsewhere.contains(&asked.kind) {
             return Err(Refusal::invalid(format!(
                 "This Banda does not show {} for another machine's Project yet.",

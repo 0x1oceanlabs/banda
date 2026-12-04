@@ -49,8 +49,10 @@ PR.
   offers "Delete, keep the copy" and "Delete both" (`agents.delete`'s
   `lose`). Its Pane says its Copy to the Window (`PaneKind.copy`), so
   what a gesture opens beside it, as the Diff by its key or a terminal,
-  is in its Copy, and Files opens at its Copy's folder. Not yet (#2154): a
-  Pane its Agent opens (`open_pane`).
+  is in its Copy, and Files opens at its Copy's folder. So is a Pane its
+  Agent opens (`open_pane`): the workspaces name the session's Copy in
+  the args of the Diff, a terminal and Files. Not yet (#2154): a file it
+  opens by a path from the Project's folder.
   The App keeps the Copies it has to settle (`agents_copies`):
   one it makes, from before the folder is until its Thread is written,
   and one whose last Thread it deletes, until the folder went or was

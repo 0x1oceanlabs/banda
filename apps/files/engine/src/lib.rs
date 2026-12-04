@@ -78,6 +78,9 @@ pub const AGENT_PANES: [banda_tiling::agent::AgentPane; 2] = [
     banda_tiling::agent::AgentPane {
         opens: a_folder,
         folder: Some(("dir", "selected")),
+        // Its folder in a Copy is that Copy's Files: the Pane's own, and
+        // what a key opens beside it is in that Copy.
+        takes_copy: true,
         ..banda_tiling::agent::AgentPane::shows("files.tree")
     },
 ];
