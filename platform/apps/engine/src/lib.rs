@@ -30,6 +30,7 @@
 //! one it refused leaves the App as it ran.
 
 mod fetched;
+pub use fetched::is_address;
 pub mod folder;
 pub mod installed;
 pub mod new;
@@ -403,7 +404,7 @@ impl Apps {
             // from any folder they name whole.
             let source = Reach::of_machine(&call, &folder).await?.into_path();
             let from = self.from(&call, source.clone(), None);
-            return self.take(call, source, from, None).await;
+            return self.take(call, source, from).await;
         };
         let folder = PathBuf::from(folder.unwrap_or_else(|| ".".to_owned()));
         // An Agent's is a repository out on the network: one on this disk
@@ -419,17 +420,34 @@ impl Apps {
         // The commit that is installed and runs is not installed again:
         // an update with nothing new changes nothing. One that does not
         // run is, which is how it is mended.
-        let (installed, same) = (self.installed.clone(), (folder.clone(), git.clone()));
+        let installed = self.installed.clone();
         let listed = tokio::task::spawn_blocking(move || installed.list()).await;
         let kept = (listed.map_err(|_| Refusal::internal())?.into_iter())
-            .find(|kept| (&kept.from.from, &kept.from.git) == (&same.0, &same.1));
-        let kept = kept.map(|kept| self.listed(&kept.app, kept.from));
-        if let Some(app) = kept.filter(|app| app.runs || self.registry.is_none()) {
+            .find(|kept| kept.from.from == folder && kept.from.git == git)
+            .map(|kept| self.listed(&kept.app, kept.from))
+            .filter(|app| app.runs || self.registry.is_none());
+        if let Some(app) = kept {
             let off = Vec::new();
             return Ok(Installing { app, off });
         }
+        // The App's folder is one inside the repository, whatever its
+        // links say. What is wrong is said of the repository, not of the
+        // folder it was fetched to, which goes with this call.
+        let inside = Reach::resolve(&fetched.0, &folder, false)?;
+        if !inside.inside() {
+            let folder = folder.display();
+            return Err(Refusal::invalid(format!(
+                "{folder} is outside the repository."
+            )));
+        }
+        let place = dunce::canonicalize(&fetched.0).unwrap_or_else(|_| fetched.0.clone());
+        let place = place.display().to_string();
         let from = self.from(&call, folder, git);
-        self.take_fetched(call, fetched, from).await
+        let taken = self.take(call, inside.into_path(), from).await;
+        taken.map_err(|mut refusal| {
+            refusal.message = refusal.message.replace(&place, "the repository");
+            refusal
+        })
     }
 
     /// Who installs now, from `from`.
@@ -443,47 +461,17 @@ impl Apps {
         }
     }
 
-    /// Installs the App in the folder `from.from` of the repository
-    /// `fetched`: a folder inside it, whatever its links say.
-    async fn take_fetched(
-        &self,
-        call: Call,
-        fetched: Fetched,
-        from: InstalledFrom,
-    ) -> Result<Installing, Refusal> {
-        let inside = Reach::resolve(&fetched.0, &from.from, true).map_err(|refusal| {
-            // The wall's words are for an Agent and its Project.
-            if refusal.code != Code::Forbidden {
-                return refusal;
-            }
-            let folder = from.from.display();
-            Refusal::invalid(format!("{folder} is outside the repository."))
-        })?;
-        let source = inside.into_path();
-        // What is wrong is said of the repository, not of the folder it
-        // was fetched to, which is gone by then.
-        let place = fetched.0.display().to_string();
-        let taken = self.take(call, source, from, Some(fetched)).await;
-        taken.map_err(|mut refusal| {
-            refusal.message = refusal.message.replace(&place, "the repository");
-            refusal
-        })
-    }
-
-    /// Installs the App in the folder `source`, as `from` says; `fetched`
-    /// is held until it is copied.
+    /// Installs the App in the folder `source`, as `from` says.
     async fn take(
         &self,
         call: Call,
         source: PathBuf,
         from: InstalledFrom,
-        fetched: Option<Fetched>,
     ) -> Result<Installing, Refusal> {
         let _one_at_a_time = self.serving.changing.lock().await;
         // Staged: read, checked and copied to a folder of its own.
         let (apps, at) = (self.clone(), from.at);
         let staged = tokio::task::spawn_blocking(move || {
-            let _fetched = fetched;
             let app = Folder::read(&source)?;
             apps.fits(&app)?;
             // Its steps are tried before anything is copied, so a step
