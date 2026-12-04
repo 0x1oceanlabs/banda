@@ -8,7 +8,8 @@ import type { Engine } from "@banda/contract"
 import type { Machine } from "@banda/contract/devices"
 import { ownEngine } from "@banda/core"
 import type { ReactNode } from "react"
-import { browser, machineAtDoor, selfOf } from "../boot/browser"
+import { browser, machineAtDoor, machineLook, selfOf } from "../boot/browser"
+import { followLook } from "../look"
 import { servedAgain } from "../safe/starts"
 
 /**
@@ -38,6 +39,9 @@ export async function atDoor(
     const handed = (machines: readonly Machine[]) =>
       void browser.hosts.hand(machines).then((again) => again && servedAgain())
     engine.stream(undefined, "devices.machines", {}, handed, () => {})
+    // A browser has no look of its own: it shows this machine's, and
+    // follows it (ADR 0146, decision 4).
+    followLook(machineLook(engine))
     open(engine)
   }
   // The card's code is asked for with the pairing: a page that has

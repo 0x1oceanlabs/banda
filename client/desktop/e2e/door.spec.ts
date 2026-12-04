@@ -1,3 +1,6 @@
+import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { expect, test } from "@playwright/test"
 import { toSection, firstThread, startWindow, type Window } from "./window"
 
@@ -178,4 +181,97 @@ test("a browser at this machine's door shows a code; the window asks the Person,
     timeout: 30_000,
   })
   await expect(card.getByLabel("This browser")).toBeVisible()
+})
+
+test("a browser at a machine's door shows that machine's look and follows its files, in solid colours and in its own light or dark (ADR 0146, decision 4)", async () => {
+  test.setTimeout(120_000)
+  // A machine whose desk is glass, over a picture: what a tab has none of.
+  const dir = mkdtempSync(join(tmpdir(), "banda-window-"))
+  mkdirSync(join(dir, "config"), { recursive: true })
+  copyFileSync(
+    join(import.meta.dirname, "backdrop.png"),
+    join(dir, "config/wall.png")
+  )
+  const lookToml = (more: string) =>
+    `${more}\n[motion]\noff = true\n[desk]\nglass = true\nwallpaper = "wall.png"\n`
+  const write = (more: string) =>
+    writeFileSync(join(dir, "config/look.toml"), lookToml(more))
+  window = await startWindow({
+    dir,
+    look: lookToml('theme = "banda"\nmode = "dark"'),
+  })
+  const { app, page } = window
+  const { composer } = await firstThread(page)
+  await expect(composer).toBeVisible()
+  await expect(page.locator("html")).toHaveAttribute("data-glass", "")
+  const { url } = await page.evaluate(() =>
+    (
+      globalThis as unknown as {
+        banda: { engine: () => Promise<{ url: string }> }
+      }
+    ).banda.engine()
+  )
+  const [tab] = await Promise.all([
+    app.waitForEvent("window"),
+    app.evaluate(
+      ({ BrowserWindow }, door) => {
+        const browser = new BrowserWindow({ show: false })
+        void browser.loadURL(door)
+      },
+      url.replace(/^ws/, "http").replace(/\/ws$/, "/")
+    ),
+  ])
+  await expect(tab.locator("[data-pairing]")).toHaveAttribute(
+    "data-pairing",
+    "asked"
+  )
+  await page
+    .locator("[data-devices-asking]")
+    .getByRole("button", { name: "Allow", exact: true })
+    .click()
+  await expect(
+    tab.getByRole("textbox", { name: "Message to Fake AI" })
+  ).toBeAttached({ timeout: 30_000 })
+
+  /** The machine's look now, as `banda look` prints it. */
+  const machine = () =>
+    JSON.parse(window.banda("look")) as {
+      schemes: Record<string, Record<string, string>>
+    }
+  const html = tab.locator("html")
+  /** A variable the tab's root is painted with. */
+  const painted = (name: string) =>
+    html.evaluate(
+      (root, name) => (root as HTMLElement).style.getPropertyValue(name),
+      name
+    )
+  // The machine's theme in its mode, solid: no glass, and no picture
+  // asked of a machine's file.
+  await expect(html).toHaveClass(/\bdark\b/)
+  await expect
+    .poll(() => painted("--background"))
+    .toBe(machine().schemes.dark!["--background"])
+  await expect(html).not.toHaveAttribute("data-glass")
+  expect(await painted("--desk-wallpaper")).toBe("")
+
+  // A key of look.toml changed on the machine: the tab follows it.
+  expect(await painted("--tile-border")).not.toBe("7px")
+  write('theme = "banda"\nmode = "dark"\n[tile]\nborder = 7')
+  await expect.poll(() => painted("--tile-border")).toBe("7px")
+  // Another theme, in light.
+  write('theme = "macos"\nmode = "light"')
+  await expect(html).not.toHaveClass(/\bdark\b/)
+  await expect
+    .poll(() => painted("--background"))
+    .toBe(machine().schemes.light!["--background"])
+  await expect(html).not.toHaveAttribute("data-glass")
+  // A machine that follows its system leaves light or dark to the tab's.
+  write('theme = "macos"\nmode = "system"')
+  await tab.emulateMedia({ colorScheme: "dark" })
+  await expect(html).toHaveClass(/\bdark\b/)
+  await expect
+    .poll(() => painted("--background"))
+    .toBe(machine().schemes.dark!["--background"])
+  await tab.emulateMedia({ colorScheme: "light" })
+  await expect(html).not.toHaveClass(/\bdark\b/)
 })

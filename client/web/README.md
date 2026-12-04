@@ -45,7 +45,13 @@ PR.
   the only other (ADR 0089, decisions 2 and 11). The port itself is
   written once, `Device` in `client/core/src/device.ts`, and the
   adapter's `device` is the one object that satisfies it, a browser's
-  parts in it. What every client shares is `client/core` (`@banda/core`,
+  parts in it. A browser tab and the phone have no look of their own:
+  at the door they follow that of the machine that served the page
+  (`machineLook` in `boot/browser.ts`: `look.read`, and again on each
+  `rev` of the stream `look.changed`), with the keys, the Sidebar's
+  arrangement and each part's file in it. They draw its solid colours,
+  never the glass, in their own system's light or dark, and pick no
+  theme (ADR 0146, decision 4). What every client shares is `client/core` (`@banda/core`,
   and `@banda/core/react` for what reads it from React): Here and the
   store the Window keeps it in, the store read by selector, what an
   action runs with, the words the page and the desktop say to each
