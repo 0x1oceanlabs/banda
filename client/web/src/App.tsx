@@ -3,7 +3,6 @@ import type { Engine, ProjectSummary } from "@banda/contract"
 import { Spinner } from "@banda/ui/components/spinner"
 import { HostsContext, KeptHosts, onDevice, useOurs } from "@banda/core/react"
 import { useProjects } from "@banda/ui/hooks/use-projects"
-import { LinkClaims } from "@banda/ui/lib/claims"
 import { Previewers } from "@banda/ui/lib/previewers"
 import {
   followNamed,
@@ -14,7 +13,7 @@ import {
 } from "@banda/ui/hooks/use-status"
 import { shownProjects } from "@banda/ui/lib/projects"
 import { Slots } from "@banda/ui/slots"
-import { claims, previewers, slotsOf } from "./registry"
+import { previewers, slotsOf } from "./registry"
 import { device } from "./boot"
 import { Machines } from "./window/machines"
 import { ROUTING } from "./window/actions"
@@ -93,34 +92,31 @@ export function App({ engine }: { engine: Engine }) {
   const home = projects.find((project) => !project.missing && !project.scratch)
   if (!machine) return <Spinner />
   // Every Pane draws a file with the modules' previewers (ADR 0073),
-  // follows a link into the App that claims it (ADR 0154),
   // every Slot's owner what the modules that run fill it with, and every
   // Pane's host weighs its acts by the window's (ADR 0106, law 3).
   return (
     <Previewers value={previewers}>
-      <LinkClaims value={claims}>
-        <Slots value={slots}>
-          <HostsContext value={hosts}>
-            <RoutingContext value={ROUTING}>
-              <Machines hosts={hosts}>
-                <Updates>
-                  <Shell
-                    engine={engine}
-                    modules={modules}
-                    projects={projects}
-                    home={home?.id ?? machine}
-                    onCreated={created}
-                  />
-                </Updates>
-                <DevicesAsking engine={engine} />
-                <PushKept engine={engine} />
-                <Looking engine={engine} />
-              </Machines>
-            </RoutingContext>
-          </HostsContext>
-        </Slots>
-        {projects.length > 0 && <AskToShare engine={engine} />}
-      </LinkClaims>
+      <Slots value={slots}>
+        <HostsContext value={hosts}>
+          <RoutingContext value={ROUTING}>
+            <Machines hosts={hosts}>
+              <Updates>
+                <Shell
+                  engine={engine}
+                  modules={modules}
+                  projects={projects}
+                  home={home?.id ?? machine}
+                  onCreated={created}
+                />
+              </Updates>
+              <DevicesAsking engine={engine} />
+              <PushKept engine={engine} />
+              <Looking engine={engine} />
+            </Machines>
+          </RoutingContext>
+        </HostsContext>
+      </Slots>
+      {projects.length > 0 && <AskToShare engine={engine} />}
     </Previewers>
   )
 }
