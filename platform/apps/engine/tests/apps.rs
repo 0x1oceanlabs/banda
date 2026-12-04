@@ -353,6 +353,23 @@ async fn an_app_that_is_a_site_alone_installs_with_no_code_and_says_its_address(
         host.call(host.person(), "apps.install", install)
     };
 
+    // What was given before the setting was a site's address is not
+    // taken for one: it is asked for again.
+    let written = "address = \"https://first.example.com\"";
+    let plain = manifest.replace("address = { setting = \"server\" }", written);
+    std::fs::write(folder.join("app.toml"), plain).unwrap();
+    install("hub.example.com").await.unwrap();
+    std::fs::write(folder.join("app.toml"), manifest).unwrap();
+    let again = json!({ "folder": folder });
+    let refused = host.call(host.person(), "apps.install", again).await;
+    let refused = refused.unwrap_err();
+    assert!(
+        refused
+            .message
+            .starts_with("Hub asks its Person for server"),
+        "{refused:?}"
+    );
+
     // The setting that is its site's address is held to one.
     let refused = install("hub.example.com").await.unwrap_err();
     assert_eq!(
@@ -378,6 +395,9 @@ async fn an_app_that_is_a_site_alone_installs_with_no_code_and_says_its_address(
         host.call(host.person(), "apps.set", set)
     };
     assert!(set("ftp://hub").await.is_err());
+    assert!(set("http://:8080").await.is_err());
+    assert!(set("https://name:key@hub.example.com").await.is_err());
+    assert!(set("HTTPS://Hub.Example.com").await.is_ok());
     assert_eq!(
         set("http://10.0.0.5:8080").await.unwrap()["web"],
         "http://10.0.0.5:8080"

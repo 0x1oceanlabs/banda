@@ -69,25 +69,41 @@ struct Manifest {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Site {
-    address: Address,
+    address: toml::Value,
 }
 
 /// Where an App's site is: an address written in its `app.toml`, or the
 /// setting its Person gives it, which is one.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(untagged, deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Address {
     Written(String),
     Given { setting: String },
 }
 
-/// Refuses an address that is no `http` or `https` one with a host, in
-/// words that say `what` it is the address of.
+impl Address {
+    /// `address` of `[web]`: text, or `{ setting = "name" }`.
+    fn written(address: toml::Value) -> Option<Address> {
+        match address {
+            toml::Value::String(address) => Some(Address::Written(address)),
+            toml::Value::Table(table) if table.len() == 1 => {
+                let setting = table.get("setting")?.as_str()?.to_owned();
+                Some(Address::Given { setting })
+            }
+            _ => None,
+        }
+    }
+}
+
+/// Refuses an address that is no `http` or `https` one with a host and
+/// no name or password in it, in words that say `what` it is the address
+/// of.
 pub fn web_address(what: &str, address: &str) -> Result<(), Refusal> {
-    let rest = (address.strip_prefix("https://")).or_else(|| address.strip_prefix("http://"));
-    let host = rest.map(|rest| rest.split(['/', '?', '#']).next().unwrap_or_default());
-    let whole = host.is_some_and(|host| !host.is_empty() && !host.contains('@'))
-        && !address.contains(|c: char| c.is_whitespace() || c.is_control());
+    let whole = url::Url::parse(address).is_ok_and(|url| {
+        matches!(url.scheme(), "http" | "https")
+            && url.host_str().is_some_and(|host| !host.is_empty())
+            && url.username().is_empty()
+            && url.password().is_none()
+    });
     if whole {
         return Ok(());
     }
@@ -316,7 +332,15 @@ impl Folder {
                 secret,
             });
         }
-        let web = web.map(|site| site.address);
+        let web = match web {
+            Some(site) => Some(Address::written(site.address).ok_or_else(|| {
+                invalid(
+                    MANIFEST,
+                    "[web] address is the site's address, as \"https://hub.example.com\", or { setting = \"server\" }, the setting that is one.",
+                )
+            })?),
+            None => None,
+        };
         match &web {
             Some(Address::Written(address)) => web_address("[web] address", address)
                 .map_err(|refusal| invalid(MANIFEST, refusal.message))?,
