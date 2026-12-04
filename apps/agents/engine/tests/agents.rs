@@ -13101,6 +13101,47 @@ async fn a_thread_whose_session_came_along_goes_on_with_it_on_the_other_machines
     assert_eq!(moved, ["moved: claude-a → claude-b Same"]);
 }
 
+// Its CLI is a `sh` script that runs by its exec bit.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_codex_thread_takes_its_sessions_journal_to_the_other_machines_home_and_goes_on_with_it()
+{
+    let (mac, box_, bin) = (
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+    );
+    let cli = fake_cli(bin.path());
+    let m1pro = World::new_on(mac.path(), two_codex_accounts(mac.path(), &cli), "codex").await;
+    let devbox = World::new_on(box_.path(), two_codex_accounts(box_.path(), &cli), "codex").await;
+    let (thread, (there, _)) = ask_session(&m1pro, None).await;
+    // Codex keeps its session in its own home, by the day and its ID,
+    // and both machines are signed in to one account.
+    let at = format!("codex/sessions/2026/11/09/rollout-2026-11-09T10-00-00-{there}.jsonl");
+    let meta = r#"{"type":"session_meta","payload":{"creator_account_id":"acct-1"}}"#;
+    let sealed =
+        r#"{"type":"response_item","payload":{"type":"reasoning","encrypted_content":"x"}}"#;
+    let journal = format!("{meta}\n{sealed}\n");
+    std::fs::create_dir_all(mac.path().join(&at).parent().unwrap()).unwrap();
+    std::fs::write(mac.path().join(&at), &journal).unwrap();
+    for home in [mac.path(), box_.path()] {
+        let auth = r#"{"tokens":{"account_id":"acct-1"}}"#;
+        std::fs::create_dir_all(home.join("codex")).unwrap();
+        std::fs::write(home.join("codex/auth.json"), auth).unwrap();
+    }
+
+    move_across(&m1pro, &devbox, &thread).await.unwrap();
+
+    // The journal is in devbox's home at the same place, whole, and the
+    // Thread goes on with the same session, with no history handed.
+    let landed = std::fs::read_to_string(box_.path().join(&at)).unwrap();
+    assert_eq!(landed, journal, "its reasoning too: one account sealed it");
+    let (here, read) = ask_read(&devbox, &thread).await;
+    assert_eq!(here, there, "the same session");
+    assert!(!read.contains("<history>"), "{read}");
+    assert!(read.contains("Moved here from “Work” on m1pro."), "{read}");
+}
+
 /// The Thread's only Crew.
 fn the_crew(view: &ThreadView) -> &Crew {
     let [crew] = view.crews.as_slice() else {

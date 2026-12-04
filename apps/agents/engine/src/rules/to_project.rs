@@ -97,6 +97,7 @@ pub fn notice_across(
     (to_machine, to_folder): (&str, &Path),
     copy: bool,
     folder: bool,
+    listening: &[(u16, String)],
     most: usize,
 ) -> String {
     let from = match from {
@@ -121,8 +122,9 @@ pub fn notice_across(
         true => ", a Copy of this Project's folder,",
         false => "",
     };
+    let left = left_listening(from_machine, listening);
     let named = format!(
-        "{came} Its Agent works in {}{a_copy} on {to_machine} from now on{not_in}; {work}.",
+        "{came} Its Agent works in {}{a_copy} on {to_machine} from now on{not_in}; {work}.{left}",
         to_folder.display()
     );
     let plain = !named.contains(['\n', '\r']);
@@ -133,7 +135,53 @@ pub fn notice_across(
         true => "a Copy of this Project's folder",
         false => "this Project's folder",
     };
-    format!("{came} Its Agent works in {short} on {to_machine} from now on; {work}.")
+    // What was left listening is said while the line stays within the
+    // most too: the Agent starts what it needs from it.
+    let short = format!("{came} Its Agent works in {short} on {to_machine} from now on; {work}.");
+    match short.chars().count() + left.chars().count() <= most {
+        true => short + &left,
+        false => short,
+    }
+}
+
+/// The most servers a line names, and the most letters of a program.
+const SERVERS: usize = 4;
+const PROGRAM: usize = 40;
+
+/// What an Agent had left listening on the machine a Thread comes from,
+/// each a port and its program, as a sentence after its line, which its
+/// Agent here reads: it starts what it needs. Nothing for none. A
+/// program is named in plain letters, and shortly, as another machine
+/// says it.
+fn left_listening(from_machine: &str, listening: &[(u16, String)]) -> String {
+    let named: Vec<String> = (listening.iter().take(SERVERS))
+        .map(|(port, program)| {
+            let program: String = (program.chars())
+                .filter(|c| c.is_ascii_alphanumeric() || " ._-/:=@".contains(*c))
+                .take(PROGRAM)
+                .collect();
+            match program.trim() {
+                "" => port.to_string(),
+                program => format!("{port} ({program})"),
+            }
+        })
+        .collect();
+    let more = match listening.len().saturating_sub(SERVERS) {
+        0 => String::new(),
+        more => format!(", and {more} more"),
+    };
+    match named.as_slice() {
+        [] => String::new(),
+        [one] => format!(
+            " On {from_machine}, Agents of that Project left a server listening on port {one}: \
+             it does not run here."
+        ),
+        many => format!(
+            " On {from_machine}, Agents of that Project left servers listening on ports \
+             {}{more}: they do not run here.",
+            many.join(", ")
+        ),
+    }
 }
 
 #[cfg(test)]
@@ -181,7 +229,7 @@ mod tests {
         let (mac, server) = (Path::new("/Users/roma/banda"), Path::new("/work/banda"));
         let from = ("banda", "m1pro", mac);
         assert_eq!(
-            notice_across(from, ("devbox", server), false, true, 500),
+            notice_across(from, ("devbox", server), false, true, &[], 500),
             "Moved here from “banda” on m1pro. Its Agent works in /work/banda on devbox from \
              now on, not in /Users/roma/banda; what was not committed there came with it, but \
              for ignored files, which stay on m1pro."
@@ -194,6 +242,7 @@ mod tests {
                 ("devbox", server),
                 false,
                 false,
+                &[],
                 500
             ),
             "Moved here from “banda” on m1pro. Its Agent works in /work/banda on devbox from \
@@ -202,20 +251,48 @@ mod tests {
         // In a Copy there, it says so, with the Copy's folder.
         let copy = Path::new("/home/roma/Banda/copies/banda-1a2b3c4d/feed-3f2a");
         assert_eq!(
-            notice_across(from, ("devbox", copy), true, true, 500),
+            notice_across(from, ("devbox", copy), true, true, &[], 500),
             "Moved here from “banda” on m1pro. Its Agent works in \
              /home/roma/Banda/copies/banda-1a2b3c4d/feed-3f2a, a Copy of this Project's \
              folder, on devbox from now on, not in /Users/roma/banda; what was not committed \
              there came with it, but for ignored files, which stay on m1pro."
         );
         assert_eq!(
-            notice_across(from, ("devbox", copy), true, false, 60),
+            notice_across(from, ("devbox", copy), true, false, &[], 60),
             "Moved here from “banda” on m1pro. Its Agent works in a Copy of this Project's \
              folder on devbox from now on; what it changed there stays on m1pro."
         );
+        // What an Agent left listening there is said after, shortly.
+        let dev = (5173, "pnpm dev".to_owned());
+        let one = notice_across(
+            from,
+            ("devbox", server),
+            false,
+            true,
+            std::slice::from_ref(&dev),
+            500,
+        );
+        assert!(
+            one.ends_with(
+                " On m1pro, Agents of that Project left a server listening on port 5173 (pnpm \
+                 dev): it does not run here."
+            ),
+            "{one}"
+        );
+        let odd = (8787, "wrangler\ndev".to_owned());
+        let many = [dev.clone(), odd, dev.clone(), dev.clone(), dev];
+        let said = notice_across(from, ("devbox", server), false, true, &many, 500);
+        assert!(
+            said.ends_with(
+                " On m1pro, Agents of that Project left servers listening on ports 5173 (pnpm \
+                 dev), 8787 (wranglerdev), 5173 (pnpm dev), 5173 (pnpm dev), and 1 more: they \
+                 do not run here."
+            ),
+            "{said}"
+        );
         // Past the most it names no folder.
         assert_eq!(
-            notice_across(from, ("devbox", server), false, false, 60),
+            notice_across(from, ("devbox", server), false, false, &[], 60),
             "Moved here from “banda” on m1pro. Its Agent works in this Project's folder on \
              devbox from now on; what it changed there stays on m1pro."
         );

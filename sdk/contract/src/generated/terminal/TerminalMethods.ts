@@ -47,6 +47,10 @@ watch: StreamMethod<Watch, Piece>,
  */
 ports: StreamMethod<Nothing, Servers>, 
 /**
+ * The Project's servers now, said once.
+ */
+servers: CallMethod<Nothing, Servers>, 
+/**
  * Stops a server of the Project's, and what it started.
  */
 stop_server: CallMethod<StopServer, null>, 

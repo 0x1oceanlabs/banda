@@ -55,6 +55,25 @@ pub const PIECE: usize = 512 * 1024;
 /// The largest artefact an engine takes.
 const MOST: u64 = 8 * 1024 * 1024 * 1024;
 /// How long a move that never ended keeps its files.
+/// Where an artefact holds a session's journal, beneath its `data`.
+const JOURNALS: &str = "journals";
+
+/// The session a Thread's rows say it goes on with.
+fn session_of(rows: &ThreadRows) -> Option<String> {
+    let evidence: Value = serde_json::from_str(rows.own("evidence")?).ok()?;
+    Some(evidence.get("session")?.as_str()?.to_owned())
+}
+
+/// The account a Thread that ran on `ran` on another machine goes on
+/// with here: the one of the same ID and Harness, else one of that
+/// Harness that is on.
+fn entry_here(harnesses: &Harnesses, ran: &Ran) -> Option<banda_harnesses::Harness> {
+    match harnesses.get(&ran.entry) {
+        Ok(same) if same.sessions() == ran.sessions => Some(same),
+        _ => harnesses.keeping(&ran.sessions),
+    }
+}
+
 /// How a move is carried and what its steps are asked: two machines
 /// that say the same may move a Thread between them (`agents.keeps`).
 /// 2: a Thread works in a Copy where it arrives (ADR 0150).
@@ -183,6 +202,21 @@ pub struct Unpack {
     #[serde(default)]
     #[ts(optional)]
     pub copy: Option<String>,
+    /// The servers an Agent had started in the Project it comes from,
+    /// which its line names: they do not run here (ADR 0150, decision
+    /// 10).
+    #[serde(default)]
+    #[ts(optional, as = "Option<Vec<Listening>>")]
+    pub listening: Vec<Listening>,
+}
+
+/// A server that listened where a Thread comes from: its port, and its
+/// program in a few words, `pnpm dev`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "agents/")]
+pub struct Listening {
+    pub port: u16,
+    pub program: String,
 }
 
 /// What `agents.unpack_task` answers: the Thread that came.
@@ -367,7 +401,8 @@ pub async fn pack(
             Ok((leaving, ThreadRows::shape(sql)?, on))
         })
         .await?;
-    let ran = on.filter(|id| !id.is_empty()).map(|id| ran(harnesses, &id));
+    let on = on.filter(|id| !id.is_empty());
+    let ran = on.as_deref().map(|id| ran(harnesses, id));
     let Leaving {
         rows,
         images,
@@ -375,6 +410,23 @@ pub async fn pack(
         earlier,
     } = leaving;
     files.kept = rows.kept_in(&kept::folder(here.data()));
+    // Its session's journal, where its Harness keeps it in its own home
+    // and not in the Project, as Codex: it goes along (ADR 0150, decision
+    // 9). One that cannot be read stays, and its history is handed there.
+    let journal = match (on.and_then(|id| harnesses.find(&id)), session_of(&rows)) {
+        (Some(entry), Some(session)) => entry.journal(&session).await.unwrap_or_else(|error| {
+            tracing::warn!(%error, "a session's journal does not go with its Task");
+            None
+        }),
+        _ => None,
+    };
+    files.journal = (journal.as_ref()).map(|(_, at)| {
+        let parts = at
+            .components()
+            .map(|part| part.as_os_str().to_string_lossy());
+        parts.collect::<Vec<_>>().join("/")
+    });
+    let journal = journal.map(|(file, _)| file);
     // Where it works: its Copy's folder, which its line names there.
     let copy = rows.own("copy").map(str::to_owned);
     let folder = match &copy {
@@ -404,9 +456,11 @@ pub async fn pack(
         ran: ran.clone(),
     };
     let (data, id) = (here.data().to_owned(), Uuid::new_v4());
-    let (size, sha256) = blocking(move || write_artefact(&data, id, &carried))
-        .await
-        .map_err(Error::from)?;
+    let mut carried = carried;
+    let (size, sha256) =
+        blocking(move || write_artefact(&data, id, &mut carried, journal.as_deref()))
+            .await
+            .map_err(Error::from)?;
     Ok(Packed {
         id: id.to_string(),
         thread,
@@ -440,15 +494,12 @@ fn settled(
     carried: &dyn Fn(&str) -> bool,
     here: &str,
 ) -> Result<(ThreadRows, Option<Pending>), Refusal> {
-    let entry = match harnesses.get(&ran.entry) {
-        Ok(same) if same.sessions() == ran.sessions => same,
-        _ => harnesses.keeping(&ran.sessions).ok_or_else(|| {
-            Refusal::conflict(format!(
-                "{here} has no {}: add it there, or move the Task to another Harness first.",
-                ran.name
-            ))
-        })?,
-    };
+    let entry = entry_here(harnesses, ran).ok_or_else(|| {
+        Refusal::conflict(format!(
+            "{here} has no {}: add it there, or move the Task to another Harness first.",
+            ran.name
+        ))
+    })?;
     if entry.id != ran.entry {
         rows = rows.with_own("harness", entry.id.clone());
     }
@@ -526,11 +577,27 @@ fn arrive_there(
 /// and answers its size and SHA-256. Its files are copied through no link
 /// into a folder of the move's own first, so the tar holds plain files
 /// only.
-fn write_artefact(data: &Path, id: Uuid, carried: &Carried) -> io::Result<(u64, String)> {
+fn write_artefact(
+    data: &Path,
+    id: Uuid,
+    carried: &mut Carried,
+    journal: Option<&Path>,
+) -> io::Result<(u64, String)> {
     sweep(data);
     let staged = staging(data, id);
     fs::create_dir_all(staged.join("data"))?;
     to_project::copy_files(data, &staged.join("data"), &carried.files)?;
+    // Its journal, from its Harness's home, beside what the Project keeps.
+    // One that cannot be read stays, and its history is handed there.
+    if let (Some(file), Some(at)) = (journal, &carried.files.journal) {
+        let to = staged.join("data").join(JOURNALS).join(at);
+        let made = to.parent().map_or(Ok(()), fs::create_dir_all);
+        if let Err(error) = made.and_then(|()| fs::copy(file, &to)) {
+            tracing::warn!(%error, "a session's journal does not go with its Task");
+            let _ = fs::remove_file(&to);
+            carried.files.journal = None;
+        }
+    }
     let said = serde_json::to_vec(carried).map_err(io::Error::other)?;
     fs::write(staged.join("thread.json"), &said)?;
     let path = artefact(data, id);
@@ -688,6 +755,7 @@ pub async fn unpack(
         on,
         folder,
         copy,
+        listening,
     } = ask;
     person_only(call)?;
     let here = call.project();
@@ -758,10 +826,28 @@ pub async fn unpack(
             .map(|image| image.persons_as(author))
             .collect::<Result<_, _>>()?;
         if let Some(ran) = &ran {
+            // Its journal goes into the home of the account it goes on
+            // with here, where its Harness keeps sessions there: Codex's.
+            // One that does not land is as one that did not come.
+            let mut landed = None;
+            if let (Some(at), Some(session), Some(entry)) = (
+                &files.journal,
+                session_of(&came),
+                entry_here(harnesses, ran),
+            ) {
+                let from = copied.join(JOURNALS).join(at);
+                match entry.take_journal(Path::new(at), &from, &session).await {
+                    Ok(()) => landed = Some(session),
+                    Err(error) => {
+                        tracing::warn!(%error, "a session's journal did not land: its history is handed");
+                    }
+                }
+            }
             let sessions = claude_sessions(&copied);
             let carried = |session: &str| {
-                banda_kernel::plain_name(session) == Some(session)
-                    && sessions.join(format!("{session}.jsonl")).is_file()
+                landed.as_deref() == Some(session)
+                    || (banda_kernel::plain_name(session) == Some(session)
+                        && sessions.join(format!("{session}.jsonl")).is_file())
             };
             let here = on.as_deref().unwrap_or("This machine");
             (came, pending) = settled(harnesses, came, ran, &carried, here)?;
@@ -788,6 +874,10 @@ pub async fn unpack(
             (on.as_deref().unwrap_or("this machine"), &works_in),
             copy.is_some(),
             folder.unwrap_or(false),
+            &listening
+                .iter()
+                .map(|server| (server.port, server.program.clone()))
+                .collect::<Vec<_>>(),
             NOTICE,
         ),
         false => notice(&from.name, Path::new(&from.folder), &works_in, NOTICE),

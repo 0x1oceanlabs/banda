@@ -141,6 +141,8 @@ banda_kernel::methods! {
         /// changes: what a terminal or an Agent started that listens on
         /// this computer (ADR 0044).
         stream ports(Nothing) -> Servers, Read;
+        /// The Project's servers now, said once.
+        call servers(Nothing) -> Servers, Read;
         /// Stops a server of the Project's, and what it started.
         call stop_server(StopServer) -> (), Run;
         /// How many of the Project's terminals run a program in front,
@@ -395,6 +397,16 @@ impl Terminals {
 
     #[cfg(not(unix))]
     async fn ports(&self, _: Call, _: Nothing) -> Result<Stream, Refusal> {
+        Err(Refusal::invalid(windows::NO_SERVERS))
+    }
+
+    #[cfg(unix)]
+    async fn servers(&self, call: Call, _: Nothing) -> Result<Servers, Refusal> {
+        Ok(servers::now(call.project().id()).await)
+    }
+
+    #[cfg(not(unix))]
+    async fn servers(&self, _: Call, _: Nothing) -> Result<Servers, Refusal> {
         Err(Refusal::invalid(windows::NO_SERVERS))
     }
 

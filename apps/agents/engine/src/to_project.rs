@@ -148,6 +148,12 @@ pub(crate) struct Files {
     /// The folders of the files kept for its Person's messages, by their
     /// names ([`ThreadRows::kept_in`]).
     pub(crate) kept: Vec<String>,
+    /// Its session's journal, of a Harness that keeps it in its own home
+    /// and not here, as Codex: where it is beneath that home's sessions,
+    /// and in the artefact beneath `journals` (ADR 0150, decision 9).
+    /// Only a move to another machine carries one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) journal: Option<String>,
 }
 
 /// `thread` whole, if it may move: `across`, to another machine, where
@@ -187,6 +193,7 @@ pub(crate) fn leaving(sql: &Connection, thread: ThreadId, across: bool) -> Resul
         sessions: sessions.map(|e| e.session().to_owned()).collect(),
         // As the rows name them in the Project's data, which the caller has.
         kept: Vec::new(),
+        journal: None,
     };
     Ok(Leaving {
         rows,
@@ -374,6 +381,7 @@ mod tests {
             visuals: vec![page],
             sessions: vec!["s1".to_owned(), "../other".to_owned()],
             kept: Vec::new(),
+            journal: None,
         };
         copy_files(here.path(), there.path(), &files).unwrap();
 

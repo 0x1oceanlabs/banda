@@ -73,9 +73,11 @@ own machine takes it at once. One on another machine opens Move Thread
 with it picked, which first says what goes (ADR 0116):
 
 - **The Thread, whole**: its conversation, images and Visuals, its marks
-  and its Later. Claude Code goes on there in the same session; another
-  Harness, whose session stays on the old machine, starts one there and
-  is handed the Thread's history.
+  and its Later. Claude Code and Codex go on there in the same session:
+  Codex's journal goes into its home on the other machine, and keeps its
+  reasoning where both are signed in to one account. Another Harness,
+  whose session stays on the old machine, starts one there and is handed
+  the Thread's history.
 - **The folder's work**, when both folders are the same git
   repository: the branch, its
   commits that were never pushed and the files changed and not
@@ -104,7 +106,9 @@ you may close Banda on every device. The Thread says how far
 its move is in a line over its message box, in every window and on the
 phone, with Cancel while nothing changed on the other machine yet. Once
 that machine unpacks, it goes through; then the Thread's Pane shows it
-where it went, and its line says where it came from. A move that could
+where it went, and its line says where it came from, and what an Agent
+had left listening on the machine it left: servers do not move, and its
+Agent starts what it needs. A move that could
 not go on says why in the Thread, which stays where it was.
 
 The other machine lets the Thread's machine in for this one move, into

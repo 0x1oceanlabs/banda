@@ -168,6 +168,7 @@ export const DOES = {
   "terminal.close": "act",
   "terminal.watch": "read",
   "terminal.ports": "read",
+  "terminal.servers": "read",
   "terminal.stop_server": "act",
   "terminal.running": "read",
   "apps.describe": "read",
