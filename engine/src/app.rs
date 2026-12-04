@@ -66,6 +66,7 @@ pub enum AppCommand {
         id: String,
         /// The setting's name in its app.toml, as `server`.
         name: String,
+        #[arg(allow_hyphen_values = true)]
         value: Option<String>,
     },
     /// Fetches again the git repository the App ID was installed from,
@@ -73,6 +74,9 @@ pub enum AppCommand {
     Update {
         /// Its id, as `clients`.
         id: String,
+        /// A setting the newer App asks for, as `token=…`; once for each.
+        #[arg(long = "set", value_name = "NAME=VALUE")]
+        settings: Vec<String>,
     },
     /// Lists the Apps installed from a folder, one JSON object per line:
     /// each with its version, where it came from, and whether the engine
@@ -111,37 +115,26 @@ pub async fn app(places: &Places, what: AppCommand) -> Result<(), Failure> {
             folder,
             settings,
         } => {
-            let mut given = serde_json::Map::new();
-            for setting in settings {
-                let Some((name, value)) = setting.split_once('=') else {
-                    return Err(Failure::Refused(Refusal::invalid(format!(
-                        "--set {setting}: a setting is given as name=value."
-                    ))));
-                };
-                given.insert(name.to_owned(), value.into());
-            }
+            let given = given(settings)?;
             let mut install = if banda_apps::is_address(&from) || rev.is_some() || folder.is_some()
             {
                 json!({ "git": from, "rev": rev, "folder": folder })
             } else {
                 json!({ "folder": std::path::absolute(&from).map_err(Failure::broken)? })
             };
-            install["settings"] = given.into();
+            install["settings"] = given;
             let installed = call(places, "apps.install", install).await?;
             println!("{installed}");
         }
         AppCommand::Set { id, name, value } => {
             let value = match value {
                 Some(value) => value,
-                None => std::io::read_to_string(std::io::stdin())
-                    .map_err(Failure::broken)?
-                    .trim()
-                    .to_owned(),
+                None => std::io::read_to_string(std::io::stdin()).map_err(Failure::broken)?,
             };
             let set = json!({ "id": id, "name": name, "value": value });
             println!("{}", call(places, "apps.set", set).await?);
         }
-        AppCommand::Update { id } => {
+        AppCommand::Update { id, settings } => {
             // The same repository, branch and folder, installed again.
             let listed = call(places, "apps.installed", json!({})).await?;
             let mut apps = listed.as_array().into_iter().flatten();
@@ -160,6 +153,7 @@ pub async fn app(places: &Places, what: AppCommand) -> Result<(), Failure> {
                 "git": app["git"]["address"],
                 "rev": app["git"]["rev"],
                 "folder": app["from"],
+                "settings": given(settings)?,
             });
             let installed = call(places, "apps.install", again).await?;
             println!("{installed}");
@@ -175,6 +169,20 @@ pub async fn app(places: &Places, what: AppCommand) -> Result<(), Failure> {
         }
     }
     Ok(())
+}
+
+/// What `--set name=value` gave, once for each, by name.
+fn given(settings: Vec<String>) -> Result<Value, Failure> {
+    let mut given = serde_json::Map::new();
+    for setting in settings {
+        let Some((name, value)) = setting.split_once('=') else {
+            return Err(Failure::Refused(Refusal::invalid(format!(
+                "--set {setting}: a setting is given as name=value."
+            ))));
+        };
+        given.insert(name.to_owned(), value.into());
+    }
+    Ok(given.into())
 }
 
 /// One call to the engine's apps module, under whoever calls.

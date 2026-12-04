@@ -56,8 +56,11 @@ this machine (ADR 0126).
   the value it had. They are kept in `apps/<id>/settings.json`, for the
   Person's user alone to read, beside the copies and in none. `apps.set
   {id, name, value}` gives another value, and is the Person's call, not a
-  pass's; `apps.installed` says each with its value, and no secret's.
-  Nothing reads them yet: `[web]` and `[mcp]` will.
+  pass's: an Agent that installs gives the settings the App has none of,
+  and one the Person gave is refused it. `apps.installed` says each with
+  its value, and no secret's; a value given as a secret is asked for
+  again when the App installed later asks for it as none. Nothing reads
+  them yet: `[web]` and `[mcp]` will.
 - **Who may.** It needs the right to write, and a pass reaches it: an
   Agent installs from a folder inside its own Project, with no click, for
   the App runs as the Person's user, as the Agent's shell does. The Person
