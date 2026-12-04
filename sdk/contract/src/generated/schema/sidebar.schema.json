@@ -5,12 +5,16 @@
   "type": "object",
   "properties": {
     "group": {
+      "title": "Group by",
       "description": "How the list is grouped: one list, or each Project under its\nheader.",
+      "x-person": true,
       "$ref": "#/$defs/GroupBy",
       "x-class": "shared"
     },
     "card": {
+      "title": "Card lines",
       "description": "How many lines a card has, the same everywhere: 3, 2 or 1.",
+      "x-person": true,
       "$ref": "#/$defs/Card",
       "x-class": "shared"
     },
@@ -75,7 +79,9 @@
       "type": "object",
       "properties": {
         "order": {
+          "title": "Inbox order",
           "description": "Your turn's order: the oldest call first, or the newest.",
+          "x-person": true,
           "$ref": "#/$defs/InboxOrder"
         },
         "open": {
@@ -108,7 +114,9 @@
       "type": "object",
       "properties": {
         "by": {
+          "title": "Sort by",
           "description": "What comes first in a section.",
+          "x-person": true,
           "$ref": "#/$defs/SortBy"
         }
       },
@@ -137,7 +145,9 @@
       "type": "object",
       "properties": {
         "order": {
+          "title": "Projects order",
           "description": "The order of the Projects.",
+          "x-person": true,
           "$ref": "#/$defs/ProjectOrder"
         },
         "rollup": {

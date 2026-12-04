@@ -56,12 +56,14 @@
         "default": {
           "title": "New column",
           "description": "Where its Pane does not ask for its own.",
-          "type": "string"
+          "type": "string",
+          "x-person": true
         },
         "alone": {
           "title": "A column alone",
           "description": "Until a second opens beside it: then both take a new column's.",
-          "type": "string"
+          "type": "string",
+          "x-person": true
         },
         "presets": {
           "title": "Steps",
@@ -81,6 +83,7 @@
         "display": {
           "title": "A column shows",
           "description": "Its Panes one above another, or as a Deck: one at a time, the\nothers' names over it.",
+          "x-person": true,
           "$ref": "#/$defs/Display"
         }
       },

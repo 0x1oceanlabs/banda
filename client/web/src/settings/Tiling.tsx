@@ -387,10 +387,12 @@ function RuleRow({ kind, rule }: { kind: string; rule: Rule }) {
 }
 
 /** The rules the file has now, a row each, and the file to write one
- * in: a rule is not changed here. */
+ * in: a rule is not changed here. With none, nothing, as the section's
+ * card says the file already, unless a search or a link names them. */
 export function TilingRules({ lit, reveal }: SectionProps) {
   const rules = Object.entries(useFile(TILING_FILE).rules)
   const none = rules.length === 0
+  if (none && lit !== RULES_ROW.key) return null
   return (
     <Group title={RULES_ROW.title}>
       {rules.map(([kind, rule]) => (

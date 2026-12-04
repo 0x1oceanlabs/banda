@@ -1017,6 +1017,8 @@ test("Settings → Tiling shows the Flow, the widths and the rules and writes ti
     /look\.toml:3$/
   )
   // The Steps and the Heights are chips; the last one is not taken out.
+  // They are the file's, so the search brings each (ADR 0149).
+  await find(settings, "columns.presets")
   const steps = settings.getByRole("list", { name: "Steps" })
   await expect(steps.getByRole("listitem")).toHaveText([
     "1/3",
@@ -1025,6 +1027,7 @@ test("Settings → Tiling shows the Flow, the widths and the rules and writes ti
     "1",
     "",
   ])
+  await find(settings, "columns.heights")
   const heights = settings.getByRole("list", { name: "Heights" })
   await expect(heights.getByRole("listitem")).toHaveText(["1/2", ""])
   await expect(heights.getByRole("button", { name: /^Remove/ })).toHaveCount(0)
@@ -1098,6 +1101,7 @@ test("Settings → Tiling shows the Flow, the widths and the rules and writes ti
 
   // A chip is added where its size puts it; a share already there, not
   // twice; and Backspace on a chip takes it out.
+  await find(settings, "columns.presets")
   const add = steps.getByRole("button", { name: "Add to Steps" })
   const adding = steps.getByRole("textbox", { name: "Add to Steps" })
   await add.click()

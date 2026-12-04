@@ -176,8 +176,10 @@ pub enum MachineRows {
 pub struct SidebarSettings {
     /// How the list is grouped: one list, or each Project under its
     /// header.
+    #[schemars(title = "Group by", extend("x-person" = true))]
     pub group: Option<GroupBy>,
     /// How many lines a card has, the same everywhere: 3, 2 or 1.
+    #[schemars(title = "Card lines", extend("x-person" = true))]
     pub card: Option<Card>,
     /// What the Inbox shows, and in what order.
     #[serde(default)]
@@ -204,6 +206,7 @@ pub struct SidebarSettings {
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 pub struct InboxSettings {
     /// Your turn's order: the oldest call first, or the newest.
+    #[schemars(title = "Inbox order", extend("x-person" = true))]
     pub order: Option<InboxOrder>,
     /// Open in the Inbox: Tasks seen, with no turn running.
     pub open: Option<bool>,
@@ -236,6 +239,7 @@ pub struct LaterSettings {
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 pub struct SortSettings {
     /// What comes first in a section.
+    #[schemars(title = "Sort by", extend("x-person" = true))]
     pub by: Option<SortBy>,
 }
 
@@ -243,6 +247,7 @@ pub struct SortSettings {
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 pub struct ProjectsSettings {
     /// The order of the Projects.
+    #[schemars(title = "Projects order", extend("x-person" = true))]
     pub order: Option<ProjectOrder>,
     /// A Project shows its loudest mark and how many need you.
     pub rollup: Option<bool>,
