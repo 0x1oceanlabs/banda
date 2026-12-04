@@ -1,4 +1,5 @@
 import type { App } from "./generated/App"
+import type { Channel } from "./generated/Channel"
 import type { ClientFrame } from "./generated/ClientFrame"
 import type { CommandId } from "./generated/CommandId"
 import { DOES, type Does } from "./generated/does"
@@ -41,6 +42,19 @@ export type Address = ({ secret: string } | { door: DoorKey }) & {
   latency?: number
 }
 
+/** The channels this build knows, so the compiler says when the contract
+ * gains one. */
+const CHANNELS: Readonly<Record<Channel, true>> = {
+  stable: true,
+  dev: true,
+  local: true,
+}
+
+/** Whether `channel` is one this build knows: a newer engine's other word
+ * reads as none, as the engine's own reader has it (`Channel::lenient`). */
+const known = (channel: unknown): channel is Channel =>
+  typeof channel === "string" && Object.hasOwn(CHANNELS, channel)
+
 export type Status =
   | { state: "connecting" }
   | {
@@ -66,10 +80,9 @@ export type Status =
        * 0119, decision 6). None from an engine older than both. */
       version?: string
       build?: string
-      /** Which Banda the engine is, `stable`, `dev` or `local`: the
-       * window wears its sign (ADR 0141, decision 5). None from an engine
-       * older than the word. */
-      channel?: string
+      /** Which Banda the engine is: the window wears its sign (ADR 0141,
+       * decision 5). None from an engine older than the word. */
+      channel?: Channel
       /** Each App the engine runs, and each part of the platform, with its
        * version and the major of the App API it is written to (ADR 0082,
        * decision 14); `apps.describe` says their methods. None from an
@@ -1253,7 +1266,7 @@ export class Engine {
           ...(frame.named && { named: frame.named }),
           ...(frame.version && { version: frame.version }),
           ...(frame.build && { build: frame.build }),
-          ...(frame.channel && { channel: frame.channel }),
+          ...(known(frame.channel) && { channel: frame.channel }),
           ...(frame.apps && { apps: frame.apps }),
         })
         break

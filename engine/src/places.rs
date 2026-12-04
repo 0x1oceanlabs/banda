@@ -21,7 +21,7 @@
 //! Person's profile (`places/windows.rs`, ADR 0090, decision 3).
 
 use crate::Failure;
-use banda_kernel::{PersonId, api};
+use banda_kernel::{Channel, PersonId, api};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -56,9 +56,14 @@ pub struct Running {
     /// Its version, as `banda --version` says it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
-    /// Which Banda it is: `stable`, `dev` or `local` ([`channel`]).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub channel: Option<String>,
+    /// Which Banda it is ([`channel`]); one this build does not know reads
+    /// as none.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "Channel::lenient"
+    )]
+    pub channel: Option<Channel>,
     /// When it began to serve, in ms since the epoch.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub since: Option<i64>,
@@ -114,9 +119,9 @@ impl Running {
 /// from a checkout asks for none: its tests and trials run many at once.
 pub fn door_port() -> u16 {
     match channel() {
-        "stable" => 22632,
-        "dev" => 22633,
-        _ => 0,
+        Channel::Stable => 22632,
+        Channel::Dev => 22633,
+        Channel::Local => 0,
     }
 }
 
@@ -126,9 +131,9 @@ pub fn door_port() -> u16 {
 /// a checkout on 9443.
 pub fn served_port() -> u16 {
     match channel() {
-        "stable" => 443,
-        "dev" => 8443,
-        _ => 9443,
+        Channel::Stable => 443,
+        Channel::Dev => 8443,
+        Channel::Local => 9443,
     }
 }
 
@@ -193,13 +198,12 @@ pub fn from_checkout() -> bool {
     FOLDER == "banda-local"
 }
 
-/// Which Banda this is, as `BANDA_CHANNEL` named it: `stable`, `dev` or
-/// `local`.
-pub fn channel() -> &'static str {
+/// Which Banda this is, by the folder build.rs made of `BANDA_CHANNEL`.
+pub fn channel() -> Channel {
     match FOLDER {
-        "banda" => "stable",
-        "banda-dev" => "dev",
-        _ => "local",
+        "banda" => Channel::Stable,
+        "banda-dev" => Channel::Dev,
+        _ => Channel::Local,
     }
 }
 
