@@ -1,4 +1,4 @@
-import { memo, useMemo } from "react"
+import { memo, useEffect, useMemo, useState } from "react"
 import type { ProjectId } from "@banda/contract"
 import { withHost } from "@banda/core"
 import { useHere, useReach } from "@banda/core/react"
@@ -11,6 +11,25 @@ import { TILE } from "./PaneFrame"
 
 /** The kind an empty workspace starts as: New Task's while Tasks run. */
 const KIND = firstOf(KINDS)
+
+/** Whether a part of the Top layer has the keys (`data-top`). */
+const topHolds = () => document.activeElement?.closest("[data-top]") != null
+
+/**
+ * Whether a part of the Top layer holds the keys, as Settings opened just
+ * as the workspace emptied: the start is drawn a moment after the key,
+ * and takes no focus from it. It follows the focus out of that part.
+ */
+function useTopHolds(): boolean {
+  const [holds, setHolds] = useState(topHolds)
+  useEffect(() => {
+    if (!holds) return
+    const look = () => queueMicrotask(() => setHolds(topHolds()))
+    document.addEventListener("focusout", look)
+    return () => document.removeEventListener("focusout", look)
+  }, [holds])
+  return holds
+}
 
 /**
  * What the empty workspace on screen shows (ADR 0143, decision 2): the
@@ -28,7 +47,7 @@ const KIND = firstOf(KINDS)
 export const Start = memo(function Start({
   args,
   modules,
-  focused,
+  live,
   run,
   onArgs,
   onStart,
@@ -37,12 +56,13 @@ export const Start = memo(function Start({
   args: Args | undefined
   modules: readonly string[]
   /** It is on the workspace on screen, which takes the keys. */
-  focused: boolean
+  live: boolean
   run: (action: string, args?: Args) => void
   onArgs: (args: Args) => void
   onStart: (pane: PaneState, project: ProjectId) => void
 }) {
   const project = useHere((here) => here.starts)
+  const focused = useTopHolds() ? false : live
   const pane = useMemo(
     () => KIND?.start && paneOf(KIND, args ?? KIND.start),
     [args]
