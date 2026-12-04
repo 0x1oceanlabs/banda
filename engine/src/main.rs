@@ -274,9 +274,6 @@ enum Command {
         /// reads changes or Hyprland reloads.
         #[arg(long)]
         follow: bool,
-        /// For a window that follows the look: stops when stdin closes.
-        #[arg(long, requires = "follow")]
-        with_parent: bool,
     },
     /// The Apps installed on this machine from a folder, which a Person's
     /// Agent writes: start a new one, install one, list them, remove one.
@@ -735,11 +732,7 @@ fn main() -> ExitCode {
             status_fd,
             program,
         } => return fence::run(probe, spec_fd, status_fd, program),
-        Command::Look {
-            what,
-            follow,
-            with_parent,
-        } => return look(what, follow, with_parent),
+        Command::Look { what, follow } => return look(what, follow),
         Command::Skill { topic, export } => return skill(topic, export),
         Command::Settings { what } => return settings(what),
         Command::Keys { what, json } => return keys(what, json),
@@ -1490,7 +1483,7 @@ fn report(problems: Vec<banda_look::Problem>) -> ExitCode {
 }
 
 /// `banda look`: no engine, no runtime, only files and Hyprland's socket.
-fn look(what: Option<LookCommand>, follow: bool, with_parent: bool) -> ExitCode {
+fn look(what: Option<LookCommand>, follow: bool) -> ExitCode {
     use banda_look::Hyprland;
     let places = match look_places() {
         Ok(places) => places,
@@ -1502,13 +1495,8 @@ fn look(what: Option<LookCommand>, follow: bool, with_parent: bool) -> ExitCode 
         |value: serde_json::Value| writeln!(out, "{value}").and_then(|()| out.flush()).is_ok();
     match what {
         None if follow => {
-            // The window's child goes with it, not at the next look it
-            // would print to no one (ADR 0086, decision 2).
-            if with_parent {
-                parent::on_gone(|| std::process::exit(0));
-            }
-            // The window runs this as it starts: each settings file's
-            // schema goes where the files' `#:schema` lines point.
+            // Each settings file's schema goes where the files' `#:schema`
+            // lines point, as the engine writes them as it starts.
             let schemas = places.config.join("schemas");
             if let Err(error) = apps::SETTINGS.export(&schemas) {
                 eprintln!("banda: {}: {error}", schemas.display());

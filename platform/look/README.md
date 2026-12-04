@@ -7,9 +7,10 @@ arrangement (`sidebar.toml`), the keys (`keys.toml`) and each part's
 settings file come with it, as one `Look`.
 
 `banda look` prints it with no engine, and `banda look --follow` again on
-each change: the desktop window runs that. The machine's engine serves the
-same look, for a device with no files of its own, as a browser tab and the
-phone (ADR 0146, decision 2):
+each change, for a script or a bar. The machine's engine serves the same
+look to every client: the desktop window on that machine, and a device
+with no files of its own, as a browser tab and the phone (ADR 0146,
+decisions 2 and 3):
 
 - `look.read` answers the `Look` as `banda look` prints it on this machine.
   It takes no parameters. It carries both schemes when the mode follows
@@ -52,11 +53,14 @@ terminal, that one holds. The rule is in one place, the wallpaper's
 (`platform/theme/src/wallpaper.rs`). With none named either way, the desk
 is solid, as before a window ran there.
 
-**Who reads it.** A browser tab and the phone, which follow the look of
-the machine that served them the page (`machineLook` in
-`client/web/src/boot/browser.ts`; ADR 0146, decision 4): solid, as there
-is no desk under a tab, and in their own system's light or dark. The
-desktop window still runs `banda look --follow` (decision 3).
+**Who reads it.** The desktop window, which follows the engine of the
+machine it runs on, also while it shows another machine's Tasks
+(`client/desktop/src/look.ts`; ADR 0146, decision 3): Electron main asks
+`look.read` on each new `rev` and hands the page each look, and it writes
+`device.json` before it asks. And a browser tab and the phone, which
+follow the look of the machine that served them the page (`machineLook`
+in `client/web/src/boot/browser.ts`; decision 4): solid, as there is no
+desk under a tab, and in their own system's light or dark.
 
 ## Where things are
 

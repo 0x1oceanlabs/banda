@@ -7,14 +7,11 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
-import type { SystemFacts } from "@banda/contract/look"
-import { NodeServices } from "@effect/platform-node"
+import type { Look, SystemFacts } from "@banda/contract/look"
 import { expect, it } from "@effect/vitest"
-import { Effect, Layer, Option, Stream } from "effect"
-import { Look } from "@banda/desktop-kit"
-import { lookLayer } from "../look"
-import { Program } from "../program"
-import { script } from "../testing"
+import { Effect, Layer } from "effect"
+import { firstLook, lookLayer } from "../look"
+import { fakeLookEngine, script } from "../testing"
 import { desktopOf, hyprlandOf, type System, systemLayer } from "./system"
 
 const PLAIN: SystemFacts = { reduce_transparency: false, high_contrast: false }
@@ -119,24 +116,23 @@ it.live("it listens only while main runs", () =>
 )
 
 it.live(
-  "the look starts once it is written, so the first look has it too",
+  "it is written before the look is asked, so the engine has it to read",
   () =>
     Effect.gen(function* () {
       const file = fresh()
-      // A look that says what it found in `device.json` as it started.
-      const program = script(`cat "${file}"\necho\nexec sleep 60`)
-      const first = yield* Look.use((look) =>
-        Stream.runHead(look.changes)
-      ).pipe(
+      // An engine whose look says what `device.json` held as it was asked.
+      const engine = fakeLookEngine(async () => read(file) as unknown as Look)
+      engine.open("boot-1")
+      engine.say("r1")
+      const first = yield* firstLook(5000).pipe(
         Effect.provide(
           lookLayer.pipe(
             Layer.provide(systemLayer(file, fake(PLAIN).system)),
-            Layer.provide(Program.layer({ program })),
-            Layer.provide(NodeServices.layer)
+            Layer.provide(engine.layer)
           )
         )
       )
-      expect(Option.getOrNull(first)).toEqual(PLAIN)
+      expect(first).toEqual(PLAIN)
     })
 )
 

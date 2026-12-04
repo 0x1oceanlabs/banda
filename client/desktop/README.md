@@ -185,11 +185,25 @@ page is one part of. A change to main changes this page in the same PR.
   part, `os-window/menus.ts`, over the windows: the icon follows the
   status and the door is open while main's runtime lives, and the
   bridge's `menu` is answered there.
-  `banda look --follow --with-parent` stays the window's
-  child. Both are Effect services in main (`Engine`, `Look`; ADR 0020),
-  started by one runtime and stopped when it is disposed. The client
-  then reconnects and follows on from the last event it delivered, so a
-  Pane sees no gap.
+- **The window's look is its own machine's, which that machine's engine
+  serves** (ADR 0146, decision 3; `look.ts`). Main asks the engine it
+  runs beside, also while the window shows another machine's Tasks:
+  `look.read`, and again each time `look.changed` says another `rev`, by
+  main's one client of the engine. It runs no `banda look` of its own.
+  What only the device knows it writes for the engine to read, in
+  `device.json`, before it asks: the system's accent and contrast, on
+  Hyprland the compositor's sockets, on Linux the desktop's names
+  (`os-window/system.ts`). The window waits for its first look to open
+  in its colours, 2 s at most: the look comes as the engine answers, so
+  the wait is the engine's start, and only an engine that does not start
+  or serves no look takes it whole. While the engine is away the last
+  look stays; the client hears the stream again once it is back. An
+  engine from before it served a look refuses the stream: main says so
+  once, keeps what the window shows, and asks the next engine, the one
+  an update starts. The engine and the look are Effect services in main
+  (`Engine`, `Look`; ADR 0020), started by one runtime and stopped when
+  it is disposed. The client then reconnects and follows on from the
+  last event it delivered, so a Pane sees no gap.
 - **Each Banda wears its own colour** (ADR 0033, decision 1; ADR 0141,
   decision 5). `src/channel.ts` names each channel's name, folder, app ID,
   icon and colour: Banda black, Banda Dev orange, a build from a checkout

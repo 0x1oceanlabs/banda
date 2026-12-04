@@ -2,7 +2,10 @@
 import { mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { Effect } from "effect"
+import type { Engine as Client, Refusal, Status } from "@banda/contract"
+import type { Look } from "@banda/contract/look"
+import { Engine } from "@banda/desktop-kit"
+import { Effect, Layer } from "effect"
 
 /** A shell script in a folder of its own; returns its path. */
 export function script(text: string): string {
@@ -67,4 +70,74 @@ export function fakeApp(
       for (const off of power) off()
     },
   }
+}
+
+/** This machine's engine as the look follows it (look.ts), faked: main's
+ * client of an engine that answers `look.read` with what `read` says,
+ * and says its look's `rev` to whoever hears `look.changed`, as it is
+ * first and each time it is `said`. It is away until it is `open`. */
+export function fakeLookEngine(read: () => Promise<Look>) {
+  let status: Status = { state: "connecting" }
+  let rev: string | undefined
+  /** Whether it has a `look.changed` to hear. */
+  let serves = true
+  const watchers = new Set<(status: Status) => void>()
+  type Hearing = {
+    piece: (changed: { rev: string }) => void
+    end: (refusal?: Refusal) => void
+  }
+  const hearing = new Set<Hearing>()
+  const client = {
+    watch: (watcher: (status: Status) => void) => {
+      watchers.add(watcher)
+      watcher(status)
+      return () => void watchers.delete(watcher)
+    },
+    stream: (
+      _: undefined,
+      method: string,
+      __: object,
+      piece: Hearing["piece"],
+      end: Hearing["end"]
+    ) => {
+      if (method !== "look.changed") throw new Error(method)
+      const one = { piece, end }
+      hearing.add(one)
+      if (!serves) fake.end({ code: "not_found", message: "No look.changed." })
+      else if (rev !== undefined) piece({ rev })
+      return () => void hearing.delete(one)
+    },
+    call: (method: string) =>
+      method === "look.read" ? read() : Promise.reject(new Error(method)),
+  }
+  const fake = {
+    layer: Layer.succeed(Engine)({
+      address: Effect.die("unused"),
+      client: Effect.succeed(client as unknown as Client),
+      door: Effect.die("unused"),
+    }),
+    /** Main's client opens on the engine's boot `boot`. */
+    open: (boot: string) => {
+      status = { state: "open", engine: "banda test", modules: ["look"], boot }
+      for (const watcher of watchers) watcher(status)
+    },
+    /** The engine says its look is `now`. */
+    say: (now: string) => {
+      rev = now
+      for (const one of hearing) one.piece({ rev: now })
+    },
+    /** The engine ends the stream for all who hear it. */
+    end: (refusal?: Refusal) => {
+      for (const one of [...hearing]) {
+        hearing.delete(one)
+        one.end(refusal)
+      }
+    },
+    /** Whether it has a `look.changed`: an engine from before it served
+     * a look has none, and refuses whoever asks. */
+    serves: (now: boolean) => void (serves = now),
+    /** How many hear its `look.changed`. */
+    hearing: () => hearing.size,
+  }
+  return fake
 }

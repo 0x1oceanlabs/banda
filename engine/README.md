@@ -180,7 +180,8 @@ same PR.
   reads Omarchy's theme, Hyprland's windows and `~/.config/banda/look.toml`
   and prints the CSS variables as JSON, with no engine; `--follow` prints
   each change, and `check` names a broken file's line. The machine's
-  engine serves the same look, for a device with no files of its own
+  engine serves the same look, to the desktop window on it and to a
+  device with no files of its own
   (ADR 0146; [`platform/look`](../platform/look/README.md)). The theme is
   `platform/theme`'s: where a theme is found and what it extends, its
   palette worked into tokens, its fonts, the wallpaper and Hyprland's

@@ -10,9 +10,9 @@
 //!
 //! It is its machine's, not a Project's: `banda look` prints it with no
 //! engine, and `banda look --follow` prints it again on every change. The
-//! desktop window runs that and applies what it reads. The machine's
-//! engine serves it too ([`module`], ADR 0146, decision 2), for a device
-//! with no files of its own.
+//! machine's engine serves it ([`module`], ADR 0146, decisions 2 and 3):
+//! to the desktop window on that machine, which applies what it reads,
+//! and to a device with no files of its own.
 //! The sidebar's `sidebar.toml` (ADR 0008) is this machine's too, so it
 //! comes with the look: [`sidebar`]; so do its keys, [`keys`]. A module's
 //! own file the window reads, as the browser's `browser.toml`, comes in

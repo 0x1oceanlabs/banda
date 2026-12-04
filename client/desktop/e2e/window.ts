@@ -91,7 +91,7 @@ export type Window = {
   /** The engine's pid, main's child `banda start --with-parent`, which
    * serves the engine for a checkout's window (engine.ts), and only
    * follows it where it runs as a service; none while it restarts. Main's
-   * other `banda`, `look --follow`, is not it. */
+   * other `banda`, `status --follow`, is not it. */
   engine: () => number | undefined
   /** Runs the `banda` CLI on this window's folders; what it printed. */
   banda: (...args: string[]) => string
