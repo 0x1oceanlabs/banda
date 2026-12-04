@@ -202,7 +202,9 @@ function doingOf(heard: Item | undefined): Now | undefined {
   if (heard?.body.kind !== "tool") return undefined
   const tool = heard.body
   const { verb, subject } = said(tool, outcome(tool))
-  if (tool.tool === "execute") return { text: `>_ ${subject}`, mono: true }
+  // A call Banda names in words, as a look at the screen, has no command.
+  if (tool.tool === "execute" && subject)
+    return { text: `>_ ${subject}`, mono: true }
   return { text: [verb, subject].filter(Boolean).join(" ") }
 }
 

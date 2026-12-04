@@ -16,7 +16,12 @@ import type {
   TurnView,
 } from "@banda/contract/agents"
 import { duration } from "@banda/ui/lib/words"
-import { outcome, said, type Said as Words } from "../entries/parts/calls"
+import {
+  outcome,
+  said,
+  sawScreen,
+  type Said as Words,
+} from "../entries/parts/calls"
 import { isWorkKind, staysKind } from "../entries/kinds"
 import {
   changes,
@@ -135,12 +140,20 @@ function isWork(line: Line): line is Extract<Row, { kind: "item" }> {
   return line.kind === "item" && isWorkKind(line.item.body.kind)
 }
 
+/** Whether `item` is a picture its Agent took of the screen: it is no
+ * line of work and stays out of its turn's fold, so its Person sees what
+ * the Agent saw without a click (ADR 0155, decision 5). */
+function shows(item: Item): boolean {
+  return item.body.kind === "tool" && sawScreen(item.body)
+}
+
 /** Whether `line` is an entry that stays out of its turn's fold, or the
  * sub-agents its anchors start. */
 function staysOut(line: Line): boolean {
   return (
     line.kind === "subagents" ||
-    (line.kind === "item" && staysKind(line.item.body.kind))
+    (line.kind === "item" &&
+      (staysKind(line.item.body.kind) || shows(line.item)))
   )
 }
 
@@ -165,6 +178,7 @@ function turnOf(line: Line): string | undefined {
 type Run = "work" | "subagents"
 
 function runOf(item: Item): Run | undefined {
+  if (shows(item)) return undefined
   if (isWorkKind(item.body.kind)) return "work"
   if (item.body.kind === "subagent") return "subagents"
   return undefined

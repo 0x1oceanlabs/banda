@@ -3,6 +3,9 @@
 //!
 //! - `tool images`: starts and updates a tool with text, valid images and
 //!   an invalid image; `update only` omits the initial call.
+//! - `look at the screen`: calls Banda's tool `screen_shot`, as Claude
+//!   Code names it, which answers the screen's size and one picture:
+//!   `screen.png` of the session's folder, where one is.
 //! - `ask`: starts a tool call and asks permission to run it. An allow runs
 //!   it, a reject skips it, and a cancel ends the turn.
 //! - `choose`: asks for a colour with a form, as Claude Code asks its own
@@ -1225,6 +1228,49 @@ async fn turn(
             &cx,
             &session,
             SessionUpdate::AgentMessageChunk(text(" and after.")),
+        )?;
+        return Ok(StopReason::EndTurn);
+    }
+    if words.contains("look at the screen") {
+        // The picture is `screen.png` of the session's folder, where one
+        // is, else a small one of its own.
+        let folder = fake.setup(&session).folder.clone();
+        let data = match std::fs::read(folder.join("screen.png")) {
+            Ok(bytes) => {
+                use base64::Engine as _;
+                base64::engine::general_purpose::STANDARD.encode(bytes)
+            }
+            Err(_) => "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==".to_owned(),
+        };
+        let call = ToolCall::new("look-1", "mcp__banda__screen_shot")
+            .kind(ToolKind::Other)
+            .status(ToolCallStatus::InProgress);
+        say(&cx, &session, SessionUpdate::ToolCall(call))?;
+        let answer = json!({
+            "part": "the whole screen",
+            "screen_width": 2880,
+            "screen_height": 1800,
+            "width": 1920,
+            "height": 1200,
+            "taken": "2026-12-04 21:40:12 UTC",
+        });
+        let fields = ToolCallUpdateFields::new()
+            .status(ToolCallStatus::Completed)
+            .content(vec![
+                ToolCallContent::Content(Content::new(ContentBlock::Text(TextContent::new(
+                    answer.to_string(),
+                )))),
+                ToolCallContent::Content(Content::new(ContentBlock::Image(ImageContent::new(
+                    data,
+                    "image/png",
+                )))),
+            ]);
+        let update = ToolCallUpdate::new("look-1", fields);
+        say(&cx, &session, SessionUpdate::ToolCallUpdate(update))?;
+        say(
+            &cx,
+            &session,
+            SessionUpdate::AgentMessageChunk(text("I looked at the screen.")),
         )?;
         return Ok(StopReason::EndTurn);
     }

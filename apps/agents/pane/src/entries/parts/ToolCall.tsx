@@ -17,12 +17,14 @@ import {
   TraceCollapsible,
   TraceCollapsibleContent,
   TraceCollapsibleTrigger,
+  TraceDescription,
   TraceIcon,
   TraceLine,
   TraceTitle,
 } from "@banda/ui/components/trace"
 import {
   BrainIcon,
+  EyeIcon,
   FilePenIcon,
   FileTextIcon,
   GlobeIcon,
@@ -33,7 +35,7 @@ import {
   WrenchIcon,
   type LucideIcon,
 } from "lucide-react"
-import { type Outcome, outcome, said } from "./calls"
+import { looks, type Outcome, outcome, said } from "./calls"
 import { type FileChange, fileChange, total } from "./changes"
 import { FileDiff } from "./FileDiff"
 import { ThreadImage, type ImageReader } from "./MessageImages"
@@ -41,13 +43,16 @@ import type { Tool } from "../../thread/state"
 
 /** A tool call's content as the window shows it: a diff with its lines. */
 type Part =
-  Exclude<ToolContent, { kind: "diff" }> | ({ kind: "diff" } & FileChange)
+  | Exclude<ToolContent, { kind: "diff" | "image" }>
+  | ({ kind: "diff" } & FileChange)
 
 /**
  * A tool call in a Thread: its line, in the past tense once it ended, "Ran
  * pnpm test", with a tag when it failed, was stopped or waits for its
- * Person (ADR 0058, decision 4). Opened, what it changed in files, its
- * text and images, and what its command printed.
+ * Person (ADR 0058, decision 4). A picture it answered shows under the
+ * line, as it is what the Agent saw; a look at the screen says so, with
+ * the screen's size (ADR 0155, decision 5). Opened, what it changed in
+ * files, its text, and what its command printed.
  */
 export function ToolCall({
   tool,
@@ -65,16 +70,24 @@ export function ToolCall({
   /** A Question of its turn is open, and this call waits on it. */
   asks?: boolean
 }) {
-  const Icon = TOOL_ICONS[tool.tool]
+  const screen = looks(tool)
+  const Icon = screen ? EyeIcon : TOOL_ICONS[tool.tool]
   const now = outcome(tool, turn, asks)
-  const { verb, subject } = said(tool, now)
+  const { verb, subject, note } = said(tool, now)
+  const pictures = tool.content.flatMap((part) =>
+    part.kind === "image" ? [part.image] : []
+  )
+  const summed = note !== undefined && pictures.length > 0
   const shown = useMemo(
     () =>
-      tool.content.map((part): Part => {
-        if (part.kind !== "diff") return part
-        return { kind: "diff", ...fileChange(part.path, part.old, part.new) }
+      tool.content.flatMap((part): Part[] => {
+        if (part.kind === "image") return []
+        // The line of a picture of the screen says what its text does.
+        if (part.kind === "text" && summed) return []
+        if (part.kind !== "diff") return [part]
+        return [{ kind: "diff", ...fileChange(part.path, part.old, part.new) }]
       }),
-    [tool.content]
+    [tool.content, summed]
   )
   const counted = total(shown.filter((part) => part.kind === "diff"))
   // What its command prints shows where its terminal is, or else last.
@@ -99,12 +112,28 @@ export function ToolCall({
             {subject}
           </span>
         )}
+        {note && <TraceDescription> · {note}</TraceDescription>}
       </TraceTitle>
       {counted.added + counted.removed > 0 && <DiffCounts {...counted} />}
       <Tag outcome={now} />
     </TraceLine>
   )
-  if (shown.length === 0 && !tool.output) return <Trace>{line}</Trace>
+  const seen = pictures.length > 0 && (
+    <ul aria-label="Pictures" className="ml-6 flex flex-wrap gap-2">
+      {pictures.map((image) => (
+        <li key={image.id} className="max-w-full">
+          <ThreadImage image={image} reader={reader} size="wide" />
+        </li>
+      ))}
+    </ul>
+  )
+  if (shown.length === 0 && !tool.output)
+    return (
+      <Trace>
+        {line}
+        {seen}
+      </Trace>
+    )
   return (
     <Trace>
       <TraceCollapsible>
@@ -112,10 +141,6 @@ export function ToolCall({
         <TraceCollapsibleContent inset className="flex flex-col gap-2">
           {shown.map((part, at) => {
             switch (part.kind) {
-              case "image":
-                return (
-                  <ThreadImage key={at} image={part.image} reader={reader} />
-                )
               case "diff":
                 return (
                   <FileDiff
@@ -143,6 +168,7 @@ export function ToolCall({
           {terminal < 0 && tool.output && printed}
         </TraceCollapsibleContent>
       </TraceCollapsible>
+      {seen}
     </Trace>
   )
 }

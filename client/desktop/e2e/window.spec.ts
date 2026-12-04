@@ -8261,7 +8261,7 @@ test("moving a No Project folder waits for its Turn and terminals", async () => 
   expect(existsSync(join(dir, "root", "Later"))).toBe(true)
 })
 
-test("a tool's images show when opened, enlarge on a click, and remain after a reload", async () => {
+test("a tool's images show under its line, enlarge on a click, and remain after a reload", async () => {
   window = await startWindow()
   const { page } = window
   const { thread, composer } = await firstThread(page)
@@ -8278,7 +8278,9 @@ test("a tool's images show when opened, enlarge on a click, and remain after a r
       name: "Open An image",
       exact: true,
     })
-    await expect(images).toHaveCount(0)
+    // The pictures show before the line is opened; its text once it is.
+    await expect(images).toHaveCount(2)
+    await expect(thread.getByText("Before the screenshot.")).toBeHidden()
     await tool.click()
     await expect(images).toHaveCount(2)
     await expect(thread.getByText("Before the screenshot.")).toBeVisible()
@@ -8305,6 +8307,27 @@ test("a tool's images show when opened, enlarge on a click, and remain after a r
       await expect(thread.getByText("The screenshots are ready.")).toBeVisible()
     }
   }
+})
+
+test("a look at the screen is a line with its picture under it, out of its turn's fold (ADR 0155, decision 5)", async () => {
+  window = await startWindow()
+  const { page } = window
+  const { thread, composer } = await firstThread(page)
+  await composer.fill("look at the screen")
+  await composer.press("Enter")
+  await expect(thread.getByText("I looked at the screen.")).toBeVisible()
+  await expect(
+    thread.getByText("Looked at the screen · 2880 × 1800")
+  ).toBeVisible()
+  const picture = thread.getByRole("button", {
+    name: "Open An image",
+    exact: true,
+  })
+  await expect(picture).toBeVisible()
+  await picture.click()
+  await expect(
+    page.getByRole("dialog", { name: "An image", exact: true })
+  ).toBeVisible()
 })
 
 test("an Agent binds Banda's keys for its Person: Alt+M fills the column, Ctrl+Alt+H opens an address (ADR 0071)", async () => {
