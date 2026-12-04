@@ -61,6 +61,9 @@ this machine (ADR 0126).
   its value, and no secret's; a value given as a secret is asked for
   again when the App installed later asks for it as none. `[web]` reads
   one as its address; `[mcp]` will.
+  The window shows them in Settings → Installed Apps
+  (`pane/src/Settings.tsx`): each App with where it came from, and one
+  dialog that gives its settings other values, by `apps.set`.
 - **A site** (ADR 0148, decision 4). `[web]` in `app.toml` holds
   `address`: an `http` or `https` address written there, or `{ setting =
   "server" }`, a setting of the App's that is no secret, whose value is

@@ -4,7 +4,13 @@ import type { AddressInfo } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { expect, type Locator, test } from "@playwright/test"
-import { bandaMenu, firstThread, startWindow, type Window } from "./window"
+import {
+  bandaMenu,
+  firstThread,
+  startWindow,
+  toSection,
+  type Window,
+} from "./window"
 
 let window: Window
 let site: Server | undefined
@@ -137,4 +143,48 @@ test("an App that is a site opens as a Pane of its name with no address line; wh
   // Its page at the old address is let go: the browser's tab alone is
   // still there.
   await expect(page.locator(`webview[src^="${address}"]`)).toHaveCount(1)
+})
+
+test("Settings lists the Apps installed with where each came from, and one dialog changes what an App asks for (ADR 0148, decision 3)", async () => {
+  window = await startWindow()
+  const { page } = window
+  await firstThread(page)
+  const app = hubApp()
+  window.banda("app", "install", app, "--set", "server=https://old.example")
+
+  await page.keyboard.press("Alt+Comma")
+  const settings = page.getByRole("region", { name: "Settings", exact: true })
+  await toSection(settings, "Installed Apps")
+  const row = settings.locator('[data-key="hub"]')
+  await expect(row).toContainText("Hub")
+  await expect(row).toContainText(`0.1.0 · ${app}`)
+
+  // Its dialog has what it is, and each thing it asks for as it is now.
+  await row.getByRole("button", { name: "Settings of Hub" }).click()
+  const dialog = page.getByRole("dialog", { name: "Hub settings" })
+  await expect(dialog).toContainText("Rooms where people and Agents work.")
+  const server = dialog.getByRole("textbox", { name: "Server" })
+  await expect(server).toHaveValue("https://old.example")
+  await expect(dialog).toContainText("Your hub's address.")
+  // Nothing changed, nothing to save.
+  const save = dialog.getByRole("button", { name: "Save" })
+  await expect(save).toBeDisabled()
+
+  // What the engine refuses, it says in its own words, and keeps asking.
+  await server.fill("nowhere")
+  await save.click()
+  await expect(dialog.getByRole("alert")).toContainText("a site's address")
+
+  await server.fill("https://new.example")
+  await server.press("Enter")
+  await expect(dialog).toBeHidden()
+  const installed = JSON.parse(window.banda("call", "apps.installed", "{}"))
+  expect(installed.ok[0].web).toBe("https://new.example")
+  // The dialog opened again has what was saved.
+  await row.getByRole("button", { name: "Settings of Hub" }).click()
+  await expect(
+    page
+      .getByRole("dialog", { name: "Hub settings" })
+      .getByRole("textbox", { name: "Server" })
+  ).toHaveValue("https://new.example")
 })
