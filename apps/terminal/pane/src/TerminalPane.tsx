@@ -32,7 +32,7 @@ import {
   ContextMenu,
   ContextMenuTrigger,
 } from "@banda/ui/components/context-menu"
-import { FindBar } from "@banda/ui/components/find-bar"
+import { FindBar, round } from "@banda/ui/components/find-bar"
 import { MODS } from "@banda/ui/lib/keys"
 import { linkHint, outsideClick, outsideHint } from "@banda/ui/lib/links"
 import { problem as words } from "@banda/ui/lib/words"
@@ -58,9 +58,6 @@ import { zoomOf } from "@banda/ui/lib/zoom"
 
 /** How long a size holds before the shell hears it, in ms. */
 const SETTLE = 120
-
-/** How long the words of find settle before the screen is read, in ms. */
-const SETTLE_FIND = 120
 
 /** The screen draws on the window's clock, after the moves, once a tick
  * at most and only when it changed (ADR 0088, decision 3). */
@@ -791,7 +788,7 @@ function Screen({
   // as the words settle or the key asks again, and which one is shown.
   // A step goes through those places; what the program prints meanwhile
   // is found at the next read.
-  const [find, setFind] = useState<{ query: string; read: number }>()
+  const [find, setFind] = useState<{ query: string }>()
   const [places, setPlaces] = useState<readonly Found[]>([])
   const [at, setAt] = useState(0)
   const findField = useRef<HTMLInputElement>(null)
@@ -804,7 +801,7 @@ function Screen({
       // The first is the newest, at the bottom, where the Person looks.
       setAt(read.length - 1)
       if (read.length === 0) drawn.clearFound()
-    }, SETTLE_FIND)
+    }, SETTLE)
     return () => clearTimeout(reading)
   }, [find])
   useEffect(() => {
@@ -825,10 +822,8 @@ function Screen({
     {
       ...zoomHandlers("terminal", by),
       "terminal.find": () => {
-        setFind((now) => ({
-          query: now?.query ?? "",
-          read: (now?.read ?? 0) + 1,
-        }))
+        // A new object: the screen is read again.
+        setFind((now) => ({ query: now?.query ?? "" }))
         findField.current?.select()
         return true
       },
@@ -908,12 +903,8 @@ function Screen({
           field={findField}
           query={find.query}
           found={found}
-          onQuery={(query) => setFind({ ...find, query })}
-          onStep={(by) =>
-            setAt((now) =>
-              places.length ? (now + by + places.length) % places.length : 0
-            )
-          }
+          onQuery={(query) => setFind({ query })}
+          onStep={(by) => setAt((now) => round(now + by, places.length))}
           onClose={closeFind}
           label="Find in terminal"
         />

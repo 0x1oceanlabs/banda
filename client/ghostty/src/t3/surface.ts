@@ -646,9 +646,7 @@ export class GhosttyTerminalSurface {
   private originY = CONTENT_PADDING;
   private mountHeight = 0;
   private selectionEnd: { x: number; y: number } | null = null;
-  // Banda: where the screen's text for find starts, and the selection find
-  // made, so closing it lets go of that one alone.
-  private screenStart: { x: number; y: number } | null = null;
+  // Banda: the selection find made, so closing it lets go of that one alone.
   private foundShown: GhosttySelectionRange["screen"] | null = null;
   private selectionAnchorScreen: { x: number; y: number } | null = null;
   private selectionMode: "cell" | "word" | "line" = "cell";
@@ -1178,44 +1176,48 @@ export class GhosttyTerminalSurface {
 
   // Banda: find (#1833). Where `query` shows on the whole screen, its
   // scrollback too, from the top; one of them shown as the selection, its
-  // row scrolled into view; and that selection let go, if it is still the
-  // one find made.
+  // row scrolled a third down into view; and that selection let go, if
+  // it is still the one find made.
   find(query: string): Found[] {
     if (!query) return [];
     const screen = this.core.screenText();
-    this.screenStart = screen?.start ?? null;
-    return screen ? findIn(screen.text, screen.start.y, query) : [];
+    return screen ? findIn(screen.text, screen.start, query) : [];
   }
 
-  showFound(found: Found): boolean {
-    this.core.revealScreenRow(found.y);
+  showFound(found: Found): void {
+    const bar = this.core.scrollbarState();
+    if (bar && (found.y < bar.offset || found.y >= bar.offset + bar.len)) {
+      this.core.scroll(found.y - bar.offset - Math.floor(bar.len / 3));
+    }
     const row = this.core.screenPointToViewport(0, found.y)?.y;
-    if (row === undefined) return false;
+    if (row === undefined) return;
     // The row as Ghostty holds it now that it shows: its cells' text and
     // widths say where each letter is.
-    const from = found.y === this.screenStart?.y ? this.screenStart.x : 0;
-    const cells = cellsOf(this.core.snapshot().grid, row, from, found);
-    if (!cells) return false;
+    const cells = cellsOf(this.core.snapshot().grid, row, found);
+    if (!cells) return;
     this.clearPrimedCopy();
-    const start = { x: cells.first, y: found.y, tag: 2 as const };
-    const end = { x: cells.last, y: found.y, tag: 2 as const };
-    this.core.setSelection(start, end);
-    this.foundShown = this.core.selectionRange();
-    this.selectionAnchorScreen = { x: start.x, y: start.y };
+    const start = { x: cells.first, y: found.y };
+    const end = { x: cells.last, y: found.y };
+    this.core.setSelection({ ...start, tag: 2 }, { ...end, tag: 2 });
+    this.foundShown = { start, end };
+    this.selectionAnchorScreen = start;
     this.selectionEnd = this.core.screenPointToViewport(end.x, end.y);
     this.selectionMode = "cell";
     this.selectionBase = null;
     this.options.onSelectionChange();
     this.forceFullRender = true;
     this.requestRender();
-    return true;
   }
 
   clearFound(): void {
     const now = this.core.selectionRange();
     const shown = this.foundShown;
     this.foundShown = null;
-    if (now && shown && JSON.stringify(now) === JSON.stringify(shown)) this.clearSelection();
+    const same = (a: { x: number; y: number }, b: { x: number; y: number }) =>
+      a.x === b.x && a.y === b.y;
+    if (now && shown && same(now.start, shown.start) && same(now.end, shown.end)) {
+      this.clearSelection();
+    }
   }
 
   scrollToBottom(): void {

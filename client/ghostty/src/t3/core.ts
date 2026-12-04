@@ -1068,14 +1068,6 @@ export class GhosttyTerminalCore {
     }
   }
 
-  // Banda: the viewport moved so the screen's `row` shows, a third down.
-  revealScreenRow(row: number): void {
-    const bar = this.scrollbarState();
-    if (!bar) return;
-    if (row >= bar.offset && row < bar.offset + bar.len) return;
-    this.scroll(row - bar.offset - Math.floor(bar.len / 3));
-  }
-
   viewportPointToScreen(col: number, row: number): { x: number; y: number } | null {
     return this.convertPoint(col, row, 1, 2);
   }

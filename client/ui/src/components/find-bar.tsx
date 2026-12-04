@@ -9,6 +9,11 @@ import { ChevronDownIcon, ChevronUpIcon, XIcon } from "lucide-react"
 /** How many times the words show, and which is the one found now. */
 export type Found = { count: number; current: number }
 
+/** The `at`th of `count`, counted round either way. */
+export function round(at: number, count: number): number {
+  return count === 0 ? 0 : ((at % count) + count) % count
+}
+
 /**
  * Find in a Pane, on top of it as T3 Code's: the words, how many show
  * and which is the one found now, Previous and Next. A Task's and a
