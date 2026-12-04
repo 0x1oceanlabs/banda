@@ -895,7 +895,12 @@ pub async fn leave(live: &Live, call: &Call, ask: Leave) -> Result<(), Refusal> 
         .command(move |tx| {
             to_project::leave(tx, author, thread, &rows, to)?;
             Ok(match &copy {
-                Some(name) if store::threads_in_copy(tx.sql(), name)? == 0 => copy,
+                Some(name) if store::threads_in_copy(tx.sql(), name)? == 0 => {
+                    // Gone with it or left here, it is no Task's to
+                    // settle any more (`deleting::sweep_copies`).
+                    store::forget_copy(tx.sql(), name)?;
+                    copy
+                }
                 _ => None,
             })
         })

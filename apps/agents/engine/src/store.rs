@@ -348,6 +348,17 @@ ALTER TABLE agents_threads ADD COLUMN told_from TEXT;
 -- Project's folder, as every Thread from before did.
 ALTER TABLE agents_threads ADD COLUMN copy TEXT;
 "#,
+    r#"
+-- The Copies this App has to settle, by name (ADR 0145, decision 5): one
+-- it makes, written before its folder is and until its Thread is, and
+-- one whose last Thread it deletes, until its folder went or was kept.
+-- One left here, as the engine stopped meanwhile, is found as the
+-- Project opens. A Copy made by hand is never here.
+CREATE TABLE agents_copies (
+    name TEXT PRIMARY KEY,
+    made_at INTEGER NOT NULL
+);
+"#,
 ];
 
 fn json<T: Serialize>(value: &T) -> Result<String, Error> {
@@ -860,6 +871,35 @@ pub fn set_copy(sql: &Connection, thread: ThreadId, copy: &str) -> Result<(), Er
         params![thread, copy],
     )?;
     Ok(())
+}
+
+/// Keeps that the Copy `name` is this App's to settle, from `at`: it
+/// makes it now, or deletes the last Thread that works in it.
+pub fn keep_copy(sql: &Connection, name: &str, at: i64) -> Result<(), Error> {
+    sql.execute(
+        "INSERT INTO agents_copies (name, made_at) VALUES (?1, ?2)
+         ON CONFLICT (name) DO UPDATE SET made_at = excluded.made_at",
+        params![name, at],
+    )?;
+    Ok(())
+}
+
+/// Forgets the Copy `name`: it is gone, was never made, or was settled
+/// once, and is the Project's from then on.
+pub fn forget_copy(sql: &Connection, name: &str) -> Result<(), Error> {
+    sql.execute("DELETE FROM agents_copies WHERE name = ?1", params![name])?;
+    Ok(())
+}
+
+/// The Copies this App has had to settle since before `before`.
+pub fn unsettled_copies(sql: &Connection, before: i64) -> Result<Vec<String>, Error> {
+    let mut statement = sql.prepare(
+        "SELECT name FROM agents_copies
+         WHERE made_at < ?1
+         ORDER BY made_at",
+    )?;
+    let names = statement.query_map(params![before], |row| row.get(0))?;
+    Ok(names.collect::<Result<_, _>>()?)
 }
 
 /// How many Threads work in the Copy `copy`: a fork works where its
@@ -4997,7 +5037,9 @@ mod tests {
         // named here instead: the images', and the backfill's mark. The
         // index of messages and its own tables, `agents_search*`, are
         // written again where the messages go.
-        const APART: [&str; 2] = ["agents_images", "agents_backfill"];
+        // And the Copies the App made: the Project's, which no Thread
+        // that works in one leaves (ADR 0145, decision 9).
+        const APART: [&str; 3] = ["agents_images", "agents_backfill", "agents_copies"];
         let sql = migrated();
         let mut statement = sql
             .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'agents_%'")

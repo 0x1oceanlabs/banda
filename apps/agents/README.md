@@ -48,8 +48,15 @@ PR.
   be lost there (`projects.copy_lost`): with work that is nowhere else it
   offers "Delete, keep the copy" and "Delete both" (`agents.delete`'s
   `lose`). Not yet (#2097): Files, a terminal opened by its key and the
-  Diff's key (Mod+D) beside it, which still show the Project's folder; and finding, as the engine starts, a Copy whose Task is
-  gone (#2079).
+  Diff's key (Mod+D) beside it, which still show the Project's folder.
+  The App keeps the Copies it has to settle (`agents_copies`):
+  one it makes, from before the folder is until its Thread is written,
+  and one whose last Thread it deletes, until the folder went or was
+  kept. One left there, as the engine stopped meanwhile, is settled as
+  its Project first opens (`deleting::sweep_copies`), as a deleted
+  Thread's is: it goes when nothing would be lost, and stays otherwise.
+  Each is settled once, and is the Project's from then on: Banda never
+  comes back for a Copy it kept. A Copy made by hand is never there.
   `agents.send` that says no `copy` starts a new Task as its Project's
   settings say (`starts_in_copy`), in the folder where a Copy cannot be
   made; the start's line shows that, its menu's foot says it and leads to

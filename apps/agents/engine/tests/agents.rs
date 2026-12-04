@@ -9058,6 +9058,90 @@ async fn the_pass_of_a_session_in_a_copy_names_its_copy() {
     assert_eq!(copy_of("session"), None);
 }
 
+/// A Copy this App made that no Task works in is found as its Project
+/// opens (ADR 0145, decision 5): one whose Task's delete the engine's stop
+/// cut short, or whose Task was never written. With nothing in it, it
+/// goes; with work that is nowhere else, it stays. One a Task works in,
+/// and one just made, are left.
+#[test]
+fn a_copy_no_task_works_in_is_removed_as_its_project_opens_unless_it_has_work() {
+    let root = tempfile::tempdir().unwrap();
+    // The Project's store, once the Project is there.
+    let store = || project_data(root.path()).join("project.sqlite3");
+    across_a_restart(
+        root.path(),
+        || Agents::new(harnesses()),
+        async |world| {
+            let (_, clean) = world.finish_in_a_copy("hello").await;
+            let (_, worked) = world.finish_in_a_copy("on disk").await;
+            let (_, used) = world.finish_in_a_copy("hello again").await;
+            let (_, fresh) = world.finish_in_a_copy("hello anew").await;
+            let name = |view: &ThreadView| view.thread.copy.clone().unwrap();
+            let names = [&clean, &worked, &used, &fresh].map(name);
+            // As after a stop: the first two and the last have no Task,
+            // and all but the last were made long ago.
+            let sql = rusqlite::Connection::open(store()).unwrap();
+            sql.busy_timeout(Duration::from_secs(5)).unwrap();
+            let [clean, worked, used, fresh] = &names;
+            sql.execute(
+                "UPDATE agents_threads SET copy = NULL WHERE copy IN (?1, ?2, ?3)",
+                [clean, worked, fresh],
+            )
+            .unwrap();
+            // A Task written leaves nothing to settle.
+            let kept: i64 = sql
+                .query_row("SELECT COUNT(*) FROM agents_copies", [], |row| row.get(0))
+                .unwrap();
+            assert_eq!(kept, 0);
+            let now = banda_kernel::now_ms();
+            for (name, at) in [(clean, 0), (worked, 0), (used, 0), (fresh, now)] {
+                sql.execute(
+                    "INSERT INTO agents_copies (name, made_at) VALUES (?1, ?2)",
+                    rusqlite::params![name, at],
+                )
+                .unwrap();
+            }
+            names
+        },
+        async |world, [clean, worked, used, fresh]| {
+            let left = async || -> Vec<String> {
+                let copies = world.copies().await;
+                copies.into_iter().map(|copy| copy.name).collect()
+            };
+            for _ in 0..300 {
+                if !left().await.contains(&clean) {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            let mut now = left().await;
+            now.sort();
+            let mut kept = vec![worked.clone(), used, fresh.clone()];
+            kept.sort();
+            assert_eq!(now, kept);
+            // Each was settled once: the one kept for its work is the
+            // Project's now, and the one just made waits.
+            let sql = rusqlite::Connection::open(store()).unwrap();
+            sql.busy_timeout(Duration::from_secs(5)).unwrap();
+            for _ in 0..300 {
+                let left: Vec<String> = sql
+                    .prepare("SELECT name FROM agents_copies ORDER BY name")
+                    .unwrap()
+                    .query_map([], |row| row.get(0))
+                    .unwrap()
+                    .collect::<Result<_, _>>()
+                    .unwrap();
+                if left == [fresh.clone()] {
+                    return;
+                }
+                assert!(left.contains(&fresh), "{left:?}");
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            panic!("the Copy kept for its work, {worked}, was not settled");
+        },
+    );
+}
+
 /// Deleting a Task removes its Copy when nothing would be lost; one with
 /// work that is nowhere else stays, unless its Person says it goes too
 /// (ADR 0145, decision 5). And a Task in a Copy does not move to another
