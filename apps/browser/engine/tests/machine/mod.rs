@@ -2125,11 +2125,18 @@ async fn only_the_person_follows_the_machine_s_tabs() {
 async fn a_driver_that_does_not_answer_in_time_is_refused_as_the_window_is() {
     let machine = Machine::new().await;
     machine.open("http://localhost/").await;
-    // The clock runs on by itself from here, while nothing else can.
-    tokio::time::pause();
     let to = json!({ "tab": 100_001, "to": "http://localhost/hang" });
+    // Once the driver heard it, the test moves the clock. A paused clock
+    // moves by itself only while no blocking task runs, and on Windows a
+    // read of the driver's pipes is one, so there it would never move.
+    let late = async {
+        machine.asked_times("navigate", 1).await;
+        tokio::time::pause();
+        tokio::time::advance(std::time::Duration::from_secs(40)).await;
+    };
+    let (answer, ()) = tokio::join!(machine.call("browser.navigate", to), late);
     refused(
-        machine.call("browser.navigate", to).await,
+        answer,
         Code::MayHaveRun,
         "Banda's browser did not answer within 40 s. What was asked may have been done.",
     );
