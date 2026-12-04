@@ -166,29 +166,26 @@ impl Reach {
         }
         // Then this machine's own ssh to it, where hosts.toml names it: by
         // the name the device that asked has it under, then by its own.
-        let mut ssh = None;
+        let mut named = false;
         for name in to.host.iter().chain([&to.machine]) {
             let Some(port) = to.port else { break };
-            ssh = there::pipe(&self.config, name, port).await;
-            if ssh.is_some() {
-                break;
-            }
-        }
-        match ssh {
-            Some(pipe) => match self.hello(pipe, to).await {
+            let Some(pipe) = there::pipe(&self.config, name, port).await else {
+                continue;
+            };
+            named = true;
+            match self.hello(pipe, to).await {
                 Ok(client) => return Ok(guest(client)),
                 Err(Failure::Refused(refusal)) => return Err(Unreached::Refused(refusal)),
-                Err(_) => tried.push("its door does not answer through ssh".to_owned()),
-            },
-            None if tried.is_empty() => {
-                return Err(Unreached::Refused(Refusal::conflict(format!(
-                    "{here} has no road to {there}: serve {there}'s door on your tailnet, or \
-                     add {there} to hosts.toml on {here} with its ssh.",
-                    here = self.named(),
-                    there = to.machine
-                ))));
+                Err(_) => tried.push(format!("its door does not answer through ssh to {name}")),
             }
-            None => {}
+        }
+        if !named && tried.is_empty() {
+            return Err(Unreached::Refused(Refusal::conflict(format!(
+                "{here} has no road to {there}: serve {there}'s door on your tailnet, or add \
+                 {there} to hosts.toml on {here} with its ssh.",
+                here = self.named(),
+                there = to.machine
+            ))));
         }
         Err(Unreached::Now(format!(
             "{} could not be reached from {}: {}.",
