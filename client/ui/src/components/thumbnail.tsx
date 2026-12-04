@@ -8,8 +8,15 @@ import { XIcon } from "lucide-react"
  * message carries and keeps the box a box; `lg`, 96, once it is in the
  * Thread, where it is content to look at. Both on the 16px step, half as
  * big again, with the same corner and ring, so a picture reads as the
- * same one at two distances. */
-const SIZES = { sm: "size-16", lg: "size-24" }
+ * same one at two distances. `wide`, 220 across and as tall as the
+ * picture is, up to 220, where a longer one shows its top, with a card's
+ * corner: what an Agent saw, as a screen, shown to be read (ADR 0155,
+ * decision 5); until the picture is read, it keeps a screen's shape. */
+const SIZES = {
+  sm: "size-16",
+  lg: "size-24",
+  wide: "max-h-55 w-55 max-w-full rounded-card not-has-[img]:aspect-video *:data-[slot=thumbnail-image]:aspect-[auto_16/9] *:data-[slot=thumbnail-image]:h-auto",
+}
 
 /** A small picture in a frame: an image waiting to be sent, or one a
  * message carries. Holds a `ThumbnailImage`, and maybe a

@@ -4,7 +4,9 @@
  * decision 4); a Visual stays out of a turn's fold, as it was shown to be
  * seen (ADR 0037), and so do an Issue drafted for the Person to send (ADR
  * 0039) and a divider where the Thread moved (ADR 0078). Pure, so the timeline and its tests read it; a kind
- * missing here does not compile.
+ * missing here does not compile. One call is apart from its kind: a
+ * picture the Agent took of the screen, which the timeline keeps out of
+ * the fold (`shows`; ADR 0155, decision 5).
  */
 import type { Body } from "@banda/contract/agents"
 

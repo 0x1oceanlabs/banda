@@ -80,12 +80,16 @@ export function MessageImages({
   )
 }
 
+/** An image of a Thread, small: a press shows it whole. `wide`, as wide
+ * as a picture a tool call answered shows, in its own shape. */
 export function ThreadImage({
   image,
   reader,
+  size = "lg",
 }: {
   image: Image
   reader: ImageReader
+  size?: "lg" | "wide"
 }) {
   const url = useUrl(reader, image.id)
   const name = image.name ?? UNNAMED
@@ -93,7 +97,7 @@ export function ThreadImage({
     return (
       <Thumbnail
         title={`${name} could not be shown.`}
-        size="lg"
+        size={size}
         className="flex items-center justify-center text-muted-foreground"
       >
         <ImageOffIcon className="size-5" />
@@ -101,7 +105,7 @@ export function ThreadImage({
     )
   if (url === undefined)
     return (
-      <Thumbnail title={name} size="lg">
+      <Thumbnail title={name} size={size}>
         <ThumbnailBusy>
           <Spinner />
         </ThumbnailBusy>
@@ -113,7 +117,7 @@ export function ThreadImage({
         render={<DialogTrigger />}
         aria-label={`Open ${name}`}
         title={name}
-        size="lg"
+        size={size}
         className="cursor-zoom-in"
       >
         <ThumbnailImage src={url} alt={name} />

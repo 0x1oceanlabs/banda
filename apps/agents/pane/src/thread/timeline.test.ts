@@ -145,6 +145,69 @@ test("a Visual stays out of its turn's fold, where the Agent showed it", () => {
   ])
 })
 
+test("a picture the Agent took of the screen stays out of its turn's fold and of a line of work; another tool's picture folds as work does (ADR 0155, decision 5)", () => {
+  const picture = (item: string, title: string) =>
+    event("tool.started", {
+      item,
+      turn: "u",
+      title,
+      tool: "other",
+      status: "done",
+      content: [
+        {
+          kind: "image",
+          image: { id: `i-${item}`, mime: "image/png", size: 1 },
+        },
+      ],
+    })
+  const state = play(
+    asked(),
+    event("turn.started", { turn: "u" }),
+    tool("a"),
+    picture("s", "mcp__banda__screen_shot"),
+    tool("b"),
+    picture("t", "mcp__banda__browser_screenshot"),
+    reply("r")
+  )
+  // While the turn runs, it stands between the lines of work.
+  expect(shape(timeline(state, "Claude"))).toEqual([
+    "m",
+    "a",
+    "s",
+    { work: ["b", "t"] },
+    "r",
+    "working",
+  ])
+  const ended = apply(state, event("turn.ended", { turn: "u", state: "done" }))
+  expect(shape(timeline(ended, "Claude"))).toEqual([
+    "m",
+    { fold: ["a", "b", "t"] },
+    "s",
+    "r",
+  ])
+  // A look that answered no picture, as one refused, is work.
+  const refused = play(
+    asked(),
+    event("turn.started", { turn: "u" }),
+    tool("a"),
+    event("tool.started", {
+      item: "s",
+      turn: "u",
+      title: "mcp__banda__screen_shot",
+      tool: "other",
+      status: "failed",
+      content: [],
+    }),
+    reply("r"),
+    event("turn.ended", { turn: "u", state: "done" })
+  )
+  expect(shape(timeline(refused, "Claude"))).toEqual([
+    "m",
+    { fold: ["a", "s"] },
+    "r",
+  ])
+})
+
 test("an Issue the Agent drafted stays out of its turn's fold, for its Person to send", () => {
   const state = play(
     asked(),

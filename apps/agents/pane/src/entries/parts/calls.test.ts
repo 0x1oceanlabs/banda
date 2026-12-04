@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { outcome, said } from "./calls"
+import { looks, outcome, said, sawScreen } from "./calls"
 import type { Tool } from "../../thread/state"
 
 const call = (title: string, over: Partial<Tool> = {}): Tool => ({
@@ -91,4 +91,39 @@ test("a call that has not started waits for its Person only while asked", () => 
   expect(outcome(call("x", { status: "running" }), "running", true)).toBe(
     "running"
   )
+})
+
+test("a look at the screen says so, by either Harness's name for Banda's tool, with the screen's size once it answered", () => {
+  const image = {
+    kind: "image" as const,
+    image: { id: "i", mime: "image/png", size: 1 },
+  }
+  const answer = {
+    kind: "text" as const,
+    text: '{"part":"the whole screen","screen_width":2880,"screen_height":1800,"width":1920,"height":1200,"taken":"2026-12-04 21:40:12 UTC"}',
+  }
+  const claude = call("mcp__banda__screen_shot", {
+    tool: "other",
+    content: [answer, image],
+  })
+  expect(said(claude, "done")).toEqual({
+    verb: "Looked at the screen",
+    subject: "",
+    note: "2880 × 1800",
+  })
+  expect(sawScreen(claude)).toBe(true)
+  // Codex names it so, and as a command.
+  const codex = call("mcp.banda.screen_shot")
+  expect(said(codex, "running")).toEqual({
+    verb: "Looking at the screen",
+    subject: "",
+  })
+  expect(said(codex, "waiting").verb).toBe("Look at the screen")
+  // It answered no picture yet, or was refused one.
+  expect(sawScreen(codex)).toBe(false)
+  // Another tool of Banda's, or another server's of that name, is not it.
+  const tab = call("mcp__banda__browser_screenshot", { content: [image] })
+  expect(looks(tab)).toBe(false)
+  expect(sawScreen(tab)).toBe(false)
+  expect(looks(call("mcp__other__screen_shot"))).toBe(false)
 })

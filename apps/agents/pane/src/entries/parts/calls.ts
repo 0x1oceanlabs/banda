@@ -38,8 +38,9 @@ export function outcome(tool: Tool, turn?: TurnState, asks = false): Outcome {
   return "done"
 }
 
-/** What a call's line says: its verb, quiet, and what it acted on. */
-export type Said = { verb?: string; subject: string }
+/** What a call's line says: its verb, quiet, what it acted on, and a
+ * quieter note after them, as the size of the screen it looked at. */
+export type Said = { verb?: string; subject: string; note?: string }
 
 /** A verb as a call is asked, as it goes and once it is done. */
 type Verb = { ask: string; going: string; did: string }
@@ -53,6 +54,39 @@ const verb = (ask: string, going: string, did: string): Verb => ({
 const RUN = verb("Run", "Running", "Ran")
 const SEARCH = verb("Search for", "Searching for", "Searched for")
 const CREATE = verb("Create", "Creating", "Created")
+const LOOK = verb(
+  "Look at the screen",
+  "Looking at the screen",
+  "Looked at the screen"
+)
+
+/** Banda's own tool `tool` calls, as `screen_shot`, from the title its
+ * Harness gives one: Claude Code's `mcp__banda__screen_shot`, Codex's
+ * `mcp.banda.screen_shot`. */
+function own(tool: Tool): string | undefined {
+  return /^mcp(?:__|\.)banda(?:__|\.)(\w+)$/.exec(tool.title.trim())?.[1]
+}
+
+/** Whether `tool` is a look at the screen of its machine (`screen_shot`,
+ * ADR 0155). */
+export const looks = (tool: Tool): boolean => own(tool) === "screen_shot"
+
+/** Whether `tool` is a picture its Agent took of the screen: its Person
+ * sees each where it was taken (ADR 0155, decision 5). */
+export const sawScreen = (tool: Tool): boolean =>
+  looks(tool) && tool.content.some((part) => part.kind === "image")
+
+/** The size of the screen `tool` looked at, "2880 × 1800", from what
+ * `screen.shot` answered in text, if it says. */
+function screenSize(tool: Tool): string | undefined {
+  for (const part of tool.content) {
+    if (part.kind !== "text") continue
+    const [, width] = /"screen_width":\s*(\d+)/.exec(part.text) ?? []
+    const [, height] = /"screen_height":\s*(\d+)/.exec(part.text) ?? []
+    if (width && height) return `${width} × ${height}`
+  }
+  return undefined
+}
 
 /** The verbs a Harness starts a title with, by each form of them. */
 const VERBS: ReadonlyMap<string, Verb> = new Map(
@@ -90,6 +124,10 @@ const VERBS: ReadonlyMap<string, Verb> = new Map(
  * title that starts with no verb Banda knows says itself.
  */
 export function said(tool: Tool, now: Outcome): Said {
+  if (looks(tool)) {
+    const note = screenSize(tool)
+    return { verb: formOf(LOOK, now), subject: "", ...(note && { note }) }
+  }
   const title = tool.title.trim()
   const [, first = "", rest = ""] = /^(\S+)(?:\s+([\s\S]+))?$/.exec(title) ?? []
   const known = VERBS.get(first.toLowerCase())
@@ -102,12 +140,20 @@ export function said(tool: Tool, now: Outcome): Said {
   const made =
     madeFiles(tool) && (which.ask === "Write" || which.ask === "Edit")
   const words = made ? CREATE : which
-  const form =
-    now === "running" ? words.going : now === "waiting" ? words.ask : words.did
+  const form = formOf(words, now)
   // "Searched for for x" says the word twice.
   if (words === SEARCH && /^for\s/i.test(subject))
     return { verb: form.split(" ")[0], subject }
   return { verb: form, subject }
+}
+
+/** `words` as a call that stands `now` says them. */
+function formOf(words: Verb, now: Outcome): string {
+  return now === "running"
+    ? words.going
+    : now === "waiting"
+      ? words.ask
+      : words.did
 }
 
 /** Whether every file the call changed is one it made. */
