@@ -1,4 +1,6 @@
-import { expect, test } from "@playwright/test"
+import { mkdirSync } from "node:fs"
+import { join } from "node:path"
+import { expect, type Page, test } from "@playwright/test"
 import { firstThread, startWindow, type Window } from "./window"
 
 let window: Window
@@ -7,12 +9,9 @@ test.afterEach(async () => {
   await window?.close()
 })
 
-test("a browser as narrow as a phone has the phone's form: the list is its home, a Thread is the whole screen, and its header leads back (ADR 0124, SE6)", async () => {
-  test.setTimeout(120_000)
-  window = await startWindow()
-  const { app, page } = window
-  const { composer } = await firstThread(page)
-  await expect(composer).toBeVisible()
+/** A phone: a browser 390 wide at the window's machine's door, with no
+ * desktop behind it, paired as the Person allows it. */
+async function phoneAt({ app, page, banda }: Window): Promise<Page> {
   const { url } = await page.evaluate(() =>
     (
       globalThis as unknown as {
@@ -21,10 +20,6 @@ test("a browser as narrow as a phone has the phone's form: the list is its home,
     ).banda.engine()
   )
   const door = url.replace(/^ws/, "http").replace(/\/ws$/, "/")
-  // The desktop's window, however narrow, keeps the desktop's form.
-  await expect(page.locator("html")).not.toHaveAttribute("data-phone")
-
-  // A phone: a browser 390 wide at the door, with no desktop behind it.
   const [tab] = await Promise.all([
     app.waitForEvent("window"),
     app.evaluate(({ BrowserWindow }, door) => {
@@ -40,12 +35,26 @@ test("a browser as narrow as a phone has the phone's form: the list is its home,
   const card = tab.locator('[data-pairing="asked"]')
   await expect(card).toBeAttached()
   const code = (await card.getByLabel("Code").textContent())!
-  window.banda("call", "devices.allow", "--params", JSON.stringify({ code }))
+  banda("call", "devices.allow", "--params", JSON.stringify({ code }))
+  await expect(
+    tab.getByRole("complementary", { name: "Sidebar" })
+  ).toBeAttached({ timeout: 30_000 })
+  return tab
+}
+
+test("a browser as narrow as a phone has the phone's form: the list is its home, a Thread is the whole screen, and its header leads back (ADR 0124, SE6)", async () => {
+  test.setTimeout(120_000)
+  window = await startWindow()
+  const { page } = window
+  const { composer } = await firstThread(page)
+  await expect(composer).toBeVisible()
+  // The desktop's window, however narrow, keeps the desktop's form.
+  await expect(page.locator("html")).not.toHaveAttribute("data-phone")
+  const tab = await phoneAt(window)
 
   // Its home is the list, the whole screen wide, with no bar; the way to
   // a new Thread is over it.
   const list = tab.getByRole("complementary", { name: "Sidebar" })
-  await expect(list).toBeAttached({ timeout: 30_000 })
   await expect(tab.locator("html")).toHaveAttribute("data-phone", "")
   await expect(tab.locator("[data-bar]")).toBeHidden()
   const wide = await list.evaluate(
@@ -64,4 +73,64 @@ test("a browser as narrow as a phone has the phone's form: the list is its home,
   const back = tab.getByRole("button", { name: "Back to the list" })
   await back.last().dispatchEvent("click")
   await expect(list).toBeAttached()
+})
+
+test("from a phone, a Task at work is asked to move: its menu opens Move Task, its line says it waits, and Move now moves it (ADR 0125, SE12)", async () => {
+  test.setTimeout(120_000)
+  window = await startWindow()
+  const { banda } = window
+  // The window's first Task makes the first Project.
+  await firstThread(window.page)
+  const tasksOf = (project: string) =>
+    (
+      JSON.parse(banda("call", "agents.tasks", "--project", project)) as {
+        ok: { tasks: { title: string }[] }
+      }
+    ).ok.tasks.map(({ title }) => title)
+  const [work] = (
+    JSON.parse(banda("call", "projects.list")) as { ok: { id: string }[] }
+  ).ok
+  const folder = join(window.dir, "notes")
+  mkdirSync(folder, { recursive: true })
+  const notes = (
+    JSON.parse(banda("project", "add", folder)) as { ok: { id: string } }
+  ).ok.id
+  // Its Agent works on until it is stopped.
+  banda(
+    "call",
+    "agents.send",
+    "--project",
+    work!.id,
+    "--params",
+    JSON.stringify({ harness: "fake", text: "wait", settings: null })
+  )
+  const tab = await phoneAt(window)
+  // The window is never shown, so each press is said.
+  const press = async (button: ReturnType<Page["locator"]>) => {
+    await button.dispatchEvent("pointerdown", { button: 0 })
+    await button.dispatchEvent("click")
+  }
+  await press(
+    tab
+      .getByRole("complementary", { name: "Sidebar" })
+      .getByRole("option", { name: /^wait/ })
+  )
+  const task = tab.getByRole("region", { name: "wait", exact: true })
+  // Its title is the way to its menu, as on a desktop.
+  await press(task.getByRole("heading").getByRole("button", { name: "wait" }))
+  await press(tab.getByRole("menuitem", { name: /Move to Project/ }))
+  const dialog = tab.getByRole("dialog", { name: "Move Task" })
+  await press(dialog.getByRole("option", { name: "notes" }))
+  await expect(dialog).toContainText(
+    "It is at work. It moves when its turn ends, and you can close Banda meanwhile."
+  )
+  await press(dialog.getByRole("button", { name: "Move", exact: true }))
+
+  // The Task says so over its message box, where its engine has it.
+  const line = task.getByRole("group", { name: "Move", exact: true })
+  await expect(line).toContainText("Moves to notes when its turn ends")
+  expect(tasksOf(work!.id)).toEqual(["wait"])
+  await press(line.getByRole("button", { name: "Move now" }))
+  await expect.poll(() => tasksOf(notes)).toEqual(["wait"])
+  expect(tasksOf(work!.id)).toEqual([])
 })

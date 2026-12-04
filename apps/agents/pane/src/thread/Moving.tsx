@@ -64,50 +64,66 @@ export function MovingLine({
   return (
     <Docked
       label="Move"
-      className="flex flex-wrap items-center gap-2 py-1.5 pr-1.5 pl-4"
+      className="flex flex-wrap items-center gap-x-2 py-1.5 pr-1.5 pl-4"
     >
-      <FolderInputIcon className="size-3.75 shrink-0 text-muted-foreground" />
+      {/* Where the line is too narrow for both, as on a phone, the words
+          keep the first row whole and what acts takes the next. */}
       <span
         aria-live="polite"
-        className="min-w-0 flex-1 truncate text-muted-foreground"
+        className="flex min-w-56 flex-1 items-center gap-2 py-1 text-muted-foreground"
       >
-        {step === "arriving" ? (
-          `Arriving on ${machine ?? "its Project"}…`
-        ) : step === "waiting" && working ? (
-          <>Moves to {where} when its turn ends</>
-        ) : (
-          <>Moving to {where}</>
+        <FolderInputIcon className="size-3.75 shrink-0" />
+        <span className="min-w-0">
+          {step === "arriving" ? (
+            `Arriving on ${machine ?? "its Project"}…`
+          ) : step === "waiting" && working ? (
+            <>Moves to {where} when its turn ends</>
+          ) : (
+            <>Moving to {where}</>
+          )}
+        </span>
+      </span>
+      <span className="ml-auto flex shrink-0 items-center gap-2">
+        {step === "carrying" && of > 0 && (
+          <span className="flex items-center gap-2 text-meta text-muted-foreground tabular-nums">
+            {sized(done)} of {sized(of)}
+            <span
+              role="progressbar"
+              aria-label="How far the move is"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(part * 100)}
+              className="block h-1 w-24 overflow-hidden rounded-full bg-foreground/10"
+            >
+              <span
+                className="block h-full rounded-full bg-foreground/60"
+                style={{ width: `${part * 100}%` }}
+              />
+            </span>
+          </span>
+        )}
+        {step === "waiting" && working && (
+          <Button
+            variant="outline"
+            size="xs"
+            disabled={busy}
+            onClick={onMoveNow}
+          >
+            Move now
+          </Button>
+        )}
+        {/* Once the other machine unpacks, it goes through. */}
+        {step !== "arriving" && (
+          <Button
+            variant="outline"
+            size="xs"
+            disabled={busy}
+            onClick={onCancel}
+          >
+            Cancel
+          </Button>
         )}
       </span>
-      {step === "carrying" && of > 0 && (
-        <span className="flex shrink-0 items-center gap-2 text-meta text-muted-foreground tabular-nums">
-          {sized(done)} of {sized(of)}
-          <span
-            role="progressbar"
-            aria-label="How far the move is"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(part * 100)}
-            className="block h-1 w-24 overflow-hidden rounded-full bg-foreground/10"
-          >
-            <span
-              className="block h-full rounded-full bg-foreground/60"
-              style={{ width: `${part * 100}%` }}
-            />
-          </span>
-        </span>
-      )}
-      {step === "waiting" && working && (
-        <Button variant="outline" size="xs" disabled={busy} onClick={onMoveNow}>
-          Move now
-        </Button>
-      )}
-      {/* Once the other machine unpacks, it goes through. */}
-      {step !== "arriving" && (
-        <Button variant="outline" size="xs" disabled={busy} onClick={onCancel}>
-          Cancel
-        </Button>
-      )}
     </Docked>
   )
 }
