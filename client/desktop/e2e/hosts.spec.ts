@@ -2791,7 +2791,9 @@ test("Settings → Machines: this machine names itself, arc is renamed on arc, t
     .poll(() => readFileSync(ours, "utf8"))
     .not.toMatch(/awake-while-working/)
   await expect(working).toHaveAttribute("aria-checked", "true")
-  // Turned by the keys, it keeps the focus while it is written.
+  // Turned by the keys, it keeps the focus while it is written. A switch
+  // takes no turn while the write before it runs, so that one ends first.
+  await expect(here.locator('[aria-disabled="true"]')).toHaveCount(0)
   await plugged.focus()
   await page.keyboard.press("Space")
   await expect
