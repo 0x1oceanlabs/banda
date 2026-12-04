@@ -48,7 +48,16 @@ import {
 import type { AnyPaneKind, Args } from "@banda/ui/module"
 import type { PaneProps, PaneState, Runs } from "@banda/ui/pane"
 import { insteadOf, KindsContext } from "../launcher"
-import { copyOf, KINDS, kindAct, kindOf, kindRuns, showsOf } from "../registry"
+import {
+  claims,
+  copyOf,
+  KINDS,
+  kindAct,
+  kindOf,
+  kindRuns,
+  showsOf,
+} from "../registry"
+import { LinkClaims } from "@banda/ui/lib/claims"
 
 /** What a Pane's host hands it to act on its place. */
 export type Handle = Pick<
@@ -306,24 +315,28 @@ export function PaneMount({
     <Broken close={handle.close}>
       <KindsContext value={KINDS}>
         <Previewers value={previewers}>
-          <kind.Pane
-            // In a Copy, what it asks of its Project is the Copy's.
-            engine={copy === null ? engine : engine.in(copy)}
-            project={project}
-            args={pane.args}
-            {...(id !== undefined && !elsewhere && { id })}
-            focused={focused}
-            selected={selected}
-            {...(peek && { peek })}
-            {...(alone && { alone })}
-            {...handle}
-            {...handles}
-            instead={insteadOf(KINDS, kind, pane, {
-              engine,
-              open: handle.open,
-              runs: handles.runs,
-            })}
-          />
+          {/* Wherever a Pane is drawn, in the window or in one of its own,
+              its links follow the modules' claims (ADR 0154, decision 2). */}
+          <LinkClaims value={claims}>
+            <kind.Pane
+              // In a Copy, what it asks of its Project is the Copy's.
+              engine={copy === null ? engine : engine.in(copy)}
+              project={project}
+              args={pane.args}
+              {...(id !== undefined && !elsewhere && { id })}
+              focused={focused}
+              selected={selected}
+              {...(peek && { peek })}
+              {...(alone && { alone })}
+              {...handle}
+              {...handles}
+              instead={insteadOf(KINDS, kind, pane, {
+                engine,
+                open: handle.open,
+                runs: handles.runs,
+              })}
+            />
+          </LinkClaims>
         </Previewers>
       </KindsContext>
     </Broken>
