@@ -1,0 +1,17 @@
+# The look module, as it declares itself (ADR 0022). What its code says,
+# its methods, its code declares; this holds the rest.
+id = "look"
+kind = "platform"
+name = "Look"
+about = "How Banda looks on this machine: its look.toml, its theme folders and what its system says of itself, resolved into CSS variables, with the sidebar's arrangement, the keys and each part's settings file beside them. `banda look` prints it with no engine. The machine's engine serves it too, and says as it changes, for a device with no files of its own, as a browser tab and the phone (ADR 0146)."
+version = "0.1.0"
+# The major of the App API it is written to (ADR 0062, ADR 0082).
+api = 1
+from-banda = true
+# look.toml, sidebar.toml and keys.toml are the settings' own to hand,
+# before every part's (`banda_look::FILES`).
+settings = []
+
+# What it needs of Banda (ADR 0082, decision 2): it hears no other part,
+# and the rest it could declare here is not built yet.
+[needs]

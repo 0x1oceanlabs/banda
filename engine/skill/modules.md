@@ -261,6 +261,12 @@ What an Agent in a Task may call as a tool of `banda mcp`:
 - `settings_reset`: Takes a key of a settings file out, as `banda settings reset` does, with `settings_set`'s refusals.
 - `settings_rename`: Names a key of a settings file otherwise, in its table, as `banda settings rename` does, with `settings_set`'s refusals for the key and for what it becomes.
 
+## Look (`look`)
+
+How Banda looks on this machine: its look.toml, its theme folders and what its system says of itself, resolved into CSS variables, with the sidebar's arrangement, the keys and each part's settings file beside them. `banda look` prints it with no engine. The machine's engine serves it too, and says as it changes, for a device with no files of its own, as a browser tab and the phone (ADR 0146).
+
+Its methods, `banda call look.<method>`: `read`, `themes`, `changed`.
+
 ## Machines (`machines`)
 
 What this machine is called and drawn by, the same in every window that shows it: a name of up to 16 characters and one of ten icons, as its own machine.toml says, else as Banda finds them from its hostname and what it is (ADR 0095). The engine says them in its welcome, and on the stream machine.named as they change; only the Person changes them. It also keeps the machine from idle sleep while its Agents work, and while on power if the Person says so, as machine.toml says, and says its battery and why it is awake on the stream machine.power, read only while a window hears it (ADR 0097).

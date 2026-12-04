@@ -1,0 +1,59 @@
+# Look
+
+`platform/look`, a part of the platform. How Banda looks on a machine
+(ADR 0007): the theme, which `platform/theme` finds and turns into tokens,
+under the Person's `look.toml`, resolved into CSS variables. The sidebar's
+arrangement (`sidebar.toml`), the keys (`keys.toml`) and each part's
+settings file come with it, as one `Look`.
+
+`banda look` prints it with no engine, and `banda look --follow` again on
+each change: the desktop window runs that. The machine's engine serves the
+same look, for a device with no files of its own, as a browser tab and the
+phone (ADR 0146, decision 2):
+
+- `look.read` answers the `Look` as `banda look` prints it on this machine.
+  It takes no parameters. It carries both schemes when the mode follows
+  the system, so light or dark is picked where the screen is.
+- `look.themes` lists the themes this machine has, as `banda look themes`.
+- `look.changed` is a stream of the look's `rev`: first as it is, then
+  again each time `look.read` answers otherwise. A client reads again on
+  each, and asks on no timer.
+
+One follower in the engine reads the look for every client. The engine's
+one watcher tells it of a change in the folders its files are in; it then
+reads again only when those files hold something else. A file that does
+not read keeps the last good look, with what is wrong in `problems`, as
+`--follow` does.
+
+**Not on Hyprland yet.** A machine's service has no session, so no
+compositor's socket: the engine asks no Hyprland, and `look.read` on a
+Hyprland machine answers without the compositor's corners, border and
+gaps, which `banda look` in a terminal there has. The device names the
+socket when the desktop window follows the engine (ADR 0146, decision 3).
+No client reads `look.read` yet.
+
+## Where things are
+
+- **`engine/`**, the crate `banda-look`: the look and how it is resolved
+  (`src/lib.rs`, whose head says the layers), the settings files it
+  describes, and its part in the engine (`src/module.rs`), whose
+  `methods!` table is its contract.
+- **`look.toml`**, **`sidebar.toml`**, **`keys.toml`**: what each file can
+  say, every key with its default. **`later-words.json`**: the words of a
+  time the Rust and the window's field both read.
+- **`skill/`**, its topics of the Banda skill.
+- **`app.toml`**, what no code says ([how a module declares
+  itself](../../apps/README.md)).
+
+## Its decisions
+
+[The index](../../docs/adr/README.md) says which of them still bind.
+
+- [ADR 0007](../../docs/adr/0007-the-look-a-palette-from-omarchy-and-the-tiles-in-one-file.md): The look: a palette from Omarchy, and the tiles' gaps, borders and motion in one file
+- [ADR 0016](../../docs/adr/0016-settings-is-a-window-that-edits-the-files.md): Settings is a Pane that edits the files
+- [ADR 0100](../../docs/adr/0100-the-look-splits-in-three-and-each-platform-has-a-banda-theme-that-follows-it.md): The look splits in three, and each platform has a Banda theme that follows it
+- [ADR 0101](../../docs/adr/0101-machines-are-peers-and-there-is-no-home-host.md): Machines are peers, and there is no home host
+- [ADR 0146](../../docs/adr/0146-a-device-with-no-machine-of-its-own-shows-the-look-of-the-machine-that-serves-it.md): A device with no machine of its own shows the look of the machine that serves it
+
+[The architecture](../../docs/architecture.md#modules) is the map this page
+is one part of. A change to this part changes this page in the same PR.

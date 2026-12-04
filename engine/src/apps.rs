@@ -21,6 +21,7 @@ use banda_harnesses::{Harnesses, HarnessesModule};
 use banda_kernel::methods::MethodTable;
 use banda_kernel::{Hands, KernelBuilder, Method, Working};
 use banda_keys::KeysModule;
+use banda_look::module::LookModule;
 use banda_machines::{Machine, Machines};
 use banda_problems::Problems;
 use banda_pulls::Pulls;
@@ -193,15 +194,32 @@ mod build {
     /// its browser lays out: its look.toml and its theme, read at each
     /// ask, so a change holds from the next.
     fn look_of(places: &Places) -> impl Fn() -> serde_json::Value + Send + Sync + use<> {
-        let places = banda_look::Places {
-            device: Some(places.state.join("device.json")),
-            ..banda_look::Places::from_env(places.config.clone())
-        };
+        let places = look_places(places);
         move || {
             let none = banda_look::keys::Manifests::default();
             let resolved = banda_look::resolve(&places, &|| None, &[], &none);
             serde_json::to_value(resolved.look).unwrap_or_default()
         }
+    }
+
+    /// The look's places on this machine, with what the window writes of
+    /// the system, as `banda look` reads them.
+    fn look_places(places: &Places) -> banda_look::Places {
+        banda_look::Places {
+            device: Some(places.state.join("device.json")),
+            ..banda_look::Places::from_env(places.config.clone())
+        }
+    }
+
+    /// This machine's look, as `banda look` prints it, with every part's
+    /// settings file and actions, for a device with no files of its own
+    /// (ADR 0146, decision 2).
+    pub fn look(host: &HostContext<'_>) -> LookModule {
+        LookModule::new(
+            look_places(host.places),
+            SETTINGS.also(),
+            SETTINGS.manifests(),
+        )
     }
 
     /// Sets `key` of the `browser.toml` in `config`, as `banda settings
@@ -482,7 +500,7 @@ mod tests {
 
     /// Whether `folder` is in an App's folder, which is every folder of
     /// `apps/`, or in a platform part's, one of `platform/` with a
-    /// manifest; the platform's crates with none, as the look, are no part.
+    /// manifest; the platform's crates with none, as the theme, are no part.
     fn in_a_part(folder: &str) -> bool {
         let mut parts = folder.split('/');
         match (parts.next(), parts.next()) {
