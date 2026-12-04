@@ -60,7 +60,8 @@ builds it, and on every push to main; `ci` waits for it.
   push to main, on PRs that touch Windows code, and by hand
   (`gh workflow run windows --ref <branch>`). It is not a merge gate, and
   each run keeps the `banda.exe` it built. With no cache its tests took
-  6.5 minutes (2026-11-07).
+  6.5 minutes (2026-11-07). Each test binary has ten minutes, so a test
+  that hangs fails its own binary and the rest still run.
 - `.github/workflows/release-windows.yml` packs Banda Dev's installer on
   `windows-2025` (ADR 0090, step 5), by hand
   (`gh workflow run release-windows --ref <branch>`) and on PRs that change
