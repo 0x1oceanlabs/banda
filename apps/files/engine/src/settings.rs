@@ -28,12 +28,15 @@ pub struct FilesSettings {
     pub pinned: Option<Vec<String>>,
     /// Whether a Files Pane shows hidden files, whose names start with a
     /// dot. Each Pane can show them or not for itself.
+    #[schemars(title = "Hidden files", extend("x-person" = true))]
     pub hidden: Option<bool>,
     /// Whether a Files Pane shows what git ignores, greyed. Off hides it.
+    #[schemars(title = "Ignored files", extend("x-person" = true))]
     pub ignored: Option<bool>,
     /// The editor a file opens in, by its id, as `zed` or `vscode`: Files'
     /// "Open in", and a path in a reply with Ctrl or ⌘. Empty is the first
     /// one found on this machine.
+    #[schemars(extend("x-person" = true))]
     pub editor: Option<String>,
     /// The previewer a file of an extension shows in, by its id, as
     /// `md = "files.code"`: what "Open with…" in a file's Pane picks. One
@@ -42,6 +45,7 @@ pub struct FilesSettings {
     /// Whether a row of the tree shows a picture's small picture in place
     /// of its icon. Off keeps the tree quiet; the Gallery shows them
     /// always.
+    #[schemars(extend("x-person" = true))]
     pub thumbnails: Option<bool>,
 }
 

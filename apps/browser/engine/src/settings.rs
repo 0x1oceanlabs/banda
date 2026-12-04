@@ -52,9 +52,11 @@ pub(crate) fn site_key(site: &str) -> String {
 pub struct AgentsSettings {
     /// Whether Agents may use Banda's browser tools. Turning this off
     /// refuses new calls, including from Tasks already open.
+    #[schemars(title = "Agents use the browser", extend("x-person" = true))]
     pub enabled: Option<bool>,
     /// Whether Agents may request images of pages. Off when left out.
     /// Password and card fields are masked; other visible content is sent.
+    #[schemars(title = "Agents see pages", extend("x-person" = true))]
     pub screenshots: Option<bool>,
     /// The sites Agents may use without asking, or never, by site, as
     /// github.com, which covers its subdomains. Your answers on a tab
@@ -74,16 +76,18 @@ pub const SEARCH: &str = "https://duckduckgo.com/?q=%s";
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 pub struct BrowserSettings {
     /// Where the tabs are: a row above the page, or a rail beside it.
+    #[schemars(extend("x-person" = true))]
     pub tabs: Option<Tabs>,
     /// Where words that are not an address go: an http or https address
     /// with %s where the words go. DuckDuckGo when left out.
-    #[schemars(with = "Option<String>")]
+    #[schemars(with = "Option<String>", title = "Search engine", extend("x-person" = true))]
     pub search: Option<Spanned<String>>,
     /// The extensions whose buttons sit in the row, by their IDs; the rest
     /// are behind the Extensions button. The row's menu writes it.
     pub pinned: Option<Vec<String>>,
     /// Whether Banda blocks ads and trackers in the browser, with
     /// EasyList, EasyPrivacy and uBlock Origin's lists. On when left out.
+    #[schemars(title = "Block ads and trackers", extend("x-person" = true))]
     pub blocker: Option<bool>,
     /// What Agents may do in the browser.
     pub agents: Option<AgentsSettings>,
