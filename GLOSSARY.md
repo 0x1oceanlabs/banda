@@ -879,7 +879,7 @@ Task of no Project opens on the first (ADR 0102).
 
 **Sheet**:
 Settings, Usage or the notifications, in the centre over the workspace,
-in the top layer, with a scrim over the tiles. The row stays as it is,
+in the top layer, with a scrim that dims and blurs the window. The row stays as it is,
 and `Esc` or a click on the scrim takes it away (ADR 0102).
 
 **Drawer**:

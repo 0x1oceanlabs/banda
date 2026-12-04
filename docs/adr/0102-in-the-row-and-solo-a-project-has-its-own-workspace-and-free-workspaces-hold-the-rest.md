@@ -158,6 +158,11 @@ day.
    reaches no tile, and while the Sheet shows the middle is its own. In
    a narrow window the sidebar lies over the tiles, and the Sheet over
    it, as before. The rest of this decision stands.
+   _Amended 2026-12-04, by Roma, who found the scrim faint and its edge
+   beside the sidebar wrong:_ the scrim lies over the whole window, the
+   bar and the sidebar too, and blurs what it dims, as under a dialog.
+   The bar and the sidebar stay in use under it, and a click over the
+   tiles takes the Sheet away, as before.
    _Built_ in step 5: a Pane kind says `sheet` (`PaneKind.sheet`), as
    Settings and Usage do, and opens as the Sheet wherever it is asked
    for, in every Flow. A press on the tiles takes it away; the sidebar
