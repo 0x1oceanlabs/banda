@@ -33,6 +33,7 @@ use banda_kernel::{
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
 use tokio::sync::watch;
 use ts_rs::TS;
 use uuid::Uuid;
@@ -215,7 +216,18 @@ pub trait Carrier: Send + Sync + 'static {
 /// The carrier, once the engine said: none until then, and in a test
 /// that gives none.
 #[derive(Clone, Default)]
-pub struct Carries(Arc<OnceLock<Arc<dyn Carrier>>>);
+pub struct Carries(Arc<Said>);
+
+#[derive(Default)]
+struct Said {
+    carrier: OnceLock<Arc<dyn Carrier>>,
+    given: tokio::sync::Notify,
+}
+
+/// How long a job waits for the engine to give its carrier: it gives it
+/// as soon as its kernel is open, and the kernel runs the jobs a start
+/// found from that same moment (ADR 0125, decision 3).
+const GIVEN_WITHIN: Duration = Duration::from_secs(30);
 
 impl Carries {
     pub fn new() -> Self {
@@ -225,11 +237,26 @@ impl Carries {
     /// Moves are carried by `carrier` from now on.
     pub fn by(&self, carrier: Arc<dyn Carrier>) {
         // The first holds: an engine has one kernel and one door.
-        let _ = self.0.set(carrier);
+        let _ = self.0.carrier.set(carrier);
+        self.0.given.notify_waiters();
     }
 
-    fn carrier(&self) -> Result<Arc<dyn Carrier>, Refusal> {
-        self.0.get().cloned().ok_or_else(|| {
+    /// The carrier, waited for `within` while the engine starts.
+    async fn carrier(&self, within: Duration) -> Result<Arc<dyn Carrier>, Refusal> {
+        let given = async {
+            loop {
+                // Heard from before it looks, so one given meanwhile is
+                // not missed.
+                let said = self.0.given.notified();
+                tokio::pin!(said);
+                said.as_mut().enable();
+                if let Some(carrier) = self.0.carrier.get() {
+                    return carrier.clone();
+                }
+                said.await;
+            }
+        };
+        tokio::time::timeout(within, given).await.map_err(|_| {
             Refusal::app_unavailable("This Banda carries no Task: its engine gave it no carrier.")
         })
     }
@@ -535,7 +562,7 @@ pub async fn run(
         ask,
         thread,
     };
-    let carried = match carries.carrier() {
+    let carried = match carries.carrier(GIVEN_WITHIN).await {
         Ok(carrier) => carrier.carry(&moved, &watch).await,
         Err(refusal) => Err(refusal.into()),
     };
@@ -572,6 +599,40 @@ pub fn settle(tx: &mut banda_kernel::Tx<'_>, effect: &Effect) -> Result<(), Erro
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    struct Carrying;
+
+    #[async_trait::async_trait]
+    impl Carrier for Carrying {
+        async fn carry(&self, _: &Carried, _: &dyn Watch) -> Result<(), Stayed> {
+            Ok(())
+        }
+    }
+
+    // A job the kernel runs as it opens comes before the engine gave its
+    // carrier, which it gives once the kernel is open.
+    #[tokio::test]
+    async fn a_job_waits_for_the_carrier_the_engine_gives_as_it_starts() {
+        let carries = Carries::new();
+        let waiting = {
+            let carries = carries.clone();
+            tokio::spawn(async move { carries.carrier(GIVEN_WITHIN).await.is_ok() })
+        };
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert!(!waiting.is_finished());
+        carries.by(Arc::new(Carrying));
+        assert!(waiting.await.unwrap(), "given while it waited");
+        // Given already, it is there at once.
+        assert!(carries.carrier(Duration::ZERO).await.is_ok());
+
+        // An engine that gives none refuses, once it waited.
+        let soon = Duration::from_millis(20);
+        let none = Carries::new().carrier(soon).await.err().unwrap();
+        assert_eq!(
+            none.message,
+            "This Banda carries no Task: its engine gave it no carrier."
+        );
+    }
 
     #[test]
     fn asks_are_kept_until_they_end_and_one_older_than_a_day_is_let_go_of() {
