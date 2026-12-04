@@ -16,6 +16,14 @@ one, and never describe it after: say only what it doesn't. A picture
 to post, send or use elsewhere is a `.png` file and its path, not a
 Visual. Ordinary coding work needs neither tool.
 
+## Files in your reply
+
+Name a file by its whole path from the root, as
+`/home/me/shots/bar.png`: your Person clicks it to open the file, even
+from another machine. A folder or a file's name alone opens nothing.
+A picture to look at shows in your reply as
+`![the bar, dark](/home/me/shots/bar.png)`, from the root too.
+
 ## Putting off your Task
 
 When you wait on something slow, as CI or a long build, and have nothing
