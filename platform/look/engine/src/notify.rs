@@ -57,8 +57,8 @@ pub struct NotifySettings {
     /// What the Task said, in the words; false shows only its title.
     pub detail: Option<bool>,
     /// Whether the desktop's Do Not Disturb keeps Banda quiet too.
-    // While it is on: no toast, no notice and no sound. Banda's own Quiet,
-    // the bell at the sidebar's foot, is apart from it.
+    /// Banda's own Quiet, the bell at the sidebar's foot, is apart from it.
+    // While it is on: no toast, no notice and no sound.
     #[schemars(title = "Do Not Disturb", extend("x-person" = true))]
     pub quiet: Option<Quiet>,
     /// Whether a Task that finished tells you.

@@ -764,7 +764,7 @@
         },
         "quiet": {
           "title": "Do Not Disturb",
-          "description": "Whether the desktop's Do Not Disturb keeps Banda quiet too.",
+          "description": "Whether the desktop's Do Not Disturb keeps Banda quiet too.\nBanda's own Quiet, the bell at the sidebar's foot, is apart from it.",
           "x-person": true,
           "$ref": "#/$defs/Quiet"
         },
