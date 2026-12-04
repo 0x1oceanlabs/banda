@@ -133,7 +133,7 @@ export function useSheet(where: () => ProjectId) {
 
 /**
  * The Sheet (ADR 0102, decision 5): Settings or Usage, in the centre over
- * the tiles, which a scrim dims. The row does not move, and a change to
+ * the tiles, with a scrim that dims and blurs the window under it. The row does not move, and a change to
  * the look shows on the tiles behind it at once. It has the keys while it
  * shows: `Esc` while it is on top, `Alt+W`, a click on the scrim, a pick,
  * or the focus going to a Pane or the overview takes it away, and the keys
@@ -211,11 +211,18 @@ export function Sheet({
   const { project, pane } = sheet
   return (
     <div className={`${CENTRED} z-sheet`}>
-      {/* It starts past the sidebar and the handle on its edge, `w-2`
-          wide (`Edge.tsx`), which sizes the sidebar still. A click takes
-          the Sheet away; the press is kept from the tiles and from a
-          narrow window's sidebar, so the keys stay in the Sheet until it
-          goes. */}
+      {/* The scrim dims and blurs the whole window, the bar and the
+          sidebar too, as under a dialog (`dialog.tsx`), and takes no
+          press: the bar and the sidebar stay in use under it. */}
+      <div
+        aria-hidden
+        className="pointer-events-none fixed inset-0 animate-in bg-scrim/10 duration-200 fade-in-0 supports-backdrop-filter:backdrop-blur-xs motion-reduce:animate-none"
+      />
+      {/* Over the tiles, a click takes the Sheet away. It starts past the
+          sidebar and the handle on its edge, `w-2` wide (`Edge.tsx`),
+          which sizes the sidebar still; the press is kept from the tiles
+          and from a narrow window's sidebar, so the keys stay in the
+          Sheet until it goes. */}
       <div
         aria-hidden
         onPointerDown={(event) => {
@@ -223,7 +230,7 @@ export function Sheet({
           event.stopPropagation()
         }}
         onClick={close}
-        className="pointer-events-auto absolute inset-y-0 right-0 left-[calc(var(--sidebar-inset)+--spacing(2))] animate-in bg-scrim/10 duration-200 fade-in-0 motion-reduce:animate-none"
+        className="pointer-events-auto absolute inset-y-0 right-0 left-[calc(var(--sidebar-inset)+--spacing(2))]"
       />
       <section
         ref={panel}
