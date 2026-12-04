@@ -111,8 +111,9 @@ const ON_THE_HOST: [(&str, usize, &str); 23] = [
         "engine/src/there.rs",
         2,
         "runs the Person's own ssh for their CLI, to pair it on another of their machines and \
-         to carry that machine's door: no Project's program, and never under an Agent's pass \
-         (ADR 0124, decision 6)",
+         to carry that machine's door, for the CLI and for the engine that brings a Task there \
+         as a guest: no Project's program, and never under an Agent's pass (ADR 0124, \
+         decision 6; ADR 0125, decision 5)",
     ),
     (
         "platform/git-cli/src/lib.rs",

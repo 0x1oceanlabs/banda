@@ -183,7 +183,7 @@ banda_kernel::methods! {
         /// `HEAD`, its line before it and its remotes' branches as commits, which of
         /// `commits` it has, and whether it is free, with nothing changed
         /// and not committed. Only a Person asks.
-        call folder_for(FolderAsk) -> FolderFor, Read;
+        call folder_for(FolderAsk) -> FolderFor, Read, guest;
         /// Keeps the folder as it is now as a snapshot commit, as a
         /// checkpoint is kept, and writes a bundle of it without the
         /// commits of `have` in the Project's data, `moves/<move>.bundle`,

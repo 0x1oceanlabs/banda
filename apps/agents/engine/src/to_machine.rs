@@ -1,10 +1,12 @@
-//! A Thread moves to a Project on another machine (ADR 0116). No engine
-//! talks to another, so the Person's window carries it: this machine
-//! packs the Thread into one artefact ([`pack`]), the window reads it in
-//! pieces ([`packed`]) and writes each to the other machine's engine
+//! A Thread moves to a Project on another machine (ADR 0116), in steps
+//! that whoever carries it takes in order: this machine packs the Thread
+//! into one artefact ([`pack`]), the carrier reads it in pieces
+//! ([`packed`]) and writes each to the other machine's engine
 //! ([`take_piece`]), which unpacks it into its Project ([`unpack`]); then
 //! the Thread leaves here ([`leave`]). If it does not, the other machine
-//! gives its copy back ([`give_back`]).
+//! gives its copy back ([`give_back`]). The carrier is this engine's job
+//! ([`crate::moving`], ADR 0125), which comes to the other machine as its
+//! guest; a window of before ADR 0125 carries it the same way.
 //!
 //! It goes as it does to another Project of this machine
 //! ([`crate::to_project`]), whose rules and writes these are: only a
@@ -193,6 +195,27 @@ pub struct Leave {
 pub struct OneMove {
     #[serde(rename = "move")]
     pub id: String,
+}
+
+/// What `agents.keeps` answers: how this engine keeps a Task.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "agents/")]
+pub struct Keeps {
+    /// The version of the facts' payloads.
+    pub version: u32,
+    /// The SHA-256, in hex, of the tables and columns a Task's rows are
+    /// in.
+    pub shape: String,
+}
+
+/// What `agents.moved_on` is asked: the move that brought the Task, and
+/// the Person's words for its Agent.
+#[derive(Deserialize, TS)]
+#[ts(export_to = "agents/")]
+pub struct MovedOn {
+    #[serde(rename = "move")]
+    pub id: String,
+    pub text: String,
 }
 
 /// A Thread as its artefact carries it.
@@ -822,6 +845,33 @@ pub async fn leave(live: &Live, call: &Call, ask: Leave) -> Result<(), Refusal> 
         tracing::warn!(%error, "a move's artefact could not be taken away");
     }
     Ok(())
+}
+
+/// How this engine keeps a Thread, for another machine to compare with
+/// its own before it packs one for here.
+pub async fn keeps(call: &Call) -> Result<Keeps, Refusal> {
+    person_only(call)?;
+    let shape = call.project().read(ThreadRows::shape).await?;
+    let said = serde_json::to_vec(&shape).map_err(Error::from)?;
+    let shape = (Sha256::digest(said).iter())
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    Ok(Keeps {
+        version: VERSION,
+        shape,
+    })
+}
+
+/// The Thread move `id` brought into this Project, while what it left
+/// here is kept: a day.
+pub async fn brought(call: &Call, id: &str) -> Result<ThreadId, Refusal> {
+    person_only(call)?;
+    let said = staging(call.project().data(), named(id)?).join("came.json");
+    let came = blocking(move || {
+        plain(&said)?;
+        serde_json::from_slice::<Came>(&fs::read(&said)?).map_err(io::Error::other)
+    });
+    Ok(came.await.map_err(|_| no_move())?.thread)
 }
 
 /// Takes the copy move `id` wrote here back out, as the Thread stayed

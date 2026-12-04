@@ -173,14 +173,16 @@ impl Client {
     }
 
     /// Connects to another machine's door over `pipe`, and says hello as
-    /// the device `kept` names, by `key` (ADR 0124, decision 3). The door
+    /// the device `kept` names, by the key `sign` signs with (ADR 0124,
+    /// decision 3): a device's own, or this machine's host key where it
+    /// comes as a guest (ADR 0125). The door
     /// must prove the host key kept, in its challenge and in its welcome,
     /// before and after this device says who it is. `nowhere` says that
     /// no door answers there.
     pub(crate) async fn at_door(
         pipe: Box<dyn Pipe>,
         kept: &crate::there::Kept,
-        key: &ring::signature::Ed25519KeyPair,
+        sign: &(dyn Fn(&[u8]) -> Vec<u8> + Sync),
         nowhere: &str,
     ) -> Result<Client, Failure> {
         use banda_kernel::devices::{
@@ -252,7 +254,7 @@ impl Client {
             },
             device: kept.device,
             nonce: nonce.clone(),
-            sig: URL_SAFE_NO_PAD.encode(key.sign(said.as_bytes())),
+            sig: URL_SAFE_NO_PAD.encode(sign(said.as_bytes())),
         };
         client.write(&hello).await?;
         match client.welcomed().await? {

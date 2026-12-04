@@ -22,10 +22,14 @@ import type { ImageData } from "./ImageData";
 import type { ImportMarks } from "./ImportMarks";
 import type { Imported } from "./Imported";
 import type { Keep } from "./Keep";
+import type { Keeps } from "./Keeps";
 import type { Kept } from "./Kept";
 import type { LaterAsk } from "./LaterAsk";
 import type { Leave } from "./Leave";
 import type { MoveThread } from "./MoveThread";
+import type { MoveTo } from "./MoveTo";
+import type { MovedOn } from "./MovedOn";
+import type { Moving } from "./Moving";
 import type { Notify } from "./Notify";
 import type { OneCrew } from "./OneCrew";
 import type { OneHarness } from "./OneHarness";
@@ -456,4 +460,40 @@ leave_task: CommandMethod<Leave, null>,
  * Asked only once `leave_task` refused: after a Thread left,
  * its copy here is the Thread.
  */
-give_back: CommandMethod<OneMove, null>, };
+give_back: CommandMethod<OneMove, null>, 
+/**
+ * Moves a Task to another Project, of this machine or, with
+ * `there`, of another, as a job of this engine (ADR 0125): it
+ * waits for the Task's rest, with every window closed, then
+ * packs it, carries it to that machine's door as its guest, and
+ * lets it leave. `stop` stops the turn that runs first. `there`
+ * is what that machine's `devices.expect` answered. `message` is
+ * sent to its Agent once it arrived. A job that cannot go on
+ * says why in the Task. Only a Person asks.
+ */
+move_to: CommandMethod<MoveTo, null>, 
+/**
+ * Cancels a Task's move, while the other machine has not begun
+ * to unpack it: the Task stays. Only a Person cancels.
+ */
+cancel_move: CommandMethod<OneThread, null>, 
+/**
+ * The moves asked in this Project and not ended, now and as each
+ * changes: where each goes, whether it waits, is carried or
+ * arrives, and the bytes carried.
+ */
+moving: StreamMethod<Nothing, Array<Moving>>, 
+/**
+ * How this engine keeps a Task: the version of its facts and a
+ * hash of the tables its rows are in. Two machines move a Task
+ * between them only where both say the same, which the one it
+ * leaves asks before it packs (ADR 0125, decision 6).
+ */
+keeps: CallMethod<Nothing, Keeps>, 
+/**
+ * Sends the Person's message to the Task a move brought here,
+ * once it left its machine: the words they wrote as they asked
+ * for the move (ADR 0125, decision 7). Only for a Task that
+ * move unpacked here.
+ */
+moved_on: CommandMethod<MovedOn, Sent>, };

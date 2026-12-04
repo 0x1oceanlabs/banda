@@ -263,6 +263,7 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
     let hands = Hands::new();
     let restart = Restart::new(moves(with_parent));
     // Every engine part in the list of Apps (ADR 0062, decision 11).
+    let carries = banda_agents::moving::Carries::new();
     let host = HostContext {
         places: &places,
         harnesses: &harnesses,
@@ -277,6 +278,7 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
         devices: &paired,
         node: node.as_ref(),
         lays: &banda_agents::laying::LaysOut::new(),
+        carries: &carries,
     };
     // The Apps installed before this start come after Banda's own.
     let builder = (installed.at_start().into_iter())
@@ -292,6 +294,16 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
             return Ok(());
         }
     };
+
+    // A Task's move goes by this engine's own methods and by other
+    // machines' doors from now on (ADR 0125).
+    carries.by(std::sync::Arc::new(crate::reach::Reach {
+        kernel: kernel.clone(),
+        owner,
+        paired: paired.clone(),
+        config: places.config.clone(),
+        named: machine.named(),
+    }));
 
     let identity = OwnerSecret {
         secret: running.secret.clone(),

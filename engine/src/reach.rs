@@ -1,0 +1,442 @@
+//! Carries a Task's move for this engine (ADR 0125, decisions 1, 4 and
+//! 5): the Agents App's job keeps the ask and waits for the Task's rest
+//! (`banda_agents::moving`), and then asks this, which knows every App a
+//! move takes a step of. It takes ADR 0116's steps in their order
+//! ([`carry`]), by two roads:
+//!
+//! - **Here**: one of this engine's own methods, as its Person. The job
+//!   packs and lets the Task leave through the methods a window called.
+//! - **There**: the other machine's door, where this engine comes as a
+//!   guest, by its host key, as the device that machine's `devices.expect`
+//!   named. It tries the doors that machine said, on the tailnet, with
+//!   TLS by the system's certificates; then its own ssh to the machine of
+//!   that name in this machine's `hosts.toml`, as `banda --host` goes
+//!   (`there.rs`). At each, the door must prove the host key the asking
+//!   device pinned, or nothing is said to it.
+//!
+//! The device that asked is never a road: it may be gone.
+
+use crate::Failure;
+use crate::client::{Client, Pipe};
+use crate::there::{self, Kept};
+use banda_agents::moving::{Carried, Carrier, Stayed, There, Watch};
+use banda_devices::Paired;
+use banda_kernel::devices::Devices as _;
+use banda_kernel::{Code, CommandId, Kernel, Named, Participant, PersonId, ProjectId, Refusal};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::sync::watch;
+use tokio_rustls::rustls;
+
+/// How long a door on the tailnet has to take a connection.
+const CONNECTING: Duration = Duration::from_secs(10);
+
+/// How long a carry tries to reach the other machine before it says it
+/// cannot: a laptop that wakes, or a tailnet that comes back.
+const REACHING: Duration = Duration::from_secs(10 * 60);
+
+/// The wait between two tries to reach it.
+const AGAIN: Duration = Duration::from_secs(15);
+
+/// Why a road did not come to the other machine's door.
+enum Unreached {
+    /// Nothing answers there now, and the words say what was tried: it
+    /// may later, as a machine that sleeps.
+    Now(String),
+    /// It answered, and refused: another host key, a guest it expects no
+    /// more, or no road set up at all.
+    Refused(Refusal),
+}
+
+/// This engine's carrier, and its two roads.
+pub struct Reach {
+    pub kernel: Arc<Kernel>,
+    pub owner: PersonId,
+    /// This machine's host key, which signs its `hello` as a guest.
+    pub paired: Paired,
+    /// Where `hosts.toml` is.
+    pub config: PathBuf,
+    pub named: watch::Receiver<Named>,
+}
+
+/// A guest's session at another machine's door, in the Project it was
+/// expected in.
+struct Guest {
+    client: Client,
+    project: ProjectId,
+}
+
+impl Guest {
+    /// One method there, in the Project the guest was expected in.
+    async fn call(&mut self, method: &str, params: Value) -> Result<Value, Refusal> {
+        // The devices' methods are that machine's, and name no Project.
+        let project = (!method.starts_with("devices.")).then_some(self.project);
+        let answer = self.client.ask(method, project, CommandId::new(), params);
+        answer.await.map_err(|failure| match failure {
+            Failure::Refused(refusal) => refusal,
+            other => Refusal::app_unavailable(format!(
+                "The other machine went away as the Task was carried: {}",
+                other.words()
+            )),
+        })
+    }
+}
+
+/// The host and port of a door's address, `https://name` or
+/// `https://name:port`.
+fn host_of(door: &str) -> Option<(&str, u16)> {
+    let host = door.strip_prefix("https://")?;
+    match host.split_once(':') {
+        Some((name, port)) => Some((name, port.parse().ok()?)),
+        None => Some((host, 443)),
+    }
+}
+
+/// A TLS connection to `name`, by the system's certificates.
+async fn tls(name: &str, port: u16) -> std::io::Result<Box<dyn Pipe>> {
+    let mut roots = rustls::RootCertStore::empty();
+    for certificate in rustls_native_certs::load_native_certs().certs {
+        // One the system keeps that does not read is no reason to trust none.
+        let _ = roots.add(certificate);
+    }
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let config = rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(std::io::Error::other)?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    let server =
+        rustls::pki_types::ServerName::try_from(name.to_owned()).map_err(std::io::Error::other)?;
+    let socket = tokio::net::TcpStream::connect((name, port)).await?;
+    let connector = tokio_rustls::TlsConnector::from(Arc::new(config));
+    Ok(Box::new(connector.connect(server, socket).await?))
+}
+
+impl Reach {
+    /// Says hello at the door `pipe` carries, as the guest `to` names.
+    async fn hello(&self, pipe: Box<dyn Pipe>, to: &There) -> Result<Client, Failure> {
+        let kept = Kept {
+            host_key: to.host_key.clone(),
+            device: to.device,
+            door: to.port.unwrap_or_default(),
+        };
+        let sign = |said: &[u8]| self.paired.sign(said).to_vec();
+        Client::at_door(pipe, &kept, &sign, "No door answers there.").await
+    }
+}
+
+impl Reach {
+    /// One method of this engine, in `project`, as its Person.
+    async fn here(
+        &self,
+        project: ProjectId,
+        method: &str,
+        params: Value,
+    ) -> Result<Value, Refusal> {
+        let person = Participant::Person(self.owner);
+        let command = Some(CommandId::new());
+        (self.kernel)
+            .call(person, method, Some(project), command, params)
+            .await
+    }
+
+    /// Comes to the door of `to` as its guest, by this machine's host
+    /// key: by the doors it said, then by this machine's own ssh.
+    async fn there(&self, to: &There) -> Result<Guest, Unreached> {
+        let guest = |client| Guest {
+            client,
+            project: to.project,
+        };
+        let mut tried = Vec::new();
+        for (name, port) in to.doors.iter().filter_map(|door| host_of(door)) {
+            let pipe = tokio::time::timeout(CONNECTING, tls(name, port)).await;
+            let Ok(Ok(pipe)) = pipe else {
+                tried.push(format!("its door at {name} does not answer"));
+                continue;
+            };
+            match self.hello(pipe, to).await {
+                Ok(client) => return Ok(guest(client)),
+                // The machine's own word, or another machine's door.
+                Err(Failure::Refused(refusal)) => return Err(Unreached::Refused(refusal)),
+                Err(_) => tried.push(format!("its door at {name} does not answer")),
+            }
+        }
+        // Then this machine's own ssh to it, where hosts.toml names it.
+        let ssh = match to.port {
+            Some(port) => there::pipe(&self.config, &to.machine, port).await,
+            None => None,
+        };
+        match ssh {
+            Some(pipe) => match self.hello(pipe, to).await {
+                Ok(client) => return Ok(guest(client)),
+                Err(Failure::Refused(refusal)) => return Err(Unreached::Refused(refusal)),
+                Err(_) => tried.push("its door does not answer through ssh".to_owned()),
+            },
+            None if tried.is_empty() => {
+                return Err(Unreached::Refused(Refusal::conflict(format!(
+                    "{here} has no road to {there}: serve {there}'s door on your tailnet, or \
+                     add {there} to hosts.toml on {here} with its ssh.",
+                    here = self.named(),
+                    there = to.machine
+                ))));
+            }
+            None => {}
+        }
+        Err(Unreached::Now(format!(
+            "{} could not be reached from {}: {}.",
+            to.machine,
+            self.named(),
+            tried.join(", and ")
+        )))
+    }
+
+    fn named(&self) -> String {
+        self.named.borrow().name.clone()
+    }
+}
+
+#[async_trait::async_trait]
+impl Carrier for Reach {
+    async fn carry(&self, moved: &Carried, watch: &dyn Watch) -> Result<(), Stayed> {
+        carry(self, moved, watch).await
+    }
+}
+
+/// Whether `refusal` says an engine has no such method, as one whose Git
+/// App is off, or an older Banda.
+fn lacks(refusal: &Refusal) -> bool {
+    matches!(refusal.code, Code::NotFound | Code::Invalid)
+}
+
+/// What a method answered, read as `T`.
+fn said<T: serde::de::DeserializeOwned>(answer: Value) -> Result<T, Refusal> {
+    serde_json::from_value(answer).map_err(|error| {
+        tracing::warn!(%error, "a move's step answered what its carrier does not read");
+        Refusal::internal()
+    })
+}
+
+/// What `git.folder_for` answers, of which the carrier reads these.
+#[derive(Deserialize)]
+struct FolderFor {
+    git: bool,
+    #[serde(default)]
+    tips: Vec<String>,
+    #[serde(default)]
+    has: Vec<String>,
+    #[serde(default)]
+    free: bool,
+}
+
+/// What `git.pack_folder` answers.
+#[derive(Deserialize)]
+struct PackedFolder {
+    #[serde(default)]
+    branch: Option<String>,
+    head: String,
+    size: u64,
+    sha256: String,
+}
+
+/// What `agents.pack_task` answers.
+#[derive(Deserialize)]
+struct Packed {
+    #[serde(rename = "move")]
+    id: String,
+    size: u64,
+    sha256: String,
+}
+
+/// What `agents.packed` answers.
+#[derive(Deserialize)]
+struct Piece {
+    data: String,
+    more: bool,
+}
+
+/// How many bytes a piece's base64 holds.
+fn bytes_of(data: &str) -> u64 {
+    let padding = data.bytes().rev().take_while(|byte| *byte == b'=').count();
+    (data.len() * 3 / 4).saturating_sub(padding) as u64
+}
+
+/// Comes to the other machine's door, trying again while it does not
+/// answer: a laptop wakes, a tailnet comes back.
+async fn reach(roads: &Reach, watch: &dyn Watch, to: &There) -> Result<Guest, Stayed> {
+    let until = tokio::time::Instant::now() + REACHING;
+    loop {
+        match roads.there(to).await {
+            Ok(door) => return Ok(door),
+            Err(Unreached::Refused(refusal)) => return Err(refusal.into()),
+            Err(Unreached::Now(why)) if tokio::time::Instant::now() >= until => {
+                return Err(Stayed::Cannot(why));
+            }
+            Err(Unreached::Now(_)) => tokio::time::sleep(AGAIN).await,
+        }
+        watch.goes_on().await?;
+    }
+}
+
+/// Carries the Task of `moved`, as ADR 0116's decision 4 orders it.
+async fn carry(roads: &Reach, moved: &Carried, watch: &dyn Watch) -> Result<(), Stayed> {
+    let (thread, from) = (moved.thread, moved.from);
+    let Some(to) = &moved.there else {
+        // Within this machine: the one step, then the message, there.
+        let ask = json!({ "thread": thread, "project": moved.project });
+        roads.here(from, "agents.move_task", ask).await?;
+        if let Some(text) = &moved.message {
+            let send = json!({ "thread": thread, "text": text });
+            if let Err(refusal) = roads.here(moved.project, "agents.send", send).await {
+                tracing::warn!(%refusal, "a moved Task did not take its Person's message");
+            }
+        }
+        return Ok(());
+    };
+    let name = moved.name.as_deref().unwrap_or("its Project");
+    let there = format!("{name} on {}", to.machine);
+    let mut door = reach(roads, watch, to).await?;
+
+    // The two keep a Task the same way, or nothing is packed.
+    let ours = roads.here(from, "agents.keeps", json!({})).await?;
+    let theirs = match door.call("agents.keeps", json!({})).await {
+        Ok(theirs) => theirs,
+        Err(refusal) if lacks(&refusal) => Value::Null,
+        Err(refusal) => return Err(refusal.into()),
+    };
+    if ours != theirs {
+        return Err(Stayed::Cannot(format!(
+            "{} keeps a Task another way than this machine: update Banda on both, then move \
+             the Task.",
+            to.machine
+        )));
+    }
+
+    // What the move does with the folder's work (ADR 0116, decision 8).
+    let folder_of = |answer: Result<Value, Refusal>| match answer {
+        Ok(answer) => said::<FolderFor>(answer).map(Some),
+        Err(refusal) if lacks(&refusal) => Ok(None),
+        Err(refusal) => Err(refusal),
+    };
+    let ask = json!({ "commits": [] });
+    let ours = folder_of(roads.here(from, "git.folder_for", ask).await)?;
+    let mut have = None;
+    if let Some(ours) = ours.filter(|ours| ours.git) {
+        let ask = json!({ "commits": ours.tips });
+        let theirs = folder_of(door.call("git.folder_for", ask).await)?;
+        if let Some(theirs) = theirs.filter(|theirs| theirs.git && !theirs.has.is_empty()) {
+            if !theirs.free {
+                return Err(Stayed::Cannot(format!(
+                    "{there} has changes that are not committed: commit or stash them there, \
+                     then move the Task."
+                )));
+            }
+            have = Some(theirs.has);
+        }
+    }
+
+    let ask = json!({ "thread": thread });
+    let packed: Packed = said(roads.here(from, "agents.pack_task", ask).await?)?;
+    let id = &packed.id;
+    watch.goes_on().await?;
+    let folder = match have {
+        Some(have) => {
+            let ask = json!({ "move": id, "thread": thread, "have": have });
+            let packed = roads.here(from, "git.pack_folder", ask).await?;
+            Some(said::<PackedFolder>(packed)?)
+        }
+        None => None,
+    };
+    watch.carrying(packed.size + folder.as_ref().map_or(0, |folder| folder.size));
+    let parts = [folder.as_ref().map(|_| "folder"), Some("thread")];
+    for part in parts.into_iter().flatten() {
+        let mut at = 0u64;
+        loop {
+            watch.goes_on().await?;
+            let ask = json!({ "move": id, "part": part, "at": at });
+            let piece: Piece = said(roads.here(from, "agents.packed", ask).await?)?;
+            let size = bytes_of(&piece.data);
+            let take = json!({ "move": id, "part": part, "at": at, "data": piece.data });
+            door.call("agents.take_piece", take).await?;
+            at += size;
+            watch.carried(size);
+            if !piece.more {
+                break;
+            }
+        }
+    }
+    watch.goes_on().await?;
+    // From here the other machine changes: it goes through.
+    watch.arriving();
+    if let Some(folder) = &folder {
+        let unpack = json!({
+            "move": id, "thread": thread, "branch": folder.branch, "head": folder.head,
+            "sha256": folder.sha256,
+        });
+        door.call("git.unpack_folder", unpack).await?;
+    }
+    let unpack = json!({
+        "move": id, "sha256": packed.sha256, "from": roads.named(), "on": to.machine,
+        "folder": folder.is_some(),
+    });
+    if let Err(refusal) = door.call("agents.unpack_task", unpack).await {
+        let Some(folder) = &folder else {
+            return Err(refusal.into());
+        };
+        let on = match &folder.branch {
+            Some(branch) => format!(", on {branch}"),
+            None => String::new(),
+        };
+        return Err(Stayed::Cannot(format!(
+            "{} The folder's work is on {} already{on}.",
+            refusal.message, to.machine
+        )));
+    }
+    let leave = json!({ "move": id, "project": moved.project, "machine": to.machine });
+    if let Err(refusal) = roads.here(from, "agents.leave_task", leave).await {
+        // It stays where it was, so its copy goes: asked only now, as
+        // after a Task left its copy is the Task.
+        let _ = door.call("agents.give_back", json!({ "move": id })).await;
+        return Err(refusal.into());
+    }
+    // It moved. What is left is said to the other machine, where the
+    // Task is now: a failure here undoes nothing.
+    if let Some(text) = &moved.message {
+        let words = json!({ "move": id, "text": text });
+        if let Err(refusal) = door.call("agents.moved_on", words).await {
+            tracing::warn!(%refusal, "a moved Task did not take its Person's message");
+        }
+    }
+    let _ = door.call("devices.leave", json!({})).await;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_piece_s_base64_says_how_many_bytes_it_holds() {
+        use base64::Engine as _;
+        for size in [0usize, 1, 2, 3, 4, 511, 512] {
+            let data = base64::engine::general_purpose::STANDARD.encode(vec![7u8; size]);
+            assert_eq!(bytes_of(&data), size as u64, "{size}");
+        }
+    }
+
+    #[test]
+    fn a_door_s_address_is_a_host_and_its_port() {
+        assert_eq!(
+            host_of("https://arc.example.ts.net"),
+            Some(("arc.example.ts.net", 443))
+        );
+        assert_eq!(
+            host_of("https://arc.example.ts.net:8443"),
+            Some(("arc.example.ts.net", 8443))
+        );
+        assert_eq!(host_of("http://arc.example.ts.net"), None);
+        assert_eq!(host_of("https://arc:port"), None);
+    }
+}
