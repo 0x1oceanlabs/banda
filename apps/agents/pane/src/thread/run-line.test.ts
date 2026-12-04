@@ -36,3 +36,13 @@ test("a Thread of this machine runs its line as ever, and with no window to run 
   expect(run).toHaveBeenCalledOnce()
   expect(runLineOf(undefined, PROJECT, "arc", undefined)).toBeNull()
 })
+
+test("a line of a Task in a Copy runs in its Copy", () => {
+  const run = vi.fn()
+  runLineOf(run, PROJECT, undefined, undefined, "quiet-3f2a")!("ls")
+  expect(run).toHaveBeenCalledWith("terminal.run", {
+    line: "ls",
+    project: PROJECT,
+    copy: "quiet-3f2a",
+  })
+})

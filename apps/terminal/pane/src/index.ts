@@ -36,10 +36,12 @@ export const terminal = defineModule({
       section: "Panes",
       unlisted: true,
       run: (window, args = {}) => {
-        const { line, project } = args
+        const { line, project, copy } = args
         if (typeof line !== "string" || !line.trim()) return
+        // In the Copy the Task that asked works in (ADR 0145).
+        const where = typeof copy === "string" ? { copy } : {}
         window.open(
-          paneOf(terminalPane, { ...NEW_TERMINAL, typed: line }),
+          paneOf(terminalPane, { ...NEW_TERMINAL, typed: line, ...where }),
           typeof project === "string" ? (project as ProjectId) : undefined
         )
       },

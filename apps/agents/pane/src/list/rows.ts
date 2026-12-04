@@ -121,6 +121,7 @@ export function listedOf(
   return {
     id: thread.id,
     title: thread.title || "New Task",
+    ...(thread.copy !== undefined ? { copy: thread.copy } : {}),
     mark,
     changed: thread.updated_at,
     ...(latest?.state === "running" ? { began: latest.began } : {}),

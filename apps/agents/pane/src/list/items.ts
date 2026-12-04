@@ -468,6 +468,7 @@ const remove: ItemAction = {
     {
       project: "the Project of the Task it deletes",
       item: "the Task's id in its Project",
+      lose: { flag: "true: its Copy goes with the work that is only there" },
     },
     ["project", "item"]
   ),
@@ -480,8 +481,10 @@ const remove: ItemAction = {
     if (!at) return
     const { project } = at
     const thread = at.listed.id as ThreadId
+    // Its Copy with what is only there, as its Person said (ADR 0145).
+    const ask = { thread, ...(args?.lose === true && { lose: true }) }
     reached(window, at, "Delete")
-      ?.commandAt("agents.delete", { thread }, project, newId(), { once: true })
+      ?.commandAt("agents.delete", ask, project, newId(), { once: true })
       .then(
         () => window.run("pane.put-away", { project, item: thread }),
         (error: unknown) => toast.error(problem(error, "Delete"))

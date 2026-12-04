@@ -14,6 +14,7 @@ import {
   type ReactElement,
   type RefObject,
   useContext,
+  useEffect,
   useRef,
   useState,
 } from "react"
@@ -44,7 +45,12 @@ import {
 } from "@banda/ui/components/dropdown-menu"
 import { MachineMark } from "@banda/ui/components/machine-icon"
 import { ProjectSign } from "@banda/ui/components/project-sign"
-import { type Machine, useMachines, useRun } from "@banda/core/react"
+import {
+  type Machine,
+  useEngineOf,
+  useMachines,
+  useRun,
+} from "@banda/core/react"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { projectLabel } from "@banda/ui/lib/projects"
 import type { Listed } from "@banda/ui/pane"
@@ -385,6 +391,13 @@ export function DeleteDialog() {
   // Its words stay as it fades out.
   const [said, setSaid] = useState(row)
   if (row && row !== said) setSaid(row)
+  // What the dialog says stays as it fades out, its Copy's count too.
+  const lost = useLost(said)
+  const copy = said?.listed.copy
+  const act = (more?: object) => {
+    done()
+    if (row) doing(row, "delete", more)
+  }
   return (
     <AlertDialog
       open={row !== undefined}
@@ -395,26 +408,115 @@ export function DeleteDialog() {
       <DialogContent showCloseButton={false}>
         <DialogHeader>
           <DialogTitle>Delete “{said?.listed.title}”?</DialogTitle>
-          <DialogDescription>
-            Its messages and its worktree go. This can't be undone.
-          </DialogDescription>
+          <DialogDescription>{deleteWords(copy, lost)}</DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <Button type="button" variant="outline" autoFocus onClick={done}>
             Cancel
           </Button>
+          {/* The button that loses nothing more keeps its place and its
+              look as the count arrives; the one that loses the Copy's
+              work comes after it, never under the pointer. */}
           <Button
             type="button"
-            variant="destructive"
-            onClick={() => {
-              done()
-              if (row) doing(row, "delete")
-            }}
+            variant={lost.state === "work" ? "outline" : "destructive"}
+            disabled={lost.state === "asking"}
+            onClick={() => act()}
           >
-            Delete
+            {lost.state === "work" ? "Delete, keep the copy" : "Delete"}
           </Button>
+          {lost.state === "work" && (
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={() => act({ lose: true })}
+            >
+              Delete both
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </AlertDialog>
   )
+}
+
+/** What its host says deleting a Thread would lose of its Copy: not asked,
+ * as it has none; asked and not answered yet; nothing; work, in words; or
+ * not known, as its host is away or could not count. */
+export type LostSaid =
+  | { state: "none" | "asking" | "nothing" | "unknown" }
+  | { state: "work"; words: string }
+
+/** The dialog's sentence, for a Thread in the Copy `copy`, or in none. */
+export function deleteWords(copy: string | undefined, lost: LostSaid): string {
+  if (copy === undefined) return "Its messages go. This can't be undone."
+  switch (lost.state) {
+    case "work":
+      return `Its copy ${copy} has work that is nowhere else: ${lost.words}.`
+    case "nothing":
+      return "Its messages and its copy go. This can't be undone."
+    case "asking":
+      return `Its messages go. Looking at what its copy ${copy} holds…`
+    default:
+      // Not known: the engine keeps a Copy that has work.
+      return `Its messages go, and its copy ${copy} too, unless it has work that is nowhere else. This can't be undone.`
+  }
+}
+
+/**
+ * What deleting `row`'s Thread would lose of its Copy (ADR 0145, decision
+ * 5), as its host counts it (`projects.copy_lost`). Until it answers the
+ * dialog waits; when it cannot, the dialog says the Copy stays if it has
+ * work, as the engine keeps one unless told to lose it.
+ */
+function useLost(row: Row | undefined): LostSaid {
+  const engineOf = useEngineOf()
+  const [said, setSaid] = useState<{ of: Row; lost: LostSaid }>()
+  const copy = row?.listed.copy
+  useEffect(() => {
+    if (!row || copy === undefined) return
+    let current = true
+    const say = (lost: LostSaid) => {
+      if (current) setSaid({ of: row, lost })
+    }
+    const unknown = (error: unknown) => {
+      console.warn("what a Task's Copy would lose is not known", error)
+      say({ state: "unknown" })
+    }
+    const project = row.project.id
+    try {
+      engineOf(project, row.listed.pane)
+        .call("projects.copy_lost", { project, name: copy })
+        .then((counted) => {
+          const words = lostWords(counted)
+          say(words ? { state: "work", words } : { state: "nothing" })
+        }, unknown)
+    } catch (error) {
+      // Its host is out of reach: the delete says so itself.
+      unknown(error)
+    }
+    return () => {
+      current = false
+    }
+  }, [row, copy, engineOf])
+  if (copy === undefined) return { state: "none" }
+  return said && said.of === row ? said.lost : { state: "asking" }
+}
+
+/** What `lost` counts, in words; none when it counts nothing. */
+export function lostWords(lost: {
+  changed: number
+  commits: number
+}): string | undefined {
+  const files =
+    lost.changed === 0
+      ? undefined
+      : `${lost.changed} ${lost.changed === 1 ? "file" : "files"} changed, not committed`
+  const commits =
+    lost.commits === 0
+      ? undefined
+      : lost.commits === 1
+        ? "1 commit that is nowhere else"
+        : `${lost.commits} commits that are nowhere else`
+  return [files, commits].filter(Boolean).join(", and ") || undefined
 }

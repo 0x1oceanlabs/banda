@@ -42,9 +42,13 @@ PR.
   itself shows the Copy, a sub-agent's too (`turnDiffPane`), and its
   details card reads the Copy: its engine there is the Copy's view
   (`Engine.in`), and a Pane a row opens is given the Copy
-  (`DetailsProps.copy`). Not yet: Files and a terminal beside it, and
-  the key that opens the Diff (Mod+D), which still show the Project's
-  folder; and finding, as the engine starts, a Copy whose Task is
+  (`DetailsProps.copy`). Run on a line of its reply runs in a
+  terminal that starts in the Copy (`run-line.ts`). Its row in a list
+  carries its Copy (`Listed.copy`), and the delete dialog asks what would
+  be lost there (`projects.copy_lost`): with work that is nowhere else it
+  offers "Delete, keep the copy" and "Delete both" (`agents.delete`'s
+  `lose`). Not yet (#2097): Files, a terminal opened by its key and the
+  Diff's key (Mod+D) beside it, which still show the Project's folder; and finding, as the engine starts, a Copy whose Task is
   gone (#2079).
 - **A Thread is a session with a Harness** (ADR 0006). The first message
   starts it: `agents.send` with a `harness` and no `task`. Its Harness is

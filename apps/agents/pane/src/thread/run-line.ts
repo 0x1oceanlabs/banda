@@ -1,7 +1,8 @@
 /**
  * A reply's Run (ADR 0063, decision 6): a shell line of a code block, run
  * in a new terminal beside the Thread, on the machine the Thread's Project
- * is on, as the router places it (ADR 0106, law 3).
+ * is on, as the router places it (ADR 0106, law 3), in the Copy the
+ * Thread works in when it has one (ADR 0145, decision 10).
  *
  * It goes now or not at all (ADR 0106, decision 4): while that machine is
  * out of reach it is refused at once and no Pane opens, so a line never
@@ -23,7 +24,9 @@ export function runLineOf(
   run: PaneProps<ThreadArgs>["run"],
   project: ProjectId,
   host: string | undefined,
-  away: string | undefined
+  away: string | undefined,
+  /** The Copy the Thread works in (ADR 0145): the line runs there. */
+  copy?: string
 ): ((line: string) => void) | null {
   if (!run) return null
   return (line) => {
@@ -31,6 +34,6 @@ export function runLineOf(
       toast.error(problem(new Unreachable(host, away), "Run"))
       return
     }
-    run("terminal.run", { line, project })
+    run("terminal.run", { line, project, ...(copy !== undefined && { copy }) })
   }
 }

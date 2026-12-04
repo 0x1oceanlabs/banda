@@ -51,9 +51,10 @@ function ThreadPane(props: PaneProps<ThreadArgs>) {
       : unreachedWords(host, shown, status, seenNamed)
   // A reply's Run (ADR 0063, decision 6), kept as it is while the Thread
   // streams, so its code blocks draw again only when it changes.
+  const { worksIn } = props.args
   const runLine = useMemo(
-    () => runLineOf(run, project, host, away),
-    [run, project, host, away]
+    () => runLineOf(run, project, host, away, worksIn),
+    [run, project, host, away, worksIn]
   )
   const links = useMemo(
     () => linksOf({ run, runs }, project),

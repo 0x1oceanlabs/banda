@@ -574,6 +574,10 @@
           "item": {
             "type": "string",
             "description": "the Task's id in its Project"
+          },
+          "lose": {
+            "type": "boolean",
+            "description": "true: its Copy goes with the work that is only there"
           }
         },
         "required": [
