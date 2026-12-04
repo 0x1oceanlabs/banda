@@ -51,10 +51,14 @@ the same PR.
 - **A new shell here starts where the last one was** (#1479): reopened
   once its program ended, a terminal starts in the folder its shell's
   last look saw, while that is still there.
-- **A close stops what the program started too.** The program leads a
-  session and a process group of its own. While it runs, a close sends the
-  group a hangup and a request to stop, then a kill a second later; a
-  shell passes the hangup on to its jobs. A close ends every watch.
+- **A close stops all in the terminal's session** (#464). The program
+  leads a session and a process group of its own. A close sends all in
+  the session a hangup and a request to stop, then a kill to what still
+  runs a second later: a job in a group of its own or under `nohup`, and
+  what the shell left after it ended, as a terminal that ended holds its
+  program till it closes. What left the session lives on, as `setsid`
+  does: a daemon, tmux, an editor's window; a server of it still shows
+  with its Stop. A close ends every watch.
 - **It says how many of a Project's terminals run a program in front**
   (`terminal.running`), and again as that changes: one the shell put in
   front, as `vim` or `cargo build`, or the program a terminal was opened

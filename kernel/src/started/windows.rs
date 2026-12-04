@@ -75,6 +75,9 @@ impl Process {
 
     /// Ends its Job Object: it and all it started are killed, even once it
     /// ended, as a launcher may end while what it started runs on.
+    /// At once: a ConPTY's program is no session's leader here.
+    pub(super) async fn emptied(&self) {}
+
     pub(super) fn kill(&mut self) {
         let _ = self.child.start_kill();
     }
