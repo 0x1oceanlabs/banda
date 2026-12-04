@@ -8,13 +8,11 @@ import {
   type WheelEvent,
 } from "react"
 import type { ProjectSummary } from "@banda/contract"
-import { useLaterClock, useLists } from "../../calls/stores"
 import { type SidebarInput, sidebarOf } from "../model/drawn"
 import type { Item } from "../model/flat"
-import { useElsewhere } from "../model/order"
 import type { Settings } from "../model/settings"
 import { stillOf } from "../model/still"
-import { useNotNow } from "../../trust/not-now"
+import { useSources } from "../sources"
 
 /** How long no card shows its actions by the pointer after a wheel, a
  * scroll or a key that moves in the list, in ms (spec S7a): a card that
@@ -43,14 +41,10 @@ export function useDrawn(
   settings: SidebarInput["settings"],
   { tab, more, folded, someday }: SidebarInput["view"]
 ) {
-  // What every module lists, from the Window's items.
-  const lists = useLists()
-  // Where each Thread stands is read by the Later clock (ADR 0074).
-  const now = useLaterClock()
-  // The other machines of `hosts.toml` (ADR 0081): the rows of those the
-  // order places, as Alt+U places them.
-  const elsewhere = useElsewhere()
-  const putOff = useNotNow()
+  // What every module lists; the Later clock, by which each Thread's
+  // standing is read (ADR 0074); the other machines of `hosts.toml` the
+  // order places, as Alt+U places them (ADR 0081); the trust put off.
+  const { lists, now, elsewhere, putOff } = useSources()
   const drawn = useMemo(
     () =>
       sidebarOf({
@@ -75,7 +69,7 @@ export function useDrawn(
       someday,
     ]
   )
-  return { drawn, now, putOff }
+  return { drawn, lists, now, putOff }
 }
 
 /**

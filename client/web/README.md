@@ -173,7 +173,8 @@ PR.
   (`platform/look/engine/src/sidebar.rs`; a file that still names a preset,
   `card = "auto"` or `group = "machine"` reads as one list of three-line
   cards, and is told so), and the view menu writes them into the file, keeping the Person's other keys and
-  comments. The sidebar
+  comments. Its parts and its border are in
+  [`src/sidebar/README.md`](src/sidebar/README.md). The sidebar
   knows nothing of Threads: each module's Watch reports a `Listed` per
   row (its title, mark, times, what calls the Person, what it was last
   asked, and the Pane a click opens). A new Thread opens as a Thread

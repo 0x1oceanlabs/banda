@@ -35,7 +35,6 @@ import { type Here, useHere } from "@banda/core/react"
 import { cn } from "@banda/ui/lib/utils"
 import type { Widget, WidgetProps } from "@banda/ui/module"
 import { useState } from "react"
-import { useLists } from "../../calls/stores"
 import { useLookSidebar } from "../../look"
 import { SmallInbox } from "./SmallInbox"
 import type { SidebarInput } from "../model/drawn"
@@ -81,15 +80,14 @@ function Counts({ engine, projects }: WidgetProps) {
   const sidebarShown = useHere(sidebarOf)
   const aheadProject = useHere(aheadProjectOf)
   const aheadThing = useHere(aheadThingOf)
-  const lists = useLists()
+  const look = useLookSidebar()
+  // What the sidebar draws says the counts, so they say what it says.
+  const { drawn, lists } = useDrawn(projects, look, INBOX)
   const aheadRow = aheadProject
     ? lists[aheadProject]?.find((listed) => listed.id === aheadThing)
     : undefined
   const current = aheadRow?.agent !== undefined ? aheadRow : undefined
-  const look = useLookSidebar()
   const settings = look.bar
-  // What the sidebar draws says the counts, so they say what it says.
-  const { drawn } = useDrawn(projects, look, INBOX)
   // The counts in `[bar] counts`' order; a count of none is left out.
   const tallies = settings.counts.flatMap((count) =>
     drawn.counts[count].count > 0 ? [{ of: count, ...drawn.counts[count] }] : []
