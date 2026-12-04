@@ -132,6 +132,13 @@ it, since they must sit in the same system.
    only its own server's tools, changes something only on a real click,
    and its message becomes a draft in the Task's message box. Banda adds
    no API of its own to it.
+   - **An App with a worker brings a page of its own the same way**
+     (Level 2, ADR 0062's decision 7): a page in its folder, named in
+     `methods.json` beside the view it is for, drawn in the same Frame
+     and speaking the same messages, and calling only its own App's
+     methods. It is for what the Tree's catalogue cannot draw. So Banda
+     draws one kind of Frame, whoever the page is from, and an App's
+     window is one of three things: a Tree, a site, a page in a Frame.
 
 8. **Banda's list of Apps is a file in a public repository.** A line is
    an App's id, its address, a commit and its `about`; a PR adds a line
