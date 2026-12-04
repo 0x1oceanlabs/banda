@@ -696,6 +696,7 @@ impl Failure {
 
 fn main() -> ExitCode {
     banda_kernel::set_version(env!("BANDA_VERSION"));
+    banda_kernel::set_channel(places::channel());
     // Where its build was told the commit it is from (`build.rs`).
     if !env!("BANDA_COMMIT").is_empty() {
         banda_kernel::set_built(env!("BANDA_COMMIT"), env!("BANDA_DATE"));

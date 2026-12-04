@@ -219,6 +219,16 @@ pub enum EngineFrame {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         build: Option<String>,
+        /// Which Banda this engine is: the window wears its sign (ADR 0141,
+        /// decision 5). An engine that says none is older than the word,
+        /// and one this build does not know reads as none.
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "crate::Channel::lenient"
+        )]
+        #[ts(optional)]
+        channel: Option<crate::Channel>,
         /// Each App this engine runs, and each part of the platform, with
         /// its version and the major of the App API it is written to (ADR
         /// 0082, decision 14); `apps.describe` says their methods. An
@@ -622,6 +632,7 @@ pub(crate) async fn session(
         named: kernel.named(),
         version: Some(crate::version().to_owned()),
         build: crate::build().map(str::to_owned),
+        channel: crate::channel(),
         apps: kernel.apps(),
         door: welcomed.door,
     };
@@ -941,21 +952,33 @@ mod tests {
     }
 
     /// An engine from before ADR 0119 says no version, and its welcome
-    /// still reads; a newer one says both.
+    /// still reads; a newer one says both, and which Banda it is, read as
+    /// none where this build does not know it.
     #[test]
     fn a_welcome_says_its_version_and_build_when_it_knows_them() {
         let read = |said: &str| {
             let welcome =
                 format!(r#"{{"type":"welcome","protocol":1,"engine":"e","modules":[]{said}}}"#);
             match serde_json::from_str::<EngineFrame>(&welcome) {
-                Ok(EngineFrame::Welcome { version, build, .. }) => (version, build),
+                Ok(EngineFrame::Welcome {
+                    version,
+                    build,
+                    channel,
+                    ..
+                }) => (version, build, channel),
                 other => panic!("{said}: {other:?}"),
             }
         };
-        assert_eq!(read(""), (None, None));
+        assert_eq!(read(""), (None, None, None));
         assert_eq!(
-            read(r#","version":"0.1.0-dev.660","build":"4505ed37""#),
-            (Some("0.1.0-dev.660".into()), Some("4505ed37".into()))
+            read(r#","version":"0.1.0-dev.660","build":"4505ed37","channel":"dev""#),
+            (
+                Some("0.1.0-dev.660".into()),
+                Some("4505ed37".into()),
+                Some(crate::Channel::Dev)
+            )
         );
+        // A channel this build does not know: the welcome still reads.
+        assert_eq!(read(r#","channel":"nightly""#), (None, None, None));
     }
 }

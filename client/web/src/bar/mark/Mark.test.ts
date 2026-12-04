@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { logoName, logoWords } from "./Mark"
+import { logoName, logoWords, tileOf } from "./Mark"
 
 test('the Mark is named by the state it shows, "Banda: Asks you", by another machine away while its Agents were at work, and "Quiet on" while Quiet is on', () => {
   const name = (...args: Parameters<typeof logoWords>) =>
@@ -14,4 +14,11 @@ test('the Mark is named by the state it shows, "Banda: Asks you", by another mac
     "Banda: arc is away with Agents at work"
   )
   expect(name("rest", false)).toBe("Banda")
+})
+
+test("the logo's lower tile wears Banda Dev's and a checkout's colour, and no other (ADR 0141, decision 5)", () => {
+  expect(tileOf("dev")).toBe("fill-channel-dev")
+  expect(tileOf("local")).toBe("fill-channel-local")
+  expect(tileOf("stable")).toBeUndefined()
+  expect(tileOf(undefined)).toBeUndefined()
 })

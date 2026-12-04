@@ -138,3 +138,21 @@ test("the page a browser gets has each Banda's name and colour in a manifest of 
   )
   expect(index).toContain(`href="./${APPLE_ICON}"`)
 })
+
+test("the bar's logo wears each Banda's colour as the theme's token for it (platform/theme/src/tokens.rs)", () => {
+  const tokens = readFileSync(
+    resolve(
+      import.meta.dirname,
+      "../../../sdk/contract/src/generated/look/tokens.css"
+    ),
+    "utf8"
+  )
+  for (const [channel, { color }] of Object.entries(CHANNELS)) {
+    if (channel === "stable") continue
+    const said = [
+      ...tokens.matchAll(new RegExp(`--channel-${channel}: ([^;]+);`, "g")),
+    ].map(([, value]) => value)
+    // Light's and dark's.
+    expect(said, channel).toEqual([color, color])
+  }
+})

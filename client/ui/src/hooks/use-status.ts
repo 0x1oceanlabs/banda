@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
-import type { Engine, Fence, ProjectId, Status } from "@banda/contract"
+import type { Channel, Engine, Fence, ProjectId, Status } from "@banda/contract"
 import {
   MACHINE_NAMED,
   type MachineIcon,
@@ -38,18 +38,32 @@ export function useModules(engine: Engine): readonly string[] {
  * The ID this machine's modules are followed by, from when the engine
  * first named it; a connection that breaks keeps it, as the modules.
  */
-export function useMachine(engine: Engine): ProjectId | undefined {
-  const [machine, setMachine] = useState<ProjectId>()
+export const useMachine = (engine: Engine): ProjectId | undefined =>
+  useLastSaid(engine, (open) => open.machine)
+
+/** Which Banda the engine is, `dev` say (ADR 0141, decision 5), from when
+ * it first said it; a connection that breaks keeps it, as the machine. */
+export const useChannel = (engine: Engine): Channel | undefined =>
+  useLastSaid(engine, (open) => open.channel)
+
+/** What `pick` reads in the engine's open status, from when it first said
+ * it; a connection that breaks keeps it. */
+function useLastSaid<T>(
+  engine: Engine,
+  pick: (open: Extract<Status, { state: "open" }>) => T | undefined
+): T | undefined {
+  const [value, setValue] = useState<T>()
   useEffect(
     () =>
       engine.watch((status) => {
-        if (status.state === "open" && status.machine) {
-          setMachine(status.machine)
-        }
+        const now = status.state === "open" ? pick(status) : undefined
+        if (now) setValue(now)
       }),
+    // `pick` reads one field, the same each render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [engine]
   )
-  return machine
+  return value
 }
 
 /** The ten icons a machine takes (ADR 0095, decision 1): the compiler

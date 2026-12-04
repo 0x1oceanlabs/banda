@@ -9,14 +9,16 @@
  *         hosts      the machines, for one away with Agents at work
  *   draws the Mark alone, in the loudest state of the work, and a crossed
  *         bell while Quiet is on; who waits and who works the sidebar's
- *         counts say, in the Bar's middle (decision 22, as amended)
+ *         counts say, in the Bar's middle (decision 22, as amended). Its
+ *         lower tile is Banda Dev's orange, a checkout's yellow, as the
+ *         engine says which Banda it is (ADR 0141, decision 5)
  *   runs  `sidebar.toggle` on the Mark: a click shows or hides the
  *         sidebar, as Alt+A does (decision 21, as amended)
  *   says  in its name what it shows, "Banda: Asks you, Quiet on", and
  *         which machine is away with Agents at work: then it sleeps,
  *         offline (decision 18)
  */
-import type { Engine, Status } from "@banda/contract"
+import type { Channel, Engine, Status } from "@banda/contract"
 import {
   BandaMark,
   loudest,
@@ -32,7 +34,7 @@ import {
   useRun,
 } from "@banda/core/react"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
-import { useStatus } from "@banda/ui/hooks/use-status"
+import { useChannel, useStatus } from "@banda/ui/hooks/use-status"
 import type { Lists } from "@banda/ui/pane"
 import { awayAtWork } from "@banda/ui/status"
 import { BellOffIcon } from "lucide-react"
@@ -47,6 +49,7 @@ import {
 
 export function Mark({ engine }: { engine: Engine }) {
   const status = useStatus(engine)
+  const channel = useChannel(engine)
   const keyFor = useKeyLabel()
   const run = useRun()
   const attention = useCalls(barAttention)
@@ -67,7 +70,7 @@ export function Mark({ engine }: { engine: Engine }) {
       className="relative"
       onClick={() => run("sidebar.toggle")}
     >
-      <BandaMark state={mark} className="size-5" />
+      <BandaMark state={mark} tile={tileOf(channel)} className="size-5" />
       {/* Quiet (ADR 0098, decision 21): at the prototype's corner. */}
       {quiet && (
         <BellOffIcon
@@ -78,6 +81,18 @@ export function Mark({ engine }: { engine: Engine }) {
       )}
     </Button>
   )
+}
+
+/** The class of the logo's lower tile of each Banda with a colour of its
+ * own (ADR 0141, decision 5): Banda's is the text's. */
+export const tileOf = (channel: Channel | undefined): string | undefined =>
+  channel && TILES[channel]
+
+/** Each Banda's tile, so a channel the contract gains is named here. */
+const TILES: Readonly<Record<Channel, string | undefined>> = {
+  stable: undefined,
+  dev: "fill-channel-dev",
+  local: "fill-channel-local",
 }
 
 /**
