@@ -30,6 +30,7 @@ banda-browser = { path = "../../../apps/browser/engine" }
 banda-files = { path = "../../../apps/files/engine" }
 banda-harnesses = { path = "../../../platform/harnesses/engine" }
 banda-machines = { path = "../../../platform/machines/engine" }
+banda-screen = { path = "../../../platform/screen/engine" }
 banda-sharing = { path = "../../../platform/sharing/engine" }
 banda-terminal = { path = "../../../apps/terminal/engine" }
 banda-workspaces = { path = "../../../platform/workspaces/engine" }

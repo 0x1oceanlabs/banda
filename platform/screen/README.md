@@ -1,0 +1,53 @@
+# Screen
+
+`platform/screen`, a part of the platform. The screen of this machine as
+its Person sees it, for an Agent that works on it (ADR 0155): `screen.shot`
+answers one picture of it, and is the tool `screen_shot`; `banda call
+screen.shot` gives a Person and a script the same.
+
+- **The engine takes the picture**, not the Agent's shell, so an Agent
+  learns one tool and not each system's program. On Linux it runs `grim`,
+  where the compositor has wlroots' screencopy, as Hyprland and sway do,
+  on the display of the session: the engine's own, or the one the user
+  manager says now, where the engine started before the graphical session
+  (the engine's `service::lent`). No one signed in to a screen, an X11
+  session, no `grim`, or a desktop with no screencopy, as GNOME and KDE:
+  each is answered in words, with no picture. macOS and Windows are not
+  built yet, and say so.
+- **One picture, and what it is of.** The picture is within 1920 pixels a
+  side and 2 MiB, a PNG, or a JPEG where a PNG would be heavier; with it
+  the screen's size, which part it is and when. `output` takes one output
+  of several. `file` also writes the picture as it was taken to a `.png`:
+  an Agent's inside its Project's folder.
+- **Every Agent may look.** Banda adds no permission of its own.
+  `screen.toml`'s `[agents] enabled` turns the tool off for all Agents on
+  this machine, and only the Person changes it.
+
+It is a part of the platform, beside the machines and the devices: the
+screen is the machine's, in no Project, and its settings file is one the
+Agents section of Settings names, as it names the Harnesses'.
+
+Not built yet: one window (`window`), the desktop's portal, X11, macOS and
+Windows; the picture's line in the Task, and the switch's row in Settings
+→ Agents.
+
+## Where things are
+
+- **`engine/`**, its part in the engine. The head of `engine/src/lib.rs`
+  says what it does and why, and its `methods!` table there is its
+  contract. `take.rs` takes the picture, `picture.rs` holds it within its
+  bounds, `settings.rs` reads `screen.toml`.
+- **`engine/tests/compositor/`**, the tests' compositor: what `grim` is
+  there.
+- **`skill/`**, its topic of the Banda skill.
+- **`app.toml`**, what no code says ([how a module declares
+  itself](../../apps/README.md)).
+
+## Its decisions
+
+[The index](../../docs/adr/README.md) says which of them still bind.
+
+- [ADR 0155](../../docs/adr/0155-an-agent-sees-the-screen-of-its-machine.md): An Agent sees the screen of its machine
+
+[The architecture](../../docs/architecture.md#modules) is the map this page
+is one part of. A change to this part changes this page in the same PR.

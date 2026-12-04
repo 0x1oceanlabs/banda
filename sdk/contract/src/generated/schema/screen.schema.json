@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "screen.toml",
+  "description": "Who looks at this machine's screen. Every key is optional.",
+  "type": "object",
+  "properties": {
+    "agents": {
+      "description": "What Agents may do with the screen.",
+      "$ref": "#/$defs/AgentsSettings",
+      "x-class": "machine"
+    }
+  },
+  "additionalProperties": false,
+  "x-class": "machine",
+  "$defs": {
+    "AgentsSettings": {
+      "description": "What Agents may do with the screen.",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "title": "Agents look at the screen",
+          "description": "Whether Agents may take a picture of this machine's screen.\nEverything on the screen is in it. Turning this off refuses new\ncalls, including from Tasks already open. On when left out.",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

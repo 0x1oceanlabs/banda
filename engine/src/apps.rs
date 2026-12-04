@@ -25,6 +25,7 @@ use banda_look::module::LookModule;
 use banda_machines::{Machine, Machines};
 use banda_problems::Problems;
 use banda_pulls::Pulls;
+use banda_screen::Screen;
 use banda_settings::Settings;
 use banda_sharing::{Never, Sharing};
 use banda_terminal::Terminals;
@@ -319,6 +320,15 @@ mod build {
         } else {
             problems
         }
+    }
+
+    /// The screen of this machine, which the engine takes a picture of
+    /// for an Agent (ADR 0155): on the session's display as the user
+    /// manager says it now, where the engine started before it had one.
+    pub fn screen(host: &HostContext<'_>) -> Screen {
+        Screen::new()
+            .config_in(host.places.config.clone())
+            .session(crate::service::lent)
     }
 
     /// The one part of Banda that sends anything (ADR 0039, decision 4):

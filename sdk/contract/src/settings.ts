@@ -10,6 +10,7 @@ import harnesses from "./generated/schema/harnesses.schema.json"
 import keys from "./generated/schema/keys.schema.json"
 import look from "./generated/schema/look.schema.json"
 import machine from "./generated/schema/machine.schema.json"
+import screen from "./generated/schema/screen.schema.json"
 import sharing from "./generated/schema/sharing.schema.json"
 import sidebar from "./generated/schema/sidebar.schema.json"
 import terminal from "./generated/schema/terminal.schema.json"
@@ -58,6 +59,7 @@ export const SCHEMAS: { [file: string]: Schema } = {
   "terminal.toml": terminal as Schema,
   "files.toml": files as Schema,
   "machine.toml": machine as Schema,
+  "screen.toml": screen as Schema,
 }
 
 /** Whose copy `file` is, but for the top-level keys that say their own

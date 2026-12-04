@@ -284,7 +284,7 @@ pub fn answer(answer: impl serde::Serialize) -> Result<serde_json::Value, Refusa
 ///         command close(One) -> (), Run;
 ///         stream watch(One) -> Piece, Run, read;
 ///         /// What the terminal shows now.
-///         call screen(One) -> Screen, Read, tool "screen";
+///         call screen(One) -> Screen, Read, tool "shown";
 ///     }
 /// }
 /// ```
@@ -521,7 +521,7 @@ mod tests {
     fn a_line_keeps_every_name_its_tool_had() {
         let had: &[&str] = crate::methods!(@was [] tool "work" was "tasks" pass was "threads");
         assert_eq!(had, ["tasks", "threads"]);
-        let none: &[&str] = crate::methods!(@was [] read tool "screen");
+        let none: &[&str] = crate::methods!(@was [] read tool "shown");
         assert!(none.is_empty());
     }
 }

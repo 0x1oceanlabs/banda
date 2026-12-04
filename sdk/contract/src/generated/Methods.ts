@@ -15,6 +15,7 @@ import type { KeysMethods } from "./keys/KeysMethods"
 import type { LookMethods } from "./look/LookMethods"
 import type { MachinesMethods } from "./machines/MachinesMethods"
 import type { ProblemsMethods } from "./problems/ProblemsMethods"
+import type { ScreenMethods } from "./screen/ScreenMethods"
 import type { SharingMethods } from "./sharing/SharingMethods"
 import type { UpdatesMethods } from "./updates/UpdatesMethods"
 import type { WorkspacesMethods } from "./workspaces/WorkspacesMethods"
@@ -42,6 +43,7 @@ export type Methods = Prefixed<"projects", ProjectsMethods> &
   Prefixed<"look", LookMethods> &
   Prefixed<"machines", MachinesMethods> &
   Prefixed<"problems", ProblemsMethods> &
+  Prefixed<"screen", ScreenMethods> &
   Prefixed<"sharing", SharingMethods> &
   Prefixed<"updates", UpdatesMethods> &
   Prefixed<"workspaces", WorkspacesMethods>

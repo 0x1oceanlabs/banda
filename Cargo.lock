@@ -405,6 +405,7 @@ dependencies = [
  "banda-machines",
  "banda-problems",
  "banda-pulls",
+ "banda-screen",
  "banda-settings",
  "banda-sharing",
  "banda-skill",
@@ -756,6 +757,7 @@ dependencies = [
  "banda-kernel",
  "banda-look",
  "banda-machines",
+ "banda-screen",
  "banda-settings",
  "banda-sharing",
  "banda-terminal",
@@ -859,6 +861,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "banda-screen"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "banda-kernel",
+ "banda-look",
+ "base64 0.22.1",
+ "dunce",
+ "image",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "ts-rs",
+]
+
+[[package]]
 name = "banda-settings"
 version = "0.1.0"
 dependencies = [
@@ -869,6 +890,7 @@ dependencies = [
  "banda-kernel",
  "banda-look",
  "banda-machines",
+ "banda-screen",
  "banda-sharing",
  "banda-terminal",
  "banda-workspaces",

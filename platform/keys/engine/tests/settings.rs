@@ -59,7 +59,7 @@ async fn a_machine_s_settings_are_read_and_followed_through_its_engine() {
         .await
         .unwrap();
     let mut first = Vec::new();
-    for _ in 0..6 {
+    for _ in 0..7 {
         first.push(next(&mut changed).await);
     }
     let files: BTreeSet<&str> = first.iter().map(|each| each.file.as_str()).collect();
@@ -69,6 +69,7 @@ async fn a_machine_s_settings_are_read_and_followed_through_its_engine() {
         "files.toml",
         "harnesses.toml",
         "machine.toml",
+        "screen.toml",
         "sharing.toml",
     ];
     assert_eq!(files, BTreeSet::from(machine));

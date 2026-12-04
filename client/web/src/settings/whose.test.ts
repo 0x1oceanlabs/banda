@@ -61,6 +61,7 @@ test("a section says each of its files once, and one that shows every machine or
   expect(filesOf(parseLink("agents").section)).toEqual([
     "harnesses.toml",
     "agents.toml",
+    "screen.toml",
   ])
   expect(filesOf(parseLink("general").section)).toEqual([])
   expect(filesOf(parseLink("machines").section)).toEqual([])

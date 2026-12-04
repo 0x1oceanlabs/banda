@@ -27,7 +27,7 @@ const MAKES: [&str; 5] = [
 
 /// Where the engine makes a process on the host for no Project's
 /// program: the file, how many places in it make one, and why.
-const ON_THE_HOST: [(&str, usize, &str); 23] = [
+const ON_THE_HOST: [(&str, usize, &str); 24] = [
     (
         "engine/src/moving.rs",
         1,
@@ -58,6 +58,12 @@ const ON_THE_HOST: [(&str, usize, &str); 23] = [
         1,
         "asks the host's tailscale where it serves this machine's door, which only this machine \
          knows, for a window to hand that address to a device it lets in (ADR 0124, decision 4)",
+    ),
+    (
+        "platform/screen/engine/src/take.rs",
+        1,
+        "runs the host's grim to take the picture of this machine's screen, which is no Project's, \
+         for an Agent that asked to see it (ADR 0155, decision 4; Roma, 2026-12-04)",
     ),
     (
         "kernel/src/host.rs",
