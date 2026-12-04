@@ -338,6 +338,58 @@ async fn an_app_asks_its_person_for_its_settings_as_it_is_installed() {
     assert!(!host.installed().await.to_string().contains("s3cret"));
 }
 
+#[tokio::test]
+async fn an_app_that_is_a_site_alone_installs_with_no_code_and_says_its_address() {
+    let host = host().await;
+    let work = host.project("Work").await;
+    let folder = Path::new(&work.folder).join("hub");
+    std::fs::create_dir_all(&folder).unwrap();
+    let manifest = "id = \"hub\"\nname = \"Hub\"\nabout = \"Rooms.\"\nversion = \"0.1.0\"\napi = 1\n\n\
+                    [settings.server]\nabout = \"Your hub's address.\"\n\n\
+                    [web]\naddress = { setting = \"server\" }\n";
+    std::fs::write(folder.join("app.toml"), manifest).unwrap();
+    let install = |server: &str| {
+        let install = json!({ "folder": folder, "settings": { "server": server } });
+        host.call(host.person(), "apps.install", install)
+    };
+
+    // The setting that is its site's address is held to one.
+    let refused = install("hub.example.com").await.unwrap_err();
+    assert_eq!(
+        refused.message,
+        "server is \"hub.example.com\", and a site's address is as https://hub.example.com."
+    );
+    let installed = install("https://hub.example.com").await.unwrap();
+    assert_eq!(installed["web"], "https://hub.example.com");
+    assert_eq!(host.installed().await[0]["web"], "https://hub.example.com");
+    // It has no method, so no tool, and no table.
+    let described = host.call(host.person(), "apps.describe", json!({}));
+    let described = described.await.unwrap();
+    let hub = described
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|app| app["id"] == "hub");
+    assert!(hub.is_none_or(|hub| hub["methods"] == json!([])), "{hub:?}");
+
+    // Another address, by the Person, is held the same way.
+    let set = |value: &str| {
+        let set = json!({ "id": "hub", "name": "server", "value": value });
+        host.call(host.person(), "apps.set", set)
+    };
+    assert!(set("ftp://hub").await.is_err());
+    assert_eq!(
+        set("http://10.0.0.5:8080").await.unwrap()["web"],
+        "http://10.0.0.5:8080"
+    );
+
+    // An App with a worker has no site, and says none.
+    let clients = Path::new(&work.folder).join("clients");
+    write_app(&clients, "0.1.0");
+    let installed = host.call(host.person(), "apps.install", json!({ "folder": clients }));
+    assert_eq!(installed.await.unwrap().get("web"), None);
+}
+
 /// Runs `git args` in `folder`, as its author would.
 fn git(folder: &Path, args: &[&str]) -> String {
     let ran = std::process::Command::new("git")

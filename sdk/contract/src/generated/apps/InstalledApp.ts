@@ -20,6 +20,12 @@ api: number,
  */
 runs: boolean, 
 /**
+ * The address of the site it shows in a Pane (`[web]` of its
+ * app.toml): written there, or what its Person gave for the setting
+ * it names. Left out for an App with no site.
+ */
+web?: string, 
+/**
  * What it asks its Person for, and what they gave.
  */
 settings: Array<SettingGiven>, 

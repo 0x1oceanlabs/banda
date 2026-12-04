@@ -46,7 +46,10 @@ struct Manifest {
     about: String,
     version: String,
     api: u32,
-    entry: String,
+    /// Its code. An App that is a site alone has none.
+    entry: Option<String>,
+    /// The site it shows in a Pane (ADR 0148, decision 4).
+    web: Option<Site>,
     /// `app`, as every App's that is not the platform's; left out, it is.
     kind: Option<String>,
     /// Banda's own Apps are built into it, and none comes from a folder.
@@ -60,6 +63,37 @@ struct Manifest {
     /// decision 3), by name.
     #[serde(default)]
     settings: BTreeMap<String, AskedFor>,
+}
+
+/// `[web]` of `app.toml`, as it is written.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Site {
+    address: Address,
+}
+
+/// Where an App's site is: an address written in its `app.toml`, or the
+/// setting its Person gives it, which is one.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum Address {
+    Written(String),
+    Given { setting: String },
+}
+
+/// Refuses an address that is no `http` or `https` one with a host, in
+/// words that say `what` it is the address of.
+pub fn web_address(what: &str, address: &str) -> Result<(), Refusal> {
+    let rest = (address.strip_prefix("https://")).or_else(|| address.strip_prefix("http://"));
+    let host = rest.map(|rest| rest.split(['/', '?', '#']).next().unwrap_or_default());
+    let whole = host.is_some_and(|host| !host.is_empty() && !host.contains('@'))
+        && !address.contains(|c: char| c.is_whitespace() || c.is_control());
+    if whole {
+        return Ok(());
+    }
+    Err(Refusal::invalid(format!(
+        "{what} is {address:?}, and a site's address is as https://hub.example.com."
+    )))
 }
 
 /// One `[settings.<name>]` of `app.toml`, as it is written.
@@ -123,8 +157,11 @@ pub struct Folder {
     pub about: String,
     pub version: String,
     pub api: u32,
-    /// Its code, a file's path inside the folder.
-    pub entry: String,
+    /// Its code, a file's path inside the folder; none for an App with no
+    /// worker, which has no methods and no tables either.
+    pub entry: Option<String>,
+    /// Where the site it shows in a Pane is; none for an App with none.
+    pub web: Option<Address>,
     /// Its methods, by name.
     pub methods: Vec<Declared>,
     /// Its migration steps, in order: `migrations/001.sql` first.
@@ -218,6 +255,7 @@ impl Folder {
             version,
             api,
             entry,
+            web,
             kind,
             from_banda,
             needs,
@@ -278,18 +316,60 @@ impl Folder {
                 secret,
             });
         }
-        let inside = Path::new(&entry)
-            .components()
-            .all(|part| matches!(part, std::path::Component::Normal(_)));
-        if entry.is_empty() || !inside || !folder.join(&entry).is_file() {
-            return Err(invalid(
-                MANIFEST,
-                format!("entry is {entry:?}, and that is no file in the App's folder."),
-            ));
+        let web = web.map(|site| site.address);
+        match &web {
+            Some(Address::Written(address)) => web_address("[web] address", address)
+                .map_err(|refusal| invalid(MANIFEST, refusal.message))?,
+            Some(Address::Given { setting }) => {
+                let asked = asked.iter().find(|asked| asked.name == *setting);
+                if asked.is_none_or(|asked| asked.secret) {
+                    return Err(invalid(
+                        MANIFEST,
+                        format!(
+                            "[web] address names the setting {setting:?}, and [settings] has none of that name that is no secret."
+                        ),
+                    ));
+                }
+            }
+            None => {}
         }
+        let (methods, migrations) = match &entry {
+            Some(entry) => {
+                let inside = Path::new(entry)
+                    .components()
+                    .all(|part| matches!(part, std::path::Component::Normal(_)));
+                if entry.is_empty() || !inside || !folder.join(entry).is_file() {
+                    return Err(invalid(
+                        MANIFEST,
+                        format!("entry is {entry:?}, and that is no file in the App's folder."),
+                    ));
+                }
+                (methods(folder, &id)?, migrations(folder)?)
+            }
+            // A site alone: no code, so no methods for it to answer and
+            // no tables for it to keep.
+            None if web.is_some() => {
+                for part in [METHODS, MIGRATIONS] {
+                    if folder.join(part).exists() {
+                        return Err(invalid(
+                            part,
+                            "an App with no entry has none: its entry is the code that answers its methods and keeps its tables.",
+                        ));
+                    }
+                }
+                (Vec::new(), Vec::new())
+            }
+            None => {
+                return Err(invalid(
+                    MANIFEST,
+                    "an App has an entry, the code a worker runs, or a [web], the site it shows, or both.",
+                ));
+            }
+        };
         Ok(Folder {
-            methods: methods(folder, &id)?,
-            migrations: migrations(folder)?,
+            methods,
+            migrations,
+            web,
             id,
             name,
             about,
@@ -613,7 +693,7 @@ mod tests {
             let (from, to) = change.split_once(" -> ").unwrap();
             MANIFEST_OK.replace(from, to)
         };
-        let cases: [(&str, String, &str); 20] = [
+        let cases: [(&str, String, &str); 25] = [
             (
                 MANIFEST,
                 manifest("\"clients\" -> \"Clients2\""),
@@ -653,6 +733,35 @@ mod tests {
                 MANIFEST,
                 format!("{MANIFEST_OK}[needs]\nnet = [\"example.com\"]\n"),
                 "app.toml: [needs] names net",
+            ),
+            (
+                MANIFEST,
+                format!("{MANIFEST_OK}[web]\naddress = \"hub.example.com\"\n"),
+                "app.toml: [web] address is \"hub.example.com\"",
+            ),
+            (
+                MANIFEST,
+                format!("{MANIFEST_OK}[web]\naddress = {{ setting = \"server\" }}\n"),
+                "app.toml: [web] address names the setting \"server\"",
+            ),
+            (
+                MANIFEST,
+                format!(
+                    "{MANIFEST_OK}[settings.key]\nabout = \"A key.\"\nsecret = true\n\n[web]\naddress = {{ setting = \"key\" }}\n"
+                ),
+                "app.toml: [web] address names the setting \"key\"",
+            ),
+            (
+                MANIFEST,
+                manifest("entry = \"worker.mjs\"\n -> "),
+                "app.toml: an App has an entry",
+            ),
+            (
+                MANIFEST,
+                manifest(
+                    "entry = \"worker.mjs\"\n -> [web]\naddress = \"https://hub.example.com\"\n",
+                ),
+                "methods.json: an App with no entry has none",
             ),
             (
                 MANIFEST,

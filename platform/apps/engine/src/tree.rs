@@ -1226,7 +1226,8 @@ mod tests {
             about: "Clients.".to_owned(),
             version: "0.1.0".to_owned(),
             api: 1,
-            entry: "worker.mjs".to_owned(),
+            entry: Some("worker.mjs".to_owned()),
+            web: None,
             methods: vec![
                 method("add", Kind::Command, true, add),
                 method("update", Kind::Command, true, update),
