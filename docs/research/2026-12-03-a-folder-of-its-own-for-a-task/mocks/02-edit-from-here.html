@@ -1,0 +1,183 @@
+<!doctype html>
+<!-- prettier-ignore -->
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Edit from here puts a Copy's files back</title>
+<link rel="stylesheet" href="../../../design/kit/kit.css" />
+<style>
+  body { margin: 0; }
+  .b-kit { --font-sans: "Inter Variable", Inter, "Adwaita Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Noto Sans", sans-serif; }
+  .pg-screen { min-height: 100vh; padding: 28px; }
+  .pg-window { flex: 1; padding-bottom: 28px; }
+  .pg-head { display: flex; flex-direction: column; gap: 6px; padding: 14px 24px 2px; }
+  .pg-head h1 { margin: 0; font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: -0.012em; }
+  .pg-lead { margin: 0; max-width: 100ch; font-size: 13.5px; line-height: 20px; color: var(--muted-foreground); }
+  .pg-lead b { font-weight: 500; color: var(--foreground); }
+  .pg-toc { display: flex; flex-wrap: wrap; gap: 2px; margin: 6px 0 0 -9px; }
+  .pg-toc a { display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 9px; border-radius: var(--r-control); font-size: 12.5px; color: var(--muted-foreground); text-decoration: none; white-space: nowrap; }
+  .pg-toc a b { font-weight: 600; color: var(--foreground); }
+  .pg-sec { padding: 30px 16px 14px; }
+  .pg-sec-head { display: flex; flex-direction: column; gap: 4px; padding: 0 8px 14px; }
+  .pg-sec-head h2 { margin: 0; display: flex; align-items: baseline; gap: 10px; font-size: 15px; line-height: 22px; font-weight: 600; }
+  .pg-id { font-size: 13px; font-weight: 600; color: var(--muted-foreground); }
+  .pg-note { margin: 0; max-width: 104ch; font-size: 13px; line-height: 19px; color: var(--muted-foreground); }
+  .pg-note b { font-weight: 500; color: var(--foreground); }
+  .pg-cap { padding: 0 8px; font-size: 12.5px; line-height: 18px; color: var(--muted-foreground); }
+  .pg-cap b { font-weight: 500; color: var(--foreground); }
+  .pg-fig { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .pg-fig > .b-tile { flex: none; }
+  .pg-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+  .pg-a { display: grid; grid-template-columns: 256px minmax(0, 1fr) 280px; gap: 8px; align-items: stretch; }
+  .pg-a > .b-sidebar { width: auto; }
+  .pg-notes { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 4px 0 0 18px; font-size: 13px; line-height: 19px; color: var(--muted-foreground); }
+  .pg-notes h3 { margin: 0 0 -6px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--foreground); }
+  .pg-notes b { font-weight: 500; color: var(--foreground); }
+  .pg-qs { margin: 0; padding: 0 8px 0 28px; display: flex; flex-direction: column; gap: 10px; max-width: 104ch; font-size: 13.5px; line-height: 20px; }
+  .pg-qs span { color: var(--muted-foreground); }
+  .pg-qs b { font-weight: 600; }
+  .pg-rows { display: flex; flex-direction: column; gap: 14px; max-width: 760px; padding: 0 8px; }
+  .pg-row-cap { font-size: 12.5px; line-height: 18px; color: var(--muted-foreground); padding: 0 2px 6px; }
+  .pg-row-cap b { font-weight: 500; color: var(--foreground); }
+  @media (max-width: 1100px) {
+    .pg-a { grid-template-columns: minmax(0, 1fr); }
+    .pg-a > .b-sidebar { display: none; }
+    .pg-notes { padding-left: 8px; }
+    .pg-two { grid-template-columns: minmax(0, 1fr); }
+  }
+
+
+  .x-tile { height: 400px; position: relative; }
+  .x-tile.is-low { height: 330px; }
+  .x-you-row { align-self: flex-end; max-width: 80%; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+  .x-you-row .b-you { max-width: none; }
+  .x-you-acts { display: flex; align-items: center; gap: 2px; color: var(--muted-foreground); font-size: var(--meta-size); }
+  .x-you-acts span { padding-right: 4px; }
+  .x-scrim { position: absolute; inset: 0; z-index: 4; display: flex; padding: 20px; background: color-mix(in oklab, var(--background) 55%, transparent); border-radius: inherit; }
+  .x-ask { width: 100%; max-width: 440px; margin: auto; padding: 18px; display: flex; flex-direction: column; gap: 10px; border-radius: var(--card-radius); background: var(--floating); box-shadow: 0 0 0 1px var(--border), var(--float-shadow); }
+  .x-ask h4 { margin: 0; font-size: 14px; line-height: 20px; font-weight: 600; }
+  .x-ask p { margin: 0; font-size: 13px; line-height: 19px; color: var(--muted-foreground); }
+  .x-ask p b { font-weight: 500; color: var(--foreground); }
+  .x-ask-foot { display: flex; justify-content: flex-end; gap: 8px; padding-top: 6px; }
+  .x-opt { display: flex; align-items: flex-start; gap: 10px; padding: 10px; border-radius: var(--control-radius); box-shadow: inset 0 0 0 1px var(--border); }
+  .x-opt.is-off { opacity: 0.6; }
+  .x-box { flex: none; width: 16px; height: 16px; margin-top: 1px; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--input); display: inline-flex; align-items: center; justify-content: center; }
+  .x-box.is-on { background: var(--primary); color: var(--primary-foreground); box-shadow: none; }
+  .x-box .b-icon { width: 12px; height: 12px; }
+  .x-opt-words { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 13px; line-height: 19px; }
+  .x-opt-words span { color: var(--muted-foreground); }
+  .x-opt-words b { font-weight: 500; }
+  .x-head-where { display: inline-flex; align-items: center; gap: 5px; margin-left: 8px; font-size: var(--meta-size); color: var(--muted-foreground); }
+  .x-head-where .b-icon { width: 12px; height: 12px; }
+</style>
+</head>
+<body class="b-kit" id="kit">
+<div class="b-screen pg-screen">
+  <div class="b-window pg-window" id="win">
+
+    <header class="b-bar">
+      <button class="b-bar-logo"><span data-mark="open" data-logo data-size="20"></span></button>
+      <nav class="b-ws" aria-label="Workspaces"><button class="is-current">1</button><button>2</button><button><i data-icon="plus" data-size="14"></i></button></nav>
+      <div class="b-bar-right"><span class="b-widget"><i data-icon="bell"></i></span></div>
+    </header>
+
+    <div class="pg-head">
+      <h1>«Edit from here» возвращает и файлы — у Task в своей копии</h1>
+      <p class="pg-lead">Сегодня «Edit from here» отматывает только разговор: файлы, которые изменил Agent, остаются (ADR 0027). У Task в копии папка только его, и Banda уже хранит её снимок перед каждым ходом, так что файлы можно вернуть вместе с разговором. Жест остаётся один, вопрос тот же; меняется только диалог. Ниже два варианта диалога и то, что видно в остальных случаях. Мой выбор — <b>A</b>.</p>
+      <nav class="pg-toc">
+        <a href="#a"><b>A</b>Галочка в диалоге</a>
+        <a href="#b"><b>B</b>Три кнопки, как в T3 Code</a>
+        <a href="#c"><b>C</b>Когда вернуть нельзя</a>
+      </nav>
+    </div>
+
+    <section class="pg-sec" id="a">
+      <div class="pg-sec-head">
+        <h2><span class="pg-id">A</span>Галочка в диалоге (мой выбор)</h2>
+        <p class="pg-note">Диалог как сейчас, плюс одна строка с галочкой. <b>По умолчанию выключена</b>: без неё всё работает как сегодня, и случайный Enter ничего не теряет. Строка говорит, сколько файлов вернётся, чтобы было видно, что именно уходит. Кнопка одна, её слово не меняется.</p>
+      </div>
+      <div class="pg-two">
+        <div class="pg-fig">
+          <section class="b-tile is-focused x-tile" data-tile="a-off"></section>
+          <div class="pg-cap"><b>Как открылся:</b> галочка выключена, файлы останутся.</div>
+        </div>
+        <div class="pg-fig">
+          <section class="b-tile is-focused x-tile" data-tile="a-on"></section>
+          <div class="pg-cap"><b>Галочка включена:</b> копия вернётся к виду перед этим сообщением. Коммиты, которые Agent успел сделать, остаются в ветке; меняются только файлы.</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="pg-sec" id="b">
+      <div class="pg-sec-head">
+        <h2><span class="pg-id">B</span>Три кнопки, как в T3 Code</h2>
+        <p class="pg-note">Вопрос сразу с двумя ответами: «Keep the files» и «Revert files too». Быстрее на один клик, но главная кнопка должна быть одна, и здесь ею пришлось бы сделать либо потерю файлов, либо «оставить», а в папке Project третьей кнопки нет вовсе, так что диалог в двух местах выглядит по-разному.</p>
+      </div>
+      <div class="pg-two">
+        <div class="pg-fig">
+          <section class="b-tile is-focused x-tile" data-tile="b"></section>
+          <div class="pg-cap"><b>Три кнопки.</b> Сколько файлов уйдёт, сказано в тексте.</div>
+        </div>
+        <div class="pg-notes">
+          <h3>Почему A</h3>
+          <div>В A потеря файлов требует <b>двух</b> движений (галочка, потом кнопка), а обычная правка сообщения остаётся одним Enter, как сегодня.</div>
+          <div>В A диалог один и тот же для Task в копии и в папке Project: во втором случае строки с галочкой просто нет.</div>
+          <div>Если позже появится отмена для папки Project, она встанет в ту же строку без новой кнопки.</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="pg-sec" id="c">
+      <div class="pg-sec-head">
+        <h2><span class="pg-id">C</span>Когда вернуть нельзя (для любого варианта)</h2>
+        <p class="pg-note">Task в папке Project: диалог как сегодня, без галочки, потому что там рядом работают Person и другие Task. Task в копии, но снимка этого хода нет (ход начался до того, как Banda стала их хранить, или в копии было слишком много новых файлов): строка видна, но не включается, и говорит почему.</p>
+      </div>
+      <div class="pg-two">
+        <div class="pg-fig">
+          <section class="b-tile is-focused x-tile is-low" data-tile="c-folder"></section>
+          <div class="pg-cap"><b>Task в папке Project:</b> как сегодня.</div>
+        </div>
+        <div class="pg-fig">
+          <section class="b-tile is-focused x-tile is-low" data-tile="c-none"></section>
+          <div class="pg-cap"><b>Task в копии, снимка нет.</b></div>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script src="../../../design/kit/icons.js"></script>
+<script src="../../../design/kit/mark.js"></script>
+<script>
+  const $$ = (s) => [...document.querySelectorAll(s)]
+  const head = (copy) => `<div class="b-pane-head b-bare"><span data-mark="done"></span><span class="b-pane-title">Quiet the sounds while a build runs</span>${copy ? '<span class="x-head-where"><i data-icon="copy"></i>quiet-sounds-3f2a</span>' : ''}</div>`
+  const chat = `<div class="b-thread"><div class="b-chat">
+      <div class="x-you-row"><div class="b-you">Banda chimes more often than Agents finish. Find why and fix it.</div>
+        <div class="x-you-acts"><span>10:42</span><button class="b-ib is-xs"><i data-icon="copy"></i></button><button class="b-ib is-xs is-on"><i data-icon="square-pen"></i></button></div></div>
+      <div class="b-trace"><button class="b-tl"><i data-icon="layers"></i><span class="b-tl-text">Read 9 files, edited 4 files</span><span class="b-diff"><span class="is-add">+49</span><span class="is-del">−8</span></span><i data-icon="chevron-right" class="b-chev"></i></button></div>
+      <div class="b-prose"><p>The chime rang on every turn that ended, a background wait too. It now rings once, when the Task has nothing left running.</p></div>
+    </div></div>`
+  const box = (on) => `<span class="x-box ${on ? 'is-on' : ''}">${on ? '<i data-icon="check"></i>' : ''}</span>`
+  const base = 'The Task goes back to before this message, and its text and images return to the composer.'
+  const ask = (body, foot) => `<div class="x-scrim"><div class="x-ask"><h4>Edit from here?</h4>${body}<div class="x-ask-foot">${foot}</div></div></div>`
+  const one = '<button class="b-btn is-ghost">Cancel</button><button class="b-btn is-primary">Edit from here</button>'
+  const line = (on, words, about, off) => `<div class="x-opt ${off ? 'is-off' : ''}">${box(on)}<div class="x-opt-words"><b>${words}</b><span>${about}</span></div></div>`
+  const tiles = {
+    'a-off': head(true) + chat + ask(`<p>${base}</p>` + line(false, 'Revert files too', 'Its copy goes back to how it was before this message: 4 files changed since.'), one),
+    'a-on': head(true) + chat + ask(`<p>${base}</p>` + line(true, 'Revert files too', 'Its copy goes back to how it was before this message: 4 files changed since.'), one),
+    'b': head(true) + chat + ask(`<p>${base} Its copy has <b>4 files changed</b> since.</p>`, '<button class="b-btn is-ghost">Cancel</button><button class="b-btn is-outline">Revert files too</button><button class="b-btn is-primary">Keep the files</button>'),
+    'c-folder': head(false) + chat + ask(`<p>${base} Files the Agent changed stay as they are.</p>`, one),
+    'c-none': head(true) + chat + ask(`<p>${base}</p>` + line(false, 'Revert files too', 'Banda kept no picture of the files before this message, so they stay as they are.', true), one),
+  }
+  $$('[data-tile]').forEach((n) => { n.innerHTML = tiles[n.dataset.tile] })
+  BandaIcons.scan(); BandaMark.scan()
+  const win = document.getElementById('win'), root = document.documentElement
+  const apply = () => {
+    if (location.hash.includes('light')) root.setAttribute('data-theme', 'light'); else root.removeAttribute('data-theme')
+    if (location.hash.includes('solid')) win.setAttribute('data-glass', 'off'); else win.removeAttribute('data-glass')
+  }
+  apply(); addEventListener('hashchange', apply)
+</script>
+</body>
+</html>
