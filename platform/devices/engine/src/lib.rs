@@ -20,6 +20,12 @@
 //! `devices.allow` pairs one, `devices.refuse` sends it away. An engine
 //! that restarts forgets them: the device asks again.
 //!
+//! The Person lets a device in before it asks by an invitation (ADR 0152,
+//! decision 3): `devices.invite` makes a secret for one device and five
+//! minutes, kept in memory only, and answers it with a link to each place
+//! this machine's door is served. A device that asks with a proof of it
+//! is paired with no one asked, and its record says so, `invited`.
+//!
 //! Another of the Person's machines that brings a Task here is a guest
 //! (ADR 0125, decision 4): `devices.expect`, from a device that is the
 //! Person here, lets its host key in at the door for one move into one
@@ -47,7 +53,8 @@ use banda_kernel::{
 };
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use ring::rand::SystemRandom;
+use ring::hmac;
+use ring::rand::{SecureRandom, SystemRandom};
 use ring::signature::{Ed25519KeyPair, KeyPair};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -92,6 +99,13 @@ const ASKING_MOST: usize = 8;
 
 /// How long an asking waits for the Person's answer, in ms.
 const ASKING_FOR: i64 = 5 * 60 * 1000;
+
+/// How many invitations wait to be used at once.
+const INVITED_MOST: usize = 8;
+
+/// How long an invitation lets a device in, in ms: as long as an asking
+/// waits.
+const INVITED_FOR: i64 = ASKING_FOR;
 
 /// What kind of client a device is, for the Person who reads the list.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, JsonSchema, TS)]
@@ -152,6 +166,11 @@ pub struct PairedDevice {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub added_by: Option<DeviceId>,
+    /// It came in by an invitation (ADR 0152, decision 3), which
+    /// `added_by` made: nobody saw it ask.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    pub invited: bool,
     /// When this machine removed it; none while it is paired.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional, type = "number")]
@@ -216,12 +235,26 @@ pub struct Ask {
 struct Waiting {
     ask: Ask,
     key: String,
-    answer: oneshot::Sender<Option<DeviceId>>,
+    answer: oneshot::Sender<Result<DeviceId, Refusal>>,
+}
+
+/// An invitation as it waits to be used.
+struct Invited {
+    secret: [u8; 32],
+    until: i64,
+    /// The device whose session made it; none for the console.
+    by: Option<DeviceId>,
+    /// The key of the device it let in, which alone it lets in again
+    /// until its time is out, as where the door's word was lost on the
+    /// way; none while no device used it.
+    used_by: Option<String>,
 }
 
 struct Kept {
     /// The devices that ask now, which the door keeps waiting.
     waiting: Mutex<Vec<Waiting>>,
+    /// The invitations made and not used yet.
+    invitations: Mutex<Vec<Invited>>,
     /// The same as the Person's windows hear them.
     asking: watch::Sender<Vec<Ask>>,
     host: Ed25519KeyPair,
@@ -278,6 +311,7 @@ impl Paired {
             .unwrap_or_default();
         Ok(Paired(Arc::new(Kept {
             waiting: Mutex::new(Vec::new()),
+            invitations: Mutex::new(Vec::new()),
             asking: watch::channel(Vec::new()).0,
             host,
             door: OnceLock::new(),
@@ -324,6 +358,12 @@ impl Paired {
     /// it is, and is answered: a window that pairs itself again makes no
     /// second record.
     fn add(&self, add: Add, by: Option<DeviceId>) -> Result<PairedDevice, Refusal> {
+        self.pair(add, by, false)
+    }
+
+    /// Pairs the device `add` describes ([`Paired::add`]), `invited` where
+    /// an invitation `by` made let it in.
+    fn pair(&self, add: Add, by: Option<DeviceId>, invited: bool) -> Result<PairedDevice, Refusal> {
         let name = add.name.trim();
         if name.is_empty() || name.chars().count() > NAME_MOST {
             return Err(Refusal::invalid(format!(
@@ -363,6 +403,7 @@ impl Paired {
             here: add.here,
             added_at: now_ms(),
             added_by: by,
+            invited,
             removed_at: None,
             machines: Vec::new(),
         };
@@ -533,6 +574,8 @@ impl Paired {
         };
         one.removed_at = Some(now_ms());
         self.keep(known)?;
+        // What it invited comes in no more.
+        (self.0.invitations.lock().unwrap()).retain(|one| one.by != Some(device));
         self.0.removals.send_modify(|removed| *removed += 1);
         // It is told nothing more; a file that would not write keeps a
         // subscription `push` finds no device for.
@@ -630,16 +673,102 @@ impl Paired {
         };
         let paired = self.add(add, by);
         // Told either way: a device that was not paired asks again.
-        let _ = answer.send(paired.as_ref().ok().map(|device| device.id));
+        let _ = answer.send(paired.clone().map(|device| device.id));
         self.tidy();
         paired
     }
 
     /// Sends the device that asks with `code` away.
     fn refuse(&self, code: &str) -> Result<(), Refusal> {
-        let _ = self.answered(code)?.answer.send(None);
+        let refused = Refusal::forbidden("This device was not allowed to join this machine.");
+        let _ = self.answered(code)?.answer.send(Err(refused));
         self.tidy();
         Ok(())
+    }
+
+    /// Makes an invitation by `by`'s session, none for the console: its
+    /// secret, and when its time is out. It lets one device in.
+    fn invite(&self, by: Option<DeviceId>) -> Result<(String, i64), Refusal> {
+        let mut secret = [0u8; 32];
+        SystemRandom::new().fill(&mut secret).map_err(internal)?;
+        let now = now_ms();
+        let until = now + INVITED_FOR;
+        let mut invitations = self.0.invitations.lock().unwrap();
+        invitations.retain(|one| one.until > now);
+        if invitations.len() >= INVITED_MOST {
+            return Err(Refusal::conflict(
+                "Too many invitations wait to be used on this machine. Use one, or try again \
+                 in a few minutes.",
+            ));
+        }
+        invitations.push(Invited {
+            secret,
+            until,
+            by,
+            used_by: None,
+        });
+        Ok((URL_SAFE_NO_PAD.encode(secret), until))
+    }
+
+    /// Holds for the device of `key` the invitation that `proof` proves
+    /// on the connection the door gave `nonce`: who made it, and whether
+    /// this device is the first to use it. Refused where it proves none
+    /// that waits, or one another device used.
+    fn invited(
+        &self,
+        proof: &str,
+        nonce: &str,
+        key: &str,
+    ) -> Result<(Option<DeviceId>, bool), Refusal> {
+        let refused = || {
+            Refusal::forbidden(
+                "This invitation was used already, or its time is out. Make a new one on \
+                 that machine.",
+            )
+        };
+        let proof = URL_SAFE_NO_PAD.decode(proof).map_err(|_| refused())?;
+        let message = devices::invited_message(nonce, key);
+        let proves = |one: &Invited| {
+            let secret = hmac::Key::new(hmac::HMAC_SHA256, &one.secret);
+            hmac::verify(&secret, message.as_bytes(), &proof).is_ok()
+        };
+        let now = now_ms();
+        let mut invitations = self.0.invitations.lock().unwrap();
+        invitations.retain(|one| one.until > now);
+        let one = invitations.iter_mut().find(|one| proves(one));
+        let one = one.ok_or_else(refused)?;
+        let first = one.used_by.is_none();
+        if one.used_by.as_deref().is_some_and(|used| used != key) {
+            return Err(refused());
+        }
+        one.used_by = Some(key.to_owned());
+        Ok((one.by, first))
+    }
+
+    /// The device of `key` came in by its invitation as `device`: an
+    /// asking it left without one, as from another page, is answered so.
+    fn joined(&self, key: &str, device: DeviceId) {
+        let left: Vec<Waiting> = {
+            let mut waiting = self.0.waiting.lock().unwrap();
+            let (left, stay) = waiting.drain(..).partition(|one| one.key == key);
+            *waiting = stay;
+            left
+        };
+        for one in left {
+            let _ = one.answer.send(Ok(device));
+        }
+        self.tidy();
+    }
+
+    /// The device of `key` was not paired after all: the invitation it
+    /// was the first to use waits for a device again.
+    fn uninvited(&self, key: &str) {
+        let mut invitations = self.0.invitations.lock().unwrap();
+        for one in invitations.iter_mut() {
+            if one.used_by.as_deref() == Some(key) {
+                one.used_by = None;
+            }
+        }
     }
 
     /// Writes the devices' file, whole, and only then has the door read
@@ -731,6 +860,34 @@ impl Devices for Paired {
         let now = now_ms();
         let until = now + ASKING_FOR;
         let (answer, heard) = oneshot::channel();
+        // The Person allowed it as they made the invitation: nobody is
+        // asked, and it waits only for its record to be written.
+        if let Some(proof) = &asking.invited {
+            let (by, first) = self.invited(proof, &asking.nonce, &key)?;
+            let add = Add {
+                key: key.clone(),
+                name: asking.name,
+                kind,
+                origin: asking.origin,
+                here: false,
+            };
+            let paired = self.clone();
+            tokio::task::spawn_blocking(move || {
+                let device = paired.pair(add, by, true).map(|device| device.id);
+                match &device {
+                    Ok(device) => paired.joined(&key, *device),
+                    // What it was the first to use is not used up by a
+                    // record that was not kept.
+                    Err(_) if first => paired.uninvited(&key),
+                    Err(_) => {}
+                }
+                let _ = answer.send(device);
+            });
+            return Ok(Asked {
+                until,
+                answer: heard,
+            });
+        }
         {
             let mut waiting = self.0.waiting.lock().unwrap();
             // One device asks once: asked again, as from a page opened
@@ -842,6 +999,14 @@ banda_kernel::methods! {
         command allow(Answer) -> PairedDevice, Manage;
         /// Sends the device that asks with this code away.
         command refuse(Answer) -> (), Manage;
+        /// Makes an invitation (ADR 0152, decision 3): a secret that lets
+        /// one device in at this machine's door with no one asked, for
+        /// five minutes, and a link that carries it for each place the
+        /// door is served. Refused where nothing serves the door beyond
+        /// this machine: no other device would reach it. Whoever holds
+        /// the link joins as the Person: give it only to a device of
+        /// theirs.
+        command invite(Nothing) -> Invitation, Manage;
         /// Hands a device the other machines it was let in on, in place
         /// of those it had: it reads them in its own record
         /// (`devices.list`) and reaches each at its door, and the page
@@ -885,6 +1050,24 @@ banda_kernel::methods! {
 pub struct Answer {
     /// As both screens show it: `4F7K-92QD`.
     code: String,
+}
+
+/// What `devices.invite` answers: an invitation, as the Person hands it
+/// to the device it is for.
+#[derive(Debug, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "devices/")]
+pub struct Invitation {
+    /// What the device proves it holds as it asks: 32 random bytes, as
+    /// base64url. It is said once, here.
+    pub secret: String,
+    /// This machine's host key, which the device holds its door to.
+    pub host_key: String,
+    /// When its time is out, in ms since the epoch.
+    #[ts(type = "number")]
+    pub until: i64,
+    /// The invitation as a link, one for each place this machine's door
+    /// is served beyond loopback: `https://<door>/#<host key>.<secret>`.
+    pub links: Vec<String>,
 }
 
 /// The machine `devices.expect` is asked to expect.
@@ -1057,6 +1240,26 @@ impl DevicesModule {
         self.paired.refuse(&code)
     }
 
+    async fn invite(&self, call: Call, _: Nothing) -> Result<Invitation, Refusal> {
+        let doors = self.doors().await;
+        if doors.is_empty() {
+            return Err(Refusal::conflict(
+                "Nothing serves this machine's door beyond the machine itself, so no other \
+                 device could use an invitation. Serve its door on your tailnet first.",
+            ));
+        }
+        let (secret, until) = self.paired.invite(call.device())?;
+        let host_key = self.paired.host_key_text();
+        let link = |door: String| format!("{door}/#{host_key}.{secret}");
+        let links = doors.into_iter().map(link).collect();
+        Ok(Invitation {
+            secret,
+            host_key,
+            until,
+            links,
+        })
+    }
+
     async fn machines(&self, call: Call, _: Nothing) -> Result<Stream, Refusal> {
         let (paired, device) = (self.paired.clone(), call.device());
         Ok(watching_as(self.paired.0.kept.subscribe(), move |_| {
@@ -1185,6 +1388,8 @@ mod tests {
             kind: "browser".to_owned(),
             origin: Some("https://arc.example".to_owned()),
             code: code.to_owned(),
+            nonce: "nonce".to_owned(),
+            invited: None,
         }
     }
 
@@ -1233,7 +1438,7 @@ mod tests {
         let none = paired.allow("0000-0000", Some(by)).unwrap_err();
         assert_eq!(none.code, banda_kernel::Code::NotFound);
         let device = paired.allow(" 4f7k-92qd ", Some(by)).unwrap();
-        assert_eq!(answer.try_recv().unwrap(), Some(device.id));
+        assert_eq!(answer.try_recv().unwrap(), Ok(device.id));
         assert_eq!(device.name, "Safari");
         assert_eq!(device.origin.as_deref(), Some("https://arc.example"));
         assert_eq!(device.added_by, Some(by));
@@ -1245,7 +1450,7 @@ mod tests {
         // Refused, it hears so, and is not paired.
         let Asked { mut answer, .. } = paired.ask(asking(2, "iPhone", "AAAA-BBBB")).unwrap();
         paired.refuse("AAAA-BBBB").unwrap();
-        assert_eq!(answer.try_recv().unwrap(), None);
+        assert!(answer.try_recv().unwrap().is_err());
         assert_eq!(paired.listed().len(), 1);
         assert!(heard.borrow().is_empty());
     }
@@ -1289,6 +1494,27 @@ mod tests {
             ..asking(50, "toaster", "T0AS-TER0")
         };
         assert!(paired.ask(toaster).is_err());
+    }
+
+    #[test]
+    fn only_a_few_invitations_wait_at_once() {
+        let state = tempfile::tempdir().unwrap();
+        let paired = Paired::open(state.path(), PersonId::new()).unwrap();
+        let secrets: Vec<String> = (0..INVITED_MOST)
+            .map(|_| paired.invite(None).unwrap().0)
+            .collect();
+        // Each is its own.
+        let mut once = secrets.clone();
+        once.sort();
+        once.dedup();
+        assert_eq!(once.len(), INVITED_MOST);
+        let Err(full) = paired.invite(None) else {
+            panic!("one more than the most is refused");
+        };
+        assert_eq!(full.code, banda_kernel::Code::Conflict);
+        // A proof that proves none of them takes none out.
+        assert!(paired.invited("bm90LWEtcHJvb2Y", "nonce", "key").is_err());
+        assert!(paired.invite(None).is_err());
     }
 
     #[test]
@@ -1386,6 +1612,34 @@ mod tests {
             .collect();
         let device = Some(phone.id.to_string());
         assert_eq!(said, [(REMOVED.to_owned(), device, Value::Null)]);
+    }
+
+    #[tokio::test]
+    async fn only_the_person_makes_an_invitation_never_an_agents_pass() {
+        let root = tempfile::tempdir().unwrap();
+        let owner = PersonId::new();
+        let paired = Paired::open(root.path(), owner).unwrap();
+        let kernel =
+            banda_kernel::Kernel::builder(root.path().join("p"), root.path().join("d"), owner)
+                .machine(root.path().join("machine"))
+                .module(DevicesModule::new(paired.clone()))
+                .open()
+                .await
+                .unwrap();
+        let invite = |caller: banda_kernel::Caller| {
+            let command = Some(banda_kernel::CommandId::new());
+            kernel.call(caller, "devices.invite", None, command, Value::Null)
+        };
+        let agent = banda_kernel::Caller::agent(banda_kernel::AgentId::new(), ProjectId::new());
+        let refused = invite(agent).await.unwrap_err();
+        assert_eq!(refused.code, banda_kernel::Code::Forbidden);
+        assert!(paired.0.invitations.lock().unwrap().is_empty());
+        // The Person may, but this machine's door is served nowhere: it
+        // makes none, and says why.
+        let person = banda_kernel::Participant::Person(owner);
+        let nowhere = invite(person.into()).await.unwrap_err();
+        assert_eq!(nowhere.code, banda_kernel::Code::Conflict);
+        assert!(paired.0.invitations.lock().unwrap().is_empty());
     }
 
     #[test]

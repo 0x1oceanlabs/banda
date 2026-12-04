@@ -48,6 +48,11 @@ pub enum DevicesCommand {
     Allow { code: String },
     /// Sends the device that asks with this code away.
     Refuse { code: String },
+    /// Makes an invitation and prints it: its secret, and a link for each
+    /// place this machine's door is served, none where nothing serves it.
+    /// The device that opens the link in five minutes joins with no one
+    /// asked, and no second device does.
+    Invite,
 }
 
 /// `--kind`, as `DeviceKind` names itself.
@@ -103,6 +108,7 @@ pub async fn devices(places: &Places, what: DevicesCommand) -> Result<(), Failur
         DevicesCommand::Refuse { code } => {
             ask(&mut client, "devices.refuse", json!({ "code": code })).await?
         }
+        DevicesCommand::Invite => ask(&mut client, "devices.invite", json!({})).await?,
     };
     println!("{}", json!({ "ok": answer }));
     Ok(())

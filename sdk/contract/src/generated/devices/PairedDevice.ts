@@ -35,6 +35,11 @@ added_at: number,
  */
 added_by?: DeviceId, 
 /**
+ * It came in by an invitation (ADR 0152, decision 3), which
+ * `added_by` made: nobody saw it ask.
+ */
+invited?: boolean, 
+/**
  * When this machine removed it; none while it is paired.
  */
 removed_at?: number, 

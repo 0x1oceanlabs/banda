@@ -218,6 +218,10 @@ The kernel holds only what every module needs, and it names no module.
   its own key, and waits there under a code both screens show; the
   devices module keeps the askings in memory, and `devices.allow` or
   `banda devices allow <code>` pairs one (decision 6).
+  One that holds an invitation the Person made there (`devices.invite`,
+  ADR 0152, decision 3) says its proof in the `ask`, an HMAC under the
+  invitation's secret over the door's nonce and its own key, and is
+  paired with no one asked.
   The contract's client speaks both ways in (`sdk/contract/src/engine.ts`,
   `door.ts`): its `Address` says the owner's secret, for the API, or a
   `DoorKey`, for the door: the device, the host key it paired with, and
