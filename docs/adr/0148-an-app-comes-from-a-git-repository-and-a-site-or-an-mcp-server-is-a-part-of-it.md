@@ -10,7 +10,9 @@ kinds of App of
 [ADR 0062](0062-banda-is-a-kernel-a-platform-and-apps-built-on-one-sdk.md)
 (decisions 8 to 11) become one manifest and one way in. It builds on
 [ADR 0126](0126-an-app-an-agent-writes-is-a-folder-and-a-worker-runs-it.md)
-and on ADR 0147 (proposed, #2077). It serves principle 3 of
+and on
+[ADR 0147](0147-an-app-from-a-folder-is-app-api-1-and-grows-to-banda-s-own-apps-a-need-at-a-time.md).
+It serves principle 3 of
 [what we build](../what-we-build.md), everything is an App._
 
 Roma, on 2026-12-04: Apps are open source, each a repository of its own
