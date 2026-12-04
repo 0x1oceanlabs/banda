@@ -6,8 +6,8 @@
 //! ([`crate::checkpoint::capture`]), under `refs/banda/moves/<thread>`,
 //! and writes a bundle of it without the commits the other machine has
 //! ([`pack`]), in the Project's data beside the Thread's artefact:
-//! `moves/<move>.bundle`, which the window carries in pieces as it
-//! carries the Thread. The other machine takes the bundle's objects and
+//! `moves/<move>.bundle`, which the Thread's engine carries in pieces as
+//! it carries the Thread (ADR 0125). The other machine takes the bundle's objects and
 //! puts its folder as the old one was ([`unpack`]): the same branch at
 //! the same commit, the snapshot's changes not committed. Only into a
 //! folder that is free ([`folder_for`]): one with changes of its own

@@ -16,6 +16,7 @@ import { useZoom, zoomHandlers } from "@banda/ui/hooks/use-zoom"
 import { useScope } from "@banda/ui/hooks/use-scope"
 import { THREAD } from "../scopes"
 import { toast } from "@banda/ui/components/sonner"
+import { problem as wordsOfProblem } from "@banda/ui/lib/words"
 import { carries, droppedFiles } from "@banda/ui/lib/file-drag"
 import { copyAsMarkdown } from "@banda/ui/lib/markdown-copy"
 import { fromFolder } from "@banda/ui/lib/paths"
@@ -65,6 +66,7 @@ import { pickedOf } from "../composer/picker"
 import { ModeMenu } from "../settings/ThreadSettings"
 import { SignIn, Warning } from "./SignIn"
 import { LaterLine, useSeeWoke } from "./Later"
+import { MovingLine, useMoving } from "./Moving"
 import { SupervisedLine, useHeardSupervised } from "./Supervised"
 import { FENCE_LINK } from "../settings/fence"
 import {
@@ -300,6 +302,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   const writers = useWriters(engine, project, thread)
   // A Thread that woke by itself is seen as its Person looks at it.
   useSeeWoke(engine, project, thread, writers.own?.later, looking)
+  const moving = useMoving(engine, project, thread)
   const found = useFound(area, find?.query ?? "", find?.at ?? 0, state)
   // The details card: kept open on a wide Thread until hidden, popped
   // open for a moment on a narrow one.
@@ -795,6 +798,21 @@ export function Thread(props: PaneProps<ThreadArgs>) {
             later={writers.own?.later}
             turns={state?.turns ?? []}
             onWake={() => run("task.wake", { project, item: thread })}
+          />
+        )}
+        {thread && moving && (
+          <MovingLine
+            moving={moving}
+            working={turn !== undefined}
+            busy={acting}
+            onMoveNow={() => turn && stop(turn)}
+            onCancel={() =>
+              void engine
+                .command("agents.cancel_move", { thread }, project)
+                .catch((error: unknown) =>
+                  toast.error(wordsOfProblem(error, "Cancel"))
+                )
+            }
           />
         )}
         {thread && state && (

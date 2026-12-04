@@ -51,6 +51,12 @@ const KEPT: i64 = 24 * 60 * 60 * 1000;
 pub struct There {
     /// What the Person reads that machine by: "devbox".
     pub machine: String,
+    /// The name this machine's `hosts.toml` has it under, where the
+    /// device that asks knows it: this machine's own ssh to it is found
+    /// by that. With none, by `machine`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub host: Option<String>,
     /// Its host key, which its door must prove.
     pub host_key: String,
     /// The guest this machine is there: its `hello` names it.
@@ -114,6 +120,10 @@ pub struct Moving {
     pub thread: ThreadId,
     /// The Project it goes to.
     pub project: ProjectId,
+    /// That Project's name, where the ask said one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub name: Option<String>,
     /// The machine it goes to; none within this one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -258,6 +268,7 @@ impl Asked {
         Moving {
             thread: self.thread,
             project: self.project,
+            name: self.name.clone(),
             machine: self.there.as_ref().map(|there| there.machine.clone()),
             step: Step::Waiting,
             done: 0,

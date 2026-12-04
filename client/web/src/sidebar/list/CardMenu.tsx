@@ -108,10 +108,10 @@ export type Entry =
  * In the Archive, Unarchive in Archive's place, and Delete… last; in
  * Later, Wake now, then Later… for another time; at work, Later…, Later —
  * when done and Stop. One that asks has no Mark as unread, as `U` leaves a
- * question until it is answered, and one at work or that asks neither
- * forks nor moves, which its host refuses then; Move to Project only
- * where `moves`, another Project to go to, on this machine or another
- * (ADR 0116, decision 1); one in No Project (`scratch`)
+ * question until it is answered, and one at work or that asks does not
+ * fork, which its host refuses then; it moves, once its turn ends (ADR
+ * 0125). Move to Project only where `moves`, another Project to go to,
+ * on this machine or another (ADR 0116, decision 1); one in No Project (`scratch`)
  * has Make a Project from it… (ADR 0046), whatever it does. Pure, so
  * plain tests cover it.
  */
@@ -135,7 +135,7 @@ export function entriesOf(
   const naming: Entry[] = [
     "rename",
     ...(mayArchive(listed) ? ["fork" as const] : []),
-    ...(mayArchive(listed) && moves ? ["move" as const] : []),
+    ...(moves ? ["move" as const] : []),
     ...(scratch ? ["make" as const] : []),
   ]
   const groups: Entry[][] = [

@@ -49,7 +49,7 @@ import {
 } from "lucide-react"
 import { THREAD } from "../scopes"
 import { markdownOf } from "./copy"
-import { MOVE } from "./moving"
+import { busy, MOVE } from "./moving"
 import { SHOW } from "./rows"
 import { actOf, mark } from "./sent"
 
@@ -507,12 +507,14 @@ function hostOf(window: WindowApi, project: string): string | undefined | null {
  * 0116): "Move to Project…" in the Thread menu. With no `to` it opens
  * "Move Thread", which lists the Projects of every machine the Window
  * reaches and moves it to the one picked. With `to`, a Project of the
- * Thread's own machine, it moves at once: once that machine moved it, its
- * Panes here are put away, as they show a Thread this Project no longer
- * has; the other Project's list has it now. One the machine refuses, as
- * a Thread at work, stays as it was, Panes and all, and a toast says
- * why. With `to` a Project on another machine, the dialog opens with it
- * picked, as it says first what goes and what stays. With the Project it
+ * Thread's own machine, a Thread at rest moves at once: once that machine
+ * moved it, its Panes here are put away, as they show a Thread this
+ * Project no longer has; the other Project's list has it now. One the
+ * machine refuses, as one whose sub-agent is at work, stays as it was,
+ * Panes and all, and a toast says why. With `to` a Project on another
+ * machine, or for a Thread at work, which moves when its turn ends (ADR
+ * 0125), the dialog opens with it picked, as it says first what goes and
+ * what stays, and when. With the Project it
  * is in, nothing. It goes `once`, as a delete does, so a move said to
  * have failed never lands later (ADR 0096, decision 8). Only the Person
  * binds a key to it (ADR 0083, decision 3): it takes a Thread across the
@@ -539,7 +541,8 @@ const move: ItemAction = {
     if (!at || to === at.project) return
     if (
       typeof to !== "string" ||
-      hostOf(window, to) !== (at.listed.host ?? undefined)
+      hostOf(window, to) !== (at.listed.host ?? undefined) ||
+      busy(at.listed.mark)
     ) {
       window.top(MOVE, {
         project: at.project,

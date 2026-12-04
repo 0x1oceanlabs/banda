@@ -98,7 +98,8 @@ const quoted = (word: string) => `'${word.replaceAll("'", `'\\''`)}'`
 
 /**
  * ssh as main runs it, for the host "arc": `-G` says a config with no
- * forwards; the forward (`-N`) is forward.cjs; any other runs its command
+ * forwards; the forward (`-N`) is forward.cjs; `-W` joins its own pipes to
+ * a port on arc, as an engine reaches arc's door; any other runs its command
  * on arc, through `on` with `exports`, once the round trips of ssh's
  * handshake are done. In a black hole it waits its ConnectTimeout and
  * gives up.
@@ -141,6 +142,16 @@ export const serviceFor = (bin: string, serve: () => void) => {
   return () => clearInterval(timer)
 }
 
+/** `ssh -W host:port`: its stdin and stdout are the bytes of a
+ * connection to that port on arc. */
+const PIPE = `const [host, port] = process.argv[2].split(":")
+const socket = require("node:net").connect(Number(port), host)
+process.stdin.pipe(socket)
+socket.pipe(process.stdout)
+socket.on("error", () => process.exit(255))
+socket.on("close", () => process.exit(0))
+`
+
 const fakeSsh = (on: string[], exports: Record<string, string>) => `#!/bin/sh
 here=$(dirname "$0")
 case "$1" in -G) printf 'hostname arc\\nport 22\\n'; exit 0 ;; esac
@@ -160,6 +171,13 @@ if [ -e "$here/blackhole" ]; then
   exit 255
 fi
 sleep "$(cat "$here/handshake")"
+before=
+for arg; do
+  if [ "$before" = -W ]; then
+    exec ${quoted(process.execPath)} "$here/pipe.cjs" "$arg"
+  fi
+  before=$arg
+done
 unset BANDA_TOKEN BANDA_ENGINE
 # arc's own programs come first there, as for what arc.start runs.
 export PATH="$here/../arc/bin:$PATH"
@@ -527,6 +545,7 @@ printf yes > "$FAKE_AGENT_HOME/signed-in"
       : { file: what, args }
   writeFileSync(at("bin/ssh"), fakeSsh(on, folders), { mode: 0o755 })
   writeFileSync(at("bin/forward.cjs"), FORWARD)
+  writeFileSync(at("bin/pipe.cjs"), PIPE)
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     ...folders,

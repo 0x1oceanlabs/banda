@@ -12,6 +12,12 @@ export type There = {
  */
 machine: string, 
 /**
+ * The name this machine's `hosts.toml` has it under, where the
+ * device that asks knows it: this machine's own ssh to it is found
+ * by that. With none, by `machine`.
+ */
+host?: string, 
+/**
  * Its host key, which its door must prove.
  */
 host_key: string, 

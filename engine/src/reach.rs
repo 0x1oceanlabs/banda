@@ -164,11 +164,16 @@ impl Reach {
                 Err(_) => tried.push(format!("its door at {name} does not answer")),
             }
         }
-        // Then this machine's own ssh to it, where hosts.toml names it.
-        let ssh = match to.port {
-            Some(port) => there::pipe(&self.config, &to.machine, port).await,
-            None => None,
-        };
+        // Then this machine's own ssh to it, where hosts.toml names it: by
+        // the name the device that asked has it under, then by its own.
+        let mut ssh = None;
+        for name in to.host.iter().chain([&to.machine]) {
+            let Some(port) = to.port else { break };
+            ssh = there::pipe(&self.config, name, port).await;
+            if ssh.is_some() {
+                break;
+            }
+        }
         match ssh {
             Some(pipe) => match self.hello(pipe, to).await {
                 Ok(client) => return Ok(guest(client)),
