@@ -1018,6 +1018,7 @@ fn a_thread_on_a_harness_this_computer_lacks_fails_plainly() {
         (world.owner, world.project, thread)
     });
     first.shutdown_timeout(Duration::from_secs(5));
+    let_go(root.path());
     runtime().block_on(async {
         // The machine's list lost the Harness the Thread started on.
         let none = Agents::new(Harnesses::new(Vec::new()));
@@ -1066,6 +1067,7 @@ fn a_restart_interrupts_the_turn_it_cut_short_and_closes_its_question() {
     });
     // The engine stops: its tasks end and the Harness's process goes.
     before.shutdown_timeout(Duration::from_secs(5));
+    let_go(root.path());
 
     runtime().block_on(async {
         let kernel = World::open(root.path(), owner).await;
@@ -1125,6 +1127,27 @@ async fn threads_on_one_harness_share_its_process() {
     assert_eq!(process, same, "in one process");
 }
 
+/// Waits until no Project under `root` is still held: the kernel lets go
+/// of a Project's lock a moment after its runtime ends, and one opened
+/// over the same folder before that is refused as open in another
+/// Banda. The machine's own scope holds a lock too.
+fn let_go(root: &Path) {
+    let projects = std::fs::read_dir(root.join(".data").join("projects"));
+    let locks: Vec<PathBuf> = (projects.into_iter().flatten().flatten())
+        .map(|entry| entry.path().join("project.lock"))
+        .chain([root.join(".machine").join("project.lock")])
+        .collect();
+    let held =
+        |lock: &PathBuf| std::fs::File::open(lock).is_ok_and(|file| file.try_lock().is_err());
+    for _ in 0..1000 {
+        if !locks.iter().any(held) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    panic!("a Project was never let go");
+}
+
 /// Restarts the engine between `before` and `after`, as the restart test
 /// does: the first runtime's tasks end and the Harness's process goes.
 fn across_a_restart<T>(
@@ -1141,6 +1164,7 @@ fn across_a_restart<T>(
         (world.owner, world.project, world.harness.clone(), kept)
     });
     first.shutdown_timeout(Duration::from_secs(5));
+    let_go(root);
     runtime().block_on(async {
         let kernel = World::open_with(root, owner, agents()).await;
         let world = World {
@@ -1170,6 +1194,7 @@ fn across_a_restart_fenced<T>(
         (world.owner, world.project, world.harness.clone(), kept)
     });
     first.shutdown_timeout(Duration::from_secs(5));
+    let_go(root);
     runtime().block_on(async {
         let (kernel, _) = World::open_fenced(root, owner, agents(), fences.1).await;
         let world = World {
