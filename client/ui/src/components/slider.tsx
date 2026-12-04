@@ -6,6 +6,7 @@ function Slider({
   className,
   value,
   onChange,
+  "aria-label": label,
   ...props
 }: Omit<
   SliderPrimitive.Root.Props<number>,
@@ -18,6 +19,7 @@ function Slider({
     <SliderPrimitive.Root
       data-slot="slider"
       value={value}
+      aria-label={label}
       onValueChange={(value) => onChange(Number(value))}
       className={cn("w-full", className)}
       {...props}
@@ -25,7 +27,11 @@ function Slider({
       <SliderPrimitive.Control className="flex h-5 w-full touch-none items-center select-none">
         <SliderPrimitive.Track className="relative h-1.5 w-full rounded-full bg-muted">
           <SliderPrimitive.Indicator className="rounded-full bg-primary" />
-          <SliderPrimitive.Thumb className="size-4 rounded-full border border-primary bg-background shadow-float outline-none focus-visible:ring-3 focus-visible:ring-ring/50" />
+          <SliderPrimitive.Thumb
+            // The input the slider is, named as the slider is.
+            getAriaLabel={label ? () => label : undefined}
+            className="size-4 rounded-full border border-primary bg-background shadow-float outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          />
         </SliderPrimitive.Track>
       </SliderPrimitive.Control>
     </SliderPrimitive.Root>

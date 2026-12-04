@@ -30,17 +30,18 @@ export const MachineRowsPicker: CustomRow = ({ row, setting, set }) => (
 )
 
 /** A call's sound, `sound.done`, as the schema draws it, and a button to
- * hear it. */
+ * hear it; on `sound.family`, the family's `done`. */
 export const PlaySound: CustomRow = ({ row, control }) => {
   const sound = useLookSound()
-  const chime = row.key.split(".")[1] as Chime
+  const family = row.key === "sound.family"
+  const chime = (family ? "done" : row.key.split(".")[1]) as Chime
   return (
     <div className="flex items-center gap-1">
       <Button
         variant="ghost"
         size="icon-sm"
         className="text-muted-foreground"
-        aria-label={`Play ${chime}`}
+        aria-label={family ? "Play the sounds" : `Play ${chime}`}
         title="Hear it"
         onClick={() => player.play(chime, sound)}
       >

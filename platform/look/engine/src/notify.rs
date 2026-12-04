@@ -49,21 +49,26 @@ pub enum Quiet {
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 pub struct NotifySettings {
     /// When a call becomes a system notification.
+    #[schemars(title = "Desktop notifications", extend("x-person" = true))]
     pub system: Option<System>,
     /// When a call becomes a toast in the window.
+    #[schemars(title = "Toasts in the window", extend("x-person" = true))]
     pub window: Option<Toasts>,
     /// What the Task said, in the words; false shows only its title.
     pub detail: Option<bool>,
-    /// Whether the desktop's Do Not Disturb keeps Banda quiet too: no
-    /// toast, no notice and no sound while it is on. Banda's own Quiet,
-    /// the bell at the sidebar's foot, is apart from it.
-    #[schemars(title = "Do Not Disturb")]
+    /// Whether the desktop's Do Not Disturb keeps Banda quiet too.
+    // While it is on: no toast, no notice and no sound. Banda's own Quiet,
+    // the bell at the sidebar's foot, is apart from it.
+    #[schemars(title = "Do Not Disturb", extend("x-person" = true))]
     pub quiet: Option<Quiet>,
     /// Whether a Task that finished tells you.
+    #[schemars(title = "A Task finished", extend("x-person" = true))]
     pub done: Option<bool>,
     /// Whether a Task that asks you something tells you.
+    #[schemars(title = "A Task asks", extend("x-person" = true))]
     pub asking: Option<bool>,
     /// Whether a Task that failed tells you.
+    #[schemars(title = "A Task failed", extend("x-person" = true))]
     pub failed: Option<bool>,
     /// Whether something new that broke in Banda itself tells you, with
     /// no sound (ADR 0039).

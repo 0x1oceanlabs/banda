@@ -150,9 +150,10 @@ impl TryFrom<toml::Value> for Call {
 #[derive(Clone, Debug, Default, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 pub struct SoundSettings {
+    #[schemars(title = "Sounds", extend("x-person" = true))]
     pub family: Option<Families>,
     /// 0 to 1, for every sound.
-    #[schemars(range(min = 0, max = 1))]
+    #[schemars(range(min = 0, max = 1), extend("x-person" = true))]
     pub volume: Option<f64>,
     /// A soft room around each sound.
     pub room: Option<bool>,
