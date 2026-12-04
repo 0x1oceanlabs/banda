@@ -64,6 +64,9 @@ revoked}`. After `welcome` the frames are today's. The door speaks with
    client keeps an ordered list of routes per machine, tries the next one
    beside a slow first one, and keeps the session across a change of route.
    The machine's label names the route quietly ("via tailnet · 18 ms").
+   _Amended by [ADR 0152](0152-a-device-joins-a-machine-by-asking-at-its-door-and-an-invitation-carries-the-door.md): the
+   engine may run `tailscale serve` for its own door, when the Person
+   says so._
 5. **Who holds which key.** The desktop's key is held by Electron main, in
    a 0600 file in the app's state until the app is signed (ADR 0121), and
    the page asks main to sign the challenge. A browser's key is WebCrypto,
@@ -75,6 +78,9 @@ revoked}`. After `welcome` the frames are today's. The door speaks with
    another machine by its ssh login, which gives what the login already
    gives. A browser or a phone pairs with a code the Person allows from a
    paired device, once for every machine. Removing a device cuts it at once.
+   _Amended by [ADR 0152](0152-a-device-joins-a-machine-by-asking-at-its-door-and-an-invitation-carries-the-door.md): a
+   desktop joins another machine by asking at its door too, and by an
+   invitation; its ssh login is one who allows._
 7. **ssh keeps** installing Banda, starting an engine once, pairing a
    desktop by its login, and the tunnel as a fallback pipe. It **loses**
    the follower, the owner secret of other machines on the Mac and in every
