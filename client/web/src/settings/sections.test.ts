@@ -34,6 +34,7 @@ test("an App's section is the one its module declares, and the Apps' stand in th
     "terminal",
     "browser",
     "files",
+    "apps",
   ])
   // An App's section goes by the App's id.
   for (const module of modules)
