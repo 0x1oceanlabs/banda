@@ -1,18 +1,25 @@
 /**
- * A pull request's Pane (ADR 0154, decision 4): its head, its description,
- * its checks in short and its conversation, read through the Person's
- * `gh` while it is open. A link to it in a reply opens it beside the Task,
+ * A pull request's Pane (ADR 0154, decision 4): its head, and in tabs its
+ * Summary (description, checks in short, conversation) and its Checks,
+ * read through the Person's `gh` while it is open. A link to it in a reply opens it beside the Task,
  * and Ctrl+click on GitHub (decision 3).
  */
 import type { Page } from "@banda/contract/pulls"
 import type { WindowApi } from "@banda/ui/module"
 import { Markdown } from "@banda/ui/components/markdown"
-import { PaneLinks } from "@banda/ui/components/pane-links"
+import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@banda/ui/components/tabs"
+import { PaneLinks, usePaneLinks } from "@banda/ui/components/pane-links"
 import { Spinner } from "@banda/ui/components/spinner"
 import { useRead } from "@banda/ui/hooks/use-read"
 import { useNow } from "@banda/ui/hooks/use-now"
 import { MINUTE, short } from "@banda/ui/lib/words"
 import { definePane, paneOf, type PaneProps } from "@banda/ui/pane"
+import { PullChecks } from "./PullChecks"
 import { readPull } from "./reads"
 import type { ProjectId } from "@banda/contract"
 import {
@@ -108,6 +115,7 @@ function PullPane({
     reading.state === "loading" && last?.pull === args.pull
       ? ({ state: "ready", value: last.page } as const)
       : reading
+  const { links } = usePaneLinks({ run, runs, engine }, project)
   const title = page.state === "ready" ? page.value.snapshot.title : null
   // The header says its title once it is read.
   useEffect(() => {
@@ -127,13 +135,26 @@ function PullPane({
     )
   return (
     <PaneLinks pane={{ run, runs, engine }} project={project}>
-      <Shown page={page.value} now={minute} />
+      <Shown page={page.value} now={minute} open={links.open} />
     </PaneLinks>
   )
 }
 
-function Shown({ page, now }: { page: Page; now: number }) {
+/** The tabs of its middle: its words, and its checks one by one. */
+type Tab = "summary" | "checks"
+
+function Shown({
+  page,
+  now,
+  open,
+}: {
+  page: Page
+  now: number
+  open: (address: string, outside: boolean) => void
+}) {
   const { snapshot: pr } = page
+  const [tab, setTab] = useState<Tab>("summary")
+  const { failed } = pr.counted
   return (
     <div className="h-full overflow-y-auto">
       <header className="grid gap-1.5 px-4 pt-3.5 pb-2.5">
@@ -156,39 +177,59 @@ function Shown({ page, now }: { page: Page; now: number }) {
           </span>
         </div>
       </header>
-      <div className="grid content-start gap-3.5 border-t px-4 py-3">
-        <div className="text-meta text-muted-foreground">
-          {page.author || "Someone"} opened it{" "}
-          {words(short(page.created_at, now))}
+      <Tabs
+        value={tab}
+        onValueChange={(value) => setTab(value as Tab)}
+        className="gap-0"
+      >
+        <div className="border-b px-4 pb-2">
+          <TabsList>
+            <TabsTrigger value="summary">Summary</TabsTrigger>
+            <TabsTrigger value="checks">
+              Checks
+              {failed > 0 && (
+                <span className="text-destructive tabular-nums">{failed}</span>
+              )}
+            </TabsTrigger>
+          </TabsList>
         </div>
-        {page.body.trim() ? (
-          <Markdown>{page.body}</Markdown>
-        ) : (
-          <p className="text-muted-foreground">No description.</p>
-        )}
-        <Checks page={page} />
-        {page.comments.length > 0 && (
-          <section className="grid gap-2">
-            <h2 className="text-meta font-medium text-muted-foreground">
-              Conversation
-            </h2>
-            {page.comments.map((said, n) => (
-              <article
-                key={n}
-                className="grid gap-1 rounded-control px-3 py-2.5 ring-1 ring-border ring-inset"
-              >
-                <div className="flex gap-2 text-meta text-muted-foreground">
-                  <span className="font-medium text-foreground">
-                    {said.author || "Someone"}
-                  </span>
-                  <span>{short(said.at, now)}</span>
-                </div>
-                <Markdown>{said.body}</Markdown>
-              </article>
-            ))}
-          </section>
-        )}
-      </div>
+        <TabsContent value="summary" className="gap-3.5 px-4 py-3">
+          <div className="text-meta text-muted-foreground">
+            {page.author || "Someone"} opened it{" "}
+            {words(short(page.created_at, now))}
+          </div>
+          {page.body.trim() ? (
+            <Markdown>{page.body}</Markdown>
+          ) : (
+            <p className="text-muted-foreground">No description.</p>
+          )}
+          <Checks page={page} show={() => setTab("checks")} />
+          {page.comments.length > 0 && (
+            <section className="grid gap-2">
+              <h2 className="text-meta font-medium text-muted-foreground">
+                Conversation
+              </h2>
+              {page.comments.map((said, n) => (
+                <article
+                  key={n}
+                  className="grid gap-1 rounded-control px-3 py-2.5 ring-1 ring-border ring-inset"
+                >
+                  <div className="flex gap-2 text-meta text-muted-foreground">
+                    <span className="font-medium text-foreground">
+                      {said.author || "Someone"}
+                    </span>
+                    <span>{short(said.at, now)}</span>
+                  </div>
+                  <Markdown>{said.body}</Markdown>
+                </article>
+              ))}
+            </section>
+          )}
+        </TabsContent>
+        <TabsContent value="checks" className="px-2.5 py-2">
+          <PullChecks checks={page.checks} now={now} open={open} />
+        </TabsContent>
+      </Tabs>
     </div>
   )
 }
@@ -215,14 +256,22 @@ export function State({ page }: { page: Page }) {
   )
 }
 
-/** Its checks under their heading; nothing for one that has none. */
-function Checks({ page }: { page: Page }) {
+/** Its checks in short under their heading, which `show` shows one by
+ * one; nothing for one that has none. */
+function Checks({ page, show }: { page: Page; show: () => void }) {
   const { passed, failed, running } = page.snapshot.counted
   if (passed + failed + running === 0) return null
   return (
-    <section className="grid gap-1.5">
+    <section className="grid justify-items-start gap-1.5">
       <h2 className="text-meta font-medium text-muted-foreground">Checks</h2>
-      <Counts page={page} />
+      {/* In short here; a click shows them one by one. */}
+      <button
+        type="button"
+        className="-mx-1.5 rounded-control px-1.5 py-0.5 hover:bg-accent"
+        onClick={show}
+      >
+        <Counts page={page} />
+      </button>
     </section>
   )
 }

@@ -173,6 +173,9 @@ const GIVEN: Record<
               synced_at: 0,
             },
             comments: [{ author: "ci", body: "Green.", at: 0 }],
+            checks: [
+              { name: "ci/web", ran: "passed", started_at: 0, ended_at: 9 },
+            ],
           }
         : undefined,
     gestures: {},

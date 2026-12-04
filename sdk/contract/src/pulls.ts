@@ -3,6 +3,7 @@
  * linked to a Project's Threads, what each needs and whose turn it is.
  */
 export type { By } from "./generated/pulls/By"
+export type { Check } from "./generated/pulls/Check"
 export type { Checks } from "./generated/pulls/Checks"
 export type { Counted } from "./generated/pulls/Counted"
 export type { LinkAsk } from "./generated/pulls/LinkAsk"
@@ -14,6 +15,7 @@ export type { PageAsk } from "./generated/pulls/PageAsk"
 export type { Pull } from "./generated/pulls/Pull"
 export type { PullRef } from "./generated/pulls/PullRef"
 export type { PullsMethods } from "./generated/pulls/PullsMethods"
+export type { Ran } from "./generated/pulls/Ran"
 export type { Review } from "./generated/pulls/Review"
 export type { Said } from "./generated/pulls/Said"
 export type { Snapshot } from "./generated/pulls/Snapshot"
