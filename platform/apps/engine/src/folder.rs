@@ -81,6 +81,14 @@ pub enum Address {
 }
 
 impl Address {
+    /// The setting whose value is the address, when it is one.
+    pub fn setting(&self) -> Option<&str> {
+        match self {
+            Address::Given { setting } => Some(setting),
+            Address::Written(_) => None,
+        }
+    }
+
     /// `address` of `[web]`: text, or `{ setting = "name" }`.
     fn written(address: toml::Value) -> Option<Address> {
         match address {
@@ -332,21 +340,21 @@ impl Folder {
                 secret,
             });
         }
-        let web = match web {
-            Some(site) => Some(Address::written(site.address).ok_or_else(|| {
+        let shaped = |site: Site| {
+            Address::written(site.address).ok_or_else(|| {
                 invalid(
                     MANIFEST,
                     "[web] address is the site's address, as \"https://hub.example.com\", or { setting = \"server\" }, the setting that is one.",
                 )
-            })?),
-            None => None,
+            })
         };
+        let web = web.map(shaped).transpose()?;
         match &web {
             Some(Address::Written(address)) => web_address("[web] address", address)
                 .map_err(|refusal| invalid(MANIFEST, refusal.message))?,
             Some(Address::Given { setting }) => {
-                let asked = asked.iter().find(|asked| asked.name == *setting);
-                if asked.is_none_or(|asked| asked.secret) {
+                let plain = |asked: &Setting| asked.name == *setting && !asked.secret;
+                if !asked.iter().any(plain) {
                     return Err(invalid(
                         MANIFEST,
                         format!(
