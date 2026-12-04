@@ -1076,8 +1076,11 @@ test("Settings → Tiling shows the Flow, the widths and the rules and writes ti
   await expect(menu).toContainText("2/5")
   await expect(menu).toBeFocused()
   await menu.click()
-  await expect(page.getByRole("option").first()).toHaveText("2/5")
-  await page.getByRole("option").first().click()
+  // The menu's, not a row of the sidebar's list.
+  await expect(
+    page.getByRole("listbox").last().getByRole("option").first()
+  ).toHaveText("2/5")
+  await page.getByRole("listbox").last().getByRole("option").first().click()
   // What is no share is refused in the file's check's words, at the row,
   // and nothing is written; Esc leaves it as it was, and the Sheet stays.
   await menu.click()

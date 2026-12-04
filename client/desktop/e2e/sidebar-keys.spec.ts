@@ -174,9 +174,14 @@ test("triage by keys, ↓ S ↓ Z Enter U: Tab goes into the list, the pick goes
   await picked(page, list, "call one")
   await page.keyboard.press("ArrowUp")
   await picked(page, list, "call one")
+  // The last is an open Pane's row, under the last card (ADR 0143,
+  // decision 3).
+  const last = list.locator("[data-pane]").last()
   await page.keyboard.press("End")
-  await picked(page, list, "call five")
+  await expect(last).toHaveAttribute("aria-selected", "true")
   await page.keyboard.press("ArrowDown")
+  await expect(last).toHaveAttribute("aria-selected", "true")
+  await page.keyboard.press("ArrowUp")
   await picked(page, list, "call five")
 
   // Esc gives the focus back to the Pane in focus; coming back, the pick
@@ -469,8 +474,14 @@ test("S S, and the toast's Undo, not Ctrl+Z, brings both cards back; S on a card
   await expect(toastOf(page, ASKS)).toBeVisible()
   await picked(page, list, "please ask first")
   await expect(tab("Archive")).toHaveAccessibleName("Archive")
-  // And on the one at work, last in the list.
+  // And on the one at work, the last card: the open Panes close the list
+  // under it (ADR 0143, decision 3).
   await page.keyboard.press("End")
+  await expect(list.locator("[data-pane]").last()).toHaveAttribute(
+    "aria-selected",
+    "true"
+  )
+  await page.keyboard.press("ArrowUp")
   await picked(page, list, "wait for the build")
   await page.keyboard.press("s")
   await expect(toastOf(page, WORKS)).toBeVisible()
