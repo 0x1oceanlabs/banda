@@ -366,3 +366,68 @@ test("a browser follows its machine's look: each new rev is read again and told,
   end!()
   expect(stop).toHaveBeenCalled()
 })
+
+test("a browser opened by an invitation's link asks with its proof", async () => {
+  const at = await door()
+  const secret = base64url(crypto.getRandomValues(new Uint8Array(32)))
+  const device = browserDevice(
+    kept(),
+    () => "ws://door/ws",
+    () => ({
+      hostKey: at.host.key,
+      secret,
+    })
+  )
+  await new Promise<void>((done) => {
+    const stop = device.pair(
+      { name: "Chrome on iPhone", kind: "phone" },
+      (asking) => {
+        if (asking.state !== "asked") return
+        stop()
+        done()
+      }
+    )
+  })
+  // Its proof of the secret, made over the door's nonce and its key.
+  expect(at.heard.ask!.invited).toMatch(/^[\w-]{43}$/)
+})
+
+test("an invitation of another machine than the one paired at this address asks anew, and forgets the old one only once paired", async () => {
+  const at = await door()
+  const mine = kept()
+  mine.held.set("door", { device: "old", hostKey: "the-old-machine" })
+  mine.held.set("machines", [{ name: "arc" }])
+  const secret = base64url(crypto.getRandomValues(new Uint8Array(32)))
+  const invited = { hostKey: at.host.key, secret }
+  const device = browserDevice(
+    mine,
+    () => "ws://door/ws",
+    () => invited
+  )
+  expect(await device.paired()).toBeUndefined()
+  // Nothing is forgotten on the link's word alone.
+  expect(mine.held.get("door")).toEqual({
+    device: "old",
+    hostKey: "the-old-machine",
+  })
+  await new Promise<void>((done) => {
+    device.pair({ name: "Chrome on iPhone", kind: "phone" }, (asking) => {
+      if (asking.state === "asked") void at.allow("device-9")
+      if (asking.state === "paired") done()
+    })
+  })
+  expect(mine.held.get("door")).toEqual({
+    device: "device-9",
+    hostKey: at.host.key,
+  })
+  expect(mine.held.has("machines")).toBe(false)
+  // One of the machine it paired with keeps the pairing.
+  const same = kept()
+  same.held.set("door", { device: "d", hostKey: "k" })
+  const again = browserDevice(
+    same,
+    () => "ws://door/ws",
+    () => ({ hostKey: "k", secret })
+  )
+  expect(await again.paired()).toEqual({ device: "d", hostKey: "k" })
+})
