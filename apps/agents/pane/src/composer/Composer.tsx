@@ -15,6 +15,7 @@ import {
   PromptEditor,
   type PromptEditorHandle,
 } from "@banda/ui/components/prompt-editor"
+import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { useScope } from "@banda/ui/hooks/use-scope"
 import { quoted } from "@banda/ui/lib/prompt"
 import { PlusIcon } from "lucide-react"
@@ -41,18 +42,19 @@ import { useSuggestions } from "./suggestions"
  * Where a Person writes to the Agent: the text, with the slash commands
  * it can start with; the images it carries, added with the button or by
  * pasting them; and Send, or Stop while the Agent works and nothing is
- * written. While the Agent works, a message goes into its turn or waits
- * for the turn to end: Enter and the button do what agents.toml says,
- * into the turn as T3 Code's default, and Ctrl+Enter or Ctrl+click the
- * other. As in T3 Code, ↑ and ↓ in an empty box walk the earlier
- * messages, after the last one that waits, which ↑ opens to edit; and
- * what is written waits as the Thread's draft. Comments on files' lines an
- * App puts in it wait above the text, each to take out, and go after the
- * text as the Agent reads them (ADR 0034, decision 9). On another
- * machine's Thread it names that machine, and while it cannot reach it,
- * Send waits and says why; what is written stays (ADR 0095, decision 7).
- * In a started Thread, Send then reads "Send when back" instead, and the
- * message waits for that machine (ADR 0105, Q2).
+ * written. Esc stops it too, and what is written stays: while something
+ * is, the row says so. While the Agent works, a message goes into its
+ * turn or waits for the turn to end: Enter and the button do what
+ * agents.toml says, into the turn as T3 Code's default, and Ctrl+Enter
+ * or Ctrl+click the other. As in T3 Code, ↑ and ↓ in an empty box walk
+ * the earlier messages, after the last one that waits, which ↑ opens to
+ * edit; and what is written waits as the Thread's draft. Comments on
+ * files' lines an App puts in it wait above the text, each to take out,
+ * and go after the text as the Agent reads them (ADR 0034, decision 9).
+ * On another machine's Thread it names that machine, and while it
+ * cannot reach it, Send waits and says why; what is written stays (ADR
+ * 0095, decision 7). In a started Thread, Send then reads "Send when
+ * back" instead, and the message waits for that machine (ADR 0105, Q2).
  */
 export function Composer({
   name,
@@ -79,6 +81,7 @@ export function Composer({
   onEditLast,
   onSend,
   onStop,
+  asked = false,
   paste,
   children,
   ref,
@@ -141,6 +144,9 @@ export function Composer({
    * resolves whether it went. */
   onSend: (text: string, images: Image[], steer: boolean) => Promise<boolean>
   onStop: (turn: TurnView) => void
+  /** A Question waits in the Thread, whose Esc says no: Esc stops
+   * nothing then. */
+  asked?: boolean
   /** Pastes what the clipboard holds into the focused field, or its text
    * alone; none where no window does. */
   paste?: (plain: boolean) => void
@@ -205,6 +211,14 @@ export function Composer({
     images.adding.length
   )
   const ready = sendable({ written, over, busy: busy || images.busy, held })
+  const keyFor = useKeyLabel()
+  // The turn Esc stops: one that runs, never a message that waits, and
+  // none while a Question's Esc says no.
+  const runs = working?.state === "running" && !asked ? working : undefined
+  // The turn Esc stopped, so a held or second Esc asks no more.
+  const stopped = useRef<string>(undefined)
+  // Esc's Stop, said while a message hides the button's.
+  const stopKey = runs && written ? keyFor("agents.composer.stop") : undefined
   const send = async (steer: boolean) => {
     if (!ready) return
     // A message that is only `/plan` or `/default` switches plan mode.
@@ -262,6 +276,17 @@ export function Composer({
       "agents.composer.plan": () => {
         if (plan === undefined) return false
         onPlanMode(!plan)
+        return true
+      },
+      // Its own, after an open menu's: not the drawer's, nor the
+      // Pane's, which would close it.
+      "agents.composer.stop": (_, pressed) => {
+        if (!runs) return false
+        pressed?.stopPropagation()
+        if (!pressed?.repeat && stopped.current !== runs.id) {
+          stopped.current = runs.id
+          onStop(runs)
+        }
         return true
       },
     },
@@ -388,6 +413,11 @@ export function Composer({
             </Button>
           )}
           <div className="flex min-w-0 flex-1 items-center justify-end gap-0.5">
+            {stopKey && (
+              <span className="px-1.5 text-meta whitespace-nowrap text-muted-foreground">
+                {stopKey} stops
+              </span>
+            )}
             {children}
           </div>
           {usage && <ContextUsed usage={usage} />}
@@ -402,6 +432,7 @@ export function Composer({
             held={held}
             whenBack={whenBack}
             onStop={onStop}
+            stopTitle={keyFor("agents.composer.stop", "Stop")}
             onSend={(steer) => void send(steer)}
           />
         </div>

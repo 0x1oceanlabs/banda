@@ -30,6 +30,7 @@ export function SendButton({
   held,
   whenBack,
   onStop,
+  stopTitle,
   onSend,
 }: {
   /** The Agent's name, for the tooltip. */
@@ -48,6 +49,8 @@ export function SendButton({
   /** Send when back's tooltip at a time, while the message would wait. */
   whenBack?: (now: number) => string
   onStop: (turn: TurnView) => void
+  /** Stop's tooltip, with its key. */
+  stopTitle?: string
   /** Sends the message, into the turn if `steer`. */
   onSend: (steer: boolean) => void
 }) {
@@ -57,6 +60,7 @@ export function SendButton({
         size="icon-sm"
         className="ml-1 rounded-full"
         aria-label="Stop"
+        title={stopTitle}
         onClick={() => onStop(working)}
       >
         <SquareIcon className="size-2.5 fill-current" />

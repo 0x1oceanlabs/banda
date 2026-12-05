@@ -24,6 +24,7 @@ Its actions, which `keys.toml` binds by id, with their keys under Banda's own mo
 - The message sent before, from the first line (`agents.composer.back`), Up, `[binds.composer]`
 - The message sent after, from the last line (`agents.composer.forward`), Down, `[binds.composer]`
 - Plan mode on or off (`agents.composer.plan`), Shift+Tab, `[binds.composer]`
+- Stop the turn that runs; what is written stays (`agents.composer.stop`), Escape, `[binds.composer]`
 - Zoom the Task in (`agents.task.zoom-in`), Ctrl+= or Ctrl+Shift+=, `[binds.task]`
 - Zoom the Task out (`agents.task.zoom-out`), Ctrl+-, `[binds.task]`
 - The Task at its own size (`agents.task.zoom-reset`), Ctrl+0, `[binds.task]`

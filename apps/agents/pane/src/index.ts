@@ -136,6 +136,9 @@ export const agents = defineModule({
       code: "ArrowDown",
     }),
     composer("plan", "Plan mode on or off", { code: "Tab", shift: true }),
+    composer("stop", "Stop the turn that runs; what is written stays", {
+      code: "Escape",
+    }),
     // Its zoom sizes its words (ADR 0063, decision 5).
     ...zoomActions(THREAD, "agents.task", "the Task", "Task"),
     details,

@@ -1815,6 +1815,41 @@ test("a message goes into the turn that runs, or waits its turn in the queue", a
   await expect(queue).toBeHidden()
 })
 
+test("Esc stops the turn that runs and keeps what is written, after a menu's Esc and never a Question's", async () => {
+  window = await startWindow()
+  const { page } = window
+  const { thread, composer } = await firstThread(page)
+  const stopped = thread.getByText("Stopped.", { exact: true })
+  await composer.fill("wait here")
+  await composer.press("Enter")
+  await expect(thread.getByText("Waiting.")).toBeVisible()
+
+  // An open menu takes the first Esc; the turn goes on.
+  await composer.fill("/")
+  const commands = thread.getByRole("listbox", { name: "Slash commands" })
+  await expect(commands).toBeVisible()
+  await composer.press("Escape")
+  await expect(commands).toBeHidden()
+  await expect(stopped).toBeHidden()
+
+  // With a message written, the row says what Esc does, and Esc stops.
+  await composer.fill("keep this")
+  await expect(thread.getByText("Esc stops")).toBeVisible()
+  await composer.press("Escape")
+  await expect(stopped).toBeVisible()
+  await expect(composer).toHaveText("keep this")
+  await expect(thread.getByText("Esc stops")).toBeHidden()
+
+  // While a Question waits, Esc says no to it and stops nothing.
+  await composer.fill("ask")
+  await composer.press("Enter")
+  const question = thread.getByRole("group", { name: "Run a check" })
+  await expect(question).toBeVisible()
+  await composer.press("Escape")
+  await expect(question).toBeHidden()
+  await expect(stopped).toHaveCount(1)
+})
+
 test("the composer walks earlier messages, keeps a draft and edits what waits", async () => {
   window = await startWindow()
   const { page } = window
