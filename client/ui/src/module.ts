@@ -624,6 +624,11 @@ export type Module = {
    * its settings files' rows, and what of them it draws itself. Settings
    * shows the Apps' sections in the modules' order. */
   settings?: Section
+  /** What of its own goes with `project` as the Project is removed, in
+   * words, as "3 Tasks", or "Tasks" where it cannot count them: asked of
+   * its own engine part, so the Window's question names no App (the
+   * window's rule 4; ADR 0157, decision 7). */
+  goesWith?: (engine: Engine, project: ProjectId) => Promise<string>
   /**
    * Runs once the window is up, with what a module may ask of it; what
    * it returns runs when the window goes. How a module that hears the
@@ -650,6 +655,7 @@ export function defineModule<const P extends readonly Args[]>(module: {
   items?: readonly ItemAction[]
   top?: readonly TopPart[]
   settings?: Section
+  goesWith?: Module["goesWith"]
   start?: (window: WindowApi) => () => void
 }): Module {
   return {
@@ -670,6 +676,7 @@ export function defineModule<const P extends readonly Args[]>(module: {
     items: module.items ?? [],
     top: module.top ?? [],
     ...(module.settings && { settings: module.settings }),
+    ...(module.goesWith && { goesWith: module.goesWith }),
     start: module.start,
   }
 }
