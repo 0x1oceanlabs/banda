@@ -689,6 +689,7 @@ dependencies = [
  "banda-git-cli",
  "banda-kernel",
  "banda-look",
+ "base64 0.22.1",
  "dirs",
  "dunce",
  "futures",

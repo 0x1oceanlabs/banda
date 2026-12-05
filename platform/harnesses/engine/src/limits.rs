@@ -11,7 +11,7 @@
 //! before it, and says why. Each kept read says `limits_changed`, whose
 //! subject is the Harness's ID.
 
-mod claude;
+pub(crate) mod claude;
 mod codex;
 
 use crate::model::{LimitWindow, Limits, LimitsFailed, WindowKind};

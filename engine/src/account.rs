@@ -47,6 +47,10 @@ pub enum AccountCommand {
     /// Find existing profile folders, including Omarchy's, one JSON object
     /// a line. Does not read credentials.
     Discover,
+    /// Who each Account is signed in as and when its sign-in ends, one
+    /// JSON object a line: read from the Harness's own files, with no
+    /// network. `ends` is in ms since the epoch. No credential is printed.
+    SignIns,
     /// Create an Account with a private folder of its own, ready for sign-in.
     Add {
         harness: String,
@@ -188,10 +192,10 @@ pub async fn account(places: &Places, what: AccountCommand) -> Result<(), Failur
                 }
             }
         }
-        Plan::Discover => {
-            let found = one(&mut client, "harnesses.account_profiles", json!({})).await?;
-            for profile in found.as_array().into_iter().flatten() {
-                println!("{profile}");
+        Plan::Lines(method) => {
+            let found = one(&mut client, method, json!({})).await?;
+            for line in found.as_array().into_iter().flatten() {
+                println!("{line}");
             }
         }
         Plan::One(method, params) => print(&one(&mut client, method, params).await?),
@@ -234,7 +238,8 @@ enum Plan {
         narrow: Narrow,
         field: Option<String>,
     },
-    Discover,
+    /// A method's list, one JSON object a line.
+    Lines(&'static str),
     One(&'static str, Value),
     Login(Value),
     Each(String, &'static str, Value),
@@ -258,7 +263,8 @@ fn plan(what: AccountCommand) -> Result<Plan, Failure> {
             },
             field,
         },
-        AccountCommand::Discover => Plan::Discover,
+        AccountCommand::Discover => Plan::Lines("harnesses.account_profiles"),
+        AccountCommand::SignIns => Plan::Lines("harnesses.sign_ins"),
         AccountCommand::Status { id } => Plan::Each(id, "harnesses.account_status", json!({})),
         AccountCommand::Remove { id } => Plan::Each(id, "harnesses.remove_account", json!({})),
         AccountCommand::Enable { id } => {
