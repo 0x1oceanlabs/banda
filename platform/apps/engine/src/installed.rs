@@ -27,6 +27,7 @@
 
 use crate::folder::Folder;
 use crate::folder::is_id;
+use crate::server::Listed;
 use banda_kernel::{Participant, ProjectId, Refusal, host};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -105,6 +106,9 @@ struct Kept {
     /// The folder of the copy that runs, beside it.
     #[serde(default = "first_copy")]
     copy: String,
+    /// The tools its MCP server listed as it was installed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    tools: Vec<Listed>,
 }
 
 fn first_copy() -> String {
@@ -116,6 +120,8 @@ pub struct Install {
     pub app: Folder,
     pub from: InstalledFrom,
     pub copy: PathBuf,
+    /// The tools its MCP server listed as it was installed.
+    pub tools: Vec<Listed>,
 }
 
 /// Where this machine keeps its installed Apps: `<data>/apps`.
@@ -183,13 +189,18 @@ impl Installed {
     }
 
     fn read(&self, id: &str) -> Option<Install> {
-        let Some(Kept { from, copy }) = self.kept(id) else {
+        let Some(Kept { from, copy, tools }) = self.kept(id) else {
             tracing::error!(id, "an installed App does not say who installed it");
             return None;
         };
         let copy = self.root.join(id).join(copy);
         match Folder::read(&copy) {
-            Ok(app) if app.id == id => Some(Install { app, from, copy }),
+            Ok(app) if app.id == id => Some(Install {
+                app,
+                from,
+                copy,
+                tools,
+            }),
             Ok(app) => {
                 tracing::error!(id, named = app.id, "an installed App names another id");
                 None
@@ -232,9 +243,17 @@ impl Installed {
     }
 
     /// Names `copy`, staged and taken by the engine, as the App's that
-    /// runs, installed as `from` says.
-    pub fn commit(&self, app: &Folder, from: &InstalledFrom, copy: &Path) -> Result<(), Refusal> {
+    /// runs, installed as `from` says, with the `tools` its MCP server
+    /// listed.
+    pub fn commit(
+        &self,
+        app: &Folder,
+        from: &InstalledFrom,
+        copy: &Path,
+        tools: &[Listed],
+    ) -> Result<(), Refusal> {
         let kept = Kept {
+            tools: tools.to_vec(),
             from: from.clone(),
             copy: (copy.file_name().unwrap_or_default().to_string_lossy()).into_owned(),
         };

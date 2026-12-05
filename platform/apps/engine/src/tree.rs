@@ -1229,6 +1229,7 @@ mod tests {
             events: Vec::new(),
             entry: Some("worker.mjs".to_owned()),
             web: None,
+            mcp: None,
             methods: vec![
                 method("add", Kind::Command, true, add),
                 method("update", Kind::Command, true, update),

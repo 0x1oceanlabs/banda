@@ -1,0 +1,12 @@
+# The echo App: an App that is an MCP server alone (ADR 0148, decision 5).
+# It has no methods, tables or entry of its own: the tools its server
+# lists are its tools, `echo_say` and the rest.
+id = "echo"
+name = "Echo"
+about = "Says back what it is told: an MCP server as an App brings one."
+version = "0.1.0"
+api = 1
+
+[mcp]
+command = "node"
+args = ["server.mjs"]
