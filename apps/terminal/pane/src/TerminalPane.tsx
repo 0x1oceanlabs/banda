@@ -45,6 +45,7 @@ import {
   TerminalIcon,
 } from "lucide-react"
 import { Ahead, LOST } from "./ahead"
+import { forgetRuns, heardRuns, idle } from "./idle"
 import { Input } from "./input"
 import { outsideOf, type Target, targetOf } from "./links"
 import { type MenuAt, TerminalMenu } from "./TerminalMenu"
@@ -144,14 +145,27 @@ export const terminalPane = definePane<TerminalArgs>({
   elsewhere: true,
   // Its shell stops with it; one its machine did not hear, as it was
   // away, stops there once it is back (ADR 0106, decision 4).
-  closed: ({ engine, project, args }) =>
-    args.terminal == null
-      ? undefined
-      : (args.copy === undefined ? engine : engine.in(args.copy)).call(
-          "terminal.close",
-          { terminal: args.terminal },
-          { project }
-        ),
+  closed: ({ engine, project, args }) => {
+    if (args.terminal == null) return undefined
+    forgetRuns(args.terminal)
+    return (args.copy === undefined ? engine : engine.in(args.copy)).call(
+      "terminal.close",
+      { terminal: args.terminal },
+      { project }
+    )
+  },
+  // Beside a Task that moved: a shell that waits for what is typed is
+  // put again as a fresh one, in the folder there or the Task's Copy of
+  // it, and the one it was stops as any Pane's that left. One where a
+  // program runs stays on its machine, and so does any the engine said
+  // nothing of (ADR 0150, decision 6).
+  moved: (args, there) =>
+    args.shell && args.terminal != null && idle(args.terminal)
+      ? {
+          ...NEW_TERMINAL,
+          ...(there.copy !== undefined && { copy: there.copy }),
+        }
+      : undefined,
   Pane: TerminalPane,
 })
 
@@ -205,8 +219,10 @@ function TerminalPane({
   })
   // Only a shell's: the engine follows what runs in front of a shell. It
   // changes too often to keep in the layout.
-  const titled = (title: Title) =>
+  const titled = (title: Title) => {
+    if (args.terminal != null) heardRuns(args.terminal, title)
     label?.({ title: title.program, detail: title.folder })
+  }
   // Whether an action runs from this Pane, as the router says for its
   // Project (ADR 0106, law 6); none does where no window runs them.
   const can = (action: string, asked?: { [key: string]: JsonValue }) =>

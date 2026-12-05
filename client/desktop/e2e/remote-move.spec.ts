@@ -114,7 +114,11 @@ function panesOf(): {
   id: string
   project: string
   kind: string
-  args: { selected?: string | null; thread?: string | null }
+  args: {
+    selected?: string | null
+    thread?: string | null
+    terminal?: string | null
+  }
 }[] {
   const { workspaces } = JSON.parse(window!.banda("call", "workspaces.list")).ok
   const all: ReturnType<typeof panesOf> = workspaces.flatMap(
@@ -177,6 +181,40 @@ test("a Thread moves to arc's Project with its folder's work, its Agent goes on 
     .poll(() => panesOf().map((pane) => pane.kind))
     .toEqual(["agents.task", "files.tree"])
   const [, beside] = panesOf()
+  // And a shell, which waits for what is typed: its header says where
+  // it is once the engine said what runs in it.
+  const shell = { terminal: null, title: "Terminal", shell: true, done: null }
+  const opened = {
+    project: ours,
+    kind: "terminal.terminal",
+    args: shell,
+    place,
+  }
+  window!.banda("call", "workspaces.open", "--params", JSON.stringify(opened))
+  await expect
+    .poll(() => panesOf().find((pane) => pane.kind === "terminal.terminal"))
+    .toMatchObject({ args: { terminal: expect.any(String) } })
+  const idle = panesOf().find((pane) => pane.kind === "terminal.terminal")!
+  await expect(
+    page.locator(`section[data-tile="${idle.id}"] header`)
+  ).toContainText("banda")
+  const typed = (terminal: string) => {
+    const write = JSON.stringify({ terminal, data: "" })
+    try {
+      window!.banda(
+        "call",
+        "terminal.write",
+        "--project",
+        ours,
+        "--params",
+        write
+      )
+      return "runs"
+    } catch {
+      return "gone"
+    }
+  }
+  expect(typed(idle.args.terminal!)).toBe("runs")
 
   const dialog = await moveToArc(page)
   // It lists this machine's other Project first, then arc's under arc,
@@ -238,7 +276,14 @@ test("a Thread moves to arc's Project with its folder's work, its Agent goes on 
     .toEqual([
       [lead!.id, theirs, null],
       [beside!.id, theirs, null],
+      [idle.id, theirs, null],
     ])
+  // The shell that waited is a fresh one there, and the one it was
+  // stopped where it ran.
+  await expect
+    .poll(() => panesOf().find((pane) => pane.id === idle.id)?.args.terminal)
+    .not.toBe(idle.args.terminal)
+  await expect.poll(() => typed(idle.args.terminal!)).toBe("gone")
   await expect(
     page
       .getByRole("region", { name: "banda", exact: true })

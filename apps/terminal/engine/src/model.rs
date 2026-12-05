@@ -199,6 +199,13 @@ pub struct Title {
     pub path: String,
     /// The home folder, which `~` names; none where the system has none.
     pub home: Option<String>,
+    /// Whether a program the shell started runs in front, as `running`
+    /// counts it: a shell that waits for what is typed runs none, and
+    /// its Pane may be put again elsewhere (ADR 0150, decision 6). An
+    /// engine older than this says nothing.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runs: Option<bool>,
 }
 
 /// How many of a Project's terminals run a program in front: one their
