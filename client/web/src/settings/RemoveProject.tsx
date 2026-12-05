@@ -1,6 +1,6 @@
 /**
  * The question before a Project is removed from Banda, in T3 Code's words:
- * how many Threads go with it, that its files stay, and that it cannot be
+ * what goes with it, as its Tasks, that its files stay, and that it cannot be
  * undone. Project settings ask it by their Remove, and the Window's
  * `projects.remove` by the sidebar's Project menu and a missing Project's
  * card (ADR 0098, decision 16).
@@ -19,33 +19,25 @@ import {
 import { toast } from "@banda/ui/components/sonner"
 import { removeProject } from "@banda/ui/lib/projects"
 import { problem } from "@banda/ui/lib/words"
+import { goesWith } from "../registry"
 
-/** The Project a removal asks about, and how many Threads go with it, if
- * the agents module said. */
-export type Removing = { project: ProjectSummary; threads?: number }
+/** The Project a removal asks about, and what goes with it, as the Apps
+ * said of their own: "3 Tasks". */
+export type Removing = { project: ProjectSummary; goes: readonly string[] }
 
-/** What removing `project` asks: how many Threads go with it, as its
- * agents module counts them, or none where it does not say. */
+/** What removing `project` asks: what goes with it, as each App says of
+ * its own (`Module.goesWith`). */
 export async function removingOf(
   engine: Engine,
   project: ProjectSummary
 ): Promise<Removing> {
-  const threads = await engine
-    .call("agents.tasks", {}, { project: project.id })
-    .then(
-      (list) => list.tasks.length,
-      () => undefined
-    )
-  return { project, threads }
+  return { project, goes: await goesWith(engine, project.id) }
 }
 
 /** What a removal asks, as T3 Code does. */
-function questionOf({ project, threads }: Removing): string {
-  const what =
-    threads === undefined
-      ? "its Tasks"
-      : `its ${threads} ${threads === 1 ? "Task" : "Tasks"}`
-  return `Remove Project "${project.name}" and delete ${what}?`
+export function questionOf({ project, goes }: Removing): string {
+  const what = goes.length > 0 ? ` and delete its ${goes.join(" and ")}` : ""
+  return `Remove Project "${project.name}"${what}?`
 }
 
 /** The question, open while `removing` names a Project: Remove Project
