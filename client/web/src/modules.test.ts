@@ -9,6 +9,7 @@ import {
 } from "@banda/contract/workspaces"
 import { takeLook } from "@banda/ui/lib/look"
 import type { Action, Module, WindowApi } from "@banda/ui/module"
+import { INTENTS } from "@banda/ui/intents"
 import { parts } from "@banda/ui/testing/architecture"
 import { expect, test } from "vitest"
 import { modules } from "./modules"
@@ -214,6 +215,18 @@ test("the Window's own actions are written for the engine as a module's are, and
     }),
     written(tiling, { actions: TILING_ACTIONS.map(actionOf) }),
   ]).toEqual([false, false])
+})
+
+test("one action answers each of Banda's verbs, with the verb's args or none (ADR 0157, decisions 1 and 3)", () => {
+  const answering = [windowModule, ...modules]
+    .flatMap((module) => module.actions)
+    .filter((action) => action.answers)
+  // A verb with no answer is no promise yet, and two answers are refused.
+  expect(answering.map((action) => action.answers).sort()).toEqual(
+    Object.keys(INTENTS).sort()
+  )
+  for (const { id, answers, args } of answering)
+    if (args) expect(args, id).toEqual(INTENTS[answers!].args)
 })
 
 test("each module's window part is written beside its manifest, for banda modules (ADR 0022, decision 1)", () => {

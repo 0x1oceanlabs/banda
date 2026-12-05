@@ -1,0 +1,39 @@
+import { type ArgsSchema, takes } from "./module"
+
+/**
+ * One of Banda's verbs (ADR 0157): an outcome asked for without naming
+ * who gives it, as a new Task. An action says the verb it answers
+ * (`Action.answers`), and who asks says the verb where it would say an
+ * action's id.
+ */
+type Intent = {
+  /** What it asks for, in a line. */
+  asks: string
+  /** What it takes: the action that answers declares these as its own,
+   * or none, where only a part of the window may hand it args. */
+  args: ArgsSchema
+}
+
+/**
+ * Banda's verbs, each `verb.noun@major` (ADR 0157, decision 2). A verb is
+ * a promise: its name and args are kept while someone asks it, and what
+ * would break who asks is a new major, a line of its own. A new verb
+ * comes with the first action that answers it.
+ */
+export const INTENTS = {
+  "new.task@1": {
+    asks: "A new Task",
+    args: takes({
+      project: "the Project it starts in",
+      ask: "what to write to its Agent first",
+      harness: "the Harness it starts on",
+      place: "drawer: it opens in the drawer, in place of what the drawer held",
+    }),
+  },
+} satisfies { [verb: string]: Intent }
+
+/** A verb of Banda's, by its name. */
+export type Verb = keyof typeof INTENTS
+
+/** What a verb reads as, whether Banda has it or not: `show.file@1`. */
+export const VERB = /^[a-z]+(?:\.[a-z-]+)+@\d+$/

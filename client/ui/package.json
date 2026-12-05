@@ -11,6 +11,7 @@
     "./pane": "./src/pane.ts",
     "./status": "./src/status.ts",
     "./module": "./src/module.ts",
+    "./intents": "./src/intents.ts",
     "./slots": "./src/slots.ts",
     "./settings": "./src/settings.ts",
     "./desktop": "./src/desktop.ts",

@@ -33,7 +33,7 @@ export function ProblemsSettings({
   run,
 }: SectionProps) {
   const live = useProblems(engine)
-  // A new Thread is the agents module's action, as its key's. Another
+  // A new Task is asked for by its verb, as its key asks. Another
   // machine's starts on that machine, in its No Project where no Project
   // is Banda's checkout, so not before its engine named it.
   const theirs = useMachine(engine)
@@ -42,7 +42,7 @@ export function ProblemsSettings({
     run && (on === undefined || theirs !== undefined)
       ? (fingerprint: string) =>
           void lookingInto(engine, fingerprint, otherwise)
-            .then((thread) => run("task.new", thread))
+            .then((thread) => run("new.task@1", thread))
             .catch(() => undefined)
       : undefined
   // What was new stays marked while the section is open.

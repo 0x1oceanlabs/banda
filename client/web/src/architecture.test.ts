@@ -114,6 +114,7 @@ import {
   kindReaches,
   kindsIn,
   layoutMotion,
+  literals,
   manifestIn,
   parts,
   type PastHandle,
@@ -123,6 +124,7 @@ import {
   valuesTaken,
   workspaceResolver,
 } from "@banda/ui/testing/architecture"
+import { INTENTS, VERB } from "@banda/ui/intents"
 import ts from "typescript"
 import { expect, test, vi } from "vitest"
 import { modules } from "./modules"
@@ -689,10 +691,9 @@ test("one place answers a pick, and only the action reaches it", () => {
  * list and the boot were, for the agents App's alone. None of them names
  * an App (ADR 0087, decision 1). What is left, and what takes it:
  *
- * - `task.new` in the Window's action context and its menu, the menu and
- *   Settings' Problems,
- *   `terminal.run` in Settings' Machines and `files.…` in the Window's
- *   actions: asked of an App by name, which go with intents (B8c, #1748).
+ * - `terminal.run` in Settings' Machines and `files.…` in the Window's
+ *   actions: asked of an App by name, which go with intents (ADR 0157,
+ *   #1748), as a new Task went: asked for as `new.task@1`.
  * - `settings/RemoveProject.tsx`: the Threads a Project's removal counts,
  *   listed with `APP_METHODS` too (#1748).
  *
@@ -703,16 +704,11 @@ test("one place answers a pick, and only the action reaches it", () => {
  * one that goes leaves it. Not what only tests use.
  */
 const APP_STRINGS = [
-  "web/src/menu/BandaMenu.tsx: task.new",
   "web/src/settings/MachinesSettings.tsx: terminal.run",
-  "web/src/settings/ProblemsSettings.tsx: task.new",
   "web/src/settings/RemoveProject.tsx: agents.tasks",
   "web/src/window/actions.ts: files.stat",
   "web/src/window/actions.ts: files.open",
   "web/src/window/actions.ts: files.peek",
-  "web/src/window/menu.ts: task.new",
-  "web/src/window/parts.ts: task.new",
-  "web/src/window/parts.ts: task.new",
 ]
 
 /** The words the Apps declare: `agents`, `thread`, `browser`, `files`… */
@@ -732,6 +728,18 @@ test("the page's own code names an App no more than the list holds", () => {
 
 test("a string that no longer names an App leaves the list", () => {
   expect(beyond(APP_STRINGS, saying)).toEqual([])
+})
+
+test("a verb the page asks for is one of Banda's, which no App's word starts (ADR 0157, decision 6)", () => {
+  const asked = sources(join(app, "web/src"), { tests: false }).flatMap(
+    (file) =>
+      literals(readFileSync(file, "utf8"), file)
+        .filter((text) => VERB.test(text) && !(text in INTENTS))
+        .map((text) => `${relative(app, file)}: ${text}`)
+  )
+  expect(asked).toEqual([])
+  const firsts = Object.keys(INTENTS).map((verb) => verb.split(".", 1)[0])
+  expect(firsts.filter((first) => words.includes(first!))).toEqual([])
 })
 
 /**

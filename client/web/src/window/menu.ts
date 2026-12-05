@@ -78,10 +78,10 @@ export function useChosen(
   projects: readonly ProjectSummary[],
   onCreated: (project: ProjectSummary) => void
 ) {
-  // A new Thread is the agents module's, as its key's (`task.new`).
+  // A new Task is asked for by its verb: the App that answers starts it.
   const startThread = useCallback(
     (project: ProjectId, ask?: string) =>
-      parts.run("task.new", { project, ...(ask && { ask }) }),
+      parts.run("new.task@1", { project, ...(ask && { ask }) }),
     [parts]
   )
   // A Project whose folder is missing finds it first (ADR 0026).

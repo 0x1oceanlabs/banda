@@ -8,7 +8,9 @@
 import { ordered, type LinkClaim } from "@banda/ui/lib/claims"
 import { type Engine, Unreachable } from "@banda/contract"
 import { type Act, HERE, type KeptHosts } from "@banda/core"
+import type { Verb } from "@banda/ui/intents"
 import {
+  type Action,
   type AnyPaneKind,
   defineModule,
   type ItemAction,
@@ -88,6 +90,21 @@ export const tops: ReadonlyMap<string, TopPart> = new Map(
 export const usuals: readonly { id: string; title: string }[] = all
   .flatMap((m) => m.actions)
   .filter((action) => action.usual)
+
+/** The action that answers each of Banda's verbs (`Action.answers`; ADR
+ * 0157), by the verb: an App's, so the page asks for a new Task and names
+ * none. One action answers a verb, which a test holds. */
+const answers: ReadonlyMap<string, Action> = new Map(
+  all
+    .flatMap((m) => m.actions)
+    .flatMap((action) => (action.answers ? [[action.answers, action]] : []))
+)
+
+/** The action that answers `verb`, as `new.task@1`; none while no App
+ * here does, so what would ask it draws no button. */
+export function answerOf(verb: Verb): Action | undefined {
+  return answers.get(verb)
+}
 
 /** The first of them: a new Task, while Tasks run. A phone's list has it
  * as its one door to something new. */

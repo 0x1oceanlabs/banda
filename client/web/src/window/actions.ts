@@ -37,6 +37,7 @@ import {
   takes,
   type WindowApi,
 } from "@banda/ui/module"
+import { INTENTS, VERB, type Verb } from "@banda/ui/intents"
 import { IN_PROGRAM, type PaneState } from "@banda/ui/pane"
 import { RESET_KEY } from "../actions/actions"
 import { chipOf } from "./attach"
@@ -45,7 +46,7 @@ import { quiet } from "../calls/quiet"
 import { actAs, refused, type Routing } from "../tiling/mount"
 import { type At, locateRoute } from "../menu/menu"
 import { modules } from "../modules"
-import { moduleAct, windowModule } from "../registry"
+import { answerOf, moduleAct, windowModule } from "../registry"
 import { archiving } from "./items"
 import { askTab, isTab, pickLater, SIDEBAR, SIDEBAR_KEYS } from "../sidebar"
 import { makeProject } from "../titles/MakeProject"
@@ -881,11 +882,21 @@ export function actOf(action: Action<Shell>): Act {
   return { title, at: here ? "device" : "window" }
 }
 
+/** The action `name` runs: the one of that id, or the one that answers
+ * it where it is a verb of Banda's, as `new.task@1` (ADR 0157). */
+function named(name: string): Action<Shell> | undefined {
+  return (
+    ACTIONS.find((one) => one.id === name) ??
+    (name in INTENTS ? answerOf(name as Verb) : undefined)
+  )
+}
+
 /** What the window tells its Panes' hosts (`Routing`): each of its
- * actions as the router weighs it, and what this device can do. */
+ * actions as the router weighs it, by its id or the verb it answers, and
+ * what this device can do. */
 export const ROUTING: Routing = {
   act: (id) => {
-    const action = ACTIONS.find((one) => one.id === id)
+    const action = named(id)
     return (
       action && {
         ...actOf(action),
@@ -926,11 +937,13 @@ export function runAction(
   from?: string
 ): Promise<Route> {
   const as = from === undefined ? shell : clickedIn(shell, from)
-  const known =
-    typeof action === "string"
-      ? ACTIONS.find((one) => one.id === action)
-      : action
-  if (!known) throw new Error(`Banda has no action ${String(action)}`)
+  const known = typeof action === "string" ? named(action) : action
+  if (!known)
+    throw new Error(
+      VERB.test(String(action))
+        ? `Nothing here answers ${String(action)}`
+        : `Banda has no action ${String(action)}`
+    )
   return actAs(
     as.hosts,
     () => routeAct(as.hosts, actOf(known), fromHere(as), args),
