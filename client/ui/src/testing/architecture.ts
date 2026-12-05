@@ -175,6 +175,21 @@ export function appStrings(
   return found
 }
 
+/** Every string `source`, the code of `file`, writes whole, a template
+ * with no holes too: read as TypeScript reads it, so not a comment's
+ * words or an import's path. */
+export function literals(source: string, file: string): string[] {
+  const found: string[] = []
+  const visit = (node: ts.Node): void => {
+    if (ts.isImportDeclaration(node)) return
+    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node))
+      found.push(node.text)
+    ts.forEachChild(node, visit)
+  }
+  visit(ts.createSourceFile(file, source, ts.ScriptTarget.Latest))
+  return found
+}
+
 /** `node` without the brackets, casts and `!` around it. */
 function bare(node: ts.Expression): ts.Expression {
   return ts.isParenthesizedExpression(node) ||

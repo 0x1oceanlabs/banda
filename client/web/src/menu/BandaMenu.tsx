@@ -76,7 +76,7 @@ import { KEYS_FILE, writeBind } from "../actions/actions"
 import { useLists } from "../calls/stores"
 import { device } from "../boot"
 import { useLookSidebar, useThemes } from "../look"
-import { runs, sources as allSources } from "../registry"
+import { answerOf, runs, sources as allSources } from "../registry"
 import type { Shell } from "../window/actions"
 import { useTop } from "../window/top/use-top"
 import { ThreadMark } from "@banda/ui/components/banda-mark"
@@ -430,8 +430,11 @@ function Menu({
   const hosts = useHosts()
   const kept = useContext(HostsContext)
   const hereNamed = useHereNamed()
-  // New Thread's key in force starts one with the words.
-  const ask = useKeyOf()("task.new")
+  // The key in force of what answers for a new Task starts one with the
+  // words; none while no App here does.
+  const starts = answerOf("new.task@1")?.id
+  const keyOf = useKeyOf()
+  const ask = starts === undefined ? undefined : keyOf(starts)
   const group = useLookSidebar().group
   const uses = useOpened()
   const [now] = useState(Date.now)

@@ -15,6 +15,7 @@ import type { Listed, Lists, PaneKind, PaneState, Watch } from "./pane"
 import type { SoundSettings } from "./sound/settings"
 import type { Section } from "./settings"
 import type { Filler } from "./slots"
+import type { Verb } from "./intents"
 import { actInScope } from "./hooks/use-scope"
 
 export {
@@ -234,6 +235,10 @@ export type Action<Context = WindowApi> = {
    * often, as T3 Code's palette offers its own: an App's, in the modules'
    * order, before the window's own. */
   usual?: true
+  /** The verb of Banda's it answers (ADR 0157): who asks for `new.task@1`
+   * gets this action and names no App. One action answers a verb, and it
+   * declares the verb's args as its own, or none. */
+  answers?: Verb
   /** Where its key works (ADR 0071, decision 1): a scope's id, as the
    * composer's; none for the window's, everywhere. `scoped` makes one. */
   scope?: string

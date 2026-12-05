@@ -12,6 +12,7 @@ import {
   takes,
   zoomActions,
 } from "@banda/ui/module"
+import { INTENTS } from "@banda/ui/intents"
 import { actOnTile } from "@banda/ui/hooks/use-scope"
 import type { Key } from "@banda/ui/lib/keys"
 import { COMPOSER, CREW, SUBAGENT, THREAD, VISUAL } from "./scopes"
@@ -41,12 +42,9 @@ import { agentsSection } from "./settings/Section"
  */
 const newThread: Action = {
   id: "task.new",
-  args: takes({
-    project: "the Project it starts in",
-    ask: "what to write to its Agent first",
-    harness: "the Harness it starts on",
-    place: "drawer: it opens in the drawer, in place of what the drawer held",
-  }),
+  // What the Window asks for a new Task by, and names no App (ADR 0157).
+  answers: "new.task@1",
+  args: INTENTS["new.task@1"].args,
   // Its `ask` goes to the new Thread's Agent at once.
   runsAsPerson: ["ask"],
   title: "New Task",

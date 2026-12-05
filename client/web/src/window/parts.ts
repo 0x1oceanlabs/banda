@@ -149,10 +149,11 @@ export function useParts({
     showSidebar,
     toggleOverview,
     // The drawer (ADR 0025, decision 8). Dropped with none, it gets a new
-    // Thread in the home Project, the agents module's, which opens it there.
+    // Task in the home Project, of the App that answers, which opens it
+    // there.
     drawer: () =>
       drawer.toggle(() =>
-        parts.run("task.new", {
+        parts.run("new.task@1", {
           project: home,
           place: "drawer",
           ...(drawerLook.harness && { harness: drawerLook.harness }),
@@ -201,7 +202,7 @@ export function useParts({
     },
     lookInto: (fingerprint) =>
       void lookingInto(engine, fingerprint)
-        .then((thread) => runAction(parts, "task.new", thread))
+        .then((thread) => runAction(parts, "new.task@1", thread))
         .catch(() => undefined),
     run: (action, args, from) => void runAction(parts, action, args, from),
     engine,
