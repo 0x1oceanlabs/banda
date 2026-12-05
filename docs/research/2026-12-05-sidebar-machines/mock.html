@@ -1,0 +1,787 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>The machines in the sidebar's foot</title>
+    <link rel="stylesheet" href="../../design/kit/kit.css" />
+    <style>
+      <style>
+      /* Only the page's own layout, and the few parts the kit lacks yet
+         (a Pane's row, the Here shelf, the start screen's tiles): drawn
+         from the kit's tokens, to become kit classes once Roma picks. */
+      body {
+        margin: 0;
+        background: var(--desk-solid);
+      }
+      .page {
+        max-width: 1384px;
+        margin: 0 auto;
+        padding: 28px;
+        display: grid;
+        gap: 44px;
+      }
+      .page h1 {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 600;
+      }
+      .page h2 {
+        margin: 0 0 4px;
+        font-size: 16px;
+        font-weight: 600;
+      }
+      .note {
+        margin: 0 0 12px;
+        color: var(--muted-foreground);
+        font-size: 13px;
+        line-height: 1.55;
+        max-width: 92ch;
+      }
+      .note b {
+        color: var(--foreground);
+        font-weight: 500;
+      }
+      .variants {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 20px;
+        align-items: flex-start;
+      }
+      .variant {
+        display: grid;
+        gap: 8px;
+        justify-items: start;
+        min-width: 0;
+        width: fit-content;
+      }
+      .variant > figcaption {
+        width: 0;
+        min-width: 100%;
+        max-width: none;
+      }
+      .variant > figcaption,
+      .cap {
+        font-size: 13px;
+        color: var(--muted-foreground);
+        line-height: 1.5;
+        max-width: 46ch;
+      }
+      .cap b,
+      .variant > figcaption b {
+        color: var(--foreground);
+        font-weight: 600;
+      }
+      .pick {
+        display: inline-block;
+        margin-left: 6px;
+        padding: 1px 8px;
+        border-radius: var(--r-round);
+        background: var(--foreground);
+        color: var(--background);
+        font-size: 11px;
+        font-weight: 600;
+      }
+      figure {
+        margin: 0;
+      }
+      /* A piece of the window standing alone on the desk. */
+      .stage {
+        min-height: 0;
+        padding: 0;
+        border-radius: var(--r-tile);
+        overflow: hidden;
+        display: block;
+      }
+      .stage > .b-window {
+        border-radius: 0;
+        box-shadow: none;
+      }
+      .stage .b-body {
+        padding: var(--gap);
+      }
+      .stage .b-sidebar {
+        height: 620px;
+      }
+      .stage.is-short .b-sidebar {
+        height: 250px;
+      }
+      .stage.is-tile .b-tile {
+        width: 540px;
+        height: 400px;
+        flex: none;
+      }
+      .hero .b-window {
+        height: 760px;
+      }
+      .hero .b-screen {
+        min-height: 0;
+        padding: 0;
+        border-radius: var(--window-radius);
+        overflow: hidden;
+      }
+      .m-keys {
+        font-size: var(--small-size);
+        color: color-mix(in oklab, var(--muted-foreground) 75%, transparent);
+        margin-left: 2px;
+      }
+      /* --- New parts ------------------------------------------------ */
+      /* A Pane's row: its kind's icon where a Task has its mark. */
+      .m-ico {
+        flex: none;
+        width: 16px;
+        height: 16px;
+        display: grid;
+        place-items: center;
+        color: var(--muted-foreground);
+      }
+      .m-sub {
+        flex: none;
+        font-size: var(--meta-size);
+        color: color-mix(in oklab, var(--muted-foreground) 70%, transparent);
+      }
+      .m-row .b-title {
+        font-weight: 400;
+      }
+      .m-has {
+        flex: none;
+        display: inline-flex;
+        gap: 3px;
+        color: color-mix(in oklab, var(--muted-foreground) 70%, transparent);
+      }
+      .m-row.m-works svg[data-banda-mark] {
+        color: var(--mark-working);
+      }
+      .m-row.is-child {
+        padding-left: 26px;
+      }
+      .m-row.is-child::before {
+        content: "";
+        position: absolute;
+        left: 15px;
+        top: -1px;
+        bottom: 50%;
+        width: 7px;
+        border-left: 1px solid var(--border);
+        border-bottom: 1px solid var(--border);
+        border-bottom-left-radius: 5px;
+      }
+      .m-row.is-child.is-mid::after {
+        content: "";
+        position: absolute;
+        left: 15px;
+        top: 50%;
+        bottom: -1px;
+        border-left: 1px solid var(--border);
+      }
+      /* The Here shelf: this workspace's Panes, above the foot. */
+      .m-shelf {
+        flex: none;
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+        padding: 0 6px 4px;
+        border-top: 1px solid var(--border);
+      }
+      .m-shelf-head {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        height: 30px;
+        padding: 4px 2px 0 8px;
+        font-size: var(--meta-size);
+        font-weight: 500;
+        color: var(--muted-foreground);
+      }
+      .m-shelf-head .b-n {
+        font-weight: 400;
+        opacity: 0.7;
+      }
+      .m-shelf-head .b-ib {
+        margin-left: auto;
+      }
+      .m-fold {
+        height: 28px;
+      }
+      /* The head: Search and +. */
+      .m-head-inline {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        padding: 10px 10px 4px;
+      }
+      .b-tabs.is-tight {
+        gap: 0;
+        padding-left: 8px;
+        padding-right: 6px;
+      }
+      .b-tabs.is-tight .b-tab {
+        padding: 0 6px;
+        gap: 4px;
+      }
+      .b-tabs.is-top {
+        padding-top: 10px;
+      }
+      .m-tab-icons {
+        margin-left: auto;
+        display: flex;
+      }
+      /* The start screen. */
+      .m-start {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        padding: 16px 8px;
+        min-height: 0;
+      }
+      .m-phrase {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 18px;
+        color: var(--muted-foreground);
+      }
+      .m-phrase b {
+        color: var(--foreground);
+        font-weight: 500;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .m-kinds {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 6px;
+      }
+      .m-kinds .b-btn {
+        padding: 0 7px;
+        gap: 5px;
+      }
+      .m-or {
+        font-size: var(--meta-size);
+        color: color-mix(in oklab, var(--muted-foreground) 80%, transparent);
+      }
+      .m-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 8px;
+        width: min(440px, 100%);
+      }
+      .m-kind {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 12px;
+        border-radius: var(--card-radius);
+        box-shadow: inset 0 0 0 1px var(--border);
+        text-align: left;
+      }
+      .m-kind:hover,
+      .m-kind.is-hl {
+        background: var(--hover);
+      }
+      .m-kind .b-icon {
+        width: 18px;
+        height: 18px;
+        color: var(--muted-foreground);
+        flex: none;
+      }
+      .m-kind span.t {
+        display: grid;
+        gap: 1px;
+        min-width: 0;
+      }
+      .m-kind span.t small {
+        font-size: var(--meta-size);
+        color: var(--muted-foreground);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .m-kind .b-kbd {
+        margin-left: auto;
+      }
+      .m-kind.is-wide {
+        grid-column: 1 / -1;
+      }
+      .m-recent {
+        width: min(440px, 100%);
+        display: grid;
+        gap: 1px;
+      }
+      .m-recent-h {
+        font-size: var(--meta-size);
+        color: var(--muted-foreground);
+        padding: 0 8px 4px;
+      }
+      .m-desk-empty {
+        flex: 1;
+        display: grid;
+        place-items: center;
+      }
+      /* The machines. */
+      .m-foot-line {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 6px 14px 0;
+        font-size: var(--meta-size);
+        color: var(--muted-foreground);
+        white-space: nowrap;
+        overflow: hidden;
+      }
+      .m-foot-line span {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+      }
+      .m-mach {
+        margin-left: auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 28px;
+        padding: 0 8px;
+        border-radius: var(--control-radius);
+        font-size: var(--meta-size);
+        color: var(--muted-foreground);
+        white-space: nowrap;
+      }
+      .m-mach:hover {
+        background: var(--hover);
+        color: var(--foreground);
+      }
+      .m-mach .b-icon {
+        width: 14px;
+        height: 14px;
+      }
+      .m-mach .is-asks {
+        color: var(--attention);
+      }
+      .m-pop {
+        width: 288px;
+      }
+      .m-pop .b-menu-item {
+        height: auto;
+        padding: 6px 8px;
+        align-items: flex-start;
+      }
+      .m-pop .who {
+        display: grid;
+        gap: 1px;
+        min-width: 0;
+      }
+      .m-pop .who small {
+        font-size: var(--meta-size);
+        color: var(--muted-foreground);
+      }
+      .m-pop .who small.is-asks {
+        color: var(--attention);
+      }
+      .m-pop .right {
+        margin-left: auto;
+        font-size: var(--meta-size);
+        color: var(--muted-foreground);
+        white-space: nowrap;
+      }
+      .m-pop .is-away {
+        opacity: 0.55;
+      }
+      /* The architecture. */
+      .arch {
+        display: grid;
+        grid-template-columns: 1fr auto 1.1fr auto 1fr;
+        gap: 12px;
+        align-items: center;
+        max-width: 1100px;
+      }
+      .arch .col {
+        display: grid;
+        gap: 8px;
+      }
+      .box {
+        padding: 10px 12px;
+        border-radius: var(--card-radius);
+        background: var(--background);
+        box-shadow: inset 0 0 0 1px var(--border);
+        font-size: 13px;
+        line-height: 1.45;
+        color: var(--foreground);
+      }
+      .box small {
+        display: block;
+        color: var(--muted-foreground);
+        font-size: 12px;
+      }
+      .box.is-main {
+        box-shadow: inset 0 0 0 1px var(--ring);
+      }
+      .arrow {
+        color: var(--muted-foreground);
+        font-size: 18px;
+      }
+      .steps {
+        margin: 12px 0 0;
+        padding-left: 18px;
+        color: var(--muted-foreground);
+        font-size: 13px;
+        line-height: 1.6;
+        max-width: 92ch;
+      }
+      .steps b {
+        color: var(--foreground);
+        font-weight: 500;
+      }
+      .qs {
+        margin: 0;
+        padding-left: 18px;
+        font-size: 13px;
+        line-height: 1.7;
+        color: var(--foreground);
+        max-width: 92ch;
+      }
+      .qs small {
+        color: var(--muted-foreground);
+        font-size: 13px;
+      }
+
+      /* A machine by its icon, its state a dot at its corner. */
+      .m-machs {
+        margin-left: auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        height: 28px;
+        padding: 0 4px;
+        border-radius: var(--control-radius);
+        color: var(--muted-foreground);
+      }
+      .m-machs:hover {
+        background: var(--hover);
+        color: var(--foreground);
+      }
+      .m-mi {
+        position: relative;
+        display: inline-flex;
+        width: 22px;
+        height: 22px;
+        align-items: center;
+        justify-content: center;
+      }
+      .m-mi .b-dot {
+        position: absolute;
+        right: 1px;
+        bottom: 2px;
+        box-shadow: 0 0 0 2px var(--panel);
+      }
+      .m-mi.is-away {
+        opacity: 0.55;
+      }
+      .b-dot.is-asks {
+        background: var(--attention);
+      }
+      .m-more {
+        font-size: var(--meta-size);
+        padding: 0 2px;
+      }
+      .m-now {
+        margin-left: auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+        height: 28px;
+        padding: 0 8px;
+        font-size: var(--meta-size);
+        color: var(--muted-foreground);
+        overflow: hidden;
+        white-space: nowrap;
+      }
+      .m-now span {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .m-pair {
+        display: flex;
+        gap: 16px;
+        align-items: flex-end;
+        flex-wrap: wrap;
+      }
+      .m-col {
+        display: grid;
+        gap: 10px;
+      }
+      .m-lab {
+        font-size: 11px;
+        color: var(--muted-foreground);
+      }
+      .m-names {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 2px 10px;
+        padding: 4px 10px 0;
+        font-size: var(--meta-size);
+        color: var(--muted-foreground);
+      }
+      .m-names span {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+      }
+      .m-names .is-off {
+        opacity: 0.6;
+      }
+    </style>
+  </head>
+  <body class="b-kit">
+    <div class="page">
+      <header>
+        <h1>Машины внизу сайдбара</h1>
+        <p class="note">
+          Этап 6 из #2036. Сейчас в подножии стоит «● arc ● d… ● m… ● s…»: имена
+          сжимаются до одной буквы, и уже четвёртая машина не читается. Рома, 2
+          декабря: <b>зелёную точку живой машины оставить</b>. Ниже три варианта
+          и то, что есть сейчас, каждый с четырьмя машинами (одна спит) и с
+          семью (одна просит войти). Интерфейс по-английски, пояснения
+          по-русски. Мой выбор отмечен.
+        </p>
+      </header>
+      <section>
+        <h2>Подножие</h2>
+        <div class="variants" id="variants"></div>
+      </section>
+      <section>
+        <h2>По клику, во всех вариантах</h2>
+        <p class="note">
+          Окошко со списком остаётся как сейчас: имя, как машина стоит, батарея,
+          Start там, где Banda остановлена, и Machines…
+        </p>
+        <div id="pop"></div>
+      </section>
+    </div>
+
+    <script src="../../design/kit/icons.js"></script>
+    <script src="../../design/kit/mark.js"></script>
+    <script>
+      const i = (name, size = 14) =>
+        `<i data-icon="${name}" data-size="${size}"></i>`
+      const sign = (letter, color) =>
+        `<span class="b-sign" data-color="${color}">${letter}</span>`
+      const SITE = sign("S", "teal")
+      const API = sign("A", "violet")
+
+      // --- the sidebar's parts -------------------------------------
+      const head = () => `
+        <div class="b-sb-head">
+          <button class="b-search" title="Banda menu · Alt+Space">${i("search")}Search<span class="b-key">Alt Space</span></button>
+          <button class="b-ib" title="New Pane · Alt+N">${i("plus", 16)}</button>
+        </div>`
+      const tabs = (extra = "", current = "inbox") => `
+        <div class="b-tabs ${extra ? "is-tight" : ""}" role="tablist">
+          <button class="b-tab ${current === "inbox" ? "is-current" : ""}">Inbox <span class="b-n is-turn">1</span></button>
+          <button class="b-tab">Working <span class="b-n">2</span></button>
+          <button class="b-tab">Later</button>
+          ${extra === "here" ? `<button class="b-tab ${current === "here" ? "is-current" : ""}">Here <span class="b-n">6</span></button>` : ""}
+          ${extra === "icons" ? `<span class="m-tab-icons"><button class="b-ib is-xs" title="Search · Alt+Space">${i("search")}</button><button class="b-ib is-xs" title="New Pane · Alt+N">${i("plus")}</button></span>` : ""}
+          ${extra ? "" : `<button class="b-tab b-end" title="Archive · 12">${i("archive")}</button>`}
+        </div>`
+      const card = (o) => `
+        <div class="b-card ${o.current ? "is-current" : ""}" data-look="${o.look}">
+          <div class="b-line"><span data-mark="${o.look}" data-calls="false"></span><span class="b-title b-fade">${o.title}</span><span class="b-time">${o.time}</span></div>
+          <div class="b-line"><span class="b-say b-fade"><span class="b-word">${o.word}</span>${o.say}</span>${o.right ?? ""}</div>
+          <div class="b-line"><span class="b-where">${o.sign}<span class="b-fade">${o.project}</span></span>${o.machine ?? ""}<span data-emblem="${o.emblem ?? "claude"}"></span></div>
+        </div>`
+      const working = (o) => `
+        <div class="b-row is-working"><div class="b-line"><span data-mark="working" data-doing="${o.doing}"></span><span class="b-title b-fade">${o.title}</span>${o.machine ?? ""}<span class="b-time">${o.time}</span></div></div>`
+      const inbox = () => `
+        <div class="b-section"><span>Your turn</span></div>
+        ${card({ look: "asks", current: true, title: "Pick the hero's button colour", time: "4m", word: "Asks", say: "Orange like the logo, or the text's colour?", sign: SITE, project: "site" })}
+        ${card({ look: "done", title: "Rework the landing page hero", time: "12m", word: "Done", say: "Hero is rebuilt, the preview runs at :5173", right: '<span class="b-pr">#212 <span class="is-ok">✓</span></span>', sign: SITE, project: "site" })}
+        <div class="b-section"><span>Working · 2</span></div>
+        ${working({ doing: "execute", title: "Auth middleware rewrite", time: "21m" })}
+        ${working({ doing: "edit", title: "Migrate the invoices table", time: "9m", machine: `<span class="b-machine">${i("server", 12)}</span>` })}`
+      // A Pane's row. kind: an icon's name, or a mark's state for a Task.
+      const pane = (o) => `
+        <div class="b-row m-row ${o.child ? "is-child" : ""} ${o.mid ? "is-mid" : ""} ${o.current ? "is-current" : ""} ${o.mark === "working" ? "m-works" : ""}">
+          <div class="b-line">${o.mark ? `<span data-mark="${o.mark}" ${o.doing ? `data-doing="${o.doing}"` : 'data-calls="false"'}></span>` : `<span class="m-ico">${i(o.icon)}</span>`}<span class="b-title b-fade">${o.title}</span>${o.sub ? `<span class="m-sub">${o.sub}</span>` : ""}${o.machine ? `<span class="b-machine">${i("server", 12)}</span>` : ""}${o.sign ?? ""}</div>
+          <div class="b-acts"><button class="b-act" title="Close · Alt+W">${i("x")}</button></div>
+        </div>`
+      // The Panes of one workspace, in the strip's order. `sign` marks
+      // each with its Project when the list holds several workspaces.
+      const here = (sign = "") => `
+        ${pane({ mark: "asks", title: "Pick the hero's button colour", current: true, sign })}
+        ${pane({ icon: "globe", title: "Landing", sub: ":5173", child: true, mid: true })}
+        ${pane({ icon: "file-diff", title: "Hero.tsx", sub: "+38 −9", child: true })}
+        ${pane({ icon: "terminal", title: "pnpm dev", sign })}
+        ${pane({ icon: "globe", title: "Colors · Tailwind CSS", sign })}
+        ${pane({ icon: "folder", title: "site/src", sign })}`
+      const there = (sign = "") => `
+        ${pane({ mark: "working", doing: "execute", title: "Auth middleware rewrite", sign })}
+        ${pane({ icon: "terminal", title: "cargo watch", sign })}
+        ${pane({ mark: "working", doing: "edit", title: "Migrate the invoices table", machine: true, sign })}`
+      // Roma's pick: every open Pane, in one flat list.
+      const shelf = () => `
+        <div class="m-shelf">
+          <div class="m-shelf-head"><span>Open</span><span class="b-n">9</span></div>
+          ${here(SITE)}${there(API)}
+        </div>`
+      // The first draft: this workspace's alone, under its Project's name.
+      const shelfOne = () => `
+        <div class="m-shelf">
+          <div class="m-shelf-head">${SITE}<span>site</span><span class="b-n">6</span></div>
+          ${here()}
+        </div>`
+      // One list. A Task's Panes stand under its card; the others close the list.
+      const kids = () => `
+        ${pane({ icon: "globe", title: "Landing", sub: ":5173", child: true, mid: true })}
+        ${pane({ icon: "file-diff", title: "Hero.tsx", sub: "+38 −9", child: true })}`
+      const has = (...icons) =>
+        `<span class="m-has">${icons.map((n) => i(n, 12)).join("")}</span>`
+      const loose = () => `
+        <div class="b-section"><span>Panes · 3</span></div>
+        ${pane({ icon: "terminal", title: "pnpm dev", sign: SITE })}
+        ${pane({ icon: "globe", title: "Colors · Tailwind CSS", sign: SITE })}
+        ${pane({ icon: "folder", title: "site/src", sign: SITE })}`
+      const one = (all) => `
+        <div class="b-section"><span>Your turn</span></div>
+        ${card({ look: "asks", current: true, title: "Pick the hero's button colour", time: "4m", word: "Asks", say: "Orange like the logo, or the text's colour?", sign: SITE, project: "site" })}
+        ${kids()}
+        ${card({ look: "done", title: "Rework the landing page hero", time: "12m", word: "Done", say: "Hero is rebuilt, the preview runs at :5173", right: '<span class="b-pr">#212 <span class="is-ok">✓</span></span>', sign: SITE, project: "site" })}
+        <div class="b-section"><span>Working · 2</span></div>
+        ${working({ doing: "execute", title: "Auth middleware rewrite", time: "21m", machine: all ? "" : has("terminal") })}
+        ${all ? pane({ icon: "terminal", title: "cargo watch", child: true }) : ""}
+        ${working({ doing: "edit", title: "Migrate the invoices table", time: "9m", machine: `<span class="b-machine">${i("server", 12)}</span>` })}
+        ${loose()}`
+      const footIcons = `
+          <button class="b-ib" title="Settings · Alt+,">${i("settings", 16)}</button>
+          <button class="b-ib" title="View">${i("list-filter", 16)}</button>
+          <button class="b-ib" title="Quiet">${i("bell", 16)}</button>`
+      const machA = (words = "<span>mac away</span>") =>
+        `<button class="m-mach" title="Machines">${i("server")}4${words ? ` · ${words}` : ""}</button>`
+      const foot = (right = machA()) =>
+        `<div class="b-sb-foot">${footIcons}${right}</div>`
+      const sidebar = (inner) => `<aside class="b-sidebar">${inner}</aside>`
+      const stage = (inner, cls = "") =>
+        `<div class="b-screen stage ${cls}"><div class="b-window"><div class="b-body">${inner}</div></div></div>`
+      const variant = (letter, title, body, why, picked) => `
+        <figure class="variant" id="${letter}">
+          ${body}
+          <figcaption><b>${title}</b>${picked ? `<span class="pick">${picked === true ? "Мой выбор" : picked}</span>` : ""}<br />${why}</figcaption>
+        </figure>`
+
+      const pop = `
+        <div class="b-menu m-pop">
+          <div class="b-menu-item">${i("laptop", 16)}<span class="who"><span>arc</span><small>this machine</small></span><span class="right">82%</span></div>
+          <div class="b-menu-item">${i("server", 16)}<span class="who"><span>devbox</span><small>2 Agents work</small></span></div>
+          <div class="b-menu-item is-away">${i("laptop", 16)}<span class="who"><span>mac</span><small>away · as of 22:41</small></span></div>
+          <div class="b-menu-item">${i("laptop", 16)}<span class="who"><span>superasus</span><small>1 Agent works</small></span><span class="right">41%</span></div>
+          <div class="b-menu-sep"></div>
+          <div class="b-menu-item">${i("settings", 16)}<span>Machines…</span></div>
+        </div>`
+
+      const four = [
+        ["laptop", "arc", ""],
+        ["server", "devbox", ""],
+        ["laptop", "mac", "is-away"],
+        ["laptop", "superasus", ""],
+      ]
+      const seven = [
+        ...four,
+        ["server", "ci-runner", "is-asks"],
+        ["server", "gpu-box", ""],
+        ["laptop", "anna-mbp", ""],
+      ]
+      const dot = (state) => `<span class="b-dot ${state}"></span>`
+      // A. Each machine by its icon, its dot at the corner.
+      const icons = (list, max = 5) => {
+        const shown = list.slice(0, max)
+        const more = list.length - shown.length
+        return `<button class="m-machs" title="Machines">${shown
+          .map(
+            ([icon, name, state]) =>
+              `<span class="m-mi ${state === "is-away" ? "is-away" : ""}" title="${name}">${i(icon, 16)}${dot(state)}</span>`
+          )
+          .join(
+            ""
+          )}${more > 0 ? `<span class="m-more">+${more}</span>` : ""}</button>`
+      }
+      // B. One icon, the dots beside it, words for what is off.
+      const dots = (list) => {
+        // What asks first, then what is away: one in words, the rest counted.
+        const off = [
+          ...list.filter(([, , state]) => state === "is-asks"),
+          ...list.filter(([, , state]) => state === "is-away"),
+        ]
+        const [first] = off
+        const words = first
+          ? `<span class="${first[2] === "is-asks" ? "is-asks" : ""}">${first[1]} ${first[2] === "is-asks" ? "asks" : "away"}</span>${off.length > 1 ? ` +${off.length - 1}` : ""}`
+          : ""
+        return `<button class="m-mach" title="Machines">${i("server")}<span style="display:inline-flex;gap:3px">${list.map(([, , state]) => dot(state)).join("")}</span>${words}</button>`
+      }
+      // C. A line of names of its own, which wraps.
+      const names = (list) =>
+        `<div class="m-names">${list.map(([, name, state]) => `<span class="${state === "is-away" ? "is-off" : ""}">${dot(state)}${name}</span>`).join("")}</div>`
+      // Now.
+      const now = (list) =>
+        `<span class="m-now">${list.map(([, name, state]) => `<span>${dot(state)}${name}</span>`).join("")}</span>`
+
+      const side = (inner) => stage(sidebar(inner), "is-short")
+      const both = (make) => `
+        <div class="m-pair">
+          <div class="m-col"><span class="m-lab">4 машины, mac спит</span>${side(make(four))}</div>
+          <div class="m-col"><span class="m-lab">7 машин, ci-runner просит войти</span>${side(make(seven))}</div>
+        </div>`
+      const list = `<div class="b-list"></div>`
+
+      document.getElementById("variants").innerHTML =
+        variant(
+          "a",
+          "A. Машина значком, точка в углу",
+          both((machines) => list + foot(icons(machines))),
+          "Каждая машина — её значок (ноутбук, сервер), а состояние — точка в его углу: зелёная у живой, серая у спящей (и значок тускнеет), оранжевая, если просит войти. Имена не сжимаются, потому что их тут нет: они в подсказке и в окошке по клику. Пять значков помещаются, дальше «+2».",
+          true
+        ) +
+        variant(
+          "b",
+          "B. Один значок, точки и слова об исключениях",
+          both((machines) => list + foot(dots(machines))),
+          "Точки подряд, по одной на машину, а словами только первое, что не в порядке: оранжевым «ci-runner asks», иначе «mac away», остальные числом. Короче всех при четырёх машинах, но какая зелёная точка чья, видно только в окошке, а при семи слова уже режутся."
+        ) +
+        variant(
+          "c",
+          "C. Своя строка с именами",
+          both(
+            (machines) =>
+              list +
+              names(machines) +
+              `<div class="b-sb-foot">${footIcons}</div>`
+          ),
+          "Имена целиком, строкой над кнопками; при семи машинах строк становится две. Всё читается сразу, но подножие растёт вместе с числом машин."
+        ) +
+        variant(
+          "now",
+          "Сейчас",
+          both((machines) => list + foot(now(machines))),
+          "Точка и имя в одной строке с кнопками: имена режутся, при семи машинах остаются одни точки с обрывками."
+        )
+      document.getElementById("pop").innerHTML = pop
+
+      BandaIcons.scan()
+      BandaMark.scan()
+      if (location.hash.includes("light"))
+        document.documentElement.dataset.theme = "light"
+      if (location.hash.includes("solid"))
+        document
+          .querySelectorAll(".b-window")
+          .forEach((w) => (w.dataset.glass = "off"))
+    </script>
+  </body>
+</html>
