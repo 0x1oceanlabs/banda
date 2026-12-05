@@ -21,6 +21,13 @@ tokio.workspace = true
 tracing.workspace = true
 ts-rs.workspace = true
 
+[target.'cfg(target_os = "linux")'.dependencies]
+futures.workspace = true
+zbus.workspace = true
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+zbus = { workspace = true, features = ["p2p"] }
+
 [dev-dependencies]
 dunce.workspace = true
 tempfile.workspace = true

@@ -11,11 +11,15 @@ screen.shot` gives a Person and a script the same.
   on the display of the session, taken whole from one place: the engine's
   own where its sockets answer, else the one the user manager says now
   (the engine's `service::session_now`), where the engine started before
-  the graphical session or the desktop started again. No one signed in to
-  a screen, an X11
-  session, no `grim`, or a desktop with no screencopy, as GNOME and KDE:
-  each is answered in words, with no picture. macOS and Windows are not
-  built yet, and say so.
+  the graphical session or the desktop started again. Where `grim` is not
+  there, or the compositor has no screencopy, as GNOME and KDE, the whole
+  screen comes from the desktop's portal (`portal.rs`):
+  `org.freedesktop.portal.Screenshot` on the session's bus, with no
+  program started. The desktop asks the Person the first time, in its own
+  dialog; Banda waits 60 s for it and then closes the request, and
+  deletes the portal's file once read. No one signed in to a screen, an X11 session, a Person who did not
+  allow it, neither `grim` nor a portal: each is answered in words, with
+  no picture. macOS and Windows are not built yet, and say so.
 - **One picture, and what it is of.** The picture is within 1920 pixels a
   side and 2 MiB, a PNG, or a JPEG where a PNG would be heavier; with it
   the screen's size, which part it is and when. `output` takes one output
@@ -39,14 +43,16 @@ It is a part of the platform, beside the machines and the devices: the
 screen is the machine's, in no Project, and its settings file is one the
 Agents section of Settings names, as it names the Harnesses'.
 
-Not built yet: the desktop's portal, X11, macOS and Windows.
+Not built yet: one output or window through the portal, X11, macOS and
+Windows.
 
 ## Where things are
 
 - **`engine/`**, its part in the engine. The head of `engine/src/lib.rs`
   says what it does and why, and its `methods!` table there is its
-  contract. `desktop.rs` finds the session on the screen, `take.rs` takes the
-  picture, `windows.rs` asks the compositor for its windows, `picture.rs` holds it within its
+  contract. `desktop.rs` finds the session on the screen, `take.rs` takes
+  the picture, `portal.rs` asks the desktop's portal for it, `windows.rs`
+  asks the compositor for its windows, `picture.rs` holds it within its
   bounds, `settings.rs` reads `screen.toml`.
 - **`engine/tests/compositor/`**, the tests' compositor: what `grim` is
   there.

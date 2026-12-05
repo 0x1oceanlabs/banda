@@ -1,9 +1,9 @@
 //! How the engine takes the screen's picture (ADR 0155, decision 4), with
-//! what the system has. On Linux, in this slice, with `grim`, where the
-//! compositor has wlroots' screencopy, as Hyprland and sway do. Where it
-//! cannot, it says why in words: no one signed in to a screen, a session
-//! that is X11, no `grim`, or a compositor that gives no screencopy, as
-//! GNOME and KDE, whose desktop portal Banda does not ask yet. macOS and
+//! what the system has. On Linux with `grim`, where the compositor has
+//! wlroots' screencopy, as Hyprland and sway do; else, of the whole
+//! screen, from the desktop's portal ([`crate::portal`]), as on GNOME and
+//! KDE. Where it cannot, it says why in words: no one signed in to a
+//! screen, a session that is X11, neither `grim` nor a portal. macOS and
 //! Windows are not built yet, and say so (ADR 0090).
 
 use crate::desktop::Desktop;
@@ -26,20 +26,82 @@ pub enum Part<'a> {
     Region(String),
 }
 
-/// The screen now as a PNG, whole or its one `part`, taken by the program
-/// `grim` on the `desktop`'s display.
+/// Why `grim` cannot take the picture on this machine, where the portal
+/// may.
+#[cfg(target_os = "linux")]
+enum Without {
+    /// It is not installed.
+    Grim,
+    /// The compositor has no screencopy for it, as GNOME's and KDE's.
+    Screencopy,
+}
+
+/// The screen now as a PNG, whole or its one `part`: taken by the program
+/// `grim` on the `desktop`'s display, or else, of the whole screen, by the
+/// desktop's portal.
 #[cfg(target_os = "linux")]
 pub async fn take(grim: &Path, desktop: &Desktop, part: &Part<'_>) -> Result<Vec<u8>, Refusal> {
-    let mut command = banda_kernel::host::own(grim).map_err(|error| {
-        Refusal::conflict(match error.kind() {
-            std::io::ErrorKind::NotFound => {
+    let without = match by_grim(grim, desktop, part).await? {
+        Ok(png) => return Ok(png),
+        Err(without) => without,
+    };
+    if !matches!(part, Part::Whole) {
+        return Err(without.whole_only());
+    }
+    crate::portal::take()
+        .await?
+        .ok_or_else(|| without.nor_portal())
+}
+
+#[cfg(target_os = "linux")]
+impl Without {
+    /// Why no picture is taken where no portal answers either.
+    fn nor_portal(self) -> Refusal {
+        Refusal::conflict(match self {
+            Without::Grim => {
                 "Banda takes the screen's picture with grim, which is not installed on this \
-                 machine. Ask your Person to install the package grim."
-                    .to_owned()
+                 machine, and no desktop portal takes it either. Ask your Person to install the \
+                 package grim."
             }
-            _ => format!("Banda could not start grim to take the screen's picture: {error}"),
+            Without::Screencopy => {
+                "This machine's desktop gives grim no picture of the screen, as GNOME and KDE do \
+                 not, and no desktop portal with Screenshot answers. Ask your Person to install \
+                 xdg-desktop-portal and their desktop's part of it, as xdg-desktop-portal-gnome \
+                 or -kde."
+            }
         })
-    })?;
+    }
+
+    /// Why one output or one window is not taken: the portal takes the
+    /// whole screen only.
+    fn whole_only(self) -> Refusal {
+        Refusal::conflict(match self {
+            Without::Grim => {
+                "Banda takes one output or one window with grim, which is not installed on this \
+                 machine. Take the whole screen, or ask your Person to install the package grim."
+            }
+            Without::Screencopy => {
+                "This machine's desktop gives a picture of the whole screen only, by its portal, \
+                 as GNOME and KDE do: take it with no output and no window."
+            }
+        })
+    }
+}
+
+/// The screen now as a PNG, by `grim`; or, where it cannot here, why.
+#[cfg(target_os = "linux")]
+async fn by_grim(
+    grim: &Path,
+    desktop: &Desktop,
+    part: &Part<'_>,
+) -> Result<Result<Vec<u8>, Without>, Refusal> {
+    let mut command = match banda_kernel::host::own(grim) {
+        Ok(command) => command,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(Err(Without::Grim));
+        }
+        Err(error) => return Err(unstarted(error)),
+    };
     command.envs(
         desktop
             .said("WAYLAND_DISPLAY")
@@ -58,11 +120,7 @@ pub async fn take(grim: &Path, desktop: &Desktop, part: &Part<'_>) -> Result<Vec
     command.arg("-").stdin(std::process::Stdio::null());
     let ran = match tokio::time::timeout(WITHIN, command.output()).await {
         Ok(Ok(ran)) => ran,
-        Ok(Err(error)) => {
-            return Err(Refusal::conflict(format!(
-                "Banda could not start grim to take the screen's picture: {error}"
-            )));
-        }
+        Ok(Err(error)) => return Err(unstarted(error)),
         Err(_) => {
             return Err(Refusal::conflict(
                 "grim did not take the screen's picture in 10 s. Try again.",
@@ -70,22 +128,26 @@ pub async fn take(grim: &Path, desktop: &Desktop, part: &Part<'_>) -> Result<Vec
         }
     };
     if ran.status.success() {
-        return Ok(ran.stdout);
+        return Ok(Ok(ran.stdout));
     }
-    Err(untaken(&String::from_utf8_lossy(&ran.stderr), part))
+    let said = String::from_utf8_lossy(&ran.stderr);
+    if said.contains("doesn't support") {
+        return Ok(Err(Without::Screencopy));
+    }
+    Err(untaken(&said, part))
+}
+
+#[cfg(target_os = "linux")]
+fn unstarted(error: std::io::Error) -> Refusal {
+    Refusal::conflict(format!(
+        "Banda could not start grim to take the screen's picture: {error}"
+    ))
 }
 
 /// Why grim took no picture, from what it `said` as it failed.
 #[cfg(target_os = "linux")]
 fn untaken(said: &str, part: &Part<'_>) -> Refusal {
     let said = said.trim();
-    if said.contains("doesn't support") {
-        return Refusal::conflict(
-            "This machine's desktop gives grim no picture of the screen: it has not wlroots' \
-             screencopy, as GNOME and KDE have not. There the desktop's portal takes it, which \
-             Banda does not ask yet.",
-        );
-    }
     if said.contains("failed to create display") {
         return Refusal::conflict(
             "No session's screen answers on this machine: the one Banda knows of has ended, or \
@@ -178,29 +240,25 @@ mod tests {
         let x11 = |name: &str| (name == "DISPLAY").then(|| ":0".to_owned());
         let x11 = take_as(&grim, x11, None, Part::Whole).await.unwrap_err();
         assert!(x11.message.contains("X11"), "{}", x11.message);
-        // No grim on the machine.
+        // No grim on the machine: one output or window is grim's alone.
+        // (The whole screen goes to the desktop's portal, which a test does
+        // not ask.)
         let missing = compositor("no-such-grim");
-        let missing = take_as(&missing, none, Some(wayland), Part::Whole).await;
-        assert!(missing.unwrap_err().message.contains("not installed"));
+        let desktop = Desktop::of(none, Some(wayland), false).await.unwrap();
+        let by = by_grim(&missing, &desktop, &Part::Whole).await.unwrap();
+        assert!(matches!(by, Err(Without::Grim)));
+        let one = take(&missing, &desktop, &Part::Output("DP-1")).await;
+        assert!(one.unwrap_err().message.contains("not installed"));
         // GNOME's and KDE's compositors.
         let portal = compositor("grim-without-screencopy");
-        let portal = take_as(&portal, none, Some(wayland), Part::Whole).await;
-        assert!(portal.unwrap_err().message.contains("GNOME and KDE"));
+        let by = by_grim(&portal, &desktop, &Part::Whole).await.unwrap();
+        assert!(matches!(by, Err(Without::Screencopy)));
+        let one = take(&portal, &desktop, &Part::Region("0,0 1x1".to_owned())).await;
+        assert!(one.unwrap_err().message.contains("whole screen only"));
     }
 
     #[test]
     fn what_grim_says_as_it_fails_is_said_in_banda_s_words() {
-        let none = untaken(
-            "compositor doesn't support wlr-screencopy-unstable-v1\n",
-            &Part::Whole,
-        );
-        assert_eq!(none.code, Code::Conflict);
-        assert!(none.message.contains("GNOME and KDE"), "{}", none.message);
-        let newer = untaken(
-            "compositor doesn't support the screen capture protocol",
-            &Part::Whole,
-        );
-        assert!(newer.message.contains("portal"));
         let gone = untaken("failed to create display", &Part::Whole);
         assert!(gone.message.contains("No session's screen"));
         let output = untaken("unknown output 'DP-9'", &Part::Output("DP-9"));

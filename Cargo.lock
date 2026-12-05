@@ -873,6 +873,7 @@ dependencies = [
  "banda-theme",
  "base64 0.22.1",
  "dunce",
+ "futures",
  "image",
  "schemars 1.2.3",
  "serde",
@@ -881,6 +882,7 @@ dependencies = [
  "tokio",
  "tracing",
  "ts-rs",
+ "zbus",
 ]
 
 [[package]]
