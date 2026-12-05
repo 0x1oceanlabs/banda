@@ -175,8 +175,9 @@ impl OneFile for TerminalSettings {
 /// the next one. A file that is not there, or says nothing, lets it.
 pub fn shell_integration(file: &std::path::Path) -> bool {
     let read = banda_look::file::read_at::<TerminalSettings>(file);
-    read.and_then(|settings| settings.shell_integration)
-        .unwrap_or(true)
+    (read.and_then(|settings| settings.shell_integration))
+        .or(TerminalSettings::defaults().shell_integration)
+        .unwrap_or_default()
 }
 
 #[cfg(test)]

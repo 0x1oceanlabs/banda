@@ -13,10 +13,7 @@ use std::path::{Path, PathBuf};
 
 /// Where `name` is on the PATH, when it is.
 fn found(name: &str) -> Option<PathBuf> {
-    let path = std::env::var_os("PATH")?;
-    std::env::split_paths(&path)
-        .map(|folder| folder.join(name))
-        .find(|file| file.is_file())
+    banda_kernel::host::find(name, &std::env::var_os("PATH")?)
 }
 
 fn write(file: &Path, text: &str) {
@@ -66,14 +63,10 @@ async fn each_shell_reads_its_own_files_and_marks_its_prompts_and_commands() {
             assert!(!screen.contains(wrong), "{name}: {screen:?}");
         }
         // What Banda started it with is put back.
-        assert!(
-            !screen.contains(&format!("zd=[{}", shells.path().display())),
-            "{name}: {screen:?}"
-        );
-        assert!(
-            !screen.contains(&format!("xdg=[{}", shells.path().display())),
-            "{name}: {screen:?}"
-        );
+        for said in ["zd=[", "xdg=["] {
+            let ours = format!("{said}{}", shells.path().display());
+            assert!(!screen.contains(&ours), "{name}: {screen:?}");
+        }
         if name == "zsh" {
             assert!(screen.contains("from-own-env"), "{screen:?}");
         }

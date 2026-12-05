@@ -38,8 +38,8 @@ pub struct Ran {
 
 impl Marks {
     /// Reads the marks in `text`, what the program printed next; a mark
-    /// cut at its end is read with what comes after. Whether any came.
-    pub fn read(&mut self, text: &str) -> bool {
+    /// cut at its end is read with what comes after.
+    pub fn read(&mut self, text: &str) {
         let joined;
         let text = if self.rest.is_empty() {
             text
@@ -47,7 +47,6 @@ impl Marks {
             joined = std::mem::take(&mut self.rest) + text;
             &joined
         };
-        let mut came = false;
         let mut from = 0;
         while let Some(at) = text[from..].find(START) {
             let body = from + at + START.len();
@@ -55,22 +54,25 @@ impl Marks {
                 if text.len() - body <= LONGEST {
                     self.rest = text[from + at..].to_owned();
                 }
-                return came;
+                return;
             };
             if len <= LONGEST {
                 self.mark(&text[body..body + len]);
-                came = true;
             }
             from = body + len + end;
         }
-        // A mark's start cut at the end, as `ESC ] 1`.
-        let tail = &text[from..];
+        // A mark's start cut at the end, as `ESC ] 1`: in its last few
+        // bytes only.
+        let mut last = text.len().saturating_sub(START.len()).max(from);
+        while !text.is_char_boundary(last) {
+            last += 1;
+        }
+        let tail = &text[last..];
         if let Some(at) = tail.rfind('\x1b')
             && START.starts_with(&tail[at..])
         {
             self.rest = tail[at..].to_owned();
         }
-        came
     }
 
     fn mark(&mut self, body: &str) {
@@ -101,9 +103,13 @@ impl Marks {
 }
 
 /// Where a mark's body ends in `text`, and how long its end is: BEL, or
-/// ESC `\`.
+/// ESC `\`. Looked for no further than a mark may be long: past that the
+/// body is said to end there, too long to be read.
 fn ended(text: &str) -> Option<(usize, usize)> {
-    let at = text.find(['\x07', '\x1b'])?;
+    let Some(at) = (text.bytes().take(LONGEST + 2)).position(|byte| byte == 0x07 || byte == 0x1b)
+    else {
+        return (text.len() > LONGEST + 1).then_some((LONGEST + 1, 0));
+    };
     match &text[at..] {
         rest if rest.starts_with('\x07') => Some((at, 1)),
         rest if rest.starts_with("\x1b\\") => Some((at, 2)),
@@ -121,9 +127,9 @@ mod tests {
     #[test]
     fn a_prompt_then_a_command_that_ended_with_its_status() {
         let mut marks = Marks::default();
-        assert!(!marks.read("plain words"));
+        marks.read("plain words");
         assert!(!marks.said);
-        assert!(marks.read("\x1b]133;D;0\x07\x1b]133;A\x07$ \x1b]133;B\x07"));
+        marks.read("\x1b]133;D;0\x07\x1b]133;A\x07$ \x1b]133;B\x07");
         assert!(marks.said && marks.prompt);
         assert_eq!(marks.last, None, "an end with no start is no command's");
         marks.read("make\r\n\x1b]133;C\x1b\\building");
