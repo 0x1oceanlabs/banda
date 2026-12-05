@@ -28,7 +28,14 @@ import {
   viewOf,
 } from "./arrange"
 import { type Facts, NO_FACTS, widthIn } from "./engine"
-import { focused, type Gone, NONE_GONE, soloed, type Workspaces } from "./model"
+import {
+  current,
+  focused,
+  type Gone,
+  NONE_GONE,
+  soloed,
+  type Workspaces,
+} from "./model"
 import {
   answered,
   answeredTo,
@@ -80,7 +87,8 @@ const standingIn = (seen: Seen) => seen.standing
  * `modules` and `home` are for the arrangement a window kept before,
  * which moves to the engine once. In the Flow solo, every Group and
  * every column in none is drawn the whole screen wide, on any workspace
- * (ADR 0079; ADR 0102, decision 8), but on the workspace `row` names: the
+ * (ADR 0079; ADR 0102, decision 8), but on the one `glance` shows as the
+ * row for a while, until the window leaves it or the Flow changes: the
  * engine's arrangement stays as it is. `flow` is the Flow as this device
  * shows it (`flow.ts`): solo is its own view, and writes nothing (ADR
  * 0127, decision 3). In the Flow free, every workspace
@@ -94,7 +102,6 @@ export function useTiling({
   modules,
   home,
   flow = "row",
-  row,
   gone = NONE_GONE,
 }: {
   engine: Engine
@@ -102,14 +109,14 @@ export function useTiling({
   modules: readonly string[]
   home: ProjectId
   flow?: Flow
-  /** In solo, the workspace `Alt+M` shows as the row for a while. */
-  row?: string
   /** Whether a Project's emptied workspace goes: one known to have no
    * Threads, or one the window does not know; every other Project's
    * stays (ADR 0102, decision 2). */
   gone?: Gone
 }) {
   const solo = flow === "solo"
+  // In solo, the workspace `Alt+M` shows as the row for a while.
+  const [row, setRow] = useState<string>()
   const facts = useRef(NO_FACTS)
   const tiling = useFile(TILING_FILE)
   useLayoutEffect(() => {
@@ -130,6 +137,9 @@ export function useTiling({
     [solo, row]
   )
   const workspaces = drawing(useStore(store, stateOf))
+  // Gone from it, or out of solo, the row is over: as drawn, at once.
+  if (row !== undefined && (!solo || row !== current(workspaces).id))
+    setRow(undefined)
   const view = useStore(store, viewIn)
   const standing = useStore(store, standingIn)
   useEffect(() => keepView(view), [view])
@@ -287,8 +297,17 @@ export function useTiling({
   )
   // The workspaces set aside, while they are (ADR 0039, decision 2).
   const aside = (ready && live.view.aside) || null
+  // `Alt+M` in solo: the workspace in view as the row for a while, or
+  // back to solo; false when the Flow is not solo.
+  const glance = useCallback(() => {
+    if (!solo) return false
+    const id = current(drawnNow()).id
+    setRow((was) => (was === id ? undefined : id))
+    return true
+  }, [solo, drawnNow])
   return {
     ready,
+    glance,
     moved,
     aside,
     workspaces,

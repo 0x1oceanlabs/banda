@@ -34,13 +34,7 @@ import { usePoppedOut } from "./popped-out"
 import { Asked } from "../tiling/AskedPanes"
 import type { Reveal } from "../tiling/layout"
 import { useTiling } from "../tiling/useTiling"
-import {
-  current,
-  focused,
-  across,
-  focusEntry,
-  projectIn,
-} from "../tiling/model"
+import { focused, across, focusEntry, projectIn } from "../tiling/model"
 import { useFlowHere } from "../tiling/flow"
 import { Drawer, useDrawer } from "./Drawer"
 import { Peek, usePeek } from "./Peek"
@@ -48,7 +42,6 @@ import { Sheet, useSheet, useSheetTilesGo } from "./Sheet"
 import { usePanesFollow } from "./moved"
 import { usePlacing } from "./placing"
 import { Overview } from "../tiling/Overview"
-import {} from "../tiling/store"
 import { Workspaces } from "../tiling/Workspaces"
 import { focusedIn, placed, strayedIn } from "../tiling/opening"
 import { useWindowApi } from "./actions"
@@ -90,27 +83,17 @@ export function Shell({
   const machine = useMachine(engine)
   // Solo (ADR 0079, decision 2): every Agent's Group on a Project's
   // workspace is drawn the whole screen wide, and the Strip scrolls
-  // from one to the next. `Alt+M` shows the workspace in view as the row
-  // for a while (`row`), until it goes or the Flow changes. Both are this
-  // device's view, and write nothing (ADR 0127, decision 3).
+  // from one to the next. It is this device's view, and writes nothing
+  // (ADR 0127, decision 3); the row `Alt+M` shows for a while is the
+  // Tiling's (`glance`).
   const { flow, pick: pickFlow } = useFlowHere()
-  const solo = flow === "solo"
-  const [row, setRow] = useState<string>()
   const [stores] = useState(newStores)
   // Where the Panes go, and which emptied workspaces go (ADR 0102).
   const placingNow = usePlacing(stores, flow, projects, machine)
   const { placing, gone, strict, projectOf } = placingNow
-  const tiling = useTiling({ engine, machine, modules, home, flow, row, gone })
-  const { ready, aside, workspaces, standing, drawnNow, change } = tiling
-  const inView = current(workspaces).id
-  // Gone from it, or out of solo, the row is over: as drawn, at once.
-  if (row !== undefined && (!solo || row !== inView)) setRow(undefined)
-  const glance = useCallback(() => {
-    if (!solo) return false
-    const id = current(drawnNow()).id
-    setRow((was) => (was === id ? undefined : id))
-    return true
-  }, [solo, drawnNow])
+  const tiling = useTiling({ engine, machine, modules, home, flow, gone })
+  const { ready, aside, workspaces, standing, drawnNow, change, glance } =
+    tiling
   // A start that drew its workspaces and stayed up went well (ADR 0039).
   useEffect(() => {
     if (!ready) return
