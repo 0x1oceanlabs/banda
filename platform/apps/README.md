@@ -22,7 +22,7 @@ this machine (ADR 0126).
   and the PR says whether it gained what the API gained or Banda broke
   API 1, which is Roma's call first.
 - **An App from a folder.** A Person's Agent writes an App as plain files:
-  `app.toml` (its id, name, about, version, `api` and `entry`),
+  `app.toml` (its id, name, about, version, `api`, `entry` and `scope`),
   `methods.json` (its methods as data: each with its `kind`, `call` or
   `command`, its `right`, `about` in words and `params`, a JSON Schema),
   `migrations/001.sql`, `002.sql`, … (its tables, one step a file) and its
@@ -31,6 +31,10 @@ this machine (ADR 0126).
   held to that schema before the App's code runs (its `type`, `enum`,
   `required`, `properties`, `additionalProperties: false` and `items`),
   and refused `invalid` with where they do not fit.
+- **An App's data is each Project's.** `scope` in `app.toml` is
+  `"project"` when unsaid. `"machine"`, tables once on the machine, is
+  refused by name until an App asks for it (ADR 0147, decision 5); a
+  Banda older than this one refuses the key, so an App leaves it out.
 - **`apps.install {folder}`** reads the folder, checks it and says what is
   wrong by its file, then installs it in three steps, so the engine never
   runs a copy it did not take. It copies the folder into Banda's data, a

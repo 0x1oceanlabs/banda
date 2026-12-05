@@ -52,6 +52,10 @@ struct Manifest {
     web: Option<Site>,
     /// `app`, as every App's that is not the platform's; left out, it is.
     kind: Option<String>,
+    /// Where it keeps its data (ADR 0147, decision 5): `project`, in each
+    /// Project, and so it is when left out. `machine`, once on this
+    /// machine, is not built yet, so it is refused.
+    scope: Option<String>,
     /// Banda's own Apps are built into it, and none comes from a folder.
     #[serde(default)]
     from_banda: bool,
@@ -314,6 +318,7 @@ impl Folder {
             entry,
             web,
             kind,
+            scope,
             from_banda,
             needs,
             settings,
@@ -343,6 +348,21 @@ impl Folder {
         }
         if kind.as_deref().is_some_and(|kind| kind != "app") {
             return Err(invalid(MANIFEST, "kind is \"app\", or is left out."));
+        }
+        match scope.as_deref() {
+            None | Some("project") => {}
+            Some("machine") => {
+                return Err(invalid(
+                    MANIFEST,
+                    "scope is \"machine\", and an App that keeps its data once for the machine is not built yet: leave scope out, and it keeps it in each Project.",
+                ));
+            }
+            Some(scope) => {
+                return Err(invalid(
+                    MANIFEST,
+                    format!("scope is {scope:?}, and it is \"project\", or is left out."),
+                ));
+            }
         }
         if from_banda {
             return Err(invalid(
@@ -868,7 +888,7 @@ mod tests {
             let (from, to) = change.split_once(" -> ").unwrap();
             MANIFEST_OK.replace(from, to)
         };
-        let cases: [(&str, String, &str); 31] = [
+        let cases: [(&str, String, &str); 33] = [
             (
                 MANIFEST,
                 manifest("\"clients\" -> \"Clients2\""),
@@ -903,6 +923,16 @@ mod tests {
                 MANIFEST,
                 format!("{MANIFEST_OK}from-banda = true\n"),
                 "app.toml: from-banda",
+            ),
+            (
+                MANIFEST,
+                format!("{MANIFEST_OK}scope = \"machine\"\n"),
+                "app.toml: scope is \"machine\", and an App that keeps its data once for the machine is not built yet",
+            ),
+            (
+                MANIFEST,
+                format!("{MANIFEST_OK}scope = \"person\"\n"),
+                "app.toml: scope is \"person\", and it is \"project\", or is left out.",
             ),
             (
                 MANIFEST,
@@ -1084,6 +1114,12 @@ mod tests {
             // Read alone, it is the folder it says it is.
             assert!(Folder::read(dir.path()).is_ok());
         }
+    }
+
+    #[test]
+    fn an_app_may_say_that_its_data_is_each_projects() {
+        let scoped = format!("{MANIFEST_OK}scope = \"project\"\n");
+        assert!(Folder::read(app(&[(MANIFEST, &scoped)]).path()).is_ok());
     }
 
     #[test]
