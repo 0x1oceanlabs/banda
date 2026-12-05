@@ -76,6 +76,10 @@ pub struct TerminalSettings {
     /// Whether a letter typed over a slow link is drawn, underlined,
     /// before its machine sends it back: "auto" or "off".
     pub echo: Option<Echo>,
+    /// Whether Banda marks the shell's prompts and commands (OSC 133), in
+    /// bash, zsh and fish, read as each shell starts.
+    #[schemars(title = "Shell integration", extend("x-person" = true))]
+    pub shell_integration: Option<bool>,
     /// The cursor, until a program asks for another.
     #[serde(default)]
     pub cursor: CursorSettings,
@@ -114,6 +118,7 @@ impl OneFile for TerminalSettings {
             size: None,
             ligatures: Some(true),
             echo: Some(Echo::Auto),
+            shell_integration: Some(true),
             cursor: CursorSettings {
                 style: Some(CursorStyle::Block),
                 blink: Some(true),
@@ -127,6 +132,7 @@ impl OneFile for TerminalSettings {
             size: self.size.or(under.size),
             ligatures: self.ligatures.or(under.ligatures),
             echo: self.echo.or(under.echo),
+            shell_integration: self.shell_integration.or(under.shell_integration),
             cursor: self.cursor.over(under.cursor),
         }
     }
@@ -162,6 +168,15 @@ impl OneFile for TerminalSettings {
             self.size = None;
         }
     }
+}
+
+/// Whether the `terminal.toml` at `file` lets Banda mark the shell's
+/// prompts and commands: read as each shell starts, so a change shows at
+/// the next one. A file that is not there, or says nothing, lets it.
+pub fn shell_integration(file: &std::path::Path) -> bool {
+    let read = banda_look::file::read_at::<TerminalSettings>(file);
+    read.and_then(|settings| settings.shell_integration)
+        .unwrap_or(true)
 }
 
 #[cfg(test)]
