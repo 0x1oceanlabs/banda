@@ -4,7 +4,8 @@
 # prompt and command (OSC 133): A as the prompt starts, C as a command
 # runs, D with its status as it ended.
 if set -q BANDA_XDG_DATA_DIRS
-    set -gx XDG_DATA_DIRS (string split : -- $BANDA_XDG_DATA_DIRS)
+    # A path list, so what it starts gets it joined by `:` again.
+    set -gx --path XDG_DATA_DIRS (string split : -- $BANDA_XDG_DATA_DIRS)
     set -e BANDA_XDG_DATA_DIRS
 else
     set -e XDG_DATA_DIRS
