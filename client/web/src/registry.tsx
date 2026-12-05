@@ -6,7 +6,7 @@
  * engine runs its module.
  */
 import { ordered, type LinkClaim } from "@banda/ui/lib/claims"
-import { type Engine, Unreachable } from "@banda/contract"
+import { type Engine, type ProjectId, Unreachable } from "@banda/contract"
 import { type Act, HERE, type KeptHosts } from "@banda/core"
 import {
   type AnyPaneKind,
@@ -88,6 +88,15 @@ export const tops: ReadonlyMap<string, TopPart> = new Map(
 export const usuals: readonly { id: string; title: string }[] = all
   .flatMap((m) => m.actions)
   .filter((action) => action.usual)
+
+/** What goes with `project` as it is removed, as each App that says so
+ * says of its own (`Module.goesWith`): "3 Tasks". */
+export function goesWith(
+  engine: Engine,
+  project: ProjectId
+): Promise<string[]> {
+  return Promise.all(all.flatMap((m) => m.goesWith?.(engine, project) ?? []))
+}
 
 /** The first of them: a new Task, while Tasks run. A phone's list has it
  * as its one door to something new. */

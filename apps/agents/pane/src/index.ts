@@ -177,6 +177,12 @@ export const agents = defineModule({
   items: threadItems,
   top: [moveThread],
   settings: agentsSection,
+  // A Project's Tasks go with it, as its removal says.
+  goesWith: (engine, project) =>
+    engine.call("agents.tasks", {}, { project }).then(
+      ({ tasks }) => `${tasks.length} ${tasks.length === 1 ? "Task" : "Tasks"}`,
+      () => "Tasks"
+    ),
   slots: [threadHeader, waitingThreads],
   // This machine's window moves the marks it kept to their host, once
   // (ADR 0096, decision 9): its own engine's, never another host's, the
