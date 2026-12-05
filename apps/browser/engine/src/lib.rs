@@ -242,6 +242,14 @@ pub struct OneTab {
     pub tab: u32,
 }
 
+/// The Agent whose Task left this machine (`browser.left`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[ts(export, export_to = "browser/")]
+pub struct LeftAgent {
+    #[schemars(with = "String")]
+    pub agent: banda_kernel::AgentId,
+}
+
 /// Where `browser_open` opens a tab.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
 #[ts(export, export_to = "browser/")]
@@ -712,6 +720,15 @@ impl Browser {
         Ok(format!("Closed tab {}.", one.tab))
     }
 
+    async fn left(&self, call: Call, LeftAgent { agent }: LeftAgent) -> Result<u32, Refusal> {
+        if call.participant().agent().is_some() {
+            return Err(Refusal::forbidden(
+                "Only the Person closes the tabs of a Task that left.",
+            ));
+        }
+        Ok(self.machine.left(&call, agent).await)
+    }
+
     async fn lent(&self, call: Call, ask: LentAsk) -> Result<(), Refusal> {
         let lent = Lent {
             notice: ask.lending.line(&ask.title),
@@ -1071,6 +1088,11 @@ banda_kernel::methods! {
         /// Closes a tab your Project's Agents opened, for everyone who
         /// watches it. A tab your Person lent you is theirs to close.
         call close(OneTab) -> String, Write, tool "browser_close";
+        /// Closes the tabs an Agent opened on this machine, as its Task
+        /// left for another (ADR 0150, decision 6): the engine says it
+        /// once the Task is there, as its Person. A tab the Agent handed
+        /// to the Person stays. It answers how many closed.
+        call left(LeftAgent) -> u32, Write;
     }
 }
 

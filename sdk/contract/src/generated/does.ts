@@ -109,6 +109,7 @@ export const DOES = {
   "browser.let_drive": "act",
   "browser.hand_back": "act",
   "browser.close": "act",
+  "browser.left": "act",
   "files.list": "read",
   "files.stat": "read",
   "files.read": "read",

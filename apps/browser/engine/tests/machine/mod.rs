@@ -1518,6 +1518,56 @@ async fn a_machine_s_tab_is_closed_for_everyone_by_its_project_s_agent_or_the_pe
     );
 }
 
+/// A Task that left this machine takes its Agent's tabs with it: the
+/// ones that Agent opened close, another Agent's and one it handed to
+/// the Person stay (ADR 0150, decision 6).
+#[tokio::test]
+async fn the_tabs_an_agent_opened_close_as_its_task_leaves_the_machine() {
+    let machine = Machine::new().await;
+    let (gone, stays) = (AgentId::new(), AgentId::new());
+    let first = machine.opened_by(gone).await;
+    let other = machine.opened_by(stays).await;
+    let second = machine.opened_by(gone).await;
+    let handed = machine.opened_by(gone).await;
+    let hand = json!({ "tab": handed, "why": "Sign in." });
+    machine.by(gone, "browser.handoff", hand).await.unwrap();
+    // The other Agent used the first too: it is still the one's that
+    // opened it.
+    let one = json!({ "tab": first });
+    machine
+        .by(
+            stays,
+            "browser.navigate",
+            json!({ "tab": first, "to": "http://localhost/a" }),
+        )
+        .await
+        .unwrap();
+
+    let left = json!({ "agent": gone });
+    refused(
+        machine.by(stays, "browser.left", left.clone()).await,
+        Code::Forbidden,
+        "Only the Person closes the tabs of a Task that left.",
+    );
+    assert_eq!(
+        machine.person("browser.left", left.clone()).await.unwrap(),
+        2
+    );
+    let listed = machine.person("browser.tabs", Value::Null).await.unwrap();
+    let ids: Vec<u64> = (listed.as_array().unwrap().iter())
+        .map(|tab| tab["id"].as_u64().unwrap())
+        .collect();
+    assert_eq!(ids, [other, handed]);
+    refused(
+        machine.by(stays, "browser.snapshot", one).await,
+        Code::NotFound,
+        NO_TAB,
+    );
+    let _ = second;
+    // Asked again, it has none left to close.
+    assert_eq!(machine.person("browser.left", left).await.unwrap(), 0);
+}
+
 #[tokio::test]
 async fn a_tab_the_driver_has_no_more_is_no_machine_s_tab() {
     let machine = Machine::new().await;

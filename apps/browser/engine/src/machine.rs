@@ -72,6 +72,9 @@ pub(crate) enum Work {
 struct Kept {
     /// The Project whose Agents opened it.
     project: ProjectId,
+    /// The Agent that opened it, if one did: its tab, which closes as
+    /// its Task leaves the machine (ADR 0150, decision 6).
+    opened: Option<AgentId>,
     /// The Agent whose call came to it last: the one the Person stops.
     last: Option<AgentId>,
     /// The Agent the Person stopped there, until they let it drive again.
@@ -89,6 +92,7 @@ impl Kept {
     fn of(project: ProjectId) -> Kept {
         Kept {
             project,
+            opened: None,
             last: None,
             stopped: None,
             handed: None,
@@ -640,7 +644,10 @@ impl Machine {
         if let (Some(agent), Ok(Named { tab: Some(tab), .. })) =
             (by.agent(), Named::deserialize(&answer))
         {
-            self.tabs.change(tab, false, |kept| kept.called(agent));
+            self.tabs.change(tab, false, |kept| {
+                kept.opened.get_or_insert(agent);
+                kept.called(agent);
+            });
         }
         decoded(answer)
     }
@@ -884,6 +891,42 @@ impl Machine {
             .await?;
         self.tabs.forget(tab);
         Ok(())
+    }
+
+    /// Closes the machine's tabs `agent` opened in `call`'s Project, as
+    /// its Task left this machine: that browser is this machine's, and
+    /// its Agent works on another now (ADR 0150, decision 6). One it
+    /// handed to the Person stays, theirs until they close it. It answers
+    /// how many closed; a browser that does not run has none.
+    pub(crate) async fn left(&self, call: &Call, agent: AgentId) -> u32 {
+        let (driver, tabs) = {
+            let state = self.tabs.state();
+            let Some(driver) = state.driver.clone() else {
+                return 0;
+            };
+            let project = call.project().id();
+            let its = state.tabs.iter().filter(|(_, kept)| {
+                kept.project == project && kept.opened == Some(agent) && kept.handed.is_none()
+            });
+            let mut tabs: Vec<u32> = its.map(|(tab, _)| *tab).collect();
+            tabs.sort_unstable();
+            (driver, tabs)
+        };
+        let mut closed = 0;
+        for tab in tabs {
+            let params = json!({ "tab": tab });
+            match self
+                .asked::<()>(&driver, tab, "close", params, LISTING, true)
+                .await
+            {
+                Ok(()) => {
+                    self.tabs.forget(tab);
+                    closed += 1;
+                }
+                Err(refusal) => tracing::warn!(%refusal, tab, "a tab of a Task that left stays"),
+            }
+        }
+        closed
     }
 
     /// What the machine's tab `watch` names shows from now on, for the

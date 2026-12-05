@@ -7,6 +7,7 @@ import type { Act } from "./Act";
 import type { Acts } from "./Acts";
 import type { Handed } from "./Handed";
 import type { Handoff } from "./Handoff";
+import type { LeftAgent } from "./LeftAgent";
 import type { LentAsk } from "./LentAsk";
 import type { Navigate } from "./Navigate";
 import type { OneTab } from "./OneTab";
@@ -190,4 +191,11 @@ hand_back: CallMethod<OneTab, Handed>,
  * Closes a tab your Project's Agents opened, for everyone who
  * watches it. A tab your Person lent you is theirs to close.
  */
-close: CallMethod<OneTab, string>, };
+close: CallMethod<OneTab, string>, 
+/**
+ * Closes the tabs an Agent opened on this machine, as its Task
+ * left for another (ADR 0150, decision 6): the engine says it
+ * once the Task is there, as its Person. A tab the Agent handed
+ * to the Person stays. It answers how many closed.
+ */
+left: CallMethod<LeftAgent, number>, };
