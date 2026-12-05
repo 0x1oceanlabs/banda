@@ -16,7 +16,7 @@
 
 use crate::folder;
 use crate::worker::{Stderr, next_line};
-use banda_kernel::{Environment, Holes, Input, Program, Refusal, Started};
+use banda_kernel::{Environment, Input, Refusal, Started};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
@@ -300,13 +300,8 @@ impl Server {
     /// greets it: the engine is a client with nothing but tools to ask
     /// for.
     async fn start(&self, environment: &dyn Environment) -> Result<Running, Refusal> {
-        let holes = Holes {
-            reads: vec![self.copy.clone()],
-            ..Holes::default()
-        };
         let folder::Server { command, args } = self.program.clone();
-        let mut program = Program::worker(command, args, holes);
-        program.cwd = Some(self.copy.clone());
+        let mut program = crate::worker::program_of(&self.copy, command, args, &[]);
         // A call carries no pass of Banda's.
         program.unset.push(banda_kernel::TOKEN_VARIABLE.to_owned());
         let started = environment

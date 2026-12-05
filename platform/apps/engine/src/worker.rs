@@ -25,7 +25,7 @@ use banda_kernel::{
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use std::collections::{HashMap, VecDeque};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -198,6 +198,23 @@ enum State {
     Failed(Instant, Refusal),
 }
 
+/// A program of an App's, its worker or its MCP server: its code is an
+/// Agent's or another author's, so it starts behind the fence, in the
+/// App's `copy`, which it reads, with `reads` beside it.
+pub(crate) fn program_of(
+    copy: &Path,
+    command: String,
+    args: Vec<String>,
+    reads: &[&PathBuf],
+) -> Program {
+    let mut holes = Holes::default();
+    holes.reads.push(copy.to_path_buf());
+    holes.reads.extend(reads.iter().map(|path| (*path).clone()));
+    let mut program = Program::worker(command, args, holes);
+    program.cwd = Some(copy.to_path_buf());
+    program
+}
+
 /// One App's worker, started when first asked.
 pub(crate) struct Worker {
     app: String,
@@ -271,13 +288,8 @@ impl Worker {
             (self.entry.as_deref()).ok_or_else(|| self.unavailable("It has no code to run."))?;
         let node = (self.node.as_ref()).ok_or_else(|| self.unavailable(NO_NODE))?;
         let path = |path: &PathBuf| path.display().to_string();
-        let holes = Holes {
-            reads: vec![self.copy.clone(), self.runner.clone()],
-            ..Holes::default()
-        };
         let args = vec![path(&self.runner), path(&self.copy.join(entry))];
-        let mut program = Program::worker(path(&node.program), args, holes);
-        program.cwd = Some(self.copy.clone());
+        let mut program = program_of(&self.copy, path(&node.program), args, &[&self.runner]);
         if node.electron {
             (program.env).insert("ELECTRON_RUN_AS_NODE".to_owned(), "1".to_owned());
         }
