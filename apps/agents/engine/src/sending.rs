@@ -45,6 +45,7 @@ const FLOW_MOVED: &str =
 pub struct AgentsSettings {
     /// What Enter does with a message written while the Agent works.
     /// Ctrl+Enter (⌘+Enter on a Mac) does the other.
+    #[schemars(title = "Enter while an Agent works", extend("x-person" = true))]
     pub enter: Option<Enter>,
     /// How a new Task starts: on which account (ADR 0093, decision 7),
     /// and with what on each Harness, by the Harness's ID: `[start.claude]`.

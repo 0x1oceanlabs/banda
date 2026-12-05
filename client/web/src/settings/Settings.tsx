@@ -479,9 +479,11 @@ export function Settings({
                   {section.Foot && <section.Foot {...body} />}
                   {more && (
                     <More
-                      file={own}
+                      // The file that holds them, which is not the
+                      // section's first where it shows several.
+                      file={rest[0]!.file}
                       count={rest.length}
-                      onAsk={ask && (() => ask(own))}
+                      onAsk={ask && (() => ask(rest[0]!.file))}
                     />
                   )}
                   {!bodyLine && firstLine}
