@@ -20,6 +20,14 @@
 // its source on the account's own disk, which `onDisk` writes.
 
 import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from "node:fs"
+import {
   access,
   appendFile,
   mkdir,
@@ -29,7 +37,7 @@ import {
   stat,
   writeFile,
 } from "node:fs/promises"
-import { dirname, join } from "node:path"
+import { dirname, join, sep } from "node:path"
 
 /** Where the SDK keeps one transcript: its project, session and, for a
  * subagent's, its subpath. */
@@ -247,4 +255,104 @@ export async function onDisk(
     entries.map((entry) => JSON.stringify(entry) + "\n").join("")
   )
   return true
+}
+
+/** The lines of `entries`, as a transcript file holds them. */
+const jsonl = (entries: Entry[]) =>
+  entries.map((entry) => JSON.stringify(entry) + "\n").join("")
+
+/** The size of a file, or -1 where there is none. */
+const size = (path: string) => (existsSync(path) ? statSync(path).size : -1)
+
+/** Writes `text` to `path` unless what is there is as long: the longer
+ * copy has every turn, as both only grow. */
+const longer = (path: string, text: string | Buffer) => {
+  if (Buffer.byteLength(text) <= size(path)) return
+  mkdirSync(dirname(path), { recursive: true })
+  writeFileSync(path, text)
+}
+
+/** The subagents' transcripts under `folder`, as subpaths. */
+const subpaths = (folder: string) =>
+  existsSync(folder)
+    ? (readdirSync(folder, { recursive: true }) as string[])
+        .filter((name) => name.endsWith(".jsonl"))
+        .map((name) => name.slice(0, -".jsonl".length).split(sep).join("/"))
+    : []
+
+/** Puts session `sessionId` where Claude Code resumes it with the
+ * account's own sign-in, at once, for a `query` that answers at once: the
+ * SDK's resume from a store runs in a copy of the account's folder whose
+ * sign-in has no refresh token, and fails once its access token ends.
+ *
+ * The store's copy goes into the account's folder `config`, under each
+ * project key the store knows the session by, its subagents' transcripts
+ * too, as the SDK writes one it resumes. A session not in the store yet,
+ * a fork or one from before Banda kept them, comes into it from the
+ * account's folder first, as the SDK would bring it in. Of two copies,
+ * the longer stays: the account's may be ahead while the store's last
+ * appends are on their way. */
+export function onDiskNow(root: string, sessionId: string, config: string) {
+  const projects = join(config, "projects")
+  const keys = join(root, "keys")
+  const main = join(root, `${id(sessionId)}.jsonl`)
+  const known = existsSync(keys)
+    ? readdirSync(keys).filter((key) => existsSync(join(keys, key, sessionId)))
+    : []
+  if (known.length === 0) {
+    const key = existsSync(projects)
+      ? readdirSync(projects).find((key) =>
+          existsSync(join(projects, key, `${sessionId}.jsonl`))
+        )
+      : undefined
+    if (key === undefined) return
+    const folder = join(projects, key)
+    longer(main, readFileSync(join(folder, `${sessionId}.jsonl`)))
+    for (const subpath of subpaths(join(folder, sessionId))) {
+      const at = join(folder, sessionId, subpath)
+      const meta = join(`${at}.meta.json`)
+      const entries = [
+        ...lines(readFileSync(`${at}.jsonl`, "utf8")),
+        ...(existsSync(meta)
+          ? [
+              {
+                ...JSON.parse(readFileSync(meta, "utf8")),
+                type: "agent_metadata",
+              },
+            ]
+          : []),
+      ]
+      longer(join(root, sessionId, `${segment(subpath)}.jsonl`), jsonl(entries))
+    }
+    mkdirSync(join(keys, segment(key)), { recursive: true })
+    writeFileSync(join(keys, segment(key), sessionId), "")
+    return
+  }
+  const stored = existsSync(join(root, sessionId))
+    ? readdirSync(join(root, sessionId))
+        .filter((name) => name.endsWith(".jsonl"))
+        .map((name) => unsegment(name.slice(0, -".jsonl".length)))
+    : []
+  for (const key of known) {
+    const folder = join(projects, key.replaceAll("%2E", "."))
+    if (existsSync(main))
+      longer(join(folder, `${sessionId}.jsonl`), readFileSync(main))
+    for (const subpath of stored) {
+      if (subpath.split(/[\\/]/).some((part) => part === ".." || part === ""))
+        continue
+      const entries = lines(
+        readFileSync(join(root, sessionId, `${segment(subpath)}.jsonl`), "utf8")
+      )
+      const at = join(folder, sessionId, subpath)
+      const said = entries.filter((entry) => entry.type !== "agent_metadata")
+      if (said.length > 0) longer(`${at}.jsonl`, jsonl(said))
+      const meta = entries.findLast((entry) => entry.type === "agent_metadata")
+      if (meta) {
+        const rest: Record<string, unknown> = { ...meta }
+        delete rest.type
+        mkdirSync(dirname(at), { recursive: true })
+        writeFileSync(`${at}.meta.json`, JSON.stringify(rest), { mode: 0o600 })
+      }
+    }
+  }
 }
