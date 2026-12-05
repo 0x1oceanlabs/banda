@@ -271,13 +271,15 @@ pub struct Keeps {
 }
 
 /// What `agents.moved_on` is asked: the move that brought the Task, and
-/// the Person's words for its Agent.
+/// the Person's words for its Agent, if they wrote any.
 #[derive(Deserialize, TS)]
 #[ts(export_to = "agents/")]
 pub struct MovedOn {
     #[serde(rename = "move")]
     pub id: String,
-    pub text: String,
+    #[serde(default)]
+    #[ts(optional)]
+    pub text: Option<String>,
 }
 
 /// A Thread as its artefact carries it.
@@ -315,6 +317,10 @@ struct Came {
     thread: ThreadId,
     from: ProjectId,
     rows: ThreadRows,
+    /// Turns wait in it, behind a queue held only until it left where it
+    /// was.
+    #[serde(default)]
+    waits: bool,
 }
 
 fn person_only(call: &Call) -> Result<(), Refusal> {
@@ -818,6 +824,9 @@ pub async fn unpack(
     if let Some(earlier) = earlier {
         came = came.with_own("sessions", earlier);
     }
+    // The turns that wait in it start here once it left where it was
+    // (`moved_on`).
+    let (mut came, waits) = came.held_while_carried();
     let (staged, data) = (staging(here.data(), id), here.data().to_owned());
     let copied = staged.join("data");
     // From a Project that is none of this machine's, it comes from
@@ -908,6 +917,7 @@ pub async fn unpack(
         thread,
         from: from.project,
         rows: came,
+        waits,
     };
     let data = here.data().to_owned();
     let tidied = blocking(move || {
@@ -1039,6 +1049,10 @@ pub async fn keeps(call: &Call) -> Result<Keeps, Refusal> {
 
 /// The Thread move `id` brought into this Project, while what it left
 /// here is kept: a day.
+///
+/// The turns that came waiting in it start now, as it left where it was:
+/// its queue, held as it came, goes on, unless a Person let it go
+/// already.
 pub async fn brought(call: &Call, id: &str) -> Result<ThreadId, Refusal> {
     person_only(call)?;
     let said = staging(call.project().data(), named(id)?).join("came.json");
@@ -1046,7 +1060,13 @@ pub async fn brought(call: &Call, id: &str) -> Result<ThreadId, Refusal> {
         plain(&said)?;
         serde_json::from_slice::<Came>(&fs::read(&said)?).map_err(io::Error::other)
     });
-    Ok(came.await.map_err(|_| no_move())?.thread)
+    let Came { thread, waits, .. } = came.await.map_err(|_| no_move())?;
+    if waits {
+        let author = call.participant();
+        call.command(move |tx| crate::writer::resume(tx, author, thread))
+            .await?;
+    }
+    Ok(thread)
 }
 
 /// Takes the copy move `id` wrote here back out, as the Thread stayed
@@ -1062,7 +1082,10 @@ pub async fn give_back(live: &Live, call: &Call, OneMove { id }: OneMove) -> Res
         plain(&said)?;
         serde_json::from_slice::<Came>(&fs::read(&said)?).map_err(io::Error::other)
     });
-    let Ok(Came { thread, from, rows }) = came.await else {
+    let Ok(Came {
+        thread, from, rows, ..
+    }) = came.await
+    else {
         return Ok(());
     };
     let _held = live.hold(thread, Hold::Moving).map_err(Hold::refused)?;

@@ -42,12 +42,13 @@ use crate::emit;
 use crate::images::{Images, blocking};
 use crate::kept;
 use crate::live::{Hold, Live};
-use crate::model::{Fact, ImageId, ThreadId, TurnState, VisualId};
+use crate::model::{Fact, ImageId, ThreadId, VisualId};
 use crate::notices::{self, NOTICE};
 use crate::rules::to_project::{Stands, may_go_to, may_move, notice};
 use crate::search;
 use crate::store::{self, ImageRow, ThreadRows};
 use crate::visuals::Visuals;
+use crate::writer;
 use banda_harnesses::claude_sessions;
 use banda_kernel::{Call, Error, ModuleProject, Participant, ProjectId, Refusal, Tx};
 use rusqlite::Connection;
@@ -102,6 +103,8 @@ pub async fn move_task(
     if let Some(earlier) = earlier {
         came = came.with_own("sessions", earlier);
     }
+    // The turns that wait in it start there once it left here.
+    let (came, waits) = came.held_while_carried();
     // One there already is refused before anything of it is copied, as
     // what it says there would be lost.
     let found = came.clone();
@@ -120,7 +123,15 @@ pub async fn move_task(
         .await;
     match &left {
         // It is here no more, so nothing of it goes on here by itself.
-        Ok(()) => live.forget_thread(here.id(), thread).await,
+        Ok(()) => {
+            live.forget_thread(here.id(), thread).await;
+            if waits {
+                let gone_on = there.write(move |tx| writer::resume(tx, author, thread));
+                if let Err(error) = gone_on.await {
+                    tracing::warn!(%error, "a moved Task's queue waits for its Person");
+                }
+            }
+        }
         Err(_) => take_back(here, &there, author, thread, arrived).await,
     }
     left
@@ -210,7 +221,6 @@ pub(crate) fn stands(sql: &Connection, thread: ThreadId) -> Result<Stands, Error
         works: store::running(sql, thread)?.is_some(),
         lanes: store::lanes_unended(sql, thread)?,
         asks: store::asks(sql, thread)?,
-        waits: !store::turns_in(sql, thread, TurnState::Queued)?.is_empty(),
         awaited: store::awaited(sql, thread)?,
         forks,
     })

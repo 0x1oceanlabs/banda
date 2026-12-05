@@ -16,8 +16,6 @@ pub struct Stands {
     pub lanes: bool,
     /// Its Agent waits for its Person to answer a Question.
     pub asks: bool,
-    /// A message waits in it for a turn of its own.
-    pub waits: bool,
     /// Another Thread works on what its Agent asked, and answers it here
     /// once that turn ends (ADR 0019, decision 4).
     pub awaited: bool,
@@ -29,8 +27,9 @@ pub struct Stands {
 }
 
 /// Whether a Thread may move: only one at rest, as all its work is in the
-/// Project it is in until its turns end. What it asks is answered first,
-/// and a message that waits is sent or taken back, as a Person decides.
+/// Project it is in until its turns end. What it asks is answered first.
+/// A message that waits for a turn goes with it, and its turn starts
+/// where the Task went.
 /// A fork goes once it has run, with a session of its own: until then,
 /// the session it names says what came after the fork too, which the
 /// other Project's Agents would read.
@@ -41,8 +40,6 @@ pub fn may_move(stands: Stands) -> Result<(), Refusal> {
         "This Task is at work: move it once its turn ends."
     } else if stands.lanes {
         "A sub-agent of this Task is at work: move it once its sub-agents end."
-    } else if stands.waits {
-        "A message waits in this Task: send it or take it back before moving the Task."
     } else if stands.awaited {
         "Another Task works on what this one asked: move it once that answer comes."
     } else if stands.forks {
@@ -207,11 +204,6 @@ mod tests {
             ..works
         };
         assert!(refused(asks).contains("answer it"), "what it asks first");
-        let waits = Stands {
-            waits: true,
-            ..Stands::default()
-        };
-        assert!(refused(waits).contains("take it back"));
         let awaited = Stands {
             awaited: true,
             ..Stands::default()
