@@ -26,6 +26,7 @@ import { cn } from "@banda/ui/lib/utils"
 import { bindPath, KEYS_FILE, type Move, movesOf } from "../actions/actions"
 import { useLookKeys } from "../look"
 import { device } from "../boot"
+import { usuals } from "../registry"
 
 /** The mods Settings offers first, each with when it fits. */
 const PICKS: readonly { mod: Mod; when: string }[] = [
@@ -47,17 +48,18 @@ const HELD = [
   { one: "super", name: isMac ? "⌘ Command" : "Super" },
 ] as const
 
-/** Banda's keys Settings shows as they read with the mod, by action. */
-const SHOWN = [
+/** Banda's keys Settings shows as they read with the mod, by action: the
+ * window's own, with the Apps' usual ones (`Action.usual`) by their own
+ * titles before the last two. It names no App's. */
+const SHOWN: readonly (readonly [string, string])[] = [
   ["column.next-width", "The column's next width"],
   ["column.maximize", "The column the whole screen wide"],
   ["column.wider", "The column wider"],
   ["workspace.go-1", "Go to workspace 1"],
-  ["task.new", "New Task"],
-  ["terminal.new", "New terminal"],
+  ...usuals.map((action) => [action.id, action.title] as const),
   ["menu.open", "Banda menu"],
   ["pane.close", "Close the Pane"],
-] as const
+]
 
 export function ModCard() {
   const keys = useLookKeys()
