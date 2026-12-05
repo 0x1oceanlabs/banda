@@ -282,6 +282,85 @@ pub struct Page {
     /// Its checks one by one, a re-run counted once: the failed first,
     /// then the running, the passed and the skipped, each by its name.
     pub checks: Vec<Check>,
+    /// The one thing to do next, and why, as the Pane's foot says it
+    /// (ADR 0154, decision 5).
+    pub next: Next,
+    /// The ways its repository lets it merge, the one GitHub picks for the
+    /// Person first; none where the Person may not merge it.
+    pub ways: Vec<Way>,
+    /// The steps its `⋯` holds beside the button's own, each one GitHub
+    /// lets the Person take.
+    pub more: Vec<Step>,
+    /// The commit its branch stands at: a merge lands only this one.
+    pub head_oid: String,
+}
+
+/// What the Pane's one button does next, with the words beside it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "pulls/")]
+pub struct Next {
+    /// None where nothing is the Person's to do here: the words say who
+    /// or what is waited for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub act: Option<Step>,
+    pub why: String,
+}
+
+/// A step the Person takes on a pull request: the foot's button, a way of
+/// its arrow, an item of its `⋯`, or a comment.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[ts(export, export_to = "pulls/")]
+pub enum Step {
+    /// Merges it now, in `way`.
+    Merge {
+        way: Way,
+    },
+    /// GitHub merges it in `way` once it may.
+    MergeWhenReady {
+        way: Way,
+    },
+    /// GitHub no longer merges it by itself.
+    CancelAutoMerge,
+    /// A draft asks to be merged.
+    Ready,
+    /// It goes back to being a draft.
+    Draft,
+    Close,
+    Reopen,
+    /// Deletes its branch on GitHub, once it is merged or closed.
+    DeleteBranch,
+    /// Says `body` in its conversation, as the Person.
+    Comment {
+        body: String,
+    },
+}
+
+/// How a pull request is merged.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[ts(export, export_to = "pulls/")]
+pub enum Way {
+    /// Its commits as one.
+    Squash,
+    /// Its commits, each on the base.
+    Rebase,
+    /// A merge commit.
+    Merge,
+}
+
+/// What `act` is asked: a step on a pull request, by its URL or `#42`.
+#[derive(Clone, Debug, Deserialize, TS, JsonSchema)]
+#[ts(export, export_to = "pulls/")]
+pub struct ActAsk {
+    pub pull: String,
+    pub step: Step,
+    /// The commit the Person saw it at, `Page.head_oid`: a merge of a
+    /// branch pushed since is refused, not landed unseen.
+    #[serde(default)]
+    #[ts(optional)]
+    pub seen: Option<String>,
 }
 
 /// One check of a pull request, its newest run.

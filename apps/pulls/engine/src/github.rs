@@ -4,7 +4,10 @@
 //! an Agent could change (ADR 0083), the engine asks GitHub's API itself,
 //! with the token gh keeps ([`banda_kernel::gh`]).
 
-use crate::model::{Check, Checks, Counted, Page, PullRef, Ran, Review, Said, Snapshot, State};
+use crate::model::{
+    Check, Checks, Counted, Page, PullRef, Ran, Review, Said, Snapshot, State, Step,
+};
+use crate::steps;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
@@ -97,9 +100,41 @@ fn page_query(pull: &PullRef) -> Option<String> {
     let (owner, name) = owner_and_name(&pull.repo)?;
     Some(format!(
         "query {{ viewer {{ login }} repository(owner: \"{owner}\", name: \"{name}\") {{ \
-         pullRequest(number: {}) {{ {FIELDS} {PAGE} }} }} }}",
-        pull.number
+         pullRequest(number: {}) {{ {FIELDS} {PAGE} {} }} }} }}",
+        pull.number,
+        steps::FIELDS
     ))
+}
+
+/// Takes `step` on `pull` as the Person, with their own sign-in
+/// (ADR 0154, decision 5). What GitHub refuses comes back in its words.
+pub async fn act(gh: &Path, pull: &PullRef, step: &Step, seen: Option<&str>) -> Result<(), Missed> {
+    let gone = || {
+        Missed::Failed(format!(
+            "GitHub has no pull request #{} in {}.",
+            pull.number, pull.repo
+        ))
+    };
+    let (owner, name) = owner_and_name(&pull.repo).ok_or_else(gone)?;
+    let guarded = banda_kernel::host::guarded();
+    let ids = asked(
+        gh,
+        &pull.host,
+        &steps::ids_query(owner, name, pull),
+        guarded,
+        api,
+    )
+    .await?;
+    let node = &ids["data"]["repository"]["pullRequest"];
+    let id = node["id"].as_str().ok_or_else(gone)?;
+    let branch = node["headRef"]["id"].as_str();
+    let mutation = steps::mutation(step, id, branch, seen)
+        .ok_or_else(|| Missed::Failed("Its branch is gone already.".into()))?;
+    let answer = asked(gh, &pull.host, &mutation, guarded, api).await?;
+    match steps::refused(&answer) {
+        Some(words) => Err(Missed::Failed(words)),
+        None => Ok(()),
+    }
 }
 
 /// A repository's owner and name, as a query may hold them: none for a
@@ -126,6 +161,22 @@ fn parse_page(answer: &Value, pull: &PullRef, now: i64) -> Option<Page> {
             .unwrap_or_default()
             .to_owned()
     };
+    let checks = checks(
+        node["commits"]["nodes"][0]["commit"]["statusCheckRollup"]["contexts"]["nodes"]
+            .as_array()
+            .map(Vec::as_slice)
+            .unwrap_or_default(),
+    );
+    let ways = steps::ways(&node["repository"]);
+    let standing = steps::Standing {
+        snapshot: &snapshot,
+        checks: &checks,
+        merge_state: node["mergeStateStatus"].as_str().unwrap_or_default(),
+        ways: &ways,
+        may: steps::May::of(node),
+    };
+    let next = steps::next(&standing);
+    let more = steps::more(&standing, &next);
     let comments = node["comments"]["nodes"]
         .as_array()
         .map(Vec::as_slice)
@@ -139,12 +190,11 @@ fn parse_page(answer: &Value, pull: &PullRef, now: i64) -> Option<Page> {
         body: node["body"].as_str().unwrap_or_default().to_owned(),
         created_at: time(&node["createdAt"]).unwrap_or(now),
         snapshot,
-        checks: checks(
-            node["commits"]["nodes"][0]["commit"]["statusCheckRollup"]["contexts"]["nodes"]
-                .as_array()
-                .map(Vec::as_slice)
-                .unwrap_or_default(),
-        ),
+        checks,
+        next,
+        more,
+        ways,
+        head_oid: node["headRefOid"].as_str().unwrap_or_default().to_owned(),
         comments: comments
             .iter()
             .map(|said| Said {

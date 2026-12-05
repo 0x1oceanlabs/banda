@@ -145,7 +145,8 @@ const GIVEN: Record<
     answers: diffAnswers,
     reads: ["Scope", "Base", "Refresh"],
   },
-  // A pull request read through arc's gh: nothing in it but to look.
+  // A draft pull request read through arc's gh, and marked ready for
+  // review there, as the Person, with arc's sign-in.
   "pulls.pull": {
     args: { pull: "https://github.com/o/r/pull/7" },
     answers: (method) =>
@@ -158,7 +159,7 @@ const GIVEN: Record<
             created_at: 0,
             snapshot: {
               state: "open",
-              draft: false,
+              draft: true,
               title: "A change",
               head: "feat/a",
               base: "main",
@@ -176,9 +177,18 @@ const GIVEN: Record<
             checks: [
               { name: "ci/web", ran: "passed", started_at: 0, ended_at: 9 },
             ],
+            next: {
+              act: { kind: "ready" },
+              why: "A draft is not asked to be merged.",
+            },
+            more: [{ kind: "close" }],
+            ways: ["squash"],
+            head_oid: "a1",
           }
         : undefined,
-    gestures: {},
+    gestures: {
+      "it was marked ready": (pane) => pane.click("Ready for review"),
+    },
   },
   // arc's Usage: its tabs, periods and charts only read what arc counted.
   "harnesses.usage": {

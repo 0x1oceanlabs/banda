@@ -9,7 +9,10 @@ A pull request's own Pane, `pulls.pull`, shows one read whole
 (ADR 0154): the module claims the address in its `links`, and the window
 names no App for it. Under the pointer the link has a card, the claim's
 `Card`: its state, checks and review, read as it opens and kept a minute
-(`pane/src/reads.ts`).
+(`pane/src/reads.ts`). Its foot says the one next step and why, which
+the engine works out (`engine/src/steps.rs`, `Page.next`), with the
+merge's other ways and the rest under `⋯`; a step, a comment too, is
+`pulls.act`, the Person's alone, through their own `gh` or token.
 
 ## Where things are
 
