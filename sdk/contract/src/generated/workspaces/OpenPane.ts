@@ -10,8 +10,9 @@ export type OpenPane = {
 kind: string, 
 /**
  * The kind's own, an object, only those that choose what it shows:
- * a Task's ID alone for a Task's Pane, a folder of your Project for
- * Files, a line alone for a terminal.
+ * a Task's ID alone for a Task's Pane, a path and a line alone for a
+ * file, a folder of your Project for Files, a line alone for a
+ * terminal.
  */
 args: JsonValue, 
 /**

@@ -1296,6 +1296,21 @@ fn an_agent_reaches_banda_through_banda_mcp() {
     assert_eq!(deck["panes"][0]["id"], diff, "{arranged}");
     assert_eq!(deck["group"], column["group"], "{deck}");
     assert_eq!(deck["display"], "deck", "{deck}");
+    // A file opens by its path and a line alone: how it shows, and
+    // editing it, are the Person's. Its path is held in no Project
+    // (#1910).
+    let file = |args: Value| json!({ "kind": "files.file", "args": args });
+    let editing = file(json!({ "path": "README.md", "edit": true }));
+    let (error, said) = mcp.call(21, "open_pane", editing);
+    assert!(
+        error && said.starts_with("Refused (forbidden): `edit` is your Person's to give"),
+        "{said}"
+    );
+    let (error, said) = mcp.call(22, "open_pane", file(json!({ "line": 3 })));
+    assert!(error && said.starts_with("Refused (invalid)"), "{said}");
+    let outside = file(json!({ "path": "/etc/hostname", "line": 1 }));
+    let (error, said) = mcp.call(23, "open_pane", outside);
+    assert!(!error, "{said}");
     let (error, said) = mcp.call(
         14,
         "open_pane",

@@ -705,7 +705,7 @@ async fn an_agent_opens_the_diff_and_a_file_with_the_args_that_choose_what_they_
 
     // Staging, reverting and saving wait for the Person's click and typing.
     let staged = json!({ "scope": { "kind": "staged" }, "file": "src/main.rs", "view": {} });
-    let at = json!({ "path": "README.md", "line": 3, "wrap": true, "source": true, "edit": true });
+    let at = json!({ "path": "README.md", "line": 3 });
     for (kind, args) in [("git.diff", staged), ("files.file", at)] {
         let opened = as_agent(kind, args).await.unwrap();
         assert_eq!(opened["new"], true, "{kind}");
