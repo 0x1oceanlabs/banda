@@ -43,6 +43,10 @@ const LOOKS: [Duration; 2] = [Duration::from_millis(250), Duration::from_secs(1)
 const QUIET: Duration = Duration::from_millis(150);
 /// How long a line waits for a prompt at most.
 const PROMPT: Duration = Duration::from_secs(3);
+/// How long a shell Banda marks has to say its first mark: one that says
+/// none by then, as one whose files started another shell, is taken as
+/// one that marks nothing.
+const MARKS_WITHIN: Duration = Duration::from_secs(1);
 
 pub struct Terminal {
     pub project: ProjectId,
@@ -258,11 +262,14 @@ impl Terminal {
     pub async fn type_at_prompt(self: Arc<Self>, line: String) {
         let mut changed = self.changed.subscribe();
         // How much it printed: a size or a title ticks `changed` too.
+        let began = tokio::time::Instant::now();
         let stands = || {
             let now = self.now.lock().unwrap();
-            match now.marked {
+            match now.marks.said {
                 true => now.marks.prompt,
-                false => now.history.place().at > 0,
+                false => {
+                    now.history.place().at > 0 && (!now.marked || began.elapsed() >= MARKS_WITHIN)
+                }
             }
         };
         let prompt = async {

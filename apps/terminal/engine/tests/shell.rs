@@ -35,7 +35,9 @@ async fn each_shell_reads_its_own_files_and_marks_its_prompts_and_commands() {
         tried.push(name);
         let home = tempfile::tempdir().unwrap();
         let home = home.path();
-        write(&home.join(".bashrc"), "echo from-own-rc\n");
+        // A prompt command that ends in `;`, and unset words refused.
+        let bashrc = "echo from-own-rc\nPROMPT_COMMAND=\"history -a; $PROMPT_COMMAND\"\nset -u\n";
+        write(&home.join(".bashrc"), bashrc);
         write(&home.join(".zshenv"), "echo from-own-env\n");
         write(&home.join(".zshrc"), "echo from-own-rc\n");
         write(&home.join(".config/fish/config.fish"), "echo from-own-rc\n");
@@ -50,12 +52,19 @@ async fn each_shell_reads_its_own_files_and_marks_its_prompts_and_commands() {
         let prompt = |screen: &str| screen.contains("\x1b]133;A");
         let (screen, _) = until(&mut watching, prompt).await;
         assert!(screen.contains("from-own-rc"), "{name}: {screen:?}");
-        let typed = "echo zd=[$ZDOTDIR] xdg=[$XDG_DATA_DIRS]; false\r";
+        let typed = match name {
+            "fish" => "echo zd=[$ZDOTDIR] xdg=[$XDG_DATA_DIRS]; false\r",
+            // The Person's bashrc refuses unset words.
+            _ => "echo zd=[${ZDOTDIR-}] xdg=[${XDG_DATA_DIRS-}]; false\r",
+        };
         let write = json!({ "terminal": terminal, "data": typed });
         world.call("terminal.write", write).await.unwrap();
         let ended = |screen: &str| screen.contains("\x1b]133;D;1");
         let (screen, _) = until(&mut watching, ended).await;
         assert!(screen.contains("\x1b]133;C"), "{name}: {screen:?}");
+        for wrong in ["syntax error", "unbound variable", "command not found"] {
+            assert!(!screen.contains(wrong), "{name}: {screen:?}");
+        }
         // What Banda started it with is put back.
         assert!(
             !screen.contains(&format!("zd=[{}", shells.path().display())),
