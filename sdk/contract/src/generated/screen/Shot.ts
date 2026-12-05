@@ -6,7 +6,8 @@ import type { Picture } from "../Picture";
  */
 export type Shot = { 
 /**
- * Which part of the screen it is: the whole screen, or one output.
+ * Which part of the screen it is: the whole screen, one output or
+ * one window.
  */
 part: string, 
 /**

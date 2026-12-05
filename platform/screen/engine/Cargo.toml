@@ -11,6 +11,7 @@ publish.workspace = true
 async-trait.workspace = true
 banda-kernel = { path = "../../../kernel" }
 banda-look = { path = "../../../platform/look/engine" }
+banda-theme = { path = "../../../platform/theme" }
 base64.workspace = true
 image.workspace = true
 schemars.workspace = true

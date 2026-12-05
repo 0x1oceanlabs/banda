@@ -86,13 +86,16 @@ const LOGIN_KEEPS: [&str; 5] = ["HOME", "USER", "LOGNAME", "SHELL", "LANG"];
 /// The session's own variables, which a desktop that does not hand them
 /// to the user manager leaves out of it: taken from the starter where the
 /// manager lacks them, so Agents' shells still reach the ssh agent and the
-/// display.
-const SESSION: [&str; 5] = [
+/// display, with its compositor's socket, which goes with it (Hyprland's
+/// and sway's, for `hyprctl`, `swaymsg` and the screen's windows).
+const SESSION: [&str; 7] = [
     "SSH_AUTH_SOCK",
     "DISPLAY",
     "WAYLAND_DISPLAY",
     "XAUTHORITY",
     "XDG_SESSION_TYPE",
+    "HYPRLAND_INSTANCE_SIGNATURE",
+    "SWAYSOCK",
 ];
 
 /// The XDG variable each place's default is under, in the order of
@@ -502,17 +505,26 @@ const LENT_WITHIN: Duration = Duration::from_secs(2);
 /// own, taken from its starter ([`session`]), the engine has as its own.
 /// Only on Linux, and none where the manager does not answer in time.
 pub fn lent() -> Vec<(String, String)> {
-    if !cfg!(target_os = "linux") {
-        return Vec::new();
-    }
     let own: Vec<(String, String)> = (SESSION.iter())
         .filter_map(|name| Some(((*name).to_owned(), std::env::var(name).ok()?)))
         .collect();
-    lent_by(&own, || {
-        let (tell, hear) = std::sync::mpsc::channel();
-        std::thread::spawn(move || tell.send(User.environment()));
-        hear.recv_timeout(LENT_WITHIN).unwrap_or_default()
-    })
+    lent_by(&own, session_now)
+}
+
+/// The session's variables ([`SESSION`]) as the user manager says them
+/// now: for the screen, where the engine's own do not answer, as they do
+/// not once the desktop started again (ADR 0155). Only on Linux, and none
+/// where the manager does not answer in time.
+pub fn session_now() -> Vec<(String, String)> {
+    if !cfg!(target_os = "linux") {
+        return Vec::new();
+    }
+    let (tell, hear) = std::sync::mpsc::channel();
+    std::thread::spawn(move || tell.send(User.environment()));
+    let manager = hear.recv_timeout(LENT_WITHIN).unwrap_or_default();
+    (SESSION.iter())
+        .filter_map(|name| Some(((*name).to_owned(), given(&manager, name)?)))
+        .collect()
 }
 
 /// What `own` lacks of the [`SESSION`]'s, as `manager` says it, asked
@@ -1140,6 +1152,7 @@ mod tests {
                 ("DISPLAY", ":0"),
                 ("XDG_SESSION_TYPE", "wayland"),
                 ("SSH_AUTH_SOCK", "/run/user/1000/gcr/ssh"),
+                ("HYPRLAND_INSTANCE_SIGNATURE", "abc_1_2"),
             ])
         };
         let own = pairs(&[("SSH_AUTH_SOCK", "/run/user/1000/ssh-agent.socket")]);
@@ -1149,6 +1162,7 @@ mod tests {
                 ("DISPLAY", ":0"),
                 ("WAYLAND_DISPLAY", "wayland-1"),
                 ("XDG_SESSION_TYPE", "wayland"),
+                ("HYPRLAND_INSTANCE_SIGNATURE", "abc_1_2"),
             ])
         );
         // A display of its own is never made up of another session's.

@@ -1203,7 +1203,8 @@ fn an_agent_reaches_banda_through_banda_mcp() {
                 "settings_rename",
                 "problems",
                 "problem",
-                "screen_shot"
+                "screen_shot",
+                "screen_windows"
             ][..],
             &arranging,
             &["skill"]
