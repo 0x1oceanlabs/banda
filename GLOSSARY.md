@@ -279,7 +279,7 @@ named in its `app.toml` with why. Their count only falls (ADR 0062).
 A verb with a version and typed args, such as `show.file@1`, asked for
 without naming who handles it. In v1 one App handles each (ADR 0082). A
 verb is one of Banda's own table, and the action that says it answers
-one handles it (ADR 0157, proposed).
+one handles it (ADR 0157).
 
 **Slot**:
 A place in one App's thing that other Apps fill with Items, such as a
