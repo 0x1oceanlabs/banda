@@ -12785,6 +12785,12 @@ async fn a_window_carries_a_thread_to_another_project_whole_and_its_session_goes
         .await
         .unwrap();
     assert_eq!(came["thread"], thread);
+    // A window that shows it marks it seen meanwhile: it leaves all the
+    // same, and is there as it was packed.
+    work.call(person, "agents.read", json!({ "thread": thread }))
+        .await
+        .unwrap();
+    assert!(work.listed(&thread).await.seen.is_some());
     let leave = json!({ "move": packed["move"], "project": home.project });
     work.call(person, "agents.leave_task", leave).await.unwrap();
 
