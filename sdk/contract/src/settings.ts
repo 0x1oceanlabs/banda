@@ -70,7 +70,9 @@ export const fileClass = (file: string): Class =>
   "device"
 
 /** One value a key may take, and what it means. */
-export type Option = { value: JsonValue; about?: string }
+/** A value a key may take: in the schema's words where it has some
+ * (`title`), and what it means. */
+export type Option = { value: JsonValue; title?: string; about?: string }
 
 /** How a row is changed. */
 export type Control =
@@ -169,7 +171,13 @@ function controlOf(root: Schema, at: Schema): Control {
 function optionsOf(root: Schema, at: Schema): Option[] | undefined {
   if (at.enum) return at.enum.map((value) => ({ value }))
   if (at.const !== undefined) {
-    return [{ value: at.const, about: oneLine(at.description ?? "") }]
+    return [
+      {
+        value: at.const,
+        ...(at.title && { title: at.title }),
+        about: oneLine(at.description ?? ""),
+      },
+    ]
   }
   const ways = at.oneOf ?? at.anyOf
   if (!ways) return undefined

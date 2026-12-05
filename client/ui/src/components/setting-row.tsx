@@ -158,9 +158,12 @@ export type Worded = Option & { words?: string }
 
 function wordsOf(option: Worded): string {
   if (option.words !== undefined) return option.words
+  if (option.title !== undefined) return option.title
   if (option.value === true) return "On"
   if (option.value === false) return "Off"
-  return String(option.value)
+  // The file's word as a Person reads it: `out-of-sight`, Out of sight.
+  const word = String(option.value).replaceAll("-", " ")
+  return word.charAt(0).toUpperCase() + word.slice(1)
 }
 
 /** A few options side by side; more in a list. */
