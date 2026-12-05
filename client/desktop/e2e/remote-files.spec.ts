@@ -49,7 +49,7 @@ const LONG = Array.from(
 const dotOf = (page: Page) =>
   page
     .getByRole("complementary", { name: "Sidebar" })
-    .locator('[data-machine-dot="arc"]')
+    .locator("[data-machines]")
 
 /** arc's part of the sidebar: its label and what it holds. */
 const arcOf = (page: Page) =>

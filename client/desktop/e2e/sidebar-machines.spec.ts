@@ -53,8 +53,7 @@ const cardOf = (scope: Locator, title: string) =>
 const linesOf = (card: Locator) => card.locator(":scope > span")
 
 /** arc's dot in the sidebar's foot. */
-const dotOf = (page: Page, name = "arc") =>
-  sidebarOf(page).locator(`[data-machine-dot="${name}"]`)
+const dotOf = (page: Page) => sidebarOf(page).locator("[data-machines]")
 
 /** The foot's machines, which open their popover. */
 const machinesOf = (page: Page) =>
@@ -315,11 +314,10 @@ test("the foot shows a dot for each machine, this one first; a click lists them 
   await wide(window)
   const machines = machinesOf(page)
   await expect(machines).toBeVisible()
-  // Each machine is a dot and its name, this one first, live and green;
-  // how each stands is in its tooltip and the button's name.
-  const dots = machines.locator("[data-machine-dot]")
-  await expect(dots).toHaveText(["mac", "arc"])
-  await expect(dotOf(page, "this")).toHaveAttribute("title", "mac · this")
+  // One icon and one dot for every machine, green while each is live
+  // (#2036, stage 6): how the other one stands is in its tooltip, and
+  // each is in the button's name, this one first.
+  await expect(machines.locator("i")).toHaveCount(1)
   await expect(dotOf(page)).toHaveAttribute("title", "arc · live", {
     timeout: 60_000,
   })

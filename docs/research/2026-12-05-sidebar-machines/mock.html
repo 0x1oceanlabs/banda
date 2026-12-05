@@ -484,6 +484,26 @@
       .b-dot.is-asks {
         background: var(--attention);
       }
+      .m-one {
+        margin-left: auto;
+        display: inline-flex;
+        width: 28px;
+        height: 28px;
+        align-items: center;
+        justify-content: center;
+        border-radius: var(--control-radius);
+        color: var(--muted-foreground);
+      }
+      .m-one:hover {
+        background: var(--hover);
+        color: var(--foreground);
+      }
+      .m-trio {
+        display: flex;
+        gap: 16px;
+        align-items: flex-end;
+        flex-wrap: wrap;
+      }
       .m-more {
         font-size: var(--meta-size);
         padding: 0 2px;
@@ -554,6 +574,18 @@
           по-русски. Мой выбор отмечен.
         </p>
       </header>
+      <section>
+        <h2>Что выбрал Рома, 5 декабря: одна иконка</h2>
+        <p class="note">
+          «Одной иконкой, как вариант A, только ещё более компактно». Одна
+          кнопка в ряду с остальными: значок машин и одна точка в его углу,
+          которая говорит за все машины сразу. <b>Зелёная</b>, пока все на
+          связи. <b>Серая</b>, когда хоть одна не отвечает. <b>Оранжевая</b>,
+          когда хоть одна просит войти или отказала: это единственное, что
+          требует тебя. Кто именно, говорит подсказка и окошко по клику.
+        </p>
+        <div class="variants" id="one"></div>
+      </section>
       <section>
         <h2>Подножие</h2>
         <div class="variants" id="variants"></div>
@@ -772,6 +804,18 @@
           both((machines) => list + foot(now(machines))),
           "Точка и имя в одной строке с кнопками: имена режутся, при семи машинах остаются одни точки с обрывками."
         )
+      // Roma's pick: one icon for every machine, one dot for them all.
+      const single = (state, tip) =>
+        `<button class="m-one" title="${tip}"><span class="m-mi">${i("server", 16)}${dot(state)}</span></button>`
+      const lab = (words, inner) =>
+        `<div class="m-col"><span class="m-lab">${words}</span>${side(inner)}</div>`
+      document.getElementById("one").innerHTML = variant(
+        "picked",
+        "Одна иконка, одна точка",
+        `<div class="m-trio">${lab("все на связи", list + foot(single("", "Machines: 4, all live")))}${lab("mac не отвечает", list + foot(single("is-away", "Machines: mac away")))}${lab("ci-runner просит войти", list + foot(single("is-asks", "Machines: ci-runner asks")))}</div>`,
+        "Занимает места как любая кнопка подножия, сколько бы машин ни было. Зелёная точка остаётся: она значит «все машины на связи».",
+        "Выбор Ромы"
+      )
       document.getElementById("pop").innerHTML = pop
 
       BandaIcons.scan()

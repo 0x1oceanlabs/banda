@@ -404,8 +404,7 @@ const arcOf = (page: Page) =>
 
 /** arc's dot in the sidebar's foot (ADR 0098, decision 18): how it
  * stands, and in its tooltip how long it has been out of reach. */
-const dotOf = (page: Page) =>
-  sidebarOf(page).locator('[data-machine-dot="arc"]')
+const dotOf = (page: Page) => sidebarOf(page).locator("[data-machines]")
 /** What arc's dot says away: since when the window last heard it, by a
  * card's short steps. */
 const AWAY = /^arc · away( \d+[smhd])?$/
