@@ -37,12 +37,41 @@ function rangesOf(root: HTMLElement, query: string): Range[] {
   return ranges
 }
 
+/** The `overflow` of a box the Person can scroll. */
+const SCROLLS = new Set(["auto", "scroll"])
+
+/** How long an entry takes to open, and a little more: what Find opened
+ * is shown again once it has its height. */
+const OPENED_AFTER = 260
+
 /** Scrolls the scroller around `range` so it shows, a third down. */
 function reveal(root: HTMLElement, range: Range) {
   const view = root.querySelector<HTMLElement>(
     "[data-slot=message-scroller-viewport]"
   )
   if (!view) return
+  // Inside a box that scrolls by itself, as what a command printed, the
+  // box shows it first.
+  for (
+    let box = range.startContainer.parentElement;
+    box && box !== view;
+    box = box.parentElement
+  ) {
+    // Never one that only cuts what it holds, as a long message's.
+    const { overflowX, overflowY } = getComputedStyle(box)
+    const around = box.getBoundingClientRect()
+    const found = range.getBoundingClientRect()
+    if (
+      SCROLLS.has(overflowY) &&
+      (found.top < around.top || found.bottom > around.bottom)
+    )
+      box.scrollTop += found.top - around.top - around.height / 3
+    if (
+      SCROLLS.has(overflowX) &&
+      (found.left < around.left || found.right > around.right)
+    )
+      box.scrollLeft += found.left - around.left - around.width / 3
+  }
   const box = view.getBoundingClientRect()
   const found = range.getBoundingClientRect()
   if (found.top >= box.top && found.bottom <= box.bottom) return
@@ -76,20 +105,27 @@ export function useFound(
       shown.current = undefined
       return unmark()
     }
-    const frame = requestAnimationFrame(() => {
+    // It scrolls when the Person looks for something new, not as the
+    // Thread grows.
+    const looking = `${query}\n${at}`
+    const fresh = shown.current !== looking
+    const mark = () => {
       const ranges = rangesOf(element, query)
       counted.set(ranges.length)
       CSS.highlights.set(FOUND, new Highlight(...ranges))
+      shown.current = looking
       if (ranges.length === 0) return CSS.highlights.delete(CURRENT)
       const current = ranges[round(at, ranges.length)]
       CSS.highlights.set(CURRENT, new Highlight(current))
-      // It scrolls when the Person looks for something new, not as the
-      // Thread grows.
-      const looking = `${query}\n${at}`
-      if (shown.current !== looking) reveal(element, current)
-      shown.current = looking
-    })
-    return () => cancelAnimationFrame(frame)
+      if (fresh) reveal(element, current)
+    }
+    const frame = requestAnimationFrame(mark)
+    // And once what it opened stands at its height.
+    const opened = fresh ? setTimeout(mark, OPENED_AFTER) : undefined
+    return () => {
+      cancelAnimationFrame(frame)
+      clearTimeout(opened)
+    }
   }, [counted, root, query, at, version])
   useEffect(() => unmark, [])
   const count = useSyncExternalStore(counted.listen, counted.get)

@@ -2,7 +2,7 @@ import type { Event } from "@banda/contract"
 import { expect, test } from "vitest"
 import { event, person, subagent as lane } from "../testing"
 import { apply, EMPTY } from "./state"
-import { holds } from "./findIn"
+import { folds, holds } from "./findIn"
 import { byId } from "./subagents"
 import { timeline } from "./timeline"
 
@@ -32,6 +32,80 @@ test("a folded turn holds the words its work shows, in any case", () => {
   // The reply stays outside the fold.
   expect(holds(fold, "done")).toBe(false)
   expect(holds(fold, "")).toBe(false)
+})
+
+test("Find reads what a tool call read, changed and printed, and a thought's text, and says which entry folds it", () => {
+  const state = [
+    event(
+      "message.posted",
+      { item: "m", turn: "u", text: "hi", images: [] },
+      { author: person }
+    ),
+    event("turn.started", { turn: "u" }),
+    event("thought.grew", { item: "t", turn: "u", text: "Read the Notes" }),
+    event("tool.started", {
+      item: "a",
+      turn: "u",
+      title: "Run the tests",
+      tool: "execute",
+      status: "completed",
+      content: [
+        { kind: "text", text: "3 Passed" },
+        { kind: "diff", path: "src/keys.ts", old: "let was", new: "const now" },
+      ],
+    }),
+    event("tool.output", { item: "a", text: "error: Disk full", cut: false }),
+    event("reply.grew", { item: "r", turn: "u", text: "Done." }),
+    event("turn.ended", { turn: "u", state: "done" }),
+  ].reduce(apply, EMPTY)
+  const fold = timeline(state, "Claude").find((line) => line.kind === "fold")!
+  for (const words of [
+    "passed",
+    "KEYS.ts",
+    "let was",
+    "const now",
+    "disk full",
+  ])
+    expect(holds(fold, words), words).toBe(true)
+  const item = (id: string) => state.items.find((one) => one.id === id)!
+  // The call opens for what it folds, not for its own line's words.
+  expect(folds(item("a"), "disk FULL")).toBe(true)
+  expect(folds(item("a"), "run the tests")).toBe(false)
+  expect(folds(item("t"), "notes")).toBe(true)
+  expect(folds(item("r"), "done")).toBe(false)
+  expect(folds(item("a"), "")).toBe(false)
+  // One or two letters open nothing: they are in nearly every output.
+  expect(folds(item("a"), "di")).toBe(false)
+})
+
+test("Find opens a change only for the lines its diff shows", () => {
+  const far = Array.from({ length: 40 }, (_, n) => `line ${n}`)
+  const state = [
+    event("turn.started", { turn: "u" }),
+    event("tool.started", {
+      item: "a",
+      turn: "u",
+      title: "Edit keys.ts",
+      tool: "edit",
+      status: "completed",
+      content: [
+        {
+          kind: "diff",
+          path: "src/keys.ts",
+          old: [...far, "let was"].join("\n"),
+          new: [...far, "const now"].join("\n"),
+        },
+      ],
+    }),
+  ].reduce(apply, EMPTY)
+  const call = state.items.find((one) => one.id === "a")!
+  expect(folds(call, "const now")).toBe(true)
+  // Near the change, so shown; far from it, so not.
+  expect(folds(call, "line 39")).toBe(true)
+  expect(folds(call, "line 20")).toBe(false)
+  // The folder and the name are drawn apart.
+  expect(folds(call, "keys.ts")).toBe(true)
+  expect(folds(call, "src/keys")).toBe(false)
 })
 
 test("Find matches a sub-agent row's label, role and report's first line, never its now", () => {

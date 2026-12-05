@@ -1,4 +1,4 @@
-import { Fragment, useMemo } from "react"
+import { Fragment, useMemo, useState } from "react"
 import type {
   Exit,
   Output,
@@ -60,6 +60,7 @@ export function ToolCall({
   onOpenDiff,
   turn,
   asks = false,
+  found = false,
 }: {
   tool: Tool
   reader: ImageReader
@@ -69,7 +70,10 @@ export function ToolCall({
   turn?: TurnState
   /** A Question of its turn is open, and this call waits on it. */
   asks?: boolean
+  /** What it folds holds what the Person looks for: it opens. */
+  found?: boolean
 }) {
+  const [open, setOpen] = useState(false)
   const screen = looks(tool)
   const Icon = screen ? EyeIcon : TOOL_ICONS[tool.tool]
   const now = outcome(tool, turn, asks)
@@ -136,7 +140,7 @@ export function ToolCall({
     )
   return (
     <Trace>
-      <TraceCollapsible>
+      <TraceCollapsible open={open || found} onOpenChange={setOpen}>
         <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
         <TraceCollapsibleContent inset className="flex flex-col gap-2">
           {shown.map((part, at) => {

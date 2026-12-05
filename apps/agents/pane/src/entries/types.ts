@@ -27,6 +27,8 @@ export type EntryFacts = {
   took?: number
   /** Whether the Agent is still writing it. */
   live: boolean
+  /** It folds words the Person looks for, so it opens to show them. */
+  found?: boolean
   /** The other Thread whose Agent wrote it, if one did. */
   writer?: ListedThread | "gone"
   /** A reply's turn, to fork at its end; null when it may not yet. */
