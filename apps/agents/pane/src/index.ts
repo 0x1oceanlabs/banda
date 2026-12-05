@@ -182,6 +182,14 @@ export const agents = defineModule({
     ...zoomActions(THREAD, "agents.task", "the Task", "Task"),
     details,
     thread("find", "Find in the Task", { code: "KeyF", primary: true }),
+    thread("message-previous", "Go to your message before", {
+      code: "ArrowUp",
+      primary: true,
+    }),
+    thread("message-next", "Go to your next message, or to the Task's end", {
+      code: "ArrowDown",
+      primary: true,
+    }),
     // T3 Code's keys for the provider, on Ctrl (⌘): Banda's Mod+Shift+↑/↓
     // move the Pane (ADR 0078, decision 11).
     thread(

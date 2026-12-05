@@ -293,7 +293,7 @@ export function Transcript({
           </MessageScrollerContent>
         </MessageScrollerViewport>
         <ScrollToEnd queued={waits.length} forYou={forYou} />
-        <Minimap messages={messages} />
+        <Minimap messages={messages} viewport={viewport} />
         <ScrollPlace
           thread={lane?.id ?? thread}
           viewport={viewport}

@@ -278,6 +278,30 @@
       "scope": "task"
     },
     {
+      "id": "agents.task.message-previous",
+      "title": "Go to your message before",
+      "section": "Task",
+      "keys": [
+        {
+          "code": "ArrowUp",
+          "primary": true
+        }
+      ],
+      "scope": "task"
+    },
+    {
+      "id": "agents.task.message-next",
+      "title": "Go to your next message, or to the Task's end",
+      "section": "Task",
+      "keys": [
+        {
+          "code": "ArrowDown",
+          "primary": true
+        }
+      ],
+      "scope": "task"
+    },
+    {
       "id": "agents.task.account-previous",
       "title": "Move the Task to the previous account of its Harness",
       "section": "Task",
