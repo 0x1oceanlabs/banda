@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, test } from "vitest"
-import { counts, type Line, lineDiff, parts } from "./diff"
+import { counts, type Line, lineDiff, parts, patch } from "./diff"
 
 /** `apps/agents/changed-lines.json`: how many lines a change of a file
  * added and removed. The engine's copy of the count, `counted()` in
@@ -78,4 +78,23 @@ test("a change counts as the card counts it: many lines", () => {
     added: many.added,
     removed: many.removed,
   })
+})
+
+test("a change is copied as its path and the lines it shows, signed as a patch", () => {
+  const before = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"]
+  const after = [...before.slice(0, 8), "I", "j", "k"]
+  expect(patch("src/x.ts", lineDiff(before.join("\n"), after.join("\n")))).toBe(
+    [
+      "src/x.ts",
+      "⋯ 5 unchanged lines",
+      " f",
+      " g",
+      " h",
+      "-i",
+      "+I",
+      " j",
+      "+k",
+      "",
+    ].join("\n")
+  )
 })

@@ -1,5 +1,6 @@
 import type { Failure } from "@banda/contract/agents"
 import { Button } from "@banda/ui/components/button"
+import { CopyButton } from "@banda/ui/components/copy-button"
 import {
   Trace,
   TraceIcon,
@@ -48,6 +49,8 @@ export function EndedLine({ line, facts }: LineProps<"ended">) {
   if (failure?.class === "usage_limit") return <LimitPassed turn={turn} />
   const signsIn = failure?.class === "sign_in" && onRetry !== undefined
   const advice = !signsIn && failure && adviceFor(failure)
+  // What a failure said, to paste elsewhere: an issue, another Task.
+  const said = failed ? turn.reason : undefined
   return (
     <Trace>
       <TraceLine
@@ -61,7 +64,7 @@ export function EndedLine({ line, facts }: LineProps<"ended">) {
           {turn.reason ?? (failed ? "This turn failed." : "Stopped.")}
         </TraceTitle>
       </TraceLine>
-      {(advice || onRetry) && (
+      {(advice || onRetry || said) && (
         <div className="flex flex-wrap items-center gap-2 pl-6">
           {advice && (
             <span className="text-meta text-muted-foreground">{advice}</span>
@@ -76,6 +79,13 @@ export function EndedLine({ line, facts }: LineProps<"ended">) {
               <RotateCcwIcon data-icon="inline-start" />
               Try again
             </Button>
+          )}
+          {said && (
+            <CopyButton
+              text={said}
+              label="Copy what it said"
+              className="text-muted-foreground"
+            />
           )}
         </div>
       )}

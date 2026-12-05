@@ -122,6 +122,22 @@ export function parts(diff: Line[], context = 3): (Line | Gap)[] {
   return out
 }
 
+/** What a gap says: "⋯ 3 unchanged lines". */
+export function gapWords({ lines }: Gap): string {
+  return `⋯ ${lines} unchanged ${lines === 1 ? "line" : "lines"}`
+}
+
+const PATCH_SIGNS = { same: " ", added: "+", removed: "-" } as const
+
+/** A change as text to paste elsewhere: its path, then the lines the
+ * window shows of it, each with a patch's sign. */
+export function patch(path: string, diff: Line[]): string {
+  const shown = parts(diff).map((part) =>
+    part.kind === "gap" ? gapWords(part) : PATCH_SIGNS[part.kind] + part.text
+  )
+  return [path, ...shown].join("\n") + "\n"
+}
+
 /** How many lines a change added and removed. */
 export function counts(diff: Line[]): { added: number; removed: number } {
   return {
