@@ -4,7 +4,7 @@
 //! ```text
 //! clients/
 //!   app.toml          its id, name, about, version, api, and entry
-//!   methods.json      its methods, as data
+//!   methods.json      its methods and its events, as data
 //!   migrations/       001.sql, 002.sql, …: its tables, one step a file
 //!   worker.mjs        its code, the entry
 //! ```
@@ -154,6 +154,37 @@ struct Written {
     ui: bool,
 }
 
+/// One event of `methods.json`, as it is written.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WrittenEvent {
+    /// `event`: what tells it from a method.
+    #[allow(dead_code)]
+    kind: String,
+    about: String,
+    major: Option<u32>,
+    payload: Option<Value>,
+    #[serde(default)]
+    published: bool,
+}
+
+/// One event an App says with its commands (ADR 0147, decision 4),
+/// checked.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Event {
+    /// Without the App's prefix: `added`.
+    pub name: String,
+    /// What happened, in words.
+    pub about: String,
+    /// The version it is written with: within one, its payload only adds.
+    pub major: u32,
+    /// The JSON Schema of its payload, an object's.
+    pub payload: Value,
+    /// Whether another App may hear it (ADR 0082, decision 5). Nothing
+    /// hears one yet.
+    pub published: bool,
+}
+
 /// One method an App gives, checked.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Declared {
@@ -188,6 +219,8 @@ pub struct Folder {
     pub web: Option<Address>,
     /// Its methods, by name.
     pub methods: Vec<Declared>,
+    /// The events its commands may say, by name.
+    pub events: Vec<Event>,
     /// Its migration steps, in order: `migrations/001.sql` first.
     pub migrations: Vec<String>,
     /// What it asks its Person for as it is installed, by name.
@@ -365,7 +398,7 @@ impl Folder {
             }
             None => {}
         }
-        let (methods, migrations) = match &entry {
+        let ((methods, events), migrations) = match &entry {
             Some(entry) => {
                 let inside = Path::new(entry)
                     .components()
@@ -376,7 +409,7 @@ impl Folder {
                         format!("entry is {entry:?}, and that is no file in the App's folder."),
                     ));
                 }
-                (methods(folder, &id)?, migrations(folder)?)
+                (declared(folder, &id)?, migrations(folder)?)
             }
             // A site alone: no code, so no methods for it to answer and
             // no tables for it to keep.
@@ -389,7 +422,7 @@ impl Folder {
                         ));
                     }
                 }
-                (Vec::new(), Vec::new())
+                ((Vec::new(), Vec::new()), Vec::new())
             }
             None => {
                 return Err(invalid(
@@ -400,6 +433,7 @@ impl Folder {
         };
         Ok(Folder {
             methods,
+            events,
             migrations,
             web,
             id,
@@ -433,6 +467,11 @@ impl Folder {
     /// The method it declares by this name.
     pub fn declared(&self, name: &str) -> Option<&Declared> {
         self.methods.iter().find(|declared| declared.name == name)
+    }
+
+    /// The event it declares by this name.
+    pub fn event(&self, name: &str) -> Option<&Event> {
+        self.events.iter().find(|event| event.name == name)
     }
 
     /// The name an Agent calls `method` by, as a tool.
@@ -510,23 +549,111 @@ impl Folder {
     }
 }
 
-/// The methods `methods.json` declares, by name.
-fn methods(folder: &Path, id: &str) -> Result<Vec<Declared>, Refusal> {
-    let written: BTreeMap<String, Value> =
-        serde_json::from_str(&text(folder, METHODS)?).map_err(|error| {
-            invalid(
-                METHODS,
-                format!("it is an object of methods by name: {error}."),
-            )
-        })?;
+/// `methods.json` as it is written: what it declares by name, in its
+/// order, a name written twice kept twice, so it is refused and neither is
+/// lost.
+struct Named(Vec<(String, Value)>);
+
+impl<'de> Deserialize<'de> for Named {
+    fn deserialize<D: serde::Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        struct Pairs;
+        impl<'de> serde::de::Visitor<'de> for Pairs {
+            type Value = Named;
+            fn expecting(&self, says: &mut std::fmt::Formatter) -> std::fmt::Result {
+                says.write_str("an object")
+            }
+            fn visit_map<A: serde::de::MapAccess<'de>>(
+                self,
+                mut map: A,
+            ) -> Result<Named, A::Error> {
+                let mut pairs = Vec::new();
+                while let Some(pair) = map.next_entry()? {
+                    pairs.push(pair);
+                }
+                Ok(Named(pairs))
+            }
+        }
+        from.deserialize_map(Pairs)
+    }
+}
+
+/// The schema of an object with nothing said of what it holds: what a
+/// method's params and an event's payload are when left out.
+fn any_object() -> Value {
+    json!({ "type": "object", "properties": {} })
+}
+
+/// The methods and the events `methods.json` declares, each by name.
+fn declared(folder: &Path, id: &str) -> Result<(Vec<Declared>, Vec<Event>), Refusal> {
+    let Named(mut written) = serde_json::from_str(&text(folder, METHODS)?).map_err(|error| {
+        invalid(
+            METHODS,
+            format!("it is an object of methods and events by name: {error}."),
+        )
+    })?;
+    // By name, as they have always been listed: a name written twice is
+    // then beside itself.
+    written.sort_by(|one, other| one.0.cmp(&other.0));
+    if let Some(twice) = written.windows(2).find(|pair| pair[0].0 == pair[1].0) {
+        return Err(invalid(
+            METHODS,
+            format!(
+                "{}: it is written twice: a method and an event each have a name of their own.",
+                twice[0].0
+            ),
+        ));
+    }
     let mut methods = Vec::with_capacity(written.len());
+    let mut events = Vec::new();
     for (name, method) in written {
         let wrong = |why: String| invalid(METHODS, format!("{name}: {why}"));
         if !method_name(&name) {
             return Err(wrong(
-                "a method's name starts with a lowercase letter, then letters, digits and _."
+                "a method's name, and an event's, starts with a lowercase letter, then letters, digits and _."
                     .into(),
             ));
+        }
+        let kind = method.get("kind").and_then(Value::as_str);
+        if kind.is_some_and(|kind| !["call", "command", "view", "event"].contains(&kind)) {
+            return Err(wrong(
+                "kind is \"call\", \"command\", \"view\" or \"event\".".into(),
+            ));
+        }
+        // An event is written beside the methods, and is told from one by
+        // its kind.
+        if kind == Some("event") {
+            let WrittenEvent {
+                kind: _,
+                about,
+                major,
+                payload,
+                published,
+            } = serde_json::from_value(method).map_err(|error| wrong(format!("{error}.")))?;
+            if about.trim().is_empty() {
+                return Err(wrong(
+                    "about is empty: say in words what happened, for what hears the event reads it."
+                        .into(),
+                ));
+            }
+            let major = major.unwrap_or(1);
+            if major == 0 {
+                return Err(wrong("major is 1 or more: 1 when left out.".into()));
+            }
+            let payload = payload.unwrap_or_else(any_object);
+            if payload.get("type") != Some(&json!("object")) {
+                return Err(wrong(
+                    "payload is a JSON Schema of an object, with \"type\": \"object\": what the event holds, by name."
+                        .into(),
+                ));
+            }
+            events.push(Event {
+                name,
+                about: about.trim().to_owned(),
+                major,
+                payload,
+                published,
+            });
+            continue;
         }
         let Written {
             kind,
@@ -536,9 +663,6 @@ fn methods(folder: &Path, id: &str) -> Result<Vec<Declared>, Refusal> {
             tool,
             ui,
         } = serde_json::from_value(method).map_err(|error| wrong(format!("{error}.")))?;
-        if kind == Kind::Stream {
-            return Err(wrong("kind is \"call\", \"command\" or \"view\".".into()));
-        }
         if ui && kind != Kind::Command {
             return Err(wrong(
                 "\"ui\" marks a command a control of the App's screen may send: this is no command."
@@ -564,7 +688,7 @@ fn methods(folder: &Path, id: &str) -> Result<Vec<Declared>, Refusal> {
         if matches!(right, Right::Decide | Right::Run) {
             return Err(wrong("right is \"read\", \"write\" or \"manage\".".into()));
         }
-        let params = params.unwrap_or_else(|| json!({ "type": "object", "properties": {} }));
+        let params = params.unwrap_or_else(any_object);
         if params.get("type") != Some(&json!("object")) {
             return Err(wrong(format!(
                 "params is a JSON Schema of an object, with \"type\": \"object\": {id}.{name} takes its params by name."
@@ -582,7 +706,7 @@ fn methods(folder: &Path, id: &str) -> Result<Vec<Declared>, Refusal> {
             ui,
         });
     }
-    Ok(methods)
+    Ok((methods, events))
 }
 
 /// The steps in `migrations/`, `001.sql` first, with none left out. An App
@@ -655,7 +779,11 @@ mod tests {
                      "params": { "type": "object", "required": ["name"] } },
             "purge": { "kind": "command", "right": "manage", "about": "Forgets all.", "tool": false },
             "find": { "kind": "call", "about": "The clients in a city." },
-            "home": { "kind": "view", "about": "The clients, and a form to add one." }
+            "home": { "kind": "view", "about": "The clients, and a form to add one." },
+            "added": { "kind": "event", "about": " A client was added. " },
+            "merged": { "kind": "event", "about": "Two clients became one.", "major": 2,
+                        "published": true,
+                        "payload": { "type": "object", "required": ["into"] } }
         }"#;
         let dir = app(&[
             (METHODS, methods),
@@ -683,6 +811,21 @@ mod tests {
                 ("purge", Kind::Command, Right::Manage, false),
             ]
         );
+        // Its events are beside its methods, and are none of them: an
+        // event is version 1 and the App's own unless it says so.
+        assert_eq!(
+            read.event("added"),
+            Some(&Event {
+                name: "added".into(),
+                about: "A client was added.".into(),
+                major: 1,
+                payload: json!({ "type": "object", "properties": {} }),
+                published: false,
+            })
+        );
+        let merged = read.event("merged").unwrap();
+        assert_eq!((merged.major, merged.published), (2, true));
+        assert_eq!(read.events.len(), 2);
         // Only the command marked so may be sent from the App's screen.
         let ui: Vec<_> = (read.methods.iter()).filter(|m| m.ui).collect();
         assert_eq!(ui.len(), 1);
@@ -725,7 +868,7 @@ mod tests {
             let (from, to) = change.split_once(" -> ").unwrap();
             MANIFEST_OK.replace(from, to)
         };
-        let cases: [(&str, String, &str); 25] = [
+        let cases: [(&str, String, &str); 31] = [
             (
                 MANIFEST,
                 manifest("\"clients\" -> \"Clients2\""),
@@ -818,7 +961,7 @@ mod tests {
             (
                 METHODS,
                 "[]".into(),
-                "methods.json: it is an object of methods by name",
+                "methods.json: it is an object of methods and events by name",
             ),
             (
                 METHODS,
@@ -829,6 +972,17 @@ mod tests {
                 METHODS,
                 r#"{ "find": { "kind": "stream", "about": "x" } }"#.into(),
                 "methods.json: find: kind is",
+            ),
+            (
+                METHODS,
+                r#"{ "added": { "kind": "fact", "about": "x" } }"#.into(),
+                "methods.json: added: kind is \"call\", \"command\", \"view\" or \"event\".",
+            ),
+            (
+                METHODS,
+                r#"{ "add": { "kind": "command", "about": "x" }, "add": { "kind": "event", "about": "x" } }"#
+                    .into(),
+                "methods.json: add: it is written twice",
             ),
             (
                 METHODS,
@@ -855,6 +1009,27 @@ mod tests {
                 METHODS,
                 r#"{ "find": { "kind": "call", "about": "x", "ui": true } }"#.into(),
                 "methods.json: find: \"ui\" marks a command",
+            ),
+            (
+                METHODS,
+                r#"{ "added": { "kind": "event", "about": " " } }"#.into(),
+                "methods.json: added: about is empty: say in words what happened",
+            ),
+            (
+                METHODS,
+                r#"{ "added": { "kind": "event", "about": "x", "major": 0 } }"#.into(),
+                "methods.json: added: major is 1 or more",
+            ),
+            (
+                METHODS,
+                r#"{ "added": { "kind": "event", "about": "x", "payload": { "type": "array" } } }"#
+                    .into(),
+                "methods.json: added: payload is a JSON Schema of an object",
+            ),
+            (
+                METHODS,
+                r#"{ "added": { "kind": "event", "about": "x", "right": "read" } }"#.into(),
+                "methods.json: added: unknown field `right`",
             ),
         ];
         for (file, text, words) in cases {

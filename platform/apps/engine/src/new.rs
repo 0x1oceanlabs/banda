@@ -16,8 +16,9 @@ const WORKER: &str = r#"// __NAME__'s code. Banda calls each method of methods.j
 //   project                the Project it calls in: { id, folder }
 //
 // A method answers { answer, write, emit }. Banda does the writing: `write`
-// is statements on this App's tables (`__ID___…`), `emit` its events, and
-// a command's are kept in one transaction, once. A call writes nothing.
+// is statements on this App's tables (`__ID___…`), `emit` its events, each
+// declared in methods.json, and a command's are kept in one transaction,
+// once. A call writes nothing.
 // What a Person reads and edits themselves, write as files in
 // project.folder; what the App keeps for itself, in its tables. One
 // process serves every Project and caller, its calls side by side: keep
@@ -54,6 +55,15 @@ const METHODS_JSON: &str = r#"{
   "list": {
     "kind": "call",
     "about": "Every item kept, the oldest first."
+  },
+  "added": {
+    "kind": "event",
+    "about": "An item was added: say here what happened. A command emits only the events declared here.",
+    "payload": {
+      "type": "object",
+      "properties": { "text": { "type": "string" } },
+      "required": ["text"]
+    }
   }
 }
 "#;

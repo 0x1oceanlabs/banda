@@ -302,6 +302,30 @@ async fn what_goes_wrong_in_an_app_stays_in_that_app() {
     let peeked = call("trouble.peek", json!({})).await.unwrap();
     let refused = peeked["refused"].as_str().unwrap();
     assert!(refused.contains("prohibited"), "{peeked}");
+    // An event the App does not declare is refused, and nothing of the
+    // command is kept; so is one of another version than it declared, or
+    // with a payload that does not fit.
+    for (method, params, why) in [
+        (
+            "trouble.blurt",
+            json!({ "word": "two" }),
+            "trouble.blurt failed: it emitted \"shouted\", an event methods.json does not declare: add \"shouted\": { \"kind\": \"event\", \"about\": … } there.",
+        ),
+        (
+            "trouble.mumble",
+            json!({ "word": "two", "version": 1, "payload": { "word": "two" } }),
+            "trouble.mumble failed: it emitted \"said\" with a version that is not its major in methods.json, 2: leave version out.",
+        ),
+        (
+            "trouble.mumble",
+            json!({ "word": "two" }),
+            "trouble.mumble failed: it emitted \"said\", and its payload.word is required.",
+        ),
+    ] {
+        let refused = call(method, params).await.unwrap_err();
+        assert_eq!((refused.code, &*refused.message), (Code::Internal, why));
+    }
+    assert_eq!(kept().await, json!(["one"]));
     // A call writes nothing.
     let scribbled = call("trouble.scribble", json!({ "word": "three" }))
         .await
@@ -366,6 +390,15 @@ async fn what_goes_wrong_in_an_app_stays_in_that_app() {
         mess.message,
         "trouble.mess failed: its Tree does not read. children[0] (Tabel): there is no such node: the nodes are Card, Grid, Tabs, Accordion, Dialog, Table, List, Chart, Stat, Progress, Form, Button, Link, Badge, Alert, Empty, Separator and Markdown."
     );
+
+    // An event the App declared is written with the major it gave it.
+    let said = json!({ "word": "two", "payload": { "word": "two" } });
+    call("trouble.mumble", said).await.unwrap();
+    assert_eq!(kept().await, json!(["one", "two"]));
+    let log = host.kernel.project(work.id).await.unwrap();
+    let events = log.events_after(0, Default::default(), 10).await.unwrap();
+    let said = events.iter().find(|event| event.kind == "said").unwrap();
+    assert_eq!((&*said.module, said.version), ("trouble", 2));
 }
 
 #[tokio::test]

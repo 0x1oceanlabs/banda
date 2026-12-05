@@ -1,6 +1,7 @@
 //! A method's params, held to the JSON Schema its App declares for them
 //! before the method runs, so an App's code is handed what it said it
-//! takes. The engine reads the words an App's Form is made from too:
+//! takes; an event's payload is held so too, before it is written. The
+//! engine reads the words an App's Form is made from too:
 //! `type`, `enum`, `required`, `properties`, `additionalProperties:
 //! false` and `items`. The rest of JSON Schema (a pattern, a range, a
 //! format, `oneOf`) it lets through: the App checks that itself.
@@ -13,7 +14,8 @@ pub(crate) fn check(schema: &Value, value: &Value) -> Result<(), String> {
     fits(schema, value, "params")
 }
 
-fn fits(schema: &Value, value: &Value, at: &str) -> Result<(), String> {
+/// As [`check`], for a value named `at` in what is said of it.
+pub(crate) fn fits(schema: &Value, value: &Value, at: &str) -> Result<(), String> {
     if let Some(wanted) = schema.get("type") {
         let one = std::slice::from_ref(wanted);
         let wanted = wanted.as_array().map_or(one, Vec::as_slice);
@@ -50,7 +52,7 @@ fn fits(schema: &Value, value: &Value, at: &str) -> Result<(), String> {
         for (name, field) in fields {
             match declared.and_then(|declared| declared.get(name)) {
                 Some(schema) => fits(schema, field, &format!("{at}.{name}"))?,
-                None if closed => return Err(format!("{at}.{name} is not a param it takes")),
+                None if closed => return Err(format!("{at}.{name} is not one it declares")),
                 None => {}
             }
         }
@@ -131,7 +133,7 @@ mod tests {
             ),
             (
                 json!({ "name": "Ada", "more": 1 }),
-                "params.more is not a param it takes",
+                "params.more is not one it declares",
             ),
         ] {
             assert_eq!(check(&schema, &params), Err(why.to_owned()), "{params}");

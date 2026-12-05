@@ -57,5 +57,28 @@
   "home": {
     "kind": "view",
     "about": "The clients, with how many notes each has, and a form to add one."
+  },
+  "added": {
+    "kind": "event",
+    "about": "A client was added. Its subject is the client's id.",
+    "payload": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "integer" },
+        "name": { "type": "string" },
+        "city": { "type": ["string", "null"] },
+        "email": { "type": ["string", "null"] }
+      },
+      "required": ["id", "name"]
+    }
+  },
+  "noted": {
+    "kind": "event",
+    "about": "A note was written on a client. Its subject is the client's id.",
+    "payload": {
+      "type": "object",
+      "properties": { "text": { "type": "string" } },
+      "required": ["text"]
+    }
   }
 }

@@ -18,5 +18,23 @@
     "about": "Who calls, and in which Project.",
     "tool": false
   },
-  "mess": { "kind": "view", "about": "A screen that is no Tree." }
+  "mess": { "kind": "view", "about": "A screen that is no Tree." },
+  "blurt": {
+    "kind": "command",
+    "about": "Keeps a word, and emits an event it does not declare."
+  },
+  "mumble": {
+    "kind": "command",
+    "about": "Keeps a word, and emits its event as it is told to."
+  },
+  "said": {
+    "kind": "event",
+    "about": "A word was said.",
+    "major": 2,
+    "payload": {
+      "type": "object",
+      "properties": { "word": { "type": "string" } },
+      "required": ["word"]
+    }
+  }
 }
