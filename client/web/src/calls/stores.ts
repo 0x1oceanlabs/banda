@@ -65,9 +65,18 @@ export function takeLeft(
   left: readonly Left[],
   heard = Date.now()
 ): void {
-  if (left.length === 0) return
-  const moved = left.map((one) => ({ ...one, from, heard }))
-  stores.moved.set([...stores.moved.get(), ...moved])
+  // One it waits for already is not kept twice: a list read again says
+  // each anew.
+  const kept = stores.moved.get()
+  const moved = left
+    .filter(
+      ({ item, to }) =>
+        !kept.some(
+          (one) => one.item === item && one.from === from && one.to === to
+        )
+    )
+    .map((one) => ({ ...one, from, heard }))
+  if (moved.length > 0) stores.moved.set([...kept, ...moved])
 }
 
 /** This machine, as the stores name the host of what it lists: a name
