@@ -158,8 +158,7 @@ View) come later.
 - **adapters**: at the edge. ACP and native Harness protocols, the clock and
   IDs live here.
 
-A module gets this ceremony only where an invariant lives. Plain records are
-plain.
+A module gets this ceremony only where an invariant lives; plain records stay plain.
 
 ## Harnesses
 
@@ -232,6 +231,7 @@ allows only falls.
 | A colour, corner, type size, shadow, layer or length off Banda UI is refused | `client/web/src/look.test.ts` | [`client/web/README.md`](../client/web/README.md#checks) |
 | Main runs an effect only in `main.ts` and two listed places | `client/desktop/src/architecture.test.ts` | [`client/desktop/README.md`](../client/desktop/README.md#checks) |
 | The adapter says to a Harness what the recordings say | the agents engine's replays | [`apps/agents/README.md`](../apps/agents/README.md#checks) |
+| The Apps of the apps module's tests are App API 1's goldens: none changes unsaid (ADR 0147) | `platform/apps/engine/tests/goldens.rs` | [`platform/apps/README.md`](../platform/apps/README.md) |
 
 - **Module tests** run through the module's interface: commands go in and
   events come out. Nothing past the interface is mocked.
@@ -241,7 +241,7 @@ allows only falls.
   view. The Pane's tests apply those facts to the first view and must get
   the last one, what a Person may do with each turn (`can`) included.
 - **End to end.** Playwright drives the Electron window against a scripted
-  fake ACP agent. Screenshots let Agents check the UI themselves.
+  fake ACP agent, and its screenshots let Agents check the UI themselves.
 - **Speed budget.** A window test measures start-up time, memory and input
   latency, and writes them to `client/desktop/test-results/speed.json`. Its
   budgets are loose: they catch a regression.

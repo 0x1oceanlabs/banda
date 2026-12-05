@@ -13,6 +13,14 @@ this machine (ADR 0126).
 - `apps.describe` answers every App and platform part the engine runs,
   each with its methods, as the engine's scan of their manifests found
   them.
+- **App API 1 is frozen, and a check holds it** (ADR 0147, decision 1).
+  What an App from a folder is written to, below, is `api = 1`: within it
+  Banda only adds a key, a need, a kind, a node or a property. The Apps of
+  the module's tests (`engine/tests/folders/`) are its goldens, which
+  install and answer as they are: `engine/tests/goldens.rs` names each
+  with a digest of its files. A golden changes only with its line there,
+  and the PR says whether it gained what the API gained or Banda broke
+  API 1, which is Roma's call first.
 - **An App from a folder.** A Person's Agent writes an App as plain files:
   `app.toml` (its id, name, about, version, `api` and `entry`),
   `methods.json` (its methods as data: each with its `kind`, `call` or

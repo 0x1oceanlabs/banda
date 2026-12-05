@@ -27,6 +27,7 @@ url.workspace = true
 [dev-dependencies]
 banda-environments = { path = "../../environments" }
 futures.workspace = true
+sha2.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 
