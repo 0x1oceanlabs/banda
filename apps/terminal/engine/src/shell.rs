@@ -66,8 +66,7 @@ impl Integration {
             Some("fish") => {
                 put_back(program, "XDG_DATA_DIRS", "BANDA_XDG_DATA_DIRS");
                 // Where fish looks when none is said, after Banda's own.
-                let theirs = std::env::var("XDG_DATA_DIRS")
-                    .ok()
+                let theirs = started_with(program, "XDG_DATA_DIRS")
                     .filter(|dirs| !dirs.is_empty())
                     .unwrap_or_else(|| "/usr/local/share:/usr/share".to_owned());
                 let ours = format!("{}:{theirs}", self.fish().display());
@@ -91,14 +90,22 @@ impl Integration {
     }
 }
 
-/// Keeps `variable` as the engine has it in `kept`, which the shell's
-/// file puts back; with none, the file takes `variable` away.
+/// Keeps `variable` as the shell would have started with it in `kept`,
+/// which the shell's file puts back; with none, the file takes `variable`
+/// away.
 #[cfg_attr(
     not(unix),
     expect(dead_code, reason = "Windows starts no terminal yet (ADR 0090)")
 )]
 fn put_back(program: &mut Program, variable: &str, kept: &str) {
-    if let Ok(value) = std::env::var(variable) {
+    if let Some(value) = started_with(program, variable) {
         program.env.insert(kept.to_owned(), value);
     }
+}
+
+/// `variable` as `program` would start with it: what it is given, else
+/// the engine's own.
+fn started_with(program: &Program, variable: &str) -> Option<String> {
+    let given = program.env.get(variable).cloned();
+    given.or_else(|| std::env::var(variable).ok())
 }

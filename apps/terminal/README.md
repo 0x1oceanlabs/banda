@@ -45,7 +45,8 @@ the same PR.
   first and puts back what it was started with. The engine reads the
   marks as the shell prints them (`marks.rs`): where its prompt stands,
   so a line an Agent wrote is typed there and not before (ADR 0151), and
-  when a command ran and ended, with its status. `shell-integration =
+  when a command ran and ended, with its status (not on macOS's bash
+  3.2, which has no PS0: there only prompts). `shell-integration =
   false` in `terminal.toml` turns it off at the next shell.
 - **A new shell here starts where the last one was** (#1479): reopened
   once its program ended, a terminal starts in the folder its shell's

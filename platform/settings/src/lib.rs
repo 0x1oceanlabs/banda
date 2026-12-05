@@ -542,7 +542,11 @@ mod classes {
         ),
         (
             "terminal.toml",
-            &[(Device, &["font", "size", "ligatures", "echo", "cursor"])],
+            &[
+                (Device, &["font", "size", "ligatures", "echo", "cursor"]),
+                // The shells of the machine that runs them.
+                (Machine, &["shell-integration"]),
+            ],
         ),
         (
             "harnesses.toml",

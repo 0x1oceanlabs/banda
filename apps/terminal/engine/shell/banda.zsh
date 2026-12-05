@@ -13,14 +13,22 @@ fi
 [[ -r ${ZDOTDIR:-$HOME}/.zshenv ]] && builtin source -- ${ZDOTDIR:-$HOME}/.zshenv
 
 if [[ -o interactive ]]; then
+  # The first hook: the command's end, and the prompt's start.
   _banda_precmd() {
     local banda_status=$?
     (( ${+_banda_ran} )) && builtin printf '\e]133;D;%s\a' $banda_status
     unset _banda_ran
     builtin printf '\e]133;A\a'
-    # A theme draws its prompt anew at each one: B goes at its end again.
-    [[ $PS1 == *$'\e]133;B\a'* ]] || PS1=$PS1$'%{\e]133;B\a%}'
+    # The last hook marks where what is typed starts.
+    precmd_functions=(${precmd_functions:#_banda_prompted} _banda_prompted)
     # The next hook, as the Person's own, reads the command's status.
+    return $banda_status
+  }
+  # The last hook: a theme draws its prompt anew in its own hook, so B
+  # goes at its end again after it.
+  _banda_prompted() {
+    local banda_status=$?
+    [[ $PS1 == *$'\e]133;B\a'* ]] || PS1=$PS1$'%{\e]133;B\a%}'
     return $banda_status
   }
   _banda_preexec() {
