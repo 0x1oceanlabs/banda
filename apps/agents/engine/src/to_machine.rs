@@ -105,6 +105,11 @@ pub struct Packed {
     /// A name for the Copy it gets where it arrives, if it gets one: the
     /// one it works in here, else one from its title.
     pub copy_as: String,
+    /// Its Agent here: what that Agent left on this machine, as its
+    /// browser's tabs, goes once the Task did (ADR 0150, decision 6).
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
 }
 
 /// The account a Thread runs on, as its machine has it: the entry's ID,
@@ -455,6 +460,7 @@ pub async fn pack(
         earlier,
         ran: ran.clone(),
     };
+    let agent = carried.rows.own("agent").map(str::to_owned);
     let (data, id) = (here.data().to_owned(), Uuid::new_v4());
     let mut carried = carried;
     let (size, sha256) =
@@ -469,6 +475,7 @@ pub async fn pack(
         harness: ran,
         copy,
         copy_as,
+        agent,
     })
 }
 

@@ -21,4 +21,9 @@ copy?: string,
  * A name for the Copy it gets where it arrives, if it gets one: the
  * one it works in here, else one from its title.
  */
-copy_as: string, };
+copy_as: string, 
+/**
+ * Its Agent here: what that Agent left on this machine, as its
+ * browser's tabs, goes once the Task did (ADR 0150, decision 6).
+ */
+agent?: string, };

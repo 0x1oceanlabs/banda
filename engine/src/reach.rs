@@ -278,6 +278,9 @@ struct Packed {
     #[serde(default)]
     copy: Option<String>,
     copy_as: String,
+    /// Its Agent here.
+    #[serde(default)]
+    agent: Option<String>,
 }
 
 /// What `agents.packed` answers.
@@ -453,6 +456,14 @@ async fn carry(roads: &Reach, moved: &Carried, watch: &dyn Watch) -> Result<(), 
     }
     // It moved. What is left is said to the other machine, where the
     // Task is now: a failure here undoes nothing.
+    // The tabs its Agent opened here close: this machine's browser is
+    // not where it works any more (ADR 0150, decision 6).
+    if let Some(agent) = &packed.agent {
+        let left = json!({ "agent": agent });
+        if let Err(refusal) = roads.here(from, "browser.left", left).await {
+            tracing::warn!(%refusal, "a moved Task's tabs stay open here");
+        }
+    }
     if let Some(text) = &moved.message {
         let words = json!({ "move": id, "text": text });
         if let Err(refusal) = door.call("agents.moved_on", words).await {
