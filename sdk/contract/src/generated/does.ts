@@ -199,6 +199,7 @@ export const DOES = {
   "devices.elsewhere": "read",
   "harnesses.list": "read",
   "harnesses.accounts": "read",
+  "harnesses.sign_ins": "read",
   "harnesses.account_profiles": "read",
   "harnesses.connect_account": "act",
   "harnesses.update_account": "act",

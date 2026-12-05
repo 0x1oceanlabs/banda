@@ -15,9 +15,9 @@
 
 use crate::accounts::secrets::{Kept, Secrets};
 use crate::accounts::{
-    AccountKey, AccountList, AccountProfile, AccountStatus, AccountStore, Accounted, Accounts,
-    AddGateway, ConnectAccount, GatewayAdded, LoginAccount, LoginId, LoginInput, LoginStatus,
-    RemoveAccount, SetModels, SetStart, UpdateAccount,
+    AccountKey, AccountList, AccountProfile, AccountSignIn, AccountStatus, AccountStore, Accounted,
+    Accounts, AddGateway, ConnectAccount, GatewayAdded, LoginAccount, LoginId, LoginInput,
+    LoginStatus, RemoveAccount, SetModels, SetStart, UpdateAccount,
 };
 use crate::limits::Reader;
 use crate::model::{HarnessView, Limits, LimitsLook};
@@ -97,6 +97,10 @@ banda_kernel::methods! {
         /// Any Agent's pass answers here, as `banda account list` is
         /// theirs too (ADR 0104, decision 4).
         call accounts(Nothing) -> AccountList, Read, pass;
+        /// Who each Account is signed in as and when its sign-in ends, read
+        /// from its Harness's own files: no Harness starts, no network is
+        /// asked and no credential is returned (ADR 0158).
+        call sign_ins(Nothing) -> Vec<AccountSignIn>, Read, tool "account_sign_ins";
         /// Profile folders on this machine. A discovered folder is not proof
         /// of sign-in; no credentials are returned (ADR 0104).
         call account_profiles(Nothing) -> Vec<AccountProfile>, Read, tool "account_profiles";
@@ -306,6 +310,10 @@ impl HarnessesModule {
         // Where the log is first: a change after it is told after it.
         let at = call.project().at().await?;
         Ok(self.accounts.list(at))
+    }
+
+    async fn sign_ins(&self, _: Call, _: Nothing) -> Result<Vec<AccountSignIn>, Refusal> {
+        Ok(self.accounts.sign_ins().await)
     }
 
     async fn account_profiles(&self, _: Call, _: Nothing) -> Result<Vec<AccountProfile>, Refusal> {

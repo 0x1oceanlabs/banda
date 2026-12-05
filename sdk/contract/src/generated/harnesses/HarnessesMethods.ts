@@ -6,6 +6,7 @@ import type { StreamMethod } from "../StreamMethod";
 import type { AccountKey } from "./AccountKey";
 import type { AccountList } from "./AccountList";
 import type { AccountProfile } from "./AccountProfile";
+import type { AccountSignIn } from "./AccountSignIn";
 import type { AccountStatus } from "./AccountStatus";
 import type { Accounted } from "./Accounted";
 import type { AddGateway } from "./AddGateway";
@@ -43,6 +44,12 @@ list: CallMethod<Nothing, Array<HarnessView>>,
  * theirs too (ADR 0104, decision 4).
  */
 accounts: CallMethod<Nothing, AccountList>, 
+/**
+ * Who each Account is signed in as and when its sign-in ends, read
+ * from its Harness's own files: no Harness starts, no network is
+ * asked and no credential is returned (ADR 0158).
+ */
+sign_ins: CallMethod<Nothing, Array<AccountSignIn>>, 
 /**
  * Profile folders on this machine. A discovered folder is not proof
  * of sign-in; no credentials are returned (ADR 0104).

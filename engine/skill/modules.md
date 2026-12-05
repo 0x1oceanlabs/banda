@@ -229,11 +229,12 @@ Its widgets on the bar, which `[bar]` in look.toml places by id:
 
 - `harnesses.limits`: The room left of each Harness's best account; click for each account's limits.
 
-Its methods, `banda call harnesses.<method>`: `list`, `accounts`, `account_profiles`, `connect_account`, `update_account`, `set_start`, `set_models`, `account`, `account_status`, `login_account`, `login_status`, `login_watch`, `login_input`, `login_cancel`, `remove_account`, `login_finish`, `setup`, `setup_start`, `setup_watch`, `setup_cancel`, `sign_in`, `sign_out`, `add_gateway`, `set_key`, `secret`, `api_key`, `limits`, `usage`.
+Its methods, `banda call harnesses.<method>`: `list`, `accounts`, `sign_ins`, `account_profiles`, `connect_account`, `update_account`, `set_start`, `set_models`, `account`, `account_status`, `login_account`, `login_status`, `login_watch`, `login_input`, `login_cancel`, `remove_account`, `login_finish`, `setup`, `setup_start`, `setup_watch`, `setup_cancel`, `sign_in`, `sign_out`, `add_gateway`, `set_key`, `secret`, `api_key`, `limits`, `usage`.
 
 What an Agent in a Task may call as a tool of `banda mcp`:
 
 - `accounts`: The Harnesses this computer can start.
+- `account_sign_ins`: Who each Account is signed in as and when its sign-in ends, read from its Harness's own files: no Harness starts, no network is asked and no credential is returned (ADR 0158).
 - `account_profiles`: Profile folders on this machine. A discovered folder is not proof of sign-in; no credentials are returned (ADR 0104).
 - `connect_account`: Connects a profile or creates an empty Account folder, without changing what the registered Harness runs (ADR 0104).
 - `account_status`: Who is signed in, as the Harness says. No sign-in program, environment or credentials are returned (ADR 0104).

@@ -7,6 +7,7 @@ mod model;
 mod omarchy;
 mod profiles;
 pub mod secrets;
+mod sign_ins;
 
 use crate::acp::Process;
 use crate::hosts::{Activity, Held, Host, Hosts};
@@ -24,6 +25,7 @@ use profiles::Profiles;
 use secrets::{Kept, Secrets};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+pub use sign_ins::{AccountSignIn, Login};
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -154,6 +156,17 @@ impl Accounts {
     /// (ADR 0108, decision 4).
     pub fn list(&self, at: i64) -> AccountList {
         self.reader()(at)
+    }
+
+    /// Who each Account of a Harness Banda knows is signed in as, and when
+    /// that ends, as its folder holds it now (ADR 0158).
+    pub async fn sign_ins(&self) -> Vec<AccountSignIn> {
+        let mut said = Vec::new();
+        let (list, _) = self.harnesses.followed();
+        for harness in list.iter().filter(|one| one.retired.is_none()) {
+            said.extend(sign_ins::read(harness).await);
+        }
+        said
     }
 
     /// What reads the list as of a position, apart from the service, so a

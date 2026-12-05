@@ -177,6 +177,11 @@ struct Login {
     expires: Option<f64>,
     subscription: Option<String>,
     tier: Option<String>,
+    /// The account it is of, as Anthropic names it.
+    account: Option<String>,
+    /// When the sign-in itself ends, in ms since the epoch: its refresh
+    /// token's end, which no use of it moves.
+    ends: Option<f64>,
 }
 
 impl Login {
@@ -196,6 +201,8 @@ impl Login {
             expires: oauth.get("expiresAt").and_then(Value::as_f64),
             subscription: text("subscriptionType"),
             tier: text("rateLimitTier"),
+            account: text("accountUuid"),
+            ends: oauth.get("refreshTokenExpiresAt").and_then(Value::as_f64),
         }))
     }
 }
@@ -277,17 +284,45 @@ async fn keychain(service: &str) -> Option<String> {
     (said.status.success() && !secret.is_empty()).then_some(secret)
 }
 
-/// The address Claude Code is signed in with, `oauthAccount.emailAddress`
-/// in its `.claude.json`: in the folder a variable names, else in the
-/// home. None when the file is not there or does not read.
-fn email_in(place: &Place) -> Option<String> {
+/// The account Claude Code's `.claude.json` names, `oauthAccount`: its ID
+/// and its address, each when it is there. The file is in the folder a
+/// variable names, else in the home.
+fn profile_in(place: &Place) -> (Option<String>, Option<String>) {
     let file = match &place.named {
         Some(named) => Path::new(named).join(".claude.json"),
         None => place.home.join(".claude.json"),
     };
-    let kept: Value = serde_json::from_str(&std::fs::read_to_string(file).ok()?).ok()?;
-    let email = kept.pointer("/oauthAccount/emailAddress")?.as_str()?;
-    (!email.is_empty()).then(|| email.to_owned())
+    let kept = std::fs::read_to_string(file).ok();
+    let kept: Option<Value> = kept.and_then(|kept| serde_json::from_str(&kept).ok());
+    let text = |key: &str| {
+        let said = kept.as_ref()?.get("oauthAccount")?.get(key)?.as_str()?;
+        (!said.is_empty()).then(|| said.to_owned())
+    };
+    (text("accountUuid"), text("emailAddress"))
+}
+
+/// The address Claude Code is signed in with, as its `.claude.json` says.
+fn email_in(place: &Place) -> Option<String> {
+    profile_in(place).1
+}
+
+/// Who `harness`'s folder is signed in as, read from Claude Code's own
+/// files with no network (ADR 0158, decisions 1 and 3); none when it
+/// keeps no sign-in to a plan there. The sign-in names the account, and
+/// `.claude.json` its address: an address of another account, left from
+/// a sign-in before, is not given.
+pub(crate) async fn signed(harness: &Harness) -> Option<(crate::accounts::Login, Option<i64>)> {
+    let place = Place::of(harness)?;
+    let login = Login::read(&kept(&place).await.ok()??).ok()??;
+    login.token.as_ref()?;
+    let (profile, email) = profile_in(&place);
+    let same = login.account.is_none() || profile.is_none() || login.account == profile;
+    let id = login.account.or(profile)?;
+    let email = email.filter(|_| same);
+    Some((
+        crate::accounts::Login { id, email },
+        login.ends.map(|ends| ends as i64),
+    ))
 }
 
 /// Reads `harness`'s limits with its sign-in on this host, from

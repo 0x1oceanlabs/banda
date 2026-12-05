@@ -286,6 +286,7 @@ banda account list                        # one JSON object a line, with its rol
 banda account list --of claude --enabled --field id
 banda account list --kind gateway | banda account status -
 banda account discover
+banda account sign-ins                    # who each is signed in as, and when it ends
 banda account connect claude --id claude-work --name Work --folder /absolute/profile
 banda account add codex --id codex-work --name Work
 banda account status codex-work
