@@ -21,4 +21,11 @@ path: string,
 /**
  * The home folder, which `~` names; none where the system has none.
  */
-home: string | null, };
+home: string | null, 
+/**
+ * Whether a program the shell started runs in front, as `running`
+ * counts it: a shell that waits for what is typed runs none, and
+ * its Pane may be put again elsewhere (ADR 0150, decision 6). An
+ * engine older than this says nothing.
+ */
+runs?: boolean, };

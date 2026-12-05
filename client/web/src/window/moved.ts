@@ -131,6 +131,8 @@ export function following(
       const says = kindOf(entry.pane.kind)?.moved
       if (!says) return []
       const args = says(entry.pane.args, copy === undefined ? {} : { copy })
+      // This one stays, as its kind says.
+      if (args === undefined) return []
       return [
         args === null
           ? { pane: entry.id, close: true }

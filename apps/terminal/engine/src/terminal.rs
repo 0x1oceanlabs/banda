@@ -152,8 +152,11 @@ impl Terminal {
                 if self.ended() {
                     return;
                 }
-                let title = front.look();
                 let program = front.program();
+                let title = front.look().map(|title| Title {
+                    runs: Some(program),
+                    ..title
+                });
                 let mut now = self.now.lock().unwrap();
                 let came_or_left = std::mem::replace(&mut now.program, program) != program;
                 let titled = match title {
