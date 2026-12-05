@@ -1,7 +1,10 @@
 /**
- * The machines in the sidebar's foot (ADR 0098, decisions 18 and 21): a
- * dot for each, this machine first, green while the Window reaches it,
- * grey while it does not; a click lists them, each with how it stands,
+ * The machines in the sidebar's foot (ADR 0098, decisions 18 and 21, as
+ * Roma drew them again on 2026-12-05; #2036, stage 6): one icon, and one
+ * dot at its corner for them all, green while the Window reaches every
+ * machine, grey while it does not reach one, and a call's colour while
+ * one asks to sign in or refuses. Which one, its tooltip says, and a
+ * screen reader hears them all. A click lists them, each with how it stands,
  * its battery and whether it stays awake (ADR 0097), as its card says
  * them (`MachineCard`), Start where Banda is stopped there, and
  * Machines…, which opens their settings. Only with another machine in
@@ -29,7 +32,7 @@ import {
   useHosts,
   useNowOf,
 } from "@banda/core/react"
-import { SettingsIcon } from "lucide-react"
+import { ServerIcon, SettingsIcon } from "lucide-react"
 import { useOpenUpdates } from "../../bar/update/heard"
 import { useTurnsOn } from "../../calls/battery"
 import {
@@ -54,6 +57,12 @@ const DOT: Readonly<Record<Standing, string>> = {
 /** What this machine says after its name. */
 const HERE = "this"
 
+/** How the machines stand together, by the one that most needs the
+ * Person: one that refuses, one that asks, one out of reach; else live. */
+const WORST: readonly Standing[] = ["refused", "asks", "away", "live"]
+const together = (standings: readonly Standing[]): Standing =>
+  WORST.find((standing) => standings.includes(standing)) ?? "live"
+
 export function MachinesPopover() {
   const hosts = useHosts()
   const here = useHereNamed() ?? THIS_MACHINE
@@ -69,6 +78,7 @@ export function MachinesPopover() {
   )
   if (hosts.length === 0) return null
   const words = said.split("\n")
+  const standing = together(hosts.map((host) => standingOf(host.state)))
   const named = [
     `${here.name}, ${HERE}`,
     ...hosts.map((host, at) => `${host.named.name}, ${words[at]}`),
@@ -79,25 +89,20 @@ export function MachinesPopover() {
         render={
           <Button
             variant="ghost"
-            size="sm"
+            size="icon-sm"
             aria-label={`Machines: ${named}`}
-            title="Machines"
-            // It gives way to the foot's buttons, as each name truncates:
-            // a long machine name never runs past the sidebar's edge.
-            className="ml-auto h-7 min-w-0 shrink gap-2.5 px-2 text-meta font-normal text-muted-foreground"
+            // The other machines, each as it stands: this one is here.
+            title={hosts
+              .map((host, at) => `${host.named.name} · ${words[at]}`)
+              .join(", ")}
+            data-machines=""
+            data-standing={standing}
+            className="relative ml-auto text-muted-foreground"
           />
         }
       >
-        <Dot named={here} standing="live" words={HERE} />
-        {hosts.map((host, at) => (
-          <Dot
-            key={host.name}
-            named={host.named}
-            standing={standingOf(host.state)}
-            words={words[at]!}
-            host={host.name}
-          />
-        ))}
+        <ServerIcon />
+        <Light standing={standing} className="absolute right-1 bottom-1" />
       </PopoverTrigger>
       <PopoverContent side="top" align="end" className="w-72 gap-0 p-1">
         <PopoverTitle className="sr-only">Machines</PopoverTitle>
@@ -118,45 +123,21 @@ export function MachinesPopover() {
   )
 }
 
-/** A machine in the foot: its dot and its name, how it stands in its
- * tooltip; a screen reader hears them all in the button's name. */
-function Dot({
-  named,
-  standing,
-  words,
-  host,
-}: {
-  named: Named
-  standing: Standing
-  words: string
-  /** Its key in `hosts.toml`; none for this machine. */
-  host?: string
-}) {
-  return (
-    <span
-      aria-hidden
-      data-machine-dot={host ?? HERE}
-      data-standing={standing}
-      title={`${named.name} · ${words}`}
-      // This machine's name stays whole; the others give way.
-      className={cn("flex min-w-0 items-center gap-1.5", !host && "shrink-0")}
-    >
-      <Light standing={standing} />
-      {/* No name takes more than its share, so a long one leaves the
-          others theirs. */}
-      <span className="max-w-24 truncate">{named.name}</span>
-    </span>
-  )
-}
-
 /** A dot, its colour easing as its machine goes and comes back. */
-function Light({ standing }: { standing: Standing }) {
+function Light({
+  standing,
+  className,
+}: {
+  standing: Standing
+  className?: string
+}) {
   return (
     <i
       aria-hidden
       className={cn(
         "size-1.5 shrink-0 rounded-full transition-colors duration-(--dur-slow) ease-(--ease)",
-        DOT[standing]
+        DOT[standing],
+        className
       )}
     />
   )

@@ -391,7 +391,9 @@ radius:
 - **Hover actions** take the time's place, as icons: Later (`clock`),
   Archive (`check`), Wake (`undo-2`), Unarchive (`archive-restore`).
 - **The foot**: Settings, View and Quiet as icons; on the right the
-  machines, "● arc · mac".
+  machines, as one icon with one dot at its corner for them all: green
+  while every machine is reached, grey while one is not, a call's colour
+  while one asks or refuses. A click lists them.
 - A Harness's sub-agents have no cards: they are satellites on their
   Agent's mark, and line 2 counts them (d23). A Thread another Agent
   started through Banda is a child: under its parent in Working, with ↳

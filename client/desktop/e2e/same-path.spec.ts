@@ -50,7 +50,7 @@ const arcOf = (page: Page) =>
 const dotOf = (page: Page) =>
   page
     .getByRole("complementary", { name: "Sidebar" })
-    .locator('[data-machine-dot="arc"]')
+    .locator("[data-machines]")
 
 /**
  * "Same" on both machines, each with its own who.txt and a file only it

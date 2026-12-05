@@ -296,6 +296,14 @@ From the audit (`2-code.md`):
       silently.
     - The foot shows a dot per machine; a click lists them with their
       battery and whether they stay awake (ADR 0097), and Machines….
+      _Amended 2026-12-05 by Roma ("one icon, as variant A, only more
+      compact"; #2036, stage 6): the foot shows one icon for the
+      machines, and one dot at its corner for them all: green while the
+      Window reaches every one, grey while it does not reach one, a
+      call's colour while one asks to sign in or refuses. Its tooltip
+      says how each other machine stands; the click lists them as
+      before. The mock is
+      [`docs/research/2026-12-05-sidebar-machines`](../research/2026-12-05-sidebar-machines/mock.html)._
     - The bar's logo shows offline only for a machine away with Agents at
       work.
 
