@@ -133,6 +133,8 @@ test("what left a Project is kept for the window to follow, each with its Projec
   const stores = newStores()
   takeLeft(stores, WORK, [{ item: "one", to: THERE }], 5)
   takeLeft(stores, WORK, [], 6)
+  // A list read again says it anew: it is kept once.
+  takeLeft(stores, WORK, [{ item: "one", to: THERE }], 7)
   expect(stores.moved.get()).toEqual([
     { item: "one", to: THERE, from: WORK, heard: 5 },
   ])
