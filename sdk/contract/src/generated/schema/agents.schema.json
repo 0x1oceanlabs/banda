@@ -5,7 +5,9 @@
   "type": "object",
   "properties": {
     "enter": {
+      "title": "Enter while an Agent works",
       "description": "What Enter does with a message written while the Agent works.\nCtrl+Enter (⌘+Enter on a Mac) does the other.",
+      "x-person": true,
       "$ref": "#/$defs/Enter",
       "x-class": "shared"
     },

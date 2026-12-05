@@ -237,6 +237,13 @@ test("Agents show each account as a card, its page who is signed in, and write h
   writeFileSync(agents, '[start.fake]\nmode = "full_access"\n')
   const settings = await openSettings(page)
   await toSection(settings, "Agents")
+  // The keys the section leaves to the file are agents.toml's, and its
+  // card names that file, not the section's first (ADR 0149).
+  await expect(settings.locator('[data-key="enter"]')).toBeVisible()
+  await expect(settings.locator('[data-key="seen-after"]')).toHaveCount(0)
+  await expect(settings.locator("[data-settings-more]")).toContainText(
+    "2 more keys live in agents.toml"
+  )
 
   // Each account is a card, by Harness (ADR 0093, decision 9); the card
   // opens its page, which takes the card's name.

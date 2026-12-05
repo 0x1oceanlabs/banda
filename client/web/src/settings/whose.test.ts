@@ -41,8 +41,17 @@ test("a file of two classes says its own, and each top-level key that differs it
   // Notify is shared in the device's look.toml.
   expect(marksOf(group("sounds", "Notify")).heading).toBe("shared")
   expect(marksOf(group("sounds", "Sound"))).toEqual({ rows: new Map() })
-  // A group of rows of two classes says it at the rows that differ.
+  // A group of rows of one class says it once, at its heading.
   expect(marksOf(group("agents", "Writing to an Agent"))).toEqual({
+    heading: "shared",
+    rows: new Map(),
+  })
+  // A group of rows of two classes says it at the rows that differ: as
+  // agents.toml's keys, were the file's all drawn (ADR 0149).
+  const both = rowsOf("agents.toml").filter((row) =>
+    ["enter", "models"].includes(row.key)
+  )
+  expect(marksOf({ title: "Writing to an Agent", rows: both })).toEqual({
     rows: new Map([
       ["enter", "shared"],
       ["models", "machine"],
