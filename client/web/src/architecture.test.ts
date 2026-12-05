@@ -694,18 +694,16 @@ test("one place answers a pick, and only the action reaches it", () => {
  * - `terminal.run` in Settings' Machines and `files.…` in the Window's
  *   actions: asked of an App by name, which go with intents (ADR 0157,
  *   #1748), as a new Task went: asked for as `new.task@1`.
- * - `settings/RemoveProject.tsx`: the Threads a Project's removal counts,
- *   listed with `APP_METHODS` too (#1748).
  *
  * The menu's usual Actions left it with WS8: an App says its own
  * (`Action.usual`), and the keys Settings shows with the mod are those
  * too; and so did the sections of the Apps' settings files,
- * which each App declares (`Module.settings`). None joins the list, and
+ * which each App declares (`Module.settings`), and what goes with a
+ * Project as it is removed (`Module.goesWith`). None joins the list, and
  * one that goes leaves it. Not what only tests use.
  */
 const APP_STRINGS = [
   "web/src/settings/MachinesSettings.tsx: terminal.run",
-  "web/src/settings/RemoveProject.tsx: agents.tasks",
   "web/src/window/actions.ts: files.stat",
   "web/src/window/actions.ts: files.open",
   "web/src/window/actions.ts: files.peek",
@@ -1393,7 +1391,6 @@ test("@banda/ui holds no global of a Thread's details card", () => {
  * leaves it.
  */
 const APP_METHODS = [
-  "web/src/settings/RemoveProject.tsx: agents.tasks",
   // The read a window's file act checks its file with, on the machine of
   // the file's Project, in place of this device's disk (ADR 0106, step 3a);
   // it moves into the Files App (#1441).

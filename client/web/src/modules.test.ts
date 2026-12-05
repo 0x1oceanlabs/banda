@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import type { LucideIcon } from "lucide-react"
-import type { ProjectId } from "@banda/contract"
+import type { Engine, ProjectId, ProjectSummary } from "@banda/contract"
 import type { Look } from "@banda/contract/look"
 import {
   DEFAULT_TILING,
@@ -16,6 +16,7 @@ import { expect, test } from "vitest"
 import { modules } from "./modules"
 import { WINDOW_ACTIONS } from "./window/actions"
 import { windowModule } from "./registry"
+import { questionOf, removingOf } from "./settings/RemoveProject"
 import { TILING_ACTIONS } from "./tiling/actions"
 import { widthIn } from "./tiling/engine"
 import { samePane } from "./tiling/model"
@@ -329,4 +330,24 @@ test("a New Thread with no Project asked starts where Here says, not in home (AD
   action.run(window)
   action.run(window, { project: "asked" })
   expect(opened).toEqual(["front", "asked"])
+})
+
+test("a Project's removal asks what the Apps say goes with it, and names none (ADR 0157, decision 7)", async () => {
+  const project = { id: "p1", name: "lab" } as ProjectSummary
+  const answering = (tasks: unknown[] | Error) =>
+    ({
+      call: (method: string) =>
+        method === "agents.tasks" && !(tasks instanceof Error)
+          ? Promise.resolve({ tasks })
+          : Promise.reject(new Error("away")),
+    }) as unknown as Engine
+  const asked = async (tasks: unknown[] | Error) =>
+    questionOf(await removingOf(answering(tasks), project))
+  expect(await asked([{}])).toBe('Remove Project "lab" and delete its 1 Task?')
+  expect(await asked([])).toBe('Remove Project "lab" and delete its 0 Tasks?')
+  // An App that cannot count says what goes all the same.
+  expect(await asked(new Error("away"))).toBe(
+    'Remove Project "lab" and delete its Tasks?'
+  )
+  expect(questionOf({ project, goes: [] })).toBe('Remove Project "lab"?')
 })

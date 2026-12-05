@@ -6,7 +6,7 @@
  * engine runs its module.
  */
 import { ordered, type LinkClaim } from "@banda/ui/lib/claims"
-import { type Engine, Unreachable } from "@banda/contract"
+import { type Engine, type ProjectId, Unreachable } from "@banda/contract"
 import type { Named } from "@banda/contract/workspaces"
 import { type Act, HERE, type KeptHosts, sameData } from "@banda/core"
 import type { Verb } from "@banda/ui/intents"
@@ -105,6 +105,15 @@ const answers: ReadonlyMap<string, Action> = new Map(
  * here does, so what would ask it draws no button. */
 export function answerOf(verb: Verb): Action | undefined {
   return answers.get(verb)
+}
+
+/** What goes with `project` as it is removed, as each App that says so
+ * says of its own (`Module.goesWith`): "3 Tasks". */
+export function goesWith(
+  engine: Engine,
+  project: ProjectId
+): Promise<string[]> {
+  return Promise.all(all.flatMap((m) => m.goesWith?.(engine, project) ?? []))
 }
 
 /** The first of them: a new Task, while Tasks run. A phone's list has it
