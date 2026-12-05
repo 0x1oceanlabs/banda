@@ -5,7 +5,7 @@
  * in at that door afterwards, from Banda's own origin; the desktop signs
  * the `ask` and keeps what the door let in (`device.hosts`).
  */
-import { askAtDoor, type Invited } from "@banda/contract"
+import { askAtDoor, type Invited, invitedIn } from "@banda/contract"
 import type { HostEntry } from "@banda/core"
 import { device } from "../boot"
 import { Told } from "./machines"
@@ -33,10 +33,8 @@ export function doorIn(text: string): Door | "cut" | undefined {
   }
   if (link.pathname !== "/" || link.search !== "") return undefined
   const door = link.origin
-  if (link.hash === "" || link.hash === "#") return { door }
-  const [, hostKey, secret] =
-    /^#([\w-]{43})\.([\w-]{43})$/.exec(link.hash) ?? []
-  return hostKey && secret ? { door, invited: { hostKey, secret } } : "cut"
+  const invited = invitedIn(link.hash)
+  return invited === "cut" ? "cut" : { door, invited }
 }
 
 /** How an asking at a door stands for Add: the machine's own name, as

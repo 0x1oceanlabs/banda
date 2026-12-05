@@ -334,6 +334,15 @@ export type Invited = {
   secret: string
 }
 
+/** The invitation a link's fragment carries, `#<host key>.<secret>`
+ * (`devices.invite`); none where it has no fragment, and `"cut"` where
+ * it has one that is no invitation, as a link cut short. */
+export function invitedIn(fragment: string): Invited | "cut" | undefined {
+  if (fragment === "" || fragment === "#") return undefined
+  const [, hostKey, secret] = /^#([\w-]{43})\.([\w-]{43})$/.exec(fragment) ?? []
+  return hostKey && secret ? { hostKey, secret } : "cut"
+}
+
 /** The key an invitation's proofs are made under, from its `secret`;
  * none for one that does not read as 32 bytes. */
 async function secretOf(secret: string): Promise<CryptoKey | undefined> {

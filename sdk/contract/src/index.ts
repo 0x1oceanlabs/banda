@@ -62,6 +62,7 @@ export {
   type Asker,
   type Asking,
   type Invited,
+  invitedIn,
   base64url,
   bytesOf,
 } from "./door"

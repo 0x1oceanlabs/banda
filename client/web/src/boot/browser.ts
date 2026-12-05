@@ -21,6 +21,8 @@ import {
   type Asking,
   base64url,
   type Engine,
+  type Invited,
+  invitedIn,
 } from "@banda/contract"
 import type { Machine } from "@banda/contract/devices"
 import type { Look } from "@banda/contract/look"
@@ -220,8 +222,22 @@ export function machineLook(
   }
 }
 
-/** This device in a browser, over what it keeps in `kept`. */
-export function browserDevice(kept: Kept, door: () => string) {
+/** This device in a browser, over what it keeps in `kept`; it pairs
+ * by `invited` where the link that opened the page carried one, with no
+ * one asked, and by a code the Person allows where not. */
+export function browserDevice(
+  kept: Kept,
+  door: () => string,
+  invitation: () => Invited | undefined = () => undefined
+) {
+  /** The link's invitation, read on the first ask: none once it was
+   * used, or turned away. */
+  let invited: Invited | undefined
+  let read = false
+  const invitedNow = () => {
+    if (!read) [invited, read] = [invitation(), true]
+    return invited
+  }
   /** This device's key, made on the first ask and kept for good: the
    * browser signs with it and never hands it out. Read once: it never
    * changes, and two who ask at once make one key. */
@@ -246,7 +262,15 @@ export function browserDevice(kept: Kept, door: () => string) {
   }
   /** The pairing, read once and kept beside what is written. */
   let at: Promise<Paired | undefined> | undefined
-  const paired = () => (at ??= kept.get<Paired>(DOOR))
+  const paired = () =>
+    (at ??= kept.get<Paired>(DOOR).then((had) => {
+      // The Person opened an invitation of another machine than the one
+      // this browser paired with at this address: the page asks with it.
+      // What was kept stays until that machine has proved its key and
+      // paired, so a link that names a machine falsely forgets nothing.
+      const asked = invitedNow()
+      return asked && had?.hostKey !== asked.hostKey ? undefined : had
+    }))
   const pair: Pairs = ({ name, kind }, heard) => {
     let stop: (() => void) | undefined
     let stopped = false
@@ -255,17 +279,39 @@ export function browserDevice(kept: Kept, door: () => string) {
       const raw = await crypto.subtle.exportKey("raw", publicKey)
       if (stopped) return
       const asker = { key: base64url(new Uint8Array(raw)), sign, name, kind }
-      stop = askAtDoor(door(), asker, (asking) => {
-        if (asking.state !== "paired") return heard(asking)
-        const now: Paired = { device: asking.device, hostKey: asking.hostKey }
-        void kept.set(DOOR, now).then(
-          () => {
-            at = Promise.resolve(now)
-            heard(asking)
-          },
-          () => heard({ state: "lost" })
-        )
-      })
+      stop = askAtDoor(
+        door(),
+        asker,
+        (asking) => {
+          // An invitation lets one device in, once: what is asked after
+          // it is let in or refused asks for a code. A connection lost
+          // before the door answered used nothing, and keeps it.
+          if (asking.state === "paired" || asking.state === "refused")
+            [invited, read] = [undefined, true]
+          if (asking.state !== "paired") return heard(asking)
+          const now: Paired = {
+            device: asking.device,
+            hostKey: asking.hostKey,
+          }
+          // The machines another machine handed are not this one's.
+          void kept
+            .get<Paired>(DOOR)
+            .then((was) =>
+              was && was.hostKey !== now.hostKey
+                ? kept.remove(MACHINES)
+                : undefined
+            )
+            .then(() => kept.set(DOOR, now))
+            .then(
+              () => {
+                at = Promise.resolve(now)
+                heard(asking)
+              },
+              () => heard({ state: "lost" })
+            )
+        },
+        invitedNow()
+      )
     })().catch(() => stopped || heard({ state: "lost" }))
     return () => {
       stopped = true
@@ -365,5 +411,21 @@ export function browserDevice(kept: Kept, door: () => string) {
   }
 }
 
+/**
+ * The invitation the link that opened this page carries, taken out of
+ * its address so that it is neither kept in history nor handed on with
+ * a copied link. A fragment that is none, as a tapped push's, stays.
+ */
+function invitationAt({ hash, pathname, search }: Location) {
+  const invited = invitedIn(hash)
+  if (invited === undefined || invited === "cut") return undefined
+  history.replaceState(history.state, "", pathname + search)
+  return invited
+}
+
 /** This browser, at the door that served its page. */
-export const browser = browserDevice(inBrowser(), () => doorOf(location))
+export const browser = browserDevice(
+  inBrowser(),
+  () => doorOf(location),
+  () => invitationAt(location)
+)
