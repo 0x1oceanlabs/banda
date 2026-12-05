@@ -294,6 +294,7 @@ pub(crate) fn arrive(
         return Ok(came);
     }
     rows.insert(tx.sql())?;
+    store::forget_left(tx.sql(), thread)?;
     // Its messages are found here now, and no more there (ADR 0098,
     // decision 17).
     search::index_thread(tx.sql(), thread)?;
@@ -324,6 +325,7 @@ pub(crate) fn leave(
     }
     may_move(stands(tx.sql(), thread)?)?;
     store::forget_thread(tx.sql(), thread, tx.now())?;
+    store::keep_left(tx.sql(), thread, (to, machine.as_deref()), tx.now())?;
     let left = Fact::ThreadLeft {
         thread,
         to,

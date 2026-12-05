@@ -705,3 +705,15 @@ test("a turn's start counts none failed before it, and its end with none at work
     failed: 0,
   })
 })
+
+test("a list read says the Tasks that left before it, as the engine kept them, for a window closed then (ADR 0150, decision 7)", async () => {
+  const went = [{ thread: "t9", to: "p2" }]
+  const call = vi.fn(async () => ({ at: 4, tasks: [], went }))
+  const engine = { call } as unknown as Engine
+  const read = await threadsSource(engine, "p1" as ProjectId).read()
+  expect(leftOf(read)).toEqual([{ item: "t9", to: "p2" }])
+  call.mockResolvedValueOnce({ at: 5, tasks: [] } as never)
+  expect(leftOf(await threadsSource(engine, "p1" as ProjectId).read())).toBe(
+    undefined
+  )
+})

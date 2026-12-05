@@ -1210,9 +1210,9 @@ fn write_fact(
 impl Agents {
     async fn tasks(&self, call: Call, _: Nothing) -> Result<ThreadList, Refusal> {
         let doing = self.live.doings().now(call.project().id());
-        let listed = move |sql: &_| store::threads(sql, &doing);
-        let (at, threads) = call.project().view(listed).await?;
-        Ok(ThreadList { at, threads })
+        let listed = move |sql: &_| Ok((store::threads(sql, &doing)?, store::left(sql)?));
+        let (at, (threads, went)) = call.project().view(listed).await?;
+        Ok(ThreadList { at, threads, went })
     }
 
     async fn task(

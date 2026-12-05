@@ -1218,6 +1218,25 @@ pub struct ThreadList {
     pub at: i64,
     #[serde(rename = "tasks", alias = "threads")]
     pub threads: Vec<ListedThread>,
+    /// The Tasks that left this Project for another, and where each
+    /// went, the oldest first (ADR 0150, decision 7): a window that was
+    /// closed as one moved puts its Panes again there. One that came
+    /// back is not here.
+    #[ts(as = "Option<Vec<Went>>", optional)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub went: Vec<Went>,
+}
+
+/// A Task that left its Project, and where it went.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "agents/")]
+pub struct Went {
+    pub thread: ThreadId,
+    pub to: ProjectId,
+    /// The machine `to` is on, by its name, when it is another.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine: Option<String>,
 }
 
 /// How much a Project's Threads use one account, a Harness entry, as its

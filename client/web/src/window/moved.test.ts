@@ -5,7 +5,7 @@ import { newStores, takeLeft } from "../calls/stores"
 import { keptOf } from "../tiling/arrange"
 import { apply } from "../tiling/engine"
 import type { Entry, Workspaces } from "../tiling/model"
-import { following } from "./moved"
+import { following, wentOn } from "./moved"
 
 const [WORK, THERE, OTHER] = [
   "a0000000-0000-4000-8000-000000000001",
@@ -136,4 +136,14 @@ test("what left a Project is kept for the window to follow, each with its Projec
   expect(stores.moved.get()).toEqual([
     { item: "one", to: THERE, from: WORK, heard: 5 },
   ])
+})
+
+test("a Task that moved on while the window was closed is followed to where it stopped", () => {
+  const first = { item: "one", from: WORK, to: THERE }
+  expect(wentOn([first], first)).toBe(THERE)
+  const on = { item: "one", from: THERE, to: OTHER }
+  expect(wentOn([first, on], first)).toBe(OTHER)
+  // Another Task's move, and one that leads back, take it nowhere.
+  expect(wentOn([first, { ...on, item: "two" }], first)).toBe(THERE)
+  expect(wentOn([first, { ...on, to: WORK }], first)).toBe(THERE)
 })
