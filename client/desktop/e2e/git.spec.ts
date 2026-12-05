@@ -1,4 +1,4 @@
-import { chmodSync, writeFileSync } from "node:fs"
+import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, test } from "@playwright/test"
 import {
@@ -7,6 +7,7 @@ import {
   git,
   newTile,
   offered,
+  projectId,
   setInFront,
   startWindow,
   type Window,
@@ -195,6 +196,71 @@ test("a turn's Diff is all the turn changed, its shell's work too, from git's ch
   await setInFront(page, true)
   await expect(files.getByRole("treeitem", { name: "made.txt" })).toBeVisible()
   await expect(files.getByRole("treeitem", { name: "later.md" })).toHaveCount(0)
+})
+
+test("Edit from here puts a Copy's files back as they were before the message, with its box ticked (ADR 0153)", async () => {
+  window = await startWindow()
+  const { page, dir } = window
+  const { thread, composer } = await firstThread(page)
+  const folder = join(dir, "root", "Work")
+  git(folder, "init", "-q", "-b", "main")
+  writeFileSync(join(folder, "notes.md"), "one\ntwo\nthree\n")
+  git(folder, "add", "-A")
+  git(folder, "commit", "-qm", "First")
+
+  // The Task starts in a Copy of its own, as its start's line chooses.
+  await thread.getByRole("button", { name: "Works in Work's folder" }).click()
+  await page.getByRole("menuitemradio", { name: /^A copy of its own/ }).click()
+  await expect(
+    thread.getByRole("button", { name: "Works in a copy of its own" })
+  ).toBeVisible()
+  await composer.fill("remember apples")
+  await composer.press("Enter")
+  await expect(thread.getByText("I will remember apples.")).toBeVisible()
+  await composer.fill("edit on disk")
+  await composer.press("Enter")
+  await expect(
+    thread.getByText("I edited notes.md and ran a script.")
+  ).toBeVisible()
+  const { ok } = JSON.parse(
+    window.banda(
+      "call",
+      "projects.copies",
+      "--params",
+      JSON.stringify({ project: projectId(window, "Work") })
+    )
+  ) as { ok: { folder: string }[] | { copies: { folder: string }[] } }
+  const [copy] = Array.isArray(ok) ? ok : ok.copies
+  const there = copy!.folder
+  expect(readFileSync(join(there, "notes.md"), "utf8")).toBe("one\n2\nthree\n")
+  expect(existsSync(join(there, "made.txt"))).toBe(true)
+
+  // The line counts what goes back, and the box is off until ticked.
+  const edit = thread.getByRole("button", { name: "Edit from here" }).last()
+  await edit.focus()
+  await edit.press("Enter")
+  const asking = page.getByRole("dialog", { name: "Edit from here?" })
+  await expect(asking).toContainText(
+    "Its copy goes back to how it was before this message: 2 files changed since."
+  )
+  const box = asking.getByRole("checkbox", { name: "Revert files too" })
+  await expect(box).not.toBeChecked()
+  await box.check()
+  await page.screenshot({ path: "test-results/edit-from-here-files.png" })
+  await asking.getByRole("button", { name: "Edit from here" }).click()
+
+  // The files the turn changed are as they were, the one it made gone;
+  // the Project's folder was never touched, and the text is in the box.
+  await expect(composer).toHaveText("edit on disk")
+  await expect
+    .poll(() => readFileSync(join(there, "notes.md"), "utf8"))
+    .toBe("one\ntwo\nthree\n")
+  expect(existsSync(join(there, "made.txt"))).toBe(false)
+  expect(readFileSync(join(folder, "notes.md"), "utf8")).toBe(
+    "one\ntwo\nthree\n"
+  )
+  expect(git(folder, "status", "--porcelain")).toBe("")
+  await expect(thread.getByText("I will remember apples.")).toBeVisible()
 })
 
 test("a turn's Diff shows what it changed outside the Project's folder, from its tool calls", async () => {
