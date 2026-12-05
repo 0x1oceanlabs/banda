@@ -22,7 +22,10 @@ mod front;
 #[cfg(unix)]
 mod history;
 #[cfg(unix)]
+mod marks;
+#[cfg(unix)]
 mod servers;
+mod shell;
 #[cfg(unix)]
 mod terminal;
 #[cfg(not(unix))]
@@ -33,6 +36,7 @@ pub use windows::{NO_SERVERS, NO_TERMINALS};
 use banda_kernel::{
     Call, Hands, Kind, Module, ModuleProject, Nothing, ProjectId, Refusal, Right, Stream,
 };
+use banda_look::OneFile;
 use model::{Open, Piece, Running, Servers, Size, TerminalId, Watch};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -40,6 +44,7 @@ use serde_json::Value;
 use servers::Scanner;
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 #[cfg(unix)]
 use terminal::Terminal;
@@ -49,12 +54,30 @@ use uuid::Uuid;
 #[cfg(not(unix))]
 use windows::Terminal;
 
+/// What a terminal starts with: what its window asked, where, and Banda's
+/// shell integration when its settings let it.
+#[cfg_attr(
+    not(unix),
+    expect(dead_code, reason = "Windows starts no terminal yet (ADR 0090)")
+)]
+pub(crate) struct Start<'a> {
+    pub open: Open,
+    /// Its folder, where it is not the Project's.
+    pub folder: Option<PathBuf>,
+    pub integration: Option<&'a shell::Integration>,
+}
+
 /// The module's settings file in `~/.config/banda` (ADR 0016): how the
 /// terminal writes, which the look resolves for the window (ADR 0047).
 /// How a terminal is drawn is the device's (ADR 0101, decision 3).
-pub const SETTINGS: [banda_look::SettingsFile; 1] =
-    [banda_look::SettingsFile::of::<settings::TerminalSettings>()
-        .class(banda_look::Class::Device, &[])];
+pub const SETTINGS: [banda_look::SettingsFile; 1] = [banda_look::SettingsFile::of::<
+    settings::TerminalSettings,
+>()
+.class(
+    banda_look::Class::Device,
+    // Read by the engine of the machine whose shells it marks.
+    &[("shell-integration", banda_look::Class::Machine)],
+)];
 
 /// The most a window types at once.
 const AT_ONCE: usize = 64 * 1024;
@@ -78,6 +101,11 @@ pub struct Terminals {
     /// the engine restarts on a new copy only with none (ADR 0119,
     /// decision 3).
     hands: Hands,
+    /// The folder of its settings files, `~/.config/banda`; none in a
+    /// test, whose shells start as Banda's defaults say.
+    config: Option<PathBuf>,
+    /// Banda's shell integration, once its files are written.
+    integration: Option<shell::Integration>,
 }
 
 impl Terminals {
@@ -102,6 +130,41 @@ impl Terminals {
             });
         }
         self
+    }
+
+    /// Reads its settings files in `config`, `~/.config/banda`: each new
+    /// shell reads `terminal.toml` as it starts.
+    pub fn config_in(self, config: PathBuf) -> Self {
+        Self {
+            config: Some(config),
+            ..self
+        }
+    }
+
+    /// Writes Banda's shell integration into `folder`, for each shell the
+    /// settings let it mark (#1833). Where they cannot be written, shells
+    /// start as they would, and the log says why.
+    pub fn shells_in(self, folder: PathBuf) -> Self {
+        let integration = shell::Integration::written_in(folder)
+            .inspect_err(
+                |error| tracing::warn!(%error, "the shell integration could not be written"),
+            )
+            .ok();
+        Self {
+            integration,
+            ..self
+        }
+    }
+
+    /// This machine's `terminal.toml`, for an engine that keeps settings.
+    fn terminal_file(&self) -> Option<PathBuf> {
+        (self.config.as_ref()).map(|config| config.join(settings::TerminalSettings::NAME))
+    }
+
+    /// The shell integration, while `terminal.toml` lets it.
+    fn integration(&self) -> Option<&shell::Integration> {
+        let on = (self.terminal_file()).is_none_or(|file| settings::shell_integration(&file));
+        self.integration.as_ref().filter(|_| on)
     }
 
     fn find(&self, project: ProjectId, id: TerminalId) -> Result<Arc<Terminal>, Refusal> {
@@ -320,6 +383,7 @@ impl Terminals {
         if let Some(line) = &line {
             agent_pane::plain(line)?;
         }
+        let integration = self.integration();
         let mut open_now = self.open.lock().unwrap();
         let ended = match open_now.get(&open.terminal) {
             Some(found) if found.project != project.id() => {
@@ -331,8 +395,15 @@ impl Terminals {
             found => found.cloned(),
         };
         let id = open.terminal;
+        // A new shell here starts where the one that ended was (#1479).
+        let folder = ended.as_ref().and_then(|ended| ended.folder());
+        let start = Start {
+            open,
+            folder,
+            integration,
+        };
         let started =
-            Terminal::start(project, open, self.fronts.clone()).map_err(Refusal::invalid)?;
+            Terminal::start(project, start, self.fronts.clone()).map_err(Refusal::invalid)?;
         open_now.insert(id, started.clone());
         drop(open_now);
         // A program opened as a terminal's own runs in front from now.

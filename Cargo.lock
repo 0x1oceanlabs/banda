@@ -968,6 +968,7 @@ dependencies = [
  "sysinfo",
  "tempfile",
  "tokio",
+ "tracing",
  "ts-rs",
  "uuid",
 ]

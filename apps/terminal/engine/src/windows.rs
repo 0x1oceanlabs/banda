@@ -3,9 +3,11 @@
 //! in Windows' own tables of sockets and processes, with its step 8. Until
 //! then `open`, `ports` and `stop_server` refuse and say so.
 
-use crate::model::{Drawn, Open, Size};
+use crate::Start;
+use crate::model::{Drawn, Size};
 use banda_kernel::{ModuleProject, ProjectId, Stream};
 use std::convert::Infallible;
+use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::sync::watch;
 
@@ -26,10 +28,14 @@ pub struct Terminal {
 impl Terminal {
     pub fn start(
         _: &ModuleProject,
-        _: Open,
+        _: Start<'_>,
         _: watch::Sender<()>,
     ) -> Result<Arc<Terminal>, String> {
         Err(NO_TERMINALS.to_owned())
+    }
+
+    pub fn folder(&self) -> Option<PathBuf> {
+        match self.none {}
     }
 
     pub fn ended(&self) -> bool {
