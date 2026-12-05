@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { Button } from "@banda/ui/components/button"
+import { rangeMarkdown } from "@banda/ui/lib/markdown-copy"
 import { QuoteIcon } from "lucide-react"
 
 /** Where a reply's text is that can be quoted, one reply each: the
@@ -9,7 +10,8 @@ const QUOTABLE = "data-quotable"
 /**
  * A button by the text a Person selected in one of the Agent's replies,
  * which quotes it in the composer, as T3 Code's Cite does (ADR 0015,
- * decision 6). It shows once the selection is made, not while the mouse
+ * decision 6): as Markdown, as a copy of it is, so its code, links and
+ * lists stay. It shows once the selection is made, not while the mouse
  * drags it, and goes with it.
  */
 export function QuoteSelection({
@@ -68,16 +70,67 @@ export function QuoteSelection({
       // The selection stays while the button is pressed.
       onPointerDown={(event) => event.preventDefault()}
       onClick={() => {
+        const selection = window.getSelection()
+        const box = area.current
+        const quote =
+          selection?.rangeCount && box
+            ? quoteOf(selection.getRangeAt(0), box)
+            : null
         // Let go of the reply's selection before the composer takes its own.
-        window.getSelection()?.removeAllRanges()
+        selection?.removeAllRanges()
         setShown(undefined)
-        onQuote(shown.text)
+        onQuote(quote ?? shown.text)
       }}
     >
       <QuoteIcon />
       Quote
     </Button>
   )
+}
+
+/**
+ * What `range` selects in one reply in `within`, as the Markdown a quote
+ * of it is; none for a selection over more than one reply, or one whose
+ * plain words are right, as within one text.
+ */
+export function quoteOf(range: Range, within: Element): string | null {
+  const reply = replyOf(range.startContainer)
+  if (!reply || reply !== replyOf(range.endContainer)) return null
+  const copied = rangeMarkdown(range, within)
+  return copied && unescaped(copied.text)
+}
+
+/** A sign Markdown's writer puts a backslash before, for a reader that
+ * would take it as a mark; the composer takes both as text. */
+const ESCAPED = /\\([\\`*_{}[\]()<>#+\-.!~$|&:])/g
+/** A run of code in a line: its ticks, and what is between them. */
+const CODE = /(`+)[^`]*?\1/g
+
+/** `markdown` as the composer reads it: no backslash before a sign,
+ * but in code, whose backslashes are its own. */
+export function unescaped(markdown: string): string {
+  let fenced: string | undefined
+  return markdown
+    .split("\n")
+    .map((line) => {
+      const fence = /^\s*(```+|~~~+)/.exec(line)?.[1]
+      if (fenced !== undefined) {
+        if (fence?.startsWith(fenced)) fenced = undefined
+        return line
+      }
+      if (fence) {
+        fenced = fence
+        return line
+      }
+      let out = ""
+      let at = 0
+      for (const code of line.matchAll(CODE)) {
+        out += line.slice(at, code.index).replace(ESCAPED, "$1") + code[0]
+        at = code.index + code[0].length
+      }
+      return out + line.slice(at).replace(ESCAPED, "$1")
+    })
+    .join("\n")
 }
 
 type Selected = { text: string; x: number; y: number }
