@@ -311,7 +311,8 @@ pub(crate) fn arrive(
 
 /// Takes `thread` out of this Project for `to`, if it is still as `rows`,
 /// what was copied there, has it, and still at rest: what other Threads
-/// do for it is no row of its own.
+/// do for it is no row of its own, and what its Person saw of it
+/// meanwhile is let go.
 pub(crate) fn leave(
     tx: &mut Tx<'_>,
     author: Participant,
@@ -319,7 +320,12 @@ pub(crate) fn leave(
     rows: &ThreadRows,
     (to, machine): (ProjectId, Option<String>),
 ) -> Result<(), Error> {
-    if ThreadRows::read(tx.sql(), thread)?.as_ref() != Some(rows) {
+    // But for what its Person saw of it: a window that shows it marks
+    // its latest turn seen while it is carried, as the turn a move
+    // waited for ends, and that is no reason for it to stay. It arrives
+    // as it was packed, to be seen there.
+    let unseen = |rows: ThreadRows| rows.with_own_or_none("seen", None);
+    if ThreadRows::read(tx.sql(), thread)?.map(unseen) != Some(unseen(rows.clone())) {
         let changed = "The Task changed as it moved, and stays here: move it again.";
         return Err(Refusal::conflict(changed).into());
     }
