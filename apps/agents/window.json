@@ -159,6 +159,17 @@
       "scope": "composer"
     },
     {
+      "id": "agents.composer.stop",
+      "title": "Stop the turn that runs; what is written stays",
+      "section": "Composer",
+      "keys": [
+        {
+          "code": "Escape"
+        }
+      ],
+      "scope": "composer"
+    },
+    {
       "id": "agents.task.zoom-in",
       "title": "Zoom the Task in",
       "section": "Task",

@@ -174,6 +174,9 @@ const MAC_NAMES: Record<string, string> = {
   End: "↘",
 }
 
+/** How a key with a long name reads elsewhere, as people write it. */
+const SHORT_NAMES: Record<string, string> = { Escape: "Esc" }
+
 /** The key's own name, as `keys.toml` writes it: `R`, `5`, `Left`. */
 function nameOf(code: string): string {
   return NAMES[code] ?? code.replace(/^(Key|Digit|Arrow)/, "")
@@ -199,7 +202,8 @@ export function keyCaps(key: Key, mac = isMac): string[] {
         key.super && "Super",
         key.shift && "Shift",
       ]
-  const name = (mac && MAC_NAMES[key.code]) || nameOf(key.code)
+  const name =
+    (mac ? MAC_NAMES[key.code] : SHORT_NAMES[key.code]) || nameOf(key.code)
   return [...caps.filter((cap): cap is string => !!cap), name]
 }
 

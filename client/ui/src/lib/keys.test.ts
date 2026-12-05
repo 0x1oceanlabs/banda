@@ -23,6 +23,9 @@ test("a key reads as it is pressed, as keys.toml writes it on Linux", () => {
   expect(keyLabel({ code: "Enter", alt: true }, false)).toBe("Alt+Return")
   expect(keyLabel({ code: "ArrowLeft", alt: true }, false)).toBe("Alt+Left")
   expect(keyLabel({ code: "Comma", alt: true }, false)).toBe("Alt+,")
+  // Read short, as people write it; keys.toml still says Escape.
+  expect(keyLabel({ code: "Escape" }, false)).toBe("Esc")
+  expect(keyText({ code: "Escape" })).toBe("Escape")
 })
 
 test("on a Mac a key reads by its signs, in Apple's order", () => {

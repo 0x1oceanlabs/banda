@@ -906,6 +906,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
           keep={keep}
           onSend={send}
           onStop={stop}
+          asked={drawer !== undefined}
           paste={
             run && ((plain) => run(plain ? "edit.paste-plain" : "edit.paste"))
           }

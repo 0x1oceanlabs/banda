@@ -164,8 +164,9 @@ export type Press = {
  * its own: Esc a menu, the find bar or a dialog took; Enter a field or a
  * control takes, or the composer while a message is written in it. The
  * composer's text takes every Enter and Esc, but does nothing with Enter
- * when nothing is written, nor with Esc when no menu of its is open; an
- * open menu keeps its Esc from the Pane.
+ * when nothing is written, nor with Esc when no menu of its is open: its
+ * Esc stops a turn only while no Question waits. An open menu keeps its
+ * Esc from the Pane.
  */
 export function keyAnswer(press: Press): "decline" | "main" | undefined {
   if (press.mods || press.composing) return undefined
