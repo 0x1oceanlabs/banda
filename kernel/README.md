@@ -221,7 +221,9 @@ The kernel holds only what every module needs, and it names no module.
   One that holds an invitation the Person made there (`devices.invite`,
   ADR 0152, decision 3) says its proof in the `ask`, an HMAC under the
   invitation's secret over the door's nonce and its own key, and is
-  paired with no one asked.
+  paired with no one asked: the door's `asked` says `invited`, so the
+  device shows no code, where a door from before invitations waits for
+  an Allow.
   The contract's client speaks both ways in (`sdk/contract/src/engine.ts`,
   `door.ts`): its `Address` says the owner's secret, for the API, or a
   `DoorKey`, for the door: the device, the host key it paired with, and

@@ -284,6 +284,8 @@ test.skipIf(process.platform === "win32")(
     const heard: Asking[] = []
     askAtDoor(url, phone, (asking) => heard.push(asking), invited)
     await expect.poll(() => heard.at(-1)?.state).toBe("paired")
+    // The door said it took the invitation, before it said paired.
+    expect(heard[0]).toMatchObject({ state: "asked", invited: true })
     const paired = heard.at(-1) as Extract<Asking, { state: "paired" }>
     expect(paired.hostKey).toBe(running.host_key)
     expect((await client.call("devices.list", {})).devices).toMatchObject([

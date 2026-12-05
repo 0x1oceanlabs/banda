@@ -17,6 +17,7 @@
 import {
   type Address,
   askAtDoor,
+  invitationIn,
   type Asker,
   type Asking,
   type Invited,
@@ -52,22 +53,24 @@ export type Pairs = (
   invited?: Invited
 ) => () => void
 
-/** The invitation a page's address carries in its fragment, as a
- * machine's link has it (`devices.invite`): `#<host key>.<secret>`. None
- * for any other fragment, as a Pane's route. */
-export function invitedIn(hash: string): Invited | undefined {
-  const [, hostKey, secret] = /^#([\w-]{43})\.([\w-]{43})$/.exec(hash) ?? []
-  return hostKey && secret ? { hostKey, secret } : undefined
-}
-
-/** Takes the invitation out of this page's address, so its secret stays
- * in no address bar, history or bookmark, and gives it; none where the
- * address carries none. */
-export function takeInvitation(): Invited | undefined {
-  const invited = invitedIn(location.hash)
-  if (invited)
-    history.replaceState(history.state, "", location.pathname + location.search)
-  return invited
+/**
+ * Takes the invitation out of this page's address, so its secret stays
+ * in no address bar, history or bookmark, and gives it: `cut` for one
+ * that does not read, none where the address carries none. `back` puts
+ * it in the address again, for a page that is served again to ask by.
+ */
+export function takeInvitation(): {
+  invited: Invited | "cut" | undefined
+  back: () => void
+} {
+  const { hash, pathname, search } = location
+  const invited = invitationIn(hash)
+  const put = (to: string) => history.replaceState(history.state, "", to)
+  if (invited) put(pathname + search)
+  return {
+    invited,
+    back: () => typeof invited === "object" && put(pathname + search + hash),
+  }
 }
 
 const DATABASE = "banda"

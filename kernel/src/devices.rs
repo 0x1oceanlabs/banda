@@ -217,6 +217,13 @@ pub enum DoorFrame {
         code: String,
         #[ts(type = "number")]
         until: i64,
+        /// The door took the invitation the device asked by: `paired`
+        /// follows with no one asked, and nobody is shown the code. A
+        /// door from before invitations never says it, and waits for the
+        /// Person's Allow.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        #[ts(optional, as = "Option<bool>")]
+        invited: bool,
     },
     /// The Person allowed the device that asked: what it is here from now
     /// on. It comes in again, with `hello`.
@@ -600,15 +607,20 @@ async fn asked(
     mut stream: futures::stream::SplitStream<WebSocket>,
 ) {
     let refuse = |reason| api::Farewell { reason, sig: None };
-    let kept = asking(door, door_nonce, origin, asks)
-        .and_then(|(asking, key)| Ok((asking.code.clone(), key, door.devices.ask(asking)?)));
-    let (code, key, Asked { until, answer }) = match kept {
+    let kept = asking(door, door_nonce, origin, asks).and_then(|(asking, key)| {
+        let (code, invited) = (asking.code.clone(), asking.invited.is_some());
+        Ok((code, invited, key, door.devices.ask(asking)?))
+    });
+    let (code, invited, key, Asked { until, answer }) = match kept {
         Ok(kept) => kept,
         Err(reason) => return api::refuse(sink, refuse(reason)).await,
     };
+    // Kept with its proof, its invitation was taken: the port refuses a
+    // proof of none.
     let said = DoorFrame::Asked {
         code: code.clone(),
         until,
+        invited,
     };
     if sink.send(api::text(&said)).await.is_err() {
         drop(answer);

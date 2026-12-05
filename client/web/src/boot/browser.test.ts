@@ -1,4 +1,4 @@
-import { type Asking, base64url, PROTOCOL } from "@banda/contract"
+import { type Asking, base64url, invitationIn, PROTOCOL } from "@banda/contract"
 import {
   askMessage,
   challengeMessage,
@@ -8,7 +8,6 @@ import {
 import { afterEach, expect, test, vi } from "vitest"
 import {
   browserDevice,
-  invitedIn,
   keyed as keyedMachines,
   doorOf,
   type Kept,
@@ -196,10 +195,13 @@ test("a browser asks under a key it makes once and never hands out, and comes in
 test("an invitation is read from a page's address, and a browser that holds one asks by it, held to the host key it names (ADR 0152, decision 3)", async () => {
   const hostKey = "h".repeat(43)
   const secret = base64url(new Uint8Array(32).fill(7))
-  expect(invitedIn(`#${hostKey}.${secret}`)).toEqual({ hostKey, secret })
-  // A Pane's route, and a link cut short, are none.
-  for (const hash of ["", "#", "#go/thread", `#${hostKey}`, `#${hostKey}.abc`])
-    expect(invitedIn(hash)).toBeUndefined()
+  expect(invitationIn(`#${hostKey}.${secret}`)).toEqual({ hostKey, secret })
+  // A Pane's route is none; one that begins as an invitation and does
+  // not end as one is cut, as with a letter added on its way.
+  for (const hash of ["", "#", "#go/thread", `#${hostKey}`])
+    expect(invitationIn(hash)).toBeUndefined()
+  for (const hash of [`#${hostKey}.abc`, `#${hostKey}.${secret}.`])
+    expect(invitationIn(hash)).toBe("cut")
 
   const at = await door()
   const device = browserDevice(kept(), () => "ws://door/ws")
@@ -219,7 +221,7 @@ test("an invitation is read from a page's address, and a browser that holds one 
   // Another machine's door is asked nothing.
   await asks({ hostKey, secret })
   expect(said).toMatchObject([
-    { state: "refused", refusal: { code: "conflict" } },
+    { state: "refused", refusal: { code: "conflict" }, own: true },
   ])
   expect(at.heard.ask).toBeUndefined()
   // Its own is asked with a proof of the secret, never the secret.

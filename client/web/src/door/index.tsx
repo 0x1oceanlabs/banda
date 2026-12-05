@@ -36,7 +36,11 @@ export async function atDoor(
       // say so: only the host key's signature makes it the machine's.
       const { code } = status.refusal
       if (code !== "revoked" && code !== "forbidden") return
-      void browser.forget().then(servedAgain)
+      // Served again, the page asks by the invitation it was opened by.
+      void browser.forget().then(() => {
+        taken.back()
+        servedAgain()
+      })
     })
     // The other machines this device was handed, now and as the window
     // that allowed it hands them: kept for the next start. One with a
@@ -53,9 +57,17 @@ export async function atDoor(
   // The card's code is asked for with the pairing: a page that has
   // paired never draws it.
   const card = import("./Pairing")
-  // Taken out of the address either way: one paired already needs none.
-  const invited = takeInvitation()
-  if (await browser.paired()) return paired()
+  // Taken out of the address either way: one paired already needs none,
+  // unless its machine lets it in no more.
+  const taken = takeInvitation()
+  const { invited } = taken
+  const kept = await browser.paired()
+  // A pairing with another machine than the invitation names is of a
+  // door that is here no more: the invitation is what counts.
+  const stale =
+    kept && typeof invited === "object" && kept.hostKey !== invited.hostKey
+  if (stale) await browser.forget()
+  else if (kept) return paired()
   const [{ Pairing }, machine] = await Promise.all([card, machineAtDoor()])
   show(
     <Pairing

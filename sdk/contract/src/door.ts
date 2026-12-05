@@ -124,8 +124,6 @@ const NOT_THE_MACHINE: Refusal = {
     "This is not the machine this device paired with: it did not prove its host key.",
 }
 
-/** `conflict`, where a door's own `forbidden` is an invitation used up:
- * a caller tells the two by the code. */
 const NOT_THE_INVITING_MACHINE: Refusal = {
   code: "conflict",
   message:
@@ -326,6 +324,19 @@ export type Asker = {
   kind: DeviceKind
 }
 
+/**
+ * The invitation a link's fragment carries, as `devices.invite` writes
+ * it: `#<host key>.<secret>`, each 43 letters of base64url. `cut` for one
+ * that begins as an invitation, with a host key and its dot, and does not
+ * end as one, as a link cut short or with a letter added on its way. None
+ * for any other fragment, as a Pane's route.
+ */
+export function invitationIn(hash: string): Invited | "cut" | undefined {
+  const [, hostKey, secret] = /^#([\w-]{43})\.([\w-]{43})$/.exec(hash) ?? []
+  if (hostKey && secret) return { hostKey, secret }
+  return /^#[\w-]{43}\./.test(hash) ? "cut" : undefined
+}
+
 /** An invitation a machine made (`devices.invite`, ADR 0152, decision
  * 3), as its link carries it. */
 export type Invited = {
@@ -371,17 +382,28 @@ async function proofOf(
 /**
  * How a device's asking at a door stands:
  * - `asked`: the door keeps it, under `code`, until `until` by the
- *   machine's clock: the Person compares the code on both screens;
+ *   machine's clock: the Person compares the code on both screens. With
+ *   `invited`, the door took the invitation it asked by: `paired` follows
+ *   with no one asked, and nobody compares the code;
  * - `paired`: the Person allowed it: the `device` it is there, by the
  *   host key that door proved, which it keeps to come in by (`DoorKey`);
  * - `refused`: the door said why not: the Person refused it, its time ran
- *   out, too many ask, or that machine's Banda pairs none at its door;
+ *   out, too many ask, or that machine's Banda pairs none at its door.
+ *   With `own`, it is this client's own word, and the door said nothing
+ *   of the sort: it did not prove its key, it is not the machine an
+ *   invitation names, or the invitation does not read;
  * - `lost`: the connection ended with no word: it may ask again.
  */
 export type Asking =
-  | { state: "asked"; code: string; until: number; hostKey: string }
+  | {
+      state: "asked"
+      code: string
+      until: number
+      hostKey: string
+      invited?: true
+    }
   | { state: "paired"; device: string; hostKey: string }
-  | { state: "refused"; refusal: Refusal }
+  | { state: "refused"; refusal: Refusal; own?: true }
   | { state: "lost" }
 
 /**
@@ -418,16 +440,20 @@ export function ask(
     try {
       frame = JSON.parse(text)
     } catch {
-      return end({ state: "refused", refusal: NOT_THE_MACHINE })
+      return end({ state: "refused", refusal: NOT_THE_MACHINE, own: true })
     }
     switch (frame.type) {
       case "challenge": {
         const { nonce, host_key, time, protocol, sig } = frame
         const said = challengeMessage(nonce, host_key, time, protocol)
         if (door || !(await signed(host_key, said, sig)))
-          return end({ state: "refused", refusal: NOT_THE_MACHINE })
+          return end({ state: "refused", refusal: NOT_THE_MACHINE, own: true })
         if (invited && invited.hostKey !== host_key)
-          return end({ state: "refused", refusal: NOT_THE_INVITING_MACHINE })
+          return end({
+            state: "refused",
+            refusal: NOT_THE_INVITING_MACHINE,
+            own: true,
+          })
         door = { nonce, hostKey: host_key }
         const origin = globalThis.location?.origin ?? ""
         const { key, kind, name } = asker
@@ -439,7 +465,7 @@ export function ask(
           )
           const under = invited && (await secretOf(invited.secret))
           if (invited && !under)
-            return end({ state: "refused", refusal: NO_INVITATION })
+            return end({ state: "refused", refusal: NO_INVITATION, own: true })
           proof = under && (await proofOf(under, nonce, key))
         } catch {
           return end({ state: "lost" })
@@ -463,6 +489,7 @@ export function ask(
             code: frame.code,
             until: frame.until,
             hostKey: door.hostKey,
+            ...(frame.invited === true && { invited: true as const }),
           })
         return
       case "paired": {
@@ -476,7 +503,7 @@ export function ask(
         return end(
           proved && door
             ? { state: "paired", device: frame.device, hostKey: door.hostKey }
-            : { state: "refused", refusal: NOT_THE_MACHINE }
+            : { state: "refused", refusal: NOT_THE_MACHINE, own: true }
         )
       }
       case "goodbye":

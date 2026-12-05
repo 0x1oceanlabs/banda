@@ -461,6 +461,8 @@ async fn a_browser_asks_at_the_door_and_the_person_allows_it_by_the_code_on_its_
     let browser = key();
     let (mut socket, challenge, asked) = ask(engine.door(), &browser, "Safari on Roma's Mac").await;
     assert_eq!(asked["type"], "asked", "{asked}");
+    // It waits for the Person: no invitation was taken.
+    assert_eq!(asked.get("invited"), None, "{asked}");
     let code = asked["code"].as_str().unwrap().to_owned();
     // Nothing is paired by asking.
     assert_eq!(
@@ -568,6 +570,8 @@ async fn a_device_with_an_invitation_is_paired_with_no_one_asked_and_no_second_o
     let (mut socket, challenge, asked) =
         ask_invited(engine.door(), &phone, "Roma's phone", Some(&mine)).await;
     assert_eq!(asked["type"], "asked", "{asked}");
+    // The door says it took the invitation: nobody is shown this code.
+    assert_eq!(asked["invited"], true, "{asked}");
     let paired = next(&mut socket).await;
     assert_eq!(paired["type"], "paired", "{paired}");
     let listed = engine.banda(&["devices", "list"]);

@@ -6,7 +6,7 @@
  * is all there is. Allowed, the page becomes the window.
  */
 import { useEffect, useId, useState } from "react"
-import type { Asking, Invited, Refusal } from "@banda/contract"
+import type { Asking, Invited } from "@banda/contract"
 import { clock } from "@banda/core"
 import { BandaMark } from "@banda/ui/components/banda-mark"
 import { Button } from "@banda/ui/components/button"
@@ -37,8 +37,9 @@ export function Pairing({
   suggested: Self
   pair: Pairs
   /** The invitation the page was opened by (ADR 0152, decision 3): it
-   * asks by it first, and nobody allows it. */
-  invited?: Invited
+   * asks by it first, and nobody allows it. `cut` for one that does not
+   * read: the card says so before anything is asked. */
+  invited?: Invited | "cut"
   /** The machine paired this device: the page opens the window. */
   onPaired: () => void
 }) {
@@ -50,13 +51,23 @@ export function Pairing({
     name: string
     nth: number
     invited?: Invited
-  }>({ name: suggested.name, nth: 0, invited })
+  }>({
+    name: suggested.name,
+    nth: 0,
+    invited: invited === "cut" ? undefined : invited,
+  })
+  /** The link did not read: nothing is asked until the Person says to
+   * ask with a code. */
+  const [cut, setCut] = useState(invited === "cut")
   /** How an asking stands, and the code it showed, for the card that
    * says it expired; of the asking before, it counts for nothing. */
   const [heard, setHeard] = useState<{
     of: typeof asks
     asking: Asking
     code?: { code: string; until: number }
+    /** The door asked for the Person's Allow, as one from before
+     * invitations does of an asking by one: it goes by its code. */
+    waits?: boolean
   }>()
   const { asking, code } = heard?.of === asks ? heard : {}
   const title = useId()
@@ -67,6 +78,7 @@ export function Pairing({
   const Icon = kind === "phone" ? SmartphoneIcon : GlobeIcon
 
   useEffect(() => {
+    if (cut) return
     return pair(
       { name: asks.name, kind },
       (asking) => {
@@ -79,24 +91,21 @@ export function Pairing({
               : was?.of === asks
                 ? was.code
                 : undefined,
+          waits:
+            asking.state === "asked"
+              ? !asking.invited
+              : was?.of === asks && was.waits,
         }))
         if (asking.state === "paired") onPaired()
       },
       asks.invited
     )
-  }, [asks, kind, pair, onPaired])
+  }, [asks, cut, kind, pair, onPaired])
 
-  /** A door that knows invitations says `paired` right after `asked`.
-   * One from before them only says `asked`: its code shows once it has
-   * waited this long, and the Person allows it as ever. */
-  const [waited, setWaited] = useState<typeof asks>()
-  const asked = asking?.state === "asked"
-  useEffect(() => {
-    if (!asks.invited || !asked) return
-    const timer = setTimeout(() => setWaited(asks), CODE_AFTER)
-    return () => clearTimeout(timer)
-  }, [asks, asked])
-  const joining = asks.invited !== undefined && waited !== asks
+  /** By its invitation, until the door says it waits for an Allow, as
+   * one from before invitations does: then by its code, as ever. */
+  const waits = heard?.of === asks && heard.waits === true
+  const byInvitation = asks.invited !== undefined && !waits
 
   const again = () =>
     setAsks(({ name, nth, invited }) => ({ name, nth: nth + 1, invited }))
@@ -107,12 +116,19 @@ export function Pairing({
     const written = name.trim()
     if (!written) return setName(asks.name)
     setName(written)
-    if (written !== asks.name) setAsks({ name: written, nth: 0 })
+    if (written !== asks.name)
+      setAsks(({ invited }) => ({ name: written, nth: 0, invited }))
   }
 
   /** What the card says of an asking that ended, and what asks again. */
-  const ended: Ended | undefined =
-    asking?.state === "lost"
+  const ended: Ended | undefined = cut
+    ? {
+        title: "The invitation does not read",
+        detail: "Its link may be cut short, or have a letter too many.",
+        again: "Ask with a code",
+        next: () => setCut(false),
+      }
+    : asking?.state === "lost"
       ? {
           title: "No answer",
           detail: `The door of ${where} did not answer.`,
@@ -120,8 +136,8 @@ export function Pairing({
         }
       : asking?.state !== "refused"
         ? undefined
-        : asks.invited
-          ? invitedEnded(asking.refusal, byCode)
+        : byInvitation
+          ? invitedEnded(asking, byCode)
           : asking.refusal.code === "expired"
             ? {
                 title: "The code expired",
@@ -177,7 +193,7 @@ export function Pairing({
               <Button onClick={ended.next ?? again}>{ended.again}</Button>
             )}
           </>
-        ) : joining ? (
+        ) : byInvitation ? (
           <>
             <Waits>{`Joining ${where}…`}</Waits>
             <p className="text-meta text-muted-foreground">
@@ -236,10 +252,6 @@ export function Pairing({
   )
 }
 
-/** How long a door asked by an invitation has to say `paired`, in ms,
- * before its code shows: one from before invitations never says it. */
-const CODE_AFTER = 2000
-
 /** What the card says of an asking that ended: its words, what asks
  * again, none where asking again changes nothing, and what the button
  * does where that is not the same asking again. */
@@ -251,33 +263,45 @@ type Ended = {
   old?: string
 }
 
-/** What the card says of an asking by an invitation that the door, or
- * this page, refused: `byCode` asks as a device with none does. */
-function invitedEnded(refusal: Refusal, byCode: () => void): Ended {
+/** What the card says of an asking by an invitation that ended with a
+ * refusal: the door's, or this page's `own`, which the two say in the
+ * same codes. `byCode` asks as a device with no invitation does. */
+function invitedEnded(
+  { refusal, own }: Extract<Asking, { state: "refused" }>,
+  byCode: () => void
+): Ended {
   const ask = { again: "Ask with a code", next: byCode }
-  switch (refusal.code) {
-    // This page's own word: the door proves another host key.
-    case "conflict":
-      return {
-        title: "Not the machine that invited you",
-        detail:
-          "This door proves another key than the invitation names. Nothing was asked of it.",
-      }
-    case "invalid":
-      return {
-        title: "The invitation does not read",
-        detail: "Its link may be cut short.",
-        ...ask,
-      }
-    case "forbidden":
-      return {
+  if (own)
+    switch (refusal.code) {
+      // The door proves another host key than the invitation names.
+      case "conflict":
+        return {
+          title: "Not the machine that invited you",
+          detail:
+            "This door proves another key than the invitation names. Nothing was asked of it.",
+        }
+      case "invalid":
+        return {
+          title: "The invitation does not read",
+          detail: "Its link may be cut short, or have a letter too many.",
+          ...ask,
+        }
+      // The door did not prove the key it says: asking again may.
+      default:
+        return {
+          title: "No answer",
+          detail: refusal.message,
+          again: "Ask again",
+        }
+    }
+  // A door that knows invitations refuses a proof of none that waits.
+  return refusal.code === "forbidden"
+    ? {
         title: "The invitation is used up",
-        detail: "It let one device in, or its 5 minutes ran out.",
+        detail: "It let one device in, or its time ran out.",
         ...ask,
       }
-    default:
-      return { title: "Not allowed", detail: refusal.message, ...ask }
-  }
+    : { title: "Not allowed", detail: refusal.message, ...ask }
 }
 
 /** What the card waits for, in a quiet line. */

@@ -59,6 +59,7 @@ export {
 } from "./engine"
 export {
   ask as askAtDoor,
+  invitationIn,
   type Asker,
   type Asking,
   type Invited,
