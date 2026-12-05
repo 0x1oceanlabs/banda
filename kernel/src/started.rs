@@ -10,7 +10,8 @@
 //! - On Unix a program leads a process group of its own, so a request to
 //!   stop (TERM) and a kill (KILL) reach what it started too. One on a
 //!   terminal hears a hangup (HUP) before the request, as when its
-//!   terminal closes.
+//!   terminal closes, and both reach all in its session: a job in a group
+//!   of its own, or `nohup`'s. What left the session lives on (#464).
 //! - On Windows a program is born in a Job Object of its own, which a kill
 //!   ends with all in it. Windows has no TERM: a program on pipes is asked
 //!   to stop by its holder closing its stdin, so asked here it is killed.
@@ -125,7 +126,8 @@ impl Started {
     }
 
     /// Asks it and what it started to stop, while it runs: TERM to its
-    /// group on Unix, with HUP before it on a terminal. On Windows, which
+    /// group on Unix, with HUP before it on a terminal, and there to all
+    /// in its session, even once it ended. On Windows, which
     /// has no TERM, its Job Object ends: a Harness's adapter is asked by
     /// its stdin closing, which its holder closes.
     pub fn ask_to_stop(&mut self) {
@@ -136,16 +138,32 @@ impl Started {
     /// `npx`, may have ended while what it started holds its pipes. On
     /// Unix that is KILL to its group, whose number is another's only once
     /// all of it ended, so a holder kills soon after it ended or not at
-    /// all. On Windows its Job Object ends, with all in it.
+    /// all; on a terminal, KILL to all in its session too. On Windows its
+    /// Job Object ends, with all in it.
     pub fn kill(&mut self) {
         self.process.kill();
     }
 
-    /// Stops it and what it started: asked first, killed if it has not
-    /// ended within `grace`. Waits till it has ended.
+    /// Waits till nothing runs in its session, on a terminal on Unix: what
+    /// its program left there, as a job in the background, once it ended.
+    /// At once for any other. A holder lets go of it then, as its number
+    /// may be another's once its session is gone.
+    pub async fn emptied(&self) {
+        self.process.emptied().await;
+    }
+
+    /// Stops it and what it started: asked first, killed if it, or on a
+    /// terminal anything in its session, has not ended within `grace`.
+    /// Waits till it has ended. On a terminal it stops what its session
+    /// holds even once it ended, as a job its shell left.
     pub async fn stop(&mut self, grace: Duration) -> io::Result<ExitStatus> {
         self.ask_to_stop();
-        if let Ok(ended) = tokio::time::timeout(grace, self.wait()).await {
+        let ended = async {
+            let ended = self.wait().await;
+            self.emptied().await;
+            ended
+        };
+        if let Ok(ended) = tokio::time::timeout(grace, ended).await {
             return ended;
         }
         self.kill();

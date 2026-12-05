@@ -71,6 +71,8 @@ mod named;
 mod old;
 mod outbox;
 mod passes;
+#[cfg(unix)]
+pub mod processes;
 mod project;
 mod projects;
 mod pty;

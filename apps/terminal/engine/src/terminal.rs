@@ -3,11 +3,11 @@
 //! The program starts in its Project's environment (ADR 0084), which hands
 //! back the terminal and the handle that stops the program and what it
 //! started: on Unix the session and the process group it leads. A close
-//! while it runs asks it to stop, a hangup and a request on Unix, then
-//! kills it a second later; a shell passes the hangup on to its jobs. Once
-//! the program ended, a close sends nothing: the kernel hung up the
-//! terminal when its session's leader ended. When the engine stops, the
-//! PTY closes and the program hears the hangup.
+//! asks all in its session to stop, a hangup and a request on Unix, then
+//! kills what runs a second later (#464). Once the program ended, it is
+//! held till its session is empty or the terminal closes, so a job it left
+//! stops with the close too. When the engine stops, the PTY closes and the
+//! program hears the hangup.
 
 use crate::front::Front;
 use crate::history::{Decoder, History, Since};
@@ -178,11 +178,15 @@ impl Terminal {
     }
 
     /// Waits for the program to end, and stops it once the terminal is
-    /// closed: asked first, killed if it has not ended a moment after.
+    /// closed, with all in its session: asked first, killed if it has not
+    /// ended a moment after. A program that ended is held till then, or
+    /// till its session is empty, so what it left there, a job in the
+    /// background or under `nohup`, stops as the terminal closes too
+    /// (#464).
     async fn wait(self: Arc<Self>, mut started: Started, reading: JoinHandle<()>) {
-        let status = tokio::select! {
-            status = started.wait() => status,
-            () = self.closing.notified() => started.stop(GRACE).await,
+        let (status, closed) = tokio::select! {
+            status = started.wait() => (status, false),
+            () = self.closing.notified() => (started.stop(GRACE).await, true),
         };
         let ended = match status {
             Ok(status) => Ended {
@@ -199,6 +203,14 @@ impl Terminal {
         self.now.lock().unwrap().ended = Some(ended);
         self.changed.send_replace(());
         self.fronts.send_replace(());
+        if !closed {
+            tokio::select! {
+                () = started.emptied() => {}
+                () = self.closing.notified() => {
+                    let _ = started.stop(GRACE).await;
+                }
+            }
+        }
     }
 
     pub fn ended(&self) -> bool {
