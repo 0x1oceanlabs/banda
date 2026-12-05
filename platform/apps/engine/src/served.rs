@@ -147,7 +147,10 @@ impl Served {
 
     /// The tool of its MCP server that is its method `method`.
     fn brought(&self, method: &str) -> Option<&Listed> {
-        brought(&self.app, &self.listed).find(|tool| tool.name == method)
+        // By its name first: the App's own methods are looked through
+        // once, not for every tool its server lists.
+        let own = self.app.declared(method).is_some() || self.reads_screen(method);
+        (self.listed.iter().find(|tool| tool.name == method)).filter(|_| !own)
     }
 
     /// Whether `method` is `screen`, which Banda answers for the App.
