@@ -22,13 +22,18 @@ pub struct World {
 
 impl World {
     pub async fn new() -> World {
+        World::with(Terminals::new()).await
+    }
+
+    /// A world whose terminal module is `terminals`.
+    pub async fn with(terminals: Terminals) -> World {
         let root = tempfile::tempdir().unwrap();
         let owner = PersonId::new();
         let environment = Recorded::new(Local);
         let asks = environment.asks();
         let kernel = Kernel::builder(root.path(), root.path().join(".data"), owner)
             .environment(environment)
-            .module(Terminals::new())
+            .module(terminals)
             .open()
             .await
             .unwrap();

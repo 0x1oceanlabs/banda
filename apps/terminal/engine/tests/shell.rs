@@ -1,0 +1,116 @@
+//! Banda's shell integration (#1833): a bash, zsh or fish a terminal
+//! starts reads the Person's own files as ever, and marks its prompts and
+//! commands (OSC 133); a new shell here starts where the last was (#1479).
+#![cfg(unix)]
+
+mod common;
+
+use banda_terminal::Terminals;
+use banda_terminal::model::{Piece, TerminalId};
+use common::{World, next, until};
+use serde_json::json;
+use std::path::{Path, PathBuf};
+
+/// Where `name` is on the PATH, when it is.
+fn found(name: &str) -> Option<PathBuf> {
+    let path = std::env::var_os("PATH")?;
+    std::env::split_paths(&path)
+        .map(|folder| folder.join(name))
+        .find(|file| file.is_file())
+}
+
+fn write(file: &Path, text: &str) {
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(file, text).unwrap();
+}
+
+#[tokio::test]
+async fn each_shell_reads_its_own_files_and_marks_its_prompts_and_commands() {
+    let shells = tempfile::tempdir().unwrap();
+    let terminals = Terminals::new().shells_in(shells.path().to_owned());
+    let world = World::with(terminals).await;
+    let mut tried = Vec::new();
+    for name in ["bash", "zsh", "fish"] {
+        let Some(shell) = found(name) else { continue };
+        tried.push(name);
+        let home = tempfile::tempdir().unwrap();
+        let home = home.path();
+        write(&home.join(".bashrc"), "echo from-own-rc\n");
+        write(&home.join(".zshenv"), "echo from-own-env\n");
+        write(&home.join(".zshrc"), "echo from-own-rc\n");
+        write(&home.join(".config/fish/config.fish"), "echo from-own-rc\n");
+        let terminal = TerminalId::new();
+        let open = json!({
+            "terminal": terminal, "program": shell,
+            "env": { "HOME": home, "XDG_CONFIG_HOME": home.join(".config") },
+            "size": { "cols": 120, "rows": 30 },
+        });
+        world.call("terminal.open", open).await.unwrap();
+        let mut watching = world.watch(terminal).await;
+        let prompt = |screen: &str| screen.contains("\x1b]133;A");
+        let (screen, _) = until(&mut watching, prompt).await;
+        assert!(screen.contains("from-own-rc"), "{name}: {screen:?}");
+        let typed = "echo zd=[$ZDOTDIR] xdg=[$XDG_DATA_DIRS]; false\r";
+        let write = json!({ "terminal": terminal, "data": typed });
+        world.call("terminal.write", write).await.unwrap();
+        let ended = |screen: &str| screen.contains("\x1b]133;D;1");
+        let (screen, _) = until(&mut watching, ended).await;
+        assert!(screen.contains("\x1b]133;C"), "{name}: {screen:?}");
+        // What Banda started it with is put back.
+        assert!(
+            !screen.contains(&format!("zd=[{}", shells.path().display())),
+            "{name}: {screen:?}"
+        );
+        assert!(
+            !screen.contains(&format!("xdg=[{}", shells.path().display())),
+            "{name}: {screen:?}"
+        );
+        if name == "zsh" {
+            assert!(screen.contains("from-own-env"), "{screen:?}");
+        }
+        world
+            .call("terminal.close", json!({ "terminal": terminal }))
+            .await
+            .unwrap();
+    }
+    assert!(!tried.is_empty(), "no bash, zsh or fish here");
+}
+
+/// The Person's shell, which shows where it is.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[tokio::test]
+async fn a_new_shell_here_starts_where_the_last_one_was() {
+    let world = World::new().await;
+    let terminal = TerminalId::new();
+    let open = json!({ "terminal": terminal, "size": { "cols": 100, "rows": 30 } });
+    world.call("terminal.open", open.clone()).await.unwrap();
+    let mut watching = world.watch(terminal).await;
+    let typed = json!({ "terminal": terminal, "data": "mkdir -p deep && cd deep\r" });
+    world.call("terminal.write", typed).await.unwrap();
+    let deep =
+        |piece: &Piece| matches!(piece, Piece::Titled { title } if title.folder.ends_with("deep"));
+    assert!(next(&mut watching, deep).await.is_some());
+    let typed = json!({ "terminal": terminal, "data": "exit\r" });
+    world.call("terminal.write", typed).await.unwrap();
+    let exited = |piece: &Piece| matches!(piece, Piece::Exited { .. });
+    assert!(next(&mut watching, exited).await.is_some());
+
+    world.call("terminal.open", open).await.unwrap();
+    let mut again = world.watch(terminal).await;
+    let typed = json!({ "terminal": terminal, "data": "echo at=$(pwd)\r" });
+    world.call("terminal.write", typed).await.unwrap();
+    let (screen, _) = until(&mut again, |screen| screen.contains("at=/")).await;
+    let at = screen.split("at=/").nth(1).unwrap_or_default();
+    assert!(
+        at.lines()
+            .next()
+            .unwrap_or_default()
+            .trim()
+            .ends_with("deep"),
+        "{screen:?}"
+    );
+    world
+        .call("terminal.close", json!({ "terminal": terminal }))
+        .await
+        .unwrap();
+}
