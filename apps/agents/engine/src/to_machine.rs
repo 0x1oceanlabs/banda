@@ -77,7 +77,8 @@ fn entry_here(harnesses: &Harnesses, ran: &Ran) -> Option<banda_harnesses::Harne
 /// How a move is carried and what its steps are asked: two machines
 /// that say the same may move a Thread between them (`agents.keeps`).
 /// 2: a Thread works in a Copy where it arrives (ADR 0150).
-const CARRIED: u32 = 2;
+/// 3: the turns that wait in it go with it, and `moved_on` starts them.
+const CARRIED: u32 = 3;
 
 const DAY: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
 
