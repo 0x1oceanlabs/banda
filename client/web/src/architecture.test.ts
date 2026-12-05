@@ -693,21 +693,18 @@ test("one place answers a pick, and only the action reaches it", () => {
  *   Settings' Problems,
  *   `terminal.run` in Settings' Machines and `files.…` in the Window's
  *   actions: asked of an App by name, which go with intents (B8c, #1748).
- * - `settings/Mod.tsx`: the two keys of an App's that Settings shows as
- *   they read with the mod (#1749).
  * - `settings/RemoveProject.tsx`: the Threads a Project's removal counts,
  *   listed with `APP_METHODS` too (#1748).
  *
  * The menu's usual Actions left it with WS8: an App says its own
- * (`Action.usual`); and so did the sections of the Apps' settings files,
+ * (`Action.usual`), and the keys Settings shows with the mod are those
+ * too; and so did the sections of the Apps' settings files,
  * which each App declares (`Module.settings`). None joins the list, and
  * one that goes leaves it. Not what only tests use.
  */
 const APP_STRINGS = [
   "web/src/menu/BandaMenu.tsx: task.new",
   "web/src/settings/MachinesSettings.tsx: terminal.run",
-  "web/src/settings/Mod.tsx: task.new",
-  "web/src/settings/Mod.tsx: terminal.new",
   "web/src/settings/ProblemsSettings.tsx: task.new",
   "web/src/settings/RemoveProject.tsx: agents.tasks",
   "web/src/window/actions.ts: files.stat",

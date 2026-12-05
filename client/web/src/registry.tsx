@@ -82,12 +82,16 @@ export const tops: ReadonlyMap<string, TopPart> = new Map(
   all.flatMap((m) => m.top).map((part) => [part.id, part])
 )
 
-/** The Action the Apps say is usual before any other (`Action.usual`),
- * as an empty menu offers it first: a new Thread, while Threads run. A
- * phone's list has it as its one door to something new. */
-export const usual: { id: string; title: string } | undefined = all
+/** The Actions the Apps say are usual (`Action.usual`), in the modules'
+ * order, as an empty menu offers them: Settings shows their keys beside
+ * the window's own. */
+export const usuals: readonly { id: string; title: string }[] = all
   .flatMap((m) => m.actions)
-  .find((action) => action.usual)
+  .filter((action) => action.usual)
+
+/** The first of them: a new Task, while Tasks run. A phone's list has it
+ * as its one door to something new. */
+export const usual = usuals.at(0)
 
 /** The Panes the modules offer, after the window's own. */
 export const kinds: readonly AnyPaneKind[] = all.flatMap((m) => m.panes)
