@@ -144,13 +144,14 @@ Threads, turns, Harnesses, accounts, and what an Agent may do.
 | [0096](0096-seen-and-archive-are-thread-data-on-its-host.md) | Seen and archive are Thread data on its host | **standing** | decisions 4 and 8 changed in place on 2026-11-09 |
 | [0103](0103-a-harness-s-sub-agents-work-in-their-thread-and-a-crew-shows-beside-it.md) | A Harness's sub-agents work in their Thread, and a Crew shows beside it | **standing** | built; Banda only shows sub-agents and Crews, stops none (amended inside) |
 | [0104](0104-agents-manage-accounts-through-the-engines-account-contract.md) | Agents manage Accounts through the engine's Account contract | **standing** | decision 4 and Delivery amended by 0108; discovery extended by 0105 (Omarchy) |
-| [0105](0105-omarchy-s-installed-harnesses-and-accounts-are-discovered.md) | Omarchy's installed Harnesses and Accounts are discovered | **standing** | built; account IDs and the [omarchy] settings keys are kept on disk |
+| [0105](0105-omarchy-s-installed-harnesses-and-accounts-are-discovered.md) | Omarchy's installed Harnesses and Accounts are discovered | **standing** | decisions 1, 2, 5 amended by 0158 (not used in place); built; account IDs and the [omarchy] settings keys are kept on disk |
 | [0108](0108-an-account-has-one-door-on-its-own-machine.md) | An Account has one door, on its own machine | **standing** | amends 0104 decision 4; built as accounts/ in harnesses |
 | [0109](0109-banda-sets-no-limits-on-agents-and-a-person-s-stop-always-ends.md) | Banda sets no limits on Agents, and a Person's Stop always ends | **standing** | decision 4, the Stop that ends after a minute, not built yet |
 | [0118](0118-a-new-thread-is-named-once-after-its-first-turn.md) | A new Thread is named once, after its first turn | done | amends 0077 decision 2 |
 | [0122](0122-an-agent-knows-which-machine-its-person-writes-from.md) | An Agent knows which machine its Person writes from | **standing** |  |
 | [0140](0140-a-harness-is-set-up-in-steps-the-engine-runs-in-one-sheet.md) | A Harness is set up in steps the engine runs, in one sheet | **standing** | replaces 0059 decisions 5, 6, amends 4; not built yet |
 | [0156](0156-memory-is-the-person-s-in-files-and-the-agent-stays-unnamed.md) | Memory is the Person's, in files, and the Agent stays unnamed | **standing** | keeps 0006 decision 4; touches 0032, 0046, 0078; nothing built; machines, pruning and the frontmatter left open |
+| [0158](0158-an-account-is-a-login-banda-knows-in-a-folder-banda-keeps.md) | An Account is a login Banda knows, in a folder Banda keeps | **standing** | amends 0105 (Omarchy) decisions 1, 2, 5 and 0141's folders; keeps 0104, 0108; nothing built |
 
 ### The Thread
 
@@ -265,7 +266,7 @@ Shipping, updates, the licence, and banda.so.
 | [0045](0045-banda-dev-updates-now-from-the-bar.md) | Banda Dev updates now, from the bar | done | Dev's Update now; waits for Threads since 0072, moved by 0119 |
 | [0072](0072-the-update-names-its-version-waits-for-the-threads-and-says-it-updated.md) | The update names its version, waits for the Threads, and says it updated | done | decisions 1, 4, 5 changed by 0092; 3 by 0106; 5 by 0131; moved by 0119 |
 | [0092](0092-every-merge-is-a-banda-dev-banda-is-promoted-from-it-once-a-day-and-one-number-names-both.md) | Every merge is a Banda Dev, Banda is promoted from it once a day, and one number names both | **standing** | decision 12 (updates) moved to the engine by 0119 ; decision 7 replaced and 5, 9 amended by 0141 |
-| [0141](0141-banda-is-promoted-on-roma-s-word-a-person-reads-one-number-and-each-app-has-its-own-command.md) | Banda is promoted on Roma's word, a Person reads one number, and each app has its own command | **standing** | replaces 0092 decision 7; amends its 5, 9 and step 6; nothing built yet |
+| [0141](0141-banda-is-promoted-on-roma-s-word-a-person-reads-one-number-and-each-app-has-its-own-command.md) | Banda is promoted on Roma's word, a Person reads one number, and each app has its own command | **standing** | replaces 0092 decision 7; amends its 5, 9 and step 6; nothing built yet; one `harnesses.toml` and Accounts for both apps by 0158 |
 | [0119](0119-each-machine-updates-its-own-banda-in-one-updates-module.md) | Each machine updates its own Banda, in one `updates` module | **standing** | decisions 2, 3, 7 amended by 0131; 2, 3, 4 by 0137; Mac app part built by 0121 |
 | [0121](0121-a-mac-s-banda-updates-its-app-through-brew-until-it-is-signed.md) | A Mac's Banda updates its app through brew, until it is signed | done | temporary: goes once the Mac app is signed with a Developer ID |
 | [0128](0128-banda-so-is-a-static-astro-site-on-vercel-drawn-with-banda-ui.md) | banda.so is a static Astro site on Vercel, drawn with Banda UI | **standing** | decision 4 replaced by 0130; 1 amended by 0133; 3 set aside for home by 0129 |
