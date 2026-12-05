@@ -501,6 +501,7 @@ mod tests {
             events: Vec::new(),
             entry: Some("worker.mjs".to_owned()),
             web: None,
+            mcp: None,
             methods: vec![
                 method("update", Kind::Command, Right::Write, true),
                 method("quiet", Kind::Command, Right::Write, false),

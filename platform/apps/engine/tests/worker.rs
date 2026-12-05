@@ -51,7 +51,7 @@ fn install(dir: &Path, owner: PersonId, apps: &[&Path]) {
         };
         let app = Folder::read(&from.from).unwrap();
         let copy = installed.stage(&app, &from.from, from.at).unwrap();
-        installed.commit(&app, &from, &copy).unwrap();
+        installed.commit(&app, &from, &copy, &[]).unwrap();
     }
 }
 
@@ -921,4 +921,95 @@ async fn an_apps_screen_reads_as_text_with_the_tool_each_control_sends() {
         "{}",
         none.message
     );
+}
+
+#[tokio::test]
+async fn an_apps_mcp_server_gives_its_tools_as_the_apps_own() {
+    needs_node!();
+    let dir = tempfile::tempdir().unwrap();
+    let owner = PersonId::new();
+    let kernel = serve(dir.path(), owner, node()).await;
+    let person = Participant::Person(owner);
+    let call = |method: &'static str, params: Value| {
+        kernel.call(person, method, None, Some(CommandId::new()), params)
+    };
+    let work = call("projects.create", json!({ "name": "Work" })).await;
+    let work: ProjectSummary = serde_json::from_value(work.unwrap()).unwrap();
+    let asked = |method: &'static str, params: Value| {
+        kernel.call(
+            person,
+            method,
+            Some(work.id),
+            Some(CommandId::new()),
+            params,
+        )
+    };
+
+    // Installed, its server is asked for its tools, and they are the
+    // App's: an Agent's by the App's name, each with the server's words.
+    // A tool whose name cannot be one is left out.
+    let installed = call("apps.install", json!({ "folder": folder("echo") }));
+    assert_eq!(installed.await.unwrap()["runs"], true);
+    let listed = || async {
+        let listed = kernel.call(person, "projects.tools", None, None, json!({}));
+        serde_json::from_value::<Vec<banda_kernel::Tool>>(listed.await.unwrap()).unwrap()
+    };
+    let tools: Vec<_> = (listed().await.into_iter())
+        .filter(|tool| tool.name.starts_with("echo_"))
+        .map(|tool| (tool.name, tool.method, tool.description))
+        .collect();
+    let named = |name: &str, method: &str, about: &str| {
+        (name.to_owned(), method.to_owned(), about.to_owned())
+    };
+    assert_eq!(
+        tools,
+        [
+            named("echo_say", "echo.say", "Says back the words it is given."),
+            named(
+                "echo_count",
+                "echo.count",
+                "Counts one more, and says how many it has counted."
+            ),
+            named("echo_fail", "echo.fail", "Fails, in its own words."),
+        ]
+    );
+
+    // A call goes to the server, and its text is the answer.
+    let said = asked("echo.say", json!({ "words": "hello" })).await;
+    assert_eq!(said.unwrap(), json!("You said: hello"));
+    // One server serves the App: it counts on from call to call.
+    asked("echo.count", json!({})).await.unwrap();
+    assert_eq!(asked("echo.count", json!({})).await.unwrap(), json!("2"));
+    // What a tool says is an error is a refusal in its words, and a tool
+    // it did not list is no method of the App's.
+    let failed = asked("echo.fail", json!({})).await.unwrap_err();
+    assert_eq!(
+        (failed.code, &*failed.message),
+        (Code::MayHaveRun, "echo.fail failed: It is not to be had.")
+    );
+    let unknown = asked("echo.gone", json!({})).await.unwrap_err();
+    assert_eq!(unknown.code, Code::Invalid, "{}", unknown.message);
+    // A tool that only reads needs the right to read, the rest to write.
+    let agent = Caller::agent(AgentId::new(), work.id);
+    let by_agent = kernel.call(agent, "echo.say", None, None, json!({ "words": "hi" }));
+    assert_eq!(by_agent.await.unwrap(), json!("You said: hi"));
+
+    // The engine starts again: the tools are served as they were kept,
+    // and its server starts when one is called.
+    drop(kernel);
+    let kernel = serve_again(dir.path(), owner).await;
+    let listed = kernel.call(person, "projects.tools", None, None, json!({}));
+    let listed: Vec<banda_kernel::Tool> = serde_json::from_value(listed.await.unwrap()).unwrap();
+    assert!(
+        listed.iter().any(|tool| tool.name == "echo_count"),
+        "the tools kept with the install are served"
+    );
+    let counted = kernel.call(
+        person,
+        "echo.count",
+        Some(work.id),
+        Some(CommandId::new()),
+        json!({}),
+    );
+    assert_eq!(counted.await.unwrap(), json!("1"));
 }

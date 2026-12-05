@@ -25,7 +25,7 @@ use banda_kernel::{
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use std::collections::{HashMap, VecDeque};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -56,7 +56,7 @@ const NO_NODE: &str = "This machine has no Node to run it on: Banda carries none
 
 /// What a worker wrote to stderr, as far as it is kept.
 #[derive(Default)]
-struct Stderr {
+pub(crate) struct Stderr {
     first: Vec<String>,
     last: VecDeque<String>,
     /// Whether lines between them were let go of.
@@ -64,7 +64,7 @@ struct Stderr {
 }
 
 impl Stderr {
-    fn keep(&mut self, line: &str) {
+    pub(crate) fn keep(&mut self, line: &str) {
         let line: String = line.chars().take(SAID_LONGEST).collect();
         if self.first.len() < SAID_MOST {
             return self.first.push(line);
@@ -76,7 +76,7 @@ impl Stderr {
         self.last.push_back(line);
     }
 
-    fn words(&self) -> String {
+    pub(crate) fn words(&self) -> String {
         if self.first.is_empty() {
             return "it said nothing.".to_owned();
         }
@@ -198,6 +198,23 @@ enum State {
     Failed(Instant, Refusal),
 }
 
+/// A program of an App's, its worker or its MCP server: its code is an
+/// Agent's or another author's, so it starts behind the fence, in the
+/// App's `copy`, which it reads, with `reads` beside it.
+pub(crate) fn program_of(
+    copy: &Path,
+    command: String,
+    args: Vec<String>,
+    reads: &[&PathBuf],
+) -> Program {
+    let mut holes = Holes::default();
+    holes.reads.push(copy.to_path_buf());
+    holes.reads.extend(reads.iter().map(|path| (*path).clone()));
+    let mut program = Program::worker(command, args, holes);
+    program.cwd = Some(copy.to_path_buf());
+    program
+}
+
 /// One App's worker, started when first asked.
 pub(crate) struct Worker {
     app: String,
@@ -271,13 +288,8 @@ impl Worker {
             (self.entry.as_deref()).ok_or_else(|| self.unavailable("It has no code to run."))?;
         let node = (self.node.as_ref()).ok_or_else(|| self.unavailable(NO_NODE))?;
         let path = |path: &PathBuf| path.display().to_string();
-        let holes = Holes {
-            reads: vec![self.copy.clone(), self.runner.clone()],
-            ..Holes::default()
-        };
         let args = vec![path(&self.runner), path(&self.copy.join(entry))];
-        let mut program = Program::worker(path(&node.program), args, holes);
-        program.cwd = Some(self.copy.clone());
+        let mut program = program_of(&self.copy, path(&node.program), args, &[&self.runner]);
         if node.electron {
             (program.env).insert("ELECTRON_RUN_AS_NODE".to_owned(), "1".to_owned());
         }
@@ -462,7 +474,7 @@ fn route(line: Line, waiting: &Calls, answers: &mpsc::UnboundedSender<String>) {
 
 /// The next line `pipe` says, read as text whatever its bytes; none once
 /// it is closed.
-async fn next_line(pipe: &mut BufReader<impl AsyncRead + Unpin>) -> Option<String> {
+pub(crate) async fn next_line(pipe: &mut BufReader<impl AsyncRead + Unpin>) -> Option<String> {
     let mut line = Vec::new();
     match pipe.read_until(b'\n', &mut line).await {
         Ok(0) | Err(_) => None,

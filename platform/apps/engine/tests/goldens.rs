@@ -17,7 +17,7 @@ use std::path::Path;
 /// is: the folder gained what API 1 gained (a new key, node or kind,
 /// shown), or Banda changed so that the folder had to, which is a break
 /// of API 1 and Roma's call first.
-const GOLDENS: [(&str, &str); 3] = [
+const GOLDENS: [(&str, &str); 4] = [
     (
         "clients",
         "2d126625d41f740cfd578c9eeee958f6148c5ad9ba66d15e156344129f5c08ac",
@@ -25,6 +25,10 @@ const GOLDENS: [(&str, &str); 3] = [
     (
         "deals",
         "7ef4bc761452af839e9acce38cc5198a1f26dd1aa9a7c00bc2ed398e4cfda05b",
+    ),
+    (
+        "echo",
+        "f98c5f3eb468b96c5846c528c9681fc78b9a92a0a8083a95abc8e6dd36e2a9ee",
     ),
     (
         "trouble",

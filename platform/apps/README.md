@@ -98,6 +98,31 @@ this machine (ADR 0126).
   shows in the App's Pane; the engine fetches nothing from it. `[web]`
   has no other key yet: the ADR's `scope` is the address's own origin
   until an App asks for another.
+- **An MCP server** (ADR 0148, decision 5). `[mcp]` in `app.toml` holds
+  `command` and `args`: a program the engine starts on the machine, in the
+  App's copy, behind the fence where it holds and with no pass of
+  Banda's. The engine is its one client and speaks MCP with it on its
+  stdin and stdout (`engine/src/server.rs`), asking for tools alone: it
+  tells the server it has no roots, sampling or elicitation. As the App
+  is installed its server is started once and asked for its tools, which
+  are kept with the install and are the App's methods from then:
+  `<app>.<tool>`, each an Agent's tool `<app>_<tool>` in `banda mcp`,
+  with the server's description and schema. One that says it only reads
+  (`readOnlyHint`) needs the right to read, the rest to write; a tool
+  whose name is not letters, digits, `_` and `-` is left out. One server
+  serves the App on a machine, started at the first call of a tool and
+  again when it has ended. A tool's text is its answer, its images go on
+  as `banda mcp` gives pictures, and a result that says it is an error is
+  a refusal in the tool's words. An App may be an MCP server alone, with
+  no entry, methods or tables: `engine/tests/folders/echo` is one. Not
+  built yet, and refused by name: `url`, a server at an address, and
+  `per = "task"`, one started for each Task. A tool has ten minutes to
+  answer: one that does not is refused as one that may have run, and its
+  server is let go of. So is an error the server answers a call with,
+  but that it has no such tool or that the arguments do not fit, which
+  ran nothing. A server whose tools changed says so when its App is
+  installed again from its folder; one from a git repository at the
+  commit that is installed is not asked again (#2208).
 - **Who may.** It needs the right to write, and a pass reaches it: an
   Agent installs from a folder inside its own Project, with no click, for
   the App runs as the Person's user, as the Agent's shell does. The Person

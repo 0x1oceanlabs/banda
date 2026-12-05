@@ -206,7 +206,7 @@ const WHOSE: [(&str, &str, usize, &str); 11] = [
         "platform/apps/engine/src/worker.rs",
         "worker",
         1,
-        "the worker of an App a Person's Agent wrote: its code is an Agent's, so it starts behind the fence, with holes to read its own copy and Banda's loop (ADR 0126, decision 3)",
+        "a program of an App from a folder, its worker or its MCP server: its code is an Agent's or another author's, so it starts behind the fence, with holes to read its own copy and, a worker, Banda's loop (ADR 0126, decision 3; ADR 0148, decision 5)",
     ),
     (
         "platform/harnesses/engine/src/accounts/mod.rs",
