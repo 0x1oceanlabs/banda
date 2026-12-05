@@ -50,6 +50,11 @@ over to the server and close the laptop, and the task goes on."
    wait.**
    - A Task at work moves when its turn ends, with every window closed.
    - "Stop and move now" stops the turn first, as Stop does, then moves.
+   - A message that waits behind that turn goes with the Task, and gets
+     its turn where the Task went, before the words written for the move
+     (Roma, 2026-12-05). It arrives behind a held queue, which is let go
+     once the Task left where it was: if that word is lost, its Person
+     lets it go there. A queue they had stopped stays held.
    - The job is kept on disk. An engine that restarts goes on with it:
      it waits again, or carries again from the start, as ADR 0116 lets a
      move that was cut short be moved again.

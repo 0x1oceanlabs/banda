@@ -12128,6 +12128,40 @@ async fn a_thread_at_work_that_asks_or_into_no_project_does_not_move() {
     assert!(work.lists(&slow["task"]).await);
 }
 
+// A message that waits goes with its Task. Behind a queue its Person
+// had stopped, it waits there as it did here, until they let it go.
+#[tokio::test]
+async fn a_thread_moves_with_the_message_that_waits_in_its_held_queue() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let person = work.person();
+    let first = work.send(None, "wait").await;
+    let thread = first["task"].clone();
+    work.until(&thread, |v| {
+        state(v, &first["turn"]) == Some(TurnState::Running)
+    })
+    .await;
+    let waits = work.send(Some(&thread), "and then this").await;
+    work.call(person, "agents.stop", json!({ "turn": first["turn"] }))
+        .await
+        .unwrap();
+    let view = work.ended(&first).await;
+    assert!(view.held, "a stop holds the queue");
+    assert_eq!(state(&view, &waits["turn"]), Some(TurnState::Queued));
+
+    work.move_to(person, &thread, home.project).await.unwrap();
+    assert!(!work.lists(&thread).await);
+    let view = home.thread(&thread).await;
+    assert!(view.held, "held there as it was here");
+    assert_eq!(state(&view, &waits["turn"]), Some(TurnState::Queued));
+    home.call(person, "agents.resume", json!({ "thread": thread }))
+        .await
+        .unwrap();
+    let view = home.ended(&waits).await;
+    assert_eq!(state(&view, &waits["turn"]), Some(TurnState::Done));
+}
+
 #[tokio::test]
 async fn two_moves_of_one_thread_at_once_leave_it_whole_where_it_moved() {
     let root = tempfile::tempdir().unwrap();

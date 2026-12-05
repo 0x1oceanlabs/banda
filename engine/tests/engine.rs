@@ -2420,20 +2420,33 @@ fn the_engines_carry_a_task_at_work_to_another_machine_when_its_turn_ends() {
     assert_eq!(tasks(&arc, here), std::slice::from_ref(&task));
     let again = arc.call("agents.move_to", Some(here), ask);
     assert_eq!(refusal(&again), "conflict");
+    // A message sent meanwhile waits behind the turn, and goes with the
+    // Task.
+    let waits = json!({ "thread": task, "text": "and then this" });
+    let waits = arc.ok("agents.send", Some(here), waits);
 
     // The turn ends, and the Task is on devbox, and no more on arc.
     let moved = common::wait_for(Duration::from_secs(60), || {
         (tasks(&devbox, there).contains(&task) && tasks(&arc, here).is_empty()).then_some(())
     });
     assert!(moved.is_some(), "arc: {:?}", lines(&arc, here, &task));
-    // Its Agent there took the Person's message, and devbox expects arc
-    // no more.
+    // The message that waited got its turn there, and after it the one
+    // the Person wrote for the move; devbox expects arc no more.
     let went_on = common::wait_for(Duration::from_secs(30), || {
         let view = devbox.ok("agents.task", Some(there), json!({ "thread": task }));
-        let said = view["items"].to_string();
-        said.contains("go on").then_some(())
+        let turns = view["turns"].as_array().expect("its turns");
+        let done = |turn: &&Value| turn["state"] == "done";
+        let waited = turns.iter().find(|turn| turn["id"] == waits["turn"])?;
+        (done(&waited) && turns.iter().filter(done).count() == 3).then_some(view)
     });
-    assert!(went_on.is_some(), "the message went along");
+    let view = went_on.expect("the messages went along");
+    assert_eq!(view["held"], json!(false), "its queue goes on there");
+    let said = view["items"].to_string();
+    let (waited, moved) = (said.find("and then this"), said.find("go on"));
+    assert!(
+        waited.is_some() && waited < moved,
+        "in the order sent: {said}"
+    );
     let left = common::wait_for(Duration::from_secs(10), || {
         let listed = devbox.ok("devices.list", None, json!({}));
         (listed["guests"] == json!([])).then_some(())
@@ -2495,15 +2508,22 @@ fn a_move_that_cannot_go_on_says_why_in_the_task_and_one_cancelled_leaves_it() {
     );
     let ask = json!({ "thread": task, "project": other, "name": "Other", "message": "go on" });
     arc.ok("agents.move_to", Some(here), ask);
+    // A message sent meanwhile waits behind the turn, and goes with it.
+    let waits = json!({ "thread": task, "text": "and then this" });
+    let waits = arc.ok("agents.send", Some(here), waits);
     let moved = common::wait_for(Duration::from_secs(60), || {
         (tasks(&arc, other).contains(&task) && tasks(&arc, here).is_empty()).then_some(())
     });
     assert!(moved.is_some(), "{:?}", lines(&arc, here, &task));
     let went_on = common::wait_for(Duration::from_secs(30), || {
         let view = arc.ok("agents.task", Some(other), json!({ "thread": task }));
-        view["items"].to_string().contains("go on").then_some(())
+        let turns = view["turns"].as_array().expect("its turns");
+        let waited = turns.iter().find(|turn| turn["id"] == waits["turn"])?;
+        let said = view["items"].to_string();
+        (waited["state"] == "done" && said.contains("go on")).then_some(view)
     });
-    assert!(went_on.is_some(), "the message went along");
+    let view = went_on.expect("the messages went along");
+    assert_eq!(view["held"], json!(false), "its queue goes on there");
 }
 
 #[cfg(unix)]

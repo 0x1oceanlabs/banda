@@ -760,11 +760,12 @@ banda_kernel::methods! {
         /// between them only where both say the same, which the one it
         /// leaves asks before it packs (ADR 0125, decision 6).
         call keeps(Nothing) -> Keeps, Read, guest;
-        /// Sends the Person's message to the Task a move brought here,
-        /// once it left its machine: the words they wrote as they asked
-        /// for the move (ADR 0125, decision 7). Only for a Task that
-        /// move unpacked here.
-        command moved_on(MovedOn) -> Sent, Write, guest;
+        /// Says the Task a move brought here left its machine: the
+        /// messages that came waiting in it get their turns, and after
+        /// them `text`, the words its Person wrote as they asked for the
+        /// move (ADR 0125, decision 7), whose turn it answers. Only for a
+        /// Task that move unpacked here.
+        command moved_on(MovedOn) -> Option<Sent>, Write, guest;
     }
 }
 
@@ -1930,12 +1931,15 @@ impl Agents {
         to_machine::keeps(&call).await
     }
 
-    async fn moved_on(&self, call: Call, ask: MovedOn) -> Result<Sent, Refusal> {
+    async fn moved_on(&self, call: Call, ask: MovedOn) -> Result<Option<Sent>, Refusal> {
         let MovedOn { id, text } = ask;
         let thread = to_machine::brought(&call, &id).await?;
+        let Some(text) = text else {
+            return Ok(None);
+        };
         let send = serde_json::json!({ "thread": thread, "text": text });
         let send = serde_json::from_value(send).map_err(|_| Refusal::internal())?;
-        self.send(call, send).await
+        self.send(call, send).await.map(Some)
     }
 
     async fn suggest_title(

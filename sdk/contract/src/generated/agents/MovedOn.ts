@@ -2,6 +2,6 @@
 
 /**
  * What `agents.moved_on` is asked: the move that brought the Task, and
- * the Person's words for its Agent.
+ * the Person's words for its Agent, if they wrote any.
  */
-export type MovedOn = { move: string, text: string, };
+export type MovedOn = { move: string, text?: string, };

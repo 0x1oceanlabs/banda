@@ -464,11 +464,12 @@ async fn carry(roads: &Reach, moved: &Carried, watch: &dyn Watch) -> Result<(), 
             tracing::warn!(%refusal, "a moved Task's tabs stay open here");
         }
     }
-    if let Some(text) = &moved.message {
-        let words = json!({ "move": id, "text": text });
-        if let Err(refusal) = door.call("agents.moved_on", words).await {
-            tracing::warn!(%refusal, "a moved Task did not take its Person's message");
-        }
+    // The messages that waited in it get their turns there now, and
+    // after them the Person's words for the move. Where this word does
+    // not arrive, its queue waits there for its Person.
+    let words = json!({ "move": id, "text": moved.message });
+    if let Err(refusal) = door.call("agents.moved_on", words).await {
+        tracing::warn!(%refusal, "a moved Task did not go on with its Person's messages");
     }
     let _ = door.call("devices.leave", json!({})).await;
     Ok(())
