@@ -22,6 +22,11 @@
 # its answer takes long enough to feel, or "off".
 # echo = "auto"
 
+# Whether Banda marks your shell's prompts and commands (OSC 133), so it
+# knows where a prompt stands and when a command ended: in bash, zsh and
+# fish, read as each shell starts. Your own files read as ever.
+# shell-integration = true
+
 [cursor]
 # "block", "bar" or "underline", until a program asks for another.
 # style = "block"

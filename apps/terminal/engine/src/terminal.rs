@@ -9,15 +9,18 @@
 //! terminal when its session's leader ended. When the engine stops, the
 //! PTY closes and the program hears the hangup.
 
+use crate::Start;
 use crate::front::Front;
 use crate::history::{Decoder, History, Since};
-use crate::model::{Drawn, Ended, Open, Piece, Size, Title};
+use crate::marks::Marks;
+use crate::model::{Drawn, Ended, Piece, Size, Title};
 use crate::servers::TERMINAL_VARIABLE;
 use banda_kernel::{
     ModuleProject, PANE_VARIABLE, Program, ProjectId, PtyControl, Started, Stream, project_env,
 };
 use std::collections::BTreeMap;
 use std::os::unix::process::ExitStatusExt;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
@@ -59,6 +62,10 @@ pub struct Terminal {
 #[derive(Default)]
 struct Now {
     history: History,
+    /// What its shell's marks said (OSC 133).
+    marks: Marks,
+    /// Its shell was started to mark its prompts.
+    marked: bool,
     size: Size,
     ended: Option<Ended>,
     title: Option<Title>,
@@ -74,7 +81,11 @@ impl Terminal {
     /// front or leaves it, and as it ends or closes.
     pub fn start(
         project: &ModuleProject,
-        open: Open,
+        Start {
+            open,
+            folder,
+            integration,
+        }: Start<'_>,
         fronts: watch::Sender<()>,
     ) -> Result<Arc<Terminal>, String> {
         let mut env = BTreeMap::from([
@@ -100,7 +111,10 @@ impl Terminal {
             .filter(|key| key.starts_with("ELECTRON_"))
             .chain([PANE_VARIABLE.to_owned()])
             .collect();
-        program.cwd = Some(project.folder());
+        // A bash, zsh or fish with no arguments: the Person's own shell,
+        // or one asked for by name.
+        let marked = integration.is_some_and(|integration| integration.into(&mut program));
+        program.cwd = Some(folder.unwrap_or_else(|| project.folder()));
         let (started, pty) = (project.environment().pty(&program, open.size.pty()))
             .map_err(|e| format!("{} could not start: {e}.", program.program))?;
         let terminal = Arc::new(Terminal {
@@ -112,6 +126,7 @@ impl Terminal {
                 size: open.size,
                 // A shell runs none until its look says so.
                 program: open.program.is_some(),
+                marked,
                 ..Now::default()
             }),
             changed: watch::Sender::new(()),
@@ -135,7 +150,10 @@ impl Terminal {
         while let Ok(read @ 1..) = output.read(&mut buffer).await {
             let text = decoder.decode(&buffer[..read]);
             if !text.is_empty() {
-                self.now.lock().unwrap().history.add(text);
+                let mut now = self.now.lock().unwrap();
+                now.marks.read(&text);
+                now.history.add(text);
+                drop(now);
                 self.changed.send_replace(());
             }
         }
@@ -198,6 +216,14 @@ impl Terminal {
         self.fronts.send_replace(());
     }
 
+    /// The folder its shell was in, as its last look saw: one still
+    /// there.
+    pub fn folder(&self) -> Option<PathBuf> {
+        let now = self.now.lock().unwrap();
+        let path = PathBuf::from(&now.title.as_ref()?.path);
+        path.is_dir().then_some(path)
+    }
+
     pub fn ended(&self) -> bool {
         self.now.lock().unwrap().ended.is_some()
     }
@@ -220,20 +246,27 @@ impl Terminal {
 
     /// Types `line` once the program stands at its prompt, so the line
     /// shows there alone: typed ahead of the prompt, the terminal would
-    /// echo it once before the shell draws it again. A prompt is taken to
-    /// stand once the program printed and then printed nothing for
-    /// [`QUIET`]; a program that says no prompt gets the line after
-    /// [`PROMPT`]. A shell's own mark of its prompt (OSC 133) would say
-    /// it exactly (#1833).
+    /// echo it once before the shell draws it again. A shell Banda marks
+    /// says where its prompt starts (OSC 133, #1833); of another, a prompt
+    /// is taken to stand once it printed. Either way the line waits till
+    /// the program printed nothing for [`QUIET`], as a prompt may draw a
+    /// part after its mark; one that says no prompt gets the line after
+    /// [`PROMPT`].
     pub async fn type_at_prompt(self: Arc<Self>, line: String) {
         let mut changed = self.changed.subscribe();
         // How much it printed: a size or a title ticks `changed` too.
-        let printed = || self.now.lock().unwrap().history.place().at;
+        let stands = || {
+            let now = self.now.lock().unwrap();
+            match now.marked {
+                true => now.marks.prompt,
+                false => now.history.place().at > 0,
+            }
+        };
         let prompt = async {
             loop {
                 match tokio::time::timeout(QUIET, changed.changed()).await {
                     Ok(Err(_)) => return,
-                    Err(_) if printed() > 0 => return,
+                    Err(_) if stands() => return,
                     _ => {}
                 }
             }

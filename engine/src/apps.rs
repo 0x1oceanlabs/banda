@@ -273,7 +273,10 @@ mod build {
     }
 
     pub fn terminal(host: &HostContext<'_>) -> Terminals {
-        Terminals::new().held_in(host.hands.clone())
+        Terminals::new()
+            .held_in(host.hands.clone())
+            .config_in(host.places.config.clone())
+            .shells_in(host.places.state.join("shell"))
     }
 
     /// The bytes module shares its tokens with the routes beside the API,

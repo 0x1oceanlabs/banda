@@ -37,6 +37,19 @@ the same PR.
   its ID) gets the whole screen as before, and so does a window of an
   engine older than this.
 - **Typing waits at most 5 seconds** for a program that does not read.
+- **Banda marks a shell's prompts and commands** (OSC 133, #1833): a
+  bash, zsh or fish started with no arguments reads Banda's file
+  (`engine/shell/`, written into the engine's state as it starts): zsh
+  through a `ZDOTDIR` of Banda's, bash through `--rcfile`, fish through
+  a `vendor_conf.d` on `XDG_DATA_DIRS`. Each reads the Person's own files
+  first and puts back what it was started with. The engine reads the
+  marks as the shell prints them (`marks.rs`): where its prompt stands,
+  so a line an Agent wrote is typed there and not before (ADR 0151), and
+  when a command ran and ended, with its status. `shell-integration =
+  false` in `terminal.toml` turns it off at the next shell.
+- **A new shell here starts where the last one was** (#1479): reopened
+  once its program ended, a terminal starts in the folder its shell's
+  last look saw, while that is still there.
 - **A close stops what the program started too.** The program leads a
   session and a process group of its own. While it runs, a close sends the
   group a hangup and a request to stop, then a kill a second later; a
