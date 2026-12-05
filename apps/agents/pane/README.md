@@ -53,7 +53,9 @@ nothing of it until it is there:
   `staysOut` when it stays out of its turn's fold;
 - `room()` in `lines/folded.tsx`: the room it takes in a fold's list,
   when it folds;
-- `holds` in `thread/findIn.ts`: the words Find matches in it.
+- `holds` in `thread/findIn.ts`: the words Find matches in it, and
+  `folds`, the words it keeps folded under its own line, as a call's
+  output, which open it.
 
 ## Borders
 

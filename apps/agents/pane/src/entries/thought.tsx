@@ -11,12 +11,19 @@ import {
 } from "@banda/ui/components/trace"
 import { duration } from "@banda/ui/lib/words"
 import { BrainIcon } from "lucide-react"
+import { useState } from "react"
 import type { EntryProps } from "./types"
 
-export function ThoughtEntry({ item, live, took }: EntryProps<"thought">) {
+export function ThoughtEntry({
+  item,
+  live,
+  took,
+  found = false,
+}: EntryProps<"thought">) {
+  const [open, setOpen] = useState(false)
   return (
     <Trace>
-      <TraceCollapsible>
+      <TraceCollapsible open={open || found} onOpenChange={setOpen}>
         <TraceCollapsibleTrigger>
           <TraceLine status={live ? "running" : undefined}>
             <TraceIcon>

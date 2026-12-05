@@ -5,6 +5,8 @@
  * show.
  */
 import type { Item, Subagent, SubagentId } from "@banda/contract/agents"
+import { fileChange } from "../entries/parts/changes"
+import { parts as shownOf } from "../entries/parts/diff"
 import { wordsOf as laneWordsOf } from "./subagents"
 import type { Line } from "./timeline"
 
@@ -16,6 +18,32 @@ export type Lanes = {
   model?: string
 }
 
+/** The words an item folds under its own line, shown once it opens: a
+ * thought's text; what a tool call read and printed, and of a change the
+ * lines its diff shows, with the file's folder and its name, which are
+ * drawn apart. A call with a picture may say its text on its line
+ * instead (`ToolCall`), so that text is left out: Find opens nothing for
+ * words it could not mark. */
+function foldedOf({ body }: Item): string {
+  if (body.kind === "thought") return body.text
+  if (body.kind !== "tool") return ""
+  const pictured = body.content.some((part) => part.kind === "image")
+  const words = body.content.flatMap((part) => {
+    if (part.kind === "text") return pictured ? [] : [part.text]
+    if (part.kind !== "diff") return []
+    const slash = part.path.lastIndexOf("/") + 1
+    const { lines } = fileChange(part.path, part.old, part.new)
+    return [
+      part.path.slice(0, slash),
+      part.path.slice(slash),
+      ...shownOf(lines).flatMap((line) =>
+        line.kind === "gap" ? [] : [line.text]
+      ),
+    ]
+  })
+  return [...words, body.output?.text ?? ""].join("\n")
+}
+
 /** The words an item shows. */
 function wordsOf({ body }: Item): string {
   switch (body.kind) {
@@ -23,7 +51,9 @@ function wordsOf({ body }: Item): string {
     case "thought":
     case "notice":
       return body.text
+    // What a call folds is found once its entry opens: see `folds`.
     case "tool":
+      return body.title
     case "question":
     case "visual":
       return body.title
@@ -46,6 +76,27 @@ function wordsOf({ body }: Item): string {
 /** Each item's words in lower case: an item that does not change keeps
  * the same object, so only the one that grows is read again. */
 const lowered = new WeakMap<Item, string>()
+
+/** The same for what each item folds. */
+const loweredFolded = new WeakMap<Item, string>()
+
+/** From this many letters a query opens the entries that fold it: one or
+ * two letters are in nearly every call's output, and would open them
+ * all. */
+const OPENS_FROM = 3
+
+/** Whether `item` folds `query`, in any case, under its own line: a
+ * thought's text, or what a tool call read, changed or printed. Its
+ * entry opens then, so the words show and are marked. */
+export function folds(item: Item, query: string): boolean {
+  if (query.length < OPENS_FROM) return false
+  let words = loweredFolded.get(item)
+  if (words === undefined) {
+    words = foldedOf(item).toLocaleLowerCase()
+    loweredFolded.set(item, words)
+  }
+  return words.includes(query.toLocaleLowerCase())
+}
 
 /** Each sub-agent's words in lower case, by its record, and the model
  * they were read beside: its anchor stays the same entry while it
@@ -71,7 +122,7 @@ function has(item: Item, wanted: string, lanes: Lanes | undefined): boolean {
     words = wordsOf(item).toLocaleLowerCase()
     lowered.set(item, words)
   }
-  return words.includes(wanted)
+  return words.includes(wanted) || folds(item, wanted)
 }
 
 /** Whether `line` holds `query`, in any case; nothing holds no words. A
