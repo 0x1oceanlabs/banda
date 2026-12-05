@@ -166,11 +166,12 @@ pub fn offers() -> Vec<Offer> {
 
 /// The Apps installed from a folder in `apps`, Banda's data's, as `banda
 /// modules` prints them after Banda's own: each with its methods, as its
-/// `methods.json` declares them, and no window part (ADR 0126).
+/// `methods.json` declares them and its MCP server lists them, and no
+/// window part (ADR 0126, ADR 0148).
 pub fn installed(apps: &std::path::Path) -> Vec<Offer> {
     let installed = banda_apps::installed::Installed::in_folder(apps);
-    let offer = |banda_apps::installed::Install { app, .. }| Offer {
-        engine: Some(app.described()),
+    let offer = |banda_apps::installed::Install { app, tools, .. }| Offer {
+        engine: Some(banda_apps::served::described(&app, &tools)),
         window: None,
         manifest: Manifest {
             id: app.id,
