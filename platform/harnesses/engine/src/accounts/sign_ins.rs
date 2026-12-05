@@ -5,6 +5,7 @@
 
 use crate::Harness;
 use crate::kinds::Kind;
+use crate::model::AccountKind;
 use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -39,9 +40,12 @@ pub struct Login {
 }
 
 /// The sign-in of `harness`, an entry of a Harness Banda knows; none for
-/// any other, whose files Banda does not know.
+/// any other, whose files Banda does not know. Only an account on a plan
+/// has one: a gateway's or a key's folder may still hold a plan's sign-in
+/// that it does not run on.
 pub(super) async fn read(harness: &Harness) -> Option<AccountSignIn> {
     let signed = match Kind::of(harness)? {
+        _ if harness.kind != AccountKind::Subscription => None,
         Kind::Claude => crate::limits::claude::signed(harness).await,
         Kind::Codex => codex(harness).map(|login| (login, None)),
     };
@@ -112,6 +116,14 @@ mod tests {
         );
         let said = serde_json::to_string(&super::read(&harness).await).unwrap();
         assert!(!said.contains("secret"), "{said}");
+
+        // A gateway's account runs on no plan, whatever its folder holds.
+        let gateway = Harness {
+            kind: AccountKind::Gateway,
+            ..harness.clone()
+        };
+        let read = super::read(&gateway).await.unwrap();
+        assert_eq!((read.login, read.ends), (None, None));
 
         // The address of the sign-in before is not this account's.
         std::fs::write(&file, profile("acc-0").to_string()).unwrap();

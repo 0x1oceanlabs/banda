@@ -313,7 +313,10 @@ fn email_in(place: &Place) -> Option<String> {
 /// a sign-in before, is not given.
 pub(crate) async fn signed(harness: &Harness) -> Option<(crate::accounts::Login, Option<i64>)> {
     let place = Place::of(harness)?;
-    let login = Login::read(&kept(&place).await.ok()??).ok()??;
+    let kept = kept(&place).await.map_err(|failure| {
+        tracing::warn!(account = %harness.id, why = %failure.why, "a sign-in was not read");
+    });
+    let login = Login::read(&kept.ok()??).ok()??;
     login.token.as_ref()?;
     let (profile, email) = profile_in(&place);
     let same = login.account.is_none() || profile.is_none() || login.account == profile;

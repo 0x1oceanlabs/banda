@@ -161,12 +161,11 @@ impl Accounts {
     /// Who each Account of a Harness Banda knows is signed in as, and when
     /// that ends, as its folder holds it now (ADR 0158).
     pub async fn sign_ins(&self) -> Vec<AccountSignIn> {
-        let mut said = Vec::new();
         let (list, _) = self.harnesses.followed();
-        for harness in list.iter().filter(|one| one.retired.is_none()) {
-            said.extend(sign_ins::read(harness).await);
-        }
-        said
+        let offered = list.iter().filter(|one| one.retired.is_none());
+        // At once: on macOS each asks the Keychain, which may be slow.
+        let said = futures::future::join_all(offered.map(sign_ins::read)).await;
+        said.into_iter().flatten().collect()
     }
 
     /// What reads the list as of a position, apart from the service, so a
