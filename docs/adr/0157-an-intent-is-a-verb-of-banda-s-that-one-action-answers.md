@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-05
 ---
 
@@ -10,6 +10,12 @@ is the common language, and everything is an App. It carries out rule 4 of
 [the window](../window.md) (the Window names no App), ADR 0062, decision
 6, and ADR 0082, decision 7, for the acts the page asks of an App today.
 It is B8 and B8c of ADR 0087, cut to what #1748 needs._
+
+Roma, on 2026-12-05 (translated): "let's go by your recommendations",
+of the four choices this ADR left to them: the engine knows the intents
+(decision 4), the verb comes first in a name (decision 2), the Window's
+`file.open` and `file.peek` go, and an App says what goes with a Project
+(decision 7).
 
 ## Where it stands
 
