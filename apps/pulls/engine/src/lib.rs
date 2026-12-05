@@ -18,13 +18,14 @@ pub mod judge;
 pub mod model;
 mod reader;
 pub mod shell;
+mod steps;
 mod store;
 
 use banda_kernel::{
     Call, Error, Kind, Module, ModuleProject, Nothing, Participant, ProjectId, Refusal, Right,
     Stream,
 };
-use model::{By, LinkAsk, Listed, Page, PageAsk, Pull, PullRef, ThreadAsk};
+use model::{ActAsk, By, LinkAsk, Listed, Page, PageAsk, Pull, PullRef, ThreadAsk};
 use reader::Live;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -97,6 +98,10 @@ banda_kernel::methods! {
         /// its description and its conversation (ADR 0154, decision 4). By
         /// its URL, of any repository, or `#42` in the Project's own.
         call page(PageAsk) -> Page, Read;
+        /// Takes a step on a pull request as the Person, with their own
+        /// GitHub sign-in: merges it, closes it, comments on it… (ADR
+        /// 0154, decision 5). The Person's alone: an Agent has no tool for it.
+        call act(ActAsk) -> (), Run;
     }
 }
 
@@ -222,6 +227,18 @@ impl Pulls {
             ))),
             Err(missed) => Err(Refusal::conflict(missed.words())),
         }
+    }
+
+    async fn act(&self, call: Call, ask: ActAsk) -> Result<(), Refusal> {
+        let pull = pull_of(call.project(), &ask.pull).await?;
+        if matches!(&ask.step, model::Step::Comment { body } if body.trim().is_empty()) {
+            return Err(Refusal::invalid("A comment has words."));
+        }
+        github::act(&self.gh, &pull, &ask.step, ask.seen.as_deref())
+            .await
+            .map_err(|missed| Refusal::conflict(missed.words()))?;
+        self.live(call.project()).poke(false);
+        Ok(())
     }
 
     async fn list_task(&self, call: Call, ask: ThreadAsk) -> Result<Vec<Pull>, Refusal> {

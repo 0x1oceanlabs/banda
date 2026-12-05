@@ -3,6 +3,7 @@ import type { CallMethod } from "../CallMethod";
 import type { CommandMethod } from "../CommandMethod";
 import type { Nothing } from "../Nothing";
 import type { StreamMethod } from "../StreamMethod";
+import type { ActAsk } from "./ActAsk";
 import type { LinkAsk } from "./LinkAsk";
 import type { Listed } from "./Listed";
 import type { Page } from "./Page";
@@ -48,4 +49,10 @@ list_task: CallMethod<ThreadAsk, Array<Pull>>,
  * its description and its conversation (ADR 0154, decision 4). By
  * its URL, of any repository, or `#42` in the Project's own.
  */
-page: CallMethod<PageAsk, Page>, };
+page: CallMethod<PageAsk, Page>, 
+/**
+ * Takes a step on a pull request as the Person, with their own
+ * GitHub sign-in: merges it, closes it, comments on it… (ADR
+ * 0154, decision 5). The Person's alone: an Agent has no tool for it.
+ */
+act: CallMethod<ActAsk, null>, };

@@ -4,7 +4,7 @@
  * read through the Person's `gh` while it is open. A link to it in a reply opens it beside the Task,
  * and Ctrl+click on GitHub (decision 3).
  */
-import type { Page } from "@banda/contract/pulls"
+import type { Page, Step } from "@banda/contract/pulls"
 import type { WindowApi } from "@banda/ui/module"
 import { Markdown } from "@banda/ui/components/markdown"
 import {
@@ -19,6 +19,7 @@ import { useRead } from "@banda/ui/hooks/use-read"
 import { useNow } from "@banda/ui/hooks/use-now"
 import { MINUTE, short } from "@banda/ui/lib/words"
 import { definePane, paneOf, type PaneProps } from "@banda/ui/pane"
+import { CommentField, PullFoot, type Act } from "./PullFoot"
 import { PullChecks } from "./PullChecks"
 import { readPull } from "./reads"
 import type { ProjectId } from "@banda/contract"
@@ -103,10 +104,13 @@ function PullPane({
   // Read again each minute while it shows, the last read shown meanwhile:
   // its checks run and it merges while the Person looks.
   const minute = useNow(MINUTE)
+  // A step taken here reads it again at once.
+  const [taken, setTaken] = useState(0)
   const read = useCallback(() => {
-    void minute // A new minute is a new read.
+    void minute // A new minute is a new read,
+    void taken // and so is a step taken.
     return readPull(engine, project, args.pull, 0)
-  }, [engine, project, args.pull, minute])
+  }, [engine, project, args.pull, minute, taken])
   const reading = useRead(read)
   const [last, setLast] = useState<{ pull: string; page: Page } | null>(null)
   if (reading.state === "ready" && last?.page !== reading.value)
@@ -124,6 +128,17 @@ function PullPane({
     (address: string, outside: boolean) =>
       links.open(address, outside || pageOf(address) !== null),
     [links]
+  )
+  const act = useCallback<Act>(
+    async (step: Step, seen?: string) => {
+      await engine.call(
+        "pulls.act",
+        { pull: args.pull, step, seen },
+        { project }
+      )
+      setTaken((n) => n + 1)
+    },
+    [engine, project, args.pull]
   )
   const title = page.state === "ready" ? page.value.snapshot.title : null
   // The header says its title once it is read.
@@ -148,6 +163,7 @@ function PullPane({
         page={page.value}
         now={minute}
         open={open}
+        act={act}
         tab={tab}
         setTab={setTab}
       />
@@ -162,20 +178,22 @@ function Shown({
   page,
   now,
   open,
+  act,
   tab,
   setTab,
 }: {
   page: Page
   now: number
   open: (address: string, outside: boolean) => void
+  act: Act
   tab: Tab
   setTab: (tab: Tab) => void
 }) {
   const { snapshot: pr } = page
   const { failed } = pr.counted
   return (
-    <div className="h-full overflow-y-auto">
-      <header className="grid gap-1.5 px-4 pt-3.5 pb-2.5">
+    <div className="flex h-full flex-col">
+      <header className="grid shrink-0 gap-1.5 px-4 pt-3.5 pb-2.5">
         <h1 className="text-title font-semibold">
           {pr.title}{" "}
           <span className="font-normal text-muted-foreground">
@@ -198,9 +216,9 @@ function Shown({
       <Tabs
         value={tab}
         onValueChange={(value) => setTab(value as Tab)}
-        className="gap-0"
+        className="min-h-0 flex-1 gap-0"
       >
-        <div className="border-b px-4 pb-2">
+        <div className="shrink-0 border-b px-4 pb-2">
           <TabsList>
             <TabsTrigger value="summary">Summary</TabsTrigger>
             <TabsTrigger value="checks">
@@ -211,7 +229,10 @@ function Shown({
             </TabsTrigger>
           </TabsList>
         </div>
-        <TabsContent value="summary" className="gap-3.5 px-4 py-3">
+        <TabsContent
+          value="summary"
+          className="min-h-0 flex-1 gap-3.5 overflow-y-auto px-4 py-3"
+        >
           <div className="text-meta text-muted-foreground">
             {page.author || "Someone"} opened it{" "}
             {words(short(page.created_at, now))}
@@ -243,12 +264,17 @@ function Shown({
               ))}
             </section>
           )}
+          <CommentField act={act} />
         </TabsContent>
-        <TabsContent value="checks" className="px-2.5 py-2">
+        <TabsContent
+          value="checks"
+          className="min-h-0 flex-1 overflow-y-auto px-2.5 py-2"
+        >
           {/* An older engine, as another machine's, lists none yet. */}
           <PullChecks checks={page.checks ?? []} now={now} open={open} />
         </TabsContent>
       </Tabs>
+      <PullFoot page={page} act={act} open={open} />
     </div>
   )
 }
