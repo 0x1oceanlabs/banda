@@ -78,7 +78,11 @@ note?: string, } | { "kind": "notice", text: string, } | { "kind": "moved", from
  * How tall the page laid out at each of several widths, as the
  * window found when it showed; none without a window.
  */
-heights: Array<Fit>, } | { "kind": "issue", fingerprint: string, title: string, body: string, 
+heights: Array<Fit>, } | { "kind": "issue", 
+/**
+ * The Problem's; empty for an issue about no Problem.
+ */
+fingerprint: string, title: string, body: string, 
 /**
  * The issue it comments on instead, which has the fingerprint.
  */

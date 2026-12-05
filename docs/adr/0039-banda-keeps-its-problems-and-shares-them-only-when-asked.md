@@ -69,6 +69,7 @@ Roma, 2026-11-03:
    - The window then draws the draft as a card, "Send this report to Banda on GitHub?", with Send, Edit and Cancel. Sending is a command that needs `Decide`, so only the Person gives it. The yes is in Banda's code, not in the Agent's words (as in ADR 0029, decision 6).
    - With `gh` signed in, the engine files the issue. Without it, the browser opens GitHub's new-issue page with the title and body filled in.
    - The issue carries the fingerprint, and the issue template asks for it (ADR 0038, decision 5).
+   - _Amended on 2026-12-04, as Roma chose (#2083):_ `draft_issue` also takes an issue about no Problem, with no fingerprint: something Banda lacks, or a fault that left no Problem. It goes the same way, and only the Person sends it; without `gh`, the browser opens the idea form. Banda checks no draft's text, so every card now says the text is the Agent's own, to be read before it goes, and no longer what it holds. The skill's topic tells the Agent what such an issue says and what it leaves out.
 
 4. **`sharing` is the one part of Banda that sends anything anywhere.**
    - Its file `sharing.toml` has `problems = false` and `usage = false`, and Settings shows it (ADR 0016).

@@ -6147,7 +6147,8 @@ async fn threads_one_thread_send_show_visual_and_preview_visual_are_an_agents_to
     );
     assert_eq!(
         draft["schema"]["required"],
-        json!(["fingerprint", "title", "body"])
+        json!(["title", "body"]),
+        "its fingerprint is left out for an issue about no Problem"
     );
     let preview = tools.as_array_mut().unwrap().pop().unwrap();
     assert_eq!(
@@ -7423,6 +7424,7 @@ async fn an_agent_drafts_an_issue_that_only_its_person_answers() {
     assert_eq!(draft(" ").await.unwrap_err().code, Code::Invalid);
     let view = world.thread(&thread).await;
     assert_eq!(texts(&view).last().unwrap(), "issue: Tabs break (Drafted)");
+
     let item = view.items.last().unwrap().id;
     let url = "https://github.com/0x1oceanlabs/banda/issues/412";
     let answer = |who, answer: Value| {
@@ -7476,6 +7478,22 @@ async fn an_agent_drafts_an_issue_that_only_its_person_answers() {
         texts(&view).last().unwrap(),
         "issue: Tabs break (Cancelled)"
     );
+
+    // About no Problem, it names no fingerprint, and the Task keeps none.
+    let idea = json!({ "title": "Let an Agent add a machine", "body": "## What I asked for" });
+    world.call(agent, "agents.draft_issue", idea).await.unwrap();
+    let view = world.thread(&thread).await;
+    let about = matches!(
+        &view.items.last().unwrap().body,
+        Body::Issue { fingerprint, .. } if fingerprint.is_empty()
+    );
+    assert!(about, "an issue about no Problem");
+    // A fingerprint given blank is a mistake, not an issue about none.
+    let blank = json!({ "fingerprint": " ", "title": "Tabs break", "body": "## What broke" });
+    let refused = (world.call(agent, "agents.draft_issue", blank))
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code, Code::Invalid);
 }
 
 #[test]

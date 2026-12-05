@@ -6,7 +6,6 @@
 //! API files it with the Person's token, which Banda reads where `gh`
 //! keeps it, and no `gh` runs (ADR 0083).
 
-use crate::model::Fingerprint;
 use banda_kernel::Refusal;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::{Deserialize, Serialize};
@@ -19,13 +18,16 @@ use ts_rs::TS;
 /// Banda's repository on GitHub.
 const REPO: &str = "0x1oceanlabs/banda";
 
-/// An issue about a Problem, as the Person sends it.
+/// An issue as the Person sends it: about a Problem, or about none, with
+/// an empty fingerprint.
 #[derive(Deserialize, TS)]
 #[ts(export_to = "problems/")]
 pub struct Issue {
-    #[serde(flatten)]
-    #[ts(flatten)]
-    pub problem: Fingerprint,
+    /// The Problem's fingerprint, whole, as `problems` lists it; empty,
+    /// or left out, for an issue about no Problem.
+    #[serde(default)]
+    #[ts(optional, as = "Option<String>")]
+    pub fingerprint: String,
     pub title: String,
     pub body: String,
     /// The issue that has the fingerprint already, to comment on instead.
@@ -177,19 +179,30 @@ fn encoded(text: &str) -> String {
     utf8_percent_encode(text, QUERY).to_string()
 }
 
-/// GitHub's page that sends it from the browser: the bug form filled in,
-/// or the issue to comment on.
+/// GitHub's page that sends it from the browser: the bug form filled in
+/// for a Problem, the idea form for an issue about none, or the issue to
+/// comment on.
 fn page(issue: &Issue) -> String {
     let issues = format!("https://github.com/{REPO}/issues");
     if let Some(number) = issue.comment_on {
         return format!("{issues}/{number}");
     }
-    let fingerprint = &issue.problem.fingerprint;
-    let head = format!(
-        "{issues}/new?template=bug.yml&title={}&fingerprint={}&what=",
-        encoded(&issue.title),
-        encoded(fingerprint)
-    );
+    let fingerprint = &issue.fingerprint;
+    let title = encoded(&issue.title);
+    // Where the rest of a text too long for an address is.
+    let (head, rest) = match fingerprint.is_empty() {
+        true => (
+            format!("{issues}/new?template=idea.yml&title={title}&what="),
+            "\n\n…the rest is in the Task that drafted this: copy it from its card.".to_owned(),
+        ),
+        false => (
+            format!(
+                "{issues}/new?template=bug.yml&title={title}&fingerprint={}&what=",
+                encoded(fingerprint)
+            ),
+            format!("\n\n…the rest: `banda problems report {fingerprint}`."),
+        ),
+    };
     let body = &issue.body;
     let whole = encoded(body);
     if head.len() + whole.len() <= ADDRESS_MOST {
@@ -197,9 +210,7 @@ fn page(issue: &Issue) -> String {
     }
     // Too long for an address: as much of its start as fits, and where
     // the rest is.
-    let rest = encoded(&format!(
-        "\n\n…the rest: `banda problems report {fingerprint}`."
-    ));
+    let rest = encoded(&rest);
     let room = ADDRESS_MOST.saturating_sub(head.len() + rest.len());
     let mut used = 0;
     let cut = body
@@ -221,9 +232,7 @@ mod tests {
 
     fn issue(title: &str, body: &str, comment_on: Option<u32>) -> Issue {
         Issue {
-            problem: Fingerprint {
-                fingerprint: "3124".to_owned(),
-            },
+            fingerprint: "3124".to_owned(),
             title: title.to_owned(),
             body: body.to_owned(),
             comment_on,
@@ -244,6 +253,23 @@ mod tests {
         let long = page(&issue("t", &"й".repeat(5000), None));
         assert!(long.len() <= ADDRESS_MOST, "{}", long.len());
         assert!(long.ends_with(&encoded("…the rest: `banda problems report 3124`.")));
+    }
+
+    #[test]
+    fn an_issue_about_no_problem_gets_the_idea_form_and_names_no_report() {
+        let about_none = |body: &str| Issue {
+            fingerprint: String::new(),
+            ..issue("Add a machine", body, None)
+        };
+        assert_eq!(
+            page(&about_none("What I asked for")),
+            "https://github.com/0x1oceanlabs/banda/issues/new?template=idea.yml\
+             &title=Add%20a%20machine&what=What%20I%20asked%20for"
+        );
+        let long = page(&about_none(&"й".repeat(5000)));
+        assert!(long.len() <= ADDRESS_MOST, "{}", long.len());
+        assert!(!long.contains("problems"), "{long}");
+        assert!(long.ends_with(&encoded("copy it from its card.")));
     }
 
     /// An API on a port of this machine that answers one request with

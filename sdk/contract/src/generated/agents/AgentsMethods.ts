@@ -273,11 +273,12 @@ show_visual: CommandMethod<ShowVisual, string>,
  */
 preview_visual: CallMethod<PreviewVisual, Previewed>, 
 /**
- * Drafts an issue about a Problem of Banda's for your Person to
- * send to Banda on GitHub, as the Banda skill's `problems` topic
- * says: they see it as a card with Send, Edit and Cancel, and only
- * they send it. `comment_on` an issue that has the fingerprint
- * already, rather than open another.
+ * Drafts an issue for your Person to send to Banda on GitHub, as
+ * the Banda skill's `problems` topic says: about a Problem of
+ * Banda's, by its fingerprint, or with none about something Banda
+ * lacks or a fault that left no Problem. They see it as a card
+ * with Send, Edit and Cancel, and only they send it. `comment_on`
+ * an issue that says it already, rather than open another.
  */
 draft_issue: CommandMethod<DraftIssue, string>, 
 /**
