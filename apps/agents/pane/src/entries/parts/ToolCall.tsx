@@ -8,6 +8,7 @@ import type {
 } from "@banda/contract/agents"
 import {
   Console,
+  ConsoleCopy,
   ConsoleFooter,
   ConsoleText,
 } from "@banda/ui/components/console"
@@ -159,13 +160,15 @@ export function ToolCall({
                 )
               case "text":
                 return (
-                  <pre
-                    key={at}
-                    data-slot="tool-text"
-                    className="max-h-80 overflow-auto rounded-control border bg-block px-3 py-2 font-mono text-code wrap-break-word whitespace-pre-wrap"
-                  >
-                    {part.text}
-                  </pre>
+                  <Console key={at}>
+                    <ConsoleText
+                      data-slot="tool-text"
+                      className="break-normal wrap-break-word"
+                    >
+                      {part.text}
+                    </ConsoleText>
+                    <ConsoleCopy text={part.text} label="Copy text" />
+                  </Console>
                 )
             }
           })}
@@ -198,6 +201,7 @@ function Printed({
             ? "Nothing printed yet."
             : "It printed nothing."}
       </ConsoleText>
+      {text !== "" && <ConsoleCopy text={text} />}
       {(exit !== undefined || cut) && (
         <ConsoleFooter>
           {exit !== undefined && (

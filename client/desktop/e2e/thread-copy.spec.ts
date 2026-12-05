@@ -97,3 +97,34 @@ test("a reply's selection copies as Markdown, and as HTML beside it", async () =
   await page.keyboard.press("Control+C")
   await expect.poll(copied).toBe("const a = 1\nconst b = 2")
 })
+
+test("what a command printed, a change and what a failed turn said each have a Copy", async () => {
+  window = await startWindow()
+  const { app, page } = window
+  const copied = () => app.evaluate(({ clipboard }) => clipboard.readText())
+  const { thread, composer } = await firstThread(page)
+
+  await composer.fill("run edit")
+  await composer.press("Enter")
+  await thread.getByRole("button", { name: /edited a file/ }).click()
+  await thread.getByRole("button", { name: /^Edited notes\.md/ }).click()
+  await thread.getByRole("button", { name: /^Copy the change to/ }).click()
+  await expect
+    .poll(copied)
+    .toMatch(/notes\.md\n one\n-two\n\+2\n three\n\+four\n$/)
+
+  await composer.fill("run")
+  await composer.press("Enter")
+  await thread.getByRole("button", { name: /ran a command/ }).click()
+  await thread.getByRole("button", { name: "Ran the tests" }).click()
+  // Quiet until its console is hovered or it has the focus.
+  const output = thread.getByRole("button", { name: "Copy output" })
+  await output.focus()
+  await output.press("Enter")
+  await expect.poll(copied).toBe("test one ... ok\ntest two ... ok\n")
+
+  await composer.fill("fail")
+  await composer.press("Enter")
+  await thread.getByRole("button", { name: "Copy what it said" }).click()
+  await expect.poll(copied).toBe("Fake AI reported an error.")
+})

@@ -1,4 +1,5 @@
 import { Button } from "@banda/ui/components/button"
+import { CopyButton } from "@banda/ui/components/copy-button"
 import {
   Diff,
   DiffCounts,
@@ -8,12 +9,13 @@ import {
   DiffLines,
   DiffPath,
 } from "@banda/ui/components/diff"
-import { SquareArrowOutUpRightIcon } from "lucide-react"
+import { CopyIcon, SquareArrowOutUpRightIcon } from "lucide-react"
 import type { FileChange } from "./changes"
-import { parts } from "./diff"
+import { gapWords, parts, patch } from "./diff"
 
 /** One file's change: its path, then the changed lines and a few around.
- * With `onOpen`, a button opens it in a Diff Pane of its own. */
+ * A button copies what shows of it, as a patch. With `onOpen`, another
+ * opens it in a Diff Pane of its own. */
 export function FileDiff({
   path,
   old,
@@ -32,6 +34,15 @@ export function FileDiff({
           </span>
         )}
         <DiffCounts added={added} removed={removed} className="ml-auto" />
+        {added + removed > 0 && (
+          <CopyButton
+            text={() => patch(path, lines)}
+            label={`Copy the change to ${path}`}
+            title="Copy the change"
+            icon={<CopyIcon className="size-3.5" />}
+            className="text-muted-foreground"
+          />
+        )}
         {onOpen && (
           <Button
             variant="ghost"
@@ -47,9 +58,7 @@ export function FileDiff({
       <DiffLines>
         {parts(lines).map((part, at) =>
           part.kind === "gap" ? (
-            <DiffGap key={at}>
-              ⋯ {part.lines} unchanged {part.lines === 1 ? "line" : "lines"}
-            </DiffGap>
+            <DiffGap key={at}>{gapWords(part)}</DiffGap>
           ) : (
             <DiffLine key={at} kind={part.kind}>
               {part.text}
