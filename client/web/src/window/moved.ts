@@ -54,10 +54,12 @@ function useMovedFollow(
       clearTimeout(wait)
       const now = Date.now()
       const still: Moved[] = []
-      for (const moved of stores.moved.get()) {
+      const all = stores.moved.get()
+      for (const one of all) {
+        const moved = { ...one, to: wentOn(all, one) }
         const there = itemIn(stores.items.get(), moved.to, moved.item)
         if (there) void change((w) => following(w, moved, there, placing))
-        else if (now - moved.heard < WAIT) still.push(moved)
+        else if (now - moved.heard < WAIT) still.push(one)
       }
       if (still.length !== stores.moved.get().length) stores.moved.set(still)
       // One never listed there is let go, with nothing else to wake this.
@@ -72,6 +74,26 @@ function useMovedFollow(
       for (const stop of stops) stop()
     }
   }, [stores, placing, change, ready])
+}
+
+/**
+ * The Project `moved` is in now, as `all` the Window heard says: one
+ * that moved on from where it went, while this window was closed, is
+ * followed to where it stopped.
+ */
+export function wentOn(
+  all: readonly Pick<Moved, "item" | "from" | "to">[],
+  moved: Pick<Moved, "item" | "from" | "to">
+): ProjectId {
+  const seen = new Set<ProjectId>([moved.from])
+  let to = moved.to
+  for (;;) {
+    seen.add(to)
+    const next = all.find((one) => one.item === moved.item && one.from === to)
+    // Back where it was: it is where the last one that names it says.
+    if (!next || seen.has(next.to)) return to
+    to = next.to
+  }
 }
 
 /**

@@ -8,12 +8,12 @@ use crate::model::{
     AccountUse, Archived, Asking, Body, Crew, CrewBrief, CrewEnded, CrewId, CrewState, Failure,
     Image, ImageId, Item, ItemId, LISTED_MESSAGE, Later, LatestTurn, ListedThread, Offer, Opener,
     PlanStep, QuestionState, Settings, Subagent, SubagentId, SubagentState, Subagents, ThreadId,
-    ThreadSummary, ToolContent, ToolStatus, TurnId, TurnState, TurnView, Usage, VisualId,
+    ThreadSummary, ToolContent, ToolStatus, TurnId, TurnState, TurnView, Usage, VisualId, Went,
     WrittenFrom,
 };
 use crate::rules::Lanes;
 use crate::search;
-use banda_kernel::{AgentId, Error, Participant, Refusal};
+use banda_kernel::{AgentId, Error, Participant, ProjectId, Refusal};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -359,7 +359,62 @@ CREATE TABLE agents_copies (
     made_at INTEGER NOT NULL
 );
 "#,
+    r#"
+-- Where each Task that left this Project went (ADR 0150, decision 7): a
+-- window that was closed as it moved asks as it next opens, and puts
+-- its Panes again there. The row goes as the Task comes back.
+CREATE TABLE agents_left (
+    thread TEXT PRIMARY KEY,
+    project TEXT NOT NULL,
+    machine TEXT,
+    at INTEGER NOT NULL
+);
+"#,
 ];
+
+/// How many Tasks that left a Project it remembers, the newest: a window
+/// asks only for the Tasks its Panes still show.
+const LEFT_KEPT: i64 = 200;
+
+/// Keeps where `thread` went as it left this Project.
+pub fn keep_left(
+    sql: &Connection,
+    thread: ThreadId,
+    (to, machine): (ProjectId, Option<&str>),
+    now: i64,
+) -> Result<(), Error> {
+    sql.execute(
+        "INSERT OR REPLACE INTO agents_left (thread, project, machine, at) VALUES (?1, ?2, ?3, ?4)",
+        params![thread, to, machine, now],
+    )?;
+    sql.execute(
+        "DELETE FROM agents_left WHERE thread NOT IN \
+         (SELECT thread FROM agents_left ORDER BY at DESC, rowid DESC LIMIT ?1)",
+        params![LEFT_KEPT],
+    )?;
+    Ok(())
+}
+
+/// `thread` is here again: it went nowhere.
+pub fn forget_left(sql: &Connection, thread: ThreadId) -> Result<(), Error> {
+    sql.execute("DELETE FROM agents_left WHERE thread = ?1", params![thread])?;
+    Ok(())
+}
+
+/// The Tasks that left this Project and where each went, the oldest
+/// first.
+pub fn left(sql: &Connection) -> Result<Vec<Went>, Error> {
+    let mut statement =
+        sql.prepare("SELECT thread, project, machine FROM agents_left ORDER BY at, rowid")?;
+    let rows = statement.query_map([], |row| {
+        Ok(Went {
+            thread: row.get(0)?,
+            to: row.get(1)?,
+            machine: row.get(2)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
 
 fn json<T: Serialize>(value: &T) -> Result<String, Error> {
     Ok(serde_json::to_string(value)?)
@@ -5039,7 +5094,14 @@ mod tests {
         // written again where the messages go.
         // And the Copies the App made: the Project's, which no Thread
         // that works in one leaves (ADR 0145, decision 9).
-        const APART: [&str; 3] = ["agents_images", "agents_backfill", "agents_copies"];
+        // And where the Tasks that left went: the Project's own word,
+        // which stays as they go (ADR 0150, decision 7).
+        const APART: [&str; 4] = [
+            "agents_images",
+            "agents_backfill",
+            "agents_copies",
+            "agents_left",
+        ];
         let sql = migrated();
         let mut statement = sql
             .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'agents_%'")

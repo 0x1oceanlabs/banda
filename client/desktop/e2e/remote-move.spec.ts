@@ -338,6 +338,20 @@ test("Move to Project… in the Pane's Thread menu opens Move Thread, and a Proj
   const thread = page.getByRole("region", { name: TITLE, exact: true })
   await expect(thread).toContainText("Moved here from “banda”.")
   expect(git(here, "status", "--porcelain")).toBe(was)
+
+  // A window that was closed as it moved still has its Pane in the
+  // Project it left: as it opens, that Project says where it went, and
+  // the Pane follows (ADR 0150, decision 7).
+  const id = panesOf()[0].args.thread
+  expect(panesOf().map((pane) => pane.project)).toEqual([beside])
+  const back = { thread: id, from: beside, to: ours, panes: [], projects: [] }
+  window!.banda("call", "workspaces.follow", "--params", JSON.stringify(back))
+  expect(panesOf().map((pane) => pane.project)).toEqual([ours])
+  await page.reload()
+  await expect
+    .poll(() => panesOf().map((pane) => pane.project))
+    .toEqual([beside])
+  await expect(thread).toContainText("Moved here from “banda”.")
 })
 
 test("a Thread at work waits to move, its line over the composer cancels it, arc's Settings say whom it expects, and Stop and move now moves it", async () => {

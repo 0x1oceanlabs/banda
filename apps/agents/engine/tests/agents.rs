@@ -12007,6 +12007,14 @@ async fn a_person_moves_a_thread_to_another_project_whole_and_its_session_goes_o
         left.iter().map(|e| &e.payload).collect::<Vec<_>>(),
         [&json!({ "thread": thread, "to": home.project })]
     );
+    // Its list keeps where it went, for a window that was closed then
+    // (ADR 0150, decision 7); the list it is in keeps nothing.
+    let went = json!([{ "thread": thread, "to": home.project }]);
+    assert_eq!(
+        serde_json::to_value(work.threads().await.went).unwrap(),
+        went
+    );
+    assert!(home.threads().await.went.is_empty());
     // It is in the other whole, its marks too, and says it came.
     let there = home.listed(&thread).await;
     assert_eq!(there.thread, listed.thread, "the same Task, at its place");

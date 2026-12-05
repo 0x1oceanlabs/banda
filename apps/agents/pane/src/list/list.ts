@@ -23,7 +23,11 @@ export async function readThreads(
   engine: Engine,
   project: ProjectId
 ): Promise<ThreadList> {
-  return engine.call("agents.tasks", {}, { project })
+  const list = await engine.call("agents.tasks", {}, { project })
+  // Those that left before it read, as the engine kept them: a window
+  // that was closed as one moved follows it as it opens.
+  const left = list.went?.map(({ thread, to }): Left => ({ item: thread, to }))
+  return left ? ({ ...list, left } as ThreadList) : list
 }
 
 /**
@@ -64,8 +68,9 @@ export const THREADS_FILTER = {
   ] satisfies Fact["kind"][],
 } satisfies EventFilter
 
-/** The Threads that left the list for another Project since it was
- * read, each once (ADR 0150, decision 7); none after a read. */
+/** The Threads that left the list for another Project: those the
+ * engine kept as it was read, then each as it leaves (ADR 0150,
+ * decision 7). */
 export function leftOf(state: ThreadList): readonly Left[] | undefined {
   return (state as ThreadList & { left?: readonly Left[] }).left
 }
