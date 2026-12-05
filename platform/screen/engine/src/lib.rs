@@ -20,6 +20,8 @@
 
 mod desktop;
 pub mod picture;
+#[cfg(target_os = "linux")]
+mod portal;
 pub mod settings;
 mod take;
 pub mod windows;
