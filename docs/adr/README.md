@@ -149,6 +149,7 @@ Threads, turns, Harnesses, accounts, and what an Agent may do.
 | [0118](0118-a-new-thread-is-named-once-after-its-first-turn.md) | A new Thread is named once, after its first turn | done | amends 0077 decision 2 |
 | [0122](0122-an-agent-knows-which-machine-its-person-writes-from.md) | An Agent knows which machine its Person writes from | **standing** |  |
 | [0140](0140-a-harness-is-set-up-in-steps-the-engine-runs-in-one-sheet.md) | A Harness is set up in steps the engine runs, in one sheet | **standing** | replaces 0059 decisions 5, 6, amends 4; not built yet |
+| [0156](0156-memory-is-the-person-s-in-files-and-the-agent-stays-unnamed.md) | Memory is the Person's, in files, and the Agent stays unnamed | **standing** | keeps 0006 decision 4; touches 0032, 0046, 0078; nothing built; machines, pruning and the frontmatter left open |
 
 ### The Thread
 
