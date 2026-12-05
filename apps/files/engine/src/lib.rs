@@ -67,14 +67,19 @@ use std::sync::{Arc, Mutex};
 /// shows things, and the editor, are the device's (ADR 0101, decision 3).
 pub const SETTINGS: [banda_look::SettingsFile; 1] = [FILE];
 
-/// The kinds of Pane of this App an Agent may open. A file, whose args
-/// choose only what it shows: saving waits for the Person's typing (ADR
-/// 0083, decision 3). And Files, the Pane that shows a folder as a Finder
-/// does (ADR 0073), on a folder of the Agent's Project: where it goes
-/// from there, and what it opens, moves or trashes, wait for the Person's
+/// The kinds of Pane of this App an Agent may open. A file, by its path
+/// and a line of it: how it shows, and editing it, are the Person's (ADR
+/// 0083, decision 3). Its path is held in no Project: Banda keeps no
+/// limits of its own on what an Agent shows its Person, and what an
+/// Agent reaches is the fence's to say (#1910). And Files, the Pane that
+/// shows a folder as a Finder does (ADR 0073), on a folder of the Agent's
+/// Project: where it goes from there, and what it opens, moves or trashes, wait for the Person's
 /// too (ADR 0134, decision 4).
 pub const AGENT_PANES: [banda_tiling::agent::AgentPane; 2] = [
-    banda_tiling::agent::AgentPane::shows("files.file"),
+    banda_tiling::agent::AgentPane {
+        opens: a_file,
+        ..banda_tiling::agent::AgentPane::shows("files.file")
+    },
     banda_tiling::agent::AgentPane {
         opens: a_folder,
         folder: Some(("dir", "selected")),
@@ -84,6 +89,21 @@ pub const AGENT_PANES: [banda_tiling::agent::AgentPane; 2] = [
         ..banda_tiling::agent::AgentPane::shows("files.tree")
     },
 ];
+
+/// Refuses a file an Agent opens with any arg but its path and a line of
+/// it, or without saying which file.
+fn a_file(args: &Value) -> Result<(), Refusal> {
+    banda_tiling::agent::shows_only(args, &["path", "line"])?;
+    let line = (args.get("line")).is_none_or(|line| line.is_null() || line.is_u64());
+    let path = args.get("path").and_then(Value::as_str);
+    if path.is_some_and(|path| !path.is_empty()) && line {
+        return Ok(());
+    }
+    Err(Refusal::invalid(
+        "A file opens by its path: args {\"path\": \"<path>\"}, with \"line\": <n> to open it \
+         at a line.",
+    ))
+}
 
 /// Refuses Files an Agent opens without saying on which folder, or with a
 /// row to pick that is no name in it. The rest of its args are the

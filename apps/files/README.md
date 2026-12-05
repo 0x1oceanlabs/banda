@@ -67,7 +67,11 @@ the same PR.
   previewer an extension shows in; a folder's menu pins it and "Open
   with…" picks one through the settings bridge.
 - **Its Pane** (`apps/files/pane`), `files.file`, shows one file, one
-  Pane per file. `files.stat` says what it is, and the previewer that
+  Pane per file. An Agent opens it with `open_pane` by its `path` and a
+  `line` alone (`AGENT_PANES`): how it shows, and editing it, are the
+  Person's. Its path is held in no Project: Banda keeps no limits of its
+  own on what an Agent shows its Person, and what an Agent reaches is the
+  fence's to say (#1910). `files.stat` says what it is, and the previewer that
   claims it draws it (`previewers.ts`, each view in `views/`):
   - code and text: `files.read`, drawn by `@banda/ui`'s `CodeFile`, the
     Diff's `@pierre/diffs` view and colours with numbered lines, opened

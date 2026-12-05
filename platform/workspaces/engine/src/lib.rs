@@ -347,8 +347,8 @@ banda_kernel::methods! {
         /// args `{"scope": {"kind": "changes"}}`, or `uncommitted`,
         /// `staged`, or `{"kind": "commit", "sha": "<sha>"}`, with
         /// `"file": "<path>"` to show one), a file (`files.file`, args
-        /// `{"path": "<path>", "line": <n>}`), Files on a folder of your
-        /// Project (`files.tree`, args `{"dir": "<path>"}`, with
+        /// `{"path": "<path>", "line": <n>}` alone), Files on a folder of
+        /// your Project (`files.tree`, args `{"dir": "<path>"}`, with
         /// `"selected": "<name>"` to pick a row in it), or an App's screen
         /// (`apps.view`, args `{"app": "<id>", "view": "<name>"}`, with
         /// `"args": {…}` when the view takes any), or a terminal with a
@@ -544,8 +544,9 @@ pub struct OpenPane {
     /// `apps.view` or `terminal.terminal`.
     pub kind: String,
     /// The kind's own, an object, only those that choose what it shows:
-    /// a Task's ID alone for a Task's Pane, a folder of your Project for
-    /// Files, a line alone for a terminal.
+    /// a Task's ID alone for a Task's Pane, a path and a line alone for a
+    /// file, a folder of your Project for Files, a line alone for a
+    /// terminal.
     #[schemars(with = "serde_json::Map<String, Value>")]
     pub args: Value,
     /// A Pane `panes` lists, to open it beside. Left out, right of your

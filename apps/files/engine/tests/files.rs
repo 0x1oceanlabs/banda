@@ -841,3 +841,35 @@ async fn a_file_this_user_may_not_write_reads_as_locked() {
     assert_eq!(refused.code, Code::Forbidden);
     assert_eq!(on_disk(&world, "frozen.txt"), "cold\n");
 }
+
+/// An Agent opens a file by its path and a line alone, wherever the file
+/// is (#1910): the rest of the Pane's args are its Person's.
+#[test]
+fn an_agent_opens_a_file_by_its_path_and_a_line_alone() {
+    let file = banda_files::AGENT_PANES[0];
+    assert_eq!(file.kind, "files.file");
+    let asked = |args| (file.opens)(&args).map_err(|refused| refused.code);
+    for args in [
+        json!({ "path": "README.md" }),
+        json!({ "path": "/etc/hostname", "line": 3 }),
+        json!({ "path": "../Home/a.md", "line": null }),
+    ] {
+        assert_eq!(asked(args.clone()), Ok(()), "{args}");
+    }
+    for arg in ["wrap", "source", "edit"] {
+        let args = json!({ "path": "README.md", arg: true });
+        assert_eq!(asked(args), Err(Code::Forbidden), "{arg}");
+    }
+    for args in [
+        json!({}),
+        json!(null),
+        json!({ "line": 3 }),
+        json!({ "path": "" }),
+        json!({ "path": 3 }),
+        json!({ "path": "README.md", "line": "3" }),
+        json!({ "path": "README.md", "line": -1 }),
+        json!({ "path": "README.md", "line": 1.5 }),
+    ] {
+        assert_eq!(asked(args.clone()), Err(Code::Invalid), "{args}");
+    }
+}
