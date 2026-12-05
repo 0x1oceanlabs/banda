@@ -14,7 +14,7 @@ import { Spinner } from "@banda/ui/components/spinner"
 import { ZoomBadge } from "@banda/ui/components/zoom-badge"
 import { useZoom, zoomHandlers } from "@banda/ui/hooks/use-zoom"
 import { useScope } from "@banda/ui/hooks/use-scope"
-import { THREAD } from "../scopes"
+import { COMPOSER, THREAD } from "../scopes"
 import { toast } from "@banda/ui/components/sonner"
 import { problem as wordsOfProblem } from "@banda/ui/lib/words"
 import { carries, droppedFiles } from "@banda/ui/lib/file-drag"
@@ -85,7 +85,7 @@ import { WorksIn } from "../composer/WorksIn"
 import { type ThreadArgs, useThreadSession, zoomKey } from "./session"
 import { threadPane } from "../ThreadPane"
 import { Transcript } from "./Transcript"
-import { UNSEEN } from "./ScrollPlace"
+import { OWN, UNSEEN } from "./ScrollPlace"
 import { WaitsAlone, WaitsFor } from "./WhenBack"
 import { useWriters } from "./writers"
 import { ThreadAroundProvider, type ThreadActs } from "./context"
@@ -326,6 +326,29 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   // under it; its keys and its composer's wait.
   const covered = screens.length > 0 || crewScreen !== undefined
 
+  // A step between its Person's messages; false when there was none to
+  // take. Not under a screen. A key pressed in a field is the field's,
+  // as in a draft, where it moves the caret: all but the empty composer's.
+  const toOwn = (by: -1 | 1, pressed?: KeyboardEvent) => {
+    const field =
+      pressed?.target instanceof Element
+        ? pressed.target.closest("input, textarea, [contenteditable]")
+        : null
+    const theirs =
+      field !== null &&
+      (!field.closest(`[data-scope="${COMPOSER}"]`) || !!field.textContent)
+    if (covered || theirs) return false
+    const view = root.current?.querySelector(
+      "[data-slot=message-scroller-viewport]"
+    )
+    return (
+      !!view &&
+      !view.dispatchEvent(
+        new CustomEvent(OWN, { detail: by, cancelable: true })
+      )
+    )
+  }
+
   // Its keys (ADR 0071, decision 1): its zoom, which sizes its words, its
   // details, and Ctrl+F (⌘F) to find in it, as in T3 Code; and where its
   // unseen begins, which has no key.
@@ -364,6 +387,10 @@ export function Thread(props: PaneProps<ThreadArgs>) {
         findField.current?.select()
         return true
       },
+      // Ctrl+↑ and ↓ (⌘↑ and ↓): the message of its Person's before, and
+      // the one after or, past the last, its end.
+      "agents.task.message-previous": (_, pressed) => toOwn(-1, pressed),
+      "agents.task.message-next": (_, pressed) => toOwn(1, pressed),
       // Where its unseen begins, as the sidebar's Enter on its card asks.
       "agents.task.unseen": () =>
         root.current

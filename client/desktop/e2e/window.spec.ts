@@ -2293,6 +2293,57 @@ test("Ctrl+F finds in the Thread and opens what folds it, and the minimap goes t
   ).toBeInViewport()
 })
 
+test("Ctrl+↑ and ↓ go between the Person's messages and, past the last, to the Thread's end; in a draft they are the text's", async () => {
+  window = await startWindow()
+  const { page } = window
+  const { thread, composer } = await firstThread(page)
+  const long = Array.from({ length: 40 }, (_, at) => `Line ${at}.`).join("\n\n")
+  for (const word of ["alpha", "beta", "gamma"]) {
+    await composer.fill(`${word}\n\n${long}`)
+    await composer.press("Enter")
+    await expect(
+      thread.locator("[data-quotable]").filter({ hasText: word })
+    ).toHaveCount(1)
+  }
+  const view = thread.locator("[data-slot=message-scroller-viewport]")
+  // How far under the view's top the message a Person sent stands.
+  const topOf = (word: string) =>
+    view.evaluate((view, word) => {
+      const sent = [
+        ...view.querySelectorAll<HTMLElement>("[data-message-id]"),
+      ].find(
+        (item) =>
+          !item.querySelector("[data-quotable]") &&
+          (item.textContent ?? "").trim().startsWith(word)
+      )!
+      return Math.round(
+        sent.getBoundingClientRect().top - view.getBoundingClientRect().top
+      )
+    }, word)
+  const atEnd = () =>
+    view.evaluate(
+      (view) => view.scrollHeight - view.clientHeight - view.scrollTop < 2
+    )
+  const near = (word: string) => expect.poll(() => topOf(word)).toBeLessThan(40)
+  await expect.poll(atEnd).toBe(true)
+
+  await composer.press("Control+ArrowUp")
+  await near("gamma")
+  await expect.poll(() => topOf("gamma")).toBeGreaterThanOrEqual(0)
+  await composer.press("Control+ArrowUp")
+  await near("beta")
+  await composer.press("Control+ArrowDown")
+  await near("gamma")
+  await composer.press("Control+ArrowDown")
+  await expect.poll(atEnd).toBe(true)
+
+  // While a draft is written the keys are its own, and the Thread stays.
+  await composer.fill("a draft")
+  await composer.press("Control+ArrowUp")
+  await page.waitForTimeout(300)
+  expect(await atEnd()).toBe(true)
+})
+
 test("@ names a file in the Project's folder, picked from a list", async () => {
   window = await startWindow()
   const { page, dir } = window
