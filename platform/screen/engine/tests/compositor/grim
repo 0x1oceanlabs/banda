@@ -1,7 +1,8 @@
 #!/bin/sh
 # A compositor for the tests, as grim meets Hyprland's: a screen of 64 by
-# 40 pixels with one output, DP-1. It takes the picture on the display it
-# is told of, and says what grim says where it cannot.
+# 40 pixels with one output, DP-1, and a region of it, as one window's.
+# It takes the picture on the display it is told of, and says what grim
+# says where it cannot.
 if [ -z "$WAYLAND_DISPLAY" ]; then
   echo "failed to create display" >&2
   exit 1
@@ -12,6 +13,12 @@ if [ "$1" = "-o" ]; then
     exit 1
   fi
   shift 2
+elif [ "$1" = "-g" ]; then
+  # A region, as one window's: x,y wxh.
+  case "$2" in
+    *,*\ *x*) shift 2 ;;
+    *) echo "invalid geometry" >&2; exit 1 ;;
+  esac
 fi
 if [ "$1" != "-" ]; then
   echo "the test's grim writes only to its output" >&2

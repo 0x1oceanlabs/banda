@@ -76,18 +76,26 @@ async fn a_shot_answers_one_picture_and_what_it_is_of() {
     let none = json!({ "output": "DP-9" });
     let none = (kernel.call(person, "screen.shot", None, None, none)).await;
     assert_eq!(none.unwrap_err().code, Code::Invalid);
+    let both = json!({ "output": "DP-1", "window": "foot" });
+    let both = (kernel.call(person, "screen.shot", None, None, both)).await;
+    assert_eq!(both.unwrap_err().code, Code::Invalid);
 }
 
 #[tokio::test]
-async fn it_is_an_agent_s_tool_by_the_name_screen_shot() {
+async fn its_agent_tools_are_screen_shot_and_screen_windows() {
     let root = tempfile::tempdir().unwrap();
     let owner = PersonId::new();
     let kernel = open(root.path(), owner).await;
     let person = Participant::Person(owner);
     let tools = kernel.call(person, "projects.tools", None, None, Value::Null);
     let tools: Vec<Tool> = serde_json::from_value(tools.await.unwrap()).unwrap();
-    let tool = tools.iter().find(|tool| tool.name == "screen_shot");
-    assert_eq!(tool.expect("the tool").method, "screen.shot");
+    for (name, method) in [
+        ("screen_shot", "screen.shot"),
+        ("screen_windows", "screen.windows"),
+    ] {
+        let tool = tools.iter().find(|tool| tool.name == name);
+        assert_eq!(tool.expect("the tool").method, method);
+    }
 }
 
 #[tokio::test]

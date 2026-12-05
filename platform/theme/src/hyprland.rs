@@ -60,6 +60,10 @@ impl Hyprland {
     pub fn on_reload(&self, _: impl Fn() + Send + 'static) {
         match *self {}
     }
+
+    pub fn ask(&self, _: &str) -> std::io::Result<String> {
+        match *self {}
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -121,7 +125,9 @@ impl Hyprland {
         })
     }
 
-    fn ask(&self, request: &str) -> std::io::Result<String> {
+    /// What Hyprland answers `request` on its socket, as `hyprctl` asks
+    /// it: `j/clients` for its windows, as the screen asks (ADR 0155).
+    pub fn ask(&self, request: &str) -> std::io::Result<String> {
         let mut socket = UnixStream::connect(self.folder.join(".socket.sock"))?;
         socket.set_read_timeout(Some(Duration::from_secs(2)))?;
         socket.write_all(request.as_bytes())?;

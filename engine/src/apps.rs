@@ -323,12 +323,12 @@ mod build {
     }
 
     /// The screen of this machine, which the engine takes a picture of
-    /// for an Agent (ADR 0155): on the session's display as the user
-    /// manager says it now, where the engine started before it had one.
+    /// for an Agent (ADR 0155): on the session's display and compositor as
+    /// the user manager says them now, where the engine started without.
     pub fn screen(host: &HostContext<'_>) -> Screen {
         Screen::new()
             .config_in(host.places.config.clone())
-            .session(crate::service::lent)
+            .session(crate::service::session_now)
     }
 
     /// The one part of Banda that sends anything (ADR 0039, decision 4):

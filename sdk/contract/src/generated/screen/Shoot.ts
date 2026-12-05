@@ -11,6 +11,12 @@ export type Shoot = {
  */
 output?: string, 
 /**
+ * One window, as `screen_windows` lists it: by its id, its class or
+ * its title, or a part of its title. It is taken as it is seen, with
+ * what lies over it, and only on a workspace shown now.
+ */
+window?: string, 
+/**
  * A file to write the picture to as well, as it was taken, in full
  * size: a path that ends in `.png`, in a folder that is there. For a
  * picture to send or keep.

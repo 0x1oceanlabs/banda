@@ -869,6 +869,7 @@ dependencies = [
  "async-trait",
  "banda-kernel",
  "banda-look",
+ "banda-theme",
  "base64 0.22.1",
  "dunce",
  "image",
