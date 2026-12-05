@@ -13,6 +13,7 @@ use ts_rs::TS;
 #[ts(export, export_to = "look/")]
 pub enum System {
     /// When the window is not in front.
+    #[schemars(title = "When away")]
     Away,
     /// Always, instead of a toast too.
     Always,
@@ -39,8 +40,10 @@ pub enum Toasts {
 #[ts(export, export_to = "look/")]
 pub enum Quiet {
     /// The desktop's: nothing but the Marks while its Do Not Disturb is on.
+    #[schemars(title = "Follow the desktop")]
     Desktop,
     /// None: Banda tells its Person regardless.
+    #[schemars(title = "Ignore it")]
     Never,
 }
 

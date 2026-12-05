@@ -421,7 +421,7 @@ test("General, how the sidebar groups and a card's lines, and hearing a sound", 
   // decision 7, as amended).
   await expect(settings.locator('[data-key="preset"]')).toHaveCount(0)
   const group = settings.locator('[data-key="group"]')
-  await expect(group.getByRole("radio", { name: "none" })).toHaveAttribute(
+  await expect(group.getByRole("radio", { name: "One list" })).toHaveAttribute(
     "aria-checked",
     "true"
   )
@@ -965,9 +965,11 @@ test("Terminal: terminal.toml's rows write the file, and a terminal open follows
     .locator('[data-key="ligatures"]')
     .getByRole("switch")
   await expect(ligatures).toHaveAttribute("aria-checked", "true")
-  await expect(settings.locator('[data-key="cursor.style"]')).toContainText(
-    "bar"
-  )
+  await expect(
+    settings
+      .locator('[data-key="cursor.style"]')
+      .getByRole("radio", { name: "Bar" })
+  ).toBeChecked()
   // A size the file leaves out is the look's: Auto, and no thumb at a
   // number it is not; a step of the slider writes one, by half pixels.
   const size = settings.locator('[data-key="size"]')

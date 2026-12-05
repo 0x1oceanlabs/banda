@@ -56,11 +56,13 @@
       "description": "How the list is grouped (ADR 0098, decision 7, as amended): one list,\nthe Inbox, or by Project.",
       "oneOf": [
         {
+          "title": "One list",
           "description": "One list.",
           "type": "string",
           "const": "none"
         },
         {
+          "title": "By Project",
           "description": "Each Project under its header.",
           "type": "string",
           "const": "project"
@@ -130,6 +132,7 @@
           "const": "attention"
         },
         {
+          "title": "Last changed",
           "description": "The latest change first.",
           "type": "string",
           "const": "changed"
@@ -160,6 +163,7 @@
     "ProjectOrder": {
       "oneOf": [
         {
+          "title": "Last changed",
           "description": "The Project with the latest change first.",
           "type": "string",
           "const": "changed"

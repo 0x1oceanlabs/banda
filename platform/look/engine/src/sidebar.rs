@@ -22,8 +22,10 @@ use ts_rs::TS;
 #[ts(export, export_to = "sidebar/")]
 pub enum GroupBy {
     /// One list.
+    #[schemars(title = "One list")]
     None,
     /// Each Project under its header.
+    #[schemars(title = "By Project")]
     Project,
 }
 
@@ -103,6 +105,7 @@ pub enum SortBy {
     /// What needs the Person first, then the latest change.
     Attention,
     /// The latest change first.
+    #[schemars(title = "Last changed")]
     Changed,
     /// By title, A to Z.
     Title,
@@ -113,6 +116,7 @@ pub enum SortBy {
 #[ts(export, export_to = "sidebar/")]
 pub enum ProjectOrder {
     /// The Project with the latest change first.
+    #[schemars(title = "Last changed")]
     Changed,
     /// By name, A to Z.
     Name,

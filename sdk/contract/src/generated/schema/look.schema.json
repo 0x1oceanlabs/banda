@@ -797,6 +797,7 @@
       "description": "When a call becomes a system notification.",
       "oneOf": [
         {
+          "title": "When away",
           "description": "When the window is not in front.",
           "type": "string",
           "const": "away"
@@ -837,11 +838,13 @@
       "description": "Whose quiet Banda keeps.",
       "oneOf": [
         {
+          "title": "Follow the desktop",
           "description": "The desktop's: nothing but the Marks while its Do Not Disturb is on.",
           "type": "string",
           "const": "desktop"
         },
         {
+          "title": "Ignore it",
           "description": "None: Banda tells its Person regardless.",
           "type": "string",
           "const": "never"
