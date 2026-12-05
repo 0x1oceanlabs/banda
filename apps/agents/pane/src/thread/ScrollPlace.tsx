@@ -14,7 +14,7 @@ type Place = { top: string } | { seen: number }
 const places = new Map<string, Place>()
 /** Closer to the end than this, in px, a Thread is at its end: the
  * scroller's own `scrollEdgeThreshold`. */
-const AT_END = 8
+export const AT_END = 8
 /** The peek over a message the scroller moves near the top, in px: the
  * line before it shows above. Its Provider takes it too. */
 export const PEEK = 64
@@ -28,6 +28,10 @@ const MESSAGE = "[data-message-id]"
 /** What the Thread's viewport hears when its Person asks to go to where
  * the unseen begins: the sidebar's Enter on its card, already open. */
 export const UNSEEN = "banda:unseen"
+/** What it hears when they ask, by a key, for the message of theirs
+ * before or after the one they look at: its `detail` is -1 or 1, and it
+ * is prevented when there was one to go to (`Minimap`). */
+export const OWN = "banda:own-message"
 
 function keep(thread: string, place: Place | undefined) {
   places.delete(thread)
@@ -67,7 +71,8 @@ const HAND = 600
 
 /**
  * Whether the Person scrolled `view` up by hand (ADR 0094, decision 2):
- * a wheel, a touch, a key, its scrollbar or the minimap moved it, and it
+ * a wheel, a touch, a key, its scrollbar, the minimap or a step between
+ * their messages moved it, and it
  * has not come back to the end since. The scroller's own moves, as it
  * places a message just sent, are not theirs; it keeps its mode to
  * itself. Returns how to stop.
@@ -79,6 +84,7 @@ function watchHand(view: HTMLElement, heard: (up: boolean) => void) {
   const hand = () => (moved = performance.now())
   view.addEventListener("wheel", (event) => event.deltaY < 0 && hand(), on)
   view.addEventListener("touchmove", hand, on)
+  view.addEventListener(OWN, hand, on)
   view.addEventListener(
     "keydown",
     (event) =>
