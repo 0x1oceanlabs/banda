@@ -9,7 +9,7 @@
 import { homedir } from "node:os"
 import { join } from "node:path"
 import * as sdk from "banda:claude-agent-sdk"
-import { copySession, folderStore, onDisk } from "./src/sessions.ts"
+import { copySession, folderStore, onDisk, onDiskNow } from "./src/sessions.ts"
 import { resolving, untrusted } from "./src/trust.ts"
 
 export * from "banda:claude-agent-sdk"
@@ -33,8 +33,28 @@ const kept = (options) =>
     ? { ...options, sessionStore: store }
     : options
 
+/** The account's own folder, where Claude Code keeps its sessions. */
+const config = (options) =>
+  options?.env?.CLAUDE_CONFIG_DIR ||
+  process.env.CLAUDE_CONFIG_DIR ||
+  join(homedir(), ".claude")
+
+// The SDK resumes a session from a store in a copy of the account's
+// folder whose sign-in has no refresh token: Claude Code fails there once
+// its access token ends, within hours, and asks for a sign-in the account
+// still has. So the store's copy goes to the account's own folder, and
+// Claude Code resumes it there (`--resume`), with the store still kept.
+const resumed = (options) => {
+  if (!options?.resume || options.sessionStore !== store) return options
+  onDiskNow(folder, options.resume, config(options))
+  const { resume, ...rest } = options
+  return { ...rest, extraArgs: { ...rest.extraArgs, resume } }
+}
+
 export const query = (params) =>
-  sdk.query(store ? { ...params, options: kept(params.options) } : params)
+  sdk.query(
+    store ? { ...params, options: resumed(kept(params.options)) } : params
+  )
 export const getSessionMessages = (id, options) =>
   sdk.getSessionMessages(id, kept(options))
 export const getSessionInfo = (id, options) =>
@@ -53,12 +73,7 @@ export const deleteSession = (id, options) =>
 // The SDK forks only a session on the account's disk, which may miss the
 // turns another account ran: the store's copy goes there first.
 export const forkSession = async (id, options) => {
-  if (store)
-    await onDisk(
-      store,
-      id,
-      process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude")
-    )
+  if (store) await onDisk(store, id, config(options))
   return sdk.forkSession(id, options)
 }
 
