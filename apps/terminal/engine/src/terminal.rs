@@ -61,6 +61,8 @@ pub struct Terminal {
     /// to the front or leaves it, and as the terminal ends or closes, so
     /// `running` counts again.
     fronts: watch::Sender<()>,
+    /// Its shell was started to mark its prompts (OSC 133).
+    marked: bool,
 }
 
 #[derive(Default)]
@@ -68,8 +70,6 @@ struct Now {
     history: History,
     /// What its shell's marks said (OSC 133).
     marks: Marks,
-    /// Its shell was started to mark its prompts.
-    marked: bool,
     size: Size,
     ended: Option<Ended>,
     title: Option<Title>,
@@ -117,7 +117,7 @@ impl Terminal {
             .collect();
         // A bash, zsh or fish with no arguments: the Person's own shell,
         // or one asked for by name.
-        let marked = integration.is_some_and(|integration| integration.into(&mut program));
+        let marked = integration.is_some_and(|integration| integration.set_up(&mut program));
         program.cwd = Some(folder.unwrap_or_else(|| project.folder()));
         let (started, pty) = (project.environment().pty(&program, open.size.pty()))
             .map_err(|e| format!("{} could not start: {e}.", program.program))?;
@@ -130,9 +130,9 @@ impl Terminal {
                 size: open.size,
                 // A shell runs none until its look says so.
                 program: open.program.is_some(),
-                marked,
                 ..Now::default()
             }),
+            marked,
             changed: watch::Sender::new(()),
             fronts,
         });
@@ -265,11 +265,10 @@ impl Terminal {
         let began = tokio::time::Instant::now();
         let stands = || {
             let now = self.now.lock().unwrap();
-            match now.marks.said {
-                true => now.marks.prompt,
-                false => {
-                    now.history.place().at > 0 && (!now.marked || began.elapsed() >= MARKS_WITHIN)
-                }
+            if now.marks.said {
+                now.marks.prompt
+            } else {
+                now.history.place().at > 0 && (!self.marked || began.elapsed() >= MARKS_WITHIN)
             }
         };
         let prompt = async {
