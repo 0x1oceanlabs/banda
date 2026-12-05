@@ -70,8 +70,9 @@ pub struct Apps {
     registry: Option<Registry>,
     /// The Node an App's worker runs on; none where this machine has none.
     node: Option<Node>,
-    /// How long an App's method has to answer.
-    answers_within: Duration,
+    /// How long an App's method has to answer, when it is not what a
+    /// worker's and a server's tool each have (a test's).
+    answers_within: Option<Duration>,
     serving: Arc<Serving>,
 }
 
@@ -494,7 +495,7 @@ impl Apps {
             installed: Installed::in_folder(folder),
             registry: None,
             node: None,
-            answers_within: worker::ANSWERS_WITHIN,
+            answers_within: None,
             serving: Default::default(),
         }
     }
@@ -508,7 +509,7 @@ impl Apps {
 
     /// The module, whose Apps' methods have `within` to answer in.
     pub fn answering_within(mut self, within: Duration) -> Apps {
-        self.answers_within = within;
+        self.answers_within = Some(within);
         self
     }
 
@@ -561,8 +562,11 @@ impl Apps {
             turns.entry(app.id.clone()).or_default().clone()
         };
         let runner = (self.serving.runner).get_or_init(|| self.installed.runner());
-        let served = Served::new(app, copy, runner, self.node.clone(), turns, tools)
-            .answering_within(self.answers_within);
+        let served = Served::new(app, copy, runner, self.node.clone(), turns, tools);
+        let served = match self.answers_within {
+            Some(within) => served.answering_within(within),
+            None => served,
+        };
         Ok((served, described))
     }
 

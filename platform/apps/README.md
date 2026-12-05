@@ -116,8 +116,13 @@ this machine (ADR 0126).
   a refusal in the tool's words. An App may be an MCP server alone, with
   no entry, methods or tables: `engine/tests/folders/echo` is one. Not
   built yet, and refused by name: `url`, a server at an address, and
-  `per = "task"`, one started for each Task. A server whose tools changed
-  says so when its App is installed again.
+  `per = "task"`, one started for each Task. A tool has ten minutes to
+  answer: one that does not is refused as one that may have run, and its
+  server is let go of. So is an error the server answers a call with,
+  but that it has no such tool or that the arguments do not fit, which
+  ran nothing. A server whose tools changed says so when its App is
+  installed again from its folder; one from a git repository at the
+  commit that is installed is not asked again (#2208).
 - **Who may.** It needs the right to write, and a pass reaches it: an
   Agent installs from a folder inside its own Project, with no click, for
   the App runs as the Person's user, as the Agent's shell does. The Person

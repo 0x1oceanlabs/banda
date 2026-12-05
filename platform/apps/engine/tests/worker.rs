@@ -997,7 +997,7 @@ async fn an_apps_mcp_server_gives_its_tools_as_the_apps_own() {
     // The engine starts again: the tools are served as they were kept,
     // and its server starts when one is called.
     drop(kernel);
-    let kernel = serve(dir.path(), owner, node()).await;
+    let kernel = serve_again(dir.path(), owner).await;
     let listed = kernel.call(person, "projects.tools", None, None, json!({}));
     let listed: Vec<banda_kernel::Tool> = serde_json::from_value(listed.await.unwrap()).unwrap();
     assert!(

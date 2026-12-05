@@ -33,6 +33,9 @@ const PROTOCOL: &str = "2025-06-18";
 /// How long a server has to start and say what it is: one fetched as it
 /// starts, as `npx` fetches, takes a while the first time.
 const READY_WITHIN: Duration = Duration::from_secs(60);
+/// The longest a tool has to answer: one that waits for something, as
+/// for a message, or builds, takes minutes.
+const TOOL_WITHIN: Duration = Duration::from_secs(600);
 /// The most pages of its tools that are read.
 const PAGES_MOST: usize = 50;
 /// The longest a tool's name may be, with the letters it may have: it is
@@ -63,8 +66,14 @@ fn tool_name(name: &str) -> bool {
 /// An error a server answered a request with.
 #[derive(Debug, Deserialize)]
 struct Failed {
+    #[serde(default)]
+    code: i64,
     message: String,
 }
+
+/// The errors of JSON-RPC that say a request was not taken: a method the
+/// server has not, and params that do not fit.
+const NOT_TAKEN: [i64; 2] = [-32601, -32602];
 
 /// Who waits for an answer, by the request's id.
 type Asked = Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Value, Failed>>>>>;
@@ -140,12 +149,17 @@ impl Running {
                 }
             };
             tokio::select! {
-                () = heard => {
-                    let status = started.wait().await;
-                    tracing::warn!(app = name, ?status, "an App's MCP server ended");
-                }
-                _ = &mut let_go => started.kill(),
+                // It says no more: it ends by itself, or as it is let go
+                // of, and what it started goes with it.
+                () = heard => tokio::select! {
+                    status = started.wait() => {
+                        tracing::warn!(app = name, ?status, "an App's MCP server ended");
+                    }
+                    _ = &mut let_go => {}
+                },
+                _ = &mut let_go => {}
             }
+            started.kill();
             drop(let_go);
             waiting.lock().unwrap().clear();
         });
@@ -175,7 +189,10 @@ impl Running {
         }
         match tokio::time::timeout(within, answered).await {
             Ok(Ok(Ok(result))) => Ok(result),
-            Ok(Ok(Err(failed))) => Err(Unanswered::Failed(failed.message)),
+            Ok(Ok(Err(failed))) => Err(Unanswered::Failed(
+                failed.message,
+                NOT_TAKEN.contains(&failed.code),
+            )),
             Ok(Err(_)) => Err(Unanswered::Ended),
             Err(_) => Err(Unanswered::Late),
         }
@@ -192,8 +209,9 @@ impl Running {
 enum Unanswered {
     /// It never reached a server: nothing ran.
     NotSent,
-    /// The server answered an error.
-    Failed(String),
+    /// The server answered an error: its words, and whether it says the
+    /// request was not taken, so nothing ran.
+    Failed(String, bool),
     /// The server ended before it answered.
     Ended,
     /// It did not answer in time.
@@ -222,6 +240,7 @@ fn hear(message: Value, waiting: &Asked, answers: &mpsc::UnboundedSender<String>
             };
             let answer = match message.get("error") {
                 Some(error) => Err(serde_json::from_value(error.clone()).unwrap_or(Failed {
+                    code: 0,
                     message: error.to_string(),
                 })),
                 None => Ok(message.get("result").cloned().unwrap_or(Value::Null)),
@@ -258,7 +277,7 @@ impl Server {
             program,
             copy: copy.to_owned(),
             running: Default::default(),
-            answers_within: crate::worker::ANSWERS_WITHIN,
+            answers_within: TOOL_WITHIN,
         }
     }
 
@@ -302,7 +321,7 @@ impl Server {
         });
         if let Err(unanswered) = running.ask("initialize", greeting, READY_WITHIN).await {
             let why = match unanswered {
-                Unanswered::Failed(message) => message,
+                Unanswered::Failed(message, _) => message,
                 _ => running.last_said(),
             };
             return Err(self.unavailable(format!("It did not start: {why}")));
@@ -324,7 +343,7 @@ impl Server {
             };
             let page = match running.ask("tools/list", params, self.answers_within).await {
                 Ok(page) => page,
-                Err(Unanswered::Failed(message)) => {
+                Err(Unanswered::Failed(message, _)) => {
                     return Err(self.unavailable(format!("It lists no tools: {message}")));
                 }
                 Err(_) => {
@@ -353,6 +372,12 @@ impl Server {
                 break;
             }
         }
+        if cursor.is_some() {
+            tracing::warn!(
+                app = self.app,
+                "an MCP server lists more than {PAGES_MOST} pages of tools: the rest are left out"
+            );
+        }
         Ok(listed)
     }
 
@@ -377,9 +402,13 @@ impl Server {
                 Err(self.unavailable(format!("It ended: {said}")))
             }
             // What the protocol refuses, as a tool it has not or
-            // arguments that do not fit, ran nothing.
-            Err(Unanswered::Failed(message)) => {
+            // arguments that do not fit, ran nothing. Any other error may
+            // come from a tool that ran and then broke.
+            Err(Unanswered::Failed(message, true)) => {
                 Err(Refusal::invalid(format!("{named}: {message}")))
+            }
+            Err(Unanswered::Failed(message, false)) => {
+                Err(unanswered(format!("failed: {message}.")))
             }
             Err(Unanswered::Ended) => {
                 let said = running.last_said();
@@ -414,9 +443,10 @@ fn answer(named: &str, result: Value) -> Result<Value, Refusal> {
     for item in result["content"].as_array().into_iter().flatten() {
         match item["type"].as_str() {
             Some("text") => texts.extend(item["text"].as_str().map(str::to_owned)),
-            Some("image") => pictures.push(json!({
-                "data": item["data"], "mime": item["mimeType"],
-            })),
+            Some("image") => match (item["data"].as_str(), item["mimeType"].as_str()) {
+                (Some(data), Some(mime)) => pictures.push(json!({ "data": data, "mime": mime })),
+                _ => texts.push("(A picture of the answer did not read.)".to_owned()),
+            },
             Some("resource_link") => texts.extend(item["uri"].as_str().map(str::to_owned)),
             Some("resource") => {
                 let resource = &item["resource"];
