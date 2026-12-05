@@ -19,6 +19,7 @@ import {
 import { lineText } from "@banda/ui/lib/file-links"
 import { FIELDS, MOD } from "@banda/ui/lib/keys"
 import { rangeMarkdown } from "@banda/ui/lib/markdown-copy"
+import { quoteOf } from "./Quote"
 import { THIS_COMPUTER, useEditors } from "@banda/ui/lib/outside"
 import {
   AtSignIcon,
@@ -77,6 +78,9 @@ export type MenuAt =
       /** What Copy puts on the clipboard: a reply's Markdown and HTML,
        * read once Copy is chosen. */
       copy: () => Copied
+      /** What Quote in reply quotes: one reply's Markdown, else the
+       * words. */
+      quote: () => string
     }
   | { kind: "path"; file: FileAt }
   | { kind: "link"; address: string }
@@ -117,6 +121,7 @@ export function menuAt(
       kind: "selection",
       text,
       copy: () => rangeMarkdown(range, thread) ?? { text },
+      quote: () => quoteOf(range, thread) ?? text,
     }
   }
   const path = target.closest("a[data-file]")
@@ -211,7 +216,13 @@ function Items({ at, acts }: { at: MenuAt; acts: ThreadActs }) {
             Copy
             <DropdownMenuShortcut>{MOD}C</DropdownMenuShortcut>
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={item(() => acts.quote(at.text))}>
+          <DropdownMenuItem
+            onClick={() => {
+              // Read now: a reply still written may change under it.
+              const quote = at.quote()
+              later(() => acts.quote(quote))
+            }}
+          >
             <QuoteIcon />
             Quote in reply
           </DropdownMenuItem>
@@ -403,7 +414,7 @@ function Items({ at, acts }: { at: MenuAt; acts: ThreadActs }) {
             <TextIcon />
             Copy as plain text
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={item(() => acts.quote(element.innerText))}>
+          <DropdownMenuItem onClick={item(() => acts.quote(menu.text))}>
             <QuoteIcon />
             Quote reply
           </DropdownMenuItem>
