@@ -112,7 +112,13 @@ this machine (ADR 0126).
   events as data, and the module keeps them in one transaction with the
   command's receipt: each statement under the App's authorizer, so SQL
   that reaches another App's table is refused and nothing of the command
-  is kept, and each event by who called. One command of an App runs in a
+  is kept, and each event by who called. An event is one `methods.json`
+  declares, `"kind": "event"` with `about`, its `major` (1 unsaid), the
+  JSON Schema of its `payload` and `published` (ADR 0147, decision 4): one
+  it does not declare, of another version, or with a payload that does
+  not fit refuses the command before anything is written, and the event
+  is written with the major declared. Nothing hears a published one
+  yet. One command of an App runs in a
   Project at a time, from its call to its commit, so what it read is
   still so as its writes land. A call that answers a write is refused.
 - **What goes wrong stays in the App**, and the refusal says how far the

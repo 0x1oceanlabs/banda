@@ -24,6 +24,14 @@ export const methods = {
     }
   },
   scribble: ({ word }) => ({ write: [keep(word)] }),
+  blurt: ({ word }) => ({
+    write: [keep(word)],
+    emit: [{ kind: "shouted", payload: { word } }],
+  }),
+  mumble: ({ word, ...event }) => ({
+    write: [keep(word)],
+    emit: [{ kind: "said", ...event }],
+  }),
   slow: () => new Promise(() => {}),
   die: () => process.exit(7),
   fail: () => {

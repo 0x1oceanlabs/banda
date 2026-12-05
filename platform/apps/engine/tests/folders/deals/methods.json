@@ -66,5 +66,17 @@
   "home": {
     "kind": "view",
     "about": "The deals: what they sum to, each with what can be done with it, how they split by stage, and a form to add one."
+  },
+  "added": {
+    "kind": "event",
+    "about": "A deal was added, as it is kept. Its subject is the deal's id."
+  },
+  "changed": {
+    "kind": "event",
+    "about": "A deal was changed: it holds what changed. Its subject is the deal's id."
+  },
+  "removed": {
+    "kind": "event",
+    "about": "A deal was removed. Its subject is the deal's id."
   }
 }

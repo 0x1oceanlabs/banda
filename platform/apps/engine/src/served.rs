@@ -17,7 +17,7 @@ use crate::folder::{Declared, Folder};
 use crate::folder::{kept, kept_steps};
 use crate::screen;
 use crate::tree::Tree;
-use crate::worker::{Answered, Worker, to_sql};
+use crate::worker::{Answered, Said, Worker, to_sql};
 use banda_kernel::host::Node;
 use banda_kernel::{Call, Code, Kind, Module, ProjectId, Refusal, Right, Tool};
 use serde_json::{Value, json};
@@ -210,6 +210,12 @@ impl Module for Served {
             }
             return Ok(answer);
         }
+        // Held to the events the App declared, before anything is written:
+        // the log keeps an event for good.
+        let versions = (emit.iter())
+            .map(|said| declared_event(&self.app, said))
+            .collect::<Result<Vec<u32>, String>>()
+            .map_err(|why| amiss(&named, &why))?;
         let author = call.participant();
         call.command(move |tx| {
             for (place, statement) in (1..).zip(&write) {
@@ -218,8 +224,7 @@ impl Module for Served {
                     .execute(&statement.sql, params)
                     .map_err(|error| unwritten(&named, place, &error))?;
             }
-            for said in &emit {
-                let version = said.version.unwrap_or(1);
+            for (said, version) in emit.iter().zip(versions) {
                 let subject = said.subject.as_deref();
                 tx.emit(&said.kind, version, subject, author, &said.payload)?;
             }
@@ -233,6 +238,33 @@ impl Module for Served {
 /// The refusal for what is the App's own to put right, not its caller's.
 fn amiss(named: &str, why: &str) -> Refusal {
     Refusal::new(Code::Internal, format!("{named} failed: {why}"))
+}
+
+/// The version `said` is written with: the major of the event its App
+/// declared by that name (ADR 0147, decision 4). An event `methods.json`
+/// does not declare is refused, and so is one of another version, or with
+/// a payload that does not fit what was declared.
+fn declared_event(app: &Folder, said: &Said) -> Result<u32, String> {
+    let kind = &said.kind;
+    let event = app.event(kind).ok_or_else(|| {
+        if app.declared(kind).is_some() {
+            return format!(
+                "it emitted {kind:?}, which methods.json declares as a method: an event has a name of its own, declared there with \"kind\": \"event\"."
+            );
+        }
+        format!(
+            "it emitted {kind:?}, an event methods.json does not declare: add \"{kind}\": {{ \"kind\": \"event\", \"about\": … }} there."
+        )
+    })?;
+    if said.version.is_some_and(|version| version != event.major) {
+        return Err(format!(
+            "it emitted {kind:?} with a version that is not its major in methods.json, {}: leave version out.",
+            event.major
+        ));
+    }
+    crate::params::fits(&event.payload, &said.payload, "payload")
+        .map_err(|why| format!("it emitted {kind:?}, and its {why}."))?;
+    Ok(event.major)
 }
 
 /// Why a `what`, a view or a call, that gave back a write or an event is

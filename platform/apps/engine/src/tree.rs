@@ -1226,6 +1226,7 @@ mod tests {
             about: "Clients.".to_owned(),
             version: "0.1.0".to_owned(),
             api: 1,
+            events: Vec::new(),
             entry: Some("worker.mjs".to_owned()),
             web: None,
             methods: vec![

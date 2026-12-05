@@ -81,7 +81,8 @@ is installed for it). Each file is at most 1 MB.
 
 ### methods.json
 
-Each method has a `kind` and `about`, and `params` when it takes any:
+Each method has a `kind` and `about`, and `params` when it takes any.
+The App's events are declared in it too:
 
 <!-- include ../engine/tests/folders/clients/methods.json -->
 
@@ -102,6 +103,15 @@ Each method has a `kind` and `about`, and `params` when it takes any:
 - Every call and command is an Agent's tool, `<id>_<method>`. `"tool":
   false` leaves one out. A tool's name another tool has is refused.
 - **`ui`**: `true` on a command a control of the App's screen may send.
+- **An event** is written beside the methods, with `"kind": "event"`, as
+  `added` and `noted` above: what happened, in `about`, and `payload`,
+  a JSON Schema of the object it holds. A command emits only events
+  declared here: one that is not, or whose payload does not fit, refuses
+  the command, and nothing of it is kept. An event's name is no
+  method's.
+- Within an event's `major`, 1 when left out, its payload only gains
+  fields. Raise it when you take one away or change what one means:
+  events already written stay as they are, for good.
 
 ### migrations
 
@@ -146,7 +156,9 @@ It answers `{ answer, write, emit }`:
   params }`. **Banda does the writing**, all of a command's statements
   in one transaction, or none. A method never opens the database.
 - `emit` is the App's events, each `{ kind, subject, payload }`: what
-  happened, for what follows the App later, as its screen.
+  happened, for what follows the App later, as its screen. `kind` is an
+  event `methods.json` declares, `subject` what it is about, as text,
+  and `payload` an object.
 - A `call` or a `view` that answers `write` or `emit` is refused.
 
 Rules that keep an App right:

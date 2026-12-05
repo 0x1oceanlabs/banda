@@ -102,8 +102,13 @@ pub(crate) struct Said {
     pub kind: String,
     pub version: Option<u32>,
     pub subject: Option<String>,
-    #[serde(default)]
+    /// What it holds, by name: nothing when left out.
+    #[serde(default = "nothing")]
     pub payload: Value,
+}
+
+fn nothing() -> Value {
+    Value::Object(Map::new())
 }
 
 /// What a method answered: its answer, and what to write.
