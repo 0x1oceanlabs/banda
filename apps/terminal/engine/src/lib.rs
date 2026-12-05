@@ -36,6 +36,7 @@ pub use windows::{NO_SERVERS, NO_TERMINALS};
 use banda_kernel::{
     Call, Hands, Kind, Module, ModuleProject, Nothing, ProjectId, Refusal, Right, Stream,
 };
+use banda_look::OneFile;
 use model::{Open, Piece, Running, Servers, Size, TerminalId, Watch};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -155,13 +156,14 @@ impl Terminals {
         }
     }
 
+    /// This machine's `terminal.toml`, for an engine that keeps settings.
+    fn terminal_file(&self) -> Option<PathBuf> {
+        (self.config.as_ref()).map(|config| config.join(settings::TerminalSettings::NAME))
+    }
+
     /// The shell integration, while `terminal.toml` lets it.
     fn integration(&self) -> Option<&shell::Integration> {
-        let file = self
-            .config
-            .as_ref()
-            .map(|config| config.join(<settings::TerminalSettings as banda_look::OneFile>::NAME));
-        let on = file.is_none_or(|file| settings::shell_integration(&file));
+        let on = (self.terminal_file()).is_none_or(|file| settings::shell_integration(&file));
         self.integration.as_ref().filter(|_| on)
     }
 
