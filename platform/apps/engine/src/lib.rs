@@ -37,6 +37,7 @@ pub mod new;
 mod params;
 mod screen;
 pub mod served;
+pub mod server;
 pub mod tree;
 mod worker;
 
@@ -51,6 +52,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use served::{Served, Turns};
+use server::Listed;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -518,9 +520,12 @@ impl Apps {
     pub fn at_start(&self) -> Vec<(Served, App)> {
         self.installed.sweep();
         let mut made = Vec::new();
-        for Kept { app, copy, .. } in self.installed.list() {
+        for Kept {
+            app, copy, tools, ..
+        } in self.installed.list()
+        {
             let id = app.id.clone();
-            match self.served(app, &copy) {
+            match self.served(app, &copy, tools) {
                 Ok((served, described)) => {
                     made.push((served, described.app.clone()));
                     self.serving.apps.lock().unwrap().push(described);
@@ -533,25 +538,30 @@ impl Apps {
         made
     }
 
-    /// The module that serves `app` from `copy`, and the App as
-    /// `apps.describe` lists it; refused when it does not fit beside what
-    /// runs.
-    fn served(&self, app: Folder, copy: &Path) -> Result<(Served, AppMethods), Refusal> {
-        self.fits(&app)?;
+    /// The module that serves `app` from `copy`, with the `tools` its MCP
+    /// server listed, and the App as `apps.describe` lists it; refused
+    /// when it does not fit beside what runs.
+    fn served(
+        &self,
+        app: Folder,
+        copy: &Path,
+        tools: Vec<Listed>,
+    ) -> Result<(Served, AppMethods), Refusal> {
+        self.fits(&app, &tools)?;
         let described = AppMethods {
             app: App {
                 id: app.id.clone(),
                 version: app.version.clone(),
                 api: app.api,
             },
-            methods: app.described(),
+            methods: served::described(&app, &tools),
         };
         let turns = {
             let mut turns = self.serving.turns.lock().unwrap();
             turns.entry(app.id.clone()).or_default().clone()
         };
         let runner = (self.serving.runner).get_or_init(|| self.installed.runner());
-        let served = Served::new(app, copy, runner, self.node.clone(), turns)
+        let served = Served::new(app, copy, runner, self.node.clone(), turns, tools)
             .answering_within(self.answers_within);
         Ok((served, described))
     }
@@ -559,11 +569,16 @@ impl Apps {
     /// Adds `app` to the running engine from its `copy`, in the place of
     /// the one of its id served before: the Projects it is turned off in,
     /// with why. With no engine to add it to, it is installed and no more.
-    async fn serve(&self, app: Folder, copy: &Path) -> Result<Vec<TurnedOff>, Refusal> {
+    async fn serve(
+        &self,
+        app: Folder,
+        copy: &Path,
+        tools: Vec<Listed>,
+    ) -> Result<Vec<TurnedOff>, Refusal> {
         let Some(registry) = &self.registry else {
             return Ok(Vec::new());
         };
-        let (served, described) = self.served(app, copy)?;
+        let (served, described) = self.served(app, copy, tools)?;
         let off = registry.add(served, described.app.clone()).await?;
         let mut apps = self.serving.apps.lock().unwrap();
         apps.retain(|had| had.app.id != described.app.id);
@@ -624,8 +639,9 @@ impl Apps {
     /// another App that runs has, in words for its author, before
     /// anything is copied; and an installed App that would stop the
     /// engine's start. The kernel holds the same as it takes one. An
-    /// installed App is installed again over itself.
-    fn fits(&self, app: &Folder) -> Result<(), Refusal> {
+    /// installed App is installed again over itself. `listed` are the
+    /// tools its MCP server said, once it was asked.
+    fn fits(&self, app: &Folder, listed: &[Listed]) -> Result<(), Refusal> {
         if self.own.iter().any(|run| run.app.id == app.id) {
             return Err(Refusal::conflict(format!(
                 "The id {} is taken on this machine: pick another in app.toml.",
@@ -637,7 +653,7 @@ impl Apps {
             .filter(|run| run.app.id != app.id)
             .flat_map(|run| run.methods.iter().filter_map(|method| method.tool))
             .collect();
-        for tool in app.tools() {
+        for tool in served::tools(app, listed) {
             let taken = tools.contains(&tool.name.as_str());
             // The tool Banda gives an App for its screens is no method of
             // the folder's to rename.
@@ -733,12 +749,12 @@ impl Apps {
             // Its steps are tried as an install tries them; none of its
             // code runs.
             let app = Folder::check(&path)?;
-            apps.fits(&app)?;
+            apps.fits(&app, &[])?;
             let installed = apps.installed.get(&app.id).ok();
             let (settings, web) = apps.given(&app);
             Ok::<_, Refusal>(Looked {
                 site: app.web.is_some(),
-                code: app.entry.is_some(),
+                code: app.entry.is_some() || app.mcp.is_some(),
                 // Its tables, and the events its commands tell.
                 data: !app.migrations.is_empty()
                     || app
@@ -821,7 +837,7 @@ impl Apps {
         let (apps, at, walled) = (self.clone(), from.at, call.wall().is_some());
         let staged = tokio::task::spawn_blocking(move || {
             let app = Folder::read(&source)?;
-            apps.fits(&app)?;
+            apps.fits(&app, &[])?;
             let settings = given_all(&app, apps.installed.settings(&app.id), given, walled)?;
             // Its steps are tried before anything is copied, so a step
             // that fails leaves the App installed before as it runs.
@@ -832,11 +848,20 @@ impl Apps {
         let (app, copy, settings) = staged.await.map_err(|_| Refusal::internal())??;
         // Taken by the engine from there, then kept; refused, the copy
         // goes, and the App is as it was.
-        let taken = match self.serve(app.clone(), &copy).await {
+        // Its MCP server is asked for its tools from the copy, before
+        // the engine takes the App: they are its methods.
+        let environment = call.project().environment();
+        let taken = match server::listed(&app, &copy, &*environment).await {
+            Ok(tools) => {
+                (self.serve(app.clone(), &copy, tools.clone()).await).map(|off| (off, tools))
+            }
+            Err(refusal) => Err(refusal),
+        };
+        let taken = match taken {
             // Its settings before its record: an install that is kept has
             // them.
-            Ok(off) => (self.installed.keep_settings(&app.id, &settings))
-                .and_then(|()| self.installed.commit(&app, &from, &copy))
+            Ok((off, tools)) => (self.installed.keep_settings(&app.id, &settings))
+                .and_then(|()| self.installed.commit(&app, &from, &copy, &tools))
                 .map(|()| off),
             Err(refusal) => Err(refusal),
         };

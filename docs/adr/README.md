@@ -118,7 +118,7 @@ Apps, their manifests, and the SDK.
 | [0126](0126-an-app-an-agent-writes-is-a-folder-and-a-worker-runs-it.md) | An App an Agent writes is a folder, and a worker runs it | proposed | amends 0062 decision 4 once accepted; apps.install already in code |
 | [0139](0139-an-app-s-screen-is-read-by-an-agent-as-its-person-reads-it.md) | An App's screen is read by an Agent as its Person reads it | **standing** | amends 0126 decision 8: a tool of each App, `<app>_screen`, answers a view as text with each control's tool (built); `confirm` as the author's option and what a Person looks at are not built |
 | [0147](0147-an-app-from-a-folder-is-app-api-1-and-grows-to-banda-s-own-apps-a-need-at-a-time.md) | An App from a folder is App API 1, and it grows to Banda's own Apps a need at a time | proposed | accepts 0126 once accepted; steps 2 to 4 of its plan built (the goldens' check, events declared, `scope`), the rest by what asks |
-| [0148](0148-an-app-comes-from-a-git-repository-and-a-site-or-an-mcp-server-is-a-part-of-it.md) | An App comes from a git repository, and a site or an MCP server is a part of it | proposed | carries out 0062 decisions 9 to 11 as parts of one manifest; builds on 0126 and 0147 (proposed); decisions 1 to 4 built (git install, settings, the site Pane), the MCP part and the page not |
+| [0148](0148-an-app-comes-from-a-git-repository-and-a-site-or-an-mcp-server-is-a-part-of-it.md) | An App comes from a git repository, and a site or an MCP server is a part of it | proposed | carries out 0062 decisions 9 to 11 as parts of one manifest; builds on 0126 and 0147 (proposed); decisions 1 to 4 built (git install, settings, the site Pane), and of 5 a server by `command` with its tools; `url`, `per`, `--mcp` and the page not |
 
 ### Agents
 

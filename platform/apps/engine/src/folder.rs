@@ -9,6 +9,9 @@
 //!   worker.mjs        its code, the entry
 //! ```
 //!
+//! An App may be less: a site alone (`[web]`), or an MCP server alone
+//! (`[mcp]`), with no methods, tables or entry of its own.
+//!
 //! [`Folder::read`] reads one and checks it, and what it refuses it says
 //! in words an Agent can act on: the file, and what is wrong in it.
 
@@ -50,6 +53,8 @@ struct Manifest {
     entry: Option<String>,
     /// The site it shows in a Pane (ADR 0148, decision 4).
     web: Option<Site>,
+    /// The MCP server whose tools are its own (ADR 0148, decision 5).
+    mcp: Option<WrittenServer>,
     /// `app`, as every App's that is not the platform's; left out, it is.
     kind: Option<String>,
     /// Where it keeps its data (ADR 0147, decision 5): `project`, in each
@@ -74,6 +79,55 @@ struct Manifest {
 #[serde(deny_unknown_fields)]
 struct Site {
     address: toml::Value,
+}
+
+/// `[mcp]` of `app.toml`, as it is written.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WrittenServer {
+    command: Option<String>,
+    #[serde(default)]
+    args: Vec<String>,
+    /// A server at an address, and one started for each Task: read, and
+    /// refused by name until they are built.
+    url: Option<toml::Value>,
+    per: Option<toml::Value>,
+}
+
+/// The MCP server of an App: a program the engine starts on the machine,
+/// in the App's folder, and speaks MCP with on its stdin and stdout.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Server {
+    pub command: String,
+    pub args: Vec<String>,
+}
+
+impl WrittenServer {
+    fn read(self) -> Result<Server, Refusal> {
+        let WrittenServer {
+            command,
+            args,
+            url,
+            per,
+        } = self;
+        for (key, what) in [(url, "url"), (per, "per")] {
+            if key.is_some() {
+                return Err(invalid(
+                    MANIFEST,
+                    format!(
+                        "[mcp] names {what}, which is not built yet: an App's MCP server is a command the engine starts, with its args."
+                    ),
+                ));
+            }
+        }
+        match command.filter(|command| !command.trim().is_empty()) {
+            Some(command) => Ok(Server { command, args }),
+            None => Err(invalid(
+                MANIFEST,
+                "[mcp] command is the program that is the App's MCP server, as \"node\", with args = [\"server.mjs\"].",
+            )),
+        }
+    }
 }
 
 /// Where an App's site is: an address written in its `app.toml`, or the
@@ -221,6 +275,8 @@ pub struct Folder {
     pub entry: Option<String>,
     /// Where the site it shows in a Pane is; none for an App with none.
     pub web: Option<Address>,
+    /// Its MCP server; none for an App with none.
+    pub mcp: Option<Server>,
     /// Its methods, by name.
     pub methods: Vec<Declared>,
     /// The events its commands may say, by name.
@@ -317,6 +373,7 @@ impl Folder {
             api,
             entry,
             web,
+            mcp,
             kind,
             scope,
             from_banda,
@@ -418,6 +475,7 @@ impl Folder {
             }
             None => {}
         }
+        let mcp = mcp.map(WrittenServer::read).transpose()?;
         let ((methods, events), migrations) = match &entry {
             Some(entry) => {
                 let inside = Path::new(entry)
@@ -431,9 +489,9 @@ impl Folder {
                 }
                 (declared(folder, &id)?, migrations(folder)?)
             }
-            // A site alone: no code, so no methods for it to answer and
-            // no tables for it to keep.
-            None if web.is_some() => {
+            // A site alone, or an MCP server alone: no code of its own, so
+            // no methods for it to answer and no tables for it to keep.
+            None if web.is_some() || mcp.is_some() => {
                 for part in [METHODS, MIGRATIONS] {
                     if folder.join(part).exists() {
                         return Err(invalid(
@@ -447,7 +505,7 @@ impl Folder {
             None => {
                 return Err(invalid(
                     MANIFEST,
-                    "an App has an entry, the code a worker runs, or a [web], the site it shows, or both.",
+                    "an App has an entry, the code a worker runs, a [web], the site it shows, or an [mcp], the MCP server whose tools are its own.",
                 ));
             }
         };
@@ -456,6 +514,7 @@ impl Folder {
             events,
             migrations,
             web,
+            mcp,
             id,
             name,
             about,
@@ -888,7 +947,7 @@ mod tests {
             let (from, to) = change.split_once(" -> ").unwrap();
             MANIFEST_OK.replace(from, to)
         };
-        let cases: [(&str, String, &str); 33] = [
+        let cases: [(&str, String, &str); 37] = [
             (
                 MANIFEST,
                 manifest("\"clients\" -> \"Clients2\""),
@@ -923,6 +982,26 @@ mod tests {
                 MANIFEST,
                 format!("{MANIFEST_OK}from-banda = true\n"),
                 "app.toml: from-banda",
+            ),
+            (
+                MANIFEST,
+                format!("{MANIFEST_OK}[mcp]\nurl = \"https://hub.example.com/mcp\"\n"),
+                "app.toml: [mcp] names url, which is not built yet",
+            ),
+            (
+                MANIFEST,
+                format!("{MANIFEST_OK}[mcp]\ncommand = \"node\"\nper = \"task\"\n"),
+                "app.toml: [mcp] names per, which is not built yet",
+            ),
+            (
+                MANIFEST,
+                format!("{MANIFEST_OK}[mcp]\nargs = [\"server.mjs\"]\n"),
+                "app.toml: [mcp] command is the program",
+            ),
+            (
+                MANIFEST,
+                format!("{MANIFEST_OK}[mcp]\ncommand = \"node\"\nshell = true\n"),
+                "app.toml: unknown field `shell`",
             ),
             (
                 MANIFEST,
@@ -1114,6 +1193,25 @@ mod tests {
             // Read alone, it is the folder it says it is.
             assert!(Folder::read(dir.path()).is_ok());
         }
+    }
+
+    #[test]
+    fn an_app_may_be_an_mcp_server_alone() {
+        let manifest = MANIFEST_OK.replace(
+            "entry = \"worker.mjs\"\n",
+            "[mcp]\ncommand = \"node\"\nargs = [\"server.mjs\"]\n",
+        );
+        let dir = app(&[(MANIFEST, &manifest)]);
+        std::fs::remove_file(dir.path().join(METHODS)).unwrap();
+        std::fs::remove_dir_all(dir.path().join(MIGRATIONS)).unwrap();
+        let read = Folder::read(dir.path()).unwrap();
+        let server = Server {
+            command: "node".to_owned(),
+            args: vec!["server.mjs".to_owned()],
+        };
+        assert_eq!(read.mcp, Some(server));
+        // Its tools are what its server lists, once it is installed.
+        assert!(read.methods.is_empty() && read.tools().is_empty());
     }
 
     #[test]

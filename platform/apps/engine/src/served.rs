@@ -1,7 +1,9 @@
 //! An installed App as the kernel runs it: one [`Module`] built from the
 //! App's folder (ADR 0126, decisions 3 and 4). Its name is the App's id,
 //! its migrations the folder's steps, its methods and tools what
-//! `methods.json` declares; and each call goes to the App's worker.
+//! `methods.json` declares; and each call goes to the App's worker. The
+//! tools its MCP server listed are its methods too (ADR 0148, decision
+//! 5), and a call of one goes to that server.
 //!
 //! The engine does the writing. A call's answer is the worker's. A
 //! command's writes and events come back as data, and are kept here in one
@@ -16,10 +18,11 @@
 use crate::folder::{Declared, Folder};
 use crate::folder::{kept, kept_steps};
 use crate::screen;
+use crate::server::{Listed, Server};
 use crate::tree::Tree;
 use crate::worker::{Answered, Said, Worker, to_sql};
 use banda_kernel::host::Node;
-use banda_kernel::{Call, Code, Kind, Module, ProjectId, Refusal, Right, Tool};
+use banda_kernel::{Call, Code, Does, Kind, Method, Module, ProjectId, Refusal, Right, Tool};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::path::Path;
@@ -35,6 +38,61 @@ pub struct Served {
     steps: &'static [&'static str],
     worker: Worker,
     turns: Turns,
+    /// Its MCP server, and the tools it listed as the App was installed.
+    server: Option<Server>,
+    listed: Vec<Listed>,
+}
+
+/// The tools of `listed` that are `app`'s methods: one by a name the App
+/// declares a method by, or Banda reads its screens by, is the App's own.
+fn brought<'a>(app: &'a Folder, listed: &'a [Listed]) -> impl Iterator<Item = &'a Listed> {
+    let own = |name: &str| {
+        app.declared(name).is_some() || (name == screen::METHOD && app.reads_screens())
+    };
+    listed.iter().filter(move |tool| !own(&tool.name))
+}
+
+/// The right a tool of an MCP server needs: to read, when the server
+/// says it only reads.
+fn right_of(tool: &Listed) -> Right {
+    match tool.reads {
+        true => Right::Read,
+        false => Right::Write,
+    }
+}
+
+/// The methods of `app` as `apps.describe` lists them: its own, then the
+/// tools its MCP server `listed`.
+pub fn described(app: &Folder, listed: &[Listed]) -> Vec<Method> {
+    let tools = brought(app, listed).map(|tool| Method {
+        name: kept(tool.name.clone()),
+        kind: Kind::Call,
+        right: right_of(tool),
+        does: match tool.reads {
+            true => Does::Read,
+            false => Does::Act,
+        },
+        tool: Some(kept(app.tool_name(&tool.name))),
+        pass: false,
+        guest: false,
+        about: tool.description.clone(),
+    });
+    app.described().into_iter().chain(tools).collect()
+}
+
+/// The tools of `app` for an Agent: its own, then those its MCP server
+/// `listed`, each `<app>_<tool>`. A call of one keeps no receipt, so it
+/// is never sent again.
+pub fn tools(app: &Folder, listed: &[Listed]) -> Vec<Tool> {
+    let brought = brought(app, listed).map(|tool| Tool {
+        name: app.tool_name(&tool.name),
+        method: format!("{}.{}", app.id, tool.name),
+        kind: Kind::Call,
+        description: tool.description.clone(),
+        schema: tool.schema.clone(),
+        was: Vec::new(),
+    });
+    app.tools().into_iter().chain(brought).collect()
 }
 
 /// The turns of one App's commands, by Project: one runs at a time in
@@ -46,16 +104,21 @@ pub type Turns = Arc<Mutex<HashMap<ProjectId, Arc<tokio::sync::Mutex<()>>>>>;
 impl Served {
     /// The App `app`, run from the `copy` of its folder by Banda's loop at
     /// `runner`, on `node`; with none, it is installed and does not run.
-    /// Its commands take their turns in `turns`.
+    /// Its commands take their turns in `turns`, and `listed` are the
+    /// tools its MCP server said as it was installed.
     pub fn new(
         app: Folder,
         copy: &Path,
         runner: &Path,
         node: Option<Node>,
         turns: Turns,
+        listed: Vec<Listed>,
     ) -> Served {
         let steps = app.migrations.iter().cloned().map(kept).collect();
+        let server = app.mcp.clone();
         Served {
+            server: server.map(|program| Server::new(&app.id, program, copy)),
+            listed,
             worker: Worker::new(&app, copy.to_owned(), runner.to_owned(), node),
             name: kept(app.id.clone()),
             steps: kept_steps(steps),
@@ -67,6 +130,9 @@ impl Served {
     /// The App, whose methods have `within` to answer in.
     pub fn answering_within(mut self, within: Duration) -> Served {
         self.worker.answers_within = within;
+        if let Some(server) = &mut self.server {
+            server.answers_within = within;
+        }
         self
     }
 
@@ -77,6 +143,11 @@ impl Served {
 
     fn declared(&self, method: &str) -> Option<&Declared> {
         self.app.declared(method)
+    }
+
+    /// The tool of its MCP server that is its method `method`.
+    fn brought(&self, method: &str) -> Option<&Listed> {
+        brought(&self.app, &self.listed).find(|tool| tool.name == method)
     }
 
     /// Whether `method` is `screen`, which Banda answers for the App.
@@ -164,23 +235,31 @@ impl Module for Served {
         if self.reads_screen(method) {
             return Some(Right::Read);
         }
-        self.declared(method).map(|declared| declared.right)
+        (self.declared(method).map(|declared| declared.right))
+            .or_else(|| self.brought(method).map(right_of))
     }
 
     fn kind(&self, method: &str) -> Option<Kind> {
         if self.reads_screen(method) {
             return Some(Kind::Call);
         }
-        self.declared(method).map(|declared| declared.kind)
+        (self.declared(method).map(|declared| declared.kind))
+            .or_else(|| self.brought(method).map(|_| Kind::Call))
     }
 
     fn tools(&self) -> Vec<Tool> {
-        self.app.tools()
+        tools(&self.app, &self.listed)
     }
 
     async fn call(&self, call: Call, method: &str, params: Value) -> Result<Value, Refusal> {
         if self.reads_screen(method) {
             return self.screen(call, params).await;
+        }
+        // A tool of its MCP server: its arguments go as they are, for the
+        // server holds them to its own schema.
+        if let (Some(tool), Some(server)) = (self.brought(method), &self.server) {
+            let environment = call.project().environment();
+            return server.call(&*environment, &tool.name, params).await;
         }
         let declared = (self.declared(method))
             .ok_or_else(|| Refusal::invalid(format!("{} has no method {method}.", self.name)))?;
