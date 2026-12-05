@@ -30,6 +30,8 @@ Its actions, which `keys.toml` binds by id, with their keys under Banda's own mo
 - The Task at its own size (`agents.task.zoom-reset`), Ctrl+0, `[binds.task]`
 - Show or hide the Task's details (`agents.task.details`), Ctrl+Shift+B, `[binds.task]`; takes `part` (a part of its rows to open, as git's branch picker, git.branch)
 - Find in the Task (`agents.task.find`), Ctrl+F, `[binds.task]`
+- Go to your message before (`agents.task.message-previous`), Ctrl+Up, `[binds.task]`
+- Go to your next message, or to the Task's end (`agents.task.message-next`), Ctrl+Down, `[binds.task]`
 - Move the Task to the previous account of its Harness (`agents.task.account-previous`), Ctrl+Shift+Up, `[binds.task]`
 - Move the Task to the next account of its Harness (`agents.task.account-next`), Ctrl+Shift+Down, `[binds.task]`
 - Go back up, to the sub-agent that started this one or to its Task (`agents.subagent.up`), Escape, `[binds.subagent]`
