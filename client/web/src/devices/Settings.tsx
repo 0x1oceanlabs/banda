@@ -101,7 +101,11 @@ export function DevicesSettings({ engine }: SectionProps) {
                     </span>
                   </span>
                   <span className="truncate text-meta text-muted-foreground">
-                    {pairedWords(device, now)}
+                    {pairedWords(
+                      device,
+                      now,
+                      devices.find((one) => one.id === device.added_by)?.name
+                    )}
                     {pushed?.includes(device.id) && " · takes pushes"}
                   </span>
                 </div>

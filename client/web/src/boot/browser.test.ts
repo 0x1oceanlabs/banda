@@ -8,6 +8,7 @@ import {
 import { afterEach, expect, test, vi } from "vitest"
 import {
   browserDevice,
+  invitedIn,
   keyed as keyedMachines,
   doorOf,
   type Kept,
@@ -190,6 +191,43 @@ test("a browser asks under a key it makes once and never hands out, and comes in
   await device.forget()
   await expect(device.engine()).rejects.toThrow("has not paired")
   expect(mine.held.get("key")).toBe(pair)
+})
+
+test("an invitation is read from a page's address, and a browser that holds one asks by it, held to the host key it names (ADR 0152, decision 3)", async () => {
+  const hostKey = "h".repeat(43)
+  const secret = base64url(new Uint8Array(32).fill(7))
+  expect(invitedIn(`#${hostKey}.${secret}`)).toEqual({ hostKey, secret })
+  // A Pane's route, and a link cut short, are none.
+  for (const hash of ["", "#", "#go/thread", `#${hostKey}`, `#${hostKey}.abc`])
+    expect(invitedIn(hash)).toBeUndefined()
+
+  const at = await door()
+  const device = browserDevice(kept(), () => "ws://door/ws")
+  const said: Asking[] = []
+  const asks = (invited: { hostKey: string; secret: string }) =>
+    new Promise<void>((done) => {
+      device.pair(
+        { name: "Roma's iPhone", kind: "phone" },
+        (asking) => {
+          said.push(asking)
+          if (asking.state === "asked") void at.allow("device-9")
+          if (asking.state !== "asked") done()
+        },
+        invited
+      )
+    })
+  // Another machine's door is asked nothing.
+  await asks({ hostKey, secret })
+  expect(said).toMatchObject([
+    { state: "refused", refusal: { code: "conflict" } },
+  ])
+  expect(at.heard.ask).toBeUndefined()
+  // Its own is asked with a proof of the secret, never the secret.
+  said.length = 0
+  await asks({ hostKey: at.host.key, secret })
+  expect(said.at(-1)).toMatchObject({ state: "paired", device: "device-9" })
+  expect(at.heard.ask?.invited).toMatch(/^[\w-]{43}$/)
+  expect(JSON.stringify(at.heard.ask)).not.toContain(secret)
 })
 
 test("an asking that is stopped before its key is made opens no door", async () => {

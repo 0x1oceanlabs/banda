@@ -8,7 +8,13 @@ import type { Engine } from "@banda/contract"
 import type { Machine } from "@banda/contract/devices"
 import { ownEngine } from "@banda/core"
 import type { ReactNode } from "react"
-import { browser, machineAtDoor, machineLook, selfOf } from "../boot/browser"
+import {
+  browser,
+  machineAtDoor,
+  machineLook,
+  selfOf,
+  takeInvitation,
+} from "../boot/browser"
 import { followLook } from "../look"
 import { servedAgain } from "../safe/starts"
 
@@ -47,6 +53,8 @@ export async function atDoor(
   // The card's code is asked for with the pairing: a page that has
   // paired never draws it.
   const card = import("./Pairing")
+  // Taken out of the address either way: one paired already needs none.
+  const invited = takeInvitation()
   if (await browser.paired()) return paired()
   const [{ Pairing }, machine] = await Promise.all([card, machineAtDoor()])
   show(
@@ -54,6 +62,7 @@ export async function atDoor(
       machine={machine}
       suggested={selfOf(navigator.userAgent)}
       pair={browser.pair}
+      invited={invited}
       onPaired={paired}
     />
   )

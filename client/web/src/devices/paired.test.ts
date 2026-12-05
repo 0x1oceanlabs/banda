@@ -59,6 +59,17 @@ test("a row says a device's kind, when it was added and where its page came from
   expect(
     pairedWords({ ...PHONE, kind: "cli", origin: undefined }, 61_000)
   ).toBe("CLI · added 1m ago")
+  // One that came in by an invitation was allowed by nobody: it says so,
+  // and whose invitation, where the list has that device.
+  expect(pairedWords({ ...PHONE, invited: true }, 7_201_000, "M1PRO")).toBe(
+    "Phone · invited 2h ago by M1PRO · from arc.example.ts.net"
+  )
+  expect(pairedWords({ ...PHONE, invited: true }, 1_500)).toBe(
+    "Phone · invited now · from arc.example.ts.net"
+  )
+  expect(pairedWords(PHONE, 7_201_000, "M1PRO")).toBe(
+    "Phone · added 2h ago · from arc.example.ts.net"
+  )
   expect(pairedWords({ ...PHONE, kind: "desktop", here: true }, 61_000)).toBe(
     "Desktop · this machine's window"
   )

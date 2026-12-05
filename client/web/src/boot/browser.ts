@@ -19,6 +19,7 @@ import {
   askAtDoor,
   type Asker,
   type Asking,
+  type Invited,
   base64url,
   type Engine,
 } from "@banda/contract"
@@ -44,7 +45,30 @@ export type Self = Pick<Asker, "name" | "kind">
 
 /** Asks a door to pair this device, telling `heard` how the asking
  * stands; returns how to stop asking. */
-export type Pairs = (as: Self, heard: (asking: Asking) => void) => () => void
+export type Pairs = (
+  as: Self,
+  heard: (asking: Asking) => void,
+  /** The invitation it asks by, where it holds one (ADR 0152). */
+  invited?: Invited
+) => () => void
+
+/** The invitation a page's address carries in its fragment, as a
+ * machine's link has it (`devices.invite`): `#<host key>.<secret>`. None
+ * for any other fragment, as a Pane's route. */
+export function invitedIn(hash: string): Invited | undefined {
+  const [, hostKey, secret] = /^#([\w-]{43})\.([\w-]{43})$/.exec(hash) ?? []
+  return hostKey && secret ? { hostKey, secret } : undefined
+}
+
+/** Takes the invitation out of this page's address, so its secret stays
+ * in no address bar, history or bookmark, and gives it; none where the
+ * address carries none. */
+export function takeInvitation(): Invited | undefined {
+  const invited = invitedIn(location.hash)
+  if (invited)
+    history.replaceState(history.state, "", location.pathname + location.search)
+  return invited
+}
 
 const DATABASE = "banda"
 const STORE = "device"
@@ -247,7 +271,7 @@ export function browserDevice(kept: Kept, door: () => string) {
   /** The pairing, read once and kept beside what is written. */
   let at: Promise<Paired | undefined> | undefined
   const paired = () => (at ??= kept.get<Paired>(DOOR))
-  const pair: Pairs = ({ name, kind }, heard) => {
+  const pair: Pairs = ({ name, kind }, heard, invited) => {
     let stop: (() => void) | undefined
     let stopped = false
     void (async () => {
@@ -255,7 +279,7 @@ export function browserDevice(kept: Kept, door: () => string) {
       const raw = await crypto.subtle.exportKey("raw", publicKey)
       if (stopped) return
       const asker = { key: base64url(new Uint8Array(raw)), sign, name, kind }
-      stop = askAtDoor(door(), asker, (asking) => {
+      const told = (asking: Asking) => {
         if (asking.state !== "paired") return heard(asking)
         const now: Paired = { device: asking.device, hostKey: asking.hostKey }
         void kept.set(DOOR, now).then(
@@ -265,7 +289,8 @@ export function browserDevice(kept: Kept, door: () => string) {
           },
           () => heard({ state: "lost" })
         )
-      })
+      }
+      stop = askAtDoor(door(), asker, told, invited)
     })().catch(() => stopped || heard({ state: "lost" }))
     return () => {
       stopped = true

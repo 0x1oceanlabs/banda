@@ -40,14 +40,19 @@ export async function remove(
  * it paired from: "Browser · added 2h ago · from arc.example.ts.net".
  */
 export function pairedWords(
-  { kind, here, added_at, origin }: PairedDevice,
-  now: number
+  { kind, here, added_at, origin, invited }: PairedDevice,
+  now: number,
+  /** The device whose invitation let it in, by its name, where the list
+   * has it. */
+  by?: string
 ): string {
   if (here) return `${KINDS[kind]} · this machine's window`
   const ago = short(added_at, now)
+  // One that came in by an invitation was allowed by nobody's Allow.
+  const how = invited ? "invited" : "added"
   return [
     KINDS[kind],
-    /^\d/.test(ago) ? `added ${ago} ago` : `added ${ago}`,
+    `${how} ${ago}${/^\d/.test(ago) ? " ago" : ""}${invited && by ? ` by ${by}` : ""}`,
     ...(origin === undefined ? [] : [`from ${addressOf(origin)}`]),
   ].join(" · ")
 }

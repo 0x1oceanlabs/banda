@@ -6,7 +6,7 @@
  * is all there is. Allowed, the page becomes the window.
  */
 import { useEffect, useId, useState } from "react"
-import type { Asking } from "@banda/contract"
+import type { Asking, Invited, Refusal } from "@banda/contract"
 import { clock } from "@banda/core"
 import { BandaMark } from "@banda/ui/components/banda-mark"
 import { Button } from "@banda/ui/components/button"
@@ -27,6 +27,7 @@ export function Pairing({
   machine,
   suggested,
   pair,
+  invited,
   onPaired,
 }: {
   /** The machine at the door, by the name it gives itself; none while it
@@ -35,13 +36,21 @@ export function Pairing({
   /** What this browser suggests it is read by, and its kind. */
   suggested: Self
   pair: Pairs
+  /** The invitation the page was opened by (ADR 0152, decision 3): it
+   * asks by it first, and nobody allows it. */
+  invited?: Invited
   /** The machine paired this device: the page opens the window. */
   onPaired: () => void
 }) {
   const [name, setName] = useState(suggested.name)
-  /** The name it asks under now, and which asking this is: a new name,
-   * or asking again, is a new asking with a new code. */
-  const [asks, setAsks] = useState({ name: suggested.name, nth: 0 })
+  /** The name it asks under now, which asking this is, and the
+   * invitation it asks by: a new name, or asking again, is a new asking
+   * with a new code. */
+  const [asks, setAsks] = useState<{
+    name: string
+    nth: number
+    invited?: Invited
+  }>({ name: suggested.name, nth: 0, invited })
   /** How an asking stands, and the code it showed, for the card that
    * says it expired; of the asking before, it counts for nothing. */
   const [heard, setHeard] = useState<{
@@ -58,22 +67,41 @@ export function Pairing({
   const Icon = kind === "phone" ? SmartphoneIcon : GlobeIcon
 
   useEffect(() => {
-    return pair({ name: asks.name, kind }, (asking) => {
-      setHeard((was) => ({
-        of: asks,
-        asking,
-        code:
-          asking.state === "asked"
-            ? asking
-            : was?.of === asks
-              ? was.code
-              : undefined,
-      }))
-      if (asking.state === "paired") onPaired()
-    })
+    return pair(
+      { name: asks.name, kind },
+      (asking) => {
+        setHeard((was) => ({
+          of: asks,
+          asking,
+          code:
+            asking.state === "asked"
+              ? asking
+              : was?.of === asks
+                ? was.code
+                : undefined,
+        }))
+        if (asking.state === "paired") onPaired()
+      },
+      asks.invited
+    )
   }, [asks, kind, pair, onPaired])
 
-  const again = () => setAsks(({ name, nth }) => ({ name, nth: nth + 1 }))
+  /** A door that knows invitations says `paired` right after `asked`.
+   * One from before them only says `asked`: its code shows once it has
+   * waited this long, and the Person allows it as ever. */
+  const [waited, setWaited] = useState<typeof asks>()
+  const asked = asking?.state === "asked"
+  useEffect(() => {
+    if (!asks.invited || !asked) return
+    const timer = setTimeout(() => setWaited(asks), CODE_AFTER)
+    return () => clearTimeout(timer)
+  }, [asks, asked])
+  const joining = asks.invited !== undefined && waited !== asks
+
+  const again = () =>
+    setAsks(({ name, nth, invited }) => ({ name, nth: nth + 1, invited }))
+  /** Asks as a device with no invitation does, by a code. */
+  const byCode = () => setAsks(({ name, nth }) => ({ name, nth: nth + 1 }))
   /** The name as written, asked under once the Person leaves the field. */
   const renamed = () => {
     const written = name.trim()
@@ -83,7 +111,7 @@ export function Pairing({
   }
 
   /** What the card says of an asking that ended, and what asks again. */
-  const ended =
+  const ended: Ended | undefined =
     asking?.state === "lost"
       ? {
           title: "No answer",
@@ -92,24 +120,26 @@ export function Pairing({
         }
       : asking?.state !== "refused"
         ? undefined
-        : asking.refusal.code === "expired"
-          ? {
-              title: "The code expired",
-              detail: code
-                ? `Nobody allowed this ${what} by ${clock(code.until)}.`
-                : `Nobody allowed this ${what} in time.`,
-              again: "Get a new code",
-              // Struck through, so nobody compares it.
-              old: code?.code,
-            }
-          : {
-              title: "Not allowed",
-              detail:
-                asking.refusal.code === "forbidden"
-                  ? `This ${what} was not allowed on ${where}.`
-                  : asking.refusal.message,
-              again: "Ask again",
-            }
+        : asks.invited
+          ? invitedEnded(asking.refusal, byCode)
+          : asking.refusal.code === "expired"
+            ? {
+                title: "The code expired",
+                detail: code
+                  ? `Nobody allowed this ${what} by ${clock(code.until)}.`
+                  : `Nobody allowed this ${what} in time.`,
+                again: "Get a new code",
+                // Struck through, so nobody compares it.
+                old: code?.code,
+              }
+            : {
+                title: "Not allowed",
+                detail:
+                  asking.refusal.code === "forbidden"
+                    ? `This ${what} was not allowed on ${where}.`
+                    : asking.refusal.message,
+                again: "Ask again",
+              }
   return (
     <main className="grid h-dvh place-items-center px-4 py-6">
       <section
@@ -143,7 +173,16 @@ export function Pairing({
               <p className="text-title font-semibold">{ended.title}</p>
               <p className="text-muted-foreground">{ended.detail}</p>
             </div>
-            <Button onClick={again}>{ended.again}</Button>
+            {ended.again && (
+              <Button onClick={ended.next ?? again}>{ended.again}</Button>
+            )}
+          </>
+        ) : joining ? (
+          <>
+            <Waits>{`Joining ${where}…`}</Waits>
+            <p className="text-meta text-muted-foreground">
+              By the invitation you opened.
+            </p>
           </>
         ) : (
           <>
@@ -195,6 +234,50 @@ export function Pairing({
       </section>
     </main>
   )
+}
+
+/** How long a door asked by an invitation has to say `paired`, in ms,
+ * before its code shows: one from before invitations never says it. */
+const CODE_AFTER = 2000
+
+/** What the card says of an asking that ended: its words, what asks
+ * again, none where asking again changes nothing, and what the button
+ * does where that is not the same asking again. */
+type Ended = {
+  title: string
+  detail: string
+  again?: string
+  next?: () => void
+  old?: string
+}
+
+/** What the card says of an asking by an invitation that the door, or
+ * this page, refused: `byCode` asks as a device with none does. */
+function invitedEnded(refusal: Refusal, byCode: () => void): Ended {
+  const ask = { again: "Ask with a code", next: byCode }
+  switch (refusal.code) {
+    // This page's own word: the door proves another host key.
+    case "conflict":
+      return {
+        title: "Not the machine that invited you",
+        detail:
+          "This door proves another key than the invitation names. Nothing was asked of it.",
+      }
+    case "invalid":
+      return {
+        title: "The invitation does not read",
+        detail: "Its link may be cut short.",
+        ...ask,
+      }
+    case "forbidden":
+      return {
+        title: "The invitation is used up",
+        detail: "It let one device in, or its 5 minutes ran out.",
+        ...ask,
+      }
+    default:
+      return { title: "Not allowed", detail: refusal.message, ...ask }
+  }
 }
 
 /** What the card waits for, in a quiet line. */

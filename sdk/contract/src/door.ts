@@ -124,8 +124,10 @@ const NOT_THE_MACHINE: Refusal = {
     "This is not the machine this device paired with: it did not prove its host key.",
 }
 
+/** `conflict`, where a door's own `forbidden` is an invitation used up:
+ * a caller tells the two by the code. */
 const NOT_THE_INVITING_MACHINE: Refusal = {
-  code: "forbidden",
+  code: "conflict",
   message:
     "This is not the machine that made the invitation: its door proves another host key.",
 }
