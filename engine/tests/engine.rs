@@ -1992,6 +1992,14 @@ fn an_agent_reaches_other_tasks_from_its_shell_as_with_its_tools() {
         refusal(&places.as_agent(session, &["wait", &mine])),
         "invalid"
     );
+    // As its shell names its Project, the same.
+    let shell = |args: &[&str]| {
+        let mut ran = places.agent(session, args);
+        ran.env("BANDA_PROJECT", &work).output().unwrap()
+    };
+    let told = shell(&[&["tell", &elsewhere, "- and tests too"][..], &there].concat());
+    assert!(told.status.success(), "{told:?}");
+    assert!(shell(&["tasks", "--all"]).status.success());
 
     // The Person's CLI writes in a Task as the Person; telling and
     // waiting are an Agent's.
@@ -2002,6 +2010,10 @@ fn an_agent_reaches_other_tasks_from_its_shell_as_with_its_tools() {
     assert_eq!(refusal(&told), "invalid");
     let listed = person(&["tasks", "--project", &home]);
     assert!(listed.status.success(), "{listed:?}");
+    // The Project they name wins over their terminal's.
+    let named = ["ask", &elsewhere, "and you?", "--project", &home];
+    let named = places.banda(&named).env("BANDA_PROJECT", &work).output();
+    assert!(named.as_ref().unwrap().status.success(), "{named:?}");
 
     drop(stdin);
     assert!(engine.wait().unwrap().success());
