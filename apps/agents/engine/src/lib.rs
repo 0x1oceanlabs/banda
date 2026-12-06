@@ -124,7 +124,8 @@ use visuals::{Inlined, Visuals};
 /// messages are sent and what a new Thread starts with, which the look
 /// resolves for the window. How a new Thread starts, and the menu of each
 /// Harness's models, are the machine's, as it runs there; what Enter does
-/// and the Person's words to their Agents the Person means everywhere; the rest, as how soon a Thread counts as
+/// and the Person's words to their Agents the Person means everywhere;
+/// the rest, as how soon a Thread counts as
 /// seen, is the device's (ADR 0101, decision 3).
 pub const SETTINGS: [banda_look::SettingsFile; 1] = [FILE];
 
@@ -203,12 +204,24 @@ pub struct Pipe {
 }
 
 /// What a Thread's session gets of Banda (ADR 0019, ADR 0165): `banda
-/// mcp`, the pass it holds, and what Banda tells the session's Agent as
-/// its system prompt, where its Harness takes one.
+/// mcp`, the pass it holds, and what Banda tells the session's Agent.
 pub struct Reach {
     pub program: Program,
     pub pass: Pass,
-    pub prompt: Option<String>,
+    pub told: Told,
+}
+
+/// What Banda tells a session's Agent, and by which road (ADR 0165,
+/// decision 2).
+pub enum Told {
+    /// Its system prompt, where its Harness takes one: Banda's facts, where
+    /// the Task is and the Person's words. Its `banda mcp` then says only
+    /// what Banda is (`--prompted`).
+    Prompt(String),
+    /// Where the Task is and the Person's words, which its `banda mcp`
+    /// says after the brief, in [`TOLD_VARIABLE`]: never in the Agent's
+    /// shell.
+    Mcp(String),
 }
 
 impl Pipe {
@@ -217,29 +230,16 @@ impl Pipe {
     /// runs it, which the session holds; `None`, said in the log, if there
     /// is no pass. The Harness's process starts it, behind that process's
     /// fence, so it has no holes in it of its own (ADR 0083, decision 1).
-    /// `told`, what the session is told of its Task, when it takes no
-    /// system prompt: its `banda mcp` says it after the brief, in
-    /// `BANDA_TOLD`. Without it, the session took Banda's facts as its
-    /// system prompt, and its `banda mcp` says only what Banda is (ADR
-    /// 0165).
     fn program(
         &self,
         project: &ModuleProject,
         agent: AgentId,
         thread: ThreadId,
         harness: &str,
-        told: Option<String>,
     ) -> Option<(Program, Pass)> {
-        let (mut env, pass) = self.variables(project, agent, Some(thread), harness)?;
+        let (env, pass) = self.variables(project, agent, Some(thread), harness)?;
         let banda = self.program.display().to_string();
-        let mut args = vec!["mcp".to_owned()];
-        match told {
-            Some(told) => {
-                env.insert(TOLD_VARIABLE.to_owned(), told);
-            }
-            None => args.push("--prompted".to_owned()),
-        }
-        let mut program = Program::harness(banda, args, Holes::default());
+        let mut program = Program::harness(banda, vec!["mcp".to_owned()], Holes::default());
         program.env = env;
         Some((program, pass))
     }

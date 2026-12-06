@@ -18,7 +18,6 @@
 //! Starting a Harness and opening a session are bounded; a turn is not: it
 //! runs until the Harness ends it or a Person stops it.
 
-use crate::Reach;
 use crate::model::{
     Choice, Cost, CrewStart, Exit, Failure, Field, FieldValue, HarnessOption, Input, Mode, Offer,
     OptionChoice, OptionValue, PlanStep, Settings, Skill, SlashCommand, StepState, Subagent,
@@ -27,6 +26,7 @@ use crate::model::{
 use crate::plain;
 use crate::rules::Ending;
 use crate::touching::Place;
+use crate::{Reach, Told};
 use agent_client_protocol::schema::MaybeUndefined;
 use agent_client_protocol::schema::v1 as acp;
 use agent_client_protocol::{Agent, Builder, Client, ConnectionTo, HandleDispatchFrom};

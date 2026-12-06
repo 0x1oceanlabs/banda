@@ -123,9 +123,9 @@ struct Given {
 }
 
 impl Given {
-    /// `banda` is `banda mcp` and the system prompt its session takes, if
-    /// it takes one.
-    fn of(banda: Option<(Program, Option<String>)>, trusted: bool) -> Given {
+    /// `banda` is `banda mcp` and what Banda tells the session, by the
+    /// road `told` names.
+    fn of(banda: Option<(Program, Told)>, trusted: bool) -> Given {
         let mut options = serde_json::Map::new();
         if !trusted {
             options.insert("settingSources".to_owned(), serde_json::json!(["user"]));
@@ -133,22 +133,26 @@ impl Given {
         let (mut servers, mut prompt) = (Vec::new(), None);
         if let Some((
             Program {
-                program, args, env, ..
+                program,
+                mut args,
+                env,
+                ..
             },
             told,
         )) = banda
         {
-            prompt = told.map(|text| {
-                let text = acp::ContentBlock::Text(acp::TextContent::new(text));
-                acp::SystemPrompt::new(vec![text])
-            });
-            // What `banda mcp` is told stays its own: the Agent's shells
-            // and the Harnesses they start never read it.
-            let shell: BTreeMap<_, _> = (env.iter())
-                .filter(|(name, _)| *name != crate::TOLD_VARIABLE)
-                .collect();
-            options.insert("env".to_owned(), serde_json::json!(shell));
-            let variables = env.into_iter();
+            options.insert("env".to_owned(), serde_json::json!(env));
+            let mut variables: Vec<_> = env.into_iter().collect();
+            match told {
+                Told::Prompt(text) => {
+                    let text = acp::ContentBlock::Text(acp::TextContent::new(text));
+                    prompt = Some(acp::SystemPrompt::new(vec![text]));
+                    args.push("--prompted".to_owned());
+                }
+                // Its `banda mcp`'s own, never the Agent's shell's.
+                Told::Mcp(text) => variables.push((crate::TOLD_VARIABLE.to_owned(), text)),
+            }
+            let variables = variables.into_iter();
             let server = acp::McpServerStdio::new("banda", program).args(args).env(
                 variables
                     .map(|(name, value)| acp::EnvVariable::new(name, value))
@@ -226,7 +230,7 @@ impl Connection {
             return Ok((Session::new(self, session.clone()), Opened::Known));
         }
         let reach = banda(self.agreed.prompts);
-        let (banda, pass) = (reach.map(|r| ((r.program, r.prompt), r.pass))).unzip();
+        let (banda, pass) = (reach.map(|r| ((r.program, r.told), r.pass))).unzip();
         let given = Given::of(banda, self.trusted).with_raw_frames();
         if let Some((
             earlier,
@@ -387,33 +391,19 @@ mod tests {
         ]);
         let mut banda = Program::harness("/bin/banda", vec!["mcp".to_owned()], Holes::default());
         banda.env = env.clone();
-        let given = Given::of(Some((banda, None)), true);
+        let given = Given::of(Some((banda, Told::Prompt("# Banda".into()))), true);
         let served: BTreeMap<_, _> = (stdio(&given).env.iter())
             .map(|v| (v.name.clone(), v.value.clone()))
             .collect();
         assert_eq!(served, env);
         let shell = json!({ "claudeCode": { "options": { "env": env } } });
-        assert_eq!(given.meta.clone().map(Value::Object), Some(shell.clone()));
+        assert_eq!(given.meta.clone().map(Value::Object), Some(shell));
         let forked = Value::Object(forked_at(given.meta.unwrap(), "m1"));
         assert_eq!(
             forked["claudeCode"]["options"]["env"]["BANDA_TOKEN"],
             "f00d"
         );
         assert_eq!(forked["jetbrains"]["air"]["fork"]["messageId"], "m1");
-
-        // What `banda mcp` is told never reaches the shell.
-        let mut told = Program::harness("/bin/banda", vec!["mcp".to_owned()], Holes::default());
-        told.env = env.clone();
-        told.env
-            .insert(crate::TOLD_VARIABLE.to_owned(), "## Where".to_owned());
-        let given = Given::of(Some((told, None)), true);
-        assert!(
-            stdio(&given)
-                .env
-                .iter()
-                .any(|v| v.name == crate::TOLD_VARIABLE)
-        );
-        assert_eq!(given.meta.map(Value::Object), Some(shell));
 
         let none = Given::of(None, true);
         assert!(none.servers.is_empty());
@@ -431,15 +421,26 @@ mod tests {
     #[test]
     fn what_banda_tells_goes_as_the_session_s_system_prompt_appended() {
         let banda = Program::harness("/bin/banda", vec!["mcp".to_owned()], Holes::default());
-        let given = Given::of(Some((banda.clone(), Some("# Banda".to_owned()))), true);
+        let given = Given::of(Some((banda.clone(), Told::Prompt("# Banda".into()))), true);
         let prompt = serde_json::to_value(&given.prompt).unwrap();
         let appended =
             json!({ "mode": "append", "content": [{ "type": "text", "text": "# Banda" }] });
         assert_eq!(prompt, appended);
-        assert_eq!(stdio(&given).args, ["mcp"], "as its program says");
+        assert_eq!(stdio(&given).args, ["mcp", "--prompted"]);
+        assert!(stdio(&given).env.is_empty());
 
-        let none = Given::of(Some((banda, None)), true);
-        assert!(none.prompt.is_none());
+        // Without one, its `banda mcp` says it, and the shell never reads it.
+        let told = Given::of(Some((banda, Told::Mcp("## Where".into()))), true);
+        assert!(told.prompt.is_none());
+        assert_eq!(stdio(&told).args, ["mcp"]);
+        let served = &stdio(&told).env;
+        assert_eq!(served.len(), 1);
+        assert_eq!(
+            (served[0].name.as_str(), served[0].value.as_str()),
+            (crate::TOLD_VARIABLE, "## Where")
+        );
+        let meta = Value::Object(told.meta.unwrap());
+        assert_eq!(meta["claudeCode"]["options"]["env"], json!({}));
     }
 
     #[test]
@@ -447,13 +448,13 @@ mod tests {
         let env = BTreeMap::from([("BANDA_TOKEN".to_owned(), "f00d".to_owned())]);
         let mut banda = Program::harness("/bin/banda", vec!["mcp".to_owned()], Holes::default());
         banda.env = env.clone();
-        let trusted = Given::of(Some((banda.clone(), None)), true)
+        let trusted = Given::of(Some((banda.clone(), Told::Prompt("# Banda".into()))), true)
             .meta
             .map(Value::Object);
         let options = &trusted.unwrap()["claudeCode"]["options"];
         assert_eq!(options.get("settingSources"), None, "Claude Code's own");
 
-        let given = Given::of(Some((banda, None)), false);
+        let given = Given::of(Some((banda, Told::Prompt("# Banda".into()))), false);
         assert_eq!(given.servers.len(), 1, "it reaches Banda all the same");
         let meta = Value::Object(given.meta.unwrap());
         let only = json!({ "env": env, "settingSources": ["user"] });
