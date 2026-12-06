@@ -1,7 +1,8 @@
 //! `banda app`: the Apps installed on this machine from a folder, which a
 //! Person's Agent writes (ADR 0126, decision 5), or from a git repository
 //! (ADR 0148, decision 1). `new` writes a folder to
-//! start from and `check` reads one, with no engine. The rest are each
+//! start from and `check` reads one, with no engine; `install --mcp`
+//! writes the folder of an MCP server's App, then installs it (decision 6). The rest are each
 //! one call to the engine's apps module, under whoever calls: an Agent's
 //! pass installs from its own Project's folder. stdout holds only the
 //! result, as JSON.
@@ -57,6 +58,18 @@ pub enum AppCommand {
         /// for each. An App installed again keeps what it was given.
         #[arg(long = "set", value_name = "NAME=VALUE")]
         settings: Vec<String>,
+        /// Installs an MCP server as the App ID, its tools every Agent's
+        /// on this machine as `ID_<tool>`: writes the folder ID here, an
+        /// app.toml alone, and installs it. The server's command follows
+        /// `--`, as `--mcp notes -- npx -y some-notes-server`; it starts
+        /// in the App's own folder, so a file it names here is written
+        /// whole. Its command is kept as written, in the folder's
+        /// app.toml: give it no key there.
+        #[arg(long, value_name = "ID", conflicts_with_all = ["rev", "folder", "settings"])]
+        mcp: Option<String>,
+        /// With `--mcp`, the program that is the server, and its args.
+        #[arg(last = true, value_name = "COMMAND", requires = "mcp")]
+        server: Vec<String>,
     },
     /// Gives the installed App ID another value for its setting NAME.
     /// VALUE left out, it is read from stdin, so a key stays out of the
@@ -114,17 +127,36 @@ pub async fn app(places: &Places, what: AppCommand) -> Result<(), Failure> {
             rev,
             folder,
             settings,
+            mcp,
+            server,
         } => {
             let given = given(settings)?;
-            let mut install = if banda_apps::is_address(&from) || rev.is_some() || folder.is_some()
-            {
+            let written = mcp.map(|id| wrote(&from, &id, &server)).transpose()?;
+            let mut install = if let Some(written) = &written {
+                json!({ "folder": written })
+            } else if banda_apps::is_address(&from) || rev.is_some() || folder.is_some() {
                 json!({ "git": from, "rev": rev, "folder": folder })
             } else {
                 json!({ "folder": std::path::absolute(&from).map_err(Failure::broken)? })
             };
             install["settings"] = given;
-            let installed = call(places, "apps.install", install).await?;
-            println!("{installed}");
+            let installed = call(places, "apps.install", install).await;
+            if let (Err(_), Some(written)) = (&installed, &written) {
+                // What was written for this install goes with it, so the
+                // next try starts as this one did; but it stays where the
+                // engine may have installed it all the same.
+                let listed = call(places, "apps.installed", json!({})).await;
+                let kept = |apps: &Value| {
+                    let mut apps = apps.as_array().into_iter().flatten();
+                    apps.any(|app| {
+                        app["from"].as_str().map(PathBuf::from).as_ref() == Some(written)
+                    })
+                };
+                if listed.is_ok_and(|apps| !kept(&apps)) {
+                    let _ = std::fs::remove_dir_all(written);
+                }
+            }
+            println!("{}", installed?);
         }
         AppCommand::Set { id, name, value } => {
             let value = match value {
@@ -169,6 +201,41 @@ pub async fn app(places: &Places, what: AppCommand) -> Result<(), Failure> {
         }
     }
     Ok(())
+}
+
+/// Writes the App `id` that is the MCP server `server` starts, in the
+/// folder `id` here, and says where. FROM is no part of it.
+fn wrote(from: &str, id: &str, server: &[String]) -> Result<PathBuf, Failure> {
+    let invalid = |message: String| Failure::Refused(Refusal::invalid(message));
+    let Some((command, args)) = server.split_first() else {
+        return Err(invalid(format!(
+            "Name the server's command after --, as --mcp {id} -- npx -y some-server."
+        )));
+    };
+    if from != "." {
+        return Err(invalid(format!(
+            "--mcp {id} writes the App's folder itself, {id} here: leave {from} out."
+        )));
+    }
+    let here = std::env::current_dir().map_err(Failure::broken)?;
+    let folder = here.join(id);
+    if banda_apps::folder::is_id(id) && folder.exists() {
+        return Err(Failure::Refused(Refusal::conflict(format!(
+            "{} is there already: change its app.toml and install it with `banda app install {id}`, or remove it first.",
+            folder.display()
+        ))));
+    }
+    // The server starts in the App's own folder, not here: what names a
+    // file here is said whole.
+    let whole = |word: &String| match std::path::absolute(word) {
+        Ok(path) if word.contains(std::path::is_separator) && path.exists() => {
+            path.to_string_lossy().into_owned()
+        }
+        _ => word.clone(),
+    };
+    let args: Vec<_> = args.iter().map(whole).collect();
+    banda_apps::new::server(&folder, id, &whole(command), &args).map_err(Failure::Refused)?;
+    Ok(folder)
 }
 
 /// What `--set name=value` gave, once for each, by name.

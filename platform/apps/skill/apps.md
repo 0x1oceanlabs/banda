@@ -47,6 +47,11 @@ can isolate them.
 `banda app remove <id>` takes an App away; what it kept stays, and
 installing it again brings it back.
 
+An MCP server your Person wants for every Agent on the machine is an App
+too, by one command: `banda app install --mcp notes -- npx -y
+some-notes-server` writes the folder `notes`, an app.toml alone, and
+installs it. Its tools are every Agent's as `notes_<tool>`.
+
 ## The folder
 
 ```
