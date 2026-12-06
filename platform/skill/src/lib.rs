@@ -14,7 +14,10 @@
 //! it, `banda skill --export` writes it as an Agent Skills folder, and
 //! `banda mcp` gives a brief as its instructions, which a client keeps
 //! only the start of, and the core and each topic through its `skill`
-//! tool (ADR 0019, ADR 0037).
+//! tool (ADR 0019, ADR 0037). The brief is the core's sections marked
+//! `<!-- brief -->`, up to a `<!-- brief ends -->` where only their start
+//! goes in it; a session that takes a system prompt reads it there
+//! (ADR 0165).
 
 use std::fmt::Write as _;
 use std::path::Path;
@@ -45,7 +48,25 @@ pub enum Reach {
 }
 
 const CORE: &str = include_str!("../SKILL.md");
-const BRIEF: &str = include_str!("../BRIEF.md");
+/// The line in the core that marks the section after it as the brief's,
+/// and the line that ends the brief's part of it before the section does.
+const BRIEF_MARK: &str = "<!-- brief -->\n";
+const BRIEF_ENDS: &str = "<!-- brief ends -->\n";
+/// What the brief says before the core's sections: what Banda is.
+const HEAD: &str = "# Banda
+
+Banda is a tiling workspace for working with Agents. You run in one of
+its Tasks, and your Person sees your work in a Pane of Banda's window.
+";
+/// What the brief says after them: where the rest is.
+const THE_SKILL: &str = "## The Banda skill
+
+The `skill` tool gives the Banda skill: its words, how to change it and
+where things live. Read it first, before you change Banda, open its
+menu, add a Project or drive the browser's tabs, and its topic `apps`
+before you write an App: what keeps records for your Person and their
+Agents, with no server or database of its own.
+";
 const PAGES: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/topics.rs"));
 
 /// Every topic, by name.
@@ -65,18 +86,36 @@ pub fn topic(name: &str) -> Option<Topic> {
 
 /// The core, with every topic listed at its end and how to reach it.
 pub fn core(reach: Reach) -> String {
-    let mut text = CORE.trim_end().to_owned();
+    let unmarked = CORE.replace(BRIEF_MARK, "").replace(BRIEF_ENDS, "");
+    let mut text = unmarked.trim_end().to_owned();
     text.push_str("\n\n## Topics\n\n");
     text.push_str(&list(reach));
     text
 }
 
 /// What `banda mcp` says as its `instructions`, which a client keeps only
-/// the start of (Claude Code, 4,096 characters): what Banda is, the rules
-/// an Agent needs before it would ask, as when to show a Visual, and the
-/// `skill` tool for the rest.
+/// the start of (Claude Code, 4,096 characters), and what a session takes
+/// as its system prompt (ADR 0165): what Banda is, the rules an Agent
+/// needs before it would ask, as when to show a Visual, and the `skill`
+/// tool for the rest. The rules are the core's sections marked for it, in
+/// the core's order (ADR 0165, decision 3).
 pub fn brief() -> &'static str {
-    BRIEF
+    static BRIEF: LazyLock<String> = LazyLock::new(|| {
+        let mut text = HEAD.to_owned();
+        for marked in CORE.split(BRIEF_MARK).skip(1) {
+            let section = marked.split_once("\n## ").map_or(marked, |(own, _)| own);
+            let section = section
+                .split_once(BRIEF_ENDS)
+                .map_or(section, |(part, _)| part);
+            text.push('\n');
+            text.push_str(section.trim_end());
+            text.push('\n');
+        }
+        text.push('\n');
+        text.push_str(THE_SKILL);
+        text
+    });
+    &BRIEF
 }
 
 /// What `banda mcp` says as its `instructions` to a session that took
@@ -85,11 +124,9 @@ pub fn brief() -> &'static str {
 /// twice.
 pub fn pointer() -> &'static str {
     static POINTER: LazyLock<String> = LazyLock::new(|| {
-        let (head, _) = BRIEF.split_once("\n## ").unwrap_or((BRIEF, ""));
         format!(
-            "{}\n\nThese tools are Banda's. What Banda tells you is in your system \
-             prompt, and the `skill` tool gives the Banda skill.\n",
-            head.trim_end()
+            "{HEAD}\nThese tools are Banda's. What Banda tells you is in your system \
+             prompt, and the `skill` tool gives the Banda skill.\n"
         )
     });
     &POINTER
@@ -217,15 +254,21 @@ mod tests {
     fn the_brief_fits_what_a_client_keeps_and_names_the_skill() {
         // Claude Code keeps 4,096 characters of a server's instructions,
         // its own heading over them included.
-        assert!(brief().chars().count() <= 4_000);
-        // Its rules are the core's, word for word.
-        let rules = brief()
-            .split("\n## ")
-            .skip(1)
-            .filter(|part| !part.starts_with("The Banda skill"));
-        for rule in rules {
-            assert!(CORE.contains(rule), "the core lacks: {rule}");
-        }
+        assert!(
+            brief().chars().count() <= 4_000,
+            "{}",
+            brief().chars().count()
+        );
+        // Its rules are the core's marked sections, and the skill last.
+        let headings: Vec<_> = brief().lines().filter(|l| l.starts_with("## ")).collect();
+        assert_eq!(headings.len(), CORE.matches(BRIEF_MARK).count() + 1);
+        assert!(headings.contains(&"## Showing, not only telling"));
+        assert_eq!(headings.last(), Some(&"## The Banda skill"));
+        assert!(brief().starts_with(HEAD) && !brief().contains("<!--"));
+        assert!(
+            !core(Reach::Tool).contains("<!--"),
+            "the mark is not the skill's"
+        );
     }
 
     #[test]
