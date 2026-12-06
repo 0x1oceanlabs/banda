@@ -45,7 +45,7 @@ import {
   wordsOf,
 } from "./asking"
 import type { Values } from "./form"
-import { KeyHint, QuestionForm, Words } from "./QuestionForm"
+import { KeyHint, Preview, QuestionForm, Words } from "./QuestionForm"
 import type { Asked, QuestionBody } from "../thread/state"
 
 /** How a Question is answered: with one of its choices, and what its form
@@ -135,6 +135,11 @@ function FoldedLine({ folded }: { folded: Folded }) {
               </Fragment>
             ))}
           </dl>
+          {folded.chosen && (
+            <div className="mt-2 max-w-md">
+              <Preview choice={folded.chosen} />
+            </div>
+          )}
         </TraceCollapsibleContent>
       </TraceCollapsible>
     </Trace>

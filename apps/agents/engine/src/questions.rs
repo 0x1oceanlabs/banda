@@ -618,6 +618,7 @@ mod tests {
                 value: c.into(),
                 name: c.into(),
                 description: None,
+                preview: None,
             })
             .to_vec();
         let field = |id: &str, required, input| Field {

@@ -220,6 +220,12 @@ pub struct OptionChoice {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// What a Question's choice looks like, in markdown, as an Agent
+    /// writes a reply: a mock's picture, a table, code. The card shows it
+    /// beside the choices while the Person looks at this one (#2361).
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]

@@ -4,7 +4,12 @@
  * and the one line it folds to once answered. Pure, so plain tests cover
  * it.
  */
-import type { Choice, Item, ToolKind } from "@banda/contract/agents"
+import type {
+  Choice,
+  Item,
+  OptionChoice,
+  ToolKind,
+} from "@banda/contract/agents"
 import { firstLine, PICTURE } from "../entries/parts/messageText"
 import { type Said, summary } from "./form"
 import { type Asked, byApp, byOther, type QuestionBody } from "../thread/state"
@@ -113,6 +118,8 @@ export type Folded = {
   text: string
   /** A form's answers, by field. */
   values?: Said[]
+  /** The one choice made, where it says what it looks like. */
+  chosen?: OptionChoice
 }
 
 export function foldedOf(question: QuestionBody): Folded {
@@ -132,17 +139,27 @@ export function foldedOf(question: QuestionBody): Folded {
     // Which picker?". What was typed stays behind the line: it may be
     // long, or a secret.
     const [only, ...more] = filledIn
-    const kind = form.find((field) => field.id === only.id)?.input.kind
+    const input = form.find((field) => field.id === only.id)?.input
     if (
       more.length === 0 &&
-      (kind === "choice" || kind === "choices") &&
+      (input?.kind === "choice" || input?.kind === "choices") &&
       only.value
-    )
+    ) {
+      // Of several ticked, none is the one to show.
+      const [value, ...rest] = [values[only.id]].flat()
+      const chosen =
+        rest.length === 0
+          ? input.choices.find(
+              (choice) => choice.value === value && choice.preview
+            )
+          : undefined
       return {
         kind: "chose",
         text: `Chose ${only.value} · ${title}`,
         values: filledIn,
+        chosen,
       }
+    }
     return { kind: "answered", text: `Answered: ${title}`, values: filledIn }
   }
   const chosen = choices.find((choice) => choice.id === answer)

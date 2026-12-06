@@ -636,7 +636,18 @@ impl Parent {
         let mut answer = sub.brief.answer.to_owned();
         if self.on(sub, "form") {
             let chose = match self.fake.forms.load(Ordering::Relaxed) {
-                true => choose(&self.cx, self.its(sub), false, false, None).await,
+                true => {
+                    choose(
+                        &self.cx,
+                        self.its(sub),
+                        false,
+                        false,
+                        false,
+                        false,
+                        std::path::Path::new(""),
+                    )
+                    .await
+                }
                 false => Ok("I cannot ask you here.".to_owned()),
             };
             let chose = chose.unwrap_or_else(|_| "The question was cancelled.".to_owned());

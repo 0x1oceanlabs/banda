@@ -442,7 +442,11 @@ PR.
   the engine checks against the form first; Skip declines. No mode answers
   a form. What a Person types in a field the Harness marks secret reaches
   the Harness from memory only: the Thread and the outbox keep a mask. A
-  form Banda cannot show goes unanswered, with a notice.
+  form Banda cannot show goes unanswered, with a notice. A choice may say
+  what it looks like, its `preview` in markdown, which Claude Code's
+  adapter carries in the option's `_meta` (`_claude/askUserQuestionOption`):
+  the card shows it beside the choices, a pick there is a look and Submit
+  answers, and the answered line opens the one chosen (#2361).
 - **A Question closes** when the Harness stops waiting for it, as when it
   times out, when its turn ends unanswered, and when its answer never
   reached the Harness.

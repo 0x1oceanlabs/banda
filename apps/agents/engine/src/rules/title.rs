@@ -226,6 +226,7 @@ mod tests {
                 value: (*value).to_owned(),
                 name: (*name).to_owned(),
                 description: None,
+                preview: None,
             })
             .collect::<Vec<_>>();
         let effort = HarnessOption {
@@ -238,6 +239,7 @@ mod tests {
                 value: "lite".into(),
                 name: "Lite".into(),
                 description: None,
+                preview: None,
             }],
         };
         let model = HarnessOption {

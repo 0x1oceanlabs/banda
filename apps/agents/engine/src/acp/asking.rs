@@ -18,6 +18,7 @@ pub(super) fn form_fields(schema: &acp::ElicitationSchema) -> Option<Vec<Field>>
                 value: o.value.clone(),
                 name: o.title.clone(),
                 description: o.description.clone(),
+                preview: preview(o),
             })
             .collect::<Vec<_>>()
     };
@@ -28,6 +29,7 @@ pub(super) fn form_fields(schema: &acp::ElicitationSchema) -> Option<Vec<Field>>
                 value: v.clone(),
                 name: v.clone(),
                 description: None,
+                preview: None,
             })
             .collect::<Vec<_>>()
     };
@@ -136,6 +138,49 @@ pub(super) fn form_fields(schema: &acp::ElicitationSchema) -> Option<Vec<Field>>
     fields.sort_by_cached_key(|f| natural(&f.id));
     pair_own_answers(&mut fields);
     Some(fields)
+}
+
+/// What a choice looks like, where the Harness says: Claude Code's
+/// AskUserQuestion has a `preview` for each option, which its adapter
+/// carries in the option's `_meta`, as ACP has no place for it. It is
+/// markdown, or a mock drawn in text over several lines, which Claude
+/// Code's terminal shows in a box of one width: that one is fenced, so its
+/// lines and columns hold in a reply's font.
+fn preview(option: &acp::EnumOption) -> Option<String> {
+    let preview = option
+        .meta
+        .as_ref()?
+        .get("_claude/askUserQuestionOption")?
+        .get("preview")?
+        .as_str()?
+        .trim_end();
+    // A mock drawn in text keeps its first line's indent: only the empty
+    // lines before it go.
+    let first = preview.find(|c: char| !c.is_whitespace())?;
+    let start = preview[..first].rfind('\n').map_or(0, |at| at + 1);
+    let preview = &preview[start..];
+    if !preview.contains('\n') || marked(preview) {
+        return Some(preview.to_owned());
+    }
+    // Longer than any run of its own marks, so none ends the fence.
+    let longest = preview.split(|c| c != '`').map(str::len).max().unwrap_or(0);
+    let fence = "`".repeat(longest.max(2) + 1);
+    Some(format!("{fence}text\n{preview}\n{fence}"))
+}
+
+/// Whether `text` has markdown's own blocks and marks: a picture or a
+/// link, a fence, a heading, a table's rule.
+fn marked(text: &str) -> bool {
+    text.contains("](")
+        || text.lines().map(str::trim_start).any(|line| {
+            let heading = line.trim_start_matches('#');
+            line.starts_with("```")
+                || line.starts_with("~~~")
+                || (heading.len() < line.len() && heading.starts_with(' '))
+                || (line.contains('|')
+                    && line.contains("---")
+                    && line.chars().all(|c| " :|-".contains(c)))
+        })
 }
 
 /// Gives each field of choices the text field that answers it in the
@@ -318,6 +363,61 @@ mod tests {
         assert_eq!(other("name"), None, "only a field of choices");
         assert_eq!(other("lone"), None, "only with its text field there");
         assert_eq!(fields.len(), 7, "the text fields stay in the form");
+    }
+
+    #[test]
+    fn a_choice_brings_the_preview_claude_code_gives_it() {
+        let one = serde_json::json!({
+            "type": "string",
+            "oneOf": [
+                {
+                    "const": "A",
+                    "title": "A",
+                    "_meta": { "_claude/askUserQuestionOption": { "preview": "![a](/shots/a.png)\n" } },
+                },
+                { "const": "B", "title": "B", "_meta": { "other": true } },
+                { "const": "C", "title": "C" },
+            ],
+        });
+        let form = schema(serde_json::json!({ "question_0": one }), &[]);
+        let fields = form_fields(&form).unwrap();
+        let Input::Choice { choices, .. } = &fields[0].input else {
+            panic!("a choice");
+        };
+        let previews: Vec<_> = choices.iter().map(|c| c.preview.as_deref()).collect();
+        assert_eq!(previews, [Some("![a](/shots/a.png)"), None, None]);
+    }
+
+    #[test]
+    fn a_preview_drawn_in_text_keeps_its_first_lines_indent() {
+        let option = |preview: &str| {
+            acp::EnumOption::new("A", "A").meta(
+                serde_json::json!({ "_claude/askUserQuestionOption": { "preview": preview } })
+                    .as_object()
+                    .cloned(),
+            )
+        };
+        // Drawn in text, it is fenced, past any marks of its own.
+        assert_eq!(
+            preview(&option("\n  \n  +-+\n  |A|\n  +-+\n\n")).as_deref(),
+            Some("```text\n  +-+\n  |A|\n  +-+\n```")
+        );
+        assert_eq!(
+            preview(&option("a ``` b\nc")).as_deref(),
+            Some("````text\na ``` b\nc\n````")
+        );
+        // Markdown, and one line, stay as written.
+        for markdown in [
+            "one line",
+            "The mock:\n\n![a](/shots/a.png)",
+            "| Part | Colour |\n|---|---|\n| Sea | blue |",
+            "```css\n--sea: blue;\n```",
+            "## Wide\n\nThe bar is wide.",
+            "See [the page](/docs/a.md)\nfor more.",
+        ] {
+            assert_eq!(preview(&option(markdown)).as_deref(), Some(markdown));
+        }
+        assert_eq!(preview(&option(" \n ")), None);
     }
 
     #[test]
