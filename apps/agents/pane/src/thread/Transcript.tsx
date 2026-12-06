@@ -82,6 +82,7 @@ export function Transcript({
   moves,
   whenBack,
   lane,
+  folder,
 }: {
   /** The Threads whose Agents wrote to it. */
   writers?: Listing
@@ -110,6 +111,9 @@ export function Transcript({
    * started, set to work by it, `short`. What its parent wrote to it
    * after the brief shows under `wrote`'s words (decision 25). */
   lane?: { id: SubagentId; brief: React.ReactNode; wrote?: Asker }
+  /** The folder it works in, whole, its files named from: its Copy's or
+   * its Project's (`useWorkFolder`). */
+  folder?: string | undefined
 }) {
   const { thread, reader, acts } = useThreadAround()
   // Its Later, to put it off until a usage limit's reset (ADR 0074).
@@ -181,6 +185,7 @@ export function Transcript({
     answering,
     later,
     moves,
+    folder,
   }
   const forkedFrom = useMemo(
     () => state.forkedFrom && threadOf(writers, state.forkedFrom),

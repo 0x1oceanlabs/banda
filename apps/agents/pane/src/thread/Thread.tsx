@@ -29,6 +29,7 @@ import { Composer, type ComposerHandle } from "../composer/Composer"
 import { QuoteSelection } from "./Quote"
 import { type MenuAt, menuAt, ThreadMenu } from "./ThreadMenu"
 import { useThreadFiles } from "./ThreadFiles"
+import { useWorkFolder } from "./folder"
 import { type AnswerKeys, pressOf, QuestionDrawer } from "../asking/Questions"
 import { aboutOf, keyAnswer } from "../asking/asking"
 import { askerOf, byLabel } from "./subagents"
@@ -247,14 +248,13 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   // again (ADR 0063, decision 5).
   const zoom = useZoom(zoomKey(thread))
   // Files an App attaches, and Files' rows dropped here, are named in the
-  // message as `@` names one: from the Project's folder when inside it
-  // (ADR 0073, decision 14).
+  // message as `@` names one: from the folder it works in when inside it,
+  // its Copy's or its Project's (ADR 0073, decision 14; ADR 0145).
   // A comment on lines waits above the text, its path named the same way
   // (ADR 0034, decision 9).
+  const folder = useWorkFolder(engine, project, state?.copy)
   const take = useCallback(
-    async (chips: readonly Chip[]) => {
-      const projects = await engine.call("projects.list", {}).catch(() => [])
-      const folder = projects.find((one) => one.id === project)?.folder
+    (chips: readonly Chip[]) => {
       const commented: Comment[] = []
       for (const chip of chips) {
         const path = fromFolder(chip.path, folder)
@@ -263,14 +263,14 @@ export function Thread(props: PaneProps<ThreadArgs>) {
       }
       if (commented.length > 0) composer.current?.comment(commented)
     },
-    [engine, project]
+    [folder]
   )
   const point = useCallback(
     (paths: readonly string[]) => take(paths.map((path) => ({ path }))),
     [take]
   )
   useEffect(() => {
-    says?.((chips) => void take(chips))
+    says?.(take)
     return () => says?.(null)
   }, [says, take])
   const detailsShown = wide ? args.details !== false : popped
@@ -516,7 +516,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
           .map((file) => props.device?.across(file, project))
           .find((words) => words !== undefined)
         if (why) toast.warning(why, { id: `across ${why}` })
-        else void point(dropped.map((file) => file.path))
+        else point(dropped.map((file) => file.path))
       }}
       onDrop={(event) => {
         if (!event.dataTransfer.types.includes("Files")) return
@@ -694,6 +694,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
                   writers={writers}
                   queue={queue}
                   moves={moves}
+                  folder={folder}
                   whenBack={
                     waitsHere.length > 0 &&
                     waited && (

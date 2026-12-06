@@ -27,6 +27,9 @@ export type LineFacts = {
   later?: Later
   /** Where the Thread may move, for a limit's card (ADR 0078). */
   moves?: Moves
+  /** The folder it works in, whole, once read: its files are named from
+   * it (`useWorkFolder`). */
+  folder?: string
 }
 
 export type LineProps<K extends Line["kind"]> = {
