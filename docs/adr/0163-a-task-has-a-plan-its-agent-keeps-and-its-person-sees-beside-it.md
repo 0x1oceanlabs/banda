@@ -61,6 +61,12 @@ in `~/Banda/artifacts/task-plan`, are marked _decided_.
    Person and on the count while one does: the attention's colour, as a
    row's time takes it (ADR 0098, decision 8).
 
+   A step goes to where it last changed (Roma, 2026-12-06): the whole
+   line is a button that shows the Task's messages there, marked for a
+   moment. The engine keeps the place with the step, the Task's last
+   item as the Agent began it, ended it or set it to wait; a step only
+   to do has none. At rest the card looks as before.
+
 6. **The Plan calls no one.** A step that waits changes neither the
    Task's state, nor its Mark, nor what notifies: those are the turn's
    and the Question's. The Plan is where the Person looks, not what

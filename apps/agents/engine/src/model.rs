@@ -580,6 +580,13 @@ pub struct TaskStep {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub needs: Option<String>,
+    /// Where in the Task it last changed: the Task's last item then, so
+    /// its Person goes there from the step. Banda keeps it; what an
+    /// Agent says here is not read.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(skip)]
+    pub at: Option<ItemId>,
 }
 
 /// Where a step of a Task's Plan stands.

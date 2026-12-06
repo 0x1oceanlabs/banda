@@ -7726,6 +7726,10 @@ async fn an_agent_keeps_its_tasks_plan_and_the_task_carries_it() {
     // reads it back with no steps.
     let kept = plan(agent, json!({ "steps": steps })).await.unwrap();
     assert_eq!(kept[1]["text"], "Amend it", "a line is trimmed");
+    // A step begun is where the Task was then; one to do is nowhere yet.
+    let last = world.thread(&thread).await.items.last().unwrap().id;
+    assert_eq!(kept[0]["at"], json!(last));
+    assert!(kept[3].get("at").is_none());
     assert_eq!(plan(agent, json!({})).await.unwrap(), kept);
 
     // The Task's view and the list's row carry it, and a fact says it.
