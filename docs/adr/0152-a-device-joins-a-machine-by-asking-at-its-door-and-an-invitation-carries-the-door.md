@@ -275,9 +275,13 @@ invite` prints one.
   `machine.toml`, off by default and the Person's alone, as every key of
   that file. While it is on, the engine runs `tailscale serve --bg
   --https=<port> http://127.0.0.1:<door>` as it starts and as it turns on
-  (`keep_served`, `platform/devices/engine/src/lib.rs`), and `tailscale
-  serve --https=<port> off` as it turns off, and only then, so a door the
-  Person served by hand stays while the key is off. The port is the
+  (`keep_served`, `platform/devices/engine/src/lib.rs`), only on a port
+  that is free or goes to its door already: a port that serves the
+  Person's own is left as it is, and said. It keeps what it served in its
+  state (`served-door.json`), and as the key goes off, at a start too,
+  runs `tailscale serve --https=<port> off` only where that port still
+  goes to its door, and asks again where that failed; a door the Person
+  served by hand stays while the key is off. The port is the
   channel's: Banda's 443, Banda Dev's 8443, a build from a checkout's
   9443 (`served_port`, `engine/src/places.rs`), as Roma had served them
   by hand. Why it would not, in the Person's words, is in `devices.list`

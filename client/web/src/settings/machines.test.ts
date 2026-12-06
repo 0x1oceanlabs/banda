@@ -473,14 +473,18 @@ test("the door's switch says where Banda serves it, why not, or what it would do
   expect(servedWords("arc", true, { on: true, door })).toBe(
     "Banda serves its door on your tailnet, at arc.example.ts.net."
   )
-  expect(
-    servedWords("arc", true, {
-      on: true,
-      why: "Tailscale is not on this machine.",
-    })
-  ).toBe("Tailscale is not on this machine.")
-  expect(servedWords("arc", true, { on: true })).toBe(
+  const why = "Tailscale is not on this machine."
+  expect(servedWords("arc", true, { on: true, why })).toBe(why)
+  // A take-down that failed says so while off too.
+  expect(servedWords("arc", true, { on: false, door, why })).toBe(why)
+  expect(servedWords("arc", true, { on: true }, true)).toBe(
     "Asking Tailscale to serve its door…"
+  )
+  expect(servedWords("arc", true, { on: true })).toBe(
+    "Tailscale has not said where it serves the door yet."
+  )
+  expect(servedWords("arc", true, { on: false, door }, true)).toBe(
+    "Taking its door down…"
   )
   expect(servedWords("arc", true, { on: false, door })).toBe(
     "Off. Its door is served at arc.example.ts.net, set up by hand."
@@ -489,9 +493,11 @@ test("the door's switch says where Banda serves it, why not, or what it would do
   expect(servedWords("arc", false, undefined)).toBe(
     "Turned on or off while arc is live."
   )
-  // Settled once the machine said where, or why not; off is settled.
+  // Settled once the machine said where, or why not; off once it serves
+  // it nowhere.
   expect(servedSettled({ on: true })).toBe(false)
   expect(servedSettled({ on: true, door })).toBe(true)
-  expect(servedSettled({ on: true, why: "no" })).toBe(true)
-  expect(servedSettled({ on: false, door })).toBe(true)
+  expect(servedSettled({ on: true, why })).toBe(true)
+  expect(servedSettled({ on: false, door })).toBe(false)
+  expect(servedSettled({ on: false })).toBe(true)
 })

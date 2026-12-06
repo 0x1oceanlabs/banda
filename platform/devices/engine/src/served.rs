@@ -47,11 +47,7 @@ pub fn doors_in(said: &str, port: u16) -> Vec<String> {
     let Ok(serving) = serde_json::from_str::<Serving>(said) else {
         return Vec::new();
     };
-    let to_door = |proxy: &str| {
-        let at = proxy.strip_prefix("http://").unwrap_or(proxy);
-        let at = at.strip_suffix('/').unwrap_or(at);
-        [format!("127.0.0.1:{port}"), format!("localhost:{port}")].contains(&at.to_owned())
-    };
+    let to_door = |proxy: &str| goes_to(proxy, port);
     (serving.web.iter())
         .filter(|(_, site)| {
             (site.handlers.get("/")).is_some_and(|root| root.proxy.as_deref().is_some_and(to_door))
@@ -61,6 +57,61 @@ pub fn doors_in(said: &str, port: u16) -> Vec<String> {
             None => format!("https://{site}"),
         })
         .collect()
+}
+
+/// Whether `proxy`, a handler's target, is the door on loopback `port`.
+fn goes_to(proxy: &str, port: u16) -> bool {
+    let at = proxy.strip_prefix("http://").unwrap_or(proxy);
+    let at = at.strip_suffix('/').unwrap_or(at);
+    [format!("127.0.0.1:{port}"), format!("localhost:{port}")].contains(&at.to_owned())
+}
+
+/// What a port of the tailnet's HTTPS serves on this machine, as Banda
+/// asks before it serves or takes down its door there.
+#[derive(Debug, PartialEq, Eq)]
+pub enum On {
+    /// Nothing: the port is free.
+    Nothing,
+    /// The door: one of the loopback ports Banda asked about.
+    Door,
+    /// Something else, by what it goes to: the Person's own.
+    Else(String),
+}
+
+/// What `said`, the answer of `tailscale serve status --json`, serves on
+/// `https`, by any of the machine's names: nothing, the door on one of
+/// loopback `doors`, or something else.
+pub fn on_port(said: &str, https: u16, doors: &[u16]) -> On {
+    #[derive(Deserialize)]
+    struct Ports {
+        #[serde(rename = "TCP", default)]
+        tcp: BTreeMap<String, serde_json::Value>,
+        #[serde(rename = "Web", default)]
+        web: BTreeMap<String, Site>,
+    }
+    let Ok(ports) = serde_json::from_str::<Ports>(said) else {
+        return On::Nothing;
+    };
+    let port = https.to_string();
+    let site = (ports.web.iter()).find(|(name, _)| name.rsplit(':').next() == Some(port.as_str()));
+    match site {
+        Some((_, site)) => {
+            let root = site.handlers.get("/").and_then(|root| root.proxy.clone());
+            match root {
+                Some(proxy) if doors.iter().any(|door| goes_to(&proxy, *door)) => On::Door,
+                Some(proxy) => On::Else(proxy),
+                None => On::Else("a path of a site".to_owned()),
+            }
+        }
+        None if ports.tcp.contains_key(&port) => On::Else("a TCP forward".to_owned()),
+        None => On::Nothing,
+    }
+}
+
+/// What this machine serves on its tailnet now, as Tailscale says; or why
+/// it does not say.
+pub async fn serving() -> Result<String, String> {
+    tailscale(&["serve", "status", "--json"], WAIT).await
 }
 
 /// Where the door on loopback `port` is served now; none where Tailscale
@@ -129,7 +180,8 @@ const LATE: &str = "Tailscale did not answer in time. HTTPS may be off in your t
 /// words: what to do where Banda knows, else its own first line, cut
 /// short, as it is another program's word.
 fn refused(said: &str) -> String {
-    if said.contains("Access denied") || said.contains("operator") {
+    // Tailscale's operator is Linux's alone.
+    if cfg!(target_os = "linux") && (said.contains("Access denied") || said.contains("operator")) {
         return "Tailscale lets only root or its operator serve: run \
                 sudo tailscale set --operator=$USER once."
             .to_owned();
@@ -180,9 +232,39 @@ mod tests {
     }
 
     #[test]
+    fn a_port_serves_nothing_the_door_or_the_persons_own() {
+        // SERVING: 443 and 8443 go to 22633, 10000 elsewhere, 10001 a path.
+        assert_eq!(on_port(SERVING, 443, &[22633]), On::Door);
+        assert_eq!(on_port(SERVING, 8443, &[1, 22633]), On::Door);
+        assert_eq!(
+            on_port(SERVING, 443, &[22632]),
+            On::Else("http://127.0.0.1:22633".to_owned())
+        );
+        assert_eq!(
+            on_port(SERVING, 10000, &[22633]),
+            On::Else("http://127.0.0.1:3000".to_owned())
+        );
+        assert_eq!(
+            on_port(SERVING, 10001, &[22633]),
+            On::Else("a path of a site".to_owned())
+        );
+        assert_eq!(on_port(SERVING, 9443, &[22633]), On::Nothing);
+        let forward = r#"{ "TCP": { "9443": { "TCPForward": "127.0.0.1:22" } } }"#;
+        assert_eq!(
+            on_port(forward, 9443, &[22633]),
+            On::Else("a TCP forward".to_owned())
+        );
+        assert_eq!(on_port("not json", 443, &[22633]), On::Nothing);
+    }
+
+    #[test]
     fn a_refusal_says_what_to_do_where_banda_knows_and_tailscales_own_line_else() {
         let denied = "Access denied: serve config denied\nUse 'sudo tailscale serve'";
-        assert!(refused(denied).contains("sudo tailscale set --operator=$USER"));
+        let words = refused(denied);
+        match cfg!(target_os = "linux") {
+            true => assert!(words.contains("sudo tailscale set --operator=$USER")),
+            false => assert!(words.starts_with("Tailscale said: Access denied")),
+        }
         assert_eq!(
             refused("\n  error: invalid port\nmore"),
             "Tailscale said: error: invalid port"

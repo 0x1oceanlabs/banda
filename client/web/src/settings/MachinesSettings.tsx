@@ -1248,6 +1248,8 @@ function ServeDoor({
   className?: string
 }) {
   const [served, setServed] = useState<Served>()
+  // Why the machine was not read: said in place of the switch's words.
+  const [unread, setUnread] = useState<string>()
   const [round, setRound] = useState(0)
   // Reads left after a turn.
   const [left, setLeft] = useState(0)
@@ -1259,14 +1261,16 @@ function ServeDoor({
       engine.call("machines.get", {}),
       engine.call("devices.list", {}),
     ]).then(
-      ([naming, listed]) =>
-        on &&
+      ([naming, listed]) => {
+        if (!on) return
+        setUnread(undefined)
         setServed({
           on: naming.serve_door === true,
           door: listed.doors?.[0],
           why: listed.serve_why,
-        }),
-      () => {}
+        })
+      },
+      (error: unknown) => on && setUnread(failedWords(error))
     )
     return () => {
       on = false
@@ -1290,12 +1294,12 @@ function ServeDoor({
       setLeft(SERVED_TRIES)
       setRound((round) => round + 1)
     })
-  const about = problem ?? servedWords(name, live, served)
+  const about = problem ?? unread ?? servedWords(name, live, served, left > 0)
   const label = `${title}: ${name}`
   if (row)
     return (
       <RowFrame dataKey={dataKey} title={title} about={about}>
-        {live && served ? (
+        {live && served && !unread ? (
           <BusySwitch label={label} on={on} busy={busy} onChange={turn} />
         ) : (
           <Switch label={label} on={on} disabled />
@@ -1308,7 +1312,7 @@ function ServeDoor({
       title={title}
       about={about}
       on={on}
-      busy={busy || !served}
+      busy={busy || !served || unread !== undefined}
       onChange={turn}
       className={className}
     />
