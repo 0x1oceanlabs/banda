@@ -4,6 +4,7 @@ import { Refused } from "@banda/contract"
 import { ELSEWHERE } from "../boot"
 import {
   addedWords,
+  broughtWords,
   AWAKE_ROWS,
   awakeOn,
   awakeSaid,
@@ -490,4 +491,17 @@ test("the door's switch says how the machine's door on the tailnet stands, as it
   expect(servedWords("arc", true, off)).toContain("reaches arc.")
   expect(servedWords("arc", true, undefined)).toBe("Asking…")
   expect(servedWords("arc", false, undefined)).toBe(awayWords("arc"))
+})
+
+test("a machine added says the devices it let in there, and the machines that did not answer (ADR 0152, decision 6)", () => {
+  expect(broughtWords("harbor", [], [])).toBeUndefined()
+  expect(broughtWords("harbor", ["Roma's iPhone"], [])).toBe(
+    "Roma's iPhone reaches harbor now, and harbor it."
+  )
+  expect(broughtWords("harbor", ["Roma's iPhone", "arc", "Safari"], [])).toBe(
+    "Your 3 other devices reach harbor now, and harbor them: Roma's iPhone, arc and Safari."
+  )
+  expect(broughtWords("harbor", [], ["devbox"])).toBe(
+    "devbox did not answer: let harbor in there by its Allow."
+  )
 })

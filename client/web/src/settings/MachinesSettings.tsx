@@ -86,6 +86,7 @@ import { useLookProblems, useLookSettings } from "../look"
 import { MachinePicker } from "./MachinePicker"
 import {
   addedWords,
+  broughtWords,
   AWAKE_ROWS,
   type AwakeKey,
   awakeOn,
@@ -115,6 +116,8 @@ import {
   Told,
   type Wrote,
 } from "./machines"
+import { bringIn } from "../devices/asking"
+import { useReached } from "../devices/reached"
 import {
   buildWords,
   factsWords,
@@ -280,7 +283,13 @@ export function MachinesSettings({ engine, lit, run }: SectionProps) {
               claude={claude}
             />
           ))}
-          <AddMachine here={here} hosts={hosts} shown={shown} claude={claude} />
+          <AddMachine
+            engine={engine}
+            here={here}
+            hosts={hosts}
+            shown={shown}
+            claude={claude}
+          />
         </CardContent>
       </Card>
       {hosts.length > 0 && <ShowCard name={here?.name} lit={lit} />}
@@ -1476,11 +1485,14 @@ function Installing({
  * types no name: the machine has its own.
  */
 function AddMachine({
+  engine,
   here,
   hosts,
   shown,
   claude,
 }: {
+  /** This machine's engine. */
+  engine: Engine
   /** This machine's name and icon now. */
   here: Named | undefined
   hosts: readonly Shown[]
@@ -1490,6 +1502,13 @@ function AddMachine({
   claude: ClaudeThere
 }) {
   const kept = useContext(HostsContext)
+  // The machines this window reaches as one it added answers, which may
+  // be after Settings has gone: its Person's devices are let in there.
+  const machines = useReached(engine)
+  const reachedNow = useRef(machines)
+  useEffect(() => {
+    reachedNow.current = machines
+  })
   const reached = hosts.flatMap((one) => one.state.ssh ?? []).join(" ")
   // Read again as a machine comes or goes: none reached is suggested.
   const suggest = useCallback(
@@ -1506,7 +1525,32 @@ function AddMachine({
     name: string
     settled?: Settled
     failed?: string
+    /** What it said of the devices it let in there. */
+    brought?: string
   }>()
+  /**
+   * The machine `entry` was added, by `name` until it answers with its
+   * own: once it answers, its name and icon are settled beside the others
+   * (`settleAdded`), and the Person's devices let in there and its own on
+   * the others (`bringIn`), whether Settings is open then or not; what
+   * was done, or why not, shows while it is.
+   */
+  const added_ = (entry: HostEntry, name: string) => {
+    setAddress("")
+    setAdded({ name })
+    const there = kept.engine(entry.name)
+    void settleAdded(there, entry.name, () => shown(entry.name)).then(
+      async (done) => {
+        if (!done) return
+        setAdded({ name, ...done })
+        const x = { engine: there, name: done.settled.named.name }
+        const others = reachedNow.current.filter((one) => one.engine !== there)
+        const { brought, missed } = await bringIn(x, others)
+        const words = broughtWords(x.name, brought, missed)
+        setAdded({ name, ...done, ...(words && { brought: words }) })
+      }
+    )
+  }
   // The machine Install set up and Add added, by its address: what its
   // Agents need there is offered next.
   const [installed, setInstalled] = useState<{ ssh: string; name: string }>()
@@ -1526,11 +1570,7 @@ function AddMachine({
       asked.current = asking.stop
       try {
         const { entry, name } = await asking.done
-        setAddress("")
-        setAdded({ name })
-        void settleAdded(kept.engine(entry.name), entry.name, () =>
-          shown(entry.name)
-        ).then((done) => done && setAdded({ name, ...done }))
+        added_(entry, name)
       } catch (error) {
         if (!(error instanceof Stopped)) throw error
       } finally {
@@ -1570,13 +1610,7 @@ function AddMachine({
   const addAt = async (ssh: string, name: string | undefined) => {
     const entry = await device.hosts.add({ ssh })
     setFound(undefined)
-    setAddress("")
-    setAdded({ name: name ?? entry.name })
-    // Written on it once it answers, whether Settings is open then or
-    // not; what was written, or why not, shows while it is.
-    void settleAdded(kept.engine(entry.name), entry.name, () =>
-      shown(entry.name)
-    ).then((done) => done && setAdded({ name: name ?? entry.name, ...done }))
+    added_(entry, name ?? entry.name)
   }
   const add = () => {
     if (!found) return
@@ -1782,6 +1816,7 @@ function AddMachine({
       {added && (
         <p role="status" className="text-meta text-muted-foreground">
           {addedWords(added.name, added.settled, added.failed)}
+          {added.brought && ` ${added.brought}`}
         </p>
       )}
       {installed && (

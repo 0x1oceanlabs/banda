@@ -55,13 +55,12 @@ status --json` and never runs `tailscale serve`
    another machine as a browser does, with the `ask` frame and its own
    device key. Who says Allow is the only thing that differs:
 
-   | Who allows | How | When |
-   | --- | --- | --- |
-   | the machine's console | `devices.add` with `here`; `banda devices allow <code>` | its own window; someone sits at it |
-   | the Person's ssh login | `banda devices add --key …`, as today | ssh gets in, and nobody is there |
-   | a device paired there | the card with the code, as today | any window that reaches it |
-   | an invitation | decision 3 | the Person made one there |
-
+   | Who allows             | How                                                     | When                               |
+   | ---------------------- | ------------------------------------------------------- | ---------------------------------- |
+   | the machine's console  | `devices.add` with `here`; `banda devices allow <code>` | its own window; someone sits at it |
+   | the Person's ssh login | `banda devices add --key …`, as today                   | ssh gets in, and nobody is there   |
+   | a device paired there  | the card with the code, as today                        | any window that reaches it         |
+   | an invitation          | decision 3                                              | the Person made one there          |
    - ssh stays what ADR 0124, decision 7, left it: it installs Banda,
      starts an engine, allows by its login, and is a pipe. It is no longer
      the only way in for a desktop.
@@ -293,3 +292,17 @@ invite` prints one.
   again in five minutes. Settings → Machines has the switch, "Reach this
   machine from your other devices", for this machine and in each other
   machine's row, and shows that value: it asks nothing itself.
+- **A machine joined lets the Person's devices in (J6, first half).**
+  Once a machine Add a machine added answers, by its door or by ssh,
+  the window lets in there each device paired on a machine it reaches
+  and not there, as a phone, a browser or another machine's window, and
+  that machine's own devices, as its window, on the others where they
+  are on none (`bringIn`, `client/web/src/devices/asking.ts`). Each so
+  let in is handed, on every machine where it is paired, the others'
+  doors, beside what it was handed before, which now stays (`hand`
+  merges, for Allow too). Between the other machines nothing changes: a
+  device the Person let in on one alone stays so. Add's line says whom
+  it let in, and the machines that did not answer. It is the window's
+  work: closed before the machine answers, nothing is let in.
+  - Not yet: a desktop takes the machines it is handed, as a browser
+    does (the second half).

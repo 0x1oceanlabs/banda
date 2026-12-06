@@ -152,6 +152,27 @@ export function addedWords(
   return `Added ${named.name}. Written on it: ${written.join(" and ")}. Change it in its row.`
 }
 
+/** What a window says of the devices it let in on the machine `name` it
+ * added, and of the machines that did not answer (ADR 0152, decision
+ * 6); none where it let in none and missed none. */
+export function broughtWords(
+  name: string,
+  brought: readonly string[],
+  missed: readonly string[]
+): string | undefined {
+  const all = [
+    brought.length === 1 &&
+      `${brought[0]} reaches ${name} now, and ${name} it.`,
+    brought.length > 1 &&
+      `Your ${brought.length} other devices reach ${name} now, and ${name} them: ${LIST.format(brought)}.`,
+    missed.length > 0 &&
+      `${LIST.format(missed)} did not answer: let ${name} in there by its Allow.`,
+  ].filter(Boolean)
+  return all.length > 0 ? all.join(" ") : undefined
+}
+
+const LIST = new Intl.ListFormat("en-GB", { type: "conjunction" })
+
 /** Why another machine's name and icon cannot be changed now: only its
  * engine writes them, and only while it is live. */
 export const renameWords = (name: string) => `Rename ${name} when it is back`
