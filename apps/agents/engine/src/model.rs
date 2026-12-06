@@ -348,8 +348,7 @@ impl Opener {
 
     /// Its message is a notice of Banda's, not what anyone wrote to the
     /// Agent: the Agent's own turn, or one Banda opened by telling it. It
-    /// takes no message into it and is not tried again, as the window
-    /// works out from the notice.
+    /// is not tried again, as the window works out from the notice.
     pub fn by_notice(self) -> bool {
         matches!(self, Opener::ByItself | Opener::Told)
     }
@@ -381,8 +380,9 @@ pub struct Can {
     /// Take its message back, or send it now: it waits (`agents.withdraw`,
     /// `agents.steer`).
     pub withdraw: bool,
-    /// Take a message sent now: it runs, the queue is not held, and a
-    /// Person asked for it (`agents.send` with `steer`).
+    /// A message sent now reaches the Agent as it works: it runs and the
+    /// queue is not held (`agents.send` with `steer`, `agents.steer`).
+    /// The Agent's own turn takes it as a turn that takes it over.
     pub steer: bool,
     /// Fork its Thread at its end: it ran and ended, and no turn of the
     /// Thread runs (`agents.fork`).

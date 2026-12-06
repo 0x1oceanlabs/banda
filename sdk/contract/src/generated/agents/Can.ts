@@ -25,8 +25,9 @@ edit: boolean,
  */
 withdraw: boolean, 
 /**
- * Take a message sent now: it runs, the queue is not held, and a
- * Person asked for it (`agents.send` with `steer`).
+ * A message sent now reaches the Agent as it works: it runs and the
+ * queue is not held (`agents.send` with `steer`, `agents.steer`).
+ * The Agent's own turn takes it as a turn that takes it over.
  */
 steer: boolean, 
 /**

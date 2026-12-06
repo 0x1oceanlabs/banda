@@ -1,7 +1,7 @@
 //! A turn's moves (ADR 0018, decision 1): one pure function, [`next`],
 //! says what each event does to a turn, and the writer (`writer.rs`)
 //! writes the [`Step`] it gives. The rules a Person's commands ask (`can`,
-//! `waits`, `may_change`, `retry`, `steers`) are questions to it.
+//! `waits`, `may_change`, `retry`, `reaches`) are questions to it.
 
 use super::Ending;
 use crate::model::{Failure, TurnState};
@@ -13,6 +13,9 @@ pub struct TurnFacts {
     pub state: TurnState,
     /// The Agent opened it by itself, between turns.
     pub by_itself: bool,
+    /// Its message is Banda's notice, not what anyone wrote to the Agent:
+    /// the Agent's own turn, or one Banda opened by telling it (ADR 0159).
+    pub by_notice: bool,
     /// A Person's message opened it, not an Agent's.
     pub by_person: bool,
     /// No turn ran its message before it ([`super::Position::first`]).
@@ -44,6 +47,7 @@ impl TurnFacts {
         TurnFacts {
             state,
             by_itself: false,
+            by_notice: false,
             by_person: true,
             first: true,
             latest: true,
@@ -191,9 +195,9 @@ pub fn next(turn: &TurnFacts, event: Event) -> Result<Step, Refusal> {
         Event::Change if !turn.first => Err(Refusal::invalid(READ)),
         Event::Change => to(Queued),
         Event::Withdraw => Ok(Step::ended(Ending::new(Withdrawn, None))),
-        // It runs, its queue is not held, and a Person asked for it: one
-        // the Agent went on with by itself takes a message as a turn of
-        // its own.
+        // It runs and its queue is not held, whoever asked for it, Banda
+        // too (ADR 0159): only one the Agent went on with by itself takes
+        // a message as a turn of its own, which takes it over.
         Event::Steer | Event::GiveWay if state != Running => {
             Err(Refusal::conflict("Only a turn that runs takes a message."))
         }
@@ -208,7 +212,7 @@ pub fn next(turn: &TurnFacts, event: Event) -> Result<Step, Refusal> {
         Event::GiveWay => Ok(Step::to(Running).then(Then::AskStop)),
         // A Person asked for it, it failed or was cut short, and nothing
         // came after it in its Thread.
-        Event::Retry if turn.by_itself => Err(Refusal::invalid(
+        Event::Retry if turn.by_notice => Err(Refusal::invalid(
             "Only a turn a Person asked for can be tried again.",
         )),
         Event::Retry if !matches!(state, Failed | Interrupted) => Err(Refusal::invalid(
@@ -253,9 +257,10 @@ pub fn next(turn: &TurnFacts, event: Event) -> Result<Step, Refusal> {
         }
         Event::End(ending) => {
             let ending = match ending.state {
-                // What the Agent did by itself was stopped once a stop was
-                // asked, however its Harness ended it.
-                _ if turn.by_itself && turn.stopping => Ending::new(Stopped, None),
+                // What a notice opened, the Agent's own turn or one Banda
+                // told it, was stopped once a stop was asked, however its
+                // Harness ended it.
+                _ if turn.by_notice && turn.stopping => Ending::new(Stopped, None),
                 // A Harness that cancels a turn nobody stopped failed it, so
                 // nobody reads a stop that no one made.
                 Stopped if !turn.stopping => Ending::failed(
@@ -274,9 +279,17 @@ pub fn next(turn: &TurnFacts, event: Event) -> Result<Step, Refusal> {
                 Queued => Step::to(Queued),
                 _ => Step::ended(Ending::cut_short()),
             };
-            Ok(step.holding(!turn.by_itself))
+            Ok(step.holding(!turn.by_notice))
         }
     }
+}
+
+/// Whether a message a Person sends now reaches the Agent as `turn`
+/// works: into it, as [`next`] takes a steer, or, the Agent's own, in a
+/// turn that starts at once and takes it over, unless the queue is held.
+pub(super) fn reaches(turn: &TurnFacts) -> bool {
+    let taken_over = turn.by_itself && turn.state == TurnState::Running && !turn.held;
+    taken_over || next(turn, Event::Steer).is_ok()
 }
 
 #[cfg(test)]
@@ -306,6 +319,15 @@ mod tests {
     fn own(state: TurnState) -> TurnFacts {
         TurnFacts {
             by_itself: true,
+            ..told(state)
+        }
+    }
+
+    /// A turn Banda opened by telling the Agent (ADR 0159).
+    fn told(state: TurnState) -> TurnFacts {
+        TurnFacts {
+            by_notice: true,
+            by_person: false,
             ..TurnFacts::of(state)
         }
     }
@@ -390,6 +412,9 @@ mod tests {
             ("a turn ran it",    TurnFacts { first: false, ..of(Queued) },  Event::Change,     "-"),
             ("a stop asked",     held(Running),                             Event::Steer,      "-"),
             ("the Agent's own",  own(Running),                              Event::Steer,      "-"),
+            ("Banda told it",    told(Running),                             Event::Steer,      "Running"),
+            ("Banda told it",    told(Failed),                              Event::Retry,      "-"),
+            ("Banda told it",    told(Running),                             Event::CutShort,   "Interrupted"),
             ("the Agent's own",  own(Running),                              Event::Stop,       "Running H AskStop"),
             ("the Agent's own",  own(Failed),                               Event::Retry,      "-"),
             ("not the latest",   TurnFacts { latest: false, ..of(Failed) }, Event::Retry,      "-"),

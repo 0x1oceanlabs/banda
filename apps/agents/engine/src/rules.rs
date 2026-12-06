@@ -130,13 +130,13 @@ pub fn may_rewind(
 /// Whether a turn goes again: a Person asked for it, it failed or was cut
 /// short, and nothing came after it in its Thread. One whose message went
 /// again already leaves nothing to do: `false`, as `mkdir -p` answers.
-pub fn retry(state: TurnState, at: &Position, by_itself: bool) -> Result<bool, Refusal> {
+pub fn retry(state: TurnState, at: &Position, by_notice: bool) -> Result<bool, Refusal> {
     if at.again {
         return Ok(false);
     }
     let turn = TurnFacts {
         latest: at.latest,
-        by_itself,
+        by_notice,
         ..TurnFacts::of(state)
     };
     next(&turn, Event::Retry).map(|_| true)
@@ -250,7 +250,8 @@ impl Works {
     /// `opener`, standing at `position`.
     fn facts(self, state: TurnState, opener: Opener, position: Position) -> TurnFacts {
         TurnFacts {
-            by_itself: opener.by_notice(),
+            by_itself: opener.by_itself(),
+            by_notice: opener.by_notice(),
             by_person: opener.by_person(),
             first: position.first,
             latest: position.latest,
@@ -267,7 +268,8 @@ impl Works {
 
 /// What a Person may do with each of a Thread's turns now (ADR 0014,
 /// decision 2), its `lanes` as they are: what [`next`] accepts of a
-/// Person.
+/// Person, and whether a message sent now reaches the Agent
+/// ([`moves::reaches`]).
 pub fn can(turns: &mut [TurnView], openers: &HashMap<TurnId, Opener>, held: bool, lanes: Lanes) {
     let can: Vec<Can> = facts(turns, openers, held, lanes)
         .map(|(_, facts)| {
@@ -277,7 +279,7 @@ pub fn can(turns: &mut [TurnView], openers: &HashMap<TurnId, Opener>, held: bool
                 retry: takes(Event::Retry),
                 edit: takes(Event::Change),
                 withdraw: takes(Event::Withdraw),
-                steer: takes(Event::Steer),
+                steer: moves::reaches(&facts),
                 fork: takes(Event::Fork),
                 rewind: takes(Event::Rewind),
             }
@@ -327,9 +329,11 @@ mod tests {
             "a turn ran its message"
         );
         assert!(
-            by_itself.stop && !by_itself.steer,
-            "the Agent went on by itself"
+            by_itself.stop && by_itself.steer && !by_itself.retry,
+            "the Agent went on by itself: a message sent now takes it over"
         );
+        can(&mut turns, &own, true, Lanes::default());
+        assert!(!turns[3].can.steer, "its queue is held");
     }
 
     #[test]
