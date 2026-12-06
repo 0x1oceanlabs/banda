@@ -20,4 +20,9 @@ folder?: string,
  * The sign the Person picks; `null` goes back to what Banda finds
  * (ADR 0070).
  */
-sign?: SignPick | null, };
+sign?: SignPick | null, 
+/**
+ * Its words to its Agents, up to [`WORDS_MOST`] characters
+ * (ADR 0165, decision 5); empty says none.
+ */
+instructions?: string, };

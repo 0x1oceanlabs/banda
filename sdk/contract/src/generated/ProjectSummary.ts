@@ -52,4 +52,10 @@ trusted: boolean,
  * foreign was not said so. Its Harnesses' programs get the Person's
  * GitHub token only then, as `GH_TOKEN` (ADR 0083).
  */
-trust_said?: boolean, };
+trust_said?: boolean, 
+/**
+ * Its words: what its Agents read after their Person's, as a Task of
+ * it starts or comes back (ADR 0165, decision 5). Empty when it says
+ * none, as a Project in No Project always does.
+ */
+instructions?: string, };

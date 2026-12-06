@@ -94,6 +94,9 @@ pub(crate) struct Manifest {
     /// What starts in it starts in a Copy ([`ProjectSummary::starts_in_copy`]).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub starts_in_copy: bool,
+    /// Its words to its Agents ([`ProjectSummary::instructions`]).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub instructions: String,
     /// Which [`VERSION`] wrote it: none in a manifest from before the fence,
     /// whose trust the upgrade says once ([`crate::old::said_before_fence`]).
     #[serde(default)]
@@ -151,6 +154,7 @@ impl Manifest {
             said: None,
             copies: Vec::new(),
             starts_in_copy: false,
+            instructions: String::new(),
             version: VERSION,
         }
     }
@@ -170,6 +174,7 @@ impl Manifest {
             sign: Sign::of(&self.name, self.sign.as_ref(), self.picture.as_ref()),
             trusted: !self.untrusted,
             trust_said: !self.untrusted && self.trust_said,
+            instructions: self.instructions.clone(),
         }
     }
 
@@ -1071,6 +1076,12 @@ impl ModuleProject {
     /// Person set it (ADR 0145, decision 1).
     pub fn starts_in_copy(&self) -> bool {
         self.project.manifest.lock().unwrap().starts_in_copy
+    }
+
+    /// Its words to its Agents, as its Person or a trusted Agent wrote them
+    /// ([`ProjectSummary::instructions`]); empty when it says none.
+    pub fn instructions(&self) -> String {
+        self.project.manifest.lock().unwrap().instructions.clone()
     }
 
     /// The same module in `other`, as a call that reaches it from this
