@@ -109,7 +109,7 @@ Evidence: [the research](../research/2026-12-06-agents-talk-to-agents.md).
 9. **Claude Code's own messaging stays inside its session** (_decided_:
    Roma took the recommendation). In a Task Banda runs, a Claude session refuses messages from
    other sessions (`crossSessionInbound: refuse`), and the Banda skill says
-   to reach another Task by `ask` and `tell`. Claude's `SendMessage` to its
+   to reach another Task by `send`, `tell` and `wait`. Claude's `SendMessage` to its
    own sub-agents and teammates stays: they are its own (ADR 0103). So
    there is one door to a Task, seen and bounded, and Codex goes through
    it as Claude does.

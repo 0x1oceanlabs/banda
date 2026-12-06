@@ -1882,6 +1882,10 @@ fn a_project_the_person_does_not_trust_loads_only_their_own_settings() {
         (&shells["untrusted"], &shells["sources"]),
         (&json!(""), &json!(null))
     );
+    // And it takes no message from another session of its Harness (ADR
+    // 0166, decision 9).
+    let refuses = json!({ "crossSessionInbound": "refuse" });
+    assert_eq!(shells["settings"], refuses);
 
     // Its Agent reads whether its Project is trusted, and never changes it.
     let session = &shells["session"];

@@ -240,7 +240,8 @@ PR.
   Claude Code's flag settings, over the Person's own. A Task is reached
   through Banda (`send`, `tell`, `wait`), where its Person sees it and
   Banda bounds it; what Claude sends its own sub-agents and teammates
-  stays (ADR 0103). The skill says so to every Harness.
+  stays (ADR 0103). The skill's core says so to every Harness; its
+  brief is full, and the tools say the rest.
 - **A Project not trusted loads only the Person's own settings** (ADR 0083,
   decision 5). Every Harness process of a Project carries
   `BANDA_UNTRUSTED`, `1` when it is not trusted and empty when it is,

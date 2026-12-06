@@ -146,6 +146,7 @@
 //! sets over them; and what it would load of the Project's folder:
 //! `untrusted`, `BANDA_UNTRUSTED` as its environment has it, and
 //! `sources`, the request's `_meta.claudeCode.options.settingSources`;
+//! `settings`, its `_meta.claudeCode.options.settings`;
 //! and `prompt`, the text of the system prompt it was given (ADR 0165),
 //! which it takes unless `FAKE_AGENT_NO_PROMPT` is set.
 //!
@@ -1751,6 +1752,7 @@ fn tell_shells(
         "session": session,
         "untrusted": own("BANDA_UNTRUSTED"),
         "sources": sources,
+        "settings": options.and_then(|options| options.get("settings")),
         "prompt": prompt.map(|prompt| words_of(&prompt.content)),
     });
     let _ = std::fs::write(file, shells.to_string());
