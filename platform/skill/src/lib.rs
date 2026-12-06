@@ -61,11 +61,11 @@ its Tasks, and your Person sees your work in a Pane of Banda's window.
 /// What the brief says after them: where the rest is.
 const THE_SKILL: &str = "## The Banda skill
 
-The `skill` tool gives the Banda skill: its words, how to change it and
-where things live. Read it first, before you change Banda, open its
-menu, add a Project or drive the browser's tabs, and its topic `apps`
-before you write an App: what keeps records for your Person and their
-Agents, with no server or database of its own.
+The `skill` tool gives the Banda skill: Banda's words, how to change it
+and where things live. Read it, with no topic first, before you change
+Banda, open its menu, add a Project or drive the browser's tabs, and
+its topic `apps` before you write an App: what keeps records for your
+Person and their Agents, with no server or database of its own.
 ";
 const PAGES: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/topics.rs"));
 
@@ -256,7 +256,8 @@ mod tests {
         // its own heading over them included.
         assert!(
             brief().chars().count() <= 4_000,
-            "{}",
+            "the brief is {} characters: shorten a section SKILL.md marks <!-- brief -->, \
+             or end its part sooner with <!-- brief ends -->",
             brief().chars().count()
         );
         // Its rules are the core's marked sections, and the skill last.
