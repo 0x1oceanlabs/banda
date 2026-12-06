@@ -249,7 +249,7 @@ impl Works {
     /// `opener`, standing at `position`.
     fn facts(self, state: TurnState, opener: Opener, position: Position) -> TurnFacts {
         TurnFacts {
-            by_itself: opener.by_itself(),
+            by_itself: opener.by_notice(),
             by_person: opener.by_person(),
             first: position.first,
             latest: position.latest,

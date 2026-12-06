@@ -321,6 +321,9 @@ pub enum Opener {
     Asked,
     /// Another Thread's Agent answers what this Thread's Agent asked.
     Answered,
+    /// Banda told the Agent of a fact its Task waits on (ADR 0159): the
+    /// turn's message is Banda's notice.
+    Told,
 }
 
 impl Opener {
@@ -329,11 +332,22 @@ impl Opener {
         self == Opener::ByItself
     }
 
+    /// Its message is a notice of Banda's, not what anyone wrote to the
+    /// Agent: the Agent's own turn, or one Banda opened by telling it. It
+    /// takes no message into it and is not tried again, as the window
+    /// works out from the notice.
+    pub fn by_notice(self) -> bool {
+        matches!(self, Opener::ByItself | Opener::Told)
+    }
+
     /// It is a Person's word: it may join the turn that runs and let a
     /// held queue go on. Another Thread's Agent's message only waits.
     /// ADR 0018's writer (step 3) gives it to `rules::next` as a fact.
     pub fn by_person(self) -> bool {
-        !matches!(self, Opener::ByItself | Opener::Asked | Opener::Answered)
+        !matches!(
+            self,
+            Opener::ByItself | Opener::Asked | Opener::Answered | Opener::Told
+        )
     }
 }
 

@@ -363,6 +363,13 @@ PR.
   Harness runs leaves it for the message after. One prompt step
   (`effects::prompt_of`) puts who wrote a message, its skills as
   commands and its notices together.
+- **What a Task waits on, Banda tells its Agent** (ADR 0159; `tells.rs`):
+  a fact `{ thread, says }` of an App its `app.toml` names under `told`,
+  as `pulls`' of a pull request watched for the Task. Banda's line shows
+  in the Task and opens a turn (`Opener::Told`), behind the turn that
+  runs; its prompt is the line and whose words they are. News that comes
+  while that turn waits joins it as a notice, and after ten such turns in
+  a row, with no message of the Person's between, the news is only shown.
 - **A Thread has settings: a mode, Plan, and the Harness's options.** The
   modes are Supervised, Auto-accept edits, Auto and Full access. Only a Person changes them, under the message box
   (`agents.configure`, which needs the Decide right): how freely an Agent

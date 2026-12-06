@@ -215,10 +215,25 @@ pub async fn start(
             if first == Some(turn.id) {
                 store::move_last(tx.sql(), turn.message)?;
             }
-            let message = Message::read(tx.sql(), turn.message)?.unwrap_or(Message {
-                text: String::new(),
-                images: Vec::new(),
-            });
+            // A turn Banda opened by telling its Agent: its notice's
+            // words, and whose they are.
+            let told = match store::item(tx.sql(), turn.message)? {
+                Some((_, item)) if turn.opener == Opener::Told => match item.body {
+                    Body::Notice { text } => Some(crate::tells::prompt(&text)),
+                    _ => None,
+                },
+                _ => None,
+            };
+            let message = match told {
+                Some(text) => Message {
+                    text,
+                    images: Vec::new(),
+                },
+                None => Message::read(tx.sql(), turn.message)?.unwrap_or(Message {
+                    text: String::new(),
+                    images: Vec::new(),
+                }),
+            };
             let mut settings = store::turn_settings(tx.sql(), &turn)?;
             // Full access the fence does not keep now runs Supervised,
             // unless its Person chose it so (ADR 0083).

@@ -181,6 +181,7 @@ impl World {
             .module(agents)
             .module(Telling("git", "git.acted"))
             .module(Telling("browser", "browser.lent"))
+            .module(Telling("pulls", "checks.failed"))
             .open()
             .await
             .unwrap();
@@ -1395,6 +1396,103 @@ async fn what_git_did_from_the_card_shows_at_once_and_goes_before_the_next_promp
     );
     let (_, view) = world.finish(Some(&thread), "again").await;
     assert_eq!(last_reply(&view), "message: You said: again", "only once");
+}
+
+/// What a Task waits on, Banda tells its Agent (ADR 0159): a pull request
+/// watched for the Task changed, so Banda's line shows in the Task and
+/// opens a turn of the Agent's, which reads the news and whose words they
+/// are. News that comes while that turn waits joins it.
+#[tokio::test]
+async fn a_fact_a_task_waits_on_is_told_its_agent_in_a_turn_banda_opens() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (thread, _) = world.finish(None, "hello").await;
+    let failed = "Update on #7: every check passed on bbbbbbb.";
+    let told = json!({ "thread": thread, "says": failed });
+    world.call(world.person(), "pulls.say", told).await.unwrap();
+    let view = world
+        .until(&thread, |v| {
+            v.turns.len() == 2 && v.turns[1].state == TurnState::Done
+        })
+        .await;
+    let said = texts(&view);
+    assert_eq!(said[said.len() - 3], format!("notice: {failed}"));
+    let reply = last_reply(&view);
+    assert!(
+        reply.starts_with(&format!(
+            "message: You said: {failed}\n\nThis is Banda's message"
+        )),
+        "{reply}"
+    );
+    // The Person may not edit or take back what Banda said.
+    assert!(!view.turns[1].can.edit && !view.turns[1].can.withdraw);
+
+    // Of no Task, or a Task that is not there: no one is told.
+    let nowhere = json!({ "says": failed });
+    world
+        .call(world.person(), "pulls.say", nowhere)
+        .await
+        .unwrap();
+    let (_, view) = world.finish(Some(&thread), "again").await;
+    assert_eq!(view.turns.len(), 3);
+}
+
+/// Banda bounds what it starts itself (ADR 0159, decision 8): news that
+/// comes while a told turn waits joins it, with no turn of its own, and
+/// after ten turns Banda opened in a row the news is only shown.
+#[tokio::test]
+async fn news_joins_a_told_turn_that_waits_and_ten_in_a_row_is_the_most() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let slow = world.send(None, "slow please").await;
+    let thread = slow["task"].clone();
+    let say = |says: &str| {
+        let told = json!({ "thread": thread, "says": says });
+        world.call(world.person(), "pulls.say", told)
+    };
+    // Its turn runs: its prompt went, with the notices before it.
+    world
+        .until(&thread, |v| last_reply(v).starts_with("message: 0 "))
+        .await;
+    // Two come while a turn runs: one turn waits, and takes both.
+    say("Update on #7: it conflicts with main now.")
+        .await
+        .unwrap();
+    say("Update on #7: every check passed on bbbbbbb.")
+        .await
+        .unwrap();
+    let view = world
+        .until(&thread, |v| {
+            v.turns.len() == 2 && v.turns[1].state == TurnState::Done
+        })
+        .await;
+    let reply = last_reply(&view);
+    assert!(
+        reply.contains("- Update on #7: every check passed on bbbbbbb.")
+            && reply.contains("\n\nUpdate on #7: it conflicts with main now.\n\nThis is Banda's"),
+        "{reply}"
+    );
+    // Nine more, each after the last ended: ten in a row.
+    for n in 2..=10 {
+        say(&format!("Update on #{n}: merged.")).await.unwrap();
+        world
+            .until(&thread, |v| {
+                v.turns.len() == n + 1 && v.turns[n].state == TurnState::Done
+            })
+            .await;
+    }
+    say("Update on #11: merged.").await.unwrap();
+    let view = world
+        .until(&thread, |v| {
+            last_reply(v).starts_with("notice: Update on #11")
+        })
+        .await;
+    assert_eq!(view.turns.len(), 11, "the eleventh opens no turn");
+    assert!(last_reply(&view).ends_with("this one stays with you."));
+    // Its Person writes, and Banda may tell it again.
+    world.finish(Some(&thread), "go on").await;
+    say("Update on #12: merged.").await.unwrap();
+    world.until(&thread, |v| v.turns.len() == 13).await;
 }
 
 /// Which machine the Person writes from goes before the message only
