@@ -56,8 +56,10 @@ and close the Pane in every one that has it, and list them together.
   there. Placed for another machine's Agent (`place_asked`), its kind's
   rule is asked of its args without that `copy`. A Harness's shells
   name the Copy they run in on their calls, so `banda files` there opens
-  in it too. Not yet (#2154): a file opened by a path from the Project's
-  folder (`files.file`), which is the Project's.
+  in it too. A kind that shows a file by its path says which arg
+  (`AgentPane.file`: `files.file`'s `path`): a relative one, opened from
+  a session in a Copy, is written whole from that Copy's folder, joined
+  and not held there, as no Project holds a file's path.
 - Its settings: `~/.config/banda/tiling.toml`.
 - **`app.toml`**, what no code says ([how a module declares
   itself](../../apps/README.md)).

@@ -449,6 +449,29 @@ fn in_its_copy(call: &Call, kind: &AgentPane, args: &mut Value) {
     args["copy"] = copy.into();
 }
 
+/// Writes whole, from the Copy the caller's session works in, the path a
+/// kind names its file by, where it is relative (`AgentPane.file`; ADR
+/// 0145, decision 10): the window reads a relative one from the Project's
+/// folder. Joined, not held there, as no Project holds such a path. One
+/// from the root, one from a session in no Copy, and one whose Copy is
+/// gone stay as given.
+async fn from_its_copy(call: &Call, kind: &AgentPane, args: &mut Value) {
+    let (Some(arg), Some(_)) = (kind.file, call.works_in()) else {
+        return;
+    };
+    let Some(path) = args.get(arg).and_then(Value::as_str) else {
+        return;
+    };
+    let asked = std::path::Path::new(path);
+    if asked.has_root() || asked.is_absolute() {
+        return;
+    }
+    let Ok(copy) = Reach::of_machine(call, ".").await else {
+        return;
+    };
+    args[arg] = copy.into_path().join(asked).display().to_string().into();
+}
+
 /// The args an Agent gave a Pane, without the Copy the workspaces wrote
 /// for a kind that takes one: what its kind's rule is asked again of, as
 /// another machine's window places it.
@@ -1285,6 +1308,7 @@ impl Workspaces {
         let kind = self.an_agents(&open.kind, &args)?;
         in_its_project(&call, kind, &mut args).await?;
         in_its_copy(&call, kind, &mut args);
+        from_its_copy(&call, kind, &mut args).await;
         let shows = Shown {
             project: wall.project,
             kind: open.kind,
