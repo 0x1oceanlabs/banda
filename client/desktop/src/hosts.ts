@@ -122,9 +122,14 @@ const doorKept = (host: Listed, run: Run): Door | undefined => {
   const kept = doorsKept(run)
   return (
     kept[whereOf(host)] ??
-    (host.door === undefined ? undefined : kept[host.door])
+    (host.door === undefined
+      ? undefined
+      : (kept[host.door] ?? run.handed()[host.door]))
   )
 }
+
+/** A door's address with no scheme, as a name is made from it. */
+const withoutScheme = (door: string) => door.replace(/^https?:\/\//, "")
 
 /** A host's name: plain, and none of the names Banda keeps for its own. */
 const NAME = /^[a-z0-9-]+$/
@@ -508,7 +513,9 @@ export function addOf(
   machine: { name?: string; ssh?: string; door?: string; banda?: string }
 ): { text: string; value: Listed } | { why: string } {
   const taken = tablesIn(tableOf(text))
-  const at = machine.ssh ?? machine.door?.replace(/^https?:\/\//, "") ?? ""
+  const at =
+    machine.ssh ??
+    (machine.door === undefined ? "" : withoutScheme(machine.door))
   const entry: Listed = {
     name: machine.name || nameFrom(at, taken),
     ...(machine.ssh === undefined ? {} : { ssh: machine.ssh }),
@@ -1285,8 +1292,9 @@ export class Hosts extends Context.Service<
      * `hosts.toml`, which win where both name one machine. They are not
      * written to the file: handed none, they go. */
     readonly hand: (
-      machines: readonly Pick<Machine, "door" | "host_key">[] &
-        readonly { device: string }[]
+      machines: readonly (Pick<Machine, "door" | "host_key"> & {
+        device: string
+      })[]
     ) => Effect.Effect<void>
     /** Changes host `name`'s `ssh` or `banda` in `hosts.toml`, in place,
      * the rest as it was, and reaches it again; an empty `banda` is none.
@@ -1390,6 +1398,13 @@ export class Hosts extends Context.Service<
           reached: Effect.map(SubscriptionRef.get(all), (list) =>
             list.map(whereOf)
           ),
+          handed: () => handedKept,
+          // Not waited for: the go that proved it goes on meanwhile.
+          claimed: Effect.suspend(() =>
+            Effect.asVoid(
+              Effect.forkIn(lock.withPermit(apply(joined())), scope)
+            )
+          ),
         }
         // The Installs running, by address, each with its Cancel.
         const installing = new Map<string, Deferred.Deferred<void>>()
@@ -1402,24 +1417,32 @@ export class Hosts extends Context.Service<
         /** The text of `hosts.toml` last applied; none before the first. */
         let applied: string | undefined
         /** The hosts of `hosts.toml` as last applied, and those handed to
-         * this device (`hand`), each by its door. */
+         * this device (`hand`), each by its door, with what this device
+         * is there, kept in memory alone. */
         let fileHosts: readonly Listed[] = []
         let handed: readonly Listed[] = []
+        let handedKept: Record<string, Door> = {}
+        /** The file's host that is the machine at `door`, or the one that
+         * proved `hostKey`, by its name; none where none of the file's is. */
+        const filesAs = (door: string, hostKey?: string) => {
+          const holder = hostKey && provedKept(run)[hostKey]
+          return fileHosts.find(
+            (one) => one.door === door || (holder && whereOf(one) === holder)
+          )?.name
+        }
         /** The hosts to reach: the file's, then each handed one that is
          * none of them, by its door or by the host key one of them
-         * proved. */
+         * proved, by a name none of them has. */
         const joined = (): Listed[] => {
-          const proved = provedKept(run)
-          const kept = doorsKept(run)
-          const isFiles = ({ door }: Listed) => {
-            const key = door === undefined ? undefined : kept[door]?.hostKey
-            return fileHosts.some(
-              (one) =>
-                (one.door !== undefined && one.door === door) ||
-                (key !== undefined && proved[key] === whereOf(one))
-            )
-          }
-          return [...fileHosts, ...handed.filter((one) => !isFiles(one))]
+          const taken: { name?: unknown }[] = [...fileHosts]
+          const more = handed.flatMap(({ name, door = "" }) => {
+            if (filesAs(door, handedKept[door]?.hostKey)) return []
+            const free = !taken.some((one) => one.name === name)
+            const as = free ? name : nameFrom(withoutScheme(door), taken)
+            taken.push({ name: as })
+            return [{ name: as, door }]
+          })
+          return [...fileHosts, ...more]
         }
         /** One change of the hosts at a time: a read of `hosts.toml`, or a
          * write and its read. */
@@ -1577,14 +1600,21 @@ export class Hosts extends Context.Service<
          * `hostKey`, by its name; none where no host is. One machine is
          * one host: a key another host proved is that machine, by
          * another address. */
-        const addedAs = (door: string, hostKey: string) => {
-          const holder = provedKept(run)[hostKey]
-          return [...reached.values()].find(
-            ({ entry }) =>
-              entry.door === door ||
-              (holder !== undefined && whereOf(entry) === holder)
-          )?.entry.name
-        }
+        const addedAs = filesAs
+
+        /** Refuses a change of host `name` where it is handed, not one of
+         * `hosts.toml`'s: only the file's are the Person's to change. */
+        const onlyFiles = (name: string) =>
+          Effect.suspend(() =>
+            fileHosts.some((one) => one.name === name) ||
+            !joined().some((one) => one.name === name)
+              ? Effect.void
+              : Effect.fail(
+                  new Refused({
+                    message: `${name} is a machine another window let this device in on: it is not in hosts.toml. Add it at its door to keep it.`,
+                  })
+                )
+          )
 
         const seen = (list: readonly Kept[]): HostState[] =>
           list.map(({ name, ssh, door, banda, link }) => ({
@@ -1729,50 +1759,52 @@ export class Hosts extends Context.Service<
             }),
           hand: (machines) =>
             lock.withPermit(
-              Effect.gen(function* () {
-                const taken: { name?: unknown }[] = [...fileHosts]
+              Effect.suspend(() => {
                 const now: Listed[] = []
+                const kept: Record<string, Door> = {}
                 for (const { door, host_key, device } of machines) {
                   // Another machine's word: only what Banda takes.
                   if (
                     !DOOR.test(door) ||
                     !HOST_KEY.test(host_key) ||
                     !/^[\w-]{1,64}$/.test(device) ||
-                    now.some((one) => one.door === door)
+                    door in kept
                   )
                     continue
-                  // A name it had stays, so its rows keep their place.
+                  // A name it had stays, so its rows keep their place;
+                  // `joined` gives another where the file takes it.
                   const had = handed.find((one) => one.door === door)?.name
-                  const name =
-                    had && !taken.some((one) => one.name === had)
-                      ? had
-                      : nameFrom(door.replace(/^https?:\/\//, ""), taken)
-                  now.push({ name, door })
-                  taken.push({ name })
-                  // Kept before the host is, so its first go finds it.
-                  doorsKept(run, {
-                    [door]: {
-                      hostKey: host_key,
-                      device,
-                      build: null,
-                      version: null,
-                      door,
-                    },
+                  now.push({
+                    name: had ?? nameFrom(withoutScheme(door), now),
+                    door,
                   })
+                  kept[door] = {
+                    hostKey: host_key,
+                    device,
+                    build: null,
+                    version: null,
+                    door,
+                  }
                 }
                 handed = now
-                yield* apply(joined())
+                handedKept = kept
+                return Effect.asVoid(apply(joined()))
               })
             ),
-          set: (name, to) => change((text) => setOf(text, name, to)),
+          set: (name, to) =>
+            Effect.flatMap(onlyFiles(name), () =>
+              change((text) => setOf(text, name, to))
+            ),
           remove: (name) =>
-            Effect.asVoid(
-              change((text) => {
-                const removed = removedFrom(text, name)
-                return "why" in removed
-                  ? removed
-                  : { text: removed.text, value: undefined }
-              })
+            Effect.flatMap(onlyFiles(name), () =>
+              Effect.asVoid(
+                change((text) => {
+                  const removed = removedFrom(text, name)
+                  return "why" in removed
+                    ? removed
+                    : { text: removed.text, value: undefined }
+                })
+              )
             ),
           test: (ssh, banda) =>
             Effect.suspend(() => {
@@ -1910,6 +1942,12 @@ type Run = {
   readonly proved: string | undefined
   /** The addresses of the machines of `hosts.toml` now. */
   readonly reached: Effect.Effect<readonly string[]>
+  /** What this device keeps of each machine it was handed, by its door
+   * (`Hosts.hand`): in memory alone, as it is handed again each run. */
+  readonly handed: () => Readonly<Record<string, Door>>
+  /** A host of `hosts.toml` proved a host key anew: a handed machine
+   * that is the same goes. */
+  readonly claimed: Effect.Effect<void>
 }
 
 /** Keeps `host` reached for good: a go, and after one that ended, another
@@ -2431,10 +2469,17 @@ const provedHere: Record<string, string> = {}
  * device. Each key is kept with the address that said it, in a file, as
  * ssh keeps `known_hosts`, so a machine cannot take another's between
  * runs; one taken out of `hosts.toml` frees its key. A machine refused
- * here is not reached, and the log says so.
+ * here is not reached, and the log says so. A machine this device was
+ * handed claims no key: its own machine's record says it, and a host of
+ * `hosts.toml` that proves the same is that machine (`run.claimed`).
  */
 const provedBy = (host: Listed, hostKey: string, run: Run) =>
   Effect.gen(function* () {
+    const handed =
+      host.ssh === undefined &&
+      host.door !== undefined &&
+      run.handed()[host.door]?.hostKey === hostKey
+    if (handed) return true
     const kept = provedKept(run)
     const by = kept[hostKey]
     if (by === whereOf(host)) return true
@@ -2447,6 +2492,7 @@ const provedBy = (host: Listed, hostKey: string, run: Run) =>
     kept[hostKey] = whereOf(host)
     if (run.proved !== undefined)
       writeWhole(run.proved, `${JSON.stringify(kept, null, 2)}\n`, 0o600)
+    yield* run.claimed
     return true
   }).pipe(Effect.orElseSucceed(() => false))
 
