@@ -28,6 +28,13 @@
           "shift": true
         }
       ]
+    },
+    {
+      "id": "git.code",
+      "title": "Show a commit or a compare",
+      "section": "Panes",
+      "keys": [],
+      "unlisted": true
     }
   ],
   "sources": [],
