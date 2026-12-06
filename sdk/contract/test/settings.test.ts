@@ -37,6 +37,12 @@ test("each key of a file is a row, from its schema", () => {
   expect(row("notify.quiet").about).toContain("Banda's own Quiet")
 })
 
+test("words in Markdown are lines, up to their most (ADR 0165)", () => {
+  const words = rowsOf("agents.toml").find((r) => r.key === "instructions")!
+  expect(words.control).toEqual({ kind: "lines", most: 16000 })
+  expect(words.person).toBe(true)
+})
+
 test("a list of counts is some of them, and every file has rows", () => {
   const counts = rowsOf("sidebar.toml").find((r) => r.key === "bar.counts")!
   expect(counts.control.kind).toBe("many")
