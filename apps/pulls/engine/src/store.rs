@@ -38,6 +38,11 @@ pub const MIGRATIONS: &[&str] = &[
      -- Each Agent's Task, as its facts say: an Agent's tool names no
      -- Thread.
      CREATE TABLE pulls_agents (agent TEXT PRIMARY KEY, thread TEXT NOT NULL);",
+    // `auto_fix` is what the Tasks say of who waits on a pull request
+    // (ADR 0159, decision 2, amended), no longer this module's own word:
+    // a link from before waits on nothing, until it is let go of and
+    // linked again.
+    "UPDATE pulls_links SET auto_fix = 0;",
 ];
 
 /// The version of every event this module writes.
@@ -53,8 +58,36 @@ pub struct Row {
     pub auto_fix: bool,
 }
 
+/// Asks that `thread` wait on `pull`, or `waits` no longer: `watch.asked`
+/// or `watch.ended` about the pull request, which the Tasks hear. They
+/// keep who waits, and say so (`watched`).
+pub fn ask(
+    tx: &mut Tx<'_>,
+    author: Participant,
+    thread: &str,
+    pull: &PullRef,
+    waits: bool,
+) -> Result<(), Error> {
+    let kind = if waits { "watch.asked" } else { "watch.ended" };
+    let asked = serde_json::json!({ "thread": thread, "waits": waits });
+    tx.emit(kind, VERSION, Some(&pull.url()), author, &asked)?;
+    Ok(())
+}
+
+/// Keeps what the Tasks said: `thread` waits on `pull`, or no longer.
+pub fn watched(sql: &Connection, thread: &str, pull: &PullRef, waits: bool) -> Result<(), Error> {
+    sql.execute(
+        "UPDATE pulls_links SET auto_fix = ?5
+         WHERE thread = ?1 AND host = ?2 AND repo = ?3 AND number = ?4",
+        params![thread, pull.host, pull.repo, pull.number, waits],
+    )?;
+    Ok(())
+}
+
 /// Links `pull` to `thread`, unless it is linked, or `made` already
-/// linked it once. Says whether it linked it, with `pull.linked`.
+/// linked it once. Says whether it linked it, with `pull.linked`, and
+/// asks that the Task wait on one its Agent or Create PR made (ADR 0076,
+/// decision 4).
 pub fn link(
     tx: &mut Tx<'_>,
     author: Participant,
@@ -86,9 +119,9 @@ pub fn link(
     let now = tx.now();
     tx.sql().execute(
         "INSERT INTO pulls_links (thread, host, repo, number, url, by, linked_at, unlinked_at, auto_fix)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, NULL, ?8)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, NULL, 0)
          ON CONFLICT (thread, host, repo, number) DO UPDATE SET
-           url = ?5, by = ?6, linked_at = ?7, unlinked_at = NULL, auto_fix = ?8",
+           url = ?5, by = ?6, linked_at = ?7, unlinked_at = NULL, auto_fix = 0",
         params![
             thread,
             pull.host,
@@ -96,8 +129,7 @@ pub fn link(
             pull.number,
             pull.url(),
             by.word(),
-            now,
-            by.made()
+            now
         ],
     )?;
     let linked = Linked {
@@ -107,6 +139,9 @@ pub fn link(
         by,
     };
     tx.emit("pull.linked", VERSION, Some(thread), author, &linked)?;
+    if by.made() {
+        ask(tx, author, thread, pull, true)?;
+    }
     Ok(true)
 }
 
@@ -139,6 +174,7 @@ pub fn unlink(
         by: By::from_word(&by),
     };
     tx.emit("pull.unlinked", VERSION, Some(thread), author, &unlinked)?;
+    ask(tx, author, thread, pull, false)?;
     Ok(true)
 }
 

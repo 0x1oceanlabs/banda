@@ -315,8 +315,14 @@ async fn an_agent_s_gh_pr_create_links_what_it_made_once() {
     for fact in &facts {
         world.call(agent, "agents.say", fact.clone()).await.unwrap();
     }
+    // It asked that the Task wait on it, and the Tasks say it does.
+    let waits = json!({ "source": "pulls", "subject": "https://github.com/o/r/pull/7" });
+    world
+        .call(agent, "agents.say", say("wait.set", waits))
+        .await
+        .unwrap();
     let listed = world
-        .list_until(|listed| !listed["pulls"][0]["turn"].is_null())
+        .list_until(|listed| listed["pulls"][0]["auto_fix"] == true)
         .await;
     let pull = &listed["pulls"][0];
     assert_eq!(pull["number"], 7);
@@ -358,16 +364,18 @@ async fn an_agent_s_gh_pr_create_links_what_it_made_once() {
     assert!(world.list().await["pulls"].as_array().unwrap().is_empty());
 }
 
-/// What pulls said changed of the pull requests Task `thread` watches,
-/// the first first: each fact's kind and words.
+/// What pulls said of the pull request at `url`, the first first: each
+/// fact's kind and words, and each wait it asked for or ended.
 #[cfg(unix)]
-async fn news(world: &World, thread: &str) -> Vec<(String, String)> {
+async fn news(world: &World, url: &str) -> Vec<(String, String)> {
     let project = world.kernel.project(world.project).await.unwrap();
     let filter = EventFilter {
         module: Some("pulls".into()),
-        subject: Some(thread.into()),
+        subject: Some(url.into()),
         kinds: Some(
             [
+                "watch.asked",
+                "watch.ended",
                 "checks.failed",
                 "checks.passed",
                 "conflict.found",
@@ -381,7 +389,17 @@ async fn news(world: &World, thread: &str) -> Vec<(String, String)> {
     let events = project.events_after(0, filter, usize::MAX).await.unwrap();
     events
         .into_iter()
-        .map(|e| (e.kind, e.payload["notice"].as_str().unwrap().to_owned()))
+        .map(|e| {
+            let says = match e.payload["notice"].as_str() {
+                Some(notice) => notice.to_owned(),
+                None => format!(
+                    "{} {}",
+                    e.payload["thread"].as_str().unwrap(),
+                    e.payload["waits"]
+                ),
+            };
+            (e.kind, says)
+        })
         .collect()
 }
 
@@ -440,6 +458,11 @@ async fn a_watched_pull_request_says_what_changed_once_to_its_task() {
             "tool.changed",
             json!({ "item": "i1", "status": "done", "exit": { "code": 0 } }),
         ),
+        // The Tasks say it waits on the pull request, as pulls asked.
+        say(
+            "wait.set",
+            json!({ "source": "pulls", "subject": "https://github.com/o/r/pull/7" }),
+        ),
     ] {
         world.call(agent, "agents.say", fact).await.unwrap();
     }
@@ -455,19 +478,23 @@ async fn a_watched_pull_request_says_what_changed_once_to_its_task() {
     };
     until(0).await;
     tokio::time::sleep(Duration::from_millis(200)).await;
-    assert!(news(&world, "t2").await.is_empty());
+    let pull = "https://github.com/o/r/pull/7";
+    assert_eq!(news(&world, pull).await.len(), 1, "only the wait it asked");
 
     read_again(&world, on("bbbbbbb2", "OPEN")).await;
     read_again(&world, on("bbbbbbb2", "OPEN")).await;
     read_again(&world, on("bbbbbbb2", "MERGED")).await;
     assert_eq!(
-        news(&world, "t2").await,
+        news(&world, pull).await,
         [
+            ("watch.asked".to_owned(), "t2 true".to_owned()),
             (
                 "checks.failed".to_owned(),
                 "Update on #7: 1 check failed on bbbbbbb: CI/e2e.".to_owned()
             ),
             ("pull.merged".to_owned(), "Update on #7: merged.".to_owned()),
+            // Merged, it is waited on no more: after its news.
+            ("watch.ended".to_owned(), "t2 false".to_owned()),
         ]
     );
 }

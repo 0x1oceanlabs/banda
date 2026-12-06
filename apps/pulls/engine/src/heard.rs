@@ -28,6 +28,10 @@ pub const LINKS: &str = "links";
 /// card. What each listener hears, its `app.toml` declares by its name.
 pub const PUSHES: &str = "pushes";
 
+/// The name of its listener of who waits on a pull request, as the Tasks
+/// say (ADR 0159, decision 2).
+pub const WAITS: &str = "waits";
+
 /// How much of a shell call's words it keeps, to find a URL in.
 const KEPT: usize = 64 << 10;
 /// How many shell calls it follows at once.
@@ -233,6 +237,43 @@ pub async fn follow_git(mut heard: Listener, live: Arc<Live>) {
                 tracing::warn!(%error, "pulls stopped hearing git");
                 return;
             }
+        }
+    }
+}
+
+/// Keeps which Task waits on which pull request, as the Tasks say it
+/// (`wait.set`, `wait.ended`): one waited on is read with no window, and
+/// what it needs is its Agent's turn.
+pub async fn follow_waits(mut heard: Listener, live: Arc<Live>) {
+    loop {
+        let event = match heard.next().await {
+            Ok(Some(event)) => event,
+            Ok(None) => return,
+            Err(error) => {
+                tracing::warn!(%error, "pulls stopped hearing who waits");
+                return;
+            }
+        };
+        let Some(project) = heard.project() else {
+            return;
+        };
+        let ours = event.payload["source"] == "pulls";
+        let pull = event.payload["subject"]
+            .as_str()
+            .filter(|_| ours)
+            .and_then(shell::parse_url);
+        let waits = event.kind == "wait.set";
+        let ack = heard.ack(&event);
+        let kept = project.write(move |tx| {
+            tx.ack(&ack)?;
+            match (&event.subject, &pull) {
+                (Some(thread), Some(pull)) => store::watched(tx.sql(), thread, pull, waits),
+                _ => Ok(()),
+            }
+        });
+        match kept.await {
+            Ok(()) => live.poke(false),
+            Err(error) => tracing::warn!(%error, "who waits on a pull request was not kept"),
         }
     }
 }

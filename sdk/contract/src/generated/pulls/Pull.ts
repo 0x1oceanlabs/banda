@@ -22,8 +22,8 @@ owner: string,
  */
 by: By, 
 /**
- * Banda watches it for its owner (ADR 0076, decision 4): on for one
- * made in a Thread.
+ * A Task that links it waits on it, as the Tasks say (ADR 0159,
+ * decision 4): Banda tells its Agent the news of it.
  */
 auto_fix: boolean, 
 /**

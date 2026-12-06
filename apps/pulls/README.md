@@ -17,10 +17,15 @@ merge's other ways and the rest under `⋯`; a step, a comment too, is
 As it keeps a read it says what changed since the last, once, as its
 facts (ADR 0159, decision 3; `engine/src/news.rs`): `checks.failed`,
 `checks.passed`, `conflict.found`, `pull.merged`, `pull.closed`, each
-with its words in `notice`. A pull request's first read says nothing. One
-watched for its Task, `auto_fix`, as one its Agent or Create PR made is
-from the start, names that Task as the fact's subject and `thread`, and
-is read while it is open with no window open too.
+with its words in `notice`, about the pull request: the fact's subject
+is its URL, and it names no Task. A pull request's first read says
+nothing. Who waits on a pull request the Tasks keep (`agents`, ADR 0159,
+decision 4): this asks them that a Task wait on one its Agent or Create
+PR made (`watch.asked`), and that it wait no more once it is let go of,
+merged or closed (`watch.ended`). What they then say (`wait.set`,
+`wait.ended`) it keeps as `auto_fix`, a copy for two things only: such a
+pull request is read while it is open with no window open too, and what
+it needs is its Agent's turn.
 
 ## Where things are
 

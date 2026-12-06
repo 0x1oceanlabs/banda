@@ -90,7 +90,8 @@ fn fake_with(env: &[(&str, &str)]) -> Harness {
 /// notice }` writes its fact, as git's `git.acted` when a step its card
 /// asked for is done, or the browser's `browser.lent` when the Person lends
 /// a Thread a tab. Any other method writes the fact of its name, as the
-/// browser's `browser.asked`.
+/// browser's `browser.asked`. The fact is about its `subject`, or else
+/// its `thread`.
 struct Telling(&'static str, &'static str);
 
 #[async_trait::async_trait]
@@ -123,8 +124,8 @@ impl banda_kernel::Module for Telling {
             other => format!("{}.{other}", self.0),
         };
         call.command(move |tx| {
-            let thread = told["thread"].as_str();
-            tx.emit(&kind, 1, thread, by, &told)?;
+            let subject = told["subject"].as_str().or(told["thread"].as_str());
+            tx.emit(&kind, 1, subject, by, &told)?;
             Ok(())
         })
         .await?;
@@ -1398,18 +1399,26 @@ async fn what_git_did_from_the_card_shows_at_once_and_goes_before_the_next_promp
     assert_eq!(last_reply(&view), "message: You said: again", "only once");
 }
 
-/// What a Task waits on, Banda tells its Agent (ADR 0159): a pull request
-/// watched for the Task changed, so Banda's line shows in the Task and
-/// opens a turn of the Agent's, which reads the news and whose words they
-/// are. News that comes while that turn waits joins it.
+/// What a Task waits on, Banda tells its Agent (ADR 0159): an App asked
+/// that the Task wait on a pull request, which changed, so Banda's line
+/// shows in the Task and opens a turn of the Agent's, which reads the
+/// news and whose words they are. News of what no Task waits on, or
+/// waits on no longer, is told no one.
 #[tokio::test]
 async fn a_fact_a_task_waits_on_is_told_its_agent_in_a_turn_banda_opens() {
     let root = tempfile::tempdir().unwrap();
     let world = World::new(root.path()).await;
     let (thread, _) = world.finish(None, "hello").await;
     let failed = "Update on #7: every check passed on bbbbbbb.";
-    let told = json!({ "thread": thread, "notice": failed });
-    world.call(world.person(), "pulls.say", told).await.unwrap();
+    let pull = "https://github.com/acme/app/pull/7";
+    let say = |told: Value| world.call(world.person(), "pulls.say", told);
+    // No Task waits on it yet: no one is told.
+    let news = json!({ "subject": pull, "notice": failed });
+    say(news.clone()).await.unwrap();
+    let wait = |waits: bool| json!({ "subject": pull, "thread": thread, "waits": waits });
+    say(wait(true)).await.unwrap();
+    say(wait(true)).await.unwrap();
+    say(news.clone()).await.unwrap();
     let view = world
         .until(&thread, |v| {
             v.turns.len() == 2 && v.turns[1].state == TurnState::Done
@@ -1427,14 +1436,31 @@ async fn a_fact_a_task_waits_on_is_told_its_agent_in_a_turn_banda_opens() {
     // The Person may not edit or take back what Banda said.
     assert!(!view.turns[1].can.edit && !view.turns[1].can.withdraw);
 
-    // Of no Task, or a Task that is not there: no one is told.
-    let nowhere = json!({ "notice": failed });
-    world
-        .call(world.person(), "pulls.say", nowhere)
-        .await
-        .unwrap();
+    // The Task says what it waits on, and once that it no longer does.
+    say(wait(false)).await.unwrap();
+    // About another pull request, or one waited on no longer: no one is
+    // told.
+    let other = json!({ "subject": "https://github.com/acme/app/pull/8", "notice": failed });
+    say(other).await.unwrap();
+    say(news).await.unwrap();
     let (_, view) = world.finish(Some(&thread), "again").await;
     assert_eq!(view.turns.len(), 3);
+    let mut waits = Vec::new();
+    for kind in ["wait.set", "wait.ended"] {
+        for said in world.events_of(&thread, kind).await {
+            waits.push(format!("{kind} {} {}", said["source"], said["subject"]));
+        }
+    }
+    let about = format!("\"pulls\" \"{pull}\"");
+    assert_eq!(
+        waits,
+        [
+            // Said each time it is asked for, so the App has it as kept.
+            format!("wait.set {about}"),
+            format!("wait.set {about}"),
+            format!("wait.ended {about}")
+        ]
+    );
 }
 
 /// Banda bounds what it starts itself (ADR 0159, decision 8): news that
@@ -1446,8 +1472,11 @@ async fn news_joins_a_told_turn_that_waits_and_ten_in_a_row_is_the_most() {
     let world = World::new(root.path()).await;
     let slow = world.send(None, "slow please").await;
     let thread = slow["task"].clone();
+    let pull = "https://github.com/acme/app/pull/7";
+    let wait = json!({ "subject": pull, "thread": thread, "waits": true });
+    world.call(world.person(), "pulls.say", wait).await.unwrap();
     let say = |says: &str| {
-        let told = json!({ "thread": thread, "notice": says });
+        let told = json!({ "subject": pull, "notice": says });
         world.call(world.person(), "pulls.say", told)
     };
     // Its turn runs: its prompt went, with the notices before it.
