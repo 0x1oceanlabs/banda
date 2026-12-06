@@ -36,7 +36,7 @@
       "description": "Whether Banda marks the shell's prompts and commands (OSC 133), in\nbash, zsh and fish, read as each shell starts.",
       "type": "boolean",
       "x-person": true,
-      "x-class": "machine"
+      "x-class": "device"
     },
     "cursor": {
       "description": "The cursor, until a program asks for another.",
