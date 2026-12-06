@@ -70,7 +70,14 @@ pub struct AgentsSettings {
         extend("x-person" = true, "contentMediaType" = "text/markdown")
     )]
     pub instructions: Option<String>,
+    /// Whether an Agent ends the description of a pull request or issue
+    /// it opens with the line `Made in [Banda](https://banda.so)`, in
+    /// the Tasks that run on this machine. A session reads it as it opens.
+    pub signature: Option<bool>,
 }
+
+/// Whether an Agent signs what it publishes, by default.
+pub const SIGNATURE: bool = true;
 
 /// The most characters the Person's words hold (ADR 0165, decision 4).
 pub const WORDS_MOST: usize = 16_000;
@@ -142,6 +149,7 @@ impl OneFile for AgentsSettings {
             seen_after: Some(SEEN_AFTER),
             // No words of the Person's.
             instructions: Some(String::new()),
+            signature: Some(SIGNATURE),
         }
     }
 
@@ -152,6 +160,7 @@ impl OneFile for AgentsSettings {
             models: self.models.or(under.models),
             seen_after: self.seen_after.or(under.seen_after),
             instructions: self.instructions.or(under.instructions),
+            signature: self.signature.or(under.signature),
         }
     }
 
@@ -261,12 +270,27 @@ pub fn start(file: &Path, harness: &str) -> Start {
     start.unwrap_or_default()
 }
 
-/// The Person's words in `file` (ADR 0165, decision 4): none when it
-/// says none, or none that holds more than a blank, or the file is not
-/// there.
-pub fn words(file: &Path) -> Option<String> {
-    let read = banda_look::file::read_at::<AgentsSettings>(file)?;
-    read.instructions.filter(|words| !words.trim().is_empty())
+/// What `file` has a session told as it opens: whether its Agent signs
+/// what it publishes, as `signature` says, and its Person's words (ADR
+/// 0165, decision 4). It signs unless the file says not, and with no
+/// file; a file, or a `signature`, that does not read may have said not,
+/// so none signs by it. The words are none when it says none, or none
+/// that holds more than a blank.
+pub fn told(file: &Path) -> (bool, Option<String>) {
+    let Some(read) = banda_look::file::read_at::<AgentsSettings>(file) else {
+        return (!file.exists(), None);
+    };
+    let signed = (read.signature).unwrap_or_else(|| SIGNATURE && !names_signature(file));
+    let words = read.instructions.filter(|words| !words.trim().is_empty());
+    (signed, words)
+}
+
+/// Whether `file` has a `signature` key, whatever it says.
+fn names_signature(file: &Path) -> bool {
+    let table = std::fs::read_to_string(file)
+        .ok()
+        .and_then(|text| text.parse::<toml::Table>().ok());
+    table.is_some_and(|table| table.contains_key("signature"))
 }
 
 /// The accounts `file`'s `[start]` names for a new Thread (ADR 0093,
@@ -314,6 +338,33 @@ mod tests {
         let (agents, keyed, _) = resolved(Some("\nenter = \"queue\"\n"));
         assert_eq!(agents.enter, Enter::Queue);
         assert_eq!(keyed["enter"].from.line, Some(2));
+    }
+
+    #[test]
+    fn agents_sign_what_they_publish_unless_the_file_says_not() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("agents.toml");
+        let signed = |text: Option<&str>| {
+            if let Some(text) = text {
+                std::fs::write(&file, text).unwrap();
+            }
+            told(&file).0
+        };
+        assert!(signed(None), "with no file");
+        assert!(
+            signed(Some("enter = \"queue\"\n")),
+            "with a file that does not say"
+        );
+        assert!(!signed(Some("signature = false\n")));
+        // What does not read may have said not.
+        assert!(!signed(Some("signature = false\nenter = \"\n")), "a file");
+        assert!(!signed(Some("signature = \"false\"\n")), "a value");
+        // Its Person's words come with it.
+        std::fs::write(&file, "instructions = \"Answer in Russian.\"\n").unwrap();
+        assert_eq!(told(&file), (true, Some("Answer in Russian.".to_owned())));
+        let (_, keyed, problems) = resolved(Some("signature = false\n"));
+        assert_eq!(keyed["signature"].from.line, Some(1));
+        assert!(problems.is_empty());
     }
 
     #[test]

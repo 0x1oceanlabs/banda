@@ -41,6 +41,11 @@
       "x-person": true,
       "contentMediaType": "text/markdown",
       "x-class": "shared"
+    },
+    "signature": {
+      "description": "Whether an Agent ends the description of a pull request or issue\nit opens with the line `Made in [Banda](https://banda.so)`, in\nthe Tasks that run on this machine. A session reads it as it opens.",
+      "type": "boolean",
+      "x-class": "machine"
     }
   },
   "additionalProperties": false,

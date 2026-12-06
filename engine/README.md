@@ -205,7 +205,8 @@ same PR.
   `pinned` into it, through `banda settings set`; its `blocker` turns
   the desktop's ad blocker (`apps/browser/desktop/src/blocker.ts`) on and off.
   The agents module's
-  `agents.toml`, what Enter does in the composer, comes with it the same
+  `agents.toml`, what Enter does in the composer and whether Agents
+  sign what they publish (`signature`), comes with it the same
   way (ADR 0016), and so does the Tiling's `tiling.toml` (ADR 0127,
   decision 4): the Flow, a column's widths (`[columns]`: a new column's,
   one alone, the steps, a Pane's heights, stack or Deck), and rules by

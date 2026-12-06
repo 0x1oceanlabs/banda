@@ -123,8 +123,9 @@ use visuals::{Inlined, Visuals};
 
 /// The module's settings file in `~/.config/banda` (ADR 0016): how
 /// messages are sent and what a new Thread starts with, which the look
-/// resolves for the window. How a new Thread starts, and the menu of each
-/// Harness's models, are the machine's, as it runs there; what Enter does
+/// resolves for the window. How a new Thread starts, the menu of each
+/// Harness's models and whether Agents sign what they publish are the
+/// machine's, as it runs there; what Enter does
 /// and the Person's words to their Agents the Person means everywhere;
 /// the rest, as how soon a Thread counts as
 /// seen, is the device's (ADR 0101, decision 3).
@@ -139,6 +140,8 @@ const FILE: banda_look::SettingsFile = banda_look::SettingsFile::of::<sending::A
             ("start", banda_look::Class::Machine),
             // Its Harnesses' models are the machine's (ADR 0114).
             ("models", banda_look::Class::Machine),
+            // A session reads whether it signs where its Harness runs.
+            ("signature", banda_look::Class::Machine),
             ("enter", banda_look::Class::Shared),
             // The Person's words reach every Agent, wherever it runs.
             ("instructions", banda_look::Class::Shared),
