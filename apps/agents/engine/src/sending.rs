@@ -11,8 +11,8 @@
 //! reads the file itself as a Thread starts ([`start`]).
 
 use crate::model::{Mode, Offer, OptionValue, Settings};
-use banda_look::OneFile;
 use banda_look::keyed::Retired;
+use banda_look::{OneFile, Problem};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -61,7 +61,15 @@ pub struct AgentsSettings {
     /// counts as seen: 0 at once. A click or a key in it counts at once (ADR 0096,
     /// decision 3).
     pub seen_after: Option<f64>,
+    /// Your words: what every Agent reads after Banda's own, on every
+    /// Harness and account, as its Task starts or comes back (ADR 0165,
+    /// decision 4). Markdown, up to 16,000 characters.
+    #[schemars(length(max = 16000))]
+    pub instructions: Option<String>,
 }
+
+/// The most characters the Person's words hold (ADR 0165, decision 4).
+pub const WORDS_MOST: usize = 16_000;
 
 /// How long the focus stays on a Thread before it is seen, by default.
 pub const SEEN_AFTER: f64 = 2.5;
@@ -128,6 +136,7 @@ impl OneFile for AgentsSettings {
             start: None,
             models: None,
             seen_after: Some(SEEN_AFTER),
+            instructions: None,
         }
     }
 
@@ -137,6 +146,19 @@ impl OneFile for AgentsSettings {
             start: self.start.or(under.start),
             models: self.models.or(under.models),
             seen_after: self.seen_after.or(under.seen_after),
+            instructions: self.instructions.or(under.instructions),
+        }
+    }
+
+    fn check(&mut self, path: &Path, _text: &str, problems: &mut Vec<Problem>) {
+        if self
+            .instructions
+            .as_deref()
+            .is_some_and(|words| words.chars().count() > WORDS_MOST)
+        {
+            let says = "instructions holds up to 16,000 characters";
+            problems.push(Problem::of_key(path, "instructions", says));
+            self.instructions = None;
         }
     }
 
@@ -225,6 +247,14 @@ pub fn start(file: &Path, harness: &str) -> Start {
     let read = banda_look::file::read_at::<AgentsSettings>(file);
     let start = read.and_then(|settings| settings.start?.harnesses.remove(harness));
     start.unwrap_or_default()
+}
+
+/// The Person's words in `file` (ADR 0165, decision 4): none when it
+/// says none, or none that holds more than a blank, or the file is not
+/// there.
+pub fn words(file: &Path) -> Option<String> {
+    let read = banda_look::file::read_at::<AgentsSettings>(file)?;
+    read.instructions.filter(|words| !words.trim().is_empty())
 }
 
 /// The accounts `file`'s `[start]` names for a new Thread (ADR 0093,

@@ -42,6 +42,7 @@
 
 use crate::Failure;
 use crate::client::{Client, Pass};
+use banda_agents::TOLD_VARIABLE;
 use banda_kernel::{
     Code, CommandId, ENGINE_VARIABLE, Kind, Picture, Refusal, TOKEN_VARIABLE, Tool,
 };
@@ -66,9 +67,8 @@ struct Mcp {
     pass: Pass,
     /// Whether its client said `initialize`: none is told anything before.
     initialized: bool,
-    /// Whether its session took Banda's facts as its system prompt, so
-    /// its instructions say only what Banda is (ADR 0165, decision 2).
-    prompted: bool,
+    /// What it says as its `instructions` ([`instructions`]).
+    instructions: String,
     /// This session, new each time `banda mcp` starts and each time its
     /// client says `initialize`: what its tool calls' command IDs are
     /// derived from.
@@ -96,7 +96,7 @@ pub async fn serve(prompted: bool) -> Result<(), Failure> {
     let mut mcp = Mcp {
         pass,
         initialized: false,
-        prompted,
+        instructions: instructions(prompted, std::env::var(TOLD_VARIABLE).ok()),
         session: new_session(),
         connected: None,
     };
@@ -213,7 +213,7 @@ impl Mcp {
             "initialize" => {
                 self.session = new_session();
                 self.initialized = true;
-                Ok(initialize(&params, self.prompted))
+                Ok(initialize(&params, &self.instructions))
             }
             "ping" => Ok(json!({})),
             "tools/list" => self.tools().await.map(|tools| json!({ "tools": tools })),
@@ -322,14 +322,28 @@ fn command_id(session: &str, id: &Value) -> CommandId {
     }
 }
 
-fn initialize(params: &Value, prompted: bool) -> Value {
+/// What `banda mcp` says as its `instructions` (ADR 0165, decision 2):
+/// to a session that took Banda's facts as its system prompt, only what
+/// Banda is; to another, the brief, then what the engine `told` it of the
+/// session's Task in `BANDA_TOLD`: where it is, and its Person's words.
+fn instructions(prompted: bool, told: Option<String>) -> String {
+    if prompted {
+        return banda_skill::pointer().to_owned();
+    }
+    match told.filter(|told| !told.trim().is_empty()) {
+        Some(told) => format!("{}\n{}", banda_skill::brief(), told.trim_end()),
+        None => banda_skill::brief().to_owned(),
+    }
+}
+
+fn initialize(params: &Value, instructions: &str) -> Value {
     let asked = params["protocolVersion"].as_str();
     let version = asked.filter(|v| VERSIONS.contains(v)).unwrap_or(VERSION);
     json!({
         "protocolVersion": version,
         "capabilities": { "tools": { "listChanged": true } },
         "serverInfo": { "name": "banda", "version": env!("BANDA_VERSION") },
-        "instructions": if prompted { banda_skill::pointer() } else { banda_skill::brief() },
+        "instructions": instructions,
     })
 }
 
@@ -565,7 +579,7 @@ mod tests {
         Mcp {
             pass,
             initialized: false,
-            prompted: false,
+            instructions: String::new(),
             session: new_session(),
             connected: None,
         }
@@ -613,18 +627,25 @@ mod tests {
 
     #[test]
     fn it_answers_the_version_a_client_asks_for_if_it_speaks_it() {
-        let asked = |v: &str| {
-            initialize(&json!({ "protocolVersion": v }), false)["protocolVersion"].clone()
-        };
+        let asked =
+            |v: &str| initialize(&json!({ "protocolVersion": v }), "")["protocolVersion"].clone();
         assert_eq!(asked("2025-03-26"), "2025-03-26");
         assert_eq!(asked("1999-01-01"), VERSION);
-        assert_eq!(initialize(&Value::Null, false)["protocolVersion"], VERSION);
+        assert_eq!(initialize(&Value::Null, "")["protocolVersion"], VERSION);
     }
 
     #[test]
     fn a_session_told_banda_s_facts_is_not_told_them_again() {
-        let instructions = |prompted| initialize(&Value::Null, prompted)["instructions"].clone();
-        assert_eq!(instructions(false), banda_skill::brief());
-        assert_eq!(instructions(true), banda_skill::pointer());
+        assert_eq!(instructions(false, None), banda_skill::brief());
+        assert_eq!(
+            instructions(true, Some("told".into())),
+            banda_skill::pointer()
+        );
+        let told = "## Where this Task is\n\nIn web.\n";
+        let brief = instructions(false, Some(told.into()));
+        assert_eq!(
+            brief,
+            format!("{}\n{}", banda_skill::brief(), told.trim_end())
+        );
     }
 }

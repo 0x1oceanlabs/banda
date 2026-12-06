@@ -55,6 +55,7 @@ use banda_kernel::{
     AgentId, AtWork, Holes, Listener, ModuleProject, Pass, ProjectId, Refusal, Working,
 };
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::{Notify, oneshot};
@@ -85,6 +86,10 @@ pub struct Live {
     holds: Mutex<HashMap<ThreadId, Hold>>,
     /// What each Harness entry last offered on this machine.
     offers: Arc<crate::offers::Offers>,
+    /// The machine's `agents.toml`, whose `instructions` are the Person's
+    /// words a session is told (ADR 0165, decision 4); none in a test
+    /// that keeps no settings.
+    words: Option<PathBuf>,
 }
 
 /// The variables that hand a Harness process's Agents' shells their pass,
@@ -264,6 +269,7 @@ impl Live {
         pipe: Option<Pipe>,
         working: Working,
         offers: Arc<crate::offers::Offers>,
+        words: Option<PathBuf>,
     ) -> Live {
         Live {
             hosts: Hosts::new(idle),
@@ -277,6 +283,7 @@ impl Live {
             working,
             holds: Mutex::default(),
             offers,
+            words,
         }
     }
 
@@ -299,9 +306,11 @@ impl Live {
     /// `banda mcp` as `agent`'s session of `thread` in `project` starts it,
     /// with a new pass that names the Thread (ADR 0019; ADR 0083, decision
     /// 2), and the entry `harness`, which runs it, which the session's
-    /// process holds while the session is open in it; and, when the
-    /// session takes a system prompt (`prompted`), what Banda tells its
-    /// Agent there: its facts, and where its Task is (ADR 0165).
+    /// process holds while the session is open in it; and what Banda
+    /// tells its Agent (ADR 0165): when the session takes a system prompt
+    /// (`prompted`), its facts there, then where its Task is and its
+    /// Person's words; else these last two after the brief its `banda
+    /// mcp` says.
     pub fn banda(
         &self,
         project: &ModuleProject,
@@ -311,16 +320,17 @@ impl Live {
         prompted: bool,
     ) -> Option<Reach> {
         let pipe = self.pipe.as_ref()?;
-        let (program, pass) = pipe.program(project, agent, thread, harness, prompted)?;
-        let prompt = prompted.then(|| {
-            let (name, machine) = (project.name(), pipe.machine());
-            let at = prompt::Where {
-                project: (!project.scratch()).then_some(name.as_str()),
-                copy: project.copy(),
-                machine: machine.as_deref(),
-            };
-            prompt::text(pipe.facts, &at)
-        });
+        let (name, machine) = (project.name(), pipe.machine());
+        let at = prompt::Where {
+            project: (!project.scratch()).then_some(name.as_str()),
+            copy: project.copy(),
+            machine: machine.as_deref(),
+        };
+        let words = (self.words.as_deref()).and_then(crate::sending::words);
+        let told = prompt::told(&at, words.as_deref());
+        let prompt = prompted.then(|| prompt::text(pipe.facts, &told));
+        let program = pipe.program(project, agent, thread, harness, (!prompted).then_some(told));
+        let (program, pass) = program?;
         Some(Reach {
             program,
             pass,
@@ -872,6 +882,7 @@ mod tests {
             None,
             working,
             Arc::default(),
+            None,
         ))
     }
 

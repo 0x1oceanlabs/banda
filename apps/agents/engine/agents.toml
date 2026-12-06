@@ -29,6 +29,13 @@
 # at once too.
 # seen-after = 2.5
 
+# Your words: what every Agent reads after Banda's own, on every Harness
+# and account, as its Task starts or comes back (ADR 0165). Markdown, up
+# to 16,000 characters; a Project's words come after them.
+# instructions = """
+# Answer in Russian. Show a comparison as a table.
+# """
+
 # What Enter does with a message written while the Agent works: "steer",
 # into the turn, so the Agent reads it as it works, or "queue", so it
 # waits until the turn ends. Ctrl+Enter (⌘+Enter on a Mac) does the other.

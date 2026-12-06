@@ -1301,13 +1301,58 @@ async fn a_harness_that_takes_no_system_prompt_gets_the_brief_from_banda_mcp() {
         ("FAKE_AGENT_MCP", mcp.to_str().unwrap()),
         ("FAKE_AGENT_NO_PROMPT", "1"),
     ]);
-    let world = World::new_with(root.path(), Agents::new(fake).piped(pipe)).await;
+    // The Person's words go to it as to any (ADR 0165, decision 4).
+    let config = root.path().join("config");
+    std::fs::create_dir_all(&config).unwrap();
+    let words = "instructions = \"\"\"\nAnswer in Russian.\n\"\"\"\n";
+    std::fs::write(config.join("agents.toml"), words).unwrap();
+    let agents = Agents::new(fake).config_in(config).piped(pipe);
+    let world = World::new_with(root.path(), agents).await;
     ask_session(&world, None).await;
     let read = |file: &PathBuf| -> Value {
         serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap()
     };
     assert_eq!(read(&shells)["prompt"], Value::Null);
-    assert_eq!(read(&mcp)[0]["args"], json!(["mcp"]));
+    let server = &read(&mcp)[0];
+    assert_eq!(server["args"], json!(["mcp"]));
+    // Its `banda mcp` says them after the brief, with where its Task is.
+    let env = server["env"].as_array().unwrap();
+    let told = env
+        .iter()
+        .find(|v| v["name"] == "BANDA_TOLD")
+        .expect("told");
+    let told = told["value"].as_str().unwrap();
+    assert!(told.starts_with("## Where this Task is\n\n"), "{told}");
+    assert!(told.ends_with("\n## Your Person's words\n\nAnswer in Russian.\n"));
+}
+
+/// A Harness that takes a system prompt reads its Person's words in it,
+/// after Banda's facts and where its Task is (ADR 0165, decision 4).
+#[tokio::test]
+async fn the_persons_words_follow_banda_s_facts_in_the_system_prompt() {
+    let root = tempfile::tempdir().unwrap();
+    let shells = root.path().join("shells.json");
+    let pipe = Pipe {
+        program: PathBuf::from("/bin/banda"),
+        engine: "ws://127.0.0.1:4000/ws".to_owned(),
+        facts: "# Banda",
+        named: None,
+    };
+    let config = root.path().join("config");
+    std::fs::create_dir_all(&config).unwrap();
+    let words = "instructions = \"Answer in Russian.\"\n";
+    std::fs::write(config.join("agents.toml"), words).unwrap();
+    let fake = harnesses_with(&[("FAKE_AGENT_SHELLS", shells.to_str().unwrap())]);
+    let agents = Agents::new(fake).config_in(config).piped(pipe);
+    let world = World::new_with(root.path(), agents).await;
+    ask_session(&world, None).await;
+    let told: Value = serde_json::from_slice(&std::fs::read(&shells).unwrap()).unwrap();
+    let prompt = told["prompt"].as_str().expect("a system prompt");
+    assert!(
+        prompt.starts_with("# Banda\n\n## Where this Task is\n\n"),
+        "{prompt}"
+    );
+    assert!(prompt.ends_with("\n## Your Person's words\n\nAnswer in Russian.\n"));
 }
 
 /// Sends `text` in a new Thread and waits for its turn to fail.
