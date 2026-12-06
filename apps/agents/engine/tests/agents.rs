@@ -6565,8 +6565,26 @@ async fn threads_one_thread_send_show_visual_and_preview_visual_are_an_agents_to
                 "kind": "call",
                 "description": "The Tasks of this Project, the latest first: each one's ID, \
                     title and Harness, what it was last asked, how its latest turn stands, and \
-                    the Questions it waits on.",
-                "schema": { "type": "object", "properties": {} },
+                    the Questions it waits on. With `scope: person`, those of your Person's \
+                    other Projects on this machine too, as short cards: the Tasks you may \
+                    `send` to by their Project.",
+                "schema": {
+                    "type": "object",
+                    "properties": { "scope": { "$ref": "#/$defs/Scope", "default": "project" } },
+                    "description": "What `tasks` takes. None at all lists this Project's.",
+                    "$defs": { "Scope": {
+                        "oneOf": [
+                            { "type": "string", "const": "project", "description": "This Project's." },
+                            {
+                                "type": "string",
+                                "const": "person",
+                                "description": "Your Person's, of every Project of this machine: \
+                                    the others' as\nshort cards, in `elsewhere`."
+                            }
+                        ],
+                        "description": "Whose Tasks `tasks` lists (ADR 0166, decision 4)."
+                    } }
+                },
                 "was": ["threads"]
             },
             {
@@ -7188,6 +7206,37 @@ async fn an_agent_writes_neither_over_a_persons_question_nor_into_another_projec
         .await
         .unwrap_err();
     assert_eq!(refused.code, Code::Forbidden);
+}
+
+#[tokio::test]
+async fn an_agent_finds_the_tasks_of_its_persons_other_projects() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let (a, va) = work.finish(None, "hello").await;
+    let (b, _) = home.finish(None, "hi there").await;
+    let agent_a = agent_of(&va);
+
+    // This Project's alone, as before, whatever it is sent.
+    for params in [Value::Null, json!({}), json!({ "scope": "project" })] {
+        let listed = work.call(agent_a, "agents.tasks", params).await.unwrap();
+        assert_eq!(listed["tasks"][0]["id"], a);
+        assert!(listed.get("elsewhere").is_none(), "{listed}");
+    }
+    // The Person's: Home's Task as a card, and not this Project's again.
+    let scope = json!({ "scope": "person" });
+    let listed = work.call(agent_a, "agents.tasks", scope).await.unwrap();
+    assert_eq!(listed["tasks"][0]["id"], a);
+    let cards = listed["elsewhere"].as_array().unwrap();
+    assert_eq!(cards.len(), 1, "{listed}");
+    assert_eq!(cards[0]["task"], b);
+    assert_eq!(cards[0]["project"], json!(home.project));
+    assert_eq!(cards[0]["project_name"], "Home");
+    assert_eq!(cards[0]["harness"], "fake");
+    assert_eq!(cards[0]["state"], "settled");
+    // The card is how it finds the Task it asks.
+    let ask = json!({ "thread": b, "project": home.project, "text": "count" });
+    work.call(agent_a, "agents.send", ask).await.unwrap();
 }
 
 #[tokio::test]

@@ -145,7 +145,10 @@ The kernel holds only what every module needs, and it names no module.
   once, by the author's rights there with no trust, walled in that
   Project, and the handler reads where it came from
   (`Call::delivered_from`). It is the wall's one door for an Agent's
-  words, and the module's rules decide what it takes.
+  words, and the module's rules decide what it takes. A call that reads
+  there goes by the same door with no receipt (decision 4), to the
+  Projects `ModuleProject::neighbours` names: this machine's other open
+  ones of the same Person.
 - **This machine** (ADR 0025, decision 1). A module whose data holds
   every Project's, as the workspaces do, is the machine's
   (`Module::scope`). The kernel keeps one more store like a Project's for

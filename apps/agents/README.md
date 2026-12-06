@@ -588,7 +588,10 @@ PR.
   Projects, so no circle closes across Projects either. The Harness reads
   the other Project's name and ID. As the turn ends, its answer goes from
   the outbox (`answer-elsewhere`, replayed after a restart, arriving
-  once by its receipt) to `agents.answered` there.
+  once by its receipt) to `agents.answered` there. An Agent finds the
+  Task with `tasks(scope: person)`: the other Projects' Tasks as short
+  cards (title, Project, Harness, state, the Plan's line), each Project
+  listing its own by the same door, those archived left out.
 - **A turn says what a Person may do with it** (`can`, ADR 0014): stop
   it, try it again, change, take back or send its message now, or send a
   message into it. `rules::can` asks `next` what it accepts, and the

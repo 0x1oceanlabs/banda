@@ -1101,15 +1101,17 @@ impl ModuleProject {
         self.project.manifest.lock().unwrap().instructions.clone()
     }
 
-    /// Carries `method`, a command of this module named without its
+    /// Carries `method`, a method of this module named without its
     /// prefix, to the same module in `to`, another open Project of this
     /// machine, for `author`: what an effect of this Project delivers
-    /// there, as an Agent's message to a Task of another Project (ADR
-    /// 0166, decisions 3 and 6). The way is the router's for a command:
+    /// there, as an Agent's message to a Task of another Project, or what
+    /// a call reads there, as its Tasks (ADR 0166, decisions 3, 4 and 6).
+    /// The way is the router's:
     ///
     /// - only a method the module says arrives so ([`Module::arrives`]);
-    /// - it keeps a receipt there under `command`, so an effect run again
-    ///   delivers once, and gets the answer it got;
+    /// - a command comes with its ID, a call with none: a command keeps
+    ///   a receipt there under `command`, so an effect run again delivers
+    ///   once, and gets the answer it got;
     /// - the access rule runs there, by `author`'s rights in `to` with no
     ///   trust, and the module's handler decides the rest;
     /// - the call is walled in `to`, and says it came from here
@@ -1119,7 +1121,7 @@ impl ModuleProject {
     pub async fn deliver(
         &self,
         to: ProjectId,
-        command: CommandId,
+        command: Option<CommandId>,
         method: &str,
         author: Participant,
         params: Value,
@@ -1140,30 +1142,63 @@ impl ModuleProject {
             Refusal::app_unavailable(format!("{} does not run in that Project.", self.module))
         })?;
         let name = format!("{}.{method}", self.module);
-        let (Some(right), Some(Kind::Command)) = (module.right(method), module.kind(method)) else {
-            return Err(Refusal::invalid(format!("There is no command \"{name}\".")));
+        let (Some(right), Some(kind)) = (module.right(method), module.kind(method)) else {
+            return Err(Refusal::invalid(format!("There is no method \"{name}\".")));
         };
+        match (kind, command) {
+            (Kind::Command, Some(_)) | (Kind::Call, None) => {}
+            _ => {
+                return Err(Refusal::invalid(format!(
+                    "{name} does not arrive so: a command comes with its ID, a call with none."
+                )));
+            }
+        }
         if !module.arrives(method) {
             return Err(Refusal::forbidden(format!(
                 "{name} takes nothing from another Project."
             )));
         }
         let scope = self.beside(there.clone())?;
-        let receipt = scope.receipt(command, &name, author, &params);
         let allowed = access::decide(&author, right, there.owner(), false);
         let wall = Wall {
             project: to,
             sees_others: there.sees_others(),
         };
-        let kept = receipt.clone();
-        let run = || async move {
-            let call = Call::new(author, scope, name, Some(kept), Some(wall), None, None)
+        let receipt = command.map(|command| scope.receipt(command, &name, author, &params));
+        let call = |receipt| {
+            Call::new(author, scope, name, receipt, Some(wall), None, None)
                 .delivered(from)
-                .reaching(projects);
-            module.call(call, method, params).await
+                .reaching(projects)
         };
+        let Some(receipt) = receipt else {
+            allowed?;
+            return module.call(call(None), method, params).await;
+        };
+        let kept = receipt.clone();
+        let run = || async move { module.call(call(Some(kept)), method, params).await };
         let answer = there.store().run_command(receipt, allowed, run).await;
         answer.map(|answer| answer.value)
+    }
+
+    /// The other open Projects of this machine that this one's Person has,
+    /// by ID and name, where [`ModuleProject::deliver`] reaches (ADR 0166,
+    /// decision 4); one in No Project by an empty name. None for a module
+    /// of the machine.
+    pub async fn neighbours(&self) -> Vec<(ProjectId, String)> {
+        let projects = (self.project.machine.as_ref())
+            .and_then(|machine| machine.projects.as_ref()?.upgrade());
+        let Some(projects) = projects else {
+            return Vec::new();
+        };
+        let (here, owner) = (self.id(), self.owner());
+        let projects = projects.read().await;
+        let open = projects.values().filter_map(|entry| match entry {
+            Entry::Open(project) if project.id != here && project.owner() == owner => {
+                Some((project.id, project.manifest.lock().unwrap().name.clone()))
+            }
+            _ => None,
+        });
+        open.collect()
     }
 
     /// The same module in `other`, as a call that reaches it from this
