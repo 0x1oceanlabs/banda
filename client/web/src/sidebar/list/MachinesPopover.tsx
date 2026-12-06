@@ -1,14 +1,15 @@
 /**
  * The machines in the sidebar's foot (ADR 0098, decisions 18 and 21, as
- * Roma drew them again on 2026-12-05; #2036, stage 6): one icon, and one
- * dot at its corner for them all, green while the Window reaches every
- * machine, grey while it does not reach one, and a call's colour while
- * one asks to sign in or refuses. Which one, its tooltip says, and a
- * screen reader hears them all. A click lists them, each with how it stands,
- * its battery and whether it stays awake (ADR 0097), as its card says
- * them (`MachineCard`), Start where Banda is stopped there, and
- * Machines…, which opens their settings. Only with another machine in
- * `hosts.toml`: one alone has nothing to tell apart.
+ * Roma drew them again on 2026-12-05 and 2026-12-06; #2036, stage 6): one
+ * dot for them all, with no icon. It is green unless a machine needs the
+ * Person: one that asks to sign in, or refuses, takes a call's colour and
+ * says so beside the dot, "mac asks". A machine asleep or away is no
+ * matter, as a Mac shut for the night: its tooltip and the list say it,
+ * the dot does not. A screen reader hears them all. A click lists them,
+ * each with how it stands, its battery and whether it stays awake (ADR
+ * 0097), as its card says them (`MachineCard`), Start where Banda is
+ * stopped there, and Machines…, which opens their settings. Only with
+ * another machine in `hosts.toml`: one alone has nothing to tell apart.
  */
 import { type ReactNode, useCallback } from "react"
 import type { Named } from "@banda/contract/machines"
@@ -32,7 +33,7 @@ import {
   useHosts,
   useNowOf,
 } from "@banda/core/react"
-import { ServerIcon, SettingsIcon } from "lucide-react"
+import { SettingsIcon } from "lucide-react"
 import { useOpenUpdates } from "../../bar/update/heard"
 import { useTurnsOn } from "../../calls/battery"
 import {
@@ -63,6 +64,10 @@ const WORST: readonly Standing[] = ["refused", "asks", "away", "live"]
 const together = (standings: readonly Standing[]): Standing =>
   WORST.find((standing) => standings.includes(standing)) ?? "live"
 
+/** Whether a machine calls the Person: it asks to sign in, or refuses. */
+const calls = (standing: Standing) =>
+  standing === "asks" || standing === "refused"
+
 export function MachinesPopover() {
   const hosts = useHosts()
   const here = useHereNamed() ?? THIS_MACHINE
@@ -78,7 +83,12 @@ export function MachinesPopover() {
   )
   if (hosts.length === 0) return null
   const words = said.split("\n")
-  const standing = together(hosts.map((host) => standingOf(host.state)))
+  const standings = hosts.map((host) => standingOf(host.state))
+  const standing = together(standings)
+  // Only what calls the Person shows: one away is no matter.
+  const call = calls(standing)
+  const calling = standings.filter(calls).length
+  const caller = hosts[standings.indexOf(standing)]
   const named = [
     `${here.name}, ${HERE}`,
     ...hosts.map((host, at) => `${host.named.name}, ${words[at]}`),
@@ -89,20 +99,31 @@ export function MachinesPopover() {
         render={
           <Button
             variant="ghost"
-            size="icon-sm"
+            size={call ? "sm" : "icon-sm"}
             aria-label={`Machines: ${named}`}
             // The other machines, each as it stands: this one is here.
             title={hosts
               .map((host, at) => `${host.named.name} · ${words[at]}`)
               .join(", ")}
             data-machines=""
+            // How they stand, away too, though the dot shows only a call.
             data-standing={standing}
-            className="relative ml-auto text-muted-foreground"
+            className={cn(
+              "ml-auto text-muted-foreground",
+              call && "max-w-40 gap-1.5",
+              standing === "asks" && "text-attention",
+              standing === "refused" && "text-destructive"
+            )}
           />
         }
       >
-        <ServerIcon />
-        <Light standing={standing} className="absolute right-1 bottom-1" />
+        <Light standing={call ? standing : "live"} className="size-2" />
+        {call && caller && (
+          <span className="truncate">
+            {caller.named.name} {standing}
+            {calling > 1 && ` +${calling - 1}`}
+          </span>
+        )}
       </PopoverTrigger>
       <PopoverContent side="top" align="end" className="w-72 gap-0 p-1">
         <PopoverTitle className="sr-only">Machines</PopoverTitle>

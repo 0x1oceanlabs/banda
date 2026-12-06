@@ -498,6 +498,30 @@
         background: var(--hover);
         color: var(--foreground);
       }
+      .m-solo {
+        margin-left: auto;
+        display: inline-flex;
+        min-width: 28px;
+        height: 28px;
+        padding: 0 10px;
+        gap: 6px;
+        align-items: center;
+        justify-content: center;
+        border-radius: var(--control-radius);
+        font-size: var(--meta-size);
+        color: var(--muted-foreground);
+      }
+      .m-solo:hover {
+        background: var(--hover);
+        color: var(--foreground);
+      }
+      .m-solo .b-dot {
+        width: 8px;
+        height: 8px;
+      }
+      .m-solo .is-asks-word {
+        color: var(--attention);
+      }
       .m-trio {
         display: flex;
         gap: 16px;
@@ -574,6 +598,18 @@
           по-русски. Мой выбор отмечен.
         </p>
       </header>
+      <section>
+        <h2>6 декабря: без иконки, одна точка</h2>
+        <p class="note">
+          «Мне только сама иконка не нравится, может просто точку оставить».
+          Значок сервера уходит; кнопка машин остаётся на том же месте, справа в
+          подножии, с той же подсказкой и тем же окошком по клику. Рома выбрал
+          E, с поправкой: «мак спит, и это норм» — машина, которая не отвечает,
+          точку не меняет и слов не даёт; они только у той, что просит войти или
+          отказала.
+        </p>
+        <div class="variants" id="dot"></div>
+      </section>
       <section>
         <h2>Что выбрал Рома, 5 декабря: одна иконка</h2>
         <p class="note">
@@ -816,6 +852,39 @@
         "Занимает места как любая кнопка подножия, сколько бы машин ни было. Зелёная точка остаётся: она значит «все машины на связи».",
         "Выбор Ромы"
       )
+      // 6 December: no icon, the dot alone.
+      const solo = (state, tip, words = "") =>
+        `<button class="m-solo" title="${tip}">${dot(state)}${words}</button>`
+      const three = (make) =>
+        `<div class="m-trio">${lab("все на связи", list + foot(make("", "Machines: 4, all live")))}${lab("mac не отвечает", list + foot(make("is-away", "Machines: mac away", "mac away")))}${lab("ci-runner просит войти", list + foot(make("is-asks", "Machines: ci-runner asks", "ci-runner asks")))}</div>`
+      document.getElementById("dot").innerHTML =
+        variant(
+          "d",
+          "D. Только точка",
+          three((state, tip) => solo(state, tip)),
+          "Одна точка 8 px в кнопке того же размера, что Settings и View. Короче не бывает. Но серая точка сама не говорит, что не так: это скажет подсказка или окошко по клику."
+        ) +
+        variant(
+          "e",
+          "E. Точка, а слова — только когда что-то не так",
+          three((state, tip, words) =>
+            solo(
+              state,
+              tip,
+              words
+                ? `<span class="${state === "is-asks" ? "is-asks-word" : ""}">${words}</span>`
+                : ""
+            )
+          ),
+          "Пока все на связи — одна точка, как в D. Когда машина не отвечает или просит войти, рядом появляется её имя и что с ней, оранжевым, если нужен ты. Тихо, когда всё хорошо, и понятно без наведения, когда нет.",
+          true
+        ) +
+        variant(
+          "f",
+          "F. Точка и число машин",
+          three((state, tip) => solo(state, tip, "4")),
+          "Точка и сколько машин в сети. Число почти всегда одно и то же, так что говорит мало."
+        )
       document.getElementById("pop").innerHTML = pop
 
       BandaIcons.scan()

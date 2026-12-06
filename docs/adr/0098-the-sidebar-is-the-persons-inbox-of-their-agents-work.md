@@ -303,7 +303,12 @@ From the audit (`2-code.md`):
       call's colour while one asks to sign in or refuses. Its tooltip
       says how each other machine stands; the click lists them as
       before. The mock is
-      [`docs/research/2026-12-05-sidebar-machines`](../research/2026-12-05-sidebar-machines/mock.html)._
+      [`docs/research/2026-12-05-sidebar-machines`](../research/2026-12-05-sidebar-machines/mock.html).
+      Amended again 2026-12-06 by Roma ("only the dot"; "a Mac asleep
+      is no problem"): no icon, the dot alone. It stays green while a
+      machine is away, as one asleep is no matter; only one that asks
+      or refuses takes a call's colour and its words beside the dot,
+      "mac asks"._
     - The bar's logo shows offline only for a machine away with Agents at
       work.
 
