@@ -144,7 +144,9 @@ pub fn turn_ended(
         wait(tx, by, waiter, TASK, &subject, false)?;
     }
     let asked = match turn.opener {
-        Opener::Asked => store::asker_of_turn(tx.sql(), turn.id)?.map(|asker| asker.place),
+        Opener::Asked if !watching.is_empty() => {
+            store::asker_of_turn(tx.sql(), turn.id)?.map(|asker| asker.place)
+        }
         _ => None,
     };
     for watcher in watching {
@@ -163,7 +165,10 @@ pub fn task_gone(tx: &mut Tx<'_>, by: Participant, thread: ThreadId) -> Result<(
         wait(tx, by, waiter, TASK, &subject, false)?;
     }
     let watching = store::take_watchers(tx.sql(), thread)?;
-    if let Some((_, agent)) = store::title_and_agent(tx.sql(), thread)? {
+    if watching.is_empty() {
+        return Ok(());
+    }
+    if let Some(agent) = store::agent_of(tx.sql(), thread)? {
         for watcher in watching {
             elsewhere::end_watch(tx, agent, thread, watcher, None)?;
         }
