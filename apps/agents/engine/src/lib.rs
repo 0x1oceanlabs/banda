@@ -61,6 +61,7 @@ mod rules;
 mod search;
 pub mod sending;
 mod skills;
+mod standing;
 mod store;
 mod switching;
 mod time_comes;
