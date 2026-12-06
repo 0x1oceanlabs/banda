@@ -272,7 +272,6 @@ them says what they are to do. Update it as a step starts, is done or
 comes to wait, and before you end a turn. A small Task needs none, and
 your own to-do list of a turn is not it.
 
-<!-- brief -->
 ## Your Person's other Tasks
 
 Your Person's other Tasks are yours to reach, in your Project and in
@@ -285,6 +284,7 @@ never by your Harness's own messages between sessions: your Person
 sees what goes through Banda. Your sub-agents and teammates stay
 yours to write to.
 
+<!-- brief -->
 ## Waiting
 
 Banda watches a pull request you open in your Task, and starts your
