@@ -10,9 +10,10 @@
 //! the window's (`counted.test.ts` in the agents Pane).
 //! Pure: the caller brings the lists and the time.
 
-use crate::model::{ListedThread, ThreadId, TurnState};
-use crate::rules::later::{asleep, woke_by_itself};
+use crate::model::{ListedThread, ThreadId};
+use crate::rules::later::asleep;
 use crate::rules::title::{one_line, start};
+use crate::standing::{Calls, Stand, Stands, stands, woke_at};
 use banda_kernel::ProjectId;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -52,35 +53,20 @@ impl CountedAs {
 /// What `thread` counts as at `now`, or nothing: it rests, or its Person
 /// put it away, asleep under a Later or archived, which the bar leaves out.
 /// What it asks, its work and its latest turn come before a wake, as the
-/// window's `standOf` has them.
+/// window's `standOf` has them: where it stands is said in `standing.rs`.
 pub fn counted(thread: &ListedThread, now: i64, holds: bool) -> Option<CountedAs> {
-    let sleeps = (thread.later.as_ref()).is_some_and(|later| asleep(later, now));
-    if sleeps || thread.is_archived() {
-        return None;
-    }
-    if !thread.asking.is_empty() {
-        return Some(CountedAs::Asking);
-    }
-    // A sub-agent at work after its turn ended keeps the Thread at work
-    // (ADR 0103, decision 19).
-    if thread.works() {
-        return Some(CountedAs::Working);
-    }
-    // Seen, or nothing to see: a wake, or else a step that waits, where
-    // `holds` keeps such a Task its Person's.
-    let held = (holds && waits(thread).is_some()).then_some(CountedAs::Held);
-    let woke = (woke_at(thread, now).map(|_| CountedAs::Woke)).or(held);
-    let Some(latest) = thread.latest.as_ref() else {
-        return woke;
-    };
-    if thread.seen == Some(latest.turn) {
-        return woke;
-    }
-    match latest.state {
-        TurnState::Done => Some(CountedAs::Done),
-        TurnState::Failed | TurnState::Interrupted => Some(CountedAs::Failed),
-        // Its Person stopped it: nothing to tell them of the turn.
-        _ => woke,
+    match stands(thread, now, holds) {
+        Stands {
+            stand: Stand::Working,
+            ..
+        } => Some(CountedAs::Working),
+        Stands { calls, .. } => calls.map(|calls| match calls {
+            Calls::Asking => CountedAs::Asking,
+            Calls::Failed => CountedAs::Failed,
+            Calls::Done => CountedAs::Done,
+            Calls::Woke => CountedAs::Woke,
+            Calls::Held => CountedAs::Held,
+        }),
     }
 }
 
@@ -96,16 +82,6 @@ pub fn shown_title(thread: &ListedThread) -> &str {
 /// they are to do; none while none waits.
 fn waits(thread: &ListedThread) -> Option<&str> {
     crate::plans::waits(&thread.thread.plan).map(|step| step.needs.as_deref().unwrap_or_default())
-}
-
-/// When `thread` woke from its Later by itself, at `now`, while its
-/// Person has not seen it wake; none otherwise (`wokeAt` in the window).
-fn woke_at(thread: &ListedThread, now: i64) -> Option<i64> {
-    let later = thread.later.as_ref()?;
-    if later.woke_seen.is_some() || !woke_by_itself(later, now) {
-        return None;
-    }
-    later.woke.map_or(later.until, |woke| Some(woke.at))
 }
 
 /// The most of a Thread's own words a row carries, in characters: a line
@@ -270,6 +246,7 @@ pub const KINDS: [&str; 21] = [
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::TurnState;
     use crate::model::{
         Archived, Fact, Later, LatestTurn, ThreadSummary, TurnId, Wake, Woke, WokeSeen,
     };
@@ -585,5 +562,21 @@ mod tests {
         assert!(unknown.unwrap_err().to_string().contains("unknown variant"));
         // A reply that grows changes no count, and is read again on none.
         assert!(!KINDS.contains(&"reply.grew"));
+    }
+
+    /// Where a Task stands when the bar counts nothing of it.
+    #[test]
+    fn a_task_the_bar_leaves_out_still_stands_somewhere() {
+        let open = thread("Open", 100);
+        assert_eq!(stands(&open, 1_000, true).stand, Stand::Open);
+        let done = turn(thread("Seen", 100), TurnState::Done, 50);
+        assert_eq!(stands(&done, 1_000, true).calls, Some(Calls::Done));
+        let seen = ListedThread {
+            seen: done.latest.as_ref().map(|latest| latest.turn),
+            ..done
+        };
+        assert_eq!(stands(&seen, 1_000, true).stand, Stand::Open);
+        let stopped = turn(thread("Stopped", 100), TurnState::Stopped, 50);
+        assert_eq!(stands(&stopped, 1_000, true).stand, Stand::Open);
     }
 }
