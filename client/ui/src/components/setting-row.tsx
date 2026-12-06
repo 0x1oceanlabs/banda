@@ -83,6 +83,7 @@ export function RowFrame({
   where,
   onReset,
   wrong,
+  wide,
   children,
 }: {
   /** What a link names it by. */
@@ -100,6 +101,9 @@ export function RowFrame({
   onReset?: () => void
   /** What was wrong, a message a line; each once. */
   wrong?: readonly string[]
+  /** Its control takes the row's width, under what it is: a text of
+   * lines. */
+  wide?: boolean
   /** Its control. */
   children: ReactNode
 }) {
@@ -134,8 +138,9 @@ export function RowFrame({
             <Undo2Icon />
           </Button>
         )}
-        <div className="flex shrink-0 items-center">{children}</div>
+        {!wide && <div className="flex shrink-0 items-center">{children}</div>}
       </div>
+      {wide && children}
       {[...new Set(wrong ?? [])].map((message) => (
         <p key={message} role="alert" className="text-meta text-destructive">
           {message}

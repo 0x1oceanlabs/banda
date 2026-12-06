@@ -13,6 +13,7 @@ import { Input } from "@banda/ui/components/input"
 import { Choice, Many, RowFrame } from "@banda/ui/components/setting-row"
 import { Slider } from "@banda/ui/components/slider"
 import { Switch } from "@banda/ui/components/switch"
+import { Textarea } from "@banda/ui/components/textarea"
 import { useWrite } from "@banda/ui/hooks/use-write"
 import { cn } from "@banda/ui/lib/utils"
 import type { CustomRow, SettingsWriter } from "@banda/ui/settings"
@@ -67,6 +68,7 @@ export function SettingRow({
       from={setting?.from}
       onReset={reset}
       wrong={[...problems.map((p) => p.message), ...refused]}
+      wide={row.control.kind === "lines"}
     >
       {Custom ? (
         <Custom
@@ -165,6 +167,16 @@ function Control({
           onCommit={(text) =>
             onSet(control.kind === "text" ? tomlOf(text) : text)
           }
+        />
+      )
+    case "lines":
+      return (
+        <Lines
+          label={row.title}
+          value={value}
+          most={control.most}
+          where={`Written to ${row.file} as you leave it`}
+          onCommit={(text) => onSet(tomlOf(text))}
         />
       )
     case "file":
@@ -288,5 +300,55 @@ export function Field({
       }}
       {...input}
     />
+  )
+}
+
+/** A text of lines, in Markdown, as a Person's words to their Agents: a
+ * field the row's width, written as the Person leaves it, and how many
+ * characters it holds of the `most` it may. Empty is none. */
+export function Lines({
+  label,
+  value,
+  most,
+  where,
+  placeholder,
+  onCommit,
+}: {
+  label: string
+  value?: JsonValue
+  most?: number
+  /** Where it is kept, said under it. */
+  where: string
+  placeholder?: string
+  onCommit: (text: string) => void
+}) {
+  const shown = typeof value === "string" ? value : ""
+  const [count, setCount] = useState([...shown].length)
+  const over = most !== undefined && count > most
+  return (
+    <div className="flex flex-col gap-1.5 pt-1">
+      <Textarea
+        // A new value from the file starts the field afresh.
+        key={shown}
+        aria-label={label}
+        aria-invalid={over || undefined}
+        defaultValue={shown}
+        placeholder={placeholder}
+        className="min-h-24 font-mono text-meta"
+        onChange={(event) => setCount([...event.currentTarget.value].length)}
+        onBlur={(event) => {
+          const text = event.currentTarget.value
+          if (text !== shown && !over) onCommit(text)
+        }}
+      />
+      <div className="flex justify-between gap-3 text-meta text-muted-foreground">
+        <span>{where}</span>
+        {most !== undefined && (
+          <span className={cn("tabular-nums", over && "text-destructive")}>
+            {count.toLocaleString("en")} / {most.toLocaleString("en")}
+          </span>
+        )}
+      </div>
+    </div>
   )
 }

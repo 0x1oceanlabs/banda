@@ -61,10 +61,14 @@ pub struct AgentsSettings {
     /// counts as seen: 0 at once. A click or a key in it counts at once (ADR 0096,
     /// decision 3).
     pub seen_after: Option<f64>,
-    /// Your words: what every Agent reads after Banda's own, on every
-    /// Harness and account, as its Task starts or comes back (ADR 0165,
-    /// decision 4). Markdown, up to 16,000 characters.
-    #[schemars(length(max = WORDS_MOST))]
+    /// Every Agent reads them after Banda's own, on every Harness and
+    /// account, as its Task starts or comes back. Markdown.
+    // ADR 0165, decision 4.
+    #[schemars(
+        title = "Your words",
+        length(max = WORDS_MOST),
+        extend("x-person" = true, "contentMediaType" = "text/markdown")
+    )]
     pub instructions: Option<String>,
 }
 

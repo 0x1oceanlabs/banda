@@ -38,6 +38,10 @@ export type Schema = {
   minimum?: number
   maximum?: number
   multipleOf?: number
+  maxLength?: number
+  /** Of a string: what its words are written in. `text/markdown` is a
+   * text of lines, as a Person's words to their Agents. */
+  contentMediaType?: string
   $defs?: { [name: string]: Schema }
   /** Of a file, and of a top-level key that is not as its file: whose
    * copy it is (ADR 0101, decision 3). */
@@ -88,6 +92,8 @@ export type Control =
     }
   /** Words, written as a string. */
   | { kind: "text" }
+  /** A text of lines, in Markdown: up to `most` characters. */
+  | { kind: "lines"; most?: number }
   /** A value of more than one type, typed as TOML: `12`, or `lg`. */
   | { kind: "free" }
   /** Some of the options, in order. */
@@ -156,6 +162,9 @@ function controlOf(root: Schema, at: Schema): Control {
       integer: type === "integer",
       ...(at.multipleOf !== undefined && { step: at.multipleOf }),
     }
+  }
+  if (type === "string" && at.contentMediaType === "text/markdown") {
+    return { kind: "lines", most: at.maxLength }
   }
   if (type === "string") return { kind: "text" }
   if (type === "array" && at.items) {

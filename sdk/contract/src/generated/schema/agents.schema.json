@@ -34,9 +34,12 @@
       "x-class": "device"
     },
     "instructions": {
-      "description": "Your words: what every Agent reads after Banda's own, on every\nHarness and account, as its Task starts or comes back (ADR 0165,\ndecision 4). Markdown, up to 16,000 characters.",
+      "title": "Your words",
+      "description": "Every Agent reads them after Banda's own, on every Harness and\naccount, as its Task starts or comes back. Markdown.",
       "type": "string",
       "maxLength": 16000,
+      "x-person": true,
+      "contentMediaType": "text/markdown",
       "x-class": "shared"
     }
   },
