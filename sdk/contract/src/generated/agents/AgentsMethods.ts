@@ -73,6 +73,8 @@ import type { Unpack } from "./Unpack";
 import type { Unpacked } from "./Unpacked";
 import type { VisualLink } from "./VisualLink";
 import type { VisualPage } from "./VisualPage";
+import type { WaitAsk } from "./WaitAsk";
+import type { Waiting } from "./Waiting";
 import type { WakeAsk } from "./WakeAsk";
 import type { WriteAsk } from "./WriteAsk";
 import type { Written } from "./Written";
@@ -384,6 +386,16 @@ later: CommandMethod<LaterAsk, null>,
  * Person wakes any Task (ADR 0074).
  */
 wake: CommandMethod<WakeAsk, null>, 
+/**
+ * Waits for another Task of this Project: when a turn of it ends,
+ * Banda tells you how, with the start of its last reply, in a
+ * turn of your own, once. End your turn meanwhile, and never
+ * poll; call it again for that Task's next turn. `works` says
+ * whether a turn of it goes on now: when none does, you are told
+ * as its next one ends. What you `send` a Task answers by itself,
+ * with no `wait`.
+ */
+wait: CommandMethod<WaitAsk, Waiting>, 
 /**
  * Marks that its Person saw a Thread wake by itself, or dismissed
  * that it did (ADR 0074): its row no longer says it woke, and,

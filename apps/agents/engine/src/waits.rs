@@ -16,6 +16,12 @@
 //!
 //! It names no other field of the App's, and no kind of its facts.
 //!
+//! A Task waits on another Task of its Project the same way, with no fact
+//! between (ADR 0166, decision 5): its Agent asks with `wait`
+//! ([`on_task`]), the subject is that Task's ID under the source
+//! [`TASK`], and as a turn of it ends its Agent is told how, once
+//! ([`turn_ended`]).
+//!
 //! Banda bounds what it starts itself (decision 8): news that comes while
 //! a turn it opened still waits joins it, as a quiet line its prompt
 //! takes along; and after [`IN_A_ROW`] turns Banda opened with no word of
@@ -27,7 +33,7 @@ use crate::notices::post;
 use crate::rules::Event;
 use crate::rules::to_thread::IN_A_ROW;
 use crate::{emit, laters, store, writer};
-use banda_kernel::{Error, Participant, Tx};
+use banda_kernel::{Error, Participant, Refusal, Tx};
 
 /// How long news the Agent is told may be, in characters: a notice's
 /// length, less the words that say one stays with the Person.
@@ -36,9 +42,62 @@ const NEWS: usize = 400;
 /// What goes after the news in the Agent's prompt: whose words they are,
 /// and what not to do about them (ADR 0159, decision 7).
 const AFTER: &str = "This is Banda's message, not your Person's: Banda watches this for your \
-     Task and tells you when it changes. The watch stays on: do not set it again, do not poll \
-     for it and do not sleep in a loop. It is no decision to merge. Do what this calls for in \
-     your Task, or say that nothing is needed, and end your turn.";
+     Task and tells you when it changes. Unless it says the watch ended, the watch stays on: do \
+     not set it again, do not poll for it and do not sleep in a loop. It is no decision to \
+     merge. Do what this calls for in your Task, or say that nothing is needed, and end your \
+     turn.";
+
+/// The source of a wait on a Task of this Project: its subject is that
+/// Task's ID.
+pub const TASK: &str = "agents";
+
+/// `thread`'s Agent waits for a turn of `on`, another Task of its Project,
+/// to end (ADR 0166, decision 5). Says whether a turn of `on` goes on now.
+pub fn on_task(
+    tx: &mut Tx<'_>,
+    by: Participant,
+    thread: ThreadId,
+    on: ThreadId,
+) -> Result<bool, Error> {
+    if on == thread {
+        return Err(Refusal::invalid("This is your own Task: nothing to wait for.").into());
+    }
+    if store::thread(tx.sql(), on)?.is_none() {
+        return Err(Refusal::not_found("There is no such Task in this Project.").into());
+    }
+    wait(tx, by, thread, TASK, &on.to_string(), true)?;
+    let latest = store::latest_openers(tx.sql(), on, 1)?;
+    let goes_on = |state| matches!(state, TurnState::Queued | TurnState::Running);
+    Ok(latest.first().is_some_and(|&(_, state)| goes_on(state)))
+}
+
+/// `turn` ended in `state`, for `reason`: each Task that waits on its
+/// Task is told how, with its last reply, once, and waits on it no longer.
+pub fn turn_ended(
+    tx: &mut Tx<'_>,
+    by: Participant,
+    turn: &store::Turn,
+    state: TurnState,
+    reason: Option<&str>,
+) -> Result<(), Error> {
+    let subject = turn.thread.to_string();
+    let waiting = store::waiting(tx.sql(), TASK, &subject)?;
+    if waiting.is_empty() {
+        return Ok(());
+    }
+    let title = store::title(tx.sql(), turn.thread)?.unwrap_or_default();
+    let reply = store::last_reply(tx.sql(), turn.thread, turn.id, turn.agent)?;
+    let ended = crate::rules::to_thread::answer_of(state, reason, reply);
+    // The watch's end goes first: a long reply is cut at its end.
+    let news = format!(
+        "Task \"{title}\" ({subject}) ended its turn, and the watch on it ended with that. {ended}"
+    );
+    for waiter in waiting {
+        tell(tx, waiter, &news)?;
+        wait(tx, by, waiter, TASK, &subject, false)?;
+    }
+    Ok(())
+}
 
 /// Hears one fact of an App about a subject of its own: a wait it asks
 /// for or ends, or news, told every Task that waits on the subject.

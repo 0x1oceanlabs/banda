@@ -2073,6 +2073,8 @@ pub fn delete_thread(sql: &Connection, thread: ThreadId) -> Result<(), Error> {
     for each in [
         "DELETE FROM agents_notices WHERE thread = ?1",
         "DELETE FROM agents_waits WHERE thread = ?1",
+        // And who waited for it: no turn of it ends any more.
+        "DELETE FROM agents_waits WHERE source = 'agents' AND subject = ?1",
         "DELETE FROM agents_items WHERE thread = ?1",
         "DELETE FROM agents_subagents WHERE thread = ?1",
         "DELETE FROM agents_crews WHERE thread = ?1",

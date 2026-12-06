@@ -754,6 +754,14 @@ banda_kernel::methods! {
         /// as when what you waited on came early. One awake stays so. A
         /// Person wakes any Task (ADR 0074).
         command wake(WakeAsk) -> (), Write, tool "wake";
+        /// Waits for another Task of this Project: when a turn of it ends,
+        /// Banda tells you how, with the start of its last reply, in a
+        /// turn of your own, once. End your turn meanwhile, and never
+        /// poll; call it again for that Task's next turn. `works` says
+        /// whether a turn of it goes on now: when none does, you are told
+        /// as its next one ends. What you `send` a Task answers by itself,
+        /// with no `wait`.
+        command wait(WaitAsk) -> Waiting, Write, tool "wait";
         /// Marks that its Person saw a Thread wake by itself, or dismissed
         /// that it did (ADR 0074): its row no longer says it woke, and,
         /// dismissed, its Pane's line goes. It moves forward only, and a
@@ -978,6 +986,24 @@ struct OneSubagent {
 struct OneCrew {
     /// The Crew's ID, as its Thread's `crews` lists it.
     crew: CrewId,
+}
+
+/// The Task an Agent waits for.
+#[derive(Deserialize, TS, JsonSchema)]
+#[ts(export_to = "agents/")]
+struct WaitAsk {
+    /// The Task whose turn's end you wait for, as `tasks` lists it.
+    #[serde(rename = "task", alias = "thread")]
+    #[ts(rename = "thread")]
+    thread: ThreadId,
+}
+
+/// What `wait` answers.
+#[derive(Serialize, TS)]
+#[ts(export_to = "agents/")]
+struct Waiting {
+    /// A turn of that Task runs or is queued now.
+    works: bool,
 }
 
 /// What an Agent tells a Task, with no reply asked.
@@ -2004,6 +2030,21 @@ impl Agents {
         let author = call.participant();
         call.command(move |tx| laters::wake(tx, author, thread))
             .await
+    }
+
+    async fn wait(&self, call: Call, WaitAsk { thread }: WaitAsk) -> Result<Waiting, Refusal> {
+        let author = call.participant();
+        let Participant::Agent(agent) = author else {
+            return Err(Refusal::invalid(
+                "An Agent waits for a Task: its Person sees it in the list.",
+            ));
+        };
+        call.command(move |tx| {
+            let own = rules::to_thread::own_thread(store::thread_of(tx.sql(), agent)?)?;
+            let works = waits::on_task(tx, author, own, thread)?;
+            Ok(Waiting { works })
+        })
+        .await
     }
 
     async fn see_woke(&self, call: Call, ask: SeeWokeAsk) -> Result<(), Refusal> {

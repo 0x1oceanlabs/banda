@@ -70,6 +70,7 @@ export const DOES = {
   "agents.visual_link": "read",
   "agents.later": "act",
   "agents.wake": "act",
+  "agents.wait": "act",
   "agents.see_woke": "act",
   "agents.read": "act",
   "agents.unread": "act",

@@ -72,9 +72,11 @@ Evidence: [the research](../research/2026-12-06-agents-talk-to-agents.md).
    - **`tell`**: a notice in the target, no reply asked. It starts a turn
      only when the target's Agent is idle, and joins the queue behind a
      running turn otherwise.
-   - **Wait on a Task**: `later(on: agents.turn.ended@1, subject: <task>)`,
-     on ADR 0159's road. `agents` publishes `agents.turn.ended@1` as a
-     turn of a Task ends, the first `agents.*` fact.
+   - **Wait on a Task**: `wait(task)`, on ADR 0159's road (_amended
+     2026-12-06_: Roma chose a verb of its own; `later` takes no `on`,
+     as ADR 0159, decision 5 has it since). The Task waits on that Task
+     as it waits on a pull request; as a turn of it ends, Banda tells
+     its Agent how, with the last reply, once.
 
 6. **Across machines, a signed peer command, kept until delivered.** A
    message to a Task on another machine is a command the sending engine
