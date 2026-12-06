@@ -570,8 +570,8 @@ pub fn resolve_for_service(
 /// Resolves the look on this machine. `windows` asks Hyprland for its
 /// window settings, and is asked only when `look.toml` lets it. The
 /// files in `also`, the modules', are watched and resolved too, into
-/// [`Look::files`], or their problems named when the look only checks
-/// them. With every manifest's actions and scopes, it makes the keys in force
+/// [`Look::files`], or, when the look only checks them, their keys by
+/// their schemas and their problems. With every manifest's actions and scopes, it makes the keys in force
 /// (ADR 0071, decision 4).
 pub fn resolve(
     places: &Places,
@@ -804,10 +804,11 @@ pub fn resolve(
     ]);
     let mut files = BTreeMap::new();
     for file in also {
-        if let Some((value, keyed)) = file.resolve(places, &mut problems, &mut watched) {
+        let (value, keyed) = file.resolve(places, &mut problems, &mut watched);
+        if let Some(value) = value {
             files.insert(file.name.to_owned(), value);
-            settings.insert(file.name.to_owned(), keyed);
         }
+        settings.insert(file.name.to_owned(), keyed);
     }
     let mut vars = vars(&all);
     let system = |generic: &str| {

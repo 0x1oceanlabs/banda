@@ -219,14 +219,14 @@ impl SettingsFile {
     }
 
     /// The file on this machine, watched there or not: a [`OneFile`]'s
-    /// value and each key's; any other's problems only, as its crate finds
-    /// them, with `None`.
+    /// value and each key's; any other's keys alone, by its schema, and
+    /// its problems as its crate finds them.
     pub fn resolve(
         &self,
         places: &Places,
         problems: &mut Vec<Problem>,
         watched: &mut Vec<PathBuf>,
-    ) -> Option<(Value, Keyed)> {
+    ) -> (Option<Value>, Keyed) {
         let path = places.config.join(self.name);
         let text = std::fs::read_to_string(&path).ok();
         let resolved = self.resolve_text(&path, text.as_deref(), problems);
@@ -257,11 +257,9 @@ impl SettingsFile {
             keyed::only(&text, kept).unwrap_or(text)
         });
         let mut problems = Vec::new();
-        let (value, mut keyed, text) =
-            match self.resolve_text(&path, text.as_deref(), &mut problems) {
-                Some((value, keyed)) => (Some(value), keyed, None),
-                None => (None, Keyed::new(), text),
-            };
+        let (value, mut keyed) = self.resolve_text(&path, text.as_deref(), &mut problems);
+        // A value tells one read from another; a file with none, its text.
+        let text = text.filter(|_| value.is_none());
         keyed.retain(|key, _| kept(key));
         Part {
             value,
@@ -272,21 +270,60 @@ impl SettingsFile {
     }
 
     /// The file at `path` from its `text`: a [`OneFile`]'s value and each
-    /// key's; any other's problems only, as its crate finds them, with
-    /// `None`.
+    /// key's; any other's keys by its schema, with no value, and its
+    /// problems as its crate finds them.
     fn resolve_text(
         &self,
         path: &Path,
         text: Option<&str>,
         problems: &mut Vec<Problem>,
-    ) -> Option<(Value, Keyed)> {
+    ) -> (Option<Value>, Keyed) {
         if let Some(resolve) = self.resolve {
-            return Some(resolve(path, text, problems));
+            let (value, keyed) = resolve(path, text, problems);
+            return (Some(value), keyed);
         }
         if let Some(text) = text {
             problems.extend(self.check(path, text));
         }
-        None
+        (None, self.keyed_by_schema(path, text))
+    }
+
+    /// The keys of a file the look only checks, as the Harness list: each
+    /// that is one value, a list of words or a number, not a list of
+    /// tables, as the file says it, else its schema's `default`. The check
+    /// says what is wrong; a key is shown as written.
+    fn keyed_by_schema(&self, path: &Path, text: Option<&str>) -> Keyed {
+        let schema = (self.schema)().to_value();
+        let mut leaves = Vec::new();
+        schema_leaves(&schema, &schema, &mut Vec::new(), &mut leaves);
+        let said = match text.map(toml::from_str::<toml::Table>) {
+            None => Value::Null,
+            Some(Ok(table)) => serde_json::to_value(table).unwrap_or_default(),
+            // A file that does not read has no key: none is Banda's own
+            // for what the Person wrote and Banda cannot read.
+            Some(Err(_)) => return Keyed::new(),
+        };
+        let (mut defaults, mut mine, mut merged) = (Value::Null, Value::Null, Value::Null);
+        for (at, default) in leaves {
+            // A table where one value goes is the check's to name.
+            let found = at.iter().try_fold(&said, |value, name| value.get(name));
+            let found = found.filter(|value| !value.is_object());
+            if let Some(value) = found.or(default.as_ref()) {
+                put(&mut merged, &at, value.clone());
+            }
+            if let Some(value) = found {
+                put(&mut mine, &at, value.clone());
+            }
+            if let Some(default) = default {
+                put(&mut defaults, &at, default);
+            }
+        }
+        let file = text.map(|text| (path.to_owned(), text.to_owned()));
+        let layers = [
+            Layer::new("defaults", &defaults, None),
+            Layer::new("file", &mine, file.as_ref()),
+        ];
+        keyed::keyed(&merged, &layers)
     }
 
     /// What it holds: its root struct's doc comment.
@@ -500,6 +537,53 @@ fn says_nothing(value: &Value) -> bool {
     }
 }
 
+/// Each key of `at`, a schema whose `$defs` are `root`'s, that is one
+/// value, by its path, with its `default` if it says one. A list of
+/// tables is not one.
+fn schema_leaves(
+    root: &Value,
+    at: &Value,
+    path: &mut Vec<String>,
+    leaves: &mut Vec<(Vec<String>, Option<Value>)>,
+) {
+    let Some(properties) = at.get("properties").and_then(Value::as_object) else {
+        return;
+    };
+    for (name, property) in properties {
+        let resolved = defined(root, property);
+        path.push(name.clone());
+        if resolved.get("properties").is_some() {
+            schema_leaves(root, resolved, path, leaves);
+        } else if !resolved
+            .get("items")
+            .is_some_and(|items| defined(root, items).get("properties").is_some())
+        {
+            let default = property.get("default").or_else(|| resolved.get("default"));
+            leaves.push((path.clone(), default.cloned()));
+        }
+        path.pop();
+    }
+}
+
+/// What `schema` names by its `$ref` in `root`'s `$defs`, or itself.
+fn defined<'a>(root: &'a Value, schema: &'a Value) -> &'a Value {
+    schema
+        .get("$ref")
+        .and_then(Value::as_str)
+        .and_then(|name| name.strip_prefix("#/$defs/"))
+        .and_then(|name| root.get("$defs")?.get(name))
+        .unwrap_or(schema)
+}
+
+/// `value` at the path `at` in `into`, the tables on the way made: no
+/// path the schema gives runs through another's value.
+fn put(into: &mut Value, at: &[String], value: Value) {
+    let table = at
+        .iter()
+        .fold(into, |table, name| &mut table[name.as_str()]);
+    *table = value;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -621,6 +705,58 @@ mod tests {
         assert_eq!(machine.problems.len(), 1, "{:?}", machine.problems);
         assert_eq!(machine.problems[0].line, Some(2));
         assert_eq!(machine.value.unwrap()["agents"]["enabled"], json!(true));
+    }
+
+    /// A file the look only checks: a list of tables and a table of keys.
+    #[derive(schemars::JsonSchema)]
+    #[allow(dead_code)]
+    struct Listed {
+        entry: Vec<Entry>,
+        limits: Limits,
+    }
+
+    #[derive(schemars::JsonSchema)]
+    #[allow(dead_code)]
+    struct Entry {
+        id: String,
+    }
+
+    #[derive(schemars::JsonSchema)]
+    #[allow(dead_code)]
+    struct Limits {
+        #[schemars(extend("default" = 80))]
+        warn: Option<u8>,
+        #[schemars(extend("default" = "15m"))]
+        every: Option<String>,
+    }
+
+    const LISTED: SettingsFile =
+        SettingsFile::new::<Listed>("listed.toml", String::new, |_, _| Vec::new());
+
+    #[test]
+    fn a_file_the_look_only_checks_has_its_keys_by_its_schema_and_no_list_of_tables() {
+        let folder = tempfile::tempdir().unwrap();
+        let places = Places::at(folder.path());
+        let keyed = |text: &str| {
+            std::fs::write(folder.path().join("listed.toml"), text).unwrap();
+            let (value, keyed) = LISTED.resolve(&places, &mut Vec::new(), &mut Vec::new());
+            assert_eq!(value, None);
+            keyed
+        };
+        let said = keyed("[[entry]]\nid = \"a\"\n\n[limits]\nwarn = 90\n");
+        assert_eq!(
+            said.keys().collect::<Vec<_>>(),
+            ["limits.every", "limits.warn"]
+        );
+        assert_eq!(said["limits.warn"].value, json!(90));
+        assert_eq!(said["limits.warn"].from.line, Some(5));
+        assert_eq!(said["limits.every"].value, json!("15m"));
+        assert_eq!(said["limits.every"].from.layer, "defaults");
+        // With no table of its, each key is Banda's own.
+        assert_eq!(keyed("")["limits.warn"].from.layer, "defaults");
+        // A file that does not read gives no key, rather than Banda's own
+        // in place of what the Person wrote.
+        assert!(keyed("[limits]\nwarn = 90\nbroken =\n").is_empty());
     }
 
     #[test]

@@ -199,11 +199,13 @@ mod tests {
     }
 
     #[test]
-    fn the_harness_list_is_read_for_its_problems_alone() {
+    fn the_harness_list_is_read_for_its_keys_and_problems_with_no_value() {
         let config = config_with(&[("harnesses.toml", "[[harness]]\nid = \"x\"\n")]);
         let read = read(WHOLE, config.path(), "harnesses.toml").unwrap();
         assert_eq!(read.values, None);
-        assert!(read.keyed.is_empty());
+        // Its keys by its schema, Banda's own here; its Harnesses are no keys.
+        assert_eq!(read.keyed["limits.warn"].from.layer, "defaults");
+        assert!(!read.keyed.keys().any(|key| key.starts_with("harness")));
         assert_eq!(read.problems.len(), 1, "{:?}", read.problems);
     }
 

@@ -88,8 +88,9 @@ impl Settings {
     }
 
     /// The parts' files, which the look watches too: it resolves the ones
-    /// the window reads, as `browser.toml`, and names the problems of the
-    /// rest, as the Harness list, as the engine reads it.
+    /// the window reads, as `browser.toml`; of the rest, as the Harness
+    /// list, it gives the keys by their schema and names the problems as
+    /// the engine reads it.
     pub fn also(self) -> Vec<SettingsFile> {
         self.parts_files().copied().collect()
     }
@@ -794,7 +795,8 @@ mod every_key {
         .look;
         let mut named = Vec::new();
         // The look's files and the modules' it resolves; one it only
-        // checks, as the Harness list, has no keys in it.
+        // checks, as the Harness list, has lists of tables that are no
+        // keys, and its keys are its schema's (banda_look's file tests).
         let resolved = also.iter().filter(|file| file.resolves());
         for file in banda_look::FILES.iter().chain(resolved) {
             let name = file.name;
