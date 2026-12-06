@@ -1172,6 +1172,7 @@ fn an_agent_reaches_banda_through_banda_mcp() {
                 "plan",
                 "later",
                 "wake",
+                "wait",
                 "browser_tabs",
                 "browser_snapshot",
                 "browser_screenshot",

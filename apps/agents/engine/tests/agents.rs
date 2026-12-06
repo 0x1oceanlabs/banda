@@ -6473,7 +6473,14 @@ async fn threads_one_thread_send_show_visual_and_preview_visual_are_an_agents_to
             .any(|tool| tool["method"] == "harnesses.limits")
     );
     machine.retain(|tool| !tool["method"].as_str().unwrap().starts_with("harnesses."));
-    // The last: its own Thread put off while it waits, and woken (ADR
+    // The last: the Task it waits for (ADR 0166, decision 5).
+    let wait = tools.as_array_mut().unwrap().pop().unwrap();
+    assert_eq!(
+        (&wait["name"], &wait["method"]),
+        (&json!("wait"), &json!("agents.wait"))
+    );
+    assert_eq!(wait["schema"]["required"], json!(["task"]));
+    // Before it: its own Thread put off while it waits, and woken (ADR
     // 0074), with only what an Agent sets.
     let wake = tools.as_array_mut().unwrap().pop().unwrap();
     assert_eq!(
@@ -7383,6 +7390,46 @@ async fn an_agent_tells_a_task_and_no_reply_comes_back() {
     assert_eq!(code(more), Code::Conflict);
     work.finish(Some(&c), "go on").await;
     work.call(agent_a, "agents.tell", note).await.unwrap();
+}
+
+#[tokio::test]
+async fn an_agent_waits_for_another_tasks_turn_and_is_told_once_how_it_ended() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (a, va) = work.finish(None, "hello").await;
+    let (c, _) = work.finish(None, "good day").await;
+    let agent_a = agent_of(&va);
+    let code = |waits: Result<Value, banda_kernel::Refusal>| waits.unwrap_err().code;
+    let on = |task: &Value| json!({ "task": task });
+
+    // Only an Agent, for another Task of its Project that is there.
+    let person = work.call(work.person(), "agents.wait", on(&c)).await;
+    assert_eq!(code(person), Code::Invalid);
+    assert_eq!(
+        code(work.call(agent_a, "agents.wait", on(&a)).await),
+        Code::Invalid
+    );
+    let none = json!({ "task": uuid::Uuid::now_v7() });
+    assert_eq!(
+        code(work.call(agent_a, "agents.wait", none).await),
+        Code::NotFound
+    );
+
+    // C rests now: A is told as its next turn ends, with what it replied.
+    let waits = work.call(agent_a, "agents.wait", on(&c)).await.unwrap();
+    assert_eq!(waits, json!({ "works": false }));
+    work.finish(Some(&c), "count again").await;
+    let told = work.until(&a, settled(2)).await;
+    let news = told.items.iter().find_map(|item| match &item.body {
+        Body::Notice { text } => Some(text.clone()),
+        _ => None,
+    });
+    let news = news.expect("Banda's line is in the Task");
+    assert!(news.starts_with("Task \"good day\""), "{news}");
+    assert!(news.contains("You said: count again"), "{news}");
+    // Once: C's next turn tells it nothing.
+    work.finish(Some(&c), "and once more").await;
+    assert_eq!(work.until(&a, settled(2)).await.turns.len(), 2);
 }
 
 #[tokio::test]

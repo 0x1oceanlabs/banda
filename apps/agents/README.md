@@ -612,6 +612,14 @@ PR.
   them (`rules::to_thread::IN_A_ROW`), the next tell is refused until
   they write in it. The message's
   body says `tells`, and the Pane shows "Told by …" over it.
+- **`wait`: an Agent waits for another Task's turn to end** (ADR 0166,
+  decision 5), on the road a Task waits on a pull request by (ADR 0159,
+  `waits.rs`): the wait is kept in `agents_waits` under the source
+  `agents`, by that Task's ID, and said as `wait.set`. As a turn of that
+  Task ends, the writer tells each Task that waits (`waits::turn_ended`):
+  Banda's line with how it ended and its last reply, a turn of its own,
+  and `wait.ended`, once. A Task of this Project only, for now; one
+  deleted lets its waiters go without a word.
 - **A turn says what a Person may do with it** (`can`, ADR 0014): stop
   it, try it again, change, take back or send its message now, or send a
   message into it. `rules::can` asks `next` what it accepts, and the

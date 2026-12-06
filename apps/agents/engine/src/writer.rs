@@ -221,6 +221,8 @@ fn end(
     if state == TurnState::Done {
         crate::titles::after_first(tx, turn.thread)?;
     }
+    // The Tasks that wait for this one are told (ADR 0166, decision 5).
+    crate::waits::turn_ended(tx, author, turn, state, reason.as_deref())?;
     // The answer goes back by itself, as a message from this Thread's
     // Agent, and waits its turn there (ADR 0019), unless that Thread is
     // gone; to a Task of another Project, from the outbox (ADR 0166).
