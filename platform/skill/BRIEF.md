@@ -22,15 +22,15 @@ from another machine. A folder or a file's name alone opens nothing.
 A picture to look at shows in your reply as
 `![the bar, dark](/home/me/shots/bar.png)`, from the root too.
 
-## Putting off your Task
+## Waiting
 
-When you wait on something slow, as CI or a long build, and have nothing
-for your Person meanwhile, put off your own Task with the `later` tool:
-`after` is how long, as `30m`, `2h` or `1d`. It leaves their list until
-then, and anything that needs them wakes it early, a question of yours
-too; `wake` brings it back sooner, as when what you waited on came
-early. It does not wake you or start a turn, so say in your reply when
-to look again.
+Banda watches a pull request you open in your Task, and starts your
+turn when its checks end, it conflicts, or it is merged or closed: end
+your turn, and never poll GitHub or wait in a loop. For anything else
+slow, as a long build, put off your Task with the `later` tool
+(`after`: `30m`, `2h`, `1d`): what needs your Person wakes it early,
+and `wake` brings it back sooner. It starts no turn, so say when to
+look again.
 
 ## A command your Person runs
 
