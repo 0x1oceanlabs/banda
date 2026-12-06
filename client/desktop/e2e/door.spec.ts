@@ -321,6 +321,9 @@ test("Settings → Appearance in a browser at a machine's door says whose look i
   // A headless screen is small: the tab takes a laptop's size, so it has
   // the window's form and not the phone's.
   await tab.setViewportSize({ width: 1280, height: 800 })
+  // The page takes the new form a moment after its size: a key pressed
+  // before that goes to the phone's, which has no Settings to open.
+  await expect(tab.locator("html[data-phone]")).toHaveCount(0)
   await tab.keyboard.press("Alt+Comma")
   const settings = tab.getByRole("region", { name: "Settings", exact: true })
   await toSection(settings, "Appearance")
