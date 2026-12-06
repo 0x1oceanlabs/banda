@@ -33,6 +33,12 @@ pub struct AgentPane {
     /// says of a kind whose engine is its Copy's (`PaneKind.inCopy`):
     /// Files takes a Copy and asks its files in none.
     pub takes_copy: bool,
+    /// The arg that names the file it shows by its path, which no Project
+    /// holds: a relative one, opened from a session in a Copy, starts at
+    /// that Copy's folder, and the workspaces write it whole there (ADR
+    /// 0145, decision 10), as the window would read it from the
+    /// Project's.
+    pub file: Option<&'static str>,
 }
 
 impl AgentPane {
@@ -45,6 +51,7 @@ impl AgentPane {
             seen: None,
             folder: None,
             takes_copy: false,
+            file: None,
         }
     }
 }

@@ -78,6 +78,7 @@ pub const SETTINGS: [banda_look::SettingsFile; 1] = [FILE];
 pub const AGENT_PANES: [banda_tiling::agent::AgentPane; 2] = [
     banda_tiling::agent::AgentPane {
         opens: a_file,
+        file: Some("path"),
         ..banda_tiling::agent::AgentPane::shows("files.file")
     },
     banda_tiling::agent::AgentPane {

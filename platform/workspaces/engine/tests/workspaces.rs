@@ -3,8 +3,8 @@
 //! and each change said in one event.
 
 use banda_kernel::{
-    AgentId, Answer, Call, Caller, Code, CommandId, DeviceId, Kernel, Kind, Module, Participant,
-    PersonId, ProjectId, Refusal, Right, Scope,
+    AgentId, Answer, Call, Caller, Code, CommandId, Copier, DeviceId, Environment, Kernel, Kind,
+    Lost, Made, Module, Participant, PersonId, ProjectCopy, ProjectId, Refusal, Right, Scope,
 };
 use banda_workspaces::model::{ColumnId, PaneId, Seed, WorkspaceId};
 use banda_workspaces::tiling::{Flow, Opens, Rule, Tiling};
@@ -169,7 +169,10 @@ impl Machine {
                     takes_copy: true,
                     ..AgentPane::shows("git.diff")
                 },
-                AgentPane::shows("files.file"),
+                AgentPane {
+                    file: Some("path"),
+                    ..AgentPane::shows("files.file")
+                },
                 AgentPane {
                     opens: a_folder,
                     folder: Some(("dir", "selected")),
@@ -186,6 +189,7 @@ impl Machine {
             .machine(root.join("state/machine"))
             .module(workspaces)
             .module(Devices)
+            .copier(Folders)
             .open()
             .await
             .unwrap();
@@ -2827,6 +2831,82 @@ async fn an_agents_command_sent_again_after_a_close_on_one_device_places_nothing
     assert_eq!(machine.list().await, window);
     assert_eq!(tab.list().await, shown);
     assert!(!ids(&shown).contains(&first.value["pane"]));
+}
+
+/// Makes a Copy as an empty folder, for a Project's Copies to be there.
+struct Folders;
+
+#[async_trait::async_trait]
+impl Copier for Folders {
+    async fn takes(&self, _: &Path, _: Arc<dyn Environment>) -> Result<(), Refusal> {
+        Ok(())
+    }
+
+    async fn make(
+        &self,
+        _: &Path,
+        _: Arc<dyn Environment>,
+        folder: &Path,
+        _: &str,
+    ) -> Result<Made, Refusal> {
+        std::fs::create_dir_all(folder).unwrap();
+        Ok(Made::default())
+    }
+
+    async fn lost(&self, _: &ProjectCopy, _: Arc<dyn Environment>) -> Result<Lost, Refusal> {
+        Ok(Lost::default())
+    }
+
+    async fn remove(
+        &self,
+        _: &Path,
+        _: Arc<dyn Environment>,
+        copy: &ProjectCopy,
+        _: bool,
+    ) -> Result<(), Refusal> {
+        std::fs::remove_dir_all(&copy.folder).map_err(|error| Refusal::invalid(error.to_string()))
+    }
+}
+
+/// A file an Agent opens by a relative path from a session in a Copy is
+/// that Copy's, written whole, and not held in it, as no Project holds a
+/// file's path; a whole path, and one from a session in the Project's
+/// folder, stay as given (ADR 0145, decision 10).
+#[tokio::test]
+async fn a_file_an_agent_opens_by_a_relative_path_from_a_copy_is_that_copys() {
+    let root = tempfile::tempdir().unwrap();
+    let machine = Machine::open(root.path(), PersonId::new()).await;
+    let work = machine.project("Work").await;
+    let made = json!({ "project": work, "name": "quiet-3f2a" });
+    let copy: ProjectCopy =
+        serde_json::from_value(machine.command("projects.copy", made).await.unwrap()).unwrap();
+    std::fs::write(copy.folder.join("notes.md"), "copy\n").unwrap();
+    let agent = AgentId::new();
+    let open = |caller: Caller, path: &str| {
+        let ask = json!({ "kind": "files.file", "args": { "path": path } });
+        machine.answer_from(CommandId::new(), caller, "workspaces.open_pane", ask)
+    };
+    let shown = async |pane: &Value| {
+        let seen = (machine.agent(agent, work, "workspaces.panes", json!({}))).await;
+        let seen = panes(&seen.unwrap());
+        let found = seen.iter().find(|one| one["id"] == *pane);
+        found.expect("the Pane is shown")["args"]["path"].clone()
+    };
+    let in_copy = || Caller::agent(agent, work).in_copy("quiet-3f2a");
+    let real = dunce::canonicalize(copy.folder.join("notes.md")).unwrap();
+    let opened = open(in_copy(), "notes.md").await.unwrap().value;
+    assert_eq!(shown(&opened["pane"]).await, json!(real));
+    let up = open(in_copy(), "../b.md").await.unwrap().value;
+    let folder = dunce::canonicalize(&copy.folder).unwrap();
+    assert_eq!(shown(&up["pane"]).await, json!(folder.join("../b.md")));
+    let whole = root.path().join("a.txt").display().to_string();
+    let opened = open(in_copy(), &whole).await.unwrap().value;
+    assert_eq!(shown(&opened["pane"]).await, json!(whole));
+    let plain = open(Caller::agent(agent, work), "b.md")
+        .await
+        .unwrap()
+        .value;
+    assert_eq!(shown(&plain["pane"]).await, "b.md");
 }
 
 /// A Pane an Agent opens from a session in a Copy is in that Copy, when
