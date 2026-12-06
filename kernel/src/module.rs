@@ -299,8 +299,7 @@ pub struct Call {
 /// put away: removed meanwhile, it goes once the call let go of it.
 pub struct Other {
     project: ModuleProject,
-    _moving: tokio::sync::OwnedRwLockReadGuard<()>,
-    _reached: tokio::sync::OwnedRwLockReadGuard<()>,
+    _reached: crate::kernel::Reached,
 }
 
 impl std::ops::Deref for Other {
@@ -460,18 +459,16 @@ impl Call {
         let projects = (self.projects.as_ref()).ok_or_else(|| {
             Refusal::invalid(format!("{} reaches no other Project.", self.method))
         })?;
-        let other = crate::kernel::open_in(projects, project).await?;
+        let reached = crate::kernel::reach(projects, project, true).await?;
         // Writing needs no trust.
-        access::decide(&self.participant, Right::Write, other.owner(), false)?;
-        let moving = other.moving.clone().read_owned().await;
-        let reached = other.reached.clone().read_owned().await;
-        // Removed as it was found: it is not there any more.
-        if other.removed() {
-            return Err(crate::kernel::no_project());
-        }
+        access::decide(
+            &self.participant,
+            Right::Write,
+            reached.project.owner(),
+            false,
+        )?;
         Ok(Other {
-            project: self.project.beside(other)?,
-            _moving: moving,
+            project: self.project.beside(reached.project.clone())?,
             _reached: reached,
         })
     }

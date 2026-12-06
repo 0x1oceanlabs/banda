@@ -9,7 +9,7 @@ use crate::module::{Call, Module, Scope, Stream, Wall};
 use crate::project::Project;
 use crate::projects::Own;
 use crate::scopes::outside_machine;
-use crate::store::{Answer, Begun};
+use crate::store::Answer;
 use crate::window::Window;
 use crate::{CommandId, ProjectId, Refusal};
 use serde_json::Value;
@@ -391,33 +391,26 @@ impl Kernel {
         }
         let command = command.ok_or_else(|| needs_command_id(method))?;
         let receipt = scope.receipt(command, method, participant, &params);
-        let running = match project.store().begin(receipt.clone()).await? {
-            Begun::Run(running) => running,
-            Begun::Answered(answer) => return answer,
-        };
-        // A refusal made before the handler runs is the command's answer
-        // too (ADR 0002, decision 2): one past its time, or not allowed.
+        // One past its time, or not allowed, is refused before it runs.
         let allowed = in_time(not_after)
             .and_then(|()| access::decide(&participant, right, project.owner(), trusted));
-        let answer = match allowed {
-            Ok(()) => {
-                let call = Call::new(
-                    participant,
-                    scope,
-                    method.to_owned(),
-                    Some(receipt),
-                    wall,
-                    thread,
-                    runs,
-                )
-                .on(device)
-                .working_in(self.works_in(&project, wall.as_ref(), copy, own_copy).await);
-                let call = call.reaching(self.projects.clone());
-                module.call(call, rest, params).await
-            }
-            Err(refusal) => Err(refusal),
+        let store = project.store();
+        let run = || async {
+            let call = Call::new(
+                participant,
+                scope,
+                method.to_owned(),
+                Some(receipt.clone()),
+                wall,
+                thread,
+                runs,
+            )
+            .on(device)
+            .working_in(self.works_in(&project, wall.as_ref(), copy, own_copy).await);
+            let call = call.reaching(self.projects.clone());
+            module.call(call, rest, params).await
         };
-        project.store().settle(running, answer).await
+        store.run_command(receipt.clone(), allowed, run).await
     }
 
     /// The queue the router keeps a call from one session in, so the

@@ -14,7 +14,7 @@ use crate::module::{Call, Module, Wall};
 use crate::outbox::{self, Boot, Claim, Lease, Outcome};
 use crate::passes::{Pass, Passes};
 use crate::sign::{self, Kept, Picked, Sign};
-use crate::store::{Begun, Receipt, Store};
+use crate::store::{Receipt, Store};
 use crate::tables::Tables;
 use crate::window::Window;
 use crate::{
@@ -1131,20 +1131,11 @@ impl ModuleProject {
         let projects = (self.project.machine.as_ref())
             .and_then(|machine| machine.projects.as_ref()?.upgrade())
             .ok_or_else(|| Refusal::invalid("This machine reaches no other Project."))?;
-        let there = crate::kernel::open_in(&projects, to).await?;
-        // Taken without waiting: the call that delivers holds its own
+        // Held without waiting: the call that delivers holds its own
         // Project's, and two Projects that deliver to each other while
         // both change would each wait for the other.
-        let busy = |_| {
-            Refusal::app_unavailable(
-                "That Project moves or changes its Apps now: send it again in a moment.",
-            )
-        };
-        let _moving = there.moving.clone().try_read_owned().map_err(busy)?;
-        let _reached = there.reached.clone().try_read_owned().map_err(busy)?;
-        if there.removed() {
-            return Err(crate::kernel::no_project());
-        }
+        let reached = crate::kernel::reach(&projects, to, false).await?;
+        let there = reached.project.clone();
         let module = there.serving(self.module).ok_or_else(|| {
             Refusal::app_unavailable(format!("{} does not run in that Project.", self.module))
         })?;
@@ -1159,24 +1150,19 @@ impl ModuleProject {
         }
         let scope = self.beside(there.clone())?;
         let receipt = scope.receipt(command, &name, author, &params);
-        let running = match there.store().begin(receipt.clone()).await? {
-            Begun::Run(running) => running,
-            Begun::Answered(answer) => return answer.map(|answer| answer.value),
+        let allowed = access::decide(&author, right, there.owner(), false);
+        let wall = Wall {
+            project: to,
+            sees_others: there.sees_others(),
         };
-        let answer = match access::decide(&author, right, there.owner(), false) {
-            Ok(()) => {
-                let wall = Wall {
-                    project: to,
-                    sees_others: there.sees_others(),
-                };
-                let call = Call::new(author, scope, name, Some(receipt), Some(wall), None, None)
-                    .delivered(from)
-                    .reaching(projects);
-                module.call(call, method, params).await
-            }
-            Err(refusal) => Err(refusal),
+        let kept = receipt.clone();
+        let run = || async move {
+            let call = Call::new(author, scope, name, Some(kept), Some(wall), None, None)
+                .delivered(from)
+                .reaching(projects);
+            module.call(call, method, params).await
         };
-        let answer = there.store().settle(running, answer).await;
+        let answer = there.store().run_command(receipt, allowed, run).await;
         answer.map(|answer| answer.value)
     }
 

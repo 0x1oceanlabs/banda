@@ -470,6 +470,31 @@ impl Store {
         }
     }
 
+    /// Runs a command under its receipt, as
+    /// [`Kernel::answer`](crate::Kernel::answer) says: a resend gets the
+    /// answer kept; else `run` runs once `allowed` holds, as a refusal
+    /// made before the handler runs is the command's answer too (ADR 0002,
+    /// decision 2), and its answer is kept.
+    pub(crate) async fn run_command<F>(
+        &self,
+        receipt: Receipt,
+        allowed: Result<(), Refusal>,
+        run: impl FnOnce() -> F,
+    ) -> Result<Answer, Refusal>
+    where
+        F: std::future::Future<Output = Result<Value, Refusal>>,
+    {
+        let running = match self.begin(receipt).await? {
+            Begun::Run(running) => running,
+            Begun::Answered(answer) => return answer,
+        };
+        let answer = match allowed {
+            Ok(()) => run().await,
+            Err(refusal) => Err(refusal),
+        };
+        self.settle(running, answer).await
+    }
+
     /// Keeps a command's answer on its receipt, and hands it to the
     /// resends waiting on it.
     pub(crate) async fn settle(

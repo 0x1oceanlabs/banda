@@ -13,7 +13,7 @@
 //! What another Project's Agent writes runs with the rights it has here,
 //! and is never its Person's word (ADR 0083).
 
-use crate::model::{ItemId, Opener, ThreadId, TurnId, TurnState};
+use crate::model::{Opener, ThreadId, TurnId};
 use crate::rules;
 use crate::store;
 use crate::{Message, Sent, Target};
@@ -21,7 +21,7 @@ use banda_kernel::{
     Call, CommandId, Effect, Error, Fence, ModuleProject, Outcome, Participant, ProjectId, Refusal,
     Tx,
 };
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -111,9 +111,7 @@ pub async fn ask(
     let (from, title, chain) = here
         .read(move |sql| {
             let from = rules::to_thread::own_thread(store::thread_of(sql, agent)?)?;
-            let title = store::thread(sql, from)?
-                .map(|t| t.title)
-                .unwrap_or_default();
+            let title = store::title(sql, from)?.unwrap_or_default();
             Ok((from, title, chain_of(sql, id, from)?))
         })
         .await?;
@@ -153,7 +151,7 @@ pub async fn asked(call: Call, asked: Asked) -> Result<Sent, Refusal> {
         asker,
         trusted,
     } = asked;
-    let author = from_elsewhere(&call, &asker)?;
+    let author = from_elsewhere(&call, Some(asker.place.project))?;
     // Until its Person can hold such a message to say yes to (ADR 0166,
     // decision 3), one from a Project they do not trust is refused.
     if !trusted {
@@ -164,30 +162,13 @@ pub async fn asked(call: Call, asked: Asked) -> Result<Sent, Refusal> {
         )));
     }
     call.command(move |tx| {
-        let title = store::thread(tx.sql(), thread)?
-            .map(|t| t.title)
+        let title = (store::title(tx.sql(), thread)?)
             .ok_or_else(|| Refusal::not_found("There is no such Task."))?;
         // A Task's ID is no other Project's: the chain is read by it.
         let waiting: Vec<ThreadId> = asker.chain.iter().map(|place| place.thread).collect();
         let asks = store::asks(tx.sql(), thread)?;
         rules::to_thread::may_write(asker.place.thread, thread, &title, asks, &waiting)?;
-        let by = Some((Opener::Asked, asker.place.thread));
-        let message = Message {
-            text,
-            images: Vec::new(),
-        };
-        let sent = crate::send(
-            tx,
-            author,
-            Target::Thread(thread),
-            message,
-            None,
-            false,
-            by,
-            &Fence::not_built(),
-        )?;
-        keep(tx.sql(), sent.turn, &asker)?;
-        Ok(sent)
+        write(tx, author, thread, text, (Opener::Asked, asker))
     })
     .await
 }
@@ -196,41 +177,31 @@ pub async fn asked(call: Call, asked: Asked) -> Result<Sent, Refusal> {
 /// Tasks, which asked it, once. A Task that went to another Project of
 /// this machine meanwhile gets it there; one deleted, none.
 pub async fn answered(call: Call, answered: Answered) -> Result<(), Refusal> {
-    let author = call.participant();
     // From this machine's agents alone, as `deliver` carries it: from the
     // Project that answers, or on from one its Task left.
-    if author.agent().is_none() || call.delivered_from().is_none() {
-        return Err(forbidden());
-    }
-    let params = serde_json::to_value(&answered).map_err(|_| Refusal::internal())?;
+    let author = from_elsewhere(&call, None)?;
     let Answered {
         thread,
         text,
         answerer,
-    } = answered;
+    } = &answered;
+    let (thread, text, answerer) = (*thread, text.clone(), answerer.clone());
     let went = call
         .command(move |tx| {
             if store::thread(tx.sql(), thread)?.is_none() {
-                let went = store::left(tx.sql())?.into_iter();
-                let went = went.filter(|went| went.thread == thread && went.machine.is_none());
-                return Ok(went.map(|went| went.to).next_back());
+                return store::went_to(tx.sql(), thread);
             }
-            if answerer.answers.is_some() && kept_answer(tx.sql(), &answerer)? {
+            if let Some(turn) = answerer.answers
+                && store::answer_kept(tx.sql(), turn)?
+            {
                 return Ok(None);
             }
-            let by = Some((Opener::Answered, answerer.place.thread));
-            let message = Message {
-                text,
-                images: Vec::new(),
-            };
-            let target = Target::Thread(thread);
-            let fence = Fence::not_built();
-            let sent = crate::send(tx, author, target, message, None, false, by, &fence)?;
-            keep(tx.sql(), sent.turn, &answerer)?;
+            write(tx, author, thread, text, (Opener::Answered, answerer))?;
             Ok(None)
         })
         .await?;
     if let Some(to) = went {
+        let params = serde_json::to_value(&answered).map_err(|_| Refusal::internal())?;
         let on = call
             .project()
             .deliver(to, CommandId::new(), "answered", author, params);
@@ -239,11 +210,41 @@ pub async fn answered(call: Call, answered: Answered) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// The Agent that writes, carried from the Project `from` names, and from
-/// no other.
-fn from_elsewhere(call: &Call, from: &Asker) -> Result<Participant, Refusal> {
+/// Writes `text` into `thread` as from `author`, the Agent of `by`'s Task
+/// of another Project, which asks or answers, and keeps who that is.
+fn write(
+    tx: &mut Tx<'_>,
+    author: Participant,
+    thread: ThreadId,
+    text: String,
+    (opener, by): (Opener, Asker),
+) -> Result<Sent, Error> {
+    let message = Message {
+        text,
+        images: Vec::new(),
+    };
+    let target = Target::Thread(thread);
+    let from = Some((opener, by.place.thread));
+    let sent = crate::send(
+        tx,
+        author,
+        target,
+        message,
+        None,
+        false,
+        from,
+        &Fence::not_built(),
+    )?;
+    store::keep_asker(tx.sql(), sent.turn, &by)?;
+    Ok(sent)
+}
+
+/// The Agent that writes, carried by `deliver` from another Project:
+/// from `from`, when it names one.
+fn from_elsewhere(call: &Call, from: Option<ProjectId>) -> Result<Participant, Refusal> {
     let author = call.participant();
-    if author.agent().is_none() || call.delivered_from() != Some(from.place.project) {
+    let carried = call.delivered_from();
+    if author.agent().is_none() || carried.is_none() || from.is_some_and(|f| carried != Some(f)) {
         return Err(forbidden());
     }
     Ok(author)
@@ -253,20 +254,13 @@ fn forbidden() -> Refusal {
     Refusal::forbidden("Only an Agent's message from another Project arrives so.")
 }
 
-/// Queues `text`, the answer of `turn`, which a Task of another Project
-/// asked for, as it ended, if one did.
+/// Queues `text`, the answer of `turn`, an asked turn that ended, when a
+/// Task of another Project asked it.
 pub fn answer(tx: &mut Tx<'_>, turn: &store::Turn, text: &str) -> Result<bool, Error> {
-    let Some(asker) = turn
-        .answers()
-        .map(|_| of_turn(tx.sql(), turn.id))
-        .transpose()?
-        .flatten()
-    else {
+    let Some(asker) = store::asker_of_turn(tx.sql(), turn.id)? else {
         return Ok(false);
     };
-    let title = (store::thread(tx.sql(), turn.thread)?)
-        .map(|t| t.title)
-        .unwrap_or_default();
+    let title = store::title(tx.sql(), turn.thread)?.unwrap_or_default();
     let answer = Answer {
         id: CommandId::new(),
         agent: turn.agent,
@@ -366,7 +360,7 @@ fn waits(sql: &Connection, thread: ThreadId) -> Result<(Vec<ThreadId>, Vec<Place
     let mut local = store::waiting_for(sql, thread)?;
     let mut chain = Vec::new();
     for waiting in local.iter().copied().chain([thread]) {
-        for asker in askers_waiting_on(sql, waiting)? {
+        for asker in store::askers_waiting_on(sql, waiting)? {
             chain.push(asker.place);
             chain.extend(asker.chain);
         }
@@ -380,69 +374,5 @@ fn waits(sql: &Connection, thread: ThreadId) -> Result<(Vec<ThreadId>, Vec<Place
 /// Whether an asked turn of `thread` that a Task of another Project waits
 /// for goes on: then it does not move (ADR 0098, decision 14).
 pub fn awaited_elsewhere(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
-    Ok(!askers_waiting_on(sql, thread)?.is_empty())
-}
-
-/// Whether the answer `answerer` gives was kept already.
-fn kept_answer(sql: &Connection, answerer: &Asker) -> Result<bool, Error> {
-    Ok(sql.query_row(
-        "SELECT EXISTS (SELECT 1 FROM agents_askers WHERE json_extract(asker, '$.answers') = ?1)",
-        params![answerer.answers],
-        |row| row.get(0),
-    )?)
-}
-
-/// The Askers of another Project whose asked turns of `thread` go on.
-fn askers_waiting_on(sql: &Connection, thread: ThreadId) -> Result<Vec<Asker>, Error> {
-    let mut statement = sql.prepare(
-        "SELECT a.asker FROM agents_askers a JOIN agents_turns t ON t.id = a.turn
-         WHERE t.thread = ?1 AND t.opener != ?2 AND t.state IN (?3, ?4)",
-    )?;
-    let words = (
-        store::word(Opener::Answered),
-        store::word(TurnState::Queued),
-        store::word(TurnState::Running),
-    );
-    let rows = statement.query_map(params![thread, words.0, words.1, words.2], |row| {
-        row.get::<_, String>(0)
-    })?;
-    let mut askers = Vec::new();
-    for row in rows {
-        askers.push(serde_json::from_str(&row?)?);
-    }
-    Ok(askers)
-}
-
-/// Keeps who of another Project wrote `turn`'s message.
-pub fn keep(sql: &Connection, turn: TurnId, asker: &Asker) -> Result<(), Error> {
-    sql.execute(
-        "INSERT OR REPLACE INTO agents_askers (turn, asker) VALUES (?1, ?2)",
-        params![turn, serde_json::to_string(asker)?],
-    )?;
-    Ok(())
-}
-
-/// Who of another Project wrote `turn`'s message, if one did.
-pub fn of_turn(sql: &Connection, turn: TurnId) -> Result<Option<Asker>, Error> {
-    let found: Option<String> = sql
-        .query_row(
-            "SELECT asker FROM agents_askers WHERE turn = ?1",
-            params![turn],
-            |row| row.get(0),
-        )
-        .optional()?;
-    Ok(found.map(|text| serde_json::from_str(&text)).transpose()?)
-}
-
-/// Who of another Project wrote the message `item`, if one did.
-pub fn of_item(sql: &Connection, item: ItemId) -> Result<Option<Asker>, Error> {
-    let found: Option<String> = sql
-        .query_row(
-            "SELECT a.asker FROM agents_askers a JOIN agents_turns t ON t.id = a.turn
-             WHERE t.message = ?1 LIMIT 1",
-            params![item],
-            |row| row.get(0),
-        )
-        .optional()?;
-    Ok(found.map(|text| serde_json::from_str(&text)).transpose()?)
+    Ok(!store::askers_waiting_on(sql, thread)?.is_empty())
 }

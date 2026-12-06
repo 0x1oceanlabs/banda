@@ -333,6 +333,51 @@ pub(crate) async fn open_in(projects: &Projects, id: ProjectId) -> Result<Arc<Pr
     }
 }
 
+/// Project `id` of `projects`, held as a call from another Project
+/// reaches it: its folder does not move, nor its data go, while the guards
+/// are held. `wait`: false takes them only when they are free, for a caller
+/// that holds its own Project's (`ModuleProject::deliver`).
+pub(crate) async fn reach(
+    projects: &Projects,
+    id: ProjectId,
+    wait: bool,
+) -> Result<Reached, Refusal> {
+    let project = open_in(projects, id).await?;
+    let (moving, reached) = match wait {
+        true => (
+            project.moving.clone().read_owned().await,
+            project.reached.clone().read_owned().await,
+        ),
+        false => {
+            let busy = |_| {
+                Refusal::app_unavailable(
+                    "That Project moves or changes its Apps now: send it again in a moment.",
+                )
+            };
+            (
+                project.moving.clone().try_read_owned().map_err(busy)?,
+                project.reached.clone().try_read_owned().map_err(busy)?,
+            )
+        }
+    };
+    // Removed as it was found: it is not there any more.
+    if project.removed() {
+        return Err(no_project());
+    }
+    Ok(Reached {
+        project,
+        _moving: moving,
+        _reached: reached,
+    })
+}
+
+/// Another Project as [`reach`] holds it.
+pub(crate) struct Reached {
+    pub project: Arc<Project>,
+    pub _moving: tokio::sync::OwnedRwLockReadGuard<()>,
+    pub _reached: tokio::sync::OwnedRwLockReadGuard<()>,
+}
+
 pub(crate) fn no_project() -> Refusal {
     Refusal::not_found("There is no such Project on this computer.")
 }
