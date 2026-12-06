@@ -199,6 +199,10 @@ test("with arc away, its cards stay where they are, dimmed, saying 'arc · away 
   await expect(dotOf(page)).toHaveAttribute("data-standing", "away", {
     timeout: 60_000,
   })
+  // A machine away is no matter (Roma, 2026-12-06): the foot's dot stays
+  // green and says nothing; only its tooltip does.
+  await expect(dotOf(page).locator("i")).toHaveClass(/\bbg-added\b/)
+  await expect(dotOf(page)).toHaveText("")
   // Its cards dim in place, over --dur-slow, and stay where they were;
   // this machine's does not dim.
   for (const card of [asks, working, done]) {
@@ -289,7 +293,7 @@ test("with arc away, its cards stay where they are, dimmed, saying 'arc · away 
 /** The sidebar's foot, below its list. */
 const footOf = (page: Page) => machinesOf(page).locator("xpath=..")
 
-test("the foot shows a dot for each machine, this one first; a click lists them with arc's battery and whether it stays awake, and Machines… opens their settings (ADR 0098, decisions 18 and 21)", async () => {
+test("the foot shows one dot for the machines, this one first in its name; a click lists them with arc's battery and whether it stays awake, and Machines… opens their settings (ADR 0098, decisions 18 and 21)", async () => {
   test.setTimeout(240_000)
   arc = newArc()
   stopArc = await arc.start()
@@ -314,10 +318,11 @@ test("the foot shows a dot for each machine, this one first; a click lists them 
   await wide(window)
   const machines = machinesOf(page)
   await expect(machines).toBeVisible()
-  // One icon and one dot for every machine, green while each is live
+  // One dot for every machine, no icon, green while none calls the Person
   // (#2036, stage 6): how the other one stands is in its tooltip, and
   // each is in the button's name, this one first.
   await expect(machines.locator("i")).toHaveCount(1)
+  await expect(machines.locator("svg")).toHaveCount(0)
   await expect(dotOf(page)).toHaveAttribute("title", "arc · live", {
     timeout: 60_000,
   })
