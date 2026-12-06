@@ -20,7 +20,7 @@ pub fn one(tx: &mut Tx<'_>, harnesses: &Harnesses, thread: ThreadId) -> Result<(
         .replacement(&now.harness)
         .map_err(Refusal::conflict)?
     {
-        switching::switch(tx, by, thread, now.harness, to)?;
+        switching::switch(tx, by, thread, now.harness, to, None)?;
     }
     Ok(())
 }
@@ -39,7 +39,7 @@ pub fn quiet(tx: &mut Tx<'_>, harnesses: &Harnesses) -> Result<(), Error> {
             continue;
         };
         for thread in store::idle_on(tx.sql(), &old.id)? {
-            switching::switch(tx, by, thread, old.id.clone(), to.clone())?;
+            switching::switch(tx, by, thread, old.id.clone(), to.clone(), None)?;
         }
     }
     Ok(())
