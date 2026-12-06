@@ -49,14 +49,23 @@ pub async fn cards(call: &Call) -> Vec<TaskCard> {
         cards.extend(listed.map(|task| (task.thread.updated_at, card(project, &name, &task))));
     }
     cards.sort_by_key(|(updated, _)| std::cmp::Reverse(*updated));
-    cards.into_iter().map(|(_, card)| card).collect()
+    let latest = cards.into_iter().take(CARDS);
+    latest.map(|(_, card)| card).collect()
 }
+
+/// How many cards `tasks` gives at most, the latest: an Agent reads them
+/// all, and each Task in No Project is a Project of its own.
+const CARDS: usize = 50;
 
 /// `task`, of `project`, named `name`, as its card says it.
 fn card(project: ProjectId, name: &str, task: &ListedThread) -> TaskCard {
-    let state = if task.works() {
+    // A Question asked as its turn runs waits on its Person, as its Mark
+    // says.
+    let state = if !task.asking.is_empty() {
+        CardState::Waits
+    } else if task.works() {
         CardState::Working
-    } else if !task.asking.is_empty() || plan_step(task, TaskStepState::Waits).is_some() {
+    } else if plan_step(task, TaskStepState::Waits).is_some() {
         CardState::Waits
     } else {
         CardState::Settled

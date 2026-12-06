@@ -1306,12 +1306,11 @@ impl<'de> Deserialize<'de> for Listing {
         #[derive(Deserialize)]
         struct Given {
             #[serde(default)]
-            scope: Scope,
+            scope: Option<Scope>,
         }
         let given = Option::<Given>::deserialize(deserializer)?;
-        Ok(given
-            .map(|given| Listing { scope: given.scope })
-            .unwrap_or_default())
+        let scope = given.and_then(|given| given.scope).unwrap_or_default();
+        Ok(Listing { scope })
     }
 }
 
@@ -1363,8 +1362,9 @@ pub struct ThreadList {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub went: Vec<Went>,
     /// With `scope: person`: the Tasks of your Person's other Projects of
-    /// this machine, as cards, the latest first, those archived left out
-    /// (ADR 0166, decision 4).
+    /// this machine, as cards, the latest 50 first, those archived left
+    /// out (ADR 0166, decision 4). A card names no machine until `tasks`
+    /// reaches others (slice 3).
     #[ts(as = "Option<Vec<TaskCard>>", optional)]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub elsewhere: Vec<TaskCard>,

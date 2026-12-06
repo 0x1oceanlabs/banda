@@ -7218,7 +7218,12 @@ async fn an_agent_finds_the_tasks_of_its_persons_other_projects() {
     let agent_a = agent_of(&va);
 
     // This Project's alone, as before, whatever it is sent.
-    for params in [Value::Null, json!({}), json!({ "scope": "project" })] {
+    for params in [
+        Value::Null,
+        json!({}),
+        json!({ "scope": null }),
+        json!({ "scope": "project" }),
+    ] {
         let listed = work.call(agent_a, "agents.tasks", params).await.unwrap();
         assert_eq!(listed["tasks"][0]["id"], a);
         assert!(listed.get("elsewhere").is_none(), "{listed}");
