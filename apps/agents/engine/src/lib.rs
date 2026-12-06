@@ -142,6 +142,7 @@ const FILE: banda_look::SettingsFile = banda_look::SettingsFile::of::<sending::A
             ("models", banda_look::Class::Machine),
             // A session reads whether it signs where its Harness runs.
             ("signature", banda_look::Class::Machine),
+            ("co-author", banda_look::Class::Machine),
             ("enter", banda_look::Class::Shared),
             // The Person's words reach every Agent, wherever it runs.
             ("instructions", banda_look::Class::Shared),

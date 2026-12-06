@@ -82,10 +82,40 @@ pub struct AgentsSettings {
     /// it opens with the line `Made in [Banda](https://banda.so)`, in
     /// the Tasks that run on this machine. A session reads it as it opens.
     pub signature: Option<bool>,
+    /// Whether an Agent ends the message of a commit it makes with the
+    /// trailer `Co-Authored-By: Banda <noreply@banda.so>`, in the Tasks
+    /// that run on this machine. A session reads it as it opens.
+    pub co_author: Option<bool>,
 }
 
-/// Whether an Agent signs what it publishes, by default.
+/// Whether an Agent signs the pull requests and issues it opens, by
+/// default.
 pub const SIGNATURE: bool = true;
+
+/// Whether an Agent names Banda a co-author of the commits it makes, by
+/// default.
+pub const CO_AUTHOR: bool = true;
+
+/// What an Agent signs of what it publishes: the pull requests and
+/// issues it opens (`signature`), and the commits it makes
+/// (`co-author`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Signs {
+    pub pulls: bool,
+    pub commits: bool,
+}
+
+impl Signs {
+    /// What it signs by default, and with no `agents.toml`.
+    pub const DEFAULT: Signs = Signs {
+        pulls: SIGNATURE,
+        commits: CO_AUTHOR,
+    };
+    pub const NONE: Signs = Signs {
+        pulls: false,
+        commits: false,
+    };
+}
 
 /// The most characters the Person's words hold (ADR 0165, decision 4).
 pub const WORDS_MOST: usize = 16_000;
@@ -162,6 +192,7 @@ impl OneFile for AgentsSettings {
             // No words of the Person's.
             instructions: Some(String::new()),
             signature: Some(SIGNATURE),
+            co_author: Some(CO_AUTHOR),
         }
     }
 
@@ -174,6 +205,7 @@ impl OneFile for AgentsSettings {
             waits_in_inbox: self.waits_in_inbox.or(under.waits_in_inbox),
             instructions: self.instructions.or(under.instructions),
             signature: self.signature.or(under.signature),
+            co_author: self.co_author.or(under.co_author),
         }
     }
 
@@ -293,27 +325,50 @@ pub fn waits_in_inbox(config: &Path) -> bool {
         .unwrap_or(true)
 }
 
-/// What `file` has a session told as it opens: whether its Agent signs
-/// what it publishes, as `signature` says, and its Person's words (ADR
-/// 0165, decision 4). It signs unless the file says not, and with no
-/// file; a file, or a `signature`, that does not read may have said not,
-/// so none signs by it. The words are none when it says none, or none
-/// that holds more than a blank.
-pub fn told(file: &Path) -> (bool, Option<String>) {
-    let Some(read) = banda_look::file::read_at::<AgentsSettings>(file) else {
-        return (!file.exists(), None);
+/// What `file` has a session told as it opens: what its Agent signs of
+/// what it publishes, as `signature` and `co-author` say, and its
+/// Person's words (ADR 0165, decision 4). It signs unless the file says
+/// not, and with no file; a file, or one of the two keys, that does not
+/// read may have said not, so none signs by it. The words are none when
+/// it says none, or none that holds more than a blank.
+pub fn told(file: &Path) -> (Signs, Option<String>) {
+    let Ok(text) = std::fs::read_to_string(file) else {
+        let signs = if file.exists() {
+            Signs::NONE
+        } else {
+            Signs::DEFAULT
+        };
+        return (signs, None);
     };
-    let signed = (read.signature).unwrap_or_else(|| SIGNATURE && !names_signature(file));
+    // As the look reads it, what is wrong said in the log.
+    let mut problems = Vec::new();
+    let read = banda_look::file::read::<AgentsSettings>(file, &text, &mut problems);
+    for problem in &problems {
+        tracing::warn!(%problem, file = AgentsSettings::NAME);
+    }
+    let (Some(read), Ok(table)) = (read, text.parse::<toml::Table>()) else {
+        return (Signs::NONE, None);
+    };
+    // A key the file names but that did not read may have said not: one
+    // with a wrong value, or one that fell under a table's heading.
+    let says = |read: Option<bool>, key: &str, default: bool| {
+        read.unwrap_or(default && !names(&table, key))
+    };
+    let signs = Signs {
+        pulls: says(read.signature, "signature", SIGNATURE),
+        commits: says(read.co_author, "co-author", CO_AUTHOR),
+    };
     let words = read.instructions.filter(|words| !words.trim().is_empty());
-    (signed, words)
+    (signs, words)
 }
 
-/// Whether `file` has a `signature` key, whatever it says.
-fn names_signature(file: &Path) -> bool {
-    let table = std::fs::read_to_string(file)
-        .ok()
-        .and_then(|text| text.parse::<toml::Table>().ok());
-    table.is_some_and(|table| table.contains_key("signature"))
+/// Whether `table` names `key`, at its top or in a table of its own.
+fn names(table: &toml::Table, key: &str) -> bool {
+    table.contains_key(key)
+        || table
+            .values()
+            .filter_map(toml::Value::as_table)
+            .any(|inner| names(inner, key))
 }
 
 /// The accounts `file`'s `[start]` names for a new Thread (ADR 0093,
@@ -367,24 +422,34 @@ mod tests {
     fn agents_sign_what_they_publish_unless_the_file_says_not() {
         let folder = tempfile::tempdir().unwrap();
         let file = folder.path().join("agents.toml");
-        let signed = |text: Option<&str>| {
+        let signs = |text: Option<&str>| {
             if let Some(text) = text {
                 std::fs::write(&file, text).unwrap();
             }
             told(&file).0
         };
-        assert!(signed(None), "with no file");
-        assert!(
-            signed(Some("enter = \"queue\"\n")),
-            "with a file that does not say"
-        );
-        assert!(!signed(Some("signature = false\n")));
+        let only = |pulls, commits| Signs { pulls, commits };
+        assert_eq!(signs(None), Signs::DEFAULT, "with no file");
+        let unsaid = signs(Some("enter = \"queue\"\n"));
+        assert_eq!(unsaid, Signs::DEFAULT, "with a file that does not say");
+        // Each key says its own.
+        assert_eq!(signs(Some("signature = false\n")), only(false, true));
+        assert_eq!(signs(Some("co-author = false\n")), only(true, false));
         // What does not read may have said not.
-        assert!(!signed(Some("signature = false\nenter = \"\n")), "a file");
-        assert!(!signed(Some("signature = \"false\"\n")), "a value");
+        let broken = signs(Some("signature = false\nenter = \"\n"));
+        assert_eq!(broken, Signs::NONE, "a file");
+        let wrong = signs(Some("signature = \"false\"\nco-author = 0\n"));
+        assert_eq!(wrong, Signs::NONE, "a value");
+        // One key that does not read leaves the other as it is.
+        assert_eq!(signs(Some("co-author = 0\n")), only(true, false));
+        assert_eq!(signs(Some("signature = 0\n")), only(false, true));
+        // One that fell under a table's heading said it all the same.
+        let under = signs(Some("[start.claude]\nmode = \"auto\"\nco-author = false\n"));
+        assert_eq!(under, only(true, false), "under a heading");
         // Its Person's words come with it.
         std::fs::write(&file, "instructions = \"Answer in Russian.\"\n").unwrap();
-        assert_eq!(told(&file), (true, Some("Answer in Russian.".to_owned())));
+        let words = Some("Answer in Russian.".to_owned());
+        assert_eq!(told(&file), (Signs::DEFAULT, words));
         let (_, keyed, problems) = resolved(Some("signature = false\n"));
         assert_eq!(keyed["signature"].from.line, Some(1));
         assert!(problems.is_empty());

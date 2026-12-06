@@ -335,7 +335,7 @@ reach its files by their names.
 | `themes/<name>/` | the Person's own themes |
 | `sidebar.toml` | how the sidebar arranges Tasks |
 | `browser.toml` | where the browser's tabs are, and its search |
-| `agents.toml` | what Enter does with a message written while the Agent works, and `signature`, whether an Agent ends a pull request or issue it opens with "Made in Banda" |
+| `agents.toml` | what Enter does with a message written while the Agent works; `signature`, whether an Agent ends a pull request or issue it opens with "Made in Banda"; and `co-author`, whether it names Banda a co-author of a commit it makes |
 | `tiling.toml` | how the Tiling behaves: the Flow, `flow`; a column's widths, `[columns]` with `default`, `alone`, `presets`, `heights` and `display`; and rules by kind of Pane, `[rule.terminal.terminal]` with `width = "1/3"` and `opens`, which is `"beside"`, `"below"`, `"group"`, `"beside-group"`, `"project"`, `"project-start"` or `"here"`, and lines by how a Pane is asked for, `[[rule.terminal.terminal.when]]` with `via` (`"click"` or `"key"`), `from` (`"pane"` or `"group"`) and `opens`, read in order before the rule's own `opens`. The engine places by it for the window, an Agent and `banda` alike |
 | `keys.toml` | the Person's keys, `[binds]`: `"Alt+M" = "column.maximize"`, or `"none"` to free a key; `mod`, the keys held for every Banda key, `"Ctrl+Alt"` where the desktop holds Alt; Ctrl+Alt+Shift+K brings Banda's own back. Bind with `banda keys` or the `keys_*` tools: the topic `keys` |
 | `harnesses.toml` | the Harnesses Tasks start with |

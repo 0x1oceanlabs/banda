@@ -327,9 +327,9 @@ impl Live {
             copy: project.copy(),
             machine: machine.as_deref(),
         };
-        let (signed, words) = (self.agents_file.as_deref())
-            .map_or((crate::sending::SIGNATURE, None), crate::sending::told);
-        let told = prompt::told(&at, signed, words.as_deref());
+        let (signs, words) = (self.agents_file.as_deref())
+            .map_or((crate::sending::Signs::DEFAULT, None), crate::sending::told);
+        let told = prompt::told(&at, signs, words.as_deref());
         let told = match prompted {
             true => Told::Prompt(prompt::text(pipe.facts, &told)),
             false => Told::Mcp(told),
