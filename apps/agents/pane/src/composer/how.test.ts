@@ -45,6 +45,18 @@ const settings = (values: Record<string, string | boolean>): Settings =>
   ({ options: values }) as unknown as Settings
 
 describe("howOf", () => {
+  test("a model asked by a name the Harness does not offer shows the one it says it runs, never the Harness's name", () => {
+    const runs = { ...model, value: "opus" } as HarnessOption
+    const how = howOf(
+      pickedOf([runs, effort]),
+      settings({ model: "claude-fable-5-2", effort: "medium" }),
+      [],
+      "C4"
+    )
+    expect(how.model).toBe("Opus 5.5")
+    expect(how.menu.find((one) => one.on)?.value).toBe("opus")
+  })
+
   test("with no menu named, the menu is the first three, the Thread's model first when not in it", () => {
     const how = howOf(
       picked,
