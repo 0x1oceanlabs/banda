@@ -50,7 +50,9 @@ crate::methods! {
         /// next turn. Only the Person trusts; a scratch Project always is.
         command trust(TrustProject) -> ProjectSummary, Trust;
         /// Renames, pins or archives a Project, lets its Agents see the
-        /// other Projects' Panes, or makes a Project of a scratch one, named.
+        /// other Projects' Panes, keeps its words to its Agents
+        /// (`instructions`, read after their Person's as a Task starts), or
+        /// makes a Project of a scratch one, named.
         command update(UpdateProject) -> ProjectSummary, Manage;
         /// Names the folder a missing Project's work is in now, and opens
         /// the Project there.
@@ -313,7 +315,8 @@ pub enum ProjectChange {
     /// It is one of this machine's Projects now: made, or its folder added.
     Added,
     /// Its line in the list reads otherwise: its name, pin, archive,
-    /// trust or sign, what its Agents see, or a scratch one made a Project.
+    /// trust or sign, what its Agents see or read, or a scratch one made a
+    /// Project.
     Updated,
     /// Its missing folder was found: it is open again.
     Located,
@@ -1002,19 +1005,6 @@ impl Kernel {
                 "A Task in No Project works in a folder of its own already.",
             ));
         }
-        // Blank words are none; a Task in No Project has none (ADR 0165).
-        let words = (update.instructions.as_deref())
-            .map(|words| if words.trim().is_empty() { "" } else { words });
-        if words.is_some_and(|words| !words.is_empty()) && update.scratch.unwrap_or(was) {
-            return Err(Refusal::invalid(
-                "A Task in No Project has no words of its own: its Person's reach it.",
-            ));
-        }
-        if words.is_some_and(|words| words.chars().count() > WORDS_MOST) {
-            return Err(Refusal::invalid(format!(
-                "A Project's words hold up to {WORDS_MOST} characters."
-            )));
-        }
         match (was, update.scratch.unwrap_or(was), name.is_some()) {
             (false, true, _) => {
                 return Err(Refusal::invalid(
@@ -1037,6 +1027,19 @@ impl Kernel {
             return Err(Refusal::invalid(
                 "A folder move must make a Project from a Task in No Project.",
             ));
+        }
+        // Words with no blank ends; blank ones are none, and a Task in No
+        // Project has none (ADR 0165, decision 5).
+        let words = update.instructions.as_deref().map(str::trim);
+        if words.is_some_and(|words| !words.is_empty()) && update.scratch.unwrap_or(was) {
+            return Err(Refusal::invalid(
+                "A Task in No Project has no words of its own: its Person's reach it.",
+            ));
+        }
+        if words.is_some_and(|words| words.chars().count() > WORDS_MOST) {
+            return Err(Refusal::invalid(format!(
+                "A Project's words hold up to {WORDS_MOST} characters."
+            )));
         }
         let opened = match entry {
             Entry::Open(project) => Some(project.clone()),
