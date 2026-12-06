@@ -1435,19 +1435,22 @@ fn an_agents_banda_acts_under_its_pass() {
         let threads: Value = serde_json::from_slice(&threads.stdout).unwrap();
         assert_eq!(threads["ok"]["tasks"][0]["id"], sent["task"], "{whose}");
 
-        // Another Project is past its wall, and the Projects are not its
-        // to make or add.
+        // Another Project is past its wall. Its Person trusts its own, so
+        // it makes and adds Projects as they do (ADR 0162).
         let elsewhere = ["call", "agents.tasks", "--project", &home];
         let elsewhere = places.as_agent(variables, &elsewhere);
         assert_eq!(refusal(&elsewhere), "forbidden", "{whose}");
         let followed = places.as_agent(variables, &["follow", "--project", &home]);
         assert_eq!(refusal(&followed), "forbidden", "{whose}");
-        let create = ["call", "projects.create", "--params", r#"{"name":"Mine"}"#];
+        let named = json!({ "name": format!("Mine {whose}") }).to_string();
+        let create = ["call", "projects.create", "--params", &named];
         let create = places.as_agent(variables, &create);
-        assert_eq!(refusal(&create), "forbidden", "{whose}");
-        let folder = places.root.display().to_string();
+        assert!(create.status.success(), "{whose}: {create:?}");
+        let folder = places.root.join(format!("added-{whose}"));
+        std::fs::create_dir_all(&folder).unwrap();
+        let folder = folder.display().to_string();
         let add = places.as_agent(variables, &["project", "add", &folder]);
-        assert_eq!(refusal(&add), "forbidden", "{whose}");
+        assert!(add.status.success(), "{whose}: {add:?}");
 
         // A Problem's report is the module's alone: the workspaces are
         // the machine's, which it sees only through its tools.
@@ -1709,7 +1712,8 @@ fn an_agents_banda_acts_under_its_pass() {
         .unwrap();
     assert!(owner.status.success(), "{owner:?}");
     let listed: Value = serde_json::from_slice(&owner.stdout).unwrap();
-    assert_eq!(listed["ok"].as_array().unwrap().len(), 2);
+    // Its two, and the two each of the Agent's passes made and added.
+    assert_eq!(listed["ok"].as_array().unwrap().len(), 6);
 
     drop(stdin);
     assert!(engine.wait().unwrap().success());

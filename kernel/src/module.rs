@@ -430,7 +430,8 @@ impl Call {
             Refusal::invalid(format!("{} reaches no other Project.", self.method))
         })?;
         let other = crate::kernel::open_in(projects, project).await?;
-        access::decide(&self.participant, Right::Write, other.owner())?;
+        // Writing needs no trust.
+        access::decide(&self.participant, Right::Write, other.owner(), false)?;
         let moving = other.moving.clone().read_owned().await;
         let reached = other.reached.clone().read_owned().await;
         // Removed as it was found: it is not there any more.

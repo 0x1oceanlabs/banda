@@ -45,10 +45,12 @@ Roma's choices of 2026-12-06, asked in the chat:
    with no Project named acts there, and a call names another to reach
    it. This lifts decision 2's wall, for an Agent of a trusted Project
    only.
-3. **Trust stays the Person's.** Making a Project trusted or not trusted
-   is a gesture on one of the Person's devices, never an Agent's call:
-   the one thing that widens an Agent's rights is not the Agent's to
-   do.
+3. **Trust stays the Person's, and so does answering a Question.**
+   Making a Project trusted or not trusted is a gesture on one of the
+   Person's devices, never an Agent's call: the one thing that widens an
+   Agent's rights is not the Agent's to do. A Question an Agent asked the
+   Person, the Person answers (`Decide`; Roma, 2026-12-06, the same
+   chat: "no, a Question is answered by the Person").
 4. **What an Agent changes names it.** A change it makes is recorded as
    its, with its Agent and Task, as every record is (principle 1). The
    window shows a setting an Agent changed as it shows the Person's,
@@ -56,9 +58,6 @@ Roma's choices of 2026-12-06, asked in the chat:
 
 ## Not decided here
 
-- **`Decide`**: whether an Agent of a trusted Project may answer a
-  Question another Agent asked the Person. Roma did not keep it for the
-  Person, nor give it: it waits for his word.
 - **Proposals** (ADR 0083, decision 3): what an Agent writes into the
   Person's data, as a key line or an MCP server of the host's, still
   reaches the Person as a Call to accept, until Roma says otherwise.
