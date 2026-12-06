@@ -33,6 +33,13 @@
 # always on power.
 # awake-plugged-in = false
 
+# Reach this machine from your other devices: Banda serves its door on
+# your tailnet with tailscale serve, at the machine's name on 443 (Banda
+# Dev on 8443), and takes it down when this goes off. Needs Tailscale
+# with HTTPS on in the tailnet; on Linux, you as its operator: sudo
+# tailscale set --operator=$USER, once.
+# serve-door = false
+
 # Take Banda's updates: when-idle takes each new engine and restarts on
 # it once no Agent works here, no terminal is open and no key reached one
 # for ten minutes; ask takes it and waits for you to restart (banda

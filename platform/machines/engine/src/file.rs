@@ -53,6 +53,13 @@ pub(crate) struct MachineFile {
     /// idle-sleep, Agents or none, so other machines reach it. One with
     /// no battery is always on power. Off by default.
     pub awake_plugged_in: Option<bool>,
+    /// Reach this machine from your other devices: Banda serves its door
+    /// on your tailnet with `tailscale serve`, at its machine's name on
+    /// 443 (Banda Dev on 8443), and takes it down when this goes off. A
+    /// browser, a phone or another machine's window then reaches it there.
+    /// Needs Tailscale with HTTPS on in the tailnet; on Linux, you as its
+    /// operator (sudo tailscale set --operator=$USER). Off by default.
+    pub serve_door: Option<bool>,
     /// Take Banda's updates: when-idle takes each new engine and restarts
     /// on it once no Agent works here, no terminal is open and no key
     /// reached one for ten minutes; ask takes it and waits for you to
@@ -86,6 +93,8 @@ pub(crate) struct Said {
     pub awake: Awake,
     /// Whether it takes Banda's updates.
     pub updates: TakeUpdates,
+    /// Whether Banda serves its door on the tailnet.
+    pub serve_door: bool,
 }
 
 impl OneFile for MachineFile {
@@ -103,6 +112,7 @@ impl OneFile for MachineFile {
             start_at_login: Some(true),
             awake_while_working: Some(true),
             awake_plugged_in: Some(false),
+            serve_door: Some(false),
             updates: Some(TakeUpdates::WhenIdle),
         }
     }
@@ -114,6 +124,7 @@ impl OneFile for MachineFile {
             start_at_login: self.start_at_login.or(under.start_at_login),
             awake_while_working: self.awake_while_working.or(under.awake_while_working),
             awake_plugged_in: self.awake_plugged_in.or(under.awake_plugged_in),
+            serve_door: self.serve_door.or(under.serve_door),
             updates: self.updates.or(under.updates),
         }
     }
@@ -177,6 +188,7 @@ pub(crate) fn said(path: &Path, held: Option<&[u8]>, found: &Named) -> Said {
         at_login: at_login(&file),
         awake: awake(&file),
         updates: file.updates.unwrap_or_default(),
+        serve_door: file.serve_door.unwrap_or(false),
     }
 }
 

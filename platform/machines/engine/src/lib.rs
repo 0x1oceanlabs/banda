@@ -62,6 +62,8 @@ struct Held {
     awake: watch::Sender<Awake>,
     /// Whether it takes Banda's updates, as the file says.
     updates: watch::Sender<TakeUpdates>,
+    /// Whether Banda serves its door on the tailnet, as the file says.
+    serve_door: watch::Sender<bool>,
     /// The file as last read, none while it is not there: what it holds,
     /// not its time, tells a change, as the look's files do, so a change
     /// of another file of the folder logs nothing again.
@@ -83,6 +85,7 @@ impl Machine {
             at_login: watch::Sender::new(said.at_login),
             awake: watch::Sender::new(said.awake),
             updates: watch::Sender::new(said.updates),
+            serve_door: watch::Sender::new(said.serve_door),
             read: Mutex::new(held),
         }))
     }
@@ -110,6 +113,12 @@ impl Machine {
     /// decision 3): the updates module reads it before each look.
     pub fn updates(&self) -> watch::Receiver<TakeUpdates> {
         self.0.updates.subscribe()
+    }
+
+    /// Whether Banda serves this machine's door on the tailnet, kept
+    /// current (ADR 0152, decision 4).
+    pub fn serves_door(&self) -> watch::Receiver<bool> {
+        self.0.serve_door.subscribe()
     }
 
     fn now(&self) -> Named {
@@ -145,6 +154,11 @@ impl Machine {
         self.0.updates.send_if_modified(|updates| {
             let changed = *updates != said.updates;
             *updates = said.updates;
+            changed
+        });
+        self.0.serve_door.send_if_modified(|serve| {
+            let changed = *serve != said.serve_door;
+            *serve = said.serve_door;
             changed
         });
     }
@@ -203,6 +217,10 @@ pub struct Naming {
     pub model: Option<String>,
     /// When it stays awake, as its machine.toml says now.
     pub awake: Awake,
+    /// Banda serves its door on the tailnet, as its machine.toml says now
+    /// (ADR 0152, decision 4); `devices.list` says where, or why not.
+    #[serde(default)]
+    pub serve_door: bool,
     /// It has a battery of its own, as a laptop: Settings says what a
     /// closed lid does to it (ADR 0097, decision 4).
     pub battery: bool,
@@ -221,6 +239,7 @@ impl Machines {
             system,
             model,
             awake: *self.machine.0.awake.borrow(),
+            serve_door: *self.machine.0.serve_door.borrow(),
             battery,
         })
     }

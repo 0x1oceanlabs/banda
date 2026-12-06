@@ -30,6 +30,11 @@
       "type": "boolean",
       "x-class": "machine"
     },
+    "serve-door": {
+      "description": "Reach this machine from your other devices: Banda serves its door\non your tailnet with `tailscale serve`, at its machine's name on\n443 (Banda Dev on 8443), and takes it down when this goes off. A\nbrowser, a phone or another machine's window then reaches it there.\nNeeds Tailscale with HTTPS on in the tailnet; on Linux, you as its\noperator (sudo tailscale set --operator=$USER). Off by default.",
+      "type": "boolean",
+      "x-class": "machine"
+    },
     "updates": {
       "description": "Take Banda's updates: when-idle takes each new engine and restarts\non it once no Agent works here, no terminal is open and no key\nreached one for ten minutes; ask takes it and waits for you to\nrestart; off takes none. when-idle by default.",
       "$ref": "#/$defs/TakeUpdates",

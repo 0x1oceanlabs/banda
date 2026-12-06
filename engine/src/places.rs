@@ -120,6 +120,18 @@ pub fn door_port() -> u16 {
     }
 }
 
+/// The port of the tailnet's HTTPS this Banda serves its door on, as
+/// `serve-door` in machine.toml asks (ADR 0152, decision 4): Banda's on
+/// 443 and Banda Dev's on 8443, so both serve on one machine; a build from
+/// a checkout on 9443.
+pub fn served_port() -> u16 {
+    match channel() {
+        "stable" => 443,
+        "dev" => 8443,
+        _ => 9443,
+    }
+}
+
 /// Which Banda this is (ADR 0033, decision 1), fixed when it is built by
 /// `BANDA_CHANNEL` (build.rs): the folder Banda, Banda Dev or a build from
 /// a checkout keeps its things in, so they never share a data, state or

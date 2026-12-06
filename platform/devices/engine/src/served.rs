@@ -66,23 +66,82 @@ pub fn doors_in(said: &str, port: u16) -> Vec<String> {
 /// Where the door on loopback `port` is served now; none where Tailscale
 /// is not installed, does not answer in time, or serves no door.
 pub async fn doors(port: u16) -> Vec<String> {
+    match tailscale(&["serve", "status", "--json"], WAIT).await {
+        Ok(said) => doors_in(&said, port),
+        Err(_) => Vec::new(),
+    }
+}
+
+/// How long Tailscale has to serve the door, or take it down: it asks its
+/// coordination server, and one whose tailnet has HTTPS off waits for the
+/// Person instead, which is a refusal here.
+const SERVE_WAIT: Duration = Duration::from_secs(20);
+
+/// Serves the door on loopback `door` on the tailnet, at this machine's
+/// name on `https` (ADR 0152, decision 4), in the background, so it
+/// stays as the engine stops; or says why not, in the Person's words.
+pub async fn serve(https: u16, door: u16) -> Result<(), String> {
+    let https = format!("--https={https}");
+    let target = format!("http://127.0.0.1:{door}");
+    tailscale(&["serve", "--bg", &https, &target], SERVE_WAIT)
+        .await
+        .map(drop)
+}
+
+/// Takes down what serves on `https`, as [`serve`] put it up.
+pub async fn unserve(https: u16) -> Result<(), String> {
+    let https = format!("--https={https}");
+    tailscale(&["serve", &https, "off"], SERVE_WAIT)
+        .await
+        .map(drop)
+}
+
+/// What the host's `tailscale` printed for `args`, given `within`; or why
+/// not, in the Person's words.
+async fn tailscale(args: &[&str], within: Duration) -> Result<String, String> {
     for program in PROGRAMS {
         // Not on this host: the next place it may be.
         let Ok(mut command) = banda_kernel::host::command(program) else {
             continue;
         };
         let asked = command
-            .args(["serve", "status", "--json"])
+            .args(args)
             .stdin(std::process::Stdio::null())
             .output();
-        return match tokio::time::timeout(WAIT, asked).await {
+        return match tokio::time::timeout(within, asked).await {
             Ok(Ok(said)) if said.status.success() => {
-                doors_in(&String::from_utf8_lossy(&said.stdout), port)
+                Ok(String::from_utf8_lossy(&said.stdout).into_owned())
             }
-            _ => Vec::new(),
+            Ok(Ok(said)) => Err(refused(&String::from_utf8_lossy(&said.stderr))),
+            Ok(Err(error)) => Err(format!("Tailscale did not start: {error}.")),
+            Err(_) => Err(LATE.to_owned()),
         };
     }
-    Vec::new()
+    Err("Tailscale is not on this machine.".to_owned())
+}
+
+/// Banda's words for a `tailscale serve` that waits for the Person: as one
+/// whose tailnet has HTTPS off, which asks them to turn it on.
+const LATE: &str = "Tailscale did not answer in time. HTTPS may be off in your tailnet: \
+                    turn it on in Tailscale's admin console (DNS, HTTPS certificates).";
+
+/// What Tailscale `said` on its stderr as it refused, in the Person's
+/// words: what to do where Banda knows, else its own first line, cut
+/// short, as it is another program's word.
+fn refused(said: &str) -> String {
+    if said.contains("Access denied") || said.contains("operator") {
+        return "Tailscale lets only root or its operator serve: run \
+                sudo tailscale set --operator=$USER once."
+            .to_owned();
+    }
+    let first = said.lines().map(str::trim).find(|line| !line.is_empty());
+    match first {
+        Some(line) => {
+            let line: String = line.chars().take(200).collect();
+            format!("Tailscale said: {line}")
+        }
+        None => "Tailscale refused, and said nothing.".to_owned(),
+    }
 }
 
 #[cfg(test)]
@@ -118,6 +177,18 @@ mod tests {
         );
         // Another port's door is not this one's.
         assert_eq!(doors_in(SERVING, 22632), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_refusal_says_what_to_do_where_banda_knows_and_tailscales_own_line_else() {
+        let denied = "Access denied: serve config denied\nUse 'sudo tailscale serve'";
+        assert!(refused(denied).contains("sudo tailscale set --operator=$USER"));
+        assert_eq!(
+            refused("\n  error: invalid port\nmore"),
+            "Tailscale said: error: invalid port"
+        );
+        assert_eq!(refused(""), "Tailscale refused, and said nothing.");
+        assert_eq!(refused(&"x".repeat(500)).chars().count(), 216);
     }
 
     #[test]

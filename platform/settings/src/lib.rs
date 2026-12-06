@@ -570,6 +570,7 @@ mod classes {
                     "start-at-login",
                     "awake-while-working",
                     "awake-plugged-in",
+                    "serve-door",
                     "updates",
                 ],
             )],
