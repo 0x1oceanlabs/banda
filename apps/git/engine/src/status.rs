@@ -39,17 +39,10 @@ pub async fn read(
 
 /// The status of `repo`, read after the Project's event `at`.
 async fn of(repo: Repo, at: i64, repositories: &Repositories) -> Result<Status, Failure> {
-    let mut said = repo.porcelain().await?;
     // An upstream under another name is only where the branch started, as
     // `origin/main` for a Copy's: the branch is not pushed yet, and what
     // lands there since is nothing it is behind (ADR 0145).
-    let own = |upstream: &String| match &said.branch {
-        Some(branch) => upstream.ends_with(&format!("/{branch}")),
-        None => false,
-    };
-    if !said.upstream.as_ref().is_some_and(own) {
-        said.upstream = None;
-    }
+    let said = repo.porcelain_pushed().await?;
     let against = repo.head_or_empty(said.head.as_deref()).await?;
     // Plumbing, as T3 Code: a porcelain diff writes the index even with
     // GIT_OPTIONAL_LOCKS=0. A submodule changed when its commit is

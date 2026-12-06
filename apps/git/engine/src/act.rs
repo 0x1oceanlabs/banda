@@ -331,8 +331,7 @@ async fn commit(
 /// another: a branch made from `origin/main` is not pushed to `main`.
 async fn push(repo: &Repo, branch: &str, tell: &Teller) -> Result<Pushed, Refusal> {
     let own = format!("refs/heads/{branch}");
-    let merge = repo.config(&format!("branch.{branch}.merge")).await?;
-    let follows = merge.as_deref() == Some(own.as_str());
+    let follows = repo.follows_own(branch).await?;
     let mut keys = vec![
         format!("branch.{branch}.pushRemote"),
         "remote.pushDefault".to_owned(),
@@ -375,8 +374,9 @@ async fn push(repo: &Repo, branch: &str, tell: &Teller) -> Result<Pushed, Refusa
 /// Brings the upstream's commits in, fast-forward only.
 async fn pull(repo: &Repo, branch: &str, tell: &Teller) -> Result<Done, Refusal> {
     // An upstream git counts nothing against is gone from the remote, as
-    // after its pull request merged.
-    let said = repo.porcelain().await?;
+    // after its pull request merged. One under another name is where the
+    // branch started, as the git Pane reads it: nothing to pull from.
+    let said = repo.porcelain_pushed().await?;
     let upstream = match (said.upstream, said.ahead) {
         (Some(upstream), Some(_)) => upstream,
         (Some(upstream), None) => {

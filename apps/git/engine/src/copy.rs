@@ -71,7 +71,9 @@ impl Repo {
             (Some(remote), Some(tip)) => {
                 let name = tip.name.strip_prefix(&format!("{remote}/"));
                 self.fetch_base(remote, name.unwrap_or(&tip.name)).await;
-                name.map(|_| tip.name.clone())
+                // By its whole ref: a branch here named `origin/main` is
+                // not it.
+                name.map(|_| tip.full.clone())
             }
             _ => None,
         };
@@ -102,10 +104,17 @@ impl Repo {
         }
         if let Some(follows) = follows {
             let set = format!("--set-upstream-to={follows}");
-            if let Err(error) = self
-                .run(["branch", "--quiet", &set, branch], self.asked())
-                .await
-            {
+            let follow = || self.run(["branch", "--quiet", &set, branch], self.asked());
+            // Once more after a moment: another Copy's made at once may
+            // hold the repository's config.
+            let followed = match follow().await {
+                Ok(_) => Ok(()),
+                Err(_) => {
+                    tokio::time::sleep(Duration::from_millis(200)).await;
+                    follow().await.map(drop)
+                }
+            };
+            if let Err(error) = followed {
                 tracing::warn!(?error, "a Copy's branch follows nothing");
             }
         }

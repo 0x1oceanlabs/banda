@@ -113,7 +113,8 @@ One change, one branch, one PR. Nothing is pushed straight to `main`.
 1. **Branch.** A Task Banda started in a Copy (its folder is in
    `~/Banda/copies/`) is in a worktree of its own already, on a branch
    `banda/<name>` from `origin/main`: work there, and rename the branch
-   to `<kind>/<slug>` if you like (ADR 0145). One PR after another, take
+   to `<kind>/<slug>` if you like (ADR 0145). It follows `origin/main`,
+   so push it with `git push -u origin HEAD`, never a bare `git push`. One PR after another, take
    a new branch there from `origin/main`. Elsewhere, each branch has its
    own worktree in `../banda-worktrees/<slug>`, never loose beside the
    main checkout:

@@ -1837,6 +1837,36 @@ async fn a_pull_whose_upstream_is_gone_says_so() {
     );
 }
 
+#[tokio::test]
+async fn a_branch_that_only_started_from_another_pulls_nothing_as_its_status_says() {
+    // As a Copy's branch follows `origin/main` (ADR 0145): the git Pane
+    // shows no upstream, and a pull by the same door says the same.
+    let world = World::committed().await;
+    world.remote();
+    world.git(&[
+        "switch",
+        "--quiet",
+        "-c",
+        "banda/c",
+        "--track",
+        "origin/main",
+    ]);
+    assert_eq!(world.status().await.upstream, None);
+    let said = world.act(json!({ "action": "pull" })).await;
+    assert_eq!(
+        failed(&said),
+        "This branch follows no upstream: push it first."
+    );
+    // Its own name under a longer path is still another branch.
+    world.git(&["push", "--quiet", "origin", "HEAD:release/banda/c"]);
+    world.git(&[
+        "branch",
+        "--quiet",
+        "--set-upstream-to=origin/release/banda/c",
+    ]);
+    assert_eq!(world.status().await.upstream, None);
+}
+
 #[cfg(unix)]
 #[tokio::test]
 async fn a_push_the_remote_refuses_says_what_it_said() {
