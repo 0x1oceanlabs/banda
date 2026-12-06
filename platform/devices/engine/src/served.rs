@@ -302,7 +302,7 @@ async fn unserve(kept: Kept, door: u16, file: &std::path::Path) -> Result<(), Fa
 
 /// What the host's `tailscale` printed for `args`, given `within`; or why
 /// not, in the Person's words.
-async fn tailscale(args: &[&str], within: Duration) -> Result<String, Failed> {
+pub(crate) async fn tailscale(args: &[&str], within: Duration) -> Result<String, Failed> {
     for program in PROGRAMS {
         // Not on this host: the next place it may be.
         let Ok(mut command) = banda_kernel::host::command(program) else {

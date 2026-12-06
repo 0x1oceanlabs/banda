@@ -14,6 +14,7 @@ import {
   foundNamed,
   lidWords,
   movedIcon,
+  nearOffered,
   NO_ACTS,
   numbered,
   pluggedInThere,
@@ -519,4 +520,20 @@ test("a machine added says the devices it let in there, its window let in on the
   ).toBe(
     "devbox did not answer: harbor and your devices there are not let in on each other. Refused on arc: This key is paired already."
   )
+})
+
+test("Add a machine offers the machines near that no row shows, by door or by name (ADR 0152, decision 5)", () => {
+  const key = "k".repeat(43)
+  const near = [
+    { name: "harbor", door: "https://harbor.t.ts.net", host_key: key },
+    { name: "Arc", door: "https://arc.t.ts.net", host_key: key },
+    { name: "devbox", door: "https://devbox.t.ts.net", host_key: key },
+  ]
+  expect(
+    nearOffered(near, [
+      { name: "arc" },
+      { name: "box", door: "https://devbox.t.ts.net" },
+    ]).map((one) => one.name)
+  ).toEqual(["harbor"])
+  expect(nearOffered(near, [])).toEqual(near)
 })
