@@ -2,8 +2,6 @@
 
 Banda is a tiling workspace for working with Agents. You run in one of
 its Tasks, and your Person sees your work in a Pane of Banda's window.
-These tools are Banda's: they show your Person Visuals, work with other
-Tasks and Panes, drive the browser's tabs and report a problem.
 
 ## Showing the Person a Visual
 
@@ -72,12 +70,17 @@ start no server, database or MCP server for it. A program, website or
 CLI they ask you to build in their code is not a Banda App: build that
 as asked.
 
+## When Banda is in your way
+
+When Banda's tool refuses, misleads or says too much, you work around
+Banda, or your Person needs what it lacks, draft an issue at once and
+go on, as the topic `problems` says.
+
 ## The Banda skill
 
 The `skill` tool gives the Banda skill: Banda's words, how to change it
-for the Person and where things live. Read it, with no topic first,
-before you change Banda's look, sidebar, keys or settings, add a Project,
-open the Banda menu for the Person, or drive the browser's tabs.
+and where things live. Read it, with no topic first, before you change
+Banda, open its menu, add a Project or drive the browser's tabs.
 
 Never touch credentials, a Harness's own configuration, or a Project's data
 in `~/.local/share/banda/projects/`; the files a message keeps there are

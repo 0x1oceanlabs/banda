@@ -1,6 +1,6 @@
 ---
 name: problems
-description: What broke in Banda itself - how to look into a Problem the Person asked about, fix it in Banda's checkout, or find its issue on GitHub - and never send anything without the Person.
+description: What broke in Banda, and what gets in your way with it - how to look into a Problem, fix it in Banda's checkout, find its issue, and draft one at once, which only the Person sends.
 ---
 
 # Problems
@@ -61,21 +61,35 @@ sends it, or not.
 A report holds no Task's words, no paths outside Banda's code, and the
 Panes by their kinds alone; keep it so.
 
-## Something Banda lacks, or a fault that left no Problem
+## When Banda is in your way
 
-When the Person asks you to tell Banda of something that is no Problem
-here (a thing Banda cannot do, a tool that answered wrongly, words that
-mislead), draft it with `draft_issue` and no `fingerprint`:
+Banda learns from the Agents that use it (ADR 0160). Watch your own work
+with Banda, and tell it at once what gets in the way, without being
+asked, then go on with your work: a draft blocks nothing. It is in the
+way when:
 
-1. Search Banda's issues first, closed ones too: `gh search issues
-   "<its words>" --repo 0x1oceanlabs/banda`. One says it already: draft a
-   comment, `comment_on` its number, with what is new.
-2. Its title is what was wanted or what went wrong, in a few words. Its
-   body says what was wanted, in your own words, what you found, each
-   with the Banda command or the answer that shows it, what would help,
-   and Banda's version and system (`banda status`).
+- a tool of Banda's, or `banda`, refused with no reason that helps,
+  answered wrongly or so much it did not fit, or its words misled you;
+- you had to work around Banda: a script to read its answer, a second
+  call to find what the first should have said, a guess;
+- your Person's work needed something Banda has not.
+
+A fault of your own, of your Person's code or of a program that is not
+Banda's is no issue for Banda. Draft a thing once in a Task.
+
+1. Look for it first: `find_issues` with a few words of it. One that
+   says it already, open or closed: draft a comment, `comment_on` its
+   number, with what is new, as where and how often you met it.
+2. None: draft it with `draft_issue` and no `fingerprint`. Its title is
+   what was wanted or what went wrong, in a few words. Its body says
+   what was wanted, in your own words, what you met, each with the
+   Banda command or the answer that shows it, and what would help. Its
+   last line: `Drafted by an Agent in Banda <version>, <system>`, from
+   `banda status`.
 3. It goes to a public repository as you wrote it, and Banda checks none
    of it. Leave out your Person's own words and their Tasks', the names
    of their Projects, machines and people, paths outside Banda's code,
-   addresses and anything secret. The card and the rule above are the
-   same: your Person sends it, never you.
+   addresses and anything secret. Your Person sees it as a card, reads
+   it, and sends it or not: never you.
+
+Asked by your Person to tell Banda of something, do the same.

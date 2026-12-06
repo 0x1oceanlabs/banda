@@ -242,6 +242,12 @@ too; `wake` brings it back sooner, as when what you waited on came
 early. It does not wake you or start a turn, so say in your reply when
 to look again.
 
+## When Banda is in your way
+
+When Banda's tool refuses, misleads or says too much, you work around
+Banda, or your Person needs what it lacks, draft an issue at once and
+go on, as the topic `problems` says.
+
 ## Starting Banda from its own code
 
 In a checkout of Banda, start its window with `scripts/try.sh --detach`
