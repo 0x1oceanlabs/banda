@@ -484,6 +484,14 @@ async fn a_watched_pull_request_says_what_changed_once_to_its_task() {
     read_again(&world, on("bbbbbbb2", "OPEN")).await;
     read_again(&world, on("bbbbbbb2", "OPEN")).await;
     read_again(&world, on("bbbbbbb2", "MERGED")).await;
+    // The last read is kept a moment after gh ran, longer on a busy
+    // machine.
+    for _ in 0..100 {
+        if news(&world, pull).await.len() == 4 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
     assert_eq!(
         news(&world, pull).await,
         [

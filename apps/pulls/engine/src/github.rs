@@ -5,7 +5,7 @@
 //! with the token gh keeps ([`banda_kernel::gh`]).
 
 use crate::model::{
-    Check, Checks, Counted, Page, PullRef, Ran, Review, Said, Snapshot, State, Step,
+    Check, Checks, Counted, How, Page, PullRef, Ran, Review, Said, Snapshot, Spoke, State, Step,
 };
 use crate::steps;
 use serde_json::Value;
@@ -327,6 +327,8 @@ comments(last: 50) { nodes { body createdAt author { login } } }";
 const FIELDS: &str = "number url title state isDraft headRefName headRefOid baseRefName additions deletions \
 updatedAt mergedAt closedAt mergeable reviewDecision autoMergeRequest { enabledAt } \
 reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } } } } \
+said: comments(last: 20) { nodes { createdAt author { __typename login } } } \
+reviews(last: 20) { nodes { submittedAt state author { login } } } \
 commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes { \
 __typename ... on CheckRun { name status conclusion startedAt completedAt detailsUrl \
 checkSuite { workflowRun { workflow { name } } } } \
@@ -407,6 +409,7 @@ fn snapshot(node: &Value, viewer: &str, now: i64) -> Option<Snapshot> {
                     .any(|a| a["requestedReviewer"]["login"].as_str() == Some(viewer))
             });
     Some(Snapshot {
+        spoke: spoke(node, viewer),
         state,
         draft: node["isDraft"].as_bool().unwrap_or(false),
         title: text("title"),
@@ -427,6 +430,43 @@ fn snapshot(node: &Value, viewer: &str, now: i64) -> Option<Snapshot> {
         closed_at: time(&node["closedAt"]),
         synced_at: now,
     })
+}
+
+/// The last comment or review on `node` of someone else than `viewer`,
+/// the Person's account, whose own Agents write as it. A bot's comment
+/// is no one's word, as a deploy's link on every pull request; its
+/// review is. None while that account is not known: Banda would tell an
+/// Agent of its own words.
+fn spoke(node: &Value, viewer: &str) -> Option<Spoke> {
+    if viewer.is_empty() {
+        return None;
+    }
+    let said = |list: &str, when: &'static str| {
+        let nodes = node[list]["nodes"].as_array().cloned().unwrap_or_default();
+        nodes.into_iter().filter_map(move |one| {
+            let by = one["author"]["login"].as_str()?.to_owned();
+            let how = match one["state"].as_str() {
+                None if one["author"]["__typename"] == "Bot" => return None,
+                None => How::Commented,
+                Some("APPROVED") => How::Approved,
+                Some("CHANGES_REQUESTED") => How::ChangesRequested,
+                Some("COMMENTED") => How::Reviewed,
+                // Pending or dismissed: no one's word yet, or no more.
+                Some(_) => return None,
+            };
+            Some(Spoke {
+                by,
+                how,
+                at: time(&one[when])?,
+            })
+        })
+    };
+    // Its comments by another name: the Pane's query asks for them too,
+    // with their words.
+    said("said", "createdAt")
+        .chain(said("reviews", "submittedAt"))
+        .filter(|spoke| spoke.by != viewer)
+        .max_by_key(|spoke| spoke.at)
 }
 
 /// The checks summed up (ADR 0076, decision 2): any failure or cancel is
@@ -551,6 +591,29 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn the_last_word_is_someone_elses_and_no_one_s_while_the_account_is_not_known() {
+        let node = json!({
+            "said": {"nodes": [
+                {"createdAt": "2026-11-06T10:00:00Z", "author": {"login": "octo"}},
+                {"createdAt": "2026-11-06T12:00:00Z", "author": {"login": "me"}},
+                {"createdAt": "2026-11-06T14:00:00Z",
+                 "author": {"__typename": "Bot", "login": "vercel"}},
+            ]},
+            "reviews": {"nodes": [
+                {"submittedAt": "2026-11-06T11:00:00Z", "state": "CHANGES_REQUESTED",
+                 "author": {"login": "kit"}},
+                {"submittedAt": "2026-11-06T13:00:00Z", "state": "PENDING",
+                 "author": {"login": "kit"}},
+            ]},
+        });
+        let last = spoke(&node, "me").unwrap();
+        assert_eq!((last.by.as_str(), last.how), ("kit", How::ChangesRequested));
+        assert_eq!(spoke(&node, "kit").unwrap().by, "me");
+        assert_eq!(spoke(&node, ""), None);
+        assert_eq!(spoke(&json!({}), "me"), None);
+    }
+
+    #[test]
     fn lists_the_checks_one_by_one_the_failed_first() {
         let contexts = [
             serde_json::json!({ "__typename": "CheckRun", "name": "web", "status": "COMPLETED",
@@ -664,6 +727,10 @@ mod tests {
         let query = page_query(&pull).unwrap();
         assert!(query.contains("repository(owner: \"o\", name: \"r\")"));
         assert!(query.contains("pullRequest(number: 7)") && query.contains("comments(last: 50)"));
+        // Asked twice with other arguments, a field needs a name of its own
+        // each time, or GitHub refuses the query.
+        assert_eq!(query.matches("comments(").count(), 2, "{query}");
+        assert!(query.contains("said: comments(last: 20)"));
         let odd = PullRef {
             repo: "o/r\") { x".into(),
             ..pull.clone()

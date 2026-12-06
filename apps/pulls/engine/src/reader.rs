@@ -265,7 +265,11 @@ impl Live {
                                 store::keep(tx.sql(), pull, snapshot)?;
                                 let news = news::news(was.as_ref().map(|(was, _)| was), snapshot);
                                 let url = pull.url();
-                                let ended = snapshot.state != State::Open;
+                                // Merged or closed in this read: once, as
+                                // one read so before stays so.
+                                let open = |read: &Snapshot| read.state == State::Open;
+                                let ended = !open(snapshot)
+                                    && was.as_ref().is_none_or(|(was, _)| open(was));
                                 for news in news {
                                     let changed = Changed {
                                         pull,
@@ -474,6 +478,7 @@ mod tests {
 
     fn read(state: State, synced_at: i64, updated_at: i64) -> Snapshot {
         Snapshot {
+            spoke: None,
             state,
             draft: false,
             title: "t".into(),

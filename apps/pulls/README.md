@@ -16,10 +16,13 @@ merge's other ways and the rest under `⋯`; a step, a comment too, is
 
 As it keeps a read it says what changed since the last, once, as its
 facts (ADR 0159, decision 3; `engine/src/news.rs`): `checks.failed`,
-`checks.passed`, `conflict.found`, `pull.merged`, `pull.closed`, each
+`checks.passed`, `conflict.found`, `comment.added`, `review.added`,
+`pull.merged`, `pull.closed`, each
 with its words in `notice`, about the pull request: the fact's subject
-is its URL, and it names no Task. A pull request's first read says
-nothing. Who waits on a pull request the Tasks keep (`agents`, ADR 0159,
+is its URL, and it names no Task. A comment or a review is news when
+someone else than the Person's account wrote it, whose own Agents write
+as it, and a bot's comment is none: the last of what is new, by whom and how (`Snapshot.spoke`). A
+pull request's first read says nothing. Who waits on a pull request the Tasks keep (`agents`, ADR 0159,
 decision 4): this asks them that a Task wait on one its Agent or Create
 PR made (`watch.asked`), and that it wait no more once it is let go of,
 merged or closed (`watch.ended`). What they then say (`wait.set`,

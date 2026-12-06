@@ -57,6 +57,7 @@ mod tests {
 
     fn open() -> Snapshot {
         Snapshot {
+            spoke: None,
             state: State::Open,
             draft: false,
             title: "feat: a".into(),
