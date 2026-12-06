@@ -144,7 +144,7 @@
 //! sets over them; and what it would load of the Project's folder:
 //! `untrusted`, `BANDA_UNTRUSTED` as its environment has it, and
 //! `sources`, the request's `_meta.claudeCode.options.settingSources`;
-//! and `told`, the text of the system prompt it was given (ADR 0165),
+//! and `prompt`, the text of the system prompt it was given (ADR 0165),
 //! which it takes unless `FAKE_AGENT_NO_PROMPT` is set.
 //!
 //! With `FAKE_AGENT_REPLAY` naming a recording it plays a real Harness's
@@ -1733,7 +1733,7 @@ fn tell_shells(
         "session": session,
         "untrusted": own("BANDA_UNTRUSTED"),
         "sources": sources,
-        "told": prompt.map(|prompt| words_of(&prompt.content)),
+        "prompt": prompt.map(|prompt| words_of(&prompt.content)),
     });
     let _ = std::fs::write(file, shells.to_string());
 }

@@ -272,7 +272,7 @@ same PR.
   the 4,096 characters Claude Code keeps of them; the core and its topics
   come through `skill` (ADR 0037, decision 7). To a session that took the
   brief as its system prompt (ADR 0165), the engine starts it as
-  `banda mcp --told`, and its `instructions` say only what Banda is. Each tool call carries a
+  `banda mcp --prompted`, and its `instructions` say only what Banda is. Each tool call carries a
   command ID derived from the session, new each time `banda mcp` starts
   or its client says `initialize`, and the request's ID
   (`CommandId::derive`). A tool whose method is a command keeps a receipt

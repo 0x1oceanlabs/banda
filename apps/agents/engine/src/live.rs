@@ -46,13 +46,13 @@
 use crate::acp::{Answer, Connection, Session, WeakSession};
 use crate::doing::Doings;
 use crate::model::{CrewId, ItemId, SubagentId, ThreadId, TurnId, Values};
-use crate::rules::told;
+use crate::rules::prompt;
 use crate::touching::Touches;
-use crate::{Pipe, kept};
+use crate::{Pipe, Reach, kept};
 use banda_harnesses::hosts::{Held, Hosts};
 use banda_harnesses::{Failed, Harness, Place};
 use banda_kernel::{
-    AgentId, AtWork, Holes, Listener, ModuleProject, Pass, Program, ProjectId, Refusal, Working,
+    AgentId, AtWork, Holes, Listener, ModuleProject, Pass, ProjectId, Refusal, Working,
 };
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex};
@@ -85,9 +85,6 @@ pub struct Live {
     holds: Mutex<HashMap<ThreadId, Hold>>,
     /// What each Harness entry last offered on this machine.
     offers: Arc<crate::offers::Offers>,
-    /// What this machine is called now, which a session is told (ADR
-    /// 0165, decision 3); none where the engine names it nothing.
-    named: Option<tokio::sync::watch::Receiver<banda_kernel::Named>>,
 }
 
 /// The variables that hand a Harness process's Agents' shells their pass,
@@ -260,15 +257,13 @@ impl Live {
     /// Hosts let go after `idle` with nothing to do; a turn the Agent
     /// went on with by itself ends after `quiet` with nothing said; each
     /// session gets `banda mcp` through `pipe`; each turn counts in
-    /// `working` while it runs; a session is told the machine is called
-    /// as `named` says.
+    /// `working` while it runs.
     pub fn new(
         idle: Duration,
         quiet: Duration,
         pipe: Option<Pipe>,
         working: Working,
         offers: Arc<crate::offers::Offers>,
-        named: Option<tokio::sync::watch::Receiver<banda_kernel::Named>>,
     ) -> Live {
         Live {
             hosts: Hosts::new(idle),
@@ -282,13 +277,7 @@ impl Live {
             working,
             holds: Mutex::default(),
             offers,
-            named,
         }
-    }
-
-    /// What this machine is called now, if the engine names it.
-    pub fn machine(&self) -> Option<String> {
-        (self.named.as_ref()).map(|named| named.borrow().name.clone())
     }
 
     /// What each Harness entry last offered on this machine.
@@ -310,25 +299,33 @@ impl Live {
     /// `banda mcp` as `agent`'s session of `thread` in `project` starts it,
     /// with a new pass that names the Thread (ADR 0019; ADR 0083, decision
     /// 2), and the entry `harness`, which runs it, which the session's
-    /// process holds while the session is open in it; and what Banda tells
-    /// the session's Agent: its facts, and where its Task is (ADR 0165).
+    /// process holds while the session is open in it; and, when the
+    /// session takes a system prompt (`prompted`), what Banda tells its
+    /// Agent there: its facts, and where its Task is (ADR 0165).
     pub fn banda(
         &self,
         project: &ModuleProject,
         agent: AgentId,
         thread: ThreadId,
         harness: &str,
-    ) -> Option<(Program, Pass, String)> {
+        prompted: bool,
+    ) -> Option<Reach> {
         let pipe = self.pipe.as_ref()?;
-        let (program, pass) = pipe.program(project, agent, thread, harness)?;
-        let (name, machine) = (project.name(), self.machine());
-        let at = told::Where {
-            project: &name,
-            scratch: project.scratch(),
-            copy: project.copy(),
-            machine: machine.as_deref(),
-        };
-        Some((program, pass, told::text(pipe.facts, &at)))
+        let (program, pass) = pipe.program(project, agent, thread, harness, prompted)?;
+        let prompt = prompted.then(|| {
+            let (name, machine) = (project.name(), pipe.machine());
+            let at = prompt::Where {
+                project: (!project.scratch()).then_some(name.as_str()),
+                copy: project.copy(),
+                machine: machine.as_deref(),
+            };
+            prompt::text(pipe.facts, &at)
+        });
+        Some(Reach {
+            program,
+            pass,
+            prompt,
+        })
     }
 
     /// The variables that hand the `banda` in every shell of `harness`'s
@@ -875,7 +872,6 @@ mod tests {
             None,
             working,
             Arc::default(),
-            None,
         ))
     }
 

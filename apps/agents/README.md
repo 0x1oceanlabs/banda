@@ -243,7 +243,7 @@ PR.
   every session that opens, resumes, loads or forks with `banda mcp` gets
   one, appended to the Harness's own: the skill's brief (the engine's
   `Pipe::facts`), then where its Task is: its Project, or No Project, its
-  Copy and branch, and the machine (`rules/told.rs`). A session that runs
+  Copy and branch, and the machine (`rules/prompt.rs`). A session that runs
   keeps what it was given. A short run (`agents.write`) is told nothing.
 - **A session belongs to its Thread.** The Thread keeps the Harness's
   session ID as evidence. A Thread whose process went resumes its session,

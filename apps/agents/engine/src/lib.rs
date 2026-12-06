@@ -176,8 +176,6 @@ pub struct Agents {
     swept: Arc<std::sync::Mutex<std::collections::HashSet<banda_kernel::ProjectId>>>,
     /// The roads a move's job takes, which the engine gives.
     carries: moving::Carries,
-    /// What this machine is called, which a session is told (ADR 0165).
-    named: Option<tokio::sync::watch::Receiver<banda_kernel::Named>>,
 }
 
 /// How an Agent reaches Banda from its session: the engine's own program
@@ -192,6 +190,18 @@ pub struct Pipe {
     /// Banda's facts, which a session that reaches Banda is told before
     /// where its Task is (ADR 0165): the skill's brief.
     pub facts: &'static str,
+    /// What this machine is called now, which a session is told too; none
+    /// where the engine names it nothing.
+    pub named: Option<tokio::sync::watch::Receiver<banda_kernel::Named>>,
+}
+
+/// What a Thread's session gets of Banda (ADR 0019, ADR 0165): `banda
+/// mcp`, the pass it holds, and what Banda tells the session's Agent as
+/// its system prompt, where its Harness takes one.
+pub struct Reach {
+    pub program: Program,
+    pub pass: Pass,
+    pub prompt: Option<String>,
 }
 
 impl Pipe {
@@ -200,18 +210,30 @@ impl Pipe {
     /// runs it, which the session holds; `None`, said in the log, if there
     /// is no pass. The Harness's process starts it, behind that process's
     /// fence, so it has no holes in it of its own (ADR 0083, decision 1).
+    /// `prompted` when the session takes Banda's facts as its system
+    /// prompt: its `banda mcp` then says only what Banda is (ADR 0165).
     fn program(
         &self,
         project: &ModuleProject,
         agent: AgentId,
         thread: ThreadId,
         harness: &str,
+        prompted: bool,
     ) -> Option<(Program, Pass)> {
         let (env, pass) = self.variables(project, agent, Some(thread), harness)?;
         let banda = self.program.display().to_string();
-        let mut program = Program::harness(banda, vec!["mcp".to_owned()], Holes::default());
+        let mut args = vec!["mcp".to_owned()];
+        if prompted {
+            args.push("--prompted".to_owned());
+        }
+        let mut program = Program::harness(banda, args, Holes::default());
         program.env = env;
         Some((program, pass))
+    }
+
+    /// What this machine is called now, if the engine names it.
+    fn machine(&self) -> Option<String> {
+        (self.named.as_ref()).map(|named| named.borrow().name.clone())
     }
 
     /// The variables that hand `banda` a new pass of `agent`'s, which the
@@ -253,7 +275,6 @@ impl Agents {
                 None,
                 working.clone(),
                 offers.clone(),
-                None,
             )),
             offers,
             idle: IDLE,
@@ -266,18 +287,7 @@ impl Agents {
             moves: Arc::default(),
             swept: Arc::default(),
             carries: moving::Carries::new(),
-            named: None,
         }
-    }
-
-    /// Tells each session what this machine is called, as `named` says it
-    /// now (ADR 0165, decision 3).
-    pub fn named(self, named: tokio::sync::watch::Receiver<banda_kernel::Named>) -> Self {
-        Self {
-            named: Some(named),
-            ..self
-        }
-        .live_again()
     }
 
     /// A Task's move takes the roads `carries` has, this engine's own
@@ -364,7 +374,6 @@ impl Agents {
             self.pipe.clone(),
             self.working.clone(),
             self.offers.clone(),
-            self.named.clone(),
         ));
         self
     }

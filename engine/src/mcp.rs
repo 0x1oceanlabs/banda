@@ -68,7 +68,7 @@ struct Mcp {
     initialized: bool,
     /// Whether its session took Banda's facts as its system prompt, so
     /// its instructions say only what Banda is (ADR 0165, decision 2).
-    told: bool,
+    prompted: bool,
     /// This session, new each time `banda mcp` starts and each time its
     /// client says `initialize`: what its tool calls' command IDs are
     /// derived from.
@@ -83,7 +83,7 @@ struct Connected {
 }
 
 /// Answers MCP on stdin and stdout until stdin closes.
-pub async fn serve(told: bool) -> Result<(), Failure> {
+pub async fn serve(prompted: bool) -> Result<(), Failure> {
     let pass = Pass::from_env().ok().flatten().ok_or_else(|| {
         Failure::broken(format!(
             "banda mcp needs {TOKEN_VARIABLE} and {ENGINE_VARIABLE}: the agents module sets them for a Task's session."
@@ -96,7 +96,7 @@ pub async fn serve(told: bool) -> Result<(), Failure> {
     let mut mcp = Mcp {
         pass,
         initialized: false,
-        told,
+        prompted,
         session: new_session(),
         connected: None,
     };
@@ -213,7 +213,7 @@ impl Mcp {
             "initialize" => {
                 self.session = new_session();
                 self.initialized = true;
-                Ok(initialize(&params, self.told))
+                Ok(initialize(&params, self.prompted))
             }
             "ping" => Ok(json!({})),
             "tools/list" => self.tools().await.map(|tools| json!({ "tools": tools })),
@@ -322,14 +322,14 @@ fn command_id(session: &str, id: &Value) -> CommandId {
     }
 }
 
-fn initialize(params: &Value, told: bool) -> Value {
+fn initialize(params: &Value, prompted: bool) -> Value {
     let asked = params["protocolVersion"].as_str();
     let version = asked.filter(|v| VERSIONS.contains(v)).unwrap_or(VERSION);
     json!({
         "protocolVersion": version,
         "capabilities": { "tools": { "listChanged": true } },
         "serverInfo": { "name": "banda", "version": env!("BANDA_VERSION") },
-        "instructions": if told { banda_skill::told() } else { banda_skill::brief().to_owned() },
+        "instructions": if prompted { banda_skill::pointer() } else { banda_skill::brief() },
     })
 }
 
@@ -565,7 +565,7 @@ mod tests {
         Mcp {
             pass,
             initialized: false,
-            told: false,
+            prompted: false,
             session: new_session(),
             connected: None,
         }
@@ -623,8 +623,8 @@ mod tests {
 
     #[test]
     fn a_session_told_banda_s_facts_is_not_told_them_again() {
-        let instructions = |told| initialize(&Value::Null, told)["instructions"].clone();
+        let instructions = |prompted| initialize(&Value::Null, prompted)["instructions"].clone();
         assert_eq!(instructions(false), banda_skill::brief());
-        assert_eq!(instructions(true), banda_skill::told());
+        assert_eq!(instructions(true), banda_skill::pointer());
     }
 }

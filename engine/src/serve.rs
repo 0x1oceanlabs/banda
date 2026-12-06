@@ -219,16 +219,17 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
         door: Some(door_port),
         host_key: Some(paired.host_key_text()),
     };
+    // What this machine is called and drawn by: found once, as it is,
+    // and named over that by its machine.toml.
+    let machine = Machine::new(&places.config, banda_machines::found().await);
     // Every Thread's session reaches the engine through this program's
-    // `banda mcp` (ADR 0019).
+    // `banda mcp` (ADR 0019), and is told Banda's facts (ADR 0165).
     let pipe = Pipe {
         program,
         engine: running.url(),
         facts: banda_skill::brief(),
+        named: Some(machine.named()),
     };
-    // What this machine is called and drawn by: found once, as it is,
-    // and named over that by its machine.toml.
-    let machine = Machine::new(&places.config, banda_machines::found().await);
     // A child too, so a plist left in LaunchAgents goes as the setting
     // goes off.
     if cfg!(target_os = "macos") {
