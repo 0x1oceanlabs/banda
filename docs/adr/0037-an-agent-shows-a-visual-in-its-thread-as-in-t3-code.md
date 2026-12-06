@@ -72,6 +72,16 @@ The evidence is in
        grows to fit the page, so the page would grow again and again.
    - A height is 80 to 2,000 pixels as the Agent gives it. The frame then
      fits the page's own height, up to 20,000.
+   - _Amended 2026-12-06, Roma's decision (#2311):_ an Agent checked a
+     Visual in light with a second call, and passed `show_visual` the
+     height `preview_visual` had just answered. `preview_visual` with no
+     `appearance` now lays the page out in dark and in light at once, and
+     answers a picture of each, with `appearances` naming each picture's,
+     dark first, the taller height and one console; a theme with one
+     scheme answers one picture. `show_visual`'s `height` may be left
+     out: the frame then takes the heights laid out for it at the reply's
+     width (ADR 0132, decision 7), still a hint, or the lowest, and fits
+     the page as it loads.
 
 3. **The window lays a Visual out for the check; nothing is downloaded.**
    - T3 downloads a headless Chrome for `html_preview`. Banda's window

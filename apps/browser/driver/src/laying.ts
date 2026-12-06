@@ -7,7 +7,7 @@
  * pages and no way to leave the page; the page is served there as the
  * Thread's frame gets it, dressed and sandboxed by its response.
  */
-import type { Fit, Previewed } from "@banda/contract/agents"
+import type { Appearance, Fit, Previewed } from "@banda/contract/agents"
 import type { Look } from "@banda/contract/look"
 import {
   dressed,
@@ -146,7 +146,7 @@ async function measured({ page }: Laid, widths: readonly number[]) {
 async function checked(
   { page, session, logs }: Laid,
   width: number,
-  appearance: Previewed["appearance"]
+  appearance: Appearance
 ): Promise<Previewed> {
   const height = await page.evaluate<number>(MEASURE)
   const tall = Math.max(1, Math.min(TALLEST, height))
@@ -165,7 +165,23 @@ async function checked(
     console: logs.said(),
     pictures: [{ mime: "image/png", data }],
     // The scheme the look gave: a theme with one has no other.
-    appearance,
+    appearances: [appearance],
+  }
+}
+
+/** Two checks of a page as one: a picture each, the taller height, and
+ * the second's console lines the first did not say. */
+function both(first: Previewed, second: Previewed): Previewed {
+  const said = new Set(first.console.map(({ level, text }) => level + text))
+  return {
+    ...first,
+    height: Math.max(first.height, second.height),
+    console: [
+      ...first.console,
+      ...second.console.filter(({ level, text }) => !said.has(level + text)),
+    ],
+    pictures: [...first.pictures, ...second.pictures],
+    appearances: [...first.appearances, ...second.appearances],
   }
 }
 
@@ -186,15 +202,23 @@ export function measureVisual(
   )
 }
 
-/** The check before a Visual shows: `{ html, width, appearance, look? }`. */
-export function checkVisual(
+/** The check before a Visual shows: `{ html, width, appearance?,
+ * look? }`. With no appearance, it is laid out in dark and in light,
+ * where the look has both. */
+export async function checkVisual(
   browser: Browser,
   params: Fields
 ): Promise<Previewed> {
   const html = text(params, "html")
   const width = widthOf(params.width)
-  const look = lookOf(params, params.appearance === "dark")
-  return inPage(browser, html, width, look, (laid) =>
-    checked(laid, width, look.theme)
-  )
+  const check = (look: VisualLook) =>
+    inPage(browser, html, width, look, (laid) =>
+      checked(laid, width, look.theme)
+    )
+  if (params.appearance === "dark" || params.appearance === "light")
+    return check(lookOf(params, params.appearance === "dark"))
+  const [dark, light] = [lookOf(params, true), lookOf(params, false)]
+  if (dark.theme === light.theme) return check(dark)
+  const [first, second] = await Promise.all([check(dark), check(light)])
+  return both(first, second)
 }

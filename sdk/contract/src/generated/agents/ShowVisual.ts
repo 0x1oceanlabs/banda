@@ -13,6 +13,8 @@ html: string,
  */
 title: string, 
 /**
- * Its height in CSS pixels, 80 to 2000.
+ * Its height in CSS pixels, 80 to 2000, at your reply's width. Leave
+ * it out where preview_visual laid the page out: show_visual then
+ * lays it out for its height.
  */
-height: number, };
+height?: number | null, };

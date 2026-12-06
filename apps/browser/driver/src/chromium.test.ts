@@ -1354,13 +1354,13 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
       height: number
       console: unknown[]
       pictures: { mime: string; data: string }[]
-      appearance: string
+      appearances: string[]
     }
     expect(checked).toMatchObject({
       width: 720,
       height: 316,
       console: [{ level: "error", text: "origin null" }],
-      appearance: "dark",
+      appearances: ["dark"],
     })
     expect(checked.pictures).toHaveLength(1)
     expect(checked.pictures[0]!.mime).toBe("image/png")
@@ -1385,7 +1385,20 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
       appearance: "light",
     })) as typeof checked
     expect(tall.height).toBe(6016)
-    expect(tall.appearance).toBe("light")
+    expect(tall.appearances).toEqual(["light"])
+
+    // Asked for neither scheme, it is laid out in both, dark first: one
+    // console, the taller height.
+    const both = (await calls.call("lay_out", {
+      html: `${box}<script>console.warn("careful")</script>`,
+      width: 720,
+    })) as typeof checked
+    expect(both).toMatchObject({
+      height: 316,
+      console: [{ level: "warning", text: "careful" }],
+      appearances: ["dark", "light"],
+    })
+    expect(both.pictures).toHaveLength(2)
     expect(size(tall.pictures[0]!.data)).toEqual([282, 1568])
 
     // What it is asked amiss is refused.

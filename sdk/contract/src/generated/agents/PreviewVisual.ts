@@ -15,6 +15,6 @@ html: string,
  */
 width?: number | null, 
 /**
- * The colours to lay it out in; dark by default.
+ * The colours to lay it out in; both by default, dark first.
  */
 appearance?: Appearance | null, };
