@@ -255,10 +255,17 @@ async fn the_person_links_a_pull_request_and_sees_what_it_needs() {
         )
         .await
         .unwrap();
-    let first = tokio::time::timeout(Duration::from_secs(5), watch.recv())
-        .await
-        .unwrap()
-        .unwrap();
+    // Its first list may be the one read as the Project opened, before
+    // the link: the read the watch starts says it again with the link.
+    let linked = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let said = watch.recv().await.unwrap();
+            if !said["pulls"][0]["number"].is_null() {
+                return said;
+            }
+        }
+    });
+    let first = linked.await.unwrap();
     assert_eq!(first["pulls"][0]["number"], 5);
 
     let thread = world
