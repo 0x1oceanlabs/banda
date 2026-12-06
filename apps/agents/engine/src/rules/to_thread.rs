@@ -46,21 +46,24 @@ pub fn may_write(
 pub const IN_A_ROW: usize = 10;
 
 /// Whether the Agent of Thread `from` may tell Thread `to`, titled
-/// `title`, something with no reply asked (ADR 0166, decision 5): as it
-/// may write there, whoever waits, since this waits for nothing. `told`:
-/// how many of `to`'s latest turns in a row other Agents opened so.
+/// `title`, something with no reply asked (ADR 0166, decision 5):
+/// whoever waits and whatever it asks its Person, since this waits for
+/// nothing and joins the queue. `latest`: the openers of `to`'s latest
+/// turns, the newest first, [`IN_A_ROW`] of them at least if it has them.
 pub fn may_tell(
     from: ThreadId,
     to: ThreadId,
     title: &str,
-    asks: bool,
-    told: usize,
+    latest: &[Opener],
 ) -> Result<(), Refusal> {
-    may_write(from, to, title, asks, &[])?;
-    if told >= IN_A_ROW {
+    may_write(from, to, title, false, &[])?;
+    // Any turn that is not its Person's word counts: an ask or Banda's
+    // news between two tells lets no one go round the bound.
+    let by_itself = latest.iter().take_while(|opener| !opener.by_person());
+    if by_itself.count() >= IN_A_ROW {
         return Err(Refusal::conflict(format!(
-            "Agents told Task \"{title}\" {IN_A_ROW} times in a row with no word of its \
-             Person: it waits for them now."
+            "Task \"{title}\" took {IN_A_ROW} turns in a row with no word of its Person: it \
+             is theirs now. Tell it nothing more until they write in it."
         )));
     }
     Ok(())
@@ -199,11 +202,18 @@ mod tests {
         // Told whoever waits, but not its own Task, nor over a Question,
         // nor an eleventh time in a row.
         let to = ThreadId::new();
-        assert!(may_tell(from, to, "Plan", false, IN_A_ROW - 1).is_ok());
-        assert!(may_tell(from, from, "Plan", false, 0).is_err());
-        assert!(may_tell(from, to, "Plan", true, 0).is_err());
-        let stays = may_tell(from, to, "Plan", false, IN_A_ROW).unwrap_err();
-        assert!(stays.message.contains("10 times in a row"), "{stays}");
+        let told = [Opener::Tell; IN_A_ROW];
+        assert!(may_tell(from, to, "Plan", &told[1..]).is_ok());
+        assert!(may_tell(from, from, "Plan", &[]).is_err());
+        let stays = may_tell(from, to, "Plan", &told).unwrap_err();
+        assert!(stays.message.contains("10 turns in a row"), "{stays}");
+        // An ask or Banda's news between tells counts; its Person's word,
+        // a turn they try again too, starts the count anew.
+        let mut mixed = told;
+        (mixed[3], mixed[6]) = (Opener::Asked, Opener::Told);
+        assert!(may_tell(from, to, "Plan", &mixed).is_err());
+        mixed[3] = Opener::Retry;
+        assert!(may_tell(from, to, "Plan", &mixed).is_ok());
         assert_eq!(
             from_agent(Wrote::Answers, from, "Plan", None, "3 files."),
             format!(

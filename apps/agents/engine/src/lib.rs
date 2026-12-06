@@ -612,6 +612,8 @@ banda_kernel::methods! {
         /// comes back, and your Task waits for nothing. Its Agent reads
         /// that it is from your Task's Agent, not its Person, in a turn
         /// of its own, behind the one that runs. To get an answer, `send`.
+        /// Not your own Task; and a Task that took ten turns in a row with
+        /// no word of its Person takes no more until they write in it.
         command tell(Tell) -> Sent, Write, tool "tell";
         /// What another Project's Agent asks a Task of this Project,
         /// carried here by its engine (ADR 0166): it arrives from no one
@@ -1385,6 +1387,12 @@ impl Agents {
             project,
             text,
         } = tell;
+        let author = call.participant();
+        let Participant::Agent(agent) = author else {
+            return Err(Refusal::invalid(
+                "An Agent tells a Task: its Person writes in it.",
+            ));
+        };
         rules::message::may_send(&text, &[])?;
         let message = Message {
             text,
@@ -1393,14 +1401,8 @@ impl Agents {
         if let Some(project) = project.filter(|project| *project != call.project().id()) {
             return elsewhere::write_to(&call, project, thread, message, Opener::Tell).await;
         }
-        let author = call.participant();
         let fence = call.project().environment().fence();
         call.command(move |tx| {
-            let Participant::Agent(agent) = author else {
-                return Err(
-                    Refusal::invalid("An Agent tells a Task: its Person writes in it.").into(),
-                );
-            };
             let from = rules::to_thread::own_thread(store::thread_of(tx.sql(), agent)?)?;
             let (target, by) = (Target::Thread(thread), Some((Opener::Tell, from)));
             send(tx, author, target, message, None, false, by, &fence)
@@ -2715,12 +2717,9 @@ fn send(
                 rules::to_thread::may_write(from, id, &title, asks, &waiting)?;
             }
             if let Some((Opener::Tell, from)) = by {
-                let asks = store::asks(tx.sql(), id)?;
-                let told = store::latest_openers(tx.sql(), id, rules::to_thread::IN_A_ROW)?;
-                let told = told
-                    .iter()
-                    .take_while(|(opener, _)| *opener == Opener::Tell);
-                rules::to_thread::may_tell(from, id, &title, asks, told.count())?;
+                let latest = store::latest_openers(tx.sql(), id, rules::to_thread::IN_A_ROW)?;
+                let latest: Vec<_> = latest.into_iter().map(|(opener, _)| opener).collect();
+                rules::to_thread::may_tell(from, id, &title, &latest)?;
             }
             if let Some(settings) = settings {
                 configure(tx, author, id, settings, fence, None)?;
