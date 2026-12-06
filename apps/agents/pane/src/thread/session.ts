@@ -32,6 +32,8 @@ import type {
   TurnView,
 } from "@banda/contract/agents"
 import { useMachine, useStatus } from "@banda/ui/hooks/use-status"
+import { useProjects } from "@banda/ui/hooks/use-projects"
+import { openProjects } from "@banda/ui/lib/projects"
 import { keepZoom, zoomOf } from "@banda/ui/lib/zoom"
 import { useAct } from "@banda/ui/hooks/use-act"
 import { useInFront } from "@banda/ui/hooks/use-in-front"
@@ -300,10 +302,15 @@ export function useThreadSession({
   // A Thread not yet started keeps its settings here until its first
   // message, starting from its Harness's; each Harness's, as the model
   // picker chooses the Harness with the model (ADR 0031, decision 6).
+  // In No Project, which is no Project of the engine's until its first
+  // message makes one, they are read in another of its machine's: a
+  // Harness's models are the machine's (ADR 0114, decision 5), and its
+  // mode is the engine's as it sends (`drafted`).
+  const readIn = useDefaultsProject(engine, unplaced ? undefined : project)
   const everyDefaults = useHarnessDefaults(
     engine,
-    project,
-    thread === null && machine && !unplaced ? offered : null,
+    readIn ?? project,
+    thread === null && machine && readIn ? offered : null,
     told.count
   )
   const startsOn = useStartsOn(engine)
@@ -836,6 +843,20 @@ export function useThreadSession({
     /** Opens the last waiting message to edit, from ↑ in the composer. */
     editLast: last && (() => setEditing(last.item.id)),
   }
+}
+
+/** Where a new Thread's defaults are read: its own `project`; in No
+ * Project, which has none, the first open Project of its machine; none
+ * while there is no such Project. */
+function useDefaultsProject(
+  engine: Engine,
+  project: ProjectId | undefined
+): ProjectId | undefined {
+  const { listed } = useProjects(engine)
+  if (project) return project
+  return listed.state === "ready"
+    ? openProjects(listed.value).find((one) => !one.archived)?.id
+    : undefined
 }
 
 /** The facts that say a Harness offers something new. */

@@ -167,6 +167,7 @@ mod build {
         Agents::new(host.harnesses.clone())
             .config_in(host.places.config.clone())
             .modes_chosen_in(host.places.modes_chosen())
+            .offers_kept_in(host.places.state.join(banda_agents::offers::FILE))
             .piped(host.pipe.clone())
             .counted_in(host.working.clone())
             .served_by(host.bytes.clone())

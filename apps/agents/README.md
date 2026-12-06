@@ -76,7 +76,10 @@ PR.
   starts it: `agents.send` with a `harness` and no `task`. Its Harness is
   its own from then on, and each Thread gets an Agent ID of its own. A new
   Thread starts with the options its Harness last offered, such as its
-  model, and in the mode its entry's `start` names, else the one the fence
+  model: in its Project, else anywhere on the machine, as the engine keeps
+  each entry's last offer in its state folder's `offers.json`
+  (`offers.rs`; a No Project draft reads them in another Project); and
+  in the mode its entry's `start` names, else the one the fence
   gives (`agents.defaults`; `full_access.rs`): Full access where it holds
   whole; elsewhere Auto on a Harness with modes of its own, and
   Supervised on any other (ADR 0144). Defaults a Person sets per Harness

@@ -690,6 +690,7 @@ async fn work(
             .map_err(|e| unplanned(plain(e)))?;
     }
     let (running, mut refused) = session.settle(&settings).await;
+    live.offers().keep(&harness.id, &running.offer);
     let (mut prompt, left_out) =
         prompt_of(project, &harness.name, &running, Whose::of(turn), message)
             .await

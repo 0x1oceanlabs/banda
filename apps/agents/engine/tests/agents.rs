@@ -2417,6 +2417,34 @@ async fn a_new_thread_starts_with_full_access_and_what_its_harness_offers() {
     assert_eq!(elsewhere.code, Code::Invalid);
 }
 
+/// What a Harness offered in one Project, its models first, a new Task
+/// offers in another where it never ran, and after the engine starts
+/// again (ADR 0114, decision 5).
+#[tokio::test]
+async fn a_harnesss_models_are_the_machines_before_it_runs_in_a_project() {
+    let (root, state) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let kept = state.path().join("offers.json");
+    let agents = || Agents::new(harnesses()).offers_kept_in(kept.clone());
+    let world = World::new_with(root.path(), agents()).await;
+    let ran = world.finish(None, "hello").await.1.offer;
+    assert!(!ran.options.is_empty());
+
+    let params = json!({ "name": "Other" });
+    let other = world.call_in(None, world.person(), "projects.create", params);
+    let other = serde_json::from_value(other.await.unwrap()["id"].clone()).unwrap();
+    let params = json!({ "harness": "fake" });
+    let defaults = world.call_in(Some(other), world.person(), "agents.defaults", params);
+    let defaults = defaults.await.unwrap();
+    let offered = serde_json::to_value(&ran.options).unwrap();
+    assert_eq!(defaults["offer"]["options"], offered, "in another Project");
+    assert_eq!(defaults["settings"]["options"]["model"], "fast");
+
+    let again = tempfile::tempdir().unwrap();
+    let world = World::new_with(again.path(), agents()).await;
+    let defaults = world.defaults().await;
+    assert_eq!(defaults["offer"]["options"], offered, "after a restart");
+}
+
 #[tokio::test]
 async fn a_new_thread_starts_as_agents_toml_says_for_its_harness() {
     let root = tempfile::tempdir().unwrap();
