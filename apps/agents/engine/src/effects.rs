@@ -219,7 +219,7 @@ pub async fn start(
             // words, and whose they are.
             let told = match store::item(tx.sql(), turn.message)? {
                 Some((_, item)) if turn.opener == Opener::Told => match item.body {
-                    Body::Notice { text } => Some(crate::tells::prompt(&text)),
+                    Body::Notice { text } => Some(crate::notices::prompt(&text)),
                     _ => None,
                 },
                 _ => None,

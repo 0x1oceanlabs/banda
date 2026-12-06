@@ -381,7 +381,7 @@ async fn news(world: &World, thread: &str) -> Vec<(String, String)> {
     let events = project.events_after(0, filter, usize::MAX).await.unwrap();
     events
         .into_iter()
-        .map(|e| (e.kind, e.payload["says"].as_str().unwrap().to_owned()))
+        .map(|e| (e.kind, e.payload["notice"].as_str().unwrap().to_owned()))
         .collect()
 }
 

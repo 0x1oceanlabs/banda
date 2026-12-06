@@ -373,8 +373,8 @@ PR.
   Harness runs leaves it for the message after. One prompt step
   (`effects::prompt_of`) puts who wrote a message, its skills as
   commands and its notices together.
-- **What a Task waits on, Banda tells its Agent** (ADR 0159; `tells.rs`):
-  a fact `{ thread, says }` of an App its `app.toml` names under `told`,
+- **What a Task waits on, Banda tells its Agent** (ADR 0159; `notices.rs` too):
+  a fact `{ thread, notice }` of an App its `app.toml` names under `told`,
   as `pulls`' of a pull request watched for the Task. Banda's line shows
   in the Task and opens a turn (`Opener::Told`), behind the turn that
   runs; its prompt is the line and whose words they are. News that comes

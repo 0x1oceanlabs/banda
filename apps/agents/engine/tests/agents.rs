@@ -1408,7 +1408,7 @@ async fn a_fact_a_task_waits_on_is_told_its_agent_in_a_turn_banda_opens() {
     let world = World::new(root.path()).await;
     let (thread, _) = world.finish(None, "hello").await;
     let failed = "Update on #7: every check passed on bbbbbbb.";
-    let told = json!({ "thread": thread, "says": failed });
+    let told = json!({ "thread": thread, "notice": failed });
     world.call(world.person(), "pulls.say", told).await.unwrap();
     let view = world
         .until(&thread, |v| {
@@ -1428,7 +1428,7 @@ async fn a_fact_a_task_waits_on_is_told_its_agent_in_a_turn_banda_opens() {
     assert!(!view.turns[1].can.edit && !view.turns[1].can.withdraw);
 
     // Of no Task, or a Task that is not there: no one is told.
-    let nowhere = json!({ "says": failed });
+    let nowhere = json!({ "notice": failed });
     world
         .call(world.person(), "pulls.say", nowhere)
         .await
@@ -1447,7 +1447,7 @@ async fn news_joins_a_told_turn_that_waits_and_ten_in_a_row_is_the_most() {
     let slow = world.send(None, "slow please").await;
     let thread = slow["task"].clone();
     let say = |says: &str| {
-        let told = json!({ "thread": thread, "says": says });
+        let told = json!({ "thread": thread, "notice": says });
         world.call(world.person(), "pulls.say", told)
     };
     // Its turn runs: its prompt went, with the notices before it.

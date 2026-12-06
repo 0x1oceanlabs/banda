@@ -110,8 +110,9 @@ pub struct Changed<'a> {
     /// The checks that failed, for `checks.failed`.
     #[serde(skip_serializing_if = "<[String]>::is_empty")]
     pub failed: &'a [String],
-    /// What it says, in a line.
-    pub says: String,
+    /// What it says, in a line: the notice its Task's Agent is told
+    /// (`apps/agents/engine/src/notices.rs`).
+    pub notice: String,
 }
 
 #[cfg(test)]
