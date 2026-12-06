@@ -96,7 +96,7 @@ export function WaitsAlone({
       </div>
       <div
         data-chat
-        className="mx-auto w-full max-w-3xl px-(--chat-gutter) pt-4 pb-6"
+        className="mr-auto ml-(--chat-left,auto) w-full max-w-3xl px-(--chat-gutter) pt-4 pb-6"
       >
         {children}
       </div>

@@ -39,6 +39,16 @@ const MESSAGES = 768
 /** How wide a Pane holds the card beside its centred messages: what a
  * Pane beside the Thread can take as wide too. */
 export const DETAILS_WIDE = MESSAGES + 2 * (DETAILS_CARD + DETAILS_GAP)
+/** What the card takes of the Pane's right, with the room round it. */
+const BESIDE = DETAILS_CARD + 2 * DETAILS_GAP
+/** How wide a Pane holds the card beside its messages at all (ADR 0163,
+ * decision 5): narrower than {@link DETAILS_WIDE}, the messages move
+ * left of the centre for it, and keep their width. */
+export const DETAILS_BESIDE = MESSAGES + BESIDE + DETAILS_GAP
+/** Where the messages' column starts while the card is beside it, as a
+ * left margin: the centre while there is room, else as far left as
+ * keeps the card off it. */
+export const DETAILS_CHAT_LEFT = `max(0px, min((100% - ${MESSAGES}px) / 2, 100% - ${MESSAGES + BESIDE}px))`
 
 /** A row's faint fill under the mouse; a row split in two, as the git
  * button and its `▾`, puts it on what holds both. */

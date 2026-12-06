@@ -202,7 +202,7 @@ export function Transcript({
         >
           <MessageScrollerContent
             data-chat
-            className="mx-auto w-full max-w-3xl gap-5 px-(--chat-gutter) pt-4 pb-6"
+            className="mr-auto ml-(--chat-left,auto) w-full max-w-3xl gap-5 px-(--chat-gutter) pt-4 pb-6"
           >
             {lane?.brief && (
               <MessageScrollerItem key="brief">
