@@ -22,7 +22,9 @@ The kernel holds only what every module needs, and it names no module.
   write. The kernel's own methods manage them: `projects.create` makes a
   new folder (none named `scratch` or `copies`, the root's own), `projects.add` adds any folder (resolved, so one folder is one
   Project), `projects.browse` lists folders as a path is typed,
-  `projects.update` renames, pins or archives, and `projects.remove` forgets
+  `projects.update` renames, pins or archives, or keeps the Project's
+  words to its Agents (`instructions`, up to `WORDS_MOST` characters, none
+  in No Project; `ModuleProject::instructions`; ADR 0165), and `projects.remove` forgets
   a Project: its modules stop what runs there (`Module::closing`), its data
   becomes `<id>.gone` and is deleted, and its folder is not touched. Each
   change is said in this machine's log (ADR 0127): after a command of

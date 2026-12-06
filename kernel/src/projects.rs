@@ -203,7 +203,16 @@ struct UpdateProject {
     #[serde(default, deserialize_with = "present")]
     #[ts(optional = nullable, as = "Option<SignPick>")]
     sign: Option<Option<SignPick>>,
+    /// Its words to its Agents, up to [`WORDS_MOST`] characters
+    /// (ADR 0165, decision 5); empty says none.
+    #[serde(default)]
+    #[ts(optional)]
+    instructions: Option<String>,
 }
+
+/// The most characters a Project's words hold, as the Person's own in
+/// `agents.toml` (ADR 0165, decisions 4 and 5).
+pub const WORDS_MOST: usize = 16_000;
 
 #[derive(Deserialize, TS)]
 struct LocateProject {
@@ -993,6 +1002,19 @@ impl Kernel {
                 "A Task in No Project works in a folder of its own already.",
             ));
         }
+        // Blank words are none; a Task in No Project has none (ADR 0165).
+        let words = (update.instructions.as_deref())
+            .map(|words| if words.trim().is_empty() { "" } else { words });
+        if words.is_some_and(|words| !words.is_empty()) && update.scratch.unwrap_or(was) {
+            return Err(Refusal::invalid(
+                "A Task in No Project has no words of its own: its Person's reach it.",
+            ));
+        }
+        if words.is_some_and(|words| words.chars().count() > WORDS_MOST) {
+            return Err(Refusal::invalid(format!(
+                "A Project's words hold up to {WORDS_MOST} characters."
+            )));
+        }
         match (was, update.scratch.unwrap_or(was), name.is_some()) {
             (false, true, _) => {
                 return Err(Refusal::invalid(
@@ -1107,6 +1129,9 @@ impl Kernel {
             }
             if let Some(scratch) = update.scratch {
                 manifest.scratch = scratch;
+            }
+            if let Some(words) = words {
+                manifest.instructions = words.to_owned();
             }
         };
         // A missing Project keeps its name, pin and archive too.
