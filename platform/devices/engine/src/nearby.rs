@@ -31,9 +31,14 @@ const MOST: usize = 64;
 /// key and the words between.
 const LINE_MOST: usize = 512;
 
-/// What `tailscale status --json` says of the other computers.
+/// What `tailscale status --json` says of this computer, its tailnet and
+/// the other computers.
 #[derive(Deserialize)]
 struct Status {
+    #[serde(rename = "Self")]
+    me: Peer,
+    #[serde(rename = "MagicDNSSuffix", default)]
+    suffix: String,
     #[serde(rename = "Peer", default)]
     peer: BTreeMap<String, Peer>,
 }
@@ -44,19 +49,30 @@ struct Peer {
     dns: String,
     #[serde(rename = "Online", default)]
     online: bool,
+    #[serde(rename = "UserID", default)]
+    user: u64,
+    #[serde(rename = "Tags", default)]
+    tags: Option<Vec<String>>,
+    #[serde(rename = "ShareeNode", default)]
+    shared: bool,
 }
 
 /// The names of the other computers online in `said`, the answer of
 /// `tailscale status --json`, as an address takes them: no dot at the end,
-/// in order, at most [`MOST`].
+/// in order, at most [`MOST`]. Only this tailnet's own, by its name, and
+/// of this computer's user or tagged, as a server is: no exit node of a
+/// VPN's, no computer shared in from another tailnet, and no one else's.
 fn peers_in(said: &str) -> Vec<String> {
     let Ok(status) = serde_json::from_str::<Status>(said) else {
         return Vec::new();
     };
+    let under = format!(".{}", status.suffix.trim_end_matches('.'));
+    let me = status.me.user;
     let mut names: Vec<String> = (status.peer.into_values())
-        .filter(|peer| peer.online)
+        .filter(|peer| peer.online && !peer.shared)
+        .filter(|peer| peer.user == me || peer.tags.as_ref().is_some_and(|tags| !tags.is_empty()))
         .map(|peer| peer.dns.trim_end_matches('.').to_owned())
-        .filter(|name| plain(name))
+        .filter(|name| status.suffix.len() > 1 && name.ends_with(&under) && plain(name))
         .collect();
     names.sort();
     names.dedup();
@@ -126,11 +142,17 @@ pub async fn nearby(https: u16, own: &str) -> Vec<Near> {
     while let Some(answered) = asking.join_next().await {
         if let Ok(Some(one)) = answered
             && one.host_key != own
-            && !near.iter().any(|other| other.host_key == one.host_key)
         {
             near.push(one);
         }
     }
+    // One machine once, at the same door each time: its first by address.
+    near.sort_by(|a, b| {
+        a.host_key
+            .cmp(&b.host_key)
+            .then_with(|| a.door.cmp(&b.door))
+    });
+    near.dedup_by(|later, first| later.host_key == first.host_key);
     near.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.door.cmp(&b.door)));
     near
 }
@@ -164,18 +186,28 @@ mod tests {
     #[test]
     fn the_computers_online_are_asked_by_their_names_on_the_tailnet() {
         let said = r#"{
-            "Self": {"DNSName": "m1pro.tail1234.ts.net."},
+            "Self": {"DNSName": "m1pro.tail1234.ts.net.", "UserID": 7},
+            "MagicDNSSuffix": "tail1234.ts.net",
             "Peer": {
-                "a": {"DNSName": "harbor.tail1234.ts.net.", "Online": true},
-                "b": {"DNSName": "arc.tail1234.ts.net.", "Online": true},
-                "c": {"DNSName": "away.tail1234.ts.net.", "Online": false},
-                "d": {"DNSName": "bad name;.ts.net.", "Online": true},
-                "e": {"DNSName": "", "Online": true}
+                "a": {"DNSName": "harbor.tail1234.ts.net.", "Online": true, "UserID": 7},
+                "b": {"DNSName": "arc.tail1234.ts.net.", "Online": true, "UserID": 7},
+                "c": {"DNSName": "away.tail1234.ts.net.", "Online": false, "UserID": 7},
+                "d": {"DNSName": "bad name;.tail1234.ts.net.", "Online": true, "UserID": 7},
+                "e": {"DNSName": "", "Online": true, "UserID": 7},
+                "f": {"DNSName": "ci.tail1234.ts.net.", "Online": true, "UserID": 9, "Tags": ["tag:server"]},
+                "g": {"DNSName": "colleague.tail1234.ts.net.", "Online": true, "UserID": 9},
+                "h": {"DNSName": "de-fra-wg-001.mullvad.ts.net.", "Online": true, "UserID": 7},
+                "i": {"DNSName": "theirs.tail9999.ts.net.", "Online": true, "UserID": 7},
+                "j": {"DNSName": "lent.tail1234.ts.net.", "Online": true, "UserID": 7, "ShareeNode": true}
             }
         }"#;
         assert_eq!(
             peers_in(said),
-            ["arc.tail1234.ts.net", "harbor.tail1234.ts.net"]
+            [
+                "arc.tail1234.ts.net",
+                "ci.tail1234.ts.net",
+                "harbor.tail1234.ts.net"
+            ]
         );
         assert!(peers_in("not json").is_empty());
         assert!(peers_in("{}").is_empty());

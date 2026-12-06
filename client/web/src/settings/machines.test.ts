@@ -522,18 +522,18 @@ test("a machine added says the devices it let in there, its window let in on the
   )
 })
 
-test("Add a machine offers the machines near that no row shows, by door or by name (ADR 0152, decision 5)", () => {
-  const key = "k".repeat(43)
+test("Add a machine offers the machines near that it reaches not, by host key or by door (ADR 0152, decision 5)", () => {
   const near = [
-    { name: "harbor", door: "https://harbor.t.ts.net", host_key: key },
-    { name: "Arc", door: "https://arc.t.ts.net", host_key: key },
-    { name: "devbox", door: "https://devbox.t.ts.net", host_key: key },
+    { name: "harbor", door: "https://harbor.t.ts.net", host_key: "h" },
+    { name: "arc", door: "https://arc.t.ts.net", host_key: "a" },
+    { name: "devbox", door: "https://devbox.t.ts.net", host_key: "d" },
+    // Another machine of the same name is another machine.
+    { name: "arc", door: "https://arc2.t.ts.net", host_key: "a2" },
   ]
   expect(
-    nearOffered(near, [
-      { name: "arc" },
-      { name: "box", door: "https://devbox.t.ts.net" },
-    ]).map((one) => one.name)
-  ).toEqual(["harbor"])
-  expect(nearOffered(near, [])).toEqual(near)
+    nearOffered(near, ["a"], [undefined, "https://devbox.t.ts.net"]).map(
+      (one) => one.door
+    )
+  ).toEqual(["https://harbor.t.ts.net", "https://arc2.t.ts.net"])
+  expect(nearOffered(near, [], [])).toEqual(near)
 })

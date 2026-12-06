@@ -532,18 +532,15 @@ export class Told extends Error {}
 export const doorWords = (door: string) => door.replace(/^https?:\/\//, "")
 
 /** The machines near (`devices.nearby`) that Add a machine offers: none
- * shown already, by its door or by the name it says. */
+ * the window reaches, by the host key it proved there, and none of
+ * `hosts.toml` by its door. */
 export const nearOffered = (
   near: readonly Near[],
-  shown: readonly { door?: string; name: string }[]
+  keys: readonly string[],
+  doors: readonly (string | undefined)[]
 ): Near[] =>
   near.filter(
-    (one) =>
-      !shown.some(
-        (other) =>
-          other.door === one.door ||
-          other.name.toLowerCase() === one.name.toLowerCase()
-      )
+    (one) => !keys.includes(one.host_key) && !doors.includes(one.door)
   )
 
 /** What went wrong, in Banda's words: Settings' own (`Told`), the
