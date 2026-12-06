@@ -534,8 +534,9 @@ be dropped: 10 minutes by default, 7 days at most (ADR 0082). A Task's
 Queue is another thing.
 
 **Route**:
-One way a client reaches a host: `local`, `ssh` and `direct` in v1; iroh
-later (ADR 0081, ADR 0082).
+One way a client reaches a machine's door: loopback, tailnet, ssh; direct
+and iroh later. It decides only which road, never who is a member (ADR
+0081, ADR 0124, ADR 0164).
 
 ## Trust
 
@@ -613,8 +614,21 @@ public half since the device was paired, and removing the device there
 ends its sessions at once (ADR 0124).
 
 **Person key**:
-The Person's root of trust, made on their first device. It signs which
-devices and hosts are theirs, and which host is home (ADR 0083).
+The Person's root of trust, made on their first device. It will sign which
+devices and machines are theirs, as an entry of the network's log; until
+it comes, a machine of the network signs (ADR 0083, ADR 0164).
+
+**Network**:
+The Person's machines and devices, the log that says which they are, and
+the routes by which they reach each other: one module of the engine,
+`network`. Each machine keeps the log, signed by its machines, and shares
+it with the others it meets; a device is a member that signs nothing.
+Stable and Dev are two networks (ADR 0164).
+_Avoid_: tailnet, for this; account, for what Banda Cloud adds.
+
+**Member**:
+A machine or a device the network's log has added and not removed. A key
+removed never comes back (ADR 0164).
 
 **Recovery code**:
 Shown once. It brings the Person key back when every device is lost (ADR
