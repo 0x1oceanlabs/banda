@@ -289,6 +289,15 @@ test("the Inbox: Your turn oldest first, Open newest first under a hairline, the
     (was) => document.documentElement.style.setProperty("--sidebar-width", was),
     width
   )
+  // The Inbox scrolls here, and its scrollbar keeps an edge of its own:
+  // no card lies under it, nor the fill of the one under the pointer.
+  const bar = sidebar.locator('[data-slot="scroll-area-scrollbar"]')
+  await expect(bar).toHaveCount(1)
+  const barLeft = (await bar.boundingBox())!.x
+  const under = await panel
+    .locator("[data-row]")
+    .evaluateAll((all) => all.map((row) => row.getBoundingClientRect().right))
+  expect(under.filter((right) => right > barLeft)).toEqual([])
   await tab("Later").click()
   // Later's two cards do not fill the list, so no scrollbar stays from
   // the Inbox, which did.

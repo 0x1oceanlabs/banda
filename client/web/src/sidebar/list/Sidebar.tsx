@@ -128,13 +128,11 @@ export function Sidebar({
           <Tabs tabs={ordered.tabs} tab={state.tab} />
           {/* A Project's menu archives its Threads by their rows. */}
           <ProjectRows value={ordered.rows}>
-            {/* Where more Threads are below, the list fades out at its foot
-            instead of a line. */}
             <ScrollArea
               ref={scrollsIn}
               stop={false}
               {...list}
-              className="min-h-0 flex-1 data-overflow-y-end:mask-b-from-[calc(100%-1.5rem)]"
+              className="min-h-0 flex-1"
             >
               <div className="flex flex-col gap-1 px-1.5 pb-2">
                 <PickList tab={state.tab} picking={keys.picking}>
