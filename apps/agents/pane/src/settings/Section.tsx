@@ -61,11 +61,7 @@ export const agentsSection: Section = {
     { name: "harnesses.toml" },
     // The Harnesses are the cards; how limits and usage are read, and
     // Omarchy's menu, are the file's (ADR 0149).
-    {
-      name: "harnesses.toml",
-      tables: ["limits", "usage", "omarchy"],
-      rest: true,
-    },
+    { name: "harnesses.toml", tables: ["limits", "usage", "omarchy"] },
     { name: "agents.toml", tables: ["start"], drawn: true },
     { name: "agents.toml", title: "Writing to an Agent" },
     // Whether Agents look at the machine's screen (ADR 0155, decision 5).

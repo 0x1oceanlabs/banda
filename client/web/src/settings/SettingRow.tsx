@@ -148,6 +148,7 @@ function Control({
           min={control.min}
           max={control.max}
           step={control.integer ? 1 : "any"}
+          placeholder="Auto"
           onCommit={onSet}
         />
       )
@@ -157,6 +158,9 @@ function Control({
         <Field
           label={row.title}
           value={value}
+          // Empty, the key is Banda's own: the look's font, the first
+          // editor found.
+          placeholder="Auto"
           // Words are a string; a value of more than one type, as typed.
           onCommit={(text) =>
             onSet(control.kind === "text" ? tomlOf(text) : text)

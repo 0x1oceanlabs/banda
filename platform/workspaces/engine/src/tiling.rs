@@ -124,6 +124,7 @@ impl WhenSettings {
 pub struct TilingSettings {
     /// Where a Pane opens. Solo here is the start for a device that has
     /// not chosen: its key and the Flow on the bar turn it on one device.
+    #[schemars(extend("x-person" = true))]
     pub flow: Option<Flow>,
     /// A column's widths and a Pane's heights. `[columns]` in look.toml
     /// before ADR 0127 (grace).

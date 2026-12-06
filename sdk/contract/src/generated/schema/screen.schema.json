@@ -20,7 +20,8 @@
         "enabled": {
           "title": "Agents look at the screen",
           "description": "Whether Agents may take a picture of this machine's screen.\nEverything on the screen is in it. Turning this off refuses new\ncalls, including from Tasks already open. On when left out.",
-          "type": "boolean"
+          "type": "boolean",
+          "x-person": true
         }
       },
       "additionalProperties": false

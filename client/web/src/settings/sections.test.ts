@@ -201,3 +201,13 @@ test("a device with no pick says whose look it shows by the machine's name, and 
     "This device shows its machine's look. Change the theme in Banda's window there."
   )
 })
+
+test("a section draws only the keys marked for a Person: a key a file gains stays in the file, and the search finds it (ADR 0149, decision 1)", () => {
+  for (const section of SECTIONS) {
+    for (const group of groupsOf(section))
+      for (const row of group.rows)
+        expect(row.person, `${section.id}: ${row.key}`).toBe(true)
+    for (const row of restOf(section))
+      expect(row.person, `${section.id}: ${row.key}`).toBe(false)
+  }
+})
