@@ -128,9 +128,14 @@ export function fromView(view: ThreadView): ThreadState {
 }
 
 /** The value a Thread runs `option` with: its own choice, or else the
- * Harness's. */
+ * Harness's. A choice the Harness does not offer is not one it runs, as
+ * a model by another name: then the Harness's own value is. */
 export function chosen(settings: Settings, option: HarnessOption): OptionValue {
-  return settings.options[option.id] ?? option.value
+  const asked = settings.options[option.id]
+  const offered =
+    option.choices.length === 0 ||
+    option.choices.some((choice) => choice.value === asked)
+  return asked !== undefined && offered ? asked : option.value
 }
 
 /** `settings` with `option` set to `value`. */

@@ -110,7 +110,8 @@ describe("the model picker", () => {
   it("names the model a Thread runs on, its default by the model it stands for", () => {
     expect(modelNow(settings(), [model])).toBe("Opus 5.5")
     expect(modelNow(settings({ model: "default" }), [model])).toBe("Opus 5.5")
-    expect(modelNow(settings({ model: "gone" }), [model])).toBeUndefined()
+    // One the Harness does not offer is not what it runs: its own is.
+    expect(modelNow(settings({ model: "gone" }), [model])).toBe("Opus 5.5")
     expect(modelNow(settings(), [effort])).toBeUndefined()
   })
 })
