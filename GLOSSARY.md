@@ -939,6 +939,14 @@ same question. The engine keeps it, so every window, machine and Agent
 sees it; an Agent may put its own Task off (ADR 0074, ADR 0098).
 _Avoid_: snooze, remind.
 
+**Waits on**:
+Where a Task stands whose Agent ended its turn and waits on a fact Banda
+watches for it, a pull request or another Task's turn, and not on its
+Person: it calls no one, and says what it waits on, "Waits on #2365".
+When the wait ends, Banda tells the Agent; when nothing more waits, its
+last turn calls as any other (ADR 0159, ADR 0168).
+_Avoid_: waiting (that is Your turn), Later (that is a time).
+
 **Seen**:
 The Person's mark that they saw how a Task's latest turn ended: that
 turn's ID, never a time. A finished or failed turn calls until it is
