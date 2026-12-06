@@ -278,16 +278,14 @@ export function copyOf(pane: PaneState): string | null {
 }
 
 /**
- * `pane` as it opens beside `near`, the Pane in focus, in the same
- * Project (ADR 0145, decision 10): one that acts in a folder
- * (`PaneKind.inCopy`) and names no Copy takes `near`'s. Any other, as it
- * is.
+ * `pane` as it opens beside a Pane of the same Project that works in
+ * `copy` (`copyOf`), as the Pane in focus or the one that opens it (ADR
+ * 0145, decision 10): one that acts in a folder (`PaneKind.inCopy`) and
+ * names no Copy takes it. Any other, as it is.
  */
-export function besideCopy(pane: PaneState, near: PaneState | null): PaneState {
-  if (!near || kindOf(pane.kind)?.inCopy !== true) return pane
+export function besideCopy(pane: PaneState, copy: string | null): PaneState {
+  if (copy === null || kindOf(pane.kind)?.inCopy !== true) return pane
   if (copyOf(pane) !== null) return pane
-  const copy = copyOf(near)
-  if (copy === null) return pane
   return { ...pane, args: { ...(pane.args as object), copy } }
 }
 

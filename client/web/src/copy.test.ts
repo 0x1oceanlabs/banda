@@ -26,20 +26,21 @@ test("a Pane's Copy is what its kind says, or the copy of its args", () => {
 })
 
 test("a Pane that acts in a folder takes the Copy of the Pane it opens beside", () => {
-  expect(besideCopy(diff(), task("quiet-3f2a")).args).toMatchObject({
+  expect(besideCopy(diff(), "quiet-3f2a").args).toMatchObject({
     copy: "quiet-3f2a",
   })
   // From another such Pane too, as a terminal beside a Diff in a Copy.
   const terminal: PaneState = { kind: "terminal.terminal", args: {} }
-  expect(besideCopy(terminal, diff("c1")).args).toEqual({ copy: "c1" })
+  expect(besideCopy(terminal, "c1").args).toEqual({ copy: "c1" })
   // One that names its own keeps it; beside none, and a kind that acts in
   // no folder, it is as it was.
-  expect(besideCopy(diff("c2"), task("c1")).args).toMatchObject({ copy: "c2" })
-  expect(besideCopy(diff(), task())).toEqual(diff())
+  expect(besideCopy(diff("c2"), "c1").args).toMatchObject({
+    copy: "c2",
+  })
   expect(besideCopy(diff(), null)).toEqual(diff())
   const browser: PaneState = { kind: "browser.browser", args: {} }
-  expect(besideCopy(browser, task("c1"))).toBe(browser)
+  expect(besideCopy(browser, "c1")).toBe(browser)
   // Files names whole paths: it takes none yet.
   const files: PaneState = { kind: "files.tree", args: { dir: "" } }
-  expect(besideCopy(files, task("c1"))).toBe(files)
+  expect(besideCopy(files, "c1")).toBe(files)
 })

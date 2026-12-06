@@ -299,8 +299,10 @@ only its top folder there.
   (`besideCopy`): the Diff's key and a new terminal beside a Task in a
   Copy are in its Copy. The Pane it comes from, as a click in a tile or
   an Agent's Thread names it, says the Copy before the one in focus
-  does. The Copy is kept in the Pane's args, so it stays as the Pane
-  moves. A Pane sent to the drawer, or one that peeks, takes none; and
+  does. What a Pane opens itself, in its own Project, takes that Pane's
+  Copy at the mount, wherever it is drawn: a tile, the drawer, a peek or
+  a window of its own. The Copy is kept in the Pane's args, so it stays
+  as the Pane moves. One sent to the drawer by a key takes none; and
   one whose Copy is gone says so, by the engine's refusal.
 
 ## Checks
