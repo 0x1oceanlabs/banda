@@ -4,4 +4,4 @@
  * Why a put-off Thread woke: its time came, or what came first (ADR
  * 0074, decision 3).
  */
-export type Wake = "question" | "failure" | "message" | "done" | "woken" | "time";
+export type Wake = "question" | "failure" | "message" | "done" | "woken" | "time" | "waited";

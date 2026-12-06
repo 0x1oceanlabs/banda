@@ -240,6 +240,19 @@ pub fn heard(
     }
 }
 
+/// The last thing `thread` waited on ended (ADR 0159): put off by its
+/// Agent, it comes back to its Person. One its Person put off sleeps on:
+/// a Person's Later is stronger than an Agent's (decision 8).
+pub fn waited(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<(), Error> {
+    let (now, by) = (tx.now(), Wake::Waited);
+    match store::later(tx.sql(), thread)? {
+        Some(later) if wakes(&later, by, now) => {
+            woke(tx, author, thread, later, Woke { at: now, by })
+        }
+        _ => Ok(()),
+    }
+}
+
 /// `thread`, under `later`, woke at `at` by `by`, as `author` says.
 pub(crate) fn woke(
     tx: &mut Tx<'_>,
