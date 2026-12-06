@@ -178,6 +178,7 @@ pub fn step(said: &Said) -> Step<'_> {
             content,
             places,
             compacts,
+            ..
         } => Step::Started(Started {
             call,
             kind: *tool,

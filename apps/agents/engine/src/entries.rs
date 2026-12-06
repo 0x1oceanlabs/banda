@@ -342,6 +342,7 @@ fn said(body: &Body, kept: &Kept) -> Option<Said> {
             status,
             content,
             output,
+            ..
         } => {
             let (title, left_out) = title_line(title, TITLE);
             let holds = content.iter().map(held).sum::<usize>()
@@ -572,6 +573,7 @@ mod tests {
             new: "n".repeat(30_000),
         };
         let mut body = Body::Tool {
+            about: None,
             title: "Edit thirty files".into(),
             tool: ToolKind::Edit,
             status: ToolStatus::Done,

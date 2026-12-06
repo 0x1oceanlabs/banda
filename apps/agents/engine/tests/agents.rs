@@ -3000,6 +3000,7 @@ async fn a_threads_lanes_are_read_with_it_and_fork_and_rewind_wait_for_them() {
     item(anchor, &Body::Subagent { subagent: lane }, None);
     kept(lane, None, anchor, "running");
     let changed = Body::Tool {
+        about: None,
         title: "Edit notes.md".into(),
         tool: ToolKind::Edit,
         status: ToolStatus::Done,
@@ -3189,13 +3190,20 @@ async fn a_tool_call_shows_its_diff_and_what_its_command_printed() {
     assert_eq!((output.exit.as_ref(), output.cut), (Some(&exited), false));
 
     // Claude Code sends it all at the end, and may not know how it ended.
+    // Its title is the command, and what it does is its own words.
     let (_, view) = world.finish(Some(&thread), "run them at once").await;
     let Body::Tool {
-        content, output, ..
+        title,
+        about,
+        content,
+        output,
+        ..
     } = last_tool(&view)
     else {
         unreachable!()
     };
+    assert_eq!(title, "cd /tmp/app && pnpm test");
+    assert_eq!(about.as_deref(), Some("Run the tests"));
     assert_eq!(content, &[ToolContent::Terminal]);
     let output = output.as_ref().expect("what it printed");
     assert_eq!(output.text, "test one ... ok\ntest two ... ok\n");
@@ -5442,6 +5450,19 @@ async fn claude_code_s_sub_agents_work_as_the_agent_s_own_and_write_no_reply_of_
             "message: The subagent ran `echo delta > d.txt` and replied: **done**".into(),
         ]
     );
+    // The command keeps what it does in Claude Code's words, for its line;
+    // the Agent call, which has a description too, is no command.
+    let about = |of: &str| {
+        supervised.items.iter().find_map(|item| match &item.body {
+            Body::Tool { title, about, .. } if title == of => Some(about.clone()),
+            _ => None,
+        })
+    };
+    assert_eq!(
+        about("echo delta > d.txt"),
+        Some(Some("Write delta to d.txt".into()))
+    );
+    assert_eq!(about("Write delta to file"), Some(None));
 }
 
 /// Claude Code's Workflow call asks first, as Supervised has it, then ends
@@ -12753,6 +12774,7 @@ async fn a_moved_thread_takes_its_lanes_and_changed_lines_and_is_found_only_ther
     };
     item(anchor, &Body::Subagent { subagent: lane }, None);
     let looked = Body::Tool {
+        about: None,
         title: "Read notes.md".into(),
         tool: ToolKind::Read,
         status: ToolStatus::Done,

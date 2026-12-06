@@ -25,7 +25,13 @@ export type Body = { "kind": "message", text: string, images: Array<Image>,
  * It answers what this Thread's Agent asked another Thread's
  * (ADR 0019); its author is that Thread's Agent.
  */
-answers?: boolean, } | { "kind": "thought", text: string, } | { "kind": "tool", title: string, tool: ToolKind, status: ToolStatus, 
+answers?: boolean, } | { "kind": "thought", text: string, } | { "kind": "tool", title: string, 
+/**
+ * What a command does in its Harness's own words, as Claude Code
+ * describes one; the Thread's line says it in place of the
+ * command when it is there. None for any other call.
+ */
+about?: string, tool: ToolKind, status: ToolStatus, 
 /**
  * What it shows besides its title, as the Harness last said.
  */

@@ -320,6 +320,7 @@ mod tests {
         item(
             Some(turn),
             Body::Tool {
+                about: None,
                 title: format!("Edit {path}"),
                 tool: ToolKind::Edit,
                 status,

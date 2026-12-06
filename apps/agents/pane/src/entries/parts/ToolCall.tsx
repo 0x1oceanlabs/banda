@@ -52,8 +52,9 @@ type Part =
  * pnpm test", with a tag when it failed, was stopped or waits for its
  * Person (ADR 0058, decision 4). A picture it answered shows under the
  * line, as it is what the Agent saw; a look at the screen says so, with
- * the screen's size (ADR 0155, decision 5). Opened, what it changed in
- * files, its text, and what its command printed.
+ * the screen's size (ADR 0155, decision 5). A command its Harness says
+ * the purpose of shows that purpose, and the command once opened. Opened,
+ * what it changed in files, its text, and what its command printed.
  */
 export function ToolCall({
   tool,
@@ -78,7 +79,7 @@ export function ToolCall({
   const screen = looks(tool)
   const Icon = screen ? EyeIcon : TOOL_ICONS[tool.tool]
   const now = outcome(tool, turn, asks)
-  const { verb, subject, note } = said(tool, now)
+  const { verb, subject, note, command } = said(tool, now)
   const pictures = tool.content.flatMap((part) =>
     part.kind === "image" ? [part.image] : []
   )
@@ -132,7 +133,15 @@ export function ToolCall({
       ))}
     </ul>
   )
-  if (shown.length === 0 && !tool.output)
+  const ran = command !== undefined && (
+    <Console>
+      <ConsoleText className="break-normal wrap-break-word">
+        $ {command}
+      </ConsoleText>
+      <ConsoleCopy text={command} label="Copy command" />
+    </Console>
+  )
+  if (shown.length === 0 && !tool.output && !ran)
     return (
       <Trace>
         {line}
@@ -144,6 +153,7 @@ export function ToolCall({
       <TraceCollapsible open={open || found} onOpenChange={setOpen}>
         <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
         <TraceCollapsibleContent inset className="flex flex-col gap-2">
+          {ran}
           {shown.map((part, at) => {
             switch (part.kind) {
               case "diff":

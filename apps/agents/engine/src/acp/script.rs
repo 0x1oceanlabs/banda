@@ -8,6 +8,7 @@
 //! name or a call, makes `meta` unreadable, and the Question shows what
 //! Claude says without it.
 
+use super::string;
 use crate::model::{CrewStart, Phase};
 use serde_json::{Map, Value};
 
@@ -47,11 +48,6 @@ pub fn start(script: &str) -> Option<CrewStart> {
         phases,
         script: script.to_owned(),
     })
-}
-
-fn string(value: &Value, key: &str) -> Option<String> {
-    let said = value.get(key)?.as_str()?.trim();
-    (!said.is_empty()).then(|| said.to_owned())
 }
 
 /// The script's `meta`, as a value.

@@ -11,6 +11,17 @@ const call = (title: string, over: Partial<Tool> = {}): Tool => ({
   ...over,
 })
 
+test("a command its Harness says the purpose of says it, and keeps the command for its opening", () => {
+  const command = call("cd /home/me/app && pnpm vitest", {
+    about: "Run the app's tests",
+  })
+  for (const now of ["done", "running", "waiting"] as const)
+    expect(said(command, now)).toEqual({
+      subject: "Run the app's tests",
+      command: "cd /home/me/app && pnpm vitest",
+    })
+})
+
 test("a call says its verb in the tense of how it stands, and what it acted on", () => {
   const command = call("pnpm vitest writer")
   expect(said(command, "done")).toEqual({

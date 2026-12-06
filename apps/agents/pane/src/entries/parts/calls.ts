@@ -39,8 +39,15 @@ export function outcome(tool: Tool, turn?: TurnState, asks = false): Outcome {
 }
 
 /** What a call's line says: its verb, quiet, what it acted on, and a
- * quieter note after them, as the size of the screen it looked at. */
-export type Said = { verb?: string; subject: string; note?: string }
+ * quieter note after them, as the size of the screen it looked at.
+ * `command` is the command whole, when the line says what it does in its
+ * place: it shows once the call is opened. */
+export type Said = {
+  verb?: string
+  subject: string
+  note?: string
+  command?: string
+}
 
 /** A verb as a call is asked, as it goes and once it is done. */
 type Verb = { ask: string; going: string; did: string }
@@ -121,7 +128,10 @@ const VERBS: ReadonlyMap<string, Verb> = new Map(
  * What `tool`'s line says, from the title its Harness gave it: "Ran pnpm
  * test" once it is done, "Running pnpm test" while it runs, "Run pnpm
  * test" while it waits. A command's title is the command, so it runs; a
- * title that starts with no verb Banda knows says itself.
+ * title that starts with no verb Banda knows says itself. A command its
+ * Harness says the purpose of, as Claude Code does, says that purpose,
+ * "Run the skill crate's tests", and keeps the command for when it is
+ * opened.
  */
 export function said(tool: Tool, now: Outcome): Said {
   if (looks(tool)) {
@@ -129,6 +139,7 @@ export function said(tool: Tool, now: Outcome): Said {
     return { verb: formOf(LOOK, now), subject: "", ...(note && { note }) }
   }
   const title = tool.title.trim()
+  if (tool.about) return { subject: tool.about, command: bare(title) }
   const [, first = "", rest = ""] = /^(\S+)(?:\s+([\s\S]+))?$/.exec(title) ?? []
   const known = VERBS.get(first.toLowerCase())
   // A command could start with a word like "find": only "Run" leads one.

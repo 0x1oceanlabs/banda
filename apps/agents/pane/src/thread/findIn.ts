@@ -5,6 +5,7 @@
  * show.
  */
 import type { Item, Subagent, SubagentId } from "@banda/contract/agents"
+import { said } from "../entries/parts/calls"
 import { fileChange } from "../entries/parts/changes"
 import { parts as shownOf } from "../entries/parts/diff"
 import { wordsOf as laneWordsOf } from "./subagents"
@@ -23,10 +24,12 @@ export type Lanes = {
  * lines its diff shows, with the file's folder and its name, which are
  * drawn apart. A call with a picture may say its text on its line
  * instead (`ToolCall`), so that text is left out: Find opens nothing for
- * words it could not mark. */
+ * words it could not mark. A command its line says by its purpose folds
+ * the command. */
 function foldedOf({ body }: Item): string {
   if (body.kind === "thought") return body.text
   if (body.kind !== "tool") return ""
+  const { command } = said(body, "done")
   const pictured = body.content.some((part) => part.kind === "image")
   const words = body.content.flatMap((part) => {
     if (part.kind === "text") return pictured ? [] : [part.text]
@@ -41,7 +44,7 @@ function foldedOf({ body }: Item): string {
       ),
     ]
   })
-  return [...words, body.output?.text ?? ""].join("\n")
+  return [command ?? "", ...words, body.output?.text ?? ""].join("\n")
 }
 
 /** The words an item shows. */
@@ -53,7 +56,7 @@ function wordsOf({ body }: Item): string {
       return body.text
     // What a call folds is found once its entry opens: see `folds`.
     case "tool":
-      return body.title
+      return body.about ?? body.title
     case "question":
     case "visual":
       return body.title

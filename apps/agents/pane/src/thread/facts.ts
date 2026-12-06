@@ -27,8 +27,8 @@ export function entryOf(
 
 /** A call as it starts. */
 export function called(payload: Payload<"tool.started">): Body {
-  const { title, tool, status, content } = payload
-  return { kind: "tool", title, tool, status, content }
+  const { title, about, tool, status, content } = payload
+  return { kind: "tool", title, about, tool, status, content }
 }
 
 /** The sub-agent whose lane a fact is of, when it is not the Agent's
@@ -155,10 +155,11 @@ function changedBody(body: Body, fact: Fact): Body {
     }
     case "tool.changed": {
       if (body.kind !== "tool") return body
-      const { title, status, content, exit } = fact.payload
+      const { title, about, status, content, exit } = fact.payload
       return {
         ...body,
         title: title ?? body.title,
+        about: about ?? body.about,
         status: status ?? body.status,
         content: content ?? body.content,
         output:

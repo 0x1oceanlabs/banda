@@ -78,6 +78,33 @@ test("Find reads what a tool call read, changed and printed, and a thought's tex
   expect(folds(item("a"), "di")).toBe(false)
 })
 
+test("a command its line says by its purpose is found by that purpose, and opens for its command", () => {
+  const state = [
+    event(
+      "message.posted",
+      { item: "m", turn: "u", text: "test it", images: [] },
+      { author: person }
+    ),
+    event("turn.started", { turn: "u" }),
+    event("tool.started", {
+      item: "a",
+      turn: "u",
+      title: "cd /tmp/app && pnpm test",
+      about: "Run the tests",
+      tool: "execute",
+      status: "completed",
+      content: [],
+    }),
+    event("reply.grew", { item: "r", turn: "u", text: "Done." }),
+    event("turn.ended", { turn: "u", state: "done" }),
+  ].reduce(apply, EMPTY)
+  const fold = timeline(state, "Claude").find((line) => line.kind === "fold")!
+  expect(holds(fold, "run the tests")).toBe(true)
+  const item = state.items.find((one) => one.id === "a")!
+  expect(folds(item, "run the tests")).toBe(false)
+  expect(folds(item, "pnpm test")).toBe(true)
+})
+
 test("Find opens a change only for the lines its diff shows", () => {
   const far = Array.from({ length: 40 }, (_, n) => `line ${n}`)
   const state = [

@@ -157,6 +157,12 @@ test("nowOf says the call it runs, Thinking, or the state's word when nothing wa
     text: ">_ pnpm vitest",
     mono: true,
   })
+  // A command its Harness says the purpose of is said in those words.
+  const described = call("cd /tmp/app && pnpm vitest", "execute")
+  if (described.body.kind === "tool") described.body.about = "Run the tests"
+  expect(nowOf(working, new Map([["a", described]]), [])).toEqual({
+    text: "Run the tests",
+  })
   expect(now(working, thought)).toBe("Thinking")
   // A call that ended says what it did.
   expect(now(working, call("Read settings.ts", "read", "done"))).toBe(

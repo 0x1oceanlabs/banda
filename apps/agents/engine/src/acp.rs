@@ -66,6 +66,7 @@ pub use said::{
     Announced, Answer, IdleWhy, LaneSaid, LaneState, Said, StartedRx, Tie, ToolChange, ToolPart,
     unstarted,
 };
+
 /// What a Workflow's script says of the Crew it starts (ADR 0103, decision
 /// 30).
 pub use script::start as crew_meta;
@@ -80,6 +81,13 @@ pub use banda_harnesses::acp::STARTING;
 
 /// How long a Harness may take to open a session.
 pub const OPENING: Duration = Duration::from_secs(60);
+
+/// The text `key` of `value` holds, trimmed: none when it is empty, or
+/// not text.
+fn string(value: &serde_json::Value, key: &str) -> Option<String> {
+    let said = value.get(key)?.as_str()?.trim();
+    (!said.is_empty()).then(|| said.to_owned())
+}
 /// What the Harness said it can do with sessions.
 #[derive(Clone, Copy)]
 struct Agreed {
