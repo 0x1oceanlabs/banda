@@ -271,3 +271,19 @@ invite` prints one.
   - **The other machines are the open dialog's work.** Closed before the
     device came, it is on that machine alone, and asks at the others
     with a code.
+- **The engine serves its own door (J5).** `serve-door` in
+  `machine.toml`, off by default and the Person's alone, as every key of
+  that file. While it is on, the engine runs `tailscale serve --bg
+  --https=<port> http://127.0.0.1:<door>` as it starts and as it turns on
+  (`keep_served`, `platform/devices/engine/src/lib.rs`), and `tailscale
+  serve --https=<port> off` as it turns off, and only then, so a door the
+  Person served by hand stays while the key is off. The port is the
+  channel's: Banda's 443, Banda Dev's 8443, a build from a checkout's
+  9443 (`served_port`, `engine/src/places.rs`), as Roma had served them
+  by hand. Why it would not, in the Person's words, is in `devices.list`
+  as `serve_why`, and it is asked again in five minutes: Tailscale not
+  there, not its operator on Linux, HTTPS off in the tailnet (Tailscale
+  then waits for the Person, which is a refusal after 20 s). Settings →
+  Machines has the switch, "Reach this machine from your other devices",
+  for this machine and in each other machine's row, and says where the
+  door is served or why not.

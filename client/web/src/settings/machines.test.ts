@@ -26,6 +26,8 @@ import {
   installSteps,
   shellLine,
   Told,
+  servedSettled,
+  servedWords,
 } from "./machines"
 
 test("a name a machine shown has is numbered from 2, past the numbers taken, whatever its case", () => {
@@ -464,4 +466,32 @@ test("a terminal's line keeps each argument whole, quoting only what is not plai
     shellLine(["-t", "-o", "LogLevel=INFO", "--", "roma@devbox", "claude"])
   ).toBe("-t -o LogLevel=INFO -- roma@devbox claude")
   expect(shellLine(["my box", "it's"])).toBe(`'my box' 'it'\\''s'`)
+})
+
+test("the door's switch says where Banda serves it, why not, or what it would do (ADR 0152, decision 4)", () => {
+  const door = "https://arc.example.ts.net"
+  expect(servedWords("arc", true, { on: true, door })).toBe(
+    "Banda serves its door on your tailnet, at arc.example.ts.net."
+  )
+  expect(
+    servedWords("arc", true, {
+      on: true,
+      why: "Tailscale is not on this machine.",
+    })
+  ).toBe("Tailscale is not on this machine.")
+  expect(servedWords("arc", true, { on: true })).toBe(
+    "Asking Tailscale to serve its door…"
+  )
+  expect(servedWords("arc", true, { on: false, door })).toBe(
+    "Off. Its door is served at arc.example.ts.net, set up by hand."
+  )
+  expect(servedWords("arc", true, { on: false })).toContain("reaches arc.")
+  expect(servedWords("arc", false, undefined)).toBe(
+    "Turned on or off while arc is live."
+  )
+  // Settled once the machine said where, or why not; off is settled.
+  expect(servedSettled({ on: true })).toBe(false)
+  expect(servedSettled({ on: true, door })).toBe(true)
+  expect(servedSettled({ on: true, why: "no" })).toBe(true)
+  expect(servedSettled({ on: false, door })).toBe(true)
 })

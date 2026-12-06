@@ -369,6 +369,35 @@ export const shownOn = (
     ? wrote.on
     : said
 
+/** How a machine's door on the tailnet stands, as its engine says
+ * (ADR 0152, decision 4): whether its `machine.toml` asks Banda to serve
+ * it, where it is served, and why not, as Tailscale said. */
+export type Served = { on: boolean; door?: string; why?: string }
+
+/** Whether `served` is as its switch asks: served, or why not, while on;
+ * served nowhere, or by hand, while off. */
+export const servedSettled = ({ on, door, why }: Served) =>
+  on ? door !== undefined || why !== undefined : true
+
+/** What "Reach this machine from your other devices" says of the machine
+ * `name`, by how its door stands (`served`; none before it is read), and
+ * whether it is `live`. */
+export function servedWords(
+  name: string,
+  live: boolean,
+  served: Served | undefined
+): string {
+  if (!live) return `Turned on or off while ${name} is live.`
+  if (!served) return "Asking…"
+  const { on, door, why } = served
+  const at = door?.replace(/^https?:\/\//, "")
+  if (on && at) return `Banda serves its door on your tailnet, at ${at}.`
+  if (on && why) return why
+  if (on) return "Asking Tailscale to serve its door…"
+  if (at) return `Off. Its door is served at ${at}, set up by hand.`
+  return `Banda serves its door on your tailnet, so a browser, a phone or another machine's window reaches ${name}.`
+}
+
 /** What `machine.toml` gets as the Person turns `key` `on`: none where
  * that is Banda's own, which takes the line out; else the value. */
 export const awakeValue = (key: AwakeKey, on: boolean): boolean | null =>

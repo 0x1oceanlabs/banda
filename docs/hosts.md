@@ -133,6 +133,13 @@ ssh = "devbox"                    # what you give ssh: a Host of ~/.ssh/config, 
 banda = "~/.local/bin/banda-dev"  # optional; else this build's own, found there
 ```
 
+A machine's door is served on the tailnet by its own switch, Settings →
+Machines → "Reach this machine from your other devices", `serve-door` in
+its `machine.toml` (ADR 0152, decision 4): Banda runs `tailscale serve`
+for it, on 443 for Banda and 8443 for Banda Dev, and says where, or why
+not, as that Linux needs you as Tailscale's operator (`sudo tailscale
+set --operator=$USER`, once) or the tailnet has HTTPS off.
+
 A machine may be joined at its door instead, with no ssh at all (ADR
 0152): its entry has `door`, an `https` address under `ts.net` with no
 path, in place of `ssh`, or beside it.

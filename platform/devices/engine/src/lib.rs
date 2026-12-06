@@ -279,6 +279,9 @@ struct Kept {
     /// The devices that say their Person looks at Banda there now, one
     /// for each window that says so.
     front: watch::Sender<Vec<DeviceId>>,
+    /// Why the door is served nowhere though machine.toml asks for it, as
+    /// Tailscale said at the last ask ([`keep_served`]).
+    serve_why: Mutex<Option<String>>,
 }
 
 /// This machine's host key and the devices it paired, as the engine holds
@@ -325,6 +328,7 @@ impl Paired {
             kept: watch::channel(0).0,
             pushes: push::Pushes::open(state)?,
             front: watch::channel(Vec::new()).0,
+            serve_why: Mutex::new(None),
         })))
     }
 
@@ -931,6 +935,41 @@ impl Devices for Paired {
     }
 }
 
+/// How long a door that would not be served waits before it is asked
+/// again: Tailscale may have come up, or the Person turned HTTPS on.
+const SERVE_AGAIN: std::time::Duration = std::time::Duration::from_secs(5 * 60);
+
+/// Keeps this machine's door served on the tailnet, on `https`, as
+/// `wanted` says (ADR 0152, decision 4): served as it is on, at the
+/// engine's start too, as the door's port may differ from the last run's;
+/// taken down as it goes off, and only then, so a door the Person served
+/// by hand stays while the key is off. Why one would not be served is
+/// kept for `devices.list`, and it is asked again in a while.
+pub async fn keep_served(paired: Paired, mut wanted: watch::Receiver<bool>, https: u16) {
+    let Some(door) = paired.0.door.get().copied() else {
+        return;
+    };
+    let mut was = false;
+    loop {
+        let on = *wanted.borrow_and_update();
+        let done = match (on, was) {
+            (true, _) => served::serve(https, door).await,
+            (false, true) => served::unserve(https).await,
+            (false, false) => Ok(()),
+        };
+        if let Err(why) = &done {
+            tracing::warn!(%why, https, "the door is not served as machine.toml asks");
+        }
+        let failed = on && done.is_err();
+        *paired.0.serve_why.lock().unwrap() = done.err().filter(|_| on);
+        was = on;
+        tokio::select! {
+            changed = wanted.changed() => if changed.is_err() { return },
+            () = tokio::time::sleep(SERVE_AGAIN), if failed => {}
+        }
+    }
+}
+
 /// A code as the Person typed it, as the door says them: in capitals,
 /// with its dash, and each letter that reads as a digit taken for it.
 fn typed(code: &str) -> String {
@@ -1124,6 +1163,12 @@ pub struct Listed {
     /// The devices that take pushes from this machine.
     #[serde(default)]
     pub pushed: Vec<DeviceId>,
+    /// Why this machine's door is served nowhere though its machine.toml
+    /// asks for it (`serve-door`), as Tailscale said at the last ask;
+    /// none where it serves, or is not asked to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub serve_why: Option<String>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema, TS)]
@@ -1185,6 +1230,7 @@ impl DevicesModule {
             guests: self.paired.expected(),
             doors: self.doors().await,
             pushed: self.paired.pushed(),
+            serve_why: self.paired.0.serve_why.lock().unwrap().clone(),
         })
     }
 

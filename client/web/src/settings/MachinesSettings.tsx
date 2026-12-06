@@ -110,6 +110,9 @@ import {
   started,
   testWords,
   doorWords,
+  type Served,
+  servedSettled,
+  servedWords,
   Told,
   type Wrote,
 } from "./machines"
@@ -132,7 +135,7 @@ const FILE = "machine.toml"
  * none takes it out, and Banda finds it again, or its own is back. */
 const write = (
   engine: Engine,
-  key: "name" | "icon" | AwakeKey,
+  key: "name" | "icon" | AwakeKey | "serve-door",
   value: string | boolean | null
 ) =>
   value === null
@@ -539,6 +542,13 @@ function ThisMachine({
             className="border-t px-(--card-spacing) py-3 last:pb-0"
           />
         ))}
+        <ServeDoor
+          engine={engine}
+          name={now.name}
+          live
+          dataKey="serve-door"
+          className="border-t px-(--card-spacing) py-3"
+        />
         <div className="border-t [&>[data-key]]:px-(--card-spacing)">
           <UpdatesRow
             named={now}
@@ -949,6 +959,13 @@ function HostRow({
                 )
               }
             />
+            <ServeDoor
+              engine={kept.engine(key)}
+              name={name}
+              live={live}
+              dataKey={`${key}.serve-door`}
+              row
+            />
             <UpdatesRow
               host={key}
               named={named}
@@ -1198,6 +1215,103 @@ function PluggedIn({
         <Switch label={`${title} on ${name}`} on={on} disabled />
       )}
     </RowFrame>
+  )
+}
+
+/** How often a door's switch reads its machine again after a turn, in
+ * ms, and how many times at most, until the machine says where, or why
+ * not: Tailscale takes a moment, and asks its server. */
+const SERVED_EVERY = 1500
+const SERVED_TRIES = 20
+
+/**
+ * "Reach this machine from your other devices" (ADR 0152, decision 4),
+ * for this machine (`row` none) or in another machine's row: whether its
+ * `machine.toml` asks Banda to serve its door on the tailnet, and where
+ * it is served, or why not, as its engine says. A turn writes the key
+ * there, and the switch reads again until the machine has answered it.
+ */
+function ServeDoor({
+  engine,
+  name,
+  live,
+  dataKey,
+  row,
+  className,
+}: {
+  engine: Engine
+  name: string
+  live: boolean
+  dataKey: string
+  /** Drawn as a row of another machine's, not this one's card. */
+  row?: boolean
+  className?: string
+}) {
+  const [served, setServed] = useState<Served>()
+  const [round, setRound] = useState(0)
+  // Reads left after a turn.
+  const [left, setLeft] = useState(0)
+  const { busy, problem, ask } = useAsk()
+  useEffect(() => {
+    if (!live) return
+    let on = true
+    void Promise.all([
+      engine.call("machines.get", {}),
+      engine.call("devices.list", {}),
+    ]).then(
+      ([naming, listed]) =>
+        on &&
+        setServed({
+          on: naming.serve_door === true,
+          door: listed.doors?.[0],
+          why: listed.serve_why,
+        }),
+      () => {}
+    )
+    return () => {
+      on = false
+    }
+  }, [engine, live, round])
+  useEffect(() => {
+    if (!served || left === 0 || servedSettled(served)) return
+    const timer = setTimeout(() => {
+      setLeft((left) => left - 1)
+      setRound((round) => round + 1)
+    }, SERVED_EVERY)
+    return () => clearTimeout(timer)
+  }, [served, left])
+  const title = "Reach this machine from your other devices"
+  const on = served?.on ?? false
+  const turn = (next: boolean) =>
+    void ask(async () => {
+      // Off is Banda's own: the line goes.
+      await write(engine, "serve-door", next ? true : null)
+      setServed((was) => ({ door: was?.door, on: next }))
+      setLeft(SERVED_TRIES)
+      setRound((round) => round + 1)
+    })
+  const about = problem ?? servedWords(name, live, served)
+  const label = `${title}: ${name}`
+  if (row)
+    return (
+      <RowFrame dataKey={dataKey} title={title} about={about}>
+        {live && served ? (
+          <BusySwitch label={label} on={on} busy={busy} onChange={turn} />
+        ) : (
+          <Switch label={label} on={on} disabled />
+        )}
+      </RowFrame>
+    )
+  return (
+    <SwitchRow
+      dataKey={dataKey}
+      title={title}
+      about={about}
+      on={on}
+      busy={busy || !served}
+      onChange={turn}
+      className={className}
+    />
   )
 }
 
