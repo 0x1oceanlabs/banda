@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-06
 ---
 
@@ -104,8 +104,8 @@ Evidence: [the research](../research/2026-12-06-agents-talk-to-agents.md).
    Person's own scripts. An A2A gateway at the door comes only when
    something outside asks for it.
 
-9. **Claude Code's own messaging stays inside its session** (Roma's yes
-   asked). In a Task Banda runs, a Claude session refuses messages from
+9. **Claude Code's own messaging stays inside its session** (_decided_:
+   Roma took the recommendation). In a Task Banda runs, a Claude session refuses messages from
    other sessions (`crossSessionInbound: refuse`), and the Banda skill says
    to reach another Task by `ask` and `tell`. Claude's `SendMessage` to its
    own sub-agents and teammates stays: they are its own (ADR 0103). So
