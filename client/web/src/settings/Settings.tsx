@@ -106,8 +106,9 @@ export function Settings({
   const problems = useLookProblems()
 
   // A link's row comes into view, lit: in these settings alone. A section
-  // that draws what it reads first, as Agents' cards, grows after: the
-  // row is brought back to the middle as it does, for a moment.
+  // that draws what it reads first, as Agents' cards, draws the row or
+  // what is above it later: as it does, for a moment, the row is brought
+  // back to the middle.
   useEffect(() => {
     const page = root.current
     if (!at.key || !page) return
@@ -116,13 +117,12 @@ export function Settings({
         .querySelector(`[data-key="${CSS.escape(at.key!)}"]`)
         ?.scrollIntoView({ block: "center" })
     show()
-    const grows = new ResizeObserver(show)
-    for (const child of page.querySelectorAll("[data-settings-page]"))
-      grows.observe(child)
-    const done = setTimeout(() => grows.disconnect(), 1500)
+    const drawn = new MutationObserver(show)
+    drawn.observe(page, { childList: true, subtree: true })
+    const done = setTimeout(() => drawn.disconnect(), 1500)
     return () => {
       clearTimeout(done)
-      grows.disconnect()
+      drawn.disconnect()
     }
   }, [at])
   // While the Pane has the focus, / searches (`settings.search`, ADR
@@ -439,10 +439,7 @@ export function Settings({
             </div>
           )}
           <ScrollArea className="min-h-0 flex-1">
-            <div
-              data-settings-page=""
-              className="mx-auto flex max-w-2xl flex-col gap-4 px-6 py-6"
-            >
+            <div className="mx-auto flex max-w-2xl flex-col gap-4 px-6 py-6">
               {words ? (
                 <Rows>
                   {found.length === 0 ? (
