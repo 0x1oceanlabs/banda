@@ -51,6 +51,12 @@ accounts: CallMethod<Nothing, AccountList>,
  */
 sign_ins: CallMethod<Nothing, Array<AccountSignIn>>, 
 /**
+ * Keeps the login an Account's folder holds now as the one it was
+ * signed in as, after another login was said there (ADR 0158,
+ * decision 1). The Person's choice: no Agent's tool.
+ */
+keep_login: CommandMethod<OneHarness, AccountSignIn>, 
+/**
  * Profile folders on this machine. A discovered folder is not proof
  * of sign-in; no credentials are returned (ADR 0104).
  */

@@ -89,6 +89,10 @@
           "description": "A gateway's address, where its Harness sends its requests: Anthropic's\nAPI for Claude Code, such as `https://openrouter.ai/api`; OpenAI's\nResponses API for Codex, such as `https://openrouter.ai/api/v1`. Only\na gateway takes one, and Banda keeps its key, in the machine's\nkeyring, never here (ADR 0078, decision 1). A gateway with none\nsays in its `env` how it is reached.",
           "type": "string"
         },
+        "login": {
+          "description": "The login it was signed in as: the vendor's account ID and its\naddress. Banda writes it as a sign-in ends well, or when the Person\nkeeps the login its folder holds, and says when the folder holds\nanother (ADR 0158, decision 1).",
+          "$ref": "#/$defs/Login"
+        },
         "mark": {
           "description": "The letters of its mark, one or two: by default the first of its\nname, two when another account of its Harness starts the same. The\nemblem of a Harness Banda has no icons for shows them.",
           "type": "string"
@@ -204,6 +208,23 @@
           "type": "string",
           "const": "gateway"
         }
+      ]
+    },
+    "Login": {
+      "description": "A login at a vendor: the account as the vendor names it, and its\naddress when the Harness keeps one.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "The account as the vendor names it.",
+          "type": "string"
+        },
+        "email": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id"
       ]
     },
     "Icon": {

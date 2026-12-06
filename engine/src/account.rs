@@ -86,6 +86,10 @@ pub enum AccountCommand {
     /// Ask the Harness whether this Account is signed in. Returns no
     /// credentials. `-` reads the IDs from stdin.
     Status { id: String },
+    /// Keep the login this Account's folder holds now as the one it was
+    /// signed in as, after `sign-ins` said another (`was`). `-` reads the
+    /// IDs from stdin.
+    Keep { id: String },
     /// Sign in, as one process: it prints `{"login", "harness"}`, then
     /// each `{"output"}` the sign-in prints, then `{"done", "succeeded"}`,
     /// and exits 0 once signed in. Each line on stdin goes to the sign-in,
@@ -267,6 +271,7 @@ fn plan(what: AccountCommand) -> Result<Plan, Failure> {
         AccountCommand::SignIns => Plan::Lines("harnesses.sign_ins"),
         AccountCommand::Status { id } => Plan::Each(id, "harnesses.account_status", json!({})),
         AccountCommand::Remove { id } => Plan::Each(id, "harnesses.remove_account", json!({})),
+        AccountCommand::Keep { id } => Plan::Each(id, "harnesses.keep_login", json!({})),
         AccountCommand::Enable { id } => {
             Plan::Each(id, "harnesses.update_account", json!({ "enabled": true }))
         }

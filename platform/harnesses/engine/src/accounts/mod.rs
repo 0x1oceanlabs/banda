@@ -26,6 +26,7 @@ use secrets::{Kept, Secrets};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 pub use sign_ins::{AccountSignIn, Login};
+pub(crate) use sign_ins::{Held as SignInHeld, digest};
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -82,7 +83,7 @@ pub struct Accounted {
 /// sign-in sessions and the processes used to ask providers for identity.
 pub struct Accounts {
     harnesses: Harnesses,
-    profiles: Option<Profiles>,
+    profiles: Option<Arc<Profiles>>,
     secrets: Option<Secrets>,
     logins: Logins,
     hosts: Arc<Hosts<Asker>>,
@@ -162,17 +163,34 @@ impl Accounts {
     /// that ends, as its folder holds it now (ADR 0158).
     pub async fn sign_ins(&self) -> Vec<AccountSignIn> {
         let (list, _) = self.harnesses.followed();
-        let offered = list.iter().filter(|one| one.retired.is_none());
-        // At once: on macOS each asks the Keychain, which may be slow.
-        let said = futures::future::join_all(offered.map(sign_ins::read)).await;
-        said.into_iter().flatten().collect()
+        let offered: Vec<_> = list.iter().filter(|one| one.retired.is_none()).collect();
+        sign_ins::read_all(&offered).await
+    }
+
+    /// Keeps the login `harness`'s folder holds now as the one it was signed
+    /// in as: after another login was said there, the Person's choice
+    /// (ADR 0158, decision 1).
+    pub async fn keep_login(&self, harness: &str) -> Result<AccountSignIn, Refusal> {
+        let entry = (self.harnesses.find(harness))
+            .ok_or_else(|| Refusal::not_found("There is no Account with that ID."))?;
+        let held = sign_ins::held(&entry).await.flatten();
+        let held = held.ok_or_else(|| {
+            Refusal::conflict(format!("{} keeps no sign-in to a plan.", entry.name))
+        })?;
+        self.owning()?.keep_login(harness, &held.login)?;
+        let said = self
+            .sign_ins()
+            .await
+            .into_iter()
+            .find(|one| one.account == harness);
+        said.ok_or_else(|| Refusal::not_found("There is no Account with that ID."))
     }
 
     /// What reads the list as of a position, apart from the service, so a
     /// task can keep it.
     fn reader(&self) -> impl Fn(i64) -> AccountList + Clone + Send + 'static {
         let harnesses = self.harnesses.clone();
-        let store = self.profiles.as_ref().map(Profiles::store);
+        let store = self.profiles.as_ref().map(|profiles| profiles.store());
         move |at| {
             let start = store.as_ref().map_or((None, None), |store| store.start());
             let models = (store.as_ref()).map_or_else(Default::default, |store| store.models());
@@ -237,7 +255,7 @@ impl Accounts {
 
     fn owning(&self) -> Result<&Profiles, Refusal> {
         self.profiles
-            .as_ref()
+            .as_deref()
             .ok_or_else(|| Refusal::conflict("Account folders are not configured on this engine."))
     }
 
@@ -336,7 +354,11 @@ impl Accounts {
         store: Arc<dyn AccountStore>,
         secrets: Secrets,
     ) -> Self {
-        self.profiles = Some(Profiles::new(owned, self.harnesses.clone(), store));
+        self.profiles = Some(Arc::new(Profiles::new(
+            owned,
+            self.harnesses.clone(),
+            store,
+        )));
         self.secrets = Some(secrets);
         self
     }
@@ -522,13 +544,18 @@ impl Accounts {
             .clone()
         };
         let (status, cancel) = self.logins.reserve(&harness.id)?;
+        let way = addressed(&harness, way);
+        let before = sign_ins::held(&harness)
+            .await
+            .flatten()
+            .and_then(|held| held.digest);
         if let Some(program) = way.terminal {
             let environment = project.environment();
             let size = banda_kernel::PtySize {
                 rows: 30,
                 cols: 100,
             };
-            let finish = self.finish(project, by, &harness.id);
+            let finish = self.kept_then(&harness.id, before, self.finish(project, by, &harness.id));
             let started = match environment.pty(&program, size) {
                 Ok((process, pty)) => {
                     let process = process.holding(held);
@@ -562,11 +589,39 @@ impl Accounts {
                     asker.process.sign_in(&way.id).await.map_err(Into::into)
                 },
                 cancel,
-                self.finish(project, by, &harness.id),
+                self.kept_then(&harness.id, before, self.finish(project, by, &harness.id)),
             );
         }
         Ok(status)
     }
+
+    /// `finish` after the login a sign-in of `harness` ended with is kept,
+    /// when the folder holds a new sign-in (`before` was another, or none)
+    /// and its entry kept none: a sign-in that failed or was cancelled
+    /// keeps nothing, and one that ended as another login is said, not
+    /// kept (ADR 0158, decisions 1 and 2).
+    fn kept_then(
+        &self,
+        harness: &str,
+        before: Option<[u8; 32]>,
+        finish: impl Future<Output = ()> + Send + 'static,
+    ) -> impl Future<Output = ()> + Send + 'static {
+        let harnesses = self.harnesses.clone();
+        let profiles = self.profiles.clone();
+        let id = harness.to_owned();
+        async move {
+            if let (Some(profiles), Some(entry)) = (profiles, harnesses.find(&id))
+                && entry.login.is_none()
+                && let Some(held) = sign_ins::held(&entry).await.flatten()
+                && held.digest.is_some_and(|now| Some(now) != before)
+                && let Err(refusal) = profiles.keep_login(&id, &held.login)
+            {
+                tracing::warn!(account = %id, ?refusal, "a sign-in's login was not kept");
+            }
+            finish.await;
+        }
+    }
+
     /// Runs `line`, the installer of `harness`'s CLI, to its end, as a
     /// sign-in runs: watched, cancelled and bounded the same
     /// way, and every process of the Harness let go of as it ends, so the
@@ -788,6 +843,23 @@ struct Elsewhere {
     args: &'static [&'static str],
 }
 
+/// `way` with the address `harness` was signed in as filled in, where its
+/// Harness's own way takes one: the Person signs in as it, not another
+/// (ADR 0158, decision 2).
+fn addressed(harness: &Harness, mut way: crate::model::SignInWay) -> crate::model::SignInWay {
+    let email = harness
+        .login
+        .as_ref()
+        .and_then(|login| login.email.as_deref());
+    if let (Some(row), Some(email)) = (harness.row(), email)
+        && let (Some(flag), Some(program)) = (row.email, way.terminal.as_mut())
+        && way.id == row.own_way
+    {
+        program.args.extend([flag.to_owned(), email.to_owned()]);
+    }
+    way
+}
+
 /// The ways a Person at another machine's window signs in to `harness`,
 /// each its CLI's own `login` in a terminal of this machine (ADR 0120,
 /// decision 3): on the page it prints, which answers to this machine's
@@ -960,6 +1032,35 @@ mod tests {
             4,
             "a subscription's are all its Harness's"
         );
+    }
+
+    #[test]
+    fn claude_codes_own_sign_in_fills_in_the_kept_address_and_no_other_way_does() {
+        let mut claude = crate::list::known()
+            .into_iter()
+            .find(|h| h.id == "claude")
+            .unwrap();
+        let way = |id: &str| crate::model::SignInWay {
+            id: id.into(),
+            name: id.into(),
+            description: None,
+            terminal: Some(banda_kernel::Program::terminal(
+                "claude",
+                vec!["auth".into(), "login".into()],
+            )),
+            elsewhere: false,
+        };
+        let args = |harness: &Harness, id: &str| addressed(harness, way(id)).terminal.unwrap().args;
+        assert_eq!(args(&claude, "claude-ai-login"), ["auth", "login"]);
+        claude.login = Some(super::Login {
+            id: "acc-1".into(),
+            email: Some("p@example.com".into()),
+        });
+        assert_eq!(
+            args(&claude, "claude-ai-login"),
+            ["auth", "login", "--email", "p@example.com"]
+        );
+        assert_eq!(args(&claude, "console-login"), ["auth", "login"]);
     }
 
     #[test]

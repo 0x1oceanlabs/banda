@@ -4,4 +4,8 @@
  * A login at a vendor: the account as the vendor names it, and its
  * address when the Harness keeps one.
  */
-export type Login = { id: string, email?: string, };
+export type Login = { 
+/**
+ * The account as the vendor names it.
+ */
+id: string, email?: string, };

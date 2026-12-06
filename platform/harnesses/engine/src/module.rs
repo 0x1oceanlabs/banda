@@ -101,6 +101,10 @@ banda_kernel::methods! {
         /// from its Harness's own files: no Harness starts, no network is
         /// asked and no credential is returned (ADR 0158).
         call sign_ins(Nothing) -> Vec<AccountSignIn>, Read, tool "account_sign_ins";
+        /// Keeps the login an Account's folder holds now as the one it was
+        /// signed in as, after another login was said there (ADR 0158,
+        /// decision 1). The Person's choice: no Agent's tool.
+        command keep_login(OneHarness) -> AccountSignIn, Write;
         /// Profile folders on this machine. A discovered folder is not proof
         /// of sign-in; no credentials are returned (ADR 0104).
         call account_profiles(Nothing) -> Vec<AccountProfile>, Read, tool "account_profiles";
@@ -314,6 +318,10 @@ impl HarnessesModule {
 
     async fn sign_ins(&self, _: Call, _: Nothing) -> Result<Vec<AccountSignIn>, Refusal> {
         Ok(self.accounts.sign_ins().await)
+    }
+
+    async fn keep_login(&self, _: Call, one: OneHarness) -> Result<AccountSignIn, Refusal> {
+        self.accounts.keep_login(&one.harness).await
     }
 
     async fn account_profiles(&self, _: Call, _: Nothing) -> Result<Vec<AccountProfile>, Refusal> {
