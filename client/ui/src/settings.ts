@@ -29,7 +29,8 @@ export type CustomRow = ComponentType<{
 /** A file a section shows. */
 export type SectionFile = {
   name: string
-  /** Its tables the section shows; none, the ones no other section takes. */
+  /** Its tables the section shows, or its top-level keys, each named by
+   * its key's first part; none, the ones no other section takes. */
   tables?: string[]
   /** One heading over all its rows, instead of one for each table. */
   title?: string
