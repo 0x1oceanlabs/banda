@@ -1229,7 +1229,8 @@ a[data-file][data-kind="text"] {
   color: transparent;
 }
 /* Banda's logo while the window starts (index.html): its three tiles at
-   rest, from the window's first frame until the page draws in #root. */
+   rest, as BandaMark draws the logo, from the built page's first frame
+   until the page draws in #root. */
 #splash {
   position: fixed;
   inset: 0;
@@ -1260,6 +1261,10 @@ a[data-file][data-kind="text"] {
   #splash::before {
     animation: none;
   }
+}
+html[data-still] [data-shimmer],
+html[data-still] #splash::before {
+  animation: none;
 }
 /* The phone's form of the window (ADR 0124, SE6): a browser as narrow as
    a phone, which the page marks on its root. No bar; the list is the

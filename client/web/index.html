@@ -26,7 +26,9 @@
     <div id="root"></div>
     <!-- Banda's logo while the window starts, from its first frame until
          the page draws in #root (globals.css, #splash). -->
-    <div id="splash" role="status" aria-label="Starting Banda"></div>
+    <div id="splash" role="status">
+      <span class="sr-only">Starting Banda</span>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
