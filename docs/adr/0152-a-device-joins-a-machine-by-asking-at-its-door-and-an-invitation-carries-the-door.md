@@ -312,5 +312,12 @@ invite` prints one.
   window's work, from Settings' Add alone: closed before the machine
   answers, nothing is let in, and a machine added another way is not
   joined so.
-  - Not yet: a desktop takes the machines it is handed, as a browser
-    does (the second half).
+- **A desktop takes the machines it is handed (J6, second half).** The
+  main window follows `devices.machines` on its own machine's engine, as
+  a browser does at its door, and hands them to main (`hostHand`), which
+  reaches each at its door as the device it is there, as a machine
+  joined at its door (`Hosts.hand`, `client/desktop/src/hosts.ts`): by
+  the name its machine says, and one machine once, by its host key. They
+  stand beside the hosts of `hosts.toml` and are not written there: one
+  the file names by its door, or by a host key one of its hosts proved,
+  is the file's, and only the file's are the Person's to change.

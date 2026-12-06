@@ -102,8 +102,21 @@ function open(engine: Engine) {
   else show()
 }
 
-if (desktop) open(ownEngine(device.engine))
-else
+if (desktop) {
+  const engine = ownEngine(device.engine)
+  // The other machines this window was handed by a window that joined
+  // one (ADR 0152, decision 6), now and as they change: main reaches
+  // them beside hosts.toml's, as a browser does at its door. An engine
+  // from before it says them ends the stream: none, then.
+  engine.stream(
+    undefined,
+    "devices.machines",
+    {},
+    (machines) => device.hosts.hand(machines),
+    () => {}
+  )
+  open(engine)
+} else
   void import("./door")
     .then(({ atDoor }) =>
       atDoor(open, (card) => root.render(<StrictMode>{card}</StrictMode>))
