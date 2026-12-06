@@ -40,9 +40,10 @@ pub fn may_write(
     Ok(())
 }
 
-/// How many turns in a row Agents and Banda open in a Task by telling
-/// its Agent, with no word of its Person's between (ADR 0159, decision 8;
-/// ADR 0166, decision 7).
+/// How many turns in a row a Task takes with no word of its Person's
+/// between. Banda counts the turns it opened itself by telling the Agent
+/// news (`waits.rs`, ADR 0159, decision 8); a tell counts every turn that
+/// is not its Person's ([`may_tell`], ADR 0166, decision 7).
 pub const IN_A_ROW: usize = 10;
 
 /// Whether the Agent of Thread `from` may tell Thread `to`, titled

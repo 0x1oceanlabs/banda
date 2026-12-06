@@ -1131,7 +1131,7 @@ pub struct Turn {
 impl Turn {
     /// The Thread that waits for this turn's answer, if one does.
     pub fn answers(&self) -> Option<ThreadId> {
-        (self.from_thread).filter(|_| !matches!(self.opener, Opener::Answered | Opener::Tell))
+        (self.from_thread).filter(|_| !Opener::NO_REPLY.contains(&self.opener))
     }
 }
 
@@ -1249,7 +1249,7 @@ pub fn latest_openers(
     thread: ThreadId,
     most: usize,
 ) -> Result<Vec<(Opener, TurnState)>, Error> {
-    let mut statement = sql.prepare(
+    let mut statement = sql.prepare_cached(
         "SELECT opener, state FROM agents_turns WHERE thread = ?1 AND state != ?2
          ORDER BY created_at DESC, rowid DESC LIMIT ?3",
     )?;
@@ -2434,7 +2434,7 @@ pub fn askers_waiting_on(sql: &Connection, thread: ThreadId) -> Result<Vec<Asker
          WHERE t.thread = ?1 AND t.opener NOT IN (?2, ?3) AND t.state IN (?4, ?5)",
     )?;
     let ongoing = [TurnState::Queued, TurnState::Running].map(word);
-    let [answered, tell] = [Opener::Answered, Opener::Tell].map(word);
+    let [answered, tell] = Opener::NO_REPLY.map(word);
     let rows = statement.query_map(
         params![thread, answered, tell, ongoing[0], ongoing[1]],
         |row| column(row, 0),
@@ -2614,7 +2614,7 @@ pub fn waiting_for(sql: &Connection, thread: ThreadId) -> Result<Vec<ThreadId>, 
          SELECT thread FROM up WHERE thread != ?1",
     )?;
     let ongoing = [TurnState::Queued, TurnState::Running].map(word);
-    let [answered, tell] = [Opener::Answered, Opener::Tell].map(word);
+    let [answered, tell] = Opener::NO_REPLY.map(word);
     let rows = statement.query_map(
         params![thread, answered, tell, ongoing[0], ongoing[1]],
         |row| row.get(0),
