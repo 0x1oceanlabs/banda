@@ -281,8 +281,8 @@ export type PaneKind<A extends { [key: string]: JsonValue }> = {
   /**
    * It acts in its Project's folder, so it may act in a Copy of it: with
    * a string `copy` in its args, the Window gives it its engine as that
-   * Copy's (`Engine.in`), and opened by a gesture beside a Pane in a Copy
-   * with none of its own, it takes that Copy.
+   * Copy's (`Engine.in`), and opened with none of its own by a gesture
+   * beside a Pane in a Copy, or by that Pane, it takes that Copy.
    */
   inCopy?: true
   /**

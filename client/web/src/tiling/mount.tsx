@@ -10,6 +10,7 @@ import {
   Component,
   createContext,
   type ReactNode,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -49,6 +50,7 @@ import type { AnyPaneKind, Args } from "@banda/ui/module"
 import type { PaneProps, PaneState, Runs } from "@banda/ui/pane"
 import { insteadOf, KindsContext } from "../launcher"
 import {
+  besideCopy,
   claims,
   copyOf,
   KINDS,
@@ -305,7 +307,19 @@ export function PaneMount({
   run: ((action: string, args?: Args) => void) | undefined
 }) {
   const handles = usePaneHandles(owner, run, pane)
-  const copy = kind.inCopy === true ? copyOf(pane) : null
+  const worksIn = copyOf(pane)
+  const copy = kind.inCopy === true ? worksIn : null
+  // What it opens in its own Project is in its Copy, wherever it is
+  // drawn: a tile, the drawer, a peek or a window of its own (ADR 0145,
+  // decision 10).
+  const asked = handle.open
+  const open = useCallback<Handle["open"]>(
+    (next, place, into) => {
+      const mine = into === undefined || into === project
+      asked(besideCopy(next, mine ? worksIn : null), place, into)
+    },
+    [asked, project, worksIn]
+  )
   const all = usePreviewers()
   const previewers = useMemo(
     () => (elsewhere ? elsewherePreviewers(all) : all),
@@ -333,10 +347,11 @@ export function PaneMount({
               {...(peek && { peek })}
               {...(alone && { alone })}
               {...handle}
+              open={open}
               {...handles}
               instead={insteadOf(KINDS, kind, pane, {
                 engine,
-                open: handle.open,
+                open,
                 runs: handles.runs,
               })}
             />

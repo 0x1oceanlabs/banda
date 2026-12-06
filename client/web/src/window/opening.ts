@@ -8,7 +8,7 @@ import type { ProjectId } from "@banda/contract"
 import { besideOf, sightOf } from "../calls/sight"
 import type { Stores } from "../calls/stores"
 import { columnsOf } from "../look"
-import { besideCopy, identityOf, sheetsOf, showsOf } from "../registry"
+import { besideCopy, copyOf, identityOf, sheetsOf, showsOf } from "../registry"
 import { shownOf } from "../tiling/layout"
 import {
   current,
@@ -75,7 +75,8 @@ export function openerOf({
       const near = spot
         ? w.list[spot.workspace]?.columns[spot.column]?.entries[spot.entry]
         : focused(w)
-      if (near && near.project === into) pane = besideCopy(asked, near.pane)
+      if (near && near.project === into)
+        pane = besideCopy(asked, copyOf(near.pane))
       // Toggled, the one in focus closes when it is this one.
       const entry = toggle && focused(w)
       if (entry && samePane(entry, { project: into, pane }, identityOf))
