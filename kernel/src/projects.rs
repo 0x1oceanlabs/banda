@@ -51,8 +51,7 @@ crate::methods! {
         command trust(TrustProject) -> ProjectSummary, Trust;
         /// Renames, pins or archives a Project, lets its Agents see the
         /// other Projects' Panes, keeps its words to its Agents
-        /// (`instructions`, read after their Person's as a Task starts), or
-        /// makes a Project of a scratch one, named.
+        /// (`instructions`), or makes a Project of a scratch one, named.
         command update(UpdateProject) -> ProjectSummary, Manage;
         /// Names the folder a missing Project's work is in now, and opens
         /// the Project there.
@@ -206,14 +205,14 @@ struct UpdateProject {
     #[ts(optional = nullable, as = "Option<SignPick>")]
     sign: Option<Option<SignPick>>,
     /// Its words to its Agents, up to [`WORDS_MOST`] characters
-    /// (ADR 0165, decision 5); empty says none.
+    /// (ADR 0165, decision 5); blank says none.
     #[serde(default)]
     #[ts(optional)]
     instructions: Option<String>,
 }
 
-/// The most characters a Project's words hold, as the Person's own in
-/// `agents.toml` (ADR 0165, decisions 4 and 5).
+/// The most characters a Project's words to its Agents hold (ADR 0165,
+/// decision 5).
 pub const WORDS_MOST: usize = 16_000;
 
 #[derive(Deserialize, TS)]
@@ -315,8 +314,7 @@ pub enum ProjectChange {
     /// It is one of this machine's Projects now: made, or its folder added.
     Added,
     /// Its line in the list reads otherwise: its name, pin, archive,
-    /// trust or sign, what its Agents see or read, or a scratch one made a
-    /// Project.
+    /// trust or sign, what its Agents see, or a scratch one made a Project.
     Updated,
     /// Its missing folder was found: it is open again.
     Located,
@@ -992,6 +990,9 @@ impl Kernel {
         }
         let _adding = self.adding.lock().await;
         let name = update.name.as_deref().map(Project::name_of).transpose()?;
+        let words = (update.instructions.as_deref())
+            .map(Project::words_of)
+            .transpose()?;
         let target = update.folder.as_deref().map(from_home).transpose()?;
         let mut projects = self.projects.write().await;
         let Some(entry) = projects.get_mut(&update.project) else {
@@ -999,13 +1000,14 @@ impl Kernel {
         };
         // A scratch Project has no name; a Project has one.
         let was = entry.scratch();
+        let scratch = update.scratch.unwrap_or(was);
         // One Task's own folder has nothing to copy for another (ADR 0145).
-        if update.starts_in_copy == Some(true) && update.scratch.unwrap_or(was) {
+        if update.starts_in_copy == Some(true) && scratch {
             return Err(Refusal::invalid(
                 "A Task in No Project works in a folder of its own already.",
             ));
         }
-        match (was, update.scratch.unwrap_or(was), name.is_some()) {
+        match (was, scratch, name.is_some()) {
             (false, true, _) => {
                 return Err(Refusal::invalid(
                     "A Project does not go back to No Project.",
@@ -1028,18 +1030,11 @@ impl Kernel {
                 "A folder move must make a Project from a Task in No Project.",
             ));
         }
-        // Words with no blank ends; blank ones are none, and a Task in No
-        // Project has none (ADR 0165, decision 5).
-        let words = update.instructions.as_deref().map(str::trim);
-        if words.is_some_and(|words| !words.is_empty()) && update.scratch.unwrap_or(was) {
+        // A Task in No Project has no words of its own (ADR 0165).
+        if words.is_some_and(|words| !words.is_empty()) && scratch {
             return Err(Refusal::invalid(
                 "A Task in No Project has no words of its own: its Person's reach it.",
             ));
-        }
-        if words.is_some_and(|words| words.chars().count() > WORDS_MOST) {
-            return Err(Refusal::invalid(format!(
-                "A Project's words hold up to {WORDS_MOST} characters."
-            )));
         }
         let opened = match entry {
             Entry::Open(project) => Some(project.clone()),

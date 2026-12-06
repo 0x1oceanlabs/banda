@@ -223,12 +223,6 @@ pub struct ProjectSummary {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(optional, as = "Option<bool>")]
     pub trust_said: bool,
-    /// Its words: what its Agents read after their Person's, as a Task of
-    /// it starts or comes back (ADR 0165, decision 5). Empty when it says
-    /// none, as a Project in No Project always does.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    #[ts(optional, as = "Option<String>")]
-    pub instructions: String,
 }
 
 /// A key given, `null` too, as `Some`; left out, `None`, by `default`: a
