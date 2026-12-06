@@ -16,6 +16,16 @@ fn found(name: &str) -> Option<PathBuf> {
     banda_kernel::host::find(name, &std::env::var_os("PATH")?)
 }
 
+/// Whether `shell` marks where a command starts (C): each but a bash
+/// older than 4.4, which has no PS0.
+fn marks_commands(name: &str, shell: &Path) -> bool {
+    name != "bash"
+        || std::process::Command::new(shell)
+            .args(["-c", "((BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] >= 404))"])
+            .status()
+            .is_ok_and(|status| status.success())
+}
+
 fn write(file: &Path, text: &str) {
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     std::fs::write(file, text).unwrap();
@@ -58,7 +68,11 @@ async fn each_shell_reads_its_own_files_and_marks_its_prompts_and_commands() {
         world.call("terminal.write", write).await.unwrap();
         let ended = |screen: &str| screen.contains("\x1b]133;D;1");
         let (screen, _) = until(&mut watching, ended).await;
-        assert!(screen.contains("\x1b]133;C"), "{name}: {screen:?}");
+        // bash before 4.4, as macOS's 3.2, has no PS0: only its prompts
+        // are marked (shell/banda.bash).
+        if marks_commands(name, &shell) {
+            assert!(screen.contains("\x1b]133;C"), "{name}: {screen:?}");
+        }
         for wrong in ["syntax error", "unbound variable", "command not found"] {
             assert!(!screen.contains(wrong), "{name}: {screen:?}");
         }
