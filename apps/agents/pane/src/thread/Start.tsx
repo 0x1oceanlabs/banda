@@ -34,11 +34,6 @@ import { useConnect } from "../setup/use-setup"
 import { threadsSource } from "../list/list"
 import { threadPaneOf } from "../list/rows"
 
-/** What the quiet line says of a mode that asks (ADR 0114). */
-const ASKS = "asks before changes"
-const NBSP = "\u00a0"
-const capital = (words: string) => words[0].toUpperCase() + words.slice(1)
-
 /** How many of the Project's Threads the start shows. */
 const RECENT = 3
 
@@ -134,7 +129,13 @@ export function Start({
       {(works || asks) && (
         <div className="-mt-2 flex flex-wrap items-center justify-center text-meta text-muted-foreground">
           {works}
-          {asks && <span>{works ? `·${NBSP}${ASKS}` : capital(ASKS)}</span>}
+          {asks && (
+            <span>
+              {works
+                ? "\u00b7\u00a0asks before changes"
+                : "Asks before changes"}
+            </span>
+          )}
         </div>
       )}
       {instead}

@@ -571,7 +571,7 @@ function NewThreads({
   // What it was shows while it is asked again.
   const [shown, setShown] = useState<Defaults>()
   if (read.state === "ready" && read.value !== shown) setShown(read.value)
-  const settings = shown?.settings
+  const { settings, offer } = shown ?? {}
   const start = `start.${harness.id}`
   const change = (said: Promise<string[]>) =>
     write(said.finally(() => setWrites((n) => n + 1)))
@@ -593,19 +593,19 @@ function NewThreads({
     kind: harness.harness,
     name: of,
     settings,
-    offer: shown?.offer,
+    offer,
     configure: onChange,
   })
   if (!settings) return null
   return (
     <Row
       title="Starts with"
-      about={`What a new Task on it starts with.${shown?.offer.options.length ? "" : ` Its models show once a Task has run on ${of}.`}`}
+      about={`What a new Task on it starts with.${offer?.options.length ? "" : ` Its models show once a Task has run on ${of}.`}`}
     >
       <ModeMenu
         settings={settings}
         options={picked.rest}
-        plans={shown?.offer.plans}
+        plans={offer?.plans}
         named
         disabled={false}
         onChange={onChange}
@@ -640,12 +640,17 @@ function changesOf(
   settings: Settings,
   next: Settings
 ): [string, OptionValue][] {
-  const changes: [string, OptionValue][] = Object.entries(next.options).filter(
-    ([id, value]) => settings.options[id] !== value
-  )
-  if (next.plan !== settings.plan) changes.unshift(["plan", next.plan])
-  if (next.mode !== settings.mode) changes.unshift(["mode", next.mode])
-  return changes
+  return [
+    ...(next.mode !== settings.mode
+      ? [["mode", next.mode] as [string, OptionValue]]
+      : []),
+    ...(next.plan !== settings.plan
+      ? [["plan", next.plan] as [string, OptionValue]]
+      : []),
+    ...Object.entries(next.options).filter(
+      ([id, value]) => settings.options[id] !== value
+    ),
+  ]
 }
 
 /** How the entry starts its program, as the file says, to change here;
