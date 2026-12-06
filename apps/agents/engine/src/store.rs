@@ -1162,6 +1162,24 @@ pub fn turns_of(sql: &Connection, message: ItemId) -> Result<Vec<Turn>, Error> {
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
+/// Who opened each of `thread`'s latest turns, and how it stands, the
+/// newest first, `most` at most; those taken back left out.
+pub fn latest_openers(
+    sql: &Connection,
+    thread: ThreadId,
+    most: usize,
+) -> Result<Vec<(Opener, TurnState)>, Error> {
+    let mut statement = sql.prepare(
+        "SELECT opener, state FROM agents_turns WHERE thread = ?1 AND state != ?2
+         ORDER BY created_at DESC, rowid DESC LIMIT ?3",
+    )?;
+    let withdrawn = word(TurnState::Withdrawn);
+    let rows = statement.query_map(params![thread, withdrawn, most as i64], |row| {
+        Ok((word_of(row, 0)?, word_of(row, 1)?))
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
 /// Sets `turn`'s state at `at`: a turn that runs began then, and one that
 /// no longer runs or waits ended then.
 pub fn set_turn(

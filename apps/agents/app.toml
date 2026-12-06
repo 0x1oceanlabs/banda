@@ -35,6 +35,12 @@ kinds = ["browser.lent"]
 from = "browser"
 kinds = ["browser.asked", "browser.heard"]
 
+# What a Task waits on, its Agent is told (apps/agents/engine/src/tells.rs,
+# ADR 0159): a pull request watched for the Task changed.
+[needs.listens.told]
+from = "pulls"
+kinds = ["checks.failed", "checks.passed", "conflict.found", "pull.merged", "pull.closed"]
+
 # An account of this machine's changed or was removed, heard by two
 # listeners: its Tasks' Harness processes are let go, and those of a
 # removed one retire.

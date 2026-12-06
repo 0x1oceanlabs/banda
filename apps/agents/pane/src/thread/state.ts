@@ -744,7 +744,10 @@ export function waiting(state: ThreadState): Waiting[] {
   const items = new Map(state.items.map((item) => [item.id, item]))
   return state.turns.flatMap((turn): Waiting[] => {
     const item = items.get(turn.message)
-    return turn.can.edit && item ? [{ item, turn }] : []
+    // What Banda told the Agent waits as its line in the Task, not as
+    // a message to edit (ADR 0159).
+    const message = item?.body.kind === "message"
+    return turn.can.edit && item && message ? [{ item, turn }] : []
   })
 }
 

@@ -60,6 +60,7 @@ pub mod sending;
 mod skills;
 mod store;
 mod switching;
+mod tells;
 mod time_comes;
 mod titles;
 mod to_machine;
@@ -1867,7 +1868,7 @@ impl Agents {
             let at = rules::position(&turns, turn);
             // A stale card must neither wake nor move a Thread whose
             // stopped turn has already gone on.
-            if !rules::retry(found.state, &at, found.opener.by_itself())? {
+            if !rules::retry(found.state, &at, found.opener.by_notice())? {
                 return Ok(None);
             }
             let was = (store::thread(tx.sql(), thread)?)
@@ -2166,6 +2167,9 @@ impl Module for Agents {
             let heard = project.listen(name, project.hears(name)?).await?;
             tokio::spawn(notices::follow(heard));
         }
+        // What a Task waits on, its Agent is told, each once.
+        let heard = project.listen(tells::HEARD, project.hears(tells::HEARD)?);
+        tokio::spawn(tells::follow(heard.await?));
         // What an App asks the Person in a Thread, and what it says once
         // they answered.
         let heard = project.listen(asks::HEARD, project.hears(asks::HEARD)?);
@@ -2766,7 +2770,7 @@ fn retry(tx: &mut Tx<'_>, author: Participant, turn: TurnId) -> Result<Option<Se
     let found = turn_of(tx, turn)?;
     let turns = store::turns(tx.sql(), found.thread)?;
     let at = rules::position(&turns, found.id);
-    if !rules::retry(found.state, &at, found.opener.by_itself())? {
+    if !rules::retry(found.state, &at, found.opener.by_notice())? {
         return Ok(None);
     }
     // Queued first, it starts before a held queue goes on.
