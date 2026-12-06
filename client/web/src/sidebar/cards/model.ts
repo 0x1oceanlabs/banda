@@ -73,6 +73,10 @@ export type Slot =
   /** Line 2's right: the lines its last work that ended added and
    * removed, in grey (decision 8). */
   | { kind: "diff"; added: number; removed: number }
+  /** Line 1's right, before the time: how far its Plan is, "2/5", in
+   * the attention's colour while a step waits for the Person (ADR 0163,
+   * decision 5). */
+  | { kind: "plan"; done: number; of: number; waits: boolean }
   /** Line 2's right in its place, once the Thread links a pull request
    * (decision 8; F2): its number, or how many with `of`, and how the one
    * that most needs the Person stands. */
@@ -202,7 +206,10 @@ export function cardOf(input: CardOf): CardModel {
   const lines: [Line, Line, Line] = [
     {
       left: [{ kind: "mark", look }, { kind: "title" }],
-      right: [{ kind: "time" }],
+      right: [
+        ...(listed.plan ? [{ kind: "plan" as const, ...listed.plan }] : []),
+        { kind: "time" },
+      ],
     },
     {
       left: [does ? { kind: "works" } : saysOf(row, tone && WORDS[tone])],
@@ -570,6 +577,10 @@ function slotSaid(slot: Slot, now: number): string[] {
     case "diff":
       return [
         `${slot.added} ${slot.added === 1 ? "line" : "lines"} added, ${slot.removed} removed`,
+      ]
+    case "plan":
+      return [
+        `Plan ${slot.done} of ${slot.of}${slot.waits ? ", a step waits for you" : ""}`,
       ]
     case "pull": {
       // "Pull request 1061, checks passed"; with several, how many first,

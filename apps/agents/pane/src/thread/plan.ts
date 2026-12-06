@@ -3,16 +3,10 @@
  * details card, on the card's button and in the sidebar's row.
  */
 import type { TaskStep } from "@banda/contract/agents"
-
-export type Progress = {
-  done: number
-  of: number
-  /** A step waits for the Person: the count takes the attention's colour. */
-  waits: boolean
-}
+import type { PlanProgress } from "@banda/ui/pane"
 
 /** How far `plan` is; none for no Plan. */
-export function progress(plan: TaskStep[] | undefined): Progress | null {
+export function progress(plan: TaskStep[] | undefined): PlanProgress | null {
   if (!plan || plan.length === 0) return null
   return {
     done: plan.filter((step) => step.state === "done").length,

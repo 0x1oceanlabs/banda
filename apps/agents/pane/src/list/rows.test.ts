@@ -93,6 +93,19 @@ test("a Thread lists how many lines its last turn that ended changed, and nothin
     removed: 9,
   })
   expect(listedOf(thread(), "Claude")).not.toHaveProperty("changedLines")
+  // And how far its Plan is, while it has one (ADR 0163).
+  const planned = thread({
+    plan: [
+      { text: "Write it", state: "done" },
+      { text: "Amend it", state: "waits", needs: "Read #1" },
+    ],
+  })
+  expect(listedOf(planned, "Claude").plan).toEqual({
+    done: 1,
+    of: 2,
+    waits: true,
+  })
+  expect(listedOf(thread(), "Claude")).not.toHaveProperty("plan")
 })
 
 test("a failed Thread says why, or that it failed", () => {

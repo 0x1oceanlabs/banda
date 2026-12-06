@@ -48,6 +48,7 @@ import {
   Meta,
   PaneIcons,
   Parent,
+  PlanCount,
   ProjectName,
   PullChip,
   Says,
@@ -285,6 +286,8 @@ function Piece({
       return <Works words={workSaid(card, at)} />
     case "diff":
       return <Diff added={slot.added} removed={slot.removed} />
+    case "plan":
+      return <PlanCount {...slot} />
     case "pull":
       return <PullChip pull={slot} />
     case "project": {
