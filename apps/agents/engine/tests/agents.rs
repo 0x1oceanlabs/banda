@@ -1324,6 +1324,16 @@ async fn a_harness_that_takes_no_system_prompt_gets_the_brief_from_banda_mcp() {
     let told = told["value"].as_str().unwrap();
     assert!(told.starts_with("## Where this Task is\n\n"), "{told}");
     assert!(told.ends_with("\n## Your Person's words\n\nAnswer in Russian.\n"));
+    // And how its Agent signs what it publishes, until the file says not.
+    assert!(told.contains("Made in [Banda](https://banda.so)"), "{told}");
+    let unsigned = "signature = false\n";
+    std::fs::write(root.path().join("config/agents.toml"), unsigned).unwrap();
+    std::fs::remove_file(&mcp).unwrap();
+    ask_session(&world, None).await;
+    let server = &read(&mcp)[0];
+    let env = server["env"].as_array().unwrap();
+    let told = env.iter().find(|v| v["name"] == "BANDA_TOLD").unwrap();
+    assert!(!told["value"].as_str().unwrap().contains("Made in"));
 }
 
 /// A Harness that takes a system prompt reads its Person's words in it,
@@ -1343,16 +1353,25 @@ async fn the_persons_words_follow_banda_s_facts_in_the_system_prompt() {
     let words = "instructions = \"Answer in Russian.\"\n";
     std::fs::write(config.join("agents.toml"), words).unwrap();
     let fake = harnesses_with(&[("FAKE_AGENT_SHELLS", shells.to_str().unwrap())]);
-    let agents = Agents::new(fake).config_in(config).piped(pipe);
+    let agents = Agents::new(fake).config_in(config.clone()).piped(pipe);
     let world = World::new_with(root.path(), agents).await;
-    ask_session(&world, None).await;
-    let told: Value = serde_json::from_slice(&std::fs::read(&shells).unwrap()).unwrap();
-    let prompt = told["prompt"].as_str().expect("a system prompt");
+    let prompt = || async {
+        ask_session(&world, None).await;
+        let told: Value = serde_json::from_slice(&std::fs::read(&shells).unwrap()).unwrap();
+        std::fs::remove_file(&shells).unwrap();
+        told["prompt"].as_str().expect("a system prompt").to_owned()
+    };
+    let told = prompt().await;
     assert!(
-        prompt.starts_with("# Banda\n\n## Where this Task is\n\n"),
-        "{prompt}"
+        told.starts_with("# Banda\n\n## Where this Task is\n\n"),
+        "{told}"
     );
-    assert!(prompt.ends_with("\n## Your Person's words\n\nAnswer in Russian.\n"));
+    assert!(told.ends_with("\n## Your Person's words\n\nAnswer in Russian.\n"));
+    // How its Agent signs what it publishes is there too, until the file
+    // says not.
+    assert!(told.contains("Made in [Banda](https://banda.so)"), "{told}");
+    std::fs::write(config.join("agents.toml"), "signature = false\n").unwrap();
+    assert!(!prompt().await.contains("Made in"));
 }
 
 /// Sends `text` in a new Thread and waits for its turn to fail.
