@@ -33,7 +33,7 @@ export const filesSource: Source = {
 }
 
 function FindFiles({ words: typed, at, found }: FindProps) {
-  const { engine, project, folder, entered, only } = at
+  const { engine, project, folder, copy, entered, only } = at
   // `main.rs:42` finds `main.rs`, and opens it at line 42.
   const { path: words, line = null } = named(typed)
   const alone = only === filesSource.id
@@ -47,43 +47,62 @@ function FindFiles({ words: typed, at, found }: FindProps) {
     if (!look) return
     let gone = false
     const timer = setTimeout(() => {
-      engine.call("files.find", { query: words }, { project }).then(
-        (found) => gone || setAnswer({ project, words, paths: found.paths }),
-        () => gone || setAnswer({ project, words, paths: [] })
-      )
+      engine
+        .in(copy)
+        .call("files.find", { query: words }, { project })
+        .then(
+          (found) =>
+            gone ||
+            setAnswer({
+              project,
+              copy,
+              words,
+              dir: found.dir,
+              paths: found.paths,
+            }),
+          () => gone || setAnswer({ project, copy, words, paths: [] })
+        )
     }, WAIT)
     return () => {
       gone = true
       clearTimeout(timer)
     }
-  }, [engine, project, words, look])
+  }, [engine, copy, project, words, look])
   // The paths found last stay while the next are asked for, those that
   // fit the words typed since: Enter opens the first one shown.
   const shown = useMemo(
     () =>
-      !look || answer?.project !== project
+      !look || answer?.project !== project || answer.copy !== copy
         ? undefined
         : answer.words === words
           ? answer.paths
           : answer.paths.filter(fits(words)),
-    [look, answer, project, words]
+    [look, answer, project, copy, words]
   )
+  // The folder they were found under: the Copy's, beside a Pane in one,
+  // as the engine read it; else the Project's, as it is listed.
+  const under = copy ? answer?.dir : folder
   const rows = useMemo(
     (): MenuRow[] =>
       (shown ?? []).slice(0, alone ? ALONE : SHOWN).map((path) => {
-        const full = `${(folder ?? "").replace(/\/$/, "")}/${path}`
+        const full = `${(under ?? "").replace(/\/$/, "")}/${path}`
         const { name, folder: inside } = nameAndFolder(path)
         const open: MenuRow["run"] = (window) =>
           openFile(window, full, line, project)
         const show: MenuRow["run"] = (window) =>
           openTree(
             window,
-            { dir: nameAndFolder(full).folder ?? "/", selected: name },
+            {
+              dir: nameAndFolder(full).folder ?? "/",
+              selected: name,
+              // The Copy's own Files, not the Project's.
+              ...(copy && { copy }),
+            },
             project,
             true
           )
         return {
-          id: `files.file.${project}.${path}`,
+          id: `files.file.${project}.${copy ? `${copy}.` : ""}${path}`,
           title: line ? `${name}:${line}` : name,
           detail: inside,
           icon: <FileIcon className="size-4 shrink-0 text-muted-foreground" />,
@@ -103,11 +122,19 @@ function FindFiles({ words: typed, at, found }: FindProps) {
           ],
         }
       }),
-    [shown, folder, project, line, alone]
+    [shown, under, copy, project, line, alone]
   )
   useLayoutEffect(() => found(rows), [found, rows])
   return null
 }
 
 /** What `files.find` answered, and for what. */
-type Answer = { project: string; words: string; paths: string[] }
+type Answer = {
+  project: string
+  /** The Copy they were found in, where they were. */
+  copy?: string
+  words: string
+  /** The folder they were found under, as the engine read it. */
+  dir?: string
+  paths: string[]
+}
