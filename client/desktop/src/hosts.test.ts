@@ -3009,3 +3009,80 @@ it.live(
     }).pipe(Effect.scoped),
   30_000
 )
+
+it.live(
+  "the machines this device is handed are reached at their doors beside hosts.toml's, and not written there; what Banda does not take is left out; handed again one keeps its name; handed none, they go (ADR 0152, decision 6)",
+  () =>
+    Effect.gen(function* () {
+      const key = "k".repeat(43)
+      const door = yield* doorOf(key)
+      const { port } = door.address() as AddressInfo
+      const at = `http://127.0.0.1:${port}`
+      const fake = fakeSsh({})
+      const handed = { name: "harbor", host_key: key, door: at, device: "d-1" }
+      yield* Effect.gen(function* () {
+        const hosts = yield* Hosts
+        yield* hosts.hand([
+          handed,
+          { ...handed, door: "https://banda.example.com" },
+          { ...handed, door: "http://127.0.0.1:9", host_key: "short" },
+        ])
+        const live = yield* reaches((host) => host.state === "live")
+        expect(live).toMatchObject({ door: at, route: "tailnet" })
+        expect((yield* hosts.current).map((one) => one.door)).toEqual([at])
+        expect(yield* hosts.address(live.name)).toEqual({
+          url: `ws://127.0.0.1:${port}/ws`,
+          door: { device: "d-1", hostKey: key },
+        })
+        yield* hosts.hand([handed])
+        expect((yield* hosts.current).map((one) => one.name)).toEqual([
+          live.name,
+        ])
+        expect(readFileSync(join(fake.dir, "hosts.toml"), "utf8")).toBe("")
+        yield* hosts.hand([])
+        expect(yield* hosts.current).toEqual([])
+        expect(sshRan(fake)).toBe(false)
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          hostsOn(
+            fake,
+            { first: 50, door: 200 },
+            "",
+            undefined,
+            KEY,
+            join(fake.dir, "host-keys.json")
+          )
+        )
+      )
+    }).pipe(Effect.scoped),
+  30_000
+)
+
+it.live(
+  "a handed machine hosts.toml names by its door is the file's, once",
+  () =>
+    Effect.gen(function* () {
+      const fake = fakeSsh({})
+      const at = "https://harbor.tail1234.ts.net"
+      yield* Effect.gen(function* () {
+        const hosts = yield* Hosts
+        yield* hosts.hand([
+          { name: "harbor", host_key: "h".repeat(43), door: at, device: "d" },
+        ])
+        expect(
+          (yield* hosts.current).map(({ name, door }) => ({ name, door }))
+        ).toEqual([{ name: "mine", door: at }])
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          hostsOn(
+            fake,
+            { first: 60_000 },
+            `[[hosts]]\nname = "mine"\ndoor = "${at}"\n`
+          )
+        )
+      )
+    }).pipe(Effect.scoped),
+  20_000
+)

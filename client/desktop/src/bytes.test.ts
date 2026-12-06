@@ -115,6 +115,7 @@ const hostsLayer = ({
     door: () => Effect.die("unused"),
     asked: () => Effect.die("unused"),
     join: () => Effect.die("unused"),
+    hand: () => Effect.die("unused"),
   })
 
 const main = (hosts = hostsLayer()) => Layer.merge(hereLayer(), hosts)

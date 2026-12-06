@@ -10,6 +10,7 @@
  * the engine: a browser's is the door that served it (`browser.ts`).
  */
 import type { Address } from "@banda/contract"
+import type { Machine } from "@banda/contract/devices"
 import type { Listed, Look } from "@banda/contract/look"
 import {
   type ActAnswer,
@@ -183,6 +184,14 @@ export const device = {
       hostKey: string
       device: string
     }): Promise<HostEntry> => desktop()?.hostJoin(machine) ?? elsewhere(),
+    /** Takes the machines this device's own machine says it was handed,
+     * as its hosts beside `hosts.toml`'s. */
+    hand: (machines: readonly Machine[]): void =>
+      void desktop()
+        ?.hostHand([...machines])
+        .catch((error: unknown) =>
+          console.error("banda: the machines handed were not taken", error)
+        ),
   },
   /** Panes in windows of their own (ADR 0025, decision 9): main keeps
    * which, and opens and closes their windows. */

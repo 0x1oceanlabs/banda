@@ -86,6 +86,7 @@ const hostsLayer = (states: SubscriptionRef.SubscriptionRef<HostState[]>) =>
     door: () => Effect.die("unused"),
     asked: () => Effect.die("unused"),
     join: () => Effect.die("unused"),
+    hand: () => Effect.die("unused"),
   })
 
 const forwards = (

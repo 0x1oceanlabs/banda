@@ -70,6 +70,7 @@ import {
 import { homedir, hostname } from "node:os"
 import { basename, dirname, join } from "node:path"
 import { type MachineIcon, type Named, PROTOCOL } from "@banda/contract"
+import type { Machine } from "@banda/contract/devices"
 import { Refused, writeWhole, writeWholeIf } from "@banda/desktop-kit"
 import type {
   DoorFound,
@@ -1278,6 +1279,15 @@ export class Hosts extends Context.Service<
       hostKey: string
       device: string
     }) => Effect.Effect<HostEntry, Refused>
+    /** Takes the machines this device's own machine says it was handed
+     * (`devices.machines`; ADR 0152, decision 6), as a browser does: each
+     * reached at its door as the device it is there, beside the hosts of
+     * `hosts.toml`, which win where both name one machine. They are not
+     * written to the file: handed none, they go. */
+    readonly hand: (
+      machines: readonly Pick<Machine, "door" | "host_key">[] &
+        readonly { device: string }[]
+    ) => Effect.Effect<void>
     /** Changes host `name`'s `ssh` or `banda` in `hosts.toml`, in place,
      * the rest as it was, and reaches it again; an empty `banda` is none.
      * The entry written; it fails for a host not there, an address
@@ -1391,6 +1401,26 @@ export class Hosts extends Context.Service<
         >()
         /** The text of `hosts.toml` last applied; none before the first. */
         let applied: string | undefined
+        /** The hosts of `hosts.toml` as last applied, and those handed to
+         * this device (`hand`), each by its door. */
+        let fileHosts: readonly Listed[] = []
+        let handed: readonly Listed[] = []
+        /** The hosts to reach: the file's, then each handed one that is
+         * none of them, by its door or by the host key one of them
+         * proved. */
+        const joined = (): Listed[] => {
+          const proved = provedKept(run)
+          const kept = doorsKept(run)
+          const isFiles = ({ door }: Listed) => {
+            const key = door === undefined ? undefined : kept[door]?.hostKey
+            return fileHosts.some(
+              (one) =>
+                (one.door !== undefined && one.door === door) ||
+                (key !== undefined && proved[key] === whereOf(one))
+            )
+          }
+          return [...fileHosts, ...handed.filter((one) => !isFiles(one))]
+        }
         /** One change of the hosts at a time: a read of `hosts.toml`, or a
          * write and its read. */
         const lock = yield* Semaphore.make(1)
@@ -1502,7 +1532,8 @@ export class Hosts extends Context.Service<
               : hostsIn(table)
           for (const why of refused)
             yield* Console.error(`banda: ${file}: ${why}`)
-          const { added, removed, changed } = yield* apply(hosts)
+          fileHosts = hosts
+          const { added, removed, changed } = yield* apply(joined())
           if (first) return
           for (const [names, words] of [
             [added, "is added; Banda reaches it"],
@@ -1696,6 +1727,43 @@ export class Hosts extends Context.Service<
               })
               return yield* change((text) => addOf(text, { door }))
             }),
+          hand: (machines) =>
+            lock.withPermit(
+              Effect.gen(function* () {
+                const taken: { name?: unknown }[] = [...fileHosts]
+                const now: Listed[] = []
+                for (const { door, host_key, device } of machines) {
+                  // Another machine's word: only what Banda takes.
+                  if (
+                    !DOOR.test(door) ||
+                    !HOST_KEY.test(host_key) ||
+                    !/^[\w-]{1,64}$/.test(device) ||
+                    now.some((one) => one.door === door)
+                  )
+                    continue
+                  // A name it had stays, so its rows keep their place.
+                  const had = handed.find((one) => one.door === door)?.name
+                  const name =
+                    had && !taken.some((one) => one.name === had)
+                      ? had
+                      : nameFrom(door.replace(/^https?:\/\//, ""), taken)
+                  now.push({ name, door })
+                  taken.push({ name })
+                  // Kept before the host is, so its first go finds it.
+                  doorsKept(run, {
+                    [door]: {
+                      hostKey: host_key,
+                      device,
+                      build: null,
+                      version: null,
+                      door,
+                    },
+                  })
+                }
+                handed = now
+                yield* apply(joined())
+              })
+            ),
           set: (name, to) => change((text) => setOf(text, name, to)),
           remove: (name) =>
             Effect.asVoid(

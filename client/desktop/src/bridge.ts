@@ -25,7 +25,14 @@ import type {
 } from "@banda/core"
 import { FILES_BRIDGE } from "@banda/ui/desktop"
 import { bridge, type HostOf, invoke, push, send } from "@banda/contract/bridge"
+import type { Machine } from "@banda/contract/devices"
 import type { Listed, Look } from "@banda/contract/look"
+
+/** A machine a device was handed (`Machine`), as it crosses the bridge:
+ * its fields as text, which main checks before it takes any. */
+export type Handed = {
+  [K in keyof Machine]: string
+}
 
 export type { Notice } from "@banda/notifications-pane/desktop"
 
@@ -126,6 +133,10 @@ export const BRIDGE = bridge({
     [machine: { door: string; hostKey: string; device: string }],
     HostEntry
   >(),
+  /** The machines this device's own machine says it was handed
+   * (`devices.machines`; ADR 0152, decision 6): reached at their doors
+   * beside the hosts of `hosts.toml`, and not written there. */
+  hostHand: invoke<[machines: readonly Handed[]]>(),
   /** This machine's look, as the desktop hears it from its engine. */
   look: {
     /** The last look; none before the first. */
