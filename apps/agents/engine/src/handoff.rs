@@ -268,6 +268,7 @@ mod tests {
     fn tool(title: &str) -> Item {
         Item {
             body: Body::Tool {
+                about: None,
                 title: title.into(),
                 tool: crate::model::ToolKind::Execute,
                 status: ToolStatus::Done,

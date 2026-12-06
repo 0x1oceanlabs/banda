@@ -233,6 +233,9 @@ impl Holder<'_> {
 struct Shown {
     item: ItemId,
     title: String,
+    /// What it does in its Harness's words, which Claude Code says again
+    /// with each part of its input.
+    about: Option<String>,
     kind: ToolKind,
     printed: output::Printed,
 }
@@ -461,6 +464,7 @@ impl Transcript {
             Said::ToolStarted {
                 call,
                 title,
+                about,
                 tool,
                 status,
                 content,
@@ -468,7 +472,7 @@ impl Transcript {
                 ..
             } => {
                 self.close().await?;
-                self.start_tool(call, title, tool, status, content, &places)
+                self.start_tool(call, title, about, tool, status, content, &places)
                     .await
             }
             Said::ToolChanged {
@@ -484,9 +488,11 @@ impl Transcript {
                     let titled = change.title.take();
                     let (tool, title, status) = unstarted(titled.as_deref(), change.status.take());
                     let content = change.content.take().unwrap_or_default();
+                    let about = change.about.take();
                     self.start_tool(
                         call.clone(),
                         title.to_owned(),
+                        about,
                         tool,
                         status,
                         content,
@@ -508,11 +514,19 @@ impl Transcript {
                     shown.printed.add(&text);
                     self.due.get_or_insert_with(|| Instant::now() + GATHER);
                 }
+                // Only a command is said by its purpose, and the same words
+                // again change nothing.
+                if shown.kind != ToolKind::Execute || change.about == shown.about {
+                    change.about = None;
+                }
                 if change.is_empty() {
                     return Ok(());
                 }
                 if let Some(title) = &change.title {
                     shown.title.clone_from(title);
+                }
+                if change.about.is_some() {
+                    shown.about.clone_from(&change.about);
                 }
                 let id = shown.item;
                 // What it printed comes before how it ended.
@@ -754,19 +768,24 @@ impl Transcript {
             .map_err(plain)
     }
 
+    #[expect(clippy::too_many_arguments, reason = "a call as its Harness starts it")]
     async fn start_tool(
         &mut self,
         call: String,
         title: String,
+        about: Option<String>,
         tool: ToolKind,
         status: ToolStatus,
         content: Vec<ToolPart>,
         places: &[Place],
     ) -> Result<(), String> {
         let id = ItemId::new();
+        // Only a command is said by its purpose.
+        let about = about.filter(|_| tool == ToolKind::Execute);
         let shown = Shown {
             item: id,
             title: title.clone(),
+            about: about.clone(),
             kind: tool,
             printed: output::Printed::default(),
         };
@@ -779,6 +798,7 @@ impl Transcript {
             item: id,
             turn: self.turn,
             title: title.clone(),
+            about: about.clone(),
             tool,
             status,
             content: content.clone(),
@@ -786,6 +806,7 @@ impl Transcript {
         };
         let body = Body::Tool {
             title,
+            about,
             tool,
             status,
             content,
@@ -798,6 +819,7 @@ impl Transcript {
         let (thread, agent) = (self.thread, Participant::Agent(self.agent));
         let ToolChange {
             title,
+            about,
             status,
             content,
             exit,
@@ -811,6 +833,7 @@ impl Transcript {
                 if let Some((_, mut item)) = store::item(tx.sql(), id)?
                     && let Body::Tool {
                         title: shown,
+                        about: said,
                         status: now,
                         content: shows,
                         output,
@@ -819,6 +842,9 @@ impl Transcript {
                 {
                     if let Some(title) = &title {
                         shown.clone_from(title);
+                    }
+                    if about.is_some() {
+                        said.clone_from(&about);
                     }
                     if let Some(status) = status {
                         *now = status;
@@ -835,6 +861,7 @@ impl Transcript {
                 let changed = Fact::ToolChanged {
                     item: id,
                     title,
+                    about,
                     status,
                     content,
                     exit,

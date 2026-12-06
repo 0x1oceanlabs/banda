@@ -19,6 +19,8 @@ pub enum Said {
     ToolStarted {
         call: String,
         title: String,
+        /// The Harness's own words for what it does, when it gives them.
+        about: Option<String>,
         tool: ToolKind,
         status: ToolStatus,
         content: Vec<ToolPart>,
@@ -318,6 +320,8 @@ pub fn unstarted(title: Option<&str>, status: Option<ToolStatus>) -> (ToolKind, 
 #[derive(Debug, Default)]
 pub struct ToolChange {
     pub title: Option<String>,
+    /// The Harness's own words for what it does, once it gives them.
+    pub about: Option<String>,
     pub status: Option<ToolStatus>,
     pub content: Option<Vec<ToolPart>>,
     /// How its command ended.
@@ -328,6 +332,7 @@ impl ToolChange {
     /// Whether it changes nothing.
     pub fn is_empty(&self) -> bool {
         self.title.is_none()
+            && self.about.is_none()
             && self.status.is_none()
             && self.content.is_none()
             && self.exit.is_none()
@@ -375,6 +380,7 @@ pub(super) fn said(update: acp::SessionUpdate) -> Option<Said> {
             compacts: compacts(call.meta.as_ref()),
             call: call.tool_call_id.0.to_string(),
             title: call.title,
+            about: about(call.raw_input.as_ref()),
             tool: tool_kind(call.kind),
             status: tool_status(call.status),
             content: tool_content(Some(call.content), call.raw_output).unwrap_or_default(),
@@ -396,6 +402,7 @@ pub(super) fn said(update: acp::SessionUpdate) -> Option<Said> {
                 call: update.tool_call_id.0.to_string(),
                 change: ToolChange {
                     title: update.fields.title,
+                    about: about(update.fields.raw_input.as_ref()),
                     status: update.fields.status.map(tool_status),
                     content: tool_content(update.fields.content, update.fields.raw_output),
                     exit,
@@ -434,6 +441,13 @@ pub(super) fn said(update: acp::SessionUpdate) -> Option<Said> {
 fn compacts(meta: Option<&acp::Meta>) -> bool {
     let tool = meta.and_then(|meta| meta.get("claudeCode")?.get("toolName"));
     tool.and_then(serde_json::Value::as_str) == Some("compact")
+}
+
+/// What a tool call does in its Harness's own words: Claude Code's
+/// `description` of a command, "Run the skill crate's tests". Its input
+/// comes in parts, so it may come only in a later update.
+fn about(input: Option<&serde_json::Value>) -> Option<String> {
+    string(input?, "description")
 }
 
 /// The child session a call queued a message for, as Claude Code's
@@ -639,6 +653,32 @@ mod tests {
         )));
         assert!(!call(Some(json!({ "claudeCode": { "toolName": "Read" } }))));
         assert!(!call(None));
+    }
+
+    #[test]
+    fn a_commands_description_is_what_it_does_at_its_start_or_once_its_input_grows() {
+        // As `claude-workflow.jsonl:31` has it.
+        let input =
+            json!({ "command": "echo delta > d.txt", "description": "Write delta to d.txt" });
+        let call = acp::ToolCall::new("c", "echo delta > d.txt")
+            .kind(acp::ToolKind::Execute)
+            .raw_input(input.clone());
+        let Some(Said::ToolStarted { about, .. }) = said(acp::SessionUpdate::ToolCall(call)) else {
+            panic!("a tool call starts");
+        };
+        assert_eq!(about.as_deref(), Some("Write delta to d.txt"));
+        // Claude Code's input comes in parts: the command first.
+        let grows = |input: serde_json::Value| {
+            let fields = acp::ToolCallUpdateFields::new().raw_input(input);
+            let update = acp::ToolCallUpdate::new("c", fields);
+            match said(acp::SessionUpdate::ToolCallUpdate(update)) {
+                Some(Said::ToolChanged { change, .. }) => change.about,
+                _ => panic!("a tool call changes"),
+            }
+        };
+        assert_eq!(grows(json!({ "command": "echo delta > d.txt" })), None);
+        assert_eq!(grows(json!({ "description": "  " })), None);
+        assert_eq!(grows(input).as_deref(), Some("Write delta to d.txt"));
     }
 
     #[test]

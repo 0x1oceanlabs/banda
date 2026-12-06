@@ -5,6 +5,7 @@
 //! frame, or a part of one, Banda cannot read is left out, and leaves a
 //! Crew as it was.
 
+use super::string;
 use crate::model::{CrewAgent, Phase, SubagentState};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -154,11 +155,6 @@ pub struct Background {
     pub ambient: bool,
 }
 
-fn text(value: &Value, key: &str) -> Option<String> {
-    let said = value.get(key)?.as_str()?.trim();
-    (!said.is_empty()).then(|| said.to_owned())
-}
-
 fn number(value: &Value, key: &str) -> Option<u64> {
     value.get(key)?.as_u64()
 }
@@ -183,25 +179,25 @@ pub fn read(message: &Value) -> Option<Sdk> {
         let tasks = message.get("tasks")?.as_array()?;
         let tasks = tasks.iter().filter_map(|task| {
             Some(Background {
-                task: text(task, "task_id")?,
-                run: text(task, "run_id"),
+                task: string(task, "task_id")?,
+                run: string(task, "run_id"),
                 kind: TaskKind::of(task.get("task_type").and_then(Value::as_str)),
                 ambient: flag(task, "ambient"),
             })
         });
         return Some(Sdk::Background(tasks.collect()));
     }
-    let task = text(message, "task_id")?;
+    let task = string(message, "task_id")?;
     Some(match subtype {
         "task_started" => Sdk::Started(Started {
-            run: text(message, "run_id"),
-            tool_use: text(message, "tool_use_id"),
+            run: string(message, "run_id"),
+            tool_use: string(message, "tool_use_id"),
             kind: TaskKind::of(message.get("task_type").and_then(Value::as_str)),
-            name: text(message, "workflow_name"),
-            description: text(message, "description"),
-            prompt: text(message, "prompt"),
+            name: string(message, "workflow_name"),
+            description: string(message, "description"),
+            prompt: string(message, "prompt"),
             background: flag(message, "is_backgrounded"),
-            parent: text(message, "parent_task_id"),
+            parent: string(message, "parent_task_id"),
             ambient: flag(message, "ambient"),
             task,
         }),
@@ -219,8 +215,8 @@ pub fn read(message: &Value) -> Option<Sdk> {
         }
         "task_notification" => Sdk::Notified(Notified {
             end: TaskEnd::of(message.get("status").and_then(Value::as_str)),
-            output: text(message, "output_file"),
-            summary: text(message, "summary"),
+            output: string(message, "output_file"),
+            summary: string(message, "summary"),
             tokens: tokens(message),
             task,
         }),
@@ -236,14 +232,14 @@ fn tree(progress: &Value) -> Option<Tree> {
     for entry in progress.as_array()? {
         match entry.get("type").and_then(Value::as_str) {
             Some("workflow_phase") => {
-                let (Some(index), Some(title)) = (number(entry, "index"), text(entry, "title"))
+                let (Some(index), Some(title)) = (number(entry, "index"), string(entry, "title"))
                 else {
                     continue;
                 };
                 tree.phases.push(Phase {
                     index: u16::try_from(index).unwrap_or(u16::MAX),
                     title,
-                    detail: text(entry, "detail"),
+                    detail: string(entry, "detail"),
                 });
             }
             Some("workflow_agent") => {
@@ -254,7 +250,7 @@ fn tree(progress: &Value) -> Option<Tree> {
             Some("workflow_log") => {
                 let line = ["message", "text", "line"]
                     .iter()
-                    .find_map(|key| text(entry, key));
+                    .find_map(|key| string(entry, key));
                 if line.is_some() {
                     tree.log = line;
                 }
@@ -272,22 +268,25 @@ fn agent(entry: &Value) -> Option<CrewAgent> {
     let index = u32::try_from(number(entry, "index")?).ok()?;
     let phase = u16::try_from(number(entry, "phaseIndex")?).ok()?;
     let started = entry.get("startedAt").and_then(Value::as_i64);
-    let why = text(entry, "error");
+    let why = string(entry, "error");
     let state = agent_state(
         entry.get("state").and_then(Value::as_str),
         entry.get("endedWithRun").and_then(Value::as_str),
         started.is_some(),
     );
-    let last = match (text(entry, "lastToolName"), text(entry, "lastToolSummary")) {
+    let last = match (
+        string(entry, "lastToolName"),
+        string(entry, "lastToolSummary"),
+    ) {
         (Some(tool), Some(summary)) => Some(format!("{tool} · {summary}")),
         (tool, summary) => summary.or(tool),
     };
     Some(CrewAgent {
         index,
-        label: text(entry, "label").unwrap_or_else(|| format!("Agent {index}")),
+        label: string(entry, "label").unwrap_or_else(|| format!("Agent {index}")),
         phase,
         state,
-        model: text(entry, "model"),
+        model: string(entry, "model"),
         attempt: number(entry, "attempt")
             .and_then(|attempt| u16::try_from(attempt).ok())
             .unwrap_or(1),
@@ -295,8 +294,8 @@ fn agent(entry: &Value) -> Option<CrewAgent> {
         calls: number(entry, "toolCalls").and_then(|calls| u32::try_from(calls).ok()),
         took: entry.get("durationMs").and_then(Value::as_i64),
         started,
-        prompt: text(entry, "promptPreview"),
-        result: text(entry, "resultPreview"),
+        prompt: string(entry, "promptPreview"),
+        result: string(entry, "resultPreview"),
         last,
         why,
         lane: None,

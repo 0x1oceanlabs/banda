@@ -379,6 +379,7 @@ fn end(
         let changed = Fact::ToolChanged {
             item: item.id,
             title: None,
+            about: None,
             status: Some(ended),
             content: None,
             exit: None,

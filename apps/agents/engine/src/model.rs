@@ -681,6 +681,12 @@ pub enum Body {
     },
     Tool {
         title: String,
+        /// What a command does in its Harness's own words, as Claude Code
+        /// describes one; the Thread's line says it in place of the
+        /// command when it is there. None for any other call.
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        about: Option<String>,
         tool: ToolKind,
         status: ToolStatus,
         /// What it shows besides its title, as the Harness last said.
@@ -1868,6 +1874,9 @@ pub enum Fact {
         item: ItemId,
         turn: TurnId,
         title: String,
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        about: Option<String>,
         tool: ToolKind,
         status: ToolStatus,
         #[serde(default)]
@@ -1883,6 +1892,9 @@ pub enum Fact {
         #[ts(optional)]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         title: Option<String>,
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        about: Option<String>,
         #[ts(optional)]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         status: Option<ToolStatus>,

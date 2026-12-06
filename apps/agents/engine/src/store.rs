@@ -3971,6 +3971,7 @@ mod tests {
             attach_image(&sql, &image, author, 0).unwrap();
             let body = if tool {
                 Body::Tool {
+                    about: None,
                     title: "Shot".into(),
                     tool: crate::model::ToolKind::Fetch,
                     status: crate::model::ToolStatus::Done,
@@ -4032,6 +4033,7 @@ mod tests {
             author,
             at: 0,
             body: Body::Tool {
+                about: None,
                 title: "Shot".into(),
                 tool: crate::model::ToolKind::Fetch,
                 status: crate::model::ToolStatus::Running,
@@ -4087,6 +4089,7 @@ mod tests {
 
     fn call(tool: crate::model::ToolKind) -> Body {
         Body::Tool {
+            about: None,
             title: format!("{tool:?}"),
             tool,
             status: crate::model::ToolStatus::Done,

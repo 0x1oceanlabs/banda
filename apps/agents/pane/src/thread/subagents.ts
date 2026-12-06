@@ -195,13 +195,15 @@ function askedBy(lane: Subagent, items: readonly Item[]): string | undefined {
 }
 
 /** What the last thing heard of a sub-agent at work says it does: its call
- * as the work line says it ("Reading settings.ts", or the command, ">_
- * pnpm vitest"), or "Thinking". */
+ * as the work line says it ("Reading settings.ts", what a command does in
+ * its Harness's words, or the command, ">_ pnpm vitest"), or "Thinking". */
 function doingOf(heard: Item | undefined): Now | undefined {
   if (heard?.body.kind === "thought") return { text: "Thinking" }
   if (heard?.body.kind !== "tool") return undefined
   const tool = heard.body
-  const { verb, subject } = said(tool, outcome(tool))
+  const { verb, subject, command } = said(tool, outcome(tool))
+  // A command said by its purpose is words, not code.
+  if (command !== undefined) return { text: subject }
   // A call Banda names in words, as a look at the screen, has no command.
   if (tool.tool === "execute" && subject)
     return { text: `>_ ${subject}`, mono: true }

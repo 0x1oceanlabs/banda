@@ -82,7 +82,9 @@
 //! - `silent` and a number: says nothing for that many seconds, then
 //!   replies.
 //! - `run`: runs the tests, printing as Codex does; `loud` far more than a
-//!   Thread keeps; `at once` as Claude Code does, all at the end.
+//!   Thread keeps; `at once` as Claude Code does: the command as its
+//!   title, what it does as its input's description, and all it printed
+//!   at the end.
 //! - `new command`: starts its reply, learns the command `/init`, and ends
 //!   the reply.
 //! - `remember` and a word: keeps the word, and says it did in a reply
@@ -1554,14 +1556,15 @@ async fn run(
 ) -> Result<(), Error> {
     let id = "run-1";
     let terminal = || vec![ToolCallContent::Terminal(Terminal::new(id))];
-    let call = ToolCall::new(id, "Run the tests")
-        .kind(ToolKind::Execute)
-        .status(ToolCallStatus::InProgress);
     let call = if how == Run::AtOnce {
-        call
+        let command = "cd /tmp/app && pnpm test";
+        let input = json!({ "command": command, "description": "Run the tests" });
+        ToolCall::new(id, command).raw_input(input)
     } else {
-        call.content(terminal())
-    };
+        ToolCall::new(id, "Run the tests").content(terminal())
+    }
+    .kind(ToolKind::Execute)
+    .status(ToolCallStatus::InProgress);
     say(cx, session, SessionUpdate::ToolCall(call))?;
     let lines: Vec<String> = match how {
         // Seventy pieces of a thousand lines: over 4 MB.
