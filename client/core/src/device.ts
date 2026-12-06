@@ -53,6 +53,9 @@ export type HostState = {
   door?: string
   /** The `banda` it runs there; none to find this build's own there. */
   banda?: string
+  /** The host key it proved to this device, or the one it was handed
+   * by; none before it proved one. */
+  hostKey?: string
 } & (
   | { state: "connecting" }
   | { state: "signin"; url: string }

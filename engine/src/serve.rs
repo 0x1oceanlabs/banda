@@ -457,13 +457,15 @@ async fn listen_at_door(asked: u16, last: Option<u16>) -> Result<tokio::net::Tcp
 /// every window that reaches this machine shows, and whoever a pipe lets
 /// as far as the door reads it too. The window's page reads the name from
 /// this line before it has paired (`machineAtDoor`, in
-/// `client/web/src/boot/browser.ts`): its shape is that page's too.
+/// `client/web/src/boot/browser.ts`), and another machine's engine
+/// finds this one near by it (`devices.nearby`): its shape is theirs too
+/// (`banda_devices::door_line`).
 fn door_says(
     machine: &Machine,
     paired: &Paired,
 ) -> impl Fn() -> std::future::Ready<String> + Clone + use<> {
     let (named, host_key) = (machine.named(), paired.host_key_text());
-    move || std::future::ready(format!("Banda on {} · {host_key}\n", named.borrow().name))
+    move || std::future::ready(banda_devices::door_line(&named.borrow().name, &host_key))
 }
 
 /// The unit this engine runs as, when it is the session's service.

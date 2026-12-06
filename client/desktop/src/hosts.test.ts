@@ -1521,6 +1521,7 @@ it.live(
         expect((yield* hosts.current)[0]).toEqual({
           name: "devbox",
           ...DEVBOX_AT,
+          hostKey: HOST_KEY,
           state: "connecting",
         })
         expect(
@@ -1537,6 +1538,7 @@ it.live(
         expect((yield* hosts.current)[0]).toEqual({
           name: "devbox",
           ...DEVBOX_AT,
+          hostKey: HOST_KEY,
           state: "live",
           build: "abc123",
           version: "0.1.0-dev.2",
@@ -1604,6 +1606,7 @@ it.live(
         expect(yield* reaches((host) => host.state === "away")).toEqual({
           name: "devbox",
           ...DEVBOX_AT,
+          hostKey: HOST_KEY,
           state: "away",
           why: "the forward to devbox ended (code 255)",
         })
@@ -2581,6 +2584,7 @@ it.live(
         expect((yield* hosts.current)[0]).toEqual({
           name: "devbox",
           ...DEVBOX_AT,
+          hostKey: HOST_KEY,
           state: "stopped",
         })
         // Past several of the waits after an away go: no try.

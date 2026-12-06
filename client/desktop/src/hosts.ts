@@ -1395,6 +1395,7 @@ export class Hosts extends Context.Service<
           install: script,
           key: key?.public,
           proved,
+          provedHere: {},
           reached: Effect.map(SubscriptionRef.get(all), (list) =>
             list.map(whereOf)
           ),
@@ -1622,14 +1623,25 @@ export class Hosts extends Context.Service<
                 )
           )
 
-        const seen = (list: readonly Kept[]): HostState[] =>
-          list.map(({ name, ssh, door, banda, link }) => ({
-            name,
-            ...(ssh !== undefined && { ssh }),
-            ...(door !== undefined && { door }),
-            ...(banda !== undefined && { banda }),
-            ...link,
-          }))
+        const seen = (list: readonly Kept[]): HostState[] => {
+          // The host key each proved, by what it goes by.
+          const proved = Object.fromEntries(
+            Object.entries(provedKept(run)).map(([key, at]) => [at, key])
+          )
+          return list.map((kept) => {
+            const { name, ssh, door, banda, link } = kept
+            const hostKey =
+              reached.get(name)?.entry.handed?.hostKey ?? proved[whereOf(kept)]
+            return {
+              name,
+              ...(ssh !== undefined && { ssh }),
+              ...(door !== undefined && { door }),
+              ...(banda !== undefined && { banda }),
+              ...(hostKey !== undefined && { hostKey }),
+              ...link,
+            }
+          })
+        }
         /** Host `name` as it is now, and its next go started at once when
          * it waits in one of `states`. */
         const wake = (name: string, states: Link["state"][]) =>
@@ -1947,6 +1959,9 @@ type Run = {
   /** The file of the host keys the machines proved; with none, each is
    * kept for this run of main. */
   readonly proved: string | undefined
+  /** The host keys machines said over ssh, by key, each with the address
+   * of the machine that said it, for a run with no file (`proved`). */
+  readonly provedHere: Record<string, string>
   /** The addresses of the machines of `hosts.toml` now. */
   readonly reached: Effect.Effect<readonly string[]>
   /** A host of `hosts.toml` proved `hostKey` anew: a handed machine
@@ -2462,10 +2477,6 @@ const HOST_KEY = /^[\w-]{43}$/
 /** A device's id at a machine, as its engine says it. */
 const DEVICE = /^[\w-]{1,64}$/
 
-/** The host keys machines said over ssh, by key, each with the address
- * of the machine that said it, for a run of main with no file. */
-const provedHere: Record<string, string> = {}
-
 /**
  * Whether `host` may be held to `hostKey`, which its engine said over
  * ssh: no other machine of `hosts.toml` said it first. A machine is
@@ -2502,7 +2513,7 @@ const provedBy = (host: Listed, hostKey: string, run: Run) =>
  * it: `host-keys.json`, or this run's own with no file. One that does not
  * read is none. */
 const provedKept = (run: Run): Record<string, string> => {
-  if (run.proved === undefined) return provedHere
+  if (run.proved === undefined) return run.provedHere
   try {
     const kept: unknown = JSON.parse(readFileSync(run.proved, "utf8"))
     return typeof kept === "object" && kept !== null

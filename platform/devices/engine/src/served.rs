@@ -17,8 +17,8 @@ use std::time::Duration;
 use tokio::sync::watch;
 use ts_rs::TS;
 
-/// How long Tailscale has to answer.
-const WAIT: Duration = Duration::from_secs(3);
+/// How long Tailscale, or another machine's door, has to answer.
+pub(crate) const WAIT: Duration = Duration::from_secs(3);
 
 /// Where the `tailscale` program may be: on the host's `PATH`, and in
 /// its app on a Mac, which puts none there by itself.
