@@ -1,4 +1,4 @@
-import type { Engine } from "@banda/contract"
+import { type Engine, Refused } from "@banda/contract"
 import type { Ask, PairedDevice } from "@banda/contract/devices"
 import { expect, test, vi } from "vitest"
 import { allow, askedWords, bringIn, hearAsking, named } from "./asking"
@@ -216,7 +216,17 @@ test("a machine joined lets in the Person's devices from the others, and its own
           },
         ],
       }),
-      paired("tablet", "arc"),
+      // Handed harbor once before, by a device it is there no more.
+      paired("tablet", "arc", {
+        machines: [
+          {
+            name: "harbor",
+            host_key: "key-of-harbor",
+            door: "https://harbor.ts.net",
+            device: "gone@harbor" as PairedDevice["id"],
+          },
+        ],
+      }),
       // This window is arc's: one key at every door.
       paired("this-window", "arc", { kind: "desktop", here: true }),
       paired("arc-browser", "arc", { kind: "browser" }),
@@ -224,45 +234,62 @@ test("a machine joined lets in the Person's devices from the others, and its own
     "https://arc.ts.net"
   )
   const devbox = holding("devbox", [paired("phone", "devbox")], undefined)
-  // harbor, just joined: its own window, and this window's device.
+  // harbor, just joined: its own window, this window's device, and a
+  // phone someone else paired there.
   const harbor = holding(
     "harbor",
     [
       paired("harbor-window", "harbor", { kind: "desktop", here: true }),
       paired("this-window", "harbor", { kind: "desktop" }),
+      paired("colleague-phone", "harbor"),
     ],
     "https://harbor.ts.net"
   )
   arc.command.mockClear()
-  await bringIn(harbor.at, [arc.at, devbox.at]).then((said) =>
-    expect(said).toEqual({
-      brought: ["harbor-window", "phone", "tablet", "arc-browser"],
-      missed: [],
-    })
-  )
+  expect(await bringIn(harbor.at, [arc.at, devbox.at])).toEqual({
+    brought: ["phone", "tablet", "arc-browser"],
+    sent: ["harbor-window"],
+    missed: [],
+    refused: [],
+  })
   // harbor takes the phone, the tablet and arc's browser; arc and devbox
   // take harbor's window; this window, on both already, nothing.
   expect(harbor.adds()).toEqual(["phone", "tablet", "arc-browser"])
   expect(arc.adds()).toEqual(["harbor-window"])
   expect(devbox.adds()).toEqual(["harbor-window"])
-  // The tablet goes to devbox nowhere: between the others, nothing.
+  // The tablet goes to devbox nowhere: between the others, nothing. And
+  // nothing of harbor's but its window goes out.
   expect(devbox.adds()).not.toContain("tablet")
+  expect(arc.adds()).not.toContain("colleague-phone")
   // Each is handed where else it is paired: the phone keeps devbox on
-  // arc, devbox serves no door, so none hands it.
+  // arc, which serves no door to hand; the tablet's old harbor goes for
+  // the one it is now.
   expect(handsOf(arc.command)).toEqual({
-    "phone@arc": ["devbox", "harbor"],
+    "phone@arc": ["harbor", "devbox"],
     "tablet@arc": ["harbor"],
     "arc-browser@arc": ["harbor"],
     "harbor-window@arc": ["harbor"],
   })
+  const tablet = arc.command.mock.calls.find(
+    ([method, params]) =>
+      method === "devices.hand" &&
+      (params as { device: string }).device === "tablet@arc"
+  )![1] as { machines: { device: string }[] }
+  expect(tablet.machines).toEqual([
+    expect.objectContaining({ device: "tablet@harbor" }),
+  ])
   expect(handsOf(harbor.command)).toMatchObject({
     "phone@harbor": ["arc"],
     "harbor-window@harbor": ["arc"],
   })
 })
 
-test("a machine that does not answer is named, and lets nothing in", async () => {
-  const arc = holding("arc", [paired("phone", "arc")], "https://arc.ts.net")
+test("a machine that does not answer is named and lets nothing in, and one that refuses says why in its words", async () => {
+  const arc = holding(
+    "arc",
+    [paired("phone", "arc"), paired("tablet", "arc")],
+    "https://arc.ts.net"
+  )
   const away = {
     engine: {
       call: vi.fn(async () => {
@@ -273,9 +300,17 @@ test("a machine that does not answer is named, and lets nothing in", async () =>
     name: "devbox",
   }
   const harbor = holding("harbor", [], "https://harbor.ts.net")
+  harbor.command.mockImplementationOnce(async () => {
+    throw new Refused({
+      code: "conflict",
+      message: "This key is paired already, as iPhone.",
+    })
+  })
   expect(await bringIn(harbor.at, [arc.at, away])).toEqual({
-    brought: ["phone"],
+    brought: ["tablet"],
+    sent: [],
     missed: ["devbox"],
+    refused: ["harbor: This key is paired already, as iPhone."],
   })
   expect(away.engine.command).not.toHaveBeenCalled()
 })

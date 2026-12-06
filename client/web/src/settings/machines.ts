@@ -15,6 +15,7 @@ import { problem } from "@banda/ui/lib/words"
 import { awakeWords, buildName, type HostTest } from "@banda/core"
 import type { Serving } from "@banda/contract/devices"
 import { ELSEWHERE } from "../boot"
+import { type Brought, named } from "../devices/asking"
 import { factsWords, sameBuild } from "../machines/words"
 
 /** The ten icons, in the picker's order (decision 1). */
@@ -152,26 +153,26 @@ export function addedWords(
   return `Added ${named.name}. Written on it: ${written.join(" and ")}. Change it in its row.`
 }
 
-/** What a window says of the devices it let in on the machine `name` it
- * added, and of the machines that did not answer (ADR 0152, decision
- * 6); none where it let in none and missed none. */
+/** What a window says of what it did as the machine `name` it added
+ * answered (`bringIn`, ADR 0152, decision 6): the devices it let in
+ * there, that machine's window let in on the others, the machines that
+ * did not answer and those that refused; none where it did nothing. */
 export function broughtWords(
   name: string,
-  brought: readonly string[],
-  missed: readonly string[]
+  { brought, sent, missed, refused }: Brought
 ): string | undefined {
   const all = [
-    brought.length === 1 &&
-      `${brought[0]} reaches ${name} now, and ${name} it.`,
+    brought.length === 1 && `${brought[0]} reaches ${name} now.`,
     brought.length > 1 &&
-      `Your ${brought.length} other devices reach ${name} now, and ${name} them: ${LIST.format(brought)}.`,
+      `Your ${brought.length} other devices reach ${name} now: ${named(brought)}.`,
+    sent.length > 0 &&
+      `${name}'s window reaches your other machines now, as ${named(sent)}.`,
     missed.length > 0 &&
-      `${LIST.format(missed)} did not answer: let ${name} in there by its Allow.`,
+      `${named(missed)} did not answer: ${name} and your devices there are not let in on each other.`,
+    ...refused.map((one) => `Refused on ${one}`),
   ].filter(Boolean)
   return all.length > 0 ? all.join(" ") : undefined
 }
-
-const LIST = new Intl.ListFormat("en-GB", { type: "conjunction" })
 
 /** Why another machine's name and icon cannot be changed now: only its
  * engine writes them, and only while it is live. */
