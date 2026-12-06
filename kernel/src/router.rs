@@ -157,9 +157,6 @@ fn named<'a>(module: &dyn Module, method: &'a str, rest: &str) -> std::borrow::C
 }
 
 impl Kernel {
-    /// Whether the Person trusts the Project a pass keeps its caller in,
-    /// which lets an Agent manage it as they do (ADR 0162). The owner's
-    /// secret keeps them in none, and needs no trust.
     /// Whether a call of `module` is one a trusted Project's Agent manages
     /// in: a Project's module. The machine's (its devices, its Harnesses'
     /// keys, its updates) are no Project's to manage (ADR 0162).
@@ -167,6 +164,9 @@ impl Kernel {
         module.scope() == Scope::Project && self.trusts(only).await
     }
 
+    /// Whether the Person trusts the Project a pass keeps its caller in,
+    /// which lets an Agent manage it as they do (ADR 0162). The owner's
+    /// secret keeps them in none, and needs no trust.
     async fn trusts(&self, only: Option<ProjectId>) -> bool {
         match only {
             Some(only) => self

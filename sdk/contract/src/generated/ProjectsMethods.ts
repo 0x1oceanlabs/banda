@@ -36,25 +36,28 @@ listed: CallMethod<Nothing, ProjectList>,
  * scratch one, for a Thread in No Project, takes no name: its folder
  * is new under `scratch/`, and it is trusted. A named one is
  * trusted as `trusted` says, or else unless its folder looks
- * foreign (`projects.foreign`).
+ * foreign (`projects.foreign`); one an Agent makes is not, until
+ * its Person trusts it (ADR 0162, decision 3).
  */
 create: CommandMethod<CreateProject, ProjectSummary>, 
 /**
  * Adds a folder as a Project. A folder that already is one answers
  * that Project, back from the archive if it was there. A new one is
  * trusted as `trusted` says, or else unless its folder looks
- * foreign (`projects.foreign`).
+ * foreign (`projects.foreign`); one an Agent adds is not. An
+ * Agent's pass reaches only its own Project that way.
  */
 add: CommandMethod<AddProject, ProjectSummary>, 
 /**
  * The folders that match a path as it is typed, for the field
- * that picks a Project's folder. Only the owner browses.
+ * that picks a Project's folder.
  */
 browse: CallMethod<Browse, Browsed>, 
 /**
  * Whether a folder looks foreign, and why, for Add Project to ask
  * whether to trust it (ADR 0084, decision 13); one not made yet,
- * as it will be. It names the Project the folder already is.
+ * as it will be. It names the Project the folder already is, when
+ * the caller's pass reaches it.
  */
 foreign: CallMethod<OneFolder, Foreign>, 
 /**

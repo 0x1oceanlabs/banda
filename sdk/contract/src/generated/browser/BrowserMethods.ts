@@ -118,6 +118,8 @@ setup: CallMethod<Nothing, Setup>,
  * Runs what is not done of that setup, in order, and answers at
  * once; setup_watch says how it goes. Allow waits for the Person's
  * password in the system's own dialog, which Banda never sees.
+ * The machine's, as it runs programs as the Person: no Agent's,
+ * in a trusted Project either (ADR 0162).
  */
 setup_start: CallMethod<Nothing, Setup>, 
 /**

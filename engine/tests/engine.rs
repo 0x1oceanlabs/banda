@@ -1436,7 +1436,8 @@ fn an_agents_banda_acts_under_its_pass() {
         assert_eq!(threads["ok"]["tasks"][0]["id"], sent["task"], "{whose}");
 
         // Another Project is past its wall. Its Person trusts its own, so
-        // it makes and adds Projects as they do (ADR 0162).
+        // it makes and adds Projects as they do, which are not trusted
+        // until they say so (ADR 0162).
         let elsewhere = ["call", "agents.tasks", "--project", &home];
         let elsewhere = places.as_agent(variables, &elsewhere);
         assert_eq!(refusal(&elsewhere), "forbidden", "{whose}");
@@ -1446,6 +1447,8 @@ fn an_agents_banda_acts_under_its_pass() {
         let create = ["call", "projects.create", "--params", &named];
         let create = places.as_agent(variables, &create);
         assert!(create.status.success(), "{whose}: {create:?}");
+        let made: Value = serde_json::from_slice(&create.stdout).unwrap();
+        assert_eq!(made["ok"]["trusted"], json!(false), "{whose}");
         let folder = places.root.join(format!("added-{whose}"));
         std::fs::create_dir_all(&folder).unwrap();
         let folder = folder.display().to_string();

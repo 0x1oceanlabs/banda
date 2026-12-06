@@ -121,11 +121,12 @@ The kernel holds only what every module needs, and it names no module.
   Project itself (`Manage`) where its Person trusts the Project its pass
   keeps it in (ADR 0162): a Project's modules and `projects.*`, never the
   machine's or the window's. It never says what is trusted (`Trust`, nor
-  `trusted` in `projects.create` or `add`), nor what its Project's Agents
-  see (`sees_others`), decides
-  what an Agent asked a Person, nor runs programs as the Person, in a
-  terminal or as git's acts with their hooks (an Agent runs them through
-  its Harness); nobody else may do anything. Members and roles arrive here
+  `trusted: true` in `projects.create` or `add`: a Project it makes is not
+  trusted), nor what its Project's Agents see (`sees_others`), and its pass
+  names no other Project, by ID or by folder, until ADR 0162's step 2. It
+  never decides what an Agent asked a Person, nor runs programs as the
+  Person (`Run`: a terminal, git's acts with their hooks, the browser's
+  setup), which it runs through its Harness; nobody else may do anything. Members and roles arrive here
   later.
 - **The Project wall** (ADR 0019, decision 2). A caller with an Agent's
   pass calls, subscribes and streams only in that pass's Project. The

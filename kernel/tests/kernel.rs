@@ -2622,9 +2622,15 @@ async fn an_agent_of_a_trusted_project_manages_it_but_widens_no_reach() {
     // Its own Project's settings are its to change, as its Person's are.
     let pinned = projects("update", json!({ "project": work.id, "pinned": true })).await;
     assert_eq!(pinned.unwrap()["pinned"], json!(true));
-    // It makes a Project, which is trusted as a new folder is.
+    // It makes a Project, which is not trusted until its Person says so,
+    // and may say so itself.
     let made = projects("create", json!({ "name": "Made" })).await.unwrap();
-    assert_eq!(made["trusted"], json!(true));
+    assert_eq!(made["trusted"], json!(false));
+    let plain = json!({ "name": "Plain", "trusted": false });
+    assert_eq!(
+        projects("create", plain).await.unwrap()["trusted"],
+        json!(false)
+    );
 
     // What widens an Agent's reach is the Person's to say.
     let forbidden = |answer: Result<Value, Refusal>| answer.unwrap_err().code == Code::Forbidden;
@@ -2637,12 +2643,19 @@ async fn an_agent_of_a_trusted_project_manages_it_but_widens_no_reach() {
     let seeing = json!({ "project": work.id, "sees_others": true });
     assert!(forbidden(projects("update", seeing).await));
 
-    // Another Project is past its wall still (ADR 0162, plan step 2).
+    // Another Project is past its wall still (ADR 0162, plan step 2): by
+    // its ID, by its folder, and in what a folder is said to be.
     let renamed = json!({ "project": other.id, "name": "Mine" });
     assert!(forbidden(projects("update", renamed).await));
     let removed = json!({ "project": other.id });
     assert!(forbidden(projects("remove", removed).await));
     assert!(kernel.project(other.id).await.is_ok());
+    let theirs = json!({ "folder": other.folder });
+    assert!(forbidden(projects("add", theirs.clone()).await));
+    let looked = projects("foreign", theirs).await.unwrap();
+    assert_eq!(looked.get("project"), None, "{looked}");
+    let mine = projects("foreign", json!({ "folder": work.folder })).await;
+    assert_eq!(mine.unwrap()["project"], json!(work.id));
 }
 
 /// A pass made for a Thread's session names that Thread to the module a
