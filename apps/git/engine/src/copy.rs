@@ -51,8 +51,9 @@ impl Repo {
     /// Makes a Copy in `folder`, which is not there yet, on a new `branch`:
     /// from the tip of the default branch on its primary remote, fetched
     /// first as the Person's own git fetches, and as it is here when the
-    /// remote is out of reach; with no remote, from `HEAD`. A repository
-    /// with no commit has nothing to copy.
+    /// remote is out of reach; with no remote, from `HEAD`. Its branch
+    /// follows the remote's one. A repository with no commit has nothing to
+    /// copy.
     ///
     /// When git fails, nothing of the Copy stays, neither its folder nor
     /// its branch, so the same name can be tried again; but a worktree git
@@ -64,10 +65,17 @@ impl Repo {
         // The remote's copy of it, when there is one; a branch only here
         // is what `HEAD` is on, or behind it.
         let from = tip.filter(|tip| tip.full.starts_with("refs/remotes/"));
-        if let (Some(remote), Some(tip)) = (&remote, &from) {
-            let name = tip.name.strip_prefix(&format!("{remote}/"));
-            self.fetch_base(remote, name.unwrap_or(&tip.name)).await;
-        }
+        // The remote's branch the Copy's follows, as `git worktree add -b`
+        // from it sets: what its diffs and its ahead and behind count from.
+        let follows = match (&remote, &from) {
+            (Some(remote), Some(tip)) => {
+                let name = tip.name.strip_prefix(&format!("{remote}/"));
+                let name = name.unwrap_or(&tip.name).to_owned();
+                self.fetch_base(remote, &name).await;
+                Some((remote.clone(), name))
+            }
+            _ => None,
+        };
         let start = match &from {
             Some(tip) => tip.full.clone(),
             None => "HEAD".to_owned(),
@@ -92,6 +100,16 @@ impl Repo {
                 return Err(failed);
             }
             tracing::warn!(folder = %folder.display(), "a Copy was made, and its checkout's hook failed");
+        }
+        if let Some((remote, name)) = follows {
+            let merge = format!("refs/heads/{name}");
+            for (key, value) in [("remote", remote.as_str()), ("merge", merge.as_str())] {
+                let key = format!("branch.{branch}.{key}");
+                if let Err(error) = self.run(["config", &key, value], self.asked()).await {
+                    tracing::warn!(?error, "a Copy's branch follows nothing");
+                    break;
+                }
+            }
         }
         // What git ignores is in no checkout: the files the repository
         // names for a new Copy come from its own folder.
@@ -594,6 +612,19 @@ mod tests {
         assert_eq!(made.base, second, "the remote's tip, fetched");
         assert_eq!(made.from.as_deref(), Some("origin/main"));
         assert!(folder.join("b.txt").exists());
+        // It follows the remote's branch, so a diff from its upstream is
+        // its own work, and it pushes under its own name all the same.
+        assert_eq!(
+            sh(&folder, &["rev-parse", "--abbrev-ref", "@{upstream}"]),
+            "origin/main"
+        );
+        std::fs::write(folder.join("c.txt"), "three\n").unwrap();
+        sh(&folder, &["add", "."]);
+        sh(&folder, &["commit", "--quiet", "-m", "three"]);
+        assert_eq!(
+            sh(&folder, &["diff", "--name-only", "@{upstream}...HEAD"]),
+            "c.txt"
+        );
 
         // The remote out of reach: from its branch as it is here.
         sh(
