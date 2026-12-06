@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import type { Engine, ProjectSummary } from "@banda/contract"
-import { Spinner } from "@banda/ui/components/spinner"
 import { HostsContext, KeptHosts, onDevice, useOurs } from "@banda/core/react"
 import { useProjects } from "@banda/ui/hooks/use-projects"
 import { Previewers } from "@banda/ui/lib/previewers"
@@ -69,13 +68,9 @@ export function App({ engine }: { engine: Engine }) {
     [hosts, put]
   )
 
-  if (listed.state === "loading") {
-    return (
-      <div className="flex h-svh items-center justify-center">
-        <Spinner />
-      </div>
-    )
-  }
+  // Nothing drawn yet leaves the logo showing that the window starts
+  // (index.html).
+  if (listed.state === "loading") return null
   if (listed.state === "refused") {
     return (
       <p role="alert" className="p-6 text-ui text-muted-foreground">
@@ -90,7 +85,7 @@ export function App({ engine }: { engine: Engine }) {
   // The first Project is home until Banda makes a default one (ADR 0006);
   // one whose folder is missing opens nothing.
   const home = projects.find((project) => !project.missing && !project.scratch)
-  if (!machine) return <Spinner />
+  if (!machine) return null
   // Every Pane draws a file with the modules' previewers (ADR 0073),
   // every Slot's owner what the modules that run fill it with, and every
   // Pane's host weighs its acts by the window's (ADR 0106, law 3).
