@@ -282,14 +282,13 @@ const GROUPS = new Map(
       // A Body draws its first file, and the tables it says it draws.
       .filter((file, i) => !(section.Body && i === 0) && !file.drawn)
       .map((file) => {
+        // A key shows only once marked for a Person: one a file gains
+        // stays in the file, and in the search, until it is.
         const rows = rowsFor(file)
-        // Until each file's keys are marked (ADR 0149, step 3), a part
-        // of a file with no mark is drawn whole, as it was.
-        const marked = file.rest || rows.some((row) => row.person)
         return {
           file,
-          drawn: marked ? rows.filter((row) => row.person) : rows,
-          rest: marked ? rows.filter((row) => !row.person) : [],
+          drawn: rows.filter((row) => row.person),
+          rest: rows.filter((row) => !row.person),
         }
       })
     return [

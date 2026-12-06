@@ -19,7 +19,7 @@ pub struct AgentsSettings {
     /// Whether Agents may take a picture of this machine's screen.
     /// Everything on the screen is in it. Turning this off refuses new
     /// calls, including from Tasks already open. On when left out.
-    #[schemars(title = "Agents look at the screen")]
+    #[schemars(title = "Agents look at the screen", extend("x-person" = true))]
     pub enabled: Option<bool>,
 }
 

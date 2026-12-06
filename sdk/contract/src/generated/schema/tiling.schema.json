@@ -6,6 +6,7 @@
   "properties": {
     "flow": {
       "description": "Where a Pane opens. Solo here is the start for a device that has\nnot chosen: its key and the Flow on the bar turn it on one device.",
+      "x-person": true,
       "$ref": "#/$defs/Flow",
       "x-class": "shared"
     },

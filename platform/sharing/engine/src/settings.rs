@@ -22,10 +22,12 @@ pub const TEMPLATE: &str = include_str!("../sharing.toml");
 pub struct SharingSettings {
     /// Send problem reports: what broke in Banda, where in its code, and
     /// its version and system. Each problem once a day.
+    #[schemars(extend("x-person" = true))]
     pub problems: Option<bool>,
     /// Send usage counts: one summary a day of how many Tasks, Turns and
     /// Panes, by kind, and the country of the system's language. Never
     /// words, paths or names.
+    #[schemars(extend("x-person" = true))]
     pub usage: Option<bool>,
 }
 
