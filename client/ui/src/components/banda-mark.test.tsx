@@ -275,6 +275,46 @@ test("failed is a stop sign: eight rounded corners on a circle", () => {
   expect([...corners].sort()).toEqual([0, 1, 2, 3, 4, 5, 6, 7])
 })
 
+// The window draws the logo before any script runs, as a mask in
+// globals.css (`#splash`): its tiles are the logo's, the hat the lower
+// tile at the top, turned as the mark's at rest.
+test("the logo while the window starts has the logo's tiles", () => {
+  const css = readFileSync(
+    new URL("../styles/globals.css", import.meta.url),
+    "utf8"
+  )
+  const mask = decodeURIComponent(
+    /#splash::before \{[^}]*mask: url\("data:image\/svg\+xml,([^"]+)"\)/.exec(
+      css
+    )![1]!
+  )
+  const rects = (svg: string, quote: string) =>
+    [...svg.matchAll(/<rect([^>]*)>/g)].map(([, attributes]) => {
+      const of = (name: string) =>
+        new RegExp(`\\b${name}=${quote}([^${quote}]*)`).exec(attributes!)?.[1]
+      return {
+        x: of("x") ?? "0",
+        y: of("y") ?? "0",
+        width: of("width"),
+        height: of("height"),
+        rx: of("rx"),
+        transform: of("transform"),
+      }
+    })
+  const [tall, low] = rects(
+    renderToStaticMarkup(<BandaMark variant="logo" state="rest" />).replace(
+      /<defs>.*<\/defs>/s,
+      ""
+    ),
+    '"'
+  )
+  expect(rects(mask, "'")).toEqual([
+    tall,
+    low,
+    { ...low!, y: "0", transform: "rotate(-8 54 45)" },
+  ])
+})
+
 test("a Group's colour, and a lent tab's, is its Agent's state", () => {
   expect(groupState("working")).toBe("working")
   expect(groupState("asking")).toBe("asking")
