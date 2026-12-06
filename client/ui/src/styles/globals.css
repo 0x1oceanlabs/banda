@@ -1238,6 +1238,7 @@ a[data-file][data-kind="text"] {
   place-items: center;
   pointer-events: none;
 }
+/* So what loads draws nothing in #root, not even a box. */
 #root:not(:empty) + #splash {
   display: none;
 }
