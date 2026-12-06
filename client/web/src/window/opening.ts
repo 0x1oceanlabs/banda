@@ -39,7 +39,7 @@ export function openerOf({
   home,
   placing,
 }: {
-  drawer: Pick<ReturnType<typeof useDrawer>, "into">
+  drawer: Pick<ReturnType<typeof useDrawer>, "into" | "drawn">
   sheet: Pick<ReturnType<typeof useSheet>, "show">
   peek: Pick<ReturnType<typeof usePeek>, "peekNow" | "setPeek">
   change: ReturnType<typeof useTiling>["change"]
@@ -68,13 +68,19 @@ export function openerOf({
         : null
       const into = project ?? at?.project ?? projectIn(w) ?? home
       // Beside a Pane in a Copy of the same Project, it is in that Copy:
-      // the Pane it comes from, as a click in a tile or an Agent's
-      // Thread names it, else the one in focus, as a key's.
+      // the Pane it comes from, as a click in a tile, in the drawer or an
+      // Agent's Thread names it, else the one in focus, as a key's. One
+      // gone since, as a tile closed, names none.
       const origin = at?.from ?? how.from
       const spot = origin === undefined ? undefined : find(w, origin)
-      const near = spot
-        ? w.list[spot.workspace]?.columns[spot.column]?.entries[spot.entry]
-        : focused(w)
+      const near =
+        origin === undefined
+          ? focused(w)
+          : spot
+            ? w.list[spot.workspace]?.columns[spot.column]?.entries[spot.entry]
+            : drawer.drawn?.id === origin
+              ? drawer.drawn
+              : undefined
       if (near && near.project === into)
         pane = besideCopy(asked, copyOf(near.pane))
       // Toggled, the one in focus closes when it is this one.
