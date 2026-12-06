@@ -474,7 +474,10 @@ PR.
   is a column of the Task's row, so it outlives a turn, a restart and a
   change of account, and moves with the Task; `thread.planned` says each
   change, and the Task's view and the list's row carry it. It calls no
-  one and wakes nothing: of a Plan with steps not done that the last
+  one and wakes nothing, yet a step that waits holds its Task in Your
+  turn once seen, where `agents.toml`'s `waits-in-inbox` says so, as by
+  default (`Listed.held`, `CountedAs::Held`; `counted.json` has the
+  cases): of a Plan with steps not done that the last
   turn ended without, the Agent reads a line before the next message it
   gets, once (`plans::reminder`, the row's `plan_turn`). The Pane draws it as the details card's first
   section (`thread/TaskPlan.tsx`), where a step is a button that goes to

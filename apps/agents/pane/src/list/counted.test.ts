@@ -28,7 +28,8 @@ const COUNTS = Object.keys({
 
 /** The counts `banda status` adds a Thread to by what it counts as
  * (`AgentCounts::of` in counts.rs): what fails is in `asking`, and all
- * but work in `waiting`; one that woke from Later only there. In
+ * but work in `waiting`; one that woke from Later, or that a step of its
+ * Plan holds, only there. In
  * `COUNTS`' order. */
 const ADDS: Record<CountedAs, Count[]> = {
   working: ["working"],
@@ -36,6 +37,7 @@ const ADDS: Record<CountedAs, Count[]> = {
   failed: ["asking", "waiting"],
   done: ["done", "waiting"],
   woke: ["waiting"],
+  held: ["waiting"],
 }
 
 test("the shared cases are there", () => {
@@ -48,7 +50,8 @@ test("the shared cases are there", () => {
 test.each(cases)(
   "the bar counts a Task as banda status does: $case",
   ({ case: name, thread, counted }) => {
-    const listed = listedOf(thread, thread.harness)
+    // `agents.toml` holds a Task whose Plan waits, as by default.
+    const listed = listedOf(thread, thread.harness, undefined, true)
     const stand = standOf(listed, now)
     const bar = isAway(stand)
       ? []

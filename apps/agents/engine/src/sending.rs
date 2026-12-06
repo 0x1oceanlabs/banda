@@ -61,6 +61,14 @@ pub struct AgentsSettings {
     /// counts as seen: 0 at once. A click or a key in it counts at once (ADR 0096,
     /// decision 3).
     pub seen_after: Option<f64>,
+    /// A Task whose Plan has a step that waits for you stays in Your turn
+    /// after you saw it, until its Agent says the step waits no more (ADR
+    /// 0163, decision 6). Off, it goes to Open once seen, as any Task.
+    #[schemars(
+        title = "Keep a Task that waits for you in Your turn",
+        extend("x-person" = true)
+    )]
+    pub waits_in_inbox: Option<bool>,
     /// Every Agent reads them after Banda's own, on every Harness and
     /// account, as its Task starts or comes back. Markdown.
     // ADR 0165, decision 4.
@@ -92,6 +100,9 @@ pub struct Agents {
     pub enter: Enter,
     /// Seconds the focus stays on a Thread before it is seen; 0 at once.
     pub seen_after: f64,
+    /// A Task whose Plan has a step that waits for its Person stays in
+    /// Your turn after they saw it (ADR 0163, decision 6).
+    pub waits_in_inbox: bool,
     /// The account a new Thread starts on, by its entry's ID: none, the
     /// first one on (ADR 0093, decision 7).
     #[ts(optional)]
@@ -147,6 +158,7 @@ impl OneFile for AgentsSettings {
             start: None,
             models: None,
             seen_after: Some(SEEN_AFTER),
+            waits_in_inbox: Some(true),
             // No words of the Person's.
             instructions: Some(String::new()),
             signature: Some(SIGNATURE),
@@ -159,6 +171,7 @@ impl OneFile for AgentsSettings {
             start: self.start.or(under.start),
             models: self.models.or(under.models),
             seen_after: self.seen_after.or(under.seen_after),
+            waits_in_inbox: self.waits_in_inbox.or(under.waits_in_inbox),
             instructions: self.instructions.or(under.instructions),
             signature: self.signature.or(under.signature),
         }
@@ -186,6 +199,7 @@ impl OneFile for AgentsSettings {
                 .filter(|seconds| seconds.is_finite())
                 .unwrap_or(SEEN_AFTER)
                 .max(0.0),
+            waits_in_inbox: self.waits_in_inbox.unwrap_or(true),
             account: start.account,
             fallback: start.fallback,
         }
@@ -268,6 +282,15 @@ pub fn start(file: &Path, harness: &str) -> Start {
     let read = banda_look::file::read_at::<AgentsSettings>(file);
     let start = read.and_then(|settings| settings.start?.harnesses.remove(harness));
     start.unwrap_or_default()
+}
+
+/// Whether the `agents.toml` in the folder `config` keeps a Task whose
+/// Plan waits for its Person in Your turn (ADR 0163, decision 6): as by
+/// default when it does not say, or is not there.
+pub fn waits_in_inbox(config: &Path) -> bool {
+    banda_look::file::read_at::<AgentsSettings>(&config.join(AgentsSettings::NAME))
+        .and_then(|settings| settings.waits_in_inbox)
+        .unwrap_or(true)
 }
 
 /// What `file` has a session told as it opens: whether its Agent signs

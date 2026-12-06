@@ -397,6 +397,9 @@ From the audit (`2-code.md`):
     - It fixes the two bugs: an archived Thread is no Call, and the bar's
       Mark leaves out what is Later or archived.
     - "Waiting" means one thing: Your turn.
+    - Amended on 2026-12-06 (ADR 0163, decision 6): a Task whose Plan
+      has a step that waits for its Person is their turn too, once they
+      saw it, where `agents.toml` keeps it so.
 27. **A card is drawn from one row model**, `card.ts`: the sidebar, the
     bar's small inbox and the counts' list draw the same thing.
 

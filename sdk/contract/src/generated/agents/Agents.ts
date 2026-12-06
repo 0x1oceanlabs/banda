@@ -10,6 +10,11 @@ export type Agents = { enter: Enter,
  */
 seen_after: number, 
 /**
+ * A Task whose Plan has a step that waits for its Person stays in
+ * Your turn after they saw it (ADR 0163, decision 6).
+ */
+waits_in_inbox: boolean, 
+/**
  * The account a new Thread starts on, by its entry's ID: none, the
  * first one on (ADR 0093, decision 7).
  */

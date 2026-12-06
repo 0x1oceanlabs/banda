@@ -4504,7 +4504,7 @@ mod tests {
         let now = listed();
         assert_eq!(now.subagents, subs(1, 0, Some("Explore")));
         assert!(now.works());
-        assert_eq!(counted(&now, 0), Some(CountedAs::Working));
+        assert_eq!(counted(&now, 0, true), Some(CountedAs::Working));
 
         // One it started is not the Thread's to count.
         let mut nested = kept.lane(turn, Some(reviewer.id));
@@ -4525,7 +4525,7 @@ mod tests {
         let now = listed();
         assert_eq!(now.subagents, None);
         assert!(!now.works());
-        assert_eq!(counted(&now, 0), Some(CountedAs::Done));
+        assert_eq!(counted(&now, 0, true), Some(CountedAs::Done));
 
         // A new turn runs: what failed before it began is not counted, what
         // fails in it is.

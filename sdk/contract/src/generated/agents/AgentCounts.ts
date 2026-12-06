@@ -13,8 +13,9 @@ export type AgentCounts = {
  */
 working: number, 
 /**
- * Every Thread that waits for its Person: `asking`, `done`, and
- * what woke from Later by itself, unseen.
+ * Every Thread that waits for its Person: `asking`, `done`, what
+ * woke from Later by itself, unseen, and what a step of its Plan
+ * holds there.
  */
 waiting: number, 
 /**

@@ -89,7 +89,10 @@ function choicesOf(choices: readonly Choice[]): Choice[] {
 export function listedOf(
   thread: ListedThread,
   harness: string,
-  project?: ProjectId
+  project?: ProjectId,
+  /** `agents.toml` keeps a Task whose Plan waits for its Person in Your
+   * turn (ADR 0163, decision 6). */
+  holds = false
 ): Listed {
   const mark = markOf(thread)
   const { latest } = thread
@@ -135,6 +138,7 @@ export function listedOf(
       : {}),
     ...(thread.changed_lines ? { changedLines: thread.changed_lines } : {}),
     ...(planned ? { plan: planned } : {}),
+    ...(holds && planned?.waits ? { held: true as const } : {}),
     ...(thread.subagents || thread.crew
       ? { subagents: subagentsOf(thread.subagents, thread.crew) }
       : {}),

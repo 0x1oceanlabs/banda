@@ -287,7 +287,7 @@ mod tests {
         let look = resolved.look;
         assert_eq!(
             look.files["agents.toml"],
-            serde_json::json!({"enter": "queue", "seen_after": 2.5})
+            serde_json::json!({"enter": "queue", "seen_after": 2.5, "waits_in_inbox": true})
         );
         assert_eq!(look.settings["agents.toml"]["enter"].from.layer, "file");
         assert!(
@@ -520,7 +520,7 @@ mod classes {
             "agents.toml",
             &[
                 (Machine, &["start", "models", "signature"]),
-                (Shared, &["enter", "instructions"]),
+                (Shared, &["enter", "instructions", "waits-in-inbox"]),
                 // Not in the ADR's table: the device's, as in doubt.
                 (Device, &["seen-after"]),
             ],

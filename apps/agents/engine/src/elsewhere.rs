@@ -59,12 +59,14 @@ pub async fn cards(call: &Call) -> Vec<TaskCard> {
 pub const CARDS: usize = 50;
 
 /// `threads`, the Tasks of `project`, named `name`, as their cards, the
-/// latest `CARDS` of those not archived, at `now`.
+/// latest `CARDS` of those not archived, at `now`; one whose Plan waits
+/// for its Person is theirs once seen, where `holds` (`counts::counted`).
 pub fn cards_of(
     project: ProjectId,
     name: &str,
     threads: &[ListedThread],
     now: i64,
+    holds: bool,
 ) -> Vec<TaskCard> {
     let kept = threads.iter().filter(|task| !task.is_archived());
     let card = |task: &ListedThread| {
@@ -76,7 +78,7 @@ pub fn cards_of(
             project,
             project_name: name.to_owned(),
             harness: task.thread.harness.clone(),
-            state: counts::counted(task, now),
+            state: counts::counted(task, now, holds),
             plan: plan.map(|step| step.text.clone()),
             updated_at: task.thread.updated_at,
         }

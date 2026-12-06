@@ -72,6 +72,16 @@ in `~/Banda/artifacts/task-plan`, are marked _decided_.
    and the Question's. The Plan is where the Person looks, not what
    calls them.
 
+   One thing it does change, by a setting (Roma, 2026-12-06, amending
+   this decision and ADR 0098's decision 26): a Task whose Plan has a
+   step that waits stays in Your turn after its Person saw it, with the
+   look of one that asks, until its Agent says the step waits no more.
+   It still calls no one: no sound, no notice, no push. At work it
+   stands in Working, and unseen its turn's end says it, as before.
+   `waits-in-inbox` in `agents.toml` says it, on by default; off, a
+   Task goes to Open once seen, as any other. `banda status` counts it
+   among those that wait.
+
    Nor does Banda start a turn to have it kept (Roma, 2026-12-06). A
    Plan with steps not done, which the last turn ended without, may say
    what is no longer so: its Agent reads a line of that before the next

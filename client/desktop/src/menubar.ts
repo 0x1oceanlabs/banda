@@ -139,6 +139,7 @@ const STATE_WORDS: Record<CountedAs, string> = {
   failed: "Failed",
   done: "Done",
   woke: "Woke",
+  held: "Waits for you",
 }
 
 /** The longest title a row shows whole. */

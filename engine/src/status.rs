@@ -191,7 +191,7 @@ async fn status_line(places: &Places, pass: bool) -> Result<Status, Failure> {
                 // far as it said.
                 let mut lists = Lists::default();
                 if lists.read(&mut client).await.is_ok() {
-                    line.agents = lists.counts(banda_kernel::now_ms());
+                    line.agents = lists.counts(banda_kernel::now_ms(), holds(places));
                 }
                 (line, named)
             }
@@ -281,6 +281,12 @@ fn welcomed(line: Status, client: &Client) -> Status {
         apps: client.apps().to_vec(),
         ..line
     }
+}
+
+/// Whether a Task whose Plan waits for its Person stays in Your turn, as
+/// `agents.toml` says (ADR 0163, decision 6).
+fn holds(places: &Places) -> bool {
+    banda_agents::sending::waits_in_inbox(&places.config)
 }
 
 /// Whether the bar counts `project`'s Threads: the window shows it, as it
@@ -408,8 +414,9 @@ impl Lists {
             .flat_map(|list| &list.threads)
     }
 
-    /// Who works and who waits at `now`; nothing while a list is not read.
-    fn counts(&self, now: i64) -> Option<AgentCounts> {
+    /// Who works and who waits at `now`, a Task whose Plan waits for its
+    /// Person kept theirs where `holds`; nothing while a list is not read.
+    fn counts(&self, now: i64, holds: bool) -> Option<AgentCounts> {
         if self.unread {
             return None;
         }
@@ -421,7 +428,11 @@ impl Lists {
                 threads: &list.threads,
             })
         });
-        Some(AgentCounts::of(projects.collect::<Option<Vec<_>>>()?, now))
+        Some(AgentCounts::of(
+            projects.collect::<Option<Vec<_>>>()?,
+            now,
+            holds,
+        ))
     }
 }
 
@@ -537,7 +548,7 @@ pub(crate) async fn watch(
         match answering(places).await {
             Ok((running, client)) => {
                 idle = None;
-                if let Err(gone) = follow_engine(&running, client, lines, &system).await {
+                if let Err(gone) = follow_engine(places, &running, client, lines, &system).await {
                     return gone;
                 }
                 // It went, or broke off: looked for again in a moment.
@@ -583,6 +594,7 @@ struct Heard {
 /// goes. A second connection hears the facts, so none is lost while the
 /// first reads a list.
 async fn follow_engine(
+    places: &Places,
     running: &Running,
     mut reader: Client,
     lines: &mut impl Reader,
@@ -620,7 +632,7 @@ async fn follow_engine(
         }
         let ms = banda_kernel::now_ms();
         let status = Status {
-            agents: lists.counts(ms),
+            agents: lists.counts(ms, holds(places)),
             ..this_machine(line.clone(), system.clone(), named.clone())
         };
         lines.take(&status)?;
@@ -905,7 +917,7 @@ mod tests {
             Some("banda".into()),
             Listing::Read(list(json!([]))),
         );
-        assert_eq!(lists.counts(0), Some(AgentCounts::default()));
+        assert_eq!(lists.counts(0, true), Some(AgentCounts::default()));
         // Another build lists it in words this one does not read: say
         // nothing rather than that nobody works.
         let unread = serde_json::from_value::<ThreadList>(json!({ "threads": [{ "kind": 1 }] }));
@@ -914,17 +926,17 @@ mod tests {
             Some("notes".into()),
             Listing::Unread(unread.unwrap_err()),
         );
-        assert_eq!(lists.counts(0), None);
+        assert_eq!(lists.counts(0, true), None);
         assert_eq!(lists.at().collect::<Vec<_>>(), [(project, 7)], "followed");
         // Read once more, it counts again.
         lists.take(other, None, Listing::Read(list(json!([]))));
-        assert_eq!(lists.counts(0), Some(AgentCounts::default()));
+        assert_eq!(lists.counts(0, true), Some(AgentCounts::default()));
         // A Project the engine no longer lists goes.
         lists.take(other, None, Listing::Refused);
         assert_eq!(lists.at().count(), 1);
         // Nor are the Projects read.
         lists.unread = true;
-        assert_eq!(lists.counts(0), None);
+        assert_eq!(lists.counts(0, true), None);
     }
 
     #[test]

@@ -29,6 +29,11 @@
 # at once too.
 # seen-after = 2.5
 
+# A Task whose Plan has a step that waits for you stays in Your turn
+# after you saw it, until its Agent says the step waits no more (ADR
+# 0163). With false it goes to Open once seen, as any Task.
+# waits-in-inbox = true
+
 # Your words: what every Agent reads after Banda's own, on every Harness
 # and account, as its Task starts or comes back (ADR 0165). Markdown, up
 # to 16,000 characters.
