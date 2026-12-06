@@ -1,9 +1,10 @@
 /**
  * "Who" in a started Thread's row (ADR 0114, decision 4): the account it
  * runs on, by its emblem alone, and its use once past the warning. Its
- * menu: its Harness's accounts, which go on in the same session at one
- * click, then the other Harnesses, handed off to after a question above
- * the Message box. It draws {@link Who} and says what was picked.
+ * menu, {@link WhoMenu}: its Harness's accounts, which go on in the same
+ * session at one click, then the other Harnesses, handed off to after a
+ * question above the Message box. It draws {@link Who} and says what was
+ * picked.
  */
 import { useState } from "react"
 import { Button } from "@banda/ui/components/button"
@@ -21,7 +22,7 @@ import { CheckIcon } from "lucide-react"
 import { Docked } from "../entries/parts/Card"
 import type { Move } from "../thread/moves"
 import { FOOTER_CONTROL } from "./footer"
-import type { Who, WhoRow } from "./who"
+import type { Who, WhoGroup, WhoRow } from "./who"
 
 export function WhoPicker({
   who,
@@ -60,27 +61,34 @@ export function WhoPicker({
         )}
       </PopoverTrigger>
       <PopoverContent side="top" align="end" className="w-80 gap-0 p-1">
-        <Heading>{who.title}</Heading>
-        {who.same.map((row) => (
-          <Row key={row.move.harness.id} row={row} onPick={pick} />
-        ))}
-        {who.same.length > 1 && <Note>Goes on in the same session.</Note>}
-        {who.others.length > 0 && (
-          <>
-            <div className={MENU_SEPARATOR} />
-            <Heading>Hand off to another agent</Heading>
-            {who.others.map((row) => (
-              <Row key={row.move.harness.id} row={row} onPick={pick} />
-            ))}
-            <Note>Reads this Task's history and goes on from here.</Note>
-          </>
-        )}
+        <WhoMenu groups={who.groups} onPick={pick} />
       </PopoverContent>
     </Popover>
   )
 }
 
-export function Heading({ children }: { children: React.ReactNode }) {
+/** The menu of accounts, in groups: a started Task's, and a new one's in
+ * its phrase (ADR 0114, decisions 2 and 4). */
+export function WhoMenu({
+  groups,
+  onPick,
+}: {
+  groups: readonly WhoGroup[]
+  onPick: (row: WhoRow) => void
+}) {
+  return groups.map((group, i) => (
+    <div key={group.title} role="group" aria-label={group.title}>
+      {i > 0 && <div className={MENU_SEPARATOR} />}
+      <Heading>{group.title}</Heading>
+      {group.rows.map((row) => (
+        <Row key={row.move.harness.id} row={row} onPick={onPick} />
+      ))}
+      {group.note && <Note>{group.note}</Note>}
+    </div>
+  ))
+}
+
+function Heading({ children }: { children: React.ReactNode }) {
   return <div className={MENU_LABEL}>{children}</div>
 }
 
@@ -92,13 +100,7 @@ function Note({ children }: { children: React.ReactNode }) {
   )
 }
 
-export function Row({
-  row,
-  onPick,
-}: {
-  row: WhoRow
-  onPick: (row: WhoRow) => void
-}) {
+function Row({ row, onPick }: { row: WhoRow; onPick: (row: WhoRow) => void }) {
   const { move, about, used, warns, out, idle } = row
   return (
     <button

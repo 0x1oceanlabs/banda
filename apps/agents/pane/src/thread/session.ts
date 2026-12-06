@@ -761,6 +761,8 @@ export function useThreadSession({
     configure,
     /** Starts the new Thread on `next` instead. */
     startOn: (next: string) => update({ ...args, harness: next }),
+    /** The account a new Thread starts on, as its machine says. */
+    startsOn,
     /** Whether the Thread plans first, when its Harness offers plans. */
     plan: offer.plans ? settings?.plan : undefined,
     setPlan: (plan: boolean) => settings && configure({ ...settings, plan }),

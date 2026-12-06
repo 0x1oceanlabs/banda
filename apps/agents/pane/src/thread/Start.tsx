@@ -23,7 +23,7 @@ import { useNow } from "@banda/ui/hooks/use-now"
 import type { PaneState } from "@banda/ui/pane"
 import { ChevronDownIcon, MessageSquareIcon } from "lucide-react"
 import { ago } from "@banda/ui/lib/words"
-import { Heading, Row } from "../composer/WhoPicker"
+import { WhoMenu } from "../composer/WhoPicker"
 import type { WhoGroup } from "../composer/who"
 import { PHRASE_WORD } from "../settings/ThreadSettings"
 import type { HarnessView } from "@banda/contract/harnesses"
@@ -108,21 +108,13 @@ export function Start({
             <ChevronDownIcon className="text-muted-foreground" />
           </PopoverTrigger>
           <PopoverContent side="bottom" className="w-80 gap-0 rounded-card p-1">
-            {groups.map((group) => (
-              <div key={group.title} role="group" aria-label={group.title}>
-                <Heading>{group.title}</Heading>
-                {group.rows.map((row) => (
-                  <Row
-                    key={row.move.harness.id}
-                    row={row}
-                    onPick={() => {
-                      setOpen(false)
-                      onWho(row.move.harness.id)
-                    }}
-                  />
-                ))}
-              </div>
-            ))}
+            <WhoMenu
+              groups={groups}
+              onPick={(row) => {
+                setOpen(false)
+                onWho(row.move.harness.id)
+              }}
+            />
           </PopoverContent>
         </Popover>
         <span>in</span>
