@@ -268,7 +268,8 @@ same PR.
   tool had (`was`) runs that tool, unless another has the name now (ADR
   0138, decision 5). It adds `skill`,
   which it answers itself from the Banda skill. Its
-  `instructions` are the skill's brief (`platform/skill/BRIEF.md`), under
+  `instructions` are the skill's brief, its core's sections marked for it
+  (`<!-- brief -->` in `platform/skill/SKILL.md`, ADR 0165), under
   the 4,096 characters Claude Code keeps of them; the core and its topics
   come through `skill` (ADR 0037, decision 7). To a session that took the
   brief as its system prompt (ADR 0165), the engine starts it as
