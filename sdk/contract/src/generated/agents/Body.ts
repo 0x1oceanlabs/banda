@@ -25,7 +25,12 @@ export type Body = { "kind": "message", text: string, images: Array<Image>,
  * It answers what this Thread's Agent asked another Thread's
  * (ADR 0019); its author is that Thread's Agent.
  */
-answers?: boolean, } | { "kind": "thought", text: string, } | { "kind": "tool", title: string, 
+answers?: boolean, 
+/**
+ * Another Task's Agent tells it, and waits for no reply (ADR
+ * 0166, decision 5); its author is that Task's Agent.
+ */
+tells?: boolean, } | { "kind": "thought", text: string, } | { "kind": "tool", title: string, 
 /**
  * What a command does in its Harness's own words, as Claude Code
  * describes one; the Thread's line says it in place of the

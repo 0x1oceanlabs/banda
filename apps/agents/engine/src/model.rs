@@ -321,6 +321,9 @@ pub enum Opener {
     Asked,
     /// Another Thread's Agent answers what this Thread's Agent asked.
     Answered,
+    /// Another Task's Agent tells this one something, and waits for no
+    /// reply (ADR 0166, decision 5).
+    Tell,
     /// Banda told the Agent of a fact its Task waits on (ADR 0159): the
     /// turn's message is Banda's notice.
     Told,
@@ -346,7 +349,7 @@ impl Opener {
     pub fn by_person(self) -> bool {
         !matches!(
             self,
-            Opener::ByItself | Opener::Asked | Opener::Answered | Opener::Told
+            Opener::ByItself | Opener::Asked | Opener::Answered | Opener::Tell | Opener::Told
         )
     }
 }
@@ -682,6 +685,11 @@ pub enum Body {
         #[ts(as = "Option<bool>", optional)]
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         answers: bool,
+        /// Another Task's Agent tells it, and waits for no reply (ADR
+        /// 0166, decision 5); its author is that Task's Agent.
+        #[ts(as = "Option<bool>", optional)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        tells: bool,
     },
     Thought {
         text: String,
@@ -1745,6 +1753,11 @@ pub enum Fact {
         #[ts(as = "Option<bool>", optional)]
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         answers: bool,
+        /// Another Task's Agent tells it, and waits for no reply (ADR
+        /// 0166, decision 5); its author is that Task's Agent.
+        #[ts(as = "Option<bool>", optional)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        tells: bool,
     },
     /// A message into the turn that runs, which it joins instead of
     /// queuing one; or a waiting message a Person sent now. It reads after

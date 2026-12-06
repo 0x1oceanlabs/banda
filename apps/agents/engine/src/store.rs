@@ -1131,7 +1131,7 @@ pub struct Turn {
 impl Turn {
     /// The Thread that waits for this turn's answer, if one does.
     pub fn answers(&self) -> Option<ThreadId> {
-        self.from_thread.filter(|_| self.opener != Opener::Answered)
+        (self.from_thread).filter(|_| !matches!(self.opener, Opener::Answered | Opener::Tell))
     }
 }
 
@@ -2431,11 +2431,12 @@ pub fn asker_of_item(
 pub fn askers_waiting_on(sql: &Connection, thread: ThreadId) -> Result<Vec<Asker>, Error> {
     let mut statement = sql.prepare_cached(
         "SELECT a.asker FROM agents_askers a JOIN agents_turns t ON t.id = a.turn
-         WHERE t.thread = ?1 AND t.opener != ?2 AND t.state IN (?3, ?4)",
+         WHERE t.thread = ?1 AND t.opener NOT IN (?2, ?3) AND t.state IN (?4, ?5)",
     )?;
     let ongoing = [TurnState::Queued, TurnState::Running].map(word);
+    let [answered, tell] = [Opener::Answered, Opener::Tell].map(word);
     let rows = statement.query_map(
-        params![thread, word(Opener::Answered), ongoing[0], ongoing[1]],
+        params![thread, answered, tell, ongoing[0], ongoing[1]],
         |row| column(row, 0),
     )?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -2607,15 +2608,17 @@ pub fn waiting_for(sql: &Connection, thread: ThreadId) -> Result<Vec<ThreadId>, 
              SELECT ?1
              UNION
              SELECT t.from_thread FROM agents_turns t JOIN up ON t.thread = up.thread
-             WHERE t.from_thread IS NOT NULL AND t.opener != ?2 AND t.state IN (?3, ?4)
+             WHERE t.from_thread IS NOT NULL AND t.opener NOT IN (?2, ?3)
+               AND t.state IN (?4, ?5)
          )
          SELECT thread FROM up WHERE thread != ?1",
     )?;
     let ongoing = [TurnState::Queued, TurnState::Running].map(word);
-    let answered = word(Opener::Answered);
-    let rows = statement.query_map(params![thread, answered, ongoing[0], ongoing[1]], |row| {
-        row.get(0)
-    })?;
+    let [answered, tell] = [Opener::Answered, Opener::Tell].map(word);
+    let rows = statement.query_map(
+        params![thread, answered, tell, ongoing[0], ongoing[1]],
+        |row| row.get(0),
+    )?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
@@ -3783,6 +3786,7 @@ mod tests {
             text: "Hi".to_owned(),
             images: Vec::new(),
             answers: false,
+            tells: false,
         });
         let own = old(Body::Notice {
             text: "It went on by itself.".to_owned(),
@@ -4180,6 +4184,7 @@ mod tests {
                     text: "Shot".into(),
                     images: vec![image.clone()],
                     answers: false,
+                    tells: false,
                 }
             };
             let item = Item {
@@ -4279,6 +4284,7 @@ mod tests {
             text: text.into(),
             images: Vec::new(),
             answers: false,
+            tells: false,
         }
     }
 
@@ -5009,6 +5015,7 @@ mod tests {
             text: "Look".into(),
             images: vec![shot.clone(), shown.clone()],
             answers: false,
+            tells: false,
         });
         insert_item(&sql, gone, &message, None).unwrap();
         for one in [&shot, &shown] {
@@ -5019,6 +5026,7 @@ mod tests {
             text: "Look".into(),
             images: vec![shown.clone()],
             answers: false,
+            tells: false,
         });
         insert_item(&sql, fork, &copy, None).unwrap();
         let turn = Turn {
@@ -5122,6 +5130,7 @@ mod tests {
                 text: "Hi apples".to_owned(),
                 images: vec![image.clone()],
                 answers: false,
+                tells: false,
             },
         };
         insert_item(sql, summary.id, &message, None).unwrap();
@@ -5284,6 +5293,7 @@ mod tests {
                 text: "Hi".to_owned(),
                 images: vec![image],
                 answers: false,
+                tells: false,
             },
         };
         insert_item(sql, fork.id, &message, None).unwrap();
@@ -5431,6 +5441,7 @@ mod tests {
                 text,
                 images: Vec::new(),
                 answers: false,
+                tells: false,
             };
             Value::Text(json(&body).unwrap())
         };

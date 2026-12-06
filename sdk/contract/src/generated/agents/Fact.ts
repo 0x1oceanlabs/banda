@@ -67,7 +67,12 @@ copy?: string, } } | { "kind": "message.posted", "payload": { item: ItemId, turn
  * It answers what this Thread's Agent asked another Thread's
  * (ADR 0019); its author is that Thread's Agent.
  */
-answers?: boolean, } } | { "kind": "message.steered", "payload": { item: ItemId, turn: TurnId, text: string, images: Array<Image>, } } | { "kind": "message.edited", "payload": { item: ItemId, text: string, } } | { "kind": "turn.started", "payload": { turn: TurnId, 
+answers?: boolean, 
+/**
+ * Another Task's Agent tells it, and waits for no reply (ADR
+ * 0166, decision 5); its author is that Task's Agent.
+ */
+tells?: boolean, } } | { "kind": "message.steered", "payload": { item: ItemId, turn: TurnId, text: string, images: Array<Image>, } } | { "kind": "message.edited", "payload": { item: ItemId, text: string, } } | { "kind": "turn.started", "payload": { turn: TurnId, 
 /**
  * The Harness entry, the account, it runs on (ADR 0078, decision
  * 2). Older logs leave it out.

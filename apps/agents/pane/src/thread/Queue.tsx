@@ -140,6 +140,7 @@ function WaitingMessage({
           <Writer
             thread={writer}
             answers={body.answers}
+            tells={body.tells}
             align="end"
             onOpen={onOpenThread}
           />

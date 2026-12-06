@@ -63,6 +63,7 @@ import type { TakePiece } from "./TakePiece";
 import type { TaskCard } from "./TaskCard";
 import type { TaskEntries } from "./TaskEntries";
 import type { TaskStep } from "./TaskStep";
+import type { Tell } from "./Tell";
 import type { ThreadList } from "./ThreadList";
 import type { ThreadView } from "./ThreadView";
 import type { ThreadsDoing } from "./ThreadsDoing";
@@ -177,11 +178,19 @@ doing: StreamMethod<Nothing, ThreadsDoing>,
  * Person's Projects on this machine, or starts a new Task on a
  * Harness. Its Agent reads that the message is from your Task's
  * Agent, not its Person; when the turn it asks for ends, its last
- * reply comes back to your Task by itself. A message waits its
- * turn in a Task that works; a Person's with `steer` joins the
- * turn that runs.
+ * reply comes back to your Task by itself: with no answer to
+ * get, `tell` instead. A message waits its turn in a Task that
+ * works; a Person's with `steer` joins the turn that runs.
  */
 send: CommandMethod<Send, Sent>, 
+/**
+ * Tells a Task something, of this Project or of another of your
+ * Person's Projects on this machine, with no reply asked: none
+ * comes back, and your Task waits for nothing. Its Agent reads
+ * that it is from your Task's Agent, not its Person, in a turn
+ * of its own, behind the one that runs. To get an answer, `send`.
+ */
+tell: CommandMethod<Tell, Sent>, 
 /**
  * What another Project's Agent asks a Task of this Project,
  * carried here by its engine (ADR 0166): it arrives from no one

@@ -2559,6 +2559,18 @@ test("an Agent starts a Thread, its answer comes back, and each names the other'
   await asked.getByRole("button", { name: "Asked by hello" }).click()
   const hello = page.getByRole("region", { name: "hello" })
   await expect(hello).toHaveAttribute("data-focused", "true")
+
+  // The Agent of "look around" tells "hello" something, with no reply
+  // asked (ADR 0166, decision 5): the message says who told it.
+  const { tasks } = (await agentAnswers(window, "tasks", {})) as {
+    tasks: { id: string; title: string }[]
+  }
+  const first = tasks.find((task) => task.title === "hello")!
+  await agentSays(window, "tell", { task: first.id, text: "all clear" })
+  await expect(
+    hello.getByRole("button", { name: "Told by look around" })
+  ).toBeVisible()
+  await page.screenshot({ path: "test-results/18k-told-by.png" })
 })
 
 test("an Agent shows a Visual in its Thread: its page runs apart from Banda, in the look's colours, as tall as it is", async () => {

@@ -123,6 +123,10 @@ pub enum Said {
         #[ts(as = "Option<bool>", optional)]
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         answers: bool,
+        /// Another Task's Agent tells it, and waits for no reply.
+        #[ts(as = "Option<bool>", optional)]
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        tells: bool,
     },
     Tool {
         /// On one line: a long one keeps its start and its end.
@@ -327,6 +331,7 @@ fn said(body: &Body, kept: &Kept) -> Option<Said> {
             text,
             images,
             answers,
+            tells,
         } => {
             let (text, left_out) = middle_out(text, TEXT);
             Said::Message {
@@ -334,6 +339,7 @@ fn said(body: &Body, kept: &Kept) -> Option<Said> {
                 left_out,
                 images: (!images.is_empty()).then_some(count(images.len())),
                 answers: *answers,
+                tells: *tells,
             }
         }
         Body::Tool {

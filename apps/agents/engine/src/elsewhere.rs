@@ -123,6 +123,10 @@ pub struct Asked {
     text: String,
     asker: Asker,
     trusted: bool,
+    /// It tells, and waits for no reply.
+    #[serde(default)]
+    #[ts(optional, as = "Option<bool>")]
+    tells: bool,
 }
 
 /// What `answered` takes: the answer for `thread`, from `answerer`.
@@ -148,12 +152,14 @@ struct Answer {
 }
 
 /// The Agent of the call's Task asks `thread` of `project`, another
-/// Project of this machine: only with words, into a Task there is.
-pub async fn ask(
+/// Project of this machine, or tells it, as `opener` says: only with
+/// words, into a Task there is.
+pub async fn write_to(
     call: &Call,
     project: ProjectId,
     thread: ThreadId,
     message: Message,
+    opener: Opener,
 ) -> Result<Sent, Refusal> {
     let Participant::Agent(agent) = call.participant() else {
         return Err(Refusal::invalid(
@@ -188,6 +194,7 @@ pub async fn ask(
             answers: None,
         },
         trusted: here.trusted(),
+        tells: opener == Opener::Tell,
     };
     let params = serde_json::to_value(&asked).map_err(|_| Refusal::internal())?;
     let sent = here
@@ -209,6 +216,7 @@ pub async fn asked(call: Call, asked: Asked) -> Result<Sent, Refusal> {
         text,
         asker,
         trusted,
+        tells,
     } = asked;
     let author = from_elsewhere(&call, Some(asker.place.project))?;
     // Until its Person can hold such a message to say yes to (ADR 0166,
@@ -223,10 +231,15 @@ pub async fn asked(call: Call, asked: Asked) -> Result<Sent, Refusal> {
     call.command(move |tx| {
         let title = (store::title(tx.sql(), thread)?)
             .ok_or_else(|| Refusal::not_found("There is no such Task."))?;
+        let asks = store::asks(tx.sql(), thread)?;
+        let from = asker.place.thread;
+        // What is told waits for nothing: `send` holds its rule.
+        if tells {
+            return write(tx, author, thread, text, (Opener::Tell, asker));
+        }
         // A Task's ID is no other Project's: the chain is read by it.
         let waiting: Vec<ThreadId> = asker.chain.iter().map(|place| place.thread).collect();
-        let asks = store::asks(tx.sql(), thread)?;
-        rules::to_thread::may_write(asker.place.thread, thread, &title, asks, &waiting)?;
+        rules::to_thread::may_write(from, thread, &title, asks, &waiting)?;
         write(tx, author, thread, text, (Opener::Asked, asker))
     })
     .await

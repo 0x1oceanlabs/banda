@@ -6,4 +6,8 @@ import type { ThreadId } from "./ThreadId";
  * What `asked` takes: the message for `thread`, from `asker`, and
  * whether the Person trusts the Project it comes from.
  */
-export type Asked = { thread: ThreadId, text: string, asker: Asker, trusted: boolean, };
+export type Asked = { thread: ThreadId, text: string, asker: Asker, trusted: boolean, 
+/**
+ * It tells, and waits for no reply.
+ */
+tells?: boolean, };

@@ -6551,6 +6551,13 @@ async fn threads_one_thread_send_show_visual_and_preview_visual_are_an_agents_to
         show["schema"]["required"],
         json!(["html", "title", "height"])
     );
+    // `tell`: a Task, its Project when it is another, and words.
+    let tell = tools.as_array_mut().unwrap().pop().unwrap();
+    assert_eq!(
+        (&tell["name"], &tell["method"]),
+        (&json!("tell"), &json!("agents.tell"))
+    );
+    assert_eq!(tell["schema"]["required"], json!(["task", "text"]));
     let send = tools.as_array_mut().unwrap().pop().unwrap();
     assert_eq!(
         (&send["name"], &send["method"]),
@@ -7329,6 +7336,53 @@ async fn an_agent_asks_a_task_of_another_project_and_its_answer_comes_back() {
     home.call(agent_b, "agents.send", to(&a, work.project, "now then"))
         .await
         .unwrap();
+}
+
+#[tokio::test]
+async fn an_agent_tells_a_task_and_no_reply_comes_back() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let (a, va) = work.finish(None, "hello").await;
+    let (b, _) = home.finish(None, "hi there").await;
+    let (c, _) = work.finish(None, "good day").await;
+    let agent_a = agent_of(&va);
+    let code = |told: Result<Value, banda_kernel::Refusal>| told.unwrap_err().code;
+    let tells = |view: &ThreadView| {
+        let told = |item: &&Item| matches!(item.body, Body::Message { tells: true, .. });
+        view.items.iter().filter(told).count()
+    };
+
+    // A Task of its own Project, then one of another: each reads it in a
+    // turn of its own.
+    let note = json!({ "task": c, "text": "the build is green" });
+    let told = work.call(agent_a, "agents.tell", note.clone()).await;
+    assert_eq!(told.unwrap()["task"], c);
+    assert_eq!(tells(&work.until(&c, settled(2)).await), 1);
+    let there = json!({ "task": b, "project": home.project, "text": "the build is green" });
+    work.call(agent_a, "agents.tell", there).await.unwrap();
+    assert_eq!(tells(&home.until(&b, settled(2)).await), 1);
+    // No reply came back, and nothing held A meanwhile.
+    assert_eq!(work.until(&a, settled(1)).await.turns.len(), 1);
+
+    // Only an Agent tells, and not its own Task.
+    let person = work.call(work.person(), "agents.tell", note.clone()).await;
+    assert_eq!(code(person), Code::Invalid);
+    let own = json!({ "task": a, "text": "note" });
+    assert_eq!(
+        code(work.call(agent_a, "agents.tell", own).await),
+        Code::Invalid
+    );
+    // Ten in a row with no word of its Person, and the Task is theirs.
+    for _ in 1..10 {
+        work.call(agent_a, "agents.tell", note.clone())
+            .await
+            .unwrap();
+    }
+    let more = work.call(agent_a, "agents.tell", note.clone()).await;
+    assert_eq!(code(more), Code::Conflict);
+    work.finish(Some(&c), "go on").await;
+    work.call(agent_a, "agents.tell", note).await.unwrap();
 }
 
 #[tokio::test]
