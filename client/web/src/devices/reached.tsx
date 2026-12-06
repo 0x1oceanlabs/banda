@@ -6,6 +6,7 @@ import { useContext, useMemo } from "react"
 import type { Engine } from "@banda/contract"
 import type { DeviceKind } from "@banda/contract/devices"
 import { THIS_COMPUTER } from "@banda/ui/lib/outside"
+import type { KeptHosts } from "@banda/core"
 import {
   HostsContext,
   sameEach,
@@ -46,6 +47,23 @@ export function useReached(engine: Engine): readonly Reached[] {
     ],
     [engine, hosts, here, live]
   )
+}
+
+/** The machines `hosts` reaches now, this one first, by `engine` and
+ * `here`, its name: as `useReached`, read once, as when what a window
+ * does outlives its screen. */
+export function reachedNow(
+  hosts: KeptHosts,
+  engine: Engine,
+  here = THIS_COMPUTER
+): Reached[] {
+  return [
+    { engine, name: here },
+    ...liveNamed(hosts.get()).map((one) => {
+      const [key, name] = one.split("\n") as [string, string]
+      return { engine: hosts.engine(key), name }
+    }),
+  ]
 }
 
 /** Each live host's key and the name the window shows it by, as one

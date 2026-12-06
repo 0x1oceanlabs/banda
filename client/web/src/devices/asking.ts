@@ -10,10 +10,11 @@ import type { Engine } from "@banda/contract"
 import type {
   Ask,
   DeviceKind,
+  Listed,
   Machine,
   PairedDevice,
 } from "@banda/contract/devices"
-import { short } from "@banda/ui/lib/words"
+import { problem, short } from "@banda/ui/lib/words"
 
 /** A machine a window reaches: its engine, and what the window calls
  * it, "arc" or "this Mac". */
@@ -84,23 +85,27 @@ export async function spread(
  * `Machine` but the device it is there. */
 type DoorOf = Omit<Machine, "device">
 
-/** Where each machine of `machines` is reached, as it says its own host
- * key and door; none for one that serves its door nowhere, or does not
- * answer. Each is asked once. */
+/** Where `machine` is reached, as its list (`listed`) says its own host
+ * key and door, for a device's list of machines; none where it serves
+ * its door nowhere. */
+const doorIn = (
+  machine: Reached,
+  { host_key, doors }: Pick<Listed, "host_key" | "doors">
+): DoorOf | undefined => {
+  const door = doors?.[0]
+  return door === undefined ? undefined : { name: machine.name, host_key, door }
+}
+
+/** Where each machine of `machines` is reached; none for one that serves
+ * its door nowhere, or does not answer. Each is asked once. */
 async function doorsOf(
   machines: readonly Reached[]
-): Promise<Map<Reached, DoorOf>> {
+): Promise<Map<Reached, DoorOf | undefined>> {
   const said = await Promise.all(
     machines.map(async (machine) => {
       try {
-        const { host_key, doors } = await machine.engine.call(
-          "devices.list",
-          {}
-        )
-        const door = doors?.[0]
-        if (door === undefined) return undefined
-        const at: DoorOf = { name: machine.name, host_key, door }
-        return [machine, at] as const
+        const listed = await machine.engine.call("devices.list", {})
+        return [machine, doorIn(machine, listed)] as const
       } catch {
         return undefined
       }
@@ -109,16 +114,26 @@ async function doorsOf(
   return new Map(said.filter((one) => one !== undefined))
 }
 
-/** Hands a device, on each machine it `joined`, the others of them,
- * beside what it was handed before, which stays: by `doors`, where each
- * is reached, or as each says. One that says no door, or does not
- * answer, is left out; one that does not take the list, as an engine
- * from before it, keeps none, and the device reaches it alone there. */
+/** The most machines a device is handed, as the engine takes. */
+const HANDED_MOST = 16
+
+/**
+ * Hands a device, on each machine it `joined`, the others of them. Of
+ * what it was handed before, a machine `doors` names, which answered
+ * now, is as this says, and goes where the device is not paired there;
+ * one away now stays. `doors` is where each machine is reached, asked
+ * of `joined` when not given; one that says no door, or does not answer,
+ * is handed to none. One that does not take the list, as an engine from
+ * before it, keeps none, and the device reaches it alone there.
+ */
 async function hand(
   joined: readonly { machine: Reached; device: PairedDevice }[],
-  doors?: Map<Reached, DoorOf>
+  doors?: Map<Reached, DoorOf | undefined>
 ): Promise<void> {
   const where = doors ?? (await doorsOf(joined.map(({ machine }) => machine)))
+  const answered = new Set(
+    [...where.values()].flatMap((at) => (at ? [at.host_key] : []))
+  )
   const known = joined.flatMap(({ machine, device }): Machine[] => {
     const at = where.get(machine)
     return at ? [{ ...at, device: device.id }] : []
@@ -126,69 +141,70 @@ async function hand(
   await Promise.allSettled(
     joined.map(({ machine, device }) => {
       const others = known.filter((one) => one.device !== device.id)
-      // What it was handed before stays, but where it is now another.
-      const before = (device.machines ?? []).filter((one) =>
-        others.every((other) => other.host_key !== one.host_key)
+      const before = (device.machines ?? []).filter(
+        (one) => !answered.has(one.host_key)
       )
       return machine.engine.command("devices.hand", {
         device: device.id,
-        machines: [...before, ...others],
+        machines: [...others, ...before].slice(0, HANDED_MOST),
       })
     })
   )
 }
 
+/** What `bringIn` did: the devices it let in on the machine joined, by
+ * name; that machine's own window let in on the others, by its name
+ * there; the machines that did not answer; and those that refused, each
+ * with its words. */
+export type Brought = {
+  brought: string[]
+  sent: string[]
+  missed: string[]
+  refused: string[]
+}
+
 /**
  * Lets the Person's devices in on the machine `x` this window joined, and
- * x's own on the others (ADR 0152, decision 6), as Allow on every machine
- * does for one device:
+ * x's own window on the others (ADR 0152, decision 6), as Allow on every
+ * machine does for one device:
  *
  * - each paired on one of `others` and not on x, as a phone, a browser
  *   or another machine's window, is paired on x by the key it proved;
- * - each paired on x and on none of `others`, as x's own window, is
- *   paired on each of them.
+ * - x's own window (`here` there), where it is on none of `others`, is
+ *   paired on each of them. Nothing else of x goes out: a device someone
+ *   else paired there is not the Person's to spread.
  *
  * Each so let in is handed, on every machine of these where it is
- * paired, the others. Between `others` nothing changes: a device the
- * Person let in on one alone stays so. Says the devices let in, by
- * name, and the machines that did not answer.
+ * paired, the others (`hand`). Between `others` nothing changes: a device
+ * the Person let in on one alone stays so.
  */
 export async function bringIn(
   x: Reached,
   others: readonly Reached[]
-): Promise<{ brought: string[]; missed: string[] }> {
+): Promise<Brought> {
   const all = [x, ...others]
   const listed = await Promise.allSettled(
     all.map(({ engine }) => engine.call("devices.list", {}))
   )
-  const answered = all.filter((_, i) => listed[i]!.status === "fulfilled")
-  const missed = all
-    .filter((machine) => !answered.includes(machine))
-    .map(({ name }) => name)
+  const done: Brought = { brought: [], sent: [], missed: [], refused: [] }
+  const answered: Reached[] = []
+  const doors = new Map<Reached, DoorOf | undefined>()
   // Each device by its key, with where it is paired.
   const by = new Map<string, { machine: Reached; device: PairedDevice }[]>()
   listed.forEach((one, i) => {
-    if (one.status !== "fulfilled") return
+    const machine = all[i]!
+    if (one.status !== "fulfilled") return done.missed.push(machine.name)
+    answered.push(machine)
+    doors.set(machine, doorIn(machine, one.value))
     for (const device of one.value.devices)
-      by.set(device.key, [
-        ...(by.get(device.key) ?? []),
-        { machine: all[i]!, device },
-      ])
+      by.set(device.key, [...(by.get(device.key) ?? []), { machine, device }])
   })
-  const doors = await doorsOf(answered)
-  const brought: string[] = []
   for (const on of by.values()) {
-    const there = (machine: Reached) =>
-      on.some((one) => one.machine === machine)
-    const elsewhere = others.filter(there)
-    const to = there(x)
-      ? elsewhere.length === 0
-        ? others
-        : []
-      : elsewhere.length > 0
-        ? [x]
-        : []
-    const into = to.filter((machine) => answered.includes(machine))
+    const onX = on.find((one) => one.machine === x)
+    const elsewhere = on.some((one) => one.machine !== x)
+    const into = (
+      onX ? (onX.device.here && !elsewhere ? others : []) : [x]
+    ).filter((machine) => answered.includes(machine))
     if (into.length === 0) continue
     const { key, name, kind, origin } = on[0]!.device
     const paired = await Promise.allSettled(
@@ -198,16 +214,15 @@ export async function bringIn(
     )
     const added = into.flatMap((machine, i) => {
       const one = paired[i]!
-      return one.status === "fulfilled" ? [{ machine, device: one.value }] : []
+      if (one.status === "fulfilled") return [{ machine, device: one.value }]
+      done.refused.push(`${machine.name}: ${problem(one.reason)}`)
+      return []
     })
-    for (const [i, machine] of into.entries())
-      if (paired[i]!.status === "rejected" && !missed.includes(machine.name))
-        missed.push(machine.name)
     if (added.length === 0) continue
-    brought.push(name)
+    ;(onX ? done.sent : done.brought).push(name)
     await hand([...on, ...added], doors)
   }
-  return { brought, missed }
+  return done
 }
 
 const LIST = new Intl.ListFormat("en-GB", { type: "conjunction" })

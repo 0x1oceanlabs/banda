@@ -117,7 +117,7 @@ import {
   type Wrote,
 } from "./machines"
 import { bringIn } from "../devices/asking"
-import { useReached } from "../devices/reached"
+import { reachedNow } from "../devices/reached"
 import {
   buildWords,
   factsWords,
@@ -1502,13 +1502,6 @@ function AddMachine({
   claude: ClaudeThere
 }) {
   const kept = useContext(HostsContext)
-  // The machines this window reaches as one it added answers, which may
-  // be after Settings has gone: its Person's devices are let in there.
-  const machines = useReached(engine)
-  const reachedNow = useRef(machines)
-  useEffect(() => {
-    reachedNow.current = machines
-  })
   const reached = hosts.flatMap((one) => one.state.ssh ?? []).join(" ")
   // Read again as a machine comes or goes: none reached is suggested.
   const suggest = useCallback(
@@ -1544,9 +1537,11 @@ function AddMachine({
         if (!done) return
         setAdded({ name, ...done })
         const x = { engine: there, name: done.settled.named.name }
-        const others = reachedNow.current.filter((one) => one.engine !== there)
-        const { brought, missed } = await bringIn(x, others)
-        const words = broughtWords(x.name, brought, missed)
+        // As the window reaches them now, which may be after Settings went.
+        const others = reachedNow(kept, engine, here?.name).filter(
+          (one) => one.engine !== there
+        )
+        const words = broughtWords(x.name, await bringIn(x, others))
         setAdded({ name, ...done, ...(words && { brought: words }) })
       }
     )

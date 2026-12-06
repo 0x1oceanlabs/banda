@@ -493,15 +493,30 @@ test("the door's switch says how the machine's door on the tailnet stands, as it
   expect(servedWords("arc", false, undefined)).toBe(awayWords("arc"))
 })
 
-test("a machine added says the devices it let in there, and the machines that did not answer (ADR 0152, decision 6)", () => {
-  expect(broughtWords("harbor", [], [])).toBeUndefined()
-  expect(broughtWords("harbor", ["Roma's iPhone"], [])).toBe(
-    "Roma's iPhone reaches harbor now, and harbor it."
+test("a machine added says the devices it let in there, its window let in on the others, and the machines that did not answer or refused (ADR 0152, decision 6)", () => {
+  const none = { brought: [], sent: [], missed: [], refused: [] }
+  expect(broughtWords("harbor", none)).toBeUndefined()
+  expect(broughtWords("harbor", { ...none, brought: ["Roma's iPhone"] })).toBe(
+    "Roma's iPhone reaches harbor now."
   )
-  expect(broughtWords("harbor", ["Roma's iPhone", "arc", "Safari"], [])).toBe(
-    "Your 3 other devices reach harbor now, and harbor them: Roma's iPhone, arc and Safari."
+  expect(
+    broughtWords("harbor", {
+      ...none,
+      brought: ["Roma's iPhone", "arc", "Safari"],
+    })
+  ).toBe(
+    "Your 3 other devices reach harbor now: Roma's iPhone, arc and Safari."
   )
-  expect(broughtWords("harbor", [], ["devbox"])).toBe(
-    "devbox did not answer: let harbor in there by its Allow."
+  expect(broughtWords("harbor", { ...none, sent: ["harbor"] })).toBe(
+    "harbor's window reaches your other machines now, as harbor."
+  )
+  expect(
+    broughtWords("harbor", {
+      ...none,
+      missed: ["devbox"],
+      refused: ["arc: This key is paired already."],
+    })
+  ).toBe(
+    "devbox did not answer: harbor and your devices there are not let in on each other. Refused on arc: This key is paired already."
   )
 })
