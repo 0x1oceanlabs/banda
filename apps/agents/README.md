@@ -16,6 +16,7 @@ PR.
   machine's accounts and limits and the session's Harness, settings and
   offer. Its rules are pure (`who.ts`, `how.ts`, `thread/moves.ts`), and
   one menu of accounts (`WhoMenu`) serves the Message box and the phrase.
+  Its "how", `useHow`, is the account page's Starts with too.
 
 - **A Thread works in its Project's folder, or in a Copy of its own**
   (ADR 0145). `agents.send` with `copy: true` starts a new Task in a Copy
@@ -318,8 +319,9 @@ PR.
     out from Banda, so a new Banda
     moves its adapter; the window shows what is wrong in the file as in
     the look's. What a new Thread on each starts with, its mode, plan and
-    options, as the composer's bar shows them (`agents.defaults`), is
-    `agents.toml`'s `[start.<id>]`, set from the same bar in the settings,
+    options, as the Message box shows them (`agents.defaults`), is
+    `agents.toml`'s `[start.<id>]`, set on the account's page with the
+    Message box's own mode and model pickers,
     which writes it through the engine as the Person (ADR 0083):
     `harnesses.toml` says only how the Harnesses start (ADR 0040). Which
     account a new Thread starts on, `[start]`'s `account` and `fallback`,
