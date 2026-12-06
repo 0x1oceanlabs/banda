@@ -109,14 +109,13 @@ pub fn turn_ended(
 }
 
 /// `thread` goes from this Project, deleted or moved: the Tasks that wait
-/// on it wait no longer, as each is said, and what it waited on of this
-/// Project's Tasks stays with none.
+/// on it wait no longer, as each is said.
 pub fn task_gone(tx: &mut Tx<'_>, by: Participant, thread: ThreadId) -> Result<(), Error> {
     let subject = thread.to_string();
     for waiter in store::waiting(tx.sql(), TASK, &subject)? {
         wait(tx, by, waiter, TASK, &subject, false)?;
     }
-    store::drop_task_waits(tx.sql(), thread)
+    Ok(())
 }
 
 /// Hears one fact of an App about a subject of its own: a wait it asks
@@ -257,6 +256,16 @@ pub fn prompt(says: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_move_leaves_out_the_waits_on_this_projects_tasks_by_their_source() {
+        let tables = store::THREAD_TABLES.iter();
+        let (_, carried) = tables
+            .clone()
+            .find(|(table, _)| *table == "agents_waits")
+            .unwrap();
+        assert!(carried.contains(&format!("source != '{TASK}'")));
+    }
 
     #[test]
     fn long_news_is_cut_to_one_short_line() {

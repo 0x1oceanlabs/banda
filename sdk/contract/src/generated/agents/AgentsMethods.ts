@@ -390,7 +390,7 @@ wake: CommandMethod<WakeAsk, null>,
  * Waits for another Task of this Project: when a turn of it ends,
  * Banda tells you how, with the start of its last reply, in a
  * turn of your own, once. End your turn meanwhile, and never
- * poll; call it again for that Task's next turn. `works` says
+ * poll; call it again for that Task's next turn. `goes_on` says
  * whether a turn of it goes on now: when none does, you are told
  * as its next one ends. What you `send` a Task answers by itself,
  * with no `wait`.
