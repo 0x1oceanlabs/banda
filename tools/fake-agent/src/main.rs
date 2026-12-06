@@ -14,7 +14,8 @@
 //!   a question times out. `drinks` asks a second question, of any of its
 //!   choices, as a multiSelect asks. `shown`, it first shows `mock.png` of
 //!   the session's folder in a reply of its own, with a call before it and
-//!   one after the answer.
+//!   one after the answer. `marked`, it asks in markdown: `mock.png` under
+//!   the question, and code and the path of `sea.css` in a choice's words.
 //! - `which settings`: replies with the session's mode, model and brevity.
 //! - `which effort`: replies with the session's effort and whether it is fast.
 //! - `plan done`: in the plan mode, switches to accepting edits, as Claude
@@ -955,6 +956,10 @@ async fn turn(
                 &session,
                 words.contains("quickly"),
                 words.contains("drinks"),
+                words
+                    .contains("marked")
+                    .then(|| fake.setup(&session).folder)
+                    .as_deref(),
             )
             .await?
         } else {
@@ -1641,10 +1646,26 @@ async fn choose(
     session: &SessionId,
     quickly: bool,
     drinks: bool,
+    marked: Option<&std::path::Path>,
 ) -> Result<String, Error> {
+    let (asks, sea) = match marked {
+        Some(folder) => {
+            // The file its choice names is there, so its path is a link.
+            let sea = folder.join("sea.css");
+            let _ = std::fs::write(&sea, ":root { --sea: #2a6; }\n");
+            (
+                format!(
+                    "Which colour?\n\n![the mock]({})",
+                    folder.join("mock.png").display()
+                ),
+                format!("Like the sea: `--sea` in {}", sea.display()),
+            )
+        }
+        None => ("Which colour?".to_owned(), "Like the sea".to_owned()),
+    };
     let colour = StringPropertySchema::new().title("Colour").one_of(vec![
         EnumOption::new("Red", "Red"),
-        EnumOption::new("Blue", "Blue").description("Like the sea"),
+        EnumOption::new("Blue", "Blue").description(sea),
     ]);
     let other = StringPropertySchema::new().title("Other");
     let mut schema = ElicitationSchema::new()
@@ -1664,7 +1685,7 @@ async fn choose(
     }
     let scope = ElicitationSessionScope::new(session.clone()).tool_call_id("ask-1");
     let form = ElicitationFormMode::new(scope, schema);
-    let request = CreateElicitationRequest::new(form, "Which colour?");
+    let request = CreateElicitationRequest::new(form, asks);
     let asked = cx.send_request(request);
     if quickly {
         let give_up = asked.cancellation_handle();

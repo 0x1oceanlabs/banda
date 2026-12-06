@@ -23,6 +23,7 @@ import {
   type Said as Words,
 } from "../entries/parts/calls"
 import { isWorkKind, staysKind } from "../entries/kinds"
+import { PICTURE } from "../entries/parts/messageText"
 import {
   changes,
   type FileChange,
@@ -149,8 +150,6 @@ function shows(item: Item): boolean {
   return item.body.kind === "tool" && sawScreen(item.body)
 }
 
-/** A picture in a reply's words, as `![the bar, dark](/shots/bar.png)`. */
-const PICTURE = /!\[[^\]]*\]\([^)\s]+/
 /** Code in a reply, fenced or in a line: a picture named there is words.
  * `\x60` is the backtick, which the check of the Pane's words reads as a
  * string's start. */

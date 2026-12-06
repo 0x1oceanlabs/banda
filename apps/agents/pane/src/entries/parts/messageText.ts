@@ -5,6 +5,9 @@ import { KINDS } from "@banda/ui/lib/prompt"
 const LINES = 8
 const CHARACTERS = 600
 
+/** A picture in an Agent's words, as `![the bar, dark](/shots/bar.png)`. */
+export const PICTURE = /!\[[^\]]*\]\([^)]*\)/
+
 /** Whether `text` is long enough to show clamped. */
 export function clamped(text: string): boolean {
   if (text.length > CHARACTERS) return true

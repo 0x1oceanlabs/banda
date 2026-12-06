@@ -5,6 +5,7 @@
  * show.
  */
 import type { Item, Subagent, SubagentId } from "@banda/contract/agents"
+import { headline } from "../asking/asking"
 import { said } from "../entries/parts/calls"
 import { fileChange } from "../entries/parts/changes"
 import { parts as shownOf } from "../entries/parts/diff"
@@ -58,6 +59,8 @@ function wordsOf({ body }: Item): string {
     case "tool":
       return body.about ?? body.title
     case "question":
+      // Its line says its first line: Find marks no words it hides.
+      return headline(body.title)
     case "visual":
       return body.title
     case "issue":

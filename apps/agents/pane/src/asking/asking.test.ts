@@ -261,11 +261,38 @@ test("an answered form folds to its title, its answers opening from it", () => {
     state: "answered",
     answer: "submit",
   })
+  // One question says its answer at once.
   expect(foldedOf({ ...form, values: { base: "main" } })).toEqual({
-    kind: "answered",
-    text: "Answered: How should the PR be opened?",
+    kind: "chose",
+    text: "Chose main · How should the PR be opened?",
     values: [{ id: "base", title: "Base branch", value: "main" }],
   })
+  // Several say only that they were answered.
+  const two = [...form.form!, { ...form.form![0], id: "head", title: "Head" }]
+  expect(
+    foldedOf({ ...form, form: two, values: { base: "main", head: "main" } })
+      .text
+  ).toBe("Answered: How should the PR be opened?")
+  // What was typed stays behind the line: it may be a secret.
+  const typed = [
+    {
+      ...form.form![0],
+      title: "Token",
+      secret: true,
+      input: { kind: "text" as const },
+    },
+  ]
+  expect(
+    foldedOf({ ...form, form: typed, values: { base: "sk-live-1" } }).text
+  ).toBe("Answered: How should the PR be opened?")
+  // Asked in more than a line, it is named by its first.
+  expect(
+    foldedOf({
+      ...form,
+      title: "Which one?\n\n![the mock](/shots/mock.png)",
+      values: { base: "main" },
+    }).text
+  ).toBe("Chose main · Which one?")
   expect(foldedOf({ ...form, values: {} }).text).toBe(
     "Answered: How should the PR be opened? · nothing filled in"
   )
