@@ -240,20 +240,23 @@ export const problemsAnswers = (
   ],
   reopen: [none, (_, event) => Effect.sync(() => event.sender.reload())],
   started: [
-    Schema.Tuple([Schema.Number, Schema.Number]),
-    ([began, drawn]) =>
-      Effect.sync(() => console.info(startedWords(began, drawn))),
+    Schema.Tuple([Schema.Finite]),
+    ([drawn]) =>
+      Effect.sync(() => {
+        console.info(startedWords(drawn, first ? performance.now() : null))
+        first = false
+      }),
   ],
 })
 
-/** How long the window took to start, from the app's own start
- * (`performance.timeOrigin`, as main's process began) to its workspaces
- * drawn, and where its page began. */
-export function startedWords(
-  began: number,
-  drawn: number,
-  start = performance.timeOrigin
-): string {
-  const s = (at: number) => `${((at - start) / 1000).toFixed(2)} s`
-  return `banda: the window drew its workspaces ${s(drawn)} after Banda started; its page began at ${s(began)}`
+/** Whether no page has said it started yet in this process. */
+let first = true
+
+/** How long the window took to draw its workspaces, `drawn` ms after its
+ * page began; the first page of the process also from main's own start,
+ * `since` ms ago, on main's clock alone. */
+export function startedWords(drawn: number, since: number | null): string {
+  const s = (ms: number) => `${(ms / 1000).toFixed(2)} s`
+  const words = `banda: the window drew its workspaces ${s(drawn)} after its page began`
+  return since === null ? words : `${words}, ${s(since)} after Banda started`
 }

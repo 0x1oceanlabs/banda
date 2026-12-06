@@ -201,9 +201,9 @@ export const BRIDGE = bridge({
     /** Opens the page that asks again, as it opened, after it broke
      * (decision 2). */
     reopen: invoke(),
-    /** The page began at `began` and drew its workspaces at `drawn`, in
-     * ms since 1970: `window.log` says how long the start took. */
-    started: send<[began: number, drawn: number]>(),
+    /** The page drew its workspaces `drawn` ms after it began:
+     * `window.log` says how long the start took. */
+    started: send<[drawn: number]>(),
   },
   /** The Banda menu, as `banda menu [route]` opens it (ADR 0017). */
   menu: {

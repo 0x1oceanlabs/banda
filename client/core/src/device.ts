@@ -303,11 +303,11 @@ export interface Device extends Pick<PaneDevice, "has"> {
   }
   /** What broke in Banda (ADR 0039): `reopen` opens the page again as it
    * opened, after it broke (decision 2); `started` tells the desktop's
-   * log when the page began and drew its workspaces, in ms since 1970. */
+   * log the page drew its workspaces `drawn` ms after it began. */
   problems: {
     logs: () => void
     reopen: () => void
-    started: (began: number, drawn: number) => void
+    started: (drawn: number) => void
   }
   /** A folder of this device, as its own dialog picks one (ADR 0026). */
   folder: { pick: (at: string | null) => Promise<string | null> }

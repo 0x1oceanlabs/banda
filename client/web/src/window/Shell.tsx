@@ -94,7 +94,8 @@ export function Shell({
   const tiling = useTiling({ engine, machine, modules, home, flow, gone })
   const { ready, aside, workspaces, standing, drawnNow, change, glance } =
     tiling
-  // The start drew its workspaces (ADR 0039).
+  // The start drew its workspaces: the log says when, and it went well
+  // once it stays up (ADR 0039).
   useEffect(() => (ready ? drew(device) : undefined), [ready])
   // The sidebar: whether it shows, how wide, and over the Strip when the
   // window is narrow (sidebar.ts).

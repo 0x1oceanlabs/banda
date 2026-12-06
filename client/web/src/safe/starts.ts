@@ -53,14 +53,13 @@ export function wentWell(): void {
 
 let told = false
 
-/** This start drew its workspaces: `device` is told when the page began
- * and when it drew them, once a page, and the start went well once it
+/** This start drew its workspaces: `device` is told how long after the
+ * page began, once a page, and the start went well (`wentWell`) once it
  * stays up `WELL` ms. Gives back what stops that wait. */
 export function drew(device: Pick<Device, "problems">): () => void {
   if (!told) {
     told = true
-    const began = performance.timeOrigin
-    device.problems.started(began, began + performance.now())
+    device.problems.started(performance.now())
   }
   const well = setTimeout(wentWell, WELL)
   return () => clearTimeout(well)
