@@ -113,6 +113,10 @@ One change, one branch, one PR. Nothing is pushed straight to `main`.
 1. **Branch.** Each branch has its own worktree in
    `../banda-worktrees/<slug>`, never loose beside the main checkout:
    `git worktree add -b <kind>/<slug> ../banda-worktrees/<slug> origin/main`.
+   In Claude Code, then move the session into it with `EnterWorktree` and
+   that path, and out with `ExitWorktree` (`keep`) before the next one:
+   `/code-review` and `/simplify` read the diff of the folder the session
+   is in, not of the one a command `cd`s to.
 2. **Show it first**, if Roma will see the change ([below](#show-it-first)).
 3. **Build it**, and try it in the window if it shows there
    ([below](#see-what-you-changed)).
@@ -120,7 +124,8 @@ One change, one branch, one PR. Nothing is pushed straight to `main`.
    diff as a stranger would, for what is wrong and not for how it reads.
    In Claude Code that is `/code-review medium`, and `high` for the
    kernel, the contract, access and the fence. A change to documents,
-   mocks or tests alone skips this step.
+   mocks or tests alone skips this step; a small one does not. A review
+   that read another diff than yours has not run: run it again.
 5. **Simplify it**: look for what the code base has already, what can be
    shorter, and what sits at the wrong depth; in Claude Code,
    `/simplify`. After the review, so nothing is polished that will change.
