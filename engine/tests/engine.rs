@@ -1202,6 +1202,7 @@ fn an_agent_reaches_banda_through_banda_mcp() {
                 "settings_set",
                 "settings_reset",
                 "settings_rename",
+                "settings_get",
                 "problems",
                 "problem",
                 "find_issues",

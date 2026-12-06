@@ -5,7 +5,9 @@ action with its keys in force, and the lines of keys.toml that bind them,
 written as `banda settings set` writes after the look's checks. `banda keys`
 is its command; an Agent has its methods as tools. It writes the rest of
 Banda's settings for an Agent too, whose files are read-only behind the
-fence, and refuses what only the Person changes (ADR 0083). It reads a
+fence, and refuses what only the Person changes (ADR 0083), and says what
+a file says now, key by key and from where, as `banda settings get` does
+(ADR 0149). It reads a
 machine's own part of each settings file, and says as it changes, for a
 window of another device (ADR 0106).
 

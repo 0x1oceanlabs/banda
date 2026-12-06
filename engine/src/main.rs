@@ -590,6 +590,14 @@ enum SettingsCommand {
         file: String,
         key: String,
     },
+    /// Prints what a file says now, a key a line, with where each value
+    /// comes from: your file and its line, the theme, or Banda's own.
+    /// With KEY, that key, or the keys of that table (`sound`).
+    Get {
+        #[arg(value_parser = file_names())]
+        file: String,
+        key: Option<String>,
+    },
     /// Names one key otherwise, where it is, its value and comments kept:
     /// `rename keys.toml 'binds."Alt+J"' Alt+Q` gives a line another key.
     Rename {
@@ -1363,6 +1371,15 @@ fn settings(what: SettingsCommand) -> ExitCode {
         }
         SettingsCommand::Rename { file, key, to } => {
             report_done(apps::SETTINGS.rename(&places.config, &file, &key, &to))
+        }
+        SettingsCommand::Get { file, key } => {
+            match apps::SETTINGS.get(&places, &file, key.as_deref()) {
+                Ok(said) => {
+                    println!("{said}");
+                    ExitCode::SUCCESS
+                }
+                Err(why) => Failure::Refused(Refusal::invalid(why)).exit(),
+            }
         }
         SettingsCommand::Schema { export: true, .. } => {
             let folder = places.config.join("schemas");

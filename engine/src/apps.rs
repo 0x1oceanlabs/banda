@@ -303,9 +303,11 @@ mod build {
     /// Person sets for new Threads is kept as theirs (ADR 0083).
     pub fn keys(host: &HostContext<'_>) -> KeysModule {
         let modes = host.places.modes_chosen();
-        KeysModule::new(SETTINGS, host.places.config.clone()).tells(std::sync::Arc::new(
-            move |file, key, value| banda_agents::chosen_modes::chose(&modes, file, key, value),
-        ))
+        KeysModule::new(SETTINGS, host.places.config.clone())
+            .reading(look_places(host.places))
+            .tells(std::sync::Arc::new(move |file, key, value| {
+                banda_agents::chosen_modes::chose(&modes, file, key, value)
+            }))
     }
 
     /// This machine's name and icon, which the settings' `set` writes in

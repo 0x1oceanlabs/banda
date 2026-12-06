@@ -285,7 +285,7 @@ const GROUPS = new Map(
         const rows = rowsFor(file)
         // Until each file's keys are marked (ADR 0149, step 3), a part
         // of a file with no mark is drawn whole, as it was.
-        const marked = rows.some((row) => row.person)
+        const marked = file.rest || rows.some((row) => row.person)
         return {
           file,
           drawn: marked ? rows.filter((row) => row.person) : rows,

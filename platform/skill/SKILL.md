@@ -30,7 +30,10 @@ Pane of Banda's window.
 Banda is changed through text files, the same way the Person changes it.
 
 1. Read the topic for what you change, below.
-2. Change one key with `banda settings set <file> <key> <value>`, as
+2. See what a file says now with `banda settings get <file> [key]`
+   (the `settings_get` tool): a key a line, its value as the window has
+   it, and whether the Person's file, the theme or Banda's own says it.
+   Change one key with `banda settings set <file> <key> <value>`, as
    `banda settings set look.toml tile.border 3`, or take it out with
    `banda settings reset <file> <key>`: they keep every comment and other
    key, and refuse a value the file would not take. A Harness is named by

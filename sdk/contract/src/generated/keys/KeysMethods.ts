@@ -4,6 +4,7 @@ import type { Nothing } from "../Nothing";
 import type { StreamMethod } from "../StreamMethod";
 import type { Act } from "./Act";
 import type { Bind } from "./Bind";
+import type { GetSetting } from "./GetSetting";
 import type { Key } from "./Key";
 import type { Listed } from "./Listed";
 import type { ReadSetting } from "./ReadSetting";
@@ -86,6 +87,17 @@ settings_reset: CallMethod<ResetSetting, string>,
  * the key and for what it becomes.
  */
 settings_rename: CallMethod<RenameSetting, string>, 
+/**
+ * What one of Banda's settings files says now, as `banda settings
+ * get` does: each key a line, `sound.volume = 0.6  # your file,
+ * line 3`, its value as the window has it and where that comes
+ * from (your file, the theme, or Banda's own), then what is wrong
+ * in the file. With `key`, that key or the keys of that table. A
+ * file Banda only checks, as harnesses.toml, comes as it is
+ * written. Read before `settings_set`, and tell your Person what
+ * it was.
+ */
+settings_get: CallMethod<GetSetting, string>, 
 /**
  * This machine's part of one of Banda's settings files, as a
  * window of another device shows it: where the file is on this

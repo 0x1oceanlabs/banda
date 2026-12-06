@@ -286,6 +286,19 @@ pub struct ResetSetting {
     pub key: String,
 }
 
+/// A settings file to read, or one key or table of it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS, JsonSchema)]
+#[ts(export, export_to = "keys/")]
+pub struct GetSetting {
+    /// The file's name, as `look.toml`.
+    pub file: String,
+    /// A key, dotted as `sound.volume`, or a table, as `sound`; none for
+    /// every key of the file.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
+}
+
 /// A key of a settings file to name otherwise, its value kept.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS, JsonSchema)]
 #[ts(export, export_to = "keys/")]
@@ -424,6 +437,9 @@ pub struct KeysModule {
     /// Banda's settings, over the parts the engine hands them.
     settings: Settings,
     config: PathBuf,
+    /// Where the look is read from, as the window reads it: the config
+    /// folder, and the theme and the desktop a value may come from.
+    places: banda_look::Places,
     /// What hears each change the Person makes of a setting through the
     /// engine; none in a test that gives none.
     chose: Option<Chose>,
@@ -436,10 +452,17 @@ impl KeysModule {
     pub fn new(settings: Settings, config: PathBuf) -> Self {
         KeysModule {
             settings,
+            places: banda_look::Places::at(&config),
             config,
             chose: None,
             heard: Arc::new(watch::Sender::new(())),
         }
+    }
+
+    /// Reads the look from `places`, as the window does, where it reads
+    /// it only from the config folder.
+    pub fn reading(self, places: banda_look::Places) -> Self {
+        KeysModule { places, ..self }
     }
 
     /// Tells `chose` each change the Person makes of a setting through
@@ -538,6 +561,15 @@ impl KeysModule {
         Ok(format!("{key} is {to} in {file} now"))
     }
 
+    async fn settings_get(&self, _: Call, get: GetSetting) -> Result<String, Refusal> {
+        let settings = self.settings;
+        let places = self.places.clone();
+        tokio::task::spawn_blocking(move || settings.get(&places, &get.file, get.key.as_deref()))
+            .await
+            .map_err(|error| Refusal::invalid(error.to_string()))?
+            .map_err(Refusal::invalid)
+    }
+
     async fn settings_read(&self, _: Call, ask: ReadSetting) -> Result<SettingsRead, Refusal> {
         read::read(self.settings, &self.config, &ask.file)
     }
@@ -612,6 +644,15 @@ banda_kernel::methods! {
         /// `banda settings rename` does, with `settings_set`'s refusals for
         /// the key and for what it becomes.
         call settings_rename(RenameSetting) -> String, Write, tool "settings_rename";
+        /// What one of Banda's settings files says now, as `banda settings
+        /// get` does: each key a line, `sound.volume = 0.6  # your file,
+        /// line 3`, its value as the window has it and where that comes
+        /// from (your file, the theme, or Banda's own), then what is wrong
+        /// in the file. With `key`, that key or the keys of that table. A
+        /// file Banda only checks, as harnesses.toml, comes as it is
+        /// written. Read before `settings_set`, and tell your Person what
+        /// it was.
+        call settings_get(GetSetting) -> String, Read, tool "settings_get";
         /// This machine's part of one of Banda's settings files, as a
         /// window of another device shows it: where the file is on this
         /// machine, its keys with their values and where they come from,
