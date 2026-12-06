@@ -1210,8 +1210,10 @@ a[data-file][data-kind="text"] {
   ry: 6px;
 }
 /* Words a model writes now, as "Thinking of a title…" (ADR 0077,
-   decision 3): a light runs over them. */
-[data-shimmer] {
+   decision 3), and Banda's logo while the window starts: a light runs
+   over them. */
+[data-shimmer],
+#splash::before {
   --shimmer-dim: color-mix(in oklab, var(--muted-foreground) 55%, transparent);
   background: linear-gradient(
       90deg,
@@ -1220,9 +1222,30 @@ a[data-file][data-kind="text"] {
       var(--shimmer-dim) 80%
     )
     0 0 / 200% 100%;
+  animation: shimmer 1.2s linear infinite;
+}
+[data-shimmer] {
   background-clip: text;
   color: transparent;
-  animation: shimmer 1.2s linear infinite;
+}
+/* Banda's logo while the window starts (index.html): its three tiles at
+   rest, from the window's first frame until the page draws in #root. */
+#splash {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+#root:not(:empty) + #splash {
+  display: none;
+}
+#splash::before {
+  content: "";
+  width: calc(var(--spacing) * 16);
+  aspect-ratio: 1;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='42' height='100' rx='15'/%3E%3Crect x='52' y='55' width='48' height='45' rx='15'/%3E%3Crect x='52' width='48' height='45' rx='15' transform='rotate(-8 54 45)'/%3E%3C/svg%3E")
+    center / contain no-repeat;
 }
 @keyframes shimmer {
   from {
@@ -1233,7 +1256,8 @@ a[data-file][data-kind="text"] {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  [data-shimmer] {
+  [data-shimmer],
+  #splash::before {
     animation: none;
   }
 }
