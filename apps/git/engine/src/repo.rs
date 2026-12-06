@@ -230,6 +230,30 @@ impl Repo {
         parse::log(&ran.stdout).pop().ok_or(Failure(Reason::BadRef))
     }
 
+    /// Whether `branch` follows a branch of its own name, as a push makes
+    /// it. One that only started from another, as a Copy's from
+    /// `origin/main` (ADR 0145), is pushed nowhere yet: its upstream is
+    /// what diffs count from, never where it pushes or pulls.
+    pub async fn follows_own(&self, branch: &str) -> Result<bool, Failure> {
+        let merge = self.config(&format!("branch.{branch}.merge")).await?;
+        Ok(merge.as_deref() == Some(format!("refs/heads/{branch}").as_str()))
+    }
+
+    /// What [`Repo::porcelain`] says, with an upstream only when the
+    /// branch follows its own name ([`Repo::follows_own`]): what the git
+    /// Pane and `git.pull` read, so both say the same.
+    pub async fn porcelain_pushed(&self) -> Result<Porcelain, Failure> {
+        let mut said = self.porcelain().await?;
+        let own = match (&said.upstream, &said.branch) {
+            (Some(_), Some(branch)) => self.follows_own(branch).await?,
+            _ => false,
+        };
+        if !own {
+            (said.upstream, said.ahead, said.behind) = (None, None, None);
+        }
+        Ok(said)
+    }
+
     /// The branch, its upstream and what changed, as
     /// `status --porcelain=2 --branch` says them, each untracked file of
     /// its own, as a diff takes them in, and a submodule changed when its
