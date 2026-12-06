@@ -417,6 +417,10 @@ function project(state: ThreadState, event: Event): ThreadState {
     case "thread.unarchived":
     case "marks.moved":
       return next
+    // What it waits on shows where that is, as a pull request's row.
+    case "wait.set":
+    case "wait.ended":
+      return next
     // A deleted Thread's Panes close as the Window puts it away; until
     // then, what one shows stays as it was. A move to another Project is
     // the lists' too (ADR 0098): the window that moved the Thread puts its

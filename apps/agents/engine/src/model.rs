@@ -2181,6 +2181,14 @@ pub enum Fact {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         url: Option<String>,
     },
+    /// The Task waits on `subject` of the App `source`'s facts, as a
+    /// pull request by its address: its Agent is told the news of it
+    /// (ADR 0159, decision 2).
+    #[serde(rename = "wait.set")]
+    WaitSet { source: String, subject: String },
+    /// It waits on it no longer.
+    #[serde(rename = "wait.ended")]
+    WaitEnded { source: String, subject: String },
 }
 
 /// The version of every fact's payload today.

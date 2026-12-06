@@ -80,6 +80,22 @@ Evidence: [the research](../research/2026-12-06-a-task-that-wakes-on-an-event.md
      its subject and `thread`; `agents` tells that Task. A Later on a
      fact (decision 2) is what `later(on: …)` makes, and puts the Task
      away too.
+   - _Changed again on 2026-12-06_ (Roma, the same day: "one owner of
+     who waits"). Who waits on what is kept in one place, by `agents`,
+     as decision 1 said, and no longer by `pulls`:
+     - A fact of `pulls` is about the pull request, its subject by its
+       URL. It names no Task.
+     - `agents` keeps each wait: the Task, the App and the subject. News
+       about a subject is told every Task that waits on it. It says each
+       wait as its facts `wait.set` and `wait.ended`.
+     - An App asks for a wait and for its end as facts on the same road
+       as its news, so they come in order: `pulls` asks as an Agent or
+       Create PR makes a pull request, and ends it as the pull request is
+       let go of, merged or closed, after that news.
+     - `pulls` hears `agents`' two facts, and keeps a copy only to know
+       which pull request to read with no window open, and whose turn
+       its Pane shows. It writes that copy from nothing else.
+     - `later(on: …)` (decision 5) keeps its wait in the same place.
 
 5. **The Agent's door is `later`** (_decided_). `later` takes `on`:
    `later(on: { pull: "#595", until: "checks" | "merged" | "news" })`,

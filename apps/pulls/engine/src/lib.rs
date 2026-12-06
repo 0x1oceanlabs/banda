@@ -13,8 +13,9 @@
 //! list says why in plain words, and holds none it could not read.
 //!
 //! What changed between two reads it says as its facts, once (`news`,
-//! ADR 0159): one watched for its Task names that Task, and is read
-//! while it is open with no window open too.
+//! ADR 0159), about the pull request. Who waits on one the Tasks keep:
+//! this asks for the wait of a Task that made one, and one a Task waits
+//! on is read while it is open with no window open too.
 
 mod github;
 mod heard;
@@ -154,6 +155,10 @@ impl Module for Pulls {
             .listen(heard::PUSHES, project.hears(heard::PUSHES)?)
             .await?;
         tokio::spawn(heard::follow_git(pushes, live.clone()));
+        let waits = project
+            .listen(heard::WAITS, project.hears(heard::WAITS)?)
+            .await?;
+        tokio::spawn(heard::follow_waits(waits, live.clone()));
         // A pull request watched for its Task is read with no window open,
         // from the Project's start (ADR 0159, decision 3).
         live.poke(false);

@@ -96,15 +96,12 @@ pub fn news(was: Option<&Snapshot>, now: &Snapshot) -> Vec<News> {
     news
 }
 
-/// A change's fact, as others hear it.
+/// A change's fact about the pull request, its subject by its URL, as
+/// others hear it: the Tasks tell each that waits on it.
 #[derive(Serialize)]
 pub struct Changed<'a> {
     pub pull: &'a PullRef,
     pub url: String,
-    /// The Task Banda watches it for, when it does (ADR 0076, decision
-    /// 4): its Agent is told.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub thread: Option<&'a str>,
     /// Its head's commit.
     pub commit: &'a str,
     /// The checks that failed, for `checks.failed`.

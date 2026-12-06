@@ -171,6 +171,8 @@ const KINDS: ReadonlySet<string> = new Set(
     "visual.shown": true,
     "issue.drafted": true,
     "issue.answered": true,
+    "wait.set": true,
+    "wait.ended": true,
   } satisfies Record<Fact["kind"], true>)
 )
 

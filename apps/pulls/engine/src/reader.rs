@@ -37,8 +37,8 @@ pub struct Live {
     /// Read every open one at the next turn of the loop, as after a push.
     force: AtomicBool,
     reading: Mutex<bool>,
-    /// An open pull request is watched for its Task (ADR 0076, decision
-    /// 4), as the last turn found: it is read with no window too.
+    /// A Task waits on an open pull request (ADR 0159, decision 4), as
+    /// the last turn found: it is read with no window too.
     watches: AtomicBool,
     /// The Threads whose Agent works now.
     pub(crate) working: Mutex<HashSet<String>>,
@@ -264,19 +264,12 @@ impl Live {
                                 }
                                 store::keep(tx.sql(), pull, snapshot)?;
                                 let news = news::news(was.as_ref().map(|(was, _)| was), snapshot);
-                                if news.is_empty() {
-                                    continue;
-                                }
-                                let linking: Vec<&Row> =
-                                    rows.iter().filter(|row| row.pull == *pull).collect();
-                                let thread = owner(&linking)
-                                    .filter(|owner| owner.auto_fix)
-                                    .map(|owner| owner.thread.as_str());
+                                let url = pull.url();
+                                let ended = snapshot.state != State::Open;
                                 for news in news {
                                     let changed = Changed {
                                         pull,
-                                        url: pull.url(),
-                                        thread,
+                                        url: url.clone(),
                                         commit: &snapshot.commit,
                                         failed: match &news {
                                             News::Failed(names) => names,
@@ -284,7 +277,20 @@ impl Live {
                                         },
                                         notice: news.says(pull, snapshot),
                                     };
-                                    tx.emit(news.kind(), store::VERSION, thread, author, &changed)?;
+                                    tx.emit(
+                                        news.kind(),
+                                        store::VERSION,
+                                        Some(&url),
+                                        author,
+                                        &changed,
+                                    )?;
+                                }
+                                // Merged or closed, it is waited on no
+                                // more: after its news, so that is told,
+                                // and with no news too, as one first read
+                                // so.
+                                for row in rows.iter().filter(|row| ended && row.pull == *pull) {
+                                    store::ask(tx, author, &row.thread, pull, false)?;
                                 }
                             }
                             Ok(())
@@ -341,15 +347,13 @@ fn owner<'a>(linking: &[&'a Row]) -> Option<&'a Row> {
         .copied()
 }
 
-/// Whether a pull request still open, or not read yet, is watched for
-/// the Task that works on it.
+/// Whether a Task waits on a pull request still open, or not read yet.
 fn watches(rows: &[Row], known: &[(PullRef, Option<(Snapshot, bool)>)]) -> bool {
     known.iter().any(|(pull, kept)| {
         let open = kept
             .as_ref()
             .is_none_or(|(snapshot, _)| snapshot.state == State::Open);
-        let linking: Vec<&Row> = rows.iter().filter(|row| row.pull == *pull).collect();
-        open && owner(&linking).is_some_and(|owner| owner.auto_fix)
+        open && rows.iter().any(|row| row.pull == *pull && row.auto_fix)
     })
 }
 
@@ -414,13 +418,10 @@ pub fn list(
         let owner = owner(&linking).expect("a pull request in the rows has a row");
         let snapshot = known.get(&pull).cloned();
         let need = snapshot.as_ref().map(judge::need);
+        // Any Task that links it may wait on it, not its owner alone.
+        let auto_fix = linking.iter().any(|row| row.auto_fix);
         let turn = (snapshot.as_ref()).zip(need).map(|(snapshot, need)| {
-            judge::turn(
-                need,
-                snapshot,
-                owner.auto_fix,
-                working.contains(&owner.thread),
-            )
+            judge::turn(need, snapshot, auto_fix, working.contains(&owner.thread))
         });
         if let Some(snapshot) = &snapshot {
             let landed = snapshot.merged_at.or(snapshot.closed_at);
@@ -433,7 +434,7 @@ pub fn list(
             threads: linking.iter().map(|row| row.thread.clone()).collect(),
             owner: owner.thread.clone(),
             by: owner.by,
-            auto_fix: owner.auto_fix,
+            auto_fix,
             pull,
             snapshot,
             need,

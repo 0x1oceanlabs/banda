@@ -375,6 +375,19 @@ CREATE TABLE agents_left (
 -- them, as JSON. NULL while it has none.
 ALTER TABLE agents_threads ADD COLUMN plan TEXT;
 "#,
+    r#"
+-- What each Task waits on (ADR 0159, decision 2): a subject of an App's
+-- facts, in that App's own words, as a pull request's address. News of
+-- it is told the Task's Agent.
+CREATE TABLE agents_waits (
+    thread TEXT NOT NULL,
+    source TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    set_at INTEGER NOT NULL,
+    PRIMARY KEY (thread, source, subject)
+);
+CREATE INDEX agents_waits_on ON agents_waits (source, subject);
+"#,
 ];
 
 /// How many Tasks that left a Project it remembers, the newest: a window
@@ -2013,6 +2026,7 @@ pub fn delete_thread(sql: &Connection, thread: ThreadId) -> Result<(), Error> {
     search::unindex(sql, ITEMS, params![thread])?;
     for each in [
         "DELETE FROM agents_notices WHERE thread = ?1",
+        "DELETE FROM agents_waits WHERE thread = ?1",
         "DELETE FROM agents_items WHERE thread = ?1",
         "DELETE FROM agents_subagents WHERE thread = ?1",
         "DELETE FROM agents_crews WHERE thread = ?1",
@@ -3023,16 +3037,53 @@ pub fn thread_visuals(sql: &Connection, thread: ThreadId) -> Result<Vec<VisualId
     Ok(ids.collect::<Result<_, _>>()?)
 }
 
+/// Keeps that `thread` waits on `subject` of `source`'s facts, or that it
+/// no longer does. Says whether that changed.
+pub fn keep_wait(
+    sql: &Connection,
+    thread: ThreadId,
+    source: &str,
+    subject: &str,
+    waits: bool,
+    now: i64,
+) -> Result<bool, Error> {
+    let changed = if waits {
+        sql.execute(
+            "INSERT OR IGNORE INTO agents_waits (thread, source, subject, set_at)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![thread, source, subject, now],
+        )?
+    } else {
+        sql.execute(
+            "DELETE FROM agents_waits WHERE thread = ?1 AND source = ?2 AND subject = ?3",
+            params![thread, source, subject],
+        )?
+    };
+    Ok(changed > 0)
+}
+
+/// The Tasks that wait on `subject` of `source`'s facts, the first to
+/// wait first.
+pub fn waiting(sql: &Connection, source: &str, subject: &str) -> Result<Vec<ThreadId>, Error> {
+    let mut statement = sql.prepare(
+        "SELECT thread FROM agents_waits WHERE source = ?1 AND subject = ?2 ORDER BY set_at, rowid",
+    )?;
+    let threads = statement.query_map(params![source, subject], |row| row.get(0))?;
+    Ok(threads.collect::<Result<_, _>>()?)
+}
+
 /// Each table that holds a Thread's rows, its own first, and which of
 /// their rows are the Thread's, with `?1` its ID. A table added later that
 /// holds a Thread's rows joins it, or a move leaves them behind. Its
 /// images' rows go apart ([`thread_images`]), and the index of its
 /// messages is written again where they go ([`search`]).
-const THREAD_TABLES: [(&str, &str); 6] = [
+const THREAD_TABLES: [(&str, &str); 7] = [
     ("agents_threads", "id = ?1"),
     ("agents_turns", "thread = ?1"),
     ("agents_items", "thread = ?1"),
     ("agents_notices", "thread = ?1"),
+    // What it waits on (ADR 0159).
+    ("agents_waits", "thread = ?1"),
     // Its sub-agents' lanes (ADR 0103), whose entries are its items.
     ("agents_subagents", "thread = ?1"),
     // Its Crews (ADR 0103).

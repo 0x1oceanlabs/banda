@@ -20,6 +20,11 @@ settings = []
 from = "agents"
 kinds = ["tool.started", "tool.changed", "tool.output", "turn.started", "turn.ended"]
 
+# Which Task waits on which pull request, as the Tasks keep it (ADR 0159).
+[needs.listens.waits]
+from = "agents"
+kinds = ["wait.set", "wait.ended"]
+
 # A commit, a push or a pull from a Task's card.
 [needs.listens.pushes]
 from = "git"
