@@ -61,8 +61,9 @@ async fn each_shell_reads_its_own_files_and_marks_its_prompts_and_commands() {
         assert!(screen.contains("from-own-rc"), "{name}: {screen:?}");
         let typed = match name {
             "fish" => "echo zd=[$ZDOTDIR] xdg=[$XDG_DATA_DIRS]; false\r",
-            // The Person's bashrc refuses unset words.
-            _ => "echo zd=[${ZDOTDIR-}] xdg=[${XDG_DATA_DIRS-}]; false\r",
+            // The Person's bashrc refuses unset words, and zsh reads an
+            // unquoted [ as a pattern.
+            _ => "echo \"zd=[${ZDOTDIR-}] xdg=[${XDG_DATA_DIRS-}]\"; false\r",
         };
         let write = json!({ "terminal": terminal, "data": typed });
         world.call("terminal.write", write).await.unwrap();
