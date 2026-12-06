@@ -484,6 +484,9 @@ test("the door's switch says how the machine's door on the tailnet stands, as it
   expect(servedWords("arc", true, { wanted: false, pending: true })).toBe(
     "Taking its door down…"
   )
+  expect(servedWords("arc", true, { ...off, wanted: true })).toBe(
+    "Tailscale has not said where it serves the door."
+  )
   expect(servedWords("arc", true, off)).toContain("reaches arc.")
   expect(servedWords("arc", true, undefined)).toBe("Asking…")
   expect(servedWords("arc", false, undefined)).toBe(awayWords("arc"))

@@ -388,6 +388,7 @@ export function servedWords(
   if (why) return why
   if (wanted && at)
     return `Banda serves its door on your tailnet, at ${doorWords(at)}.`
+  if (wanted) return "Tailscale has not said where it serves the door."
   return `Banda serves its door on your tailnet, so a browser, a phone or another machine's window reaches ${name}.`
 }
 
