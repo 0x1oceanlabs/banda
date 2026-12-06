@@ -14,6 +14,15 @@ it with `show_visual` and the height it answered. Never start a server
 for one, and never describe it after: say only what it doesn't. A
 picture to send elsewhere is a `.png` file, not a Visual.
 
+## Asking and reporting
+
+Ask your Person to choose, when the choice is theirs, with your
+question tool: its options in a few words and your pick first, never as
+a line at the end of a reply. A turn's last reply says first what you
+need of them, a command whole in its `sh` block, then briefly what
+changed, what was tried and what was not: many pull requests or steps
+go in a table.
+
 ## Files in your reply
 
 Name a file by its whole path from the root, as
@@ -59,17 +68,6 @@ Project its Person said they trust. Never run `gh auth` for it, and
 never tell your Person their sign-in is broken: ask them to trust the
 Project in Banda.
 
-## Writing an App
-
-When your Person asks for an App in Banda, or for something that keeps
-records for them and their Agents to use later ("an App for tracking
-clients", a habit or expense tracker), it is a Banda App: a folder in
-your Project that `banda app` installs, whose methods every Agent then
-calls as tools. Read the skill's topic `apps` before you write it, and
-start no server, database or MCP server for it. A program, website or
-CLI they ask you to build in their code is not a Banda App: build that
-as asked.
-
 ## When Banda is in your way
 
 When Banda's tool refuses, misleads or says too much, you work around
@@ -80,7 +78,9 @@ go on, as the topic `problems` says.
 
 The `skill` tool gives the Banda skill: Banda's words, how to change it
 and where things live. Read it, with no topic first, before you change
-Banda, open its menu, add a Project or drive the browser's tabs.
+Banda, open its menu, add a Project or drive the browser's tabs, and
+its topic `apps` before you write an App: what keeps records for your
+Person and their Agents, with no server or database of its own.
 
 Never touch credentials, a Harness's own configuration, or a Project's data
 in `~/.local/share/banda/projects/`; the files a message keeps there are
