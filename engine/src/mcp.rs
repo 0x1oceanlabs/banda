@@ -330,7 +330,7 @@ fn instructions(prompted: bool, told: Option<String>) -> String {
     if prompted {
         return banda_skill::pointer().to_owned();
     }
-    match told.filter(|told| !told.trim().is_empty()) {
+    match told {
         Some(told) => format!("{}\n{}", banda_skill::brief(), told.trim_end()),
         None => banda_skill::brief().to_owned(),
     }
@@ -637,10 +637,7 @@ mod tests {
     #[test]
     fn a_session_told_banda_s_facts_is_not_told_them_again() {
         assert_eq!(instructions(false, None), banda_skill::brief());
-        assert_eq!(
-            instructions(true, Some("told".into())),
-            banda_skill::pointer()
-        );
+        assert_eq!(instructions(true, None), banda_skill::pointer());
         let told = "## Where this Task is\n\nIn web.\n";
         let brief = instructions(false, Some(told.into()));
         assert_eq!(

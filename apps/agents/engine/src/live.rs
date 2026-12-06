@@ -48,7 +48,7 @@ use crate::doing::Doings;
 use crate::model::{CrewId, ItemId, SubagentId, ThreadId, TurnId, Values};
 use crate::rules::prompt;
 use crate::touching::Touches;
-use crate::{Pipe, Reach, kept};
+use crate::{Pipe, Reach, Told, kept};
 use banda_harnesses::hosts::{Held, Hosts};
 use banda_harnesses::{Failed, Harness, Place};
 use banda_kernel::{
@@ -89,7 +89,7 @@ pub struct Live {
     /// The machine's `agents.toml`, whose `instructions` are the Person's
     /// words a session is told (ADR 0165, decision 4); none in a test
     /// that keeps no settings.
-    words: Option<PathBuf>,
+    agents_file: Option<PathBuf>,
 }
 
 /// The variables that hand a Harness process's Agents' shells their pass,
@@ -269,7 +269,7 @@ impl Live {
         pipe: Option<Pipe>,
         working: Working,
         offers: Arc<crate::offers::Offers>,
-        words: Option<PathBuf>,
+        agents_file: Option<PathBuf>,
     ) -> Live {
         Live {
             hosts: Hosts::new(idle),
@@ -283,7 +283,7 @@ impl Live {
             working,
             holds: Mutex::default(),
             offers,
-            words,
+            agents_file,
         }
     }
 
@@ -320,21 +320,23 @@ impl Live {
         prompted: bool,
     ) -> Option<Reach> {
         let pipe = self.pipe.as_ref()?;
+        let (program, pass) = pipe.program(project, agent, thread, harness)?;
         let (name, machine) = (project.name(), pipe.machine());
         let at = prompt::Where {
             project: (!project.scratch()).then_some(name.as_str()),
             copy: project.copy(),
             machine: machine.as_deref(),
         };
-        let words = (self.words.as_deref()).and_then(crate::sending::words);
+        let words = (self.agents_file.as_deref()).and_then(crate::sending::words);
         let told = prompt::told(&at, words.as_deref());
-        let prompt = prompted.then(|| prompt::text(pipe.facts, &told));
-        let program = pipe.program(project, agent, thread, harness, (!prompted).then_some(told));
-        let (program, pass) = program?;
+        let told = match prompted {
+            true => Told::Prompt(prompt::text(pipe.facts, &told)),
+            false => Told::Mcp(told),
+        };
         Some(Reach {
             program,
             pass,
-            prompt,
+            told,
         })
     }
 

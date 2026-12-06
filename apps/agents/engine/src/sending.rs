@@ -64,7 +64,7 @@ pub struct AgentsSettings {
     /// Your words: what every Agent reads after Banda's own, on every
     /// Harness and account, as its Task starts or comes back (ADR 0165,
     /// decision 4). Markdown, up to 16,000 characters.
-    #[schemars(length(max = 16000))]
+    #[schemars(length(max = WORDS_MOST))]
     pub instructions: Option<String>,
 }
 
@@ -157,7 +157,7 @@ impl OneFile for AgentsSettings {
             .as_deref()
             .is_some_and(|words| words.chars().count() > WORDS_MOST)
         {
-            let says = "instructions holds up to 16,000 characters";
+            let says = format!("instructions holds up to {WORDS_MOST} characters");
             problems.push(Problem::of_key(path, "instructions", says));
             self.instructions = None;
         }
