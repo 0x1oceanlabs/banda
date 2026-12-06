@@ -31,7 +31,7 @@
 
 # Your words: what every Agent reads after Banda's own, on every Harness
 # and account, as its Task starts or comes back (ADR 0165). Markdown, up
-# to 16,000 characters; a Project's words come after them.
+# to 16,000 characters.
 # instructions = """
 # Answer in Russian. Show a comparison as a table.
 # """

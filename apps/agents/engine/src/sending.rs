@@ -136,7 +136,8 @@ impl OneFile for AgentsSettings {
             start: None,
             models: None,
             seen_after: Some(SEEN_AFTER),
-            instructions: None,
+            // No words of the Person's.
+            instructions: Some(String::new()),
         }
     }
 

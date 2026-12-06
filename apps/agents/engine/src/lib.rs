@@ -123,7 +123,7 @@ use visuals::{Inlined, Visuals};
 /// messages are sent and what a new Thread starts with, which the look
 /// resolves for the window. How a new Thread starts, and the menu of each
 /// Harness's models, are the machine's, as it runs there; what Enter does
-/// the Person means everywhere; the rest, as how soon a Thread counts as
+/// and the Person's words to their Agents the Person means everywhere; the rest, as how soon a Thread counts as
 /// seen, is the device's (ADR 0101, decision 3).
 pub const SETTINGS: [banda_look::SettingsFile; 1] = [FILE];
 
@@ -137,6 +137,8 @@ const FILE: banda_look::SettingsFile = banda_look::SettingsFile::of::<sending::A
             // Its Harnesses' models are the machine's (ADR 0114).
             ("models", banda_look::Class::Machine),
             ("enter", banda_look::Class::Shared),
+            // The Person's words reach every Agent, wherever it runs.
+            ("instructions", banda_look::Class::Shared),
         ],
     )
     .only_the_person(chosen_modes::only_the_person);
