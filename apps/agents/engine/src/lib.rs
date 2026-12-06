@@ -1864,9 +1864,15 @@ impl Agents {
             .await?
             .ok_or_else(|| Refusal::not_found("There is no such Task."))?
             .harness;
-        self.harness(&harness)?;
-        call.command(move |tx| switching::switch(tx, author, thread, was, harness))
-            .await
+        // What it takes on there, from the entry's start, which refuses
+        // one that is not on.
+        let start = self.new_start(&harness)?;
+        let fence = call.project().environment().fence();
+        let arriving = switching::Arriving::of(&self.harnesses, &was, &harness, start, fence);
+        call.command(move |tx| {
+            switching::switch(tx, author, thread, was, harness, arriving.as_ref())
+        })
+        .await
     }
 
     async fn go_on(
@@ -1880,7 +1886,9 @@ impl Agents {
                 "Only a Person moves a Task to another account.",
             ));
         }
-        self.harness(&harness)?;
+        let start = self.new_start(&harness)?;
+        let fence = call.project().environment().fence();
+        let harnesses = self.harnesses.clone();
         call.command(move |tx| {
             let found = turn_of(tx, turn)?;
             let thread = found.thread;
@@ -1895,7 +1903,8 @@ impl Agents {
                 .ok_or_else(|| Refusal::not_found("There is no such Task."))?
                 .harness;
             laters::wake(tx, author, Some(thread))?;
-            switching::switch(tx, author, thread, was, harness)?;
+            let arriving = switching::Arriving::of(&harnesses, &was, &harness, start, fence);
+            switching::switch(tx, author, thread, was, harness, arriving.as_ref())?;
             retry(tx, author, turn)
         })
         .await
