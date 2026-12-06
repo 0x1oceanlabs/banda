@@ -7464,6 +7464,65 @@ async fn an_agent_waits_for_another_tasks_turn_and_is_told_once_how_it_ended() {
 }
 
 #[tokio::test]
+async fn an_agent_waits_for_a_task_of_another_project_and_is_told_once() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let (a, va) = work.finish(None, "hello").await;
+    let (b, _) = home.finish(None, "good day").await;
+    let agent_a = agent_of(&va);
+    let code = |waits: Result<Value, banda_kernel::Refusal>| waits.unwrap_err().code;
+    let on = json!({ "task": b, "project": home.project });
+    let wait = || work.call(agent_a, "agents.wait", on.clone());
+    let ended = || async { work.events_of(&a, "wait.ended").await.len() };
+
+    // For a Task there is, from a Project its Person trusts.
+    let none = json!({ "task": uuid::Uuid::now_v7(), "project": home.project });
+    assert_eq!(
+        code(work.call(agent_a, "agents.wait", none).await),
+        Code::NotFound
+    );
+    let trust = |trusted: bool| json!({ "project": work.project, "trusted": trusted });
+    let person = work.person();
+    let trusts = work.call_in(None, person, "projects.trust", trust(false));
+    trusts.await.unwrap();
+    assert_eq!(code(wait().await), Code::Forbidden);
+    let trusts = work.call_in(None, person, "projects.trust", trust(true));
+    trusts.await.unwrap();
+    assert!(work.events_of(&a, "wait.set").await.is_empty());
+
+    // B rests now: A is told as its next turn ends, with what it replied.
+    assert_eq!(wait().await.unwrap(), json!({ "goes_on": false }));
+    home.finish(Some(&b), "count again").await;
+    let told = work.until(&a, settled(2)).await;
+    let news = told.items.iter().find_map(|item| match &item.body {
+        Body::Notice { text } => Some(text.clone()),
+        _ => None,
+    });
+    let news = news.expect("Banda's line is in the Task");
+    assert!(news.starts_with("Task \"good day\""), "{news}");
+    assert!(news.contains("You said: count again"), "{news}");
+    assert_eq!(ended().await, 1);
+    // Once: B's next turn tells it nothing.
+    home.finish(Some(&b), "and once more").await;
+    assert_eq!(work.until(&a, settled(2)).await.turns.len(), 2);
+
+    // B deleted while A waits for it: A waits no longer, with no turn.
+    assert_eq!(wait().await.unwrap(), json!({ "goes_on": false }));
+    home.archive(home.person(), &b, true).await.unwrap();
+    home.delete(home.person(), &b).await.unwrap();
+    let since = std::time::Instant::now();
+    while ended().await < 2 {
+        assert!(
+            since.elapsed() < Duration::from_secs(5),
+            "the watch never ended"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(work.until(&a, settled(2)).await.turns.len(), 2);
+}
+
+#[tokio::test]
 async fn a_removed_project_stops_its_turns_before_its_data_goes() {
     let root = tempfile::tempdir().unwrap();
     let world = World::new(root.path()).await;

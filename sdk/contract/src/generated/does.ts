@@ -46,6 +46,8 @@ export const DOES = {
   "agents.tell": "act",
   "agents.asked": "act",
   "agents.answered": "act",
+  "agents.watched": "act",
+  "agents.ended": "act",
   "agents.edit": "act",
   "agents.withdraw": "act",
   "agents.steer": "act",
