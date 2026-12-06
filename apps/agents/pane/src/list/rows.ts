@@ -32,7 +32,7 @@ import { markOf } from "./marks"
 import { threadPane } from "../ThreadPane"
 import { workWords } from "../thread/subagents"
 import { endedNote } from "../thread/crew"
-import { progress } from "../thread/plan"
+import { progress, waiting } from "../thread/plan"
 
 /** The agents module's actions a toast's buttons run (index.ts). */
 export const ANSWER = "agents.answer"
@@ -108,7 +108,7 @@ export function listedOf(
           : // Held at rest by a step that waits, it says what the step
             // needs, as a Question says its title.
             held && mark === "rest"
-            ? thread.plan?.find((step) => step.state === "waits")?.needs
+            ? waiting(thread.plan)?.needs
             : undefined
   const asker = mark === "asking" ? thread.asking[0]?.asker : undefined
   const answers = project ? answersOf(thread, mark, project) : []

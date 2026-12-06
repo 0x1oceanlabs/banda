@@ -7,11 +7,12 @@
 //! no turn for that: the Agent reads a line of it before the next message
 //! it gets, once, until it keeps the Plan again ([`reminder`]).
 
-use crate::model::{Fact, ItemId, TaskStep, TaskStepState, ThreadId};
+use crate::model::{Fact, ItemId, TaskStep, TaskStepState, ThreadId, TurnId};
 use crate::notes::one_line;
 use crate::rules::to_thread::own_thread;
 use crate::{emit, store};
 use banda_kernel::{AgentId, Error, Participant, Refusal, Tx};
+use rusqlite::{Connection, params};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use ts_rs::TS;
@@ -55,11 +56,11 @@ pub fn plan(
         Some(turn) => Some(turn.id),
         None => store::latest_ended(tx.sql(), thread)?,
     };
-    store::set_plan_turn(tx.sql(), thread, turn)?;
+    set_plan_turn(tx.sql(), thread, turn)?;
     if steps == kept {
         return Ok(kept);
     }
-    store::set_plan(tx.sql(), thread, &steps)?;
+    set_plan(tx.sql(), thread, &steps)?;
     let fact = Fact::ThreadPlanned {
         thread,
         steps: steps.clone(),
@@ -79,23 +80,69 @@ const REMINDER: &str = "Your Task's Plan was not updated in your last turn, and 
 /// only after the Agent keeps the Plan again.
 pub fn reminder(tx: &mut Tx<'_>, thread: ThreadId, text: &str) -> Result<String, Error> {
     let sql = tx.sql();
-    let (Some(kept), Some(ended)) = (
-        store::plan_turn(sql, thread)?,
-        store::latest_ended(sql, thread)?,
-    ) else {
+    let (Some(kept), Some(ended)) = (plan_turn(sql, thread)?, store::latest_ended(sql, thread)?)
+    else {
         return Ok(text.to_owned());
     };
     if kept == ended {
         return Ok(text.to_owned());
     }
-    let open = store::thread(sql, thread)?
-        .is_some_and(|summary| summary.plan.iter().any(|s| s.state != TaskStepState::Done));
-    store::set_plan_turn(sql, thread, None)?;
+    let open = store::thread(sql, thread)?.is_some_and(|summary| open(&summary.plan));
+    set_plan_turn(sql, thread, None)?;
     Ok(if open {
         format!("{REMINDER}\n\n{text}")
     } else {
         text.to_owned()
     })
+}
+
+/// The first step of `plan` that waits for the Person; none while none
+/// waits.
+pub fn waits(plan: &[TaskStep]) -> Option<&TaskStep> {
+    plan.iter().find(|step| step.state == TaskStepState::Waits)
+}
+
+/// The step `plan` stands at, as a card says it in a line: the one that
+/// waits for the Person, or else the one the Agent does now.
+pub fn stands(plan: &[TaskStep]) -> Option<&TaskStep> {
+    waits(plan).or_else(|| (plan.iter()).find(|step| step.state == TaskStepState::InProgress))
+}
+
+/// Whether `plan` has a step not done.
+fn open(plan: &[TaskStep]) -> bool {
+    plan.iter().any(|step| step.state != TaskStepState::Done)
+}
+
+/// Keeps `steps` as `thread`'s Plan, or none of it when there are none.
+fn set_plan(sql: &Connection, thread: ThreadId, steps: &[TaskStep]) -> Result<(), Error> {
+    let plan = (!steps.is_empty())
+        .then(|| store::json(&steps))
+        .transpose()?;
+    sql.execute(
+        "UPDATE agents_threads SET plan = ?2 WHERE id = ?1",
+        params![thread, plan],
+    )?;
+    Ok(())
+}
+
+/// The turn `thread`'s Plan was last kept in, until its Agent is reminded
+/// of it.
+fn plan_turn(sql: &Connection, thread: ThreadId) -> Result<Option<TurnId>, Error> {
+    Ok(sql.query_row(
+        "SELECT plan_turn FROM agents_threads WHERE id = ?1",
+        params![thread],
+        |row| row.get(0),
+    )?)
+}
+
+/// Keeps that `thread`'s Plan was kept in `turn`, or with none that its
+/// Agent was reminded of it.
+fn set_plan_turn(sql: &Connection, thread: ThreadId, turn: Option<TurnId>) -> Result<(), Error> {
+    sql.execute(
+        "UPDATE agents_threads SET plan_turn = ?2 WHERE id = ?1",
+        params![thread, turn],
+    )?;
+    Ok(())
 }
 
 /// `steps` with where each last changed: a step as it was `kept`, by its

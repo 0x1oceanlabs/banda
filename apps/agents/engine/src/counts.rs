@@ -10,7 +10,7 @@
 //! the window's (`counted.test.ts` in the agents Pane).
 //! Pure: the caller brings the lists and the time.
 
-use crate::model::{ListedThread, TaskStepState, ThreadId, TurnState};
+use crate::model::{ListedThread, ThreadId, TurnState};
 use crate::rules::later::{asleep, woke_by_itself};
 use crate::rules::title::{one_line, start};
 use banda_kernel::ProjectId;
@@ -95,9 +95,7 @@ pub fn shown_title(thread: &ListedThread) -> &str {
 /// What the first step of `thread`'s Plan that waits for its Person says
 /// they are to do; none while none waits.
 fn waits(thread: &ListedThread) -> Option<&str> {
-    (thread.thread.plan.iter())
-        .find(|step| step.state == TaskStepState::Waits)
-        .map(|step| step.needs.as_deref().unwrap_or_default())
+    crate::plans::waits(&thread.thread.plan).map(|step| step.needs.as_deref().unwrap_or_default())
 }
 
 /// When `thread` woke from its Later by itself, at `now`, while its
@@ -448,7 +446,7 @@ mod tests {
     fn a_seen_thread_whose_plan_waits_stays_its_persons() {
         let waits = crate::model::TaskStep {
             text: "Amend the ADR".into(),
-            state: TaskStepState::Waits,
+            state: crate::model::TaskStepState::Waits,
             needs: Some("Read #1 and say ok".into()),
             at: None,
         };
@@ -479,7 +477,7 @@ mod tests {
         );
         // A step that waits no more lets it rest.
         let mut moved = seen;
-        moved.thread.plan[0].state = TaskStepState::Done;
+        moved.thread.plan[0].state = crate::model::TaskStepState::Done;
         assert_eq!(counted(&moved, 20, true), None);
     }
 
