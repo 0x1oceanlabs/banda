@@ -3,7 +3,7 @@
 
 use crate::changes::ChangedLines;
 use crate::doing::AtWork;
-use crate::elsewhere::Asker;
+use crate::elsewhere::{Asker, Place};
 use crate::full_access::Chosen;
 use crate::model::{
     AccountUse, Archived, Asking, Body, Crew, CrewBrief, CrewEnded, CrewId, CrewState, Failure,
@@ -404,6 +404,17 @@ CREATE TABLE agents_askers (
     turn TEXT PRIMARY KEY,
     asker TEXT NOT NULL,
     answers TEXT UNIQUE
+);
+"#,
+    r#"
+-- The Tasks of other Projects of this machine that wait for a turn of a
+-- Task of this one to end (ADR 0166, decision 5; `elsewhere.rs`): told
+-- once, and then no longer kept.
+CREATE TABLE agents_watchers (
+    thread TEXT NOT NULL,
+    project TEXT NOT NULL,
+    watcher TEXT NOT NULL,
+    PRIMARY KEY (thread, project, watcher)
 );
 "#,
 ];
@@ -3195,6 +3206,31 @@ pub fn waiting(sql: &Connection, source: &str, subject: &str) -> Result<Vec<Thre
     Ok(threads.collect::<Result<_, _>>()?)
 }
 
+/// Keeps that `watcher`, a Task of another Project, waits for a turn of
+/// `thread` to end.
+pub fn keep_watcher(sql: &Connection, thread: ThreadId, watcher: Place) -> Result<(), Error> {
+    sql.execute(
+        "INSERT OR IGNORE INTO agents_watchers (thread, project, watcher) VALUES (?1, ?2, ?3)",
+        params![thread, watcher.project, watcher.thread],
+    )?;
+    Ok(())
+}
+
+/// The Tasks of other Projects that wait for a turn of `thread` to end,
+/// which are kept no longer.
+pub fn take_watchers(sql: &Connection, thread: ThreadId) -> Result<Vec<Place>, Error> {
+    let mut statement = sql.prepare_cached(
+        "DELETE FROM agents_watchers WHERE thread = ?1 RETURNING project, watcher",
+    )?;
+    let places = statement.query_map(params![thread], |row| {
+        Ok(Place {
+            project: row.get(0)?,
+            thread: row.get(1)?,
+        })
+    })?;
+    Ok(places.collect::<Result<_, _>>()?)
+}
+
 /// Each table that holds a Thread's rows, its own first, and which of
 /// their rows are the Thread's, with `?1` its ID. A table added later that
 /// holds a Thread's rows joins it, or a move leaves them behind. Its
@@ -5370,12 +5406,15 @@ mod tests {
         // which stays as they go (ADR 0150, decision 7).
         // And who of another Project wrote a turn's message (ADR 0166):
         // a Task another Project's Task waits on does not move.
-        const APART: [&str; 5] = [
+        // And who of another Project waits for a turn of it to end: let
+        // go as it leaves (`waits::task_gone`).
+        const APART: [&str; 6] = [
             "agents_images",
             "agents_backfill",
             "agents_copies",
             "agents_left",
             "agents_askers",
+            "agents_watchers",
         ];
         let sql = migrated();
         let mut statement = sql

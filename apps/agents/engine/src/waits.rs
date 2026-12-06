@@ -20,7 +20,10 @@
 //! between (ADR 0166, decision 5): its Agent asks with `wait`
 //! ([`on_task`]), the subject is that Task's ID under the source
 //! [`TASK`], and as a turn of it ends its Agent is told how, once
-//! ([`turn_ended`]).
+//! ([`turn_ended`]). A Task of another Project of this machine is waited
+//! on so too: its Project keeps who watches it and carries the news here
+//! ([`crate::elsewhere`], which calls [`on_task_elsewhere`] and
+//! [`ended_elsewhere`]).
 //!
 //! Banda bounds what it starts itself (decision 8): news that comes while
 //! a turn it opened still waits joins it, as a quiet line its prompt
@@ -33,7 +36,7 @@ use crate::notices::post;
 use crate::rules::Event;
 use crate::rules::title::{one_line, start};
 use crate::rules::to_thread::IN_A_ROW;
-use crate::{emit, laters, store, writer};
+use crate::{elsewhere, emit, laters, store, writer};
 use banda_kernel::{Error, Participant, Refusal, Tx};
 
 /// How long news the Agent is told may be, in characters: a notice's
@@ -74,11 +77,43 @@ pub fn on_task(
     store::goes_on(tx.sql(), on)
 }
 
+/// `thread`'s Agent waits for a turn of `on`, a Task of another Project,
+/// which keeps that it is watched and carries its news here.
+pub fn on_task_elsewhere(
+    tx: &mut Tx<'_>,
+    by: Participant,
+    thread: ThreadId,
+    on: ThreadId,
+) -> Result<(), Error> {
+    wait(tx, by, thread, TASK, &on.to_string(), true)
+}
+
+/// A turn of `on`, a Task of another Project, ended, as `news` says, or
+/// it went from there with none: `thread`, if it waits on it still, is
+/// told, and waits on it no longer.
+pub fn ended_elsewhere(
+    tx: &mut Tx<'_>,
+    by: Participant,
+    thread: ThreadId,
+    on: ThreadId,
+    news: Option<&str>,
+) -> Result<(), Error> {
+    let subject = on.to_string();
+    if !store::waiting(tx.sql(), TASK, &subject)?.contains(&thread) {
+        return Ok(());
+    }
+    if let Some(news) = news {
+        tell(tx, thread, news)?;
+    }
+    wait(tx, by, thread, TASK, &subject, false)
+}
+
 /// `turn`, which ran, ended in `state`, for `reason`: each Task that
 /// waits on its Task is told how, with its last reply, once, and waits on
 /// it no longer. A message taken back or stopped before its turn began
 /// ended no turn, and is the writer's to leave out. The Task that asked
 /// for this turn gets its answer whole by itself, so its wait only ends.
+/// Those of other Projects are told from the outbox.
 pub fn turn_ended(
     tx: &mut Tx<'_>,
     by: Participant,
@@ -88,7 +123,8 @@ pub fn turn_ended(
 ) -> Result<(), Error> {
     let subject = turn.thread.to_string();
     let waiting = store::waiting(tx.sql(), TASK, &subject)?;
-    if waiting.is_empty() {
+    let watching = store::take_watchers(tx.sql(), turn.thread)?;
+    if waiting.is_empty() && watching.is_empty() {
         return Ok(());
     }
     let title = store::title(tx.sql(), turn.thread)?.unwrap_or_default();
@@ -105,15 +141,30 @@ pub fn turn_ended(
         }
         wait(tx, by, waiter, TASK, &subject, false)?;
     }
+    let asked = match turn.opener {
+        Opener::Asked => store::asker_of_turn(tx.sql(), turn.id)?.map(|asker| asker.place),
+        _ => None,
+    };
+    for watcher in watching {
+        let news = (asked != Some(watcher)).then_some(news.as_str());
+        elsewhere::end_watch(tx, turn.agent, turn.thread, watcher, news)?;
+    }
     Ok(())
 }
 
 /// `thread` goes from this Project, deleted or moved: the Tasks that wait
-/// on it wait no longer, as each is said.
+/// on it wait no longer, as each is said, those of other Projects from
+/// the outbox.
 pub fn task_gone(tx: &mut Tx<'_>, by: Participant, thread: ThreadId) -> Result<(), Error> {
     let subject = thread.to_string();
     for waiter in store::waiting(tx.sql(), TASK, &subject)? {
         wait(tx, by, waiter, TASK, &subject, false)?;
+    }
+    let watching = store::take_watchers(tx.sql(), thread)?;
+    if let Some((_, agent)) = store::title_and_agent(tx.sql(), thread)? {
+        for watcher in watching {
+            elsewhere::end_watch(tx, agent, thread, watcher, None)?;
+        }
     }
     Ok(())
 }

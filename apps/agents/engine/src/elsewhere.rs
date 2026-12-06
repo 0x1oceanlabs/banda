@@ -9,6 +9,10 @@
 //!   chain is asked by none of them: no circle, across Projects too.
 //! - As the asked turn ends, its answer goes back from this Project's
 //!   outbox ([`ANSWER`]), and `answered` takes it there.
+//! - An Agent waits for a Task of another Project with `wait` and that
+//!   Project ([`watch`]): `watched` keeps there who watches, and as a turn
+//!   of it ends, or it leaves, the news goes back from its outbox
+//!   ([`ENDED`]), and `ended` takes it here ([`crate::waits`]).
 //!
 //! What another Project's Agent writes runs with the rights it has here,
 //! and is never its Person's word (ADR 0083).
@@ -17,10 +21,10 @@ use crate::counts;
 use crate::model::{ListedThread, Opener, TaskCard, ThreadId, TurnId};
 use crate::rules;
 use crate::store;
-use crate::{Message, Sent, Target};
+use crate::{Message, Sent, Target, Waiting, waits};
 use banda_kernel::{
-    Call, CommandId, Effect, Error, Fence, ModuleProject, Outcome, Participant, ProjectId, Refusal,
-    Tx, decode,
+    AgentId, Call, CommandId, Effect, Error, Fence, ModuleProject, Outcome, Participant, ProjectId,
+    Refusal, Tx, decode,
 };
 use futures::future::join_all;
 use rusqlite::Connection;
@@ -144,7 +148,7 @@ pub struct Answered {
 #[derive(Deserialize, Serialize)]
 struct Answer {
     id: CommandId,
-    agent: banda_kernel::AgentId,
+    agent: AgentId,
     to: Place,
     turn: TurnId,
     thread: ThreadId,
@@ -384,26 +388,186 @@ pub async fn carry(project: ModuleProject, effect: &Effect) -> Outcome {
     let Ok(params) = serde_json::to_value(&answered) else {
         return Outcome::Fail("an answer that cannot be written".into());
     };
+    arrive(&project, to.project, id, "answered", agent, params).await
+}
+
+/// Carries `params` to `method` of `to` as `agent`'s, under `id`. What
+/// cannot arrive, as in a Project removed, is let go of; what may yet, is
+/// tried again.
+async fn arrive(
+    project: &ModuleProject,
+    to: ProjectId,
+    id: CommandId,
+    method: &str,
+    agent: AgentId,
+    params: Value,
+) -> Outcome {
     let author = Participant::Agent(agent);
-    let mut carried = (project.deliver(to.project, id, "answered", author, params.clone())).await;
-    // A run cut short left its receipt there unsure: what `answered` writes
-    // is written whole or not at all, and it keeps an answer once, so it
-    // is carried again under a new command.
+    let mut carried = (project.deliver(to, id, method, author, params.clone())).await;
+    // A run cut short left its receipt there unsure: what `answered` and
+    // `ended` write is written whole or not at all, and each keeps what
+    // it takes once, so it is carried again under a new command.
     if carried
         .as_ref()
         .is_err_and(|refused| refused.code == banda_kernel::Code::MayHaveRun)
     {
-        let again = CommandId::new();
-        carried = (project.deliver(to.project, again, "answered", author, params)).await;
+        carried = (project.deliver(to, CommandId::new(), method, author, params)).await;
     }
     match carried {
         Ok(_) => Outcome::Done,
         Err(refused) if refused.code.is_final() => {
-            tracing::warn!(%refused, "an answer to another Project's Task did not arrive");
+            tracing::warn!(%refused, method, "nothing arrived in another Project's Task");
             Outcome::Done
         }
         Err(refused) => Outcome::Retry(refused.message),
     }
+}
+
+/// The effect that carries to a Task of another Project that a turn of
+/// the Task it waits for ended, or that it left.
+pub const ENDED: &str = "ended-elsewhere";
+
+/// What `watched` takes: `watcher` waits for a turn of `thread` to end,
+/// and whether the Person trusts the Project it is of.
+#[derive(Deserialize, Serialize, TS)]
+#[ts(export_to = "agents/")]
+pub struct Watched {
+    thread: ThreadId,
+    watcher: Place,
+    trusted: bool,
+}
+
+/// What `ended` takes: a turn of `on`, which `thread` waits for, ended,
+/// as `news` says; with none, the wait only ends.
+#[derive(Deserialize, Serialize, TS)]
+#[ts(export_to = "agents/")]
+pub struct Ended {
+    thread: ThreadId,
+    on: ThreadId,
+    #[serde(default)]
+    #[ts(optional)]
+    news: Option<String>,
+}
+
+/// The [`ENDED`] effect: `ended`, for a Task of the Project `to`, by
+/// `agent`, the watched Task's, under `id`.
+#[derive(Deserialize, Serialize)]
+struct End {
+    id: CommandId,
+    agent: AgentId,
+    to: ProjectId,
+    ended: Ended,
+}
+
+/// The Agent of the call's Task, `agent`, waits for a turn of `thread`
+/// of `project`, another Project of this machine, to end: that Project
+/// keeps who watches, and this one that its Task waits.
+pub async fn watch(
+    call: &Call,
+    agent: AgentId,
+    project: ProjectId,
+    thread: ThreadId,
+) -> Result<Waiting, Refusal> {
+    let here = call.project();
+    let own = here
+        .read(move |sql| Ok(rules::to_thread::own_thread(store::thread_of(sql, agent)?)?))
+        .await?;
+    let watched = Watched {
+        thread,
+        watcher: Place {
+            project: here.id(),
+            thread: own,
+        },
+        trusted: here.trusted(),
+    };
+    let params = serde_json::to_value(&watched).map_err(|_| Refusal::internal())?;
+    let author = call.participant();
+    let waiting = here
+        .deliver(project, call.command_id()?, "watched", author, params)
+        .await?;
+    // Kept there first: news of a wait this Project did not keep is
+    // dropped as it arrives.
+    call.command(move |tx| waits::on_task_elsewhere(tx, author, own, thread))
+        .await?;
+    serde_json::from_value(waiting).map_err(|_| Refusal::internal())
+}
+
+/// Keeps that a Task of another Project waits for a turn of one of this
+/// Project's to end, and says whether one goes on now.
+pub async fn watched(call: Call, watched: Watched) -> Result<Waiting, Refusal> {
+    let Watched {
+        thread,
+        watcher,
+        trusted,
+    } = watched;
+    from_elsewhere(&call, Some(watcher.project))?;
+    // Its news says what the Task replied: as for a message, not to a
+    // Project its Person does not trust.
+    if !trusted {
+        return Err(Refusal::forbidden(format!(
+            "The Project \"{}\" tells another Project's Agent of its Tasks only once its \
+             Person trusts yours.",
+            call.project().name()
+        )));
+    }
+    call.command(move |tx| {
+        if store::thread(tx.sql(), thread)?.is_none() {
+            return Err(Refusal::not_found("There is no such Task.").into());
+        }
+        store::keep_watcher(tx.sql(), thread, watcher)?;
+        let goes_on = store::goes_on(tx.sql(), thread)?;
+        Ok(Waiting { goes_on })
+    })
+    .await
+}
+
+/// Queues for `watcher`, a Task of another Project, that a turn of
+/// `thread`, whose Agent is `agent`, ended, as `news` says, or that it
+/// left, with none.
+pub fn end_watch(
+    tx: &mut Tx<'_>,
+    agent: AgentId,
+    thread: ThreadId,
+    watcher: Place,
+    news: Option<&str>,
+) -> Result<(), Error> {
+    let end = End {
+        id: CommandId::new(),
+        agent,
+        to: watcher.project,
+        ended: Ended {
+            thread: watcher.thread,
+            on: thread,
+            news: news.map(str::to_owned),
+        },
+    };
+    tx.enqueue(ENDED, &watcher.thread.to_string(), &end)
+}
+
+/// Carries a queued end of a watch to its Project.
+pub async fn carry_end(project: ModuleProject, effect: &Effect) -> Outcome {
+    let Ok(End {
+        id,
+        agent,
+        to,
+        ended,
+    }) = serde_json::from_value(effect.payload.clone())
+    else {
+        return Outcome::Fail("the end of another Project's watch that reads amiss".into());
+    };
+    let Ok(params) = serde_json::to_value(&ended) else {
+        return Outcome::Fail("the end of a watch that cannot be written".into());
+    };
+    arrive(&project, to, id, "ended", agent, params).await
+}
+
+/// Takes that a turn of another Project's Task ended, for one of this
+/// Project's Tasks that waits for it: told once, while it waits still.
+pub async fn ended(call: Call, ended: Ended) -> Result<(), Refusal> {
+    let author = from_elsewhere(&call, None)?;
+    let Ended { thread, on, news } = ended;
+    call.command(move |tx| waits::ended_elsewhere(tx, author, thread, on, news.as_deref()))
+        .await
 }
 
 /// The Tasks that wait for `thread`'s answer, as Places: itself, those of

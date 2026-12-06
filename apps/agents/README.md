@@ -624,10 +624,15 @@ PR.
   Banda's line with how it ended and its last reply, a turn of its own,
   and `wait.ended`, once. A message taken back or stopped before its
   turn began ends no turn; the Task that asked for the turn gets its
-  answer by itself, and only its wait ends. A Task of this Project only,
-  for now: one deleted or moved lets its waiters go, each said by
-  `wait.ended` (`waits::task_gone`), and such a wait does not move with
-  a Task.
+  answer by itself, and only its wait ends. One deleted or moved lets
+  its waiters go, each said by `wait.ended` (`waits::task_gone`), and
+  such a wait does not move with a Task. With `project`, the Task is of
+  another Project of this machine (`elsewhere.rs`): that Project keeps
+  who watches it (`agents.watched`, `agents_watchers`), refusing a
+  Project its Person does not trust, and this one keeps the wait as for
+  its own. As a turn of the Task ends, or it leaves, the news goes from
+  that Project's outbox (`ended-elsewhere`, replayed after a restart) to
+  `agents.ended` here, which tells the Task while it waits still.
 - **A turn says what a Person may do with it** (`can`, ADR 0014): stop
   it, try it again, change, take back or send its message now, or send a
   message into it. `rules::can` asks `next` what it accepts, and the

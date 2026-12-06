@@ -626,6 +626,13 @@ banda_kernel::methods! {
         /// The answer a Task of another Project gives one of this
         /// Project's Tasks, which asked it, carried here as `asked` is.
         command answered(elsewhere::Answered) -> (), Write;
+        /// A Task of another Project of this machine waits for a turn of
+        /// one of this Project's to end, carried here as `asked` is.
+        command watched(elsewhere::Watched) -> Waiting, Write;
+        /// A turn of another Project's Task ended, or the Task left it,
+        /// for one of this Project's that waits for it, carried here as
+        /// `asked` is.
+        command ended(elsewhere::Ended) -> (), Write;
         /// A waiting message's new text.
         command edit(Edit) -> (), Write;
         /// Takes a waiting message back.
@@ -758,9 +765,10 @@ banda_kernel::methods! {
         /// as when what you waited on came early. One awake stays so. A
         /// Person wakes any Task (ADR 0074).
         command wake(WakeAsk) -> (), Write, tool "wake";
-        /// Waits for another Task of this Project: when a turn of it ends,
-        /// Banda tells you how, with the start of its last reply, in a
-        /// turn of your own, once. End your turn meanwhile, and never
+        /// Waits for another Task, of this Project or, with `project`, of
+        /// another of your Person's on this machine: when a turn of it
+        /// ends, Banda tells you how, with the start of its last reply,
+        /// in a turn of your own, once. End your turn meanwhile, and never
         /// poll; call it again for that Task's next turn. `goes_on` says
         /// whether a turn of it goes on now: when none does, you are told
         /// as its next one ends. What you `send` a Task answers by itself,
@@ -1000,10 +1008,15 @@ struct WaitAsk {
     #[serde(rename = "task", alias = "thread")]
     #[ts(rename = "thread")]
     thread: ThreadId,
+    /// The Project of that Task, when it is another of your Person's on
+    /// this machine, as its card in `tasks` names it.
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    project: Option<ProjectId>,
 }
 
 /// What `wait` answers.
-#[derive(Serialize, TS)]
+#[derive(Deserialize, Serialize, TS)]
 #[ts(export_to = "agents/")]
 struct Waiting {
     /// A turn of that Task runs or is queued now.
@@ -2037,13 +2050,25 @@ impl Agents {
             .await
     }
 
-    async fn wait(&self, call: Call, WaitAsk { thread }: WaitAsk) -> Result<Waiting, Refusal> {
+    async fn watched(&self, call: Call, watched: elsewhere::Watched) -> Result<Waiting, Refusal> {
+        elsewhere::watched(call, watched).await
+    }
+
+    async fn ended(&self, call: Call, ended: elsewhere::Ended) -> Result<(), Refusal> {
+        elsewhere::ended(call, ended).await
+    }
+
+    async fn wait(&self, call: Call, wait: WaitAsk) -> Result<Waiting, Refusal> {
+        let WaitAsk { thread, project } = wait;
         let author = call.participant();
         let Participant::Agent(agent) = author else {
             return Err(Refusal::invalid(
                 "An Agent waits for a Task: its Person sees it in the list.",
             ));
         };
+        if let Some(project) = project.filter(|project| *project != call.project().id()) {
+            return elsewhere::watch(&call, agent, project, thread).await;
+        }
         call.command(move |tx| {
             let own = rules::to_thread::own_thread(store::thread_of(tx.sql(), agent)?)?;
             let goes_on = waits::on_task(tx, author, own, thread)?;
@@ -2375,7 +2400,7 @@ impl Module for Agents {
     }
 
     fn arrives(&self, method: &str) -> bool {
-        matches!(method, "asked" | "answered" | "cards")
+        matches!(method, "asked" | "answered" | "cards" | "watched" | "ended")
     }
 
     /// A title waits for a Harness's model to write it.
@@ -2409,6 +2434,7 @@ impl Module for Agents {
             titles::AUTO => self.auto_title(project, &effect).await,
             moving::MOVE => moving::run(&self.moves, &self.carries, project, &effect).await,
             elsewhere::ANSWER => elsewhere::carry(project, &effect).await,
+            elsewhere::ENDED => elsewhere::carry_end(project, &effect).await,
             other => Outcome::Fail(format!("agents runs no effect of kind {other}")),
         }
     }
@@ -2514,7 +2540,7 @@ impl Module for Agents {
             moving::MOVE => OnRestart::Replay,
             // Carried again, it arrives once: its command's receipt there
             // answers.
-            elsewhere::ANSWER => OnRestart::Replay,
+            elsewhere::ANSWER | elsewhere::ENDED => OnRestart::Replay,
             _ => OnRestart::Abandon,
         }
     }

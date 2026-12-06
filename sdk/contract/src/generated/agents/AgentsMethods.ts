@@ -16,6 +16,7 @@ import type { Defaults } from "./Defaults";
 import type { DeleteThread } from "./DeleteThread";
 import type { DraftIssue } from "./DraftIssue";
 import type { Edit } from "./Edit";
+import type { Ended } from "./Ended";
 import type { EntriesAsk } from "./EntriesAsk";
 import type { Forked } from "./Forked";
 import type { Found } from "./Found";
@@ -76,6 +77,7 @@ import type { VisualPage } from "./VisualPage";
 import type { WaitAsk } from "./WaitAsk";
 import type { Waiting } from "./Waiting";
 import type { WakeAsk } from "./WakeAsk";
+import type { Watched } from "./Watched";
 import type { WriteAsk } from "./WriteAsk";
 import type { Written } from "./Written";
 
@@ -206,6 +208,17 @@ asked: CommandMethod<Asked, Sent>,
  * Project's Tasks, which asked it, carried here as `asked` is.
  */
 answered: CommandMethod<Answered, null>, 
+/**
+ * A Task of another Project of this machine waits for a turn of
+ * one of this Project's to end, carried here as `asked` is.
+ */
+watched: CommandMethod<Watched, Waiting>, 
+/**
+ * A turn of another Project's Task ended, or the Task left it,
+ * for one of this Project's that waits for it, carried here as
+ * `asked` is.
+ */
+ended: CommandMethod<Ended, null>, 
 /**
  * A waiting message's new text.
  */
@@ -387,9 +400,10 @@ later: CommandMethod<LaterAsk, null>,
  */
 wake: CommandMethod<WakeAsk, null>, 
 /**
- * Waits for another Task of this Project: when a turn of it ends,
- * Banda tells you how, with the start of its last reply, in a
- * turn of your own, once. End your turn meanwhile, and never
+ * Waits for another Task, of this Project or, with `project`, of
+ * another of your Person's on this machine: when a turn of it
+ * ends, Banda tells you how, with the start of its last reply,
+ * in a turn of your own, once. End your turn meanwhile, and never
  * poll; call it again for that Task's next turn. `goes_on` says
  * whether a turn of it goes on now: when none does, you are told
  * as its next one ends. What you `send` a Task answers by itself,
