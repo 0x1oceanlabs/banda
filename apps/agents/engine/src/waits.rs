@@ -90,7 +90,8 @@ pub fn on_task_elsewhere(
 
 /// A turn of `on`, a Task of another Project, ended, as `news` says, or
 /// it went from there with none: `thread`, if it waits on it still, is
-/// told, and waits on it no longer.
+/// told, and waits on it no longer. Of a Task that is this Project's by
+/// now, as one moved here, the word is late: its turns end here.
 pub fn ended_elsewhere(
     tx: &mut Tx<'_>,
     by: Participant,
@@ -99,7 +100,8 @@ pub fn ended_elsewhere(
     news: Option<&str>,
 ) -> Result<(), Error> {
     let subject = on.to_string();
-    if !store::waiting(tx.sql(), TASK, &subject)?.contains(&thread) {
+    let here = store::thread(tx.sql(), on)?.is_some();
+    if here || !store::waiting(tx.sql(), TASK, &subject)?.contains(&thread) {
         return Ok(());
     }
     if let Some(news) = news {

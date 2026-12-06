@@ -630,9 +630,11 @@ PR.
   another Project of this machine (`elsewhere.rs`): that Project keeps
   who watches it (`agents.watched`, `agents_watchers`), refusing a
   Project its Person does not trust, and this one keeps the wait as for
-  its own. As a turn of the Task ends, or it leaves, the news goes from
+  its own, first, and lets it go if that Project refuses. As a turn of the Task ends, or it leaves, the news goes from
   that Project's outbox (`ended-elsewhere`, replayed after a restart) to
-  `agents.ended` here, which tells the Task while it waits still.
+  `agents.ended` here, which tells the Task while it waits still, and
+  only ends the wait of a Project trusted no longer. A watched Project
+  removed tells no one (#2374).
 - **A turn says what a Person may do with it** (`can`, ADR 0014): stop
   it, try it again, change, take back or send its message now, or send a
   message into it. `rules::can` asks `next` what it accepts, and the
