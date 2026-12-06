@@ -161,7 +161,8 @@ PR.
   user `banda-app` while that address is a verified one of its account
   (tried 2026-12-06). `signature = false` and `co-author = false` in the
   machine's `agents.toml` end each for the sessions that open after; a
-  file, or a key, that does not read signs nothing. The Commit button's
+  file, or a key, that does not read signs nothing. Settings → Agents
+  has a switch for each, under "What your Agents publish". The Commit button's
   commits carry no trailer (`apps/git/engine/src/message.rs`).
 - **While the Agent works, a message goes into its turn or waits**, as in
   T3 Code (ADR 0003, decision 8). Send now puts it into the running turn

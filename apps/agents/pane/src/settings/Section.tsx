@@ -70,10 +70,17 @@ export const agentsSection: Section = {
       tables: ["instructions"],
       title: "What your Agents read",
     },
+    // What Banda's Agents sign of what they publish: the pull requests
+    // and issues they open, and their commits.
+    {
+      name: "agents.toml",
+      tables: ["signature", "co-author"],
+      title: "What your Agents publish",
+    },
     // Whether Agents look at the machine's screen (ADR 0155, decision 5).
     { name: "screen.toml", title: "The screen" },
   ],
   about:
-    "The Harnesses Banda starts Tasks with, what a message written while an Agent works does, and your words every Agent reads.",
+    "The Harnesses Banda starts Tasks with, what a message written while an Agent works does, your words every Agent reads, and what your Agents sign.",
   Body: Agents,
 }

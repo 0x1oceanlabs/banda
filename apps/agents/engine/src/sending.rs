@@ -78,13 +78,17 @@ pub struct AgentsSettings {
         extend("x-person" = true, "contentMediaType" = "text/markdown")
     )]
     pub instructions: Option<String>,
-    /// Whether an Agent ends the description of a pull request or issue
-    /// it opens with the line `Made in [Banda](https://banda.so)`, in
-    /// the Tasks that run on this machine. A session reads it as it opens.
+    /// An Agent ends a pull request or issue it opens with “Made in
+    /// Banda”, a link to banda.so. A Task reads it as it starts.
+    // The line is `Made in [Banda](https://banda.so)`, the description's
+    // last; in the Tasks that run on this machine.
+    #[schemars(title = "Made in Banda", extend("x-person" = true))]
     pub signature: Option<bool>,
-    /// Whether an Agent ends the message of a commit it makes with the
-    /// trailer `Co-Authored-By: Banda <noreply@banda.so>`, in the Tasks
-    /// that run on this machine. A session reads it as it opens.
+    /// An Agent names Banda a co-author of a commit it makes. The Commit
+    /// button's commits stay yours alone. A Task reads it as it starts.
+    // The trailer is `Co-Authored-By: Banda <noreply@banda.so>`; in the
+    // Tasks that run on this machine.
+    #[schemars(title = "Banda as a co-author", extend("x-person" = true))]
     pub co_author: Option<bool>,
 }
 

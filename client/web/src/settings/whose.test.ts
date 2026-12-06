@@ -46,6 +46,17 @@ test("a file of two classes says its own, and each top-level key that differs it
     heading: "shared",
     rows: new Map(),
   })
+  // What the Agents sign is the machine's, where their Tasks run.
+  expect(marksOf(group("agents", "What your Agents publish"))).toEqual({
+    heading: "machine",
+    rows: new Map(),
+  })
+  expect(
+    group("agents", "What your Agents publish").rows.map((row) => row.key)
+  ).toEqual(["signature", "co-author"])
+  expect(
+    group("agents", "Writing to an Agent").rows.map((row) => row.key)
+  ).not.toContain("signature")
   // A group of rows of two classes says it at the rows that differ: as
   // agents.toml's keys, were the file's all drawn (ADR 0149).
   const both = rowsOf("agents.toml").filter((row) =>
