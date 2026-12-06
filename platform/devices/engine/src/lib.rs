@@ -935,38 +935,100 @@ impl Devices for Paired {
     }
 }
 
-/// How long a door that would not be served waits before it is asked
-/// again: Tailscale may have come up, or the Person turned HTTPS on.
+/// How long a door that would not be served, or taken down, waits
+/// before it is asked again: Tailscale may have come up, or the Person
+/// turned HTTPS on.
 const SERVE_AGAIN: std::time::Duration = std::time::Duration::from_secs(5 * 60);
 
+/// What this Banda served on the tailnet, kept in its state so a run
+/// after takes down only that: the tailnet's HTTPS port, and the loopback
+/// port of the door it went to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+struct Served {
+    https: u16,
+    door: u16,
+}
+
+/// The file of what this Banda served, in the engine's state.
+const SERVED: &str = "served-door.json";
+
 /// Keeps this machine's door served on the tailnet, on `https`, as
-/// `wanted` says (ADR 0152, decision 4): served as it is on, at the
-/// engine's start too, as the door's port may differ from the last run's;
-/// taken down as it goes off, and only then, so a door the Person served
-/// by hand stays while the key is off. Why one would not be served is
-/// kept for `devices.list`, and it is asked again in a while.
+/// `wanted` says (ADR 0152, decision 4).
+///
+/// - On, at the engine's start too, as the door's port may differ from
+///   the last run's: served, unless the port serves something else, the
+///   Person's own, which is not replaced: that is said, as why not.
+/// - Off: what this Banda served is taken down, and only that, at the
+///   start too, as the key may have gone off while no engine ran; a door
+///   the Person served by hand, and anything else on the port, stays.
+///
+/// What it served is kept in the state. Why it would not, or could not
+/// take it down, is kept for `devices.list`, and it is asked again in a
+/// while.
 pub async fn keep_served(paired: Paired, mut wanted: watch::Receiver<bool>, https: u16) {
     let Some(door) = paired.0.door.get().copied() else {
         return;
     };
-    let mut was = false;
+    let file = paired.0.file.with_file_name(SERVED);
     loop {
         let on = *wanted.borrow_and_update();
-        let done = match (on, was) {
-            (true, _) => served::serve(https, door).await,
-            (false, true) => served::unserve(https).await,
-            (false, false) => Ok(()),
+        let kept = (std::fs::read(&file).ok())
+            .and_then(|bytes| serde_json::from_slice::<Served>(&bytes).ok());
+        let done = match on {
+            true => serve_owned(https, door, kept, &file).await,
+            false => match kept {
+                Some(kept) => unserve_owned(kept, door, &file).await,
+                None => Ok(()),
+            },
         };
         if let Err(why) = &done {
-            tracing::warn!(%why, https, "the door is not served as machine.toml asks");
+            tracing::warn!(%why, https, on, "the door is not as machine.toml asks");
         }
-        let failed = on && done.is_err();
-        *paired.0.serve_why.lock().unwrap() = done.err().filter(|_| on);
-        was = on;
+        let failed = done.is_err();
+        *paired.0.serve_why.lock().unwrap() = done.err();
         tokio::select! {
             changed = wanted.changed() => if changed.is_err() { return },
             () = tokio::time::sleep(SERVE_AGAIN), if failed => {}
         }
+    }
+}
+
+/// Serves the door on loopback `door` on `https`, where the port is free
+/// or serves the door already, this run's or the one `kept`; and keeps
+/// what it served in `file`.
+async fn serve_owned(
+    https: u16,
+    door: u16,
+    kept: Option<Served>,
+    file: &Path,
+) -> Result<(), String> {
+    let said = served::serving().await?;
+    let ours: Vec<u16> = std::iter::once(door)
+        .chain(kept.map(|kept| kept.door))
+        .collect();
+    if let served::On::Else(what) = served::on_port(&said, https, &ours) {
+        return Err(format!(
+            "Port {https} of your tailnet serves something else here ({what}). Banda \
+             leaves it as it is: take it down, or serve the door by hand."
+        ));
+    }
+    served::serve(https, door).await?;
+    let bytes = serde_json::to_vec(&Served { https, door }).map_err(|error| error.to_string())?;
+    banda_kernel::host::write_private(file, &bytes).map_err(|error| error.to_string())
+}
+
+/// Takes down what this Banda served (`kept`), where its port still goes
+/// to a door of Banda's, `kept`'s or this run's; and forgets it.
+async fn unserve_owned(kept: Served, door: u16, file: &Path) -> Result<(), String> {
+    let said = served::serving().await?;
+    if served::on_port(&said, kept.https, &[kept.door, door]) == served::On::Door {
+        served::unserve(kept.https)
+            .await
+            .map_err(|why| format!("Banda could not take its door down. {why}"))?;
+    }
+    match std::fs::remove_file(file) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.to_string()),
+        _ => Ok(()),
     }
 }
 

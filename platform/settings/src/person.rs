@@ -187,6 +187,7 @@ mod tests {
             ("machine.toml", "start-at-login", Some("false")),
             ("machine.toml", "awake-while-working", Some("false")),
             ("machine.toml", "awake-plugged-in", Some("true")),
+            ("machine.toml", "serve-door", Some("true")),
             ("look.toml", "tile..border", Some("2")),
             ("harnesses.toml", "harness.claude.name", Some("\"Claude\"")),
             ("harnesses.toml", "harness.claude.enabled", Some("false")),
