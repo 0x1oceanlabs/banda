@@ -590,8 +590,9 @@ PR.
   the outbox (`answer-elsewhere`, replayed after a restart, arriving
   once by its receipt) to `agents.answered` there. An Agent finds the
   Task with `tasks(scope: person)`: the other Projects' Tasks as short
-  cards (title, Project, Harness, state, the Plan's line), each Project
-  listing its own by the same door, those archived left out.
+  cards (title, Project, Harness, state as the bar counts it, the Plan's
+  line), the latest 50, those archived left out: each Project makes its
+  own (`agents.cards`), read there at once.
 - **A turn says what a Person may do with it** (`can`, ADR 0014): stop
   it, try it again, change, take back or send its message now, or send a
   message into it. `rules::can` asks `next` what it accepts, and the

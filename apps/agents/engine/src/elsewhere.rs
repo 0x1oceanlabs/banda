@@ -13,10 +13,8 @@
 //! What another Project's Agent writes runs with the rights it has here,
 //! and is never its Person's word (ADR 0083).
 
-use crate::model::{
-    CardState, ListedThread, Opener, TaskCard, TaskStep, TaskStepState, ThreadId, ThreadList,
-    TurnId,
-};
+use crate::counts;
+use crate::model::{ListedThread, Opener, TaskCard, TaskStepState, ThreadId, TurnId};
 use crate::rules;
 use crate::store;
 use crate::{Message, Sent, Target};
@@ -24,6 +22,7 @@ use banda_kernel::{
     Call, CommandId, Effect, Error, Fence, ModuleProject, Outcome, Participant, ProjectId, Refusal,
     Tx, decode,
 };
+use futures::future::join_all;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -31,61 +30,58 @@ use ts_rs::TS;
 
 /// The Tasks of every other Project of this machine that `call`'s Person
 /// has, as cards, the latest first, those archived left out (ADR 0166,
-/// decision 4). Each Project lists its own, as `deliver` reads them there;
-/// one that moves or changes its Apps now is left out.
+/// decision 4). Each Project makes its own (`agents.cards`), as `read_in`
+/// reaches them there, all at once; one that moves or changes its Apps
+/// now is left out.
 pub async fn cards(call: &Call) -> Vec<TaskCard> {
     let here = call.project();
-    let mut cards = Vec::new();
-    for (project, name) in here.neighbours().await {
-        let listed = here.deliver(project, None, "tasks", call.participant(), Value::Null);
-        let list = match listed.await.and_then(decode::<ThreadList>) {
-            Ok(list) => list,
-            Err(refusal) => {
-                tracing::info!(%project, %refusal, "a Project listed no Tasks");
-                continue;
-            }
-        };
-        let listed = list.threads.into_iter().filter(|task| !task.is_archived());
-        cards.extend(listed.map(|task| (task.thread.updated_at, card(project, &name, &task))));
-    }
-    cards.sort_by_key(|(updated, _)| std::cmp::Reverse(*updated));
-    let latest = cards.into_iter().take(CARDS);
-    latest.map(|(_, card)| card).collect()
+    let author = call.participant();
+    let reads = here
+        .neighbours()
+        .await
+        .into_iter()
+        .map(|(project, _)| async move {
+            let read = here.read_in(project, "cards", author, Value::Null).await;
+            read.and_then(decode::<Vec<TaskCard>>)
+                .unwrap_or_else(|refusal| {
+                    tracing::info!(%project, %refusal, "a Project gave no cards");
+                    Vec::new()
+                })
+        });
+    let mut cards: Vec<_> = join_all(reads).await.into_iter().flatten().collect();
+    cards.sort_by_key(|card| std::cmp::Reverse(card.updated_at));
+    cards.truncate(CARDS);
+    cards
 }
 
-/// How many cards `tasks` gives at most, the latest: an Agent reads them
-/// all, and each Task in No Project is a Project of its own.
-const CARDS: usize = 50;
+/// How many cards an Agent gets at most, the latest: it reads them all,
+/// and each Task in No Project is a Project of its own.
+pub const CARDS: usize = 50;
 
-/// `task`, of `project`, named `name`, as its card says it.
-fn card(project: ProjectId, name: &str, task: &ListedThread) -> TaskCard {
-    // A Question asked as its turn runs waits on its Person, as its Mark
-    // says.
-    let state = if !task.asking.is_empty() {
-        CardState::Waits
-    } else if task.works() {
-        CardState::Working
-    } else if plan_step(task, TaskStepState::Waits).is_some() {
-        CardState::Waits
-    } else {
-        CardState::Settled
+/// `threads`, the Tasks of `project`, named `name`, as their cards, the
+/// latest `CARDS` of those not archived, at `now`.
+pub fn cards_of(
+    project: ProjectId,
+    name: &str,
+    threads: &[ListedThread],
+    now: i64,
+) -> Vec<TaskCard> {
+    let kept = threads.iter().filter(|task| !task.is_archived());
+    let card = |task: &ListedThread| {
+        let step = |state| task.thread.plan.iter().find(|step| step.state == state);
+        let plan = step(TaskStepState::Waits).or_else(|| step(TaskStepState::InProgress));
+        TaskCard {
+            task: task.thread.id,
+            title: counts::shown_title(task).to_owned(),
+            project,
+            project_name: name.to_owned(),
+            harness: task.thread.harness.clone(),
+            state: counts::counted(task, now),
+            plan: plan.map(|step| step.text.clone()),
+            updated_at: task.thread.updated_at,
+        }
     };
-    let plan = plan_step(task, TaskStepState::Waits)
-        .or_else(|| plan_step(task, TaskStepState::InProgress))
-        .map(|step| step.text.clone());
-    TaskCard {
-        task: task.thread.id,
-        title: task.thread.title.clone(),
-        project,
-        project_name: name.to_owned(),
-        harness: task.thread.harness.clone(),
-        state,
-        plan,
-    }
-}
-
-fn plan_step(task: &ListedThread, state: TaskStepState) -> Option<&TaskStep> {
-    task.thread.plan.iter().find(|step| step.state == state)
+    kept.take(CARDS).map(card).collect()
 }
 
 /// The effect that carries an asked turn's answer back to the Project of
@@ -197,7 +193,7 @@ pub async fn ask(
     let sent = here
         .deliver(
             project,
-            Some(call.command_id()?),
+            call.command_id()?,
             "asked",
             call.participant(),
             params,
@@ -267,7 +263,7 @@ pub async fn answered(call: Call, answered: Answered) -> Result<(), Refusal> {
         let params = serde_json::to_value(&answered).map_err(|_| Refusal::internal())?;
         let on = call
             .project()
-            .deliver(to, Some(CommandId::new()), "answered", author, params);
+            .deliver(to, CommandId::new(), "answered", author, params);
         on.await?;
     }
     Ok(())
@@ -370,8 +366,7 @@ pub async fn carry(project: ModuleProject, effect: &Effect) -> Outcome {
         return Outcome::Fail("an answer that cannot be written".into());
     };
     let author = Participant::Agent(agent);
-    let mut carried =
-        (project.deliver(to.project, Some(id), "answered", author, params.clone())).await;
+    let mut carried = (project.deliver(to.project, id, "answered", author, params.clone())).await;
     // A run cut short left its receipt there unsure: what `answered` writes
     // is written whole or not at all, and it keeps an answer once, so it
     // is carried again under a new command.
@@ -380,7 +375,7 @@ pub async fn carry(project: ModuleProject, effect: &Effect) -> Outcome {
         .is_err_and(|refused| refused.code == banda_kernel::Code::MayHaveRun)
     {
         let again = CommandId::new();
-        carried = (project.deliver(to.project, Some(again), "answered", author, params)).await;
+        carried = (project.deliver(to.project, again, "answered", author, params)).await;
     }
     match carried {
         Ok(_) => Outcome::Done,

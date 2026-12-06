@@ -7238,7 +7238,8 @@ async fn an_agent_finds_the_tasks_of_its_persons_other_projects() {
     assert_eq!(cards[0]["project"], json!(home.project));
     assert_eq!(cards[0]["project_name"], "Home");
     assert_eq!(cards[0]["harness"], "fake");
-    assert_eq!(cards[0]["state"], "settled");
+    // As the bar counts it: it finished, and its Person has not seen it.
+    assert_eq!(cards[0]["state"], "done");
     // The card is how it finds the Task it asks.
     let ask = json!({ "thread": b, "project": home.project, "text": "count" });
     work.call(agent_a, "agents.send", ask).await.unwrap();

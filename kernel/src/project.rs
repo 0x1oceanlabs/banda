@@ -1101,17 +1101,15 @@ impl ModuleProject {
         self.project.manifest.lock().unwrap().instructions.clone()
     }
 
-    /// Carries `method`, a method of this module named without its
+    /// Carries `method`, a command of this module named without its
     /// prefix, to the same module in `to`, another open Project of this
     /// machine, for `author`: what an effect of this Project delivers
-    /// there, as an Agent's message to a Task of another Project, or what
-    /// a call reads there, as its Tasks (ADR 0166, decisions 3, 4 and 6).
-    /// The way is the router's:
+    /// there, as an Agent's message to a Task of another Project (ADR
+    /// 0166, decisions 3 and 6). The way is the router's for a command:
     ///
     /// - only a method the module says arrives so ([`Module::arrives`]);
-    /// - a command comes with its ID, a call with none: a command keeps
-    ///   a receipt there under `command`, so an effect run again delivers
-    ///   once, and gets the answer it got;
+    /// - it keeps a receipt there under `command`, so an effect run again
+    ///   delivers once, and gets the answer it got;
     /// - the access rule runs there, by `author`'s rights in `to` with no
     ///   trust, and the module's handler decides the rest;
     /// - the call is walled in `to`, and says it came from here
@@ -1121,17 +1119,68 @@ impl ModuleProject {
     pub async fn deliver(
         &self,
         to: ProjectId,
-        command: Option<CommandId>,
+        command: CommandId,
         method: &str,
         author: Participant,
         params: Value,
     ) -> Result<Value, Refusal> {
+        let Arrival {
+            reached,
+            module,
+            allowed,
+            call,
+            receipt,
+        } = self
+            .arrival(to, method, author, &params, Some(command))
+            .await?;
+        let receipt = receipt.ok_or_else(Refusal::internal)?;
+        let run = || async move { module.call(call, method, params).await };
+        let answer = reached
+            .project
+            .store()
+            .run_command(receipt, allowed, run)
+            .await;
+        answer.map(|answer| answer.value)
+    }
+
+    /// Reads with `method`, a call of this module named without its
+    /// prefix, in the same module in `to`, another open Project of this
+    /// machine, for `author`, by the way [`ModuleProject::deliver`] takes
+    /// with a command, under no receipt: what an Agent finds of another
+    /// Project, as its Tasks (ADR 0166, decision 4).
+    pub async fn read_in(
+        &self,
+        to: ProjectId,
+        method: &str,
+        author: Participant,
+        params: Value,
+    ) -> Result<Value, Refusal> {
+        let Arrival {
+            reached: _held,
+            module,
+            allowed,
+            call,
+            ..
+        } = self.arrival(to, method, author, &params, None).await?;
+        allowed?;
+        module.call(call, method, params).await
+    }
+
+    /// The way [`ModuleProject::deliver`] and [`ModuleProject::read_in`]
+    /// take to `method` in `to`: a command with its ID, a call with none.
+    async fn arrival(
+        &self,
+        to: ProjectId,
+        method: &str,
+        author: Participant,
+        params: &Value,
+        command: Option<CommandId>,
+    ) -> Result<Arrival, Refusal> {
         let from = self.id();
         if to == from {
             return Err(Refusal::invalid("That is the Project it comes from."));
         }
-        let projects = (self.project.machine.as_ref())
-            .and_then(|machine| machine.projects.as_ref()?.upgrade())
+        let projects = (self.machine_projects())
             .ok_or_else(|| Refusal::invalid("This machine reaches no other Project."))?;
         // Held without waiting: the call that delivers holds its own
         // Project's, and two Projects that deliver to each other while
@@ -1142,16 +1191,15 @@ impl ModuleProject {
             Refusal::app_unavailable(format!("{} does not run in that Project.", self.module))
         })?;
         let name = format!("{}.{method}", self.module);
-        let (Some(right), Some(kind)) = (module.right(method), module.kind(method)) else {
-            return Err(Refusal::invalid(format!("There is no method \"{name}\".")));
+        let (wanted, what) = match command {
+            Some(_) => (Kind::Command, "command"),
+            None => (Kind::Call, "call"),
         };
-        match (kind, command) {
-            (Kind::Command, Some(_)) | (Kind::Call, None) => {}
-            _ => {
-                return Err(Refusal::invalid(format!(
-                    "{name} does not arrive so: a command comes with its ID, a call with none."
-                )));
-            }
+        let (Some(right), Some(kind)) = (module.right(method), module.kind(method)) else {
+            return Err(Refusal::invalid(format!("There is no {what} \"{name}\".")));
+        };
+        if kind != wanted {
+            return Err(Refusal::invalid(format!("There is no {what} \"{name}\".")));
         }
         if !module.arrives(method) {
             return Err(Refusal::forbidden(format!(
@@ -1164,30 +1212,25 @@ impl ModuleProject {
             project: to,
             sees_others: there.sees_others(),
         };
-        let receipt = command.map(|command| scope.receipt(command, &name, author, &params));
-        let call = |receipt| {
-            Call::new(author, scope, name, receipt, Some(wall), None, None)
-                .delivered(from)
-                .reaching(projects)
-        };
-        let Some(receipt) = receipt else {
-            allowed?;
-            return module.call(call(None), method, params).await;
-        };
-        let kept = receipt.clone();
-        let run = || async move { module.call(call(Some(kept)), method, params).await };
-        let answer = there.store().run_command(receipt, allowed, run).await;
-        answer.map(|answer| answer.value)
+        let receipt = command.map(|command| scope.receipt(command, &name, author, params));
+        let call = Call::new(author, scope, name, receipt.clone(), Some(wall), None, None)
+            .delivered(from)
+            .reaching(projects);
+        Ok(Arrival {
+            reached,
+            module,
+            allowed,
+            call,
+            receipt,
+        })
     }
 
     /// The other open Projects of this machine that this one's Person has,
-    /// by ID and name, where [`ModuleProject::deliver`] reaches (ADR 0166,
-    /// decision 4); one in No Project by an empty name. None for a module
-    /// of the machine.
+    /// by ID and name, where [`ModuleProject::deliver`] and
+    /// [`ModuleProject::read_in`] reach (ADR 0166, decision 4); one in No
+    /// Project by an empty name. None for a module of the machine.
     pub async fn neighbours(&self) -> Vec<(ProjectId, String)> {
-        let projects = (self.project.machine.as_ref())
-            .and_then(|machine| machine.projects.as_ref()?.upgrade());
-        let Some(projects) = projects else {
+        let Some(projects) = self.machine_projects() else {
             return Vec::new();
         };
         let (here, owner) = (self.id(), self.owner());
@@ -1199,6 +1242,12 @@ impl ModuleProject {
             _ => None,
         });
         open.collect()
+    }
+
+    /// This machine's Projects, for a module of a Project.
+    fn machine_projects(&self) -> Option<crate::kernel::Projects> {
+        let machine = self.project.machine.as_ref()?;
+        machine.projects.as_ref()?.upgrade()
     }
 
     /// The same module in `other`, as a call that reaches it from this
@@ -1582,4 +1631,14 @@ impl ModuleProject {
     ) -> Result<T, Refusal> {
         self.project.store.command(receipt, change).await
     }
+}
+
+/// A call [`ModuleProject::arrival`] made in another Project, with what
+/// holds that Project while it runs.
+struct Arrival {
+    reached: crate::kernel::Reached,
+    module: Arc<dyn Module>,
+    allowed: Result<(), Refusal>,
+    call: Call,
+    receipt: Option<Receipt>,
 }
