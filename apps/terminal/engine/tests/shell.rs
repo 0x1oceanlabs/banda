@@ -59,6 +59,9 @@ async fn each_shell_reads_its_own_files_and_marks_its_prompts_and_commands() {
         let prompt = |screen: &str| screen.contains("\x1b]133;A");
         let (screen, _) = until(&mut watching, prompt).await;
         assert!(screen.contains("from-own-rc"), "{name}: {screen:?}");
+        if name == "zsh" {
+            assert!(screen.contains("from-own-env"), "{screen:?}");
+        }
         let typed = match name {
             "fish" => "echo zd=[$ZDOTDIR] xdg=[$XDG_DATA_DIRS]; false\r",
             // The Person's bashrc refuses unset words, and zsh reads an
@@ -81,9 +84,6 @@ async fn each_shell_reads_its_own_files_and_marks_its_prompts_and_commands() {
         for said in ["zd=[", "xdg=["] {
             let ours = format!("{said}{}", shells.path().display());
             assert!(!screen.contains(&ours), "{name}: {screen:?}");
-        }
-        if name == "zsh" {
-            assert!(screen.contains("from-own-env"), "{screen:?}");
         }
         world
             .call("terminal.close", json!({ "terminal": terminal }))
