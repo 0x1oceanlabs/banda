@@ -12,6 +12,7 @@ async-trait.workspace = true
 banda-kernel = { path = "../../../kernel" }
 banda-look = { path = "../../../platform/look/engine" }
 banda-tiling = { path = "../../../platform/tiling" }
+base64.workspace = true
 dirs.workspace = true
 rusqlite.workspace = true
 schemars.workspace = true

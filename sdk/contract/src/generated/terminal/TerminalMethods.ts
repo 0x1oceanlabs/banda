@@ -2,6 +2,7 @@
 import type { CallMethod } from "../CallMethod";
 import type { Nothing } from "../Nothing";
 import type { StreamMethod } from "../StreamMethod";
+import type { Calls } from "./Calls";
 import type { One } from "./One";
 import type { Open } from "./Open";
 import type { Piece } from "./Piece";
@@ -59,4 +60,15 @@ stop_server: CallMethod<StopServer, null>,
  * then that again each time it changes, so a machine's update can
  * wait while one does (ADR 0106, decision 4).
  */
-running: StreamMethod<Nothing, Running>, };
+running: StreamMethod<Nothing, Running>, 
+/**
+ * The Project's terminals that call their Person or say they
+ * work, then that again each time it changes (ADR 0161): what the
+ * window tells the Person of, as it does an Agent's call. A call's
+ * words are what a program printed, so it needs Run, as `watch`.
+ */
+calls: StreamMethod<Nothing, Calls>, 
+/**
+ * The Person saw this terminal: its call is taken back.
+ */
+seen: CallMethod<One, null>, };

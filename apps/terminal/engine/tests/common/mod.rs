@@ -123,6 +123,16 @@ impl World {
             .unwrap()
     }
 
+    /// The Project's terminals that call or work, as the window hears them
+    /// (ADR 0161).
+    pub async fn calls(&self) -> Stream {
+        let person = Participant::Person(self.owner);
+        (self.kernel)
+            .stream(person, "terminal.calls", Some(self.project), json!({}))
+            .await
+            .unwrap()
+    }
+
     /// `project`'s servers, as the bar's widget hears them (ADR 0044).
     pub async fn ports(&self, project: ProjectId) -> Stream {
         let person = Participant::Person(self.owner);

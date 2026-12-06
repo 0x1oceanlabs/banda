@@ -248,3 +248,68 @@ pub enum StartedBy {
     Terminal,
     Agent,
 }
+
+/// How a terminal calls its Person, as an Agent's Task does (ADR 0161,
+/// decision 1): its look is the Mark's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export, export_to = "terminal/")]
+pub enum Look {
+    Done,
+    Failed,
+    Asking,
+}
+
+/// What a terminal calls its Person for, until they see it or a new call
+/// replaces it (ADR 0161, decisions 2–4): a long command that ended, the
+/// bell, a program's notice, or the state a program says.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "terminal/")]
+pub struct Called {
+    pub look: Look,
+    /// What called, as its header named it then: the command that ended,
+    /// as `cargo test`, or the program in front.
+    pub name: String,
+    /// Its words: "exit 101 · ran 2m 14s", "rang the bell", or what the
+    /// program said.
+    pub words: String,
+    /// When it called, in milliseconds since the epoch.
+    #[ts(type = "number")]
+    pub since: i64,
+}
+
+/// What a program in a terminal says it does while it works (OSC 7501
+/// `working`, ADR 0161, decision 4).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "terminal/")]
+pub struct Works {
+    /// How far it is, 0 to 100.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<u8>,
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub words: Option<String>,
+}
+
+/// One of a Project's terminals that calls, or whose program says it
+/// works.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "terminal/")]
+pub struct Calling {
+    pub terminal: TerminalId,
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub called: Option<Called>,
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub works: Option<Works>,
+}
+
+/// What `terminal.calls` says: a Project's terminals that call or work,
+/// in no order of meaning.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "terminal/")]
+pub struct Calls {
+    pub terminals: Vec<Calling>,
+}

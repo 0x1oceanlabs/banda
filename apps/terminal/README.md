@@ -48,6 +48,21 @@ the same PR.
   when a command ran and ended, with its status (not on macOS's bash
   3.2, which has no PS0: there only prompts). `shell-integration =
   false` in `terminal.toml` turns it off at the next shell.
+- **It says what calls its Person** (ADR 0161, `terminal.calls`), and
+  again as that changes; the window tells them as it does an Agent's
+  call. `marks.rs` reads all a program says to its terminal, as it
+  prints: the shell's marks, the bell outside any sequence, a notice
+  (OSC 9, 777 `notify`, kitty's 99) and its own state (OSC 7501), a
+  sequence cut between reads whole, one over 4 KB dropped, a stranger's
+  words made one plain line. `calls.rs` makes that a call: a command
+  that ran longer than `notify-after` in `terminal.toml` (10 seconds; 0
+  for never) calls `done` or `failed` as it ends, but for 130 and 141;
+  the bell and a notice call `asking`; OSC 7501 calls, or says the
+  program works and how far, and a new prompt or the program's end takes
+  back `working` and `blocked`. A call is named by the command that
+  ended or the program in front, stays until `terminal.seen`, and the
+  same call again is no news. A shell Banda marks shows what runs in
+  front even when it was opened by name.
 - **A new shell here starts where the last one was** (#1479): reopened
   once its program ended, a terminal starts in the folder its shell's
   last look saw, while that is still there.

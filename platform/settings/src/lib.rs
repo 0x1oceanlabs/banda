@@ -552,6 +552,7 @@ mod classes {
                     "ligatures",
                     "echo",
                     "shell-integration",
+                    "notify-after",
                     "cursor",
                 ],
             )],

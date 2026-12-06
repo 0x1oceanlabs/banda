@@ -27,6 +27,11 @@
 # fish, read as each shell starts. Your own files read as ever.
 # shell-integration = true
 
+# How many seconds a command runs before Banda tells you it ended, as it
+# tells you an Agent's work did: by a sound, the Mark, a toast or a
+# notification, as you look. Read as each terminal opens; 0 for never.
+# notify-after = 10
+
 [cursor]
 # "block", "bar" or "underline", until a program asks for another.
 # style = "block"

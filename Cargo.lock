@@ -963,6 +963,7 @@ dependencies = [
  "banda-kernel",
  "banda-look",
  "banda-tiling",
+ "base64 0.22.1",
  "dirs",
  "rusqlite",
  "rustix",

@@ -36,8 +36,10 @@ Roma, on 2026-12-06, chose from
    The terminal App's engine says, for each terminal, whether it calls:
    `done`, `failed` or `asking`, a few words, and since when. It reports
    it as every App reports what calls (ADR 0011, decision 6): today
-   through its Watch, as an item that names the terminal's Pane and is no
-   Task; later through `item@1` and `call@1` (ADR 0082, decision 9). From
+   by `terminal.calls`, a stream of the Project's terminals that call,
+   which its Watch reads and lists as items that name their Pane and are
+   no Task, and the window says `terminal.seen` as the Person sees one;
+   later through `item@1` and `call@1` (ADR 0082, decision 9). From
    there all is as for an Agent, with no exception of the terminal's:
    - the Person looks at the terminal: nothing, and the call is seen;
    - its Pane is on screen: the sound, and the Mark;
@@ -51,7 +53,8 @@ Roma, on 2026-12-06, chose from
 
 2. **A long command calls as it ends** (_decided_: done and failed both
    call). A command calls when it ran longer than `notify-after` in
-   `terminal.toml`, 10 seconds by default; `"0"` turns it off. Status 0 is
+   `terminal.toml`, a number of seconds as `seen-after` is, 10 by
+   default; 0 turns it off. Status 0 is
    `done`, any other `failed`, but for 130 (Ctrl+C) and 141 (a broken
    pipe), which the Person ended and which call no one. Its words are its
    status and how long it ran: "exit 101 · ran 2m 14s". Over ssh, in tmux
@@ -73,8 +76,8 @@ Roma, on 2026-12-06, chose from
    `progress` shows as a number on the row's right. `msg` is the call's
    words, in its toast and the row's tooltip. A new prompt (OSC 133 A),
    or the program's end, takes back `working` and `blocked`. Every field
-   is a stranger's: a sequence over 4096 bytes, or `msg` over 2048, is
-   dropped, control characters are cut, and nothing in them is read as
+   is a stranger's: a sequence over 4096 bytes is dropped, `msg` is cut
+   at 2048 characters, control characters are cut, and nothing in them is read as
    markup. Banda writes no hook that makes a Harness speak it.
 
 5. **A terminal's row shows the Mark only while it calls** (_decided_:
