@@ -51,6 +51,7 @@ pub mod model;
 pub mod moving;
 mod notes;
 mod notices;
+pub mod offers;
 mod old_agents;
 mod questions;
 mod retirements;
@@ -149,6 +150,8 @@ pub struct Agents {
     /// gives none, where none was chosen.
     modes: Option<PathBuf>,
     live: Arc<Live>,
+    /// What each Harness entry last offered on this machine ([`offers`]).
+    offers: Arc<offers::Offers>,
     idle: Duration,
     quiet: Duration,
     pipe: Option<Pipe>,
@@ -233,12 +236,19 @@ impl Pipe {
 
 impl Agents {
     pub fn new(harnesses: Harnesses) -> Self {
-        let working = Working::new();
+        let (working, offers) = (Working::new(), Arc::<offers::Offers>::default());
         Self {
             harnesses,
             config: None,
             modes: None,
-            live: Arc::new(Live::new(IDLE, between::QUIET, None, working.clone())),
+            live: Arc::new(Live::new(
+                IDLE,
+                between::QUIET,
+                None,
+                working.clone(),
+                offers.clone(),
+            )),
+            offers,
             idle: IDLE,
             quiet: between::QUIET,
             pipe: None,
@@ -282,6 +292,13 @@ impl Agents {
             config: Some(config),
             ..self
         }
+    }
+
+    /// Keeps what each Harness entry last offered on this machine in
+    /// `file`, in the engine's state folder ([`offers`]).
+    pub fn offers_kept_in(self, file: PathBuf) -> Self {
+        let offers = Arc::new(offers::Offers::kept_in(file));
+        Self { offers, ..self }.live_again()
     }
 
     /// Reads the modes the Person chose for each Harness's new Threads in
@@ -328,6 +345,7 @@ impl Agents {
             self.quiet,
             self.pipe.clone(),
             self.working.clone(),
+            self.offers.clone(),
         ));
         self
     }
@@ -347,6 +365,7 @@ impl Agents {
         let mut start =
             (self.agents_file()).map_or_else(Default::default, |file| sending::start(&file, id));
         start.own_modes = harness.own_modes();
+        start.offered = self.live.offers().of(id);
         let chosen = (self.modes.as_deref()).and_then(|modes| chosen_modes::chosen(modes, id));
         if start.mode == Some(model::Mode::FullAccess) && chosen != start.mode {
             start.mode = None;
@@ -2410,7 +2429,9 @@ fn fresh(
     start: &sending::Start,
     fence: &Fence,
 ) -> Result<(Settings, Offer), Error> {
-    let offer = store::latest_offer(sql, harness)?;
+    // The Project's own, with its folder's commands and skills; else what
+    // the entry offered elsewhere on the machine.
+    let offer = store::latest_offer(sql, harness)?.or_else(|| start.offered.clone());
     let settings = start.over(
         offer.as_ref(),
         full_access::unchosen(fence, start.own_modes),

@@ -178,6 +178,12 @@ pub struct Start {
     /// 0145), as the engine made it for this Task. No file says it.
     #[serde(skip)]
     pub copy: Option<String>,
+    /// What its entry last offered on this machine, in any Project
+    /// ([`crate::offers`]): what a Project where it never ran offers. No
+    /// file says it.
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub offered: Option<Offer>,
 }
 
 impl Start {

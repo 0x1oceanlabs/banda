@@ -82,6 +82,8 @@ pub struct Live {
     /// The Threads a move to another Project or a delete holds now, each
     /// with what holds it ([`Live::hold`]).
     holds: Mutex<HashMap<ThreadId, Hold>>,
+    /// What each Harness entry last offered on this machine.
+    offers: Arc<crate::offers::Offers>,
 }
 
 /// The variables that hand a Harness process's Agents' shells their pass,
@@ -255,7 +257,13 @@ impl Live {
     /// went on with by itself ends after `quiet` with nothing said; each
     /// session gets `banda mcp` through `pipe`; each turn counts in
     /// `working` while it runs.
-    pub fn new(idle: Duration, quiet: Duration, pipe: Option<Pipe>, working: Working) -> Live {
+    pub fn new(
+        idle: Duration,
+        quiet: Duration,
+        pipe: Option<Pipe>,
+        working: Working,
+        offers: Arc<crate::offers::Offers>,
+    ) -> Live {
         Live {
             hosts: Hosts::new(idle),
             turns: Mutex::default(),
@@ -267,7 +275,13 @@ impl Live {
             doings: Arc::default(),
             working,
             holds: Mutex::default(),
+            offers,
         }
+    }
+
+    /// What each Harness entry last offered on this machine.
+    pub fn offers(&self) -> &crate::offers::Offers {
+        &self.offers
     }
 
     /// The file each running turn works on now, by Project.
@@ -838,6 +852,7 @@ mod tests {
             Duration::from_secs(60),
             None,
             working,
+            Arc::default(),
         ))
     }
 
