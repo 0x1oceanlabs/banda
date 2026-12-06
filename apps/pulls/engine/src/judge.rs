@@ -61,6 +61,8 @@ mod tests {
             draft: false,
             title: "feat: a".into(),
             head: "feat/a".into(),
+            commit: String::new(),
+            failed: Vec::new(),
             base: "main".into(),
             checks: Some(Checks::Passing),
             counted: Counted::default(),

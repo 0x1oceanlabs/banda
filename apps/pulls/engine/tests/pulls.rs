@@ -3,7 +3,7 @@
 //! and by its own `gh pr create`, read and judged, and let go of.
 
 #[cfg(unix)]
-use banda_kernel::AgentId;
+use banda_kernel::{AgentId, EventFilter};
 use banda_kernel::{
     Call, CommandId, Kernel, Kind, Module, Participant, PersonId, ProjectId, Refusal, Right,
 };
@@ -356,6 +356,120 @@ async fn an_agent_s_gh_pr_create_links_what_it_made_once() {
         .unwrap();
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(world.list().await["pulls"].as_array().unwrap().is_empty());
+}
+
+/// What pulls said changed of the pull requests Task `thread` watches,
+/// the first first: each fact's kind and words.
+#[cfg(unix)]
+async fn news(world: &World, thread: &str) -> Vec<(String, String)> {
+    let project = world.kernel.project(world.project).await.unwrap();
+    let filter = EventFilter {
+        module: Some("pulls".into()),
+        subject: Some(thread.into()),
+        kinds: Some(
+            [
+                "checks.failed",
+                "checks.passed",
+                "conflict.found",
+                "pull.merged",
+                "pull.closed",
+            ]
+            .map(String::from)
+            .to_vec(),
+        ),
+    };
+    let events = project.events_after(0, filter, usize::MAX).await.unwrap();
+    events
+        .into_iter()
+        .map(|e| (e.kind, e.payload["says"].as_str().unwrap().to_owned()))
+        .collect()
+}
+
+/// GitHub's answer for #7 with `head` as its head's commit, and `state`.
+#[cfg(unix)]
+fn on(head: &str, state: &str) -> Value {
+    let mut answer = answer(7);
+    let pull = &mut answer["data"]["r0"]["p0"];
+    pull["headRefOid"] = json!(head);
+    pull["state"] = json!(state);
+    answer
+}
+
+/// `answer` as GitHub's now, read once more.
+#[cfg(unix)]
+async fn read_again(world: &World, answer: Value) {
+    let root = world._root.path();
+    std::fs::write(root.join("answer.json"), answer.to_string()).unwrap();
+    let before = runs(root);
+    world
+        .call(world.person(), "pulls.refresh", json!({}))
+        .await
+        .unwrap();
+    for _ in 0..100 {
+        if runs(root) > before {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    tokio::time::sleep(Duration::from_millis(200)).await;
+}
+
+/// A pull request its Agent made is watched for its Task with no window
+/// open (ADR 0159, decision 3): its first read says nothing, a new head's
+/// failed check and its merge are said once each, to that Task.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_watched_pull_request_says_what_changed_once_to_its_task() {
+    let world = World::new(|root| gh(root, &on("aaaaaaa1", "OPEN"))).await;
+    let root = world._root.path().to_path_buf();
+    let agent = Participant::Agent(AgentId::new());
+    let say =
+        |kind: &str, payload: Value| json!({ "kind": kind, "thread": "t2", "payload": payload });
+    for fact in [
+        say("turn.started", json!({ "turn": "u1" })),
+        say(
+            "tool.started",
+            json!({ "item": "i1", "turn": "u1", "title": "gh pr create --fill",
+                    "tool": "execute", "status": "running", "content": [] }),
+        ),
+        say(
+            "tool.output",
+            json!({ "item": "i1", "text": "https://github.com/o/r/pull/7\n", "cut": false }),
+        ),
+        say(
+            "tool.changed",
+            json!({ "item": "i1", "status": "done", "exit": { "code": 0 } }),
+        ),
+    ] {
+        world.call(agent, "agents.say", fact).await.unwrap();
+    }
+    // Read once: red already, as it was linked, it is the baseline.
+    let until = |runs_then: usize| async move {
+        for _ in 0..100 {
+            if runs(&root) > runs_then {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("gh was not run again");
+    };
+    until(0).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(news(&world, "t2").await.is_empty());
+
+    read_again(&world, on("bbbbbbb2", "OPEN")).await;
+    read_again(&world, on("bbbbbbb2", "OPEN")).await;
+    read_again(&world, on("bbbbbbb2", "MERGED")).await;
+    assert_eq!(
+        news(&world, "t2").await,
+        [
+            (
+                "checks.failed".to_owned(),
+                "Update on #7: 1 check failed on bbbbbbb: CI/e2e.".to_owned()
+            ),
+            ("pull.merged".to_owned(), "Update on #7: merged.".to_owned()),
+        ]
+    );
 }
 
 /// A pull request an Agent made as the engine stopped is linked as it

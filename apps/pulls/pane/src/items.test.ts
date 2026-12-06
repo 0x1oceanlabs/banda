@@ -22,6 +22,7 @@ function pull(number: number, threads: string[], updated = 1): Pull {
       draft: false,
       title: `feat: ${number}`,
       head: `feat/${number}`,
+      commit: "",
       base: "main",
       checks: "running",
       counted: { passed: 1, failed: 0, running: 2, total: 3 },

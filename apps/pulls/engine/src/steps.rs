@@ -267,6 +267,8 @@ mod tests {
             draft: false,
             title: "A".into(),
             head: "feat/a".into(),
+            commit: String::new(),
+            failed: Vec::new(),
             base: "main".into(),
             checks: None,
             counted: Counted::default(),
