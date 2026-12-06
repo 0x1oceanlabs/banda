@@ -351,7 +351,7 @@ async fn the_host_key_and_the_devices_outlive_the_engine() {
     assert_eq!(welcome["type"], "welcome", "{welcome}");
     // Both are the machine's own, kept from other users.
     #[cfg(unix)]
-    for name in ["host.key", "devices.json"] {
+    for name in ["host.key", "network.json"] {
         use std::os::unix::fs::PermissionsExt;
         let file = engine.dir.path().join("state").join(name);
         let mode = std::fs::metadata(&file).unwrap().permissions().mode();
