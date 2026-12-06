@@ -3,6 +3,7 @@
 
 use crate::changes::ChangedLines;
 use crate::doing::AtWork;
+use crate::elsewhere::Asker;
 use crate::full_access::Chosen;
 use crate::model::{
     AccountUse, Archived, Asking, Body, Crew, CrewBrief, CrewEnded, CrewId, CrewState, Failure,
@@ -397,8 +398,13 @@ ALTER TABLE agents_threads ADD COLUMN plan_turn TEXT;
     r#"
 -- Who of another Project of this machine wrote a turn's message: the
 -- Task that asked, with the chain of those that wait for it, or the one
--- that answers (ADR 0166, `elsewhere.rs`), as JSON.
-CREATE TABLE agents_askers (turn TEXT PRIMARY KEY, asker TEXT NOT NULL);
+-- that answers (ADR 0166, `elsewhere.rs`), as JSON; for one that
+-- answers, the turn whose answer it is, kept once.
+CREATE TABLE agents_askers (
+    turn TEXT PRIMARY KEY,
+    asker TEXT NOT NULL,
+    answers TEXT UNIQUE
+);
 "#,
 ];
 
@@ -467,7 +473,7 @@ fn maybe_column<T: DeserializeOwned>(row: &Row<'_>, index: usize) -> rusqlite::R
 }
 
 /// A turn's state or opener as its table keeps it: the word serde gives.
-pub(crate) fn word<T: Serialize>(value: T) -> String {
+fn word<T: Serialize>(value: T) -> String {
     serde_json::to_value(value)
         .ok()
         .and_then(|v| v.as_str().map(str::to_owned))
@@ -2362,6 +2368,82 @@ pub fn agent_of(sql: &Connection, thread: ThreadId) -> Result<Option<AgentId>, E
     Ok(sql
         .query_row(
             "SELECT agent FROM agents_threads WHERE id = ?1",
+            params![thread],
+            |row| row.get(0),
+        )
+        .optional()?)
+}
+
+/// A Thread's title.
+pub fn title(sql: &Connection, thread: ThreadId) -> Result<Option<String>, Error> {
+    Ok(title_and_agent(sql, thread)?.map(|(title, _)| title))
+}
+
+/// Keeps who of another Project wrote `turn`'s message (ADR 0166).
+pub fn keep_asker(sql: &Connection, turn: TurnId, asker: &Asker) -> Result<(), Error> {
+    sql.execute(
+        "INSERT OR REPLACE INTO agents_askers (turn, asker, answers) VALUES (?1, ?2, ?3)",
+        params![turn, json(asker)?, asker.answers],
+    )?;
+    Ok(())
+}
+
+/// Who of another Project wrote `turn`'s message, if one did.
+pub fn asker_of_turn(sql: &Connection, turn: TurnId) -> Result<Option<Asker>, Error> {
+    Ok(sql
+        .query_row(
+            "SELECT asker FROM agents_askers WHERE turn = ?1",
+            params![turn],
+            |row| column(row, 0),
+        )
+        .optional()?)
+}
+
+/// Who of another Project wrote the message `item` of `thread`, if one did.
+pub fn asker_of_item(
+    sql: &Connection,
+    thread: ThreadId,
+    item: ItemId,
+) -> Result<Option<Asker>, Error> {
+    Ok(sql
+        .query_row(
+            "SELECT a.asker FROM agents_turns t JOIN agents_askers a ON a.turn = t.id
+             WHERE t.thread = ?1 AND t.message = ?2 LIMIT 1",
+            params![thread, item],
+            |row| column(row, 0),
+        )
+        .optional()?)
+}
+
+/// Those of other Projects whose asked turns of `thread` go on.
+pub fn askers_waiting_on(sql: &Connection, thread: ThreadId) -> Result<Vec<Asker>, Error> {
+    let mut statement = sql.prepare_cached(
+        "SELECT a.asker FROM agents_askers a JOIN agents_turns t ON t.id = a.turn
+         WHERE t.thread = ?1 AND t.opener != ?2 AND t.state IN (?3, ?4)",
+    )?;
+    let ongoing = [TurnState::Queued, TurnState::Running].map(word);
+    let rows = statement.query_map(
+        params![thread, word(Opener::Answered), ongoing[0], ongoing[1]],
+        |row| column(row, 0),
+    )?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// Whether the answer of `turn`, a turn of another Project, was kept.
+pub fn answer_kept(sql: &Connection, turn: TurnId) -> Result<bool, Error> {
+    Ok(sql.query_row(
+        "SELECT EXISTS (SELECT 1 FROM agents_askers WHERE answers = ?1)",
+        params![turn],
+        |row| row.get(0),
+    )?)
+}
+
+/// The Project of this machine `thread` went to, if it left this one for
+/// another of this machine.
+pub fn went_to(sql: &Connection, thread: ThreadId) -> Result<Option<ProjectId>, Error> {
+    Ok(sql
+        .query_row(
+            "SELECT project FROM agents_left WHERE thread = ?1 AND machine IS NULL",
             params![thread],
             |row| row.get(0),
         )

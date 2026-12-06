@@ -349,14 +349,9 @@ async fn prompt_of(
         // Of another Project, its title came with it (ADR 0166).
         let (title, elsewhere) = project
             .read(move |sql| {
-                Ok(match crate::elsewhere::of_item(sql, item)? {
+                Ok(match store::asker_of_item(sql, thread, item)? {
                     Some(asker) => (asker.title, Some((asker.project_name, asker.place.project))),
-                    None => (
-                        store::thread(sql, from)?
-                            .map(|t| t.title)
-                            .unwrap_or_default(),
-                        None,
-                    ),
+                    None => (store::title(sql, from)?.unwrap_or_default(), None),
                 })
             })
             .await

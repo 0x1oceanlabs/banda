@@ -2916,10 +2916,10 @@ fn retry(tx: &mut Tx<'_>, author: Participant, turn: TurnId) -> Result<Option<Se
     let (thread, agent, message) = (found.thread, found.agent, found.message);
     let from = found.answers();
     let again = writer::queue(tx, author, thread, agent, message, Opener::Retry, from)?;
-    if let Some(asker) = elsewhere::of_turn(tx.sql(), found.id)?
-        && from.is_some()
+    if from.is_some()
+        && let Some(asker) = store::asker_of_turn(tx.sql(), found.id)?
     {
-        elsewhere::keep(tx.sql(), again, &asker)?;
+        store::keep_asker(tx.sql(), again, &asker)?;
     }
     writer::resume(tx, author, found.thread)?;
     Ok(Some(Sent {
