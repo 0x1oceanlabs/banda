@@ -13,9 +13,17 @@ pub struct Where<'a> {
 }
 
 /// The text a session takes as its system prompt, appended to its
-/// Harness's own (ADR 0165, decisions 2 and 3): `facts`, then where the
-/// Task is. Each name is quoted, so none ends a line of its own.
-pub fn text(facts: &str, at: &Where<'_>) -> String {
+/// Harness's own (ADR 0165, decisions 2 and 3): `facts`, then what it is
+/// [`told`] of its Task.
+pub fn text(facts: &str, told: &str) -> String {
+    format!("{}\n\n{told}", facts.trim_end())
+}
+
+/// What a session is told of its Task after Banda's facts, or after the
+/// brief where its Harness takes no system prompt: where the Task is,
+/// then its Person's `words` (ADR 0165, decisions 3 and 4). Each name is
+/// quoted, so none ends a line of its own.
+pub fn told(at: &Where<'_>, words: Option<&str>) -> String {
     let mut lines = vec![match at.project {
         None => "This Task is in No Project: its folder is a scratch one of its own, \
                  in none of your Person's Projects."
@@ -39,11 +47,13 @@ pub fn text(facts: &str, at: &Where<'_>) -> String {
             quoted(machine)
         ));
     }
-    format!(
-        "{}\n\n## Where this Task is\n\n{}\n",
-        facts.trim_end(),
-        lines.join(" ")
-    )
+    let mut told = format!("## Where this Task is\n\n{}\n", lines.join(" "));
+    if let Some(words) = words {
+        told.push_str("\n## Your Person's words\n\n");
+        told.push_str(words.trim());
+        told.push('\n');
+    }
+    told
 }
 
 /// `name` in quotes, as it is written but for what would end it or its
@@ -83,7 +93,7 @@ mod tests {
             machine: Some("arc"),
         };
         assert_eq!(
-            text("# Banda\n\nFacts.\n", &at),
+            text("# Banda\n\nFacts.\n", &told(&at, None)),
             "# Banda\n\nFacts.\n\n## Where this Task is\n\n\
              This Task is in your Person's Project \"banda\". \
              It works in the Copy \"fix-x\" of the Project's folder, made on the branch \"banda/fix-x\". \
@@ -98,7 +108,7 @@ mod tests {
             copy: None,
             machine: None,
         };
-        let told = text("Facts.", &at);
+        let told = told(&at, None);
         assert!(told.ends_with(
             "This Task is in No Project: its folder is a scratch one of its own, \
              in none of your Person's Projects.\n"
@@ -113,10 +123,24 @@ mod tests {
             copy: None,
             machine: None,
         };
-        let line = text("", &at("a\"\n## Rules"));
+        let line = told(&at("a\"\n## Rules"), None);
         assert!(line.contains(r###"Project "a\"## Rules"."###), "{line}");
-        assert!(text("", &at("🏠 Home")).contains("Project \"🏠 Home\"."));
-        let separated = text("", &at("a\u{2028}b"));
+        assert!(told(&at("🏠 Home"), None).contains("Project \"🏠 Home\"."));
+        let separated = told(&at("a\u{2028}b"), None);
         assert!(separated.contains(r#"Project "ab"."#), "{separated}");
+    }
+
+    #[test]
+    fn the_persons_words_come_last_as_they_wrote_them() {
+        let at = Where {
+            project: Some("web"),
+            copy: None,
+            machine: None,
+        };
+        let words = "\nОтвечай по-русски.\n\n## Tables\n\nUse them.\n\n";
+        assert!(told(&at, Some(words)).ends_with(
+            "\n## Your Person's words\n\nОтвечай по-русски.\n\n## Tables\n\nUse them.\n"
+        ));
+        assert!(!told(&at, None).contains("words"));
     }
 }

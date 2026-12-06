@@ -178,6 +178,10 @@ pub struct Agents {
     carries: moving::Carries,
 }
 
+/// What `banda mcp` says after the brief to a session that took no
+/// system prompt: where its Task is, and its Person's words (ADR 0165).
+pub const TOLD_VARIABLE: &str = "BANDA_TOLD";
+
 /// How an Agent reaches Banda from its session: the engine's own program
 /// runs as `banda mcp` and talks to the engine's API (ADR 0019, decision
 /// 1). Without it, a session gets no Banda.
@@ -210,21 +214,27 @@ impl Pipe {
     /// runs it, which the session holds; `None`, said in the log, if there
     /// is no pass. The Harness's process starts it, behind that process's
     /// fence, so it has no holes in it of its own (ADR 0083, decision 1).
-    /// `prompted` when the session takes Banda's facts as its system
-    /// prompt: its `banda mcp` then says only what Banda is (ADR 0165).
+    /// `told`, what the session is told of its Task, when it takes no
+    /// system prompt: its `banda mcp` says it after the brief, in
+    /// `BANDA_TOLD`. Without it, the session took Banda's facts as its
+    /// system prompt, and its `banda mcp` says only what Banda is (ADR
+    /// 0165).
     fn program(
         &self,
         project: &ModuleProject,
         agent: AgentId,
         thread: ThreadId,
         harness: &str,
-        prompted: bool,
+        told: Option<String>,
     ) -> Option<(Program, Pass)> {
-        let (env, pass) = self.variables(project, agent, Some(thread), harness)?;
+        let (mut env, pass) = self.variables(project, agent, Some(thread), harness)?;
         let banda = self.program.display().to_string();
         let mut args = vec!["mcp".to_owned()];
-        if prompted {
-            args.push("--prompted".to_owned());
+        match told {
+            Some(told) => {
+                env.insert(TOLD_VARIABLE.to_owned(), told);
+            }
+            None => args.push("--prompted".to_owned()),
         }
         let mut program = Program::harness(banda, args, Holes::default());
         program.env = env;
@@ -275,6 +285,7 @@ impl Agents {
                 None,
                 working.clone(),
                 offers.clone(),
+                None,
             )),
             offers,
             idle: IDLE,
@@ -320,6 +331,7 @@ impl Agents {
             config: Some(config),
             ..self
         }
+        .live_again()
     }
 
     /// Keeps what each Harness entry last offered on this machine in
@@ -374,6 +386,7 @@ impl Agents {
             self.pipe.clone(),
             self.working.clone(),
             self.offers.clone(),
+            self.agents_file(),
         ));
         self
     }
