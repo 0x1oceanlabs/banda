@@ -271,6 +271,17 @@ invite` prints one.
   - **The other machines are the open dialog's work.** Closed before the
     device came, it is on that machine alone, and asks at the others
     with a code.
+- **What is near (J4; the look is the J2 mock's A).** `devices.nearby`
+  asks `tailscale status` for the computers online of this tailnet, by
+  its name, of the Person's own user or tagged: no exit node of a VPN's,
+  none shared in, no one else's, 64 at most. It reads each one's door on
+  this Banda's port (`served_port`: a Stable finds Stables) for its line
+  (`door_line`), the name cleaned as a window cleans one, and answers the
+  name, door and host key, but its own, one machine once. Add a machine
+  shows them as chips, "On your tailnet", above the ssh config's, but
+  one the window has, by the host key main says it proved or by its door;
+  a click asks at that door, as one typed does. A browser and a phone,
+  which add no machine, are offered none yet.
 - **The engine serves its own door (J5).** `serve-door` in
   `machine.toml`, off by default and the Person's alone, as every key of
   that file. While it is on, the engine runs `tailscale serve --bg
