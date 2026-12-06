@@ -223,13 +223,18 @@ fn end(
     }
     // The answer goes back by itself, as a message from this Thread's
     // Agent, and waits its turn there (ADR 0019), unless that Thread is
-    // gone.
-    if let Some(asking) = turn.answers()
-        && store::thread(tx.sql(), asking)?.is_some()
-    {
-        let reply = store::last_reply(tx.sql(), turn.thread, turn.id, turn.agent)?;
+    // gone; to a Task of another Project, from the outbox (ADR 0166).
+    let Some(asking) = turn.answers() else {
+        return Ok(());
+    };
+    let reply = store::last_reply(tx.sql(), turn.thread, turn.id, turn.agent)?;
+    let text = rules::to_thread::answer_of(state, reason.as_deref(), reply);
+    if crate::elsewhere::answer(tx, turn, &text)? {
+        return Ok(());
+    }
+    if store::thread(tx.sql(), asking)?.is_some() {
         let message = crate::Message {
-            text: rules::to_thread::answer_of(state, reason.as_deref(), reply),
+            text,
             images: Vec::new(),
         };
         let (agent, target) = (

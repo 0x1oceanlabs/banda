@@ -394,6 +394,12 @@ CREATE INDEX agents_waits_on ON agents_waits (source, subject);
 -- reminded, and for a Plan kept before this was.
 ALTER TABLE agents_threads ADD COLUMN plan_turn TEXT;
 "#,
+    r#"
+-- Who of another Project of this machine wrote a turn's message: the
+-- Task that asked, with the chain of those that wait for it, or the one
+-- that answers (ADR 0166, `elsewhere.rs`), as JSON.
+CREATE TABLE agents_askers (turn TEXT PRIMARY KEY, asker TEXT NOT NULL);
+"#,
 ];
 
 /// How many Tasks that left a Project it remembers, the newest: a window
@@ -461,7 +467,7 @@ fn maybe_column<T: DeserializeOwned>(row: &Row<'_>, index: usize) -> rusqlite::R
 }
 
 /// A turn's state or opener as its table keeps it: the word serde gives.
-fn word<T: Serialize>(value: T) -> String {
+pub(crate) fn word<T: Serialize>(value: T) -> String {
     serde_json::to_value(value)
         .ok()
         .and_then(|v| v.as_str().map(str::to_owned))
@@ -5283,11 +5289,14 @@ mod tests {
         // that works in one leaves (ADR 0145, decision 9).
         // And where the Tasks that left went: the Project's own word,
         // which stays as they go (ADR 0150, decision 7).
-        const APART: [&str; 4] = [
+        // And who of another Project wrote a turn's message (ADR 0166):
+        // a Task moves at rest, when none of its turns waits on that.
+        const APART: [&str; 5] = [
             "agents_images",
             "agents_backfill",
             "agents_copies",
             "agents_left",
+            "agents_askers",
         ];
         let sql = migrated();
         let mut statement = sql

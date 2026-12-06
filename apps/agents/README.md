@@ -571,11 +571,23 @@ PR.
   Agent cannot write to its own Thread, nor to one up the chain of asked
   turns still going that waits for its answer), not over a Person's
   Question (a Thread with an open Question), and only its own Project (the
-  kernel's wall). A message's author is
+  kernel's wall), but by the road below. A message's author is
   the other Thread's Agent, which the Thread list names (`agent`); an
   answer says so (`answers`). The Thread Pane shows that Thread's Harness
   and title over the message, in the queue too ("Asked by …" or
   "Answered by …"), and a click opens it beside.
+- **To a Task of another Project of this machine** (ADR 0166,
+  `elsewhere.rs`): `send` with `project` beside `task`, words only, into a
+  Task there is. The engine carries it there at once
+  (`ModuleProject::deliver` to `agents.asked`), so a refusal is the
+  Agent's answer; until a message can be held for its Person, the other
+  Project takes one only from a Project its Person trusts. The asked turn
+  keeps its asker in `agents_askers`: the asking Task, its Project's
+  name, and the chain of Tasks that wait for it here and in other
+  Projects, so no circle closes across Projects either. The Harness reads
+  the other Project's name and ID. As the turn ends, its answer goes from
+  the outbox (`answer-elsewhere`, replayed after a restart, arriving
+  once by its receipt) to `agents.answered` there.
 - **A turn says what a Person may do with it** (`can`, ADR 0014): stop
   it, try it again, change, take back or send its message now, or send a
   message into it. `rules::can` asks `next` what it accepts, and the

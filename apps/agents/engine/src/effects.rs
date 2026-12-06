@@ -346,11 +346,28 @@ async fn prompt_of(
 ) -> Result<(Prompt, Vec<String>), String> {
     // Another Thread's Agent wrote it: the Harness reads which.
     if let Some((from, answers)) = from {
-        let title = project
-            .read(move |sql| Ok(store::thread(sql, from)?.map(|t| t.title)))
+        // Of another Project, its title came with it (ADR 0166).
+        let (title, elsewhere) = project
+            .read(move |sql| {
+                Ok(match crate::elsewhere::of_item(sql, item)? {
+                    Some(asker) => (asker.title, Some((asker.project_name, asker.place.project))),
+                    None => (
+                        store::thread(sql, from)?
+                            .map(|t| t.title)
+                            .unwrap_or_default(),
+                        None,
+                    ),
+                })
+            })
             .await
             .map_err(plain)?;
-        text = rules::to_thread::from_agent(answers, from, &title.unwrap_or_default(), &text);
+        text = rules::to_thread::from_agent(
+            answers,
+            from,
+            &title,
+            elsewhere.as_ref().map(|(name, id)| (name.as_str(), *id)),
+            &text,
+        );
     }
     let mut prompt = as_skill(
         Prompt {

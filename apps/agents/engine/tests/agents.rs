@@ -6508,8 +6508,9 @@ async fn threads_one_thread_send_show_visual_and_preview_visual_are_an_agents_to
         .unwrap()
         .keys()
         .collect();
-    // And `copy`: an Agent may start a Task in a Copy too (ADR 0145).
-    assert_eq!(given, ["task", "harness", "text", "copy"]);
+    // And `copy`: an Agent may start a Task in a Copy too (ADR 0145);
+    // `project`, for a Task of another Project (ADR 0166).
+    assert_eq!(given, ["task", "project", "harness", "text", "copy"]);
     let thread = json!({
         "type": "string",
         "format": "uuid",
@@ -7148,6 +7149,61 @@ async fn an_agent_writes_neither_over_a_persons_question_nor_into_another_projec
         .await
         .unwrap_err();
     assert_eq!(refused.code, Code::Forbidden);
+}
+
+#[tokio::test]
+async fn an_agent_asks_a_task_of_another_project_and_its_answer_comes_back() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let (a, va) = work.finish(None, "hello").await;
+    let (b, vb) = home.finish(None, "hi there").await;
+    let (agent_a, agent_b) = (agent_of(&va), agent_of(&vb));
+    let to = |thread: &Value, project: ProjectId, text: &str| json!({ "thread": thread, "project": project, "text": text });
+    let code = |written: Result<Value, banda_kernel::Refusal>| written.unwrap_err().code;
+
+    // A Project its Person does not trust writes to no other (ADR 0166,
+    // decision 3, until a message can be held).
+    let trust = |trusted: bool| json!({ "project": work.project, "trusted": trusted });
+    let person = work.person();
+    (work
+        .call_in(None, person, "projects.trust", trust(false))
+        .await)
+        .unwrap();
+    let untrusted = work
+        .call(agent_a, "agents.send", to(&b, home.project, "count"))
+        .await;
+    assert_eq!(code(untrusted), Code::Forbidden);
+    (work
+        .call_in(None, person, "projects.trust", trust(true))
+        .await)
+        .unwrap();
+    // Words only, into a Task there is.
+    let new = json!({ "harness": "fake", "project": home.project, "text": "count" });
+    assert_eq!(
+        code(work.call(agent_a, "agents.send", new).await),
+        Code::Invalid
+    );
+
+    // A asks B, of Home, while its turn goes on: B asks A nothing back.
+    let sent = work.call(agent_a, "agents.send", to(&b, home.project, "slow count"));
+    let sent = sent.await.unwrap();
+    assert_eq!(sent["task"], b);
+    let circle = home.call(agent_b, "agents.send", to(&a, work.project, "answer"));
+    assert_eq!(code(circle.await), Code::Conflict);
+
+    // B's Agent reads where it comes from, and its answer comes back.
+    let asked = home.until(&b, settled(2)).await;
+    let reply = texts(&asked).pop().unwrap();
+    let view = work.until(&a, settled(2)).await;
+    assert!(
+        texts(&view).contains(&reply),
+        "the reply went back: {reply}"
+    );
+    // Once it came back, nobody waits.
+    home.call(agent_b, "agents.send", to(&a, work.project, "now then"))
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
