@@ -341,6 +341,7 @@ pub(crate) fn leave(
         return Err(Refusal::conflict(changed).into());
     }
     may_move(stands(tx.sql(), thread)?)?;
+    crate::waits::task_gone(tx, author, thread)?;
     store::forget_thread(tx.sql(), thread, tx.now())?;
     store::keep_left(tx.sql(), thread, (to, machine.as_deref()), tx.now())?;
     let left = Fact::ThreadLeft {
