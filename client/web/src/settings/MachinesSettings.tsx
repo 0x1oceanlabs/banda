@@ -1254,16 +1254,28 @@ function ServeDoor({
   className?: string
 }) {
   const [serving, setServing] = useState<Serving>()
+  // Why the machine does not say, as one whose Banda is older than this.
+  const [ended, setEnded] = useState<string>()
   useEffect(() => {
     if (!live) return
-    return engine.stream(undefined, "devices.serving", {}, setServing, () =>
-      setServing(undefined)
+    return engine.stream(
+      undefined,
+      "devices.serving",
+      {},
+      (now) => {
+        setEnded(undefined)
+        setServing(now)
+      },
+      (refusal) => {
+        setServing(undefined)
+        setEnded(refusal && `${name}: ${refusal.message}`)
+      }
     )
-  }, [engine, live])
+  }, [engine, live, name])
   const ready = live && serving !== undefined
   const on = serving?.wanted ?? false
   const title = "Reach this machine from your other devices"
-  const about = servedWords(name, live, serving)
+  const about = (live && ended) || servedWords(name, live, serving)
   if (row)
     return (
       <RowFrame dataKey={dataKey} title={title} about={about}>
