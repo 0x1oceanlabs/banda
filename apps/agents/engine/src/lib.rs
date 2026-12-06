@@ -409,12 +409,35 @@ impl Agents {
         let mut start =
             (self.agents_file()).map_or_else(Default::default, |file| sending::start(&file, id));
         start.own_modes = harness.own_modes();
-        start.offered = self.live.offers().of(id);
+        let offers = self.live.offers();
+        start.offered = offers.of(id);
+        if start.offered.is_none() {
+            start.borrowed = self.borrowed(&harness);
+        }
         let chosen = (self.modes.as_deref()).and_then(|modes| chosen_modes::chosen(modes, id));
         if start.mode == Some(model::Mode::FullAccess) && chosen != start.mode {
             start.mode = None;
         }
         Ok(start)
+    }
+
+    /// The options an account like `harness` offers on this machine: one
+    /// of its Harness and its kind that is on, the Harness's first entry
+    /// before its other accounts. Its models and their efforts are the
+    /// Harness's; what else an offer says is each entry's own.
+    fn borrowed(&self, harness: &Harness) -> Option<Vec<model::HarnessOption>> {
+        let mut alike = self.harnesses.views();
+        alike.retain(|one| {
+            one.enabled
+                && one.id != harness.id
+                && one.harness == harness.harness()
+                && one.kind == harness.kind
+        });
+        alike.sort_by_key(|one| one.id != one.harness);
+        let own = alike
+            .iter()
+            .find_map(|one| self.live.offers().of(&one.id))?;
+        Some(own.options)
     }
 
     /// Where a message goes, or who writes (`agents.write`): a Thread,
@@ -2524,7 +2547,12 @@ fn fresh(
         offer.as_ref(),
         full_access::unchosen(fence, start.own_modes),
     );
-    Ok((settings, offer.unwrap_or_default()))
+    // With neither, another account's of its Harness, to show only.
+    let offer = offer.unwrap_or_else(|| Offer {
+        options: start.borrowed.clone().unwrap_or_default(),
+        ..Offer::default()
+    });
+    Ok((settings, offer))
 }
 
 /// A message in a Thread, or the first of a new Thread on a Harness, and

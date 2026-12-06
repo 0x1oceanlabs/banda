@@ -10,7 +10,7 @@
 //! same list: the look carries it as `files["agents.toml"]`. The engine
 //! reads the file itself as a Thread starts ([`start`]).
 
-use crate::model::{Mode, Offer, OptionValue, Settings};
+use crate::model::{HarnessOption, Mode, Offer, OptionValue, Settings};
 use banda_look::keyed::Retired;
 use banda_look::{OneFile, Problem};
 use schemars::JsonSchema;
@@ -211,6 +211,13 @@ pub struct Start {
     #[serde(skip)]
     #[schemars(skip)]
     pub offered: Option<Offer>,
+    /// The options another account of its Harness offers, of its kind,
+    /// while its own entry has offered none: the Harness's models and
+    /// their efforts, to show before its first turn. Only shown: what it
+    /// starts with is never checked against them. No file says it.
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub borrowed: Option<Vec<HarnessOption>>,
 }
 
 impl Start {
