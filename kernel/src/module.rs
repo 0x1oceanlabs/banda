@@ -178,11 +178,12 @@ pub trait Module: Send + Sync + 'static {
         false
     }
 
-    /// Whether `method`, a command named without the module's prefix,
-    /// takes what this module carries to it from another Project of this
-    /// machine ([`ModuleProject::deliver`]): an Agent's message to a Task
-    /// of another Project (ADR 0166, decision 6). Its handler reads where
-    /// it came from in [`Call::delivered_from`]; nothing else arrives so.
+    /// Whether `method`, a command or a call named without the module's
+    /// prefix, takes what this module carries to it from another Project
+    /// of this machine ([`ModuleProject::deliver`]): an Agent's message to
+    /// a Task of another Project, or a call that reads its Tasks (ADR
+    /// 0166, decisions 4 and 6). Its handler reads where it came from in
+    /// [`Call::delivered_from`]; nothing else arrives so.
     fn arrives(&self, _method: &str) -> bool {
         false
     }
@@ -335,8 +336,8 @@ impl Call {
         }
     }
 
-    /// The call, a command carried from `from`, another Project of this
-    /// machine.
+    /// The call, a command or a read carried from `from`, another Project
+    /// of this machine.
     pub(crate) fn delivered(self, from: ProjectId) -> Self {
         Self {
             from: Some(from),
@@ -344,7 +345,7 @@ impl Call {
         }
     }
 
-    /// The Project this command was carried from, when its module
+    /// The Project this call was carried from, when its module
     /// delivered it from another Project of this machine
     /// ([`ModuleProject::deliver`]): its caller's words come from there.
     pub fn delivered_from(&self) -> Option<ProjectId> {
