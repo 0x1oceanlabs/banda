@@ -290,7 +290,7 @@ test("Agents show each account as a card, its page who is signed in, and write h
   await expect(fake.getByText("Not signed in.")).toBeVisible()
 
   // What a new Thread starts with is agents.toml's, set from the
-  // composer's own bar, and ↶ gives it back to the Harness. The file's
+  // Message box's own mode and "how", and ↶ gives it back to the Harness. The file's
   // Full access shows as Supervised until the Person picks it here.
   await fake.getByRole("button", { name: "Mode: Supervised" }).click()
   await page.getByRole("menuitemradio", { name: /Full access/ }).click()

@@ -8,6 +8,7 @@
  */
 import { useEffect, useEffectEvent, useRef, useState } from "react"
 import { Button } from "@banda/ui/components/button"
+import { Emblem, type EmblemOf } from "@banda/ui/components/emblem"
 import {
   Popover,
   PopoverContent,
@@ -42,8 +43,15 @@ export type HowActs = {
 export function HowPicker({
   how,
   disabled,
+  emblem,
   ...acts
-}: { how: How; disabled: boolean } & HowActs) {
+}: {
+  how: How
+  disabled: boolean
+  /** The account it starts on, before a Task starts: its emblem leads,
+   * so the model is seen to be the phrase's account's. */
+  emblem?: EmblemOf
+} & HowActs) {
   const [open, setOpen] = useState(false)
   const { model, level, fast, name } = how
   const what = model ?? name
@@ -69,6 +77,7 @@ export function HowPicker({
           />
         }
       >
+        {emblem && <Emblem of={emblem} className="size-3.5" />}
         <span className="truncate">{what}</span>
         {level && (
           <span

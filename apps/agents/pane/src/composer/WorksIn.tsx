@@ -124,7 +124,7 @@ export function WorksIn({
             type="button"
             variant="ghost"
             size="xs"
-            className="-mt-2 font-normal text-muted-foreground"
+            className="font-normal text-muted-foreground"
             aria-label={worksWords(copy, name)}
           />
         }
