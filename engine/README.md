@@ -42,8 +42,9 @@ same PR.
   `X-Forwarded-*` or `Tailscale-*`, or whose `Host` is not this
   machine's loopback, is refused, so the owner's secret is taken from no
   network. The devices module (`platform/devices`) keeps the host key in
-  `host.key` and the devices in `devices.json`, in the engine's state,
-  each readable only by its user, and is the kernel's devices port.
+  `host.key` and the devices in the network's log, `network.json` (ADR
+  0164), in the engine's state, each readable only by its user, and is
+  the kernel's devices port.
   `banda devices list | add | remove` is this machine's console:
   `add --self --key …` pairs this machine's own window, and `remove`
   ends a device's sessions at once. `banda devices invite` makes an

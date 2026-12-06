@@ -4,14 +4,16 @@
 //! by a key of its own whose private half never leaves it.
 //!
 //! Both are kept in the engine's state, readable only by its user: the
-//! host key in `host.key`, made on first use, and the devices in
-//! `devices.json`. [`Paired`] holds them while the engine runs, and is the
-//! kernel's devices port, which its door asks on every connection; the
-//! module's methods list, add and remove a device, as only the Person
-//! does. A device removed keeps its record, marked, so it alone is told
-//! `revoked`, and its sessions end at once; the machine's log says it,
-//! `removed` with the device for its subject, so a part that keeps
-//! something for a device lets go of it.
+//! host key in `host.key`, made on first use, and the devices in the
+//! network's log (ADR 0164, [`log`]), which this machine signs. A machine
+//! that kept them in `devices.json` before writes its log from it once.
+//! [`Paired`] holds them while the engine runs, and is the kernel's
+//! devices port, which its door asks on every connection; the module's
+//! methods list, add and remove a device, as only the Person does. A
+//! device removed keeps its record, marked, so it alone is told `revoked`,
+//! and its sessions end at once; paired again, it is another device. The
+//! machine's log says it, `removed` with the device for its subject, so a
+//! part that keeps something for a device lets go of it.
 //!
 //! A device this machine has not paired asks at the door, and waits there
 //! (decision 6). The askings are kept in memory only, a few at a time,
@@ -39,6 +41,7 @@
 //! (`devices.push_to`, [`push`]), and this machine pushes there
 //! ([`Paired::push`]).
 
+mod log;
 mod nearby;
 mod push;
 mod served;
@@ -70,8 +73,14 @@ use ts_rs::TS;
 /// The host key's file in the engine's state: an Ed25519 key, as PKCS#8.
 const HOST_KEY: &str = "host.key";
 
-/// The devices' file in the engine's state.
+/// The devices' file in the engine's state, before the network's log:
+/// read once, to write the log from it, then put aside as
+/// `devices.moved`, so a log lost later brings back no device it removed;
+/// one that does not read, as `devices.unread`.
 const DEVICES: &str = "devices.json";
+
+/// The machines each device was handed, in the engine's state.
+const HANDED: &str = "handed.json";
 
 /// The guests' file in the engine's state.
 const GUESTS: &str = "guests.json";
@@ -266,11 +275,15 @@ struct Kept {
     host: Ed25519KeyPair,
     /// The loopback port the door listens on, once the engine opened it.
     door: OnceLock<u16>,
-    file: PathBuf,
-    /// Who a device's session acts as: this machine's owner.
-    owner: PersonId,
-    /// The devices as the file has them: the door reads them on every
-    /// connection, so a change is put here only once it is written.
+    /// Who a device's session acts as: the Person the network is.
+    person: PersonId,
+    /// The network's log, as its file has it.
+    log: Mutex<log::Log>,
+    /// Where what each device was handed is kept.
+    handed_file: PathBuf,
+    /// The devices as the log has them, with what each was handed: the
+    /// door reads them on every connection, so a change is put here only
+    /// once it is written.
     known: Mutex<Vec<PairedDevice>>,
     /// The machines this one expects, as their file has them.
     guests: Mutex<Vec<Guest>>,
@@ -299,34 +312,42 @@ pub struct Paired(Arc<Kept>);
 
 impl Paired {
     /// Reads the host key and the devices from `state`, the engine's state
-    /// folder, and makes the key on first use. A devices file that does
-    /// not read is put aside, and the machine starts with none: its own
-    /// window pairs itself again.
+    /// folder, and makes the key on first use. Where no network began
+    /// here, one begins, as `owner` is, with the devices `devices.json`
+    /// kept.
     pub fn open(state: &Path, owner: PersonId) -> std::io::Result<Paired> {
         let host = host_key(&state.join(HOST_KEY))?;
-        let file = state.join(DEVICES);
-        let known = match std::fs::read(&file) {
-            Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|error| {
-                tracing::warn!(%error, "the devices file does not read: it is put aside");
-                let _ = std::fs::rename(&file, file.with_extension("unread"));
-                Vec::new()
-            }),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-            Err(error) => return Err(error),
+        let host_key = URL_SAFE_NO_PAD.encode(host.public_key());
+        let log = match log::Log::open(state, &host_key)? {
+            Some(log) => {
+                // A start that stopped as it wrote the log left it.
+                set_aside(&state.join(DEVICES), "moved")?;
+                log
+            }
+            None => begun(state, &host, &host_key, owner)?,
         };
+        let person = (log.read().begun.as_ref()).map_or(owner, |(person, _)| *person);
+        // What was handed that does not read is handed again.
+        let handed_file = state.join(HANDED);
+        let handed: Vec<(DeviceId, Vec<Machine>)> = read_or_none(&handed_file);
+        let machines = |id: DeviceId| {
+            (handed.iter().find(|(one, _)| *one == id))
+                .map(|(_, machines)| machines.clone())
+                .unwrap_or_default()
+        };
+        let known = read_through(log.read(), &host_key, machines);
         // Guests that do not read are let go of: each is asked for again.
         let guests_file = state.join(GUESTS);
-        let guests = (std::fs::read(&guests_file).ok())
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default();
+        let guests = read_or_none(&guests_file);
         Ok(Paired(Arc::new(Kept {
             waiting: Mutex::new(Vec::new()),
             invitations: Mutex::new(Vec::new()),
             asking: watch::channel(Vec::new()).0,
             host,
             door: OnceLock::new(),
-            file,
-            owner,
+            person,
+            log: Mutex::new(log),
+            handed_file,
             known: Mutex::new(known),
             guests: Mutex::new(guests),
             guests_file,
@@ -404,7 +425,7 @@ impl Paired {
             false => add.origin,
         };
         let _changing = self.0.changing.lock().unwrap();
-        let mut known = self.0.known.lock().unwrap().clone();
+        let known = self.0.known.lock().unwrap().clone();
         let paired = |one: &&PairedDevice| one.removed_at.is_none() && one.key == add.key;
         if let Some(already) = known.iter().find(paired) {
             return match already.origin == origin {
@@ -417,22 +438,19 @@ impl Paired {
                 ))),
             };
         }
-        let device = PairedDevice {
+        let device = log::Joined {
             id: DeviceId::new(),
+            key: add.key,
             name: name.to_owned(),
             kind: add.kind,
-            key: add.key,
             origin,
-            here: add.here,
-            added_at: now_ms(),
-            added_by: by,
+            window_of: add.here.then(|| self.host_key_text()),
             invited,
-            removed_at: None,
-            machines: Vec::new(),
         };
-        known.push(device.clone());
-        self.keep(known)?;
-        Ok(device)
+        let id = device.id;
+        self.record(by, log::Does::Add { device })?;
+        let known = self.0.known.lock().unwrap();
+        (known.iter().find(|one| one.id == id).cloned()).ok_or_else(Refusal::internal)
     }
 
     /// Keeps other machines `device` was let in on, beside those it had
@@ -478,7 +496,7 @@ impl Paired {
         let over = one.machines.len().saturating_sub(MACHINES_MOST);
         one.machines.drain(..over);
         let handed = one.clone();
-        self.keep(known)?;
+        self.keep_handed(known)?;
         Ok(handed)
     }
 
@@ -584,27 +602,26 @@ impl Paired {
     /// Writes the guests' file, whole, and only then has the door read
     /// them so.
     fn keep_guests(&self, guests: Vec<Guest>) -> Result<(), Refusal> {
-        let bytes = serde_json::to_vec_pretty(&guests).map_err(internal)?;
-        banda_kernel::host::write_private(&self.0.guests_file, &bytes).map_err(internal)?;
+        keep_json(&self.0.guests_file, &guests).map_err(internal)?;
         *self.0.guests.lock().unwrap() = guests;
         self.0.kept.send_modify(|kept| *kept += 1);
         Ok(())
     }
 
-    /// Removes `device`: its record stays, marked, and its sessions end.
+    /// Removes `device`, by `by`'s session, none for the console: its
+    /// record stays, marked, and its sessions end.
     /// A guest is expected no more, and keeps no record.
-    fn remove(&self, device: DeviceId) -> Result<(), Refusal> {
+    fn remove(&self, device: DeviceId, by: Option<DeviceId>) -> Result<(), Refusal> {
         if self.unexpect(device)? {
             return Ok(());
         }
         let _changing = self.0.changing.lock().unwrap();
-        let mut known = self.0.known.lock().unwrap().clone();
-        let Some(one) = (known.iter_mut()).find(|one| one.id == device && one.removed_at.is_none())
-        else {
+        let live = |one: &&PairedDevice| one.id == device && one.removed_at.is_none();
+        let key = (self.0.known.lock().unwrap().iter().find(live)).map(|one| one.key.clone());
+        let Some(key) = key else {
             return Err(Refusal::not_found("This machine has no such device."));
         };
-        one.removed_at = Some(now_ms());
-        self.keep(known)?;
+        self.record(by, log::Does::Remove { key })?;
         // What it invited comes in no more.
         (self.0.invitations.lock().unwrap()).retain(|one| one.by != Some(device));
         self.0.removals.send_modify(|removed| *removed += 1);
@@ -802,15 +819,144 @@ impl Paired {
         }
     }
 
-    /// Writes the devices' file, whole, and only then has the door read
-    /// them so: a change that was not kept is not made.
-    fn keep(&self, known: Vec<PairedDevice>) -> Result<(), Refusal> {
-        let bytes = serde_json::to_vec_pretty(&known).map_err(internal)?;
-        banda_kernel::host::write_private(&self.0.file, &bytes).map_err(internal)?;
+    /// Writes an entry `does` in the network's log, by `by`'s gesture,
+    /// and only then has the door read the devices so: a change that was
+    /// not kept is not made.
+    fn record(&self, by: Option<DeviceId>, does: log::Does) -> Result<(), Refusal> {
+        let mut log = self.0.log.lock().unwrap();
+        log.write(&self.0.host, now_ms(), by, does)
+            .map_err(internal)?;
+        let mut known = self.0.known.lock().unwrap();
+        let had = |id: DeviceId| {
+            (known.iter().find(|one| one.id == id))
+                .map(|one| one.machines.clone())
+                .unwrap_or_default()
+        };
+        let read = read_through(log.read(), &self.host_key_text(), had);
+        *known = read;
+        self.0.kept.send_modify(|kept| *kept += 1);
+        Ok(())
+    }
+
+    /// Writes what each device in `known` was handed, whole, and only then
+    /// has the door read `known`.
+    fn keep_handed(&self, known: Vec<PairedDevice>) -> Result<(), Refusal> {
+        let handed: Vec<(DeviceId, &Vec<Machine>)> = (known.iter())
+            .filter(|one| !one.machines.is_empty())
+            .map(|one| (one.id, &one.machines))
+            .collect();
+        keep_json(&self.0.handed_file, &handed).map_err(internal)?;
         *self.0.known.lock().unwrap() = known;
         self.0.kept.send_modify(|kept| *kept += 1);
         Ok(())
     }
+}
+
+/// The devices `read` has, as this machine of `host_key` says them, each
+/// paired now with the machines `machines` says it was handed.
+fn read_through(
+    read: &log::Read,
+    host_key: &str,
+    machines: impl Fn(DeviceId) -> Vec<Machine>,
+) -> Vec<PairedDevice> {
+    (read.devices.iter())
+        .map(|one| {
+            let device = &one.device;
+            PairedDevice {
+                id: device.id,
+                name: device.name.clone(),
+                kind: device.kind,
+                key: device.key.clone(),
+                origin: device.origin.clone(),
+                here: device.window_of.as_deref() == Some(host_key),
+                added_at: one.added_at,
+                added_by: one.added_by,
+                invited: device.invited,
+                removed_at: one.removed_at,
+                machines: match one.removed_at {
+                    None => machines(device.id),
+                    Some(_) => Vec::new(),
+                },
+            }
+        })
+        .collect()
+}
+
+/// A network that begins here, as `owner` is, with the devices
+/// `devices.json` kept, and what each was handed. The log is kept last,
+/// so a start that stopped on the way begins it again.
+fn begun(
+    state: &Path,
+    host: &Ed25519KeyPair,
+    host_key: &str,
+    owner: PersonId,
+) -> std::io::Result<log::Log> {
+    let file = state.join(DEVICES);
+    let devices: Vec<PairedDevice> = match std::fs::read(&file) {
+        Ok(bytes) => match serde_json::from_slice(&bytes) {
+            Ok(devices) => devices,
+            Err(error) => {
+                tracing::warn!(%error, "the devices file does not read: it is put aside");
+                set_aside(&file, "unread")?;
+                Vec::new()
+            }
+        },
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        Err(error) => return Err(error),
+    };
+    let mut log = log::Log::begin(state, host, owner, now_ms());
+    let mut handed = Vec::new();
+    for one in &devices {
+        let device = log::Joined {
+            id: one.id,
+            key: one.key.clone(),
+            name: one.name.clone(),
+            kind: one.kind,
+            origin: one.origin.clone(),
+            window_of: one.here.then(|| host_key.to_owned()),
+            invited: one.invited,
+        };
+        log.append(host, one.added_at, one.added_by, log::Does::Add { device });
+        match one.removed_at {
+            Some(at) => log.append(
+                host,
+                at,
+                None,
+                log::Does::Remove {
+                    key: one.key.clone(),
+                },
+            ),
+            None if !one.machines.is_empty() => handed.push((one.id, one.machines.clone())),
+            None => {}
+        }
+    }
+    if !handed.is_empty() {
+        keep_json(&state.join(HANDED), &handed)?;
+    }
+    log.keep()?;
+    set_aside(&file, "moved")?;
+    Ok(log)
+}
+
+/// Puts `file` aside, as its name with the extension `as_`, where it is.
+fn set_aside(file: &Path, as_: &str) -> std::io::Result<()> {
+    match banda_kernel::host::rename(file, &file.with_extension(as_)) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
+}
+
+/// Writes `value` to `file` as JSON, whole, for this machine's user alone.
+fn keep_json(file: &Path, value: &impl Serialize) -> std::io::Result<()> {
+    let bytes = serde_json::to_vec_pretty(value).map_err(std::io::Error::other)?;
+    banda_kernel::host::write_private(file, &bytes)
+}
+
+/// What `file` holds; none where it is missing or does not read.
+fn read_or_none<T: serde::de::DeserializeOwned + Default>(file: &Path) -> T {
+    (std::fs::read(file).ok())
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default()
 }
 
 fn internal(error: impl std::fmt::Display) -> Refusal {
@@ -859,7 +1005,7 @@ impl Devices for Paired {
         if let Some(guest) = (self.0.guests.lock().unwrap().iter()).find(|one| one.id == id) {
             return Some(Device {
                 key: key(&guest.key)?,
-                person: self.0.owner,
+                person: self.0.person,
                 origin: None,
                 removed: false,
                 guest: Some(devices::Guest {
@@ -872,7 +1018,7 @@ impl Devices for Paired {
         let one = known.iter().find(|one| one.id == id)?;
         Some(Device {
             key: key(&one.key)?,
-            person: self.0.owner,
+            person: self.0.person,
             origin: one.origin.clone(),
             removed: one.removed_at.is_some(),
             guest: None,
@@ -1246,7 +1392,7 @@ impl DevicesModule {
     }
 
     async fn remove(&self, call: Call, Remove { device }: Remove) -> Result<(), Refusal> {
-        let (paired, by) = (self.paired.clone(), call.participant());
+        let (paired, by, gesture) = (self.paired.clone(), call.participant(), call.device());
         // Said in the change that removes it: a removal refused says
         // nothing.
         call.command(move |tx| {
@@ -1257,7 +1403,7 @@ impl DevicesModule {
                 by,
                 &Value::Null,
             )?;
-            Ok(paired.remove(device)?)
+            Ok(paired.remove(device, gesture)?)
         })
         .await
     }
@@ -1628,11 +1774,11 @@ mod tests {
         // Removed, its record says so, and it is paired no more: its key
         // pairs again as another device.
         let removals = paired.removals();
-        paired.remove(phone.id).unwrap();
+        paired.remove(phone.id, None).unwrap();
         assert!(removals.has_changed().unwrap());
         assert!(paired.device(phone.id).unwrap().removed);
         assert!(paired.listed().is_empty());
-        let gone = paired.remove(phone.id).unwrap_err();
+        let gone = paired.remove(phone.id, None).unwrap_err();
         assert_eq!(gone.code, banda_kernel::Code::NotFound);
         let again = paired.add(add(&key, "iPhone"), None).unwrap();
         assert_ne!(again.id, phone.id);
@@ -1769,7 +1915,7 @@ mod tests {
         assert!(removals.has_changed().unwrap());
         assert!(paired.device(guest.id).is_none());
         assert!(!paired.unexpect(guest.id).unwrap());
-        paired.remove(elsewhere.id).unwrap();
+        paired.remove(elsewhere.id, None).unwrap();
         assert!(paired.expected().is_empty());
 
         // Only so many at once.
@@ -1814,18 +1960,86 @@ mod tests {
     fn a_file_that_does_not_read_is_put_aside_and_the_engine_starts_all_the_same() {
         let state = tempfile::tempdir().unwrap();
         let first = Paired::open(state.path(), PersonId::new()).unwrap();
-        std::fs::write(state.path().join(DEVICES), "not json").unwrap();
+        let key = URL_SAFE_NO_PAD.encode([7u8; 32]);
+        first.add(add(&key, "iPhone"), None).unwrap();
+        std::fs::write(state.path().join(log::FILE), "not json").unwrap();
         let next = Paired::open(state.path(), PersonId::new()).unwrap();
         assert!(next.listed().is_empty());
         assert_eq!(next.host_key(), first.host_key());
-        assert!(state.path().join("devices.unread").exists());
+        assert!(state.path().join("network.unread").exists());
 
         // A host key that does not read is made again: another machine to
-        // its devices, which pair again.
+        // its devices, whose network begins anew, and they join again.
+        next.add(add(&key, "iPhone"), None).unwrap();
         std::fs::write(state.path().join(HOST_KEY), "not a key").unwrap();
         let again = Paired::open(state.path(), PersonId::new()).unwrap();
         assert_ne!(again.host_key(), first.host_key());
         assert!(state.path().join("host.unread").exists());
+        assert!(again.listed().is_empty());
+        again.add(add(&key, "iPhone"), None).unwrap();
+    }
+
+    #[test]
+    fn the_devices_a_machine_kept_before_its_network_are_its_first_members() {
+        let state = tempfile::tempdir().unwrap();
+        let owner = PersonId::new();
+        let device = |key: u8, removed_at: Option<i64>| PairedDevice {
+            id: DeviceId::new(),
+            name: format!("device {key}"),
+            kind: DeviceKind::Browser,
+            key: URL_SAFE_NO_PAD.encode([key; 32]),
+            origin: Some("https://arc.example".to_owned()),
+            here: false,
+            added_at: i64::from(key),
+            added_by: None,
+            invited: false,
+            removed_at,
+            machines: Vec::new(),
+        };
+        let window = PairedDevice {
+            here: true,
+            origin: Some(APP_ORIGIN.to_owned()),
+            ..device(1, None)
+        };
+        let phone = PairedDevice {
+            machines: vec![Machine {
+                name: "devbox".to_owned(),
+                host_key: URL_SAFE_NO_PAD.encode([9u8; 32]),
+                door: "https://devbox.example.ts.net".to_owned(),
+                device: DeviceId::new(),
+            }],
+            added_by: Some(window.id),
+            invited: true,
+            ..device(2, None)
+        };
+        let gone = device(3, Some(30));
+        // Removed, then paired again by the same key: another device.
+        let (before, after) = (device(4, Some(40)), device(4, None));
+        let kept = [&window, &phone, &gone, &before, &after];
+        std::fs::write(
+            state.path().join(DEVICES),
+            serde_json::to_vec(&kept).unwrap(),
+        )
+        .unwrap();
+
+        let paired = Paired::open(state.path(), owner).unwrap();
+        assert_eq!(
+            paired.listed(),
+            [window.clone(), phone.clone(), after.clone()]
+        );
+        assert!(
+            paired.device(gone.id).unwrap().removed,
+            "told it was removed"
+        );
+        assert!(paired.device(before.id).unwrap().removed);
+        assert!(paired.here(window.id));
+        assert!(state.path().join("devices.moved").exists());
+        assert!(!state.path().join(DEVICES).exists());
+
+        // Read again from the log, the same.
+        let reopened = Paired::open(state.path(), owner).unwrap();
+        assert_eq!(reopened.listed(), paired.listed());
+        assert_eq!(reopened.device(phone.id).unwrap().person, owner);
     }
 
     #[test]
@@ -1888,7 +2102,7 @@ mod tests {
             assert!(refused.is_err(), "{door}");
         }
         // A device removed hands nothing on, and is handed nothing.
-        paired.remove(phone.id).unwrap();
+        paired.remove(phone.id, None).unwrap();
         assert!(paired.handed(Some(phone.id)).is_empty());
         assert!(paired.handed_doors().is_empty());
         assert!(paired.hand(phone.id, Vec::new()).is_err());

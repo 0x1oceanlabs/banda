@@ -78,6 +78,12 @@ proposed them.
      new host key, which Banda makes for it; a device, with a new device
      key.
    - The last machine of a network is not removed.
+   - _As built, 2026-12-06 (#2313, step 1):_ a device's key comes back by
+     an `add` that follows its removal, the Person's gesture of pairing
+     it again; an `add` beside the removal, which does not follow it,
+     counts for nothing. A desktop and the CLI keep one key for every
+     machine, so a new key for a device waits until the window reads the
+     network (step 3). A machine's key stays as above.
 
 6. **The machines share the log.** Whenever two machines of a network
    meet, at either's door, they say which entries they have and send what

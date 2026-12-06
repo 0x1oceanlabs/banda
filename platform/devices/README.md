@@ -8,6 +8,19 @@ and a device removed loses its sessions at once. The machine's log says
 the removal, `removed` with the device for its subject: the part's one
 fact, which the workspaces hear to let go of that device's arrangement.
 
+Who is paired is the network's log (ADR 0164; `engine/src/log.rs`),
+`network.json` in the state: entries this machine signs with its host
+key, each naming those it follows by their hashes. Its first entry
+begins the network, as the machine's owner is; a device joins by an
+`add` and goes by a `remove`; the devices are the log read through. A
+removal wins over an `add` of its key that does not follow it, as one
+written on a machine apart; paired again after it, the device is
+another. A
+machine that kept its devices in `devices.json` before writes its log
+from it once, and puts that file aside as `devices.moved`. What each
+device was handed of other machines stays beside it, in `handed.json`,
+until the window reads the network (#2313).
+
 A device this machine has not paired asks at its door, and the Person
 allows it by its code; or they make an invitation first
 (`devices.invite`, ADR 0152), a secret for one device and five minutes,
@@ -44,6 +57,7 @@ a day at most, and the kernel holds it to the methods a move needs.
 - [ADR 0124](../../docs/adr/0124-every-client-reaches-every-machine-by-one-road-at-its-door-by-its-own-key.md): Every client reaches every machine by one road: at its door, by its own key
 - [ADR 0125](../../docs/adr/0125-the-engines-carry-a-task-s-move-and-the-window-may-close.md): The engines carry a Task's move, and the window may close
 - [ADR 0152](../../docs/adr/0152-a-device-joins-a-machine-by-asking-at-its-door-and-an-invitation-carries-the-door.md): A device joins a machine by asking at its door, and an invitation carries the door
+- [ADR 0164](../../docs/adr/0164-the-person-s-machines-and-devices-are-one-network-kept-in-a-signed-log-on-every-machine.md): The Person's machines and devices are one network, kept in a signed log on every machine
 
 [The architecture](../../docs/architecture.md#modules) is the map this page
 is one part of. A change to this part changes this page in the same PR.
