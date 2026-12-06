@@ -13,6 +13,7 @@ import { type Row, rowsOf, type Setting } from "@banda/contract/settings"
 import { cleanNamed } from "@banda/ui/hooks/use-status"
 import { problem } from "@banda/ui/lib/words"
 import { awakeWords, buildName, type HostTest } from "@banda/core"
+import type { Serving } from "@banda/contract/devices"
 import { ELSEWHERE } from "../boot"
 import { factsWords, sameBuild } from "../machines/words"
 
@@ -369,36 +370,24 @@ export const shownOn = (
     ? wrote.on
     : said
 
-/** How a machine's door on the tailnet stands, as its engine says
- * (ADR 0152, decision 4): whether its `machine.toml` asks Banda to serve
- * it, where it is served, and why not, as Tailscale said. */
-export type Served = { on: boolean; door?: string; why?: string }
-
-/** Whether `served` is as its switch asks: served, or why not, while
- * on; served nowhere, or why it is still, while off. */
-export const servedSettled = ({ on, door, why }: Served) =>
-  why !== undefined || (on ? door !== undefined : door === undefined)
-
 /** What "Reach this machine from your other devices" says of the machine
- * `name`, by how its door stands (`served`; none before it is read),
- * whether it is `live`, and whether the switch still `asks` the machine
- * after a turn. */
+ * `name`, by how its door stands as its engine says (`serving`; none
+ * before it said), and whether it is `live`. */
 export function servedWords(
   name: string,
   live: boolean,
-  served: Served | undefined,
-  asks = false
+  serving: Serving | undefined
 ): string {
-  if (!live) return `Turned on or off while ${name} is live.`
-  if (!served) return "Asking…"
-  const { on, door, why } = served
-  const at = door?.replace(/^https?:\/\//, "")
+  if (!live) return awayWords(name)
+  if (!serving) return "Asking…"
+  const { wanted, pending, at, why } = serving
+  if (pending)
+    return wanted
+      ? "Asking Tailscale to serve its door…"
+      : "Taking its door down…"
   if (why) return why
-  if (on && at) return `Banda serves its door on your tailnet, at ${at}.`
-  if (on && asks) return "Asking Tailscale to serve its door…"
-  if (on) return "Tailscale has not said where it serves the door yet."
-  if (at && asks) return "Taking its door down…"
-  if (at) return `Off. Its door is served at ${at}, set up by hand.`
+  if (wanted && at)
+    return `Banda serves its door on your tailnet, at ${doorWords(at)}.`
   return `Banda serves its door on your tailnet, so a browser, a phone or another machine's window reaches ${name}.`
 }
 

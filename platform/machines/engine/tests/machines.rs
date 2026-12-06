@@ -221,7 +221,6 @@ async fn the_welcome_names_the_machine_and_machine_named_says_each_change() {
     let mut naming = json!({
         "name": "studio", "icon": "tower", "found": arc,
         "awake": { "while_working": true, "plugged_in": false },
-        "serve_door": false,
     });
     // And what it is, in words, where the system says.
     let about = banda_machines::about();

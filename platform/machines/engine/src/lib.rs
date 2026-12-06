@@ -217,10 +217,6 @@ pub struct Naming {
     pub model: Option<String>,
     /// When it stays awake, as its machine.toml says now.
     pub awake: Awake,
-    /// Banda serves its door on the tailnet, as its machine.toml says now
-    /// (ADR 0152, decision 4); `devices.list` says where, or why not.
-    #[serde(default)]
-    pub serve_door: bool,
     /// It has a battery of its own, as a laptop: Settings says what a
     /// closed lid does to it (ADR 0097, decision 4).
     pub battery: bool,
@@ -239,7 +235,6 @@ impl Machines {
             system,
             model,
             awake: *self.machine.0.awake.borrow(),
-            serve_door: *self.machine.0.serve_door.borrow(),
             battery,
         })
     }

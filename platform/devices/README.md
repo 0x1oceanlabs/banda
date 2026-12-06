@@ -14,11 +14,11 @@ allows it by its code; or they make an invitation first
 and the device that proves it holds it is paired with no one asked.
 
 Where `serve-door` in machine.toml says so, the module serves this
-machine's door on the tailnet with `tailscale serve`, on 443 for Banda and
-8443 for Banda Dev (ADR 0152, decision 4): only on a port that is free or
-goes to its door already, and it takes down only what it served, as
-`served-door.json` in the state says. Why it would not is in
-`devices.list`, `serve_why`.
+machine's door on the tailnet with `tailscale serve`, on its channel's
+port (`served_port`, ADR 0152, decision 4): only on a port that is free
+or goes to its door already, and it takes down only what it served, as
+`served-door.json` in the state says. `devices.serving` streams how it
+stands: wanted, asking, where, or why not (`engine/src/served.rs`).
 
 Another of the Person's machines that brings a Task here is a guest (ADR
 0125): `devices.expect` lets its host key in for one move into one Project,

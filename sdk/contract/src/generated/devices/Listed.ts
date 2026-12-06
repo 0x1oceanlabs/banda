@@ -23,10 +23,4 @@ doors: Array<string>,
 /**
  * The devices that take pushes from this machine.
  */
-pushed: Array<DeviceId>, 
-/**
- * Why this machine's door is served nowhere though its machine.toml
- * asks for it (`serve-door`), as Tailscale said at the last ask;
- * none where it serves, or is not asked to.
- */
-serve_why?: string, };
+pushed: Array<DeviceId>, };

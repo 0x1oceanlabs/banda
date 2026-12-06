@@ -284,10 +284,12 @@ invite` prints one.
   served by hand stays while the key is off. The port is the
   channel's: Banda's 443, Banda Dev's 8443, a build from a checkout's
   9443 (`served_port`, `engine/src/places.rs`), as Roma had served them
-  by hand. Why it would not, in the Person's words, is in `devices.list`
-  as `serve_why`, and it is asked again in five minutes: Tailscale not
-  there, not its operator on Linux, HTTPS off in the tailnet (Tailscale
-  then waits for the Person, which is a refusal after 20 s). Settings →
-  Machines has the switch, "Reach this machine from your other devices",
-  for this machine and in each other machine's row, and says where the
-  door is served or why not.
+  by hand. `devices.serving` streams how it stands, one value
+  (`Serving`): whether the key asks for it, whether Banda asks Tailscale
+  now, where it is served, and why not, in the Person's words: Tailscale
+  not there, not its operator on Linux, HTTPS off in the tailnet
+  (Tailscale then waits for the Person, which is a refusal after 20 s),
+  the port serving something else. What may pass by itself is asked
+  again in five minutes. Settings → Machines has the switch, "Reach this
+  machine from your other devices", for this machine and in each other
+  machine's row, and shows that value: it asks nothing itself.
