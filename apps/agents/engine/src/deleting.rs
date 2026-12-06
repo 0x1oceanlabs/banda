@@ -44,6 +44,8 @@ pub fn delete(
     for waiting in store::turns_in(tx.sql(), thread, TurnState::Queued)? {
         writer::apply(tx, author, &waiting, Event::Withdraw)??;
     }
+    // The Tasks that wait for it wait no longer (ADR 0166, decision 5).
+    crate::waits::task_gone(tx, author, thread)?;
     store::delete_thread(tx.sql(), thread)?;
     emit(tx, author, thread, &Fact::ThreadDeleted { thread })?;
     // A fork works where its source does: the Copy stays while one does.

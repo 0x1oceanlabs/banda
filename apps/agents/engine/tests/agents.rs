@@ -7430,6 +7430,18 @@ async fn an_agent_waits_for_another_tasks_turn_and_is_told_once_how_it_ended() {
     // Once: C's next turn tells it nothing.
     work.finish(Some(&c), "and once more").await;
     assert_eq!(work.until(&a, settled(2)).await.turns.len(), 2);
+
+    // While a turn of C runs, it says so; a message taken back behind it
+    // ended no turn, and the watch stays.
+    let running = work.waiting(Some(&c)).await;
+    let waits = work.call(agent_a, "agents.wait", on(&c)).await.unwrap();
+    assert_eq!(waits, json!({ "works": true }));
+    let queued = work.send(Some(&c), "and then").await;
+    (work.on_turn("agents.withdraw", &queued["turn"]).await).unwrap();
+    assert_eq!(work.until(&a, settled(2)).await.turns.len(), 2);
+    // The turn that ran ends, stopped: now it is told.
+    (work.on_turn("agents.stop", &running["turn"]).await).unwrap();
+    assert_eq!(work.until(&a, settled(3)).await.turns.len(), 3);
 }
 
 #[tokio::test]

@@ -615,8 +615,12 @@ PR.
   `agents`, by that Task's ID, and said as `wait.set`. As a turn of that
   Task ends, the writer tells each Task that waits (`waits::turn_ended`):
   Banda's line with how it ended and its last reply, a turn of its own,
-  and `wait.ended`, once. A Task of this Project only, for now; one
-  deleted lets its waiters go without a word.
+  and `wait.ended`, once. A message taken back or stopped before its
+  turn began ends no turn; the Task that asked for the turn gets its
+  answer by itself, and only its wait ends. A Task of this Project only,
+  for now: one deleted or moved lets its waiters go, each said by
+  `wait.ended` (`waits::task_gone`), and such a wait does not move with
+  a Task.
 - **A turn says what a Person may do with it** (`can`, ADR 0014): stop
   it, try it again, change, take back or send its message now, or send a
   message into it. `rules::can` asks `next` what it accepts, and the

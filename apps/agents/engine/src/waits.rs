@@ -31,6 +31,7 @@
 use crate::model::{Body, Fact, Item, ItemId, Opener, ThreadId, TurnId, TurnState};
 use crate::notices::post;
 use crate::rules::Event;
+use crate::rules::title::{one_line, start};
 use crate::rules::to_thread::IN_A_ROW;
 use crate::{emit, laters, store, writer};
 use banda_kernel::{Error, Participant, Refusal, Tx};
@@ -51,6 +52,10 @@ const AFTER: &str = "This is Banda's message, not your Person's: Banda watches t
 /// Task's ID.
 pub const TASK: &str = "agents";
 
+/// How much of a Task's title its news says, in characters, so what it
+/// replied fits after it.
+const TITLE: usize = 80;
+
 /// `thread`'s Agent waits for a turn of `on`, another Task of its Project,
 /// to end (ADR 0166, decision 5). Says whether a turn of `on` goes on now.
 pub fn on_task(
@@ -66,13 +71,14 @@ pub fn on_task(
         return Err(Refusal::not_found("There is no such Task in this Project.").into());
     }
     wait(tx, by, thread, TASK, &on.to_string(), true)?;
-    let latest = store::latest_openers(tx.sql(), on, 1)?;
-    let goes_on = |state| matches!(state, TurnState::Queued | TurnState::Running);
-    Ok(latest.first().is_some_and(|&(_, state)| goes_on(state)))
+    store::goes_on(tx.sql(), on)
 }
 
-/// `turn` ended in `state`, for `reason`: each Task that waits on its
-/// Task is told how, with its last reply, once, and waits on it no longer.
+/// `turn`, which ran, ended in `state`, for `reason`: each Task that
+/// waits on its Task is told how, with its last reply, once, and waits on
+/// it no longer. A message taken back or stopped before its turn began
+/// ended no turn, and is the writer's to leave out. The Task that asked
+/// for this turn gets its answer whole by itself, so its wait only ends.
 pub fn turn_ended(
     tx: &mut Tx<'_>,
     by: Participant,
@@ -86,6 +92,7 @@ pub fn turn_ended(
         return Ok(());
     }
     let title = store::title(tx.sql(), turn.thread)?.unwrap_or_default();
+    let title = start(&one_line(&title), TITLE);
     let reply = store::last_reply(tx.sql(), turn.thread, turn.id, turn.agent)?;
     let ended = crate::rules::to_thread::answer_of(state, reason, reply);
     // The watch's end goes first: a long reply is cut at its end.
@@ -93,10 +100,23 @@ pub fn turn_ended(
         "Task \"{title}\" ({subject}) ended its turn, and the watch on it ended with that. {ended}"
     );
     for waiter in waiting {
-        tell(tx, waiter, &news)?;
+        if turn.answers() != Some(waiter) {
+            tell(tx, waiter, &news)?;
+        }
         wait(tx, by, waiter, TASK, &subject, false)?;
     }
     Ok(())
+}
+
+/// `thread` goes from this Project, deleted or moved: the Tasks that wait
+/// on it wait no longer, as each is said, and what it waited on of this
+/// Project's Tasks stays with none.
+pub fn task_gone(tx: &mut Tx<'_>, by: Participant, thread: ThreadId) -> Result<(), Error> {
+    let subject = thread.to_string();
+    for waiter in store::waiting(tx.sql(), TASK, &subject)? {
+        wait(tx, by, waiter, TASK, &subject, false)?;
+    }
+    store::drop_task_waits(tx.sql(), thread)
 }
 
 /// Hears one fact of an App about a subject of its own: a wait it asks

@@ -2073,8 +2073,6 @@ pub fn delete_thread(sql: &Connection, thread: ThreadId) -> Result<(), Error> {
     for each in [
         "DELETE FROM agents_notices WHERE thread = ?1",
         "DELETE FROM agents_waits WHERE thread = ?1",
-        // And who waited for it: no turn of it ends any more.
-        "DELETE FROM agents_waits WHERE source = 'agents' AND subject = ?1",
         "DELETE FROM agents_items WHERE thread = ?1",
         "DELETE FROM agents_subagents WHERE thread = ?1",
         "DELETE FROM agents_crews WHERE thread = ?1",
@@ -3202,6 +3200,25 @@ pub fn keep_wait(
     Ok(changed > 0)
 }
 
+/// Lets go of what `thread` waits on of this Project's Tasks.
+pub fn drop_task_waits(sql: &Connection, thread: ThreadId) -> Result<(), Error> {
+    sql.execute(
+        "DELETE FROM agents_waits WHERE thread = ?1 AND source = 'agents'",
+        params![thread],
+    )?;
+    Ok(())
+}
+
+/// Whether a turn of `thread` runs or waits to.
+pub fn goes_on(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
+    let ongoing = [TurnState::Queued, TurnState::Running].map(word);
+    Ok(sql.query_row(
+        "SELECT EXISTS (SELECT 1 FROM agents_turns WHERE thread = ?1 AND state IN (?2, ?3))",
+        params![thread, ongoing[0], ongoing[1]],
+        |row| row.get(0),
+    )?)
+}
+
 /// Whether `thread` waits on anything.
 pub fn waits(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
     Ok(sql.query_row(
@@ -3231,8 +3248,9 @@ const THREAD_TABLES: [(&str, &str); 7] = [
     ("agents_turns", "thread = ?1"),
     ("agents_items", "thread = ?1"),
     ("agents_notices", "thread = ?1"),
-    // What it waits on (ADR 0159).
-    ("agents_waits", "thread = ?1"),
+    // What it waits on (ADR 0159), but this Project's Tasks, which are
+    // not where it goes (`waits::task_gone`).
+    ("agents_waits", "thread = ?1 AND source != 'agents'"),
     // Its sub-agents' lanes (ADR 0103), whose entries are its items.
     ("agents_subagents", "thread = ?1"),
     // Its Crews (ADR 0103).

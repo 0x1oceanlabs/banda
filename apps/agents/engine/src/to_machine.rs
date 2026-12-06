@@ -1100,6 +1100,7 @@ pub async fn give_back(live: &Live, call: &Call, OneMove { id }: OneMove) -> Res
             }
             Some(_) => {}
         }
+        crate::waits::task_gone(tx, author, thread)?;
         store::forget_thread(tx.sql(), thread, tx.now())?;
         store::keep_left(tx.sql(), thread, (from, None), tx.now())?;
         let left = Fact::ThreadLeft {

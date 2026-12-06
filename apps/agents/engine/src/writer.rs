@@ -147,7 +147,7 @@ fn write(
         apply(tx, Participant::Agent(own.agent), &own, done)??;
     }
     match &step.ending {
-        Some(ending) => end(tx, author, turn, ending)?,
+        Some(ending) => end(tx, author, turn, was, ending)?,
         None if (was, step.state) == (TurnState::Queued, TurnState::Running) => {
             store::set_turn(tx.sql(), turn.id, step.state, None, None, tx.now())?;
             let harness = store::run_on(tx.sql(), turn.id)?;
@@ -177,13 +177,15 @@ fn start_later(tx: &mut Tx<'_>, thread: ThreadId, turn: TurnId) -> Result<(), Er
         .map(drop)
 }
 
-/// Ends a turn: its state, its Questions that never got an answer, the
-/// fact that it ended, which `author` brought about, and the answer back
-/// to the Thread that asked for it.
+/// Ends a turn, which `was` running or still queued: its state, its
+/// Questions that never got an answer, the fact that it ended, which
+/// `author` brought about, and the answer back to the Thread that asked
+/// for it.
 fn end(
     tx: &mut Tx<'_>,
     author: Participant,
     turn: &store::Turn,
+    was: TurnState,
     ending: &Ending,
 ) -> Result<(), Error> {
     let Ending {
@@ -222,7 +224,9 @@ fn end(
         crate::titles::after_first(tx, turn.thread)?;
     }
     // The Tasks that wait for this one are told (ADR 0166, decision 5).
-    crate::waits::turn_ended(tx, author, turn, state, reason.as_deref())?;
+    if was == TurnState::Running {
+        crate::waits::turn_ended(tx, author, turn, state, reason.as_deref())?;
+    }
     // The answer goes back by itself, as a message from this Thread's
     // Agent, and waits its turn there (ADR 0019), unless that Thread is
     // gone; to a Task of another Project, from the outbox (ADR 0166).
