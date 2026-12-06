@@ -13,7 +13,7 @@ import { type Row, rowsOf, type Setting } from "@banda/contract/settings"
 import { cleanNamed } from "@banda/ui/hooks/use-status"
 import { problem } from "@banda/ui/lib/words"
 import { awakeWords, buildName, type HostTest } from "@banda/core"
-import type { Serving } from "@banda/contract/devices"
+import type { Near, Serving } from "@banda/contract/devices"
 import { ELSEWHERE } from "../boot"
 import { type Brought, named } from "../devices/asking"
 import { factsWords, sameBuild } from "../machines/words"
@@ -530,6 +530,21 @@ export class Told extends Error {}
 
 /** A door's address as a row shows it: with no scheme. */
 export const doorWords = (door: string) => door.replace(/^https?:\/\//, "")
+
+/** The machines near (`devices.nearby`) that Add a machine offers: none
+ * shown already, by its door or by the name it says. */
+export const nearOffered = (
+  near: readonly Near[],
+  shown: readonly { door?: string; name: string }[]
+): Near[] =>
+  near.filter(
+    (one) =>
+      !shown.some(
+        (other) =>
+          other.door === one.door ||
+          other.name.toLowerCase() === one.name.toLowerCase()
+      )
+  )
 
 /** What went wrong, in Banda's words: Settings' own (`Told`), the
  * window's without the desktop, main's refusal over the bridge without

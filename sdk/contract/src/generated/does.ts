@@ -190,6 +190,7 @@ export const DOES = {
   "devices.allow": "act",
   "devices.refuse": "act",
   "devices.serving": "read",
+  "devices.nearby": "read",
   "devices.invite": "act",
   "devices.hand": "act",
   "devices.machines": "read",

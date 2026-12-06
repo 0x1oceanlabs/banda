@@ -112,6 +112,7 @@ import {
   started,
   testWords,
   doorWords,
+  nearOffered,
   servedWords,
   Told,
   type Wrote,
@@ -1512,6 +1513,10 @@ function AddMachine({
     [reached]
   )
   const suggested = useRead(suggest)
+  // The machines near on the tailnet (ADR 0152, decision 5), asked once
+  // as Add opens: a suggestion, which asks at that door.
+  const nearby = useCallback(() => engine.call("devices.nearby", {}), [engine])
+  const near = useRead(nearby)
   const [address, setAddress] = useState("")
   const [found, setFound] = useState<{ address: string; test: HostTest }>()
   const [added, setAdded] = useState<{
@@ -1647,6 +1652,16 @@ function AddMachine({
     }, `Installing Banda on ${ssh}…`)
   }
   const chips = suggested.state === "ready" ? suggested.value : []
+  const nearChips =
+    near.state === "ready"
+      ? nearOffered(
+          near.value,
+          hosts.map(({ named, state }) => ({
+            name: named.name,
+            door: state.door,
+          }))
+        )
+      : []
   return (
     <div className="flex flex-col gap-2.5 border-t px-(--card-spacing) pt-3 pb-1">
       <div className="flex flex-wrap items-baseline gap-x-2">
@@ -1655,6 +1670,35 @@ function AddMachine({
           Banda reads its name and icon.
         </span>
       </div>
+      {nearChips.length > 0 && (
+        <div
+          role="group"
+          aria-label="On your tailnet"
+          className="flex flex-wrap items-center gap-1.5 text-meta text-muted-foreground"
+        >
+          On your tailnet:
+          {nearChips.map((one) => (
+            <button
+              key={one.door}
+              type="button"
+              title={doorWords(one.door)}
+              aria-pressed={address === one.door}
+              disabled={busy}
+              onClick={() => {
+                setAddress(one.door)
+                connect(one.door)
+              }}
+              className={cn(
+                "inline-flex items-center gap-1 rounded-control border px-2 py-0.5 text-meta text-foreground hover:bg-accent disabled:opacity-50",
+                address === one.door && "border-ring"
+              )}
+            >
+              <MachineIcon icon="server" />
+              {one.name}
+            </button>
+          ))}
+        </div>
+      )}
       {chips.length > 0 && (
         <div
           role="group"

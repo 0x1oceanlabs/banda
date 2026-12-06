@@ -39,9 +39,11 @@
 //! (`devices.push_to`, [`push`]), and this machine pushes there
 //! ([`Paired::push`]).
 
+mod nearby;
 mod push;
 mod served;
 
+pub use nearby::Near;
 pub use push::{Pushed, Subscription};
 pub use served::Serving;
 
@@ -264,6 +266,9 @@ struct Kept {
     host: Ed25519KeyPair,
     /// The loopback port the door listens on, once the engine opened it.
     door: OnceLock<u16>,
+    /// The tailnet's HTTPS port this Banda serves its door on, as its
+    /// channel's doors are served there; 443 until the engine says.
+    https: OnceLock<u16>,
     file: PathBuf,
     /// Who a device's session acts as: this machine's owner.
     owner: PersonId,
@@ -323,6 +328,7 @@ impl Paired {
             asking: watch::channel(Vec::new()).0,
             host,
             door: OnceLock::new(),
+            https: OnceLock::new(),
             file,
             owner,
             known: Mutex::new(known),
@@ -342,6 +348,7 @@ impl Paired {
     /// (ADR 0152, decision 4): `devices.serving` says how it stands. Once
     /// the door listens ([`Paired::at_door`]); before, it does nothing.
     pub fn serve_door(&self, wanted: watch::Receiver<bool>, https: u16) {
+        let _ = self.0.https.set(https);
         let Some(door) = self.0.door.get().copied() else {
             return;
         };
@@ -1033,6 +1040,13 @@ banda_kernel::methods! {
         /// for it, whether Banda asks Tailscale now, where it is served,
         /// and why not.
         stream serving(Nothing) -> Serving, Manage, read;
+        /// The other computers of this machine's tailnet whose door
+        /// answers as a Banda engine's now, on the port this Banda's
+        /// doors are served on (ADR 0152, decision 5): each one's name and
+        /// host key, as its door says them, and the door. A suggestion,
+        /// never a trust: ask at that door to join it. None where
+        /// Tailscale is not on this machine.
+        call nearby(Nothing) -> Vec<Near>, Manage, read;
         /// Makes an invitation (ADR 0152, decision 3): a secret that lets
         /// one device in at this machine's door with no one asked, for
         /// five minutes, and a link that carries it for each place the
@@ -1282,6 +1296,11 @@ impl DevicesModule {
 
     async fn serving(&self, _: Call, _: Nothing) -> Result<Stream, Refusal> {
         Ok(watching(self.paired.0.serving.subscribe()))
+    }
+
+    async fn nearby(&self, _: Call, _: Nothing) -> Result<Vec<Near>, Refusal> {
+        let https = self.paired.0.https.get().copied().unwrap_or(443);
+        Ok(nearby::nearby(https, &self.paired.host_key_text()).await)
     }
 
     async fn invite(&self, call: Call, _: Nothing) -> Result<Invitation, Refusal> {

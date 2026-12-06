@@ -12,6 +12,7 @@ import type { Hand } from "./Hand";
 import type { Invitation } from "./Invitation";
 import type { Listed } from "./Listed";
 import type { Machine } from "./Machine";
+import type { Near } from "./Near";
 import type { PairedDevice } from "./PairedDevice";
 import type { PushTo } from "./PushTo";
 import type { Remove } from "./Remove";
@@ -57,6 +58,15 @@ refuse: CommandMethod<Answer, null>,
  * and why not.
  */
 serving: StreamMethod<Nothing, Serving>, 
+/**
+ * The other computers of this machine's tailnet whose door
+ * answers as a Banda engine's now, on the port this Banda's
+ * doors are served on (ADR 0152, decision 5): each one's name and
+ * host key, as its door says them, and the door. A suggestion,
+ * never a trust: ask at that door to join it. None where
+ * Tailscale is not on this machine.
+ */
+nearby: CallMethod<Nothing, Array<Near>>, 
 /**
  * Makes an invitation (ADR 0152, decision 3): a secret that lets
  * one device in at this machine's door with no one asked, for

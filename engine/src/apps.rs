@@ -955,6 +955,10 @@ mod tests {
                 "it says where this machine is reached on the tailnet, for the Person alone",
             ),
             (
+                "devices.nearby",
+                "it says which machines of the tailnet answer as Banda, for the Person alone",
+            ),
+            (
                 "devices.machines",
                 "it says where a device is let in besides, for the Person alone",
             ),
