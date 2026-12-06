@@ -859,6 +859,13 @@
         `<div class="m-trio">${lab("все на связи", list + foot(make("", "Machines: 4, all live")))}${lab("mac не отвечает", list + foot(make("is-away", "Machines: mac away", "mac away")))}${lab("ci-runner просит войти", list + foot(make("is-asks", "Machines: ci-runner asks", "ci-runner asks")))}</div>`
       document.getElementById("dot").innerHTML =
         variant(
+          "picked-dot",
+          "Как собрано: E, а спящая машина — не беда",
+          `<div class="m-trio">${lab("все на связи", list + foot(solo("", "arc · live, mac · live")))}${lab("mac спит", list + foot(solo("", "arc · live, mac · away 3h")))}${lab("ci-runner просит войти", list + foot(solo("is-asks", "ci-runner · sign in", `<span class="is-asks-word">ci-runner asks</span>`)))}</div>`,
+          "Пока никто не требует тебя, одна зелёная точка, даже если мак спит: это только в подсказке и в окошке по клику. Слова и цвет — у машины, которая просит войти или отказала.",
+          "Выбор Ромы"
+        ) +
+        variant(
           "d",
           "D. Только точка",
           three((state, tip) => solo(state, tip)),
