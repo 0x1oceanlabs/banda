@@ -61,7 +61,6 @@ pub mod sending;
 mod skills;
 mod store;
 mod switching;
-mod tells;
 mod time_comes;
 mod titles;
 mod to_machine;
@@ -2190,15 +2189,13 @@ impl Module for Agents {
             self.harnesses.clone(),
             false,
         ));
-        // What git did from a Thread's card, and the tabs its Person lent
-        // it, its Agent reads next, each once.
-        for name in notices::HEARD {
+        // What git did from a Thread's card and the tabs its Person lent
+        // it, its Agent reads next; what a Task waits on, its Agent is
+        // told. Each once.
+        for (name, opens) in notices::HEARD {
             let heard = project.listen(name, project.hears(name)?).await?;
-            tokio::spawn(notices::follow(heard));
+            tokio::spawn(notices::follow(heard, opens));
         }
-        // What a Task waits on, its Agent is told, each once.
-        let heard = project.listen(tells::HEARD, project.hears(tells::HEARD)?);
-        tokio::spawn(tells::follow(heard.await?));
         // What an App asks the Person in a Thread, and what it says once
         // they answered.
         let heard = project.listen(asks::HEARD, project.hears(asks::HEARD)?);

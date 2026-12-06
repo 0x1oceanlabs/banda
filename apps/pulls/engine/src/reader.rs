@@ -282,7 +282,7 @@ impl Live {
                                             News::Failed(names) => names,
                                             _ => &[],
                                         },
-                                        says: news.says(pull, snapshot),
+                                        notice: news.says(pull, snapshot),
                                     };
                                     tx.emit(news.kind(), store::VERSION, thread, author, &changed)?;
                                 }

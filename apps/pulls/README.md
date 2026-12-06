@@ -17,7 +17,7 @@ merge's other ways and the rest under `⋯`; a step, a comment too, is
 As it keeps a read it says what changed since the last, once, as its
 facts (ADR 0159, decision 3; `engine/src/news.rs`): `checks.failed`,
 `checks.passed`, `conflict.found`, `pull.merged`, `pull.closed`, each
-with its words in `says`. A pull request's first read says nothing. One
+with its words in `notice`. A pull request's first read says nothing. One
 watched for its Task, `auto_fix`, as one its Agent or Create PR made is
 from the start, names that Task as the fact's subject and `thread`, and
 is read while it is open with no window open too.
