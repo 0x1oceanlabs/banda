@@ -63,7 +63,7 @@ import { Handoff, WhoPicker } from "../composer/WhoPicker"
 import { useChoice } from "../composer/choice"
 import { Start } from "./Start"
 import { stepped } from "./moves"
-import { ModeMenu } from "../settings/ThreadSettings"
+import { ModeMenu, modeAsks } from "../settings/ThreadSettings"
 import { SignIn, Warning } from "./SignIn"
 import { LaterLine, useSeeWoke } from "./Later"
 import { MovingLine, useMoving } from "./Moving"
@@ -630,8 +630,9 @@ export function Thread(props: PaneProps<ThreadArgs>) {
               // engine's, which is Full access where the fence holds
               // whole (ADR 0083).
               asks={
-                settings?.mode !== "full_access" &&
-                !(unplaced && holdsWhole(fence))
+                settings && !(unplaced && holdsWhole(fence))
+                  ? modeAsks(settings)
+                  : undefined
               }
               project={project}
               disabled={sending}

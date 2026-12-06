@@ -66,8 +66,9 @@ export function Start({
   /** Why it starts on this account, when that needs saying: the default
    * is out. */
   why?: string
-  /** Its mode asks before anything that needs a yes. */
-  asks: boolean
+  /** What its mode asks about, in the quiet line's words; none for one
+   * that never asks. */
+  asks?: string
   engine: Engine
   project: ProjectId
   disabled: boolean
@@ -132,8 +133,8 @@ export function Start({
           {asks && (
             <span>
               {works
-                ? "\u00b7\u00a0asks before changes"
-                : "Asks before changes"}
+                ? `\u00b7\u00a0${asks}`
+                : asks[0].toUpperCase() + asks.slice(1)}
             </span>
           )}
         </div>
