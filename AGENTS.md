@@ -114,10 +114,10 @@ One change, one branch, one PR. Nothing is pushed straight to `main`.
    `~/Banda/copies/`) is in a worktree of its own already, on a branch
    `banda/<name>` from `origin/main`: work there, and rename the branch
    to `<kind>/<slug>` if you like (ADR 0145). It follows `origin/main`,
-   so push it with `git push -u origin HEAD`, never a bare `git push`. One PR after another, take
-   a new branch there from `origin/main`. Elsewhere, each branch has its
-   own worktree in `../banda-worktrees/<slug>`, never loose beside the
-   main checkout:
+   so push it with `git push -u origin HEAD`, never a bare `git push`.
+   One PR after another, take a new branch there from `origin/main`.
+   Elsewhere, each branch has its own worktree in
+   `../banda-worktrees/<slug>`, never loose beside the main checkout:
    `git worktree add -b <kind>/<slug> ../banda-worktrees/<slug> origin/main`.
    In Claude Code, then move the session into it with `EnterWorktree` and
    that path, and out with `ExitWorktree` (`keep`) before the next one:

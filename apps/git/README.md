@@ -26,8 +26,9 @@ it.
   seconds at most, and as it is here when the remote is out of reach;
   with no remote, from `HEAD`. The branch follows the remote's one, as
   `git worktree add -b` from it sets, so a diff from its upstream is the
-  Copy's own work. `git.status` and `git.pull` say no upstream for it
-  until a push gives it one under its own name (`Repo::follows_own`, the
+  Copy's own work. `git.status` says no upstream for it, and `git.pull`
+  that it is pushed nowhere yet, until a push gives it one under its own
+  name (`Repo::follows_own`, the
   one rule the push follows too). A bare `git push` there stops, as git
   says, where `push.default` is `simple`. When git fails, neither the folder nor
   the branch stays, so the name can be tried again; a worktree made whole

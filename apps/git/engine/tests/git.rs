@@ -1855,7 +1855,7 @@ async fn a_branch_that_only_started_from_another_pulls_nothing_as_its_status_say
     let said = world.act(json!({ "action": "pull" })).await;
     assert_eq!(
         failed(&said),
-        "This branch follows no upstream: push it first."
+        "This branch started from origin/main and is pushed nowhere yet: push it first."
     );
     // Its own name under a longer path is still another branch.
     world.git(&["push", "--quiet", "origin", "HEAD:release/banda/c"]);

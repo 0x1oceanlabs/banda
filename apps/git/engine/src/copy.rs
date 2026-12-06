@@ -104,16 +104,17 @@ impl Repo {
         }
         if let Some(follows) = follows {
             let set = format!("--set-upstream-to={follows}");
-            let follow = || self.run(["branch", "--quiet", &set, branch], self.asked());
-            // Once more after a moment: another Copy's made at once may
+            // Again after a moment, twice: other Copies made at once may
             // hold the repository's config.
-            let followed = match follow().await {
-                Ok(_) => Ok(()),
-                Err(_) => {
-                    tokio::time::sleep(Duration::from_millis(200)).await;
-                    follow().await.map(drop)
+            let mut followed = Ok(());
+            for wait in [0, 200, 800] {
+                tokio::time::sleep(Duration::from_millis(wait)).await;
+                let args = ["branch", "--quiet", &set, branch];
+                followed = self.run(args, self.asked()).await.map(drop);
+                if followed.is_ok() {
+                    break;
                 }
-            };
+            }
             if let Err(error) = followed {
                 tracing::warn!(?error, "a Copy's branch follows nothing");
             }
