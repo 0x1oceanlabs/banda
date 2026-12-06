@@ -35,11 +35,19 @@ import { fullAccessAbout, reasonOf, warns } from "./fence"
  * decision 9); `short`, the word the composer's footer shows for a name
  * too long for it. What Full access means follows the fence
  * (`fullAccessAbout`). */
-const MODES: (Choice & { id: Mode; icon: LucideIcon; short?: string })[] = [
+const MODES: (Choice & {
+  id: Mode
+  icon: LucideIcon
+  short?: string
+  /** What it asks about, in a new Task's quiet line; none for the one
+   * that never asks. */
+  asks?: string
+})[] = [
   {
     id: "supervised",
     name: "Supervised",
     about: "Asks before it changes anything.",
+    asks: "asks before changes",
     icon: ShieldIcon,
   },
   {
@@ -47,12 +55,14 @@ const MODES: (Choice & { id: Mode; icon: LucideIcon; short?: string })[] = [
     name: "Auto-accept edits",
     short: "Accept edits",
     about: "Edits files without asking, and asks before anything else.",
+    asks: "asks before anything but edits",
     icon: ShieldCheckIcon,
   },
   {
     id: "auto",
     name: "Auto",
     about: "Decides itself what to ask about.",
+    asks: "asks when it needs your yes",
     icon: ShieldEllipsisIcon,
   },
   {
@@ -103,6 +113,12 @@ function ChoiceItems({
  * does not know reads as Supervised, the mode that asks. */
 function modeOf(settings: Settings) {
   return MODES.find((m) => m.id === settings.mode) ?? MODES[0]
+}
+
+/** What the mode of `settings` asks about, in the words of a new Task's
+ * quiet line; none for Full access, which never asks. */
+export function modeAsks(settings: Settings): string | undefined {
+  return modeOf(settings).asks
 }
 
 /** What the mode menus are told of the fence (ADR 0083): how it stands,

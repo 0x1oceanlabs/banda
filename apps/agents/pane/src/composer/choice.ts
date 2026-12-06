@@ -66,7 +66,8 @@ export function useChoice({
   state?: Pick<Followed, "turns" | "items">
   /** The entry it runs on, or starts on. */
   harness: string
-  /** Its Harness's name, which "how" says while it has said no models. */
+  /** Its entry's name, which "how" says while it has said no models and
+   * its machine has not named its Harness. */
   name: string
   settings?: Settings
   offer: Offer
@@ -84,7 +85,9 @@ export function useChoice({
   const { picked, how, howActs, allModels, closeAllModels } = useHow({
     engine,
     kind,
-    name,
+    // Its Harness, `Claude Code`, where the machine names it: the account
+    // is named beside "how", by its emblem or its own picker.
+    name: accounts?.harnesses.find((one) => one.id === kind)?.title ?? name,
     settings,
     offer,
     configure,
