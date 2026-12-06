@@ -178,8 +178,8 @@ pub struct Start {
     /// 0145), as the engine made it for this Task. No file says it.
     #[serde(skip)]
     pub copy: Option<String>,
-    /// What its entry last offered on this machine, in any Project
-    /// ([`crate::offers`]): what a Project where it never ran offers. No
+    /// What its entry offers on this machine on its own, in any Project
+    /// ([`crate::offers`]): its options with the Harness's own values. No
     /// file says it.
     #[serde(skip)]
     #[schemars(skip)]
@@ -187,12 +187,13 @@ pub struct Start {
 }
 
 impl Start {
-    /// What a new Thread starts with: the Harness's own values for what
-    /// it `offer`s, with this over them, and `unchosen` for its mode when
-    /// this names none, as the fence has it (ADR 0083). An option the
-    /// Harness does not offer, or a value it has not, is left out. Before
-    /// it offered anything, this goes as written, and the Harness says
-    /// what it does not take.
+    /// What a new Thread starts with: the options this names that the
+    /// Harness `offer`s, and `unchosen` for its mode when this names none,
+    /// as the fence has it (ADR 0083). What this leaves out stays the
+    /// Harness's own, never an earlier Thread's (ADR 0114); an option the
+    /// Harness does not offer, or a value it has not, is left out too.
+    /// Before it offered anything, this goes as written, and the Harness
+    /// says what it does not take.
     pub fn over(&self, offer: Option<&Offer>, unchosen: Mode) -> Settings {
         let mut settings = Settings {
             mode: self.mode.unwrap_or(unchosen),
@@ -204,9 +205,9 @@ impl Start {
             return settings;
         };
         for option in &offer.options {
-            let value = self.options.get(&option.id).filter(|v| option.takes(v));
-            let value = value.unwrap_or(&option.value);
-            settings.options.insert(option.id.clone(), value.clone());
+            if let Some(value) = self.options.get(&option.id).filter(|v| option.takes(v)) {
+                settings.options.insert(option.id.clone(), value.clone());
+            }
         }
         if let Some(plan) = self.plan.filter(|_| offer.plans) {
             settings.plan = plan;

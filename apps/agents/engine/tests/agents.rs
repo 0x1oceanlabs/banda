@@ -2466,13 +2466,10 @@ async fn a_new_thread_starts_with_full_access_and_what_its_harness_offers() {
     assert_eq!(after["settings"]["mode"], "full_access", "a Task's own");
     let offered = after["offer"]["options"].as_array().unwrap();
     assert_eq!(offered[0]["id"], "model", "what the Harness offered");
-    for option in offered {
-        assert_eq!(
-            after["settings"]["options"][option["id"].as_str().unwrap()],
-            option["value"],
-            "what the composer shows is what a new Task gets"
-        );
-    }
+    // A model one Task chose is not the next one's (ADR 0114): a new Task
+    // shows and runs with the Harness's own, and pins nothing.
+    assert_eq!(offered[0]["value"], "fast", "the Harness's own, not smart");
+    assert_eq!(after["settings"]["options"], json!({}));
     let elsewhere = world
         .call(
             world.person(),
@@ -2504,7 +2501,8 @@ async fn a_harnesss_models_are_the_machines_before_it_runs_in_a_project() {
     let defaults = defaults.await.unwrap();
     let offered = serde_json::to_value(&ran.options).unwrap();
     assert_eq!(defaults["offer"]["options"], offered, "in another Project");
-    assert_eq!(defaults["settings"]["options"]["model"], "fast");
+    assert_eq!(defaults["offer"]["options"][0]["value"], "fast");
+    assert_eq!(defaults["settings"]["options"], json!({}), "nothing chosen");
 
     let again = tempfile::tempdir().unwrap();
     let world = World::new_with(again.path(), agents()).await;

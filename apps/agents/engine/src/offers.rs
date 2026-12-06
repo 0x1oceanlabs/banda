@@ -1,9 +1,9 @@
-//! What each Harness entry last offered on this machine, its models and
-//! their efforts, whichever Project it ran in (ADR 0114, decision 5): a
-//! new Task in a Project where the entry never ran, or in No Project,
-//! offers them before its first turn, as one where it ran does. A
-//! Project's own offer comes first, which has its folder's commands and
-//! skills too; these keep none, as they are a Project's.
+//! What each Harness entry offers on this machine, its models and their
+//! efforts, as its last new session (no fork) offered them before Banda
+//! set any, in whichever Project (ADR 0114, decision 5): their values are
+//! the Harness's own, never a Task's choice. A new Task offers them before
+//! its first turn, and shows them for what its `[start]` leaves out. They
+//! keep no commands or skills, which are a Project's.
 //!
 //! Kept in the engine's state folder, so they outlast a restart. A file
 //! lost or unread only means a new Task waits for its first turn to
@@ -34,7 +34,7 @@ impl Offers {
         }
     }
 
-    /// What entry `harness` last offered here, if it ran.
+    /// What entry `harness` offers here on its own, if it ran.
     pub fn of(&self, harness: &str) -> Option<Offer> {
         self.known.lock().unwrap().get(harness).cloned()
     }
@@ -83,6 +83,14 @@ mod tests {
         let file = folder.path().join(FILE);
         let offer = Offer {
             plans: true,
+            options: vec![crate::model::HarnessOption {
+                id: "fast".into(),
+                name: "Fast".into(),
+                description: None,
+                category: None,
+                value: crate::model::OptionValue::Toggle(false),
+                choices: Vec::new(),
+            }],
             skills: vec![crate::model::Skill {
                 name: "review".into(),
                 description: String::new(),
@@ -92,6 +100,7 @@ mod tests {
         Offers::kept_in(file.clone()).keep("claude", &offer);
         let again = Offers::kept_in(file).of("claude").unwrap();
         assert!(again.plans);
+        assert_eq!(again.options, offer.options);
         assert!(again.skills.is_empty(), "a Project's own");
         assert_eq!(Offers::default().of("claude"), None);
     }

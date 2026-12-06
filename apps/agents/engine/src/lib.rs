@@ -151,7 +151,7 @@ pub struct Agents {
     /// gives none, where none was chosen.
     modes: Option<PathBuf>,
     live: Arc<Live>,
-    /// What each Harness entry last offered on this machine ([`offers`]).
+    /// What each Harness entry offers on this machine ([`offers`]).
     offers: Arc<offers::Offers>,
     idle: Duration,
     quiet: Duration,
@@ -322,7 +322,7 @@ impl Agents {
         }
     }
 
-    /// Keeps what each Harness entry last offered on this machine in
+    /// Keeps what each Harness entry offers on this machine in
     /// `file`, in the engine's state folder ([`offers`]).
     pub fn offers_kept_in(self, file: PathBuf) -> Self {
         let offers = Arc::new(offers::Offers::kept_in(file));
@@ -2481,17 +2481,27 @@ enum Target {
 }
 
 /// What a new Thread on `harness` starts with, as the composer shows it:
-/// the Harness's own values for what it last offered in this Project, under
-/// its entry's `start`; and that offer.
+/// its entry's `start`, over what the Harness offers; and that offer, with
+/// the Harness's own values, not an earlier Thread's (ADR 0114).
 fn fresh(
     sql: &rusqlite::Connection,
     harness: &str,
     start: &sending::Start,
     fence: &Fence,
 ) -> Result<(Settings, Offer), Error> {
-    // The Project's own, with its folder's commands and skills; else what
-    // the entry offered elsewhere on the machine.
-    let offer = store::latest_offer(sql, harness)?.or_else(|| start.offered.clone());
+    // The Project's own, with its folder's commands and skills, and the
+    // options with their own values a new session of the entry offered on
+    // the machine; or either alone.
+    let own = start.offered.as_ref();
+    let offer = match store::latest_offer(sql, harness)? {
+        Some(mut here) => {
+            if let Some(own) = own {
+                here.options.clone_from(&own.options);
+            }
+            Some(here)
+        }
+        None => own.cloned(),
+    };
     let settings = start.over(
         offer.as_ref(),
         full_access::unchosen(fence, start.own_modes),
