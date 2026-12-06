@@ -114,6 +114,10 @@ struct Given {
     ///   Person's own settings alone, so Claude Code loads none of the
     ///   folder's settings, hooks, `CLAUDE.md` or `.mcp.json` servers.
     ///   Codex's process is told by its variable, `BANDA_UNTRUSTED`.
+    /// - `settings`: Claude Code takes no message from another of its
+    ///   sessions ([`INBOUND`]): a Task is reached through Banda alone
+    ///   (ADR 0166, decision 9). What it sends its own sub-agents and
+    ///   teammates is no such message, and stays.
     meta: Option<acp::Meta>,
     /// What Banda tells the Agent, as its session's system prompt
     /// appended to its Harness's own (ADR 0165, decision 2): only with
@@ -122,11 +126,21 @@ struct Given {
     prompt: Option<acp::SystemPrompt>,
 }
 
+/// Claude Code's setting for a message from another of its sessions, and
+/// the value that drops each, as its flag settings carry it over the
+/// Person's own.
+const INBOUND: (&str, &str) = ("crossSessionInbound", "refuse");
+
 impl Given {
     /// `banda` is `banda mcp` and what Banda tells the session, by the
     /// road `told` names.
     fn of(banda: Option<(Program, Told)>, trusted: bool) -> Given {
         let mut options = serde_json::Map::new();
+        let (setting, refuse) = INBOUND;
+        options.insert(
+            "settings".to_owned(),
+            serde_json::json!({ setting: refuse }),
+        );
         if !trusted {
             options.insert("settingSources".to_owned(), serde_json::json!(["user"]));
         }
@@ -160,10 +174,8 @@ impl Given {
             );
             servers.push(acp::McpServer::Stdio(server));
         }
-        let meta = (!options.is_empty()).then(|| {
-            let claude = serde_json::json!({ "options": options });
-            acp::Meta::from_iter([("claudeCode".to_owned(), claude)])
-        });
+        let claude = serde_json::json!({ "options": options });
+        let meta = Some(acp::Meta::from_iter([("claudeCode".to_owned(), claude)]));
         Given {
             servers,
             meta,
@@ -396,7 +408,8 @@ mod tests {
             .map(|v| (v.name.clone(), v.value.clone()))
             .collect();
         assert_eq!(served, env);
-        let shell = json!({ "claudeCode": { "options": { "env": env } } });
+        let refuses = json!({ "crossSessionInbound": "refuse" });
+        let shell = json!({ "claudeCode": { "options": { "env": env, "settings": refuses } } });
         assert_eq!(given.meta.clone().map(Value::Object), Some(shell));
         let forked = Value::Object(forked_at(given.meta.unwrap(), "m1"));
         assert_eq!(
@@ -405,9 +418,11 @@ mod tests {
         );
         assert_eq!(forked["jetbrains"]["air"]["fork"]["messageId"], "m1");
 
+        // With no pass too, it takes no message of another session.
         let none = Given::of(None, true);
         assert!(none.servers.is_empty());
-        assert_eq!(none.meta, None, "no pass, no _meta");
+        let only = json!({ "claudeCode": { "options": { "settings": refuses } } });
+        assert_eq!(none.meta.map(Value::Object), Some(only));
     }
 
     /// The one MCP server `given` hands its session.
@@ -457,7 +472,8 @@ mod tests {
         let given = Given::of(Some((banda, Told::Prompt("# Banda".into()))), false);
         assert_eq!(given.servers.len(), 1, "it reaches Banda all the same");
         let meta = Value::Object(given.meta.unwrap());
-        let only = json!({ "env": env, "settingSources": ["user"] });
+        let refuses = json!({ "crossSessionInbound": "refuse" });
+        let only = json!({ "env": env, "settingSources": ["user"], "settings": refuses });
         assert_eq!(meta["claudeCode"]["options"], only);
         // A fork, a resume and a load carry the same `_meta`.
         let forked = Value::Object(forked_at(meta.as_object().unwrap().clone(), "m1"));
@@ -467,9 +483,10 @@ mod tests {
         );
 
         let aside = Given::of(None, false).meta.map(Value::Object);
+        let options = json!({ "settingSources": ["user"], "settings": refuses });
         assert_eq!(
             aside,
-            Some(json!({ "claudeCode": { "options": { "settingSources": ["user"] } } })),
+            Some(json!({ "claudeCode": { "options": options } })),
             "a short run with no pass"
         );
     }

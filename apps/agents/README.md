@@ -233,6 +233,13 @@ PR.
   start at a time; starts it again after a growing pause if it keeps dying;
   and lets it go after 30 minutes with nothing to do. It runs in its own
   process group and dies with the engine.
+- **A Claude session of a Task takes no message from another session**
+  (ADR 0166, decision 9): each opens with
+  `_meta.claudeCode.options.settings: { crossSessionInbound: "refuse" }`,
+  Claude Code's flag settings, over the Person's own. A Task is reached
+  through Banda (`send`, `tell`, `wait`), where its Person sees it and
+  Banda bounds it; what Claude sends its own sub-agents and teammates
+  stays (ADR 0103). The skill says so to every Harness.
 - **A Project not trusted loads only the Person's own settings** (ADR 0083,
   decision 5). Every Harness process of a Project carries
   `BANDA_UNTRUSTED`, `1` when it is not trusted and empty when it is,

@@ -273,6 +273,18 @@ comes to wait, and before you end a turn. A small Task needs none, and
 your own to-do list of a turn is not it.
 
 <!-- brief -->
+## Your Person's other Tasks
+
+Your Person's other Tasks are yours to reach, in your Project and in
+their others on this machine: `tasks` lists them (`scope: person` for
+every Project) and `read` reads one. `send` asks a Task, and its
+answer comes back in a turn of your own; `tell` says what asks for no
+reply; `wait` has Banda tell you as its turn ends. End your turn
+meanwhile, and never poll. Reach another session by these alone,
+never by your Harness's own messages between sessions: your Person
+sees what goes through Banda. Your sub-agents and teammates stay
+yours to write to.
+
 ## Waiting
 
 Banda watches a pull request you open in your Task, and starts your

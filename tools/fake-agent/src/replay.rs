@@ -176,20 +176,29 @@ fn same(recorded: &Value, live: &Value) -> bool {
 const ROOTS: &str = "additionalDirectories";
 
 /// Live params `is` without what Banda asks of a session that a
-/// recording made before it holds none of: its extra roots, and Claude's
-/// raw frames (`_meta.claudeCode.emitRawSDKMessages`, ADR 0103, step 4),
-/// with the objects that held only them.
+/// recording made before it holds none of: its extra roots, Claude's
+/// raw frames (`_meta.claudeCode.emitRawSDKMessages`, ADR 0103, step 4)
+/// and Claude's settings (`_meta.claudeCode.options.settings`, ADR 0166,
+/// decision 9), with the objects that held only them.
 fn newer(was: &Value, is: &Map<String, Value>) -> Map<String, Value> {
     let mut is = is.clone();
     if was.get(ROOTS).is_none() {
         is.remove(ROOTS);
     }
-    let raw = &was["_meta"]["claudeCode"]["emitRawSDKMessages"];
-    if raw.is_null()
-        && let Some(Value::Object(meta)) = is.get_mut("_meta")
-    {
+    let recorded = &was["_meta"]["claudeCode"];
+    if let Some(Value::Object(meta)) = is.get_mut("_meta") {
         if let Some(Value::Object(claude)) = meta.get_mut("claudeCode") {
-            claude.remove("emitRawSDKMessages");
+            if recorded["emitRawSDKMessages"].is_null() {
+                claude.remove("emitRawSDKMessages");
+            }
+            if recorded["options"]["settings"].is_null()
+                && let Some(Value::Object(options)) = claude.get_mut("options")
+            {
+                options.remove("settings");
+                if options.is_empty() && recorded.get("options").is_none() {
+                    claude.remove("options");
+                }
+            }
             if claude.is_empty() && was["_meta"].get("claudeCode").is_none() {
                 meta.remove("claudeCode");
             }
