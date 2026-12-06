@@ -48,6 +48,7 @@ import {
 } from "./CrewPane"
 import { keyOf, toOpen } from "./crew-pane"
 import { drafted } from "../composer/drafts"
+import { DETAILS_CHAT_LEFT } from "@banda/ui/components/thread-details"
 import { ThreadDetails, useWide } from "./Details"
 import { drawerOf } from "./claims"
 import { DockedSlot, useClaims } from "./Docked"
@@ -456,7 +457,15 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     <div
       ref={root}
       className="@container/thread relative flex h-full min-h-0 flex-col"
-      style={{ "--thread-zoom": zoom.zoom } as React.CSSProperties}
+      style={
+        {
+          "--thread-zoom": zoom.zoom,
+          // The card beside the messages: they keep clear of it.
+          ...(wide &&
+            detailsShown &&
+            !unplaced && { "--chat-left": DETAILS_CHAT_LEFT }),
+        } as React.CSSProperties
+      }
       onPointerDownCapture={(event) => acted(event.nativeEvent)}
       onKeyDownCapture={(event) => {
         acted(event.nativeEvent)
@@ -716,7 +725,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
         data-chat
         inert={covered}
         className={cn(
-          "mx-auto flex w-full max-w-3xl flex-col gap-1.5 px-(--chat-gutter) pb-4",
+          "mr-auto ml-(--chat-left,auto) flex w-full max-w-3xl flex-col gap-1.5 px-(--chat-gutter) pb-4",
           covered && "invisible"
         )}
       >

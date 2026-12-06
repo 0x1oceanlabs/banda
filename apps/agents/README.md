@@ -451,7 +451,9 @@ PR.
   section (`thread/TaskPlan.tsx`); where the card is not beside the messages,
   its button says the count (`thread/plan.ts`), and so does the Task's
   row in the sidebar, before its time (`list/rows.ts`, the card's `plan`
-  slot). A Harness's own list of
+  slot). The card stands beside the messages in a Pane from 1084 px
+  wide: narrower than one that keeps them centred, they move left for
+  it and keep their width (`DETAILS_BESIDE`, `--chat-left`). A Harness's own list of
   one turn is Steps, below.
 - **An Agent's Steps** for its turn are one entry whose steps follow the
   Harness: each plan it sends replaces the steps, and an empty one clears

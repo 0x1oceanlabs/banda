@@ -4,7 +4,9 @@
  * alone. It sits at the Thread's top right when the Thread is wide enough
  * to hold it beside the messages, open until the Person hides it; when
  * narrower, it opens in a popover under its button. The button is in the
- * Thread's header, and Ctrl+Shift+B does the same; a module's key may ask
+ * Thread's header, and Ctrl+Shift+B does the same. Beside the messages
+ * in a Pane too narrow to keep them centred, they move left for it
+ * (`DETAILS_CHAT_LEFT`, which the Thread sets as `--chat-left`); a module's key may ask
  * the focused Thread's card to show with a part of its rows open
  * (`agents.task.details`).
  *
@@ -24,7 +26,7 @@ import {
 import {
   DETAILS_CARD as CARD,
   DETAILS_GAP as GAP,
-  DETAILS_WIDE,
+  DETAILS_BESIDE,
   type DetailsProps,
 } from "@banda/ui/components/thread-details"
 import { useSlot } from "@banda/ui/slots"
@@ -37,7 +39,7 @@ import { progress } from "./plan"
 /** Whether `pane` is wide enough to hold the card beside the messages,
  * kept current. */
 export function useWide(pane: RefObject<HTMLElement | null>): boolean {
-  return useWiderThan(pane, DETAILS_WIDE)
+  return useWiderThan(pane, DETAILS_BESIDE)
 }
 
 /** The card and its button: at the top right when `wide`, else in a
