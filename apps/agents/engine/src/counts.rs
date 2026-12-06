@@ -220,7 +220,7 @@ pub fn wakes_next<'a>(
 
 /// The facts after which a Thread may count as something else, or its row
 /// say something else: a follower reads its Project's list again on them.
-pub const KINDS: [&str; 20] = [
+pub const KINDS: [&str; 21] = [
     "thread.started",
     "message.posted",
     "turn.started",
@@ -228,6 +228,7 @@ pub const KINDS: [&str; 20] = [
     "thread.rewound",
     "thread.deleted",
     "thread.renamed",
+    "thread.planned",
     "question.asked",
     "question.answered",
     "question.closed",
@@ -291,6 +292,7 @@ mod tests {
                 updated_at,
                 was: None,
                 copy: None,
+                plan: Vec::new(),
             },
             agent: AgentId::new(),
             parent: None,

@@ -2,6 +2,7 @@
 import type { StepState } from "./StepState";
 
 /**
- * One step of an Agent's plan.
+ * One step of what an Agent means to do in a turn, as its Harness lists
+ * it: the Task's messages show them as Steps.
  */
 export type PlanStep = { text: string, state: StepState, };

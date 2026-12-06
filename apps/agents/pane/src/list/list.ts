@@ -45,6 +45,7 @@ export const THREADS_FILTER = {
     "thread.rewound",
     "thread.deleted",
     "thread.renamed",
+    "thread.planned",
     "question.asked",
     "question.answered",
     "question.closed",
@@ -219,6 +220,11 @@ function applied(state: ThreadList, event: Event): ThreadList {
       // A new title moves nothing: nothing happened in the Thread.
       const { title, was } = fact.payload
       return change(state, event, (thread) => ({ ...thread, title, was }))
+    }
+    case "thread.planned": {
+      // Its Plan moves nothing either: the row only says how far it is.
+      const plan = fact.payload.steps
+      return change(state, event, (thread) => ({ ...thread, plan }))
     }
     case "question.asked": {
       const { item, title, choices, form, plan, asker } = fact.payload

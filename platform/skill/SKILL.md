@@ -196,9 +196,11 @@ When they may not be reading your Task, as while you work on and need
 the command run to go on, open the terminal yourself: `open_pane` with
 `terminal.terminal` and args `{"line": "<line>"}` puts a new terminal
 beside your Task with the line typed at its prompt, and their Enter
-runs it. It is one line of plain text; you type into no terminal that
-is open, and read none: check what the command did yourself, or ask.
-`act` with `terminal.new` opens an empty one.
+runs it.
+
+It is one line of plain text; you type into no terminal that is open,
+and read none: check what the command did yourself, or ask. `act` with
+`terminal.new` opens an empty one.
 
 ## GitHub in a Project not trusted
 
@@ -243,6 +245,18 @@ Name a file by its whole path from the root, as
 from another machine. A folder or a file's name alone opens nothing.
 A picture to look at shows in your reply as
 `![the bar, dark](/home/me/shots/bar.png)`, from the root too.
+
+## A Plan of long work
+
+For work of several steps that outlasts a turn, keep a Plan with the
+`plan` tool and update it as steps move: your Person sees beside the
+Task where it stands and what waits for them.
+
+Three to seven short steps in your Person's language, each an outcome:
+what is done, what you do now, what comes next. A step that waits for
+them says what they are to do. Update it as a step starts, is done or
+comes to wait, and before you end a turn. A small Task needs none, and
+your own to-do list of a turn is not it.
 
 ## Waiting
 

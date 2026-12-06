@@ -9,6 +9,7 @@ import type { Doing } from "./Doing";
 import type { Later } from "./Later";
 import type { LatestTurn } from "./LatestTurn";
 import type { Subagents } from "./Subagents";
+import type { TaskStep } from "./TaskStep";
 import type { ThreadId } from "./ThreadId";
 import type { TurnId } from "./TurnId";
 
@@ -104,6 +105,11 @@ was?: string,
  * the Project's folder.
  */
 copy?: string, 
+/**
+ * Its Plan (ADR 0163): the steps of its work across its turns, as
+ * its Agent keeps them with `plan`. Left out while it has none.
+ */
+plan?: Array<TaskStep>, 
 /**
  * What its turn does now, and since when.
  */

@@ -53,6 +53,7 @@ mod notes;
 mod notices;
 pub mod offers;
 mod old_agents;
+mod plans;
 mod questions;
 mod retirements;
 mod rules;
@@ -99,6 +100,7 @@ use model::{
 };
 use moving::{MoveTo, Moving};
 use notes::Notify;
+use plans::PlanAsk;
 use rules::Event;
 use schemars::JsonSchema;
 use search::{Found, SearchAsk};
@@ -619,6 +621,21 @@ banda_kernel::methods! {
         /// the first. It shows nothing until the turn ends, and nothing
         /// while they look at your Task.
         command notify(Notify) -> String, Write, tool "notify";
+        /// Keeps your Task's Plan, which your Person sees beside the Task
+        /// without reading it: the steps of long work, what is done, what
+        /// you do now, what comes next and what waits for them. Keep one
+        /// when the work has several steps and outlasts a turn, as soon
+        /// as you and your Person know the steps; not for a small Task,
+        /// and not in place of your own to-do list of a turn. Give the
+        /// whole Plan each time, three to seven steps as a rule, each one
+        /// short line in your Person's language that says an outcome.
+        /// Call it again as a step starts, is done or comes to wait, and
+        /// before you end a turn, so it is never stale. A step that
+        /// `waits` needs your Person: say in `needs` what they are to do.
+        /// It calls no one: still ask or tell them as you would. It stays
+        /// with the Task across turns and sessions; with no `steps` it
+        /// answers the Plan kept, as when you take a Task up again.
+        command plan(PlanAsk) -> Vec<model::TaskStep>, Write, tool "plan";
         /// A Visual's page, as the window serves it.
         call visual(OneVisual) -> VisualPage, Read;
         /// A token for a window to draw a Visual's page with, served at
@@ -1785,6 +1802,15 @@ impl Agents {
         Ok(notes::NOTED.to_owned())
     }
 
+    async fn plan(&self, call: Call, ask: PlanAsk) -> Result<Vec<model::TaskStep>, Refusal> {
+        let Participant::Agent(agent) = call.participant() else {
+            return Err(Refusal::forbidden(
+                "Only a Task's Agent keeps its Plan, from its own Task.",
+            ));
+        };
+        call.command(move |tx| plans::plan(tx, agent, ask)).await
+    }
+
     async fn later(&self, call: Call, ask: LaterAsk) -> Result<(), Refusal> {
         let author = call.participant();
         call.command(move |tx| laters::later(tx, author, ask)).await
@@ -2704,6 +2730,7 @@ fn start_thread(
         updated_at: tx.now(),
         was: None,
         copy: copy.map(str::to_owned),
+        plan: Vec::new(),
     };
     let agent = AgentId::new();
     store::insert_thread(tx.sql(), &summary, agent, author, settings)?;

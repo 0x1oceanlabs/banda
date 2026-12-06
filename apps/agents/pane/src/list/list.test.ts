@@ -446,6 +446,24 @@ test("a renamed Thread takes its new title and keeps the one before, where it st
   })
 })
 
+test("a Thread whose Agent keeps its Plan lists it, where it stands", () => {
+  const steps = [
+    { text: "Write the ADR", state: "done" },
+    { text: "Amend it", state: "waits", needs: "Read #1" },
+  ]
+  const planned = event(
+    "thread.planned",
+    { thread: "t1", steps },
+    { subject: "t1" }
+  )
+  const state = applyThreads(two, planned)
+  expect(state.tasks.map((t) => t.id)).toEqual(["t2", "t1"])
+  expect(state.tasks[1]).toMatchObject({
+    plan: steps,
+    updated_at: one.tasks[0].updated_at,
+  })
+})
+
 test("a Thread that moves to another account lists it, and keeps its place", () => {
   const started = event(
     "thread.started",

@@ -7,9 +7,9 @@ use crate::full_access::Chosen;
 use crate::model::{
     AccountUse, Archived, Asking, Body, Crew, CrewBrief, CrewEnded, CrewId, CrewState, Failure,
     Image, ImageId, Item, ItemId, LISTED_MESSAGE, Later, LatestTurn, ListedThread, Offer, Opener,
-    PlanStep, QuestionState, Settings, Subagent, SubagentId, SubagentState, Subagents, ThreadId,
-    ThreadSummary, ToolContent, ToolStatus, TurnId, TurnState, TurnView, Usage, VisualId, Went,
-    WrittenFrom,
+    PlanStep, QuestionState, Settings, Subagent, SubagentId, SubagentState, Subagents, TaskStep,
+    ThreadId, ThreadSummary, ToolContent, ToolStatus, TurnId, TurnState, TurnView, Usage, VisualId,
+    Went, WrittenFrom,
 };
 use crate::rules::Lanes;
 use crate::search;
@@ -369,6 +369,11 @@ CREATE TABLE agents_left (
     machine TEXT,
     at INTEGER NOT NULL
 );
+"#,
+    r#"
+-- A Thread's Plan (ADR 0163): the steps of its work as its Agent keeps
+-- them, as JSON. NULL while it has none.
+ALTER TABLE agents_threads ADD COLUMN plan TEXT;
 "#,
 ];
 
@@ -842,7 +847,7 @@ pub fn evidence<T: DeserializeOwned>(
 
 /// A Thread's summary, then its Agent.
 const THREAD: &str = "SELECT id, COALESCE(harness, ''), title, updated_at, was_title, agent,
-    copy FROM agents_threads";
+    copy, plan FROM agents_threads";
 
 fn read_thread(row: &Row<'_>) -> rusqlite::Result<ThreadSummary> {
     Ok(ThreadSummary {
@@ -853,7 +858,27 @@ fn read_thread(row: &Row<'_>) -> rusqlite::Result<ThreadSummary> {
         was: row.get(4)?,
         // By its name: the list's query has it elsewhere than `THREAD`.
         copy: row.get("copy")?,
+        plan: read_plan(row)?,
     })
+}
+
+/// A Thread's Plan as its row keeps it. One a newer engine wrote in
+/// another shape is no Plan.
+fn read_plan(row: &Row<'_>) -> rusqlite::Result<Vec<TaskStep>> {
+    let text: Option<String> = row.get("plan")?;
+    Ok(text
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default())
+}
+
+/// Keeps `steps` as `thread`'s Plan, or none of it when there are none.
+pub fn set_plan(sql: &Connection, thread: ThreadId, steps: &[TaskStep]) -> Result<(), Error> {
+    let plan = (!steps.is_empty()).then(|| json(&steps)).transpose()?;
+    sql.execute(
+        "UPDATE agents_threads SET plan = ?2 WHERE id = ?1",
+        params![thread, plan],
+    )?;
+    Ok(())
 }
 
 pub fn thread(sql: &Connection, id: ThreadId) -> Result<Option<ThreadSummary>, Error> {
@@ -995,7 +1020,7 @@ pub fn threads(sql: &Connection, doing: &AtWork) -> Result<Vec<ListedThread>, Er
     // The Person's marks come with each row, not by a query of their own.
     let mut statement = sql.prepare(
         "SELECT id, COALESCE(harness, ''), title, updated_at, was_title, agent, later,
-                seen, archived, parent, copy
+                seen, archived, parent, copy, plan
          FROM agents_threads ORDER BY updated_at DESC, id DESC",
     )?;
     let rows = statement.query_map([], |row| {
@@ -3483,6 +3508,7 @@ mod tests {
             updated_at: 0,
             was: None,
             copy: None,
+            plan: Vec::new(),
         };
         let author = Participant::Agent(agent);
         insert_thread(&sql, &summary, agent, author, &Settings::default()).unwrap();
@@ -3537,6 +3563,7 @@ mod tests {
             updated_at: 0,
             was: None,
             copy: None,
+            plan: Vec::new(),
         };
         let author = Participant::Agent(agent);
         insert_thread(&sql, &summary, agent, author, &Settings::default()).unwrap();
@@ -3589,6 +3616,7 @@ mod tests {
             updated_at: 0,
             was: None,
             copy: None,
+            plan: Vec::new(),
         };
         insert_thread(
             &sql,
@@ -3648,6 +3676,7 @@ mod tests {
             updated_at: 0,
             was: None,
             copy: None,
+            plan: Vec::new(),
         };
         let settings = Settings::default();
         insert_thread(&sql, &summary, agent, author, &settings).unwrap();
@@ -3763,6 +3792,7 @@ mod tests {
             updated_at: 0,
             was: None,
             copy: None,
+            plan: Vec::new(),
         };
         let (thread, fork) = (summary("Hello"), summary("Hello fork"));
         insert_thread(&sql, &thread, agent, author, &settings).unwrap();
@@ -3886,6 +3916,7 @@ mod tests {
                 updated_at,
                 was: None,
                 copy: None,
+                plan: Vec::new(),
             };
             let agent = AgentId::new();
             insert_thread(&sql, &summary, agent, author, &Settings::default()).unwrap();
@@ -3927,6 +3958,7 @@ mod tests {
             updated_at: 0,
             was: None,
             copy: None,
+            plan: Vec::new(),
         };
         insert_thread(&sql, &summary, agent, author, &Settings::default()).unwrap();
         for tool in [false, true] {
@@ -3983,6 +4015,7 @@ mod tests {
             updated_at: 0,
             was: None,
             copy: None,
+            plan: Vec::new(),
         };
         insert_thread(&sql, &summary, agent, author, &Settings::default()).unwrap();
         let image = || Image {
@@ -4088,6 +4121,7 @@ mod tests {
                 updated_at: 0,
                 was: None,
                 copy: None,
+                plan: Vec::new(),
             };
             let author = Participant::Agent(agent);
             insert_thread(&self.sql, &summary, agent, author, &Settings::default()).unwrap();
@@ -4198,6 +4232,7 @@ mod tests {
             updated_at: 0,
             was: None,
             copy: None,
+            plan: Vec::new(),
         };
         let author = Participant::Agent(agent);
         insert_thread(&sql, &summary, agent, author, &Settings::default()).unwrap();
@@ -4750,6 +4785,7 @@ mod tests {
                 updated_at: 0,
                 was: None,
                 copy: None,
+                plan: Vec::new(),
             };
             insert_thread(&sql, &summary, agent, author, &Settings::default()).unwrap();
             summary.id
@@ -4867,6 +4903,7 @@ mod tests {
             updated_at: 0,
             was: None,
             copy: None,
+            plan: Vec::new(),
         };
         let author = Participant::Agent(agent);
         insert_thread(sql, &summary, agent, author, &Settings::default()).unwrap();
@@ -5035,6 +5072,7 @@ mod tests {
             updated_at: 0,
             was: None,
             copy: None,
+            plan: Vec::new(),
         };
         let author = Participant::Agent(agent);
         insert_thread(sql, &fork, agent, author, &Settings::default()).unwrap();

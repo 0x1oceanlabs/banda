@@ -31,6 +31,12 @@ from another machine. A folder or a file's name alone opens nothing.
 A picture to look at shows in your reply as
 `![the bar, dark](/home/me/shots/bar.png)`, from the root too.
 
+## A Plan of long work
+
+For work of several steps that outlasts a turn, keep a Plan with the
+`plan` tool and update it as steps move: your Person sees beside the
+Task where it stands and what waits for them.
+
 ## Waiting
 
 Banda watches a pull request you open in your Task, and starts your
@@ -55,9 +61,7 @@ When they may not be reading your Task, as while you work on and need
 the command run to go on, open the terminal yourself: `open_pane` with
 `terminal.terminal` and args `{"line": "<line>"}` puts a new terminal
 beside your Task with the line typed at its prompt, and their Enter
-runs it. It is one line of plain text; you type into no terminal that
-is open, and read none: check what the command did yourself, or ask.
-`act` with `terminal.new` opens an empty one.
+runs it.
 
 ## GitHub in a Project not trusted
 

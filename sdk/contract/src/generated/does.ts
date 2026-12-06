@@ -61,6 +61,7 @@ export const DOES = {
   "agents.draft_issue": "act",
   "agents.answer_issue": "act",
   "agents.notify": "act",
+  "agents.plan": "act",
   "agents.visual": "read",
   "agents.visual_link": "read",
   "agents.later": "act",

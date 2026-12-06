@@ -43,6 +43,7 @@ import type { OneVisual } from "./OneVisual";
 import type { Packed } from "./Packed";
 import type { Piece } from "./Piece";
 import type { PieceAsk } from "./PieceAsk";
+import type { PlanAsk } from "./PlanAsk";
 import type { PreviewVisual } from "./PreviewVisual";
 import type { Previewed } from "./Previewed";
 import type { ReadAsk } from "./ReadAsk";
@@ -57,6 +58,7 @@ import type { SubagentView } from "./SubagentView";
 import type { Switch } from "./Switch";
 import type { TakePiece } from "./TakePiece";
 import type { TaskEntries } from "./TaskEntries";
+import type { TaskStep } from "./TaskStep";
 import type { ThreadList } from "./ThreadList";
 import type { ThreadView } from "./ThreadView";
 import type { ThreadsDoing } from "./ThreadsDoing";
@@ -296,6 +298,23 @@ answer_issue: CommandMethod<AnswerIssue, null>,
  * while they look at your Task.
  */
 notify: CommandMethod<Notify, string>, 
+/**
+ * Keeps your Task's Plan, which your Person sees beside the Task
+ * without reading it: the steps of long work, what is done, what
+ * you do now, what comes next and what waits for them. Keep one
+ * when the work has several steps and outlasts a turn, as soon
+ * as you and your Person know the steps; not for a small Task,
+ * and not in place of your own to-do list of a turn. Give the
+ * whole Plan each time, three to seven steps as a rule, each one
+ * short line in your Person's language that says an outcome.
+ * Call it again as a step starts, is done or comes to wait, and
+ * before you end a turn, so it is never stale. A step that
+ * `waits` needs your Person: say in `needs` what they are to do.
+ * It calls no one: still ask or tell them as you would. It stays
+ * with the Task across turns and sessions; with no `steps` it
+ * answers the Plan kept, as when you take a Task up again.
+ */
+plan: CommandMethod<PlanAsk, Array<TaskStep>>, 
 /**
  * A Visual's page, as the window serves it.
  */
