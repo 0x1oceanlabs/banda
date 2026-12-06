@@ -38,6 +38,15 @@
       "x-person": true,
       "x-class": "device"
     },
+    "notify-after": {
+      "title": "Tell when a command ends after",
+      "description": "How many seconds a command runs before Banda tells you it ended,\nas it tells you an Agent's work did; 0 for never.",
+      "type": "number",
+      "format": "double",
+      "minimum": 0,
+      "x-person": true,
+      "x-class": "device"
+    },
     "cursor": {
       "description": "The cursor, until a program asks for another.",
       "$ref": "#/$defs/CursorSettings",

@@ -80,6 +80,10 @@ pub struct TerminalSettings {
     /// bash, zsh and fish, read as each shell starts.
     #[schemars(title = "Shell integration", extend("x-person" = true))]
     pub shell_integration: Option<bool>,
+    /// How many seconds a command runs before Banda tells you it ended,
+    /// as it tells you an Agent's work did; 0 for never.
+    #[schemars(title = "Tell when a command ends after", range(min = 0), extend("x-person" = true))]
+    pub notify_after: Option<f64>,
     /// The cursor, until a program asks for another.
     #[serde(default)]
     pub cursor: CursorSettings,
@@ -119,6 +123,7 @@ impl OneFile for TerminalSettings {
             ligatures: Some(true),
             echo: Some(Echo::Auto),
             shell_integration: Some(true),
+            notify_after: Some(10.0),
             cursor: CursorSettings {
                 style: Some(CursorStyle::Block),
                 blink: Some(true),
@@ -133,6 +138,7 @@ impl OneFile for TerminalSettings {
             ligatures: self.ligatures.or(under.ligatures),
             echo: self.echo.or(under.echo),
             shell_integration: self.shell_integration.or(under.shell_integration),
+            notify_after: self.notify_after.or(under.notify_after),
             cursor: self.cursor.over(under.cursor),
         }
     }
@@ -159,6 +165,17 @@ impl OneFile for TerminalSettings {
             problems.push(Problem::of_key(path, "font", "font names a font"));
             self.font = None;
         }
+        if self
+            .notify_after
+            .is_some_and(|seconds| !(seconds.is_finite() && seconds >= 0.0))
+        {
+            problems.push(Problem::of_key(
+                path,
+                "notify-after",
+                "notify-after is a number of seconds, 0 for never",
+            ));
+            self.notify_after = None;
+        }
         if self.size.is_some_and(|size| !SIZES.contains(&size)) {
             problems.push(Problem::of_key(
                 path,
@@ -177,6 +194,20 @@ pub fn shell_integration(file: &std::path::Path) -> bool {
     let read = banda_look::file::read_at::<TerminalSettings>(file);
     (read.and_then(|settings| settings.shell_integration))
         .or(TerminalSettings::defaults().shell_integration)
+        .unwrap_or_default()
+}
+
+/// How many seconds a command runs before its end calls, as the
+/// `terminal.toml` at `file` says: read as each terminal opens. A file
+/// that is not there, says nothing or says what is no number of seconds,
+/// is Banda's default.
+pub fn notify_after(file: Option<&std::path::Path>) -> std::time::Duration {
+    let read = file.and_then(banda_look::file::read_at::<TerminalSettings>);
+    (read.and_then(|settings| settings.notify_after))
+        .filter(|seconds| *seconds >= 0.0)
+        .or(TerminalSettings::defaults().notify_after)
+        // Seconds past what a Duration holds are never.
+        .and_then(|seconds| std::time::Duration::try_from_secs_f64(seconds).ok())
         .unwrap_or_default()
 }
 

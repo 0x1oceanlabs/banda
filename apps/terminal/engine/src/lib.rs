@@ -13,6 +13,8 @@
 //! and say so.
 
 mod agent_pane;
+#[cfg(unix)]
+mod calls;
 pub mod model;
 pub use agent_pane::AGENT_PANES;
 pub mod settings;
@@ -37,7 +39,7 @@ use banda_kernel::{
     Call, Hands, Kind, Module, ModuleProject, Nothing, ProjectId, Refusal, Right, Stream,
 };
 use banda_look::OneFile;
-use model::{Open, Piece, Running, Servers, Size, TerminalId, Watch};
+use model::{Calling, Calls, Open, Piece, Running, Servers, Size, TerminalId, Watch};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 #[cfg(unix)]
@@ -65,6 +67,8 @@ pub(crate) struct Start<'a> {
     /// Its folder, where it is not the Project's.
     pub folder: Option<PathBuf>,
     pub integration: Option<&'a shell::Integration>,
+    /// How long a command runs before its end calls; zero for never.
+    pub notify_after: std::time::Duration,
 }
 
 /// The module's settings file in `~/.config/banda` (ADR 0016): how the
@@ -162,6 +166,12 @@ impl Terminals {
         self.integration.as_ref().filter(|_| on)
     }
 
+    /// How long a command runs before its end calls (ADR 0161, decision
+    /// 2), as `terminal.toml` says now.
+    fn notify_after(&self) -> std::time::Duration {
+        settings::notify_after(self.terminal_file().as_deref())
+    }
+
     fn find(&self, project: ProjectId, id: TerminalId) -> Result<Arc<Terminal>, Refusal> {
         self.open
             .lock()
@@ -207,6 +217,13 @@ banda_kernel::methods! {
         /// then that again each time it changes, so a machine's update can
         /// wait while one does (ADR 0106, decision 4).
         stream running(Nothing) -> Running, Read;
+        /// The Project's terminals that call their Person or say they
+        /// work, then that again each time it changes (ADR 0161): what the
+        /// window tells the Person of, as it does an Agent's call. A call's
+        /// words are what a program printed, so it needs Run, as `watch`.
+        stream calls(Nothing) -> Calls, Run, read;
+        /// The Person saw this terminal: its call is taken back.
+        call seen(One) -> (), Run;
     }
 }
 
@@ -291,6 +308,23 @@ fn count(open: &HashMap<TerminalId, Arc<Terminal>>, project: ProjectId) -> Runni
     Running {
         terminals: u32::try_from(terminals).unwrap_or(u32::MAX),
     }
+}
+
+/// `project`'s terminals that call or work, in the order of their IDs.
+fn calling(open: &HashMap<TerminalId, Arc<Terminal>>, project: ProjectId) -> Calls {
+    let mut terminals: Vec<_> = (open.iter())
+        .filter(|(_, terminal)| terminal.project == project)
+        .filter_map(|(id, terminal)| {
+            let (called, works) = terminal.calling();
+            (called.is_some() || works.is_some()).then_some(Calling {
+                terminal: *id,
+                called,
+                works,
+            })
+        })
+        .collect();
+    terminals.sort_by_key(|calling| calling.terminal);
+    Calls { terminals }
 }
 
 fn allowed(size: Size) -> Result<(), Refusal> {
@@ -379,6 +413,7 @@ impl Terminals {
             agent_pane::plain(line)?;
         }
         let integration = self.integration();
+        let notify_after = self.notify_after();
         let mut open_now = self.open.lock().unwrap();
         let ended = match open_now.get(&open.terminal) {
             Some(found) if found.project != project.id() => {
@@ -396,6 +431,7 @@ impl Terminals {
             open,
             folder,
             integration,
+            notify_after,
         };
         let started =
             Terminal::start(project, start, self.fronts.clone()).map_err(Refusal::invalid)?;
@@ -454,6 +490,20 @@ impl Terminals {
         Ok(follow(fronts, move |()| {
             count(&open.lock().unwrap(), project)
         }))
+    }
+
+    async fn calls(&self, call: Call, _: Nothing) -> Result<Stream, Refusal> {
+        let project = call.project().id();
+        let open = self.open.clone();
+        let fronts = self.fronts.subscribe();
+        Ok(follow(fronts, move |()| {
+            calling(&open.lock().unwrap(), project)
+        }))
+    }
+
+    async fn seen(&self, call: Call, One { terminal }: One) -> Result<(), Refusal> {
+        self.find(call.project().id(), terminal)?.seen();
+        Ok(())
     }
 
     #[cfg(unix)]

@@ -10,10 +10,11 @@
 //! program hears the hangup.
 
 use crate::Start;
-use crate::front::Front;
+use crate::calls::Calls;
+use crate::front::{Front, program_of};
 use crate::history::{Decoder, History, Since};
-use crate::marks::Marks;
-use crate::model::{Drawn, Ended, Piece, Size, Title};
+use crate::marks::{Heard, Marks};
+use crate::model::{Called, Drawn, Ended, Piece, Size, Title, Works};
 use crate::servers::TERMINAL_VARIABLE;
 use banda_kernel::{
     ModuleProject, PANE_VARIABLE, Program, ProjectId, PtyControl, Started, Stream, project_env,
@@ -58,18 +59,27 @@ pub struct Terminal {
     /// Ticks at every change, so watchers look again.
     changed: watch::Sender<()>,
     /// The module's, shared by every terminal: ticks as a program comes
-    /// to the front or leaves it, and as the terminal ends or closes, so
-    /// `running` counts again.
+    /// to the front or leaves it, as what it calls for changes, and as
+    /// the terminal ends or closes, so `running` and `calls` say again.
     fronts: watch::Sender<()>,
     /// Its shell was started to mark its prompts (OSC 133).
     marked: bool,
+    /// How long a command runs before its end calls (ADR 0161, decision
+    /// 2); zero for never.
+    notify_after: Duration,
+    /// The program it was opened with, as a header names it: what its
+    /// calls are said about while no look names another.
+    opened: Option<String>,
 }
 
 #[derive(Default)]
 struct Now {
     history: History,
-    /// What its shell's marks said (OSC 133).
-    marks: Marks,
+    /// Whether its shell stands at its prompt, once its marks said
+    /// (OSC 133).
+    prompt: Option<bool>,
+    /// What it calls its Person for (ADR 0161).
+    calls: Calls,
     size: Size,
     ended: Option<Ended>,
     title: Option<Title>,
@@ -89,6 +99,7 @@ impl Terminal {
             open,
             folder,
             integration,
+            notify_after,
         }: Start<'_>,
         fronts: watch::Sender<()>,
     ) -> Result<Arc<Terminal>, String> {
@@ -133,13 +144,17 @@ impl Terminal {
                 ..Now::default()
             }),
             marked,
+            notify_after,
+            opened: (open.program.as_ref()).and_then(|program| {
+                program_of(&[std::slice::from_ref(program), &open.args[..]].concat())
+            }),
             changed: watch::Sender::new(()),
             fronts,
         });
         let reading = tokio::spawn(terminal.clone().read(pty.output));
-        // A shell's header says what runs in it; another program's keeps
-        // the title it was opened with.
-        if open.program.is_none() {
+        // A shell's header says what runs in it, the Person's or one Banda
+        // marks; another program's keeps the title it was opened with.
+        if open.program.is_none() || marked {
             let front = Front::new(terminal.control.clone(), started.id());
             tokio::spawn(terminal.clone().title(front));
         }
@@ -149,16 +164,24 @@ impl Terminal {
 
     async fn read(self: Arc<Self>, mut output: Box<dyn AsyncRead + Send + Unpin>) {
         let mut decoder = Decoder::default();
+        // What its program says to the terminal: its shell's marks, the
+        // bell, notices, its state.
+        let mut marks = Marks::default();
         let mut buffer = vec![0; 16 * 1024];
         // A PTY whose program ended reads as an error.
         while let Ok(read @ 1..) = output.read(&mut buffer).await {
             let text = decoder.decode(&buffer[..read]);
             if !text.is_empty() {
+                marks.read(&text);
                 let mut now = self.now.lock().unwrap();
-                now.marks.read(&text);
+                now.prompt = marks.said.then_some(marks.prompt);
+                let called = self.called(&mut now, std::mem::take(&mut marks.heard));
                 now.history.add(text);
                 drop(now);
                 self.changed.send_replace(());
+                if called {
+                    self.fronts.send_replace(());
+                }
             }
         }
     }
@@ -183,6 +206,9 @@ impl Terminal {
                 let came_or_left = std::mem::replace(&mut now.program, program) != program;
                 let titled = match title {
                     Some(title) if now.title.as_ref() != Some(&title) => {
+                        if program {
+                            now.calls.ran = Some(title.program.clone());
+                        }
                         now.title = Some(title);
                         true
                     }
@@ -222,7 +248,12 @@ impl Terminal {
         };
         // Everything it printed comes before that it ended.
         let _ = tokio::time::timeout(LAST_WORDS, reading).await;
-        self.now.lock().unwrap().ended = Some(ended);
+        {
+            let mut now = self.now.lock().unwrap();
+            now.ended = Some(ended);
+            // What its program said it does is over with it.
+            now.calls.over();
+        }
         self.changed.send_replace(());
         self.fronts.send_replace(());
         if !closed {
@@ -232,6 +263,37 @@ impl Terminal {
                     let _ = started.stop(GRACE).await;
                 }
             }
+        }
+    }
+
+    /// What its program said since it was last read, made into what the
+    /// terminal calls for. Whether that changed.
+    fn called(&self, now: &mut Now, heard: Vec<Heard>) -> bool {
+        if heard.is_empty() {
+            return false;
+        }
+        let Now { title, calls, .. } = now;
+        let front = (title.as_ref().map(|title| title.program.as_str()))
+            .or(self.opened.as_deref())
+            .unwrap_or("terminal");
+        let at = banda_kernel::now_ms();
+        let mut changed = false;
+        for heard in heard {
+            changed |= calls.heard(heard, front, self.notify_after, at);
+        }
+        changed
+    }
+
+    /// What it calls its Person for, and what its program says it does.
+    pub fn calling(&self) -> (Option<Called>, Option<Works>) {
+        let now = self.now.lock().unwrap();
+        (now.calls.called.clone(), now.calls.works.clone())
+    }
+
+    /// Its Person saw it: its call is taken back.
+    pub fn seen(&self) {
+        if self.now.lock().unwrap().calls.seen() {
+            self.fronts.send_replace(());
         }
     }
 
@@ -277,11 +339,9 @@ impl Terminal {
         let began = tokio::time::Instant::now();
         let stands = || {
             let now = self.now.lock().unwrap();
-            if now.marks.said {
-                now.marks.prompt
-            } else {
+            now.prompt.unwrap_or_else(|| {
                 now.history.place().at > 0 && (!self.marked || began.elapsed() >= MARKS_WITHIN)
-            }
+            })
         };
         let prompt = async {
             loop {
