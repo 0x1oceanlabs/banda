@@ -250,7 +250,7 @@ What an Agent in a Task may call as a tool of `banda mcp`:
 
 Banda's keys (ADR 0071): every action with its keys in force, and the lines of keys.toml that bind them, written as `banda settings set` writes after the look's checks. `banda keys` is its command; an Agent has its methods as tools. It writes the rest of Banda's settings for an Agent too, whose files are read-only behind the fence, and refuses what only the Person changes (ADR 0083). It reads a machine's own part of each settings file, and says as it changes, for a window of another device (ADR 0106).
 
-Its methods, `banda call keys.<method>`: `list`, `act`, `bind`, `free`, `reset`, `set_mod`, `settings_set`, `settings_reset`, `settings_rename`, `settings_read`, `settings_changed`.
+Its methods, `banda call keys.<method>`: `list`, `act`, `bind`, `free`, `reset`, `set_mod`, `settings_set`, `settings_reset`, `settings_rename`, `settings_get`, `settings_read`, `settings_changed`.
 
 What an Agent in a Task may call as a tool of `banda mcp`:
 
@@ -263,6 +263,7 @@ What an Agent in a Task may call as a tool of `banda mcp`:
 - `settings_set`: Sets a key of one of Banda's settings files, as `banda settings set` does (and does through this under your pass: behind the fence the files are read-only). It refuses what only your Person changes: which program a Harness runs and with what, how freely a new Task's Agent acts, what Agents may do in the browser, what Banda sends, this machine's name and icon, and keys, which `keys_bind` binds. Tell your Person what changed.
 - `settings_reset`: Takes a key of a settings file out, as `banda settings reset` does, with `settings_set`'s refusals.
 - `settings_rename`: Names a key of a settings file otherwise, in its table, as `banda settings rename` does, with `settings_set`'s refusals for the key and for what it becomes.
+- `settings_get`: What one of Banda's settings files says now, as `banda settings get` does: each key a line, `sound.volume = 0.6  # your file, line 3`, its value as the window has it and where that comes from (your file, the theme, or Banda's own), then what is wrong in the file. With `key`, that key or the keys of that table. A file Banda only checks, as harnesses.toml, comes as it is written. Read before `settings_set`, and tell your Person what it was.
 
 ## Look (`look`)
 
