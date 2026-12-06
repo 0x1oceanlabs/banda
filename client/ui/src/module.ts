@@ -477,6 +477,10 @@ export type MenuAt = {
   project: ProjectId
   /** The Project's folder, where it has one. */
   folder?: string
+  /** The Copy of it the Pane in focus works in (ADR 0145, decision 10):
+   * what is found in the Project's folder is found in that Copy's, which
+   * a source asks through `engine.in(copy)`. */
+  copy?: string
   entered: boolean
   /** The source the menu shows alone, by its id, as quick open shows the
    * Project's files: it may show rows before any word is typed. */

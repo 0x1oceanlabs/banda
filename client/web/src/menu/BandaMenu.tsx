@@ -191,6 +191,7 @@ export const BandaMenu = memo(function BandaMenu({
   // through its machine's session, as the directory places it (ADR 0106,
   // law 3): arc's for an arc Project.
   const project = useHere(projectOf)
+  const copy = useHere(paneCopyOf)
   const hosts = useContext(HostsContext)
   const at: MenuAt = useMemo(() => {
     const where = looking.entered ?? project
@@ -202,9 +203,13 @@ export const BandaMenu = memo(function BandaMenu({
       // yet: this machine's engine only reads here, and finds nothing of
       // an ID it does not have.
     }
+    // Beside a Pane in a Copy, its Project's files are the Copy's (ADR
+    // 0145, decision 10); a Project gone into is its own folder.
+    const inCopy = looking.entered === undefined ? copy : undefined
     return {
       engine: session,
       project: where,
+      ...(inCopy && { copy: inCopy }),
       // A Project of another machine is that machine's to name: its folder
       // comes from its list, not this one's.
       folder:
@@ -216,7 +221,7 @@ export const BandaMenu = memo(function BandaMenu({
       entered: looking.entered !== undefined,
       ...(looking.only && { only: looking.only }),
     }
-  }, [engine, hosts, project, projects, looking.entered, looking.only])
+  }, [engine, hosts, project, copy, projects, looking.entered, looking.only])
   const hear = useCallback((id: string, heard?: readonly MenuRow[]) => {
     setRows((rows) => {
       if (rows[id] === heard) return rows
@@ -388,6 +393,9 @@ function Finder({
 
 /** The Project the Person is in, as Here says it. */
 const projectOf = (here: Here) => here.project
+/** The Copy the Pane in focus works in, where it is of the Project here. */
+const paneCopyOf = (here: Here) =>
+  here.pane?.project === here.project ? here.pane.copy : undefined
 
 /** The look as it is, for the theme's rows to read. */
 const whole = (look: Look) => look
