@@ -54,9 +54,10 @@ test("a file of two classes says its own, and each top-level key that differs it
   expect(
     group("agents", "What your Agents publish").rows.map((row) => row.key)
   ).toEqual(["signature", "co-author"])
+  const writing = group("agents", "Writing to an Agent").rows
   expect(
-    group("agents", "Writing to an Agent").rows.map((row) => row.key)
-  ).not.toContain("signature")
+    writing.filter((row) => ["signature", "co-author"].includes(row.key))
+  ).toEqual([])
   // A group of rows of two classes says it at the rows that differ: as
   // agents.toml's keys, were the file's all drawn (ADR 0149).
   const both = rowsOf("agents.toml").filter((row) =>

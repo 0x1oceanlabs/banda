@@ -51,14 +51,14 @@
     },
     "signature": {
       "title": "Made in Banda",
-      "description": "An Agent ends a pull request or issue it opens with “Made in\nBanda”, a link to banda.so. A Task reads it as it starts.",
+      "description": "An Agent ends a pull request or issue it opens with “Made in\nBanda”, a link to banda.so. A Task reads it as it starts or comes\nback.",
       "type": "boolean",
       "x-person": true,
       "x-class": "machine"
     },
     "co-author": {
       "title": "Banda as a co-author",
-      "description": "An Agent names Banda a co-author of a commit it makes. The Commit\nbutton's commits stay yours alone. A Task reads it as it starts.",
+      "description": "An Agent names Banda a co-author of a commit it makes. The Commit\nbutton's commits stay yours alone. A Task reads it as it starts or\ncomes back.",
       "type": "boolean",
       "x-person": true,
       "x-class": "machine"

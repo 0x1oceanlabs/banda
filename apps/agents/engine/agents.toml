@@ -43,7 +43,7 @@
 
 # Whether an Agent ends the description of a pull request or issue it
 # opens with the line "Made in [Banda](https://banda.so)", in the Tasks
-# that run on this machine. A Task's session reads it as it opens.
+# that run on this machine. A Task reads it as it starts or comes back.
 # signature = true
 
 # Whether an Agent ends the message of a commit it makes with the
