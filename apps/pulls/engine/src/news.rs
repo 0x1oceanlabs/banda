@@ -1,12 +1,16 @@
 //! What changed of a pull request between two reads, as facts others hear
 //! (ADR 0159, decision 3): its checks failed or all passed on its head, a
-//! new conflict, merged, closed. Each is said once: the read it came in
+//! new conflict, a comment or a review of someone else than the Person's
+//! account, merged, closed. Each is said once: the read it came in
 //! is kept in the same transaction as its fact. A pull request's first
 //! read is its baseline, and says nothing: what was red before it was
 //! watched wakes no one. A new head starts its checks again.
 
-use crate::model::{Checks, PullRef, Snapshot, State};
+use crate::model::{Checks, How, PullRef, Snapshot, Spoke, State};
 use serde::Serialize;
+
+/// How far this machine's clock may be ahead of GitHub's, in ms.
+const SKEW: i64 = 60_000;
 
 /// One change, by the kind of its fact.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -17,6 +21,9 @@ pub enum News {
     Passed,
     /// It conflicts with its base now.
     Conflict,
+    /// Someone else than the Person's account commented on it or
+    /// reviewed it: the last of what is new.
+    Spoke(Spoke),
     Merged,
     Closed,
 }
@@ -28,6 +35,8 @@ impl News {
             News::Failed(_) => "checks.failed",
             News::Passed => "checks.passed",
             News::Conflict => "conflict.found",
+            News::Spoke(spoke) if spoke.how == How::Commented => "comment.added",
+            News::Spoke(_) => "review.added",
             News::Merged => "pull.merged",
             News::Closed => "pull.closed",
         }
@@ -51,6 +60,15 @@ impl News {
             }
             News::Passed => format!("Update on {at}: every check passed{on}."),
             News::Conflict => format!("Update on {at}: it conflicts with {} now.", read.base),
+            News::Spoke(Spoke { by, how, .. }) => {
+                let did = match how {
+                    How::Commented => "commented",
+                    How::Reviewed => "reviewed it",
+                    How::Approved => "approved it",
+                    How::ChangesRequested => "asked for changes",
+                };
+                format!("Update on {at}: {by} {did}.")
+            }
             News::Merged => format!("Update on {at}: merged."),
             News::Closed => format!("Update on {at}: closed without merge."),
         }
@@ -86,6 +104,15 @@ pub fn news(was: Option<&Snapshot>, now: &Snapshot) -> Vec<News> {
     if now.conflicts && !was.conflicts {
         news.push(News::Conflict);
     }
+    // What was said since the last read: after the word kept then, or,
+    // when none was kept, after that read, so one kept before Banda read
+    // who spoke says nothing of what was said long ago. That read's time
+    // is this machine's and a word's is GitHub's: a minute is left for
+    // clocks that differ, so a first word is not lost.
+    let since = (was.spoke.as_ref()).map_or(was.synced_at - SKEW, |spoke| spoke.at);
+    if let Some(spoke) = now.spoke.as_ref().filter(|spoke| spoke.at > since) {
+        news.push(News::Spoke(spoke.clone()));
+    }
     if was.state == State::Open {
         match now.state {
             State::Merged => news.push(News::Merged),
@@ -119,6 +146,7 @@ mod tests {
 
     fn read(commit: &str, checks: Option<Checks>, failed: &[&str]) -> Snapshot {
         Snapshot {
+            spoke: None,
             state: State::Open,
             draft: false,
             title: "t".into(),
@@ -210,6 +238,48 @@ mod tests {
             ..open.clone()
         };
         assert_eq!(news(Some(&open), &closed), [News::Closed]);
+    }
+
+    #[test]
+    fn someone_elses_word_is_news_once_and_what_was_said_before_banda_read_is_not() {
+        let spoke = |by: &str, how, at| {
+            let by = by.to_owned();
+            Some(Spoke { by, how, at })
+        };
+        let quiet = read("aaaaaaa1", None, &[]);
+        let said = |spoke| Snapshot {
+            spoke,
+            ..quiet.clone()
+        };
+        let first = said(spoke("octo", How::Commented, quiet.synced_at + 5));
+        assert_eq!(
+            news(Some(&quiet), &first),
+            [News::Spoke(first.spoke.clone().unwrap())]
+        );
+        // Read again, it says nothing; a newer word does.
+        assert!(news(Some(&first), &first).is_empty());
+        let asked = said(spoke("octo", How::ChangesRequested, quiet.synced_at + 9));
+        let told = news(Some(&first), &asked);
+        assert_eq!(told[0].kind(), "review.added");
+        let pull = PullRef {
+            host: "github.com".into(),
+            repo: "o/r".into(),
+            number: 7,
+        };
+        assert_eq!(
+            told[0].says(&pull, &asked),
+            "Update on #7: octo asked for changes."
+        );
+        assert_eq!(
+            news(Some(&quiet), &first)[0].says(&pull, &first),
+            "Update on #7: octo commented."
+        );
+        // Said before the read that kept no word of anyone: old, so not
+        // news, as in a read kept before Banda read who spoke.
+        let old = said(spoke("octo", How::Approved, quiet.synced_at - SKEW - 5));
+        assert!(news(Some(&quiet), &old).is_empty());
+        // The first read is the baseline.
+        assert!(news(None, &first).is_empty());
     }
 
     #[test]

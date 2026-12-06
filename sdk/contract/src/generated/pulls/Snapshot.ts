@@ -2,6 +2,7 @@
 import type { Checks } from "./Checks";
 import type { Counted } from "./Counted";
 import type { Review } from "./Review";
+import type { Spoke } from "./Spoke";
 import type { State } from "./State";
 
 /**
@@ -24,6 +25,12 @@ failed?: Array<string>,
  * None when no review is asked for or given.
  */
 review?: Review, 
+/**
+ * The last comment or review of someone else than the Person's
+ * account, among its newest. None when no one else spoke, and in a
+ * read kept before Banda read it.
+ */
+spoke?: Spoke, 
 /**
  * A review is asked of the Person's account.
  */

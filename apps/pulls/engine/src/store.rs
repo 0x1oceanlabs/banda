@@ -139,7 +139,9 @@ pub fn link(
         by,
     };
     tx.emit("pull.linked", VERSION, Some(thread), author, &linked)?;
-    if by.made() {
+    // One read merged or closed already has no news to wait on.
+    let ended = read(tx.sql(), pull)?.is_some_and(|(read, _)| read.state != State::Open);
+    if by.made() && !ended {
         ask(tx, author, thread, pull, true)?;
     }
     Ok(true)

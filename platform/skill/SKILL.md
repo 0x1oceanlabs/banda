@@ -273,8 +273,9 @@ your own to-do list of a turn is not it.
 ## Waiting
 
 Banda watches a pull request you open in your Task, and starts your
-turn when its checks end, it conflicts, or it is merged or closed: end
-your turn, and never poll GitHub or wait in a loop. For anything else
+turn when its checks end, it conflicts, someone else comments on it or
+reviews it, or it is merged or closed: end your turn, and never poll
+GitHub or wait in a loop. For anything else
 slow, as a long build, put off your Task with the `later` tool
 (`after`: `30m`, `2h`, `1d`): what needs your Person wakes it early,
 and `wake` brings it back sooner. It starts no turn, so say when to

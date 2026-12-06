@@ -103,6 +103,30 @@ pub enum Review {
     Required,
 }
 
+/// How someone last spoke on a pull request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export, export_to = "pulls/")]
+pub enum How {
+    Commented,
+    /// A review with comments, and no verdict.
+    Reviewed,
+    Approved,
+    ChangesRequested,
+}
+
+/// The last word on a pull request of someone else than the Person's
+/// account: a comment or a review, by whom and when.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "pulls/")]
+pub struct Spoke {
+    pub by: String,
+    pub how: How,
+    /// In ms since the epoch, by GitHub's clock.
+    #[ts(type = "number")]
+    pub at: i64,
+}
+
 /// What GitHub said of a pull request, the last time it was read.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "pulls/")]
@@ -128,6 +152,12 @@ pub struct Snapshot {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub review: Option<Review>,
+    /// The last comment or review of someone else than the Person's
+    /// account, among its newest. None when no one else spoke, and in a
+    /// read kept before Banda read it.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spoke: Option<Spoke>,
     /// A review is asked of the Person's account.
     pub asked_of_you: bool,
     /// It conflicts with its base.
