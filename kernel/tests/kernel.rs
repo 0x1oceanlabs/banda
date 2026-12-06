@@ -2570,10 +2570,29 @@ async fn a_pass_connects_as_its_agent_and_only_in_its_project() {
     assert_eq!(list["ok"]["items"], json!(["by its agent"]));
     let mine = ask(json!({ "type": "call", "id": 6, "method": "projects.list" })).await;
     assert_eq!(mine["ok"], json!([work]), "it sees only its own Project");
-    let purge = json!({ "type": "call", "id": 7, "method": "notes.purge", "project": work.id, "command": CommandId::new() });
+    // Its Person trusts the Project: it manages it as they do (ADR 0162),
+    // but never says what is trusted.
+    assert!(work.trusted);
+    let purge = |id| json!({ "type": "call", "id": id, "method": "notes.purge", "project": work.id, "command": CommandId::new() });
+    assert!(ask(purge(7)).await["error"].is_null(), "it manages it");
+    let trust = json!({
+        "type": "call", "id": 8, "method": "projects.trust", "command": CommandId::new(),
+        "params": { "project": work.id, "trusted": false }
+    });
+    let refused = ask(trust).await;
+    assert_eq!(refused["error"]["code"], "forbidden");
     assert_eq!(
-        ask(purge).await["error"]["code"],
-        "forbidden",
+        refused["error"]["message"],
+        "Only a Person says whether a Project is trusted."
+    );
+    // Its Person takes the trust back: it manages nothing.
+    let untrust = json!({ "project": work.id, "trusted": false });
+    let command = Some(CommandId::new());
+    let untrusted = kernel.call(person, "projects.trust", None, command, untrust);
+    assert_eq!(untrusted.await.unwrap()["trusted"], json!(false));
+    let refused = ask(purge(9)).await;
+    assert_eq!(
+        refused["error"]["code"], "forbidden",
         "nor may it manage it"
     );
 }

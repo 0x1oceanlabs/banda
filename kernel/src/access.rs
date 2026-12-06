@@ -17,6 +17,7 @@ pub enum Right {
     /// Change the Project's work: send, answer, edit.
     Write,
     /// Change the Project itself: its Agents, its settings, who is in it.
+    /// An Agent has it where its Person trusts its Project (ADR 0162).
     Manage,
     /// Decide what an Agent asked a Person to decide. An Agent never
     /// answers in a Person's place (ADR 0002, decision 9).
@@ -25,20 +26,34 @@ pub enum Right {
     /// window's road (ADR 0029). An Agent runs them through its Harness,
     /// under its Thread's mode.
     Run,
+    /// Say whether a Project is trusted: what widens its Agents' rights is
+    /// the Person's gesture alone (ADR 0162, decision 3).
+    Trust,
 }
 
-/// On one computer the owner may do everything, and Agents may read and
-/// write the Project's work but neither manage it nor decide for a Person.
-/// Members and roles arrive here when teams do.
-pub fn decide(participant: &Participant, right: Right, owner: PersonId) -> Result<(), Refusal> {
+/// On one computer the owner may do everything. Agents may read and write
+/// the Project's work, and manage it as the Person does where the Person
+/// trusts their Project, `trusted` (ADR 0162); they never decide for a
+/// Person, nor say what is trusted. Members and roles arrive here when
+/// teams do.
+pub fn decide(
+    participant: &Participant,
+    right: Right,
+    owner: PersonId,
+    trusted: bool,
+) -> Result<(), Refusal> {
     match (participant, right) {
         (Participant::Person(person), _) if *person == owner => Ok(()),
         (Participant::Person(_), _) => Err(Refusal::forbidden(
             "Only the owner of this computer's Projects may do this.",
         )),
         (Participant::Agent(_), Right::Read | Right::Write) => Ok(()),
+        (Participant::Agent(_), Right::Manage) if trusted => Ok(()),
         (Participant::Agent(_), Right::Manage) => Err(Refusal::forbidden(
-            "An Agent may not change the Project itself.",
+            "An Agent changes its Project only where its Person trusts it.",
+        )),
+        (Participant::Agent(_), Right::Trust) => Err(Refusal::forbidden(
+            "Only a Person says whether a Project is trusted.",
         )),
         (Participant::Agent(_), Right::Decide) => Err(Refusal::forbidden(
             "Only a Person decides what an Agent asked.",
@@ -181,31 +196,43 @@ mod tests {
             Right::Manage,
             Right::Decide,
             Right::Run,
+            Right::Trust,
         ] {
-            assert_eq!(decide(&Participant::Person(owner), right, owner), Ok(()));
+            for trusted in [true, false] {
+                let person = Participant::Person(owner);
+                assert_eq!(decide(&person, right, owner, trusted), Ok(()));
+            }
         }
     }
 
     #[test]
     fn another_person_may_do_nothing_yet() {
         let owner = PersonId::new();
-        let refusal =
-            decide(&Participant::Person(PersonId::new()), Right::Read, owner).unwrap_err();
+        let refusal = decide(
+            &Participant::Person(PersonId::new()),
+            Right::Read,
+            owner,
+            true,
+        )
+        .unwrap_err();
         assert_eq!(refusal.code, Code::Forbidden);
     }
 
     #[test]
-    fn an_agent_works_in_the_project_but_neither_manages_nor_decides() {
+    fn an_agent_manages_only_where_its_person_trusts_its_project_and_never_decides() {
         let owner = PersonId::new();
         let agent = Participant::Agent(AgentId::new());
-        assert_eq!(decide(&agent, Right::Read, owner), Ok(()));
-        assert_eq!(decide(&agent, Right::Write, owner), Ok(()));
-        for right in [Right::Manage, Right::Decide, Right::Run] {
-            assert_eq!(
-                decide(&agent, right, owner).unwrap_err().code,
-                Code::Forbidden
-            );
+        for trusted in [true, false] {
+            assert_eq!(decide(&agent, Right::Read, owner, trusted), Ok(()));
+            assert_eq!(decide(&agent, Right::Write, owner, trusted), Ok(()));
+            for right in [Right::Decide, Right::Run, Right::Trust] {
+                let refusal = decide(&agent, right, owner, trusted).unwrap_err();
+                assert_eq!(refusal.code, Code::Forbidden);
+            }
         }
+        assert_eq!(decide(&agent, Right::Manage, owner, true), Ok(()));
+        let refusal = decide(&agent, Right::Manage, owner, false).unwrap_err();
+        assert_eq!(refusal.code, Code::Forbidden);
     }
 
     #[test]

@@ -49,7 +49,8 @@ The kernel holds only what every module needs, and it names no module.
 - **Trust** (ADR 0083, decision 5). A Project is trusted or not, `trusted`
   in its summary; its `project.json` says `untrusted` only when it is not,
   so one that does not say is trusted. Only the Person changes it,
-  `projects.trust { project, trusted }`, which refuses an Agent's pass and
+  `projects.trust { project, trusted }` (the right `Trust`), which refuses
+  an Agent's pass, in a trusted Project too, and
   tells the Project's modules (`Module::trust_changed`); an Agent reads it
   in `projects.list`. Like every right, it is kept at Banda's API: what an
   Agent's shell runs runs as the Person until the fence (ADR 0083,
@@ -116,11 +117,13 @@ The kernel holds only what every module needs, and it names no module.
 - **Access decision.** One function decides whether a Participant may perform
   an action on a target. Every method and every subscription passes through
   it, before any module code runs. On one computer it answers: the owner may
-  do everything; an Agent may read and change the work, but neither change
-  the Project itself, decide what an Agent asked a Person, nor run programs
-  as the Person, in a terminal or as git's acts with their hooks (an Agent
-  runs them through its Harness); nobody else may do anything. Members and
-  roles arrive here later.
+  do everything; an Agent may read and change the work, and change the
+  Project itself (`Manage`) where its Person trusts the Project its pass
+  keeps it in (ADR 0162); it never says what is trusted (`Trust`), decides
+  what an Agent asked a Person, nor runs programs as the Person, in a
+  terminal or as git's acts with their hooks (an Agent runs them through
+  its Harness); nobody else may do anything. Members and roles arrive here
+  later.
 - **The Project wall** (ADR 0019, decision 2). A caller with an Agent's
   pass calls, subscribes and streams only in that pass's Project. The
   kernel checks it where it finds the Project, before the access decision

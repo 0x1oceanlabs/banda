@@ -131,9 +131,10 @@ fn served(
     method: &str,
     rest: &str,
     right: Right,
+    trusted: bool,
 ) -> Result<(Arc<dyn Module>, Right), Refusal> {
     let Some(here) = project.serving(module.name()) else {
-        access::decide(participant, right, project.owner())?;
+        access::decide(participant, right, project.owner(), trusted)?;
         project.available(module.name())?;
         return Err(no_method(method));
     };
@@ -156,6 +157,19 @@ fn named<'a>(module: &dyn Module, method: &'a str, rest: &str) -> std::borrow::C
 }
 
 impl Kernel {
+    /// Whether the Person trusts the Project a pass keeps its caller in,
+    /// which lets an Agent manage as they do (ADR 0162). The owner's
+    /// secret keeps them in none, and needs no trust.
+    async fn trusts(&self, only: Option<ProjectId>) -> bool {
+        match only {
+            Some(only) => self
+                .project(only)
+                .await
+                .is_ok_and(|project| project.trusted()),
+            None => false,
+        }
+    }
+
     /// Routes a call: `projects.*` to the kernel, `<module>.*` to that module
     /// in the given Project. Every method passes the Project wall and the
     /// access decision first. A caller with a pass that names no Project
@@ -272,6 +286,7 @@ impl Kernel {
             copy: own_copy,
             guest,
         } = caller.into();
+        let trusted = self.trusts(only).await;
         // The window's methods and the kernel's own are no Project's
         // module: a Copy named for one is a mistake, said so.
         let no_copy = || match copy {
@@ -285,7 +300,7 @@ impl Kernel {
         {
             no_copy()?;
             guest_only(guest, false, method)?;
-            access::decide(&participant, right, self.owner)?;
+            access::decide(&participant, right, self.owner, trusted)?;
             return self.window.call(participant, own, params).await.map(plain);
         }
         if let Some(own) = own_method(method)
@@ -294,7 +309,7 @@ impl Kernel {
             no_copy()?;
             guest_only(guest, false, method)?;
             access::within(only, project.or(only))?;
-            access::decide(&participant, right, self.owner)?;
+            access::decide(&participant, right, self.owner, trusted)?;
             let ask = Own {
                 participant,
                 method,
@@ -313,13 +328,21 @@ impl Kernel {
         }
         let (project, wall) = (self.place(&*module, method, rest, project, only, guest)).await?;
         let _moving = project.moving.read().await;
-        let (module, right) = served(&project, &participant, &*module, method, rest, right)?;
+        let (module, right) = served(
+            &project,
+            &participant,
+            &*module,
+            method,
+            rest,
+            right,
+            trusted,
+        )?;
         // As the Project runs it now, which may be another module.
         guest_only(guest, module.guests_reach(rest), method)?;
         let kind = module.kind(rest).ok_or_else(|| no_method(method))?;
         let scope = seen(&project, &*module, copy, own_copy.as_deref())?;
         if kind != Kind::Command {
-            access::decide(&participant, right, project.owner())?;
+            access::decide(&participant, right, project.owner(), trusted)?;
             let call = Call::new(
                 participant,
                 scope,
@@ -342,8 +365,8 @@ impl Kernel {
         };
         // A refusal made before the handler runs is the command's answer
         // too (ADR 0002, decision 2): one past its time, or not allowed.
-        let allowed =
-            in_time(not_after).and_then(|()| access::decide(&participant, right, project.owner()));
+        let allowed = in_time(not_after)
+            .and_then(|()| access::decide(&participant, right, project.owner(), trusted));
         let answer = match allowed {
             Ok(()) => {
                 let call = Call::new(
@@ -448,35 +471,44 @@ impl Kernel {
             copy: own_copy,
             guest,
         } = caller.into();
+        let trusted = self.trusts(only).await;
         guest_only(guest, false, method)?;
         if let Some(own) = method.strip_prefix("window.")
             && let Some(right) = Window::right(own)
         {
-            access::decide(&participant, right, self.owner)?;
+            access::decide(&participant, right, self.owner, trusted)?;
             return self.window.stream(participant, own, params).await;
         }
         if method == NAMED
             && let Some(named) = &self.named
         {
-            access::decide(&participant, Right::Read, self.owner)?;
+            access::decide(&participant, Right::Read, self.owner, trusted)?;
             return Ok(crate::module::watching(named.clone()));
         }
         if method == APPS {
-            access::decide(&participant, Right::Read, self.owner)?;
+            access::decide(&participant, Right::Read, self.owner, trusted)?;
             let listed = |runs: &Arc<crate::kernel::Runs>| serde_json::to_value(&*runs.apps).ok();
             return Ok(crate::module::watching_as(self.runs.subscribe(), listed));
         }
         if method == POWER
             && let Some(power) = &self.power
         {
-            access::decide(&participant, Right::Read, self.owner)?;
+            access::decide(&participant, Right::Read, self.owner, trusted)?;
             return Ok(power());
         }
         let (module, rest, right) = self.method(method)?;
         let method = &*named(&*module, method, rest);
         let (project, wall) = (self.place(&*module, method, rest, project, only, false)).await?;
-        let (module, right) = served(&project, &participant, &*module, method, rest, right)?;
-        access::decide(&participant, right, project.owner())?;
+        let (module, right) = served(
+            &project,
+            &participant,
+            &*module,
+            method,
+            rest,
+            right,
+            trusted,
+        )?;
+        access::decide(&participant, right, project.owner(), trusted)?;
         let call = Call::new(
             participant,
             seen(&project, &*module, copy, own_copy.as_deref())?,
@@ -531,7 +563,8 @@ impl Kernel {
                 self.project(project).await?
             }
         };
-        access::decide(&participant, Right::Read, project.owner())?;
+        // Reading needs no trust.
+        access::decide(&participant, Right::Read, project.owner(), false)?;
         Ok(project)
     }
 }

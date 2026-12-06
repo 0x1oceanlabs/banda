@@ -45,7 +45,7 @@ crate::methods! {
         call foreign(OneFolder) -> Foreign, Manage, read;
         /// Trusts a Project, or takes its trust back, from its Harnesses'
         /// next turn. Only the Person trusts; a scratch Project always is.
-        command trust(TrustProject) -> ProjectSummary, Manage;
+        command trust(TrustProject) -> ProjectSummary, Trust;
         /// Renames, pins or archives a Project, lets its Agents see the
         /// other Projects' Panes, or makes a Project of a scratch one, named.
         command update(UpdateProject) -> ProjectSummary, Manage;
