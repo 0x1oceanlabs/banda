@@ -158,8 +158,15 @@ fn named<'a>(module: &dyn Module, method: &'a str, rest: &str) -> std::borrow::C
 
 impl Kernel {
     /// Whether the Person trusts the Project a pass keeps its caller in,
-    /// which lets an Agent manage as they do (ADR 0162). The owner's
+    /// which lets an Agent manage it as they do (ADR 0162). The owner's
     /// secret keeps them in none, and needs no trust.
+    /// Whether a call of `module` is one a trusted Project's Agent manages
+    /// in: a Project's module. The machine's (its devices, its Harnesses'
+    /// keys, its updates) are no Project's to manage (ADR 0162).
+    async fn manages_in(&self, module: &dyn Module, only: Option<ProjectId>) -> bool {
+        module.scope() == Scope::Project && self.trusts(only).await
+    }
+
     async fn trusts(&self, only: Option<ProjectId>) -> bool {
         match only {
             Some(only) => self
@@ -286,7 +293,6 @@ impl Kernel {
             copy: own_copy,
             guest,
         } = caller.into();
-        let trusted = self.trusts(only).await;
         // The window's methods and the kernel's own are no Project's
         // module: a Copy named for one is a mistake, said so.
         let no_copy = || match copy {
@@ -300,7 +306,7 @@ impl Kernel {
         {
             no_copy()?;
             guest_only(guest, false, method)?;
-            access::decide(&participant, right, self.owner, trusted)?;
+            access::decide(&participant, right, self.owner, false)?;
             return self.window.call(participant, own, params).await.map(plain);
         }
         if let Some(own) = own_method(method)
@@ -309,6 +315,7 @@ impl Kernel {
             no_copy()?;
             guest_only(guest, false, method)?;
             access::within(only, project.or(only))?;
+            let trusted = self.trusts(only).await;
             access::decide(&participant, right, self.owner, trusted)?;
             let ask = Own {
                 participant,
@@ -328,6 +335,7 @@ impl Kernel {
         }
         let (project, wall) = (self.place(&*module, method, rest, project, only, guest)).await?;
         let _moving = project.moving.read().await;
+        let trusted = self.manages_in(&*module, only).await;
         let (module, right) = served(
             &project,
             &participant,
@@ -471,34 +479,34 @@ impl Kernel {
             copy: own_copy,
             guest,
         } = caller.into();
-        let trusted = self.trusts(only).await;
         guest_only(guest, false, method)?;
         if let Some(own) = method.strip_prefix("window.")
             && let Some(right) = Window::right(own)
         {
-            access::decide(&participant, right, self.owner, trusted)?;
+            access::decide(&participant, right, self.owner, false)?;
             return self.window.stream(participant, own, params).await;
         }
         if method == NAMED
             && let Some(named) = &self.named
         {
-            access::decide(&participant, Right::Read, self.owner, trusted)?;
+            access::decide(&participant, Right::Read, self.owner, false)?;
             return Ok(crate::module::watching(named.clone()));
         }
         if method == APPS {
-            access::decide(&participant, Right::Read, self.owner, trusted)?;
+            access::decide(&participant, Right::Read, self.owner, false)?;
             let listed = |runs: &Arc<crate::kernel::Runs>| serde_json::to_value(&*runs.apps).ok();
             return Ok(crate::module::watching_as(self.runs.subscribe(), listed));
         }
         if method == POWER
             && let Some(power) = &self.power
         {
-            access::decide(&participant, Right::Read, self.owner, trusted)?;
+            access::decide(&participant, Right::Read, self.owner, false)?;
             return Ok(power());
         }
         let (module, rest, right) = self.method(method)?;
         let method = &*named(&*module, method, rest);
         let (project, wall) = (self.place(&*module, method, rest, project, only, false)).await?;
+        let trusted = self.manages_in(&*module, only).await;
         let (module, right) = served(
             &project,
             &participant,
