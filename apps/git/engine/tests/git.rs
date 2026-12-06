@@ -549,6 +549,29 @@ async fn the_default_checked_out_with_no_upstream_is_compared_with_the_remote_co
 }
 
 #[tokio::test]
+async fn a_branch_that_only_started_from_the_remotes_default_is_not_pushed_yet() {
+    // As a Copy's branch is made (ADR 0145): it follows `origin/main`,
+    // which then moves on.
+    let world = World::committed().await;
+    world.git(&["remote", "add", "origin", "../nowhere"]);
+    world.git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    world.git(&["switch", "--quiet", "-c", "banda/c"]);
+    world.git(&["branch", "--quiet", "--set-upstream-to=origin/main"]);
+    world.write("e.txt", "ours\n");
+    world.commit("ours");
+    world.git(&["switch", "--quiet", "main"]);
+    world.write("g.txt", "theirs\n");
+    world.commit("theirs");
+    world.git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    world.git(&["switch", "--quiet", "banda/c"]);
+
+    let status = world.status().await;
+    assert_eq!(status.upstream, None, "not its own name: not pushed");
+    assert_eq!((status.ahead, status.behind), (None, None));
+    assert_eq!(status.ahead_of_default, Some(1));
+}
+
+#[tokio::test]
 async fn a_branch_never_pushed_counts_its_commits_past_the_default() {
     let world = World::committed().await;
     world.remote();

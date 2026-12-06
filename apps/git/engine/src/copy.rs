@@ -70,9 +70,8 @@ impl Repo {
         let follows = match (&remote, &from) {
             (Some(remote), Some(tip)) => {
                 let name = tip.name.strip_prefix(&format!("{remote}/"));
-                let name = name.unwrap_or(&tip.name).to_owned();
-                self.fetch_base(remote, &name).await;
-                Some((remote.clone(), name))
+                self.fetch_base(remote, name.unwrap_or(&tip.name)).await;
+                name.map(|_| tip.name.clone())
             }
             _ => None,
         };
@@ -101,14 +100,13 @@ impl Repo {
             }
             tracing::warn!(folder = %folder.display(), "a Copy was made, and its checkout's hook failed");
         }
-        if let Some((remote, name)) = follows {
-            let merge = format!("refs/heads/{name}");
-            for (key, value) in [("remote", remote.as_str()), ("merge", merge.as_str())] {
-                let key = format!("branch.{branch}.{key}");
-                if let Err(error) = self.run(["config", &key, value], self.asked()).await {
-                    tracing::warn!(?error, "a Copy's branch follows nothing");
-                    break;
-                }
+        if let Some(follows) = follows {
+            let set = format!("--set-upstream-to={follows}");
+            if let Err(error) = self
+                .run(["branch", "--quiet", &set, branch], self.asked())
+                .await
+            {
+                tracing::warn!(?error, "a Copy's branch follows nothing");
             }
         }
         // What git ignores is in no checkout: the files the repository
