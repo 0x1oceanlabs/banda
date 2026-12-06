@@ -73,7 +73,10 @@ when its start names one (`checkpoint.rs`, which hears `thread.started`
 for it); their refs are the repository's, which every Copy of it shares.
 A Diff whose args name a Copy asks all it asks in that Copy
 (`Engine.in`), as the one a Task in a Copy opens beside itself, and the
-one its Agent opens (`open_pane`), whose Copy the workspaces name.
+one its Agent opens (`open_pane`), whose Copy the workspaces name. An
+Agent's Diff names a scope the Diff knows, or `open_pane` refuses it
+and says which it may give (`diff_opens`, #486), as one it could not
+show broke for the Person while the Agent heard it opened.
 
 A Copy's files go back to how they were as a turn of its Task began
 (ADR 0153; `rewind.rs`), for "Edit from here" with its files:

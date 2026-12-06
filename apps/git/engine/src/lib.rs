@@ -53,9 +53,28 @@ use std::sync::{Arc, Mutex};
 /// the Person's click (ADR 0083, decision 3). Opened from a session in a
 /// Copy, it shows that Copy's changes (ADR 0145, decision 10).
 pub const AGENT_PANES: [banda_tiling::agent::AgentPane; 1] = [banda_tiling::agent::AgentPane {
+    opens: diff_opens,
     takes_copy: true,
     ..banda_tiling::agent::AgentPane::shows("git.diff")
 }];
+
+/// Refuses a Diff an Agent opens with no scope, or with one the Diff does
+/// not know, which its Person would see break while the Agent heard it
+/// opened (#486).
+fn diff_opens(args: &Value) -> Result<(), Refusal> {
+    let why = match args.get("scope") {
+        None | Some(Value::Null) => "it names none".to_owned(),
+        Some(scope) => match <model::Scope as serde::Deserialize>::deserialize(scope) {
+            Ok(_) => return Ok(()),
+            Err(why) => why.to_string(),
+        },
+    };
+    Err(Refusal::invalid(format!(
+        "A Diff shows one `scope`, and {why}: {{\"kind\": \"changes\"}}, `uncommitted`, \
+         `unstaged`, `staged`, {{\"kind\": \"commit\", \"sha\": \"<sha>\"}} or \
+         {{\"kind\": \"turn\", \"thread\": \"<id>\", \"turn\": \"<id>\"}}."
+    )))
+}
 
 #[derive(Default)]
 pub struct Git {
@@ -412,5 +431,25 @@ impl Git {
         let folder = call.project().folder();
         let _writing = self.writing.of_folder(&folder).hold().await;
         act::init(call.project()).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::diff_opens;
+    use serde_json::json;
+
+    #[test]
+    fn an_agent_s_diff_names_a_scope_the_diff_knows() {
+        assert!(diff_opens(&json!({ "scope": { "kind": "changes" }, "file": null })).is_ok());
+        let turn = json!({ "scope": { "kind": "turn", "thread": "t", "turn": "u", "title": "" } });
+        assert!(diff_opens(&turn).is_ok());
+        let none = diff_opens(&json!({})).unwrap_err();
+        assert!(
+            none.message.contains("names none") && none.message.contains("unstaged"),
+            "{}",
+            none.message
+        );
+        assert!(diff_opens(&json!({ "scope": { "kind": "nonsense" } })).is_err());
     }
 }
