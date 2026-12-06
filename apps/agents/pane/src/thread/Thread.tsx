@@ -190,8 +190,9 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   const area = useRef<HTMLDivElement>(null)
   // What a right click found, for the Thread's menu (ADR 0063, decision 3).
   const [menu, setMenu] = useState<MenuAt | null>(null)
-  // Where the paths in its replies lead (ADR 0063, decision 2).
-  const files = useThreadFiles(engine, project, state?.items, {
+  // Where the paths in its replies lead (ADR 0063, decision 2): in its
+  // Copy, where it works in one (ADR 0145, decision 10).
+  const files = useThreadFiles(engine.in(state?.copy), project, state?.items, {
     run,
     device,
     file,

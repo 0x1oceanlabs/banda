@@ -375,7 +375,7 @@ export function SubagentBody({
     openLink: (url) => run?.("link.open", { url }),
     openSubagent: onSub,
   }
-  const files = useThreadFiles(engine, project, drawn?.items, {
+  const files = useThreadFiles(engine.in(lane.copy), project, drawn?.items, {
     run,
     device,
     file,
