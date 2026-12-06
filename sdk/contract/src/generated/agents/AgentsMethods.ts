@@ -369,7 +369,8 @@ unarchive: CommandMethod<OneThread, null>,
  * Project, and every list drops it. The Project's log keeps what
  * it said, as after a rewind. A Thread not in Archive, one at
  * work, one that asks, or one moving to another Project, is
- * refused. Only a Person deletes a Thread. Its Copy (ADR 0145)
+ * refused. A Person deletes a Thread, and an Agent of a trusted
+ * Project does as they do (ADR 0162). Its Copy (ADR 0145)
  * goes with it when no other Task works there and nothing would
  * be lost; one with work that is nowhere else stays, a folder
  * and its branch, unless `lose` is true (`projects.copy_lost`

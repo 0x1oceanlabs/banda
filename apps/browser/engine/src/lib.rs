@@ -1035,11 +1035,13 @@ banda_kernel::methods! {
         /// Runs what is not done of that setup, in order, and answers at
         /// once; setup_watch says how it goes. Allow waits for the Person's
         /// password in the system's own dialog, which Banda never sees.
-        call setup_start(Nothing) -> Setup, Manage;
+        /// The machine's, as it runs programs as the Person: no Agent's,
+        /// in a trusted Project either (ADR 0162).
+        call setup_start(Nothing) -> Setup, Run;
         /// The setup as it changes.
         stream setup_watch(Nothing) -> Setup, Read;
         /// Stops a setup that runs.
-        call setup_cancel(Nothing) -> (), Manage;
+        call setup_cancel(Nothing) -> (), Run;
         /// A machine's tab as its Person's Pane draws it (ADR 0132,
         /// decision 6): where its page is and who drives it, first and as
         /// they change, and its picture, a JPEG frame at a time. A frame

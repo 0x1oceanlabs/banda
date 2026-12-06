@@ -27,20 +27,23 @@ crate::methods! {
         /// scratch one, for a Thread in No Project, takes no name: its folder
         /// is new under `scratch/`, and it is trusted. A named one is
         /// trusted as `trusted` says, or else unless its folder looks
-        /// foreign (`projects.foreign`).
+        /// foreign (`projects.foreign`); one an Agent makes is not, until
+        /// its Person trusts it (ADR 0162, decision 3).
         command create(CreateProject) -> ProjectSummary, Manage;
         /// Adds a folder as a Project. A folder that already is one answers
         /// that Project, back from the archive if it was there. A new one is
         /// trusted as `trusted` says, or else unless its folder looks
-        /// foreign (`projects.foreign`).
+        /// foreign (`projects.foreign`); one an Agent adds is not. An
+        /// Agent's pass reaches only its own Project that way.
         command add(AddProject) -> ProjectSummary, Manage;
         /// The folders that match a path as it is typed, for the field
-        /// that picks a Project's folder. Only the owner browses.
+        /// that picks a Project's folder.
         // It needs Manage, and only reads the folders.
         call browse(Browse) -> Browsed, Manage, read;
         /// Whether a folder looks foreign, and why, for Add Project to ask
         /// whether to trust it (ADR 0084, decision 13); one not made yet,
-        /// as it will be. It names the Project the folder already is.
+        /// as it will be. It names the Project the folder already is, when
+        /// the caller's pass reaches it.
         // It needs Manage, and only looks at the folder.
         call foreign(OneFolder) -> Foreign, Manage, read;
         /// Trusts a Project, or takes its trust back, from its Harnesses'
@@ -379,15 +382,17 @@ fn picked(data: &Path, pick: SignPick) -> Result<(Picked, Option<Kept>), Refusal
     })
 }
 
-/// Whether a Project is trusted is the Person's to say, as it is made too
-/// (ADR 0162, decision 3): an Agent's says nothing of it.
+/// Trusting a Project is the Person's to say, as it is made too (ADR 0162,
+/// decision 3): an Agent may make one only not trusted.
 fn only_a_person_trusts(participant: &Participant, trusted: Option<bool>) -> Result<(), Refusal> {
     match (participant, trusted) {
-        (Participant::Agent(_), Some(_)) => Err(Refusal::forbidden(
-            "Only a Person says whether a Project is trusted.",
-        )),
+        (Participant::Agent(_), Some(true)) => Err(only_a_person()),
         _ => Ok(()),
     }
+}
+
+fn only_a_person() -> Refusal {
+    Refusal::forbidden("Only a Person says whether a Project is trusted.")
 }
 
 impl Kernel {
@@ -735,6 +740,12 @@ impl Kernel {
         only_a_person_trusts(&ask.participant, add.trusted)?;
         let command = ask.command_id()?;
         let folder = from_home(&add.folder)?;
+        // A pass reaches no Project but its own by its folder either.
+        if let Ok(canonical) = folder_found(&folder)
+            && let Some(entry) = self.at(&canonical).await
+        {
+            access::within(ask.only, Some(entry.summary().id))?;
+        }
         let create = add.create == Some(true);
         let added = (self.add_at(
             &folder,
@@ -786,6 +797,9 @@ impl Kernel {
                     Some(trusted)
                         if trusted != already.trusted || trusted != already.trust_said =>
                     {
+                        if author.agent().is_some() {
+                            return Err(only_a_person());
+                        }
                         self.trusting(already.id, trusted).await
                     }
                     _ => Ok(already),
@@ -799,9 +813,11 @@ impl Kernel {
             };
             let name = Project::name_of(name)?;
             let said = trusted == Some(true);
-            let trusted = match trusted {
-                Some(trusted) => trusted,
-                None => !foreign::look(&canonical).await.foreign,
+            let trusted = match (trusted, author.agent()) {
+                (Some(trusted), _) => trusted,
+                // Not trusted until its Person says so (ADR 0162).
+                (None, Some(_)) => false,
+                (None, None) => !foreign::look(&canonical).await.foreign,
             };
             let mut manifest = Manifest::new(&canonical, name, author, command);
             manifest.untrusted = !trusted;
@@ -896,12 +912,15 @@ impl Kernel {
 
     async fn foreign(
         &self,
-        _: Own<'_>,
+        ask: Own<'_>,
         OneFolder { folder }: OneFolder,
     ) -> Result<Foreign, Refusal> {
         let folder = folder_to_be(&from_home(&folder)?)?;
         let mut foreign = foreign::look(&folder).await;
-        foreign.project = self.at(&folder).await.map(|entry| entry.summary().id);
+        // A Project past the caller's wall stays unnamed.
+        foreign.project = (self.at(&folder).await)
+            .map(|entry| entry.summary().id)
+            .filter(|id| access::within(ask.only, Some(*id)).is_ok());
         Ok(foreign)
     }
 
