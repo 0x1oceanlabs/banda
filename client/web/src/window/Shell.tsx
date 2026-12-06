@@ -10,7 +10,7 @@ import { useArrangeBar, useWidgets } from "../bar/layout/Widgets"
 import { Watches } from "../calls/Watches"
 import { followCalls, newStores, nowOf } from "../calls/stores"
 import { Edge, LaterPicker } from "../sidebar"
-import { WELL, wentWell } from "../safe/starts"
+import { drew } from "../safe/starts"
 import { useProblemNews } from "../problems/news"
 import { BandaMenu } from "../menu/BandaMenu"
 import { useLookDrawer, useLookNotify, useLookSound } from "../look"
@@ -94,12 +94,8 @@ export function Shell({
   const tiling = useTiling({ engine, machine, modules, home, flow, gone })
   const { ready, aside, workspaces, standing, drawnNow, change, glance } =
     tiling
-  // A start that drew its workspaces and stayed up went well (ADR 0039).
-  useEffect(() => {
-    if (!ready) return
-    const well = setTimeout(wentWell, WELL)
-    return () => clearTimeout(well)
-  }, [ready])
+  // The start drew its workspaces (ADR 0039).
+  useEffect(() => (ready ? drew(device) : undefined), [ready])
   // The sidebar: whether it shows, how wide, and over the Strip when the
   // window is narrow (sidebar.ts).
   const docked = useDocked()

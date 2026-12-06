@@ -28,7 +28,7 @@ import {
   recordOf,
 } from "@banda/contract/problems"
 import { type Answers, none } from "@banda/desktop-kit"
-import { Effect } from "effect"
+import { Effect, Schema } from "effect"
 import { app, crashReporter, shell, type WebContents } from "electron"
 import type { BRIDGE } from "./bridge"
 
@@ -239,4 +239,21 @@ export const problemsAnswers = (
       Effect.asVoid(Effect.promise(() => shell.openPath(join(state, "logs")))),
   ],
   reopen: [none, (_, event) => Effect.sync(() => event.sender.reload())],
+  started: [
+    Schema.Tuple([Schema.Number, Schema.Number]),
+    ([began, drawn]) =>
+      Effect.sync(() => console.info(startedWords(began, drawn))),
+  ],
 })
+
+/** How long the window took to start, from the app's own start
+ * (`performance.timeOrigin`, as main's process began) to its workspaces
+ * drawn, and where its page began. */
+export function startedWords(
+  began: number,
+  drawn: number,
+  start = performance.timeOrigin
+): string {
+  const s = (at: number) => `${((at - start) / 1000).toFixed(2)} s`
+  return `banda: the window drew its workspaces ${s(drawn)} after Banda started; its page began at ${s(began)}`
+}
