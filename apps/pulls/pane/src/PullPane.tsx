@@ -25,6 +25,7 @@ import { readPull } from "./reads"
 import type { ProjectId } from "@banda/contract"
 import {
   ArrowRightIcon,
+  ArrowUpRightIcon,
   CircleCheckIcon,
   CircleXIcon,
   GitMergeIcon,
@@ -191,6 +192,7 @@ function Shown({
 }) {
   const { snapshot: pr } = page
   const { failed } = pr.counted
+  const code = codeOf(page)
   return (
     <div className="flex h-full flex-col">
       <header className="grid shrink-0 gap-1.5 px-4 pt-3.5 pb-2.5">
@@ -215,7 +217,10 @@ function Shown({
       </header>
       <Tabs
         value={tab}
-        onValueChange={(value) => setTab(value as Tab)}
+        // Code is git's Diff, opened beside: the tab shown stays.
+        onValueChange={(value) =>
+          value === "code" ? code && open(code, false) : setTab(value as Tab)
+        }
         className="min-h-0 flex-1 gap-0"
       >
         <div className="shrink-0 border-b px-4 pb-2">
@@ -227,6 +232,15 @@ function Shown({
                 <span className="text-destructive tabular-nums">{failed}</span>
               )}
             </TabsTrigger>
+            {code && (
+              <TabsTrigger value="code" aria-label="Code, beside">
+                Code
+                <span className="text-muted-foreground tabular-nums">
+                  {page.files}
+                </span>
+                <ArrowUpRightIcon className="size-3 text-muted-foreground" />
+              </TabsTrigger>
+            )}
           </TabsList>
         </div>
         <TabsContent
@@ -277,6 +291,16 @@ function Shown({
       <PullFoot page={page} act={act} open={open} />
     </div>
   )
+}
+
+/** The address of what the pull request changes, as git's Diff opens it
+ * (ADR 0154, decision 4): its head since it left its base, on GitHub;
+ * none from an engine that says neither commit. */
+export function codeOf(page: Page): string | null {
+  const { base_oid: base, head_oid: head } = page
+  if (!base || !head) return null
+  const { host, repo } = page.pull
+  return `https://${host}/${repo}/compare/${base}...${head}`
 }
 
 /** "now", or "2h ago". */

@@ -51,6 +51,12 @@ refs: CallMethod<RefsAsk, Array<Ref>>,
  */
 commits: CallMethod<CommitsAsk, Array<Commit>>, 
 /**
+ * The repositories on github.com the folder's remotes are, by
+ * their page's address: a link to a commit of one opens in the
+ * Diff, and one of another repository in the browser.
+ */
+repos: CallMethod<Nothing, Array<string>>, 
+/**
  * A file's text before and after a scope, to show the lines its
  * diff leaves out.
  */

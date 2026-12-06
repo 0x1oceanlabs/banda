@@ -150,6 +150,7 @@ export const DOES = {
   "git.diff": "read",
   "git.refs": "read",
   "git.commits": "read",
+  "git.repos": "read",
   "git.contents": "read",
   "git.stage": "act",
   "git.unstage": "act",

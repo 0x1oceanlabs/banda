@@ -754,6 +754,55 @@ async fn a_commit_is_compared_with_its_parent_and_the_first_with_nothing() {
 }
 
 #[tokio::test]
+async fn a_compare_shows_what_the_head_changed_since_it_left_the_base() {
+    let world = World::committed().await;
+    world.git(&["checkout", "--quiet", "-b", "feature"]);
+    world.write("a.txt", "one\ntwo\nthree\nfeature\n");
+    let head = world.commit("feature");
+    world.git(&["checkout", "--quiet", "-"]);
+    world.write("b.txt", "the base moved on\n");
+    let base = world.commit("base");
+
+    let compare = world
+        .diff(json!({ "scope": { "kind": "compare", "base": base, "head": head } }))
+        .await;
+    assert_eq!(
+        paths(&compare),
+        ["a.txt"],
+        "the base's own commit is not the head's"
+    );
+    assert!(compare.patch.contains("+feature"));
+
+    // A commit the folder lacks, of a repository not on github.com, is
+    // fetched from nowhere.
+    let elsewhere = world
+        .call(
+            "git.diff",
+            json!({ "scope": { "kind": "commit", "sha": "a".repeat(40), "from": "https://example.com/o/r" } }),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(elsewhere.code, Code::Invalid);
+
+    // Nor from a repository on GitHub that no remote of the folder is.
+    world.git(&["remote", "add", "origin", "git@github.com:o/r.git"]);
+    let repos: Vec<String> = world.ask("git.repos", json!({})).await;
+    assert_eq!(repos, ["https://github.com/o/r"]);
+    let theirs = world
+        .call(
+            "git.diff",
+            json!({ "scope": { "kind": "commit", "sha": "a".repeat(40), "from": "https://github.com/x/y" } }),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(theirs.code, Code::NotFound);
+    assert_eq!(
+        theirs.message,
+        "No remote of this folder is github.com/x/y."
+    );
+}
+
+#[tokio::test]
 async fn a_long_patch_is_cut_after_whole_files_and_its_list_stays_whole() {
     let world = World::committed().await;
     let line = "a line of some length, to fill the patch quickly\n";

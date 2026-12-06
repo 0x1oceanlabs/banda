@@ -12,7 +12,9 @@ names no App for it. Under the pointer the link has a card, the claim's
 (`pane/src/reads.ts`). Its foot says the one next step and why, which
 the engine works out (`engine/src/steps.rs`, `Page.next`), with the
 merge's other ways and the rest under `⋯`; a step, a comment too, is
-`pulls.act`, the Person's alone, through their own `gh` or token.
+`pulls.act`, the Person's alone, through their own `gh` or token. Its Code tab names the
+address of a compare of its base and head, which git's Diff claims: it
+draws no diff of its own.
 
 As it keeps a read it says what changed since the last, once, as its
 facts (ADR 0159, decision 3; `engine/src/news.rs`): `checks.failed`,

@@ -17,6 +17,34 @@ const DEFAULTS: [&str; 2] = ["main", "master"];
 /// The tree with nothing in it, in a repository of SHA-1 objects.
 const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
+/// How long fetching a commit the folder lacks may take.
+const FETCH: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// Whether `sha` is a whole object name, which a fetch can ask for.
+fn full(sha: &str) -> bool {
+    matches!(sha.len(), 40 | 64) && sha.chars().all(|c| c.is_ascii_hexdigit())
+}
+
+/// A repository on github.com as its page's address, `https://github.com/
+/// owner/name`, from that address or a remote's, over HTTPS or SSH; none
+/// for another host, or a name GitHub's have not.
+pub fn web_of(url: &str) -> Option<String> {
+    let url = url.trim().trim_end_matches('/').trim_end_matches(".git");
+    let path = url
+        .strip_prefix("https://github.com/")
+        .or_else(|| url.strip_prefix("git@github.com:"))
+        .or_else(|| url.strip_prefix("ssh://git@github.com/"))?;
+    let (owner, name) = path.split_once('/')?;
+    let plain = |part: &str| {
+        !part.is_empty()
+            && !part.starts_with('.')
+            && part
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+    };
+    (plain(owner) && plain(name)).then(|| format!("https://github.com/{owner}/{name}"))
+}
+
 /// A repository, at its top folder: every git runs there, so every path
 /// is from the top.
 #[derive(Clone)]
@@ -471,6 +499,94 @@ impl Repo {
     }
 
     /// A commit's first parent; none for a first commit.
+    /// The commits `shas` name, those the folder lacks fetched first,
+    /// where `from` names the repository they are of, as the address of a
+    /// pull request's files or of a commit does (ADR 0154, decision 7).
+    /// Only from a remote that is that repository, in one fetch, as
+    /// Banda's own git, never the Person's: a read, as an Agent's, runs
+    /// none of their config, hooks or credentials (ADR 0083).
+    pub async fn commits_from(
+        &self,
+        shas: &[&str],
+        from: Option<&str>,
+    ) -> Result<Vec<String>, Refusal> {
+        let mut missing = Vec::new();
+        for sha in shas {
+            if self.commit(sha).await.is_err() && full(sha) {
+                missing.push(*sha);
+            }
+        }
+        if let (false, Some(from)) = (missing.is_empty(), from) {
+            let web = web_of(from).ok_or_else(|| {
+                Refusal::invalid("A commit is fetched from a repository on github.com.")
+            })?;
+            let remote = self.remote_of(&web).await.ok_or_else(|| {
+                Refusal::not_found(format!(
+                    "No remote of this folder is {}.",
+                    web.trim_start_matches("https://")
+                ))
+            })?;
+            let opts = Opts {
+                time: Some(FETCH),
+                pool: crate::run::Pool::Long,
+                ..Opts::default()
+            };
+            let mut args = vec![
+                "fetch",
+                "--quiet",
+                "--no-tags",
+                "--no-write-fetch-head",
+                "--",
+                &remote,
+            ];
+            args.extend(&missing);
+            if !git(&self.top, args, opts)
+                .await
+                .is_ok_and(|ran| ran.success)
+            {
+                return Err(Refusal::not_found(format!(
+                    "{remote} has no commit {}, or it could not be reached.",
+                    &missing[0][..7]
+                )));
+            }
+        }
+        let mut commits = Vec::new();
+        for sha in shas {
+            commits.push(self.commit(sha).await?);
+        }
+        Ok(commits)
+    }
+
+    /// The remote whose address is the repository at `web`, by name.
+    async fn remote_of(&self, web: &str) -> Option<String> {
+        let repos = self.repos().await.ok()?;
+        repos
+            .into_iter()
+            .find(|(_, its)| its.eq_ignore_ascii_case(web))
+            .map(|(remote, _)| remote)
+    }
+
+    /// The remotes that are repositories on github.com, by name, each
+    /// with its page's address.
+    pub async fn repos(&self) -> Result<Vec<(String, String)>, Failure> {
+        let mut repos = Vec::new();
+        for remote in self.remotes().await? {
+            let ran = git(&self.top, ["remote", "get-url", &remote], Opts::default()).await?;
+            if let Some(web) = ran.success.then(|| web_of(&ran.text())).flatten() {
+                repos.push((remote, web));
+            }
+        }
+        Ok(repos)
+    }
+
+    /// The commit `head` left `base` at: their merge base, both fetched
+    /// from `from` where the folder lacks them.
+    pub async fn left_at(&self, base: &str, head: &str) -> Result<String, Refusal> {
+        let ran = self.run(["merge-base", base, head], Opts::default()).await;
+        ran.map(|ran| ran.text())
+            .map_err(|_| Refusal::not_found("The two commits have no commit in common."))
+    }
+
     pub async fn parent(&self, commit: &str) -> Result<Option<String>, Failure> {
         // Its own `parent` lines, so a shallow clone's graft does not make
         // a commit look like a first one, as T3 Code reads them.
@@ -567,5 +683,21 @@ pub fn plain_path(path: &str) -> Result<&str, Refusal> {
         false => Err(Refusal::invalid(
             "A path is a file's, from the repository's top folder.",
         )),
+    }
+}
+
+#[cfg(test)]
+mod web {
+    use super::web_of;
+
+    #[test]
+    fn a_repository_on_github_is_its_page_whichever_way_it_is_reached() {
+        let page = Some("https://github.com/o/r".to_owned());
+        assert_eq!(web_of("https://github.com/o/r"), page);
+        assert_eq!(web_of("git@github.com:o/r.git"), page);
+        assert_eq!(web_of("ssh://git@github.com/o/r.git/"), page);
+        assert_eq!(web_of("https://gitlab.com/o/r"), None);
+        assert_eq!(web_of("https://github.com/o/r/x"), None);
+        assert_eq!(web_of("https://github.com/-o/r --upload-pack=x"), None);
     }
 }

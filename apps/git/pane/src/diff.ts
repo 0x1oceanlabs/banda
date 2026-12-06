@@ -15,7 +15,14 @@ export function asked(scope: Scope): Asked {
         ? { kind: "changes" }
         : { kind: "changes", base: scope.base }
     case "commit":
-      return { kind: "commit", sha: scope.sha }
+      return { kind: "commit", sha: scope.sha, from: scope.from }
+    case "compare":
+      return {
+        kind: "compare",
+        base: scope.base,
+        head: scope.head,
+        from: scope.from,
+      }
     case "turn":
       return { kind: "turn", thread: scope.thread, turn: scope.turn }
     default:
