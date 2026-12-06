@@ -83,10 +83,13 @@ PR.
 - **A Thread is a session with a Harness** (ADR 0006). The first message
   starts it: `agents.send` with a `harness` and no `task`. Its Harness is
   its own from then on, and each Thread gets an Agent ID of its own. A new
-  Thread starts with the options its Harness last offered, such as its
-  model: in its Project, else anywhere on the machine, as the engine keeps
-  each entry's last offer in its state folder's `offers.json`
-  (`offers.rs`; a No Project draft reads them in another Project); and
+  Thread is offered its Harness's options, such as its model, before its
+  first turn, and runs with those its entry's `start` names; the rest stay
+  the Harness's own, never an earlier Thread's choice (ADR 0114). The
+  engine keeps each entry's options, with the values a new session (not a
+  fork) offered before Banda set any, in its state folder's `offers.json`
+  (`offers.rs`; the Project's last offer gives the commands and skills,
+  and a No Project draft reads them in another Project); and it starts
   in the mode its entry's `start` names, else the one the fence
   gives (`agents.defaults`; `full_access.rs`): Full access where it holds
   whole; elsewhere Auto on a Harness with modes of its own, and

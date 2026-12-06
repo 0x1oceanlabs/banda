@@ -673,7 +673,17 @@ async fn work(
             banda,
         )
         .await?;
-    if let Opened::New { evidence, lost } = opened {
+    if let Opened::New {
+        evidence,
+        lost,
+        forked,
+    } = opened
+    {
+        // Before Banda sets the Task's options, a new session that is no
+        // fork offers its Harness's own values ([`crate::offers`]).
+        if let Some(own) = session.offered().filter(|_| !forked) {
+            live.offers().keep(&harness.id, &own);
+        }
         let (id, agent) = (turn.id, Participant::Agent(turn.agent));
         let afresh = format!(
             "{} could not pick up this Task's earlier conversation, \
@@ -694,7 +704,6 @@ async fn work(
             .map_err(|e| unplanned(plain(e)))?;
     }
     let (running, mut refused) = session.settle(&settings).await;
-    live.offers().keep(&harness.id, &running.offer);
     let (mut prompt, left_out) =
         prompt_of(project, &harness.name, &running, Whose::of(turn), message)
             .await

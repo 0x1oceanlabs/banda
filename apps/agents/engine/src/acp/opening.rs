@@ -77,8 +77,13 @@ pub enum Opened {
     /// The Harness continued the session the Thread had before.
     Continued,
     /// A new session. `lost` when the Thread had one the Harness could not
-    /// continue.
-    New { evidence: Evidence, lost: bool },
+    /// continue; `forked` when it is a fork of the Thread's, which opens
+    /// with its options.
+    New {
+        evidence: Evidence,
+        lost: bool,
+        forked: bool,
+    },
 }
 
 /// How long a session outlives its Harness process.
@@ -238,7 +243,8 @@ impl Connection {
                 .meta(forked_at(given.meta.unwrap_or_default(), message));
             let made = self.open(fork, "fork this Task's conversation").await?;
             let (session, options) = ((made.session_id, pass), made.config_options);
-            return Ok(self.opened(thread, &mut sessions, session, options, folder, false));
+            let lost = (false, true);
+            return Ok(self.opened(thread, &mut sessions, session, options, folder, lost));
         }
         if let Some(session) = earlier.and_then(|e| e.continued_by(self.process.harness(), kin))
             && let Some(options) = self.continue_session(&session, folder, roots, &given).await
@@ -260,7 +266,7 @@ impl Connection {
             session,
             options,
             folder,
-            earlier.is_some(),
+            (earlier.is_some(), false),
         ))
     }
 
@@ -290,7 +296,7 @@ impl Connection {
         (session, pass): Open,
         options: Option<Vec<acp::SessionConfigOption>>,
         folder: &Path,
-        lost: bool,
+        (lost, forked): (bool, bool),
     ) -> (Session, Opened) {
         opened(&self.learned, &session, options.unwrap_or_default(), folder);
         sessions.insert(thread, (session.clone(), pass));
@@ -304,7 +310,12 @@ impl Connection {
             },
             fork: None,
         };
-        (Session::new(self, session), Opened::New { evidence, lost })
+        let opened = Opened::New {
+            evidence,
+            lost,
+            forked,
+        };
+        (Session::new(self, session), opened)
     }
 
     /// Asks the Harness to continue `session`: resumed if it can, else

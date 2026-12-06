@@ -240,6 +240,12 @@ impl Session {
             })
     }
 
+    /// What the session offers now, if it said its options yet: before
+    /// Banda sets any, a new one's values are its Harness's own.
+    pub fn offered(&self) -> Option<Offer> {
+        Some(self.running().offer).filter(|offer| !offer.options.is_empty())
+    }
+
     /// Sets the session's options so it runs as `wanted`: one at a time,
     /// since an option may change what another offers. What it runs with
     /// then, and in plain words each setting the Harness did not take.
