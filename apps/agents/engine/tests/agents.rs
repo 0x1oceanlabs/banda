@@ -65,6 +65,7 @@ fn fake_with(env: &[(&str, &str)]) -> Harness {
         command: fake_agent().display().to_string(),
         enabled: true,
         retired: None,
+        login: None,
         args: Vec::new(),
         env: env
             .iter()
@@ -2153,6 +2154,7 @@ fn with_cli_since(program: &str, minimum: Option<&str>) -> Agents {
         command: fake_agent().display().to_string(),
         enabled: true,
         retired: None,
+        login: None,
         args: Vec::new(),
         env: Default::default(),
         cli: Some(Cli {
@@ -4468,6 +4470,7 @@ async fn the_real_harnesses_say_what_they_run_and_who_is_signed_in() {
         command: fake_agent().display().to_string(),
         enabled: true,
         retired: None,
+        login: None,
         args: Vec::new(),
         env: Default::default(),
         cli: None,
@@ -8926,6 +8929,7 @@ fn claude_accounts(cli: &Path, accounts: &[&str]) -> Agents {
         command: fake_agent().display().to_string(),
         enabled: true,
         retired: None,
+        login: None,
         args: Vec::new(),
         env: Default::default(),
         cli,
@@ -9253,6 +9257,7 @@ async fn a_threads_process_runs_the_carried_adapter_on_the_node_found_with_the_p
         command: "npx".into(),
         enabled: true,
         retired: None,
+        login: None,
         args: Vec::new(),
         env: Default::default(),
         cli: None,
