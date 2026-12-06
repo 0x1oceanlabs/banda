@@ -379,6 +379,17 @@ fn picked(data: &Path, pick: SignPick) -> Result<(Picked, Option<Kept>), Refusal
     })
 }
 
+/// Whether a Project is trusted is the Person's to say, as it is made too
+/// (ADR 0162, decision 3): an Agent's says nothing of it.
+fn only_a_person_trusts(participant: &Participant, trusted: Option<bool>) -> Result<(), Refusal> {
+    match (participant, trusted) {
+        (Participant::Agent(_), Some(_)) => Err(Refusal::forbidden(
+            "Only a Person says whether a Project is trusted.",
+        )),
+        _ => Ok(()),
+    }
+}
+
 impl Kernel {
     /// The right a method of `projects.*` needs, without its prefix, or
     /// `None`.
@@ -632,6 +643,7 @@ impl Kernel {
     }
 
     async fn create(&self, ask: Own<'_>, create: CreateProject) -> Result<ProjectSummary, Refusal> {
+        only_a_person_trusts(&ask.participant, create.trusted)?;
         let (author, command) = (ask.participant, ask.command_id()?);
         match (create.name, create.scratch == Some(true)) {
             (None, true) if create.trusted == Some(false) => Err(Refusal::invalid(SCRATCH_TRUSTED)),
@@ -720,6 +732,7 @@ impl Kernel {
     }
 
     async fn add(&self, ask: Own<'_>, add: AddProject) -> Result<ProjectSummary, Refusal> {
+        only_a_person_trusts(&ask.participant, add.trusted)?;
         let command = ask.command_id()?;
         let folder = from_home(&add.folder)?;
         let create = add.create == Some(true);
@@ -937,7 +950,15 @@ impl Kernel {
         Ok(summary)
     }
 
-    async fn update(&self, _: Own<'_>, update: UpdateProject) -> Result<ProjectSummary, Refusal> {
+    async fn update(&self, ask: Own<'_>, update: UpdateProject) -> Result<ProjectSummary, Refusal> {
+        access::within(ask.only, Some(update.project))?;
+        // What its Agents see is what widens their reach: the Person's to
+        // say (ADR 0162, decision 3).
+        if ask.participant.agent().is_some() && update.sees_others.is_some() {
+            return Err(Refusal::forbidden(
+                "Only a Person lets a Project's Agents see the other Projects' Panes.",
+            ));
+        }
         let _adding = self.adding.lock().await;
         let name = update.name.as_deref().map(Project::name_of).transpose()?;
         let target = update.folder.as_deref().map(from_home).transpose()?;
@@ -1100,9 +1121,10 @@ impl Kernel {
 
     async fn find_sign(
         &self,
-        _: Own<'_>,
+        ask: Own<'_>,
         OneProject { project }: OneProject,
     ) -> Result<ProjectSummary, Refusal> {
+        access::within(ask.only, Some(project))?;
         let summary = self.project(project).await?.summary();
         self.find_sign_now(summary).await
     }
@@ -1110,7 +1132,8 @@ impl Kernel {
     /// Opens a missing Project at the folder its work is in now, written
     /// into its `project.json`. A folder that already is another Project is
     /// refused.
-    async fn locate(&self, _: Own<'_>, locate: LocateProject) -> Result<ProjectSummary, Refusal> {
+    async fn locate(&self, ask: Own<'_>, locate: LocateProject) -> Result<ProjectSummary, Refusal> {
+        access::within(ask.only, Some(locate.project))?;
         let _adding = self.adding.lock().await;
         let folder = folder_found(&from_home(&locate.folder)?)?;
         if let Some(other) = self.at(&folder).await
@@ -1131,7 +1154,12 @@ impl Kernel {
     /// or else on the next start. Its modules stop what runs there first,
     /// and their places in this machine's log go.
     /// A Project that is already gone is what was asked for.
-    async fn remove(&self, _: Own<'_>, OneProject { project }: OneProject) -> Result<(), Refusal> {
+    async fn remove(
+        &self,
+        ask: Own<'_>,
+        OneProject { project }: OneProject,
+    ) -> Result<(), Refusal> {
+        access::within(ask.only, Some(project))?;
         // Its Copies are folders only its manifest names: forgotten with
         // it, nothing would find them again (ADR 0145, decision 5).
         if let Some(Entry::Open(open)) = self.projects.read().await.get(&project) {

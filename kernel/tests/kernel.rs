@@ -386,24 +386,29 @@ impl Module for Desk {
         match method {
             "open" => Some(Right::Write),
             "list" | "kinds" => Some(Right::Read),
+            "wipe" => Some(Right::Manage),
             _ => None,
         }
     }
 
     fn kind(&self, method: &str) -> Option<Kind> {
         match method {
-            "open" => Some(Kind::Command),
+            "open" | "wipe" => Some(Kind::Command),
             "list" | "kinds" => Some(Kind::Call),
             _ => None,
         }
     }
 
-    /// `kinds`, as a Harness process asks for what is its own.
+    /// `kinds`, as a Harness process asks for what is its own, and `wipe`,
+    /// which a pass reaches only to be refused.
     fn passes_reach(&self, method: &str) -> bool {
-        method == "kinds"
+        matches!(method, "kinds" | "wipe")
     }
 
     async fn call(&self, call: Call, method: &str, params: Value) -> Result<Value, Refusal> {
+        if method == "wipe" {
+            return Ok(Value::Null);
+        }
         if method == "open" {
             let kind = params["kind"].as_str().unwrap_or_default().to_owned();
             let author = call.participant();
@@ -2597,6 +2602,49 @@ async fn a_pass_connects_as_its_agent_and_only_in_its_project() {
     );
 }
 
+#[tokio::test]
+async fn an_agent_of_a_trusted_project_manages_it_but_widens_no_reach() {
+    let root = tempfile::tempdir().unwrap();
+    let owner = PersonId::new();
+    let notes = Notes::default();
+    let kernel = open(root.path(), owner, &notes).await;
+    let (work, other) = (
+        create(&kernel, owner, "Work").await,
+        create(&kernel, owner, "Other").await,
+    );
+    let agent = Caller::agent(AgentId::new(), work.id);
+    let projects = async |method: &str, params: Value| {
+        let method = format!("projects.{method}");
+        let command = Some(CommandId::new());
+        (kernel.call(agent.clone(), &method, None, command, params)).await
+    };
+
+    // Its own Project's settings are its to change, as its Person's are.
+    let pinned = projects("update", json!({ "project": work.id, "pinned": true })).await;
+    assert_eq!(pinned.unwrap()["pinned"], json!(true));
+    // It makes a Project, which is trusted as a new folder is.
+    let made = projects("create", json!({ "name": "Made" })).await.unwrap();
+    assert_eq!(made["trusted"], json!(true));
+
+    // What widens an Agent's reach is the Person's to say.
+    let forbidden = |answer: Result<Value, Refusal>| answer.unwrap_err().code == Code::Forbidden;
+    let trusting = json!({ "name": "Trusting", "trusted": true });
+    assert!(forbidden(projects("create", trusting).await));
+    let folder = root.path().join("elsewhere");
+    std::fs::create_dir_all(&folder).unwrap();
+    let adding = json!({ "folder": folder, "trusted": true });
+    assert!(forbidden(projects("add", adding).await));
+    let seeing = json!({ "project": work.id, "sees_others": true });
+    assert!(forbidden(projects("update", seeing).await));
+
+    // Another Project is past its wall still (ADR 0162, plan step 2).
+    let renamed = json!({ "project": other.id, "name": "Mine" });
+    assert!(forbidden(projects("update", renamed).await));
+    let removed = json!({ "project": other.id });
+    assert!(forbidden(projects("remove", removed).await));
+    assert!(kernel.project(other.id).await.is_ok());
+}
+
 /// A pass made for a Thread's session names that Thread to the module a
 /// call or a command under it reaches; a pass made for none, and the
 /// owner, name none. What the caller sends never names it.
@@ -2833,8 +2881,19 @@ async fn a_module_of_the_machine_names_no_project_and_keeps_its_own_log() {
     let agent = Caller::agent(AgentId::new(), work.id);
     let by_agent = kernel.call(agent.clone(), "desk.list", None, None, Value::Null);
     assert_eq!(by_agent.await.unwrap_err().code, Code::Forbidden);
-    let reached = kernel.call(agent, "desk.kinds", None, None, Value::Null);
+    let reached = kernel.call(agent.clone(), "desk.kinds", None, None, Value::Null);
     assert_eq!(reached.await.unwrap(), json!(["terminal"]));
+    // Its Project is trusted, and still the machine is not its to manage
+    // (ADR 0162).
+    assert!(work.trusted);
+    let wipe = kernel.call(
+        agent,
+        "desk.wipe",
+        None,
+        Some(CommandId::new()),
+        Value::Null,
+    );
+    assert_eq!(wipe.await.unwrap_err().code, Code::Forbidden);
 
     // After a restart, it is the same machine, with what it kept.
     drop(log);
