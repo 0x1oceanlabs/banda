@@ -68,8 +68,9 @@ serving: StreamMethod<Nothing, Serving>,
  */
 invite: CommandMethod<Nothing, Invitation>, 
 /**
- * Hands a device the other machines it was let in on, in place
- * of those it had: it reads them in its own record
+ * Hands a device other machines it was let in on: a machine
+ * handed again is as handed now, those not handed now stay, and
+ * past 16 the oldest go. It reads them in its own record
  * (`devices.list`) and reaches each at its door, and the page
  * this machine serves may connect there.
  */

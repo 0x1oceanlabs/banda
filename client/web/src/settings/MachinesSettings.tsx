@@ -1528,23 +1528,22 @@ function AddMachine({
    * the others (`bringIn`), whether Settings is open then or not; what
    * was done, or why not, shows while it is.
    */
-  const added_ = (entry: HostEntry, name: string) => {
+  const followAdded = (entry: HostEntry, name: string) => {
     setAddress("")
     setAdded({ name })
     const there = kept.engine(entry.name)
-    void settleAdded(there, entry.name, () => shown(entry.name)).then(
-      async (done) => {
-        if (!done) return
-        setAdded({ name, ...done })
-        const x = { engine: there, name: done.settled.named.name }
-        // As the window reaches them now, which may be after Settings went.
-        const others = reachedNow(kept, engine, here?.name).filter(
-          (one) => one.engine !== there
-        )
-        const words = broughtWords(x.name, await bringIn(x, others))
-        setAdded({ name, ...done, ...(words && { brought: words }) })
-      }
-    )
+    void (async () => {
+      const done = await settleAdded(there, entry.name, () => shown(entry.name))
+      if (!done) return
+      setAdded({ name, ...done })
+      const named = done.settled.named.name
+      // As the window reaches them now, which may be after Settings went.
+      const others = reachedNow(kept, engine).filter(
+        (one) => one.engine !== there
+      )
+      const did = await bringIn({ engine: there, name: named }, others)
+      setAdded({ name, ...done, brought: broughtWords(named, did) })
+    })()
   }
   // The machine Install set up and Add added, by its address: what its
   // Agents need there is offered next.
@@ -1565,7 +1564,7 @@ function AddMachine({
       asked.current = asking.stop
       try {
         const { entry, name } = await asking.done
-        added_(entry, name)
+        followAdded(entry, name)
       } catch (error) {
         if (!(error instanceof Stopped)) throw error
       } finally {
@@ -1605,7 +1604,7 @@ function AddMachine({
   const addAt = async (ssh: string, name: string | undefined) => {
     const entry = await device.hosts.add({ ssh })
     setFound(undefined)
-    added_(entry, name ?? entry.name)
+    followAdded(entry, name ?? entry.name)
   }
   const add = () => {
     if (!found) return
