@@ -196,13 +196,13 @@ Task and runs the line there, so `sudo` asks for their password in it.
 A block of more lines, or of no language, has no Run: steps in order are
 one line joined with `&&`, or a block each.
 
+<!-- brief ends -->
 When they may not be reading your Task, as while you work on and need
 the command run to go on, open the terminal yourself: `open_pane` with
 `terminal.terminal` and args `{"line": "<line>"}` puts a new terminal
 beside your Task with the line typed at its prompt, and their Enter
 runs it.
 
-<!-- brief ends -->
 It is one line of plain text; you type into no terminal that is open,
 and read none: check what the command did yourself, or ask. `act` with
 `terminal.new` opens an empty one.
