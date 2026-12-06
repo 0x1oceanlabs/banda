@@ -1,0 +1,830 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>
+      A terminal calls as an Agent does: marks, notices, the bell, OSC 7501,
+      prompt jumps
+    </title>
+    <link rel="stylesheet" href="../../design/kit/kit.css" />
+    <style>
+      /* Only the page's layout and the few parts the kit lacks yet (a
+         Pane's row, a two-line toast, a terminal's text), from the kit's
+         tokens. */
+      body {
+        margin: 0;
+        background: var(--desk-solid);
+      }
+      .page {
+        max-width: 1384px;
+        margin: 0 auto;
+        padding: 28px;
+        display: grid;
+        gap: 44px;
+      }
+      .page h1 {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 600;
+      }
+      .page h2 {
+        margin: 0 0 4px;
+        font-size: 16px;
+        font-weight: 600;
+      }
+      .note {
+        margin: 0 0 12px;
+        color: var(--muted-foreground);
+        font-size: 13px;
+        line-height: 1.55;
+        max-width: 92ch;
+      }
+      .note b {
+        color: var(--foreground);
+        font-weight: 500;
+      }
+      .variants {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 20px;
+        align-items: flex-start;
+      }
+      .variant {
+        display: grid;
+        gap: 8px;
+        justify-items: start;
+        min-width: 0;
+        width: fit-content;
+        margin: 0;
+      }
+      .variant > figcaption {
+        width: 0;
+        min-width: 100%;
+        font-size: 13px;
+        color: var(--muted-foreground);
+        line-height: 1.5;
+      }
+      .variant > figcaption b {
+        color: var(--foreground);
+        font-weight: 600;
+      }
+      .pick {
+        display: inline-block;
+        margin-left: 6px;
+        padding: 1px 8px;
+        border-radius: var(--r-round);
+        background: var(--foreground);
+        color: var(--background);
+        font-size: 11px;
+        font-weight: 600;
+      }
+      .stage {
+        min-height: 0;
+        padding: 0;
+        border-radius: var(--r-tile);
+        overflow: hidden;
+        display: block;
+      }
+      .stage > .b-window {
+        border-radius: 0;
+        box-shadow: none;
+      }
+      .stage .b-body {
+        padding: var(--gap);
+      }
+      .stage .b-sidebar {
+        width: 280px;
+        height: auto;
+        min-height: 150px;
+        padding-bottom: 8px;
+      }
+      .stage.is-tile .b-tile {
+        width: 560px;
+        height: 300px;
+        flex: none;
+      }
+      .stage.is-toast .b-body {
+        padding: 18px;
+        width: 380px;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .hero .b-window {
+        height: 700px;
+        position: relative;
+      }
+      .hero .b-screen {
+        height: 700px;
+        min-height: 0;
+        padding: 0;
+        border-radius: var(--window-radius);
+        overflow: hidden;
+      }
+      /* A Pane's row: its kind's icon where a Task has its mark. */
+      .m-ico {
+        flex: none;
+        width: 16px;
+        height: 16px;
+        display: grid;
+        place-items: center;
+        color: var(--muted-foreground);
+      }
+      .m-row .b-title {
+        font-weight: 400;
+      }
+      .m-sub {
+        flex: none;
+        max-width: 40%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: var(--meta-size);
+        color: color-mix(in oklab, var(--muted-foreground) 70%, transparent);
+      }
+      .m-time.is-failed {
+        color: var(--destructive);
+      }
+      .m-time.is-asks {
+        color: var(--attention);
+      }
+      .m-time.is-done {
+        color: var(--added);
+      }
+      .m-time {
+        flex: none;
+        font-size: var(--meta-size);
+        color: var(--muted-foreground);
+        font-variant-numeric: tabular-nums;
+      }
+      .m-row.is-child {
+        padding-left: 26px;
+      }
+      .m-row .m-say {
+        font-size: var(--meta-size);
+        color: var(--muted-foreground);
+        padding-left: 24px;
+      }
+      .m-row .m-say .b-word {
+        margin-right: 4px;
+      }
+      .m-dot {
+        flex: none;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+      }
+      .m-dot.is-working {
+        background: var(--mark-working);
+      }
+      .m-dot.is-failed {
+        background: var(--destructive);
+      }
+      .m-dot.is-done {
+        background: var(--added);
+      }
+      .m-dot.is-asks {
+        background: var(--attention);
+      }
+      /* A toast of two lines, as the notifications module draws one. */
+      .m-toast {
+        position: relative;
+        overflow: hidden;
+        display: grid;
+        grid-template-columns: auto 1fr auto;
+        gap: 2px 10px;
+        align-items: center;
+        width: 340px;
+        padding: 12px 14px;
+        border-radius: var(--card-radius);
+        background: var(--floating);
+        box-shadow:
+          0 0 0 1px var(--border),
+          var(--float-shadow);
+        font-size: var(--ui-size);
+      }
+      .m-toast::before {
+        content: "";
+        position: absolute;
+        left: 0;
+        top: 0;
+        bottom: 0;
+        width: 3px;
+        background: var(--edge);
+      }
+      .m-toast .t .p {
+        color: var(--muted-foreground);
+        font-weight: 400;
+      }
+      .m-toast .t {
+        font-weight: 500;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .m-toast .l {
+        grid-column: 2;
+        color: var(--muted-foreground);
+        font-size: var(--meta-size);
+      }
+      .m-toast .b-btn {
+        grid-row: 1 / span 2;
+        grid-column: 3;
+      }
+      .hero .m-toast {
+        position: absolute;
+        right: 14px;
+        top: calc(var(--bar-height, 40px) + 8px);
+        z-index: 5;
+      }
+      /* A terminal's text. */
+      .term {
+        flex: 1;
+        min-height: 0;
+        overflow: hidden;
+      }
+      .term pre {
+        margin: 0;
+        padding: 8px 16px 12px;
+        font-family: var(--font-mono);
+        font-size: var(--text-code);
+        line-height: 1.6;
+        white-space: pre;
+        color: var(--foreground);
+      }
+      .t-g {
+        color: var(--ansi-green);
+      }
+      .t-r {
+        color: var(--ansi-red);
+      }
+      .t-b {
+        color: var(--ansi-blue);
+      }
+      .t-m {
+        color: var(--ansi-magenta);
+      }
+      .t-q {
+        color: var(--muted-foreground);
+      }
+      .t-y {
+        color: var(--ansi-yellow);
+      }
+      .cursor {
+        display: inline-block;
+        width: 0.6em;
+        height: 1.1em;
+        vertical-align: -0.2em;
+        background: var(--foreground);
+      }
+      .gut {
+        display: inline-block;
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        margin: 0 8px 1px -14px;
+        vertical-align: middle;
+      }
+      .gut.ok {
+        background: color-mix(
+          in oklab,
+          var(--muted-foreground) 50%,
+          transparent
+        );
+      }
+      .gut.bad {
+        background: var(--destructive);
+      }
+      .hl {
+        background: color-mix(in oklab, var(--ring) 16%, transparent);
+        display: inline-block;
+        width: 100%;
+      }
+      .qs {
+        margin: 0;
+        padding-left: 18px;
+        font-size: 13px;
+        line-height: 1.7;
+        color: var(--foreground);
+        max-width: 92ch;
+      }
+      .qs small {
+        color: var(--muted-foreground);
+        font-size: 13px;
+      }
+      .qs li {
+        margin-bottom: 6px;
+      }
+    </style>
+  </head>
+  <body class="b-kit">
+    <div class="page">
+      <header>
+        <h1>Терминал зовёт, как Агент</h1>
+        <p class="note">
+          Шаг 4b плана #1833. Из шага 4a (#2218) движок уже знает по OSC 133,
+          когда команда в терминале началась, когда кончилась и с каким кодом.
+          Здесь решается, что из этого видно в окне. Сценарий на всех картинках
+          один, Проект <b>banda</b>. <b>cargo test</b> идёт в терминале, который
+          сейчас не на экране. В другом терминале работает <b>claude</b>, через
+          хук он сообщает своё состояние по OSC 7501. <b>pnpm dev</b> работает
+          уже 3 часа. Интерфейс по-английски, пояснения по-русски. Мой выбор
+          отмечен.
+        </p>
+        <p class="note">
+          <b>Одно правило на всё.</b> Терминал не придумывает, <i>где</i> звать.
+          Он только говорит, <i>что</i> зовёт: знак done, failed или asks у
+          своей строки, как это делает Task. Дальше всё как у Агента по ADR
+          0011: <br />— смотришь на этот Pane: ничего; <br />— Pane на экране:
+          только звук и знак; <br />— Pane не на экране: звук и тост справа
+          сверху; <br />— окно позади: системное уведомление. <br />Работают и
+          Do Not Disturb, и [notify] в look.toml. Зов снимается, как только ты
+          посмотрел (ADR 0011, 0096). Новое приглашение или выход программы
+          снимают working и blocked из OSC 7501.
+        </p>
+        <p class="note">
+          <b>Что это меняет в решённом.</b> ADR 0143, решение 3: пока строка
+          Pane зовёт, на месте значка вида стоит знак. ADR 0099: знак показывает
+          и зов Pane. По GLOSSARY у Item уже есть Mark, а у логотипа в баре —
+          самый громкий зов, включая терминал. ADR 0048, решение 4: терминал
+          становится третьим, кто зовёт, после Агентов и Problems. Это войдёт в
+          новый ADR, когда ты выберешь.
+        </p>
+      </header>
+
+      <section id="a" class="hero">
+        <h2>0. Всё вместе, с моими выборами</h2>
+        <p class="note">
+          <b>cargo test</b> только что упал в терминале не на экране. Поэтому
+          красный восьмиугольник в «Panes», тост справа сверху, а логотип
+          показывает самый громкий зов. <b>claude</b> на экране, и его программа
+          сказала, что ждёт разрешения. Тоста нет, только знак в заголовке и в
+          строке. Терминал Task «Shell marks» стоит под её строкой со своим
+          знаком. <b>pnpm dev</b> не зовёт: о работе говорит время справа, без
+          анимации.
+        </p>
+        <div class="b-screen">
+          <div class="b-window" id="hero-window"></div>
+        </div>
+      </section>
+
+      <section id="b">
+        <h2>1. Строка терминала в сайдбаре</h2>
+        <p class="note">
+          Строка, как и заголовок, называет то, что идёт в терминале сейчас.
+          Когда команда кончилась, там снова оказался бы «zsh». Поэтому, пока
+          зов стоит, строка и заголовок сохраняют имя команды, которая позвала,
+          а справа время зова в его цвете, как у Task.
+        </p>
+        <div class="variants" id="rows"></div>
+      </section>
+
+      <section id="c">
+        <h2>2. Конец долгой команды</h2>
+        <p class="note">
+          «Долгая» значит дольше порога. По умолчанию 10 с, в terminal.toml это
+          <b>notify-after = "10s"</b>, а "0" выключает. Код 0 — done, другой —
+          failed. Исключения: 130 (ты нажал Ctrl+C) и 141 (оборванная труба) не
+          зовут вовсе, это ты сам остановил команду. <b>ssh</b>, <b>tmux</b> и
+          контейнер для местного шелла — одна долгая команда. Её конец зовёт как
+          обычно: обрыв ssh даёт код 255, это failed. Знаки внутри будут, только
+          если там тоже стоит интеграция шелла.
+        </p>
+        <div class="variants" id="ends"></div>
+      </section>
+
+      <section id="d">
+        <h2>3. Звонок и уведомления программ</h2>
+        <p class="note">
+          Программы зовут человека тремя способами. Звонок BEL — без текста. OSC
+          9, 777 и 99 — уведомление с текстом: так зовут Codex и Claude Code
+          (смотря по терминалу), а ещё ssh-сессии. Звонок в терминале, на
+          который ты смотришь, не делает ничего. Так ложный звонок шелла, когда
+          Tab не нашёл, что дополнить, никого не дёргает.
+        </p>
+        <div class="variants" id="bells"></div>
+      </section>
+
+      <section id="e">
+        <h2>4. Программа говорит своё состояние (OSC 7501)</h2>
+        <p class="note">
+          Это Program Status Protocol, тот же, что читает herdr:
+          <b>state</b> принимает значения idle, working, done, blocked, error
+          или clear; ещё есть <b>kind</b>, <b>progress</b> и <b>msg</b> в
+          base64. Сам по себе его не пишет ни claude, ни codex: нужен хук или
+          обёртка. Banda лишь читает тех, кто его говорит. Агент в терминале
+          получает такой же знак, как Агент в Banda, и его working анимирован:
+          такая работа кончается. <b>progress</b> показывается числом справа.
+          Поля чужие, поэтому Banda вырезает управляющие символы и не разбирает
+          в них разметку.
+        </p>
+        <div class="variants" id="osc"></div>
+      </section>
+
+      <section id="f">
+        <h2>5. Прыжки между приглашениями</h2>
+        <p class="note">
+          Прыжок прокручивает к предыдущему или следующему приглашению, и оно на
+          полсекунды подсвечивается. Клавиши можно переназначить в Keys, как
+          остальные клавиши терминала. Ниже — Ctrl+Shift+PageUp нажат дважды из
+          последнего приглашения: первое нажатие привело к «git status», второе
+          к «cargo test». Варианты A и B здесь только про метки слева, вопрос 6;
+          клавиши — вопрос 5.
+        </p>
+        <div class="variants" id="jumps"></div>
+      </section>
+
+      <section id="q">
+        <h2>Вопросы</h2>
+        <ol class="qs">
+          <li>
+            <b>Строка в сайдбаре (1):</b> A, знак всегда, даже пока команда
+            идёт; B, знак только когда зовёт, а работа видна по времени; C,
+            точка в конце строки.
+            <small
+              >Мой выбор B. Сервер, который работает неделю, не должен
+              мельтешить, а зов узнаётся той же формой, что у Агента.</small
+            >
+          </li>
+          <li>
+            <b>Конец долгой команды (2):</b> A, зовут и готовые, и упавшие; B,
+            зовут только упавшие, у готовых нет даже знака; C, не зовёт ничто.
+            <small
+              >Мой выбор A при пороге 10 с. «cargo build готов» — обычная
+              причина переключиться в другое окно, и порог настраивается.</small
+            >
+          </li>
+          <li>
+            <b>Звонок и уведомления (3):</b> A, зовут и звонок, и OSC 9/777/99;
+            B, зовут только уведомления с текстом, звонок пропускается; C, не
+            зовёт ничто, как сейчас.
+            <small
+              >Мой выбор A. Claude Code в чужом терминале зовёт именно звонком,
+              а ложный звонок в терминале, на который ты смотришь, и так ничего
+              не делает.</small
+            >
+          </li>
+          <li>
+            <b>msg из OSC 7501 (4):</b> A, строка одна, msg виден в подсказке и
+            в тосте; B, вторая строка с msg, пока программа просит или упала.
+            <small
+              >Мой выбор A: строка Pane одна по ADR 0143, а карточка в две
+              строки — то, что есть у Task.</small
+            >
+          </li>
+          <li>
+            <b>Клавиши прыжков:</b> A, Ctrl+Shift+PageUp/PageDown, на Mac ⌘↑/⌘↓,
+            как в Ghostty, iTerm и Terminal; B, Ctrl+Shift+↑/↓, на Mac ⌘⇧↑/⌘⇧↓.
+            <small
+              >Мой выбор A. Поиск мы тоже взяли у Ghostty, а Ctrl+Shift+↑ нужен
+              самим программам, например для выделения в micro.</small
+            >
+          </li>
+          <li>
+            <b>Метки у приглашений (5):</b> A, меток нет; B, слева от каждого
+            приглашения точка, красная у упавшей команды.
+            <small
+              >Мой выбор A. Метка занимает место и шумит, а код ошибки у
+              большинства и так виден в приглашении. Захочешь — добавим.</small
+            >
+          </li>
+          <li>
+            <b>Логотип в баре:</b> A, показывает самый громкий зов, и
+            терминальный тоже; B, только зовы Агентов.
+            <small
+              >Мой выбор A. Зов один, откуда бы он ни шёл, иначе упавший cargo
+              test виден только в сайдбаре.</small
+            >
+          </li>
+        </ol>
+      </section>
+    </div>
+
+    <script src="../../design/kit/icons.js"></script>
+    <script src="../../design/kit/mark.js"></script>
+    <script>
+      const i = (name, size = 14) =>
+        `<i data-icon="${name}" data-size="${size}"></i>`
+      const sign = (letter, color) =>
+        `<span class="b-sign" data-color="${color}">${letter}</span>`
+      const B = sign("B", "violet")
+      const mark = (look, calls = true) =>
+        `<span data-mark="${look}" ${calls ? "" : 'data-calls="false"'}></span>`
+      const CALLS = ["failed", "asks", "done"]
+
+      // A Pane's row: o.mark (a look) or the kind's icon; o.sub, o.time on the right.
+      const pane = (o) => `
+        <div class="b-row m-row ${o.current ? "is-current" : ""} ${o.child ? "is-child" : ""} ${o.mark === "working" ? "is-working" : ""}">
+          <div class="b-line">${o.mark ? mark(o.mark, o.calls !== false) : `<span class="m-ico">${i(o.icon ?? "terminal")}</span>`}<span class="b-title b-fade">${o.title}</span>${o.sub ? `<span class="m-sub">${o.sub}</span>` : ""}${o.time ? `<span class="m-time ${CALLS.includes(o.mark) ? "is-" + o.mark : ""}">${o.time}</span>` : ""}${o.dot ? `<span class="m-dot is-${o.dot}"></span>` : ""}${o.sign ?? ""}</div>
+          ${o.say ? `<div class="m-say b-fade"><span class="b-word">${o.word}</span>${o.say}</div>` : ""}
+        </div>`
+      const sidebar = (inner) => `<aside class="b-sidebar">${inner}</aside>`
+      const stage = (inner, cls = "") =>
+        `<div class="b-screen stage ${cls}"><div class="b-window"><div class="b-body">${inner}</div></div></div>`
+      const variant = (id, title, body, why, picked) => `
+        <figure class="variant" id="${id}">${body}
+          <figcaption><b>${title}</b>${picked ? '<span class="pick">Мой выбор</span>' : ""}<br />${why}</figcaption>
+        </figure>`
+      const section = (n) =>
+        `<div class="b-section"><span>Panes · ${n}</span></div>`
+      const list = (rows) => stage(sidebar(`<div class="b-list">${rows}</div>`))
+      const EDGE = {
+        failed: "var(--destructive)",
+        asks: "var(--attention)",
+        done: "var(--added)",
+      }
+      const toast = (look, what, line) =>
+        `<div class="m-toast" style="--edge:${EDGE[look]}">${mark(look)}<span class="t">${what} <span class="p">· banda</span></span><span class="l">${line}</span><button class="b-btn is-outline is-sm">Open</button></div>`
+      const toasts = (...t) => stage(t.join(""), "is-toast")
+
+      // The Pane's header: the mark takes the icon's place while it calls.
+      const head = (lead, title, folder) => `
+        <div class="b-pane-head">${lead}<span class="b-pane-title">${title}</span><span class="b-pane-detail">${folder}</span><span class="b-space">${B}banda</span>
+          <div class="b-capsule"><button class="b-ib is-xs" title="Pane menu">${i("layout-panel-left")}</button><button class="b-ib is-xs" title="Close · Alt+W">${i("x")}</button></div></div>`
+      const icon = `<span class="m-ico">${i("terminal", 16)}</span>`
+      const tile = (inner, focused) =>
+        `<section class="b-tile ${focused ? "is-focused" : ""}">${inner}</section>`
+      const PROMPT = `<span class="t-b">banda</span> <span class="t-m">main</span> <span class="t-g">❯</span>`
+      const here = `<pre>${PROMPT} git status --short
+<span class="t-y"> M</span> apps/terminal/engine/src/marks.rs
+<span class="t-y"> M</span> apps/terminal/README.md
+${PROMPT} <span class="cursor"></span></pre>`
+      const claude = `<pre><span class="t-q">⏺</span> Update(apps/terminal/engine/src/marks.rs)
+
+ <span class="t-y">Edit file</span>
+ apps/terminal/engine/src/marks.rs
+
+ Do you want to make this edit to marks.rs?
+ <span class="t-b">❯ 1. Yes</span>
+   2. Yes, allow all edits this session
+   3. No, and tell Claude what to do</pre>`
+
+      // --- 0. everything, with my picks ---------------------------
+      document.getElementById("hero-window").innerHTML = `
+        <header class="b-bar">
+          <button class="b-bar-logo"><span data-mark="failed" data-logo data-size="20"></span></button>
+          <nav class="b-ws" aria-label="Workspaces"><button class="is-current">1</button><button>2</button><button>${i("plus")}</button></nav>
+          <div class="b-bar-right"><span class="b-widget">${i("bell")}</span></div>
+        </header>
+        <div class="b-body">
+          ${sidebar(`
+            <div class="b-sb-head"><button class="b-search">${i("search")}Search</button><button class="b-ib">${i("plus", 16)}</button></div>
+            <div class="b-tabs"><button class="b-tab is-current">Inbox</button><button class="b-tab">Working <span class="b-n">1</span></button><button class="b-tab">Later</button><button class="b-tab b-end">${i("archive")}</button></div>
+            <div class="b-list">
+              <div class="b-section"><span>Working · 1</span></div>
+              <div class="b-row is-working"><div class="b-line"><span data-mark="working" data-doing="edit"></span><span class="b-title b-fade">Shell marks in the sidebar</span><span class="b-time">6m</span></div></div>
+              ${pane({ mark: "done", title: "cargo build", time: "5m", child: true })}
+              ${section(4)}
+              ${pane({ icon: "terminal", title: "zsh", sub: "~/code/banda", sign: B, current: true })}
+              ${pane({ mark: "failed", title: "cargo test", time: "now", sign: B })}
+              ${pane({ mark: "asks", title: "claude", time: "1m", sign: B })}
+              ${pane({ icon: "terminal", title: "pnpm dev", time: "3h", sign: B })}
+            </div>
+            <div class="b-sb-foot"><button class="b-ib">${i("settings", 16)}</button><button class="b-ib">${i("list-filter", 16)}</button><button class="b-ib">${i("bell", 16)}</button></div>`)}
+          <div class="b-strip">
+            ${tile(head(icon, "zsh", "~/code/banda") + `<div class="term">${here}</div>`, true)}
+            ${tile(head(mark("asks"), "claude", "~/code/banda") + `<div class="term">${claude}</div>`, false)}
+          </div>
+        </div>
+        ${toast("failed", "cargo test failed", "exit 101 · ran 2m 14s")}`
+
+      // --- 1. the row ---------------------------------------------
+      const $ = (id) => document.getElementById(id)
+      $("rows").innerHTML =
+        variant(
+          "b-a",
+          "A. Знак всегда",
+          list(
+            section(3) +
+              pane({
+                mark: "working",
+                calls: false,
+                title: "pnpm dev",
+                sign: B,
+              }) +
+              pane({
+                mark: "failed",
+                title: "cargo test",
+                time: "now",
+                sign: B,
+              }) +
+              pane({ mark: "asks", title: "claude", time: "1m", sign: B })
+          ),
+          "Пока идёт команда, знак работает, как у Агента. Сразу видно, где что-то идёт. Но pnpm dev будет крутиться неделю, и рабочих знаков станет больше, чем Агентов."
+        ) +
+        variant(
+          "b-b",
+          "B. Знак только когда зовёт",
+          list(
+            section(3) +
+              pane({
+                icon: "terminal",
+                title: "pnpm dev",
+                time: "3h",
+                sign: B,
+              }) +
+              pane({
+                mark: "failed",
+                title: "cargo test",
+                time: "now",
+                sign: B,
+              }) +
+              pane({ mark: "asks", title: "claude", time: "1m", sign: B })
+          ),
+          "Пока команда идёт, справа время, тихо и без анимации. Когда команда зовёт, значок вида уступает место знаку той же формы, что у Агента. Когда ты посмотрел, значок возвращается.",
+          true
+        ) +
+        variant(
+          "b-c",
+          "C. Точка в конце",
+          list(
+            section(3) +
+              pane({
+                icon: "terminal",
+                title: "pnpm dev",
+                dot: "working",
+                sign: B,
+              }) +
+              pane({
+                icon: "terminal",
+                title: "cargo test",
+                dot: "failed",
+                sign: B,
+              }) +
+              pane({ icon: "terminal", title: "claude", dot: "asks", sign: B })
+          ),
+          "Компактно, но это только цвет без формы, хотя у нас о состоянии говорит форма. И точка теряется рядом со значком Проекта."
+        )
+
+      // --- 2. a long command's end --------------------------------
+      $("ends").innerHTML =
+        variant(
+          "c-a",
+          "A. Зовут и готовые, и упавшие",
+          toasts(
+            toast("failed", "cargo test failed", "exit 101 · ran 2m 14s"),
+            toast("done", "cargo build done", "ran 1m 40s")
+          ),
+          "Это тосты, если Pane не на экране. Если окно позади, вместо них системное уведомление, а если Pane на экране — только звук и знак в строке. Готовые склеиваются с готовыми Агентов в один тост.",
+          true
+        ) +
+        variant(
+          "c-b",
+          "B. Зовут только упавшие",
+          toasts(toast("failed", "cargo test failed", "exit 101 · ran 2m 14s")),
+          "Тише, но о готовой сборке ничто не скажет, даже знак в строке. А ждут обычно именно её."
+        ) +
+        variant(
+          "c-c",
+          "C. Не зовёт ничто",
+          list(
+            section(2) +
+              pane({
+                icon: "terminal",
+                title: "zsh",
+                sub: "~/code/banda",
+                sign: B,
+              }) +
+              pane({
+                icon: "terminal",
+                title: "zsh",
+                sub: "~/code/site",
+                sign: B,
+              })
+          ),
+          "Как сейчас: строка не меняется, о конце команды узнаёшь, только когда заглянешь."
+        )
+
+      // --- 3. the bell and programs' notices ----------------------
+      $("bells").innerHTML =
+        variant(
+          "d-a",
+          "A. Зовут и звонок, и уведомления",
+          toasts(
+            toast("asks", "codex asks", "Approve running cargo test?"),
+            toast("asks", "claude rang", "the bell · ~/code/banda")
+          ),
+          "Уведомление с текстом показывает свой текст. Звонок говорит только, что звонил. Оба зовут как asks: треугольник, тост, если Pane не на экране, и звук.",
+          true
+        ) +
+        variant(
+          "d-b",
+          "B. Только уведомления с текстом",
+          toasts(toast("asks", "codex asks", "Approve running cargo test?")),
+          "Звонок пропускается. Тише, но Claude Code в терминале без OSC 9 никого не позовёт."
+        ) +
+        variant(
+          "d-c",
+          "C. Ничего",
+          list(
+            section(2) +
+              pane({ icon: "terminal", title: "codex", sign: B }) +
+              pane({ icon: "terminal", title: "claude", sign: B })
+          ),
+          "Как сейчас: и звонок, и уведомление пропадают."
+        )
+
+      // --- 4. OSC 7501 --------------------------------------------
+      $("osc").innerHTML =
+        variant(
+          "e-a",
+          "A. Строка одна, msg в подсказке и тосте",
+          list(
+            section(3) +
+              pane({ mark: "asks", title: "claude", time: "1m", sign: B }) +
+              pane({
+                mark: "working",
+                calls: false,
+                title: "my-agent",
+                sub: "42%",
+                sign: B,
+              }) +
+              pane({ mark: "failed", title: "codex", time: "4m", sign: B })
+          ) + toasts(toast("asks", "claude asks", "Allow edit to marks.rs?")),
+          "Строка остаётся одной, как у всех Panes. Тост ведёт себя, как у Агента: blocked ждёт, пока ответишь или посмотришь, error уходит через 8 с.",
+          true
+        ) +
+        variant(
+          "e-b",
+          "B. Вторая строка, пока зовёт",
+          list(
+            section(3) +
+              pane({
+                mark: "asks",
+                title: "claude",
+                time: "1m",
+                sign: B,
+                word: "Asks",
+                say: "Allow edit to marks.rs?",
+              }) +
+              pane({
+                mark: "working",
+                calls: false,
+                title: "my-agent",
+                sub: "42%",
+                sign: B,
+              }) +
+              pane({
+                mark: "failed",
+                title: "codex",
+                time: "4m",
+                sign: B,
+                word: "Failed",
+                say: "Rate limit reached",
+              })
+          ),
+          "Видно без наведения, но строка Pane становится похожей на карточку Task, и высота списка прыгает."
+        )
+
+      // --- 5. jumps -----------------------------------------------
+      const jumped = (
+        gutter
+      ) => `<pre>${gutter ? '<span class="gut ok"></span>' : ""}${PROMPT} cargo build
+<span class="t-q">    Finished \`dev\` profile [unoptimized + debuginfo] target(s) in 1m 40s</span>
+<span class="hl">${gutter ? '<span class="gut bad"></span>' : ""}${PROMPT} cargo test -p banda-terminal</span>
+test terminal::tests::types_at_the_prompt ... <span class="t-r">FAILED</span>
+test result: <span class="t-r">FAILED</span>. 40 passed; 1 failed
+${gutter ? '<span class="gut ok"></span>' : ""}${PROMPT} git status --short
+<span class="t-y"> M</span> apps/terminal/engine/src/marks.rs
+${PROMPT} <span class="cursor"></span></pre>`
+      $("jumps").innerHTML =
+        variant(
+          "f-a",
+          "A. Без меток",
+          stage(
+            tile(
+              head(icon, "zsh", "~/code/banda") +
+                `<div class="term">${jumped(false)}</div>`,
+              true
+            ),
+            "is-tile"
+          ),
+          "Подсвечено приглашение, к которому привёл прыжок. Остальное выглядит, как напечатала программа.",
+          true
+        ) +
+        variant(
+          "f-b",
+          "B. Точка у каждого приглашения",
+          stage(
+            tile(
+              head(icon, "zsh", "~/code/banda") +
+                `<div class="term">${jumped(true)}</div>`,
+              true
+            ),
+            "is-tile"
+          ),
+          "Красная точка у упавшей команды, серая у удачной, как в VS Code. Видно, куда прыгать, но слева нужна полоса."
+        )
+
+      BandaIcons.scan()
+      BandaMark.scan()
+      if (location.hash.includes("light"))
+        document.documentElement.dataset.theme = "light"
+      if (location.hash.includes("solid"))
+        document
+          .querySelectorAll(".b-window")
+          .forEach((w) => (w.dataset.glass = "off"))
+    </script>
+  </body>
+</html>
