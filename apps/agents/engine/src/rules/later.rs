@@ -151,6 +151,7 @@ mod tests {
             text: "hi".into(),
             images: Vec::new(),
             answers: false,
+            tells: false,
         }
     }
 

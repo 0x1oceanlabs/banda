@@ -43,6 +43,7 @@ export const DOES = {
   "agents.touching": "read",
   "agents.doing": "read",
   "agents.send": "act",
+  "agents.tell": "act",
   "agents.asked": "act",
   "agents.answered": "act",
   "agents.edit": "act",

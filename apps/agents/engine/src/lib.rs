@@ -603,10 +603,16 @@ banda_kernel::methods! {
         /// Person's Projects on this machine, or starts a new Task on a
         /// Harness. Its Agent reads that the message is from your Task's
         /// Agent, not its Person; when the turn it asks for ends, its last
-        /// reply comes back to your Task by itself. A message waits its
-        /// turn in a Task that works; a Person's with `steer` joins the
-        /// turn that runs.
+        /// reply comes back to your Task by itself: with no answer to
+        /// get, `tell` instead. A message waits its turn in a Task that
+        /// works; a Person's with `steer` joins the turn that runs.
         command send(Send) -> Sent, Write, tool "send";
+        /// Tells a Task something, of this Project or of another of your
+        /// Person's Projects on this machine, with no reply asked: none
+        /// comes back, and your Task waits for nothing. Its Agent reads
+        /// that it is from your Task's Agent, not its Person, in a turn
+        /// of its own, behind the one that runs. To get an answer, `send`.
+        command tell(Tell) -> Sent, Write, tool "tell";
         /// What another Project's Agent asks a Task of this Project,
         /// carried here by its engine (ADR 0166): it arrives from no one
         /// else.
@@ -970,6 +976,23 @@ struct OneSubagent {
 struct OneCrew {
     /// The Crew's ID, as its Thread's `crews` lists it.
     crew: CrewId,
+}
+
+/// What an Agent tells a Task, with no reply asked.
+#[derive(Deserialize, TS, JsonSchema)]
+#[ts(export_to = "agents/")]
+struct Tell {
+    /// The Task to tell, as `tasks` lists it.
+    #[serde(rename = "task", alias = "thread")]
+    #[ts(rename = "thread")]
+    thread: ThreadId,
+    /// The Project of that Task, when it is another of your Person's on
+    /// this machine, as its card in `tasks` names it.
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    project: Option<ProjectId>,
+    /// What you tell it.
+    text: String,
 }
 
 /// A message in a Task, or the first one of a new Task on a Harness.
@@ -1356,6 +1379,35 @@ impl Agents {
         })
     }
 
+    async fn tell(&self, call: Call, tell: Tell) -> Result<Sent, Refusal> {
+        let Tell {
+            thread,
+            project,
+            text,
+        } = tell;
+        rules::message::may_send(&text, &[])?;
+        let message = Message {
+            text,
+            images: Vec::new(),
+        };
+        if let Some(project) = project.filter(|project| *project != call.project().id()) {
+            return elsewhere::write_to(&call, project, thread, message, Opener::Tell).await;
+        }
+        let author = call.participant();
+        let fence = call.project().environment().fence();
+        call.command(move |tx| {
+            let Participant::Agent(agent) = author else {
+                return Err(
+                    Refusal::invalid("An Agent tells a Task: its Person writes in it.").into(),
+                );
+            };
+            let from = rules::to_thread::own_thread(store::thread_of(tx.sql(), agent)?)?;
+            let (target, by) = (Target::Thread(thread), Some((Opener::Tell, from)));
+            send(tx, author, target, message, None, false, by, &fence)
+        })
+        .await
+    }
+
     async fn cards(&self, call: Call, _: Nothing) -> Result<Vec<TaskCard>, Refusal> {
         let doing = self.live.doings().now(call.project().id());
         let listed = move |sql: &_| store::threads(sql, &doing);
@@ -1672,7 +1724,8 @@ impl Agents {
                     "A message to another Project's Task names the Task, and only says words.",
                 ));
             };
-            return elsewhere::ask(&call, project, thread, Message { text, images }).await;
+            let message = Message { text, images };
+            return elsewhere::write_to(&call, project, thread, message, Opener::Asked).await;
         }
         let mut target = self.target(thread, harness)?;
         let author = call.participant();
@@ -2646,7 +2699,7 @@ fn send(
 ) -> Result<Sent, Error> {
     let now = tx.now();
     let opener = by.map_or(Opener::Person, |(opener, _)| opener);
-    let answers = opener == Opener::Answered;
+    let (answers, tells) = (opener == Opener::Answered, opener == Opener::Tell);
     let by_person = opener.by_person();
     let images = store::unsent_images(tx.sql(), &images, author)?;
     rules::message::may_carry(&images)?;
@@ -2660,6 +2713,14 @@ fn send(
                     elsewhere::waiting(tx.sql(), from)?,
                 );
                 rules::to_thread::may_write(from, id, &title, asks, &waiting)?;
+            }
+            if let Some((Opener::Tell, from)) = by {
+                let asks = store::asks(tx.sql(), id)?;
+                let told = store::latest_openers(tx.sql(), id, rules::to_thread::IN_A_ROW)?;
+                let told = told
+                    .iter()
+                    .take_while(|(opener, _)| *opener == Opener::Tell);
+                rules::to_thread::may_tell(from, id, &title, asks, told.count())?;
             }
             if let Some(settings) = settings {
                 configure(tx, author, id, settings, fence, None)?;
@@ -2709,6 +2770,7 @@ fn send(
             text: text.clone(),
             images: images.clone(),
             answers,
+            tells,
         },
     };
     store::insert_item(tx.sql(), thread, &item, None)?;
@@ -2748,6 +2810,7 @@ fn send(
         text,
         images,
         answers,
+        tells,
     };
     writer::make(tx, author, &turn, Event::Queue, Some(posted))?;
     Ok(Sent {

@@ -36,6 +36,7 @@ export function MessageEntry({
           <Writer
             thread={writer}
             answers={body.answers}
+            tells={body.tells}
             onOpen={acts.openThread}
           />
         )

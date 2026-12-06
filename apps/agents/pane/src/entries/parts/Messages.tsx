@@ -343,22 +343,25 @@ export type Writers = {
 }
 
 /**
- * The other Thread whose Agent wrote a message, over it: whether it asks
- * or answers, and that Thread's Harness and title, which opens it (ADR
+ * The other Thread whose Agent wrote a message, over it: whether it asks,
+ * answers or tells, and that Thread's Harness and title, which opens it (ADR
  * 0019). A Thread the list no longer has is "another Thread", and opens
  * nothing.
  */
 export function Writer({
   thread,
   answers = false,
-  says = answers ? "Answered by" : "Asked by",
+  tells = false,
+  says = answers ? "Answered by" : tells ? "Told by" : "Asked by",
   align = "start",
   onOpen,
 }: {
   thread: ListedThread | "gone"
   /** It answers what this Thread's Agent asked; else it asks. */
   answers?: boolean
-  /** What the line says of `thread`, if not that it asks or answers. */
+  /** It tells, and waits for no reply (ADR 0166, decision 5). */
+  tells?: boolean
+  /** What the line says of `thread`, if not that it asks, answers or tells. */
   says?: string
   align?: "start" | "end"
   onOpen: (thread: ListedThread) => void

@@ -312,6 +312,7 @@ mod tests {
                 text: text.into(),
                 images: vec![],
                 answers: false,
+                tells: false,
             },
         )
     }

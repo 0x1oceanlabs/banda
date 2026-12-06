@@ -36,6 +36,7 @@ use crate::model::{
     Body, Fact, Failure, Image, Item, ItemId, Opener, Settings, SlashCommand, ThreadId, TurnId,
     TurnState,
 };
+use crate::rules::to_thread::Wrote;
 use crate::rules::{self, Ending, Event};
 use crate::transcript::{Transcript, notice, offered, used};
 use crate::{emit, lanes, plain, store, writer};
@@ -316,17 +317,17 @@ impl Message {
 pub struct Whose {
     pub thread: ThreadId,
     pub item: ItemId,
-    pub from: Option<(ThreadId, bool)>,
+    pub from: Option<(ThreadId, Wrote)>,
 }
 
 impl Whose {
     /// The message of `turn`.
     fn of(turn: &store::Turn) -> Whose {
-        let answers = turn.opener == Opener::Answered;
+        let wrote = Wrote::of(turn.opener);
         Whose {
             thread: turn.thread,
             item: turn.message,
-            from: turn.from_thread.map(|from| (from, answers)),
+            from: turn.from_thread.map(|from| (from, wrote)),
         }
     }
 }
@@ -345,7 +346,7 @@ async fn prompt_of(
     Message { mut text, images }: Message,
 ) -> Result<(Prompt, Vec<String>), String> {
     // Another Thread's Agent wrote it: the Harness reads which.
-    if let Some((from, answers)) = from {
+    if let Some((from, wrote)) = from {
         // Of another Project, its title came with it (ADR 0166).
         let (title, elsewhere) = project
             .read(move |sql| {
@@ -357,7 +358,7 @@ async fn prompt_of(
             .await
             .map_err(plain)?;
         text = rules::to_thread::from_agent(
-            answers,
+            wrote,
             from,
             &title,
             elsewhere.as_ref().map(|(name, id)| (name.as_str(), *id)),

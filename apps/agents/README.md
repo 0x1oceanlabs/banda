@@ -599,6 +599,15 @@ PR.
   cards (title, Project, Harness, state as the bar counts it, the Plan's
   line), the latest 50, those archived left out: each Project makes its
   own (`agents.cards`), read there at once.
+- **`tell`: a message with no reply asked** (ADR 0166, decision 5), to a
+  Task of this Project or of another, by the same roads as `send`. Its
+  turn's opener is `tell`: nothing goes back as it ends, the Task that
+  told waits for nothing and is in no chain, so the circle rule does not
+  apply; its own Task and a Task with an open Question are refused as
+  for `send`. Banda bounds it as what it tells itself (ADR 0159,
+  decision 8): after ten told turns in a row with no word of its Person
+  (`rules::to_thread::IN_A_ROW`), the next is refused. The message's
+  body says `tells`, and the Pane shows "Told by …" over it.
 - **A turn says what a Person may do with it** (`can`, ADR 0014): stop
   it, try it again, change, take back or send its message now, or send a
   message into it. `rules::can` asks `next` what it accepts, and the

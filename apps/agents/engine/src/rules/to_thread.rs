@@ -1,7 +1,7 @@
 //! What an Agent writes to another Thread (ADR 0019): where it may
 //! write, what the other Agent reads, and the answer that goes back.
 
-use crate::model::{ThreadId, TurnState};
+use crate::model::{Opener, ThreadId, TurnState};
 use banda_kernel::{ProjectId, Refusal};
 
 /// The Thread an Agent writes from: its own. An Agent of no Thread, as
@@ -40,21 +40,71 @@ pub fn may_write(
     Ok(())
 }
 
+/// How many turns in a row Agents and Banda open in a Task by telling
+/// its Agent, with no word of its Person's between (ADR 0159, decision 8;
+/// ADR 0166, decision 7).
+pub const IN_A_ROW: usize = 10;
+
+/// Whether the Agent of Thread `from` may tell Thread `to`, titled
+/// `title`, something with no reply asked (ADR 0166, decision 5): as it
+/// may write there, whoever waits, since this waits for nothing. `told`:
+/// how many of `to`'s latest turns in a row other Agents opened so.
+pub fn may_tell(
+    from: ThreadId,
+    to: ThreadId,
+    title: &str,
+    asks: bool,
+    told: usize,
+) -> Result<(), Refusal> {
+    may_write(from, to, title, asks, &[])?;
+    if told >= IN_A_ROW {
+        return Err(Refusal::conflict(format!(
+            "Agents told Task \"{title}\" {IN_A_ROW} times in a row with no word of its \
+             Person: it waits for them now."
+        )));
+    }
+    Ok(())
+}
+
+/// How another Task's Agent wrote a message: what its turn's opener says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Wrote {
+    /// It asks, and the turn's last reply goes back to it.
+    Asks,
+    Answers,
+    /// It tells, and waits for no reply.
+    Tells,
+}
+
+impl Wrote {
+    pub fn of(opener: Opener) -> Wrote {
+        match opener {
+            Opener::Answered => Wrote::Answers,
+            Opener::Tell => Wrote::Tells,
+            _ => Wrote::Asks,
+        }
+    }
+}
+
 /// What the Harness reads before a message the Agent of Thread `from`
-/// wrote, or `answers` with, so it knows the words are not its Person's:
-/// of this Project, or of the Project named `elsewhere` (ADR 0166).
+/// `wrote`, so it knows the words are not its Person's: of this Project,
+/// or of the Project named `elsewhere` (ADR 0166).
 pub fn from_agent(
-    answers: bool,
+    wrote: Wrote,
     from: ThreadId,
     title: &str,
     elsewhere: Option<(&str, ProjectId)>,
     text: &str,
 ) -> String {
-    let (does, then) = match answers {
-        true => ("answers what you wrote to it", ""),
-        false => (
+    let (does, then) = match wrote {
+        Wrote::Answers => ("answers what you wrote to it", ""),
+        Wrote::Asks => (
             "writes to you",
             " Your last reply goes back to it when your turn ends.",
+        ),
+        Wrote::Tells => (
+            "tells you this",
+            " It asks for no reply: none goes back to it.",
         ),
     };
     let whose = match elsewhere {
@@ -131,7 +181,7 @@ mod tests {
         );
         let from = ThreadId::new();
         assert_eq!(
-            from_agent(false, from, "Plan", None, "Count the files."),
+            from_agent(Wrote::Asks, from, "Plan", None, "Count the files."),
             format!(
                 "The Agent of Task \"Plan\" ({from}), another Agent of this Project, writes \
                  to you; this is not your Person's word. Your last reply goes back to it when \
@@ -139,7 +189,23 @@ mod tests {
             )
         );
         assert_eq!(
-            from_agent(true, from, "Plan", None, "3 files."),
+            from_agent(Wrote::Tells, from, "Plan", None, "The build is green."),
+            format!(
+                "The Agent of Task \"Plan\" ({from}), another Agent of this Project, tells \
+                 you this; this is not your Person's word. It asks for no reply: none goes \
+                 back to it.\n\nThe build is green."
+            )
+        );
+        // Told whoever waits, but not its own Task, nor over a Question,
+        // nor an eleventh time in a row.
+        let to = ThreadId::new();
+        assert!(may_tell(from, to, "Plan", false, IN_A_ROW - 1).is_ok());
+        assert!(may_tell(from, from, "Plan", false, 0).is_err());
+        assert!(may_tell(from, to, "Plan", true, 0).is_err());
+        let stays = may_tell(from, to, "Plan", false, IN_A_ROW).unwrap_err();
+        assert!(stays.message.contains("10 times in a row"), "{stays}");
+        assert_eq!(
+            from_agent(Wrote::Answers, from, "Plan", None, "3 files."),
             format!(
                 "The Agent of Task \"Plan\" ({from}), another Agent of this Project, answers \
                  what you wrote to it; this is not your Person's word.\n\n3 files."

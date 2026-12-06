@@ -327,6 +327,7 @@ function project(state: ThreadState, event: Event): ThreadState {
             text: fact.payload.text,
             images: fact.payload.images,
             ...(fact.payload.answers && { answers: true }),
+            ...(fact.payload.tells && { tells: true }),
           }),
         ],
         turns: [

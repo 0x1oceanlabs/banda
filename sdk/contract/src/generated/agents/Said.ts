@@ -26,7 +26,11 @@ images?: number,
 /**
  * It answers what this Task's Agent asked another Task's.
  */
-answers?: boolean, } | { "kind": "tool", 
+answers?: boolean, 
+/**
+ * Another Task's Agent tells it, and waits for no reply.
+ */
+tells?: boolean, } | { "kind": "tool", 
 /**
  * On one line: a long one keeps its start and its end.
  */

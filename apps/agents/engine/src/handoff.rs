@@ -135,16 +135,24 @@ fn lines(items: &[Item]) -> Vec<Line> {
 fn line(item: &Item) -> Option<Line> {
     let person = matches!(item.author, Participant::Person(_));
     let (text, asked, replied, tool) = match &item.body {
-        Body::Message { text, answers, .. } => {
-            let who = match (person, answers) {
+        Body::Message {
+            text,
+            answers,
+            tells,
+            ..
+        } => {
+            // What another Task's Agent answers or tells is said to this
+            // one, as its Person's word is.
+            let other = *answers || *tells;
+            let who = match (person, other) {
                 (true, _) => "Person",
                 (false, true) => "Another Task's Agent",
                 (false, false) => "Agent",
             };
             (
                 format!("[{who}] {}", cut(text)),
-                person || *answers,
-                !person && !answers,
+                person || other,
+                !person && !other,
                 false,
             )
         }
@@ -261,6 +269,7 @@ mod tests {
                 text: text.into(),
                 images: Vec::new(),
                 answers: false,
+                tells: false,
             },
         }
     }

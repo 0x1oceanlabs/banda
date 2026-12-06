@@ -25,16 +25,13 @@
 use crate::model::{Body, Fact, Item, ItemId, Opener, ThreadId, TurnId, TurnState};
 use crate::notices::post;
 use crate::rules::Event;
+use crate::rules::to_thread::IN_A_ROW;
 use crate::{emit, laters, store, writer};
 use banda_kernel::{Error, Participant, Tx};
 
 /// How long news the Agent is told may be, in characters: a notice's
 /// length, less the words that say one stays with the Person.
 const NEWS: usize = 400;
-
-/// How many turns in a row Banda opens in a Task by telling its Agent,
-/// with no message of its Person's between.
-const IN_A_ROW: usize = 10;
 
 /// What goes after the news in the Agent's prompt: whose words they are,
 /// and what not to do about them (ADR 0159, decision 7).

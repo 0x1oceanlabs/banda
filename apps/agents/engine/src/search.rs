@@ -369,6 +369,7 @@ mod tests {
                 text: text.to_owned(),
                 images: Vec::new(),
                 answers: false,
+                tells: false,
             },
         }
     }
@@ -569,6 +570,7 @@ mod tests {
             text: "second words".to_owned(),
             images: Vec::new(),
             answers: false,
+            tells: false,
         };
         store::set_body(&sql, item, &edited).unwrap();
         assert_eq!(found_threads(&sql, "second"), [at]);
@@ -583,6 +585,7 @@ mod tests {
             text: "is forty-two.".to_owned(),
             images: Vec::new(),
             answers: false,
+            tells: false,
         };
         store::put(&sql, at, &reply, None, None).unwrap();
         assert_eq!(
@@ -633,6 +636,7 @@ mod tests {
             text: "grows".to_owned(),
             images: Vec::new(),
             answers: false,
+            tells: false,
         };
         store::put(&sql, at, &reply, None, lane).unwrap();
         post(&sql, at, "the Task's own otter", 2);
@@ -945,6 +949,7 @@ mod tests {
                 text: format!("piece {n:03} of the reply, written as it comes. "),
                 images: Vec::new(),
                 answers: false,
+                tells: false,
             };
             sql.execute_batch("BEGIN").unwrap();
             store::put(&sql, at, &reply, None, None).unwrap();
