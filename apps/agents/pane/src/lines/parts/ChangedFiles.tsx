@@ -1,5 +1,6 @@
 import { Button } from "@banda/ui/components/button"
 import { DiffCounts } from "@banda/ui/components/diff"
+import { fromFolder } from "@banda/ui/lib/paths"
 import { FileDiffIcon } from "lucide-react"
 import { Card } from "../../entries/parts/Card"
 import { type FileChange, total } from "../../entries/parts/changes"
@@ -12,9 +13,12 @@ import { type FileChange, total } from "../../entries/parts/changes"
  */
 export function ChangedFiles({
   files,
+  folder,
   onOpen,
 }: {
   files: FileChange[]
+  /** The folder the Thread works in: a file in it is named from there. */
+  folder?: string
   /** Opens the turn's changes, on one file if `path` names it. */
   onOpen: (path?: string) => void
 }) {
@@ -46,7 +50,7 @@ export function ChangedFiles({
               className="flex w-full items-center gap-2 px-3 py-1.5 text-left font-mono text-code transition-colors outline-none hover:bg-raised focus-visible:bg-raised"
               onClick={() => onOpen(file.path)}
             >
-              <FilePath path={file.path} />
+              <FilePath path={fromFolder(file.path, folder)} />
               {file.old === undefined && (
                 <span className="shrink-0 font-sans text-meta text-muted-foreground">
                   new

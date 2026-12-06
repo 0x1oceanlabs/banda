@@ -56,6 +56,7 @@ import {
   upOf,
 } from "./beside"
 import { ThreadAroundProvider, type ThreadActs } from "./context"
+import { useWorkFolder } from "./folder"
 import type { Opens } from "./screens"
 import { useSubagent } from "./live-lane"
 import { useThread } from "./live-thread"
@@ -375,6 +376,7 @@ export function SubagentBody({
     openLink: (url) => run?.("link.open", { url }),
     openSubagent: onSub,
   }
+  const folder = useWorkFolder(engine, project, lane.copy)
   const files = useThreadFiles(engine.in(lane.copy), project, drawn?.items, {
     run,
     device,
@@ -437,6 +439,7 @@ export function SubagentBody({
                     // Its own sub-agents' rows say it set them to work.
                     short={said.head.label}
                     lane={{ id: sub, brief, wrote }}
+                    folder={folder}
                   />
                 </ThreadAroundProvider>
               </MarkdownFiles>
