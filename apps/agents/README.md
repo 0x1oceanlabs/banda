@@ -156,9 +156,13 @@ PR.
 - **An Agent signs what it publishes.** A session is told, with where
   its Task is, to end the description of a pull request or issue it
   opens with `Made in [Banda](https://banda.so)`, after any line its
-  Harness adds. `signature = false` in the machine's `agents.toml` ends
-  it for the sessions that open after; a file that does not read signs
-  nothing.
+  Harness adds, and the message of a commit it makes with the trailer
+  `Co-Authored-By: Banda <noreply@banda.so>`, which GitHub shows as the
+  user `banda-app` while that address is a verified one of its account
+  (tried 2026-12-06). `signature = false` and `co-author = false` in the
+  machine's `agents.toml` end each for the sessions that open after; a
+  file, or a key, that does not read signs nothing. The Commit button's
+  commits carry no trailer (`apps/git/engine/src/message.rs`).
 - **While the Agent works, a message goes into its turn or waits**, as in
   T3 Code (ADR 0003, decision 8). Send now puts it into the running turn
   (steering): the engine hands it over through `_session/steering`, which

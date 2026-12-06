@@ -1327,14 +1327,19 @@ async fn a_harness_that_takes_no_system_prompt_gets_the_brief_from_banda_mcp() {
     assert!(told.ends_with("\n## Your Person's words\n\nAnswer in Russian.\n"));
     // And how its Agent signs what it publishes, until the file says not.
     assert!(told.contains("Made in [Banda](https://banda.so)"), "{told}");
-    let unsigned = "signature = false\n";
+    assert!(told.contains("Co-Authored-By: Banda"), "{told}");
+    let unsigned = "signature = false\nco-author = false\n";
     std::fs::write(root.path().join("config/agents.toml"), unsigned).unwrap();
     std::fs::remove_file(&mcp).unwrap();
     ask_session(&world, None).await;
     let server = &read(&mcp)[0];
     let env = server["env"].as_array().unwrap();
     let told = env.iter().find(|v| v["name"] == "BANDA_TOLD").unwrap();
-    assert!(!told["value"].as_str().unwrap().contains("Made in"));
+    let told = told["value"].as_str().unwrap();
+    assert!(
+        !told.contains("Made in") && !told.contains("Co-Authored-By"),
+        "{told}"
+    );
 }
 
 /// A Harness that takes a system prompt reads its Person's words in it,
@@ -1371,8 +1376,22 @@ async fn the_persons_words_follow_banda_s_facts_in_the_system_prompt() {
     // How its Agent signs what it publishes is there too, until the file
     // says not.
     assert!(told.contains("Made in [Banda](https://banda.so)"), "{told}");
+    assert!(
+        told.contains("Co-Authored-By: Banda <noreply@banda.so>"),
+        "{told}"
+    );
     std::fs::write(config.join("agents.toml"), "signature = false\n").unwrap();
-    assert!(!prompt().await.contains("Made in"));
+    let told = prompt().await;
+    assert!(
+        !told.contains("Made in") && told.contains("Co-Authored-By"),
+        "{told}"
+    );
+    std::fs::write(config.join("agents.toml"), "co-author = false\n").unwrap();
+    let told = prompt().await;
+    assert!(
+        told.contains("Made in") && !told.contains("Co-Authored-By"),
+        "{told}"
+    );
 }
 
 /// Sends `text` in a new Thread and waits for its turn to fail.

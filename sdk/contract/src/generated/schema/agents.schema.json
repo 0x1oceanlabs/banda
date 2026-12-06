@@ -53,6 +53,11 @@
       "description": "Whether an Agent ends the description of a pull request or issue\nit opens with the line `Made in [Banda](https://banda.so)`, in\nthe Tasks that run on this machine. A session reads it as it opens.",
       "type": "boolean",
       "x-class": "machine"
+    },
+    "co-author": {
+      "description": "Whether an Agent ends the message of a commit it makes with the\ntrailer `Co-Authored-By: Banda <noreply@banda.so>`, in the Tasks\nthat run on this machine. A session reads it as it opens.",
+      "type": "boolean",
+      "x-class": "machine"
     }
   },
   "additionalProperties": false,

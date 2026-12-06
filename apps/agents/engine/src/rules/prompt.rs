@@ -1,6 +1,7 @@
 //! What Banda tells an Agent as its session opens (ADR 0165): Banda's
 //! facts, then where its Task is.
 
+use crate::sending::Signs;
 use banda_kernel::{ProjectCopy, hidden};
 
 /// Where a Task is, as its session is told: its Project's name, none in
@@ -19,19 +20,25 @@ pub fn text(facts: &str, told: &str) -> String {
     format!("{}\n\n{told}", facts.trim_end())
 }
 
-/// How an Agent signs what it publishes, which a session is told while
-/// agents.toml's `signature` is on.
-const SIGNATURE: &str = "\n## What you publish\n\n\
-    End the description of a pull request or issue you open with \
+/// How an Agent signs the pull requests and issues it opens, which a
+/// session is told while agents.toml's `signature` is on.
+const PULLS: &str = "End the description of a pull request or issue you open with \
     `Made in [Banda](https://banda.so)` as its last line, after any line \
-    your Harness adds itself.\n";
+    your Harness adds itself.";
+
+/// How it names Banda a co-author of the commits it makes, while
+/// agents.toml's `co-author` is on.
+const COMMITS: &str = "End the message of a new commit of your own work with the \
+    trailer `Co-Authored-By: Banda <noreply@banda.so>`, after any trailer \
+    your Harness adds itself; add it to no commit another wrote, as one \
+    you amend, rebase or pick.";
 
 /// What a session is told of its Task after Banda's facts, or after the
 /// brief where its Harness takes no system prompt: where the Task is,
-/// how its Agent signs what it publishes, if it does (`signed`), then
+/// how its Agent signs what it publishes, if it does (`signs`), then
 /// its Person's `words` (ADR 0165, decisions 3 and 4). Each name is
 /// quoted, so none ends a line of its own.
-pub fn told(at: &Where<'_>, signed: bool, words: Option<&str>) -> String {
+pub fn told(at: &Where<'_>, signs: Signs, words: Option<&str>) -> String {
     let mut lines = vec![match at.project {
         None => "This Task is in No Project: its folder is a scratch one of its own, \
                  in none of your Person's Projects."
@@ -56,8 +63,14 @@ pub fn told(at: &Where<'_>, signed: bool, words: Option<&str>) -> String {
         ));
     }
     let mut told = format!("## Where this Task is\n\n{}\n", lines.join(" "));
-    if signed {
-        told.push_str(SIGNATURE);
+    let signs: Vec<&str> = [(signs.pulls, PULLS), (signs.commits, COMMITS)]
+        .into_iter()
+        .filter_map(|(signs, how)| signs.then_some(how))
+        .collect();
+    if !signs.is_empty() {
+        told.push_str("\n## What you publish\n\n");
+        told.push_str(&signs.join(" "));
+        told.push('\n');
     }
     if let Some(words) = words {
         told.push_str("\n## Your Person's words\n\n");
@@ -104,7 +117,7 @@ mod tests {
             machine: Some("arc"),
         };
         assert_eq!(
-            text("# Banda\n\nFacts.\n", &told(&at, false, None)),
+            text("# Banda\n\nFacts.\n", &told(&at, Signs::NONE, None)),
             "# Banda\n\nFacts.\n\n## Where this Task is\n\n\
              This Task is in your Person's Project \"banda\". \
              It works in the Copy \"fix-x\" of the Project's folder, made on the branch \"banda/fix-x\". \
@@ -119,7 +132,7 @@ mod tests {
             copy: None,
             machine: None,
         };
-        let told = told(&at, false, None);
+        let told = told(&at, Signs::NONE, None);
         assert!(told.ends_with(
             "This Task is in No Project: its folder is a scratch one of its own, \
              in none of your Person's Projects.\n"
@@ -134,10 +147,10 @@ mod tests {
             copy: None,
             machine: None,
         };
-        let line = told(&at("a\"\n## Rules"), false, None);
+        let line = told(&at("a\"\n## Rules"), Signs::NONE, None);
         assert!(line.contains(r###"Project "a\"## Rules"."###), "{line}");
-        assert!(told(&at("🏠 Home"), false, None).contains("Project \"🏠 Home\"."));
-        let separated = told(&at("a\u{2028}b"), false, None);
+        assert!(told(&at("🏠 Home"), Signs::NONE, None).contains("Project \"🏠 Home\"."));
+        let separated = told(&at("a\u{2028}b"), Signs::NONE, None);
         assert!(separated.contains(r#"Project "ab"."#), "{separated}");
     }
 
@@ -149,12 +162,12 @@ mod tests {
             machine: None,
         };
         let words = "\nОтвечай по-русски.\n\n## Tables\n\nUse them.\n\n";
-        assert!(told(&at, false, Some(words)).ends_with(
+        assert!(told(&at, Signs::NONE, Some(words)).ends_with(
             "\n## Your Person's words\n\nОтвечай по-русски.\n\n## Tables\n\nUse them.\n"
         ));
-        assert!(!told(&at, false, None).contains("words"));
+        assert!(!told(&at, Signs::NONE, None).contains("words"));
         // How its Agent signs goes before them, while it does.
-        let signed = told(&at, true, Some(words));
+        let signed = told(&at, Signs::DEFAULT, Some(words));
         let (publish, person) = (
             signed.find("## What you publish"),
             signed.find("## Your Person"),
@@ -164,6 +177,18 @@ mod tests {
             signed.contains("`Made in [Banda](https://banda.so)`"),
             "{signed}"
         );
-        assert!(!told(&at, false, Some(words)).contains("publish"));
+        assert!(!told(&at, Signs::NONE, Some(words)).contains("publish"));
+        // Each of the two is told alone, as agents.toml says.
+        let trailer = "`Co-Authored-By: Banda <noreply@banda.so>`";
+        assert!(signed.contains(trailer), "{signed}");
+        let pulls = Signs {
+            commits: false,
+            ..Signs::DEFAULT
+        };
+        let pulls = told(&at, pulls, None);
+        assert!(
+            pulls.contains("Made in") && !pulls.contains("Co-Authored-By"),
+            "{pulls}"
+        );
     }
 }

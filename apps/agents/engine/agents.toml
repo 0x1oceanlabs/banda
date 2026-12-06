@@ -46,6 +46,11 @@
 # that run on this machine. A Task's session reads it as it opens.
 # signature = true
 
+# Whether an Agent ends the message of a commit it makes with the
+# trailer "Co-Authored-By: Banda <noreply@banda.so>", in the Tasks that
+# run on this machine. The Commit button's commits stay yours alone.
+# co-author = true
+
 # What Enter does with a message written while the Agent works: "steer",
 # into the turn, so the Agent reads it as it works, or "queue", so it
 # waits until the turn ends. Ctrl+Enter (⌘+Enter on a Mac) does the other.
