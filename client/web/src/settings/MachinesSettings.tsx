@@ -1513,9 +1513,24 @@ function AddMachine({
     [reached]
   )
   const suggested = useRead(suggest)
-  // The machines near on the tailnet (ADR 0152, decision 5), asked once
-  // as Add opens: a suggestion, which asks at that door.
-  const nearby = useCallback(() => engine.call("devices.nearby", {}), [engine])
+  // The machines near on the tailnet (ADR 0152, decision 5), asked as
+  // Machines opens: a suggestion, which asks at that door. With the host
+  // key of each machine the window reaches, which none is offered again.
+  const nearby = useCallback(
+    () =>
+      Promise.all([
+        engine.call("devices.nearby", {}),
+        Promise.all(
+          reachedNow(kept, engine).map(({ engine: there }) =>
+            there.call("devices.list", {}).then(
+              (listed) => listed.host_key,
+              () => ""
+            )
+          )
+        ),
+      ]),
+    [engine, kept]
+  )
   const near = useRead(nearby)
   const [address, setAddress] = useState("")
   const [found, setFound] = useState<{ address: string; test: HostTest }>()
@@ -1655,11 +1670,9 @@ function AddMachine({
   const nearChips =
     near.state === "ready"
       ? nearOffered(
-          near.value,
-          hosts.map(({ named, state }) => ({
-            name: named.name,
-            door: state.door,
-          }))
+          near.value[0],
+          near.value[1],
+          hosts.map(({ state }) => state.door)
         )
       : []
   return (
