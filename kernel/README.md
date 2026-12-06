@@ -137,6 +137,15 @@ The kernel holds only what every module needs, and it names no module.
   (`access::within`), for the API and for callers in the engine alike. A
   call that names no Project runs in the pass's; any other Project is
   refused. `projects.list` shows it only its own.
+- **A command carried to another Project** (ADR 0166, decision 6). A
+  module's own code carries one of its commands to the same module in
+  another Project of this machine (`ModuleProject::deliver`), for the
+  author it names: only to a method the module says takes it
+  (`Module::arrives`), under a receipt there, so carried again it arrives
+  once, by the author's rights there with no trust, walled in that
+  Project, and the handler reads where it came from
+  (`Call::delivered_from`). It is the wall's one door for an Agent's
+  words, and the module's rules decide what it takes.
 - **This machine** (ADR 0025, decision 1). A module whose data holds
   every Project's, as the workspaces do, is the machine's
   (`Module::scope`). The kernel keeps one more store like a Project's for

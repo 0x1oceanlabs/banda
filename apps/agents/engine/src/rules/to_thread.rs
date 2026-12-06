@@ -2,7 +2,7 @@
 //! write, what the other Agent reads, and the answer that goes back.
 
 use crate::model::{ThreadId, TurnState};
-use banda_kernel::Refusal;
+use banda_kernel::{ProjectId, Refusal};
 
 /// The Thread an Agent writes from: its own. An Agent of no Thread, as
 /// one a test makes up, writes nowhere.
@@ -41,8 +41,15 @@ pub fn may_write(
 }
 
 /// What the Harness reads before a message the Agent of Thread `from`
-/// wrote, or `answers` with, so it knows the words are not its Person's.
-pub fn from_agent(answers: bool, from: ThreadId, title: &str, text: &str) -> String {
+/// wrote, or `answers` with, so it knows the words are not its Person's:
+/// of this Project, or of the Project named `elsewhere` (ADR 0166).
+pub fn from_agent(
+    answers: bool,
+    from: ThreadId,
+    title: &str,
+    elsewhere: Option<(&str, ProjectId)>,
+    text: &str,
+) -> String {
     let (does, then) = match answers {
         true => ("answers what you wrote to it", ""),
         false => (
@@ -50,8 +57,14 @@ pub fn from_agent(answers: bool, from: ThreadId, title: &str, text: &str) -> Str
             " Your last reply goes back to it when your turn ends.",
         ),
     };
+    let whose = match elsewhere {
+        Some((name, project)) => {
+            format!("an Agent of your Person's Project \"{name}\" ({project}), not this one")
+        }
+        None => "another Agent of this Project".to_owned(),
+    };
     format!(
-        "The Agent of Task \"{title}\" ({from}), another Agent of this Project, {does}; \
+        "The Agent of Task \"{title}\" ({from}), {whose}, {does}; \
          this is not your Person's word.{then}\n\n{text}"
     )
 }
@@ -118,7 +131,7 @@ mod tests {
         );
         let from = ThreadId::new();
         assert_eq!(
-            from_agent(false, from, "Plan", "Count the files."),
+            from_agent(false, from, "Plan", None, "Count the files."),
             format!(
                 "The Agent of Task \"Plan\" ({from}), another Agent of this Project, writes \
                  to you; this is not your Person's word. Your last reply goes back to it when \
@@ -126,7 +139,7 @@ mod tests {
             )
         );
         assert_eq!(
-            from_agent(true, from, "Plan", "3 files."),
+            from_agent(true, from, "Plan", None, "3 files."),
             format!(
                 "The Agent of Task \"Plan\" ({from}), another Agent of this Project, answers \
                  what you wrote to it; this is not your Person's word.\n\n3 files."

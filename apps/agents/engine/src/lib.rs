@@ -36,6 +36,7 @@ mod deleting;
 mod doing;
 mod drive;
 mod effects;
+mod elsewhere;
 mod entries;
 mod full_access;
 mod handoff;
@@ -79,8 +80,8 @@ use banda_harnesses::hosts::IDLE;
 use banda_harnesses::{Harness, Harnesses};
 use banda_kernel::{
     AgentId, Call, Effect, Error, Fence, Holes, Kind, Module, ModuleProject, Nothing, OnRestart,
-    Outcome, Participant, Pass, Picture, Program, Refusal, Right, Settled, Tool, Tx, Working,
-    pass_env,
+    Outcome, Participant, Pass, Picture, Program, ProjectId, Refusal, Right, Settled, Tool, Tx,
+    Working, pass_env,
 };
 use banda_look::OneFile as _;
 use base64::Engine as _;
@@ -551,13 +552,21 @@ banda_kernel::methods! {
         /// once, then each Thread's as it changes, no more than once a
         /// second; a Thread's comes with nothing as its turn ends.
         stream doing(Nothing) -> ThreadsDoing, Read;
-        /// Writes into a Task of this Project, or starts a new Task on a
+        /// Writes into a Task of this Project, or of another of your
+        /// Person's Projects on this machine, or starts a new Task on a
         /// Harness. Its Agent reads that the message is from your Task's
         /// Agent, not its Person; when the turn it asks for ends, its last
         /// reply comes back to your Task by itself. A message waits its
         /// turn in a Task that works; a Person's with `steer` joins the
         /// turn that runs.
         command send(Send) -> Sent, Write, tool "send";
+        /// What another Project's Agent asks a Task of this Project,
+        /// carried here by its engine (ADR 0166): it arrives from no one
+        /// else.
+        command asked(elsewhere::Asked) -> Sent, Write;
+        /// The answer a Task of another Project gives one of this
+        /// Project's Tasks, which asked it, carried here as `asked` is.
+        command answered(elsewhere::Answered) -> (), Write;
         /// A waiting message's new text.
         command edit(Edit) -> (), Write;
         /// Takes a waiting message back.
@@ -924,6 +933,12 @@ struct Send {
     #[serde(default, rename = "task", alias = "thread")]
     #[ts(optional = nullable, rename = "thread")]
     thread: Option<ThreadId>,
+    /// The Project of that Task, when it is another of your Person's on
+    /// this machine: its Agent's last reply comes back as from yours.
+    /// Words only, into a Task there is.
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    project: Option<ProjectId>,
     /// Or the Harness a new Task starts on, as `tasks` names them.
     #[serde(default)]
     #[ts(optional = nullable)]
@@ -1563,9 +1578,18 @@ impl Agents {
         Ok(uses.await?)
     }
 
+    async fn asked(&self, call: Call, asked: elsewhere::Asked) -> Result<Sent, Refusal> {
+        elsewhere::asked(call, asked).await
+    }
+
+    async fn answered(&self, call: Call, answered: elsewhere::Answered) -> Result<(), Refusal> {
+        elsewhere::answered(call, answered).await
+    }
+
     async fn send(&self, call: Call, params: Send) -> Result<Sent, Refusal> {
         let Send {
             thread,
+            project: elsewhere,
             harness,
             text,
             images,
@@ -1575,6 +1599,16 @@ impl Agents {
             copy,
         } = params;
         rules::message::may_send(&text, &images)?;
+        if let Some(project) = elsewhere.filter(|project| *project != call.project().id()) {
+            let (Some(thread), None, None, false, None) =
+                (thread, &harness, &settings, steer, copy)
+            else {
+                return Err(Refusal::invalid(
+                    "A message to another Project's Task names the Task, and only says words.",
+                ));
+            };
+            return elsewhere::ask(&call, project, thread, Message { text, images }).await;
+        }
         let mut target = self.target(thread, harness)?;
         let author = call.participant();
         if settings.is_some() {
@@ -2174,6 +2208,10 @@ impl Module for Agents {
         Self::method_guests(method)
     }
 
+    fn arrives(&self, method: &str) -> bool {
+        matches!(method, "asked" | "answered")
+    }
+
     /// A title waits for a Harness's model to write it.
     fn runs_on(&self, method: &str) -> bool {
         method == "suggest_title"
@@ -2204,6 +2242,7 @@ impl Module for Agents {
             effects::STEER => effects::steer(&self.live, project, &effect).await,
             titles::AUTO => self.auto_title(project, &effect).await,
             moving::MOVE => moving::run(&self.moves, &self.carries, project, &effect).await,
+            elsewhere::ANSWER => elsewhere::carry(project, &effect).await,
             other => Outcome::Fail(format!("agents runs no effect of kind {other}")),
         }
     }
@@ -2307,6 +2346,9 @@ impl Module for Agents {
             // A move cut short is carried again from the start, as ADR
             // 0116 lets one be (ADR 0125, decision 2).
             moving::MOVE => OnRestart::Replay,
+            // Carried again, it arrives once: its command's receipt there
+            // answers.
+            elsewhere::ANSWER => OnRestart::Replay,
             _ => OnRestart::Abandon,
         }
     }
@@ -2874,6 +2916,11 @@ fn retry(tx: &mut Tx<'_>, author: Participant, turn: TurnId) -> Result<Option<Se
     let (thread, agent, message) = (found.thread, found.agent, found.message);
     let from = found.answers();
     let again = writer::queue(tx, author, thread, agent, message, Opener::Retry, from)?;
+    if let Some(asker) = elsewhere::of_turn(tx.sql(), found.id)?
+        && from.is_some()
+    {
+        elsewhere::keep(tx.sql(), again, &asker)?;
+    }
     writer::resume(tx, author, found.thread)?;
     Ok(Some(Sent {
         thread: found.thread,

@@ -6,6 +6,8 @@ import type { StreamMethod } from "../StreamMethod";
 import type { AccountUse } from "./AccountUse";
 import type { Answer } from "./Answer";
 import type { AnswerIssue } from "./AnswerIssue";
+import type { Answered } from "./Answered";
+import type { Asked } from "./Asked";
 import type { Attach } from "./Attach";
 import type { ChangesAsk } from "./ChangesAsk";
 import type { Configure } from "./Configure";
@@ -161,7 +163,8 @@ touching: StreamMethod<Nothing, Touching>,
  */
 doing: StreamMethod<Nothing, ThreadsDoing>, 
 /**
- * Writes into a Task of this Project, or starts a new Task on a
+ * Writes into a Task of this Project, or of another of your
+ * Person's Projects on this machine, or starts a new Task on a
  * Harness. Its Agent reads that the message is from your Task's
  * Agent, not its Person; when the turn it asks for ends, its last
  * reply comes back to your Task by itself. A message waits its
@@ -169,6 +172,17 @@ doing: StreamMethod<Nothing, ThreadsDoing>,
  * turn that runs.
  */
 send: CommandMethod<Send, Sent>, 
+/**
+ * What another Project's Agent asks a Task of this Project,
+ * carried here by its engine (ADR 0166): it arrives from no one
+ * else.
+ */
+asked: CommandMethod<Asked, Sent>, 
+/**
+ * The answer a Task of another Project gives one of this
+ * Project's Tasks, which asked it, carried here as `asked` is.
+ */
+answered: CommandMethod<Answered, null>, 
 /**
  * A waiting message's new text.
  */
