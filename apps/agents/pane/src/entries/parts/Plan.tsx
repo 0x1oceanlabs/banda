@@ -2,9 +2,10 @@ import type { PlanStep, StepState } from "@banda/contract/agents"
 import { CheckIcon, CircleDashedIcon, ListTodoIcon } from "lucide-react"
 import { Card } from "./Card"
 
-/** What an Agent means to do in its turn, step by step, as far as it got:
- * a step done is checked and quiet, the one it does now turns, the rest
- * wait in a dashed ring. */
+/** Steps: what an Agent means to do in its turn, as its Harness lists it
+ * and as far as it got. A step done is checked and quiet, the one it does
+ * now turns, the rest wait in a dashed ring. The Task's Plan is another
+ * thing, beside the Task (ADR 0163). */
 export function Plan({ steps }: { steps: PlanStep[] }) {
   // A plan the Agent cleared shows nothing.
   if (steps.length === 0) return null
@@ -13,7 +14,7 @@ export function Plan({ steps }: { steps: PlanStep[] }) {
     <Card
       region
       icon={<ListTodoIcon />}
-      title="Plan"
+      title="Steps"
       action={
         <span className="text-meta text-muted-foreground tabular-nums">
           {done} of {steps.length}
@@ -42,7 +43,7 @@ export function Plan({ steps }: { steps: PlanStep[] }) {
   )
 }
 
-function StepMark({ state }: { state: StepState }) {
+export function StepMark({ state }: { state: StepState }) {
   switch (state) {
     case "done":
       return (

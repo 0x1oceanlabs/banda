@@ -566,7 +566,38 @@ pub enum ToolContent {
     Terminal,
 }
 
-/// One step of an Agent's plan.
+/// One step of a Task's Plan (ADR 0163): a line of its work, and where
+/// it stands.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[ts(export, export_to = "agents/")]
+pub struct TaskStep {
+    /// One short line, at most 120 characters, in your Person's
+    /// language: an outcome, not a command.
+    pub text: String,
+    pub state: TaskStepState,
+    /// What your Person is to do, in one line of at most 200 characters:
+    /// a step that `waits` says it, and no other step does.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub needs: Option<String>,
+}
+
+/// Where a step of a Task's Plan stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[ts(export, export_to = "agents/")]
+pub enum TaskStepState {
+    /// To do.
+    Pending,
+    /// The one you do now.
+    InProgress,
+    Done,
+    /// It waits for your Person: `needs` says what they are to do.
+    Waits,
+}
+
+/// One step of what an Agent means to do in a turn, as its Harness lists
+/// it: the Task's messages show them as Steps.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "agents/")]
 pub struct PlanStep {
@@ -874,6 +905,11 @@ pub struct ThreadSummary {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub copy: Option<String>,
+    /// Its Plan (ADR 0163): the steps of its work across its turns, as
+    /// its Agent keeps them with `plan`. Left out while it has none.
+    #[ts(optional, as = "Option<Vec<TaskStep>>")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub plan: Vec<TaskStep>,
 }
 
 /// A Thread as a window first loads it. It is current at `at`; the window
@@ -1750,6 +1786,13 @@ pub enum Fact {
         thread: ThreadId,
         title: String,
         was: String,
+    },
+    /// The Thread's Agent keeps its Plan (ADR 0163): `steps` is the whole
+    /// of it now, none once it cleared it.
+    #[serde(rename = "thread.planned")]
+    ThreadPlanned {
+        thread: ThreadId,
+        steps: Vec<TaskStep>,
     },
     /// The Person moved the Thread to another account of its Harness (ADR
     /// 0078): `harness` is the entry it runs on from its next turn, `was`

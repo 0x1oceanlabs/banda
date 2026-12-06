@@ -7,8 +7,13 @@
  * Thread's header, and Ctrl+Shift+B does the same; a module's key may ask
  * the focused Thread's card to show with a part of its rows open
  * (`agents.task.details`).
+ *
+ * Its first section is the Task's Plan (ADR 0163), Threads' own. Where
+ * the card is not beside the messages, its button says how far the Plan
+ * is, "2/5", in the attention's colour while a step waits for the Person.
  */
 import type { RefObject } from "react"
+import type { TaskStep } from "@banda/contract/agents"
 import { Button } from "@banda/ui/components/button"
 import { InHeader } from "@banda/ui/components/pane-header"
 import {
@@ -24,7 +29,10 @@ import {
 } from "@banda/ui/components/thread-details"
 import { useSlot } from "@banda/ui/slots"
 import { useWiderThan } from "@banda/ui/hooks/use-wider-than"
+import { cn } from "@banda/ui/lib/utils"
 import { SquareMenuIcon } from "lucide-react"
+import { TaskPlan } from "./TaskPlan"
+import { progress } from "./plan"
 
 /** Whether `pane` is wide enough to hold the card beside the messages,
  * kept current. */
@@ -33,45 +41,70 @@ export function useWide(pane: RefObject<HTMLElement | null>): boolean {
 }
 
 /** The card and its button: at the top right when `wide`, else in a
- * popover; `shown` as the Thread keeps it. None when no module gives it
- * rows. */
+ * popover; `shown` as the Thread keeps it. None when the Task has no
+ * Plan and no module gives it rows. */
 export function ThreadDetails({
   wide,
   shown,
   onShown,
+  plan,
+  working,
   ...props
 }: DetailsProps & {
+  /** The Task's Plan, and whether the Task works. */
+  plan: TaskStep[]
+  working: boolean
   wide: boolean
   shown: boolean
   onShown: (shown: boolean) => void
 }) {
   const details = useSlot("thread.details")
-  if (details.length === 0) return null
+  const far = progress(plan)
+  if (details.length === 0 && !far) return null
 
+  const sections =
+    "flex flex-col gap-0.5 border-t pt-1 first:border-t-0 first:pt-0 empty:hidden [&+section]:mt-1"
   const card = (
     <div className="hidden flex-col has-[>section:not(:empty)]:flex">
+      {far && (
+        <section aria-label="Plan" className={sections}>
+          <TaskPlan steps={plan} working={working} />
+        </section>
+      )}
       {details.map(({ id, Fill }) => (
-        <section
-          key={id}
-          aria-label={id}
-          className="flex flex-col gap-0.5 border-t pt-1 first:border-t-0 first:pt-0 empty:hidden [&+section]:mt-1"
-        >
+        <section key={id} aria-label={id} className={sections}>
           <Fill {...props} />
         </section>
       ))}
     </div>
   )
+  // The count, where the card is not beside the messages to say it.
+  const count = far && !(wide && shown) ? far : null
   const button = (
     <Button
       variant="ghost"
-      size="icon-xs"
+      size={count ? "xs" : "icon-xs"}
       aria-label="Task details"
       aria-pressed={shown}
-      title="Task details (Ctrl+Shift+B)"
-      className="shrink-0 aria-pressed:bg-muted"
+      title={
+        far
+          ? `Task details (Ctrl+Shift+B) · Plan ${far.done} of ${far.of}${far.waits ? ", a step waits for you" : ""}`
+          : "Task details (Ctrl+Shift+B)"
+      }
+      className={cn("shrink-0 aria-pressed:bg-muted", count && "px-1.5")}
       onClick={wide ? () => onShown(!shown) : undefined}
     >
       <SquareMenuIcon />
+      {count && (
+        <span
+          className={cn(
+            "font-normal tabular-nums",
+            count.waits && "font-medium text-attention"
+          )}
+        >
+          {count.done}/{count.of}
+        </span>
+      )}
     </Button>
   )
   if (wide)

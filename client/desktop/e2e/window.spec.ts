@@ -1532,7 +1532,7 @@ test("an Agent's plan shows its steps, and the context how full it is", async ()
   await composer.fill("work in steps")
   await composer.press("Enter")
   await expect(thread.getByText("All three steps are done.")).toBeVisible()
-  const plan = thread.getByRole("region", { name: "Plan" })
+  const plan = thread.getByRole("region", { name: "Steps" })
   await expect(plan.getByText("3 of 3", { exact: true })).toBeVisible()
   await expect(plan.getByRole("listitem")).toHaveText([
     /Read the notes/,

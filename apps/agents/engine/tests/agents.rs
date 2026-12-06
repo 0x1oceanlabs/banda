@@ -6258,6 +6258,13 @@ async fn threads_one_thread_send_show_visual_and_preview_visual_are_an_agents_to
     let mut names: Vec<_> = fields.keys().map(String::as_str).collect();
     names.sort();
     assert_eq!(names, ["after", "task", "until"]);
+    // Then its Task's Plan, which it keeps for its Person (ADR 0163).
+    let plan = tools.as_array_mut().unwrap().pop().unwrap();
+    assert_eq!(
+        (&plan["name"], &plan["method"]),
+        (&json!("plan"), &json!("agents.plan"))
+    );
+    assert_eq!(plan["schema"]["required"], Value::Null, "none reads it");
     // Then a line the Agent tells its Person when its turn ends.
     let notify = tools.as_array_mut().unwrap().pop().unwrap();
     assert_eq!(
@@ -7518,6 +7525,62 @@ async fn an_agent_tells_its_person_what_its_turn_ends_with() {
         notify(agent, "Late").await.unwrap_err().code,
         Code::Conflict
     );
+}
+
+#[tokio::test]
+async fn an_agent_keeps_its_tasks_plan_and_the_task_carries_it() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let sent = world.send(None, "Hello").await;
+    let thread = sent["task"].clone();
+    world
+        .until(&thread, |v| {
+            state(v, &sent["turn"]) == Some(TurnState::Done)
+        })
+        .await;
+    let agent = Participant::Agent(world.threads().await.threads[0].agent);
+    let plan = |who, ask: Value| world.call(who, "agents.plan", ask);
+    let steps = json!([
+        { "text": "Write the ADR", "state": "done" },
+        { "text": " Amend it ", "state": "waits", "needs": "Read #1 and say ok" },
+        { "text": "Build the engine", "state": "in_progress" },
+        { "text": "Try it", "state": "pending" },
+    ]);
+
+    // It outlives the turn: the Agent keeps it with none running, and
+    // reads it back with no steps.
+    let kept = plan(agent, json!({ "steps": steps })).await.unwrap();
+    assert_eq!(kept[1]["text"], "Amend it", "a line is trimmed");
+    assert_eq!(plan(agent, json!({})).await.unwrap(), kept);
+
+    // The Task's view and the list's row carry it, and a fact says it.
+    let view = world.thread(&thread).await;
+    assert_eq!(json!(view.thread.plan), kept);
+    assert_eq!(json!(world.listed(&thread).await.thread.plan), kept);
+    // The same Plan again says nothing new.
+    plan(agent, json!({ "steps": steps })).await.unwrap();
+    let filter = EventFilter {
+        module: Some("agents".to_owned()),
+        subject: thread.as_str().map(str::to_owned),
+        kinds: Some(vec!["thread.planned".to_owned()]),
+    };
+    let project = world.kernel.project(world.project).await.unwrap();
+    let planned = project.events_after(0, filter, usize::MAX).await.unwrap();
+    assert_eq!(planned.len(), 1);
+    assert_eq!(planned[0].payload["steps"], kept);
+
+    // A step that waits says what for; only the Task's Agent keeps it.
+    let bare = json!({ "steps": [{ "text": "Amend it", "state": "waits" }] });
+    assert_eq!(plan(agent, bare).await.unwrap_err().code, Code::Invalid);
+    assert_eq!(
+        plan(world.person(), json!({})).await.unwrap_err().code,
+        Code::Forbidden
+    );
+
+    // An empty Plan clears it.
+    let none = plan(agent, json!({ "steps": [] })).await.unwrap();
+    assert_eq!(none, json!([]));
+    assert!(world.thread(&thread).await.thread.plan.is_empty());
 }
 
 #[tokio::test]

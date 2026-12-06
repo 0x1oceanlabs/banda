@@ -347,6 +347,8 @@ export function laneThread(thread: Followed, lane: LaneState): Followed {
     at: lane.at,
     title: thread.title,
     harness: thread.harness,
+    // A sub-agent has no Plan: that is its Task's.
+    plan: [],
     items,
     turns,
     settings: thread.settings,

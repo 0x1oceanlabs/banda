@@ -69,6 +69,8 @@ export type { Woke } from "./generated/agents/Woke"
 export type { WokeSeen } from "./generated/agents/WokeSeen"
 export type { SeeWokeAsk } from "./generated/agents/SeeWokeAsk"
 export type { StepState } from "./generated/agents/StepState"
+export type { TaskStep } from "./generated/agents/TaskStep"
+export type { TaskStepState } from "./generated/agents/TaskStepState"
 export type { OneSubagent } from "./generated/agents/OneSubagent"
 export type { OneCrew } from "./generated/agents/OneCrew"
 export type { Crew } from "./generated/agents/Crew"
@@ -140,6 +142,7 @@ const KINDS: ReadonlySet<string> = new Set(
     "thread.rewound": true,
     "thread.deleted": true,
     "thread.renamed": true,
+    "thread.planned": true,
     "thread.switched": true,
     "thread.left": true,
     "thread.arrived": true,
