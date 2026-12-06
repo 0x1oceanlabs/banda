@@ -29,7 +29,9 @@ pub struct Status {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub head: Option<String>,
-    /// The branch's upstream, as `origin/main`.
+    /// The branch's upstream, as `origin/main`: only one under the
+    /// branch's own name, as a push makes it. One it only started from, as
+    /// a Copy's `origin/main`, is none here.
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub upstream: Option<String>,

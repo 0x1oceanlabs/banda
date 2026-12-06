@@ -30,7 +30,9 @@ branch?: string,
  */
 head?: string, 
 /**
- * The branch's upstream, as `origin/main`.
+ * The branch's upstream, as `origin/main`: only one under the
+ * branch's own name, as a push makes it. One it only started from, as
+ * a Copy's `origin/main`, is none here.
  */
 upstream?: string, 
 /**

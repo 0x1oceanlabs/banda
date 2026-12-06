@@ -26,8 +26,9 @@ it.
   seconds at most, and as it is here when the remote is out of reach;
   with no remote, from `HEAD`. The branch follows the remote's one, as
   `git worktree add -b` from it sets, so a diff from its upstream is the
-  Copy's own work; the git Pane's push still puts it under its own name.
-  When git fails, neither the folder nor the branch stays, so the name can be tried again; a worktree made whole
+  Copy's own work. `git.status` says no upstream for it until a push
+  gives it one under its own name. When git fails, neither the folder nor
+  the branch stays, so the name can be tried again; a worktree made whole
   whose checkout's hook failed is a Copy.
 - **Its ignored files.** What git ignores is in no checkout, so a new
   Copy takes from the repository's own folder the files
