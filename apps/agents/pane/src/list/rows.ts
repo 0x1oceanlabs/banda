@@ -96,6 +96,8 @@ export function listedOf(
 ): Listed {
   const mark = markOf(thread)
   const { latest } = thread
+  const planned = progress(thread.plan)
+  const held = holds && planned?.waits
   const calls =
     mark === "asking"
       ? thread.asking[0]?.title
@@ -103,9 +105,12 @@ export function listedOf(
         ? latest?.reason || NO_REASON
         : mark === "done"
           ? (endedOf(thread) ?? latest?.note)
-          : undefined
+          : // Held at rest by a step that waits, it says what the step
+            // needs, as a Question says its title.
+            held && mark === "rest"
+            ? thread.plan?.find((step) => step.state === "waits")?.needs
+            : undefined
   const asker = mark === "asking" ? thread.asking[0]?.asker : undefined
-  const planned = progress(thread.plan)
   const answers = project ? answersOf(thread, mark, project) : []
   // A Thread is titled by its first message: that says nothing new.
   const line = thread.message?.split("\n", 1)[0].trim()
@@ -138,7 +143,7 @@ export function listedOf(
       : {}),
     ...(thread.changed_lines ? { changedLines: thread.changed_lines } : {}),
     ...(planned ? { plan: planned } : {}),
-    ...(holds && planned?.waits ? { held: true as const } : {}),
+    ...(held ? { held: true as const } : {}),
     ...(thread.subagents || thread.crew
       ? { subagents: subagentsOf(thread.subagents, thread.crew) }
       : {}),
