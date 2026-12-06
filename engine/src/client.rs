@@ -90,6 +90,10 @@ pub struct Client {
     /// The Copy its calls name beside their Project (ADR 0145, decision
     /// 7); none for the Project's own folder.
     copy: Option<String>,
+    /// The Copy it runs in, for an Agent's shell under its Harness's pass,
+    /// which names none: what its calls of a Project's module name when
+    /// they name no other (ADR 0145, decision 10).
+    here: Option<String>,
 }
 
 impl Client {
@@ -102,7 +106,11 @@ impl Client {
         }
         if let Some(pass) = Pass::from_env()? {
             pass.meant(places)?;
-            return Client::connect_as(&pass).await;
+            let client = Client::connect_as(&pass).await?;
+            return Ok(Client {
+                here: here(places),
+                ..client
+            });
         }
         crate::control::connect(places).await
     }
@@ -162,6 +170,7 @@ impl Client {
             machine: None,
             apps: Vec::new(),
             copy: None,
+            here: None,
         }
     }
 
@@ -384,7 +393,7 @@ impl Client {
             id,
             method: method.to_owned(),
             project,
-            copy: self.copy.clone(),
+            copy: (self.copy.clone()).or_else(|| self.here.clone().filter(|_| placed(method))),
             command: Some(command),
             not_after: None,
             params,
@@ -496,5 +505,36 @@ impl Client {
                 _ => {}
             }
         }
+    }
+}
+
+/// Whether `method` acts in a Project's folder, so that a Copy may be
+/// named for it: the kernel's own `projects.*` and `spaces.*`, and the
+/// window's, take none, as the window's `Engine.in` names none for them.
+fn placed(method: &str) -> bool {
+    !["projects.", "spaces.", "window."]
+        .iter()
+        .any(|prefix| method.starts_with(prefix))
+}
+
+/// The Copy of its Project this program runs in, under a pass that
+/// says which Project (`BANDA_PROJECT`, as a Harness's shells have).
+fn here(places: &Places) -> Option<String> {
+    let project = std::env::var(banda_kernel::PROJECT_VARIABLE).ok()?;
+    let folder = std::env::current_dir().ok()?;
+    banda_kernel::copy_at(&places.root, project.parse().ok()?, &folder)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_kernels_own_methods_and_the_windows_take_no_copy() {
+        assert!(placed("git.status"));
+        assert!(placed("workspaces.open_pane"));
+        assert!(!placed("projects.list"));
+        assert!(!placed("spaces.list"));
+        assert!(!placed("window.panes"));
     }
 }

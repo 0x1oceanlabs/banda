@@ -323,7 +323,7 @@ impl Call {
         }
     }
 
-    /// The call, of a caller whose pass names the Copy `copy`.
+    /// The call, of a caller that works in the Copy `copy`.
     pub(crate) fn working_in(self, copy: Option<String>) -> Self {
         Self {
             works_in: copy,
@@ -331,8 +331,10 @@ impl Call {
         }
     }
 
-    /// The Copy its caller's pass names, where its session works (ADR
-    /// 0145); none for a caller in no Copy. For a module of the machine,
+    /// The Copy its caller works in (ADR 0145): the one its pass names,
+    /// where its session works, else, for a pass that names none, as a
+    /// Harness's shells', the Copy of its Project the call names, where
+    /// they run. None for a caller in no Copy. For a module of the machine,
     /// whose calls are in no Copy themselves.
     pub fn works_in(&self) -> Option<&str> {
         self.works_in.as_deref()

@@ -319,7 +319,12 @@ same PR.
 - **`banda call --copy <name>`** names a Copy of the call's Project
   (ADR 0145): the method acts in the Copy's folder, as `banda call
   git.status --project <id> --copy <name>` reads the Copy's changes.
-  `projects.copy` makes one and `projects.copies` lists them.
+  `projects.copy` makes one and `projects.copies` lists them. Run by an
+  Agent's shell in a Copy of its Project (`~/Banda/copies/<project>/<name>`),
+  under its Harness's pass, which names none, every `banda` call of a
+  Project's module names that Copy when it names no other (`client.rs`,
+  `here`, by the kernel's `copy_at`). To act in the Project's own folder,
+  run it from outside the Copy.
 - **`banda call <method> ['<params>']`** takes the method's parameters
   as a JSON object after its name, `banda call agents.task
   '{"task": "<id>"}'`, or by name, `--params '<params>'`; none is `{}`.
