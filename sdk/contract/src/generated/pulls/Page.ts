@@ -48,4 +48,13 @@ more: Array<Step>,
 /**
  * The commit its branch stands at: a merge lands only this one.
  */
-head_oid: string, };
+head_oid: string, 
+/**
+ * The commit its base branch is at: its files are what `head_oid`
+ * changed since it left this one, as its Code shows them.
+ */
+base_oid: string, 
+/**
+ * How many files it changes.
+ */
+files: number, };

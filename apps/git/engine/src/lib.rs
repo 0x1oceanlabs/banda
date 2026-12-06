@@ -148,6 +148,10 @@ banda_kernel::methods! {
         call refs(RefsAsk) -> Vec<Ref>, Read;
         /// The commits on the branch since it left its base, newest first.
         call commits(CommitsAsk) -> Vec<Commit>, Read;
+        /// The repositories on github.com the folder's remotes are, by
+        /// their page's address: a link to a commit of one opens in the
+        /// Diff, and one of another repository in the browser.
+        call repos(Nothing) -> Vec<String>, Read;
         /// A file's text before and after a scope, to show the lines its
         /// diff leaves out.
         call contents(ContentsAsk) -> Contents, Read;
@@ -287,6 +291,11 @@ impl Git {
 
     async fn commits(&self, call: Call, ask: CommitsAsk) -> Result<Vec<Commit>, Refusal> {
         refs::commits(&Repo::open(call.project()).await?, ask).await
+    }
+
+    async fn repos(&self, call: Call, _: Nothing) -> Result<Vec<String>, Refusal> {
+        let repos = Repo::open(call.project()).await?.repos().await?;
+        Ok(repos.into_iter().map(|(_, web)| web).collect())
     }
 
     async fn contents(&self, call: Call, ask: ContentsAsk) -> Result<Contents, Refusal> {

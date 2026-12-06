@@ -55,7 +55,7 @@ pub(crate) struct Sides {
 fn work_tree(scope: &Scope) -> Option<bool> {
     match scope {
         Scope::Changes { .. } | Scope::Uncommitted | Scope::Unstaged => Some(true),
-        Scope::Staged | Scope::Commit { .. } => Some(false),
+        Scope::Staged | Scope::Commit { .. } | Scope::Compare { .. } => Some(false),
         Scope::Turn { .. } => None,
     }
 }
@@ -104,8 +104,8 @@ pub(crate) async fn sides(
             cached: true,
             ..tree(repo.head_or_empty(head).await?)
         },
-        Scope::Commit { sha } => {
-            let commit = repo.commit(sha).await?;
+        Scope::Commit { sha, from } => {
+            let commit = repo.commits_from(&[sha], from.as_deref()).await?.remove(0);
             let from = match repo.parent(&commit).await? {
                 Some(parent) => parent,
                 None => repo.empty_tree().await?,
@@ -113,6 +113,14 @@ pub(crate) async fn sides(
             Sides {
                 to: Some(commit),
                 ..tree(from)
+            }
+        }
+        Scope::Compare { base, head, from } => {
+            let mut both = repo.commits_from(&[base, head], from.as_deref()).await?;
+            let (head, base) = (both.remove(1), both.remove(0));
+            Sides {
+                to: Some(head.clone()),
+                ..tree(repo.left_at(&base, &head).await?)
             }
         }
         Scope::Turn { thread, turn } => {

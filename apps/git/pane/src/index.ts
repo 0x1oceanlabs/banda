@@ -2,6 +2,8 @@
  * Thread's details card, and its two keys, as T3 Code's. */
 import type { ProjectId } from "@banda/contract"
 import { type Action, defineModule } from "@banda/ui/module"
+import { paneOf } from "@banda/ui/pane"
+import { codeOf } from "./code"
 import { PICKER } from "./BranchPicker"
 import { diffOn, gitDetails } from "./Details"
 import { diffPane } from "./DiffPane"
@@ -38,11 +40,53 @@ const switchBranch: Action = {
   run: (window) => window.run("agents.task.details", { part: PICKER }),
 }
 
+/** What a link to a commit or a compare on GitHub runs (ADR 0154,
+ * decisions 4 and 7): of a repository a remote of the Project's folder
+ * is, the Project's Diff in that scope, right of the Pane and with the
+ * focus left there; of another, the browser, as git fetches only from
+ * the folder's own remotes. */
+const openCode: Action = {
+  id: "git.code",
+  title: "Show a commit or a compare",
+  section: "Panes",
+  unlisted: true,
+  run: (window, args = {}) => {
+    const { address, project } = args
+    if (typeof address !== "string") return
+    const scope = codeOf(address)
+    const elsewhere = () => window.run("link.open", { url: address })
+    if (!scope || typeof project !== "string") return elsewhere()
+    const id = project as ProjectId
+    const ours = (repos: unknown) =>
+      Array.isArray(repos) &&
+      repos.some(
+        (repo) =>
+          typeof repo === "string" &&
+          repo.toLowerCase() === scope.from?.toLowerCase()
+      )
+    window
+      .sessionOf(id)
+      .call("git.repos", {}, { project: id })
+      .then(
+        (repos) =>
+          ours(repos)
+            ? window.open(paneOf(diffPane, { scope, file: null }), id, {
+                focus: false,
+                again: false,
+                update: true,
+              })
+            : elsewhere(),
+        elsewhere
+      )
+  },
+}
+
 export const git = defineModule({
   id: "git",
   engine: true,
   panes: [diffPane],
-  actions: [toggleDiff, switchBranch],
+  actions: [toggleDiff, switchBranch, openCode],
+  links: [{ claims: (url) => codeOf(url.href) !== null, action: "git.code" }],
   slots: [gitDetails],
   // What a card's run tells the Person, when no card is in sight.
   start: keepWindow,

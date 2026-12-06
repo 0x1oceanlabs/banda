@@ -64,7 +64,11 @@ drawn.
    - **Checks**: each check, its time, and on a failed one "Fix with the
      Agent".
    - **Code**: the PR's files in the Diff Banda has (ADR 0034, decision
-     2), its comments on lines going to the Agent as today.
+     2), its comments on lines going to the Agent as today. The tab
+     opens git's Diff beside the PR, not in it: `pulls` names the
+     address `…/compare/<base>...<head>` of its two commits, which git
+     claims and shows in its Compare scope, fetching what the folder
+     lacks. `pulls` draws no diff and names no git (Roma, 2026-12-06).
    - It reads all of it through the Person's `gh`, as `pulls` reads
      today (ADR 0076, decision 2).
 
@@ -76,9 +80,13 @@ drawn.
    - A check failed: **Fix with the Agent**. Conflicts: **Resolve with
      the Agent**. A review asked for changes: **Answer with the
      Agent**. Each writes its words into the composer of the Task the
-     PR is linked to, and with none into a New Task of the Project: the
-     Person reads them and sends, and nothing is sent by itself (Roma,
-     2026-12-04, on the mock `git-links/flow`).
+     PR is linked to, the one its Agent worked in last where there are
+     more, and with none into a New Task of the Project: the Person
+     reads them and sends, and nothing is sent by itself (Roma,
+     2026-12-04, on the mock `git-links/flow`; 2026-12-06).
+   - A check failed that the branch does not require, and GitHub lets
+     it merge: the button stays Fix, and `⋯` holds **Merge anyway…**,
+     whose question names what failed (Roma, 2026-12-06).
    - A review is required: no button, and the reason says who is
      waited for. A draft: **Ready for review**. Merged: **Delete
      branch**. Closed: **Reopen**. A repository the Person may not
@@ -103,7 +111,12 @@ drawn.
 7. **A commit opens the Diff**, `git.diff` in its Commit scope, with its
    message, author and time over the files, and the PR it is in. A
    commit the folder lacks is fetched first; one GitHub lacks too says
-   so. No Pane of its own.
+   so. No Pane of its own. git claims the addresses of a commit and of
+   a compare of two commits on github.com, of a repository a remote of
+   the Project's folder is, and fetches from that remote as Banda's own
+   git, not the Person's, as a read is; another repository's, another
+   host's and a compare of branches open in the browser until asked for
+   (Roma, 2026-12-06).
 
 8. **An Agent opens them too**: `pulls.pull` and `pulls.issue` join the
    kinds `open_pane` takes, with `{number}` alone: they show, and what
@@ -123,4 +136,6 @@ other than GitHub, T3 Code's Guide.
 
 **Steps**, each a PR tried in the window: (1) the links, their claim and
 the card, and `pulls.pull` with Summary alone; (2) Checks and Code;
-(3) the button and `⋯`; (4) `pulls.issue`; (5) commits.
+(3) the button and `⋯`; (4) `pulls.issue`; (5) commits. As built:
+Code and commits came together, after (3), as one road; then "…with
+the Agent" (3b), then (4) (Roma, 2026-12-06).

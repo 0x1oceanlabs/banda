@@ -5,6 +5,14 @@ changes, and the diff against a base, the last commit or the index; it
 stages, unstages and reverts them, commits, pushes and pulls, and switches
 and makes branches.
 
+A link to a commit or a compare of two commits on github.com opens the
+Diff in that scope (ADR 0154, decisions 4 and 7): the module claims those
+addresses (`pane/src/code.ts`) of a repository one of the folder's
+remotes is (`git.repos`), and leaves another's to the browser. A commit
+the folder lacks is fetched from that remote, as Banda's own git and not
+the Person's (`Repo::commits_from`). A pull request's Code tab is such a
+compare.
+
 ## Where things are
 
 - **`engine/`**, its part in the engine. The head of `engine/src/lib.rs`

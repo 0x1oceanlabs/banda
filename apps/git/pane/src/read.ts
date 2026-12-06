@@ -109,8 +109,13 @@ export function useDiffRead(
   useChanged(front, (now) => now && again())
   // And, while in front, as the folder changes under it as the card sees
   // it: a commit, a pull or a switch from the card or a terminal, a file
-  // written. A turn's or a commit's changes stay what they were.
-  const follows = front && scope.kind !== "turn" && scope.kind !== "commit"
+  // written. A turn's, a commit's or a compare's changes stay what they
+  // were.
+  const follows =
+    front &&
+    scope.kind !== "turn" &&
+    scope.kind !== "commit" &&
+    scope.kind !== "compare"
   const status = useGitStatus(engine, project, follows)
   const seen = useMemo(() => {
     if (!status) return null

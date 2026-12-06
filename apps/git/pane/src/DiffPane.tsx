@@ -408,5 +408,6 @@ const EMPTY: Record<Scope["kind"], string> = {
   unstaged: "Everything changed is staged.",
   staged: "Nothing is staged.",
   commit: "This commit changes no files.",
+  compare: "These commits change no files.",
   turn: "This turn changed no files.",
 }

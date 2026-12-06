@@ -184,6 +184,8 @@ const GIVEN: Record<
             more: [{ kind: "close" }],
             ways: ["squash"],
             head_oid: "a1",
+            base_oid: "b2",
+            files: 1,
           }
         : undefined,
     gestures: {

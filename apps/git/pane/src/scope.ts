@@ -13,7 +13,13 @@ export type Scope =
   /** The work tree against the index: what is not staged yet. */
   | { kind: "unstaged" }
   | { kind: "staged" }
-  | { kind: "commit"; sha: string; subject: string }
+  /** One commit; `from`, the repository on GitHub it is fetched from
+   * where the folder lacks it, as a link to it names it. */
+  | { kind: "commit"; sha: string; subject: string; from?: string }
+  /** What `head` changed since it left `base`, as a pull request's files
+   * (ADR 0154, decision 4); fetched from `from` where the folder lacks
+   * them. */
+  | { kind: "compare"; base: string; head: string; from?: string }
   /** What one turn of a Thread changed: from its checkpoints, or from
    * its tool calls where git kept none; `title` is the start of the
    * message that asked for it. */
@@ -37,6 +43,8 @@ export function labelOf(scope: Scope): string {
       return "Staged"
     case "commit":
       return scope.subject || `Commit ${scope.sha.slice(0, 7)}`
+    case "compare":
+      return `${scope.base.slice(0, 7)}…${scope.head.slice(0, 7)}`
     case "turn":
       return scope.title || "Turn"
   }

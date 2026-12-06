@@ -130,8 +130,23 @@ pub enum Scope {
     /// The index against `HEAD`: what a commit would take.
     Staged,
     /// One commit against its first parent; the first commit against
-    /// nothing.
-    Commit { sha: String },
+    /// nothing. One the folder lacks is fetched from `from` first.
+    Commit {
+        sha: String,
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from: Option<String>,
+    },
+    /// What `head` changed since it left `base`, as a pull request's
+    /// files show it (`base...head`; ADR 0154, decision 4). Commits the
+    /// folder lacks are fetched from `from` first.
+    Compare {
+        base: String,
+        head: String,
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from: Option<String>,
+    },
     /// What a turn of an Agent's changed: the work tree as the turn began
     /// against how it ended, or against now while it runs. Only a turn
     /// with a checkpoint has it.

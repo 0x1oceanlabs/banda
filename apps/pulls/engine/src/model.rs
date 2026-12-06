@@ -330,6 +330,11 @@ pub struct Page {
     pub more: Vec<Step>,
     /// The commit its branch stands at: a merge lands only this one.
     pub head_oid: String,
+    /// The commit its base branch is at: its files are what `head_oid`
+    /// changed since it left this one, as its Code shows them.
+    pub base_oid: String,
+    /// How many files it changes.
+    pub files: u32,
 }
 
 /// What the Pane's one button does next, with the words beside it.
