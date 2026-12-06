@@ -68,8 +68,8 @@ const METHODS_JSON: &str = r#"{
 }
 "#;
 
-/// Writes a new App named `id` in `folder`, which is not there yet.
-pub fn write(folder: &Path, id: &str) -> Result<(), Refusal> {
+/// The name of a new App named `id`, whose `folder` is not there yet.
+fn named(folder: &Path, id: &str) -> Result<String, Refusal> {
     if !is_id(id) {
         return Err(Refusal::invalid(format!(
             "{id:?} cannot be an App's id: it is lowercase letters that Banda does not keep for itself, as \"clients\"."
@@ -81,7 +81,55 @@ pub fn write(folder: &Path, id: &str) -> Result<(), Refusal> {
             folder.display()
         )));
     }
-    let name = format!("{}{}", id[..1].to_uppercase(), &id[1..]);
+    Ok(format!("{}{}", id[..1].to_uppercase(), &id[1..]))
+}
+
+/// Writes `files` in `folder`, each by its path in it.
+fn written(folder: &Path, files: &[(String, String)]) -> Result<(), Refusal> {
+    let wrote = || -> std::io::Result<()> {
+        for (file, text) in files {
+            let path = folder.join(file);
+            std::fs::create_dir_all(path.parent().unwrap_or(folder))?;
+            std::fs::write(path, text)?;
+        }
+        Ok(())
+    };
+    wrote().map_err(|error| {
+        Refusal::invalid(format!(
+            "{} could not be written: {error}.",
+            folder.display()
+        ))
+    })
+}
+
+/// Writes in `folder`, which is not there yet, the App named `id` that is
+/// the MCP server `command` starts, with its `args`: an `app.toml` alone
+/// (ADR 0148, decision 6). Its tools are the server's, read as it is
+/// installed. What it is for names no arg: every Agent reads that.
+pub fn server(folder: &Path, id: &str, command: &str, args: &[String]) -> Result<(), Refusal> {
+    let name = named(folder, id)?;
+    let said = |text: &str| toml::Value::String(text.to_owned()).to_string();
+    let args: Vec<_> = args.iter().map(|arg| said(arg)).collect();
+    let manifest = format!(
+        "# An MCP server as an App: the tools its server lists are its tools,\n\
+         # `{id}_…`, every Agent's on this machine. After a change here, install\n\
+         # it again: `banda app install` in this folder.\n\
+         id = \"{id}\"\nname = \"{name}\"\n\
+         about = {}\n\
+         version = \"0.1.0\"\napi = 1\n\n\
+         [mcp]\ncommand = {}\nargs = [{}]\n",
+        said(&format!(
+            "The tools of the MCP server that {command} starts."
+        )),
+        said(command),
+        args.join(", "),
+    );
+    written(folder, &[(MANIFEST.to_owned(), manifest)])
+}
+
+/// Writes a new App named `id` in `folder`, which is not there yet.
+pub fn write(folder: &Path, id: &str) -> Result<(), Refusal> {
+    let name = named(folder, id)?;
     let manifest = format!(
         "# What this App is, as Banda reads it. Its methods are in {METHODS}, its\n\
          # tables in {MIGRATIONS}/, one step a file, and its code in the entry.\n\
@@ -101,18 +149,7 @@ pub fn write(folder: &Path, id: &str) -> Result<(), Refusal> {
         (format!("{MIGRATIONS}/001.sql"), step),
         ("worker.mjs".to_owned(), worker),
     ];
-    let wrote = || -> std::io::Result<()> {
-        std::fs::create_dir_all(folder.join(MIGRATIONS))?;
-        files
-            .iter()
-            .try_for_each(|(file, text)| std::fs::write(folder.join(file), text))
-    };
-    wrote().map_err(|error| {
-        Refusal::invalid(format!(
-            "{} could not be written: {error}.",
-            folder.display()
-        ))
-    })
+    written(folder, &files)
 }
 
 #[cfg(test)]
@@ -139,5 +176,24 @@ mod tests {
         let other = dir.path().join("other");
         assert_eq!(write(&other, "My App").unwrap_err().code, Code::Invalid);
         assert_eq!(write(&other, "kernel").unwrap_err().code, Code::Invalid);
+    }
+
+    #[test]
+    fn an_mcp_server_is_written_as_an_app_whatever_its_command_holds() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("notes");
+        let args = ["-y".to_owned(), r#"a "quoted" \path"#.to_owned()];
+        server(&folder, "notes", "npx", &args).unwrap();
+        let app = Folder::read(&folder).unwrap();
+        assert_eq!((&*app.id, &*app.name), ("notes", "Notes"));
+        let mcp = app.mcp.unwrap();
+        assert_eq!((&*mcp.command, &mcp.args[..]), ("npx", &args[..]));
+        assert_eq!(app.about, "The tools of the MCP server that npx starts.");
+
+        let conflict = server(&folder, "notes", "npx", &[]).unwrap_err();
+        assert_eq!(conflict.code, Code::Conflict);
+        let other = dir.path().join("other");
+        let invalid = server(&other, "My App", "npx", &[]).unwrap_err();
+        assert_eq!(invalid.code, Code::Invalid);
     }
 }

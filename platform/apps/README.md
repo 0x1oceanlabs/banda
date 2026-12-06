@@ -114,7 +114,11 @@ this machine (ADR 0126).
   again when it has ended. A tool's text is its answer, its images go on
   as `banda mcp` gives pictures, and a result that says it is an error is
   a refusal in the tool's words. An App may be an MCP server alone, with
-  no entry, methods or tables: `engine/tests/folders/echo` is one. Not
+  no entry, methods or tables: `engine/tests/folders/echo` is one, and
+  `banda app install --mcp <id> -- <command> [args]` writes such a
+  folder, `<id>` where it runs, and installs it (decision 6): any MCP
+  server is an App by one command, and the folder stays, to change and
+  install again. Not
   built yet, and refused by name: `url`, a server at an address, and
   `per = "task"`, one started for each Task. A tool has ten minutes to
   answer: one that does not is refused as one that may have run, and its
