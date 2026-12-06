@@ -88,6 +88,7 @@ fn string(value: &serde_json::Value, key: &str) -> Option<String> {
     let said = value.get(key)?.as_str()?.trim();
     (!said.is_empty()).then(|| said.to_owned())
 }
+
 /// What the Harness said it can do with sessions.
 #[derive(Clone, Copy)]
 struct Agreed {
@@ -101,6 +102,9 @@ struct Agreed {
     forks: bool,
     /// It closes a session (`session/close`).
     closes: bool,
+    /// It takes a system prompt as a session opens, appended to its own
+    /// (`sessionCapabilities.systemPrompt`, ADR 0165).
+    prompts: bool,
 }
 
 /// A Thread's session open in a Harness process, and the pass it was
@@ -679,6 +683,7 @@ fn agreed(answer: &acp::InitializeResponse) -> Agreed {
         images: capabilities.prompt_capabilities.image,
         forks: capabilities.session_capabilities.fork.is_some(),
         closes: capabilities.session_capabilities.close.is_some(),
+        prompts: capabilities.session_capabilities.system_prompt.is_some(),
         steers: steering
             .and_then(|steering| steering.get("supported"))
             .and_then(serde_json::Value::as_bool)

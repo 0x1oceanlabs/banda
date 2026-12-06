@@ -1046,7 +1046,8 @@ impl Drop for Ends {
 }
 
 /// `banda mcp` as a Harness runs it: the command, arguments and
-/// environment a session was given.
+/// environment a session was given. The fake agent takes a system prompt,
+/// so its sessions' `banda mcp` is told it took Banda's facts (ADR 0165).
 struct Mcp {
     child: Child,
     stdin: ChildStdin,
@@ -1056,9 +1057,9 @@ struct Mcp {
 impl Mcp {
     fn start(server: &Value) -> Mcp {
         assert_eq!(server["name"], "banda");
-        assert_eq!(server["args"], json!(["mcp"]));
+        assert_eq!(server["args"], json!(["mcp", "--told"]));
         let mut command = Command::new(text(&server["command"]));
-        command.args(["mcp"]).env("BANDA_LOG", "warn");
+        command.args(["mcp", "--told"]).env("BANDA_LOG", "warn");
         for variable in server["env"].as_array().unwrap() {
             command.env(text(&variable["name"]), text(&variable["value"]));
         }
@@ -1142,7 +1143,7 @@ fn an_agent_reaches_banda_through_banda_mcp() {
     let welcome = mcp.ask(1, "initialize", hello)["result"].clone();
     assert_eq!(welcome["protocolVersion"], "2025-06-18");
     assert_eq!(welcome["serverInfo"]["name"], "banda");
-    assert_eq!(text(&welcome["instructions"]), banda_skill::brief());
+    assert_eq!(text(&welcome["instructions"]), banda_skill::told());
     // A notification gets no answer: the next line answers the ping.
     mcp.tell(json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }));
     assert_eq!(mcp.ask(2, "ping", json!({}))["result"], json!({}));

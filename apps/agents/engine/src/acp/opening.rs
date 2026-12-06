@@ -110,19 +110,31 @@ struct Given {
     ///   folder's settings, hooks, `CLAUDE.md` or `.mcp.json` servers.
     ///   Codex's process is told by its variable, `BANDA_UNTRUSTED`.
     meta: Option<acp::Meta>,
+    /// What Banda tells the Agent, as its session's system prompt
+    /// appended to its Harness's own (ADR 0165, decision 2): only with
+    /// `banda mcp`, which then says the short `instructions` (`--told`).
+    prompt: Option<acp::SystemPrompt>,
 }
 
 impl Given {
-    fn of(banda: Option<Program>, trusted: bool) -> Given {
+    fn of(banda: Option<Program>, trusted: bool, told: Option<String>) -> Given {
         let mut options = serde_json::Map::new();
         if !trusted {
             options.insert("settingSources".to_owned(), serde_json::json!(["user"]));
         }
-        let mut servers = Vec::new();
+        let (mut servers, mut prompt) = (Vec::new(), None);
         if let Some(Program {
-            program, args, env, ..
+            program,
+            mut args,
+            env,
+            ..
         }) = banda
         {
+            if let Some(told) = told {
+                args.push("--told".to_owned());
+                let text = acp::ContentBlock::Text(acp::TextContent::new(told));
+                prompt = Some(acp::SystemPrompt::new(vec![text]));
+            }
             options.insert("env".to_owned(), serde_json::json!(env));
             let variables = env.into_iter();
             let server = acp::McpServerStdio::new("banda", program).args(args).env(
@@ -136,7 +148,11 @@ impl Given {
             let claude = serde_json::json!({ "options": options });
             acp::Meta::from_iter([("claudeCode".to_owned(), claude)])
         });
-        Given { servers, meta }
+        Given {
+            servers,
+            meta,
+            prompt,
+        }
     }
 
     /// A Thread's session also asks Claude Code for the raw frames Crews
@@ -160,7 +176,8 @@ impl Connection {
     /// [`Session::close`]. It loads what the Project's folder names only
     /// as the Thread's own would.
     pub async fn aside(self: &Arc<Self>, folder: &Path) -> Result<Session, Ending> {
-        let new = acp::NewSessionRequest::new(folder).meta(Given::of(None, self.trusted).meta);
+        let given = Given::of(None, self.trusted, None);
+        let new = acp::NewSessionRequest::new(folder).meta(given.meta);
         let made = self.open(new, "open a session").await?;
         let options = made.config_options.unwrap_or_default();
         opened(&self.learned, &made.session_id, options, folder);
@@ -174,8 +191,9 @@ impl Connection {
     /// this one opened; otherwise a new one opens. A
     /// session that opens, either way, gets `banda()`, the `banda mcp` its
     /// Agent reaches Banda through, as a stdio MCP server, its pass for
-    /// the Agent's shell, and, in a Project not trusted, only the Person's
-    /// own settings ([`Given`]).
+    /// the Agent's shell, and what Banda tells its Agent as its system
+    /// prompt where the Harness takes one; and, in a Project not trusted,
+    /// only the Person's own settings ([`Given`]).
     pub async fn session(
         self: &Arc<Self>,
         thread: ThreadId,
@@ -183,7 +201,7 @@ impl Connection {
         roots: &[PathBuf],
         earlier: Option<&Evidence>,
         kin: &(dyn Fn(&str) -> bool + Sync),
-        banda: impl FnOnce() -> Option<(Program, Pass)>,
+        banda: impl FnOnce() -> Option<(Program, Pass, String)>,
     ) -> Result<(Session, Opened), Ending> {
         let mut sessions = self.sessions.lock().await;
         // A session to fork goes before one open here, which knows more;
@@ -195,8 +213,12 @@ impl Connection {
         {
             return Ok((Session::new(self, session.clone()), Opened::Known));
         }
-        let (program, pass) = banda().unzip();
-        let given = Given::of(program, self.trusted).with_raw_frames();
+        let (program, pass, told) = match banda() {
+            Some((program, pass, told)) => (Some(program), Some(pass), Some(told)),
+            None => (None, None, None),
+        };
+        let told = told.filter(|_| self.agreed.prompts);
+        let given = Given::of(program, self.trusted, told).with_raw_frames();
         if let Some((
             earlier,
             ForkAt {
@@ -213,6 +235,7 @@ impl Connection {
             let fork = acp::ForkSessionRequest::new(earlier.session.clone(), folder)
                 .additional_directories(roots.to_vec())
                 .mcp_servers(given.servers)
+                .system_prompt(given.prompt)
                 .meta(forked_at(given.meta.unwrap_or_default(), message));
             let made = self.open(fork, "fork this Task's conversation").await?;
             let (session, options) = ((made.session_id, pass), made.config_options);
@@ -228,6 +251,7 @@ impl Connection {
         let new = acp::NewSessionRequest::new(folder)
             .additional_directories(roots.to_vec())
             .mcp_servers(given.servers)
+            .system_prompt(given.prompt)
             .meta(given.meta);
         let made = self.open(new, "open a session").await?;
         let (session, options) = ((made.session_id, pass), made.config_options);
@@ -298,6 +322,7 @@ impl Connection {
             let resume = acp::ResumeSessionRequest::new(session.clone(), folder)
                 .additional_directories(roots.to_vec())
                 .mcp_servers(given.servers.clone())
+                .system_prompt(given.prompt.clone())
                 .meta(given.meta.clone());
             let asked = self.process.cx().send_request(resume).block_task();
             timeout(OPENING, asked)
@@ -307,6 +332,7 @@ impl Connection {
             let load = acp::LoadSessionRequest::new(session.clone(), folder)
                 .additional_directories(roots.to_vec())
                 .mcp_servers(given.servers.clone())
+                .system_prompt(given.prompt.clone())
                 .meta(given.meta.clone());
             let asked = self.process.cx().send_request(load).block_task();
             timeout(OPENING, asked)
@@ -346,7 +372,7 @@ mod tests {
         ]);
         let mut banda = Program::harness("/bin/banda", vec!["mcp".to_owned()], Holes::default());
         banda.env = env.clone();
-        let given = Given::of(Some(banda), true);
+        let given = Given::of(Some(banda), true, None);
         let [acp::McpServer::Stdio(server)] = &given.servers[..] else {
             panic!("one stdio server: {:?}", given.servers);
         };
@@ -363,9 +389,32 @@ mod tests {
         );
         assert_eq!(forked["jetbrains"]["air"]["fork"]["messageId"], "m1");
 
-        let none = Given::of(None, true);
+        let none = Given::of(None, true, None);
         assert!(none.servers.is_empty());
         assert_eq!(none.meta, None, "no pass, no _meta");
+    }
+
+    #[test]
+    fn what_banda_tells_goes_as_the_system_prompt_and_banda_mcp_says_it_less() {
+        let banda = Program::harness("/bin/banda", vec!["mcp".to_owned()], Holes::default());
+        let given = Given::of(Some(banda.clone()), true, Some("# Banda".to_owned()));
+        let [acp::McpServer::Stdio(server)] = &given.servers[..] else {
+            panic!("one stdio server: {:?}", given.servers);
+        };
+        assert_eq!(server.args, ["mcp", "--told"]);
+        let prompt = serde_json::to_value(given.prompt).unwrap();
+        let appended =
+            json!({ "mode": "append", "content": [{ "type": "text", "text": "# Banda" }] });
+        assert_eq!(prompt, appended);
+
+        let untold = Given::of(Some(banda), true, None);
+        let [acp::McpServer::Stdio(server)] = &untold.servers[..] else {
+            panic!("one stdio server: {:?}", untold.servers);
+        };
+        assert_eq!(server.args, ["mcp"], "the brief, as its instructions");
+        assert!(untold.prompt.is_none());
+        let aside = Given::of(None, true, Some("# Banda".to_owned()));
+        assert!(aside.prompt.is_none(), "no banda mcp, no words of Banda's");
     }
 
     #[test]
@@ -373,11 +422,13 @@ mod tests {
         let env = BTreeMap::from([("BANDA_TOKEN".to_owned(), "f00d".to_owned())]);
         let mut banda = Program::harness("/bin/banda", vec!["mcp".to_owned()], Holes::default());
         banda.env = env.clone();
-        let trusted = Given::of(Some(banda.clone()), true).meta.map(Value::Object);
+        let trusted = Given::of(Some(banda.clone()), true, None)
+            .meta
+            .map(Value::Object);
         let options = &trusted.unwrap()["claudeCode"]["options"];
         assert_eq!(options.get("settingSources"), None, "Claude Code's own");
 
-        let given = Given::of(Some(banda), false);
+        let given = Given::of(Some(banda), false, None);
         assert_eq!(given.servers.len(), 1, "it reaches Banda all the same");
         let meta = Value::Object(given.meta.unwrap());
         let only = json!({ "env": env, "settingSources": ["user"] });
@@ -389,7 +440,7 @@ mod tests {
             json!(["user"])
         );
 
-        let aside = Given::of(None, false).meta.map(Value::Object);
+        let aside = Given::of(None, false, None).meta.map(Value::Object);
         assert_eq!(
             aside,
             Some(json!({ "claudeCode": { "options": { "settingSources": ["user"] } } })),

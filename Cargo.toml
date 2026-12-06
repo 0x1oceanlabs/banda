@@ -15,7 +15,7 @@ publish = false
 ab_glyph = "0.2.32"
 # A sub-agent's session and its updates come only behind `unstable_subagents`
 # (ADR 0103, decision 7).
-agent-client-protocol = { version = "3.6.0", features = ["unstable_session_fork", "unstable_subagents"] }
+agent-client-protocol = { version = "3.6.0", features = ["unstable_session_fork", "unstable_session_system_prompt", "unstable_subagents"] }
 async-trait = "0.1"
 base64 = "0.22"
 calamine = "0.38"
