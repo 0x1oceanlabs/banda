@@ -174,7 +174,10 @@ PR.
   message the turn cannot take, as when it just ended or a Person stopped
   it, waits for its own turn instead; a Harness that cannot steer stops its
   turn for it, and says so. A message sent into a turn whose Harness still
-  starts waits for the turn to begin.
+  starts waits for the turn to begin. A Person reaches the Agent so in
+  any turn that runs while the queue goes on, whoever opened it: one
+  Banda opened by telling the Agent (ADR 0159) takes the message as their
+  own does, and the Agent's own takes it as a turn that takes it over.
 - **The queue shows after the Thread.** A waiting message can be changed
   (`agents.edit`), taken back (`agents.withdraw`) or sent now into the
   running turn (`agents.steer`). It reads where its turn starts. A Person's

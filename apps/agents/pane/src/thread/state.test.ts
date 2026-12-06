@@ -720,7 +720,10 @@ test("what the Agent does by itself is a turn its notice starts", () => {
   expect(ids(goes)).toEqual(["m1", "r1", "n", "r2"])
   expect(waiting(goes)).toEqual([])
   expect(running(goes)?.id).toBe("u2")
-  expect(steerable(goes)).toBe(false)
+  // A message sent now reaches it: a turn that takes it over.
+  expect(steerable(goes)).toBe(true)
+  const held = event("thread.held", { thread: "t", held: true })
+  expect(steerable(apply(goes, held))).toBe(false)
   const cut = apply(
     goes,
     event("turn.ended", { turn: "u2", state: "interrupted" })

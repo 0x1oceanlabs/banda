@@ -257,19 +257,19 @@ function withCan(state: ThreadState): ThreadState {
   )
   const turns = state.turns.map((turn) => {
     const its = counted.filter((t) => t.message === turn.message)
-    const byItself = notices.has(turn.message)
+    const byNotice = notices.has(turn.message)
     const waits = turn.state === "queued"
     const fork = !works && !lanes && !waits && turn.state !== "withdrawn"
     const can: Can = {
       stop: waits || turn.state === "running",
       retry:
-        !byItself &&
+        !byNotice &&
         (turn.state === "failed" || turn.state === "interrupted") &&
         begun === turn.id &&
         its.at(-1)?.id === turn.id,
       edit: waits && its[0]?.id === turn.id,
       withdraw: waits,
-      steer: turn.state === "running" && !state.held && !byItself,
+      steer: turn.state === "running" && !state.held,
       fork,
       rewind:
         fork &&
@@ -735,8 +735,9 @@ export function running(state: ThreadState): TurnView | undefined {
   return state.turns.findLast((turn) => turn.state === "running")
 }
 
-/** Whether a message sent now goes into the turn that runs, as the
- * engine says (`Can.steer`). */
+/** Whether a message sent now reaches the Agent as it works, as the
+ * engine says (`Can.steer`): a turn runs, whoever opened it, and the
+ * queue is not held. */
 export function steerable(state: ThreadState): boolean {
   return running(state)?.can.steer ?? false
 }

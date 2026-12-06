@@ -1690,6 +1690,41 @@ async fn news_joins_a_told_turn_that_waits_and_ten_in_a_row_is_the_most() {
     world.until(&thread, |v| v.turns.len() == 13).await;
 }
 
+/// A Person reaches the Agent in a turn Banda opened too: a message that
+/// waits is sent now into it, as into a turn of their own.
+#[tokio::test]
+async fn a_message_sent_now_joins_a_turn_banda_opened() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (thread, _) = world.finish(None, "hello").await;
+    let pull = "https://github.com/acme/app/pull/7";
+    let wait = json!({ "subject": pull, "thread": thread, "waits": true });
+    world.call(world.person(), "pulls.say", wait).await.unwrap();
+    let news = json!({ "subject": pull, "notice": "Update on #7: wait here." });
+    world.call(world.person(), "pulls.say", news).await.unwrap();
+    let view = world
+        .until(&thread, |v| {
+            texts(v).contains(&"message: Waiting.".to_owned())
+        })
+        .await;
+    let told = json!(view.turns[1].id);
+    assert_eq!(opened(root.path(), &told).0, "told");
+    assert!(view.turns[1].can.steer && !view.turns[1].can.retry);
+
+    let queued = world.send(Some(&thread), "after it").await;
+    assert_ne!(queued["turn"], told, "it waits for a turn of its own");
+    world
+        .on_turn("agents.steer", &queued["turn"])
+        .await
+        .unwrap();
+    let view = world
+        .until(&thread, |v| state(v, &told) == Some(TurnState::Done))
+        .await;
+    assert_eq!(state(&view, &queued["turn"]), Some(TurnState::Withdrawn));
+    assert_eq!(view.turns.len(), 3, "no turn of its own ran it");
+    assert_eq!(last_reply(&view), "message: Steered: after it.");
+}
+
 /// Which machine the Person writes from goes before the message only
 /// when it is not the one the session was told of, and the Thread shows
 /// the message as written (ADR 0122).
