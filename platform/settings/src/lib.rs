@@ -17,6 +17,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 pub mod accounts;
+mod get;
 mod person;
 mod write;
 // The tests' whole list names this crate as the keys' tests do, which read

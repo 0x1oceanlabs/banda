@@ -39,6 +39,9 @@ export type SectionFile = {
   /** Individual keys drawn by the section's Body or Foot. Other keys
    * still get their controls from the schema. */
   drawnKeys?: string[]
+  /** Its rows are the file's alone (ADR 0149): the section draws none of
+   * them, a search finds each, and the foot card counts them. */
+  rest?: boolean
   /** The rows of a `drawn` file a search still finds, in the words its
    * Body draws them with, and lands on there. */
   found?: Row[]

@@ -105,12 +105,25 @@ export function Settings({
   const keyed = useLookSettings()
   const problems = useLookProblems()
 
-  // A link's row comes into view, lit: in these settings alone.
+  // A link's row comes into view, lit: in these settings alone. A section
+  // that draws what it reads first, as Agents' cards, grows after: the
+  // row is brought back to the middle as it does, for a moment.
   useEffect(() => {
-    if (!at.key) return
-    root.current
-      ?.querySelector(`[data-key="${CSS.escape(at.key)}"]`)
-      ?.scrollIntoView({ block: "center" })
+    const page = root.current
+    if (!at.key || !page) return
+    const show = () =>
+      page
+        .querySelector(`[data-key="${CSS.escape(at.key!)}"]`)
+        ?.scrollIntoView({ block: "center" })
+    show()
+    const grows = new ResizeObserver(show)
+    for (const child of page.querySelectorAll("[data-settings-page]"))
+      grows.observe(child)
+    const done = setTimeout(() => grows.disconnect(), 1500)
+    return () => {
+      clearTimeout(done)
+      grows.disconnect()
+    }
   }, [at])
   // While the Pane has the focus, / searches (`settings.search`, ADR
   // 0071), but in a field; Esc in the search clears it, and only then
@@ -426,7 +439,10 @@ export function Settings({
             </div>
           )}
           <ScrollArea className="min-h-0 flex-1">
-            <div className="mx-auto flex max-w-2xl flex-col gap-4 px-6 py-6">
+            <div
+              data-settings-page=""
+              className="mx-auto flex max-w-2xl flex-col gap-4 px-6 py-6"
+            >
               {words ? (
                 <Rows>
                   {found.length === 0 ? (
@@ -483,11 +499,11 @@ export function Settings({
                   {section.Foot && <section.Foot {...body} />}
                   {more && (
                     <More
-                      // The file that holds them, which is not the
+                      // The files that hold them, which are not the
                       // section's first where it shows several.
-                      file={rest[0]!.file}
+                      files={[...new Set(rest.map((r) => r.file))]}
                       count={rest.length}
-                      onAsk={ask && (() => ask(rest[0]!.file))}
+                      onAsk={ask}
                     />
                   )}
                   {!bodyLine && firstLine}
@@ -644,31 +660,36 @@ const askFor = (file: string) =>
 /** A section's foot (ADR 0149, decision 3): how many keys its file
  * holds that the section does not draw, and the two ways to them. */
 function More({
-  file,
+  files,
   count,
   onAsk,
 }: {
-  file: string
+  files: string[]
   count: number
-  onAsk?: () => void
+  onAsk?: (files: string) => void
 }) {
+  const named = files.join(" and ")
   return (
     <div
       data-settings-more=""
       className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-card bg-foreground/4 px-4 py-3"
     >
       <SparklesIcon className="size-4 shrink-0 text-muted-foreground" />
-      <div className="min-w-0 flex-1">
+      {/* As wide as its words need: the buttons go under it before
+          they squeeze it. */}
+      <div className="min-w-72 flex-1">
         <p className="text-ui font-medium">Want something finer?</p>
         <p className="text-meta text-muted-foreground">
-          {count} more {count === 1 ? "key lives" : "keys live"} in {file}. Say
+          {count} more {count === 1 ? "key lives" : "keys live"} in {named}. Say
           what you want, and an Agent sets it.
         </p>
       </div>
-      <div className="flex items-center gap-1.5">
-        <OpenFile file={file} words={`Open ${file}`} />
+      <div className="ml-auto flex items-center gap-1.5">
+        {files.map((file) => (
+          <OpenFile key={file} file={file} words={`Open ${file}`} />
+        ))}
         {onAsk && (
-          <Button size="sm" onClick={onAsk}>
+          <Button size="sm" onClick={() => onAsk(named)}>
             Ask an Agent
           </Button>
         )}

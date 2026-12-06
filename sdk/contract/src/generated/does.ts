@@ -236,6 +236,7 @@ export const DOES = {
   "keys.settings_set": "act",
   "keys.settings_reset": "act",
   "keys.settings_rename": "act",
+  "keys.settings_get": "read",
   "keys.settings_read": "read",
   "keys.settings_changed": "read",
   "look.read": "read",
