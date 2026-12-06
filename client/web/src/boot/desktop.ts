@@ -26,6 +26,7 @@ import {
   type PoppedAsk,
 } from "@banda/core"
 import type { Host } from "@banda/desktop/bridge"
+import { servedAgain } from "../safe/starts"
 import { browser } from "./browser"
 
 /** The desktop's bridge as each part is used; none without the desktop. */
@@ -184,14 +185,22 @@ export const device = {
       hostKey: string
       device: string
     }): Promise<HostEntry> => desktop()?.hostJoin(machine) ?? elsewhere(),
-    /** Takes the machines this device's own machine says it was handed,
-     * as its hosts beside `hosts.toml`'s. */
-    hand: (machines: readonly Machine[]): void =>
-      void desktop()
-        ?.hostHand([...machines])
+    /** Takes the machines this device's own machine says it was handed:
+     * the desktop's main reaches them beside `hosts.toml`'s; a browser
+     * keeps them for its next start, and one with a door the page was not
+     * served for is reached once it is served again. */
+    hand: (machines: readonly Machine[]): void => {
+      const host = desktop()
+      if (!host)
+        return void browser.hosts
+          .hand(machines)
+          .then((again) => again && servedAgain())
+      host
+        .hostHand([...machines])
         .catch((error: unknown) =>
           console.error("banda: the machines handed were not taken", error)
-        ),
+        )
+    },
   },
   /** Panes in windows of their own (ADR 0025, decision 9): main keeps
    * which, and opens and closes their windows. */

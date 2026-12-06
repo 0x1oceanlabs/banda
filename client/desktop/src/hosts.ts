@@ -70,7 +70,6 @@ import {
 import { homedir, hostname } from "node:os"
 import { basename, dirname, join } from "node:path"
 import { type MachineIcon, type Named, PROTOCOL } from "@banda/contract"
-import type { Machine } from "@banda/contract/devices"
 import { Refused, writeWhole, writeWholeIf } from "@banda/desktop-kit"
 import type {
   DoorFound,
@@ -98,6 +97,7 @@ import {
   SubscriptionRef,
 } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
+import type { Handed } from "./bridge"
 import { channel, CHANNELS } from "./channel"
 import { command } from "./child"
 import { Program, SAID, versionOf } from "./program"
@@ -109,22 +109,24 @@ import { Program, SAID, versionOf } from "./program"
 type Entry = HostEntry & { ssh: string }
 
 /** Any host of `hosts.toml`: one ssh reaches, or one joined at its door
- * (ADR 0152, decision 2), which has a `door` and no `ssh`. */
-type Listed = HostEntry
+ * (ADR 0152, decision 2), which has a `door` and no `ssh`. A machine this
+ * device was handed (`Hosts.hand`) is one too, not the file's: it has
+ * what this device is at its door, in memory alone. */
+type Listed = HostEntry & { readonly handed?: Door }
 
 /** What a host's kept records go by, its host key and its door: its ssh
  * address, or its door where it has none. */
 const whereOf = (host: Listed) => host.ssh ?? host.door ?? host.name
 
-/** What this device keeps of `host`'s door: under what it goes by, or
- * under its door, as it was joined there before it got an ssh address. */
+/** What this device keeps of `host`'s door: what it was handed, or what
+ * it keeps under what the host goes by, or under its door, as it was
+ * joined there before it got an ssh address. */
 const doorKept = (host: Listed, run: Run): Door | undefined => {
+  if (host.handed) return host.handed
   const kept = doorsKept(run)
   return (
     kept[whereOf(host)] ??
-    (host.door === undefined
-      ? undefined
-      : (kept[host.door] ?? run.handed()[host.door]))
+    (host.door === undefined ? undefined : kept[host.door])
   )
 }
 
@@ -255,7 +257,9 @@ export function diffOf(before: readonly Listed[], after: readonly Listed[]) {
           old &&
           (old.ssh !== one.ssh ||
             old.door !== one.door ||
-            old.banda !== one.banda)
+            old.banda !== one.banda ||
+            old.handed?.hostKey !== one.handed?.hostKey ||
+            old.handed?.device !== one.handed?.device)
         )
       })
     ),
@@ -1291,11 +1295,7 @@ export class Hosts extends Context.Service<
      * reached at its door as the device it is there, beside the hosts of
      * `hosts.toml`, which win where both name one machine. They are not
      * written to the file: handed none, they go. */
-    readonly hand: (
-      machines: readonly (Pick<Machine, "door" | "host_key"> & {
-        device: string
-      })[]
-    ) => Effect.Effect<void>
+    readonly hand: (machines: readonly Handed[]) => Effect.Effect<void>
     /** Changes host `name`'s `ssh` or `banda` in `hosts.toml`, in place,
      * the rest as it was, and reaches it again; an empty `banda` is none.
      * The entry written; it fails for a host not there, an address
@@ -1398,13 +1398,13 @@ export class Hosts extends Context.Service<
           reached: Effect.map(SubscriptionRef.get(all), (list) =>
             list.map(whereOf)
           ),
-          handed: () => handedKept,
           // Not waited for: the go that proved it goes on meanwhile.
-          claimed: Effect.suspend(() =>
-            Effect.asVoid(
-              Effect.forkIn(lock.withPermit(apply(joined())), scope)
-            )
-          ),
+          claimed: (hostKey) =>
+            Effect.suspend(() =>
+              handed.some((one) => one.handed?.hostKey === hostKey)
+                ? Effect.asVoid(Effect.forkIn(rejoin, scope))
+                : Effect.void
+            ),
         }
         // The Installs running, by address, each with its Cancel.
         const installing = new Map<string, Deferred.Deferred<void>>()
@@ -1417,30 +1417,39 @@ export class Hosts extends Context.Service<
         /** The text of `hosts.toml` last applied; none before the first. */
         let applied: string | undefined
         /** The hosts of `hosts.toml` as last applied, and those handed to
-         * this device (`hand`), each by its door, with what this device
-         * is there, kept in memory alone. */
+         * this device (`hand`), by the names their machines say. */
         let fileHosts: readonly Listed[] = []
         let handed: readonly Listed[] = []
-        let handedKept: Record<string, Door> = {}
         /** The file's host that is the machine at `door`, or the one that
-         * proved `hostKey`, by its name; none where none of the file's is. */
-        const filesAs = (door: string, hostKey?: string) => {
-          const holder = hostKey && provedKept(run)[hostKey]
+         * proved `hostKey`, by its name; none where none of the file's is.
+         * One machine is one host: a key another host proved is that
+         * machine, by another address. */
+        const addedAs = (
+          door: string,
+          hostKey: string,
+          proved = provedKept(run)
+        ) => {
+          const holder = proved[hostKey]
           return fileHosts.find(
-            (one) => one.door === door || (holder && whereOf(one) === holder)
+            (one) =>
+              one.door === door ||
+              (holder !== undefined && whereOf(one) === holder)
           )?.name
         }
         /** The hosts to reach: the file's, then each handed one that is
          * none of them, by its door or by the host key one of them
          * proved, by a name none of them has. */
         const joined = (): Listed[] => {
+          if (handed.length === 0) return [...fileHosts]
+          const proved = provedKept(run)
           const taken: { name?: unknown }[] = [...fileHosts]
-          const more = handed.flatMap(({ name, door = "" }) => {
-            if (filesAs(door, handedKept[door]?.hostKey)) return []
-            const free = !taken.some((one) => one.name === name)
+          const more = handed.flatMap((one) => {
+            const { name, door = "", handed: at } = one
+            if (addedAs(door, at?.hostKey ?? "", proved)) return []
+            const free = !taken.some((other) => other.name === name)
             const as = free ? name : nameFrom(withoutScheme(door), taken)
             taken.push({ name: as })
-            return [{ name: as, door }]
+            return [{ ...one, name: as }]
           })
           return [...fileHosts, ...more]
         }
@@ -1596,18 +1605,15 @@ export class Hosts extends Context.Service<
             })
           )
 
-        /** The host that is the machine at `door`, or the one that proved
-         * `hostKey`, by its name; none where no host is. One machine is
-         * one host: a key another host proved is that machine, by
-         * another address. */
-        const addedAs = filesAs
+        /** The hosts reached again, as `hosts.toml` and the machines
+         * handed are now. */
+        const rejoin = lock.withPermit(Effect.suspend(() => apply(joined())))
 
         /** Refuses a change of host `name` where it is handed, not one of
          * `hosts.toml`'s: only the file's are the Person's to change. */
         const onlyFiles = (name: string) =>
           Effect.suspend(() =>
-            fileHosts.some((one) => one.name === name) ||
-            !joined().some((one) => one.name === name)
+            reached.get(name)?.entry.handed === undefined
               ? Effect.void
               : Effect.fail(
                   new Refused({
@@ -1744,7 +1750,7 @@ export class Hosts extends Context.Service<
               const refuse = (message: string) => new Refused({ message })
               if (!DOOR.test(door) || !HOST_KEY.test(hostKey))
                 return yield* refuse("That is no door and host key of Banda's.")
-              if (!/^[\w-]{1,64}$/.test(device))
+              if (!DEVICE.test(device))
                 return yield* refuse("That is no device of a machine's.")
               const already = addedAs(door, hostKey)
               if (already)
@@ -1758,39 +1764,40 @@ export class Hosts extends Context.Service<
               return yield* change((text) => addOf(text, { door }))
             }),
           hand: (machines) =>
-            lock.withPermit(
-              Effect.suspend(() => {
-                const now: Listed[] = []
-                const kept: Record<string, Door> = {}
-                for (const { door, host_key, device } of machines) {
-                  // Another machine's word: only what Banda takes.
-                  if (
-                    !DOOR.test(door) ||
-                    !HOST_KEY.test(host_key) ||
-                    !/^[\w-]{1,64}$/.test(device) ||
-                    door in kept
-                  )
-                    continue
-                  // A name it had stays, so its rows keep their place;
-                  // `joined` gives another where the file takes it.
-                  const had = handed.find((one) => one.door === door)?.name
-                  now.push({
-                    name: had ?? nameFrom(withoutScheme(door), now),
-                    door,
-                  })
-                  kept[door] = {
+            Effect.suspend(() => {
+              const now: Listed[] = []
+              for (const { name, door, host_key, device } of machines) {
+                // Another machine's word: only what Banda takes, and one
+                // machine once, by its host key, as a browser takes it.
+                if (
+                  !DOOR.test(door) ||
+                  !HOST_KEY.test(host_key) ||
+                  !DEVICE.test(device) ||
+                  now.some((one) => one.handed?.hostKey === host_key)
+                )
+                  continue
+                now.push({
+                  // By the name its machine says; `joined` gives another
+                  // where that is taken.
+                  name:
+                    NAME.test(name) && !KEPT.has(name)
+                      ? name
+                      : nameFrom(withoutScheme(door), []),
+                  door,
+                  handed: {
                     hostKey: host_key,
                     device,
                     build: null,
                     version: null,
                     door,
-                  }
-                }
-                handed = now
-                handedKept = kept
-                return Effect.asVoid(apply(joined()))
-              })
-            ),
+                  },
+                })
+              }
+              if (JSON.stringify(now) === JSON.stringify(handed))
+                return Effect.void
+              handed = now
+              return Effect.asVoid(rejoin)
+            }),
           set: (name, to) =>
             Effect.flatMap(onlyFiles(name), () =>
               change((text) => setOf(text, name, to))
@@ -1942,12 +1949,9 @@ type Run = {
   readonly proved: string | undefined
   /** The addresses of the machines of `hosts.toml` now. */
   readonly reached: Effect.Effect<readonly string[]>
-  /** What this device keeps of each machine it was handed, by its door
-   * (`Hosts.hand`): in memory alone, as it is handed again each run. */
-  readonly handed: () => Readonly<Record<string, Door>>
-  /** A host of `hosts.toml` proved a host key anew: a handed machine
+  /** A host of `hosts.toml` proved `hostKey` anew: a handed machine
    * that is the same goes. */
-  readonly claimed: Effect.Effect<void>
+  readonly claimed: (hostKey: string) => Effect.Effect<void>
 }
 
 /** Keeps `host` reached for good: a go, and after one that ended, another
@@ -2455,6 +2459,8 @@ const direct = (
 
 /** A host key, as an engine says it: an Ed25519 key in base64url. */
 const HOST_KEY = /^[\w-]{43}$/
+/** A device's id at a machine, as its engine says it. */
+const DEVICE = /^[\w-]{1,64}$/
 
 /** The host keys machines said over ssh, by key, each with the address
  * of the machine that said it, for a run of main with no file. */
@@ -2475,11 +2481,7 @@ const provedHere: Record<string, string> = {}
  */
 const provedBy = (host: Listed, hostKey: string, run: Run) =>
   Effect.gen(function* () {
-    const handed =
-      host.ssh === undefined &&
-      host.door !== undefined &&
-      run.handed()[host.door]?.hostKey === hostKey
-    if (handed) return true
+    if (host.handed?.hostKey === hostKey) return true
     const kept = provedKept(run)
     const by = kept[hostKey]
     if (by === whereOf(host)) return true
@@ -2492,7 +2494,7 @@ const provedBy = (host: Listed, hostKey: string, run: Run) =>
     kept[hostKey] = whereOf(host)
     if (run.proved !== undefined)
       writeWhole(run.proved, `${JSON.stringify(kept, null, 2)}\n`, 0o600)
-    yield* run.claimed
+    yield* run.claimed(hostKey)
     return true
   }).pipe(Effect.orElseSucceed(() => false))
 
