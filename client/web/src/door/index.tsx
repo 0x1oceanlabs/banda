@@ -5,7 +5,6 @@
  * asked again: the page starts over with the pairing forgotten.
  */
 import type { Engine } from "@banda/contract"
-import type { Machine } from "@banda/contract/devices"
 import { ownEngine } from "@banda/core"
 import type { ReactNode } from "react"
 import { browser, machineAtDoor, machineLook, selfOf } from "../boot/browser"
@@ -32,13 +31,6 @@ export async function atDoor(
       if (code !== "revoked" && code !== "forbidden") return
       void browser.forget().then(servedAgain)
     })
-    // The other machines this device was handed, now and as the window
-    // that allowed it hands them: kept for the next start. One with a
-    // door the page was not served for is reached once it is served again.
-    // An engine from before it says them ends the stream: none, then.
-    const handed = (machines: readonly Machine[]) =>
-      void browser.hosts.hand(machines).then((again) => again && servedAgain())
-    engine.stream(undefined, "devices.machines", {}, handed, () => {})
     // A browser has no look of its own: it shows this machine's, and
     // follows it (ADR 0146, decision 4).
     followLook(machineLook(engine))

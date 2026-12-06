@@ -3011,7 +3011,7 @@ it.live(
 )
 
 it.live(
-  "the machines this device is handed are reached at their doors beside hosts.toml's, and not written there; what Banda does not take is left out; handed again one keeps its name; handed none, they go (ADR 0152, decision 6)",
+  "the machines this device is handed are reached at their doors beside hosts.toml's, by their own names, and not written there; what Banda does not take is left out, and a machine handed twice is one; handed none, they go (ADR 0152, decision 6)",
   () =>
     Effect.gen(function* () {
       const key = "k".repeat(43)
@@ -3026,9 +3026,14 @@ it.live(
           handed,
           { ...handed, door: "https://banda.example.com" },
           { ...handed, door: "http://127.0.0.1:9", host_key: "short" },
+          { ...handed, door: "http://127.0.0.1:9" },
         ])
         const live = yield* reaches((host) => host.state === "live")
-        expect(live).toMatchObject({ door: at, route: "tailnet" })
+        expect(live).toMatchObject({
+          name: "harbor",
+          door: at,
+          route: "tailnet",
+        })
         expect((yield* hosts.current).map((one) => one.door)).toEqual([at])
         expect(yield* hosts.address(live.name)).toEqual({
           url: `ws://127.0.0.1:${port}/ws`,
@@ -3078,7 +3083,9 @@ it.live(
       const at = "https://harbor.tail1234.ts.net"
       yield* Effect.gen(function* () {
         const hosts = yield* Hosts
-        yield* hosts.hand([{ host_key: "h".repeat(43), door: at, device: "d" }])
+        yield* hosts.hand([
+          { name: "harbor", host_key: "h".repeat(43), door: at, device: "d" },
+        ])
         expect(
           (yield* hosts.current).map(({ name, door }) => ({ name, door }))
         ).toEqual([{ name: "mine", door: at }])
@@ -3089,6 +3096,7 @@ it.live(
         // A handed one the file names otherwise is refused as handed.
         yield* hosts.hand([
           {
+            name: "mine",
             host_key: "j".repeat(43),
             door: "https://mine.tail1234.ts.net",
             device: "d",
