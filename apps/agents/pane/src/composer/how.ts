@@ -77,16 +77,22 @@ export function howOf(
   const { model, effort, fast } = picked
   const value = model && String(chosen(settings, model))
   const stars = starsOf(model, menu)
-  const models = (model?.choices ?? []).map((choice): HowModel => ({
+  // Each by the Harness's own name and words: its default as it calls
+  // it, with the model it stands for under it, so that model's own row
+  // does not show twice (#2065). Only the trigger names the default by
+  // its model.
+  const choices = model?.choices ?? []
+  const models = choices.map((choice): HowModel => ({
     value: choice.value,
-    name: modelName(choice),
-    about: choice.value === "default" ? undefined : choice.description,
+    name: choice.name,
+    about: choice.description,
     on: choice.value === value,
     starred: stars.includes(choice.value),
   }))
   const starred = models.filter((one) => one.starred)
   const rest = models.filter((one) => !one.starred)
   const now = models.find((one) => one.on)
+  const running = choices.find((choice) => choice.value === value)
   const levels = effort ? levelsOf(effort) : []
   const { at, unset } = levelAt(settings, effort)
   const shown = levels.map((level, i): HowLevel => ({
@@ -97,7 +103,7 @@ export function howOf(
   }))
   return {
     name,
-    model: now?.name,
+    model: running && modelName(running),
     level: effortShown(settings, picked.rest, unset ? undefined : levels[at]),
     fast: fast && {
       name: fast.name,
