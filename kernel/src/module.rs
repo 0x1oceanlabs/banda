@@ -178,6 +178,15 @@ pub trait Module: Send + Sync + 'static {
         false
     }
 
+    /// Whether `method`, a command named without the module's prefix,
+    /// takes what this module carries to it from another Project of this
+    /// machine ([`ModuleProject::deliver`]): an Agent's message to a Task
+    /// of another Project (ADR 0166, decision 6). Its handler reads where
+    /// it came from in [`Call::delivered_from`]; nothing else arrives so.
+    fn arrives(&self, _method: &str) -> bool {
+        false
+    }
+
     /// Runs once a Project opens, after the outbox settled what a restart cut
     /// short and before any effect runs: a module can pick up its work here,
     /// and finds it as the last boot left it.
@@ -279,6 +288,9 @@ pub struct Call {
     /// Every Project of this machine, which a call of their owner's may
     /// reach ([`Call::other`]); none for a stream.
     projects: Option<Projects>,
+    /// The Project of this machine a delivered command came from
+    /// ([`ModuleProject::deliver`]); none for any other call.
+    from: Option<ProjectId>,
 }
 
 /// Another Project, as the module of a call that reaches it sees it
@@ -320,7 +332,24 @@ impl Call {
             device: None,
             works_in: None,
             projects: None,
+            from: None,
         }
+    }
+
+    /// The call, a command carried from `from`, another Project of this
+    /// machine.
+    pub(crate) fn delivered(self, from: ProjectId) -> Self {
+        Self {
+            from: Some(from),
+            ..self
+        }
+    }
+
+    /// The Project this command was carried from, when its module
+    /// delivered it from another Project of this machine
+    /// ([`ModuleProject::deliver`]): its caller's words come from there.
+    pub fn delivered_from(&self) -> Option<ProjectId> {
+        self.from
     }
 
     /// The call, of a caller that works in the Copy `copy`.
