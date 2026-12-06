@@ -51,11 +51,14 @@ export function ThreadDetails({
   onShown,
   plan,
   working,
+  onGo,
   ...props
 }: DetailsProps & {
   /** The Task's Plan, and whether the Task works. */
   plan: TaskStep[]
   working: boolean
+  /** Goes to the item of the Task's a step last changed at. */
+  onGo: (at: string) => void
   wide: boolean
   shown: boolean
   onShown: (shown: boolean) => void
@@ -70,7 +73,7 @@ export function ThreadDetails({
     <div className="hidden flex-col has-[>section:not(:empty)]:flex">
       {far && (
         <section aria-label="Plan" className={sections}>
-          <TaskPlan steps={plan} working={working} />
+          <TaskPlan steps={plan} working={working} onGo={onGo} />
         </section>
       )}
       {details.map(({ id, Fill }) => (

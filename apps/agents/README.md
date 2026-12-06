@@ -467,7 +467,9 @@ PR.
   one and wakes nothing: of a Plan with steps not done that the last
   turn ended without, the Agent reads a line before the next message it
   gets, once (`plans::reminder`, the row's `plan_turn`). The Pane draws it as the details card's first
-  section (`thread/TaskPlan.tsx`); where the card is not beside the messages,
+  section (`thread/TaskPlan.tsx`), where a step is a button that goes to
+  the item it last changed at, which the engine keeps with it (`at`;
+  `thread/place.ts`); where the card is not beside the messages,
   its button says the count (`thread/plan.ts`), and so does the Task's
   row in the sidebar, before its time (`list/rows.ts`, the card's `plan`
   slot). The card stands beside the messages in a Pane from 1084 px

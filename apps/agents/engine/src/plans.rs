@@ -7,7 +7,7 @@
 //! no turn for that: the Agent reads a line of it before the next message
 //! it gets, once, until it keeps the Plan again ([`reminder`]).
 
-use crate::model::{Fact, TaskStep, TaskStepState, ThreadId};
+use crate::model::{Fact, ItemId, TaskStep, TaskStepState, ThreadId};
 use crate::notes::one_line;
 use crate::rules::to_thread::own_thread;
 use crate::{emit, store};
@@ -48,7 +48,7 @@ pub fn plan(
     let Some(steps) = steps else {
         return Ok(kept);
     };
-    let steps = checked(steps)?;
+    let steps = placed(checked(steps)?, &kept, store::last_item(tx.sql(), thread)?);
     // Kept in the turn that runs, or after the last that ended: the same
     // Plan said again is kept too, as it still stands.
     let turn = match store::running(tx.sql(), thread)? {
@@ -98,6 +98,24 @@ pub fn reminder(tx: &mut Tx<'_>, thread: ThreadId, text: &str) -> Result<String,
     })
 }
 
+/// `steps` with where each last changed: a step as it was `kept`, by its
+/// line, stays where it was; one that changed, or a new one begun, is at
+/// `now`, the Task's last item; a new one to do is nowhere yet.
+fn placed(steps: Vec<TaskStep>, kept: &[TaskStep], now: Option<ItemId>) -> Vec<TaskStep> {
+    steps
+        .into_iter()
+        .map(|step| {
+            let was = kept.iter().find(|was| was.text == step.text);
+            let at = match was {
+                Some(was) if was.state == step.state && was.needs == step.needs => was.at,
+                None if step.state == TaskStepState::Pending => None,
+                _ => now,
+            };
+            TaskStep { at, ..step }
+        })
+        .collect()
+}
+
 /// `steps` with each line trimmed, when they make a Plan; why not, when
 /// they do not, in words that say how to mend it.
 fn checked(steps: Vec<TaskStep>) -> Result<Vec<TaskStep>, Refusal> {
@@ -109,22 +127,31 @@ fn checked(steps: Vec<TaskStep>) -> Result<Vec<TaskStep>, Refusal> {
     }
     steps
         .into_iter()
-        .map(|TaskStep { text, state, needs }| {
-            let text = one_line(&text, STEP, "step")?.to_owned();
-            let needs = match (state, needs) {
-                (TaskStepState::Waits, Some(needs)) => {
-                    Some(one_line(&needs, NEEDS, "step's `needs`")?.to_owned())
-                }
-                (TaskStepState::Waits, None) => {
-                    return Err(Refusal::invalid(
-                        "A step that waits says in `needs` what your Person is to do.",
-                    ));
-                }
-                // What a step needed is said no more once it waits no more.
-                (_, _) => None,
-            };
-            Ok(TaskStep { text, state, needs })
-        })
+        .map(
+            |TaskStep {
+                 text, state, needs, ..
+             }| {
+                let text = one_line(&text, STEP, "step")?.to_owned();
+                let needs = match (state, needs) {
+                    (TaskStepState::Waits, Some(needs)) => {
+                        Some(one_line(&needs, NEEDS, "step's `needs`")?.to_owned())
+                    }
+                    (TaskStepState::Waits, None) => {
+                        return Err(Refusal::invalid(
+                            "A step that waits says in `needs` what your Person is to do.",
+                        ));
+                    }
+                    // What a step needed is said no more once it waits no more.
+                    (_, _) => None,
+                };
+                Ok(TaskStep {
+                    text,
+                    state,
+                    needs,
+                    at: None,
+                })
+            },
+        )
         .collect()
 }
 
@@ -137,6 +164,7 @@ mod tests {
             text: text.to_owned(),
             state,
             needs: needs.map(str::to_owned),
+            at: None,
         }
     }
 
@@ -154,6 +182,36 @@ mod tests {
     fn a_step_that_waits_no_more_needs_nothing() {
         let done = step("Amend the ADR", TaskStepState::Done, Some("Read #1"));
         assert_eq!(checked(vec![done]).unwrap()[0].needs, None);
+    }
+
+    #[test]
+    fn a_step_is_where_it_last_changed() {
+        let (was, now) = (ItemId::new(), ItemId::new());
+        let kept = vec![
+            TaskStep {
+                at: Some(was),
+                ..step("Write the ADR", TaskStepState::Done, None)
+            },
+            TaskStep {
+                at: Some(was),
+                ..step("Build it", TaskStepState::InProgress, None)
+            },
+        ];
+        let said = vec![
+            // What an Agent says of a place is not read.
+            TaskStep {
+                at: Some(now),
+                ..step("Write the ADR", TaskStepState::Done, None)
+            },
+            step("Build it", TaskStepState::Done, None),
+            step("Try it", TaskStepState::Pending, None),
+            step("Ask Roma", TaskStepState::Waits, Some("Say ok")),
+        ];
+        let at: Vec<_> = placed(said, &kept, Some(now))
+            .into_iter()
+            .map(|step| step.at)
+            .collect();
+        assert_eq!(at, [Some(was), Some(now), None, Some(now)]);
     }
 
     #[test]

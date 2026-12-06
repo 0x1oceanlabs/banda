@@ -19,6 +19,7 @@ import {
   TraceLine,
   TraceTitle,
 } from "@banda/ui/components/trace"
+import { cn } from "@banda/ui/lib/utils"
 import { ArrowDownIcon } from "lucide-react"
 import {
   type Listing,
@@ -44,6 +45,11 @@ import { PEEK, ScrollPlace } from "./ScrollPlace"
 import { Minimap } from "./Minimap"
 import { useThreadAround } from "./context"
 import type { Moves } from "./moves"
+
+/** A row a step of the Plan led to (`place.ts`, its `data-marked`): a
+ * faint fill, which fades as the mark goes. */
+const MARKED =
+  "rounded-control transition-colors duration-500 data-marked:bg-foreground/5 motion-reduce:transition-none"
 
 /** A Listing with no other Thread, as a sub-agent's Pane has: its
  * messages are its own. */
@@ -232,11 +238,14 @@ export function Transcript({
                 // last row keeps its margin: the scroller finds the end by
                 // its rows' boxes, and a row reaching past the end kept
                 // "Scroll to end" on at the end.
-                className={
-                  line.kind === "item" && line.item.body.kind === "message"
-                    ? "-mb-6 pb-6 [&:not(:has(~[data-slot=message-scroller-item]))]:mb-0"
-                    : undefined
-                }
+                className={cn(
+                  // The row a step of the Plan leads to is marked a moment
+                  // (`place.ts`).
+                  MARKED,
+                  line.kind === "item" &&
+                    line.item.body.kind === "message" &&
+                    "-mb-6 pb-6 [&:not(:has(~[data-slot=message-scroller-item]))]:mb-0"
+                )}
               >
                 <LineOf line={line} facts={facts} />
               </MessageScrollerItem>

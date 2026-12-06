@@ -50,6 +50,7 @@ import { keyOf, toOpen } from "./crew-pane"
 import { drafted } from "../composer/drafts"
 import { DETAILS_CHAT_LEFT } from "@banda/ui/components/thread-details"
 import { ThreadDetails, useWide } from "./Details"
+import { goTo } from "./place"
 import { drawerOf } from "./claims"
 import { DockedSlot, useClaims } from "./Docked"
 import { PlanReady } from "../entries/parts/ProposedPlan"
@@ -558,6 +559,9 @@ export function Thread(props: PaneProps<ThreadArgs>) {
               working={
                 state?.turns.some((turn) => turn.state === "running") ?? false
               }
+              onGo={(at) => {
+                if (area.current) goTo(area.current, state?.items ?? [], at)
+              }}
               open={open}
               opening={opening}
               opened={() => setOpening(null)}

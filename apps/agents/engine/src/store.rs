@@ -2077,6 +2077,18 @@ pub fn set_item_turn(sql: &Connection, id: ItemId, turn: Option<TurnId>) -> Resu
     Ok(())
 }
 
+/// The last item `thread` shows now, of its own lane.
+pub fn last_item(sql: &Connection, thread: ThreadId) -> Result<Option<ItemId>, Error> {
+    Ok(sql
+        .query_row(
+            "SELECT id FROM agents_items WHERE thread = ?1 AND sub IS NULL
+             ORDER BY rowid DESC LIMIT 1",
+            params![thread],
+            |row| row.get(0),
+        )
+        .optional()?)
+}
+
 /// Moves an item after every other: the Thread shows it there now.
 pub fn move_last(sql: &Connection, id: ItemId) -> Result<(), Error> {
     // Its row in the message index goes by its rowid, so it moves too.

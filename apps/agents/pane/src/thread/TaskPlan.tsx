@@ -3,9 +3,12 @@
  * its Agent keeps them with `plan`, in the details card's first section.
  * A step done and one to do are quiet; the one done now turns only while
  * the Task works; colour is only on a step that waits for the Person,
- * which says what they are to do. The Person changes none of it here.
+ * which says what they are to do. The Person changes none of it here:
+ * a step that has a place in the Task's messages is a button that goes
+ * there.
  */
 import type { TaskStep } from "@banda/contract/agents"
+import { ROW_HOVER } from "@banda/ui/components/thread-details"
 import { cn } from "@banda/ui/lib/utils"
 import { StepMark } from "../entries/parts/Plan"
 import { progress } from "./plan"
@@ -13,10 +16,13 @@ import { progress } from "./plan"
 export function TaskPlan({
   steps,
   working,
+  onGo,
 }: {
   steps: TaskStep[]
   /** The Task works: the step done now turns. */
   working: boolean
+  /** Goes to the item a step last changed at. */
+  onGo: (at: string) => void
 }) {
   const far = progress(steps)
   if (!far) return null
@@ -34,37 +40,61 @@ export function TaskPlan({
         </span>
       </div>
       <ol className="flex flex-col pb-0.5">
-        {steps.map(({ text, state, needs }, at) => (
-          <li
-            key={at}
-            data-state={state}
-            // The step done now and one that waits stand out; a state's
-            // underscore is a space in a class, so they share a mark.
-            data-now={
-              state === "in_progress" || state === "waits" ? "" : undefined
-            }
-            className="flex items-start gap-2 px-2 py-1 text-ui text-muted-foreground data-now:font-medium data-now:text-foreground"
-          >
-            <span
-              role="img"
-              aria-label={WORDS[state]}
-              className="flex h-5 w-4 shrink-0 items-center justify-center"
-            >
-              <Mark state={state} working={working} />
-            </span>
-            <span className="min-w-0 wrap-break-word">
-              {text}
-              {needs && (
-                <span className="block pt-px pb-0.5 text-meta font-normal text-muted-foreground">
-                  <span className="mr-1 font-medium text-attention">
-                    Waits for you
+        {steps.map(({ text, state, needs, at }, index) => {
+          const look =
+            "flex w-full items-start gap-2 rounded-control px-2 py-1 text-left"
+          const inner = (
+            <>
+              <span
+                role="img"
+                aria-label={WORDS[state]}
+                className="flex h-5 w-4 shrink-0 items-center justify-center"
+              >
+                <Mark state={state} working={working} />
+              </span>
+              <span className="min-w-0 wrap-break-word">
+                {text}
+                {needs && (
+                  <span className="block pt-px pb-0.5 text-meta font-normal text-muted-foreground">
+                    <span className="mr-1 font-medium text-attention">
+                      Waits for you
+                    </span>
+                    {needs}
                   </span>
-                  {needs}
-                </span>
+                )}
+              </span>
+            </>
+          )
+          return (
+            <li
+              key={index}
+              data-state={state}
+              // The step done now and one that waits stand out; a state's
+              // underscore is a space in a class, so they share a mark.
+              data-now={
+                state === "in_progress" || state === "waits" ? "" : undefined
+              }
+              className="text-ui text-muted-foreground data-now:font-medium data-now:text-foreground"
+            >
+              {at ? (
+                <button
+                  type="button"
+                  title="Show in the Task"
+                  className={cn(
+                    look,
+                    ROW_HOVER,
+                    "outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  )}
+                  onClick={() => onGo(at)}
+                >
+                  {inner}
+                </button>
+              ) : (
+                <div className={look}>{inner}</div>
               )}
-            </span>
-          </li>
-        ))}
+            </li>
+          )
+        })}
       </ol>
     </>
   )
