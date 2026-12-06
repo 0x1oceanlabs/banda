@@ -97,6 +97,15 @@ describe("howOf", () => {
     expect(how.reset).toBeUndefined()
   })
 
+  test("the menu names the default as the Harness does, not twice by its model (#2065)", () => {
+    const how = howOf(picked, settings({ model: "default" }), [], "Claude")
+    expect(how.menu.map((one) => [one.name, one.about])).toEqual([
+      ["Default", "Opus 5.5"],
+      ["Opus 5.5", "Most capable"],
+      ["Sonnet 5.5", "Fast"],
+    ])
+  })
+
   test("a Harness that has said no models goes by its name", () => {
     const how = howOf(pickedOf([]), settings({}), [], "Codex")
     expect(how).toMatchObject({ name: "Codex", model: undefined, menu: [] })
