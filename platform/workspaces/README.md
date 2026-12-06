@@ -54,10 +54,10 @@ and close the Pane in every one that has it, and list them together.
   names that Copy and no other, as the call's pass does
   (`Call::works_in`; ADR 0145, decision 10), whatever its Agent gave
   there. Placed for another machine's Agent (`place_asked`), its kind's
-  rule is asked of its args without that `copy`. Not yet (#2154): a
-  file opened by a path from the Project's folder (`files.file`), which
-  is the Project's; and a Pane opened under the pass a Harness's
-  process hands its shells, which names no Copy.
+  rule is asked of its args without that `copy`. A Harness's shells
+  name the Copy they run in on their calls, so `banda files` there opens
+  in it too. Not yet (#2154): a file opened by a path from the Project's
+  folder (`files.file`), which is the Project's.
 - Its settings: `~/.config/banda/tiling.toml`.
 - **`app.toml`**, what no code says ([how a module declares
   itself](../../apps/README.md)).

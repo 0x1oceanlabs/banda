@@ -278,9 +278,11 @@ The kernel holds only what every module needs, and it names no module.
   name any Copy of its Project. A module of the machine is seen in no
   Project's Copy: it takes a pass that names one, a path its Agent names
   there starts at its Copy's folder and is held in it
-  (`Reach::of_machine`), it reads which Copy that is (`Call::works_in`),
-  and a Copy named for it changes nothing, as a
-  window's Pane in a Copy names it in all it asks of its Project. A Copy
+  (`Reach::of_machine`), and it reads which Copy that is
+  (`Call::works_in`). For a pass that names none, that is the Copy its
+  call names, where its Project has one of that name, as a Harness's
+  shells name the Copy they run in; a name its Project has not changes
+  nothing, as a window's Pane in a Copy names it in all it asks. A Copy
   removed under a session refuses that session's calls, which say so.
   Not yet: reading the Project's own folder from a Copy through Banda,
   which the ADR allows; and a fact that says a Project's Copies

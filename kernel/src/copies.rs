@@ -195,14 +195,48 @@ pub(crate) fn home(root: &Path, project_folder: &Path, id: &str) -> PathBuf {
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default();
     let base = named(&base, "");
+    root.join(format!("{base}-{}", tail(id)))
+}
+
+/// The eight characters of a Project's ID its Copies' folder ends in.
+fn tail(id: &str) -> String {
     let tail: String = id.chars().filter(char::is_ascii_alphanumeric).collect();
-    let tail = &tail[tail.len().saturating_sub(8)..];
-    root.join(format!("{base}-{tail}"))
+    tail[tail.len().saturating_sub(8)..].to_owned()
+}
+
+/// The name of the Copy of `project` that `folder` is in, under the
+/// Banda folder `root`; none outside its Copies. A Harness's shells, whose
+/// pass names no Copy, say by it where they run (ADR 0145, decision 10).
+pub fn copy_at(root: &Path, project: crate::ProjectId, folder: &Path) -> Option<String> {
+    let copies = dunce::canonicalize(root.join(COPIES)).ok()?;
+    let folder = dunce::canonicalize(folder).ok()?;
+    let mut parts = folder.strip_prefix(copies).ok()?.components();
+    let home = parts.next()?.as_os_str().to_str()?;
+    let ours = home.ends_with(&format!("-{}", tail(&project.to_string())));
+    let name = parts.next()?.as_os_str().to_str()?;
+    ours.then(|| name.to_owned())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_folder_in_a_copy_of_its_project_names_it_and_any_other_names_none() {
+        let root = tempfile::tempdir().unwrap();
+        let project: crate::ProjectId = "01a24c5f-413a-72f1-8ca7-247d78244e74".parse().unwrap();
+        let copy = root.path().join("copies/work-78244e74/quiet-sounds-3f2a");
+        std::fs::create_dir_all(copy.join("src")).unwrap();
+        let other = root.path().join("copies/docs-11112222/quiet-sounds-3f2a");
+        std::fs::create_dir_all(&other).unwrap();
+        let named = Some("quiet-sounds-3f2a".to_owned());
+        assert_eq!(copy_at(root.path(), project, &copy), named);
+        assert_eq!(copy_at(root.path(), project, &copy.join("src")), named);
+        assert_eq!(copy_at(root.path(), project, &other), None);
+        let home = root.path().join("copies/work-78244e74");
+        assert_eq!(copy_at(root.path(), project, &home), None);
+        assert_eq!(copy_at(root.path(), project, root.path()), None);
+    }
 
     #[test]
     fn a_copys_name_is_its_first_words_and_four_of_its_id() {

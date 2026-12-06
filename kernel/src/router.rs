@@ -5,7 +5,7 @@
 use crate::access::{self, Caller, Right};
 use crate::kernel::Kernel;
 use crate::methods::{Kind, needs_command_id};
-use crate::module::{Call, Module, Scope, Stream};
+use crate::module::{Call, Module, Scope, Stream, Wall};
 use crate::project::Project;
 use crate::projects::Own;
 use crate::scopes::outside_machine;
@@ -72,9 +72,9 @@ fn in_time(not_after: Option<i64>) -> Result<(), Refusal> {
 /// - A pass that names a Copy holds its caller there: it names no other.
 ///   One that names none, as its Harness's shells' or a Task's in the
 ///   Project's folder, may name any Copy of its Project.
-/// - A module of the machine is seen in no Project's Copy: a Copy named
-///   for it changes nothing, and the pass's is the call's to know
-///   ([`Call::working_in`]).
+/// - A module of the machine is seen in no Project's Copy: the Copy its
+///   caller works in is the call's to know ([`Call::working_in`], and
+///   [`works_in`]).
 fn seen(
     project: &Arc<crate::Project>,
     module: &dyn Module,
@@ -157,6 +157,30 @@ fn named<'a>(module: &dyn Module, method: &'a str, rest: &str) -> std::borrow::C
 }
 
 impl Kernel {
+    /// The Copy a caller works in: its pass's, else the one its call
+    /// names, where its pass names none and its Project has that Copy, as
+    /// a Harness's shells say from the folder they run in (ADR 0145,
+    /// decision 10). The Project is the one its pass walls it in, for a
+    /// module of the machine. A Copy of no such name is none: the call is
+    /// then where it was.
+    async fn works_in(
+        &self,
+        project: &Arc<crate::Project>,
+        wall: Option<&Wall>,
+        copy: Option<&str>,
+        own: Option<String>,
+    ) -> Option<String> {
+        if own.is_some() {
+            return own;
+        }
+        let name = copy?;
+        let of = match wall {
+            Some(wall) if wall.project != project.id() => self.project(wall.project).await.ok()?,
+            _ => project.clone(),
+        };
+        of.copy_named(name).ok().map(|_| name.to_owned())
+    }
+
     /// Whether a call of `module` is one a trusted Project's Agent manages
     /// in: a Project's module. The machine's (its devices, its Harnesses'
     /// keys, its updates) are no Project's to manage (ADR 0162).
@@ -361,7 +385,7 @@ impl Kernel {
                 runs,
             )
             .on(device)
-            .working_in(own_copy.clone());
+            .working_in(self.works_in(&project, wall.as_ref(), copy, own_copy).await);
             let call = call.reaching(self.projects.clone());
             return module.call(call, rest, params).await.map(plain);
         }
@@ -387,7 +411,7 @@ impl Kernel {
                     runs,
                 )
                 .on(device)
-                .working_in(own_copy.clone());
+                .working_in(self.works_in(&project, wall.as_ref(), copy, own_copy).await);
                 let call = call.reaching(self.projects.clone());
                 module.call(call, rest, params).await
             }
@@ -527,7 +551,7 @@ impl Kernel {
             runs,
         )
         .on(device)
-        .working_in(own_copy.clone());
+        .working_in(self.works_in(&project, wall.as_ref(), copy, own_copy).await);
         module.stream(call, rest, params).await
     }
 

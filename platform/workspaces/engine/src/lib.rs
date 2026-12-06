@@ -436,8 +436,9 @@ async fn in_its_project(call: &Call, kind: &AgentPane, args: &mut Value) -> Resu
 
 /// Names the Copy the caller's session works in, in the arg `copy` of a
 /// Pane whose kind takes one (ADR 0145, decision 10): that Copy and no
-/// other, as its pass names no other (the kernel's `seen`), whatever its
-/// Agent gave there. Args that are no object become one.
+/// other, as its pass names no other (the kernel's `seen`), or its shell
+/// runs there (`Call::works_in`), whatever its Agent gave there. Args
+/// that are no object become one.
 fn in_its_copy(call: &Call, kind: &AgentPane, args: &mut Value) {
     let Some(copy) = call.works_in().filter(|_| kind.takes_copy) else {
         return;
