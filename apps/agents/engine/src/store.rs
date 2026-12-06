@@ -3092,6 +3092,15 @@ pub fn keep_wait(
     Ok(changed > 0)
 }
 
+/// Whether `thread` waits on anything.
+pub fn waits(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
+    Ok(sql.query_row(
+        "SELECT EXISTS(SELECT 1 FROM agents_waits WHERE thread = ?1)",
+        params![thread],
+        |row| row.get(0),
+    )?)
+}
+
 /// The Tasks that wait on `subject` of `source`'s facts, the first to
 /// wait first.
 pub fn waiting(sql: &Connection, source: &str, subject: &str) -> Result<Vec<ThreadId>, Error> {

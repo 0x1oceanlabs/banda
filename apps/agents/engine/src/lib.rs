@@ -70,6 +70,7 @@ mod touching;
 mod transcript;
 mod visual_page;
 mod visuals;
+mod waits;
 mod writer;
 
 use acp::Connection;
@@ -2248,9 +2249,9 @@ impl Module for Agents {
         // What git did from a Thread's card and the tabs its Person lent
         // it, its Agent reads next; what a Task waits on, its Agent is
         // told. Each once.
-        for (name, opens) in notices::HEARD {
+        for (name, waits) in notices::HEARD {
             let heard = project.listen(name, project.hears(name)?).await?;
-            tokio::spawn(notices::follow(heard, opens));
+            tokio::spawn(notices::follow(heard, waits));
         }
         // What an App asks the Person in a Thread, and what it says once
         // they answered.

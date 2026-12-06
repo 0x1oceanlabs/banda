@@ -50,6 +50,7 @@ const WHY: Partial<Record<NonNullable<Later["woke"]>["by"], string>> = {
   question: "it asked, so it woke early",
   failure: "a turn failed, so it woke early",
   done: "its turn ended",
+  waited: "what it waited on ended",
 }
 
 /** What its Person saw of `thread` waking: its host's mark, or the one on

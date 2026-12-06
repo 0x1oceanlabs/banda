@@ -94,10 +94,16 @@ pub fn wake_of(fact: &Fact, author: Participant) -> Option<Wake> {
     }
 }
 
-/// Whether `by` wakes a Thread under `later` at `now`: it sleeps, and
-/// the end of a turn wakes only one put off until it is done.
+/// Whether `by` wakes a Thread under `later` at `now`: it sleeps; the
+/// end of a turn wakes only one put off until it is done, and the end of
+/// what it waited on only one its Agent put off (ADR 0159).
 pub fn wakes(later: &Later, by: Wake, now: i64) -> bool {
-    asleep(later, now) && (by != Wake::Done || later.ends() == Until::Done)
+    asleep(later, now)
+        && match by {
+            Wake::Done => later.ends() == Until::Done,
+            Wake::Waited => later.by.agent().is_some(),
+            _ => true,
+        }
 }
 
 #[cfg(test)]
@@ -249,6 +255,7 @@ mod tests {
             (Wake::Question, true),
             (Wake::Failure, true),
             (Wake::Done, true),
+            (Wake::Waited, true),
             (Wake::Message, false),
             (Wake::Woken, false),
         ] {

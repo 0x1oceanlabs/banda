@@ -382,13 +382,16 @@ PR.
   Harness runs leaves it for the message after. One prompt step
   (`effects::prompt_of`) puts who wrote a message, its skills as
   commands and its notices together.
-- **What a Task waits on, Banda tells its Agent** (ADR 0159; `notices.rs` too):
+- **What a Task waits on, Banda tells its Agent** (ADR 0159; all of it
+  is `waits.rs`, whose one entry hears the facts):
   a fact `{ notice }` about a subject of an App its `app.toml` names
   under `told`, as `pulls`' about a pull request, is told every Task
   that waits on that subject. Who waits on what is kept here alone
   (`agents_waits`: the Task, the App, the subject) and said as the facts
   `wait.set` and `wait.ended`; an App asks for a wait, or its end, on
-  the same road, `{ thread, waits }` about the subject. Banda's line shows
+  the same road, `{ thread, waits }` about the subject. As the last
+  thing a Task waits on ends, one its Agent put off comes back to its
+  Person (`Wake::Waited`); one its Person put off sleeps on. Banda's line shows
   in the Task and opens a turn (`Opener::Told`), behind the turn that
   runs; its prompt is the line and whose words they are. News that comes
   while that turn waits joins it as a notice, and after ten such turns in

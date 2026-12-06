@@ -500,7 +500,8 @@ export type ListedLater = {
   /** What woke it, and when: its time, or what came first. */
   woke?: {
     at: number
-    by: "question" | "failure" | "message" | "done" | "woken" | "time"
+    by:
+      "question" | "failure" | "message" | "done" | "woken" | "time" | "waited"
   }
   /** Its Person saw it wake by itself, as its host keeps the mark. */
   wokeSeen?: true

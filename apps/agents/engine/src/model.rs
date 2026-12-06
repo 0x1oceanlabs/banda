@@ -1571,6 +1571,9 @@ pub enum Wake {
     Woken,
     /// Its time came: the host wrote it, as the one who put it off.
     Time,
+    /// The last thing it waited on ended, as a pull request merged or
+    /// closed (ADR 0159): only one its Agent put off wakes so.
+    Waited,
 }
 
 /// How much of a message a list keeps.

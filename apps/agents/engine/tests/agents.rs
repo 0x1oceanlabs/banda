@@ -1501,6 +1501,50 @@ async fn a_fact_a_task_waits_on_is_told_its_agent_in_a_turn_banda_opens() {
     );
 }
 
+/// A Task its Agent put off while it waits (ADR 0159): news still opens
+/// its Agent's turn, and it sleeps on; as the last thing it waits on
+/// ends, it comes back to its Person. One its Person put off sleeps on.
+#[tokio::test]
+async fn a_task_its_agent_put_off_comes_back_as_what_it_waited_on_ends() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (thread, view) = world.finish(None, "hello").await;
+    let agent = agent_of(&view);
+    let pull = "https://github.com/acme/app/pull/7";
+    let say = |told: Value| world.call(world.person(), "pulls.say", told);
+    let wait = |waits: bool| json!({ "subject": pull, "thread": thread, "waits": waits });
+    say(wait(true)).await.unwrap();
+    let put_off = json!({ "after": "1d" });
+    world.call(agent, "agents.later", put_off).await.unwrap();
+
+    // News opens its Agent's turn, and it sleeps on.
+    let news = json!({ "subject": pull, "notice": "Update on #7: merged." });
+    say(news).await.unwrap();
+    world
+        .until(&thread, |v| {
+            v.turns.len() == 2 && v.turns[1].state == TurnState::Done
+        })
+        .await;
+    assert!(world.later_of(&thread).await.unwrap().woke.is_none());
+    // The pull request ended: the Task is its Person's again.
+    say(wait(false)).await.unwrap();
+    world.until(&thread, |v| v.turns.len() == 2).await;
+    let woke = world.events_of(&thread, "thread.woke").await;
+    assert_eq!(woke.len(), 1, "{woke:?}");
+    assert_eq!(woke[0]["by"], "waited");
+
+    // Put off by its Person, it sleeps through the same.
+    say(wait(true)).await.unwrap();
+    let mine = json!({ "task": thread, "after": "1d" });
+    world
+        .call(world.person(), "agents.later", mine)
+        .await
+        .unwrap();
+    say(wait(false)).await.unwrap();
+    world.finish(None, "another").await;
+    assert_eq!(world.events_of(&thread, "thread.woke").await.len(), 1);
+}
+
 /// Banda bounds what it starts itself (ADR 0159, decision 8): news that
 /// comes while a told turn waits joins it, with no turn of its own, and
 /// after ten turns Banda opened in a row the news is only shown.

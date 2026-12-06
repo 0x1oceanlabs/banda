@@ -107,6 +107,21 @@ Evidence: [the research](../research/2026-12-06-a-task-that-wakes-on-an-event.md
    - The tool's words and the Banda skill say: when you wait on CI or a
      review, put your Task off until the event and end your turn; never
      poll GitHub, never keep `gh pr checks --watch` open.
+   - _Changed on 2026-12-06_ (Roma: "no need to make it harder"). `later`
+     takes no `on`. What it was for, the roads there are do already:
+     - To wait on a pull request it did not open, an Agent links it to
+       its Task (`link_pull_request`), and `pulls` asks for the wait as
+       for its own (decision 4).
+     - To leave its Person's list meanwhile, it puts its Task off with
+       `later` as ever. News still opens its turn in the Task put off.
+     - As the last thing a Task waits on ends, a Task its Agent put off
+       comes back to its Person's list, where its Agent's last words
+       say what became of it. One its Person put off sleeps on
+       (decision 8).
+     - There is no "only on a merge": the Agent hears each piece of news
+       and says that nothing is needed. A filter is added when one asks.
+     - So `agents` reads no pull request's address and no kind of
+       `pulls`' facts, and all of a wait is in one module, `waits.rs`.
 
 6. **It wakes on every outcome** (_decided_). "Until checks finish"
    wakes on red too; "until merged" wakes on a close without a merge,

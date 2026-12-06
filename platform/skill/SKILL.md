@@ -286,8 +286,16 @@ Banda's words in your Task are as "Update on #595: 1 check failed on
 3e1a9c0: …": Banda's, not your Person's, and no decision to merge. The
 watch stays on until the merge or the close, so never set it again, and
 never run `gh pr checks --watch`, `gh run watch` or a sleep that polls
-GitHub: it spends your Person's tokens on waiting. `later` leaves your
-Person's list until its time, and a question of yours wakes it too.
+GitHub: it spends your Person's tokens on waiting.
+
+To wait on a pull request you did not open, link it to your Task with
+`link_pull_request`: Banda watches it the same way.
+
+To leave your Person's list while you wait, put your Task off with
+`later`, as `after`: `1d`. News of the pull request still starts your
+turn there, a question of yours wakes it, and it comes back to your
+Person by itself once every pull request it waits on is merged or
+closed.
 
 <!-- brief -->
 ## When Banda is in your way
