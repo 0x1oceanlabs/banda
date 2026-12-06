@@ -1,8 +1,13 @@
+import { vi } from "vitest"
+vi.mock("electron", () => ({}))
 import { expect, it } from "@effect/vitest"
 import { startedWords } from "./problems"
 
-it("the log says how long the window took to draw its workspaces, from Banda's start", () => {
-  expect(startedWords(10_470, 11_040, 10_000)).toBe(
-    "banda: the window drew its workspaces 1.04 s after Banda started; its page began at 0.47 s"
+it("the log says how long the window took to draw its workspaces, the first page from Banda's start too", () => {
+  expect(startedWords(570, 1040)).toBe(
+    "banda: the window drew its workspaces 0.57 s after its page began, 1.04 s after Banda started"
+  )
+  expect(startedWords(570, null)).toBe(
+    "banda: the window drew its workspaces 0.57 s after its page began"
   )
 })
