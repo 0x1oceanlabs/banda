@@ -18,7 +18,7 @@ import { useWrite } from "@banda/ui/hooks/use-write"
 import { cn } from "@banda/ui/lib/utils"
 import type { CustomRow, SettingsWriter } from "@banda/ui/settings"
 import { FileCogIcon } from "lucide-react"
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { onThisDevice } from "./machine-settings"
 import { device } from "../boot"
 
@@ -54,6 +54,7 @@ export function SettingRow({
       row={row}
       value={setting?.value}
       onSet={set}
+      onReset={reset}
       here={writer === onThisDevice}
     />
   )
@@ -90,11 +91,14 @@ function Control({
   row,
   value,
   onSet,
+  onReset,
   here,
 }: {
   row: Row
   value?: JsonValue
   onSet: (value: string) => void
+  /** Takes the Person's line out. */
+  onReset: () => void
   /** Its file is this computer's, to open here. */
   here: boolean
 }) {
@@ -169,16 +173,21 @@ function Control({
           }
         />
       )
-    case "lines":
+    case "lines": {
+      const shown = typeof value === "string" ? value : ""
       return (
         <Lines
+          // A new value from the file starts the field afresh.
+          key={shown}
           label={row.title}
-          value={value}
+          shown={shown}
           most={control.most}
-          where={`Written to ${row.file} as you leave it`}
-          onCommit={(text) => onSet(tomlOf(text))}
+          where={`Written to ${row.file}${here ? "" : " there"} as you leave it`}
+          // Empty is none: the Person's line goes.
+          onCommit={(text) => (text.trim() ? onSet(tomlOf(text)) : onReset())}
         />
       )
+    }
     case "file":
       // Another machine's file is edited there.
       if (!here)
@@ -304,45 +313,58 @@ export function Field({
 }
 
 /** A text of lines, in Markdown, as a Person's words to their Agents: a
- * field the row's width, written as the Person leaves it, and how many
- * characters it holds of the `most` it may. Empty is none. */
-export function Lines({
+ * field the row's width, written as the Person leaves it or the field
+ * goes, and how many characters it holds of the `most` it may. Text over
+ * it is not written, and says so. */
+function Lines({
   label,
-  value,
+  shown,
   most,
   where,
-  placeholder,
   onCommit,
 }: {
   label: string
-  value?: JsonValue
+  shown: string
   most?: number
   /** Where it is kept, said under it. */
   where: string
-  placeholder?: string
   onCommit: (text: string) => void
 }) {
-  const shown = typeof value === "string" ? value : ""
   const [count, setCount] = useState([...shown].length)
   const over = most !== undefined && count > most
+  // What is typed, written once as the field is left or goes: Settings
+  // closed, or another section, may take it with no blur.
+  const typed = useRef(shown)
+  // What it wrote last, so the field going after it writes it not again.
+  const written = useRef(shown)
+  const commit = useRef(() => {})
+  useEffect(() => {
+    commit.current = () => {
+      const text = typed.current
+      const fits = most === undefined || [...text].length <= most
+      if (text === written.current || !fits) return
+      written.current = text
+      onCommit(text)
+    }
+  })
+  useEffect(() => () => commit.current(), [])
   return (
     <div className="flex flex-col gap-1.5 pt-1">
       <Textarea
-        // A new value from the file starts the field afresh.
-        key={shown}
         aria-label={label}
         aria-invalid={over || undefined}
         defaultValue={shown}
-        placeholder={placeholder}
-        className="min-h-24 font-mono text-meta"
-        onChange={(event) => setCount([...event.currentTarget.value].length)}
-        onBlur={(event) => {
-          const text = event.currentTarget.value
-          if (text !== shown && !over) onCommit(text)
+        className="max-h-96 min-h-24 font-mono text-meta"
+        onChange={(event) => {
+          typed.current = event.currentTarget.value
+          setCount([...typed.current].length)
         }}
+        onBlur={() => commit.current()}
       />
       <div className="flex justify-between gap-3 text-meta text-muted-foreground">
-        <span>{where}</span>
+        <span className={cn(over && "text-destructive")}>
+          {over ? "Too long to write: shorten it to write it" : where}
+        </span>
         {most !== undefined && (
           <span className={cn("tabular-nums", over && "text-destructive")}>
             {count.toLocaleString("en")} / {most.toLocaleString("en")}
