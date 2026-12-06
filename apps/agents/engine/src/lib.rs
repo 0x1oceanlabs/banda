@@ -96,9 +96,9 @@ use laters::{LaterAsk, SeeWokeAsk, WakeAsk};
 use live::{Hold, Live};
 use marks::{ImportMarks, Imported, ReadAsk};
 use model::{
-    AccountUse, Body, CrewId, CrewView, Fact, Fit, Image, ImageId, Item, ItemId, Offer, Opener,
-    Settings, SubagentId, SubagentView, ThreadId, ThreadList, ThreadSummary, ThreadView, TurnId,
-    TurnState, VERSION, VisualId, WrittenFrom,
+    AccountUse, Body, CrewId, CrewView, Fact, Fit, Image, ImageId, Item, ItemId, Listing, Offer,
+    Opener, Scope, Settings, SubagentId, SubagentView, ThreadId, ThreadList, ThreadSummary,
+    ThreadView, TurnId, TurnState, VERSION, VisualId, WrittenFrom,
 };
 use moving::{MoveTo, Moving};
 use notes::Notify;
@@ -529,8 +529,10 @@ banda_kernel::methods! {
     Agents(Call) as "AgentsMethods" in "agents/" {
         /// The Tasks of this Project, the latest first: each one's ID, title
         /// and Harness, what it was last asked, how its latest turn stands,
-        /// and the Questions it waits on.
-        call tasks(Nothing) -> ThreadList, Read, tool "tasks", was "threads";
+        /// and the Questions it waits on. With `scope: person`, those of
+        /// your Person's other Projects on this machine too, as short
+        /// cards: the Tasks you may `send` to by their Project.
+        call tasks(Listing) -> ThreadList, Read, tool "tasks", was "threads";
         /// One Task of this Project whole, as the window draws it: every
         /// entry with all it holds, its turns and what each may do now,
         /// and its settings. An Agent reads it with `entries`.
@@ -1331,11 +1333,20 @@ fn write_fact(
 
 /// The handlers of the module's methods, one each (ADR 0014).
 impl Agents {
-    async fn tasks(&self, call: Call, _: Nothing) -> Result<ThreadList, Refusal> {
+    async fn tasks(&self, call: Call, listing: Listing) -> Result<ThreadList, Refusal> {
         let doing = self.live.doings().now(call.project().id());
         let listed = move |sql: &_| Ok((store::threads(sql, &doing)?, store::left(sql)?));
         let (at, (threads, went)) = call.project().view(listed).await?;
-        Ok(ThreadList { at, threads, went })
+        let elsewhere = match listing.scope {
+            Scope::Person => elsewhere::cards(&call).await,
+            Scope::Project => Vec::new(),
+        };
+        Ok(ThreadList {
+            at,
+            threads,
+            went,
+            elsewhere,
+        })
     }
 
     async fn task(
@@ -2247,7 +2258,7 @@ impl Module for Agents {
     }
 
     fn arrives(&self, method: &str) -> bool {
-        matches!(method, "asked" | "answered")
+        matches!(method, "asked" | "answered" | "tasks")
     }
 
     /// A title waits for a Harness's model to write it.

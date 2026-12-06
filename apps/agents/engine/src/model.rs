@@ -1276,6 +1276,78 @@ pub struct WhySupervised {
     pub fence: banda_kernel::Fence,
 }
 
+/// Whose Tasks `tasks` lists (ADR 0166, decision 4).
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
+#[ts(export, export_to = "agents/")]
+pub enum Scope {
+    /// This Project's.
+    #[default]
+    Project,
+    /// Your Person's, of every Project of this machine: the others' as
+    /// short cards, in `elsewhere`.
+    Person,
+}
+
+/// What `tasks` takes. None at all lists this Project's.
+#[derive(Clone, Copy, Debug, Default, Serialize, TS, schemars::JsonSchema)]
+#[ts(export, export_to = "agents/")]
+pub struct Listing {
+    #[ts(optional, as = "Option<Scope>")]
+    #[serde(default)]
+    pub scope: Scope,
+}
+
+/// Read from `null` too, as the CLI sends a call with no parameters.
+impl<'de> Deserialize<'de> for Listing {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        struct Given {
+            #[serde(default)]
+            scope: Scope,
+        }
+        let given = Option::<Given>::deserialize(deserializer)?;
+        Ok(given
+            .map(|given| Listing { scope: given.scope })
+            .unwrap_or_default())
+    }
+}
+
+/// A Task of another Project of its Person, in few words, as Banda makes
+/// it from what it knows (ADR 0166, decision 4): how an Agent finds the
+/// Task it asks. An Agent writes none of its own.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "agents/")]
+pub struct TaskCard {
+    pub task: ThreadId,
+    pub title: String,
+    pub project: ProjectId,
+    /// Its Project's name; empty in No Project.
+    pub project_name: String,
+    pub harness: String,
+    pub state: CardState,
+    /// The step of its Plan that waits on its Person, else the one its
+    /// Agent does now (ADR 0163).
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<String>,
+}
+
+/// How a Task stands, on its card.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export, export_to = "agents/")]
+pub enum CardState {
+    /// Its Agent works.
+    Working,
+    /// It waits on its Person: a Question to answer, or a step of its
+    /// Plan.
+    Waits,
+    Settled,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "agents/")]
 pub struct ThreadList {
@@ -1290,6 +1362,12 @@ pub struct ThreadList {
     #[ts(as = "Option<Vec<Went>>", optional)]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub went: Vec<Went>,
+    /// With `scope: person`: the Tasks of your Person's other Projects of
+    /// this machine, as cards, the latest first, those archived left out
+    /// (ADR 0166, decision 4).
+    #[ts(as = "Option<Vec<TaskCard>>", optional)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub elsewhere: Vec<TaskCard>,
 }
 
 /// A Task that left its Project, and where it went.

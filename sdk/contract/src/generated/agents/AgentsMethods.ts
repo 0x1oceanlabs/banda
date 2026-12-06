@@ -29,6 +29,7 @@ import type { Keeps } from "./Keeps";
 import type { Kept } from "./Kept";
 import type { LaterAsk } from "./LaterAsk";
 import type { Leave } from "./Leave";
+import type { Listing } from "./Listing";
 import type { MoveThread } from "./MoveThread";
 import type { MoveTo } from "./MoveTo";
 import type { MovedOn } from "./MovedOn";
@@ -78,9 +79,11 @@ export type AgentsMethods = {
 /**
  * The Tasks of this Project, the latest first: each one's ID, title
  * and Harness, what it was last asked, how its latest turn stands,
- * and the Questions it waits on.
+ * and the Questions it waits on. With `scope: person`, those of
+ * your Person's other Projects on this machine too, as short
+ * cards: the Tasks you may `send` to by their Project.
  */
-tasks: CallMethod<Nothing, ThreadList>, 
+tasks: CallMethod<Listing, ThreadList>, 
 /**
  * One Task of this Project whole, as the window draws it: every
  * entry with all it holds, its turns and what each may do now,
