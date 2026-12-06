@@ -2599,6 +2599,45 @@ async fn a_harnesss_models_are_the_machines_before_it_runs_in_a_project() {
     assert_eq!(defaults["offer"]["options"], offered, "after a restart");
 }
 
+/// An account that has not run yet shows what another account of its
+/// Harness offers: the models are the Harness's, not the account's. They
+/// are shown only: what its `[start]` names is sent as written, and its
+/// own offer, once it has one, is the one shown.
+#[tokio::test]
+async fn an_account_that_never_ran_shows_its_harnesss_models() {
+    let (root, state) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let start = "[start.second]\nmodel = \"its-own\"\n";
+    std::fs::write(root.path().join("agents.toml"), start).unwrap();
+    let entry = |id: &str, of: Option<&str>| Harness {
+        id: id.into(),
+        of: of.map(Into::into),
+        ..fake_with(&[])
+    };
+    let list = Harnesses::new(vec![
+        entry("fake", None),
+        entry("second", Some("fake")),
+        entry("apart", None),
+    ]);
+    let agents = Agents::new(list)
+        .config_in(root.path().to_owned())
+        .offers_kept_in(state.path().join("offers.json"));
+    let world = World::new_with(root.path(), agents).await;
+    let ran = world.finish(None, "hello").await.1.offer;
+    let offered = serde_json::to_value(&ran.options).unwrap();
+
+    let defaults = |harness: &'static str| {
+        let params = json!({ "harness": harness });
+        world.call(world.person(), "agents.defaults", params)
+    };
+    let second = defaults("second").await.unwrap();
+    assert_eq!(second["offer"]["options"], offered, "its Harness's");
+    assert_eq!(second["offer"]["plans"], false, "only its options");
+    let model = &second["settings"]["options"]["model"];
+    assert_eq!(model, "its-own", "as its start says, unchecked");
+    let apart = defaults("apart").await.unwrap();
+    assert_eq!(apart["offer"]["options"], json!([]), "another Harness's");
+}
+
 #[tokio::test]
 async fn a_new_thread_starts_as_agents_toml_says_for_its_harness() {
     let root = tempfile::tempdir().unwrap();

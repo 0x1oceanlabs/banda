@@ -88,7 +88,8 @@ PR.
   the Harness's own, never an earlier Thread's choice (ADR 0114). The
   engine keeps each entry's options, with the values a new session (not a
   fork) offered before Banda set any, in its state folder's `offers.json`
-  (`offers.rs`; the Project's last offer gives the commands and skills,
+  (`offers.rs`; an entry that has not run shows another's of its
+  Harness and kind; the Project's last offer gives the commands and skills,
   and a No Project draft reads them in another Project); and it starts
   in the mode its entry's `start` names, else the one the fence
   gives (`agents.defaults`; `full_access.rs`): Full access where it holds
