@@ -10,7 +10,6 @@ import {
   ContextMenuTrigger,
 } from "@banda/ui/components/context-menu"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { harnessTitle, useAccounts, useHarnesses } from "../harnesses"
 import { Spinner } from "@banda/ui/components/spinner"
 import { ZoomBadge } from "@banda/ui/components/zoom-badge"
 import { useZoom, zoomHandlers } from "@banda/ui/hooks/use-zoom"
@@ -58,13 +57,10 @@ import { FindBar } from "@banda/ui/components/find-bar"
 import { useFound } from "./Find"
 import { visualPane } from "../visual/VisualPane"
 import { AllModels, HowPicker } from "../composer/HowPicker"
-import { changed, howOf, starred } from "../composer/how"
 import { Handoff, WhoPicker } from "../composer/WhoPicker"
-import { startGroupsOf, whoOf } from "../composer/who"
+import { useChoice } from "../composer/choice"
 import { Start } from "./Start"
-import { type Move, movesOf, stepped } from "./moves"
-import { startsOnWords, useLimitsNow, useStartsOn } from "./starts-on"
-import { pickedOf } from "../composer/picker"
+import { stepped } from "./moves"
 import { ModeMenu } from "../settings/ThreadSettings"
 import { SignIn, Warning } from "./SignIn"
 import { LaterLine, useSeeWoke } from "./Later"
@@ -106,9 +102,6 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     composer: says,
   } = props
   const machine = useMachine(engine)
-  const accounts = useAccounts(engine)
-  const harnesses = useHarnesses(engine)
-  const { limits, now, warn } = useLimitsNow(engine)
   const unplaced = project === machine
   const fence = useFence(engine)
   // Another host's (ADR 0081): what would reach this machine's files, or
@@ -141,6 +134,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     offer,
     configure,
     startOn,
+    startsOn,
     plan,
     setPlan,
     draft,
@@ -172,81 +166,20 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     waitsHere,
     whenBackActions,
   } = useThreadSession(props)
-  const picked = useMemo(() => pickedOf(offer.options), [offer.options])
-  // Its "how", with the menu of models its machine names for its Harness
-  // (ADR 0114, decisions 5 to 7).
-  const kind = harnesses.find((one) => one.id === harness)?.harness ?? harness
-  const modelMenu = accounts?.harnesses.find((one) => one.id === kind)?.models
-  const how = useMemo(
-    () => settings && howOf(picked, settings, modelMenu ?? NO_MODELS, name),
-    [picked, settings, modelMenu, name]
-  )
-  const [allModels, setAllModels] = useState(false)
-  const howActs = settings &&
-    how && {
-      onModel: (value: string) => {
-        const next = changed(settings, picked.model, value)
-        if (next) configure(next)
-      },
-      onLevel: (value: string) => {
-        const next = changed(settings, picked.effort, value)
-        if (next) configure(next)
-      },
-      onFast: (on: boolean) => {
-        const next = changed(settings, picked.fast, on)
-        if (next) configure(next)
-      },
-      onReset: () => how.reset && configure(how.reset),
-      onStar: (value: string) =>
-        void engine
-          .command("harnesses.set_models", {
-            harness: kind,
-            models: starred(how, value),
-          })
-          .catch(() => undefined),
-      onAll: () => setAllModels(true),
-    }
-  // Where a started Thread may move, and whether a move to another
-  // Harness asks first: until its first handoff (ADR 0078, decision 5).
-  const moves = useMemo(() => {
-    if (thread === null || !state || !harness) return undefined
-    const ran = state.turns.flatMap((turn) =>
-      turn.harness ? [turn.harness] : []
-    )
-    const confirm = !state.items.some(
-      (item) => item.body.kind === "moved" && item.body.how.kind !== "same"
-    )
-    const of = harnesses.find((one) => one.id === harness)?.harness ?? harness
-    const title = harnessTitle(accounts, of)
-    return { ...movesOf(harnesses, harness, ran, limits, now), confirm, title }
-  }, [thread, state, harness, harnesses, accounts, limits, now])
-  // Its "who", and the handoff it asks of above the Message box (ADR
-  // 0114, decision 4).
-  const who = useMemo(
-    () => moves && whoOf(moves, accounts, limits, warn),
-    [moves, accounts, limits, warn]
-  )
-  const [handoff, setHandoff] = useState<Move>()
-  // A new Thread's "who", in its phrase: every account, by Harness (ADR
-  // 0114, decision 2), and why it starts where it does.
-  const startGroups = useMemo(
-    () =>
-      thread === null
-        ? startGroupsOf(
-            movesOf(harnesses, harness, [], limits, now),
-            (of) => harnessTitle(accounts, of),
-            accounts,
-            limits,
-            warn
-          )
-        : [],
-    [thread, harnesses, harness, limits, now, accounts, warn]
-  )
-  const startsOnNow = useStartsOn(engine)
-  const pickWho = (move: Move) => {
-    if (move.same || !who?.confirm) moveTo(move.harness.id)
-    else setHandoff(move)
-  }
+  // Who it writes to and how (ADR 0114), in one place.
+  const choice = useChoice({
+    engine,
+    thread,
+    state,
+    harness,
+    name,
+    settings,
+    offer,
+    startsOn,
+    configure,
+    moveTo,
+  })
+  const { moves, who, how, howActs, handoff } = choice
   // Learn more, wherever the fence is spoken of: Settings → General, at
   // the Fence row (ADR 0083).
   const learn = () => run?.("settings.open", { link: FENCE_LINK })
@@ -633,8 +566,8 @@ export function Thread(props: PaneProps<ThreadArgs>) {
           {thread === null ? (
             <Start
               instead={props.instead}
-              now={harnesses.find((one) => one.id === harness)}
-              groups={startGroups}
+              now={choice.start.now}
+              groups={choice.start.groups}
               engine={engine}
               // Its Project, and the machine it starts on: another
               // machine's opens it there, on its engine (ADR 0095,
@@ -674,11 +607,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
                   />
                 )
               }
-              why={
-                startsOnNow && startsOnNow.id === harness
-                  ? startsOnWords(startsOnNow, harnesses)
-                  : undefined
-              }
+              why={choice.start.why}
               // Full access never asks; a No Space draft's mode is the
               // engine's, which is Full access where the fence holds
               // whole (ADR 0083).
@@ -864,12 +793,9 @@ export function Thread(props: PaneProps<ThreadArgs>) {
         )}
         {handoff && (
           <Handoff
-            move={handoff}
-            onStay={() => setHandoff(undefined)}
-            onHandOff={() => {
-              setHandoff(undefined)
-              moveTo(handoff.harness.id)
-            }}
+            move={handoff.move}
+            onStay={handoff.stay}
+            onHandOff={handoff.handOff}
           />
         )}
         <Composer
@@ -916,14 +842,18 @@ export function Thread(props: PaneProps<ThreadArgs>) {
               {!unplaced && (
                 <ModeMenu
                   settings={settings}
-                  options={picked.rest}
+                  options={choice.picked.rest}
                   disabled={acting}
                   onChange={configure}
                   fence={{ fence, onLearn: learn }}
                 />
               )}
               {thread !== null && who && (
-                <WhoPicker who={who} disabled={acting} onPick={pickWho} />
+                <WhoPicker
+                  who={who}
+                  disabled={acting}
+                  onPick={choice.pickWho}
+                />
               )}
               {how && howActs && (
                 <HowPicker how={how} disabled={acting} {...howActs} />
@@ -962,20 +892,18 @@ export function Thread(props: PaneProps<ThreadArgs>) {
           onBack={() => setCrewOver(undefined)}
         />
       )}
-      {allModels && how && howActs && (
+      {choice.allModels && how && howActs && (
         <AllModels
           how={how}
-          title={harnessTitle(accounts, kind)}
+          title={choice.title}
           onModel={howActs.onModel}
           onStar={howActs.onStar}
-          onClose={() => setAllModels(false)}
+          onClose={choice.closeAllModels}
         />
       )}
     </div>
   )
 }
-
-const NO_MODELS: readonly string[] = []
 
 export function Centered({ children }: { children: React.ReactNode }) {
   return (

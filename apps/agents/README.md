@@ -10,6 +10,13 @@ PR.
 
 ## What it does
 
+- **Who a Task writes to and how** (ADR 0114) is one hook,
+  `composer/choice.ts`: the account, the model and its effort, the
+  handoff that asks first, and a new Task's start phrase, from the
+  machine's accounts and limits and the session's Harness, settings and
+  offer. Its rules are pure (`who.ts`, `how.ts`, `thread/moves.ts`), and
+  one menu of accounts (`WhoMenu`) serves the Message box and the phrase.
+
 - **A Thread works in its Project's folder, or in a Copy of its own**
   (ADR 0145). `agents.send` with `copy: true` starts a new Task in a Copy
   the engine makes for it first (`ModuleProject::make_copy`), named by the

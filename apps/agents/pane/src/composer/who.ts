@@ -24,13 +24,17 @@ export type WhoRow = {
   idle: boolean
 }
 
+/** A part of the menu: its accounts under a title, `Claude Code`, and a
+ * line under them that says what a pick of one does, where it needs
+ * saying. */
+export type WhoGroup = { title: string; rows: WhoRow[]; note?: string }
+
 /** The picker: the account now, and its menu. */
 export type Who = {
   now: WhoRow
-  /** What its Harness's accounts are grouped under: `Claude Code`. */
-  title: string
-  same: WhoRow[]
-  others: WhoRow[]
+  /** Its Harness's accounts, which go on in the same session, then the
+   * other Harnesses', handed off to. */
+  groups: WhoGroup[]
   /** A move to another Harness asks first. */
   confirm: boolean
 }
@@ -66,19 +70,24 @@ export function whoOf(
     }
   }
   const same = moves.same.map(row)
+  const others = moves.others.map(row)
   const now = same.find((one) => one.move.on)
   if (!now) return undefined
-  return {
-    now,
-    title: moves.title,
-    same,
-    others: moves.others.map(row),
-    confirm: moves.confirm,
-  }
+  const groups: WhoGroup[] = [
+    {
+      title: moves.title,
+      rows: same,
+      note: same.length > 1 ? "Goes on in the same session." : undefined,
+    },
+  ]
+  if (others.length > 0)
+    groups.push({
+      title: "Hand off to another agent",
+      rows: others,
+      note: "Reads this Task's history and goes on from here.",
+    })
+  return { now, groups, confirm: moves.confirm }
 }
-
-/** One Harness's accounts in a new Thread's "who": `Claude Code`'s. */
-export type WhoGroup = { title: string; rows: WhoRow[] }
 
 /** A new Thread's "who" (ADR 0114, decision 2): every account on, under
  * its Harness's title, each where its Harness's first one stands; the one
@@ -97,7 +106,7 @@ export function startGroupsOf(
     limits,
     warn
   )
-  const rows = who ? [...who.same, ...who.others] : []
+  const rows = who?.groups.flatMap((group) => group.rows) ?? []
   const groups = new Map<string, WhoRow[]>()
   for (const row of rows) {
     const harness = row.move.harness.harness

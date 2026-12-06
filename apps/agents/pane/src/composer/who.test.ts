@@ -61,13 +61,19 @@ describe("whoOf", () => {
       warns: false,
       idle: true,
     })
-    expect(who?.same[1]).toMatchObject({
+    expect(who?.groups[0].rows[1]).toMatchObject({
       about: "Max 5x · fallback",
       warns: true,
       idle: false,
     })
-    expect(who?.others.map((row) => row.about)).toEqual([""])
-    expect(who?.title).toBe("Claude Code")
+    expect(who?.groups[1].rows.map((row) => row.about)).toEqual([""])
+    expect(who?.groups.map((group) => [group.title, group.note])).toEqual([
+      ["Claude Code", "Goes on in the same session."],
+      [
+        "Hand off to another agent",
+        "Reads this Task's history and goes on from here.",
+      ],
+    ])
   })
 
   test("an account that shares its limits reads its plan from the first", () => {
@@ -93,14 +99,14 @@ describe("whoOf", () => {
       [],
       80
     )
-    expect(who?.same[1]).toMatchObject({
+    expect(who?.groups[0].rows[1]).toMatchObject({
       used: undefined,
       warns: false,
       out: { until: 5_000 },
       idle: true,
     })
     // Another Harness's is handed to with its limit's card ahead.
-    expect(who?.others[0]).toMatchObject({ out: {}, idle: false })
+    expect(who?.groups[1].rows[0]).toMatchObject({ out: {}, idle: false })
   })
 
   test("none when the Thread runs on no account in the list", () => {

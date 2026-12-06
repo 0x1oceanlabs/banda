@@ -1,0 +1,178 @@
+/**
+ * Who a Task writes to and how, in one place (ADR 0114): the account it
+ * runs on or starts on, the model and its effort, and what a pick of
+ * either does. From what its machine says, its accounts, their limits and
+ * the menu of models, and what its session holds, its Harness, settings
+ * and offer; the Thread only draws what this answers. The rules are the
+ * pure `who.ts`, `how.ts` and `moves.ts`; this joins them to the engine.
+ */
+import { useMemo, useState } from "react"
+import type { Engine } from "@banda/contract"
+import type { Offer, Settings } from "@banda/contract/agents"
+import type { HarnessView } from "@banda/contract/harnesses"
+import { harnessTitle, useAccounts, useHarnesses } from "../harnesses"
+import type { Followed } from "../thread/live-thread"
+import { type Move, type Moves, movesOf } from "../thread/moves"
+import { startsOnWords, useLimitsNow, type StartsOn } from "../thread/starts-on"
+import { changed, type How, howOf, starred } from "./how"
+import type { HowActs } from "./HowPicker"
+import { pickedOf, type Picked } from "./picker"
+import { startGroupsOf, type Who, type WhoGroup, whoOf } from "./who"
+
+export type Choice = {
+  /** The Harness the Task's entry is an account of: `claude`. */
+  kind: string
+  /** What its accounts are grouped under: `Claude Code`. */
+  title: string
+  /** Its options, split into the picker's and the mode menu's. */
+  picked: Picked
+  /** A started Task's moves, for the limit's card and the account keys. */
+  moves?: Moves
+  /** A started Task's "who" (ADR 0114, decision 4). */
+  who?: Who
+  /** A new Task's "who", in its phrase (decision 2): each Harness's
+   * accounts; the account it starts on; why there, when that needs
+   * saying. */
+  start: { groups: WhoGroup[]; now?: HarnessView; why?: string }
+  /** Its "how" (decisions 5 to 7), and what a pick there does. */
+  how?: How
+  howActs?: HowActs
+  /** The window of all models, while it is open. */
+  allModels: boolean
+  closeAllModels: () => void
+  /** An account picked in "who": one of its Harness's at once, another
+   * Harness's after the handoff's question, until its first handoff. */
+  pickWho: (move: Move) => void
+  /** The handoff that asks, above the Message box, and its answers. */
+  handoff?: { move: Move; stay: () => void; handOff: () => void }
+}
+
+export function useChoice({
+  engine,
+  thread,
+  state,
+  harness,
+  name,
+  settings,
+  offer,
+  startsOn,
+  configure,
+  moveTo,
+}: {
+  engine: Engine
+  /** None while the Task is not started. */
+  thread: string | null
+  /** Its turns and items, once started: where it ran, and its handoffs. */
+  state?: Pick<Followed, "turns" | "items">
+  /** The entry it runs on, or starts on. */
+  harness: string
+  /** Its Harness's name, which "how" says while it has said no models. */
+  name: string
+  settings?: Settings
+  offer: Offer
+  /** The account a new Task starts on, as its machine says. */
+  startsOn?: StartsOn
+  configure: (next: Settings) => unknown
+  moveTo: (harness: string) => unknown
+}): Choice {
+  const accounts = useAccounts(engine)
+  const harnesses = useHarnesses(engine)
+  const { limits, now, warn } = useLimitsNow(engine)
+  const kind = harnesses.find((one) => one.id === harness)?.harness ?? harness
+  const title = harnessTitle(accounts, kind)
+
+  const picked = useMemo(() => pickedOf(offer.options), [offer.options])
+  // The menu of models its machine names for its Harness (decision 7).
+  const menu = accounts?.harnesses.find((one) => one.id === kind)?.models
+  const how = useMemo(
+    () => settings && howOf(picked, settings, menu ?? NO_MODELS, name),
+    [picked, settings, menu, name]
+  )
+  const [allModels, setAllModels] = useState(false)
+  const set = (
+    option: "model" | "effort" | "fast",
+    value: string | boolean
+  ) => {
+    const next = settings && changed(settings, picked[option], value)
+    if (next) configure(next)
+  }
+  const howActs: HowActs | undefined = how && {
+    onModel: (value) => set("model", value),
+    onLevel: (value) => set("effort", value),
+    onFast: (on) => set("fast", on),
+    onReset: () => how.reset && configure(how.reset),
+    onStar: (value) =>
+      void engine
+        .command("harnesses.set_models", {
+          harness: kind,
+          models: starred(how, value),
+        })
+        .catch(() => undefined),
+    onAll: () => setAllModels(true),
+  }
+
+  // Where a started Task may move, and whether a move to another Harness
+  // asks first: until its first handoff (ADR 0078, decision 5).
+  const moves = useMemo((): Moves | undefined => {
+    if (thread === null || !state || !harness) return undefined
+    const ran = state.turns.flatMap((turn) =>
+      turn.harness ? [turn.harness] : []
+    )
+    const confirm = !state.items.some(
+      (item) => item.body.kind === "moved" && item.body.how.kind !== "same"
+    )
+    return { ...movesOf(harnesses, harness, ran, limits, now), confirm, title }
+  }, [thread, state, harness, harnesses, limits, now, title])
+  const who = useMemo(
+    () => moves && whoOf(moves, accounts, limits, warn),
+    [moves, accounts, limits, warn]
+  )
+  const [handoff, setHandoff] = useState<Move>()
+
+  const groups = useMemo(
+    () =>
+      thread === null
+        ? startGroupsOf(
+            movesOf(harnesses, harness, [], limits, now),
+            (of) => harnessTitle(accounts, of),
+            accounts,
+            limits,
+            warn
+          )
+        : [],
+    [thread, harnesses, harness, limits, now, accounts, warn]
+  )
+  return {
+    kind,
+    title,
+    picked,
+    moves,
+    who,
+    start: {
+      groups,
+      now: harnesses.find((one) => one.id === harness),
+      why:
+        startsOn?.id === harness
+          ? startsOnWords(startsOn, harnesses)
+          : undefined,
+    },
+    how,
+    howActs,
+    allModels: allModels && !!how,
+    closeAllModels: () => setAllModels(false),
+    pickWho: (move) => {
+      if (move.same || !who?.confirm) moveTo(move.harness.id)
+      else setHandoff(move)
+    },
+    handoff: handoff && {
+      move: handoff,
+      stay: () => setHandoff(undefined),
+      handOff: () => {
+        setHandoff(undefined)
+        moveTo(handoff.harness.id)
+      },
+    },
+  }
+}
+
+const NO_MODELS: readonly string[] = []
