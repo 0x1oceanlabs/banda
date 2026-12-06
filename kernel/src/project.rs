@@ -3,16 +3,18 @@
 //! the engine's data, in `projects/<id>/`: `project.json`, which names the
 //! folder, the SQLite, the lock, and the modules' files.
 
+use crate::access;
 use crate::cursors::{Cursor, Listener};
 use crate::environment::Environment;
 use crate::events::{self, Event, EventFilter};
 use crate::kernel::Entry;
 use crate::listens;
-use crate::module::Module;
+use crate::methods::Kind;
+use crate::module::{Call, Module, Wall};
 use crate::outbox::{self, Boot, Claim, Lease, Outcome};
 use crate::passes::{Pass, Passes};
 use crate::sign::{self, Kept, Picked, Sign};
-use crate::store::{Receipt, Store};
+use crate::store::{Begun, Receipt, Store};
 use crate::tables::Tables;
 use crate::window::Window;
 use crate::{
@@ -1097,6 +1099,77 @@ impl ModuleProject {
     /// (`projects.update`); empty when it says none.
     pub fn instructions(&self) -> String {
         self.project.manifest.lock().unwrap().instructions.clone()
+    }
+
+    /// Carries `method`, a command of this module named without its
+    /// prefix, to the same module in `to`, another open Project of this
+    /// machine, for `author`: what an effect of this Project delivers
+    /// there, as an Agent's message to a Task of another Project (ADR
+    /// 0166, decisions 3 and 6). The way is the router's for a command:
+    ///
+    /// - only a method the module says arrives so ([`Module::arrives`]);
+    /// - it keeps a receipt there under `command`, so an effect run again
+    ///   delivers once, and gets the answer it got;
+    /// - the access rule runs there, by `author`'s rights in `to` with no
+    ///   trust, and the module's handler decides the rest;
+    /// - the call is walled in `to`, and says it came from here
+    ///   ([`Call::delivered_from`](crate::Call::delivered_from)).
+    ///
+    /// [`Module::arrives`]: crate::Module::arrives
+    pub async fn deliver(
+        &self,
+        to: ProjectId,
+        command: CommandId,
+        method: &str,
+        author: Participant,
+        params: Value,
+    ) -> Result<Value, Refusal> {
+        let from = self.id();
+        if to == from {
+            return Err(Refusal::invalid("That is the Project it comes from."));
+        }
+        let projects = (self.project.machine.as_ref())
+            .and_then(|machine| machine.projects.as_ref()?.upgrade())
+            .ok_or_else(|| Refusal::invalid("This machine reaches no other Project."))?;
+        let there = crate::kernel::open_in(&projects, to).await?;
+        let _moving = there.moving.clone().read_owned().await;
+        let _reached = there.reached.clone().read_owned().await;
+        if there.removed() {
+            return Err(crate::kernel::no_project());
+        }
+        let module = there.serving(self.module).ok_or_else(|| {
+            Refusal::app_unavailable(format!("{} does not run in that Project.", self.module))
+        })?;
+        let name = format!("{}.{method}", self.module);
+        let (Some(right), Some(Kind::Command)) = (module.right(method), module.kind(method)) else {
+            return Err(Refusal::invalid(format!("There is no command \"{name}\".")));
+        };
+        if !module.arrives(method) {
+            return Err(Refusal::forbidden(format!(
+                "{name} takes nothing from another Project."
+            )));
+        }
+        let scope = self.beside(there.clone())?;
+        let receipt = scope.receipt(command, &name, author, &params);
+        let running = match there.store().begin(receipt.clone()).await? {
+            Begun::Run(running) => running,
+            Begun::Answered(answer) => return answer.map(|answer| answer.value),
+        };
+        let answer = match access::decide(&author, right, there.owner(), false) {
+            Ok(()) => {
+                let wall = Wall {
+                    project: to,
+                    sees_others: there.sees_others(),
+                };
+                let call = Call::new(author, scope, name, Some(receipt), Some(wall), None, None)
+                    .delivered(from)
+                    .reaching(projects);
+                module.call(call, method, params).await
+            }
+            Err(refusal) => Err(refusal),
+        };
+        let answer = there.store().settle(running, answer).await;
+        answer.map(|answer| answer.value)
     }
 
     /// The same module in `other`, as a call that reaches it from this
