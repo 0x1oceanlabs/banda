@@ -482,14 +482,22 @@ pub async fn watch(
     };
     let params = serde_json::to_value(&watched).map_err(|_| Refusal::internal())?;
     let author = call.participant();
-    let waiting = here
-        .deliver(project, call.command_id()?, "watched", author, params)
-        .await?;
-    // Kept there first: news of a wait this Project did not keep is
+    // Kept here first: news of a wait this Project has not kept yet is
     // dropped as it arrives.
     call.command(move |tx| waits::on_task_elsewhere(tx, author, own, thread))
         .await?;
-    serde_json::from_value(waiting).map_err(|_| Refusal::internal())
+    let waiting = here
+        .deliver(project, call.command_id()?, "watched", author, params)
+        .await;
+    match waiting {
+        Ok(waiting) => serde_json::from_value(waiting).map_err(|_| Refusal::internal()),
+        // No one watches there: it waits for nothing.
+        Err(refused) => {
+            here.write(move |tx| waits::ended_elsewhere(tx, author, own, thread, None))
+                .await?;
+            Err(refused)
+        }
+    }
 }
 
 /// Keeps that a Task of another Project waits for a turn of one of this
@@ -541,7 +549,9 @@ pub fn end_watch(
             news: news.map(str::to_owned),
         },
     };
-    tx.enqueue(ENDED, &watcher.thread.to_string(), &end)
+    // In a line of its own: behind one that is tried again, no answer to
+    // that Task waits.
+    tx.enqueue(ENDED, &format!("watch:{}", watcher.thread), &end)
 }
 
 /// Carries a queued end of a watch to its Project.
@@ -563,9 +573,12 @@ pub async fn carry_end(project: ModuleProject, effect: &Effect) -> Outcome {
 
 /// Takes that a turn of another Project's Task ended, for one of this
 /// Project's Tasks that waits for it: told once, while it waits still.
+/// A Project its Person trusts no longer is told nothing of what that
+/// Task replied: its wait only ends.
 pub async fn ended(call: Call, ended: Ended) -> Result<(), Refusal> {
     let author = from_elsewhere(&call, None)?;
     let Ended { thread, on, news } = ended;
+    let news = news.filter(|_| call.project().trusted());
     call.command(move |tx| waits::ended_elsewhere(tx, author, thread, on, news.as_deref()))
         .await
 }

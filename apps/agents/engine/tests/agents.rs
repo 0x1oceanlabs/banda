@@ -7489,7 +7489,8 @@ async fn an_agent_waits_for_a_task_of_another_project_and_is_told_once() {
     assert_eq!(code(wait().await), Code::Forbidden);
     let trusts = work.call_in(None, person, "projects.trust", trust(true));
     trusts.await.unwrap();
-    assert!(work.events_of(&a, "wait.set").await.is_empty());
+    // A wait that Project refused is kept no longer.
+    assert_eq!(ended().await, 2);
 
     // B rests now: A is told as its next turn ends, with what it replied.
     assert_eq!(wait().await.unwrap(), json!({ "goes_on": false }));
@@ -7502,7 +7503,7 @@ async fn an_agent_waits_for_a_task_of_another_project_and_is_told_once() {
     let news = news.expect("Banda's line is in the Task");
     assert!(news.starts_with("Task \"good day\""), "{news}");
     assert!(news.contains("You said: count again"), "{news}");
-    assert_eq!(ended().await, 1);
+    assert_eq!(ended().await, 3);
     // Once: B's next turn tells it nothing.
     home.finish(Some(&b), "and once more").await;
     assert_eq!(work.until(&a, settled(2)).await.turns.len(), 2);
@@ -7512,7 +7513,7 @@ async fn an_agent_waits_for_a_task_of_another_project_and_is_told_once() {
     home.archive(home.person(), &b, true).await.unwrap();
     home.delete(home.person(), &b).await.unwrap();
     let since = std::time::Instant::now();
-    while ended().await < 2 {
+    while ended().await < 4 {
         assert!(
             since.elapsed() < Duration::from_secs(5),
             "the watch never ended"
