@@ -76,6 +76,10 @@ pub trait AccountStore: Send + Sync {
     fn update(&self, _change: &UpdateAccount) -> Result<(), Refusal> {
         Err(Refusal::conflict("Changing an Account is not configured."))
     }
+    /// Writes the login `harness` was signed in as (ADR 0158, decision 1).
+    fn keep_login(&self, _harness: &str, _login: &crate::accounts::Login) -> Result<(), Refusal> {
+        Err(Refusal::conflict("Changing an Account is not configured."))
+    }
     /// Writes the account of `role`, or takes it out.
     fn set_start(&self, _role: StartRole, _harness: Option<&str>) -> Result<(), Refusal> {
         Err(Refusal::conflict("Changing an Account is not configured."))

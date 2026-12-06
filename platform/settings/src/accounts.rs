@@ -1,6 +1,6 @@
 //! Persistence adapter for Accounts. Account policy and folder lifetimes
 //! belong to banda_harnesses::accounts; this only preserves settings text.
-use banda_harnesses::accounts::{AccountStore, ConnectedAccount, StartRole, UpdateAccount};
+use banda_harnesses::accounts::{AccountStore, ConnectedAccount, Login, StartRole, UpdateAccount};
 use banda_kernel::Refusal;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -170,6 +170,31 @@ impl AccountStore for Store {
         Ok(())
     }
 
+    fn keep_login(&self, harness: &str, login: &Login) -> Result<(), Refusal> {
+        let mut kept = InlineTable::new();
+        kept.insert("id", Value::from(login.id.as_str()));
+        if let Some(email) = &login.email {
+            kept.insert("email", Value::from(email.as_str()));
+        }
+        // Whole, not key by key: a login with no email leaves none of the
+        // one before.
+        let key = format!("harness.{}.login", Value::from(harness));
+        let what = "The Account's login could not be kept";
+        written(
+            self.settings.reset(&self.config, "harnesses.toml", &key),
+            what,
+        )?;
+        written(
+            self.settings.set(
+                &self.config,
+                "harnesses.toml",
+                &key,
+                &Value::InlineTable(kept).to_string(),
+            ),
+            what,
+        )
+    }
+
     fn set_start(&self, role: StartRole, harness: Option<&str>) -> Result<(), Refusal> {
         let key = match role {
             StartRole::Account => "start.account",
@@ -307,6 +332,53 @@ mod tests {
         assert!(accounts.update_account(on).unwrap().enabled);
         let saved = std::fs::read_to_string(&file).unwrap();
         assert!(!saved.contains("enabled = false\n[[harness]]\nid = \"work\""));
+    }
+
+    #[tokio::test]
+    async fn the_login_a_folder_holds_is_kept_in_its_entry_and_read_back() {
+        let root = tempfile::tempdir().unwrap();
+        let (accounts, config) = listed(root.path());
+        let file = config.join("harnesses.toml");
+        let folder = root.path().join("accounts").join("work");
+        let oauth = serde_json::json!({ "claudeAiOauth": {
+            "accessToken": "at-secret", "refreshToken": "rt-secret", "accountUuid": "acc-1",
+        } });
+        std::fs::write(folder.join(".credentials.json"), oauth.to_string()).unwrap();
+        let profile = serde_json::json!({ "oauthAccount": {
+            "accountUuid": "acc-1", "emailAddress": "p@example.com",
+        } });
+        std::fs::write(folder.join(".claude.json"), profile.to_string()).unwrap();
+
+        // Another entry after it, so the login lands in its own.
+        accounts.connect(add("spare", None)).unwrap();
+        accounts.keep_login("work").await.unwrap();
+        let saved = std::fs::read_to_string(&file).unwrap();
+        assert!(
+            saved.contains("# Keep this comment") && !saved.contains("secret"),
+            "{saved}"
+        );
+        let harnesses = Harnesses::load(&file).unwrap();
+        let kept = harnesses.find("work").unwrap().login.unwrap();
+        assert_eq!(
+            (&*kept.id, kept.email.as_deref()),
+            ("acc-1", Some("p@example.com"))
+        );
+
+        // Another login kept whole: one with no email keeps none.
+        let other = serde_json::json!({ "claudeAiOauth": {
+            "accessToken": "at-secret", "refreshToken": "rt-secret-2", "accountUuid": "acc-2",
+        } });
+        std::fs::write(folder.join(".credentials.json"), other.to_string()).unwrap();
+        std::fs::write(folder.join(".claude.json"), "{}").unwrap();
+        accounts.keep_login("work").await.unwrap();
+        let harnesses = Harnesses::load(&file).unwrap();
+        let kept = harnesses.find("work").unwrap().login.unwrap();
+        assert_eq!((&*kept.id, kept.email.as_deref()), ("acc-2", None));
+        assert!(harnesses.find("spare").unwrap().login.is_none());
+
+        // A folder with no sign-in has nothing to keep.
+        std::fs::remove_file(folder.join(".credentials.json")).unwrap();
+        assert!(accounts.keep_login("work").await.is_err());
     }
 
     #[test]

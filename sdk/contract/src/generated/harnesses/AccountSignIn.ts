@@ -17,4 +17,14 @@ login?: Login,
  * When the sign-in ends, in ms since the epoch, where its Harness
  * says: using it does not move the day, and only a new sign-in does.
  */
-ends?: number, };
+ends?: number, 
+/**
+ * The login the Account was signed in as, when its folder now holds
+ * another: the Person signs in again, or keeps the new one.
+ */
+was?: Login, 
+/**
+ * The other Accounts on this machine whose folder holds this very
+ * sign-in, copied: the first of them to renew it ends the others'.
+ */
+copies?: Array<string>, };

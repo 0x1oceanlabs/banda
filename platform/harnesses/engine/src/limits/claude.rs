@@ -182,6 +182,9 @@ struct Login {
     /// When the sign-in itself ends, in ms since the epoch: its refresh
     /// token's end, which no use of it moves.
     ends: Option<f64>,
+    /// The digest of its refresh token, which only tells two folders'
+    /// sign-ins apart.
+    renews: Option<[u8; 32]>,
 }
 
 impl Login {
@@ -203,6 +206,7 @@ impl Login {
             tier: text("rateLimitTier"),
             account: text("accountUuid"),
             ends: oauth.get("refreshTokenExpiresAt").and_then(Value::as_f64),
+            renews: crate::accounts::digest(oauth.get("refreshToken").and_then(Value::as_str)),
         }))
     }
 }
@@ -311,7 +315,7 @@ fn email_in(place: &Place) -> Option<String> {
 /// keeps no sign-in to a plan there. The sign-in names the account, and
 /// `.claude.json` its address: an address of another account, left from
 /// a sign-in before, is not given.
-pub(crate) async fn signed(harness: &Harness) -> Option<(crate::accounts::Login, Option<i64>)> {
+pub(crate) async fn signed(harness: &Harness) -> Option<crate::accounts::SignInHeld> {
     let place = Place::of(harness)?;
     let kept = kept(&place).await.map_err(|failure| {
         tracing::warn!(account = %harness.id, why = %failure.why, "a sign-in was not read");
@@ -322,10 +326,12 @@ pub(crate) async fn signed(harness: &Harness) -> Option<(crate::accounts::Login,
     let same = login.account.is_none() || profile.is_none() || login.account == profile;
     let id = login.account.or(profile)?;
     let email = email.filter(|_| same);
-    Some((
-        crate::accounts::Login { id, email },
-        login.ends.map(|ends| ends as i64),
-    ))
+    Some(crate::accounts::SignInHeld {
+        login: crate::accounts::Login { id, email },
+        ends: login.ends.map(|ends| ends as i64),
+        digest: login.renews,
+        folder: dunce::canonicalize(place.folder()).unwrap_or_else(|_| place.folder()),
+    })
 }
 
 /// Reads `harness`'s limits with its sign-in on this host, from

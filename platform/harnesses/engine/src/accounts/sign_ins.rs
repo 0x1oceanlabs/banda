@@ -1,14 +1,17 @@
 //! Who each Account's folder is signed in as, and when that sign-in ends
-//! (ADR 0158, decisions 1 and 3): read from the Harness's own files, with
+//! (ADR 0158, decisions 1 to 3): read from the Harness's own files, with
 //! no network and no Harness started. What is read is said and kept
-//! nowhere, and no token is among it.
+//! nowhere, and no token is among it: two folders with one sign-in are
+//! known by comparing their tokens' digests in memory.
 
 use crate::Harness;
 use crate::kinds::Kind;
 use crate::model::AccountKind;
 use base64::Engine as _;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use ts_rs::TS;
 
 /// An Account's sign-in on its machine, as its folder holds it now.
@@ -26,41 +29,102 @@ pub struct AccountSignIn {
     #[ts(optional, type = "number")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ends: Option<i64>,
+    /// The login the Account was signed in as, when its folder now holds
+    /// another: the Person signs in again, or keeps the new one.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub was: Option<Login>,
+    /// The other Accounts on this machine whose folder holds this very
+    /// sign-in, copied: the first of them to renew it ends the others'.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub copies: Vec<String>,
 }
 
 /// A login at a vendor: the account as the vendor names it, and its
 /// address when the Harness keeps one.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[serde(deny_unknown_fields)]
 #[ts(export, export_to = "harnesses/")]
 pub struct Login {
+    /// The account as the vendor names it.
     pub id: String,
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub email: Option<String>,
 }
 
+/// What one folder holds: who, till when, and the digest of its renewing
+/// token, which only tells two folders' sign-ins apart.
+pub(crate) struct Held {
+    pub login: Login,
+    pub ends: Option<i64>,
+    pub digest: Option<[u8; 32]>,
+    /// The folder, whole: two entries of one folder share its sign-in and
+    /// its lock, so they are no copies.
+    pub folder: std::path::PathBuf,
+}
+
+/// The digest of a renewing token, when there is one.
+pub(crate) fn digest(token: Option<&str>) -> Option<[u8; 32]> {
+    let token = token.filter(|token| !token.is_empty())?;
+    Some(Sha256::digest(token.as_bytes()).into())
+}
+
+/// The sign-ins of `harnesses`, each with the Accounts that hold a copy
+/// of it.
+pub(super) async fn read_all(harnesses: &[&Harness]) -> Vec<AccountSignIn> {
+    let read = futures::future::join_all(harnesses.iter().map(|one| held(one))).await;
+    let digests: Vec<_> = (read.iter())
+        .map(|held| {
+            let held = held.as_ref()?.as_ref()?;
+            Some((held.digest?, held.folder.clone()))
+        })
+        .collect();
+    (harnesses.iter().zip(read).enumerate())
+        .filter_map(|(at, (harness, held))| {
+            let held = held?;
+            let copies = match &digests[at] {
+                Some((mine, here)) => (harnesses.iter().zip(&digests))
+                    .filter(|(_, other)| {
+                        other
+                            .as_ref()
+                            .is_some_and(|(theirs, there)| theirs == mine && there != here)
+                    })
+                    .map(|(one, _)| one.id.clone())
+                    .collect(),
+                None => Vec::new(),
+            };
+            let (login, ends) = held.map(|held| (held.login, held.ends)).unzip();
+            let was = (harness.login.as_ref())
+                .filter(|kept| login.as_ref().is_some_and(|now| now.id != kept.id))
+                .cloned();
+            Some(AccountSignIn {
+                account: harness.id.clone(),
+                login,
+                ends: ends.flatten(),
+                was,
+                copies,
+            })
+        })
+        .collect()
+}
+
 /// The sign-in of `harness`, an entry of a Harness Banda knows; none for
 /// any other, whose files Banda does not know. Only an account on a plan
 /// has one: a gateway's or a key's folder may still hold a plan's sign-in
 /// that it does not run on.
-pub(super) async fn read(harness: &Harness) -> Option<AccountSignIn> {
-    let signed = match Kind::of(harness)? {
+pub(super) async fn held(harness: &Harness) -> Option<Option<Held>> {
+    Some(match Kind::of(harness)? {
         _ if harness.kind != AccountKind::Subscription => None,
         Kind::Claude => crate::limits::claude::signed(harness).await,
-        Kind::Codex => codex(harness).map(|login| (login, None)),
-    };
-    let (login, ends) = signed.unzip();
-    Some(AccountSignIn {
-        account: harness.id.clone(),
-        login,
-        ends: ends.flatten(),
+        Kind::Codex => codex(harness),
     })
 }
 
 /// Who Codex's `auth.json` in `harness`'s home names: the account of its
 /// tokens, and the address its ID token carries. Codex says no day its
 /// sign-in ends. None when it keeps its sign-in in the keyring, or none.
-fn codex(harness: &Harness) -> Option<Login> {
+fn codex(harness: &Harness) -> Option<Held> {
     let home = (Kind::Codex.row()).home(&harness.env, dirs::home_dir().as_deref())?;
     let kept: Value = serde_json::from_slice(&std::fs::read(home.join("auth.json")).ok()?).ok()?;
     let tokens = kept.get("tokens")?;
@@ -71,9 +135,15 @@ fn codex(harness: &Harness) -> Option<Login> {
         let claims: Value = serde_json::from_slice(&claims.ok()?).ok()?;
         Some(claims.get("email")?.as_str()?.to_owned())
     });
-    (!id.is_empty()).then(|| Login {
-        id: id.to_owned(),
-        email,
+    let renews = tokens.get("refresh_token").and_then(Value::as_str);
+    (!id.is_empty()).then(|| Held {
+        login: Login {
+            id: id.to_owned(),
+            email,
+        },
+        ends: None,
+        digest: digest(renews),
+        folder: dunce::canonicalize(&home).unwrap_or(home),
     })
 }
 
@@ -90,6 +160,19 @@ mod tests {
         harness.of = Some(of.into());
         (harness.env).insert(variable.into(), home.display().to_string());
         harness
+    }
+
+    /// The one sign-in of `harness`, as the list says it.
+    async fn read(harness: &Harness) -> Option<AccountSignIn> {
+        read_all(&[harness]).await.pop()
+    }
+
+    /// Claude Code's sign-in of `account`, renewed by `renews`.
+    fn claude_in(home: &std::path::Path, account: &str, renews: &str) {
+        let oauth = json!({ "claudeAiOauth": {
+            "accessToken": "at", "refreshToken": renews, "accountUuid": account,
+        } });
+        std::fs::write(home.join(".credentials.json"), oauth.to_string()).unwrap();
     }
 
     #[tokio::test]
@@ -114,7 +197,7 @@ mod tests {
             (read.login, read.ends),
             (Some(login), Some(1_800_000_000_000))
         );
-        let said = serde_json::to_string(&super::read(&harness).await).unwrap();
+        let said = serde_json::to_string(&self::read(&harness).await).unwrap();
         assert!(!said.contains("secret"), "{said}");
 
         // A gateway's account runs on no plan, whatever its folder holds.
@@ -122,12 +205,12 @@ mod tests {
             kind: AccountKind::Gateway,
             ..harness.clone()
         };
-        let read = super::read(&gateway).await.unwrap();
+        let read = self::read(&gateway).await.unwrap();
         assert_eq!((read.login, read.ends), (None, None));
 
         // The address of the sign-in before is not this account's.
         std::fs::write(&file, profile("acc-0").to_string()).unwrap();
-        let read = super::read(&harness).await.unwrap();
+        let read = self::read(&harness).await.unwrap();
         let login = read.login.unwrap();
         assert_eq!((&*login.id, login.email), ("acc-1", None));
     }
@@ -147,7 +230,7 @@ mod tests {
             cli: None,
             ..harness
         };
-        assert_eq!(super::read(&other).await, None);
+        assert_eq!(self::read(&other).await, None);
     }
 
     #[tokio::test]
@@ -168,5 +251,48 @@ mod tests {
             email: Some("p@example.com".into()),
         };
         assert_eq!((read.login, read.ends), (Some(login), None));
+    }
+
+    #[tokio::test]
+    async fn another_login_than_the_kept_one_is_said_with_the_one_it_was() {
+        let home = tempfile::tempdir().unwrap();
+        claude_in(home.path(), "acc-2", "rt-2");
+        let mut harness = entry("c3", "claude", "CLAUDE_CONFIG_DIR", home.path());
+        let was = Login {
+            id: "acc-1".into(),
+            email: Some("p@example.com".into()),
+        };
+        harness.login = Some(was.clone());
+        assert_eq!(read(&harness).await.unwrap().was, Some(was));
+
+        // The kept login in its folder, or no sign-in at all, is no other.
+        claude_in(home.path(), "acc-1", "rt-1");
+        assert_eq!(read(&harness).await.unwrap().was, None);
+        std::fs::remove_file(home.path().join(".credentials.json")).unwrap();
+        assert_eq!(read(&harness).await.unwrap().was, None);
+    }
+
+    #[tokio::test]
+    async fn two_folders_with_one_sign_in_are_each_others_copies_and_a_new_sign_in_is_not() {
+        let (one, two, three) = (
+            tempfile::tempdir().unwrap(),
+            tempfile::tempdir().unwrap(),
+            tempfile::tempdir().unwrap(),
+        );
+        claude_in(one.path(), "acc-1", "rt-same");
+        claude_in(two.path(), "acc-1", "rt-same");
+        claude_in(three.path(), "acc-1", "rt-own");
+        let c1 = entry("c1", "claude", "CLAUDE_CONFIG_DIR", one.path());
+        let c2 = entry("c2", "claude", "CLAUDE_CONFIG_DIR", two.path());
+        let c3 = entry("c3", "claude", "CLAUDE_CONFIG_DIR", three.path());
+
+        let said = read_all(&[&c1, &c2, &c3]).await;
+        let copies: Vec<_> = said.iter().map(|one| one.copies.clone()).collect();
+        assert_eq!(
+            copies,
+            [vec!["c2".to_owned()], vec!["c1".to_owned()], vec![]]
+        );
+        let words = serde_json::to_string(&said).unwrap();
+        assert!(!words.contains("rt-"), "{words}");
     }
 }

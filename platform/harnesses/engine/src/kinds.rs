@@ -43,6 +43,9 @@ pub(crate) struct Row {
     /// their browser: the one a setup takes for a subscription (ADR 0140),
     /// whatever its place among the ways its adapter lists.
     pub own_way: &'static str,
+    /// The flag its own way's sign-in takes an address with, filled in so
+    /// the Person signs in as the Account's login (ADR 0158, decision 2).
+    pub email: Option<&'static str>,
     /// The way that signs in an account billed by the token (ADR 0078,
     /// decision 1), when its Harness has one; else its CLI takes the key
     /// itself, on stdin.
@@ -130,6 +133,7 @@ pub(crate) const CLAUDE: Row = Row {
     cli: "CLAUDE_CODE_EXECUTABLE",
     journals: "projects",
     own_way: "claude-ai-login",
+    email: Some("--email"),
     api_way: Some("console-login"),
     key_helper: true,
     device_code: false,
@@ -151,6 +155,7 @@ pub(crate) const CODEX: Row = Row {
     cli: "CODEX_PATH",
     journals: "sessions",
     own_way: "chat-gpt",
+    email: None,
     api_way: None,
     key_helper: false,
     device_code: true,

@@ -350,6 +350,7 @@ banda account list --of claude --enabled --field id
 banda account list --kind gateway | banda account status -
 banda account discover
 banda account sign-ins                    # who each is signed in as, and when it ends
+banda account keep codex-work             # the Person's: its folder's login is now the one it was signed in as
 banda account connect claude --id claude-work --name Work --folder /absolute/profile
 banda account add codex --id codex-work --name Work
 banda account status codex-work

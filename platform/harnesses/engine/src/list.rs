@@ -87,6 +87,9 @@ pub struct Harness {
     /// A gateway account's address, where its Harness sends its requests,
     /// when Banda keeps its key ([`HarnessEntry::url`]).
     pub url: Option<String>,
+    /// The login it was signed in as, as its entry keeps it (ADR 0158,
+    /// decision 1).
+    pub login: Option<crate::accounts::Login>,
     /// The letters of its mark, when its entry names them (decision 9).
     pub mark: Option<String>,
     /// The icon of its emblem, when its entry names one (ADR 0093).
@@ -724,6 +727,11 @@ struct HarnessEntry {
     /// keyring, never here (ADR 0078, decision 1). A gateway with none
     /// says in its `env` how it is reached.
     url: Option<String>,
+    /// The login it was signed in as: the vendor's account ID and its
+    /// address. Banda writes it as a sign-in ends well, or when the Person
+    /// keeps the login its folder holds, and says when the folder holds
+    /// another (ADR 0158, decision 1).
+    login: Option<crate::accounts::Login>,
     /// The letters of its mark, one or two: by default the first of its
     /// name, two when another account of its Harness starts the same. The
     /// emblem of a Harness Banda has no icons for shows them.
@@ -852,6 +860,7 @@ impl HarnessEntry {
             of: self.of,
             kind,
             url: self.url,
+            login: self.login,
             mark: self.mark,
             icon: self.icon,
             colour: self.colour,
@@ -1280,6 +1289,7 @@ pub(super) fn known() -> Vec<Harness> {
                 of: None,
                 kind: AccountKind::default(),
                 url: None,
+                login: None,
                 mark: None,
                 icon: None,
                 colour: None,

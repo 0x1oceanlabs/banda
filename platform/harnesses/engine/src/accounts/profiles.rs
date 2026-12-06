@@ -36,6 +36,13 @@ impl Profiles {
         self.listed(&change.harness)
     }
 
+    /// Keeps `login` as the one `harness` was signed in as.
+    pub fn keep_login(&self, harness: &str, login: &super::Login) -> Result<(), Refusal> {
+        let _writing = self.lock()?;
+        self.listed(harness)?;
+        self.store.keep_login(harness, login)
+    }
+
     /// Chooses the account of `start.role`, or takes it back. An account
     /// that is off takes no role, and the default is not its own fallback.
     pub fn set_start(&self, start: SetStart) -> Result<(), Refusal> {
