@@ -7417,7 +7417,7 @@ async fn an_agent_waits_for_another_tasks_turn_and_is_told_once_how_it_ended() {
 
     // C rests now: A is told as its next turn ends, with what it replied.
     let waits = work.call(agent_a, "agents.wait", on(&c)).await.unwrap();
-    assert_eq!(waits, json!({ "works": false }));
+    assert_eq!(waits, json!({ "goes_on": false }));
     work.finish(Some(&c), "count again").await;
     let told = work.until(&a, settled(2)).await;
     let news = told.items.iter().find_map(|item| match &item.body {
@@ -7435,7 +7435,7 @@ async fn an_agent_waits_for_another_tasks_turn_and_is_told_once_how_it_ended() {
     // ended no turn, and the watch stays.
     let running = work.waiting(Some(&c)).await;
     let waits = work.call(agent_a, "agents.wait", on(&c)).await.unwrap();
-    assert_eq!(waits, json!({ "works": true }));
+    assert_eq!(waits, json!({ "goes_on": true }));
     let queued = work.send(Some(&c), "and then").await;
     (work.on_turn("agents.withdraw", &queued["turn"]).await).unwrap();
     assert_eq!(work.until(&a, settled(2)).await.turns.len(), 2);

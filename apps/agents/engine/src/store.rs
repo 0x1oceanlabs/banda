@@ -3200,15 +3200,6 @@ pub fn keep_wait(
     Ok(changed > 0)
 }
 
-/// Lets go of what `thread` waits on of this Project's Tasks.
-pub fn drop_task_waits(sql: &Connection, thread: ThreadId) -> Result<(), Error> {
-    sql.execute(
-        "DELETE FROM agents_waits WHERE thread = ?1 AND source = 'agents'",
-        params![thread],
-    )?;
-    Ok(())
-}
-
 /// Whether a turn of `thread` runs or waits to.
 pub fn goes_on(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
     let ongoing = [TurnState::Queued, TurnState::Running].map(word);
@@ -3243,13 +3234,13 @@ pub fn waiting(sql: &Connection, source: &str, subject: &str) -> Result<Vec<Thre
 /// holds a Thread's rows joins it, or a move leaves them behind. Its
 /// images' rows go apart ([`thread_images`]), and the index of its
 /// messages is written again where they go ([`search`]).
-const THREAD_TABLES: [(&str, &str); 7] = [
+pub(crate) const THREAD_TABLES: [(&str, &str); 7] = [
     ("agents_threads", "id = ?1"),
     ("agents_turns", "thread = ?1"),
     ("agents_items", "thread = ?1"),
     ("agents_notices", "thread = ?1"),
-    // What it waits on (ADR 0159), but this Project's Tasks, which are
-    // not where it goes (`waits::task_gone`).
+    // What it waits on (ADR 0159), but this Project's Tasks
+    // (`waits::TASK`), which are not where it goes.
     ("agents_waits", "thread = ?1 AND source != 'agents'"),
     // Its sub-agents' lanes (ADR 0103), whose entries are its items.
     ("agents_subagents", "thread = ?1"),
@@ -3690,6 +3681,11 @@ pub fn forget_thread(sql: &Connection, thread: ThreadId, now: i64) -> Result<(),
             params![thread],
         )?;
     }
+    // And the waits that did not go with it.
+    sql.execute(
+        "DELETE FROM agents_waits WHERE thread = ?1",
+        params![thread],
+    )?;
     Ok(())
 }
 

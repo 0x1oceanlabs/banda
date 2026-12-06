@@ -7,4 +7,4 @@ export type Waiting = {
 /**
  * A turn of that Task runs or is queued now.
  */
-works: boolean, };
+goes_on: boolean, };
