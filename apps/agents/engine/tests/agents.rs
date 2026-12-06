@@ -2,7 +2,7 @@
 //! from `tools/fake-agent` as the Harness: a real process speaking ACP.
 
 use banda_agents::model::{
-    Body, Choice, Crew, CrewState, CrewView, Exit, Failure, Item, ItemId, Mode, OptionValue,
+    Body, Choice, Crew, CrewState, CrewView, Exit, Failure, Item, ItemId, Mode, Offer, OptionValue,
     QuestionState, Settings, StepState, Subagent, SubagentId, SubagentState, SubagentView,
     ThreadList, ThreadView, ToolContent, ToolKind, ToolStatus, TurnId, TurnState, Wake,
 };
@@ -11471,39 +11471,31 @@ fn fake_and_other(recordings: &Path) -> Harnesses {
 }
 
 /// A Thread handed to another Harness takes on, as it moves, the models
-/// that Harness offers and the options a new Thread there starts with: its
-/// picker shows them before its first turn there. Its mode and plan stay
-/// (ADR 0078, decision 5).
+/// that Harness offers and the options a new Thread there starts with, not
+/// its own: one that never ran there offers none until its first turn. Its
+/// mode and plan stay (ADR 0078, decision 5).
 #[tokio::test]
 async fn a_thread_handed_to_another_harness_takes_its_models_at_once() {
     let (root, kept) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let recordings = kept.path().join("recordings");
     let world = World::new_with(root.path(), Agents::new(fake_and_other(&recordings))).await;
-    let params = json!({ "harness": "other", "text": "hello" });
-    let sent = (world.call(world.person(), "agents.send", params))
-        .await
-        .unwrap();
-    let ran = |v: &ThreadView| state(v, &sent["turn"]) == Some(TurnState::Done);
-    let on_other = world.until(&sent["task"], ran).await;
-    let (thread, _) = world.finish(None, "hello").await;
+    let (thread, ran) = world.finish(None, "hello").await;
+    assert!(!ran.offer.options.is_empty(), "Fake's models");
     let chosen = json!({ "mode": "supervised", "options": { "model": "smart" } });
     world.configure(&thread, chosen).await;
 
     let switch = json!({ "thread": thread, "harness": "other" });
     (world.call(world.person(), "agents.switch", switch).await).unwrap();
     let view = world.thread(&thread).await;
-    assert_eq!(view.offer, on_other.offer, "Other's models");
-    let other = json!({ "harness": "other" });
-    let defaults = (world.call(world.person(), "agents.defaults", other))
-        .await
-        .unwrap();
-    let options = serde_json::to_value(&view.settings.options).unwrap();
-    assert_eq!(
-        options, defaults["settings"]["options"],
-        "as a new Thread there"
-    );
-    assert_eq!(options["model"], "fast", "not Fake's smart");
+    assert_eq!(view.offer, Offer::default(), "Other never ran: none yet");
+    assert!(view.settings.options.is_empty(), "not Fake's smart");
     assert_eq!(view.settings.mode, Mode::Supervised, "its mode stays");
+
+    // Back on Fake, it takes Fake's again.
+    let switch = json!({ "thread": thread, "harness": "fake" });
+    (world.call(world.person(), "agents.switch", switch).await).unwrap();
+    let view = world.thread(&thread).await;
+    assert_eq!(view.offer.options, ran.offer.options);
 }
 
 /// A Thread moved to another account is not refused while its sub-agents

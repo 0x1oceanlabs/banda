@@ -11,7 +11,7 @@
 //! once, not after its first turn there. Its mode and plan are Banda's,
 //! and stay.
 
-use crate::model::{Fact, Settings, ThreadId};
+use crate::model::{Fact, Offer, Settings, ThreadId};
 use crate::{emit, sending, store};
 use banda_harnesses::Harnesses;
 use banda_kernel::{Error, Fence, Participant, Refusal, Tx};
@@ -38,15 +38,21 @@ impl Arriving {
         (of(was) != of(to)).then_some(Self { start, fence })
     }
 
-    /// `thread`, now on `harness`, takes its offer and its options.
+    /// What a new Thread on `harness` starts with: read before the Thread
+    /// moves there, or it would read its own offer as that Harness's.
+    fn read(&self, tx: &mut Tx<'_>, harness: &str) -> Result<(Settings, Offer), Error> {
+        crate::fresh(tx.sql(), harness, &self.start, &self.fence)
+    }
+
+    /// `thread`, now on its new entry, takes its offer and its options,
+    /// as [`Arriving::read`] found them.
     fn take(
         &self,
         tx: &mut Tx<'_>,
         author: Participant,
         thread: ThreadId,
-        harness: &str,
+        (fresh, offer): (Settings, Offer),
     ) -> Result<(), Error> {
-        let (fresh, offer) = crate::fresh(tx.sql(), harness, &self.start, &self.fence)?;
         if store::offer(tx.sql(), thread)? != offer {
             store::set_offer(tx.sql(), thread, &offer)?;
             emit(tx, author, thread, &Fact::ThreadOffered { thread, offer })?;
@@ -81,15 +87,16 @@ pub fn switch(
     if now != was {
         return Err(Refusal::conflict("The Task moved to another account meanwhile.").into());
     }
+    let fresh = arriving.map(|a| a.read(tx, &harness)).transpose()?;
     store::switch(tx.sql(), thread, &harness)?;
     let fact = Fact::ThreadSwitched {
         thread,
-        harness: harness.clone(),
+        harness,
         was,
     };
     emit(tx, author, thread, &fact)?;
-    match arriving {
-        Some(arriving) => arriving.take(tx, author, thread, &harness),
+    match arriving.zip(fresh) {
+        Some((arriving, fresh)) => arriving.take(tx, author, thread, fresh),
         None => Ok(()),
     }
 }
