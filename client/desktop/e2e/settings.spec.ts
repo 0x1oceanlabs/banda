@@ -53,13 +53,10 @@ test("Alt+, opens the settings Pane, which writes the files and follows them (AD
   await expect(settings.getByRole("heading", { name: "General" })).toBeVisible()
   await toSection(settings, "Appearance")
 
-  // Under the section's rows, one line: where its file is, and whose
-  // copy it is (#1736, point 4). The look is this device's.
-  const whose = settings.locator('[data-whose="look.toml"]')
-  await expect(whose).toHaveCount(1)
-  await expect(whose).toContainText("config/look.toml")
-  await expect(whose).toContainText("on this device")
-  await expect(whose.locator(`[title="${file}"]`)).toHaveCount(1)
+  // With no other machine, no line says where the file is or whose copy
+  // it is: they are this machine's (ADR 0149, decision 6); with another,
+  // remote-settings.spec says they show.
+  await expect(settings.locator("[data-whose]")).toHaveCount(0)
 
   // Each value says where it comes from; the Person's has a ↶. A key the
   // section does not draw is found by the search (ADR 0149).
@@ -1015,12 +1012,6 @@ test("Settings → Tiling shows the Flow, the widths and the rules and writes ti
   const settings = await openSettings(page)
   await toSection(settings, "Tiling")
   await expect(settings.getByRole("heading", { name: "Tiling" })).toBeVisible()
-  // The Tiling is the Person's everywhere: its file says so under its
-  // rows, once, though the section names it twice (#1736, point 4).
-  const whose = settings.locator('[data-whose="tiling.toml"]')
-  await expect(whose).toHaveCount(1)
-  await expect(whose).toContainText("config/tiling.toml")
-  await expect(whose).toContainText("on every device")
 
   // The Flow, as the file says it.
   const flow = settings.getByRole("radiogroup", { name: "Flow" })

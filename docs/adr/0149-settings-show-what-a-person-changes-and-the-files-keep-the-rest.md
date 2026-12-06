@@ -93,8 +93,11 @@ every file.
    - The list of sections says nothing while every file reads, and
      names the file and line of the first that does not.
    - The page has no line under it on how changes are written.
-   - Where a file is, and whose copy, stays under its section for now:
-     it is needed where the settings show another machine's.
+   - Where a file is, and whose copy, shows under a section, and as
+     "on arc" or "on every device" at a group or a row, only while the
+     window knows another machine: then it says which machine's copy
+     a Person changes. With none, it is not drawn; Settings files says
+     where each file is. _Amended 2026-12-06, as Roma chose._
 
 **What it costs.** A key nobody marked is not found by looking down a
 section, only by the search, the file or an Agent. That is the point,

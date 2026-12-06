@@ -211,7 +211,11 @@ export function Settings({
         : folder && inFolder(folder, file)
     return <FileLine key={file} file={file} path={path} of={of} named={named} />
   }
-  const [firstLine, ...restLines] = filesOf(section).map(line)
+  // With no other machine, whose copy a file is and where it is say
+  // nothing to a Person: the files are this machine's, and Settings
+  // files and an Agent say where (ADR 0149, decision 6).
+  const alone = hosts.length === 0
+  const [firstLine, ...restLines] = alone ? [] : filesOf(section).map(line)
   // A section of two files says its first's under its Body, which draws
   // that file, and the last's under all its rows.
   const bodyLine = section.Body && restLines.length > 0
@@ -265,7 +269,7 @@ export function Settings({
   // A group that is not whose its file is says so at its heading, or at
   // the rows that differ.
   const groups = sectionGroups.map((group) => {
-    const marks = marksOf(group)
+    const marks = alone ? { rows: new Map<string, Class>() } : marksOf(group)
     return (
       <Group
         key={group.title}
