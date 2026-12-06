@@ -64,10 +64,16 @@ export const agentsSection: Section = {
     { name: "harnesses.toml", tables: ["limits", "usage", "omarchy"] },
     { name: "agents.toml", tables: ["start"], drawn: true },
     { name: "agents.toml", title: "Writing to an Agent" },
+    // The Person's words every Agent reads (ADR 0165, decision 4).
+    {
+      name: "agents.toml",
+      tables: ["instructions"],
+      title: "What your Agents read",
+    },
     // Whether Agents look at the machine's screen (ADR 0155, decision 5).
     { name: "screen.toml", title: "The screen" },
   ],
   about:
-    "The Harnesses Banda starts Tasks with, and what a message written while an Agent works does.",
+    "The Harnesses Banda starts Tasks with, what a message written while an Agent works does, and your words every Agent reads.",
   Body: Agents,
 }
