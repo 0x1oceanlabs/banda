@@ -1068,6 +1068,11 @@ pub struct Invitation {
     /// The invitation as a link, one for each place this machine's door
     /// is served beyond loopback: `https://<door>/#<host key>.<secret>`.
     pub links: Vec<String>,
+    /// The device whose session made it, as the device it lets in names
+    /// it (`added_by`); none for this machine's console.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub by: Option<DeviceId>,
 }
 
 /// The machine `devices.expect` is asked to expect.
@@ -1248,7 +1253,8 @@ impl DevicesModule {
                  device could use an invitation. Serve its door on your tailnet first.",
             ));
         }
-        let (secret, until) = self.paired.invite(call.device())?;
+        let by = call.device();
+        let (secret, until) = self.paired.invite(by)?;
         let host_key = self.paired.host_key_text();
         let link = |door: String| format!("{door}/#{host_key}.{secret}");
         let links = doors.into_iter().map(link).collect();
@@ -1257,6 +1263,7 @@ impl DevicesModule {
             host_key,
             until,
             links,
+            by,
         })
     }
 
