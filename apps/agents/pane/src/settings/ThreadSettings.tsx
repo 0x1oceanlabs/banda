@@ -141,6 +141,7 @@ export function ModeMenu({
   onChange,
   fence,
   named,
+  plans,
 }: {
   settings: Settings
   /** The Harness's options the model picker leaves out. */
@@ -148,6 +149,9 @@ export function ModeMenu({
   disabled: boolean
   /** Its word shows however wide, where it is outside a Thread. */
   named?: boolean
+  /** Plan is in it too, where `/plan` is not at hand: what a new Task
+   * starts with. */
+  plans?: boolean
   onChange: (settings: Settings) => void
   fence: FenceShown
 }) {
@@ -173,7 +177,16 @@ export function ModeMenu({
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" align="end" className="w-auto min-w-64">
         <ModeItems settings={settings} onChange={onChange} fence={fence} />
-        {options.length > 0 && <DropdownMenuSeparator />}
+        {(options.length > 0 || plans) && <DropdownMenuSeparator />}
+        {plans && (
+          <DropdownMenuCheckboxItem
+            inset
+            checked={settings.plan}
+            onCheckedChange={(plan) => onChange({ ...settings, plan })}
+          >
+            Starts in Plan
+          </DropdownMenuCheckboxItem>
+        )}
         {options.map((option) =>
           option.choices.length > 0 ? (
             <Submenu

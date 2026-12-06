@@ -6,7 +6,7 @@
  */
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import type { Engine, ProjectId } from "@banda/contract"
-import type { Defaults, Settings } from "@banda/contract/agents"
+import type { Defaults, OptionValue, Settings } from "@banda/contract/agents"
 import type {
   Account,
   HarnessView,
@@ -576,9 +576,16 @@ function NewThreads({
   const change = (said: Promise<string[]>) =>
     write(said.finally(() => setWrites((n) => n + 1)))
   const onChange = (next: Settings) => {
-    const changed = settings && changeOf(settings, next)
-    if (changed)
-      change(agents.set(`${start}.${changed[0]}`, tomlOf(changed[1])))
+    const changed = settings ? changesOf(settings, next) : []
+    // One after another, as each rewrites the file.
+    if (changed.length > 0)
+      change(
+        changed.reduce(
+          (before: Promise<string[]>, [key, value]) =>
+            before.then(() => agents.set(`${start}.${key}`, tomlOf(value))),
+          Promise.resolve([])
+        )
+      )
   }
   // The same "how" and mode as a Task's Message box (ADR 0114).
   const { picked, how, howActs, allModels, closeAllModels } = useHow({
@@ -591,10 +598,14 @@ function NewThreads({
   })
   if (!settings) return null
   return (
-    <Row title="Starts with" about="What a new Task on it starts with.">
+    <Row
+      title="Starts with"
+      about={`What a new Task on it starts with.${shown?.offer.options.length ? "" : ` Its models show once a Task has run on ${of}.`}`}
+    >
       <ModeMenu
         settings={settings}
         options={picked.rest}
+        plans={shown?.offer.plans}
         named
         disabled={false}
         onChange={onChange}
@@ -623,16 +634,18 @@ function NewThreads({
   )
 }
 
-/** The one key `next` changed from `settings`, and its value. */
-function changeOf(
+/** The keys `next` changed from `settings`, and their values: one a
+ * pick, both model and effort as "how" goes back to its defaults. */
+function changesOf(
   settings: Settings,
   next: Settings
-): [string, string | boolean] | undefined {
-  if (next.mode !== settings.mode) return ["mode", next.mode]
-  if (next.plan !== settings.plan) return ["plan", next.plan]
-  return Object.entries(next.options).find(
+): [string, OptionValue][] {
+  const changes: [string, OptionValue][] = Object.entries(next.options).filter(
     ([id, value]) => settings.options[id] !== value
   )
+  if (next.plan !== settings.plan) changes.unshift(["plan", next.plan])
+  if (next.mode !== settings.mode) changes.unshift(["mode", next.mode])
+  return changes
 }
 
 /** How the entry starts its program, as the file says, to change here;
