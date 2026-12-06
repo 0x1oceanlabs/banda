@@ -452,6 +452,13 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     // decision 26).
     draft: (text) => composer.current?.putBack(text, []),
   }
+  // The Thread's files for the Markdown inside: its replies', and its
+  // Question's, which docks apart from them.
+  const ownFiles = (children: React.ReactNode) => (
+    <MarkdownFiles key={thread} host={files}>
+      {children}
+    </MarkdownFiles>
+  )
 
   return (
     // Files dropped anywhere on the Pane join the message.
@@ -664,7 +671,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
             </Centered>
           ) : (
             // A Thread's own: another's tools worked elsewhere.
-            <MarkdownFiles key={thread} host={files}>
+            ownFiles(
               <ThreadAroundProvider
                 engine={engine}
                 project={project}
@@ -700,7 +707,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
                   }
                 />
               </ThreadAroundProvider>
-            </MarkdownFiles>
+            )
           )}
         </ContextMenuTrigger>
         <ThreadMenu
@@ -792,24 +799,26 @@ export function Thread(props: PaneProps<ThreadArgs>) {
             claim={claim}
           />
         )}
-        {drawer && (
-          <QuestionDrawer
-            // A new Question opens afresh.
-            key={drawer.id}
-            item={drawer}
-            about={state && aboutOf(state.items, drawer)}
-            asker={
-              state &&
-              (askerOf(drawer.body.sub, state.subagents) ??
-                crewAsker(drawer.body.crew, state.crews))
-            }
-            name={name}
-            short={short}
-            answering={acting}
-            onAnswer={(choice, values) => answer(drawer.id, choice, values)}
-            keys={answerKeys}
-          />
-        )}
+        {drawer &&
+          // What it asks reads as a reply does: its paths are the Thread's.
+          ownFiles(
+            <QuestionDrawer
+              // A new Question opens afresh.
+              key={drawer.id}
+              item={drawer}
+              about={state && aboutOf(state.items, drawer)}
+              asker={
+                state &&
+                (askerOf(drawer.body.sub, state.subagents) ??
+                  crewAsker(drawer.body.crew, state.crews))
+              }
+              name={name}
+              short={short}
+              answering={acting}
+              onAnswer={(choice, values) => answer(drawer.id, choice, values)}
+              keys={answerKeys}
+            />
+          )}
         {handoff && (
           <Handoff
             move={handoff.move}

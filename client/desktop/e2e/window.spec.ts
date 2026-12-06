@@ -1327,7 +1327,9 @@ test("a Person fills in the form an Agent asks with", async () => {
   await expect(thread.getByText("You chose Blue.")).toBeVisible()
   await expect(question).toBeHidden()
   // Answered, it is one line, its answers opening from it.
-  await thread.getByRole("button", { name: "Answered: Which colour?" }).click()
+  await thread
+    .getByRole("button", { name: "Chose Blue · Which colour?" })
+    .click()
   await expect(thread.getByText("Colour", { exact: true })).toBeVisible()
 
   await composer.fill("choose once more")
@@ -1376,8 +1378,21 @@ test("a Person fills in the form an Agent asks with", async () => {
   ).toBeVisible()
   await expect(thread.getByText("Two colours:")).toBeVisible()
   await expect(
-    thread.getByRole("button", { name: "Answered: Which colour?" })
-  ).toHaveCount(4)
+    thread.getByRole("button", { name: "Chose Red · Which colour?" })
+  ).toBeVisible()
+
+  // What it asks reads as a reply does: code is code, and a file's path
+  // a link, in a choice's words too (#2361).
+  await composer.fill("choose marked")
+  await composer.press("Enter")
+  const marked = thread.getByRole("group", { name: "Which colour?" }).last()
+  await expect(marked.locator("code", { hasText: "--sea" })).toBeVisible()
+  await expect(marked.getByRole("link", { name: /sea\.css/ })).toBeVisible()
+  await page.screenshot({ path: "test-results/9-marked.png" })
+  await marked.getByRole("radio", { name: /^Red/ }).click()
+  await expect(
+    thread.getByRole("button", { name: "Chose Red · Which colour?" })
+  ).toHaveCount(2)
 })
 
 /** A Thread with a turn done, and plan mode on: Shift+Tab switches it, as

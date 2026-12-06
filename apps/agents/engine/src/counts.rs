@@ -171,7 +171,12 @@ impl AgentCounts {
                     project_name: name.to_owned(),
                     state,
                     calls: match state {
-                        CountedAs::Asking => thread.asking.first().map(|asks| asks.title.as_str()),
+                        // Its first line with words: an Agent may ask in
+                        // more, with a picture under them. Markdown's
+                        // marks stay: the Pane's `headline` takes them out.
+                        CountedAs::Asking => thread.asking.first().and_then(|asks| {
+                            asks.title.lines().find(|line| !line.trim().is_empty())
+                        }),
                         CountedAs::Failed => {
                             (thread.latest.as_ref()).and_then(|latest| latest.reason.as_deref())
                         }

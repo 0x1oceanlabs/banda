@@ -5,6 +5,7 @@
  * it.
  */
 import type { Choice, Item, ToolKind } from "@banda/contract/agents"
+import { firstLine, PICTURE } from "../entries/parts/messageText"
 import { type Said, summary } from "./form"
 import { type Asked, byApp, byOther, type QuestionBody } from "../thread/state"
 
@@ -12,6 +13,14 @@ import { type Asked, byApp, byOther, type QuestionBody } from "../thread/state"
  * `` `pnpm test` ``. */
 export function plain(title: string): string {
   return title.replace(/`+/g, "").trim()
+}
+
+/** A title in one line, for a row or a line of the Thread: an Agent may
+ * ask in more than one, with a picture under its words, and the first
+ * with words says what it asks, without markdown's marks. */
+export function headline(title: string): string {
+  const words = title.replace(new RegExp(PICTURE, "g"), "")
+  return firstLine(words) ?? plain(title)
 }
 
 /** The command or path a title names in code marks, else the title: a
@@ -108,15 +117,33 @@ export type Folded = {
 
 export function foldedOf(question: QuestionBody): Folded {
   const { choices, form, state, answer, values } = question
-  const title = plain(question.title)
+  const title = headline(question.title)
   if (state !== "answered")
     return { kind: "closed", text: `No longer asked: ${title}` }
   if (form) {
     if (!values) return { kind: "skipped", text: `Skipped: ${title}` }
     const filledIn = summary(form, values)
-    return filledIn.length > 0
-      ? { kind: "answered", text: `Answered: ${title}`, values: filledIn }
-      : { kind: "answered", text: `Answered: ${title} · nothing filled in` }
+    if (filledIn.length === 0)
+      return {
+        kind: "answered",
+        text: `Answered: ${title} · nothing filled in`,
+      }
+    // One question of choices says what was chosen at once: "Chose A ·
+    // Which picker?". What was typed stays behind the line: it may be
+    // long, or a secret.
+    const [only, ...more] = filledIn
+    const kind = form.find((field) => field.id === only.id)?.input.kind
+    if (
+      more.length === 0 &&
+      (kind === "choice" || kind === "choices") &&
+      only.value
+    )
+      return {
+        kind: "chose",
+        text: `Chose ${only.value} · ${title}`,
+        values: filledIn,
+      }
+    return { kind: "answered", text: `Answered: ${title}`, values: filledIn }
   }
   const chosen = choices.find((choice) => choice.id === answer)
   // An App's answers are its own words for what it asked: both are said.

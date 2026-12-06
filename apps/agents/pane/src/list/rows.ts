@@ -29,6 +29,7 @@ import {
 } from "@banda/ui/pane"
 import { archiveHolds } from "./list"
 import { markOf } from "./marks"
+import { headline } from "../asking/asking"
 import { threadPane } from "../ThreadPane"
 import { workWords } from "../thread/subagents"
 import { endedNote } from "../thread/crew"
@@ -100,7 +101,7 @@ export function listedOf(
   const held = holds && planned?.waits
   const calls =
     mark === "asking"
-      ? thread.asking[0]?.title
+      ? thread.asking[0] && headline(thread.asking[0].title)
       : mark === "failed"
         ? latest?.reason || NO_REASON
         : mark === "done"

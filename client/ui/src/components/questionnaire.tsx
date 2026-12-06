@@ -149,7 +149,12 @@ function QuestionnaireChoiceDescription({
   return (
     <span
       data-slot="questionnaire-choice-description"
-      className={cn("text-meta text-muted-foreground", className)}
+      // What it holds to click stands over the choice's field, which
+      // covers its row.
+      className={cn(
+        "text-meta text-muted-foreground [&_a]:relative [&_a]:z-float [&_button]:relative [&_button]:z-float",
+        className
+      )}
       {...props}
     />
   )

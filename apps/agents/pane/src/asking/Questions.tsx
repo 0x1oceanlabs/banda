@@ -39,12 +39,13 @@ import {
   choiceAt,
   type Folded,
   foldedOf,
+  headline,
   plain,
   type Press,
   wordsOf,
 } from "./asking"
 import type { Values } from "./form"
-import { KeyHint, QuestionForm } from "./QuestionForm"
+import { KeyHint, QuestionForm, Words } from "./QuestionForm"
 import type { Asked, QuestionBody } from "../thread/state"
 
 /** How a Question is answered: with one of its choices, and what its form
@@ -66,7 +67,7 @@ export function Question({ question }: { question: QuestionBody }) {
   const line =
     question.state === "open" ? (
       <WaitingLine
-        title={question.start ? aboutWords(question) : plain(question.title)}
+        title={question.start ? aboutWords(question) : headline(question.title)}
       />
     ) : (
       <FoldedLine folded={foldedOf(question)} />
@@ -196,7 +197,7 @@ export function QuestionDrawer({
   }
   return (
     <Docked
-      label={plain(title)}
+      label={headline(title)}
       className="flex flex-col [border-color:color-mix(in_srgb,var(--attention)_40%,var(--border))] px-4 pt-2.5 pb-3"
       onKeyDown={pick}
     >
@@ -245,8 +246,16 @@ export function QuestionDrawer({
       )}
       {!folded && !start && (
         <>
-          {!(asker && detail === words) && (
-            <p className="mt-0.5 text-ui font-[550] wrap-break-word">{words}</p>
+          {form ? (
+            <Words className="mt-0.5 max-h-64 overflow-y-auto font-[550]">
+              {title}
+            </Words>
+          ) : (
+            !(asker && detail === words) && (
+              <p className="mt-0.5 text-ui font-[550] wrap-break-word">
+                {words}
+              </p>
+            )
           )}
           {note && (
             <p className="mt-1 text-meta wrap-break-word text-muted-foreground">

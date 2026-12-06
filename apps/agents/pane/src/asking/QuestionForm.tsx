@@ -16,6 +16,7 @@ import {
 } from "@banda/ui/components/field"
 import { Input } from "@banda/ui/components/input"
 import { Kbd } from "@banda/ui/components/kbd"
+import { Markdown } from "@banda/ui/components/markdown"
 import {
   Questionnaire,
   QuestionnaireChoice,
@@ -316,13 +317,45 @@ function Asks({ field, single }: { field: FormField; single: boolean }) {
           {title}
         </QuestionnaireTitle>
         {description && (
-          <QuestionnaireDescription className="mt-0 text-ui text-foreground">
-            {description}
+          <QuestionnaireDescription
+            className="mt-0 text-foreground"
+            render={<div />}
+          >
+            <Words>{description}</Words>
           </QuestionnaireDescription>
         )}
       </>
     )
-  return <QuestionnaireTitle>{description}</QuestionnaireTitle>
+  return (
+    <QuestionnaireTitle>
+      <Words>{description}</Words>
+    </QuestionnaireTitle>
+  )
+}
+
+/** What a Question says in its Agent's words, drawn as a reply is
+ * (#2361), in the card's size; a picture stays small, and a click shows
+ * it whole. */
+export function Words({
+  children,
+  className,
+}: {
+  children: string
+  className?: string
+}) {
+  return (
+    // A picture opened whole is the picture's: its keys pick no choice.
+    <div className="contents" onKeyDown={(event) => event.stopPropagation()}>
+      <Markdown
+        className={cn(
+          "space-y-1.5 text-ui! select-text [&_img]:max-h-44",
+          className
+        )}
+      >
+        {children}
+      </Markdown>
+    </div>
+  )
 }
 
 /** The key that gives an answer, on its button, as a quiet cap in the
@@ -409,7 +442,7 @@ function FormInput({
                 <span>{choice.name}</span>
                 {choice.description && (
                   <QuestionnaireChoiceDescription>
-                    {choice.description}
+                    <Words className="text-meta!">{choice.description}</Words>
                   </QuestionnaireChoiceDescription>
                 )}
               </QuestionnaireChoice>
