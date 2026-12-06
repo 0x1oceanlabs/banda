@@ -81,35 +81,14 @@ export function useChoice({
   const kind = harnesses.find((one) => one.id === harness)?.harness ?? harness
   const title = harnessTitle(accounts, kind)
 
-  const picked = useMemo(() => pickedOf(offer.options), [offer.options])
-  // The menu of models its machine names for its Harness (decision 7).
-  const menu = accounts?.harnesses.find((one) => one.id === kind)?.models
-  const how = useMemo(
-    () => settings && howOf(picked, settings, menu ?? NO_MODELS, name),
-    [picked, settings, menu, name]
-  )
-  const [allModels, setAllModels] = useState(false)
-  const set = (
-    option: "model" | "effort" | "fast",
-    value: string | boolean
-  ) => {
-    const next = settings && changed(settings, picked[option], value)
-    if (next) configure(next)
-  }
-  const howActs: HowActs | undefined = how && {
-    onModel: (value) => set("model", value),
-    onLevel: (value) => set("effort", value),
-    onFast: (on) => set("fast", on),
-    onReset: () => how.reset && configure(how.reset),
-    onStar: (value) =>
-      void engine
-        .command("harnesses.set_models", {
-          harness: kind,
-          models: starred(how, value),
-        })
-        .catch(() => undefined),
-    onAll: () => setAllModels(true),
-  }
+  const { picked, how, howActs, allModels, closeAllModels } = useHow({
+    engine,
+    kind,
+    name,
+    settings,
+    offer,
+    configure,
+  })
 
   // Where a started Task may move, and whether a move to another Harness
   // asks first: until its first handoff (ADR 0078, decision 5).
@@ -158,8 +137,8 @@ export function useChoice({
     },
     how,
     howActs,
-    allModels: allModels && !!how,
-    closeAllModels: () => setAllModels(false),
+    allModels,
+    closeAllModels,
     pickWho: (move) => {
       if (move.same || !who?.confirm) moveTo(move.harness.id)
       else setHandoff(move)
@@ -172,6 +151,71 @@ export function useChoice({
         moveTo(handoff.harness.id)
       },
     },
+  }
+}
+
+/** A Harness's "how", wherever it is picked (ADR 0114, decisions 5 to
+ * 7): a Task's Message box, and what an account's new Tasks start with.
+ * From its options and settings and the menu of models its machine
+ * names; a pick goes to `configure` as the settings it makes. */
+export function useHow({
+  engine,
+  kind,
+  name,
+  settings,
+  offer,
+  configure,
+}: {
+  engine: Engine
+  /** The Harness, whose menu of models it is: `claude`. */
+  kind: string
+  /** Its name, which "how" says while it has said no models. */
+  name: string
+  settings?: Settings
+  /** What it offers; none while unknown. */
+  offer?: Offer
+  configure: (next: Settings) => unknown
+}): Pick<
+  Choice,
+  "picked" | "how" | "howActs" | "allModels" | "closeAllModels"
+> {
+  const accounts = useAccounts(engine)
+  const options = offer?.options
+  const picked = useMemo(() => pickedOf(options ?? []), [options])
+  // The menu of models its machine names for its Harness (decision 7).
+  const menu = accounts?.harnesses.find((one) => one.id === kind)?.models
+  const how = useMemo(
+    () => settings && howOf(picked, settings, menu ?? NO_MODELS, name),
+    [picked, settings, menu, name]
+  )
+  const [allModels, setAllModels] = useState(false)
+  const set = (
+    option: "model" | "effort" | "fast",
+    value: string | boolean
+  ) => {
+    const next = settings && changed(settings, picked[option], value)
+    if (next) configure(next)
+  }
+  const howActs: HowActs | undefined = how && {
+    onModel: (value) => set("model", value),
+    onLevel: (value) => set("effort", value),
+    onFast: (on) => set("fast", on),
+    onReset: () => how.reset && configure(how.reset),
+    onStar: (value) =>
+      void engine
+        .command("harnesses.set_models", {
+          harness: kind,
+          models: starred(how, value),
+        })
+        .catch(() => undefined),
+    onAll: () => setAllModels(true),
+  }
+  return {
+    picked,
+    how,
+    howActs,
+    allModels: allModels && !!how,
+    closeAllModels: () => setAllModels(false),
   }
 }
 

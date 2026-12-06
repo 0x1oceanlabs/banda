@@ -856,7 +856,12 @@ export function Thread(props: PaneProps<ThreadArgs>) {
                 />
               )}
               {how && howActs && (
-                <HowPicker how={how} disabled={acting} {...howActs} />
+                <HowPicker
+                  how={how}
+                  disabled={acting}
+                  emblem={thread === null ? choice.start.now : undefined}
+                  {...howActs}
+                />
               )}
             </>
           )}

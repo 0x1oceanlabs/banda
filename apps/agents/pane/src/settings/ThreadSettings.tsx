@@ -1,10 +1,5 @@
 import type { Fence } from "@banda/contract"
-import type {
-  HarnessOption,
-  Mode,
-  Offer,
-  Settings,
-} from "@banda/contract/agents"
+import type { HarnessOption, Mode, Settings } from "@banda/contract/agents"
 import { Button } from "@banda/ui/components/button"
 import {
   DropdownMenu,
@@ -25,7 +20,6 @@ import {
   ChevronDownIcon,
   CircleAlertIcon,
   InfoIcon,
-  ListTodoIcon,
   ShieldAlertIcon,
   ShieldCheckIcon,
   ShieldEllipsisIcon,
@@ -146,11 +140,14 @@ export function ModeMenu({
   disabled,
   onChange,
   fence,
+  named,
 }: {
   settings: Settings
   /** The Harness's options the model picker leaves out. */
   options: HarnessOption[]
   disabled: boolean
+  /** Its word shows however wide, where it is outside a Thread. */
+  named?: boolean
   onChange: (settings: Settings) => void
   fence: FenceShown
 }) {
@@ -170,7 +167,7 @@ export function ModeMenu({
         }
       >
         <mode.icon />
-        <span className="hidden @min-[40rem]/thread:inline">
+        <span className={cn(!named && "hidden @min-[40rem]/thread:inline")}>
           {mode.short ?? mode.name}
         </span>
       </DropdownMenuTrigger>
@@ -229,83 +226,6 @@ function Submenu({
         <ChoiceItems value={value} choices={choices} onChange={onChange} />
       </DropdownMenuSubContent>
     </DropdownMenuSub>
-  )
-}
-
-/** What a Thread runs with, under its message box: the Harness's options,
- * the model first, then Plan and the mode. A change goes to `onChange`. */
-export function SettingsBar({
-  settings,
-  offer,
-  disabled,
-  onChange,
-  fence,
-}: {
-  settings: Settings
-  offer: Offer
-  disabled: boolean
-  onChange: (settings: Settings) => void
-  fence: FenceShown
-}) {
-  return (
-    <div className="flex min-w-0 flex-wrap items-center gap-0.5">
-      {offer.options.map((option) =>
-        option.choices.length > 0 ? (
-          <Choices
-            key={option.id}
-            option={option}
-            settings={settings}
-            disabled={disabled}
-            onChange={onChange}
-          />
-        ) : (
-          <Switch
-            key={option.id}
-            name={option.name}
-            on={chosen(settings, option) === true}
-            disabled={disabled}
-            onChange={(on) => onChange(choose(settings, option.id, on))}
-          />
-        )
-      )}
-      {offer.plans && (
-        <Switch
-          name="Plan"
-          icon={ListTodoIcon}
-          on={settings.plan}
-          disabled={disabled}
-          onChange={(plan) => onChange({ ...settings, plan })}
-        />
-      )}
-      <Modes
-        settings={settings}
-        disabled={disabled}
-        onChange={onChange}
-        fence={fence}
-      />
-    </div>
-  )
-}
-
-function Choices({
-  option,
-  settings,
-  disabled,
-  onChange,
-}: {
-  option: HarnessOption
-  settings: Settings
-  disabled: boolean
-  onChange: (settings: Settings) => void
-}) {
-  return (
-    <Pick
-      what={option.name}
-      value={String(chosen(settings, option))}
-      choices={choicesOf(option)}
-      disabled={disabled}
-      onChange={(next) => onChange(choose(settings, option.id, next))}
-    />
   )
 }
 
@@ -407,71 +327,6 @@ export function Pick({
             </DropdownMenuItem>
           </>
         )}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
-
-function Switch({
-  name,
-  icon: Icon,
-  on,
-  disabled,
-  onChange,
-}: {
-  name: string
-  icon?: LucideIcon
-  on: boolean
-  disabled: boolean
-  onChange: (on: boolean) => void
-}) {
-  return (
-    <Button
-      type="button"
-      variant={on ? "outline" : "ghost"}
-      size="xs"
-      className={on ? "text-foreground" : undefined}
-      aria-pressed={on}
-      disabled={disabled}
-      onClick={() => onChange(!on)}
-    >
-      {Icon && <Icon data-icon="inline-start" />}
-      {name}
-    </Button>
-  )
-}
-
-function Modes({
-  settings,
-  disabled,
-  onChange,
-  fence,
-}: {
-  settings: Settings
-  disabled: boolean
-  onChange: (settings: Settings) => void
-  fence: FenceShown
-}) {
-  const now = modeOf(settings)
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        disabled={disabled}
-        render={
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            aria-label={`Mode: ${now.name}`}
-          />
-        }
-      >
-        <now.icon data-icon="inline-start" />
-        {now.name}
-        <ChevronDownIcon data-icon="inline-end" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent side="top" className="w-auto min-w-64">
-        <ModeItems settings={settings} onChange={onChange} fence={fence} />
       </DropdownMenuContent>
     </DropdownMenu>
   )

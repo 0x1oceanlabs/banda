@@ -1,7 +1,8 @@
 /**
  * A Thread not yet started (ADR 0114, decisions 1 to 3): one phrase,
  * "Write to [who] in [where]", in the middle; a line under it when the
- * account it starts on needs saying; what the Window offers in its place,
+ * account it starts on needs saying; one quiet line, where it works and
+ * whether it asks; what the Window offers in its place,
  * where it is a new tile's screen (ADR 0143, decision 2); then the
  * Project's latest Threads.
  * The Message box stays at the foot. While no Harness on the machine is
@@ -33,6 +34,11 @@ import { useConnect } from "../setup/use-setup"
 import { threadsSource } from "../list/list"
 import { threadPaneOf } from "../list/rows"
 
+/** What the quiet line says of a mode that asks (ADR 0114). */
+const ASKS = "asks before changes"
+const NBSP = "\u00a0"
+const capital = (words: string) => words[0].toUpperCase() + words.slice(1)
+
 /** How many of the Project's Threads the start shows. */
 const RECENT = 3
 
@@ -59,8 +65,8 @@ export function Start({
   groups: readonly WhoGroup[]
   /** The "where", as `NewThreadBar` draws it in the phrase. */
   where: React.ReactNode
-  /** Where it will work, its Project's folder or a Copy of its own: one
-   * quiet line under the phrase, as `WorksIn` draws it (ADR 0145). */
+  /** Where it will work, its Project's folder or a Copy of its own, as
+   * `WorksIn` draws it (ADR 0145): the quiet line's start. */
   works?: React.ReactNode
   /** Why it starts on this account, when that needs saying: the default
    * is out. */
@@ -120,11 +126,16 @@ export function Start({
         <span>in</span>
         {where}
       </div>
-      {works}
-      {(why || asks) && (
-        <p className="-mt-2 max-w-md text-center text-meta text-muted-foreground">
-          {why ?? "It asks you before anything that needs your yes."}
+      {why && (
+        <p className="-mt-2 max-w-md text-center text-meta text-warning">
+          {why}
         </p>
+      )}
+      {(works || asks) && (
+        <div className="-mt-2 flex flex-wrap items-center justify-center text-meta text-muted-foreground">
+          {works}
+          {asks && <span>{works ? `·${NBSP}${ASKS}` : capital(ASKS)}</span>}
+        </div>
       )}
       {instead}
       {recent.shown.length > 0 && (

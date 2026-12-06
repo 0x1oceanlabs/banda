@@ -64,7 +64,9 @@ import { AccountLogin } from "./AccountLogin"
 import { commandLine, wordsOf } from "../thread/sign-in"
 import { Problem, Ways, Warning } from "../thread/SignIn"
 import { outOf, usedOf } from "../thread/starts-on"
-import { SettingsBar } from "./ThreadSettings"
+import { AllModels, HowPicker } from "../composer/HowPicker"
+import { useHow } from "../composer/choice"
+import { ModeMenu } from "./ThreadSettings"
 import type { Props } from "./AgentsSettings"
 import {
   KIND_WORDS,
@@ -539,12 +541,13 @@ function Facts({ rows }: { rows: [string, string | undefined, string?][] }) {
 }
 
 /** What a new Thread on the Harness starts with, `agents.toml`'s
- * `[start.<id>]`: the composer's own bar, over what the Harness offered in
- * this Project. */
+ * `[start.<id>]`: the Message box's own mode and "how", over what the
+ * Harness offered in this Project, or last on this machine. */
 function NewThreads({
   engine,
   project,
   harness,
+  of,
   agents,
   onFence,
   write,
@@ -568,28 +571,36 @@ function NewThreads({
   // What it was shows while it is asked again.
   const [shown, setShown] = useState<Defaults>()
   if (read.state === "ready" && read.value !== shown) setShown(read.value)
-  if (!shown) return null
-  const { settings, offer } = shown
+  const settings = shown?.settings
   const start = `start.${harness.id}`
   const change = (said: Promise<string[]>) =>
     write(said.finally(() => setWrites((n) => n + 1)))
   const onChange = (next: Settings) => {
-    const changed = changeOf(settings, next)
+    const changed = settings && changeOf(settings, next)
     if (changed)
       change(agents.set(`${start}.${changed[0]}`, tomlOf(changed[1])))
   }
+  // The same "how" and mode as a Task's Message box (ADR 0114).
+  const { picked, how, howActs, allModels, closeAllModels } = useHow({
+    engine,
+    kind: harness.harness,
+    name: of,
+    settings,
+    offer: shown?.offer,
+    configure: onChange,
+  })
+  if (!settings) return null
   return (
-    <Row
-      title="Starts with"
-      about={`What a new Task on it starts with.${offer.options.length > 0 ? "" : ` Its model shows once a Task here has run on ${harness.name}.`}`}
-    >
-      <SettingsBar
+    <Row title="Starts with" about="What a new Task on it starts with.">
+      <ModeMenu
         settings={settings}
-        offer={offer}
+        options={picked.rest}
+        named
         disabled={false}
         onChange={onChange}
         fence={{ fence, onLearn: onFence }}
       />
+      {how && howActs && <HowPicker how={how} disabled={false} {...howActs} />}
       <Button
         variant="ghost"
         size="icon-xs"
@@ -599,6 +610,15 @@ function NewThreads({
       >
         <Undo2Icon />
       </Button>
+      {allModels && how && howActs && (
+        <AllModels
+          how={how}
+          title={of}
+          onModel={howActs.onModel}
+          onStar={howActs.onStar}
+          onClose={closeAllModels}
+        />
+      )}
     </Row>
   )
 }
