@@ -245,6 +245,7 @@ export const DOES = {
   "problems.list": "read",
   "problems.problem": "read",
   "problems.record": "act",
+  "problems.find_issues": "read",
   "problems.send_issue": "act",
   "screen.shot": "act",
   "screen.windows": "read",

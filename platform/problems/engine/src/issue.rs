@@ -1,4 +1,5 @@
-//! The one thing Banda's Problems send anywhere: an issue the Person sends
+//! What Banda's Problems send anywhere, beside the words of a search
+//! (`found.rs`): an issue the Person sends
 //! to Banda on GitHub, as an Agent drafted it (ADR 0039, decisions 1 and
 //! 3). With `gh` signed in, it is filed, or its comment on the issue that
 //! has the fingerprint; without, the window opens GitHub's page that
@@ -16,7 +17,10 @@ use tokio::io::AsyncWriteExt;
 use ts_rs::TS;
 
 /// Banda's repository on GitHub.
-const REPO: &str = "0x1oceanlabs/banda";
+pub(crate) const REPO: &str = "0x1oceanlabs/banda";
+
+/// Its issues on GitHub's site.
+pub(crate) const ISSUES: &str = "https://github.com/0x1oceanlabs/banda/issues";
 
 /// An issue as the Person sends it: about a Problem, or about none, with
 /// an empty fingerprint.
@@ -129,7 +133,7 @@ async fn filed(gh: &Path, issue: &Issue) -> Option<String> {
 }
 
 /// GitHub's REST API.
-const API: &str = "https://api.github.com";
+pub(crate) const API: &str = "https://api.github.com";
 
 /// What GitHub's API at `api` answers as it files `issue`, asked with
 /// `token` over Banda's own https client: the issue's address, or the
@@ -175,7 +179,7 @@ const QUERY: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'_')
     .remove(b'~');
 
-fn encoded(text: &str) -> String {
+pub(crate) fn encoded(text: &str) -> String {
     utf8_percent_encode(text, QUERY).to_string()
 }
 
@@ -183,7 +187,7 @@ fn encoded(text: &str) -> String {
 /// for a Problem, the idea form for an issue about none, or the issue to
 /// comment on.
 fn page(issue: &Issue) -> String {
-    let issues = format!("https://github.com/{REPO}/issues");
+    let issues = ISSUES;
     if let Some(number) = issue.comment_on {
         return format!("{issues}/{number}");
     }

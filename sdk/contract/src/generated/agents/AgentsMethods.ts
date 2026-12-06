@@ -275,10 +275,11 @@ preview_visual: CallMethod<PreviewVisual, Previewed>,
 /**
  * Drafts an issue for your Person to send to Banda on GitHub, as
  * the Banda skill's `problems` topic says: about a Problem of
- * Banda's, by its fingerprint, or with none about something Banda
- * lacks or a fault that left no Problem. They see it as a card
- * with Send, Edit and Cancel, and only they send it. `comment_on`
- * an issue that says it already, rather than open another.
+ * Banda's, by its fingerprint, or with none about what got in
+ * your way as you worked, which you draft at once, unasked. Look
+ * with `find_issues` first, and `comment_on` an issue that says it
+ * already. They see it as a card with Send, Edit and Cancel, and
+ * only they send it.
  */
 draft_issue: CommandMethod<DraftIssue, string>, 
 /**

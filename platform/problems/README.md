@@ -2,7 +2,9 @@
 
 `platform/problems`, a part of the platform. What broke in Banda itself,
 kept on this computer with a fingerprint, so it can be looked into (ADR
-0039). It sends nothing anywhere.
+0039); and Banda's issues on GitHub, which an Agent looks through and
+drafts (ADR 0160). It sends only an issue the Person sends, and the words
+of a search.
 
 ## Where things are
 
