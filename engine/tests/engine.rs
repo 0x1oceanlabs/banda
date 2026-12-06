@@ -1295,6 +1295,10 @@ fn an_agent_reaches_banda_through_banda_mcp() {
     // What it opens with no place goes into that Group, as a Deck right of
     // the Thread: its session's pass names the Thread (ADR 0065, decision
     // 7; ADR 0083, decision 2).
+    // A Diff with no scope would break for the Person: it is refused, and
+    // told one (#486).
+    let (error, said) = mcp.call(24, "open_pane", json!({ "kind": "git.diff", "args": {} }));
+    assert!(error && said.contains("scope"), "{said}");
     let changes = json!({ "kind": "git.diff", "args": { "scope": { "kind": "changes" } } });
     let (error, said) = mcp.call(19, "open_pane", changes);
     assert!(!error, "{said}");

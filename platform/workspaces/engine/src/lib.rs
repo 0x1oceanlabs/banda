@@ -345,7 +345,8 @@ banda_kernel::methods! {
         /// Tasks (`agents.task`, args `{"thread": "<id>"}` alone, an ID
         /// `tasks` lists; `send` starts a Task), the Diff (`git.diff`,
         /// args `{"scope": {"kind": "changes"}}`, or `uncommitted`,
-        /// `staged`, or `{"kind": "commit", "sha": "<sha>"}`, with
+        /// `unstaged`, `staged`, `{"kind": "commit", "sha": "<sha>"}` or
+        /// `{"kind": "turn", "thread": "<id>", "turn": "<id>"}`, with
         /// `"file": "<path>"` to show one), a file (`files.file`, args
         /// `{"path": "<path>", "line": <n>}` alone), Files on a folder of
         /// your Project (`files.tree`, args `{"dir": "<path>"}`, with
