@@ -8,8 +8,8 @@ date: 2026-12-06
 _It serves [what we build](../what-we-build.md), principle 4 (the engine
 is the operating system, the client is the browser), and
 [the window's](../window.md) rule 2 (the window shows and asks; the engine
-decides). It amends ADR 0098, decision 26, ADR 0099, decision 2, ADR 0163,
-decision 6 and ADR 0168, decision 8._
+decides). It amends ADR 0005, decision 8, ADR 0098, decision 26, ADR
+0099, decision 2, ADR 0163, decision 6 and ADR 0168, decision 8._
 
 Roma, on 2026-12-06, after the Task's Plan was made one module (#2370):
 the rule that says where a Task stands is still written twice. Asked
@@ -84,6 +84,9 @@ _decided_.
 
 ## What it amends
 
+- **ADR 0005, decision 8:** what a Task's state means to its Person,
+  such as "needs you", was the window's to say. For a Task it is the
+  engine's now.
 - **ADR 0098, decision 26:** where a Thread stands is said once, in the
   engine, not in the window's `status.ts`.
 - **ADR 0099, decision 2:** the clock that finds a Task stuck is the
