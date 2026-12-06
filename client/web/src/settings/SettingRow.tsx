@@ -182,7 +182,6 @@ function Control({
           label={row.title}
           shown={shown}
           most={control.most}
-          where={`Written to ${row.file}${here ? "" : " there"} as you leave it`}
           // Empty is none: the Person's line goes.
           onCommit={(text) => (text.trim() ? onSet(tomlOf(text)) : onReset())}
         />
@@ -320,29 +319,24 @@ function Lines({
   label,
   shown,
   most,
-  where,
   onCommit,
 }: {
   label: string
   shown: string
   most?: number
-  /** Where it is kept, said under it. */
-  where: string
   onCommit: (text: string) => void
 }) {
-  const [count, setCount] = useState([...shown].length)
+  const [text, setText] = useState(shown)
+  const count = [...text].length
   const over = most !== undefined && count > most
-  // What is typed, written once as the field is left or goes: Settings
-  // closed, or another section, may take it with no blur.
-  const typed = useRef(shown)
-  // What it wrote last, so the field going after it writes it not again.
+  // Written once as the field is left or goes: Settings closed, or another
+  // section, may take it with no blur. What it wrote last, so the field
+  // going after it writes it not again.
   const written = useRef(shown)
   const commit = useRef(() => {})
   useEffect(() => {
     commit.current = () => {
-      const text = typed.current
-      const fits = most === undefined || [...text].length <= most
-      if (text === written.current || !fits) return
+      if (text === written.current || over) return
       written.current = text
       onCommit(text)
     }
@@ -353,17 +347,16 @@ function Lines({
       <Textarea
         aria-label={label}
         aria-invalid={over || undefined}
-        defaultValue={shown}
+        value={text}
         className="max-h-96 min-h-24 font-mono text-meta"
-        onChange={(event) => {
-          typed.current = event.currentTarget.value
-          setCount([...typed.current].length)
-        }}
+        onChange={(event) => setText(event.currentTarget.value)}
         onBlur={() => commit.current()}
       />
       <div className="flex justify-between gap-3 text-meta text-muted-foreground">
         <span className={cn(over && "text-destructive")}>
-          {over ? "Too long to write: shorten it to write it" : where}
+          {over
+            ? "Too long to write: shorten it to write it"
+            : "Written as you leave it"}
         </span>
         {most !== undefined && (
           <span className={cn("tabular-nums", over && "text-destructive")}>

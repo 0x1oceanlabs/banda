@@ -163,10 +163,11 @@ function controlOf(root: Schema, at: Schema): Control {
       ...(at.multipleOf !== undefined && { step: at.multipleOf }),
     }
   }
-  if (type === "string" && at.contentMediaType === "text/markdown") {
-    return { kind: "lines", most: at.maxLength }
+  if (type === "string") {
+    return at.contentMediaType === "text/markdown"
+      ? { kind: "lines", most: at.maxLength }
+      : { kind: "text" }
   }
-  if (type === "string") return { kind: "text" }
   if (type === "array" && at.items) {
     const items = optionsOf(root, deref(root, at.items))
     return items ? { kind: "many", options: items } : { kind: "file" }
