@@ -92,10 +92,10 @@ settings_rename: CallMethod<RenameSetting, string>,
  * get` does: each key a line, `sound.volume = 0.6  # your file,
  * line 3`, its value as the window has it and where that comes
  * from (your file, the theme, or Banda's own), then what is wrong
- * in the file. With `key`, that key or the keys of that table. A
- * file Banda only checks, as harnesses.toml, comes as it is
- * written. Read before `settings_set`, and tell your Person what
- * it was.
+ * in the file. With `key`, that key or the keys of that table;
+ * without, a file Banda only checks, as harnesses.toml, comes as
+ * it is written, its Harnesses with it. Read before
+ * `settings_set`, and tell your Person what it was.
  */
 settings_get: CallMethod<GetSetting, string>, 
 /**
