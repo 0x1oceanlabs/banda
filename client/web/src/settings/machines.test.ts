@@ -531,9 +531,11 @@ test("Add a machine offers the machines near that it reaches not, by host key or
     { name: "arc", door: "https://arc2.t.ts.net", host_key: "a2" },
   ]
   expect(
-    nearOffered(near, ["a"], [undefined, "https://devbox.t.ts.net"]).map(
-      (one) => one.door
-    )
+    nearOffered(near, [
+      { hostKey: "a" },
+      { door: "https://devbox.t.ts.net" },
+      {},
+    ]).map((one) => one.door)
   ).toEqual(["https://harbor.t.ts.net", "https://arc2.t.ts.net"])
-  expect(nearOffered(near, [], [])).toEqual(near)
+  expect(nearOffered(near, [])).toEqual(near)
 })

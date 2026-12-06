@@ -248,7 +248,7 @@ mod build {
     }
 
     pub fn devices(host: &HostContext<'_>) -> DevicesModule {
-        DevicesModule::new(host.devices.clone())
+        DevicesModule::new(host.devices.clone(), crate::places::served_port())
     }
 
     /// Banda's settings are the settings Pane's to write (ADR 0073,

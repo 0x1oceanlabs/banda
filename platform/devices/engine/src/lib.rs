@@ -43,7 +43,7 @@ mod nearby;
 mod push;
 mod served;
 
-pub use nearby::Near;
+pub use nearby::{Near, door_line};
 pub use push::{Pushed, Subscription};
 pub use served::Serving;
 
@@ -266,9 +266,6 @@ struct Kept {
     host: Ed25519KeyPair,
     /// The loopback port the door listens on, once the engine opened it.
     door: OnceLock<u16>,
-    /// The tailnet's HTTPS port this Banda serves its door on, as its
-    /// channel's doors are served there; 443 until the engine says.
-    https: OnceLock<u16>,
     file: PathBuf,
     /// Who a device's session acts as: this machine's owner.
     owner: PersonId,
@@ -328,7 +325,6 @@ impl Paired {
             asking: watch::channel(Vec::new()).0,
             host,
             door: OnceLock::new(),
-            https: OnceLock::new(),
             file,
             owner,
             known: Mutex::new(known),
@@ -348,7 +344,6 @@ impl Paired {
     /// (ADR 0152, decision 4): `devices.serving` says how it stands. Once
     /// the door listens ([`Paired::at_door`]); before, it does nothing.
     pub fn serve_door(&self, wanted: watch::Receiver<bool>, https: u16) {
-        let _ = self.0.https.set(https);
         let Some(door) = self.0.door.get().copied() else {
             return;
         };
@@ -398,7 +393,7 @@ impl Paired {
                 "A device's name has 1 to {NAME_MOST} characters."
             )));
         }
-        if !matches!(URL_SAFE_NO_PAD.decode(&add.key), Ok(key) if key.len() == 32) {
+        if !is_key(&add.key) {
             return Err(Refusal::invalid(
                 "A device's key is an Ed25519 public key: 32 bytes, as base64url.",
             ));
@@ -456,7 +451,7 @@ impl Paired {
                     "A machine's name has 1 to {NAME_MOST} characters."
                 )));
             }
-            if !matches!(URL_SAFE_NO_PAD.decode(&machine.host_key), Ok(key) if key.len() == 32) {
+            if !is_key(&machine.host_key) {
                 return Err(Refusal::invalid(
                     "A machine's host key is an Ed25519 public key: 32 bytes, as base64url.",
                 ));
@@ -535,7 +530,7 @@ impl Paired {
                 "A machine's name has 1 to {NAME_MOST} characters."
             )));
         }
-        if !matches!(URL_SAFE_NO_PAD.decode(&expect.key), Ok(key) if key.len() == 32) {
+        if !is_key(&expect.key) {
             return Err(Refusal::invalid(
                 "A machine's host key is an Ed25519 public key: 32 bytes, as base64url.",
             ));
@@ -1002,14 +997,22 @@ fn door_host(door: &str) -> Option<&str> {
     (named && ported).then_some(host)
 }
 
+/// Whether `text` is an Ed25519 public key, as base64url says one.
+fn is_key(text: &str) -> bool {
+    matches!(URL_SAFE_NO_PAD.decode(text), Ok(key) if key.len() == 32)
+}
+
 /// The devices module.
 pub struct DevicesModule {
     paired: Paired,
+    /// The tailnet's HTTPS port this Banda's doors are served on, its
+    /// channel's (`served_port`), where it looks for those near.
+    https: u16,
 }
 
 impl DevicesModule {
-    pub fn new(paired: Paired) -> Self {
-        Self { paired }
+    pub fn new(paired: Paired, https: u16) -> Self {
+        Self { paired, https }
     }
 }
 
@@ -1299,8 +1302,7 @@ impl DevicesModule {
     }
 
     async fn nearby(&self, _: Call, _: Nothing) -> Result<Vec<Near>, Refusal> {
-        let https = self.paired.0.https.get().copied().unwrap_or(443);
-        Ok(nearby::nearby(https, &self.paired.host_key_text()).await)
+        Ok(nearby::nearby(self.https, &self.paired.host_key_text()).await)
     }
 
     async fn invite(&self, call: Call, _: Nothing) -> Result<Invitation, Refusal> {
@@ -1652,7 +1654,7 @@ mod tests {
         let kernel =
             banda_kernel::Kernel::builder(root.path().join("p"), root.path().join("d"), owner)
                 .machine(root.path().join("machine"))
-                .module(DevicesModule::new(paired.clone()))
+                .module(DevicesModule::new(paired.clone(), 443))
                 .open()
                 .await
                 .unwrap();
@@ -1687,7 +1689,7 @@ mod tests {
         let kernel =
             banda_kernel::Kernel::builder(root.path().join("p"), root.path().join("d"), owner)
                 .machine(root.path().join("machine"))
-                .module(DevicesModule::new(paired.clone()))
+                .module(DevicesModule::new(paired.clone(), 443))
                 .open()
                 .await
                 .unwrap();

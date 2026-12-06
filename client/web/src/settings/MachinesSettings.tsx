@@ -1479,6 +1479,55 @@ function Installing({
   )
 }
 
+/** Addresses Add a machine offers under `label`, as chips: one picked
+ * is the address, and Add connects there at once. None, nothing. */
+function Chips({
+  label,
+  chips,
+  picked,
+  busy,
+  pick,
+}: {
+  label: string
+  chips: readonly {
+    value: string
+    title?: string
+    shown: ReactNode
+    mono?: boolean
+  }[]
+  picked: string
+  busy: boolean
+  pick: (value: string) => void
+}) {
+  if (chips.length === 0) return null
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className="flex flex-wrap items-center gap-1.5 text-meta text-muted-foreground"
+    >
+      {label}:
+      {chips.map(({ value, title, shown, mono }) => (
+        <button
+          key={value}
+          type="button"
+          title={title}
+          aria-pressed={picked === value}
+          disabled={busy}
+          onClick={() => pick(value)}
+          className={cn(
+            "inline-flex items-center gap-1 rounded-control border px-2 py-0.5 text-meta text-foreground hover:bg-accent disabled:opacity-50",
+            mono && "font-mono",
+            picked === value && "border-ring"
+          )}
+        >
+          {shown}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 /**
  * Add a machine: the Hosts of `~/.ssh/config` as chips, an address, and
  * Connect, which finds what is there and starts nothing; then Add, which
@@ -1514,23 +1563,8 @@ function AddMachine({
   )
   const suggested = useRead(suggest)
   // The machines near on the tailnet (ADR 0152, decision 5), asked as
-  // Machines opens: a suggestion, which asks at that door. With the host
-  // key of each machine the window reaches, which none is offered again.
-  const nearby = useCallback(
-    () =>
-      Promise.all([
-        engine.call("devices.nearby", {}),
-        Promise.all(
-          reachedNow(kept, engine).map(({ engine: there }) =>
-            there.call("devices.list", {}).then(
-              (listed) => listed.host_key,
-              () => ""
-            )
-          )
-        ),
-      ]),
-    [engine, kept]
-  )
+  // Machines opens: a suggestion, which asks at that door.
+  const nearby = useCallback(() => engine.call("devices.nearby", {}), [engine])
   const near = useRead(nearby)
   const [address, setAddress] = useState("")
   const [found, setFound] = useState<{ address: string; test: HostTest }>()
@@ -1670,11 +1704,14 @@ function AddMachine({
   const nearChips =
     near.state === "ready"
       ? nearOffered(
-          near.value[0],
-          near.value[1],
-          hosts.map(({ state }) => state.door)
+          near.value,
+          hosts.map(({ state }) => state)
         )
       : []
+  const pick = (value: string) => {
+    setAddress(value)
+    connect(value)
+  }
   return (
     <div className="flex flex-col gap-2.5 border-t px-(--card-spacing) pt-3 pb-1">
       <div className="flex flex-wrap items-baseline gap-x-2">
@@ -1683,62 +1720,29 @@ function AddMachine({
           Banda reads its name and icon.
         </span>
       </div>
-      {nearChips.length > 0 && (
-        <div
-          role="group"
-          aria-label="On your tailnet"
-          className="flex flex-wrap items-center gap-1.5 text-meta text-muted-foreground"
-        >
-          On your tailnet:
-          {nearChips.map((one) => (
-            <button
-              key={one.door}
-              type="button"
-              title={doorWords(one.door)}
-              aria-pressed={address === one.door}
-              disabled={busy}
-              onClick={() => {
-                setAddress(one.door)
-                connect(one.door)
-              }}
-              className={cn(
-                "inline-flex items-center gap-1 rounded-control border px-2 py-0.5 text-meta text-foreground hover:bg-accent disabled:opacity-50",
-                address === one.door && "border-ring"
-              )}
-            >
+      <Chips
+        label="On your tailnet"
+        chips={nearChips.map((one) => ({
+          value: one.door,
+          title: doorWords(one.door),
+          shown: (
+            <>
               <MachineIcon icon="server" />
               {one.name}
-            </button>
-          ))}
-        </div>
-      )}
-      {chips.length > 0 && (
-        <div
-          role="group"
-          aria-label="From ~/.ssh/config"
-          className="flex flex-wrap items-center gap-1.5 text-meta text-muted-foreground"
-        >
-          From ~/.ssh/config:
-          {chips.map((chip) => (
-            <button
-              key={chip}
-              type="button"
-              aria-pressed={address === chip}
-              disabled={busy}
-              onClick={() => {
-                setAddress(chip)
-                connect(chip)
-              }}
-              className={cn(
-                "rounded-control border px-2 py-0.5 font-mono text-meta text-foreground hover:bg-accent disabled:opacity-50",
-                address === chip && "border-ring"
-              )}
-            >
-              {chip}
-            </button>
-          ))}
-        </div>
-      )}
+            </>
+          ),
+        }))}
+        picked={address}
+        busy={busy}
+        pick={pick}
+      />
+      <Chips
+        label="From ~/.ssh/config"
+        chips={chips.map((chip) => ({ value: chip, shown: chip, mono: true }))}
+        picked={address}
+        busy={busy}
+        pick={pick}
+      />
       <form
         className="flex gap-2"
         onSubmit={(event) => {

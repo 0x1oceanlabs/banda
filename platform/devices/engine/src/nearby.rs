@@ -4,9 +4,10 @@
 //! trust: whoever says so is asked at its door as any door is, and is
 //! held to nothing until it proves its host key there.
 
+use crate::served::WAIT;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::time::Duration;
+use std::sync::OnceLock;
 use ts_rs::TS;
 
 /// A machine near, as its door says it.
@@ -20,9 +21,6 @@ pub struct Near {
     /// The host key its line says, which it proves once asked there.
     pub host_key: String,
 }
-
-/// How long Tailscale, and then each door, has to answer.
-const WAIT: Duration = Duration::from_secs(3);
 
 /// The most computers of a tailnet asked at once.
 const MOST: usize = 64;
@@ -66,13 +64,17 @@ fn peers_in(said: &str) -> Vec<String> {
     let Ok(status) = serde_json::from_str::<Status>(said) else {
         return Vec::new();
     };
-    let under = format!(".{}", status.suffix.trim_end_matches('.'));
+    let suffix = status.suffix.trim_end_matches('.');
+    if !suffix.ends_with(".ts.net") {
+        return Vec::new();
+    }
+    let under = format!(".{suffix}");
     let me = status.me.user;
     let mut names: Vec<String> = (status.peer.into_values())
         .filter(|peer| peer.online && !peer.shared)
         .filter(|peer| peer.user == me || peer.tags.as_ref().is_some_and(|tags| !tags.is_empty()))
         .map(|peer| peer.dns.trim_end_matches('.').to_owned())
-        .filter(|name| status.suffix.len() > 1 && name.ends_with(&under) && plain(name))
+        .filter(|name| name.ends_with(&under) && plain(name))
         .collect();
     names.sort();
     names.dedup();
@@ -80,24 +82,26 @@ fn peers_in(said: &str) -> Vec<String> {
     names
 }
 
-/// Whether `name` is a plain name of the tailnet: letters, digits, dashes
-/// and dots, under `ts.net`.
+/// Whether `name` is a plain name: letters, digits, dashes and dots.
 fn plain(name: &str) -> bool {
-    name.ends_with(".ts.net")
-        && (name.bytes()).all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'.')
+    (name.bytes()).all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'.')
 }
 
-/// The name and host key a door's `line` says: `Banda on <name> · <host
-/// key>`. None for anything else.
+/// The line a door says of its machine, by its `name` and `host_key`, for
+/// whoever checks a pipe to it with `curl`, and which [`line_of`] reads
+/// on another machine; the desktop's `hosts.door` and a browser's
+/// `machineAtDoor` read it too.
+pub fn door_line(name: &str, host_key: &str) -> String {
+    format!("Banda on {name} · {host_key}\n")
+}
+
+/// The name and host key a door's `line` says ([`door_line`]): the name as
+/// a window cleans one it draws. None for anything else.
 fn line_of(line: &str) -> Option<(String, String)> {
     let rest = line.trim_end().strip_prefix("Banda on ")?;
     let (name, key) = rest.rsplit_once(" · ")?;
-    let name = name.trim();
-    let named =
-        !name.is_empty() && name.chars().count() <= 64 && !name.chars().any(char::is_control);
-    let keyed = key.len() == 43
-        && (key.bytes()).all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
-    (named && keyed).then(|| (name.to_owned(), key.to_owned()))
+    let name = banda_kernel::clean_name(name);
+    (!name.is_empty() && crate::is_key(key)).then(|| (name, key.to_owned()))
 }
 
 /// The door of the computer `name` on the tailnet's HTTPS port `https`.
@@ -116,21 +120,14 @@ pub async fn nearby(https: u16, own: &str) -> Vec<Near> {
     let Ok(said) = crate::served::tailscale(&["status", "--json"], WAIT).await else {
         return Vec::new();
     };
-    // Straight to the tailnet: a proxy of the system's reaches none of it.
-    let Ok(client) = (reqwest::Client::builder())
-        .no_proxy()
-        .timeout(WAIT)
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-    else {
+    let Some(client) = direct() else {
         return Vec::new();
     };
     let mut asking = tokio::task::JoinSet::new();
     for name in peers_in(&said) {
         let door = door_of(&name, https);
-        let client = client.clone();
         asking.spawn(async move {
-            let (name, host_key) = line_of(&line_at(&client, &door).await?)?;
+            let (name, host_key) = line_of(&line_at(client, &door).await?)?;
             Some(Near {
                 name,
                 door,
@@ -138,23 +135,37 @@ pub async fn nearby(https: u16, own: &str) -> Vec<Near> {
             })
         });
     }
-    let mut near: Vec<Near> = Vec::new();
+    // One machine once, at the same door each time: its first by address.
+    let mut by_key: BTreeMap<String, Near> = BTreeMap::new();
     while let Some(answered) = asking.join_next().await {
         if let Ok(Some(one)) = answered
             && one.host_key != own
+            && by_key
+                .get(&one.host_key)
+                .is_none_or(|had| one.door < had.door)
         {
-            near.push(one);
+            by_key.insert(one.host_key.clone(), one);
         }
     }
-    // One machine once, at the same door each time: its first by address.
-    near.sort_by(|a, b| {
-        a.host_key
-            .cmp(&b.host_key)
-            .then_with(|| a.door.cmp(&b.door))
-    });
-    near.dedup_by(|later, first| later.host_key == first.host_key);
+    let mut near: Vec<_> = by_key.into_values().collect();
     near.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.door.cmp(&b.door)));
     near
+}
+
+/// The client that asks the tailnet's doors, made once: straight to the
+/// tailnet, as a proxy of the system's reaches none of it, unlike the
+/// kernel's own (`banda_kernel::https`), and following no redirect.
+fn direct() -> Option<&'static reqwest::Client> {
+    static CLIENT: OnceLock<Option<reqwest::Client>> = OnceLock::new();
+    let made = CLIENT.get_or_init(|| {
+        (reqwest::Client::builder())
+            .no_proxy()
+            .timeout(WAIT)
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .ok()
+    });
+    made.as_ref()
 }
 
 /// The first bytes of what answers at `door`, as text; none where nothing
@@ -216,22 +227,28 @@ mod tests {
     #[test]
     fn a_door_says_its_name_and_host_key_in_one_line() {
         let key = "k".repeat(43);
+        // As this machine's door writes it, another machine reads it.
         assert_eq!(
-            line_of(&format!("Banda on harbor · {key}\n")),
+            line_of(&door_line("harbor", &key)),
             Some(("harbor".to_owned(), key.clone()))
         );
+        // The name as a window cleans it: what hides goes, and it is cut.
         assert_eq!(
-            line_of(&format!("Banda on Roma's Mac · {key}")),
+            line_of(&format!("Banda on Roma's\u{202E} Mac · {key}")),
             Some(("Roma's Mac".to_owned(), key.clone()))
+        );
+        assert_eq!(
+            line_of(&format!("Banda on {} · {key}", "n".repeat(65))),
+            Some(("n".repeat(16), key.clone()))
         );
         // Anything else is no Banda's door.
         for said in [
             "<html>".to_owned(),
             format!("Banda on  · {key}"),
+            format!("Banda on \u{200B} · {key}"),
             format!("Banda on harbor · {}", "k".repeat(42)),
             format!("Banda on harbor · {}!", "k".repeat(42)),
-            format!("Banda on {} · {key}", "n".repeat(65)),
-            format!("Banda on a\u{7}b · {key}"),
+            format!("Banda on harbor · {}", "-".repeat(44)),
         ] {
             assert_eq!(line_of(&said), None, "{said}");
         }
