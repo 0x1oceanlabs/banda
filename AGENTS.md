@@ -110,8 +110,13 @@ says which test holds which border.
 
 One change, one branch, one PR. Nothing is pushed straight to `main`.
 
-1. **Branch.** Each branch has its own worktree in
-   `../banda-worktrees/<slug>`, never loose beside the main checkout:
+1. **Branch.** A Task Banda started in a Copy (its folder is in
+   `~/Banda/copies/`) is in a worktree of its own already, on a branch
+   `banda/<name>` from `origin/main`: work there, and rename the branch
+   to `<kind>/<slug>` if you like (ADR 0145). One PR after another, take
+   a new branch there from `origin/main`. Elsewhere, each branch has its
+   own worktree in `../banda-worktrees/<slug>`, never loose beside the
+   main checkout:
    `git worktree add -b <kind>/<slug> ../banda-worktrees/<slug> origin/main`.
    In Claude Code, then move the session into it with `EnterWorktree` and
    that path, and out with `ExitWorktree` (`keep`) before the next one:
@@ -132,7 +137,8 @@ One change, one branch, one PR. Nothing is pushed straight to `main`.
 6. **Check what you touched** ([below](#checks-before-a-pr)).
 7. **Open the PR and arm the merge:** `gh pr merge --auto --rebase`, and
    go on. The PR merges itself once `ci` is green.
-8. **Remove the worktree** once its PR is merged.
+8. **Remove the worktree you made** once its PR is merged. A Copy goes
+   when its Task is deleted, by Banda.
 
 A red `ci` is yours to fix, on the PR or, after a merge, on `main`. So is
 a red `tests (Windows)` on `main` after your merge: it is no merge gate,
