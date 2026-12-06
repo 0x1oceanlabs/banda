@@ -258,8 +258,8 @@ A picture to look at shows in your reply as
 <!-- brief -->
 ## A Plan of long work
 
-For work of several steps that outlasts a turn, keep a Plan with the
-`plan` tool and update it as steps move: your Person sees beside the
+For long work of several steps, in a turn or many, keep a Plan with
+the `plan` tool and update it as steps move: your Person sees beside the
 Task where it stands and what waits for them.
 
 <!-- brief ends -->
