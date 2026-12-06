@@ -164,6 +164,20 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 debug = false
 
+# The look measures the wallpaper as the engine starts (ADR 0111): a 4K
+# picture took 5.8 s to decode unoptimized, and a window started from a
+# checkout waited for it. Its decoders are built optimized.
+[profile.dev.package.image]
+opt-level = 3
+[profile.dev.package.image-webp]
+opt-level = 3
+[profile.dev.package.zune-jpeg]
+opt-level = 3
+[profile.dev.package.png]
+opt-level = 3
+[profile.dev.package.fdeflate]
+opt-level = 3
+
 [profile.release.package."*"]
 debug = false
 
