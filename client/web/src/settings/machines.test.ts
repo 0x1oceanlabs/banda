@@ -26,7 +26,7 @@ import {
   installSteps,
   shellLine,
   Told,
-  servedSettled,
+  awayWords,
   servedWords,
 } from "./machines"
 
@@ -468,36 +468,23 @@ test("a terminal's line keeps each argument whole, quoting only what is not plai
   expect(shellLine(["my box", "it's"])).toBe(`'my box' 'it'\\''s'`)
 })
 
-test("the door's switch says where Banda serves it, why not, or what it would do (ADR 0152, decision 4)", () => {
-  const door = "https://arc.example.ts.net"
-  expect(servedWords("arc", true, { on: true, door })).toBe(
+test("the door's switch says how the machine's door on the tailnet stands, as its engine says (ADR 0152, decision 4)", () => {
+  const at = "https://arc.example.ts.net"
+  const off = { wanted: false, pending: false }
+  expect(servedWords("arc", true, { ...off, wanted: true, at })).toBe(
     "Banda serves its door on your tailnet, at arc.example.ts.net."
   )
   const why = "Tailscale is not on this machine."
-  expect(servedWords("arc", true, { on: true, why })).toBe(why)
+  expect(servedWords("arc", true, { ...off, wanted: true, why })).toBe(why)
   // A take-down that failed says so while off too.
-  expect(servedWords("arc", true, { on: false, door, why })).toBe(why)
-  expect(servedWords("arc", true, { on: true }, true)).toBe(
+  expect(servedWords("arc", true, { ...off, why })).toBe(why)
+  expect(servedWords("arc", true, { wanted: true, pending: true })).toBe(
     "Asking Tailscale to serve its door…"
   )
-  expect(servedWords("arc", true, { on: true })).toBe(
-    "Tailscale has not said where it serves the door yet."
-  )
-  expect(servedWords("arc", true, { on: false, door }, true)).toBe(
+  expect(servedWords("arc", true, { wanted: false, pending: true })).toBe(
     "Taking its door down…"
   )
-  expect(servedWords("arc", true, { on: false, door })).toBe(
-    "Off. Its door is served at arc.example.ts.net, set up by hand."
-  )
-  expect(servedWords("arc", true, { on: false })).toContain("reaches arc.")
-  expect(servedWords("arc", false, undefined)).toBe(
-    "Turned on or off while arc is live."
-  )
-  // Settled once the machine said where, or why not; off once it serves
-  // it nowhere.
-  expect(servedSettled({ on: true })).toBe(false)
-  expect(servedSettled({ on: true, door })).toBe(true)
-  expect(servedSettled({ on: true, why })).toBe(true)
-  expect(servedSettled({ on: false, door })).toBe(false)
-  expect(servedSettled({ on: false })).toBe(true)
+  expect(servedWords("arc", true, off)).toContain("reaches arc.")
+  expect(servedWords("arc", true, undefined)).toBe("Asking…")
+  expect(servedWords("arc", false, undefined)).toBe(awayWords("arc"))
 })

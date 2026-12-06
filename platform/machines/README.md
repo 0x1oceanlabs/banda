@@ -9,8 +9,8 @@ Person changes them. It also keeps the machine from idle sleep while its
 Agents work, and while on power if the Person says so, as machine.toml says,
 and says its battery and why it is awake on the stream machine.power, read
 only while a window hears it (ADR 0097). Its machine.toml also says
-whether Banda serves the door on the tailnet, `serve-door`, which
-`machines.get` says and the devices part does (ADR 0152, decision 4).
+whether Banda serves the door on the tailnet, `serve-door`, which the
+devices part does (ADR 0152, decision 4).
 
 An Agent's pass reads all of this, as its Person does, and changes none of
 it (#843): the welcome and both streams say it to a pass, `machines.get`

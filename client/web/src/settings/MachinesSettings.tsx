@@ -23,6 +23,7 @@ import {
   useSyncExternalStore,
 } from "react"
 import type { Engine, ProjectId } from "@banda/contract"
+import type { Serving } from "@banda/contract/devices"
 import type { MachineIcon as Icon, Named } from "@banda/contract/machines"
 import { tomlOf } from "@banda/contract/settings"
 import { Button } from "@banda/ui/components/button"
@@ -110,8 +111,6 @@ import {
   started,
   testWords,
   doorWords,
-  type Served,
-  servedSettled,
   servedWords,
   Told,
   type Wrote,
@@ -546,6 +545,11 @@ function ThisMachine({
           engine={engine}
           name={now.name}
           live
+          busy={busy}
+          // Off is Banda's own: the line goes.
+          onTurn={(on) =>
+            void ask(() => write(engine, "serve-door", on ? true : null))
+          }
           dataKey="serve-door"
           className="border-t px-(--card-spacing) py-3"
         />
@@ -773,7 +777,7 @@ function HostRow({
   // goes would wait for it to come back. Whether it was written; else
   // why not, as `away` says it while it is not live.
   const writeThere = (
-    field: "name" | "icon" | AwakeKey,
+    field: "name" | "icon" | AwakeKey | "serve-door",
     value: string | boolean | null,
     away: string
   ) =>
@@ -963,6 +967,10 @@ function HostRow({
               engine={kept.engine(key)}
               name={name}
               live={live}
+              busy={busy}
+              onTurn={(on) =>
+                void writeThere("serve-door", on ? true : null, awayWords(name))
+              }
               dataKey={`${key}.serve-door`}
               row
             />
@@ -1218,91 +1226,56 @@ function PluggedIn({
   )
 }
 
-/** How often a door's switch reads its machine again after a turn, in
- * ms, and how many times at most, until the machine says where, or why
- * not: Tailscale takes a moment, and asks its server. */
-const SERVED_EVERY = 1500
-const SERVED_TRIES = 20
-
 /**
  * "Reach this machine from your other devices" (ADR 0152, decision 4),
- * for this machine (`row` none) or in another machine's row: whether its
- * `machine.toml` asks Banda to serve its door on the tailnet, and where
- * it is served, or why not, as its engine says. A turn writes the key
- * there, and the switch reads again until the machine has answered it.
+ * for this machine or in another machine's `row`: how its door on the
+ * tailnet stands, as its engine streams it (`devices.serving`), turned
+ * through `onTurn`, which writes `serve-door` there. While the machine is
+ * not live, or has not said, it takes no click.
  */
 function ServeDoor({
   engine,
   name,
   live,
-  dataKey,
+  busy,
+  onTurn,
   row,
+  dataKey,
   className,
 }: {
   engine: Engine
   name: string
   live: boolean
-  dataKey: string
+  busy: boolean
+  onTurn: (on: boolean) => void
   /** Drawn as a row of another machine's, not this one's card. */
   row?: boolean
+  dataKey: string
   className?: string
 }) {
-  const [served, setServed] = useState<Served>()
-  // Why the machine was not read: said in place of the switch's words.
-  const [unread, setUnread] = useState<string>()
-  const [round, setRound] = useState(0)
-  // Reads left after a turn.
-  const [left, setLeft] = useState(0)
-  const { busy, problem, ask } = useAsk()
+  const [serving, setServing] = useState<Serving>()
   useEffect(() => {
     if (!live) return
-    let on = true
-    void Promise.all([
-      engine.call("machines.get", {}),
-      engine.call("devices.list", {}),
-    ]).then(
-      ([naming, listed]) => {
-        if (!on) return
-        setUnread(undefined)
-        setServed({
-          on: naming.serve_door === true,
-          door: listed.doors?.[0],
-          why: listed.serve_why,
-        })
-      },
-      (error: unknown) => on && setUnread(failedWords(error))
+    return engine.stream(undefined, "devices.serving", {}, setServing, () =>
+      setServing(undefined)
     )
-    return () => {
-      on = false
-    }
-  }, [engine, live, round])
-  useEffect(() => {
-    if (!served || left === 0 || servedSettled(served)) return
-    const timer = setTimeout(() => {
-      setLeft((left) => left - 1)
-      setRound((round) => round + 1)
-    }, SERVED_EVERY)
-    return () => clearTimeout(timer)
-  }, [served, left])
+  }, [engine, live])
+  const ready = live && serving !== undefined
+  const on = serving?.wanted ?? false
   const title = "Reach this machine from your other devices"
-  const on = served?.on ?? false
-  const turn = (next: boolean) =>
-    void ask(async () => {
-      // Off is Banda's own: the line goes.
-      await write(engine, "serve-door", next ? true : null)
-      setServed((was) => ({ door: was?.door, on: next }))
-      setLeft(SERVED_TRIES)
-      setRound((round) => round + 1)
-    })
-  const about = problem ?? unread ?? servedWords(name, live, served, left > 0)
-  const label = `${title}: ${name}`
+  const about = servedWords(name, live, serving)
   if (row)
     return (
       <RowFrame dataKey={dataKey} title={title} about={about}>
-        {live && served && !unread ? (
-          <BusySwitch label={label} on={on} busy={busy} onChange={turn} />
+        {ready ? (
+          <BusySwitch
+            label={`${title}: ${name}`}
+            on={on}
+            busy={busy}
+            onChange={onTurn}
+          />
         ) : (
-          <Switch label={label} on={on} disabled />
+          <Switch label={`${title}: ${name}`} on={on} disabled />
         )}
       </RowFrame>
     )
@@ -1312,8 +1285,8 @@ function ServeDoor({
       title={title}
       about={about}
       on={on}
-      busy={busy || !served || unread !== undefined}
-      onChange={turn}
+      busy={busy || !ready}
+      onChange={onTurn}
       className={className}
     />
   )

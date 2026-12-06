@@ -5,10 +5,17 @@
 //! window that lets one in on every machine reads each machine's address
 //! here to hand it on. The machine itself asks Tailscale: no other machine
 //! says where this one is.
+//!
+//! Where `serve-door` in machine.toml says so, this machine serves its
+//! door there itself (ADR 0152, decision 4: [`keep`]), and says how that
+//! stands as one value ([`Serving`]), which `devices.serving` streams.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::time::Duration;
+use tokio::sync::watch;
+use ts_rs::TS;
 
 /// How long Tailscale has to answer.
 const WAIT: Duration = Duration::from_secs(3);
@@ -20,10 +27,12 @@ const PROGRAMS: [&str; 2] = [
     "/Applications/Tailscale.app/Contents/MacOS/Tailscale",
 ];
 
-/// What `tailscale serve status --json` says, of which only the web
-/// handlers count.
+/// What `tailscale serve status --json` says: its TCP ports, and its web
+/// handlers.
 #[derive(Deserialize)]
-struct Serving {
+struct Status {
+    #[serde(rename = "TCP", default)]
+    tcp: BTreeMap<String, serde_json::Value>,
     #[serde(rename = "Web", default)]
     web: BTreeMap<String, Site>,
 }
@@ -44,19 +53,21 @@ struct Handler {
 /// hands to the door on loopback `port`: each site whose root goes there,
 /// as `https://name`, with its port where it is not 443.
 pub fn doors_in(said: &str, port: u16) -> Vec<String> {
-    let Ok(serving) = serde_json::from_str::<Serving>(said) else {
+    let Ok(status) = serde_json::from_str::<Status>(said) else {
         return Vec::new();
     };
-    let to_door = |proxy: &str| goes_to(proxy, port);
-    (serving.web.iter())
-        .filter(|(_, site)| {
-            (site.handlers.get("/")).is_some_and(|root| root.proxy.as_deref().is_some_and(to_door))
-        })
+    (status.web.iter())
+        .filter(|(_, site)| root_of(site).is_some_and(|proxy| goes_to(proxy, port)))
         .map(|(site, _)| match site.strip_suffix(":443") {
             Some(name) => format!("https://{name}"),
             None => format!("https://{site}"),
         })
         .collect()
+}
+
+/// What a site's root goes to.
+fn root_of(site: &Site) -> Option<&str> {
+    site.handlers.get("/")?.proxy.as_deref()
 }
 
 /// Whether `proxy`, a handler's target, is the door on loopback `port`.
@@ -66,61 +77,66 @@ fn goes_to(proxy: &str, port: u16) -> bool {
     [format!("127.0.0.1:{port}"), format!("localhost:{port}")].contains(&at.to_owned())
 }
 
-/// What a port of the tailnet's HTTPS serves on this machine, as Banda
-/// asks before it serves or takes down its door there.
+/// What a port of the tailnet's HTTPS serves on this machine.
 #[derive(Debug, PartialEq, Eq)]
-pub enum On {
+enum On {
     /// Nothing: the port is free.
     Nothing,
-    /// The door: one of the loopback ports Banda asked about.
+    /// The door: one of the loopback ports asked about.
     Door,
     /// Something else, by what it goes to: the Person's own.
     Else(String),
 }
 
-/// What `said`, the answer of `tailscale serve status --json`, serves on
-/// `https`, by any of the machine's names: nothing, the door on one of
-/// loopback `doors`, or something else.
-pub fn on_port(said: &str, https: u16, doors: &[u16]) -> On {
-    #[derive(Deserialize)]
-    struct Ports {
-        #[serde(rename = "TCP", default)]
-        tcp: BTreeMap<String, serde_json::Value>,
-        #[serde(rename = "Web", default)]
-        web: BTreeMap<String, Site>,
-    }
-    let Ok(ports) = serde_json::from_str::<Ports>(said) else {
+/// What `said` serves on `https`, by any of the machine's names: nothing,
+/// the door on one of loopback `doors`, or something else.
+fn on_port(said: &str, https: u16, doors: &[u16]) -> On {
+    let Ok(status) = serde_json::from_str::<Status>(said) else {
         return On::Nothing;
     };
     let port = https.to_string();
-    let site = (ports.web.iter()).find(|(name, _)| name.rsplit(':').next() == Some(port.as_str()));
-    match site {
-        Some((_, site)) => {
-            let root = site.handlers.get("/").and_then(|root| root.proxy.clone());
-            match root {
-                Some(proxy) if doors.iter().any(|door| goes_to(&proxy, *door)) => On::Door,
-                Some(proxy) => On::Else(proxy),
-                None => On::Else("a path of a site".to_owned()),
-            }
-        }
-        None if ports.tcp.contains_key(&port) => On::Else("a TCP forward".to_owned()),
+    let site = (status.web.iter()).find(|(name, _)| name.rsplit(':').next() == Some(&*port));
+    match site.map(|(_, site)| root_of(site)) {
+        Some(Some(proxy)) if doors.iter().any(|door| goes_to(proxy, *door)) => On::Door,
+        Some(Some(proxy)) => On::Else(proxy.to_owned()),
+        Some(None) => On::Else("a path of a site".to_owned()),
+        None if status.tcp.contains_key(&port) => On::Else("a TCP forward".to_owned()),
         None => On::Nothing,
     }
-}
-
-/// What this machine serves on its tailnet now, as Tailscale says; or why
-/// it does not say.
-pub async fn serving() -> Result<String, String> {
-    tailscale(&["serve", "status", "--json"], WAIT).await
 }
 
 /// Where the door on loopback `port` is served now; none where Tailscale
 /// is not installed, does not answer in time, or serves no door.
 pub async fn doors(port: u16) -> Vec<String> {
-    match tailscale(&["serve", "status", "--json"], WAIT).await {
-        Ok(said) => doors_in(&said, port),
-        Err(_) => Vec::new(),
-    }
+    (status().await.ok())
+        .map(|said| doors_in(&said, port))
+        .unwrap_or_default()
+}
+
+/// What this machine serves on its tailnet now, as Tailscale says.
+async fn status() -> Result<String, Failed> {
+    tailscale(&["serve", "status", "--json"], WAIT).await
+}
+
+/// How this machine's door on the tailnet stands, as [`keep`] says it
+/// (ADR 0152, decision 4), and `devices.serving` streams.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "devices/")]
+pub struct Serving {
+    /// Its machine.toml asks for it to be served (`serve-door`).
+    pub wanted: bool,
+    /// Banda asks Tailscale now; what follows says how it went.
+    pub pending: bool,
+    /// Where it is served, as `https://name[:port]`; none where it is not,
+    /// or Banda did not ask, as with the key off and nothing of its own to
+    /// take down.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub at: Option<String>,
+    /// Why it is not as asked, in the Person's words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub why: Option<String>,
 }
 
 /// How long Tailscale has to serve the door, or take it down: it asks its
@@ -128,28 +144,162 @@ pub async fn doors(port: u16) -> Vec<String> {
 /// Person instead, which is a refusal here.
 const SERVE_WAIT: Duration = Duration::from_secs(20);
 
-/// Serves the door on loopback `door` on the tailnet, at this machine's
-/// name on `https` (ADR 0152, decision 4), in the background, so it
-/// stays as the engine stops; or says why not, in the Person's words.
-pub async fn serve(https: u16, door: u16) -> Result<(), String> {
-    let https = format!("--https={https}");
-    let target = format!("http://127.0.0.1:{door}");
-    tailscale(&["serve", "--bg", &https, &target], SERVE_WAIT)
-        .await
-        .map(drop)
+/// How long a door that would not be served, or taken down, waits before
+/// it is asked again, where that may change by itself: Tailscale came up,
+/// or the Person turned HTTPS on.
+const SERVE_AGAIN: Duration = Duration::from_secs(5 * 60);
+
+/// What this Banda served on the tailnet, kept in its state so a run
+/// after takes down only that: the tailnet's HTTPS port, and the loopback
+/// port of the door it went to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+struct Kept {
+    https: u16,
+    door: u16,
 }
 
-/// Takes down what serves on `https`, as [`serve`] put it up.
-pub async fn unserve(https: u16) -> Result<(), String> {
-    let https = format!("--https={https}");
-    tailscale(&["serve", &https, "off"], SERVE_WAIT)
-        .await
-        .map(drop)
+/// Why Tailscale did not do as asked: in the Person's words, and whether
+/// asking again later may change it.
+#[derive(Debug)]
+struct Failed {
+    words: String,
+    again: bool,
+}
+
+impl Failed {
+    /// What asking again later may change.
+    fn passing(words: impl Into<String>) -> Failed {
+        Failed {
+            words: words.into(),
+            again: true,
+        }
+    }
+
+    /// What only the Person changes.
+    fn lasting(words: impl Into<String>) -> Failed {
+        Failed {
+            words: words.into(),
+            again: false,
+        }
+    }
+}
+
+/// Keeps the door on loopback `door` served on the tailnet, on `https`,
+/// as `wanted` says (ADR 0152, decision 4), and tells how it stands to
+/// `told`.
+///
+/// - On, at the engine's start too, as the door's port may differ from
+///   the last run's: served, unless the port serves something else, the
+///   Person's own, which is not replaced: that is said, as why not. One
+///   that goes to this door already is left as it is.
+/// - Off: what this Banda served is taken down, and only that, at the
+///   start too, as the key may have gone off while no engine ran; a door
+///   the Person served by hand, and anything else on the port, stays.
+///
+/// What it served is kept in `file`. What may pass by itself is asked
+/// again in a while.
+pub async fn keep(
+    door: u16,
+    file: PathBuf,
+    mut wanted: watch::Receiver<bool>,
+    https: u16,
+    told: watch::Sender<Serving>,
+) {
+    loop {
+        let on = *wanted.borrow_and_update();
+        let kept = (std::fs::read(&file).ok())
+            .and_then(|bytes| serde_json::from_slice::<Kept>(&bytes).ok());
+        // Off with nothing of its own to take down: Tailscale is not asked.
+        let asks = on || kept.is_some();
+        told.send_replace(Serving {
+            wanted: on,
+            pending: asks,
+            ..Serving::default()
+        });
+        let done = if on {
+            serve(https, door, kept, &file).await
+        } else if let Some(kept) = kept {
+            unserve(kept, door, &file).await
+        } else {
+            Ok(())
+        };
+        let at = match asks {
+            true => doors(door).await.into_iter().next(),
+            false => None,
+        };
+        let again = done.as_ref().is_err_and(|failed| failed.again);
+        let why = done.err().map(|failed| failed.words);
+        if let Some(why) = &why {
+            tracing::warn!(%why, https, on, "the door is not as machine.toml asks");
+        }
+        told.send_replace(Serving {
+            wanted: on,
+            pending: false,
+            at,
+            why,
+        });
+        tokio::select! {
+            changed = wanted.changed() => if changed.is_err() { return },
+            () = tokio::time::sleep(SERVE_AGAIN), if again => {}
+        }
+    }
+}
+
+/// Serves the door on loopback `door` on `https`, where the port is free
+/// or goes to the door `kept` served; leaves one that goes to `door`
+/// already as it is; and keeps what it served in `file`.
+async fn serve(
+    https: u16,
+    door: u16,
+    kept: Option<Kept>,
+    file: &std::path::Path,
+) -> Result<(), Failed> {
+    let said = status().await?;
+    let before = kept.map_or(door, |kept| kept.door);
+    match on_port(&said, https, &[door, before]) {
+        On::Else(what) => {
+            return Err(Failed::lasting(format!(
+                "Port {https} of your tailnet serves something else here ({what}). Banda \
+                 leaves it as it is: take it down, or serve the door by hand."
+            )));
+        }
+        On::Door if on_port(&said, https, &[door]) == On::Door => {}
+        _ => {
+            let https = format!("--https={https}");
+            let target = format!("http://127.0.0.1:{door}");
+            tailscale(&["serve", "--bg", &https, &target], SERVE_WAIT).await?;
+        }
+    }
+    let bytes = serde_json::to_vec(&Kept { https, door })
+        .map_err(|error| Failed::passing(error.to_string()))?;
+    banda_kernel::host::write_private(file, &bytes)
+        .map_err(|error| Failed::passing(error.to_string()))
+}
+
+/// Takes down what this Banda served (`kept`), where its port still goes
+/// to a door of Banda's, `kept`'s or this run's (`door`); and forgets it.
+async fn unserve(kept: Kept, door: u16, file: &std::path::Path) -> Result<(), Failed> {
+    let said = status().await?;
+    if on_port(&said, kept.https, &[kept.door, door]) == On::Door {
+        let https = format!("--https={}", kept.https);
+        tailscale(&["serve", &https, "off"], SERVE_WAIT)
+            .await
+            .map_err(|failed| Failed {
+                words: format!("Banda could not take its door down. {}", failed.words),
+                ..failed
+            })?;
+    }
+    match std::fs::remove_file(file) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+            Err(Failed::passing(error.to_string()))
+        }
+        _ => Ok(()),
+    }
 }
 
 /// What the host's `tailscale` printed for `args`, given `within`; or why
 /// not, in the Person's words.
-async fn tailscale(args: &[&str], within: Duration) -> Result<String, String> {
+async fn tailscale(args: &[&str], within: Duration) -> Result<String, Failed> {
     for program in PROGRAMS {
         // Not on this host: the next place it may be.
         let Ok(mut command) = banda_kernel::host::command(program) else {
@@ -163,12 +313,16 @@ async fn tailscale(args: &[&str], within: Duration) -> Result<String, String> {
             Ok(Ok(said)) if said.status.success() => {
                 Ok(String::from_utf8_lossy(&said.stdout).into_owned())
             }
-            Ok(Ok(said)) => Err(refused(&String::from_utf8_lossy(&said.stderr))),
-            Ok(Err(error)) => Err(format!("Tailscale did not start: {error}.")),
-            Err(_) => Err(LATE.to_owned()),
+            Ok(Ok(said)) => Err(Failed::passing(refused(&String::from_utf8_lossy(
+                &said.stderr,
+            )))),
+            Ok(Err(error)) => Err(Failed::passing(format!(
+                "Tailscale did not start: {error}."
+            ))),
+            Err(_) => Err(Failed::passing(LATE)),
         };
     }
-    Err("Tailscale is not on this machine.".to_owned())
+    Err(Failed::lasting("Tailscale is not on this machine."))
 }
 
 /// Banda's words for a `tailscale serve` that waits for the Person: as one

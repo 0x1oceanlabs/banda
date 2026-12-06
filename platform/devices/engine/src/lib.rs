@@ -43,6 +43,7 @@ mod push;
 mod served;
 
 pub use push::{Pushed, Subscription};
+pub use served::Serving;
 
 use banda_kernel::api::APP_ORIGIN;
 use banda_kernel::devices::{self, Asked, Asking, Device, Devices};
@@ -72,6 +73,9 @@ const DEVICES: &str = "devices.json";
 
 /// The guests' file in the engine's state.
 const GUESTS: &str = "guests.json";
+
+/// What this Banda served on the tailnet, in the engine's state.
+const SERVED: &str = "served-door.json";
 
 /// How many machines this one expects at once: more are refused, so the
 /// file stays small whatever asks.
@@ -279,9 +283,10 @@ struct Kept {
     /// The devices that say their Person looks at Banda there now, one
     /// for each window that says so.
     front: watch::Sender<Vec<DeviceId>>,
-    /// Why the door is served nowhere though machine.toml asks for it, as
-    /// Tailscale said at the last ask ([`keep_served`]).
-    serve_why: Mutex<Option<String>>,
+    /// How the door on the tailnet stands ([`served::keep`]).
+    serving: watch::Sender<served::Serving>,
+    /// What this Banda served on the tailnet, as `served::keep` keeps it.
+    served_file: PathBuf,
 }
 
 /// This machine's host key and the devices it paired, as the engine holds
@@ -328,8 +333,20 @@ impl Paired {
             kept: watch::channel(0).0,
             pushes: push::Pushes::open(state)?,
             front: watch::channel(Vec::new()).0,
-            serve_why: Mutex::new(None),
+            serving: watch::channel(served::Serving::default()).0,
+            served_file: state.join(SERVED),
         })))
+    }
+
+    /// Keeps the door served on the tailnet, on `https`, as `wanted` says
+    /// (ADR 0152, decision 4): `devices.serving` says how it stands. Once
+    /// the door listens ([`Paired::at_door`]); before, it does nothing.
+    pub fn serve_door(&self, wanted: watch::Receiver<bool>, https: u16) {
+        let Some(door) = self.0.door.get().copied() else {
+            return;
+        };
+        let (file, told) = (self.0.served_file.clone(), self.0.serving.clone());
+        tokio::spawn(served::keep(door, file, wanted, https, told));
     }
 
     /// Says which loopback port the door listens on, so the machine can
@@ -935,103 +952,6 @@ impl Devices for Paired {
     }
 }
 
-/// How long a door that would not be served, or taken down, waits
-/// before it is asked again: Tailscale may have come up, or the Person
-/// turned HTTPS on.
-const SERVE_AGAIN: std::time::Duration = std::time::Duration::from_secs(5 * 60);
-
-/// What this Banda served on the tailnet, kept in its state so a run
-/// after takes down only that: the tailnet's HTTPS port, and the loopback
-/// port of the door it went to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
-struct Served {
-    https: u16,
-    door: u16,
-}
-
-/// The file of what this Banda served, in the engine's state.
-const SERVED: &str = "served-door.json";
-
-/// Keeps this machine's door served on the tailnet, on `https`, as
-/// `wanted` says (ADR 0152, decision 4).
-///
-/// - On, at the engine's start too, as the door's port may differ from
-///   the last run's: served, unless the port serves something else, the
-///   Person's own, which is not replaced: that is said, as why not.
-/// - Off: what this Banda served is taken down, and only that, at the
-///   start too, as the key may have gone off while no engine ran; a door
-///   the Person served by hand, and anything else on the port, stays.
-///
-/// What it served is kept in the state. Why it would not, or could not
-/// take it down, is kept for `devices.list`, and it is asked again in a
-/// while.
-pub async fn keep_served(paired: Paired, mut wanted: watch::Receiver<bool>, https: u16) {
-    let Some(door) = paired.0.door.get().copied() else {
-        return;
-    };
-    let file = paired.0.file.with_file_name(SERVED);
-    loop {
-        let on = *wanted.borrow_and_update();
-        let kept = (std::fs::read(&file).ok())
-            .and_then(|bytes| serde_json::from_slice::<Served>(&bytes).ok());
-        let done = match on {
-            true => serve_owned(https, door, kept, &file).await,
-            false => match kept {
-                Some(kept) => unserve_owned(kept, door, &file).await,
-                None => Ok(()),
-            },
-        };
-        if let Err(why) = &done {
-            tracing::warn!(%why, https, on, "the door is not as machine.toml asks");
-        }
-        let failed = done.is_err();
-        *paired.0.serve_why.lock().unwrap() = done.err();
-        tokio::select! {
-            changed = wanted.changed() => if changed.is_err() { return },
-            () = tokio::time::sleep(SERVE_AGAIN), if failed => {}
-        }
-    }
-}
-
-/// Serves the door on loopback `door` on `https`, where the port is free
-/// or serves the door already, this run's or the one `kept`; and keeps
-/// what it served in `file`.
-async fn serve_owned(
-    https: u16,
-    door: u16,
-    kept: Option<Served>,
-    file: &Path,
-) -> Result<(), String> {
-    let said = served::serving().await?;
-    let ours: Vec<u16> = std::iter::once(door)
-        .chain(kept.map(|kept| kept.door))
-        .collect();
-    if let served::On::Else(what) = served::on_port(&said, https, &ours) {
-        return Err(format!(
-            "Port {https} of your tailnet serves something else here ({what}). Banda \
-             leaves it as it is: take it down, or serve the door by hand."
-        ));
-    }
-    served::serve(https, door).await?;
-    let bytes = serde_json::to_vec(&Served { https, door }).map_err(|error| error.to_string())?;
-    banda_kernel::host::write_private(file, &bytes).map_err(|error| error.to_string())
-}
-
-/// Takes down what this Banda served (`kept`), where its port still goes
-/// to a door of Banda's, `kept`'s or this run's; and forgets it.
-async fn unserve_owned(kept: Served, door: u16, file: &Path) -> Result<(), String> {
-    let said = served::serving().await?;
-    if served::on_port(&said, kept.https, &[kept.door, door]) == served::On::Door {
-        served::unserve(kept.https)
-            .await
-            .map_err(|why| format!("Banda could not take its door down. {why}"))?;
-    }
-    match std::fs::remove_file(file) {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.to_string()),
-        _ => Ok(()),
-    }
-}
-
 /// A code as the Person typed it, as the door says them: in capitals,
 /// with its dash, and each letter that reads as a digit taken for it.
 fn typed(code: &str) -> String {
@@ -1100,6 +1020,11 @@ banda_kernel::methods! {
         command allow(Answer) -> PairedDevice, Manage;
         /// Sends the device that asks with this code away.
         command refuse(Answer) -> (), Manage;
+        /// How this machine's door on the tailnet stands, now and as it
+        /// changes (ADR 0152, decision 4): whether its machine.toml asks
+        /// for it, whether Banda asks Tailscale now, where it is served,
+        /// and why not.
+        stream serving(Nothing) -> Serving, Manage, read;
         /// Makes an invitation (ADR 0152, decision 3): a secret that lets
         /// one device in at this machine's door with no one asked, for
         /// five minutes, and a link that carries it for each place the
@@ -1225,12 +1150,6 @@ pub struct Listed {
     /// The devices that take pushes from this machine.
     #[serde(default)]
     pub pushed: Vec<DeviceId>,
-    /// Why this machine's door is served nowhere though its machine.toml
-    /// asks for it (`serve-door`), as Tailscale said at the last ask;
-    /// none where it serves, or is not asked to.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub serve_why: Option<String>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema, TS)]
@@ -1292,7 +1211,6 @@ impl DevicesModule {
             guests: self.paired.expected(),
             doors: self.doors().await,
             pushed: self.paired.pushed(),
-            serve_why: self.paired.0.serve_why.lock().unwrap().clone(),
         })
     }
 
@@ -1351,6 +1269,10 @@ impl DevicesModule {
 
     async fn refuse(&self, _: Call, Answer { code }: Answer) -> Result<(), Refusal> {
         self.paired.refuse(&code)
+    }
+
+    async fn serving(&self, _: Call, _: Nothing) -> Result<Stream, Refusal> {
+        Ok(watching(self.paired.0.serving.subscribe()))
     }
 
     async fn invite(&self, call: Call, _: Nothing) -> Result<Invitation, Refusal> {

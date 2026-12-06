@@ -15,6 +15,7 @@ import type { Machine } from "./Machine";
 import type { PairedDevice } from "./PairedDevice";
 import type { PushTo } from "./PushTo";
 import type { Remove } from "./Remove";
+import type { Serving } from "./Serving";
 
 export type DevicesMethods = { 
 /**
@@ -49,6 +50,13 @@ allow: CommandMethod<Answer, PairedDevice>,
  * Sends the device that asks with this code away.
  */
 refuse: CommandMethod<Answer, null>, 
+/**
+ * How this machine's door on the tailnet stands, now and as it
+ * changes (ADR 0152, decision 4): whether its machine.toml asks
+ * for it, whether Banda asks Tailscale now, where it is served,
+ * and why not.
+ */
+serving: StreamMethod<Nothing, Serving>, 
 /**
  * Makes an invitation (ADR 0152, decision 3): a secret that lets
  * one device in at this machine's door with no one asked, for

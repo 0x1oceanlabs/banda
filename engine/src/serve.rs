@@ -246,11 +246,7 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
     let working = Working::new();
     let awake = banda_machines::awake::keep(working.count(), machine.awake());
     // Its door on the tailnet, served as machine.toml says (ADR 0152).
-    tokio::spawn(banda_devices::keep_served(
-        paired.clone(),
-        machine.serves_door(),
-        crate::places::served_port(),
-    ));
+    paired.serve_door(machine.serves_door(), crate::places::served_port());
     // Its battery and why it is awake, for other machines' windows: read
     // only while one hears `machine.power`.
     let power = banda_machines::power::Meter::new(awake.why());

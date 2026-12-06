@@ -28,11 +28,6 @@ model?: string,
  */
 awake: Awake, 
 /**
- * Banda serves its door on the tailnet, as its machine.toml says now
- * (ADR 0152, decision 4); `devices.list` says where, or why not.
- */
-serve_door: boolean, 
-/**
  * It has a battery of its own, as a laptop: Settings says what a
  * closed lid does to it (ADR 0097, decision 4).
  */
