@@ -145,6 +145,110 @@ test("a Visual stays out of its turn's fold, where the Agent showed it", () => {
   ])
 })
 
+test("a reply that shows a picture stays out of its turn's fold, and the work after it still folds (#2361)", () => {
+  const shown = (item: string) =>
+    event("reply.grew", {
+      item,
+      turn: "u",
+      text: "The mock:\n\n![the bar, dark](/shots/bar.png)",
+    })
+  const state = play(
+    asked(),
+    event("turn.started", { turn: "u" }),
+    tool("a"),
+    shown("p"),
+    tool("b"),
+    reply("r"),
+    event("turn.ended", { turn: "u", state: "done" })
+  )
+  expect(shape(timeline(state, "Claude"))).toEqual([
+    "m",
+    { fold: ["a", "b"] },
+    "p",
+    "r",
+  ])
+  // The turn's last reply: the work before it folds as before any other.
+  const last = play(
+    asked(),
+    event("turn.started", { turn: "u" }),
+    tool("a"),
+    reply("r"),
+    tool("b"),
+    shown("p"),
+    event("turn.ended", { turn: "u", state: "done" })
+  )
+  expect(shape(timeline(last, "Claude"))).toEqual([
+    "m",
+    { fold: ["a", "r", "b"] },
+    "p",
+  ])
+  // A picture named in code is words, and folds.
+  const named = play(
+    asked(),
+    event("turn.started", { turn: "u" }),
+    event("reply.grew", {
+      item: "p",
+      turn: "u",
+      text: "I add `![the bar](/shots/bar.png)` to the page.",
+    }),
+    tool("a"),
+    reply("r"),
+    event("turn.ended", { turn: "u", state: "done" })
+  )
+  expect(shape(timeline(named, "Claude"))).toEqual([
+    "m",
+    { fold: ["p", "a"] },
+    "r",
+  ])
+})
+
+test("what the Agent asked its Person to choose stays out of its turn's fold, after what it said before it asked; a permission folds (#2361)", () => {
+  const choices = [{ id: "accept", name: "Submit", allows: true }]
+  const form = [
+    {
+      id: "question_0",
+      title: "Colour",
+      required: false,
+      secret: false,
+      input: { kind: "choice", choices: [{ value: "Red", name: "Red" }] },
+    },
+  ]
+  const answer = (item: string) =>
+    event(
+      "question.answered",
+      { item, choice: choices[0].id },
+      { author: person }
+    )
+  const state = play(
+    asked(),
+    event("turn.started", { turn: "u" }),
+    reply("r0"),
+    tool("a"),
+    event("question.asked", { item: "p", turn: "u", title: "Run?", choices }),
+    answer("p"),
+    reply("r1"),
+    tool("b"),
+    event("question.asked", {
+      item: "q",
+      turn: "u",
+      title: "Which colour?",
+      choices,
+      form,
+    }),
+    answer("q"),
+    tool("c"),
+    reply("r2"),
+    event("turn.ended", { turn: "u", state: "done" })
+  )
+  expect(shape(timeline(state, "Claude"))).toEqual([
+    "m",
+    { fold: ["r0", "a", "p", "b", "c"] },
+    "r1",
+    "q",
+    "r2",
+  ])
+})
+
 test("a picture the Agent took of the screen stays out of its turn's fold and of a line of work; another tool's picture folds as work does (ADR 0155, decision 5)", () => {
   const picture = (item: string, title: string) =>
     event("tool.started", {

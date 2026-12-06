@@ -6,7 +6,8 @@
  * 0039) and a divider where the Thread moved (ADR 0078). Pure, so the timeline and its tests read it; a kind
  * missing here does not compile. One call is apart from its kind: a
  * picture the Agent took of the screen, which the timeline keeps out of
- * the fold (`shows`; ADR 0155, decision 5).
+ * the fold (`shows`; ADR 0155, decision 5), and `staysOut` there lists
+ * the others that stay out by what they hold.
  */
 import type { Body } from "@banda/contract/agents"
 

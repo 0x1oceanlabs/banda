@@ -1362,6 +1362,22 @@ test("a Person fills in the form an Agent asks with", async () => {
     thread.getByText("You chose Blue. To drink: Tea, Milk.")
   ).toBeVisible()
   await page.screenshot({ path: "test-results/9-answered.png" })
+
+  // What it showed before it asked, and the answer, stay in sight once
+  // the turn's work folds (#2361).
+  await composer.fill("choose shown")
+  await composer.press("Enter")
+  const shown = thread.getByRole("group", { name: "Which colour?" }).last()
+  await expect(thread.getByText("Two colours:")).toBeVisible()
+  await shown.getByRole("radio", { name: /^Red/ }).click()
+  await expect(thread.getByText("You chose Red.")).toBeVisible()
+  await expect(
+    thread.getByRole("button", { name: /^Worked for/ })
+  ).toBeVisible()
+  await expect(thread.getByText("Two colours:")).toBeVisible()
+  await expect(
+    thread.getByRole("button", { name: "Answered: Which colour?" })
+  ).toHaveCount(4)
 })
 
 /** A Thread with a turn done, and plan mode on: Shift+Tab switches it, as

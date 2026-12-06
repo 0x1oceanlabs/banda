@@ -39,6 +39,8 @@ import {
   siblingsOf,
 } from "./subagents"
 import {
+  byApp,
+  byOther,
   isReply,
   planOf,
   type Row,
@@ -147,13 +149,61 @@ function shows(item: Item): boolean {
   return item.body.kind === "tool" && sawScreen(item.body)
 }
 
+/** A picture in a reply's words, as `![the bar, dark](/shots/bar.png)`. */
+const PICTURE = /!\[[^\]]*\]\([^)\s]+/
+/** Code in a reply, fenced or in a line: a picture named there is words.
+ * `\x60` is the backtick, which the check of the Pane's words reads as a
+ * string's start. */
+const CODE = /\x60{3}[\s\S]*?(?:\x60{3}|$)|\x60[^\x60\n]*\x60/g
+
+/** Whether `item` is a reply that shows a picture: the Agent showed it to
+ * be seen, as it shows a Visual, so it stays out of its turn's fold where
+ * the turn's last reply does not hold it (#2361). */
+function pictures(item: Item): boolean {
+  // Few replies hold one: the cheap look first, as this runs on each fact.
+  if (!isReply(item) || !item.body.text.includes("![")) return false
+  return PICTURE.test(item.body.text.replace(CODE, ""))
+}
+
+/**
+ * What the Agent asked its Person to choose, and what it said before it
+ * asked: each Question of its own with a form, and its turn's last reply
+ * before it, whatever calls lie between, as the one a Harness asks with
+ * does. They stay out of the turn's fold, so what was chosen reads after
+ * what it was chosen from (#2361). A permission is work's, a sub-agent's
+ * Question its row's, and an App's its own.
+ */
+function asks(lines: Line[]): Set<string> {
+  const ids = new Set<string>()
+  const said = new Map<string | undefined, string>()
+  for (const line of lines) {
+    if (line.kind !== "item") continue
+    const { item } = line
+    if (isReply(item)) said.set(item.turn, item.id)
+    if (
+      item.body.kind !== "question" ||
+      !item.body.form ||
+      byOther(item.body) ||
+      byApp(item.body)
+    )
+      continue
+    ids.add(item.id)
+    const before = said.get(item.turn)
+    if (before !== undefined) ids.add(before)
+  }
+  return ids
+}
+
 /** Whether `line` is an entry that stays out of its turn's fold, or the
- * sub-agents its anchors start. */
-function staysOut(line: Line): boolean {
+ * sub-agents its anchors start. `asked` is what {@link asks} gives. */
+function staysOut(line: Line, asked: Set<string>): boolean {
   return (
     line.kind === "subagents" ||
     (line.kind === "item" &&
-      (staysKind(line.item.body.kind) || shows(line.item)))
+      (staysKind(line.item.body.kind) ||
+        shows(line.item) ||
+        pictures(line.item) ||
+        asked.has(line.item.id)))
   )
 }
 
@@ -226,30 +276,32 @@ function fold(lines: Line[], turns: TurnView[]): Line[] {
   const starts = new Map<number, Line>()
   const plans = new Map<number, Line>()
   const gone = new Set<number>()
+  const asked = asks(lines)
   for (const turn of turns) {
     if (!FOLDS.has(turn.state)) continue
-    // A Visual stays out, as the turn's message does: the Agent showed it
-    // to be seen (ADR 0037), as T3 Code keeps its pages out of a fold.
-    const own = lines.flatMap((line, at) =>
+    const its = lines.flatMap((line, at) =>
       turnOf(line) === turn.id &&
       line.kind !== "ended" &&
-      !staysOut(line) &&
       !(line.kind === "item" && line.item.id === turn.message)
         ? [at]
         : []
     )
-    const reply = own.findLast((at) => {
+    // A Visual stays out, as the turn's message does: the Agent showed it
+    // to be seen (ADR 0037), as T3 Code keeps its pages out of a fold.
+    const own = its.filter((at) => !staysOut(lines[at], asked))
+    // The last reply, though it stays out itself, as one with a picture.
+    const reply = its.findLast((at) => {
       const line = lines[at]
       return line.kind === "item" && isReply(line.item)
     })
     // The turn's plan stays out of the fold; one in a reply is a card of
     // its own (ADR 0010, decision 6).
-    const items = own.flatMap((at) => {
+    const items = its.flatMap((at) => {
       const line = lines[at]
       return line.kind === "item" ? [line.item] : []
     })
     const plan = planOf(turn, items)
-    const planned = own.find((at) => {
+    const planned = its.find((at) => {
       const line = lines[at]
       return line.kind === "item" && line.item === plan
     })

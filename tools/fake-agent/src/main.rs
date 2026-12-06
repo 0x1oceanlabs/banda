@@ -12,7 +12,9 @@
 //!   questions, and replies with the answer, or that the Person skipped.
 //!   `quickly`, it stops waiting after 300 milliseconds, as Codex does when
 //!   a question times out. `drinks` asks a second question, of any of its
-//!   choices, as a multiSelect asks.
+//!   choices, as a multiSelect asks. `shown`, it first shows `mock.png` of
+//!   the session's folder in a reply of its own, with a call before it and
+//!   one after the answer.
 //! - `which settings`: replies with the session's mode, model and brevity.
 //! - `which effort`: replies with the session's effort and whether it is fast.
 //! - `plan done`: in the plan mode, switches to accepting edits, as Claude
@@ -931,6 +933,21 @@ async fn turn(
         }
     }
     if words.contains("choose") {
+        let shown = words.contains("shown");
+        let draw = |id: &'static str, title: &str| {
+            let call = ToolCall::new(id, title)
+                .kind(ToolKind::Execute)
+                .status(ToolCallStatus::Completed);
+            say(&cx, &session, SessionUpdate::ToolCall(call))
+        };
+        if shown {
+            draw("draw-1", "Draw the mock")?;
+            draw("draw-2", "Take its picture")?;
+            let mock = fake.setup(&session).folder.join("mock.png");
+            let words = format!("Two colours:\n\n![the mock]({})", mock.display());
+            let chunk = text(&words).message_id(MessageId::new("shown"));
+            say(&cx, &session, SessionUpdate::AgentMessageChunk(chunk))?;
+        }
         let reply = if fake.forms.load(Ordering::Relaxed) {
             choose(
                 &cx,
@@ -942,11 +959,12 @@ async fn turn(
         } else {
             "I cannot ask you here.".to_owned()
         };
-        say(
-            &cx,
-            &session,
-            SessionUpdate::AgentMessageChunk(text(&reply)),
-        )?;
+        let mut chunk = text(&reply);
+        if shown {
+            draw("draw-3", "Paint it")?;
+            chunk = chunk.message_id(MessageId::new("chose"));
+        }
+        say(&cx, &session, SessionUpdate::AgentMessageChunk(chunk))?;
         return Ok(StopReason::EndTurn);
     }
     // Asked for a commit's message, as git.prompt asks (ADR 0034).
