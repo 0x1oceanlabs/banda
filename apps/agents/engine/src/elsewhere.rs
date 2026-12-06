@@ -177,7 +177,12 @@ pub async fn write_to(
         .read(move |sql| {
             let from = rules::to_thread::own_thread(store::thread_of(sql, agent)?)?;
             let title = store::title(sql, from)?.unwrap_or_default();
-            Ok((from, title, chain_of(sql, id, from)?))
+            // What it tells waits for nothing: no chain goes with it.
+            let chain = match opener {
+                Opener::Tell => Vec::new(),
+                _ => chain_of(sql, id, from)?,
+            };
+            Ok((from, title, chain))
         })
         .await?;
     let asked = Asked {
@@ -231,12 +236,12 @@ pub async fn asked(call: Call, asked: Asked) -> Result<Sent, Refusal> {
     call.command(move |tx| {
         let title = (store::title(tx.sql(), thread)?)
             .ok_or_else(|| Refusal::not_found("There is no such Task."))?;
-        let asks = store::asks(tx.sql(), thread)?;
-        let from = asker.place.thread;
         // What is told waits for nothing: `send` holds its rule.
         if tells {
             return write(tx, author, thread, text, (Opener::Tell, asker));
         }
+        let asks = store::asks(tx.sql(), thread)?;
+        let from = asker.place.thread;
         // A Task's ID is no other Project's: the chain is read by it.
         let waiting: Vec<ThreadId> = asker.chain.iter().map(|place| place.thread).collect();
         rules::to_thread::may_write(from, thread, &title, asks, &waiting)?;

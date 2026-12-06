@@ -603,10 +603,11 @@ PR.
   Task of this Project or of another, by the same roads as `send`. Its
   turn's opener is `tell`: nothing goes back as it ends, the Task that
   told waits for nothing and is in no chain, so the circle rule does not
-  apply; its own Task and a Task with an open Question are refused as
-  for `send`. Banda bounds it as what it tells itself (ADR 0159,
-  decision 8): after ten told turns in a row with no word of its Person
-  (`rules::to_thread::IN_A_ROW`), the next is refused. The message's
+  apply, and it joins the queue of a Task with an open Question; only
+  its own Task is refused. Banda bounds it (ADR 0166, decision 7): after
+  ten turns in a row that were not its Person's word, whoever opened
+  them (`rules::to_thread::IN_A_ROW`), the next tell is refused until
+  they write in it. The message's
   body says `tells`, and the Pane shows "Told by …" over it.
 - **A turn says what a Person may do with it** (`can`, ADR 0014): stop
   it, try it again, change, take back or send its message now, or send a
