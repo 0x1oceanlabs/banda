@@ -33,6 +33,13 @@
       "format": "double",
       "x-class": "device"
     },
+    "waits-in-inbox": {
+      "title": "Keep a Task that waits for you in Your turn",
+      "description": "A Task whose Plan has a step that waits for you stays in Your turn\nafter you saw it, until its Agent says the step waits no more (ADR\n0163, decision 6). Off, it goes to Open once seen, as any Task.",
+      "type": "boolean",
+      "x-person": true,
+      "x-class": "shared"
+    },
     "instructions": {
       "title": "Your words",
       "description": "Every Agent reads them after Banda's own, on every Harness and\naccount, as its Task starts or comes back. Markdown.",

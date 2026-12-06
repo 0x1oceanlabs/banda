@@ -770,6 +770,103 @@
         "archived": { "at": 950 }
       },
       "counted": null
+    },
+    {
+      "case": "a step of its Plan waits, and its Person saw its turn: held in Your turn",
+      "thread": {
+        "id": "019a0000-0000-7000-8000-000000000001",
+        "harness": "fake",
+        "title": "One",
+        "updated_at": 100,
+        "agent": "019a0000-0000-7000-8000-000000000002",
+        "latest": {
+          "turn": "019a0000-0000-7000-8000-000000000010",
+          "state": "done",
+          "began": 100
+        },
+        "asking": [],
+        "plan": [
+          {
+            "text": "Amend the ADR",
+            "state": "waits",
+            "needs": "Read #1 and say ok"
+          }
+        ],
+        "seen": "019a0000-0000-7000-8000-000000000010"
+      },
+      "counted": "held"
+    },
+    {
+      "case": "a step of its Plan waits, its turn's end unseen: the end says it",
+      "thread": {
+        "id": "019a0000-0000-7000-8000-000000000001",
+        "harness": "fake",
+        "title": "One",
+        "updated_at": 100,
+        "agent": "019a0000-0000-7000-8000-000000000002",
+        "latest": {
+          "turn": "019a0000-0000-7000-8000-000000000010",
+          "state": "done",
+          "began": 100
+        },
+        "asking": [],
+        "plan": [
+          {
+            "text": "Amend the ADR",
+            "state": "waits",
+            "needs": "Read #1 and say ok"
+          }
+        ]
+      },
+      "counted": "done"
+    },
+    {
+      "case": "a step of its Plan waits while it works: its work says it",
+      "thread": {
+        "id": "019a0000-0000-7000-8000-000000000001",
+        "harness": "fake",
+        "title": "One",
+        "updated_at": 100,
+        "agent": "019a0000-0000-7000-8000-000000000002",
+        "latest": {
+          "turn": "019a0000-0000-7000-8000-000000000010",
+          "state": "running",
+          "began": 100
+        },
+        "asking": [],
+        "plan": [
+          {
+            "text": "Amend the ADR",
+            "state": "waits",
+            "needs": "Read #1 and say ok"
+          }
+        ]
+      },
+      "counted": "working"
+    },
+    {
+      "case": "its Plan has no step that waits, seen: it rests",
+      "thread": {
+        "id": "019a0000-0000-7000-8000-000000000001",
+        "harness": "fake",
+        "title": "One",
+        "updated_at": 100,
+        "agent": "019a0000-0000-7000-8000-000000000002",
+        "latest": {
+          "turn": "019a0000-0000-7000-8000-000000000010",
+          "state": "done",
+          "began": 100
+        },
+        "asking": [],
+        "plan": [
+          {
+            "text": "Amend the ADR",
+            "state": "in_progress"
+          }
+        ],
+        "seen": "019a0000-0000-7000-8000-000000000010"
+      },
+      "counted": null
     }
   ]
 }

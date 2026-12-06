@@ -22,7 +22,8 @@ import type { Chime } from "./sound/families"
 /**
  * Where a Thread stands:
  * - `turn`: it calls its Person: it asks, it failed, it finished and they
- *   have not seen it, or it woke from Later by itself;
+ *   have not seen it, or it woke from Later by itself; or it is held
+ *   there, a step of its Plan waiting for them (ADR 0163, decision 6);
  * - `open`: nothing runs in it and nothing calls;
  * - `working`: its Agent is at work;
  * - `later`: put off, it sleeps, until a time, until its turn is done or
@@ -72,7 +73,7 @@ export function standOf(listed: Listed, now: number): Stand {
   if (asleep(listed, now)) return "later"
   if (works(listed.mark)) return "working"
   if (listed.archived) return "archived"
-  return calls(listed.mark) || wokeAt(listed, now) !== undefined
+  return calls(listed.mark) || wokeAt(listed, now) !== undefined || listed.held
     ? "turn"
     : "open"
 }
@@ -88,6 +89,7 @@ export type Look = { look: MarkState; doing?: MarkDoing }
  *   the approved mocks draw the Archive's cards;
  * - back from Later by itself, it rings as `woke` (`wokeRings`);
  * - open, seen and done with, it is awake and looks around: `idle`;
+ * - held in Your turn by a step of its Plan that waits, it asks;
  * - at work on a machine out of reach (`Listed.away`), it sleeps as
  *   `offline`, where it stands;
  * - else its mark says it: what asks, failed or is done, or what works,
@@ -213,6 +215,9 @@ function lookIn(listed: Listed, stand: Stand, now: number): MarkState {
   if (stand === "later" || stand === "archived") return "later"
   if (stand === "turn" && wokeRings(listed, now)) return "woke"
   if (stand === "open" && listed.mark === "rest") return "idle"
+  // Held in Your turn by a step that waits, seen and at rest, it asks:
+  // the look of a Question, with no call of one.
+  if (stand === "turn" && listed.held && !calls(listed.mark)) return "asking"
   // At work on a machine out of reach, it is not known to work: it sleeps
   // and snores, as the logo does while no engine answers (ADR 0098,
   // decision 18). It still stands in Working, where it was.

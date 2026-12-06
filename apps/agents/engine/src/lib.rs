@@ -145,6 +145,8 @@ const FILE: banda_look::SettingsFile = banda_look::SettingsFile::of::<sending::A
             ("enter", banda_look::Class::Shared),
             // The Person's words reach every Agent, wherever it runs.
             ("instructions", banda_look::Class::Shared),
+            // Where a Task stands is the same on each of their devices.
+            ("waits-in-inbox", banda_look::Class::Shared),
         ],
     )
     .only_the_person(chosen_modes::only_the_person);
@@ -1362,7 +1364,8 @@ impl Agents {
         let (_, threads) = call.project().view(listed).await?;
         let (project, name) = (call.project().id(), call.project().name());
         let now = banda_kernel::now_ms();
-        Ok(elsewhere::cards_of(project, &name, &threads, now))
+        let holds = (self.config.as_deref()).is_none_or(sending::waits_in_inbox);
+        Ok(elsewhere::cards_of(project, &name, &threads, now, holds))
     }
 
     async fn task(

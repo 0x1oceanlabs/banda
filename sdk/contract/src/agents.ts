@@ -225,6 +225,7 @@ export function knownItem(item: Item): boolean {
 export const DEFAULT_AGENTS: Agents = {
   enter: "steer",
   seen_after: 2.5,
+  waits_in_inbox: true,
 }
 
 /** The agents module's `agents.toml`. */

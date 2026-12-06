@@ -385,6 +385,10 @@ export type Listed = {
   /** How far its Plan is (ADR 0163): its card says it before its time,
    * "2/5". None while it has no Plan. */
   plan?: PlanProgress
+  /** A step of its Plan waits for its Person, and `agents.toml` keeps
+   * such a Task theirs (ADR 0163, decision 6): it stands in Your turn
+   * after they saw it too, and calls no one. */
+  held?: true
   /** The pull requests it links, the most urgent first, as the pulls App
    * lists them (ADR 0076): its card shows them on line 2's right (ADR
    * 0098, decision 8). The App's item on a Thread carries them, and the

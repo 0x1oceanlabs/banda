@@ -99,7 +99,8 @@ fn pushed(thread: &CountedThread, machine: Option<&str>) -> Option<Pushed> {
         CountedAs::Asking => "Asks",
         CountedAs::Done => "Done",
         CountedAs::Failed => "Failed",
-        CountedAs::Working | CountedAs::Woke => return None,
+        // A step that waits calls no one (ADR 0163, decision 6).
+        CountedAs::Working | CountedAs::Woke | CountedAs::Held => return None,
     };
     let at = machine.map_or(String::new(), |machine| format!(" on {machine}"));
     let words = (thread.calls.as_deref()).map_or(String::new(), |words| format!(": {words}"));

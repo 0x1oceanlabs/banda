@@ -354,6 +354,22 @@ test("waiting is the Person's turn: what asks, failed, is done, or woke", () => 
   expect(attentionOf(lists, 100)).toEqual({ mark: "asking", waiting: 3 })
 })
 
+test("a step of its Plan that waits holds a Task in Your turn once seen, as one that asks, and calls no one (ADR 0163, decision 6)", () => {
+  const held = thing({ id: "h", held: true })
+  expect(standOf(held, 100)).toBe("turn")
+  expect(lookOf(held, 100)).toEqual({ look: "asking" })
+  expect(callsOf({ s: [held] }, 100)).toEqual([])
+  expect(attentionOf({ s: [held] }, 100)).toEqual({
+    mark: "asking",
+    waiting: 1,
+  })
+  // At work, its work says it; unseen, its turn's end; put off, it sleeps.
+  expect(standOf(thing({ held: true, mark: "working" }), 100)).toBe("working")
+  expect(lookOf(thing({ held: true, mark: "done" }), 100).look).toBe("done")
+  const later = { at: 0, until: 200 }
+  expect(standOf(thing({ held: true, later }), 100)).toBe("later")
+})
+
 test("what asks, failed or finished unseen calls, with what it said", () => {
   const one = (id: string, mark: Listed["mark"], more = {}): Listed =>
     thing({ id, title: id, mark, ...more })
