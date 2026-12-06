@@ -222,6 +222,7 @@ pub(crate) fn stands(sql: &Connection, thread: ThreadId) -> Result<Stands, Error
         lanes: store::lanes_unended(sql, thread)?,
         asks: store::asks(sql, thread)?,
         awaited: store::awaited(sql, thread)?,
+        answers_elsewhere: crate::elsewhere::awaited_elsewhere(sql, thread)?,
         forks,
     })
 }

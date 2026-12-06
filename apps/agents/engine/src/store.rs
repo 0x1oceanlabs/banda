@@ -2038,6 +2038,10 @@ pub fn rewind(sql: &Connection, thread: ThreadId, turn: TurnId, now: i64) -> Res
         params![thread, turn],
     )?;
     sql.execute(
+        &format!("DELETE FROM agents_askers WHERE turn IN ({LATER})"),
+        params![thread, turn],
+    )?;
+    sql.execute(
         &format!("DELETE FROM agents_turns WHERE id IN ({LATER})"),
         params![thread, turn],
     )?;
@@ -2066,6 +2070,7 @@ pub fn delete_thread(sql: &Connection, thread: ThreadId) -> Result<(), Error> {
         "DELETE FROM agents_items WHERE thread = ?1",
         "DELETE FROM agents_subagents WHERE thread = ?1",
         "DELETE FROM agents_crews WHERE thread = ?1",
+        "DELETE FROM agents_askers WHERE turn IN (SELECT id FROM agents_turns WHERE thread = ?1)",
         "DELETE FROM agents_turns WHERE thread = ?1",
         "DELETE FROM agents_threads WHERE id = ?1",
     ] {
@@ -5290,7 +5295,7 @@ mod tests {
         // And where the Tasks that left went: the Project's own word,
         // which stays as they go (ADR 0150, decision 7).
         // And who of another Project wrote a turn's message (ADR 0166):
-        // a Task moves at rest, when none of its turns waits on that.
+        // a Task another Project's Task waits on does not move.
         const APART: [&str; 5] = [
             "agents_images",
             "agents_backfill",

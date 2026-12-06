@@ -49,6 +49,10 @@ pub struct Asker {
     #[serde(default)]
     #[ts(optional, as = "Option<Vec<Place>>")]
     pub chain: Vec<Place>,
+    /// For one that answers: the turn whose answer it is, kept once.
+    #[serde(default)]
+    #[ts(optional)]
+    pub answers: Option<TurnId>,
 }
 
 /// What `asked` takes: the message for `thread`, from `asker`, and
@@ -78,6 +82,7 @@ struct Answer {
     id: CommandId,
     agent: banda_kernel::AgentId,
     to: Place,
+    turn: TurnId,
     thread: ThreadId,
     title: String,
     text: String,
@@ -123,6 +128,7 @@ pub async fn ask(
             project_name: here.name(),
             title,
             chain,
+            answers: None,
         },
         trusted: here.trusted(),
     };
@@ -157,15 +163,12 @@ pub async fn asked(call: Call, asked: Asked) -> Result<Sent, Refusal> {
             call.project().name()
         )));
     }
-    let here = call.project().id();
     call.command(move |tx| {
         let title = store::thread(tx.sql(), thread)?
             .map(|t| t.title)
             .ok_or_else(|| Refusal::not_found("There is no such Task."))?;
-        let waiting: Vec<ThreadId> = (asker.chain.iter())
-            .filter(|place| place.project == here)
-            .map(|place| place.thread)
-            .collect();
+        // A Task's ID is no other Project's: the chain is read by it.
+        let waiting: Vec<ThreadId> = asker.chain.iter().map(|place| place.thread).collect();
         let asks = store::asks(tx.sql(), thread)?;
         rules::to_thread::may_write(asker.place.thread, thread, &title, asks, &waiting)?;
         let by = Some((Opener::Asked, asker.place.thread));
@@ -190,37 +193,50 @@ pub async fn asked(call: Call, asked: Asked) -> Result<Sent, Refusal> {
 }
 
 /// Takes the answer a Task of another Project gives one of this Project's
-/// Tasks, which asked it. A Task gone meanwhile takes none.
+/// Tasks, which asked it, once. A Task that went to another Project of
+/// this machine meanwhile gets it there; one deleted, none.
 pub async fn answered(call: Call, answered: Answered) -> Result<(), Refusal> {
+    let author = call.participant();
+    // From this machine's agents alone, as `deliver` carries it: from the
+    // Project that answers, or on from one its Task left.
+    if author.agent().is_none() || call.delivered_from().is_none() {
+        return Err(forbidden());
+    }
+    let params = serde_json::to_value(&answered).map_err(|_| Refusal::internal())?;
     let Answered {
         thread,
         text,
         answerer,
     } = answered;
-    let author = from_elsewhere(&call, &answerer)?;
-    call.command(move |tx| {
-        if store::thread(tx.sql(), thread)?.is_none() {
-            return Ok(());
-        }
-        let by = Some((Opener::Answered, answerer.place.thread));
-        let message = Message {
-            text,
-            images: Vec::new(),
-        };
-        let target = Target::Thread(thread);
-        let sent = crate::send(
-            tx,
-            author,
-            target,
-            message,
-            None,
-            false,
-            by,
-            &Fence::not_built(),
-        )?;
-        keep(tx.sql(), sent.turn, &answerer)
-    })
-    .await
+    let went = call
+        .command(move |tx| {
+            if store::thread(tx.sql(), thread)?.is_none() {
+                let went = store::left(tx.sql())?.into_iter();
+                let went = went.filter(|went| went.thread == thread && went.machine.is_none());
+                return Ok(went.map(|went| went.to).next_back());
+            }
+            if answerer.answers.is_some() && kept_answer(tx.sql(), &answerer)? {
+                return Ok(None);
+            }
+            let by = Some((Opener::Answered, answerer.place.thread));
+            let message = Message {
+                text,
+                images: Vec::new(),
+            };
+            let target = Target::Thread(thread);
+            let fence = Fence::not_built();
+            let sent = crate::send(tx, author, target, message, None, false, by, &fence)?;
+            keep(tx.sql(), sent.turn, &answerer)?;
+            Ok(None)
+        })
+        .await?;
+    if let Some(to) = went {
+        let on = call
+            .project()
+            .deliver(to, CommandId::new(), "answered", author, params);
+        on.await?;
+    }
+    Ok(())
 }
 
 /// The Agent that writes, carried from the Project `from` names, and from
@@ -228,11 +244,13 @@ pub async fn answered(call: Call, answered: Answered) -> Result<(), Refusal> {
 fn from_elsewhere(call: &Call, from: &Asker) -> Result<Participant, Refusal> {
     let author = call.participant();
     if author.agent().is_none() || call.delivered_from() != Some(from.place.project) {
-        return Err(Refusal::forbidden(
-            "Only an Agent's message from another Project arrives so.",
-        ));
+        return Err(forbidden());
     }
     Ok(author)
+}
+
+fn forbidden() -> Refusal {
+    Refusal::forbidden("Only an Agent's message from another Project arrives so.")
 }
 
 /// Queues `text`, the answer of `turn`, which a Task of another Project
@@ -253,6 +271,7 @@ pub fn answer(tx: &mut Tx<'_>, turn: &store::Turn, text: &str) -> Result<bool, E
         id: CommandId::new(),
         agent: turn.agent,
         to: asker.place,
+        turn: turn.id,
         thread: turn.thread,
         title,
         text: text.to_owned(),
@@ -268,6 +287,7 @@ pub async fn carry(project: ModuleProject, effect: &Effect) -> Outcome {
         id,
         agent,
         to,
+        turn,
         thread,
         title,
         text,
@@ -286,16 +306,25 @@ pub async fn carry(project: ModuleProject, effect: &Effect) -> Outcome {
             project_name: project.name(),
             title,
             chain: Vec::new(),
+            answers: Some(turn),
         },
     };
     let Ok(params) = serde_json::to_value(&answered) else {
         return Outcome::Fail("an answer that cannot be written".into());
     };
     let author = Participant::Agent(agent);
-    match project
-        .deliver(to.project, id, "answered", author, params)
-        .await
+    let mut carried = (project.deliver(to.project, id, "answered", author, params.clone())).await;
+    // A run cut short left its receipt there unsure: what `answered` writes
+    // is written whole or not at all, and it keeps an answer once, so it
+    // is carried again under a new command.
+    if carried
+        .as_ref()
+        .is_err_and(|refused| refused.code == banda_kernel::Code::MayHaveRun)
     {
+        let again = CommandId::new();
+        carried = (project.deliver(to.project, again, "answered", author, params)).await;
+    }
+    match carried {
         Ok(_) => Outcome::Done,
         Err(refused) if refused.code.is_final() => {
             tracing::warn!(%refused, "an answer to another Project's Task did not arrive");
@@ -309,22 +338,58 @@ pub async fn carry(project: ModuleProject, effect: &Effect) -> Outcome {
 /// this Project up its chain, and the chains another Project's Tasks
 /// brought each of them.
 pub fn chain_of(sql: &Connection, here: ProjectId, thread: ThreadId) -> Result<Vec<Place>, Error> {
-    let mut local = store::waiting_for(sql, thread)?;
-    local.push(thread);
-    let mut chain = Vec::new();
-    for waiting in &local {
-        for asker in askers_waiting_on(sql, *waiting)? {
-            chain.push(asker.place);
-            chain.extend(asker.chain);
-        }
-        chain.push(Place {
-            project: here,
-            thread: *waiting,
-        });
-    }
+    let (local, mut chain) = waits(sql, thread)?;
+    let local = local.into_iter().chain([thread]);
+    chain.extend(local.map(|thread| Place {
+        project: here,
+        thread,
+    }));
     chain.sort_by_key(|place| (place.project.to_string(), place.thread.to_string()));
     chain.dedup();
     Ok(chain)
+}
+
+/// The Tasks that wait for `thread`'s answer, of this Project and of
+/// others, by their IDs, which no two Projects share: what a message from
+/// `thread`'s Agent may not go to (ADR 0019, decision 4; ADR 0166,
+/// decision 7).
+pub fn waiting(sql: &Connection, thread: ThreadId) -> Result<Vec<ThreadId>, Error> {
+    let (mut local, chain) = waits(sql, thread)?;
+    local.extend(chain.into_iter().map(|place| place.thread));
+    Ok(local)
+}
+
+/// Those that wait for `thread`'s answer: this Project's Tasks up its
+/// chain of asked turns, and those of other Projects the asked turns of
+/// it and of each of them brought.
+fn waits(sql: &Connection, thread: ThreadId) -> Result<(Vec<ThreadId>, Vec<Place>), Error> {
+    let mut local = store::waiting_for(sql, thread)?;
+    let mut chain = Vec::new();
+    for waiting in local.iter().copied().chain([thread]) {
+        for asker in askers_waiting_on(sql, waiting)? {
+            chain.push(asker.place);
+            chain.extend(asker.chain);
+        }
+    }
+    // A turn another Project asked names that Project's Task: it is no
+    // Task of this one.
+    local.retain(|thread| !chain.iter().any(|place| place.thread == *thread));
+    Ok((local, chain))
+}
+
+/// Whether an asked turn of `thread` that a Task of another Project waits
+/// for goes on: then it does not move (ADR 0098, decision 14).
+pub fn awaited_elsewhere(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
+    Ok(!askers_waiting_on(sql, thread)?.is_empty())
+}
+
+/// Whether the answer `answerer` gives was kept already.
+fn kept_answer(sql: &Connection, answerer: &Asker) -> Result<bool, Error> {
+    Ok(sql.query_row(
+        "SELECT EXISTS (SELECT 1 FROM agents_askers WHERE json_extract(asker, '$.answers') = ?1)",
+        params![answerer.answers],
+        |row| row.get(0),
+    )?)
 }
 
 /// The Askers of another Project whose asked turns of `thread` go on.

@@ -7158,7 +7158,8 @@ async fn an_agent_asks_a_task_of_another_project_and_its_answer_comes_back() {
     let (home, _) = work.beside("Home").await;
     let (a, va) = work.finish(None, "hello").await;
     let (b, vb) = home.finish(None, "hi there").await;
-    let (agent_a, agent_b) = (agent_of(&va), agent_of(&vb));
+    let (c, vc) = work.finish(None, "good day").await;
+    let (agent_a, agent_b, agent_c) = (agent_of(&va), agent_of(&vb), agent_of(&vc));
     let to = |thread: &Value, project: ProjectId, text: &str| json!({ "thread": thread, "project": project, "text": text });
     let code = |written: Result<Value, banda_kernel::Refusal>| written.unwrap_err().code;
 
@@ -7191,15 +7192,23 @@ async fn an_agent_asks_a_task_of_another_project_and_its_answer_comes_back() {
     assert_eq!(sent["task"], b);
     let circle = home.call(agent_b, "agents.send", to(&a, work.project, "answer"));
     assert_eq!(code(circle.await), Code::Conflict);
+    // B asks C, of Work: C's Agent writes to A in its own Project, and the
+    // circle closes no more than across Projects.
+    let asked = home.call(agent_b, "agents.send", to(&c, work.project, "slow too"));
+    asked.await.unwrap();
+    let local = work.write(agent_c, Some(&a), "answer").await;
+    assert_eq!(code(local), Code::Conflict);
+    // B waits for C, which another Project asked: B goes nowhere meanwhile.
+    let moved = home.move_to(home.person(), &b, work.project).await;
+    assert_eq!(code(moved), Code::Conflict);
+    work.until(&c, settled(2)).await;
 
-    // B's Agent reads where it comes from, and its answer comes back.
-    let asked = home.until(&b, settled(2)).await;
-    let reply = texts(&asked).pop().unwrap();
-    let view = work.until(&a, settled(2)).await;
-    assert!(
-        texts(&view).contains(&reply),
-        "the reply went back: {reply}"
-    );
+    // B's answer comes back to A, once; C's to B.
+    home.until(&b, settled(3)).await;
+    work.until(&a, settled(2)).await;
+    let answered = |answers: Vec<Value>| answers.iter().filter(|a| **a == json!(true)).count();
+    assert_eq!(answered(work.posted_answers(&a).await), 1);
+    assert_eq!(answered(home.posted_answers(&b).await), 1);
     // Once it came back, nobody waits.
     home.call(agent_b, "agents.send", to(&a, work.project, "now then"))
         .await

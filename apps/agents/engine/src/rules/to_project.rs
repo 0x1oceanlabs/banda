@@ -19,6 +19,9 @@ pub struct Stands {
     /// Another Thread works on what its Agent asked, and answers it here
     /// once that turn ends (ADR 0019, decision 4).
     pub awaited: bool,
+    /// A Task of another Project waits for the answer of a turn of it
+    /// (ADR 0166), which goes back from this Project.
+    pub answers_elsewhere: bool,
     /// Its next session forks the one it names, at the reply it was
     /// forked or rewound to (ADR 0027), and has not opened yet. That
     /// session goes on past the reply, as its source's does, and would go
@@ -42,6 +45,8 @@ pub fn may_move(stands: Stands) -> Result<(), Refusal> {
         "A sub-agent of this Task is at work: move it once its sub-agents end."
     } else if stands.awaited {
         "Another Task works on what this one asked: move it once that answer comes."
+    } else if stands.answers_elsewhere {
+        "A Task of another Project waits for this one's answer: move it once it answered."
     } else if stands.forks {
         "This Task has not gone on yet from where it was forked or rewound: send it a \
          message before moving it."
