@@ -165,7 +165,9 @@ function newArc({ mac = false } = {}): Arc {
   mkdirSync(at("bin"))
   writeFileSync(
     at("config/harnesses.toml"),
-    `[[harness]]\nid = "fake"\nname = "Fake AI"\ncommand = ${JSON.stringify(agent)}\n`
+    `[[harness]]\nid = "fake"\nname = "Fake AI"\ncommand = ${JSON.stringify(agent)}\n` +
+      // An account of its own, which this machine has not.
+      `[[harness]]\nid = "second"\nof = "fake"\nname = "Second"\ncommand = ${JSON.stringify(agent)}\n`
   )
   writeFileSync(at("config/sharing.toml"), "problems = false\n")
   writeFileSync(at("config/machine.toml"), 'name = "arc"\nicon = "server"\n')
@@ -796,6 +798,15 @@ test("another machine's Thread opens from the sidebar on its engine, waits while
   await expect
     .poll(() => states(arc!, banda))
     .toEqual([["Bench window tests", "done"]])
+  // Its accounts are arc's: one this machine has not is there to move
+  // to, and asks first, as another Harness's does (ADR 0078).
+  await thread.getByRole("button", { name: "Account: Fake AI" }).click()
+  await page.getByRole("button", { name: /^Second/ }).click()
+  const handoff = thread.getByRole("group", {
+    name: "Hand this Task to Second?",
+  })
+  await handoff.getByRole("button", { name: "Stay" }).click()
+  await expect(handoff).toBeHidden()
   // A turn that goes on stops from here.
   await composer.fill("wait for it")
   await composer.press("Enter")
