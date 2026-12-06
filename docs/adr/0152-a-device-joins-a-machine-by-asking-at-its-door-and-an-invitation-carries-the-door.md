@@ -256,3 +256,18 @@ invite` prints one.
     machine, and is not joined a second time.
   - Not yet: the names of the tailnet's machines in Add (J4), and
     whatever lets the other devices in on the machine joined (J6).
+- **The window shows an invitation (J3; Roma chose the mock's A on
+  2026-12-06).** Settings → Devices has "Invite a device…" beside a
+  machine's list where its door is served beyond it, and says why not
+  where it is not. Its dialog (`client/web/src/devices/InviteDialog.tsx`)
+  asks that machine for an invitation and shows it as a QR code
+  (`QrCode.tsx`, drawn with `uqr`, dark on `paper` in every theme) and as
+  its link. A browser that opens the link joins as #2242 built. The
+  dialog looks every two seconds whether a new device that says it was
+  invited came, and then lets it in on the other machines the window
+  reaches, as Allow does (`spread`, `client/web/src/devices/asking.ts`),
+  or there alone, as the Person picks. A device's row says it was
+  invited, and by which device.
+  - **The other machines are the open dialog's work.** Closed before the
+    device came, it is on that machine alone, and asks at the others
+    with a code.

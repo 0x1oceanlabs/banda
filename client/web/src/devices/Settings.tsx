@@ -36,9 +36,10 @@ import { useNow } from "@banda/ui/hooks/use-now"
 import { useRead } from "@banda/ui/hooks/use-read"
 import type { SectionProps } from "@banda/ui/settings"
 import { clock } from "@banda/core/react"
-import { MonitorUpIcon } from "lucide-react"
+import { MonitorUpIcon, PlusIcon } from "lucide-react"
 import { hearAsking, named, type Reached } from "./asking"
 import { ChoiceCard } from "./ChoiceCard"
+import { InviteDialog } from "./InviteDialog"
 import { pairedWords, remove } from "./paired"
 import { type Stand, turnOff, turnOn, useStand } from "./push"
 import { KIND_ICONS, useReached } from "./reached"
@@ -62,16 +63,34 @@ export function DevicesSettings({ engine }: SectionProps) {
   )
   const listed = useRead(read)
   const [removing, setRemoving] = useState<PairedDevice>()
+  const [inviting, setInviting] = useState(false)
   const now = useNow(60_000)
 
   if (listed.state === "loading") return <Spinner />
   if (listed.state === "refused")
     return <p className="text-ui text-destructive">{listed.refusal.message}</p>
-  const { devices, pushed, guests } = listed.value
+  const { devices, pushed, guests, doors } = listed.value
+  // A device reaches the machine only where its door is served beyond it
+  // (ADR 0152, decision 3): an invitation of one served nowhere is none.
+  const invites = doors.length > 0
   return (
     <div className="flex flex-col gap-3">
       <Pushes at={at} all={[at, ...others]} />
-      <Group title={`On ${at.name}`}>
+      <Group
+        title={`On ${at.name}`}
+        action={
+          invites && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setInviting(true)}
+            >
+              <PlusIcon />
+              Invite a device…
+            </Button>
+          )
+        }
+      >
         <Rows>
           {devices.length === 0 && (
             <Empty>
@@ -101,7 +120,11 @@ export function DevicesSettings({ engine }: SectionProps) {
                     </span>
                   </span>
                   <span className="truncate text-meta text-muted-foreground">
-                    {pairedWords(device, now)}
+                    {pairedWords(
+                      device,
+                      now,
+                      devices.find((one) => one.id === device.added_by)?.name
+                    )}
                     {pushed?.includes(device.id) && " · takes pushes"}
                   </span>
                 </div>
@@ -132,6 +155,22 @@ export function DevicesSettings({ engine }: SectionProps) {
           guests={guests}
           now={now}
           onRemoved={() => setRound((round) => round + 1)}
+        />
+      )}
+      {!invites && (
+        <p className="px-1 text-meta text-muted-foreground">
+          To invite a device by a link or a QR code, serve {at.name}'s door on
+          your tailnet.
+        </p>
+      )}
+      {inviting && (
+        <InviteDialog
+          at={at}
+          others={others}
+          onClose={(joined) => {
+            setInviting(false)
+            if (joined) setRound((round) => round + 1)
+          }}
         />
       )}
       {removing && (
