@@ -318,6 +318,10 @@ invite` prints one.
   reaches each at its door as the device it is there, as a machine
   joined at its door (`Hosts.hand`, `client/desktop/src/hosts.ts`): by
   the name its machine says, and one machine once, by its host key. They
-  stand beside the hosts of `hosts.toml` and are not written there: one
+  stand beside the hosts of `hosts.toml` and nothing of them is written
+  to disk, its door and device kept in memory, its host key claimed in
+  no file: it is handed again each run. The file wins: a handed machine
   the file names by its door, or by a host key one of its hosts proved,
-  is the file's, and only the file's are the Person's to change.
+  even later, is the file's, and a name the file takes is given to it
+  anew. Only the file's hosts are the Person's to change or remove;
+  added at its door, a handed machine becomes one.

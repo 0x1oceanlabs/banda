@@ -3039,6 +3039,17 @@ it.live(
           live.name,
         ])
         expect(readFileSync(join(fake.dir, "hosts.toml"), "utf8")).toBe("")
+        // Nor its door or key on disk: it is handed again each run.
+        expect(existsSync(join(fake.dir, "host-doors.json"))).toBe(false)
+        expect(existsSync(join(fake.dir, "host-keys.json"))).toBe(false)
+        // Added by the Person, it is the file's: the handed one goes.
+        yield* hosts.join({ door: at, hostKey: key, device: "d-1" })
+        const hosts_ = (yield* hosts.current).map(({ name, door }) => ({
+          name,
+          door,
+        }))
+        expect(hosts_).toEqual([{ name: expect.any(String), door: at }])
+        yield* hosts.remove(hosts_[0]!.name)
         yield* hosts.hand([])
         expect(yield* hosts.current).toEqual([])
         expect(sshRan(fake)).toBe(false)
@@ -3067,12 +3078,27 @@ it.live(
       const at = "https://harbor.tail1234.ts.net"
       yield* Effect.gen(function* () {
         const hosts = yield* Hosts
-        yield* hosts.hand([
-          { name: "harbor", host_key: "h".repeat(43), door: at, device: "d" },
-        ])
+        yield* hosts.hand([{ host_key: "h".repeat(43), door: at, device: "d" }])
         expect(
           (yield* hosts.current).map(({ name, door }) => ({ name, door }))
         ).toEqual([{ name: "mine", door: at }])
+        // Only the file's are the Person's to change.
+        expect((yield* Effect.flip(hosts.remove("harbor"))).message).toContain(
+          'There is no host "harbor" in hosts.toml.'
+        )
+        // A handed one the file names otherwise is refused as handed.
+        yield* hosts.hand([
+          {
+            host_key: "j".repeat(43),
+            door: "https://mine.tail1234.ts.net",
+            device: "d",
+          },
+        ])
+        const handedName = (yield* hosts.current)[1]!.name
+        expect(handedName).not.toBe("mine")
+        expect(
+          (yield* Effect.flip(hosts.remove(handedName))).message
+        ).toContain("another window let this device in on")
       }).pipe(
         Effect.scoped,
         Effect.provide(
