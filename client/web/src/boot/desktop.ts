@@ -321,6 +321,10 @@ export const device = {
       if (host) void host.problems.reopen()
       else location.reload()
     },
+    /** Tells the desktop's log how long the start took; a browser keeps
+     * no log. */
+    started: (began: number, drawn: number): void =>
+      void desktop()?.problems.started(began, drawn),
   },
   /** A folder of this device, as its own dialog picks one (ADR 0026). */
   folder: {

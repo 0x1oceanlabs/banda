@@ -302,8 +302,13 @@ export interface Device extends Pick<PaneDevice, "has"> {
     themes: () => Promise<Listed[]>
   }
   /** What broke in Banda (ADR 0039): `reopen` opens the page again as it
-   * opened, after it broke (decision 2). */
-  problems: { logs: () => void; reopen: () => void }
+   * opened, after it broke (decision 2); `started` tells the desktop's
+   * log when the page began and drew its workspaces, in ms since 1970. */
+  problems: {
+    logs: () => void
+    reopen: () => void
+    started: (began: number, drawn: number) => void
+  }
   /** A folder of this device, as its own dialog picks one (ADR 0026). */
   folder: { pick: (at: string | null) => Promise<string | null> }
   /** Files on the machine, by their full path (ADR 0073, decision 14). */
