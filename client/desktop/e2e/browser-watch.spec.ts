@@ -11,7 +11,7 @@
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs"
 import { createServer, type Server } from "node:http"
 import type { AddressInfo } from "node:net"
-import { join, resolve } from "node:path"
+import { join } from "node:path"
 import {
   type Browser,
   chromium,
@@ -24,6 +24,7 @@ import {
   agentAnswers,
   agentCalls,
   agentSays,
+  browserFolder,
   CHROMIUM,
   firstThread,
   startWindow,
@@ -81,7 +82,7 @@ async function watching() {
   // Its Chromium makes its sandbox's namespace itself.
   arc = newArc({ bare: true })
   mkdirSync(join(arc.dir, "data"), { recursive: true })
-  symlinkSync(resolve(CHROMIUM!, "../../.."), join(arc.dir, "data/browser"))
+  symlinkSync(browserFolder(), join(arc.dir, "data/browser"))
   stopArc = await arc.start()
   const folder = join(arc.code.arc, "banda")
   put(arc.disk(folder), { "README.md": "arc\n" })
@@ -539,7 +540,7 @@ test("on a machine with no window its Agent checks a Visual and shows it: the ma
   test.setTimeout(120_000)
   arc = newArc({ bare: true })
   mkdirSync(join(arc.dir, "data"), { recursive: true })
-  symlinkSync(resolve(CHROMIUM!, "../../.."), join(arc.dir, "data/browser"))
+  symlinkSync(browserFolder(), join(arc.dir, "data/browser"))
   stopArc = await arc.start()
   const folder = join(arc.code.arc, "banda")
   put(arc.disk(folder), { "README.md": "arc\n" })
