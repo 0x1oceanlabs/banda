@@ -1933,6 +1933,76 @@ fn a_project_the_person_does_not_trust_loads_only_their_own_settings() {
     assert!(engine.wait().unwrap().success());
 }
 
+/// The CLI has the verbs an Agent's tools have for other Tasks (ADR
+/// 0166, decision 8): an Agent's shell runs them as itself.
+#[test]
+fn an_agent_reaches_other_tasks_from_its_shell_as_with_its_tools() {
+    let places = Places::new();
+    let (mut engine, stdin, _) = places.serve();
+    let create = |name: &str| {
+        let made = json!({ "name": name, "trusted": true });
+        text(&places.ok("projects.create", None, made)["id"]).to_owned()
+    };
+    let (work, home) = (create("Work"), create("Home"));
+    let start = |project: &str, says: &str| {
+        let sent = json!({ "harness": "fake", "text": says });
+        text(&places.ok("agents.send", Some(project), sent)["task"]).to_owned()
+    };
+    let mine = start(&work, "hello");
+    let shells = wait_for(Duration::from_secs(30), || {
+        let bytes = std::fs::read(&places.shells).ok()?;
+        serde_json::from_slice::<Value>(&bytes).ok()
+    })
+    .expect("the session told what its shells get");
+    let session = &shells["session"];
+    let (theirs, elsewhere) = (start(&work, "hi there"), start(&home, "good day"));
+    let ok = |args: &[&str]| {
+        let ran = places.as_agent(session, args);
+        assert!(ran.status.success(), "{args:?}: {ran:?}");
+        serde_json::from_slice::<Value>(&ran.stdout).unwrap()["ok"].clone()
+    };
+
+    // Its Project's Tasks, and with --all every other Project's, as cards.
+    let listed = ok(&["tasks"]);
+    assert_eq!(listed["tasks"].as_array().unwrap().len(), 2, "{listed}");
+    assert_eq!(listed.get("elsewhere"), None, "{listed}");
+    let all = ok(&["tasks", "--all"]);
+    assert_eq!(all["elsewhere"][0]["task"], json!(elsewhere), "{all}");
+
+    // It asks, tells and watches a Task of its Project, and of another.
+    assert_eq!(ok(&["ask", &theirs, "count"])["task"], json!(theirs));
+    assert_eq!(
+        ok(&["tell", &theirs, "the build is green"])["task"],
+        json!(theirs)
+    );
+    assert!(ok(&["wait", &theirs])["goes_on"].is_boolean());
+    let there = ["--project", &home];
+    let asked = ok(&[&["ask", &elsewhere, "count"][..], &there].concat());
+    assert_eq!(asked["task"], json!(elsewhere));
+    let told = ok(&[&["tell", &elsewhere, "the build is green"][..], &there].concat());
+    assert_eq!(told["task"], json!(elsewhere));
+    let watched = ok(&[&["wait", &elsewhere][..], &there].concat());
+    assert!(watched["goes_on"].is_boolean());
+    // Not its own Task.
+    assert_eq!(
+        refusal(&places.as_agent(session, &["wait", &mine])),
+        "invalid"
+    );
+
+    // The Person's CLI writes in a Task as the Person; telling and
+    // waiting are an Agent's.
+    let person = |args: &[&str]| places.banda(args).output().unwrap();
+    let asked = person(&["ask", &theirs, "and you?", "--project", &work]);
+    assert!(asked.status.success(), "{asked:?}");
+    let told = person(&["tell", &theirs, "note", "--project", &work]);
+    assert_eq!(refusal(&told), "invalid");
+    let listed = person(&["tasks", "--project", &home]);
+    assert!(listed.status.success(), "{listed:?}");
+
+    drop(stdin);
+    assert!(engine.wait().unwrap().success());
+}
+
 #[test]
 fn an_agent_puts_off_its_own_thread_from_its_shell_and_the_person_any() {
     let places = Places::new();

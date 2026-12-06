@@ -250,6 +250,38 @@ enum Command {
         #[command(subcommand)]
         what: ThreadCommand,
     },
+    /// Lists the Tasks of a Project, as an Agent's `tasks` tool does (ADR
+    /// 0166, decision 8).
+    Tasks {
+        /// Those of every other Project of this machine too, as cards.
+        #[arg(long)]
+        all: bool,
+        /// The Project; an Agent's own, or `$BANDA_PROJECT`, when left out.
+        #[arg(long)]
+        project: Option<ProjectId>,
+    },
+    /// Asks a Task: its answer comes back to an Agent's Task in a turn of
+    /// its own, as with its `send` tool. A Person's is their message in it.
+    Ask {
+        #[command(flatten)]
+        task: ToTask,
+        /// What to ask it.
+        text: String,
+    },
+    /// Tells a Task what asks for no reply, as an Agent's `tell` tool does.
+    Tell {
+        #[command(flatten)]
+        task: ToTask,
+        /// What to tell it.
+        text: String,
+    },
+    /// Has Banda tell an Agent's Task as a turn of another ends, once, as
+    /// its `wait` tool does: it returns at once, and says whether a turn
+    /// of that Task goes on now.
+    Wait {
+        #[command(flatten)]
+        task: ToTask,
+    },
     /// Prints a Project's events, one JSON object per line; with
     /// `--machine`, those of the machine's modules, as `harnesses`'.
     Follow {
@@ -482,6 +514,18 @@ enum ProjectCommand {
         #[arg(long)]
         trusted: Option<bool>,
     },
+}
+
+/// The Task `banda ask`, `tell` and `wait` reach.
+#[derive(clap::Args)]
+struct ToTask {
+    /// The Task's ID, as `banda tasks` lists it.
+    task: String,
+    /// Its Project, when it is another than the Agent's own, as its card
+    /// in `banda tasks --all` names it; for a Person, the Task's Project,
+    /// or `$BANDA_PROJECT` when left out.
+    #[arg(long)]
+    project: Option<ProjectId>,
 }
 
 #[derive(Subcommand)]
@@ -1081,6 +1125,15 @@ async fn run(command: Command, places: Places) -> Result<(), Failure> {
             let project = project.or_else(banda_kernel::project_from_env);
             print_call(&places, method, project, CommandId::new(), params).await
         }
+        Command::Tasks { all, project } => {
+            let project = project.or_else(banda_kernel::project_from_env);
+            let scope = if all { "person" } else { "project" };
+            let params = json!({ "scope": scope });
+            print_call(&places, "agents.tasks", project, CommandId::new(), params).await
+        }
+        Command::Ask { task, text } => to_task(&places, "agents.send", task, Some(text)).await,
+        Command::Tell { task, text } => to_task(&places, "agents.tell", task, Some(text)).await,
+        Command::Wait { task } => to_task(&places, "agents.wait", task, None).await,
         Command::Problems { what: None } => problems::list(&places).await,
         Command::Problems {
             what: Some(ProblemsCommand::Report { fingerprint }),
@@ -1139,6 +1192,24 @@ async fn print_call(
         .await?;
     println!("{}", json!({ "ok": answer }));
     Ok(())
+}
+
+/// Calls `method`, an Agent's road to another Task, for `task`, with
+/// `text` when it carries words. It runs where the caller is: the
+/// Project its terminal names, or an Agent's own; the Task's Project
+/// goes with it, and is where a Person whose terminal names none is.
+async fn to_task(
+    places: &Places,
+    method: &str,
+    ToTask { task, project }: ToTask,
+    text: Option<String>,
+) -> Result<(), Failure> {
+    // Under an Agent's pass, a call that names no Project is in its own.
+    let agent = client::Pass::from_env()?.is_some();
+    let named = project.filter(|_| !agent);
+    let here = banda_kernel::project_from_env().or(named);
+    let params = json!({ "task": task, "project": project, "text": text });
+    print_call(places, method, here, CommandId::new(), params).await
 }
 
 /// What `banda update` is asked.
