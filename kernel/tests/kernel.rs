@@ -5314,39 +5314,41 @@ async fn with_no_log_of_the_machines_a_project_changes_and_nothing_is_said() {
 }
 
 /// A Project keeps words for its Agents in its manifest (ADR 0165,
-/// decision 5): its summary says them, blank ones are none, they hold up
-/// to `WORDS_MOST` characters, a Task in No Project has none, and they are
-/// there again as the engine starts again.
+/// decision 5), which a module reads: blank ones are none, they hold up to
+/// `WORDS_MOST` characters, and a Task in No Project has none.
 #[tokio::test]
 async fn a_project_keeps_words_for_its_agents() {
     let root = tempfile::tempdir().unwrap();
     let owner = PersonId::new();
-    let notes = Notes::default();
-    let kernel = open(root.path(), owner, &notes).await;
+    let hears = Hears::default();
+    let kernel = Kernel::builder(root.path(), root.path().join(".data"), owner)
+        .module(hears.clone())
+        .open()
+        .await
+        .unwrap();
     let project = create(&kernel, owner, "Web").await;
-    assert_eq!(project.instructions, "");
+    let module = hears.projects.lock().unwrap()[0].clone();
+    assert_eq!(module.instructions(), "");
     let say = |project: ProjectId, words: String| {
         let params = json!({ "project": project, "instructions": words });
         projects(&kernel, owner, "update", params)
     };
     let words = "Answer in Russian.";
     let said = say(project.id, format!("\n{words}\n\n")).await.unwrap();
-    assert_eq!(said["instructions"], words, "with no blank ends");
-    let blank = say(project.id, " \n".into()).await.unwrap();
-    assert_eq!(blank.get("instructions"), None, "blank is none");
+    assert_eq!(said.get("instructions"), None, "not in the list's line");
+    assert_eq!(module.instructions(), words, "with no blank ends");
+    let manifest = root
+        .path()
+        .join(format!(".data/projects/{}/project.json", project.id));
+    let kept: Value = serde_json::from_slice(&std::fs::read(&manifest).unwrap()).unwrap();
+    assert_eq!(kept["instructions"], words);
+    say(project.id, " \n".into()).await.unwrap();
+    assert_eq!(module.instructions(), "", "blank is none");
     let long = "x".repeat(banda_kernel::WORDS_MOST + 1);
     assert_eq!(say(project.id, long).await.unwrap_err().code, Code::Invalid);
-    let scratch = projects(&kernel, owner, "create", json!({ "scratch": true }))
+    let scratch = create_scratch(&kernel, owner, CommandId::new())
         .await
         .unwrap();
-    let scratch: ProjectId = serde_json::from_value(scratch["id"].clone()).unwrap();
-    let refused = say(scratch, words.into()).await.unwrap_err();
+    let refused = say(scratch.id, words.into()).await.unwrap_err();
     assert_eq!(refused.code, Code::Invalid, "{refused:?}");
-
-    say(project.id, words.into()).await.unwrap();
-    drop(kernel);
-    let again = reopen(root.path(), owner, &notes, 2).await;
-    let kept = again.projects().await;
-    let kept = kept.iter().find(|one| one.id == project.id).unwrap();
-    assert_eq!(kept.instructions, words);
 }

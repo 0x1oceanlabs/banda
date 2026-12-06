@@ -68,8 +68,7 @@ trust: CommandMethod<TrustProject, ProjectSummary>,
 /**
  * Renames, pins or archives a Project, lets its Agents see the
  * other Projects' Panes, keeps its words to its Agents
- * (`instructions`, read after their Person's as a Task starts), or
- * makes a Project of a scratch one, named.
+ * (`instructions`), or makes a Project of a scratch one, named.
  */
 update: CommandMethod<UpdateProject, ProjectSummary>, 
 /**

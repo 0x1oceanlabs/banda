@@ -94,7 +94,10 @@ pub(crate) struct Manifest {
     /// What starts in it starts in a Copy ([`ProjectSummary::starts_in_copy`]).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub starts_in_copy: bool,
-    /// Its words to its Agents ([`ProjectSummary::instructions`]).
+    /// Its words to its Agents (ADR 0165, decision 5): up to
+    /// [`WORDS_MOST`](crate::WORDS_MOST) characters, with no blank ends;
+    /// empty when it says none, as a Project in No Project always does. Not
+    /// in its summary: the list goes to every window and Agent that asks.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub instructions: String,
     /// Which [`VERSION`] wrote it: none in a manifest from before the fence,
@@ -174,7 +177,6 @@ impl Manifest {
             sign: Sign::of(&self.name, self.sign.as_ref(), self.picture.as_ref()),
             trusted: !self.untrusted,
             trust_said: !self.untrusted && self.trust_said,
-            instructions: self.instructions.clone(),
         }
     }
 
@@ -333,6 +335,19 @@ impl Project {
             return Err(Refusal::invalid("A Project's name is 1 to 64 characters."));
         }
         Ok(name)
+    }
+
+    /// A Project's words to its Agents as it keeps them: with no blank
+    /// ends, up to [`WORDS_MOST`](crate::WORDS_MOST) characters.
+    pub(crate) fn words_of(words: &str) -> Result<&str, Refusal> {
+        let words = words.trim();
+        if words.chars().count() > crate::WORDS_MOST {
+            return Err(Refusal::invalid(format!(
+                "A Project's words hold up to {} characters.",
+                crate::WORDS_MOST
+            )));
+        }
+        Ok(words)
     }
 
     /// The name as a Project's folder takes it; on Windows, not one that
@@ -1079,7 +1094,7 @@ impl ModuleProject {
     }
 
     /// Its words to its Agents, as its Person or a trusted Agent wrote them
-    /// ([`ProjectSummary::instructions`]); empty when it says none.
+    /// (`projects.update`); empty when it says none.
     pub fn instructions(&self) -> String {
         self.project.manifest.lock().unwrap().instructions.clone()
     }
