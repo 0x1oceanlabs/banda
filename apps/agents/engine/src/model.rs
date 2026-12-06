@@ -330,6 +330,10 @@ pub enum Opener {
 }
 
 impl Opener {
+    /// The openers of a message another Task's Agent wrote that asks for
+    /// no reply: no Task waits for the end of such a turn.
+    pub const NO_REPLY: [Opener; 2] = [Opener::Answered, Opener::Tell];
+
     /// The Agent went on by itself between turns.
     pub fn by_itself(self) -> bool {
         self == Opener::ByItself
