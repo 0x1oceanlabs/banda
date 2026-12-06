@@ -301,7 +301,8 @@ only its top folder there.
   an Agent's Thread names it, says the Copy before the one in focus
   does. What a Pane opens itself, in its own Project, takes that Pane's
   Copy at the mount, wherever it is drawn: a tile, the drawer, a peek or
-  a window of its own. The Copy is kept in the Pane's args, so it stays
+  a window of its own; what an action it runs opens, in a tile or the
+  drawer, by the `from` it names. The Copy is kept in the Pane's args, so it stays
   as the Pane moves. One sent to the drawer by a key takes none; and
   one whose Copy is gone says so, by the engine's refusal.
 
