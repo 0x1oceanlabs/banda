@@ -2958,8 +2958,18 @@ test("an Agent checks a Visual before it shows: its picture, its height and its 
     appearance: "light",
   })
   expect((light.content[1] as { data: string }).data).not.toBe(picture!.data)
-  expect(checked.appearance).toBe("dark")
-  expect(JSON.parse(light.content[0]!.text).appearance).toBe("light")
+  expect(checked.appearances).toEqual(["dark"])
+  expect(JSON.parse(light.content[0]!.text).appearances).toEqual(["light"])
+  // Asked for neither, it is laid out in both, dark first.
+  const both = await agentCalls(window, "preview_visual", { html, width: 390 })
+  expect(JSON.parse(both.content[0]!.text)).toMatchObject({
+    height: 316,
+    appearances: ["dark", "light"],
+  })
+  expect(both.content.slice(1).map((part) => part.type)).toEqual([
+    "image",
+    "image",
+  ])
   // A local image goes into the page, and loads there.
   const dot = join(window.dir, "dot.png")
   writeFileSync(
@@ -2993,6 +3003,13 @@ test("an Agent checks a Visual before it shows: its picture, its height and its 
   // It took no window, and the Thread shows nothing.
   expect(await windows()).toBe(before)
   await expect(thread.locator("iframe")).toHaveCount(0)
+  // Shown with no height, it is laid out for one.
+  await composer.fill("wait")
+  await composer.press("Enter")
+  await expect(thread.getByText("Waiting.")).toBeVisible()
+  const shown = await agentSays(window, "show_visual", { html, title: "Box" })
+  expect(shown).toContain("Shown to your Person above your reply.")
+  await expect(thread.locator('iframe[title="Box"]')).toBeVisible()
 })
 
 test("an Agent opens a Pane beside its Thread without the focus, marked until the Person looks, and closes it", async () => {

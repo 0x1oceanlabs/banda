@@ -6903,7 +6903,8 @@ async fn threads_one_thread_send_show_visual_and_preview_visual_are_an_agents_to
     assert_eq!(given, ["html", "title", "height"]);
     assert_eq!(
         show["schema"]["required"],
-        json!(["html", "title", "height"])
+        json!(["html", "title"]),
+        "with no height, the page is laid out for it"
     );
     // `tell`: a Task, its Project when it is another, and words.
     let tell = tools.as_array_mut().unwrap().pop().unwrap();

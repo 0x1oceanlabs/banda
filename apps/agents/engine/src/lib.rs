@@ -751,13 +751,13 @@ banda_kernel::methods! {
         /// clicks in the page.
         command show_visual(ShowVisual) -> String, Write, tool "show_visual";
         /// Lays out an HTML page as show_visual would show it, and
-        /// answers its picture, its height and what its console said:
+        /// answers its pictures, its height and what its console said:
         /// errors and warnings. Check every Visual with it before
-        /// show_visual, fix what it shows, and pass show_visual its
-        /// height. It shows your Person nothing and keeps nothing. Its
-        /// appearance says the colours it was laid out in: a theme with
-        /// one scheme has no other to check. The page's rules are
-        /// show_visual's.
+        /// show_visual, and fix what it shows. It shows your Person
+        /// nothing and keeps nothing. It lays the page out in dark and
+        /// in light unless asked for one; its appearances say the colours
+        /// of each picture, in order: a theme with one scheme has no
+        /// other to check. The page's rules are show_visual's.
         call preview_visual(PreviewVisual) -> Previewed, Read, tool "preview_visual";
         /// Drafts an issue for your Person to send to Banda on GitHub, as
         /// the Banda skill's `problems` topic says: about a Problem of
@@ -1205,8 +1205,12 @@ struct ShowVisual {
     html: String,
     /// What it shows, in a few words.
     title: String,
-    /// Its height in CSS pixels, 80 to 2000.
-    height: u32,
+    /// Its height in CSS pixels, 80 to 2000, at your reply's width. Leave
+    /// it out where preview_visual laid the page out: show_visual then
+    /// lays it out for its height.
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    height: Option<u32>,
 }
 
 /// A page to lay out as a Visual.
@@ -1220,7 +1224,7 @@ struct PreviewVisual {
     #[serde(default)]
     #[ts(optional = nullable)]
     width: Option<u32>,
-    /// The colours to lay it out in; dark by default.
+    /// The colours to lay it out in; both by default, dark first.
     #[serde(default)]
     #[ts(optional = nullable)]
     appearance: Option<Appearance>,
@@ -1236,13 +1240,14 @@ pub enum Appearance {
     Dark,
 }
 
-/// What the machine's browser is asked to lay out (ADR 0037, decision 3).
-#[derive(Clone, Debug, Serialize, Deserialize, TS)]
+/// What the machine's browser is asked to lay out (ADR 0037, decision 3):
+/// in one appearance, or with none in both.
+#[derive(Clone, Debug, Serialize, TS)]
 #[ts(export, export_to = "agents/")]
-pub struct LayOut {
-    pub html: String,
+pub struct LayOut<'a> {
+    pub html: &'a str,
     pub width: u32,
-    pub appearance: Appearance,
+    pub appearance: Option<Appearance>,
 }
 
 /// A line the page's console said.
@@ -1255,20 +1260,19 @@ pub struct Logged {
 }
 
 /// What `preview_visual` answers, as the page is laid out: its width
-/// and height, and its picture.
+/// and height, and a picture in each scheme it was laid out in.
 #[derive(Serialize, Deserialize, TS)]
 #[ts(export, export_to = "agents/")]
 pub struct Previewed {
     pub width: u32,
-    /// What to pass show_visual.
+    /// At the width asked, the tallest of its schemes'.
     pub height: u32,
     /// Its console's errors and warnings, the first 20.
     pub console: Vec<Logged>,
     pub pictures: Vec<Picture>,
-    /// The colours it was laid out in: not those asked for where this
-    /// machine's theme has the other scheme alone.
-    #[serde(default)]
-    pub appearance: Appearance,
+    /// The colours of each picture, in order: not those asked for
+    /// where this machine's theme has the other scheme alone.
+    pub appearances: Vec<Appearance>,
     /// The local images it names that did not go in, each `path: why`;
     /// show_visual refuses the page until they do.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -2423,7 +2427,7 @@ impl Agents {
                 "Only a Task's Agent shows a Visual, in its own Task.",
             ));
         };
-        let (title, height) = visuals::may_show(&html, &title, height)?;
+        let (title, asked) = visuals::may_show(&html, &title, height)?;
         let Inlined { html, unread } = visuals::inlined(html).await.map_err(Error::from)?;
         if !unread.is_empty() {
             return Err(Refusal::invalid(format!(
@@ -2434,17 +2438,19 @@ impl Agents {
         // The page is laid out at each width the Thread may be, so its
         // frame is as tall as it will be before it loads: by the machine's
         // browser, where it is set up. Where it is not, or with none in a
-        // few seconds, the frame takes the Agent's height: a hint holds no
-        // show up for long, and sets nothing up.
+        // few seconds, the frame takes the Agent's height, or with none
+        // the lowest, and grows to fit the page as it loads: a hint holds
+        // no show up for long, and sets nothing up.
         let fitting = Fitting {
             html: &html,
             widths: &visuals::FIT_WIDTHS,
         };
-        let heights = (self.lays)
+        let heights: Vec<Fit> = (self.lays)
             .ask("heights", &fitting, FITTING, true)
             .await
             .inspect_err(|refusal| tracing::debug!(%refusal.message, "no heights for a Visual"))
             .unwrap_or_default();
+        let height = asked.unwrap_or_else(|| visuals::height_at(&heights, visuals::WIDTH));
         let visual = VisualId::new();
         let project = call.project();
         let visuals = Visuals::of(project.data());
@@ -2472,9 +2478,9 @@ impl Agents {
             .unwrap_or(visuals::WIDTH)
             .clamp(visuals::NARROWEST, visuals::WIDEST);
         let asked = LayOut {
-            html,
+            html: &html,
             width,
-            appearance: appearance.unwrap_or_default(),
+            appearance,
         };
         let mut previewed: Previewed = (self.lays)
             .ask("lay_out", &asked, LAYING_OUT, false)

@@ -544,15 +544,18 @@ PR.
   contract's (`sdk/contract/src/visual.ts`).
 - **A Visual's page is laid out before it shows** (ADR 0037, decision 3;
   ADR 0132, decision 7): `preview_visual` answers its height, its
-  picture and its console, and `show_visual` asks its heights at the
-  widths a Thread may be. The engine part asks the machine's browser
+  console and a picture in each scheme, dark and light unless one is
+  asked, and `show_visual` asks its heights at the widths a Thread may
+  be. The engine part asks the machine's browser
   (`engine/src/laying.rs`), whose driver lays the page out in a
   Chromium with no profile, in this machine's look, with every window
   closed. No window lays a page out. A check starts that browser, and
   the fetch of its Chromium where it is not here; where the system
   wants the Person's leave first, it is refused with the way to set it
-  up. The heights are a hint: where the browser is not set up, the
-  frame takes the Agent's height, and nothing starts.
+  up. The heights are a hint where the Agent gave a height: where the
+  browser is not set up, the frame takes the Agent's, and nothing
+  starts. With no height of the Agent's, the frame takes the heights'
+  at the reply's width, or the lowest, and grows as the page loads.
 - **A Task has a Plan** (ADR 0163): the short list of the steps of its
   work across its turns, each to do, doing now, done, or waiting for the
   Person with what they are to do. Its Agent keeps it with the tool

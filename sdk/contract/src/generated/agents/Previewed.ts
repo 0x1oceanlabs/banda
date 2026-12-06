@@ -5,11 +5,11 @@ import type { Logged } from "./Logged";
 
 /**
  * What `preview_visual` answers, as the page is laid out: its width
- * and height, and its picture.
+ * and height, and a picture in each scheme it was laid out in.
  */
 export type Previewed = { width: number, 
 /**
- * What to pass show_visual.
+ * At the width asked, the tallest of its schemes'.
  */
 height: number, 
 /**
@@ -17,10 +17,10 @@ height: number,
  */
 console: Array<Logged>, pictures: Array<Picture>, 
 /**
- * The colours it was laid out in: not those asked for where this
- * machine's theme has the other scheme alone.
+ * The colours of each picture, in order: not those asked for
+ * where this machine's theme has the other scheme alone.
  */
-appearance: Appearance, 
+appearances: Array<Appearance>, 
 /**
  * The local images it names that did not go in, each `path: why`;
  * show_visual refuses the page until they do.

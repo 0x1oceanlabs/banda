@@ -238,9 +238,9 @@ you judge. Options or a comparison as a table, a flow, a plan or how
 parts connect as a `mermaid` block, a formula as `$` math, and a mockup,
 a chart or what moves or sounds as a Visual, HTML in Banda's look.
 Check a Visual with `preview_visual` and fix what it shows, then show
-it with `show_visual` and the height it answered. Never start a server
-for one, and never describe it after: say only what it doesn't. A
-picture to send elsewhere is a `.png` file, not a Visual.
+it with `show_visual`, which lays it out for its height. Never start a
+server for one, and never describe it after: say only what it doesn't.
+A picture to send elsewhere is a `.png` file, not a Visual.
 
 <!-- brief -->
 ## Asking and reporting

@@ -9,7 +9,7 @@
 //! as an image no message took does.
 
 use crate::images::{blocking, let_go_unnamed, remove, write_whole};
-use crate::model::VisualId;
+use crate::model::{Fit, VisualId};
 use crate::rules::message::{LARGEST_IMAGE, MB};
 use crate::visual_page::{grows, image_kind, named_images, with_put};
 use banda_kernel::Refusal;
@@ -89,7 +89,11 @@ pub const FIT_WIDTHS: [u32; 9] = [320, 423, 526, 629, 732, 835, 938, 1041, 1144]
 /// What an Agent may show: a page of up to [`LONGEST`] characters, with a
 /// title. It answers the title trimmed and cut at [`TITLE`], and the
 /// height brought within [`LOWEST`] and [`HIGHEST`].
-pub fn may_show(html: &str, title: &str, height: u32) -> Result<(String, u32), Refusal> {
+pub fn may_show(
+    html: &str,
+    title: &str,
+    height: Option<u32>,
+) -> Result<(String, Option<u32>), Refusal> {
     may_lay_out(html)?;
     let title = title.trim();
     if title.is_empty() {
@@ -97,8 +101,19 @@ pub fn may_show(html: &str, title: &str, height: u32) -> Result<(String, u32), R
     }
     Ok((
         title.chars().take(TITLE).collect(),
-        height.clamp(LOWEST, HIGHEST),
+        height.map(|height| height.clamp(LOWEST, HIGHEST)),
     ))
+}
+
+/// How tall a page laid out at `heights` is in a frame `width` wide, as
+/// the window's frame takes it (`heightAt`, `visual-frame.ts`): at the
+/// widest width laid out that fits in it, the narrowest in a narrower
+/// one, or the lowest with none; within [`LOWEST`] and [`HIGHEST`].
+pub fn height_at(heights: &[Fit], width: u32) -> u32 {
+    let fit = heights.iter().rfind(|fit| fit.width <= width);
+    fit.or(heights.first())
+        .map_or(LOWEST, |fit| fit.height)
+        .clamp(LOWEST, HIGHEST)
 }
 
 /// What the check lays out: a page as [`may_show`] takes it, which does
@@ -215,27 +230,42 @@ mod tests {
     #[test]
     fn a_visual_is_a_page_with_a_title_and_a_height_in_bounds() {
         assert_eq!(
-            may_show(PAGE, "  A mockup ", 20).unwrap(),
-            ("A mockup".to_owned(), 80)
+            may_show(PAGE, "  A mockup ", Some(20)).unwrap(),
+            ("A mockup".to_owned(), Some(80))
         );
-        assert_eq!(may_show(PAGE, "t", 9_000).unwrap().1, 2_000);
+        assert_eq!(may_show(PAGE, "t", Some(9_000)).unwrap().1, Some(2_000));
+        assert_eq!(may_show(PAGE, "t", None).unwrap().1, None);
         let long = "x".repeat(300);
-        assert_eq!(may_show(PAGE, &long, 300).unwrap().0.len(), TITLE);
+        assert_eq!(may_show(PAGE, &long, Some(300)).unwrap().0.len(), TITLE);
+    }
+
+    #[test]
+    fn a_visual_laid_out_for_its_height_takes_it_at_the_reply_s_width() {
+        let heights = [(320, 900), (629, 400), (732, 300), (1144, 9_000)]
+            .map(|(width, height)| Fit { width, height });
+        assert_eq!(height_at(&heights, WIDTH), 400);
+        assert_eq!(
+            height_at(&heights[2..], WIDTH),
+            300,
+            "the narrowest, in a narrower frame"
+        );
+        assert_eq!(height_at(&heights[3..], WIDTH), HIGHEST);
+        assert_eq!(height_at(&[], WIDTH), LOWEST);
     }
 
     #[test]
     fn a_visual_with_no_page_or_title_or_too_long_a_page_is_refused() {
         assert_eq!(
-            may_show(" ", "t", 300).unwrap_err().message,
+            may_show(" ", "t", Some(300)).unwrap_err().message,
             "A Visual needs its page: a whole HTML document."
         );
         assert_eq!(
-            may_show(PAGE, " ", 300).unwrap_err().message,
+            may_show(PAGE, " ", Some(300)).unwrap_err().message,
             "A Visual needs a title."
         );
         let long = "x".repeat(LONGEST + 1);
         assert_eq!(
-            may_show(&long, "t", 300).unwrap_err().message,
+            may_show(&long, "t", Some(300)).unwrap_err().message,
             "The page has 512001 characters; a Visual takes 512000 at most."
         );
     }

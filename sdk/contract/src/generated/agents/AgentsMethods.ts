@@ -352,13 +352,13 @@ keep: CommandMethod<Keep, Kept>,
 show_visual: CommandMethod<ShowVisual, string>, 
 /**
  * Lays out an HTML page as show_visual would show it, and
- * answers its picture, its height and what its console said:
+ * answers its pictures, its height and what its console said:
  * errors and warnings. Check every Visual with it before
- * show_visual, fix what it shows, and pass show_visual its
- * height. It shows your Person nothing and keeps nothing. Its
- * appearance says the colours it was laid out in: a theme with
- * one scheme has no other to check. The page's rules are
- * show_visual's.
+ * show_visual, and fix what it shows. It shows your Person
+ * nothing and keeps nothing. It lays the page out in dark and
+ * in light unless asked for one; its appearances say the colours
+ * of each picture, in order: a theme with one scheme has no
+ * other to check. The page's rules are show_visual's.
  */
 preview_visual: CallMethod<PreviewVisual, Previewed>, 
 /**
