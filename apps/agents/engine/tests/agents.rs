@@ -1278,6 +1278,35 @@ async fn an_agents_shell_gets_a_pass_walled_to_its_project() {
     assert_eq!(resumed["told"], facts, "and is told again as it resumes");
 }
 
+/// A Harness that takes no system prompt is told nothing as one: its
+/// `banda mcp` starts as ever, and says the whole brief (ADR 0165,
+/// decision 2).
+#[tokio::test]
+async fn a_harness_that_takes_no_system_prompt_gets_the_brief_from_banda_mcp() {
+    let root = tempfile::tempdir().unwrap();
+    let (shells, mcp) = (
+        root.path().join("shells.json"),
+        root.path().join("mcp.json"),
+    );
+    let pipe = Pipe {
+        program: PathBuf::from("/bin/banda"),
+        engine: "ws://127.0.0.1:4000/ws".to_owned(),
+        facts: "# Banda",
+    };
+    let fake = harnesses_with(&[
+        ("FAKE_AGENT_SHELLS", shells.to_str().unwrap()),
+        ("FAKE_AGENT_MCP", mcp.to_str().unwrap()),
+        ("FAKE_AGENT_NO_PROMPT", "1"),
+    ]);
+    let world = World::new_with(root.path(), Agents::new(fake).piped(pipe)).await;
+    ask_session(&world, None).await;
+    let read = |file: &PathBuf| -> Value {
+        serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap()
+    };
+    assert_eq!(read(&shells)["told"], Value::Null);
+    assert_eq!(read(&mcp)[0]["args"], json!(["mcp"]));
+}
+
 /// Sends `text` in a new Thread and waits for its turn to fail.
 async fn failing(world: &World, text: &str) -> (Value, ThreadView) {
     let sent = world.send(None, text).await;

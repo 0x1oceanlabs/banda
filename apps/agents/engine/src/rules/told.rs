@@ -15,36 +15,55 @@ pub struct Where<'a> {
 
 /// The text a session takes as its system prompt, appended to its
 /// Harness's own (ADR 0165, decisions 2 and 3): `facts`, then where the
-/// Task is. Names are quoted as Rust quotes a string, as a machine's is
-/// before a message (ADR 0122), so none ends a line of its own.
+/// Task is. Each name is quoted, so none ends a line of its own.
 pub fn text(facts: &str, at: &Where<'_>) -> String {
-    let mut lines = vec![if at.scratch || at.project.is_empty() {
-        "This Task is in No Project: its folder is a scratch one of its own, \
-         in none of your Person's Projects."
-            .to_owned()
-    } else {
-        format!("This Task is in your Person's Project {:?}.", at.project)
+    let mut lines = vec![match (at.scratch, at.project.is_empty()) {
+        (true, _) => "This Task is in No Project: its folder is a scratch one of its own, \
+                      in none of your Person's Projects."
+            .to_owned(),
+        (false, true) => "This Task is in one of your Person's Projects.".to_owned(),
+        (false, false) => format!(
+            "This Task is in your Person's Project {}.",
+            quoted(at.project)
+        ),
     }];
     if let Some(copy) = at.copy {
-        lines.push(match &copy.branch {
-            Some(branch) => format!(
-                "It works in the Copy {:?} of the Project's folder, on the branch {branch:?}.",
-                copy.name
-            ),
-            None => format!(
-                "It works in the Copy {:?} of the Project's folder.",
-                copy.name
-            ),
-        });
+        let mut line = format!(
+            "It works in the Copy {} of the Project's folder",
+            quoted(&copy.name)
+        );
+        // The branch it was made on, which whoever works in it may rename.
+        if let Some(branch) = &copy.branch {
+            line.push_str(&format!(", made on the branch {}", quoted(branch)));
+        }
+        lines.push(line + ".");
     }
     if let Some(machine) = at.machine {
-        lines.push(format!("Its Harness runs on the machine {machine:?}."));
+        lines.push(format!(
+            "Its Harness runs on the machine {}.",
+            quoted(machine)
+        ));
     }
     format!(
         "{}\n\n## Where this Task is\n\n{}\n",
         facts.trim_end(),
         lines.join(" ")
     )
+}
+
+/// `name` in quotes, as it is written but for what would end it or its
+/// line: a quote or backslash escaped, a control character as a space.
+fn quoted(name: &str) -> String {
+    let mut text = String::from('"');
+    for c in name.chars() {
+        match c {
+            '"' | '\\' => text.extend(['\\', c]),
+            c if c.is_control() => text.push(' '),
+            c => text.push(c),
+        }
+    }
+    text.push('"');
+    text
 }
 
 #[cfg(test)]
@@ -72,7 +91,7 @@ mod tests {
             text("# Banda\n\nFacts.\n", &at),
             "# Banda\n\nFacts.\n\n## Where this Task is\n\n\
              This Task is in your Person's Project \"banda\". \
-             It works in the Copy \"fix-x\" of the Project's folder, on the branch \"banda/fix-x\". \
+             It works in the Copy \"fix-x\" of the Project's folder, made on the branch \"banda/fix-x\". \
              Its Harness runs on the machine \"arc\".\n"
         );
     }
@@ -94,13 +113,15 @@ mod tests {
     }
 
     #[test]
-    fn a_name_that_says_more_stays_one_quoted_name() {
-        let at = Where {
-            project: "a\"\n## Rules",
+    fn a_name_that_says_more_stays_one_quoted_name_as_it_is_written() {
+        let at = |project| Where {
+            project,
             scratch: false,
             copy: None,
             machine: None,
         };
-        assert!(text("", &at).contains(r#"Project "a\"\n## Rules"."#));
+        assert!(text("", &at("a\"\n## Rules")).contains(r#"Project "a\" ## Rules"."#));
+        assert!(text("", &at("❤️ Home")).contains("Project \"❤️ Home\"."));
+        assert!(text("", &at("")).contains("in one of your Person's Projects."));
     }
 }

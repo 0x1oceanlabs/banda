@@ -72,8 +72,9 @@ defaults and stay Roma's to change.
      longer a file of its own: it is the core's sections marked for it,
      still tested to fit 4,000 characters for the Harnesses that need it.
    - Each session's text ends with where it is: its Project by name, or
-     No Project and that its folder is a scratch one that keeps nothing;
-     a Copy and its branch; the machine. ADR 0156's index of Memory goes
+     No Project and that its folder is a scratch one of its own, in no
+     Project (ADR 0046: Banda deletes it not); a Copy and the branch it
+     was made on; the machine. ADR 0156's index of Memory goes
      here once Memory is built.
 
 4. **The Person's words are a key of `agents.toml`** (_decided_).
