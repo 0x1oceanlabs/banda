@@ -45,7 +45,10 @@ import { answersOf } from "./asking"
  * 0010, decision 5; #1513): one question at a time, its choices as rows
  * that keys 1–9 pick, and the words that answer it in the Person's own as
  * the last row. A pick moves on to the next question. One question of one
- * choice is answered by its pick, with no Submit. Several have a step each,
+ * choice is answered by its pick, with no Submit. Choices that say what
+ * they look like show it beside them, the one the pointer or the focus is
+ * on, else the one picked: there a pick is a look, and Submit answers
+ * (#2361). Several have a step each,
  * named by the Harness's title, that goes back to it. The answer that says
  * no, with Esc, skips the form; the main one, with Enter, submits what was
  * filled in; any other skips it. */
@@ -73,10 +76,15 @@ export function QuestionForm({
   const last = page >= pages - 1
   const field = shown[page]
   const { decline, main, others, kept } = answersOf(choices)
-  // One question of one choice: its pick is the answer.
+  // One question of one choice: its pick is the answer. With previews
+  // a pick is a look, and the main answer chooses.
+  const looks =
+    field?.input.kind === "choice" &&
+    field.input.choices.some((choice) => choice.preview)
   const picked =
     pages === 1 &&
     field?.input.kind === "choice" &&
+    !looks &&
     main !== undefined &&
     others.length === 0 &&
     kept.length === 0
@@ -95,6 +103,7 @@ export function QuestionForm({
   }
   useImperativeHandle(enter, () => onward)
   // A pick of one choice moves on; of the only question, it answers.
+  // Of choices with previews it is a look, and stays.
   const pick = (at: FormField, value: string) => {
     const changes: Draft = { [at.id]: value }
     // One of one choice: the own words were another answer, and go.
@@ -102,7 +111,7 @@ export function QuestionForm({
     const next = { ...draft, ...changes }
     setDraft(next)
     if (picked) submit(next)
-    else if (!last) setPage(page + 1)
+    else if (!last && !looks) setPage(page + 1)
   }
   const write = (at: FormField, text: string) => {
     if (at.other === undefined) return
@@ -389,6 +398,8 @@ function FormInput({
   const { title, description, required, secret, input, other } = field
   const value = draft[field.id]
   const id = useId()
+  // The choice the Person looks at: the pointer's or the focus's.
+  const [looked, setLooked] = useState<string>()
   const wrong = problem(field, value)
   const error = wrong && <FieldError id={`${id}-wrong`}>{wrong}</FieldError>
   switch (input.kind) {
@@ -426,42 +437,86 @@ function FormInput({
             ? picks.filter((v) => v !== choice.value)
             : [...picks, choice.value]
         )
+      // What the choice looked at looks like, or else the one picked,
+      // or else the first: of those, the first that says.
+      const checked = (choice: OptionChoice) =>
+        many ? picks.includes(choice.value) : value === choice.value
+      const preview = [
+        input.choices.find((choice) => choice.value === looked),
+        input.choices.find(checked),
+        ...input.choices,
+      ].find((choice) => choice?.preview)
+      const choices = (
+        <QuestionnaireChoices className={preview && "min-w-0 flex-[1_1_16rem]"}>
+          {input.choices.map((choice) => (
+            <QuestionnaireChoice
+              key={choice.value}
+              value={choice.value}
+              checked={checked(choice)}
+              disabled={disabled}
+              onChange={() => (many ? toggle(choice) : onPick(choice.value))}
+              onPointerEnter={() => setLooked(choice.value)}
+              onFocus={() => setLooked(choice.value)}
+            >
+              <span>{choice.name}</span>
+              {choice.description && (
+                <QuestionnaireChoiceDescription>
+                  <Words className="text-meta!">{choice.description}</Words>
+                </QuestionnaireChoiceDescription>
+              )}
+            </QuestionnaireChoice>
+          ))}
+          {other !== undefined && (
+            <QuestionnaireInput
+              aria-label="In your own words"
+              placeholder="Something else…"
+              shortcut={
+                input.choices.length < 9
+                  ? String(input.choices.length + 1)
+                  : undefined
+              }
+              value={typeof words === "string" ? words : ""}
+              disabled={disabled}
+              onChange={(event) => onWrite(event.target.value)}
+            />
+          )}
+        </QuestionnaireChoices>
+      )
+      if (!preview)
+        return (
+          <>
+            {choices}
+            {error}
+          </>
+        )
+      // A look ends as the pointer and the focus leave: what shows then
+      // is what Submit sends.
       return (
         <>
-          <QuestionnaireChoices>
-            {input.choices.map((choice) => (
-              <QuestionnaireChoice
-                key={choice.value}
-                value={choice.value}
-                checked={
-                  many ? picks.includes(choice.value) : value === choice.value
-                }
-                disabled={disabled}
-                onChange={() => (many ? toggle(choice) : onPick(choice.value))}
-              >
-                <span>{choice.name}</span>
-                {choice.description && (
-                  <QuestionnaireChoiceDescription>
-                    <Words className="text-meta!">{choice.description}</Words>
-                  </QuestionnaireChoiceDescription>
-                )}
-              </QuestionnaireChoice>
-            ))}
-            {other !== undefined && (
-              <QuestionnaireInput
-                aria-label="In your own words"
-                placeholder="Something else…"
-                shortcut={
-                  input.choices.length < 9
-                    ? String(input.choices.length + 1)
-                    : undefined
-                }
-                value={typeof words === "string" ? words : ""}
-                disabled={disabled}
-                onChange={(event) => onWrite(event.target.value)}
-              />
+          <div
+            className="flex flex-wrap items-start gap-3"
+            onPointerLeave={() => setLooked(undefined)}
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget))
+                setLooked(undefined)
+            }}
+          >
+            {choices}
+            {/* Each is drawn once, so a picture loads once, and at one
+                height: a look at another must not move the choices from
+                under the pointer. */}
+            {input.choices.map(
+              (choice) =>
+                choice.preview && (
+                  <Preview
+                    key={choice.value}
+                    choice={choice}
+                    hidden={choice !== preview}
+                    className="h-64"
+                  />
+                )
             )}
-          </QuestionnaireChoices>
+          </div>
           {error}
         </>
       )
@@ -484,6 +539,36 @@ function FormInput({
         </Field>
       )
   }
+}
+
+/** What a choice looks like, beside the choices, or over them where the
+ * card is narrow: its name, and its preview as a reply is drawn (#2361). */
+export function Preview({
+  choice,
+  hidden,
+  className,
+}: {
+  choice: OptionChoice
+  hidden?: boolean
+  className?: string
+}) {
+  return (
+    <section
+      aria-label={`Preview of ${choice.name}`}
+      hidden={hidden}
+      className={cn(
+        "flex max-h-80 min-w-0 flex-[1_1_18rem] flex-col gap-1.5 rounded-control border border-border bg-background/40 p-2.5",
+        className
+      )}
+    >
+      <span className="text-small font-medium text-muted-foreground">
+        {choice.name}
+      </span>
+      <Words className="min-h-0 flex-1 overflow-y-auto [&_img]:max-h-52">
+        {choice.preview ?? ""}
+      </Words>
+    </section>
+  )
 }
 
 /** The kind of box text goes in, from what the Harness says it takes. */

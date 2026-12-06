@@ -1393,6 +1393,31 @@ test("a Person fills in the form an Agent asks with", async () => {
   await expect(
     thread.getByRole("button", { name: "Chose Red · Which colour?" })
   ).toHaveCount(2)
+
+  // A choice that says what it looks like shows it beside the choices:
+  // a pick is a look, and Submit chooses (#2361).
+  await composer.fill("choose previews")
+  await composer.press("Enter")
+  const previews = thread.getByRole("group", { name: "Which colour?" }).last()
+  const red = previews.getByRole("region", { name: "Preview of Red" })
+  await expect(red.getByRole("img", { name: "Red" })).toBeVisible()
+  await previews.getByRole("radio", { name: /^Blue/ }).click()
+  const blue = previews.getByRole("region", { name: "Preview of Blue" })
+  await expect(blue.getByRole("table")).toBeVisible()
+  await expect(blue.locator("code", { hasText: "--sea" })).toBeVisible()
+  await page.screenshot({ path: "test-results/9-previews.png" })
+  const chose = thread.getByText("You chose Blue.", { exact: true })
+  await expect(chose).toHaveCount(1)
+  await previews.getByRole("button", { name: "Submit" }).click()
+  await expect(chose).toHaveCount(2)
+  // Answered, the line opens what was chosen, as it looked.
+  await thread
+    .getByRole("button", { name: "Chose Blue · Which colour?" })
+    .last()
+    .click()
+  await expect(
+    thread.getByRole("region", { name: "Preview of Blue" }).getByRole("table")
+  ).toBeVisible()
 })
 
 /** A Thread with a turn done, and plan mode on: Shift+Tab switches it, as

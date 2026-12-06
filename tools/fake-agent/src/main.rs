@@ -16,6 +16,9 @@
 //!   the session's folder in a reply of its own, with a call before it and
 //!   one after the answer. `marked`, it asks in markdown: `mock.png` under
 //!   the question, and code and the path of `sea.css` in a choice's words.
+//!   `previews`, each colour says what it looks like: Red `red.png` of the
+//!   session's folder, which it writes where none is, Blue a table and
+//!   code.
 //! - `which settings`: replies with the session's mode, model and brevity.
 //! - `which effort`: replies with the session's effort and whether it is fast.
 //! - `plan done`: in the plan mode, switches to accepting edits, as Claude
@@ -956,10 +959,9 @@ async fn turn(
                 &session,
                 words.contains("quickly"),
                 words.contains("drinks"),
-                words
-                    .contains("marked")
-                    .then(|| fake.setup(&session).folder)
-                    .as_deref(),
+                words.contains("marked"),
+                words.contains("previews"),
+                &fake.setup(&session).folder,
             )
             .await?
         } else {
@@ -1269,7 +1271,7 @@ async fn turn(
                 use base64::Engine as _;
                 base64::engine::general_purpose::STANDARD.encode(bytes)
             }
-            Err(_) => "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==".to_owned(),
+            Err(_) => PIXEL.to_owned(),
         };
         let call = ToolCall::new("look-1", "mcp__banda__screen_shot")
             .kind(ToolKind::Other)
@@ -1639,6 +1641,10 @@ async fn run(
     Ok(())
 }
 
+/// A picture of one point, in base64: the fake's own, where a test gives
+/// it none.
+const PIXEL: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+
 /// Asks a colour as Claude Code asks its questions: the choice, and an
 /// "Other" answer beside it. What to reply.
 async fn choose(
@@ -1646,10 +1652,12 @@ async fn choose(
     session: &SessionId,
     quickly: bool,
     drinks: bool,
-    marked: Option<&std::path::Path>,
+    marked: bool,
+    previews: bool,
+    folder: &std::path::Path,
 ) -> Result<String, Error> {
     let (asks, sea) = match marked {
-        Some(folder) => {
+        true => {
             // The file its choice names is there, so its path is a link.
             let sea = folder.join("sea.css");
             let _ = std::fs::write(&sea, ":root { --sea: #2a6; }\n");
@@ -1661,11 +1669,32 @@ async fn choose(
                 format!("Like the sea: `--sea` in {}", sea.display()),
             )
         }
-        None => ("Which colour?".to_owned(), "Like the sea".to_owned()),
+        false => ("Which colour?".to_owned(), "Like the sea".to_owned()),
     };
+    // `previews`, each colour says what it looks like, as Claude Code's
+    // adapter carries an option's `preview`: Red a picture, `red.png` of
+    // the session's folder, Blue a table and code.
+    let preview = |words: String| {
+        let meta = json!({ "_claude/askUserQuestionOption": { "preview": words } });
+        previews.then(|| meta.as_object().cloned()).flatten()
+    };
+    let red = folder.join("red.png");
+    if previews
+        && !red.exists()
+        && let Ok(pixel) = {
+            use base64::Engine as _;
+            base64::engine::general_purpose::STANDARD.decode(PIXEL)
+        }
+    {
+        let _ = std::fs::write(&red, pixel);
+    }
+    let red = format!("![Red]({})", red.display());
+    let blue = "| Part | Colour |\n|---|---|\n| Sea | blue |\n\n```css\n--sea: blue;\n```";
     let colour = StringPropertySchema::new().title("Colour").one_of(vec![
-        EnumOption::new("Red", "Red"),
-        EnumOption::new("Blue", "Blue").description(sea),
+        EnumOption::new("Red", "Red").meta(preview(red)),
+        EnumOption::new("Blue", "Blue")
+            .description(sea)
+            .meta(preview(blue.to_owned())),
     ]);
     let other = StringPropertySchema::new().title("Other");
     let mut schema = ElicitationSchema::new()

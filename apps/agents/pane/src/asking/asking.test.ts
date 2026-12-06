@@ -267,6 +267,41 @@ test("an answered form folds to its title, its answers opening from it", () => {
     text: "Chose main · How should the PR be opened?",
     values: [{ id: "base", title: "Base branch", value: "main" }],
   })
+  // A choice that says what it looks like comes with the line.
+  const seen = { value: "main", name: "main", preview: "![main](/m.png)" }
+  const looks = [
+    {
+      ...form.form![0],
+      input: {
+        kind: "choice" as const,
+        choices: [seen, { value: "dev", name: "dev" }],
+      },
+    },
+  ]
+  expect(
+    foldedOf({ ...form, form: looks, values: { base: "main" } }).chosen
+  ).toEqual(seen)
+  expect(
+    foldedOf({ ...form, form: looks, values: { base: "dev" } }).chosen
+  ).toBeUndefined()
+  // One ticked of several is the one chosen too; two are not one.
+  const ticked = [
+    {
+      ...form.form![0],
+      input: {
+        kind: "choices" as const,
+        choices: looks[0].input.choices,
+        default: [],
+      },
+    },
+  ]
+  expect(
+    foldedOf({ ...form, form: ticked, values: { base: ["main"] } }).chosen
+  ).toEqual(seen)
+  expect(
+    foldedOf({ ...form, form: ticked, values: { base: ["main", "dev"] } })
+      .chosen
+  ).toBeUndefined()
   // Several say only that they were answered.
   const two = [...form.form!, { ...form.form![0], id: "head", title: "Head" }]
   expect(

@@ -352,6 +352,7 @@ fn harness_option(option: &acp::SessionConfigOption) -> Option<HarnessOption> {
                     .flatten()
                     .map_or_else(|| c.name.clone(), str::to_owned),
                 description: c.description.clone(),
+                preview: None,
             })
             .collect(),
         category,
