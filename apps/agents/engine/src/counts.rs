@@ -224,7 +224,7 @@ pub fn wakes_next<'a>(
 
 /// The facts after which a Thread may count as something else, or its row
 /// say something else: a follower reads its Project's list again on them.
-pub const KINDS: [&str; 21] = [
+pub const KINDS: [&str; 22] = [
     "thread.started",
     "message.posted",
     "turn.started",
@@ -233,6 +233,9 @@ pub const KINDS: [&str; 21] = [
     "thread.deleted",
     "thread.renamed",
     "thread.planned",
+    // Where it stands, said after what moved it (ADR 0169): a sub-agent
+    // that ends moves a Task with no other fact here.
+    "thread.stands",
     "question.asked",
     "question.answered",
     "question.closed",
@@ -312,6 +315,7 @@ mod tests {
             subagents: None,
             crew: None,
             crew_ended: None,
+            stands: None,
         }
     }
 

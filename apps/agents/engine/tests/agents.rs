@@ -412,11 +412,35 @@ impl World {
         for _ in 0..tries {
             let view = self.thread(thread).await;
             if check(&view) {
-                return view;
+                // The engine says where the Task stands after the change
+                // that moved it (ADR 0169): the view is read again once it
+                // did, so what a test reads next is at the same place in
+                // the log.
+                self.stands_said(thread).await;
+                let settled = self.thread(thread).await;
+                return if check(&settled) { settled } else { view };
             }
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         panic!("the Task never got there: {:#?}", self.thread(thread).await);
+    }
+
+    /// Waits, for a second at most, until the engine said where `thread`
+    /// stands as a list read now says it; at once for a Task not listed.
+    async fn stands_said(&self, thread: &Value) {
+        for _ in 0..100 {
+            let threads = self.threads().await.threads;
+            let listed = threads
+                .into_iter()
+                .find(|listed| json!(listed.thread.id) == *thread);
+            let Some(listed) = listed else {
+                return;
+            };
+            if said_to_stand(self, thread).await == json!(listed.stands) {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
     }
 }
 
@@ -548,6 +572,9 @@ async fn a_message_gets_the_agents_reply() {
     // turn's first offer, or in another later, as it is quick.
     let mut offered = false;
     kinds.retain(|kind| kind != "thread.offered" || !std::mem::replace(&mut offered, true));
+    // Where it stands is said after each change, when the engine comes to
+    // it (ADR 0169): `where_a_task_stands_is_said_after_each_change` has it.
+    kinds.retain(|kind| kind != "thread.stands");
     assert_eq!(
         kinds,
         [
@@ -10798,6 +10825,9 @@ async fn a_turn_a_limit_stopped_goes_on_with_another_account_at_once() {
         )
         .await
         .unwrap();
+    // Once the engine said where it stands put off, nothing more is
+    // written of it (ADR 0169).
+    stands_said(&world, thread).await;
     let before = world.thread(thread).await.at;
     let stale = world
         .call(
@@ -14449,4 +14479,64 @@ fn a_restart_loses_the_crew_at_work_and_closes_its_question() {
             assert!(!world.listed(&sent["task"]).await.works());
         },
     );
+}
+
+/// Where a Task stands as the engine last said it by `thread.stands`:
+/// open while none was said of it.
+async fn said_to_stand(world: &World, thread: &Value) -> Value {
+    let said = world.facts("thread.stands").await;
+    let last = said.iter().rfind(|fact| fact.payload["thread"] == *thread);
+    last.map_or(json!({ "stand": "open" }), |fact| {
+        fact.payload["stands"].clone()
+    })
+}
+
+/// Where `thread` stands, once the engine said it: it says it after the
+/// change that moved the Task, so a test waits for what a list read says.
+async fn stands_said(world: &World, thread: &Value) -> Value {
+    let listed = json!(world.listed(thread).await.stands);
+    for _ in 0..500 {
+        if said_to_stand(world, thread).await == listed {
+            return listed;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("the engine did not say that the Task stands {listed}");
+}
+
+/// After each change the engine says where the Task stands (ADR 0169,
+/// decision 2): what it said last comes to what a list read now says, and
+/// a change of two facts, as an archive that wakes, says it once.
+#[tokio::test]
+async fn where_a_task_stands_is_said_after_each_change() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let person = world.person();
+    let (thread, _) = world.finish(None, "hello").await;
+    let stands = |stand: &str| json!({ "stand": stand });
+    let done = json!({ "stand": "turn", "calls": "done" });
+    let mut walked = Vec::new();
+    for step in ["done", "seen", "later", "archived"] {
+        match step {
+            "seen" => {
+                let read = json!({ "thread": thread });
+                world.call(person, "agents.read", read).await.unwrap();
+            }
+            "later" => {
+                let later = world.later(person, &thread, Some(in_an_hour()));
+                later.await.unwrap();
+            }
+            "archived" => {
+                world.archive(person, &thread, true).await.unwrap();
+            }
+            _ => {}
+        }
+        walked.push(stands_said(&world, &thread).await);
+    }
+    let walk = [done, stands("open"), stands("later"), stands("archived")];
+    assert_eq!(walked, walk);
+    // At work, its turn, open, Later, archived: once each, and the wake
+    // the archive made is not said apart.
+    let said = world.facts("thread.stands").await;
+    assert_eq!(said.len(), 5, "{said:?}");
 }

@@ -1424,7 +1424,12 @@ impl Agents {
     async fn tasks(&self, call: Call, listing: Listing) -> Result<ThreadList, Refusal> {
         let doing = self.live.doings().now(call.project().id());
         let listed = move |sql: &_| Ok((store::threads(sql, &doing)?, store::left(sql)?));
-        let (at, (threads, went)) = call.project().view(listed).await?;
+        let (at, (mut threads, went)) = call.project().view(listed).await?;
+        let now = banda_kernel::now_ms();
+        let holds = (self.config.as_deref()).is_none_or(sending::waits_in_inbox);
+        for thread in &mut threads {
+            thread.stands = Some(standing::stands(thread, now, holds));
+        }
         let elsewhere = match listing.scope {
             Scope::Person => elsewhere::cards(&call).await,
             Scope::Project => Vec::new(),
@@ -2516,6 +2521,9 @@ impl Module for Agents {
         // A put-off Thread's failed turn goes on as its time comes.
         let heard = project.listen(time_comes::LISTENER, time_comes::put_off());
         tokio::spawn(time_comes::watch(heard.await?));
+        // Where each Task stands is said as it moves (ADR 0169).
+        let heard = project.listen(standing::LISTENER, standing::moves());
+        tokio::spawn(standing::watch(heard.await?, self.config.clone()));
         let filter = project.hears(Live::ACCOUNTS)?;
         if let Some(heard) = project.listen_to_machine(Live::ACCOUNTS, filter).await? {
             let live = self.live.clone();

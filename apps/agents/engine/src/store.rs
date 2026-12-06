@@ -428,6 +428,12 @@ CREATE TABLE agents_held (
     at INTEGER NOT NULL
 );
 "#,
+    r#"
+-- Where a Thread stands for its Person, as the engine last said it by
+-- `thread.stands` (ADR 0169), as JSON: a change is said once. NULL until
+-- it was said of.
+ALTER TABLE agents_threads ADD COLUMN stands TEXT;
+"#,
 ];
 
 /// How many Tasks that left a Project it remembers, the newest: a window
@@ -1060,13 +1066,23 @@ pub fn idle_on(sql: &Connection, harness: &str) -> Result<Vec<ThreadId>, Error> 
 /// read before them. A Thread takes what its latest turn does while that
 /// runs, so one whose turn ended or was handed over meanwhile takes none.
 pub fn threads(sql: &Connection, doing: &AtWork) -> Result<Vec<ListedThread>, Error> {
+    listed(sql, doing, None)
+}
+
+/// The Project's Threads as [`threads`] lists them, or `only` that one.
+pub fn listed(
+    sql: &Connection,
+    doing: &AtWork,
+    only: Option<ThreadId>,
+) -> Result<Vec<ListedThread>, Error> {
     // The Person's marks come with each row, not by a query of their own.
     let mut statement = sql.prepare(
         "SELECT id, COALESCE(harness, ''), title, updated_at, was_title, agent, later,
                 seen, archived, parent, copy, plan
-         FROM agents_threads ORDER BY updated_at DESC, id DESC",
+         FROM agents_threads WHERE ?1 IS NULL OR id = ?1
+         ORDER BY updated_at DESC, id DESC",
     )?;
-    let rows = statement.query_map([], |row| {
+    let rows = statement.query_map(params![only], |row| {
         let marks = (maybe_column(row, 6)?, row.get(7)?, maybe_column(row, 8)?);
         Ok((read_thread(row)?, (row.get(5)?, row.get(9)?), marks))
     })?;
@@ -1086,6 +1102,7 @@ pub fn threads(sql: &Connection, doing: &AtWork) -> Result<Vec<ListedThread>, Er
                 subagents: listed_subagents(sql, thread.id, latest.as_ref())?,
                 crew: listed_crew(sql, thread.id)?,
                 crew_ended: crew_went_on(sql, thread.id, latest.as_ref())?,
+                stands: None,
                 latest,
                 asking: asking(sql, thread.id)?,
                 message: latest_message(sql, thread.id)?,
@@ -3453,7 +3470,9 @@ impl ThreadRows {
             });
         }
         let found = tables.first().is_some_and(|own| !own.rows.is_empty());
-        Ok(found.then_some(ThreadRows(tables)))
+        // Where it stands is said again where it comes (ADR 0169): what
+        // was said of it here is no row of its own to carry.
+        Ok(found.then(|| ThreadRows(tables).with_own_or_none("stands", None)))
     }
 
     /// Writes the rows in another Project's store, in the order they were

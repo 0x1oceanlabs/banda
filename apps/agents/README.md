@@ -506,6 +506,24 @@ PR.
   wide: narrower than one that keeps them centred, they move left for
   it and keep their width (`DETAILS_BESIDE`, `--chat-left`). A Harness's own list of
   one turn is Steps, below.
+- **Where a Task stands.** Its Person's turn, open, at work, put off
+  until Later or archived, and why when it is their turn: it asks, it
+  failed, it is done, it woke, a step of its Plan waits (ADR 0169). One
+  module says it, `standing.rs`: `stands` is pure, the Task as listed,
+  the time and `agents.toml`'s `waits-in-inbox` in. The bar's counts
+  read it (`counts.rs`), a listed Task carries it (`stands`), and the
+  engine says each change by `thread.stands`: a listener (`watch`) hears
+  the facts that may move a Task and, once that change is kept, says
+  the Tasks it was about that stand elsewhere than the row's `stands`,
+  what it said last. After the change and not in it, so a command's own
+  facts stay its last, as a window that sent a mark waits for them; a
+  change of several facts says the Task once. It reads `agents.toml`
+  again at least once a minute, and looks at every Task as it starts
+  and as that setting changes. A Task none was ever said of is open; a
+  moved Task carries no `stands`, and is said again where it comes. The
+  window keeps the answer in its list and does not read it yet: its own
+  rule (`markOf`, `standOf` in `client/ui/src/status.ts`) stands until
+  step 4, with `counted.json` holding the two equal.
 - **An Agent's Steps** for its turn are one entry whose steps follow the
   Harness: each plan it sends replaces the steps, and an empty one clears
   them. A new turn's plan is a new entry. Codex in plan mode writes its
