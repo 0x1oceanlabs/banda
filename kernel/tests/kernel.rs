@@ -5329,9 +5329,9 @@ async fn a_project_keeps_words_for_its_agents() {
         let params = json!({ "project": project, "instructions": words });
         projects(&kernel, owner, "update", params)
     };
-    let words = "Answer in Russian.\n";
-    let said = say(project.id, words.into()).await.unwrap();
-    assert_eq!(said["instructions"], words);
+    let words = "Answer in Russian.";
+    let said = say(project.id, format!("\n{words}\n\n")).await.unwrap();
+    assert_eq!(said["instructions"], words, "with no blank ends");
     let blank = say(project.id, " \n".into()).await.unwrap();
     assert_eq!(blank.get("instructions"), None, "blank is none");
     let long = "x".repeat(banda_kernel::WORDS_MOST + 1);
