@@ -121,10 +121,18 @@ the live line, a turn that ended, a turn's changes, a proposed plan (ADR
 _Avoid_: row (that is how the sidebar list draws an Item).
 
 **Plan**:
-The steps an Agent means to take in a turn, each to do, doing now or done.
+The short list of the steps of a Task's work, across its turns, which its
+Agent keeps with Banda's tool `plan` and its Person sees beside the Task:
+each step to do, doing now, done, or waiting for the Person (ADR 0163).
 Plan mode is something else: a setting under which the Agent only plans and
 changes nothing.
-_Avoid_: todos.
+_Avoid_: todos, roadmap.
+
+**Steps**:
+What an Agent means to do in one turn, as its Harness lists it (Claude's
+TodoWrite, Codex's `update_plan`), each to do, doing now or done: a card
+in the Task's messages. It ends with its turn; a Task's Plan does not.
+_Avoid_: plan (that is the Task's), todos.
 
 **Slash command**:
 What a Harness runs when a message starts with `/` and its name, such as
