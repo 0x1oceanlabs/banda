@@ -106,6 +106,12 @@ test("a Thread lists how many lines its last turn that ended changed, and nothin
     waits: true,
   })
   expect(listedOf(thread(), "Claude")).not.toHaveProperty("plan")
+  // Where `agents.toml` holds it, a step that waits holds the Task and
+  // its row says what the step needs (decision 6); else neither.
+  const held = listedOf(planned, "Claude", undefined, true)
+  expect([held.held, held.calls]).toEqual([true, "Read #1"])
+  const free = listedOf(planned, "Claude")
+  expect([free.held, free.calls]).toEqual([undefined, undefined])
 })
 
 test("a failed Thread says why, or that it failed", () => {
