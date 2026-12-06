@@ -33,6 +33,16 @@ const ANSWERS: Duration = Duration::from_secs(30);
 /// that still runs, as `banda browser setup` beside the engine, is younger.
 const STALE: Duration = Duration::from_secs(60 * 60);
 
+/// Whether `name` is one Banda gives in its browser folder: a version
+/// (`156.0.8078.4`), or a fetch's `.<version>.<pid>` and `.zip` beside it.
+/// Nothing else there is Banda's to remove.
+fn fetched_by_banda(name: &str) -> bool {
+    let bare = name.strip_prefix('.').unwrap_or(name);
+    let bare = bare.strip_suffix(".zip").unwrap_or(bare);
+    bare.starts_with(|c: char| c.is_ascii_digit())
+        && bare.chars().all(|c| c.is_ascii_digit() || c == '.')
+}
+
 /// Ubuntu's guard of user namespaces, as this machine has it; a test
 /// names its own.
 #[derive(Clone, Debug)]
@@ -348,7 +358,10 @@ impl Chromium {
     }
 
     /// Drops what an older Banda fetched, and what a fetch that ended
-    /// badly left.
+    /// badly left: only what is named as Banda names it, a version or a
+    /// fetch's `.<version>.<pid>` and its zip. The folder may be a link
+    /// (a test's, a Person's), and one that reaches the wrong place must
+    /// cost nothing: a link to `/` once took a home folder with it.
     fn drop_others(&self) {
         let Ok(entries) = std::fs::read_dir(&self.folder) else {
             return;
@@ -356,7 +369,7 @@ impl Chromium {
         for entry in entries.flatten() {
             let name = entry.file_name();
             let name = name.to_string_lossy();
-            if *name == self.pin.version {
+            if *name == self.pin.version || !fetched_by_banda(&name) {
                 continue;
             }
             let young = name.starts_with('.')
@@ -367,7 +380,9 @@ impl Chromium {
                 continue;
             }
             let path = entry.path();
-            let _ = if path.is_dir() {
+            // A link goes as a link: what it reaches stays.
+            let folder = entry.file_type().is_ok_and(|kind| kind.is_dir());
+            let _ = if folder {
                 std::fs::remove_dir_all(&path)
             } else {
                 std::fs::remove_file(&path)
@@ -674,6 +689,63 @@ pub(crate) mod tests {
             }
         });
         at
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn only_what_banda_fetched_goes_even_through_a_link_to_someone_elses_folder() {
+        // A test once linked `data/browser` to `/` (its Chromium was
+        // `/usr/bin/chromium`, three folders up from which is the root),
+        // and dropping the old versions took the Person's ~/.config.
+        let theirs = tempfile::tempdir().unwrap();
+        for folder in [".config/hypr", "home/someone", "1.0.0/old", ".9.9.9.42"] {
+            std::fs::create_dir_all(theirs.path().join(folder)).unwrap();
+        }
+        for file in ["notes.txt", ".1.0.0.7.zip"] {
+            std::fs::write(theirs.path().join(file), "x").unwrap();
+        }
+        let old = std::time::SystemTime::now() - 2 * STALE;
+        for leftover in [".9.9.9.42", ".1.0.0.7.zip"] {
+            let file = std::fs::File::options()
+                .read(true)
+                .open(theirs.path().join(leftover))
+                .unwrap();
+            file.set_modified(old).unwrap();
+        }
+        let data = tempfile::tempdir().unwrap();
+        std::os::unix::fs::symlink(theirs.path(), data.path().join("browser")).unwrap();
+
+        let body = zipped("linux64");
+        let chromium = Chromium::pinned(data.path(), pin("http://nowhere".into(), &body), None);
+        chromium.drop_others();
+
+        let mut left: Vec<_> = std::fs::read_dir(theirs.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        left.sort();
+        assert_eq!(
+            left,
+            [".config", "home", "notes.txt"],
+            "the old version and the stale fetch go, nothing else"
+        );
+        assert!(theirs.path().join(".config/hypr").is_dir());
+    }
+
+    #[test]
+    fn banda_names_its_versions_and_fetches_so() {
+        for ours in [
+            "156.0.8078.4",
+            ".156.0.8078.4.4242",
+            ".156.0.8078.4.4242.zip",
+        ] {
+            assert!(fetched_by_banda(ours), "{ours}");
+        }
+        for theirs in [
+            ".config", "home", "etc", ".", "..", "", "zip", ".zip", "v1.2", "1.2-x",
+        ] {
+            assert!(!fetched_by_banda(theirs), "{theirs}");
+        }
     }
 
     /// On a system that restricts nothing, whatever this one does.

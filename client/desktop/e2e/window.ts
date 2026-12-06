@@ -16,7 +16,7 @@ import {
 } from "node:fs"
 import { createRequire } from "node:module"
 import { availableParallelism, loadavg, tmpdir } from "node:os"
-import { dirname, join, resolve } from "node:path"
+import { basename, dirname, join, resolve } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 import {
   _electron as electron,
@@ -126,6 +126,22 @@ export const textOf = (file: string) =>
  */
 export const CHROMIUM = process.env.BANDA_CHROMIUM
 
+/**
+ * The `browser` folder BANDA_CHROMIUM's Chromium is in, for a test's
+ * engine to take as its own. That engine drops what the folder holds that
+ * is not its version, so it has to be a folder Banda fetched into:
+ * BANDA_CHROMIUM=/usr/bin/chromium is three folders below `/`, and once
+ * had a test's engine remove a Person's ~/.config.
+ */
+export function browserFolder(): string {
+  const folder = resolve(CHROMIUM!, "../../..")
+  if (basename(folder) !== "browser")
+    throw new Error(
+      `BANDA_CHROMIUM must be a Chromium Banda fetched, …/browser/<version>/<system>/<program>, and ${CHROMIUM} is not`
+    )
+  return folder
+}
+
 /** With `account`, the fake agent has one in the throwaway folders, signed
  * out. With `oldCli`, it runs a CLI that says 1.0.0 where its entry asks for
  * 2.0.0 at least. With `other`, a second fake Harness, "Other AI", is
@@ -154,7 +170,7 @@ export async function startWindow({
   if (browser) {
     // The window's own engine takes the Chromium's folder for its own.
     mkdirSync(join(dir, "data"), { recursive: true })
-    symlinkSync(resolve(CHROMIUM!, "../../.."), join(dir, "data/browser"))
+    symlinkSync(browserFolder(), join(dir, "data/browser"))
   }
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(dir, path)), { recursive: true })
