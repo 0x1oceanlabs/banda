@@ -11,6 +11,11 @@ export function progress(plan: TaskStep[] | undefined): PlanProgress | null {
   return {
     done: plan.filter((step) => step.state === "done").length,
     of: plan.length,
-    waits: plan.some((step) => step.state === "waits"),
+    waits: waiting(plan) !== undefined,
   }
+}
+
+/** The first step of `plan` that waits for the Person. */
+export function waiting(plan: TaskStep[] | undefined): TaskStep | undefined {
+  return plan?.find((step) => step.state === "waits")
 }

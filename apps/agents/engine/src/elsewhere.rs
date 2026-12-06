@@ -14,7 +14,7 @@
 //! and is never its Person's word (ADR 0083).
 
 use crate::counts;
-use crate::model::{ListedThread, Opener, TaskCard, TaskStepState, ThreadId, TurnId};
+use crate::model::{ListedThread, Opener, TaskCard, ThreadId, TurnId};
 use crate::rules;
 use crate::store;
 use crate::{Message, Sent, Target};
@@ -70,8 +70,7 @@ pub fn cards_of(
 ) -> Vec<TaskCard> {
     let kept = threads.iter().filter(|task| !task.is_archived());
     let card = |task: &ListedThread| {
-        let step = |state| task.thread.plan.iter().find(|step| step.state == state);
-        let plan = step(TaskStepState::Waits).or_else(|| step(TaskStepState::InProgress));
+        let plan = crate::plans::stands(&task.thread.plan);
         TaskCard {
             task: task.thread.id,
             title: counts::shown_title(task).to_owned(),

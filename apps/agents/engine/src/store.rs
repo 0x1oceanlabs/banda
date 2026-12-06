@@ -452,7 +452,7 @@ pub fn left(sql: &Connection) -> Result<Vec<Went>, Error> {
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
-fn json<T: Serialize>(value: &T) -> Result<String, Error> {
+pub(crate) fn json<T: Serialize>(value: &T) -> Result<String, Error> {
     Ok(serde_json::to_string(value)?)
 }
 
@@ -900,40 +900,6 @@ fn read_plan(row: &Row<'_>) -> rusqlite::Result<Vec<TaskStep>> {
     Ok(text
         .and_then(|text| serde_json::from_str(&text).ok())
         .unwrap_or_default())
-}
-
-/// Keeps `steps` as `thread`'s Plan, or none of it when there are none.
-pub fn set_plan(sql: &Connection, thread: ThreadId, steps: &[TaskStep]) -> Result<(), Error> {
-    let plan = (!steps.is_empty()).then(|| json(&steps)).transpose()?;
-    sql.execute(
-        "UPDATE agents_threads SET plan = ?2 WHERE id = ?1",
-        params![thread, plan],
-    )?;
-    Ok(())
-}
-
-/// The turn `thread`'s Plan was last kept in, until its Agent is reminded
-/// of it.
-pub fn plan_turn(sql: &Connection, thread: ThreadId) -> Result<Option<TurnId>, Error> {
-    Ok(sql.query_row(
-        "SELECT plan_turn FROM agents_threads WHERE id = ?1",
-        params![thread],
-        |row| row.get(0),
-    )?)
-}
-
-/// Keeps that `thread`'s Plan was kept in `turn`, or with none that its
-/// Agent was reminded of it.
-pub fn set_plan_turn(
-    sql: &Connection,
-    thread: ThreadId,
-    turn: Option<TurnId>,
-) -> Result<(), Error> {
-    sql.execute(
-        "UPDATE agents_threads SET plan_turn = ?2 WHERE id = ?1",
-        params![thread, turn],
-    )?;
-    Ok(())
 }
 
 pub fn thread(sql: &Connection, id: ThreadId) -> Result<Option<ThreadSummary>, Error> {
