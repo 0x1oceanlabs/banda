@@ -330,9 +330,10 @@ same PR.
 - **`banda tasks`, `ask`, `tell` and `wait`** are the verbs an Agent's
   tools have for other Tasks (ADR 0166, decision 8), over the same
   methods: `agents.tasks` (`--all` is `scope: person`), `agents.send`,
-  `agents.tell`, `agents.wait`. `--project` names the Task's Project
-  when it is another: under an Agent's pass the call runs in the
-  Agent's own Project and carries it; a Person's runs in it. A Person's
+  `agents.tell`, `agents.wait`. For `ask`, `tell` and `wait`,
+  `--project` names the Task's Project when it is another: under an
+  Agent's pass the call runs in the Agent's own Project and carries it;
+  a Person's runs in it, over the one their terminal names. A Person's
   `ask` is their message in the Task; `tell` and `wait` are an Agent's,
   until a named pass gives an Agent outside Banda a name.
 - **`banda call <method> ['<params>']`** takes the method's parameters

@@ -265,14 +265,16 @@ enum Command {
     Ask {
         #[command(flatten)]
         task: ToTask,
-        /// What to ask it.
+        /// What to ask it, as one argument.
+        #[arg(allow_hyphen_values = true)]
         text: String,
     },
     /// Tells a Task what asks for no reply, as an Agent's `tell` tool does.
     Tell {
         #[command(flatten)]
         task: ToTask,
-        /// What to tell it.
+        /// What to tell it, as one argument.
+        #[arg(allow_hyphen_values = true)]
         text: String,
     },
     /// Has Banda tell an Agent's Task as a turn of another ends, once, as
@@ -1195,19 +1197,20 @@ async fn print_call(
 }
 
 /// Calls `method`, an Agent's road to another Task, for `task`, with
-/// `text` when it carries words. It runs where the caller is: the
-/// Project its terminal names, or an Agent's own; the Task's Project
-/// goes with it, and is where a Person whose terminal names none is.
+/// `text` when it carries words. An Agent's runs in its own Project,
+/// and the Task's Project goes with it; a Person's runs in the Task's
+/// Project, the one they name or their terminal's.
 async fn to_task(
     places: &Places,
     method: &str,
     ToTask { task, project }: ToTask,
     text: Option<String>,
 ) -> Result<(), Failure> {
-    // Under an Agent's pass, a call that names no Project is in its own.
+    // An Agent calls in its own Project, which its pass names when its
+    // shell does not; a Person in the one they name.
     let agent = client::Pass::from_env()?.is_some();
     let named = project.filter(|_| !agent);
-    let here = banda_kernel::project_from_env().or(named);
+    let here = named.or_else(banda_kernel::project_from_env);
     let params = json!({ "task": task, "project": project, "text": text });
     print_call(places, method, here, CommandId::new(), params).await
 }
