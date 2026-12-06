@@ -1,0 +1,76 @@
+---
+status: accepted
+date: 2026-12-06
+---
+
+# An Agent of a trusted Project manages as its Person does
+
+_It serves [what we build](../what-we-build.md), principle 2: whatever
+the Person does with a button, an Agent does with the same call. It
+changes ADR 0083, decisions 2 and 3, for a trusted Project, and the
+kernel's rule in `kernel/src/access.rs`._
+
+Roma, on 2026-12-06 (translated): "if I trust the Agent, it must be able
+to change the settings. I am against the Person leaving the chat to go
+into some settings and dig through menus. I want everything to work
+through Agents." He said it after an Agent asked him twice, in one Task,
+to do by hand what it could not: switch Settings → Projects → banda →
+New Tasks → Copy, and delete a Task it had started for a test.
+
+## Where it stands
+
+`access::decide` gives an Agent the rights `Read` and `Write` of its
+Project's work, and refuses it `Manage` ("An Agent may not change the
+Project itself"), `Decide` and `Run`. Its pass is walled to its own
+Project (ADR 0083, decision 2). So an Agent can change Banda's own
+settings through the engine (`settings_set`, `keys_bind`), yet not its
+Project's settings, a Task's deletion, a Copy, or another Project.
+
+A Project is trusted or not, by the Person's gesture alone (ADR 0083,
+decision 5). Trust today says only what a Harness loads from the
+Project's folder, and that its Agents get the Person's GitHub token.
+
+## Decision
+
+Roma's choices of 2026-12-06, asked in the chat:
+
+1. **In a trusted Project, an Agent has `Manage`.** It changes what the
+   Person changes: the Project's settings (what new Tasks start in,
+   its name), its Tasks (archive, delete, move), its Copies, its
+   Agents. A Project not trusted stays as today: its Agents read and
+   write its work, and manage nothing.
+2. **Its reach is all the Person's Projects.** An Agent of a trusted
+   Project may make, change and remove any Project of its Person, as
+   the Person may. Its pass names its own Project still: what it does
+   with no Project named acts there, and a call names another to reach
+   it. This lifts decision 2's wall, for an Agent of a trusted Project
+   only.
+3. **Trust stays the Person's.** Making a Project trusted or not trusted
+   is a gesture on one of the Person's devices, never an Agent's call:
+   the one thing that widens an Agent's rights is not the Agent's to
+   do.
+4. **What an Agent changes names it.** A change it makes is recorded as
+   its, with its Agent and Task, as every record is (principle 1). The
+   window shows a setting an Agent changed as it shows the Person's,
+   with no prompt.
+
+## Not decided here
+
+- **`Decide`**: whether an Agent of a trusted Project may answer a
+  Question another Agent asked the Person. Roma did not keep it for the
+  Person, nor give it: it waits for his word.
+- **Proposals** (ADR 0083, decision 3): what an Agent writes into the
+  Person's data, as a key line or an MCP server of the host's, still
+  reaches the Person as a Call to accept, until Roma says otherwise.
+- **`Run`**: an Agent runs programs through its Harness, as now.
+
+## Plan
+
+1. `access::decide` takes whether the caller's Project is trusted:
+   `Manage` for an Agent there. Its test lists each right for an Agent
+   in a trusted Project and in one not trusted.
+2. The pass of an Agent of a trusted Project may name another Project
+   in a call; the kernel's Project wall test says so.
+3. Each `Manage` method an Agent needs has its tool or its `banda call`
+   (a Project's settings, deleting a Task), and the Banda skill says
+   that the Agent does it, and never sends its Person to a menu.
