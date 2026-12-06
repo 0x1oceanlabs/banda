@@ -216,17 +216,7 @@ test("a machine joined lets in the Person's devices from the others, and its own
           },
         ],
       }),
-      // Handed harbor once before, by a device it is there no more.
-      paired("tablet", "arc", {
-        machines: [
-          {
-            name: "harbor",
-            host_key: "key-of-harbor",
-            door: "https://harbor.ts.net",
-            device: "gone@harbor" as PairedDevice["id"],
-          },
-        ],
-      }),
+      paired("tablet", "arc"),
       // This window is arc's: one key at every door.
       paired("this-window", "arc", { kind: "desktop", here: true }),
       paired("arc-browser", "arc", { kind: "browser" }),
@@ -261,27 +251,38 @@ test("a machine joined lets in the Person's devices from the others, and its own
   // nothing of harbor's but its window goes out.
   expect(devbox.adds()).not.toContain("tablet")
   expect(arc.adds()).not.toContain("colleague-phone")
-  // Each is handed where else it is paired: the phone keeps devbox on
-  // arc, which serves no door to hand; the tablet's old harbor goes for
-  // the one it is now.
+  // Each is handed where else it is paired now, and each machine keeps
+  // it beside what it had (`devices.hand`): devbox serves no door, so
+  // none hands it.
   expect(handsOf(arc.command)).toEqual({
-    "phone@arc": ["harbor", "devbox"],
+    "phone@arc": ["harbor"],
     "tablet@arc": ["harbor"],
     "arc-browser@arc": ["harbor"],
     "harbor-window@arc": ["harbor"],
   })
-  const tablet = arc.command.mock.calls.find(
-    ([method, params]) =>
-      method === "devices.hand" &&
-      (params as { device: string }).device === "tablet@arc"
-  )![1] as { machines: { device: string }[] }
-  expect(tablet.machines).toEqual([
-    expect.objectContaining({ device: "tablet@harbor" }),
-  ])
   expect(handsOf(harbor.command)).toMatchObject({
     "phone@harbor": ["arc"],
     "harbor-window@harbor": ["arc"],
   })
+})
+
+test("a machine's window on some of the others, as after one did not answer, is let in on the rest", async () => {
+  const arc = holding(
+    "arc",
+    [paired("harbor-window", "arc", { kind: "desktop", here: true })],
+    "https://arc.ts.net"
+  )
+  const devbox = holding("devbox", [], "https://devbox.ts.net")
+  const harbor = holding(
+    "harbor",
+    [paired("harbor-window", "harbor", { kind: "desktop", here: true })],
+    "https://harbor.ts.net"
+  )
+  expect(await bringIn(harbor.at, [arc.at, devbox.at])).toMatchObject({
+    sent: ["harbor-window"],
+  })
+  expect(devbox.adds()).toEqual(["harbor-window"])
+  expect(arc.adds()).toEqual([])
 })
 
 test("a machine that does not answer is named and lets nothing in, and one that refuses says why in its words", async () => {

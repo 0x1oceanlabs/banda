@@ -38,37 +38,38 @@ export function useReached(engine: Engine): readonly Reached[] {
   const here = useHereNamed()?.name ?? THIS_COMPUTER
   const live = useHostsBy(liveNamed, sameEach)
   return useMemo(
-    () => [
-      { engine, name: here },
-      ...live.map((one) => {
-        const [key, name] = one.split("\n") as [string, string]
-        return { engine: hosts.engine(key), name }
-      }),
-    ],
+    () => reachedOf(hosts, engine, here, live),
     [engine, hosts, here, live]
   )
 }
 
-/** The machines `hosts` reaches now, this one first, by `engine` and
- * `here`, its name: as `useReached`, read once, as when what a window
- * does outlives its screen. */
-export function reachedNow(
-  hosts: KeptHosts,
-  engine: Engine,
-  here = THIS_COMPUTER
-): Reached[] {
-  return [
-    { engine, name: here },
-    ...liveNamed(hosts.get()).map((one) => {
-      const [key, name] = one.split("\n") as [string, string]
-      return { engine: hosts.engine(key), name }
-    }),
-  ]
+/** Every machine `hosts` has now, away ones too, this one first by
+ * `engine`: as `useReached`, read once, as when what a window does
+ * outlives its screen. One away fails at once, which names it. */
+export function reachedNow(hosts: KeptHosts, engine: Engine): Reached[] {
+  const here = hosts.hereNamed.get()?.name ?? THIS_COMPUTER
+  return reachedOf(hosts, engine, here, hosts.get().map(namedOf))
 }
 
-/** Each live host's key and the name the window shows it by, as one
- * word a store compares. */
+/** This machine, by `engine` and its name `here`, then each host of
+ * `named` (`namedOf`). */
+const reachedOf = (
+  hosts: KeptHosts,
+  engine: Engine,
+  here: string,
+  named: readonly string[]
+): Reached[] => [
+  { engine, name: here },
+  ...named.map((one) => {
+    const [key, name] = one.split("\n") as [string, string]
+    return { engine: hosts.engine(key), name }
+  }),
+]
+
+/** A host's key and the name the window shows it by, as one word a
+ * store compares. */
+const namedOf = (one: Shown) => `${one.name}\n${one.named?.name ?? one.name}`
+
+/** Each live host, as `namedOf` says it. */
 const liveNamed = (hosts: readonly Shown[]): string[] =>
-  hosts
-    .filter((one) => one.state.state === "live")
-    .map((one) => `${one.name}\n${one.named?.name ?? one.name}`)
+  hosts.filter((one) => one.state.state === "live").map(namedOf)

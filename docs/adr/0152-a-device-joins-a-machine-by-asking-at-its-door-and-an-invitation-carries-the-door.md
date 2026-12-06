@@ -297,16 +297,20 @@ invite` prints one.
   Once a machine Add a machine added answers, by its door or by ssh,
   the window lets in there each device paired on a machine it reaches
   and not there, as a phone, a browser or another machine's window; and
-  that machine's own window, and nothing else of it, on the others,
-  where it is on none, as a device someone else paired there is not the
-  Person's to spread (`bringIn`, `client/web/src/devices/asking.ts`).
-  Each so let in is handed, on every machine where it is paired, the
-  others' doors; what it was handed before stays, but for a machine
-  reached now where it is not paired, and 16 at most, as the engine
-  takes (`hand`, for Allow too). Between the other machines nothing
-  changes: a device the Person let in on one alone stays so. Add's line
-  says whom it let in, which machines did not answer, and which refused,
-  in their words. It is the window's work: closed before the machine
-  answers, nothing is let in.
+  that machine's own window, and nothing else of it, on each of the
+  others that lacks it, as a device someone else paired there is not the
+  Person's to spread; which is the Person's stays a guess until the
+  Person key (`bringIn`, `client/web/src/devices/asking.ts`). Each so
+  let in is handed, on every machine where it is paired, the others'
+  doors, by the step Allow and an invitation take too (`pairOn`).
+  `devices.hand` now keeps what a device was handed before: a machine
+  handed again by its host key is as handed now, one not handed now
+  stays, and past 16 the oldest go, in the engine. Between the other
+  machines nothing changes: a device the Person let in on one alone
+  stays so. Add's line says whom it let in, which machines did not
+  answer, away ones too, and which refused, in their words. It is the
+  window's work, from Settings' Add alone: closed before the machine
+  answers, nothing is let in, and a machine added another way is not
+  joined so.
   - Not yet: a desktop takes the machines it is handed, as a browser
     does (the second half).

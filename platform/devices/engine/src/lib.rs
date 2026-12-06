@@ -433,8 +433,9 @@ impl Paired {
         Ok(device)
     }
 
-    /// Keeps the other machines `device` was let in on, in place of those
-    /// it had.
+    /// Keeps other machines `device` was let in on, beside those it had
+    /// (ADR 0152, decision 6): one handed again by its host key is as
+    /// handed now, and past the most the oldest go.
     fn hand(&self, device: DeviceId, machines: Vec<Machine>) -> Result<PairedDevice, Refusal> {
         if machines.len() > MACHINES_MOST {
             return Err(Refusal::invalid(format!(
@@ -466,7 +467,14 @@ impl Paired {
         else {
             return Err(Refusal::not_found("This machine has no such device."));
         };
-        one.machines = machines;
+        // A machine handed again is as handed now; one not handed now
+        // stays, as a window hands only the machines it reaches; past the
+        // most, the oldest go.
+        one.machines
+            .retain(|had| machines.iter().all(|now| now.host_key != had.host_key));
+        one.machines.extend(machines);
+        let over = one.machines.len().saturating_sub(MACHINES_MOST);
+        one.machines.drain(..over);
         let handed = one.clone();
         self.keep(known)?;
         Ok(handed)
@@ -1033,8 +1041,9 @@ banda_kernel::methods! {
         /// the link joins as the Person: give it only to a device of
         /// theirs.
         command invite(Nothing) -> Invitation, Manage;
-        /// Hands a device the other machines it was let in on, in place
-        /// of those it had: it reads them in its own record
+        /// Hands a device other machines it was let in on: a machine
+        /// handed again is as handed now, those not handed now stay, and
+        /// past 16 the oldest go. It reads them in its own record
         /// (`devices.list`) and reaches each at its door, and the page
         /// this machine serves may connect there.
         command hand(Hand) -> PairedDevice, Manage;
@@ -1806,7 +1815,7 @@ mod tests {
         let phone = paired.add(add(&key, "iPhone"), None).unwrap();
         let machine = |name: &str, door: &str| Machine {
             name: name.to_owned(),
-            host_key: URL_SAFE_NO_PAD.encode([9; 32]),
+            host_key: URL_SAFE_NO_PAD.encode([name.len() as u8; 32]),
             door: door.to_owned(),
             device: DeviceId::new(),
         };
@@ -1827,9 +1836,24 @@ mod tests {
         // Kept: an engine that starts again reads them.
         let again = Paired::open(state.path(), PersonId::new()).unwrap();
         assert_eq!(again.listed()[0].machines.len(), 2);
-        // Handed anew, those it had go.
-        paired.hand(phone.id, vec![devbox]).unwrap();
-        assert_eq!(paired.handed_doors(), ["devbox.example.ts.net"]);
+        // Handed again, a machine is as handed now, and those not handed
+        // now stay: a window hands only the machines it reaches.
+        let moved = machine("devbox", "https://devbox.example.ts.net:8443");
+        paired.hand(phone.id, vec![moved]).unwrap();
+        assert_eq!(
+            paired.handed_doors(),
+            ["devbox.example.ts.net:8443", "m1pro.example.ts.net:8443"]
+        );
+        // Past the most, the oldest go.
+        let many: Vec<Machine> = (0..MACHINES_MOST)
+            .map(|at| Machine {
+                host_key: URL_SAFE_NO_PAD.encode([100 + at as u8; 32]),
+                ..machine("m", &format!("https://m{at}.example.ts.net"))
+            })
+            .collect();
+        let full = paired.hand(phone.id, many).unwrap();
+        assert_eq!(full.machines.len(), MACHINES_MOST);
+        assert_eq!(full.machines[0].door, "https://m0.example.ts.net");
         // A door that is no plain https address goes into no policy.
         for door in [
             "http://devbox.example.ts.net",
