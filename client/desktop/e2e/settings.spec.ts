@@ -1161,7 +1161,9 @@ test("Settings → Tiling shows the Flow, the widths and the rules and writes ti
   await find(settings, "columns.snap")
   await expect(settings.locator('[data-key="columns.default"]')).toHaveCount(0)
   await toSection(settings, "Agents")
-  await expect(settings.getByRole("heading", { name: "Agents" })).toBeVisible()
+  await expect(
+    settings.getByRole("heading", { name: "Agents", exact: true })
+  ).toBeVisible()
   await expect(settings.locator('[data-key="flow"]')).toHaveCount(0)
 
   // The search finds the Flow in the Tiling's section.
