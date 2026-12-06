@@ -2,8 +2,12 @@
 //! across its turns, which its Agent keeps with `plan` and its Person sees
 //! beside the Task. It calls no one and changes nothing of the Task's
 //! state: it says where long work stands.
+//!
+//! A Plan a turn ended without may say what is no longer so. Banda starts
+//! no turn for that: the Agent reads a line of it before the next message
+//! it gets, once, until it keeps the Plan again ([`reminder`]).
 
-use crate::model::{Fact, TaskStep, TaskStepState};
+use crate::model::{Fact, TaskStep, TaskStepState, ThreadId};
 use crate::notes::one_line;
 use crate::rules::to_thread::own_thread;
 use crate::{emit, store};
@@ -31,7 +35,7 @@ pub struct PlanAsk {
 
 /// Keeps `steps` as the Plan of the Agent's own Task, and answers the
 /// Plan it has now; with none, only answers it. A Plan that is the same
-/// writes nothing.
+/// says no fact: it is only kept as it stands.
 pub fn plan(
     tx: &mut Tx<'_>,
     agent: AgentId,
@@ -45,6 +49,13 @@ pub fn plan(
         return Ok(kept);
     };
     let steps = checked(steps)?;
+    // Kept in the turn that runs, or after the last that ended: the same
+    // Plan said again is kept too, as it still stands.
+    let turn = match store::running(tx.sql(), thread)? {
+        Some(turn) => Some(turn.id),
+        None => store::latest_ended(tx.sql(), thread)?,
+    };
+    store::set_plan_turn(tx.sql(), thread, turn)?;
     if steps == kept {
         return Ok(kept);
     }
@@ -55,6 +66,36 @@ pub fn plan(
     };
     emit(tx, Participant::Agent(agent), thread, &fact)?;
     Ok(steps)
+}
+
+/// What the Agent reads before a message when the last turn ended without
+/// the Plan.
+const REMINDER: &str = "Your Task's Plan was not updated in your last turn, and your Person \
+     sees it beside the Task: say with the `plan` tool where it stands now.";
+
+/// `text` as the Agent of `thread` reads it at the start of a turn: after
+/// a line about its Plan, when the Plan has steps not done and the last
+/// turn that ended was not the one it was kept in. Once: the next comes
+/// only after the Agent keeps the Plan again.
+pub fn reminder(tx: &mut Tx<'_>, thread: ThreadId, text: &str) -> Result<String, Error> {
+    let sql = tx.sql();
+    let (Some(kept), Some(ended)) = (
+        store::plan_turn(sql, thread)?,
+        store::latest_ended(sql, thread)?,
+    ) else {
+        return Ok(text.to_owned());
+    };
+    if kept == ended {
+        return Ok(text.to_owned());
+    }
+    let open = store::thread(sql, thread)?
+        .is_some_and(|summary| summary.plan.iter().any(|s| s.state != TaskStepState::Done));
+    store::set_plan_turn(sql, thread, None)?;
+    Ok(if open {
+        format!("{REMINDER}\n\n{text}")
+    } else {
+        text.to_owned()
+    })
 }
 
 /// `steps` with each line trimmed, when they make a Plan; why not, when

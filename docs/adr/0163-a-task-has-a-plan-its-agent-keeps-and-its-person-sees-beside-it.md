@@ -66,6 +66,11 @@ in `~/Banda/artifacts/task-plan`, are marked _decided_.
    and the Question's. The Plan is where the Person looks, not what
    calls them.
 
+   Nor does Banda start a turn to have it kept (Roma, 2026-12-06). A
+   Plan with steps not done, which the last turn ended without, may say
+   what is no longer so: its Agent reads a line of that before the next
+   message it gets, once, until it keeps the Plan again.
+
 7. **The tool's words and the Banda skill say when.** For work of
    several steps that outlasts a turn, agreed with the Person or plain
    from what they asked. Not for every Task, and not in place of the
