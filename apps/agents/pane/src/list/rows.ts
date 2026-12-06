@@ -32,6 +32,7 @@ import { markOf } from "./marks"
 import { threadPane } from "../ThreadPane"
 import { workWords } from "../thread/subagents"
 import { endedNote } from "../thread/crew"
+import { progress } from "../thread/plan"
 
 /** The agents module's actions a toast's buttons run (index.ts). */
 export const ANSWER = "agents.answer"
@@ -101,6 +102,7 @@ export function listedOf(
           ? (endedOf(thread) ?? latest?.note)
           : undefined
   const asker = mark === "asking" ? thread.asking[0]?.asker : undefined
+  const planned = progress(thread.plan)
   const answers = project ? answersOf(thread, mark, project) : []
   // A Thread is titled by its first message: that says nothing new.
   const line = thread.message?.split("\n", 1)[0].trim()
@@ -132,6 +134,7 @@ export function listedOf(
       ? { limitUntil: thread.limit_until }
       : {}),
     ...(thread.changed_lines ? { changedLines: thread.changed_lines } : {}),
+    ...(planned ? { plan: planned } : {}),
     ...(thread.subagents || thread.crew
       ? { subagents: subagentsOf(thread.subagents, thread.crew) }
       : {}),

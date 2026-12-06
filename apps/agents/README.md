@@ -449,7 +449,9 @@ PR.
   change, and the Task's view and the list's row carry it. It calls no
   one and wakes nothing. The Pane draws it as the details card's first
   section (`thread/TaskPlan.tsx`); where the card is not beside the messages,
-  its button says the count (`thread/plan.ts`). A Harness's own list of
+  its button says the count (`thread/plan.ts`), and so does the Task's
+  row in the sidebar, before its time (`list/rows.ts`, the card's `plan`
+  slot). A Harness's own list of
   one turn is Steps, below.
 - **An Agent's Steps** for its turn are one entry whose steps follow the
   Harness: each plan it sends replaces the steps, and an empty one clears

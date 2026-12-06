@@ -313,6 +313,21 @@ describe("line 2's words (decision 8, spec §2.6)", () => {
     expect(working.lines[1]).toEqual({ left: [{ kind: "works" }], right: [] })
   })
 
+  test("a Task with a Plan says how far it is before its time, at every size, and in words (ADR 0163)", () => {
+    const plan = { done: 2, of: 5, waits: true }
+    const planned = card(row("working", { mark: "working", plan }))
+    expect(planned.lines[0].right).toEqual([
+      { kind: "plan", ...plan },
+      { kind: "time" },
+    ])
+    expect(spokenOf(planned, NOW).description).toContain(
+      "Plan 2 of 5, a step waits for you"
+    )
+    expect(card(row("working", { mark: "working" })).lines[0].right).toEqual([
+      { kind: "time" },
+    ])
+  })
+
   test("a Thread that links a pull request shows its chip on the right in the diff's place: its number and how its checks stand; Failed shows nothing (F2)", () => {
     const changedLines = { added: 38, removed: 9 }
     const pulls = [pull(1061, { checks: "passing" })]

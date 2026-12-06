@@ -382,6 +382,9 @@ export type Listed = {
    * which its card shows as "+38 −9" (ADR 0098, decision 8). None when
    * that work changed no line. */
   changedLines?: ChangedLines
+  /** How far its Plan is (ADR 0163): its card says it before its time,
+   * "2/5". None while it has no Plan. */
+  plan?: PlanProgress
   /** The pull requests it links, the most urgent first, as the pulls App
    * lists them (ADR 0076): its card shows them on line 2's right (ADR
    * 0098, decision 8). The App's item on a Thread carries them, and the
@@ -587,3 +590,8 @@ export type WatchProps = {
 export type Watch = {
   Watch: ComponentType<WatchProps>
 }
+
+/** How far a Task's Plan is (ADR 0163): how many of its steps are done,
+ * and whether one waits for the Person, which gives the count the
+ * attention's colour. */
+export type PlanProgress = { done: number; of: number; waits: boolean }

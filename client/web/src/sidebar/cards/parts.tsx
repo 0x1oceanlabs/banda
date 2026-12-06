@@ -127,6 +127,30 @@ export function Diff({ added, removed }: { added: number; removed: number }) {
   )
 }
 
+/** How far a Task's Plan is, "2/5" (ADR 0163): in the diff's grey, and
+ * in the attention's colour while a step waits for the Person. */
+export function PlanCount({
+  done,
+  of,
+  waits,
+}: {
+  done: number
+  of: number
+  waits: boolean
+}) {
+  return (
+    <span
+      data-plan=""
+      className={cn(
+        "shrink-0 text-meta tabular-nums",
+        waits ? "font-medium text-attention" : "text-muted-foreground/60"
+      )}
+    >
+      {done}/{of}
+    </span>
+  )
+}
+
 /** The colour of a pull request's glyph, as its need's on the bar (ADR
  * 0076, decision 3); one that landed keeps the text's. */
 const GLYPH_COLOUR: Readonly<Partial<Record<PullState, string>>> = {
