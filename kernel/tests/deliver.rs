@@ -48,7 +48,11 @@ impl Module for Mail {
                 let id: CommandId = decode(params["id"].clone())?;
                 let at = params["at"].as_str().unwrap_or("take").to_owned();
                 let text = params["text"].clone();
-                let author = call.participant();
+                // Or as someone else, as a module may name the author.
+                let author = match params.get("as") {
+                    Some(person) => Participant::Person(decode(person.clone())?),
+                    None => call.participant(),
+                };
                 (call.project())
                     .deliver(to, id, &at, author, json!({ "text": text }))
                     .await
@@ -191,17 +195,10 @@ async fn only_a_method_that_takes_it_and_another_project_get_a_carried_command()
     let gone = json!({ "to": ProjectId::new(), "id": CommandId::new(), "text": "x" });
     let gone = send(&kernel, agent, &here, gone).await.unwrap_err();
     assert_eq!(gone.message, "There is no such Project on this computer.");
-    // Another Person's Agent has no rights in the owner's Project.
-    let stranger = Participant::Person(PersonId::new());
-    let by_stranger = kernel
-        .call(
-            stranger,
-            "mail.send",
-            Some(here.id),
-            Some(CommandId::new()),
-            to(&there, "take"),
-        )
-        .await;
-    assert!(by_stranger.is_err());
+    // Its author's rights there decide: another Person has none.
+    let mut stranger = to(&there, "take");
+    stranger["as"] = json!(PersonId::new());
+    let refused = send(&kernel, agent, &here, stranger).await.unwrap_err();
+    assert_eq!(refused.code, banda_kernel::Code::Forbidden);
     assert!(mail.taken.lock().unwrap().is_empty());
 }

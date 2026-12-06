@@ -1132,8 +1132,16 @@ impl ModuleProject {
             .and_then(|machine| machine.projects.as_ref()?.upgrade())
             .ok_or_else(|| Refusal::invalid("This machine reaches no other Project."))?;
         let there = crate::kernel::open_in(&projects, to).await?;
-        let _moving = there.moving.clone().read_owned().await;
-        let _reached = there.reached.clone().read_owned().await;
+        // Taken without waiting: the call that delivers holds its own
+        // Project's, and two Projects that deliver to each other while
+        // both change would each wait for the other.
+        let busy = |_| {
+            Refusal::app_unavailable(
+                "That Project moves or changes its Apps now: send it again in a moment.",
+            )
+        };
+        let _moving = there.moving.clone().try_read_owned().map_err(busy)?;
+        let _reached = there.reached.clone().try_read_owned().map_err(busy)?;
         if there.removed() {
             return Err(crate::kernel::no_project());
         }

@@ -2587,7 +2587,7 @@ fn send(
             if let Some((Opener::Asked, from)) = by {
                 let (asks, waiting) = (
                     store::asks(tx.sql(), id)?,
-                    store::waiting_for(tx.sql(), from)?,
+                    elsewhere::waiting(tx.sql(), from)?,
                 );
                 rules::to_thread::may_write(from, id, &title, asks, &waiting)?;
             }
