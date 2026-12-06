@@ -46,6 +46,21 @@ export async function allow(
   others: readonly Reached[] = []
 ): Promise<{ device: PairedDevice; missed: string[] }> {
   const device = await at.engine.command("devices.allow", { code })
+  return { device, missed: await spread(at, device, others) }
+}
+
+/**
+ * Pairs `device`, which the machine `at` let in, on each of `others` by
+ * the key it proved there, and hands it, on each machine it joined, the
+ * others it joined (`hand`), as Allow does and as an invitation's join
+ * does (ADR 0152, decision 6). Says the machines of `others` that did
+ * not pair it: it asks at each of those again.
+ */
+export async function spread(
+  at: Reached,
+  device: PairedDevice,
+  others: readonly Reached[]
+): Promise<string[]> {
   const { key, name, kind, origin } = device
   const paired = await Promise.allSettled(
     others.map(({ engine }) =>
@@ -60,12 +75,9 @@ export async function allow(
     }),
   ]
   if (joined.length > 1) await hand(joined)
-  return {
-    device,
-    missed: others
-      .filter((_, i) => paired[i]!.status === "rejected")
-      .map(({ name }) => name),
-  }
+  return others
+    .filter((_, i) => paired[i]!.status === "rejected")
+    .map(({ name }) => name)
 }
 
 /** Hands a device, on each machine it `joined`, the others of them, as

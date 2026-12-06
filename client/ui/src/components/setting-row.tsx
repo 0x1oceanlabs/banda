@@ -24,28 +24,34 @@ export function Rows({ children }: { children: ReactNode }) {
 }
 
 /** A group of rows under its title, if it has one, and beside it whose
- * copy the group is, where that is not as its file says under the rows. */
+ * copy the group is, where that is not as its file says under the rows;
+ * at the title's end, what acts on the group as a whole, as Invite. */
 export function Group({
   title,
   whose,
+  action,
   children,
 }: {
   title?: string
   whose?: ReactNode
+  action?: ReactNode
   children: ReactNode
 }) {
   return (
     <div className="flex flex-col gap-1.5">
       {title && (
-        <h2 className="flex flex-wrap items-center gap-x-1.5 px-1 text-meta font-medium text-muted-foreground">
-          {title}
-          {whose && (
-            <>
-              <span aria-hidden>·</span>
-              <span className="font-normal">{whose}</span>
-            </>
-          )}
-        </h2>
+        <div className="flex items-center gap-2 px-1">
+          <h2 className="flex flex-1 flex-wrap items-center gap-x-1.5 text-meta font-medium text-muted-foreground">
+            {title}
+            {whose && (
+              <>
+                <span aria-hidden>·</span>
+                <span className="font-normal">{whose}</span>
+              </>
+            )}
+          </h2>
+          {action}
+        </div>
       )}
       <Rows>{children}</Rows>
     </div>
