@@ -237,6 +237,9 @@
   --app-scrollbar-width: 6px;
   --app-scrollbar-thumb: var(--border);
   --app-scrollbar-thumb-hover: var(--muted-foreground);
+  /* How far what scrolls fades out at an end with more beyond it, in
+     place of a line (the ScrollArea's). */
+  --scroll-fade: 1.5rem;
   /* The Mark's looks that do not call, as a Thread's mark draws them (ADR
      0099, decision 10), worked out from the text's tokens: black on white
      weighs more than white on dark, so on a light theme open is the text
