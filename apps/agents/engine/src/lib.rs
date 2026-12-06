@@ -176,6 +176,8 @@ pub struct Agents {
     swept: Arc<std::sync::Mutex<std::collections::HashSet<banda_kernel::ProjectId>>>,
     /// The roads a move's job takes, which the engine gives.
     carries: moving::Carries,
+    /// What this machine is called, which a session is told (ADR 0165).
+    named: Option<tokio::sync::watch::Receiver<banda_kernel::Named>>,
 }
 
 /// How an Agent reaches Banda from its session: the engine's own program
@@ -187,6 +189,9 @@ pub struct Pipe {
     pub program: PathBuf,
     /// Where the engine's API listens: `ws://127.0.0.1:<port>/ws`.
     pub engine: String,
+    /// Banda's facts, which a session that reaches Banda is told before
+    /// where its Task is (ADR 0165): the skill's brief.
+    pub facts: &'static str,
 }
 
 impl Pipe {
@@ -248,6 +253,7 @@ impl Agents {
                 None,
                 working.clone(),
                 offers.clone(),
+                None,
             )),
             offers,
             idle: IDLE,
@@ -260,7 +266,18 @@ impl Agents {
             moves: Arc::default(),
             swept: Arc::default(),
             carries: moving::Carries::new(),
+            named: None,
         }
+    }
+
+    /// Tells each session what this machine is called, as `named` says it
+    /// now (ADR 0165, decision 3).
+    pub fn named(self, named: tokio::sync::watch::Receiver<banda_kernel::Named>) -> Self {
+        Self {
+            named: Some(named),
+            ..self
+        }
+        .live_again()
     }
 
     /// A Task's move takes the roads `carries` has, this engine's own
@@ -347,6 +364,7 @@ impl Agents {
             self.pipe.clone(),
             self.working.clone(),
             self.offers.clone(),
+            self.named.clone(),
         ));
         self
     }

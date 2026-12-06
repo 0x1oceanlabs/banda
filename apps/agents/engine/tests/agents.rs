@@ -1221,6 +1221,7 @@ async fn an_agents_shell_gets_a_pass_walled_to_its_project() {
     let pipe = Pipe {
         program: PathBuf::from("/bin/banda"),
         engine: engine.to_owned(),
+        facts: "# Banda",
     };
     let fake = harnesses_with(&[("FAKE_AGENT_SHELLS", shells.to_str().unwrap())]);
     // Idle long enough that the opened session, and with it its pass, is
@@ -1249,13 +1250,18 @@ async fn an_agents_shell_gets_a_pass_walled_to_its_project() {
     assert_ne!(session, process, "a Task's session has its own");
     assert_eq!(thread_of(&session), thread, "which names its Task");
     assert_eq!(thread_of(&process), Value::Null, "and the process's none");
+    // Its Agent is told Banda's facts, then where its Task is (ADR 0165).
+    let facts = opened["told"].as_str().expect("a system prompt");
+    let where_ = "# Banda\n\n## Where this Task is\n\nThis Task is in your Person's Project ";
+    assert!(facts.starts_with(where_), "{facts}");
 
     // A session aside, as for a title, is no Thread's: its shell has the
-    // process's.
+    // process's, and it is told nothing of Banda's.
     world.suggest_title(&thread).await.unwrap();
     let aside = told();
     assert_eq!(walled(&aside["process"]), process);
     assert_eq!(aside["session"], Value::Null);
+    assert_eq!(aside["told"], Value::Null);
 
     tokio::time::sleep(Duration::from_millis(1500)).await;
     let (_, (resumed_as, _)) = ask_session(&world, Some(&thread)).await;
@@ -1269,6 +1275,7 @@ async fn an_agents_shell_gets_a_pass_walled_to_its_project() {
     let again = walled(&resumed["session"]);
     assert_ne!(again, session, "a session opened again gets a new one");
     assert_eq!(thread_of(&again), thread, "for the same Task");
+    assert_eq!(resumed["told"], facts, "and is told again as it resumes");
 }
 
 /// Sends `text` in a new Thread and waits for its turn to fail.
@@ -9281,6 +9288,7 @@ async fn the_pass_of_a_session_in_a_copy_names_its_copy() {
     let pipe = Pipe {
         program: PathBuf::from("/bin/banda"),
         engine: "ws://127.0.0.1:4000/ws".to_owned(),
+        facts: "# Banda",
     };
     let fake = harnesses_with(&[("FAKE_AGENT_SHELLS", shells.to_str().unwrap())]);
     let agents = (Agents::new(fake).piped(pipe)).idle_after(Duration::from_secs(5));
@@ -9292,8 +9300,12 @@ async fn the_pass_of_a_session_in_a_copy_names_its_copy() {
     };
     let (_, view) = world.finish_in_a_copy("hello").await;
     let name = view.thread.copy.clone().expect("its Copy");
-    assert_eq!(copy_of("session"), Some(name));
+    assert_eq!(copy_of("session"), Some(name.clone()));
     assert_eq!(copy_of("process"), None);
+    // Its Agent is told so (ADR 0165, decision 3).
+    let told: Value = serde_json::from_slice(&std::fs::read(&shells).unwrap()).unwrap();
+    let in_copy = format!("It works in the Copy {name:?} of the Project's folder");
+    assert!(told["told"].as_str().unwrap().contains(&in_copy), "{told}");
 
     world.finish(None, "hello").await;
     assert_eq!(copy_of("session"), None);

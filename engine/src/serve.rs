@@ -224,6 +224,7 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
     let pipe = Pipe {
         program,
         engine: running.url(),
+        facts: banda_skill::brief(),
     };
     // What this machine is called and drawn by: found once, as it is,
     // and named over that by its machine.toml.

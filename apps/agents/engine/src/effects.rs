@@ -658,6 +658,7 @@ async fn work(
     // names its Thread (ADR 0019; ADR 0083, decision 2).
     // In its Copy, the pass names the Copy too: what its tools ask of
     // Banda acts there (ADR 0145, decision 7).
+    // It is told Banda's facts and where its Task is (ADR 0165).
     let banda = || live.banda(&there, turn.agent, thread, &harness.id);
     let (session, opened) = connection
         .session(

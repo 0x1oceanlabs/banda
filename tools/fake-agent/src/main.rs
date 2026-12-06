@@ -143,7 +143,9 @@
 //! request's `_meta.claudeCode.options.env`, which Claude Code's adapter
 //! sets over them; and what it would load of the Project's folder:
 //! `untrusted`, `BANDA_UNTRUSTED` as its environment has it, and
-//! `sources`, the request's `_meta.claudeCode.options.settingSources`.
+//! `sources`, the request's `_meta.claudeCode.options.settingSources`;
+//! and `told`, the text of the system prompt it was given (ADR 0165),
+//! which it takes unless `FAKE_AGENT_NO_PROMPT` is set.
 //!
 //! With `FAKE_AGENT_REPLAY` naming a recording it plays a real Harness's
 //! conversation instead: see [`replay`].
@@ -168,10 +170,11 @@ use agent_client_protocol::schema::v1::{
     ResumeSessionRequest, ResumeSessionResponse, SessionCapabilities, SessionCloseCapabilities,
     SessionConfigOption, SessionConfigOptionCategory, SessionConfigOptionValue,
     SessionConfigSelectOption, SessionForkCapabilities, SessionId, SessionNotification,
-    SessionResumeCapabilities, SessionUpdate, SetSessionConfigOptionRequest,
-    SetSessionConfigOptionResponse, StopReason, StringPropertySchema, Terminal, TextContent,
-    ToolCall, ToolCallContent, ToolCallLocation, ToolCallStatus, ToolCallUpdate,
-    ToolCallUpdateFields, ToolKind, UnstructuredCommandInput, UsageUpdate,
+    SessionResumeCapabilities, SessionSystemPromptCapabilities, SessionUpdate,
+    SetSessionConfigOptionRequest, SetSessionConfigOptionResponse, StopReason,
+    StringPropertySchema, SystemPrompt, Terminal, TextContent, ToolCall, ToolCallContent,
+    ToolCallLocation, ToolCallStatus, ToolCallUpdate, ToolCallUpdateFields, ToolKind,
+    UnstructuredCommandInput, UsageUpdate,
 };
 use agent_client_protocol::{Agent, Client, ConnectionTo, Error, Responder, Stdio};
 use serde::{Deserialize, Serialize};
@@ -1711,8 +1714,12 @@ fn forgets() -> bool {
 }
 
 /// Writes in `FAKE_AGENT_SHELLS`, when it names a file, what the shell of
-/// a session opened with `meta` would be handed for `banda`.
-fn tell_shells(meta: Option<&serde_json::Map<String, serde_json::Value>>) {
+/// a session opened with `meta` would be handed for `banda`, and the
+/// system prompt it was given.
+fn tell_shells(
+    meta: Option<&serde_json::Map<String, serde_json::Value>>,
+    prompt: Option<&SystemPrompt>,
+) {
     let Some(file) = std::env::var_os("FAKE_AGENT_SHELLS") else {
         return;
     };
@@ -1726,6 +1733,7 @@ fn tell_shells(meta: Option<&serde_json::Map<String, serde_json::Value>>) {
         "session": session,
         "untrusted": own("BANDA_UNTRUSTED"),
         "sources": sources,
+        "told": prompt.map(|prompt| words_of(&prompt.content)),
     });
     let _ = std::fs::write(file, shells.to_string());
 }
@@ -1789,7 +1797,11 @@ async fn main() -> Result<(), Error> {
                             SessionCapabilities::new()
                                 .resume(resumes.then(SessionResumeCapabilities::new))
                                 .fork(SessionForkCapabilities::new())
-                                .close(SessionCloseCapabilities::new()),
+                                .close(SessionCloseCapabilities::new())
+                                .system_prompt(
+                                    (std::env::var_os("FAKE_AGENT_NO_PROMPT").is_none())
+                                        .then(SessionSystemPromptCapabilities::new),
+                                ),
                         );
                     let mut ways = Vec::new();
                     let has_account = account().is_some();
@@ -1880,7 +1892,7 @@ async fn main() -> Result<(), Error> {
                             serde_json::to_vec(&request.additional_directories).unwrap_or_default();
                         let _ = std::fs::write(file, roots);
                     }
-                    tell_shells(request.meta.as_ref());
+                    tell_shells(request.meta.as_ref(), request.system_prompt.as_ref());
                     let id = fake.new_session();
                     crew::asked(&id, request.meta.as_ref());
                     fake.at_folder(id.clone(), request.cwd.clone());
@@ -1899,7 +1911,7 @@ async fn main() -> Result<(), Error> {
                 async move |request: ForkSessionRequest,
                             responder: Responder<ForkSessionResponse>,
                             cx: ConnectionTo<Client>| {
-                    tell_shells(request.meta.as_ref());
+                    tell_shells(request.meta.as_ref(), request.system_prompt.as_ref());
                     let id = fake.new_session();
                     // A fork works in the folder it is opened in, as a new
                     // session does: a Task's own Copy, when it has one.
@@ -1940,7 +1952,7 @@ async fn main() -> Result<(), Error> {
                     if forgets() {
                         return responder.respond_with_error(Error::resource_not_found(None));
                     }
-                    tell_shells(request.meta.as_ref());
+                    tell_shells(request.meta.as_ref(), request.system_prompt.as_ref());
                     fake.at_folder(request.session_id.clone(), request.cwd.clone());
                     crew::asked(&request.session_id, request.meta.as_ref());
                     let options = fake.options(&request.session_id);
@@ -1958,7 +1970,7 @@ async fn main() -> Result<(), Error> {
                     if forgets() {
                         return responder.respond_with_error(Error::resource_not_found(None));
                     }
-                    tell_shells(request.meta.as_ref());
+                    tell_shells(request.meta.as_ref(), request.system_prompt.as_ref());
                     crew::asked(&request.session_id, request.meta.as_ref());
                     fake.at_folder(request.session_id.clone(), request.cwd.clone());
                     // As a load replays the conversation, before it answers.

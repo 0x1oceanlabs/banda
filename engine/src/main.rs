@@ -414,7 +414,12 @@ enum Command {
     /// Speaks MCP on stdio for an Agent in a Thread: the tools of Banda's
     /// methods, and the Banda skill. The agents module starts it for each
     /// session, with BANDA_TOKEN and BANDA_ENGINE.
-    Mcp,
+    Mcp {
+        /// The session took Banda's facts as its system prompt (ADR 0165,
+        /// decision 2): its instructions say only what Banda is.
+        #[arg(long, hide = true)]
+        told: bool,
+    },
     /// Runs a program behind the fence (ADR 0083, decision 1): the engine
     /// starts it so, from its own program, with the spec on an fd.
     #[command(hide = true)]
@@ -792,7 +797,9 @@ fn main() -> ExitCode {
     );
     let done = match (cli.command, way.zip(starts)) {
         // It needs no places: its variables say where the engine is.
-        (Command::Mcp, _) => runtime().and_then(|runtime| runtime.block_on(mcp::serve())),
+        (Command::Mcp { told }, _) => {
+            runtime().and_then(|runtime| runtime.block_on(mcp::serve(told)))
+        }
         (Command::Start { with_parent }, Some((way, starts))) => {
             Places::from_env().and_then(|places| {
                 runtime()?.block_on(control::start(places, with_parent, way, starts))
@@ -1086,7 +1093,7 @@ async fn run(command: Command, places: Places) -> Result<(), Failure> {
         Command::Modules { .. } => {
             unreachable!("the modules say what they offer without the engine")
         }
-        Command::Mcp => unreachable!("banda mcp finds the engine by its variables"),
+        Command::Mcp { .. } => unreachable!("banda mcp finds the engine by its variables"),
         Command::Fence { .. } => unreachable!("the fence runs before anything else"),
         Command::Follow {
             project,

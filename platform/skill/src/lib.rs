@@ -78,6 +78,19 @@ pub fn brief() -> &'static str {
     BRIEF
 }
 
+/// What `banda mcp` says as its `instructions` to a session that took
+/// Banda's facts as its system prompt (ADR 0165, decision 2): what Banda
+/// is, the brief's head, and where the rest is, so the facts are not said
+/// twice.
+pub fn told() -> String {
+    let (head, _) = BRIEF.split_once("\n## ").unwrap_or((BRIEF, ""));
+    format!(
+        "{}\n\nThese tools are Banda's. What Banda tells you is in your system \
+         prompt, and the `skill` tool gives the Banda skill.\n",
+        head.trim_end()
+    )
+}
+
 /// A topic's page, or with no topic the core; or, for a topic there is
 /// not, words that say so and list the topics there are.
 pub fn read(name: Option<&str>, reach: Reach) -> Result<String, String> {
@@ -209,6 +222,14 @@ mod tests {
         for rule in rules {
             assert!(CORE.contains(rule), "the core lacks: {rule}");
         }
+    }
+
+    #[test]
+    fn a_session_told_banda_s_facts_hears_only_what_banda_is() {
+        let told = told();
+        assert!(told.starts_with("# Banda\n\nBanda is a tiling workspace"));
+        assert!(!told.contains("\n## "), "no rule of the brief's: {told}");
+        assert!(told.ends_with("the `skill` tool gives the Banda skill.\n"));
     }
 
     #[test]
