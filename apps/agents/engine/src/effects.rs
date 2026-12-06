@@ -365,19 +365,22 @@ async fn prompt_of(
     if !runs_command(project, thread, running, &prompt).await? {
         // And which machine the Person writes from, once it is not the
         // one the session was told of (ADR 0122).
-        let (notices, now, told) = project
+        let text = std::mem::take(&mut prompt.text);
+        let (notices, now, told, text) = project
             .write(move |tx| {
+                // And its Plan, when the last turn ended without it.
+                let text = crate::plans::reminder(tx, thread, &text)?;
                 let notices = store::notices_of(tx.sql(), thread, item, true)?;
                 let now = store::written_from(tx.sql(), item)?;
                 let told = store::told_from(tx.sql(), thread)?;
                 if now.is_some() && now != told {
                     store::set_told_from(tx.sql(), thread, now.as_ref())?;
                 }
-                Ok((notices, now, told))
+                Ok((notices, now, told, text))
             })
             .await
             .map_err(plain)?;
-        prompt.text = crate::notices::before(&notices, &prompt.text);
+        prompt.text = crate::notices::before(&notices, &text);
         prompt.text = rules::message::from_machine(now.as_ref(), told.as_ref(), &prompt.text);
     }
     let mut refused = Vec::new();

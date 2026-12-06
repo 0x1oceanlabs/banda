@@ -388,6 +388,12 @@ CREATE TABLE agents_waits (
 );
 CREATE INDEX agents_waits_on ON agents_waits (source, subject);
 "#,
+    r#"
+-- The turn a Thread's Plan was last kept in (ADR 0163): its Agent is
+-- reminded of a Plan a later turn ended without. NULL once it was
+-- reminded, and for a Plan kept before this was.
+ALTER TABLE agents_threads ADD COLUMN plan_turn TEXT;
+"#,
 ];
 
 /// How many Tasks that left a Project it remembers, the newest: a window
@@ -890,6 +896,30 @@ pub fn set_plan(sql: &Connection, thread: ThreadId, steps: &[TaskStep]) -> Resul
     sql.execute(
         "UPDATE agents_threads SET plan = ?2 WHERE id = ?1",
         params![thread, plan],
+    )?;
+    Ok(())
+}
+
+/// The turn `thread`'s Plan was last kept in, until its Agent is reminded
+/// of it.
+pub fn plan_turn(sql: &Connection, thread: ThreadId) -> Result<Option<TurnId>, Error> {
+    Ok(sql.query_row(
+        "SELECT plan_turn FROM agents_threads WHERE id = ?1",
+        params![thread],
+        |row| row.get(0),
+    )?)
+}
+
+/// Keeps that `thread`'s Plan was kept in `turn`, or with none that its
+/// Agent was reminded of it.
+pub fn set_plan_turn(
+    sql: &Connection,
+    thread: ThreadId,
+    turn: Option<TurnId>,
+) -> Result<(), Error> {
+    sql.execute(
+        "UPDATE agents_threads SET plan_turn = ?2 WHERE id = ?1",
+        params![thread, turn],
     )?;
     Ok(())
 }

@@ -7671,6 +7671,63 @@ async fn an_agent_keeps_its_tasks_plan_and_the_task_carries_it() {
     assert!(world.thread(&thread).await.thread.plan.is_empty());
 }
 
+/// A Plan a turn ended without is said to its Agent before the next
+/// message, once, and starts no turn (ADR 0163).
+#[tokio::test]
+async fn an_agent_reads_once_of_a_plan_its_last_turn_ended_without() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let sent = world.send(None, "Hello").await;
+    let thread = sent["task"].clone();
+    let said = async |text: &str| {
+        let sent = world.send(Some(&thread), text).await;
+        let view = world
+            .until(&thread, |v| {
+                state(v, &sent["turn"]) == Some(TurnState::Done)
+            })
+            .await;
+        (view.turns.len(), last_reply(&view))
+    };
+    world
+        .until(&thread, |v| {
+            state(v, &sent["turn"]) == Some(TurnState::Done)
+        })
+        .await;
+    let agent = Participant::Agent(world.threads().await.threads[0].agent);
+    let plan = |steps: Value| world.call(agent, "agents.plan", json!({ "steps": steps }));
+    let open = json!([
+        { "text": "Write the ADR", "state": "done" },
+        { "text": "Build the engine", "state": "in_progress" },
+    ]);
+    let reminded = "Your Task's Plan was not updated in your last turn";
+
+    // Kept after the first turn: the next message says nothing of it.
+    plan(open.clone()).await.unwrap();
+    let (_, read) = said("what did you read").await;
+    assert!(read.ends_with(" read: what did you read"), "{read}");
+    // That turn ended without the Plan: the next reads of it, and no
+    // turn was started for it.
+    let (turns, read) = said("what did you read").await;
+    assert!(read.contains(reminded), "{read}");
+    assert!(read.ends_with("\n\nwhat did you read"), "{read}");
+    assert_eq!(turns, 3, "Banda started no turn of its own");
+    // Once: not again until the Agent keeps the Plan.
+    let (_, read) = said("what did you read").await;
+    assert!(!read.contains(reminded), "{read}");
+    // The same Plan said again keeps it, so a turn without it reminds anew.
+    plan(open).await.unwrap();
+    said("what did you read").await;
+    let (_, read) = said("what did you read").await;
+    assert!(read.contains(reminded), "{read}");
+
+    // A Plan with every step done asks for nothing.
+    let done = json!([{ "text": "Write the ADR", "state": "done" }]);
+    plan(done).await.unwrap();
+    said("what did you read").await;
+    let (_, read) = said("what did you read").await;
+    assert!(!read.contains(reminded), "{read}");
+}
+
 #[tokio::test]
 async fn an_agent_drafts_an_issue_that_only_its_person_answers() {
     let root = tempfile::tempdir().unwrap();
