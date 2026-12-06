@@ -167,6 +167,18 @@ allow-forms allow-popups allow-downloads`. The frame says
      skill's core is the server's MCP `instructions`"; `banda skill` and
      the exported skill still start with the core, which holds the rule
      too.
+   - _Amended 2026-12-06, Roma's decision:_ Agents answered mostly in
+     text: the rule showed a Visual only when asked or for data, said
+     ordinary coding work needs none, and named none of decision 8's
+     forms. The rule is now to show what has a shape, so the Person
+     takes it in faster, and the Agent picks the form: a table for
+     options and comparisons, `mermaid` for a flow, a plan or how parts
+     connect, `$` math for a formula, and a Visual for a mockup, a chart
+     or what moves or sounds. "Ordinary coding work needs neither tool"
+     and the line on a visual in a file are gone, the latter to fit the
+     brief. A Visual already wears Banda's look (decision 5), and the
+     rule says so. A topic with patterns for Visuals waits until the
+     rule alone is tried.
 
 8. **Markdown shows media, diagrams and math, as T3's** (_decided_: as
    in T3).
