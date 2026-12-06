@@ -1,0 +1,144 @@
+---
+status: accepted
+date: 2026-12-06
+---
+
+# A Task waits on a fact, and Banda tells its Agent
+
+_It serves [what we build](../what-we-build.md), principle 7 (Banda is an
+adapter, not a Harness): Banda waits, so that any Harness's Agent goes on
+when its work changes, with no tokens spent on waiting. It carries out
+ADR 0074, decision 11 (Later on an event) and ADR 0076, decision 4
+(Auto-fix), and amends ADR 0076's tool and ADR 0074, decision 10._
+
+Roma, on 2026-12-06, after the fix #2245 sat a night with a failed test
+because nothing woke its Task. His six answers that day are marked
+_decided_.
+
+Evidence: [the research](../research/2026-12-06-a-task-that-wakes-on-an-event.md).
+
+## What is wrong today
+
+- An Agent that opened a pull request and ended its turn never hears of
+  its checks, reviews or conflicts. It either keeps the turn open and
+  polls, which spends tokens on waiting, or misses them.
+- A watcher the Agent starts in its session dies with the session, in 30
+  minutes to 2 hours, and does not come back on a resume.
+- `pulls` reads a pull request only while a window looks at its Project,
+  and publishes no fact of a change.
+- Later puts a Task away until a time or until its turn ends. It cannot
+  wait for an event, and an Agent's Later never starts a turn.
+
+## Decisions
+
+1. **One mechanism, for any fact** (_decided_). A Task waits on a
+   published fact (ADR 0082) by its kind and its subject: "a pull
+   request's checks settled, #595". `agents` matches the kind and the
+   subject's address and names no field of the App that published it.
+   `pulls` is the first source. The same road later takes "Task B's turn
+   ended", "a terminal's command ended", "a Dev release came out" and an
+   App's facts, with no new mechanism.
+
+2. **Waiting on a fact is a Later** (_decided_, one ADR for the three).
+   It is a third kind of Later's `until`, beside a time and "until its
+   turn ends": `on = { fact, subject }`, with a deadline, 24 hours unless
+   it names one. `agents` keeps it beside the Task's Later and its queue.
+   It does one of two things when the fact comes:
+   - **wake**: the Task comes back to the Person's list, with a line
+     "Woke: #595 merged". It is the Person's.
+   - **tell**: Banda's message goes into the Task's queue, behind the
+     turn that runs, and starts the Agent's turn. News that comes before
+     that turn starts joins the same message.
+
+3. **`pulls` publishes the changes of a pull request.** Its reader
+   compares the new read with the last and publishes, in the transaction
+   that keeps the read:
+   - `pulls.checks.failed@1`: a check newly failed on the head;
+   - `pulls.checks.passed@1`: every required check of the head settled
+     and passed, once per head;
+   - `pulls.review.added@1`, `pulls.comment.added@1`: by someone else
+     than the Person's account;
+   - `pulls.conflict.found@1`;
+   - `pulls.pull.merged@1`, `pulls.pull.closed@1`;
+   - `pulls.checks.missing@1`: no check 15 minutes after a new head.
+
+   The first read of a pull request is its baseline: what was red before
+   does not wake. A new head starts its checks again. The reader runs
+   while any Later waits on a pull request of the Project, not only while
+   a window looks; after the machine slept it reads again, and each fact
+   is published once.
+
+4. **A pull request the Agent opened in its Task is watched from the
+   start** (_decided_), as ADR 0076, decision 4 said: a Later on it that
+   tells, made as the pull request is linked to the Task. Its row and the
+   settings turn it off. Another pull request is watched when the Agent
+   or the Person asks.
+
+5. **The Agent's door is `later`** (_decided_). `later` takes `on`:
+   `later(on: { pull: "#595", until: "checks" | "merged" | "news" })`,
+   and tells the Agent itself. It replaces ADR 0076's tool
+   `watch_pull_request`, which is never built: one door to one function.
+   - ADR 0074, decision 10 said an Agent's Later never starts a turn. A
+     Later on a fact the Agent asked for may: the turn is the Agent's
+     own, about its own work. A Later on a time stays as it was.
+   - The tool's words and the Banda skill say: when you wait on CI or a
+     review, put your Task off until the event and end your turn; never
+     poll GitHub, never keep `gh pr checks --watch` open.
+
+6. **It wakes on every outcome** (_decided_). "Until checks finish"
+   wakes on red too; "until merged" wakes on a close without a merge,
+   saying "closed without merge".
+
+7. **The words that wake say what changed, and what not to do.** What
+   changed, on which commit, that the watch stays on and need not be set
+   again, and that it is no decision to merge: "Update on #2245: 1 check
+   failed on 4fb04e1: check (window, rest, 2/6). Your watch stays on."
+
+8. **Banda bounds what it starts itself.** These bound Banda's own acts,
+   how often it starts a turn, not what an Agent may do (principle 7):
+   - Anything that calls the Person (a question, a failure, their
+     message) wakes the Task at once. A Person's Later is stronger than
+     an Agent's.
+   - At its deadline a Later comes back to the Person, not the Agent:
+     "#595: no checks for 24 h".
+   - At most 10 turns in a row for comments alone (ADR 0076), and 10
+     turns on one Later; then it comes back to the Person.
+   - The Person's own comments, and a merge or close the Agent made, do
+     not wake.
+   - Who put the Task off is seen: "Put off by its Agent until #595's
+     checks finish". The Person wakes it at any time and turns the watch
+     off in the pull request's row.
+   - An Agent puts off only its own Task, on its own Project's facts
+     (ADR 0083).
+   - A Later on a pull request ends at its merge or close, with a line
+     in the Task.
+
+9. **GitHub is polled, as today.** GitHub's Event Streams come later as a
+   doorbell, which asks the reader to read now; webhooks through Banda
+   Cloud later still.
+
+## Consequences
+
+- An Agent goes on when its pull request changes, on any Harness, and
+  spends nothing while it waits.
+- `pulls` reads with no window open, for the Projects that wait on it.
+- `agents` keeps a third kind of Later and a listener on published facts.
+- ADR 0076's Auto-fix is built on this road; its `watch_pull_request`
+  is gone before it was built.
+
+## Steps
+
+1. **This ADR and its research.**
+2. **`pulls`** publishes the changes of decision 3, with the baseline,
+   and reads while a Later waits on it.
+3. **`agents`**: the Later on a fact, its listener, `tell`, the bounds of
+   decision 8; a watch on the Agent's own pull requests; `later(on: …)`
+   and the skill's words. Tried: a real pull request with a failed check
+   wakes its Task at night. Steps 2 and 3 are the first slice, with the
+   "Woke" line (_decided_).
+4. **The window**, a mock first: the "Woke" line's look, the pull
+   request's mark in the sidebar, the picker's "Until #595 merges", the
+   switch in the pull request's row.
+5. **Other sources**: a Task's turn ended, a terminal's command, an App's
+   facts.
+6. **Event Streams** as a doorbell, once the preview is open.
