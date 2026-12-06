@@ -137,7 +137,7 @@ Threads, turns, Harnesses, accounts, and what an Agent may do.
 | [0040](0040-the-harnesses-are-the-machine-s-and-the-threads-are-a-space-s.md) | The Harnesses are the machine's, and the Threads are a Space's | **standing** | decisions 1, 3 amended by 0082; decision 6 by 0084 |
 | [0057](0057-an-agent-says-what-its-done-toast-tells.md) | An Agent says what its Done toast tells | **standing** |  |
 | [0059](0059-banda-carries-the-adapters-and-the-person-brings-the-agents.md) | Banda carries the adapters, and the Person brings the Agents | **standing** | decision 1 amended at 0062 step S1; 0084 adds the case of a box; 5, 6 replaced and 4 amended by 0140 |
-| [0074](0074-the-person-snoozes-a-thread-until-a-time-or-until-it-is-done.md) | The Person snoozes a Thread until a time, or until it is done | **standing** | Snooze is Later, a tab, by 0098 (decisions 1, 6); decision 2 changed by 0096 |
+| [0074](0074-the-person-snoozes-a-thread-until-a-time-or-until-it-is-done.md) | The Person snoozes a Thread until a time, or until it is done | **standing** | Snooze is Later, a tab, by 0098 (decisions 1, 6); decision 2 changed by 0096; 10, 11 by 0159 (a Later on a fact) |
 | [0077](0077-the-person-names-a-thread-and-its-harness-s-small-model-suggests-the-name.md) | The Person names a Thread, and its Harness's small model suggests the name | **standing** | decision 2 amended by 0118; 5 and 6 changed by 0087; seen moved by 0096 |
 | [0078](0078-a-thread-moves-between-accounts-and-harnesses-and-keeps-its-history.md) | A Thread moves between accounts and Harnesses, and keeps its history | **standing** | decisions 8, 9 replaced and 6, 10 amended by 0093; 4, 5 amended by 0103 |
 | [0093](0093-an-account-has-an-emblem-the-person-picks-and-a-new-thread-has-a-fallback-account.md) | An account has an emblem the Person picks, and a new Thread has a fallback account | **standing** | replaces 0078 decisions 8, 9; extended to the CLI by 0104 |
@@ -230,7 +230,8 @@ The browser, the terminal, Files, Git, pull requests, problems, usage.
 | [0061](0061-agents-can-request-bounded-browser-screenshots.md) | Agents can request bounded browser screenshots | **standing** |  |
 | [0155](0155-an-agent-sees-the-screen-of-its-machine.md) | An Agent sees the screen of its machine | **standing** | `screen.shot`, taken by the engine, every Agent's, each picture shown in its Task; built on Linux with `grim` (`platform/screen`); not built: the line in the Task, the switch's row in Settings, `window`, the portal, macOS, Windows |
 | [0073](0073-files-is-a-finder-with-quick-look-for-any-folder.md) | Files is a Finder with Quick Look, for any folder | **standing** | decision 9 amended by 0103; 5, 10, 13 by 0106; 10 by 0120 |
-| [0076](0076-a-thread-s-pull-requests-are-watched-and-the-bar-shows-whose-turn-it-is.md) | A Thread's pull requests are watched, and the bar shows whose turn it is | **standing** | links, reader and widget built; Auto-fix watch not built yet; 8's `pulls.pull` taken by 0154 |
+| [0076](0076-a-thread-s-pull-requests-are-watched-and-the-bar-shows-whose-turn-it-is.md) | A Thread's pull requests are watched, and the bar shows whose turn it is | **standing** | links, reader and widget built; Auto-fix watch not built yet, built by 0159, which drops `watch_pull_request`; 8's `pulls.pull` taken by 0154 |
+| [0159](0159-a-task-waits-on-a-fact-and-banda-tells-its-agent.md) | A Task waits on a fact, and Banda tells its Agent | **standing** | carries out 0074 (11) and 0076 (4); amends 0074 (10); nothing built |
 | [0154](0154-a-pr-an-issue-or-a-commit-of-the-project-opens-in-banda.md) | A PR, an issue or a commit of the Project opens in Banda | **standing** | builds 0034 decisions 6, 7; takes 0076's `pulls.pull`; not built yet |
 
 ### Look
