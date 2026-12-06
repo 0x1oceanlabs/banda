@@ -177,6 +177,12 @@ tells you most, not all of it:
   that says it is not on Windows yet (ADR 0090). A path is made whole
   with `dunce::canonicalize`, never std's, which `clippy.toml` refuses.
 
+A variable that gives a test a path takes only what its page names:
+`BANDA_CHROMIUM` is the Chromium `ci/chromium.sh` prints, never the
+system's. Before a test runs with a path you chose, read what it does with
+it: a test's engine removes what it finds in a folder it takes for its
+own, and once took a Person's `~/.config` so.
+
 `scripts/check.sh --no-window` is all of it but the window's end-to-end
 tests. Run it when a change crosses the contract or many crates, or when
 `ci` is red and you cannot see why. Read a check's result before you
