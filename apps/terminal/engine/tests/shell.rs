@@ -78,11 +78,13 @@ async fn each_shell_reads_its_own_files_and_marks_its_prompts_and_commands() {
     assert!(!tried.is_empty(), "no bash, zsh or fish here");
 }
 
-/// The Person's shell, which shows where it is.
+/// The Person's shell, which shows where it is, named alone: the words
+/// Banda started it with for its marks are not the Person's.
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 #[tokio::test]
 async fn a_new_shell_here_starts_where_the_last_one_was() {
-    let world = World::new().await;
+    let shells = tempfile::tempdir().unwrap();
+    let world = World::with(Terminals::new().shells_in(shells.path().to_owned())).await;
     let terminal = TerminalId::new();
     let open = json!({ "terminal": terminal, "size": { "cols": 100, "rows": 30 } });
     world.call("terminal.open", open.clone()).await.unwrap();
@@ -91,7 +93,11 @@ async fn a_new_shell_here_starts_where_the_last_one_was() {
     world.call("terminal.write", typed).await.unwrap();
     let deep =
         |piece: &Piece| matches!(piece, Piece::Titled { title } if title.folder.ends_with("deep"));
-    assert!(next(&mut watching, deep).await.is_some());
+    let heard = next(&mut watching, deep).await;
+    let Some(Piece::Titled { title }) = heard else {
+        panic!("it heard where it is: {heard:?}")
+    };
+    assert!(!title.program.contains(' '), "{title:?}");
     let typed = json!({ "terminal": terminal, "data": "exit\r" });
     world.call("terminal.write", typed).await.unwrap();
     let exited = |piece: &Piece| matches!(piece, Piece::Exited { .. });

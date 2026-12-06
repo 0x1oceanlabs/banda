@@ -64,9 +64,14 @@ impl Front {
         matches!((self.group, self.shell), (Some(group), Some(shell)) if group != shell)
     }
 
-    /// What `process` runs and where.
+    /// What `process` runs and where. The shell is named alone: the
+    /// words it was started with are Banda's, as `--rcfile` for its marks
+    /// (#1833).
     fn read(&mut self, process: u32) -> Option<Title> {
-        let (words, folder) = self.reader.read(process)?;
+        let (mut words, folder) = self.reader.read(process)?;
+        if Some(process) == self.shell {
+            words.truncate(1);
+        }
         Some(Title {
             program: program_of(&words)?,
             folder: shown(&folder, self.home.as_deref()),
