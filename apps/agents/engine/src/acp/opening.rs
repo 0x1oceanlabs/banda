@@ -142,7 +142,12 @@ impl Given {
                 let text = acp::ContentBlock::Text(acp::TextContent::new(text));
                 acp::SystemPrompt::new(vec![text])
             });
-            options.insert("env".to_owned(), serde_json::json!(env));
+            // What `banda mcp` is told stays its own: the Agent's shells
+            // and the Harnesses they start never read it.
+            let shell: BTreeMap<_, _> = (env.iter())
+                .filter(|(name, _)| *name != crate::TOLD_VARIABLE)
+                .collect();
+            options.insert("env".to_owned(), serde_json::json!(shell));
             let variables = env.into_iter();
             let server = acp::McpServerStdio::new("banda", program).args(args).env(
                 variables
@@ -388,13 +393,27 @@ mod tests {
             .collect();
         assert_eq!(served, env);
         let shell = json!({ "claudeCode": { "options": { "env": env } } });
-        assert_eq!(given.meta.clone().map(Value::Object), Some(shell));
+        assert_eq!(given.meta.clone().map(Value::Object), Some(shell.clone()));
         let forked = Value::Object(forked_at(given.meta.unwrap(), "m1"));
         assert_eq!(
             forked["claudeCode"]["options"]["env"]["BANDA_TOKEN"],
             "f00d"
         );
         assert_eq!(forked["jetbrains"]["air"]["fork"]["messageId"], "m1");
+
+        // What `banda mcp` is told never reaches the shell.
+        let mut told = Program::harness("/bin/banda", vec!["mcp".to_owned()], Holes::default());
+        told.env = env.clone();
+        told.env
+            .insert(crate::TOLD_VARIABLE.to_owned(), "## Where".to_owned());
+        let given = Given::of(Some((told, None)), true);
+        assert!(
+            stdio(&given)
+                .env
+                .iter()
+                .any(|v| v.name == crate::TOLD_VARIABLE)
+        );
+        assert_eq!(given.meta.map(Value::Object), Some(shell));
 
         let none = Given::of(None, true);
         assert!(none.servers.is_empty());

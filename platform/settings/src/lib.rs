@@ -520,7 +520,7 @@ mod classes {
             "agents.toml",
             &[
                 (Machine, &["start", "models"]),
-                (Shared, &["enter"]),
+                (Shared, &["enter", "instructions"]),
                 // Not in the ADR's table: the device's, as in doubt.
                 (Device, &["seen-after"]),
             ],
