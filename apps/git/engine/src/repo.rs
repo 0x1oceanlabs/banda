@@ -244,8 +244,10 @@ impl Repo {
     /// Pane and `git.pull` read, so both say the same.
     pub async fn porcelain_pushed(&self) -> Result<Porcelain, Failure> {
         let mut said = self.porcelain().await?;
+        // A config git cannot read leaves the branch with no upstream,
+        // not the status unread.
         let own = match (&said.upstream, &said.branch) {
-            (Some(_), Some(branch)) => self.follows_own(branch).await?,
+            (Some(_), Some(branch)) => self.follows_own(branch).await.unwrap_or(false),
             _ => false,
         };
         if !own {

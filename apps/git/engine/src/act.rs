@@ -375,8 +375,16 @@ async fn push(repo: &Repo, branch: &str, tell: &Teller) -> Result<Pushed, Refusa
 async fn pull(repo: &Repo, branch: &str, tell: &Teller) -> Result<Done, Refusal> {
     // An upstream git counts nothing against is gone from the remote, as
     // after its pull request merged. One under another name is where the
-    // branch started, as the git Pane reads it: nothing to pull from.
-    let said = repo.porcelain_pushed().await?;
+    // branch started (a Copy's `origin/main`), as the git Pane reads it:
+    // nothing to pull from until it is pushed.
+    let said = repo.porcelain().await?;
+    if let Some(upstream) = &said.upstream
+        && !repo.follows_own(branch).await?
+    {
+        return Err(Refusal::conflict(format!(
+            "This branch started from {upstream} and is pushed nowhere yet: push it first."
+        )));
+    }
     let upstream = match (said.upstream, said.ahead) {
         (Some(upstream), Some(_)) => upstream,
         (Some(upstream), None) => {
