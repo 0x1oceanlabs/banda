@@ -77,6 +77,14 @@ pub fn counted(thread: &ListedThread, now: i64) -> Option<CountedAs> {
     }
 }
 
+/// `thread`'s title as the sidebar shows it: "New Task" while it has none.
+pub fn shown_title(thread: &ListedThread) -> &str {
+    match thread.thread.title.as_str() {
+        "" => "New Task",
+        title => title,
+    }
+}
+
 /// When `thread` woke from its Later by itself, at `now`, while its
 /// Person has not seen it wake; none otherwise (`wokeAt` in the window).
 fn woke_at(thread: &ListedThread, now: i64) -> Option<i64> {
@@ -162,13 +170,9 @@ impl AgentCounts {
                     (CountedAs::Working, Some(latest)) => latest.began,
                     _ => woke_at(thread, now).map_or(changed, |woke| woke.max(changed)),
                 };
-                let title = match thread.thread.title.as_str() {
-                    "" => "New Task",
-                    title => title,
-                };
                 let row = CountedThread {
                     thread: thread.thread.id,
-                    title: title.to_owned(),
+                    title: shown_title(thread).to_owned(),
                     project,
                     project_name: name.to_owned(),
                     state,

@@ -60,6 +60,7 @@ import type { Since } from "./Since";
 import type { SubagentView } from "./SubagentView";
 import type { Switch } from "./Switch";
 import type { TakePiece } from "./TakePiece";
+import type { TaskCard } from "./TaskCard";
 import type { TaskEntries } from "./TaskEntries";
 import type { TaskStep } from "./TaskStep";
 import type { ThreadList } from "./ThreadList";
@@ -84,6 +85,12 @@ export type AgentsMethods = {
  * cards: the Tasks you may `send` to by their Project.
  */
 tasks: CallMethod<Listing, ThreadList>, 
+/**
+ * This Project's Tasks as short cards, the latest 50 of those not
+ * archived: what an Agent of another of its Person's Projects
+ * finds of them (ADR 0166, decision 4).
+ */
+cards: CallMethod<Nothing, Array<TaskCard>>, 
 /**
  * One Task of this Project whole, as the window draws it: every
  * entry with all it holds, its turns and what each may do now,

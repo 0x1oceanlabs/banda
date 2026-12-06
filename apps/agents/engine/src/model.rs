@@ -1321,30 +1321,25 @@ impl<'de> Deserialize<'de> for Listing {
 #[ts(export, export_to = "agents/")]
 pub struct TaskCard {
     pub task: ThreadId,
+    /// Its title, "New Task" while it has none, as the sidebar shows it.
     pub title: String,
     pub project: ProjectId,
     /// Its Project's name; empty in No Project.
     pub project_name: String,
     pub harness: String,
-    pub state: CardState,
+    /// How it stands, as the bar counts it: at work, or waiting for its
+    /// Person and for what. None while it rests or sleeps under a Later.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<crate::counts::CountedAs>,
     /// The step of its Plan that waits on its Person, else the one its
     /// Agent does now (ADR 0163).
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plan: Option<String>,
-}
-
-/// How a Task stands, on its card.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "snake_case")]
-#[ts(export, export_to = "agents/")]
-pub enum CardState {
-    /// Its Agent works.
-    Working,
-    /// It waits on its Person: a Question to answer, or a step of its
-    /// Plan.
-    Waits,
-    Settled,
+    /// When it last changed, in milliseconds since the epoch.
+    #[ts(type = "number")]
+    pub updated_at: i64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -1362,7 +1357,7 @@ pub struct ThreadList {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub went: Vec<Went>,
     /// With `scope: person`: the Tasks of your Person's other Projects of
-    /// this machine, as cards, the latest 50 first, those archived left
+    /// this machine, as cards, the latest first, at most 50, those archived left
     /// out (ADR 0166, decision 4). A card names no machine until `tasks`
     /// reaches others (slice 3).
     #[ts(as = "Option<Vec<TaskCard>>", optional)]

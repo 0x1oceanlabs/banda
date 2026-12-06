@@ -13,7 +13,7 @@ export type ThreadList = { at: number, tasks: Array<ListedThread>,
 went?: Array<Went>, 
 /**
  * With `scope: person`: the Tasks of your Person's other Projects of
- * this machine, as cards, the latest 50 first, those archived left
+ * this machine, as cards, the latest first, at most 50, those archived left
  * out (ADR 0166, decision 4). A card names no machine until `tasks`
  * reaches others (slice 3).
  */

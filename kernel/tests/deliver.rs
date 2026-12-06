@@ -2,7 +2,7 @@
 //! (`ModuleProject::deliver`, ADR 0166, decision 6): it arrives once, only
 //! at a method that takes it, walled in the Project it reaches, by the
 //! rights its author has there. A call that reads there arrives so too,
-//! with no receipt (decision 4).
+//! with no receipt (`ModuleProject::read_in`, decision 4).
 
 use banda_kernel::{
     AgentId, Call, CommandId, Kernel, Kind, Module, Participant, PersonId, ProjectId,
@@ -63,9 +63,12 @@ impl Module for Mail {
                     Some(person) => Participant::Person(decode(person.clone())?),
                     None => call.participant(),
                 };
-                (call.project())
-                    .deliver(to, id, &at, author, json!({ "text": text }))
-                    .await
+                // With no ID, it reads there.
+                let params = json!({ "text": text });
+                match id {
+                    Some(id) => call.project().deliver(to, id, &at, author, params).await,
+                    None => call.project().read_in(to, &at, author, params).await,
+                }
             }
             "count" => Ok(json!({ "here": call.project().id(), "from": call.delivered_from() })),
             "neighbours" => Ok(json!(call.project().neighbours().await)),
@@ -230,7 +233,7 @@ async fn a_call_reads_in_another_project_of_its_person_with_no_receipt() {
     let to = |at: &str, id: Option<CommandId>| json!({ "to": there.id, "id": id, "at": at });
     let read = send(&kernel, agent, &here, to("count", None)).await;
     assert_eq!(read, Ok(json!({ "here": there.id, "from": here.id })));
-    // A call comes with no command's ID, and a command with one.
+    // `deliver` carries a command, and `read_in` a call: neither the other.
     for (at, id) in [("count", Some(CommandId::new())), ("take", None)] {
         let amiss = send(&kernel, agent, &here, to(at, id)).await.unwrap_err();
         assert_eq!(amiss.code, banda_kernel::Code::Invalid, "{at}");

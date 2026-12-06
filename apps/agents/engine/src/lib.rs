@@ -97,8 +97,8 @@ use live::{Hold, Live};
 use marks::{ImportMarks, Imported, ReadAsk};
 use model::{
     AccountUse, Body, CrewId, CrewView, Fact, Fit, Image, ImageId, Item, ItemId, Listing, Offer,
-    Opener, Scope, Settings, SubagentId, SubagentView, ThreadId, ThreadList, ThreadSummary,
-    ThreadView, TurnId, TurnState, VERSION, VisualId, WrittenFrom,
+    Opener, Scope, Settings, SubagentId, SubagentView, TaskCard, ThreadId, ThreadList,
+    ThreadSummary, ThreadView, TurnId, TurnState, VERSION, VisualId, WrittenFrom,
 };
 use moving::{MoveTo, Moving};
 use notes::Notify;
@@ -533,6 +533,10 @@ banda_kernel::methods! {
         /// your Person's other Projects on this machine too, as short
         /// cards: the Tasks you may `send` to by their Project.
         call tasks(Listing) -> ThreadList, Read, tool "tasks", was "threads";
+        /// This Project's Tasks as short cards, the latest 50 of those not
+        /// archived: what an Agent of another of its Person's Projects
+        /// finds of them (ADR 0166, decision 4).
+        call cards(Nothing) -> Vec<TaskCard>, Read;
         /// One Task of this Project whole, as the window draws it: every
         /// entry with all it holds, its turns and what each may do now,
         /// and its settings. An Agent reads it with `entries`.
@@ -1347,6 +1351,15 @@ impl Agents {
             went,
             elsewhere,
         })
+    }
+
+    async fn cards(&self, call: Call, _: Nothing) -> Result<Vec<TaskCard>, Refusal> {
+        let doing = self.live.doings().now(call.project().id());
+        let listed = move |sql: &_| store::threads(sql, &doing);
+        let (_, threads) = call.project().view(listed).await?;
+        let (project, name) = (call.project().id(), call.project().name());
+        let now = banda_kernel::now_ms();
+        Ok(elsewhere::cards_of(project, &name, &threads, now))
     }
 
     async fn task(
@@ -2258,7 +2271,7 @@ impl Module for Agents {
     }
 
     fn arrives(&self, method: &str) -> bool {
-        matches!(method, "asked" | "answered" | "tasks")
+        matches!(method, "asked" | "answered" | "cards")
     }
 
     /// A title waits for a Harness's model to write it.
