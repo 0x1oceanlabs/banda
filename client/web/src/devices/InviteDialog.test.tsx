@@ -100,6 +100,7 @@ test("an invitation shows as a QR code and its link; the device it lets in joins
     host_key: "h".repeat(43),
     until: Date.now() + 5 * 60_000,
     links: [LINK],
+    by: MAC.id,
   }
   const arc = machine([MAC], invitation)
   const devbox = machine([])
@@ -123,7 +124,16 @@ test("an invitation shows as a QR code and its link; the device it lets in joins
   await tick(4000)
   expect(devbox.command).not.toHaveBeenCalled()
 
-  // The phone opens it: arc lists it, invited.
+  // Another invitation lets a device in meanwhile: not this one's.
+  arc.devices.push({
+    ...PHONE,
+    id: "tablet" as PairedDevice["id"],
+    name: "Tablet",
+    added_by: "someone-else" as PairedDevice["id"],
+  })
+  await tick(2000)
+  expect(dialog.getAttribute("data-invite")).toBe("made")
+  // The phone opens it: arc lists it, invited by this window's device.
   arc.devices.push(PHONE)
   await tick(2000)
   expect(dialog.getAttribute("data-invite")).toBe("joined")
@@ -142,8 +152,14 @@ test("an invitation shows as a QR code and its link; the device it lets in joins
     "devices.invite",
     "devices.hand",
   ])
+  // Once, however often the dialog looks after.
+  await tick(6000)
+  expect(devbox.command.mock.calls.map(([method]) => method)).toEqual([
+    "devices.add",
+    "devices.hand",
+  ])
   expect(toasts).toEqual(["Roma's iPhone joined arc and devbox"])
-  // It looks no more.
+  // It looks no more once it is let in.
   const asked = arc.call.mock.calls.length
   await tick(10_000)
   expect(arc.call.mock.calls.length).toBe(asked)
@@ -167,6 +183,12 @@ test("a machine whose door is served nowhere says why it makes no invitation, an
   await act(async () => {})
   const alert = document.querySelector('[role="alert"]')
   expect(alert?.textContent).toContain("Nothing serves this machine's door")
+  // It may be asked again, as a full machine may have room later.
+  const retry = [...document.querySelectorAll("button")].find(
+    (one) => one.textContent === "Try again"
+  )!
+  await act(async () => retry.click())
+  expect(nowhere.command.mock.calls).toHaveLength(2)
   document.body.replaceChildren()
 
   vi.useFakeTimers({
@@ -195,6 +217,10 @@ test("a machine whose door is served nowhere says why it makes no invitation, an
   await tick(0)
   await tick(2000)
   expect(document.body.textContent).toContain("Its time ran out.")
+  // A device that came at its last moment is still let in: it looks on.
+  const looked = arc.call.mock.calls.length
+  await tick(4000)
+  expect(arc.call.mock.calls.length).toBeGreaterThan(looked)
   const again = [...document.querySelectorAll("button")].find(
     (one) => one.textContent === "Make a new one"
   )!

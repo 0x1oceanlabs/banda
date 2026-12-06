@@ -72,7 +72,8 @@ export function DevicesSettings({ engine }: SectionProps) {
   const { devices, pushed, guests, doors } = listed.value
   // A device reaches the machine only where its door is served beyond it
   // (ADR 0152, decision 3): an invitation of one served nowhere is none.
-  const invites = doors.length > 0
+  // An engine from before its doors says none.
+  const invites = (doors?.length ?? 0) > 0
   return (
     <div className="flex flex-col gap-3">
       <Pushes at={at} all={[at, ...others]} />
@@ -167,9 +168,10 @@ export function DevicesSettings({ engine }: SectionProps) {
         <InviteDialog
           at={at}
           others={others}
-          onClose={(joined) => {
+          onClose={() => {
             setInviting(false)
-            if (joined) setRound((round) => round + 1)
+            // A device may have come in as it closed: read the list again.
+            setRound((round) => round + 1)
           }}
         />
       )}

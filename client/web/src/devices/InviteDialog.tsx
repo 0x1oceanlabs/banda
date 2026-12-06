@@ -8,7 +8,7 @@
  * is open: closed before, the device is on `at` alone, and asks at the
  * others with a code.
  */
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import type { Invitation, PairedDevice } from "@banda/contract/devices"
 import { Button } from "@banda/ui/components/button"
 import { CopyButton } from "@banda/ui/components/copy-button"
@@ -39,9 +39,6 @@ type Stands =
   | {
       state: "made"
       invitation: Invitation
-      /** The devices there before it, so the one it lets in is the new
-       * one that says it was invited. */
-      before: Set<string>
       /** When it was made, by this device's clock. */
       at: number
     }
@@ -65,15 +62,22 @@ export function InviteDialog({
   // Which invitation this is: one whose time ran out is made anew.
   const [nth, setNth] = useState(0)
   const now = useNow(1000)
+  // The machine and the others as they are now: the window draws them
+  // anew as its machines change, which makes no new invitation.
+  const latest = useRef({ at, others, where })
+  useEffect(() => {
+    latest.current = { at, others, where }
+  })
+  const { engine } = at
+  // The device let in on the others, once, whatever runs again meanwhile.
+  const spreading = useRef<string>(undefined)
 
   useEffect(() => {
     let on = true
     void (async () => {
       try {
-        const { devices } = await at.engine.call("devices.list", {})
-        const invitation = await at.engine.command("devices.invite", {})
-        const before = new Set(devices.map(({ id }) => id))
-        if (on) setStands({ state: "made", invitation, before, at: Date.now() })
+        const invitation = await engine.command("devices.invite", {})
+        if (on) setStands({ state: "made", invitation, at: Date.now() })
       } catch (error) {
         if (on) setStands({ state: "refused", why: problem(error) })
       }
@@ -81,21 +85,25 @@ export function InviteDialog({
     return () => {
       on = false
     }
-  }, [at, nth])
+  }, [engine, nth])
 
-  // Looks whether the device came in, while the invitation waits.
+  // Looks whether the device it lets in came, while the dialog is open,
+  // past its time too: one that came at its last moment is let in still,
+  // and this device's clock need not be the machine's.
   const made = stands.state === "made" ? stands : undefined
   const out = made !== undefined && now > made.invitation.until
   useEffect(() => {
-    if (!made || out) return
-    let on = true
+    if (!made) return
     const look = async () => {
-      const { devices } = await at.engine.call("devices.list", {})
+      if (spreading.current !== undefined) return
+      const { devices } = await engine.call("devices.list", {})
+      // The device this invitation let in names who made it.
       const device = devices.find(
-        (one) => one.invited && !made.before.has(one.id)
+        (one) => one.invited && one.added_by === made.invitation.by
       )
-      if (!device || !on) return
-      on = false
+      if (!device || spreading.current !== undefined) return
+      spreading.current = device.id
+      const { at, others, where } = latest.current
       const also = where === "every" ? others : []
       const missed = await spread(at, device, also).catch(() =>
         also.map(({ name }) => name)
@@ -112,11 +120,8 @@ export function InviteDialog({
       })
     }
     const timer = setInterval(() => void look().catch(() => {}), LOOK_EVERY)
-    return () => {
-      on = false
-      clearInterval(timer)
-    }
-  }, [at, made, out, others, where])
+    return () => clearInterval(timer)
+  }, [engine, made])
 
   const every = named([at, ...others].map(({ name }) => name))
   const link = made?.invitation.links[0]
@@ -192,7 +197,7 @@ export function InviteDialog({
                 : `Good until ${clock(made.invitation.until)} · not used yet`}
             </span>
           )}
-          {out && (
+          {(out || stands.state === "refused") && (
             <Button
               variant="outline"
               onClick={() => {
@@ -200,7 +205,7 @@ export function InviteDialog({
                 setNth((n) => n + 1)
               }}
             >
-              Make a new one
+              {out ? "Make a new one" : "Try again"}
             </Button>
           )}
           <Button onClick={() => onClose(stands.state === "joined")}>
