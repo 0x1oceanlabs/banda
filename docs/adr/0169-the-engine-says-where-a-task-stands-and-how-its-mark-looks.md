@@ -14,8 +14,8 @@ decides). It amends ADR 0005, decision 8, ADR 0098, decision 26, ADR
 Roma, on 2026-12-06, after the Task's Plan was made one module (#2370):
 the rule that says where a Task stands is still written twice. Asked
 whether to leave it, he chose to move it into the engine, whole, with the
-Mark's look, said by a fact at each change. His answers are marked
-_decided_.
+Mark's look, said by a fact at each change, and agreed to decisions 3,
+5, 7 and 8 as written. His answers are marked _decided_.
 
 ## What is wrong today
 
@@ -53,7 +53,7 @@ _decided_.
    `thread.stands` whenever it changes, whatever changed it: a turn, a
    Question, a look by the Person, a Later, the Plan, a setting.
 
-3. **What only time changes, the engine's clock says.** A Later whose
+3. **What only time changes, the engine's clock says** (_decided_). A Later whose
    time comes, a Task that said nothing for three minutes, a limit that
    ends: the engine keeps the next such moment and says the fact then.
    The window keeps no clock for where a Task stands or how it looks.
@@ -64,23 +64,23 @@ _decided_.
    of the answer, as on a click that marks a Task seen, and the answer
    wins.
 
-5. **A machine out of reach is the one thing the window says.** An engine
-   that cannot be reached says nothing: the window draws its Tasks as
-   last heard, asleep (ADR 0098, decision 18).
+5. **A machine out of reach is the one thing the window says**
+   (_decided_). An engine that cannot be reached says nothing: the
+   window draws its Tasks as last heard, asleep (ADR 0098, decision 18).
 
 6. **Those with no window read the same answer.** `banda status`, the
    menu bar, the push and the cards take it from the module of decision
    1, and what they count is said there once.
 
-7. **An engine that does not say it yet is still drawn.** While any of
+7. **An engine that does not say it yet is still drawn** (_decided_). While any of
    the Person's machines runs an engine older than this, the window keeps
    its own rule for that machine's Tasks. That rule and
    `apps/agents/counted.json` go only in the last step.
 
-8. **Only Tasks.** A terminal, a pull request and whatever else an App
-   lists keep saying their mark as they do: the kit's rule for them stays
-   until one of them needs more than a mark, and then its App's engine
-   says it the same way.
+8. **Only Tasks, for now** (_decided_). A terminal, a pull request and
+   whatever else an App lists keep saying their mark as they do, and the
+   kit's rule for them stays. Banda's own Apps may follow later, each
+   one's engine saying it the same way: that is not this work.
 
 ## What it amends
 
