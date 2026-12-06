@@ -1,6 +1,7 @@
 //! The agents module's published language: its IDs, the facts it publishes
 //! and the views a window reads. TypeScript types come from here.
 
+use crate::standing::Stands;
 use banda_kernel::ProjectId;
 use banda_kernel::{AgentId, Participant};
 use serde::{Deserialize, Serialize};
@@ -1486,6 +1487,12 @@ pub struct ListedThread {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub crew_ended: Option<CrewEnded>,
+    /// Where it stands for its Person and what of it calls them, as the
+    /// engine says it at the time it was listed (ADR 0169): `thread.stands`
+    /// says each change after. None from an engine that does not say it.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stands: Option<Stands>,
 }
 
 impl ListedThread {
@@ -1899,6 +1906,11 @@ pub enum Fact {
         title: String,
         was: String,
     },
+    /// Where the Thread stands for its Person changed (ADR 0169, decision
+    /// 2): `stands` is where it stands now, said after the change that
+    /// moved it. One none was ever said of is open.
+    #[serde(rename = "thread.stands")]
+    ThreadStands { thread: ThreadId, stands: Stands },
     /// The Thread's Agent keeps its Plan (ADR 0163): `steps` is the whole
     /// of it now, none once it cleared it.
     #[serde(rename = "thread.planned")]

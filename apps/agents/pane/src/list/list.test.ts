@@ -36,6 +36,7 @@ test("a new Thread joins the list once, with its Harness and Agent", () => {
       title: "Hello",
       updated_at: started.at,
       asking: [],
+      stands: { stand: "open" },
     },
   ])
 })

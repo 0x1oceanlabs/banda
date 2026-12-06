@@ -8,6 +8,7 @@ import type { CrewEnded } from "./CrewEnded";
 import type { Doing } from "./Doing";
 import type { Later } from "./Later";
 import type { LatestTurn } from "./LatestTurn";
+import type { Stands } from "./Stands";
 import type { Subagents } from "./Subagents";
 import type { TaskStep } from "./TaskStep";
 import type { ThreadId } from "./ThreadId";
@@ -82,7 +83,13 @@ crew?: CrewBrief,
  * decision 33): what its call says, "Crew audit-routes finished · 2
  * failed". None for a turn that went on from none.
  */
-crew_ended?: CrewEnded, id: ThreadId, 
+crew_ended?: CrewEnded, 
+/**
+ * Where it stands for its Person and what of it calls them, as the
+ * engine says it at the time it was listed (ADR 0169): `thread.stands`
+ * says each change after. None from an engine that does not say it.
+ */
+stands?: Stands, id: ThreadId, 
 /**
  * The Harness it runs on, by its ID in the Harness list; chosen when
  * it starts, it stays (ADR 0006). Empty for a Thread from before

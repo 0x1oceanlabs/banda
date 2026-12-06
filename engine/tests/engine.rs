@@ -253,6 +253,9 @@ fn a_script_drives_an_agent_through_the_engine_a_window_started() {
     // turn's first offer, or in another as the turn runs, as it is quick.
     let mut offered = false;
     kinds.retain(|kind| kind != "thread.offered" || !std::mem::replace(&mut offered, true));
+    // Where the Task stands is said after each change, as the engine comes
+    // to it (ADR 0169).
+    kinds.retain(|kind| kind != "thread.stands");
     assert_eq!(
         kinds,
         [

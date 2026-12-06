@@ -46,6 +46,7 @@ export const THREADS_FILTER = {
     "thread.deleted",
     "thread.renamed",
     "thread.planned",
+    "thread.stands",
     "question.asked",
     "question.answered",
     "question.closed",
@@ -175,6 +176,9 @@ function applied(state: ThreadList, event: Event): ThreadList {
         ...(parent ? { parent } : {}),
         updated_at: at,
         asking: [],
+        // One none was said of is open (ADR 0169): `thread.stands` says
+        // each move after.
+        stands: { stand: "open" as const },
       }
       return { ...state, tasks: [started, ...state.tasks] }
     }
@@ -225,6 +229,12 @@ function applied(state: ThreadList, event: Event): ThreadList {
       // Its Plan moves nothing either: the row only says how far it is.
       const plan = fact.payload.steps
       return change(state, event, (thread) => ({ ...thread, plan }))
+    }
+    case "thread.stands": {
+      // Where the engine says it stands (ADR 0169): kept, and not read
+      // yet, as the window still works it out itself.
+      const { stands } = fact.payload
+      return change(state, event, (thread) => ({ ...thread, stands }))
     }
     case "question.asked": {
       const { item, title, choices, form, plan, asker } = fact.payload
