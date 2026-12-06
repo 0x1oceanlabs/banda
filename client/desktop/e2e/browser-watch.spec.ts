@@ -8,7 +8,7 @@
  * on a system that lets its sandbox be: arc's engine takes that folder
  * for its own. With BANDA_E2E_SHOTS set to a folder, it leaves pictures.
  */
-import { mkdirSync, symlinkSync, writeFileSync } from "node:fs"
+import { writeFileSync } from "node:fs"
 import { createServer, type Server } from "node:http"
 import type { AddressInfo } from "node:net"
 import { join } from "node:path"
@@ -24,7 +24,7 @@ import {
   agentAnswers,
   agentCalls,
   agentSays,
-  browserFolder,
+  lendChromium,
   CHROMIUM,
   firstThread,
   startWindow,
@@ -81,8 +81,7 @@ async function watching() {
 
   // Its Chromium makes its sandbox's namespace itself.
   arc = newArc({ bare: true })
-  mkdirSync(join(arc.dir, "data"), { recursive: true })
-  symlinkSync(browserFolder(), join(arc.dir, "data/browser"))
+  lendChromium(join(arc.dir, "data"))
   stopArc = await arc.start()
   const folder = join(arc.code.arc, "banda")
   put(arc.disk(folder), { "README.md": "arc\n" })
@@ -539,8 +538,7 @@ test("on a machine with no window its Agent checks a Visual and shows it: the ma
   test.skip(!CHROMIUM, "BANDA_CHROMIUM names no Chromium to run")
   test.setTimeout(120_000)
   arc = newArc({ bare: true })
-  mkdirSync(join(arc.dir, "data"), { recursive: true })
-  symlinkSync(browserFolder(), join(arc.dir, "data/browser"))
+  lendChromium(join(arc.dir, "data"))
   stopArc = await arc.start()
   const folder = join(arc.code.arc, "banda")
   put(arc.disk(folder), { "README.md": "arc\n" })

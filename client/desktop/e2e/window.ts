@@ -126,20 +126,28 @@ export const textOf = (file: string) =>
  */
 export const CHROMIUM = process.env.BANDA_CHROMIUM
 
+/** The version Banda pins of its Chromium, the name of its folder. */
+const PINNED: string = JSON.parse(
+  readFileSync(join(repository, "apps/browser/engine/chromium.json"), "utf8")
+).version
+
 /**
- * The `browser` folder BANDA_CHROMIUM's Chromium is in, for a test's
- * engine to take as its own. That engine drops what the folder holds that
- * is not its version, so it has to be a folder Banda fetched into:
- * BANDA_CHROMIUM=/usr/bin/chromium is three folders below `/`, and once
- * had a test's engine remove a Person's ~/.config.
+ * Gives the engine whose data is `data` BANDA_CHROMIUM's Chromium as the
+ * one it fetched: `data/browser` is a folder of its own, with only that
+ * version in it, linked. An engine drops what its `browser` folder holds
+ * that is not its version, so it is never given a folder it did not make:
+ * a link to `resolve(BANDA_CHROMIUM, "../../..")`, with
+ * BANDA_CHROMIUM=/usr/bin/chromium, once gave it `/`, and it removed a
+ * Person's ~/.config.
  */
-export function browserFolder(): string {
-  const folder = resolve(CHROMIUM!, "../../..")
-  if (basename(folder) !== "browser")
+export function lendChromium(data: string): void {
+  const version = resolve(CHROMIUM!, "../..")
+  if (basename(version) !== PINNED)
     throw new Error(
-      `BANDA_CHROMIUM must be a Chromium Banda fetched, …/browser/<version>/<system>/<program>, and ${CHROMIUM} is not`
+      `BANDA_CHROMIUM must be the Chromium Banda pins, <folder>/${PINNED}/<system>/<program>, as ci/chromium.sh prints it; ${CHROMIUM} is not`
     )
-  return folder
+  mkdirSync(join(data, "browser"), { recursive: true })
+  symlinkSync(version, join(data, "browser", PINNED))
 }
 
 /** With `account`, the fake agent has one in the throwaway folders, signed
@@ -168,9 +176,8 @@ export async function startWindow({
 } = {}): Promise<Window> {
   mkdirSync(join(dir, "config"), { recursive: true })
   if (browser) {
-    // The window's own engine takes the Chromium's folder for its own.
-    mkdirSync(join(dir, "data"), { recursive: true })
-    symlinkSync(browserFolder(), join(dir, "data/browser"))
+    // The window's own engine takes the Chromium as its own.
+    lendChromium(join(dir, "data"))
   }
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(dir, path)), { recursive: true })
