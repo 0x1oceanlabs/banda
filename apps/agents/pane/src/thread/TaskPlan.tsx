@@ -38,7 +38,12 @@ export function TaskPlan({
           <li
             key={at}
             data-state={state}
-            className="flex items-start gap-2 px-2 py-1 text-ui text-muted-foreground data-[state=in_progress]:font-medium data-[state=in_progress]:text-foreground data-[state=waits]:font-medium data-[state=waits]:text-foreground"
+            // The step done now and one that waits stand out; a state's
+            // underscore is a space in a class, so they share a mark.
+            data-now={
+              state === "in_progress" || state === "waits" ? "" : undefined
+            }
+            className="flex items-start gap-2 px-2 py-1 text-ui text-muted-foreground data-now:font-medium data-now:text-foreground"
           >
             <span
               role="img"

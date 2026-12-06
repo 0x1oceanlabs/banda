@@ -302,9 +302,11 @@ notify: CommandMethod<Notify, string>,
  * Keeps your Task's Plan, which your Person sees beside the Task
  * without reading it: the steps of long work, what is done, what
  * you do now, what comes next and what waits for them. Keep one
- * when the work has several steps and outlasts a turn, as soon
- * as you and your Person know the steps; not for a small Task,
- * and not in place of your own to-do list of a turn. Give the
+ * when the work has several steps and takes long, minutes of
+ * one turn or many turns, from the moment you know the steps;
+ * not for a quick Task, and not in place of your own to-do list
+ * of a turn: its steps are the few outcomes your Person follows,
+ * not each command. Give the
  * whole Plan each time, three to seven steps as a rule, each one
  * short line in your Person's language that says an outcome.
  * Call it again as a step starts, is done or comes to wait, and

@@ -78,6 +78,11 @@ in `~/Banda/artifacts/task-plan`, are marked _decided_.
    and say outcomes, not commands. The Agent updates it as a step
    starts, ends or comes to wait, and says it is for the Person: so they
    see how long work moves without reading the chat.
+   - _Changed on 2026-12-06, on the first pass on real work._ "Outlasts
+     a turn" kept a Plan out of the commonest long work, one turn of
+     many minutes: an Agent told so kept none there. The words say
+     "long work of several steps, in a turn or many" now, and a quick
+     Task still needs none.
 
 ## Consequences
 
