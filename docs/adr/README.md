@@ -61,7 +61,7 @@ The engine, its store, the contract, and where data lives.
 | --- | --- | --- | --- |
 | [0001](0001-one-engine-a-small-kernel-and-modules.md) | One engine owns the work; a small kernel and modules; windows only show | **standing** | changed by 0005, 0026 (5), 0003 (7), 0082 (3, 8), 0062 (modules become Apps) |
 | [0002](0002-how-the-engine-writes-and-keeps-the-work.md) | How the engine writes and keeps the work | **standing** | decision 10 replaced by 0003; changed by 0082 (2), 0085 (6), 0003 (9), 0083 (1) |
-| [0014](0014-the-contract-is-written-once-in-rust.md) | The contract is written once, in Rust | **standing** | changed by 0082 (1, call renamed query), 0062 (3) |
+| [0014](0014-the-contract-is-written-once-in-rust.md) | The contract is written once, in Rust | **standing** | changed by 0082 (1, call renamed query), 0062 (3), 0170 (3) |
 | [0026](0026-a-space-is-added-from-any-folder-as-a-project-is-in-t3-code.md) | A Space is added from any folder, as a project is in T3 Code | **standing** | Space renamed Project by 0069; lists follow kernel facts by 0127; Git URL (7) not built |
 | [0046](0046-a-thread-starts-in-no-space-and-may-become-one.md) | A Thread starts in No Space, and may become a Space | **standing** | decision 2's grouping replaced by 0053; named No Project since 0069 |
 | [0069](0069-a-space-is-called-a-project-and-the-person-archives-a-thread.md) | A Space is called a Project, and the Person archives a Thread | **standing** | decision 5 changed by 0096; Archive is a tab, not a shelf, by 0098 |
@@ -129,11 +129,12 @@ Threads, turns, Harnesses, accounts, and what an Agent may do.
 
 | ADR | It says | State | Note |
 | --- | --- | --- | --- |
-| [0003](0003-claude-code-and-codex-in-a-thread.md) | Claude Code and Codex in a Thread | **standing** | changed by 0004, 0043 (4), 0103 (6), 0006, 0083 (9, 10), 0082 (11) |
+| [0003](0003-claude-code-and-codex-in-a-thread.md) | Claude Code and Codex in a Thread | **standing** | changed by 0004, 0043 (4), 0103 (6), 0006, 0083 (9, 10), 0082 (11), 0170 (8) |
 | [0004](0004-signing-in-to-a-harness-in-the-ways-it-offers.md) | Signing in to a Harness in the ways it offers | **standing** | decision 5 changed by 0043; key accounts added by 0078; decision 2 was temporary |
 | [0006](0006-a-thread-is-a-session-with-no-agent-to-manage.md) | A Thread is a session, with no Agent to manage | **standing** | decision 1 replaced by 0078; changed by 0102 (2), 0083 (3) |
 | [0012](0012-the-banda-skill-is-a-module-that-grows-by-topics.md) | The Banda skill is a module that grows by topics | **standing** | MCP hand-over of the core changed by 0037 decision 7 |
 | [0018](0018-a-turns-life-is-one-state-machine.md) | A turn's life is one state machine | done | built as rules::next and one writer in the agents engine |
+| [0170](0170-a-person-always-reaches-the-agent-and-the-engine-says-what-a-message-does.md) | A Person always reaches the Agent, and the engine says what a message does | **standing** | amends 0014 (3), adds to 0003 (8); plan #2376, step 1 is #2377 |
 | [0019](0019-an-agent-works-with-threads-as-a-person-does.md) | An Agent works with Threads as a Person does | **standing** | changed by 0037 (3), 0083 (2), 0032, 0109 (5); 0062 gateway for 1 not built |
 | [0027](0027-a-thread-is-edited-from-a-message-and-forked-from-a-reply-as-in-t3-code.md) | A Thread is edited from a message and forked from a reply, as in T3 Code | **standing** | decisions 1, 3, 4 amended by 0103 for sub-agents; 1's "files are not put back" by 0153 for a Task in a Copy |
 | [0037](0037-an-agent-shows-a-visual-in-its-thread-as-in-t3-code.md) | An Agent shows a Visual in its Thread, as in T3 Code | **standing** | decision 8's app://files moved to Files by 0073; decision 7's brief goes as a system prompt where a Harness takes one, and is made of the core, by 0165 |
