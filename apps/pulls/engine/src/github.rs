@@ -324,7 +324,7 @@ const PAGE: &str = "body createdAt author { login } \
 comments(last: 50) { nodes { body createdAt author { login } } }";
 
 /// The fields read of each pull request.
-const FIELDS: &str = "number url title state isDraft headRefName baseRefName additions deletions \
+const FIELDS: &str = "number url title state isDraft headRefName headRefOid baseRefName additions deletions \
 updatedAt mergedAt closedAt mergeable reviewDecision autoMergeRequest { enabledAt } \
 reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } } } } \
 commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes { \
@@ -385,7 +385,13 @@ fn snapshot(node: &Value, viewer: &str, now: i64) -> Option<Snapshot> {
     let text = |field: &str| node[field].as_str().unwrap_or_default().to_owned();
     let count = |field: &str| u32::try_from(node[field].as_u64().unwrap_or(0)).unwrap_or(u32::MAX);
     let contexts = &node["commits"]["nodes"][0]["commit"]["statusCheckRollup"]["contexts"]["nodes"];
-    let (checks, counted) = rollup(contexts.as_array().map(Vec::as_slice).unwrap_or_default());
+    let contexts = contexts.as_array().map(Vec::as_slice).unwrap_or_default();
+    let (checks, counted) = rollup(contexts);
+    let failed = self::checks(contexts)
+        .into_iter()
+        .filter(|check| check.ran == Ran::Failed)
+        .map(|check| check.name)
+        .collect();
     let review = match node["reviewDecision"].as_str() {
         Some("APPROVED") => Some(Review::Approved),
         Some("CHANGES_REQUESTED") => Some(Review::ChangesRequested),
@@ -405,9 +411,11 @@ fn snapshot(node: &Value, viewer: &str, now: i64) -> Option<Snapshot> {
         draft: node["isDraft"].as_bool().unwrap_or(false),
         title: text("title"),
         head: text("headRefName"),
+        commit: text("headRefOid"),
         base: text("baseRefName"),
         checks,
         counted,
+        failed,
         review,
         asked_of_you,
         conflicts: node["mergeable"].as_str() == Some("CONFLICTING"),

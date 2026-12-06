@@ -5,8 +5,9 @@
 use crate::github::{self, Missed};
 use crate::judge;
 use crate::model::{By, Listed, Need, Pull, PullRef, Snapshot, State, Turn};
+use crate::news::{self, Changed, News};
 use crate::store::{self, Row};
-use banda_kernel::{Error, ModuleProject, Stream, WeakModuleProject};
+use banda_kernel::{Error, ModuleProject, Participant, Stream, WeakModuleProject};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -36,6 +37,9 @@ pub struct Live {
     /// Read every open one at the next turn of the loop, as after a push.
     force: AtomicBool,
     reading: Mutex<bool>,
+    /// An open pull request is watched for its Task (ADR 0076, decision
+    /// 4), as the last turn found: it is read with no window too.
+    watches: AtomicBool,
     /// The Threads whose Agent works now.
     pub(crate) working: Mutex<HashSet<String>>,
     state: Mutex<Read>,
@@ -58,6 +62,7 @@ impl Live {
             wake: Notify::new(),
             force: AtomicBool::new(false),
             reading: Mutex::new(false),
+            watches: AtomicBool::new(false),
             working: Mutex::new(HashSet::new()),
             state: Mutex::new(Read::default()),
         })
@@ -68,28 +73,32 @@ impl Live {
         self.project.upgrade().ok_or(Error::Closed)
     }
 
-    /// Says something changed: a link, a turn, a push. With `force`, every
-    /// open one is read again now.
-    pub fn poke(&self, force: bool) {
+    /// Says something changed: a link, a turn, a push, the Project opened.
+    /// With `force`, every open one is read again now. It reads while
+    /// something follows the list or a pull request is watched.
+    pub fn poke(self: &Arc<Self>, force: bool) {
         if force {
             self.force.store(true, Ordering::Relaxed);
         }
-        self.wake.notify_one();
+        self.read_on();
+    }
+
+    /// Starts reading, or reads now if it does already.
+    fn read_on(self: &Arc<Self>) {
+        let mut reading = self.reading.lock().unwrap();
+        if *reading {
+            self.wake.notify_one();
+        } else {
+            *reading = true;
+            tokio::spawn(self.clone().read_while_followed());
+        }
     }
 
     /// The list now, and again each time it changes. It reads while one of
     /// these is held.
     pub fn stream(self: &Arc<Self>) -> Stream {
         let mut listed = self.listed.subscribe();
-        {
-            let mut reading = self.reading.lock().unwrap();
-            if !*reading {
-                *reading = true;
-                tokio::spawn(self.clone().read_while_followed());
-            } else {
-                self.poke(false);
-            }
-        }
+        self.read_on();
         // One list waits at a time; a newer one replaces it.
         let (say, heard) = mpsc::channel(1);
         tokio::spawn(async move {
@@ -144,13 +153,18 @@ impl Live {
                 }
             };
             let sleep = next.unwrap_or(Duration::from_secs(3600));
-            tokio::select! {
-                () = tokio::time::sleep(sleep) => {}
-                () = self.wake.notified() => {}
-                () = self.listed.closed() => {}
+            // Poked, it reads again before it may stop: what poked it may
+            // be a pull request to watch.
+            let poked = tokio::select! {
+                () = tokio::time::sleep(sleep) => false,
+                () = self.wake.notified() => true,
+                () = self.listed.closed() => false,
+            };
+            if poked {
+                continue;
             }
             let mut reading = self.reading.lock().unwrap();
-            if self.listed.receiver_count() == 0 {
+            if self.listed.receiver_count() == 0 && !self.watches.load(Ordering::Relaxed) {
                 *reading = false;
                 return;
             }
@@ -179,9 +193,16 @@ impl Live {
             changed
         });
         let known = self.known(&rows).await?;
-        let paused_until = self.state.lock().unwrap().paused_until;
+        self.watches
+            .store(watches(&rows, &known), Ordering::Relaxed);
+        let (paused_until, missed) = {
+            let state = self.state.lock().unwrap();
+            (state.paused_until, state.missing.is_some())
+        };
+        // GitHub was not read: not again before a minute, whatever is due.
+        let least = if missed { OPEN } else { 0 };
         Ok(next(&known, banda_kernel::now_ms()).map(|next| {
-            let wait = (paused_until - now).max(0);
+            let wait = (paused_until - now).max(least);
             next.max(Duration::from_millis(wait as u64))
         }))
     }
@@ -226,10 +247,45 @@ impl Live {
                         state.synced_at = Some(now);
                     }
                     let found = read.pulls;
-                    self.project()?
+                    let project = self.project()?;
+                    let author = Participant::Person(project.owner());
+                    project
                         .write(move |tx| {
+                            let rows = store::links(tx.sql())?;
                             for (pull, snapshot) in &found {
+                                let was = store::read(tx.sql(), pull)?;
+                                // Two reads at once: the older one, kept
+                                // last, would say what did not happen.
+                                if was
+                                    .as_ref()
+                                    .is_some_and(|(was, _)| was.synced_at > snapshot.synced_at)
+                                {
+                                    continue;
+                                }
                                 store::keep(tx.sql(), pull, snapshot)?;
+                                let news = news::news(was.as_ref().map(|(was, _)| was), snapshot);
+                                if news.is_empty() {
+                                    continue;
+                                }
+                                let linking: Vec<&Row> =
+                                    rows.iter().filter(|row| row.pull == *pull).collect();
+                                let thread = owner(&linking)
+                                    .filter(|owner| owner.auto_fix)
+                                    .map(|owner| owner.thread.as_str());
+                                for news in news {
+                                    let changed = Changed {
+                                        pull,
+                                        url: pull.url(),
+                                        thread,
+                                        commit: &snapshot.commit,
+                                        failed: match &news {
+                                            News::Failed(names) => names,
+                                            _ => &[],
+                                        },
+                                        says: news.says(pull, snapshot),
+                                    };
+                                    tx.emit(news.kind(), store::VERSION, thread, author, &changed)?;
+                                }
                             }
                             Ok(())
                         })
@@ -273,6 +329,28 @@ fn unique(rows: &[Row]) -> Vec<PullRef> {
         .filter(|row| seen.insert(row.pull.clone()))
         .map(|row| row.pull.clone())
         .collect()
+}
+
+/// The Task that works on a pull request, of the rows that link it: the
+/// one that made it, or else the last that linked it.
+fn owner<'a>(linking: &[&'a Row]) -> Option<&'a Row> {
+    linking
+        .iter()
+        .find(|row| row.by != By::Person)
+        .or(linking.last())
+        .copied()
+}
+
+/// Whether a pull request still open, or not read yet, is watched for
+/// the Task that works on it.
+fn watches(rows: &[Row], known: &[(PullRef, Option<(Snapshot, bool)>)]) -> bool {
+    known.iter().any(|(pull, kept)| {
+        let open = kept
+            .as_ref()
+            .is_none_or(|(snapshot, _)| snapshot.state == State::Open);
+        let linking: Vec<&Row> = rows.iter().filter(|row| row.pull == *pull).collect();
+        open && owner(&linking).is_some_and(|owner| owner.auto_fix)
+    })
 }
 
 /// How often the open ones are read: every minute, or every five once
@@ -333,12 +411,7 @@ pub fn list(
     let mut pulls: Vec<Pull> = Vec::new();
     for pull in unique(rows) {
         let linking: Vec<&Row> = rows.iter().filter(|row| row.pull == pull).collect();
-        let owner = linking
-            .iter()
-            .find(|row| row.by != By::Person)
-            .or(linking.last())
-            .copied()
-            .expect("a pull request in the rows has a row");
+        let owner = owner(&linking).expect("a pull request in the rows has a row");
         let snapshot = known.get(&pull).cloned();
         let need = snapshot.as_ref().map(judge::need);
         let turn = (snapshot.as_ref()).zip(need).map(|(snapshot, need)| {
@@ -404,6 +477,8 @@ mod tests {
             draft: false,
             title: "t".into(),
             head: "h".into(),
+            commit: String::new(),
+            failed: Vec::new(),
             base: "main".into(),
             checks: Some(Checks::Passing),
             counted: Counted::default(),

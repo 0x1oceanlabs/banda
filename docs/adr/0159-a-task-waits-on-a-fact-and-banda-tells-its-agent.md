@@ -73,6 +73,13 @@ Evidence: [the research](../research/2026-12-06-a-task-that-wakes-on-an-event.md
    tells, made as the pull request is linked to the Task. Its row and the
    settings turn it off. Another pull request is watched when the Agent
    or the Person asks.
+   - _Changed on 2026-12-06, as it was built._ This watch is no Later:
+     it puts nothing away, so the Person still sees the turn that made
+     the pull request end. It is `pulls`' own `auto_fix` on the link (ADR
+     0076), and a fact of a pull request so watched names its Task as
+     its subject and `thread`; `agents` tells that Task. A Later on a
+     fact (decision 2) is what `later(on: …)` makes, and puts the Task
+     away too.
 
 5. **The Agent's door is `later`** (_decided_). `later` takes `on`:
    `later(on: { pull: "#595", until: "checks" | "merged" | "news" })`,

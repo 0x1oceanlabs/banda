@@ -137,6 +137,7 @@ test("a PR's chip is in grey, its glyph alone in a colour: green passed, red fai
         draft: false,
         title: "feat: the chip",
         head: "feat/chip",
+        commit: "",
         base: "main",
         ...(state === "merged" ? {} : { checks: state }),
         counted: { passed: 0, failed: 0, running: 0, total: 0 },

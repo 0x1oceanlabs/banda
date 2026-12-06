@@ -11,11 +11,16 @@
 //! a Thread's card. It works out what each needs and whose turn it is
 //! (`judge`). Without `gh`, a sign-in or a pull request on GitHub, the
 //! list says why in plain words, and holds none it could not read.
+//!
+//! What changed between two reads it says as its facts, once (`news`,
+//! ADR 0159): one watched for its Task names that Task, and is read
+//! while it is open with no window open too.
 
 mod github;
 mod heard;
 pub mod judge;
 pub mod model;
+mod news;
 mod reader;
 pub mod shell;
 mod steps;
@@ -148,7 +153,10 @@ impl Module for Pulls {
         let pushes = project
             .listen(heard::PUSHES, project.hears(heard::PUSHES)?)
             .await?;
-        tokio::spawn(heard::follow_git(pushes, live));
+        tokio::spawn(heard::follow_git(pushes, live.clone()));
+        // A pull request watched for its Task is read with no window open,
+        // from the Project's start (ADR 0159, decision 3).
+        live.poke(false);
         Ok(())
     }
 

@@ -111,12 +111,19 @@ pub struct Snapshot {
     pub draft: bool,
     pub title: String,
     pub head: String,
+    /// The head's commit; empty in a read kept before Banda read it.
+    #[serde(default)]
+    pub commit: String,
     pub base: String,
     /// None when it has no checks.
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub checks: Option<Checks>,
     pub counted: Counted,
+    /// The checks of its head that failed, by their names.
+    #[ts(optional, as = "Option<Vec<String>>")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub failed: Vec<String>,
     /// None when no review is asked for or given.
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]

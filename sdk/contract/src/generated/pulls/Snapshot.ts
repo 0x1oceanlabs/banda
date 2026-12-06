@@ -7,11 +7,19 @@ import type { State } from "./State";
 /**
  * What GitHub said of a pull request, the last time it was read.
  */
-export type Snapshot = { state: State, draft: boolean, title: string, head: string, base: string, 
+export type Snapshot = { state: State, draft: boolean, title: string, head: string, 
+/**
+ * The head's commit; empty in a read kept before Banda read it.
+ */
+commit: string, base: string, 
 /**
  * None when it has no checks.
  */
 checks?: Checks, counted: Counted, 
+/**
+ * The checks of its head that failed, by their names.
+ */
+failed?: Array<string>, 
 /**
  * None when no review is asked for or given.
  */

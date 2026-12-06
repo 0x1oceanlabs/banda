@@ -65,6 +65,7 @@ const pull = (number: number, snapshot: Partial<Snapshot> = {}): Pull => ({
     draft: false,
     title: "feat: the chip",
     head: "feat/chip",
+    commit: "",
     base: "main",
     counted: { passed: 0, failed: 0, running: 0, total: 0 },
     asked_of_you: false,
