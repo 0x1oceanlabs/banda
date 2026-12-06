@@ -469,8 +469,15 @@ pub async fn watch(
     thread: ThreadId,
 ) -> Result<Waiting, Refusal> {
     let here = call.project();
-    let own = here
-        .read(move |sql| Ok(rules::to_thread::own_thread(store::thread_of(sql, agent)?)?))
+    let author = call.participant();
+    // Kept here first: news of a wait this Project has not kept yet is
+    // dropped as it arrives.
+    let own = call
+        .command(move |tx| {
+            let own = rules::to_thread::own_thread(store::thread_of(tx.sql(), agent)?)?;
+            waits::on_task_elsewhere(tx, author, own, thread)?;
+            Ok(own)
+        })
         .await?;
     let watched = Watched {
         thread,
@@ -481,11 +488,6 @@ pub async fn watch(
         trusted: here.trusted(),
     };
     let params = serde_json::to_value(&watched).map_err(|_| Refusal::internal())?;
-    let author = call.participant();
-    // Kept here first: news of a wait this Project has not kept yet is
-    // dropped as it arrives.
-    call.command(move |tx| waits::on_task_elsewhere(tx, author, own, thread))
-        .await?;
     let waiting = here
         .deliver(project, call.command_id()?, "watched", author, params)
         .await;
