@@ -177,7 +177,6 @@ mod build {
                     .looking(std::sync::Arc::new(look_of(host.places))),
             )
             .carried_by(host.carries.clone())
-            .named(host.machine.named())
             // `BANDA_AUTO_TITLE=off` keeps the first message's titles, for
             // the end-to-end tests (ADR 0118).
             .names_new_threads(std::env::var("BANDA_AUTO_TITLE").map_or(true, |said| said != "off"))
@@ -435,6 +434,7 @@ pub(crate) fn on_a_test_host<R>(with: impl FnOnce(&HostContext<'_>) -> R) -> R {
         program: folder.path().join("banda"),
         engine: "ws://127.0.0.1:1/ws".to_owned(),
         facts: banda_skill::brief(),
+        named: None,
     };
     let named = banda_kernel::Named {
         name: "test".to_owned(),

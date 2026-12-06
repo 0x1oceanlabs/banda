@@ -418,7 +418,7 @@ enum Command {
         /// The session took Banda's facts as its system prompt (ADR 0165,
         /// decision 2): its instructions say only what Banda is.
         #[arg(long, hide = true)]
-        told: bool,
+        prompted: bool,
     },
     /// Runs a program behind the fence (ADR 0083, decision 1): the engine
     /// starts it so, from its own program, with the spec on an fd.
@@ -797,8 +797,8 @@ fn main() -> ExitCode {
     );
     let done = match (cli.command, way.zip(starts)) {
         // It needs no places: its variables say where the engine is.
-        (Command::Mcp { told }, _) => {
-            runtime().and_then(|runtime| runtime.block_on(mcp::serve(told)))
+        (Command::Mcp { prompted }, _) => {
+            runtime().and_then(|runtime| runtime.block_on(mcp::serve(prompted)))
         }
         (Command::Start { with_parent }, Some((way, starts))) => {
             Places::from_env().and_then(|places| {

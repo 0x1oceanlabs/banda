@@ -1222,6 +1222,7 @@ async fn an_agents_shell_gets_a_pass_walled_to_its_project() {
         program: PathBuf::from("/bin/banda"),
         engine: engine.to_owned(),
         facts: "# Banda",
+        named: None,
     };
     let fake = harnesses_with(&[("FAKE_AGENT_SHELLS", shells.to_str().unwrap())]);
     // Idle long enough that the opened session, and with it its pass, is
@@ -1251,9 +1252,9 @@ async fn an_agents_shell_gets_a_pass_walled_to_its_project() {
     assert_eq!(thread_of(&session), thread, "which names its Task");
     assert_eq!(thread_of(&process), Value::Null, "and the process's none");
     // Its Agent is told Banda's facts, then where its Task is (ADR 0165).
-    let facts = opened["told"].as_str().expect("a system prompt");
+    let prompt = opened["prompt"].as_str().expect("a system prompt");
     let where_ = "# Banda\n\n## Where this Task is\n\nThis Task is in your Person's Project ";
-    assert!(facts.starts_with(where_), "{facts}");
+    assert!(prompt.starts_with(where_), "{prompt}");
 
     // A session aside, as for a title, is no Thread's: its shell has the
     // process's, and it is told nothing of Banda's.
@@ -1261,7 +1262,7 @@ async fn an_agents_shell_gets_a_pass_walled_to_its_project() {
     let aside = told();
     assert_eq!(walled(&aside["process"]), process);
     assert_eq!(aside["session"], Value::Null);
-    assert_eq!(aside["told"], Value::Null);
+    assert_eq!(aside["prompt"], Value::Null);
 
     tokio::time::sleep(Duration::from_millis(1500)).await;
     let (_, (resumed_as, _)) = ask_session(&world, Some(&thread)).await;
@@ -1275,7 +1276,7 @@ async fn an_agents_shell_gets_a_pass_walled_to_its_project() {
     let again = walled(&resumed["session"]);
     assert_ne!(again, session, "a session opened again gets a new one");
     assert_eq!(thread_of(&again), thread, "for the same Task");
-    assert_eq!(resumed["told"], facts, "and is told again as it resumes");
+    assert_eq!(resumed["prompt"], prompt, "and is told again as it resumes");
 }
 
 /// A Harness that takes no system prompt is told nothing as one: its
@@ -1292,6 +1293,7 @@ async fn a_harness_that_takes_no_system_prompt_gets_the_brief_from_banda_mcp() {
         program: PathBuf::from("/bin/banda"),
         engine: "ws://127.0.0.1:4000/ws".to_owned(),
         facts: "# Banda",
+        named: None,
     };
     let fake = harnesses_with(&[
         ("FAKE_AGENT_SHELLS", shells.to_str().unwrap()),
@@ -1303,7 +1305,7 @@ async fn a_harness_that_takes_no_system_prompt_gets_the_brief_from_banda_mcp() {
     let read = |file: &PathBuf| -> Value {
         serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap()
     };
-    assert_eq!(read(&shells)["told"], Value::Null);
+    assert_eq!(read(&shells)["prompt"], Value::Null);
     assert_eq!(read(&mcp)[0]["args"], json!(["mcp"]));
 }
 
@@ -9318,6 +9320,7 @@ async fn the_pass_of_a_session_in_a_copy_names_its_copy() {
         program: PathBuf::from("/bin/banda"),
         engine: "ws://127.0.0.1:4000/ws".to_owned(),
         facts: "# Banda",
+        named: None,
     };
     let fake = harnesses_with(&[("FAKE_AGENT_SHELLS", shells.to_str().unwrap())]);
     let agents = (Agents::new(fake).piped(pipe)).idle_after(Duration::from_secs(5));
@@ -9334,7 +9337,10 @@ async fn the_pass_of_a_session_in_a_copy_names_its_copy() {
     // Its Agent is told so (ADR 0165, decision 3).
     let told: Value = serde_json::from_slice(&std::fs::read(&shells).unwrap()).unwrap();
     let in_copy = format!("It works in the Copy {name:?} of the Project's folder");
-    assert!(told["told"].as_str().unwrap().contains(&in_copy), "{told}");
+    assert!(
+        told["prompt"].as_str().unwrap().contains(&in_copy),
+        "{told}"
+    );
 
     world.finish(None, "hello").await;
     assert_eq!(copy_of("session"), None);

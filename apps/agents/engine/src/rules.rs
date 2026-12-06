@@ -16,10 +16,10 @@ pub mod archive;
 pub mod later;
 pub mod message;
 mod moves;
+pub mod prompt;
 pub mod title;
 pub mod to_project;
 pub mod to_thread;
-pub mod told;
 pub use moves::{Event, Step, Then, TurnFacts, next};
 
 /// Whether a turn has yet to end.

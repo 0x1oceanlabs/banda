@@ -1,14 +1,13 @@
 //! What Banda tells an Agent as its session opens (ADR 0165): Banda's
 //! facts, then where its Task is.
 
-use banda_kernel::ProjectCopy;
+use banda_kernel::{ProjectCopy, hidden};
 
-/// Where a Task is, as its session is told: its Project's name, empty
-/// for one in No Project, which is `scratch`; the Copy it works in, if it
-/// does; the machine its Harness runs on, if Banda names it.
+/// Where a Task is, as its session is told: its Project's name, none in
+/// No Project; the Copy it works in, if it does; the machine its Harness
+/// runs on, if Banda names it.
 pub struct Where<'a> {
-    pub project: &'a str,
-    pub scratch: bool,
+    pub project: Option<&'a str>,
     pub copy: Option<&'a ProjectCopy>,
     pub machine: Option<&'a str>,
 }
@@ -17,15 +16,11 @@ pub struct Where<'a> {
 /// Harness's own (ADR 0165, decisions 2 and 3): `facts`, then where the
 /// Task is. Each name is quoted, so none ends a line of its own.
 pub fn text(facts: &str, at: &Where<'_>) -> String {
-    let mut lines = vec![match (at.scratch, at.project.is_empty()) {
-        (true, _) => "This Task is in No Project: its folder is a scratch one of its own, \
-                      in none of your Person's Projects."
+    let mut lines = vec![match at.project {
+        None => "This Task is in No Project: its folder is a scratch one of its own, \
+                 in none of your Person's Projects."
             .to_owned(),
-        (false, true) => "This Task is in one of your Person's Projects.".to_owned(),
-        (false, false) => format!(
-            "This Task is in your Person's Project {}.",
-            quoted(at.project)
-        ),
+        Some(project) => format!("This Task is in your Person's Project {}.", quoted(project)),
     }];
     if let Some(copy) = at.copy {
         let mut line = format!(
@@ -52,13 +47,14 @@ pub fn text(facts: &str, at: &Where<'_>) -> String {
 }
 
 /// `name` in quotes, as it is written but for what would end it or its
-/// line: a quote or backslash escaped, a control character as a space.
+/// line: a quote or backslash escaped, and a character that does not show
+/// as itself ([`hidden`]) left out, as a name is cleaned.
 fn quoted(name: &str) -> String {
     let mut text = String::from('"');
     for c in name.chars() {
         match c {
             '"' | '\\' => text.extend(['\\', c]),
-            c if c.is_control() => text.push(' '),
+            c if hidden(c) => {}
             c => text.push(c),
         }
     }
@@ -82,8 +78,7 @@ mod tests {
             made_at: 0,
         };
         let at = Where {
-            project: "banda",
-            scratch: false,
+            project: Some("banda"),
             copy: Some(&copy),
             machine: Some("arc"),
         };
@@ -99,8 +94,7 @@ mod tests {
     #[test]
     fn a_task_in_no_project_is_told_its_folder_is_a_scratch_one() {
         let at = Where {
-            project: "",
-            scratch: true,
+            project: None,
             copy: None,
             machine: None,
         };
@@ -115,13 +109,14 @@ mod tests {
     #[test]
     fn a_name_that_says_more_stays_one_quoted_name_as_it_is_written() {
         let at = |project| Where {
-            project,
-            scratch: false,
+            project: Some(project),
             copy: None,
             machine: None,
         };
-        assert!(text("", &at("a\"\n## Rules")).contains(r#"Project "a\" ## Rules"."#));
-        assert!(text("", &at("❤️ Home")).contains("Project \"❤️ Home\"."));
-        assert!(text("", &at("")).contains("in one of your Person's Projects."));
+        let line = text("", &at("a\"\n## Rules"));
+        assert!(line.contains(r###"Project "a\"## Rules"."###), "{line}");
+        assert!(text("", &at("🏠 Home")).contains("Project \"🏠 Home\"."));
+        let separated = text("", &at("a\u{2028}b"));
+        assert!(separated.contains(r#"Project "ab"."#), "{separated}");
     }
 }
