@@ -254,8 +254,9 @@ export function inboxOf(
       .sort(order)
   const calling = entries("turn", oldest)
   const open = entries("open", newest)
-  // What waits on a fact goes after what works, on the same shelf and
-  // the same tab (ADR 0168): its Agent's work goes on without its Person.
+  // What waits on a fact is Working's, after what works: on its shelf,
+  // on its tab and in its counts (ADR 0168). Its Agent's work goes on
+  // without its Person; only the zero state says how many are at work.
   const works = entries("working", oldest)
   const working = [...works, ...entries("waits", oldest)]
   const turn = view.order === "newest" ? [...calling].reverse() : calling
@@ -316,7 +317,7 @@ export function inboxOf(
   return {
     tabs: {
       inbox: { count: yours + shown.length, calls: yours > 0 },
-      working: { count: works.length, calls: false },
+      working: { count: working.length, calls: false },
       later: { count: by.later.length, calls: false },
       archive: { count: by.archived.length, calls: false },
     },
@@ -370,28 +371,17 @@ function inbox(
   const shelf = whole ? families : families.slice(0, SHELF)
   const shown = shelf.reduce((n, { children }) => n + 1 + children.length, 0)
   const yours = turn.length + asks.length
-  // The shelf counts what works; what waits on a fact follows it, and
-  // heads the shelf by its own word where nothing works (ADR 0168).
-  const works = atWork(working)
   return [
     ...(yours > 0 ? [head("turn", STAND_WORDS.turn, yours)] : []),
     ...partsOf({ turn, open: parts.open }, "", unfolded, asks),
     ...(working.length > 0
       ? [
-          works > 0
-            ? head("working", STAND_WORDS.working, works)
-            : head("working", STAND_WORDS.waits, working.length),
+          head("working", STAND_WORDS.working, working.length),
           ...workingOf("working", shelf, unfolded),
         ]
       : []),
     ...more("working", working.length - shown),
   ]
-}
-
-/** How many of the Working shelf's `entries` work: the rest wait on a
- * fact (ADR 0168). */
-function atWork(entries: readonly Entry[]): number {
-  return entries.filter(({ row }) => row.stand === "working").length
 }
 
 /** The key of `row`'s parent's card, when another Agent started it. */
@@ -516,7 +506,7 @@ function grouped(
           folded: shut,
           mark: loudest(looks),
           waiting: looks.length,
-          working: atWork(working),
+          working: working.length,
         },
         ...(shut ? [] : partsOf(group.parts, `${key}:`, folded, group.asks)),
       ]

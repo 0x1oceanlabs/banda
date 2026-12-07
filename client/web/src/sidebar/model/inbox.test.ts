@@ -428,7 +428,7 @@ test("the shelf shows its first six, then how many more; asked, all of them", ()
 })
 
 // ADR 0168: its Agent waits on a fact, and nothing calls its Person.
-test("what waits on a fact is on Working's shelf, after what works, and in no count", () => {
+test("what waits on a fact is Working's, after what works, and in its counts", () => {
   const waits = (id: string, since: number) =>
     listed(id, "rest", ago(MINUTE), { waitsOn: [{ label: "#7", since }] })
   const lists = {
@@ -441,19 +441,19 @@ test("what waits on a fact is on Working's shelf, after what works, and in no co
   const drawn = of(lists, { tab: "inbox" })
   expect(shape(drawn)).toEqual([
     "zero: 1 at work",
-    "# Working · 1",
+    "# Working · 3",
     "working: build first-wait later-wait",
   ])
   expect(drawn.tabs.inbox).toEqual({ count: 0, calls: false })
-  expect(drawn.tabs.working).toEqual({ count: 1, calls: false })
+  expect(drawn.tabs.working).toEqual({ count: 3, calls: false })
   expect(shape(of(lists, { tab: "working" }))).toEqual([
     "working: build first-wait later-wait",
   ])
-  // With nothing at work, the shelf says what it holds.
+  // With nothing at work, it is Working's still.
   const only = { p1: [waits("first-wait", ago(HOUR))] }
   expect(shape(of(only, { tab: "inbox" }))).toEqual([
     "zero: 0 at work",
-    "# Waits on · 1",
+    "# Working · 1",
     "working: first-wait",
   ])
 })
