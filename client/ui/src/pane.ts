@@ -133,6 +133,21 @@ export type Label = {
   /** Its file has work not saved yet, a dot by the title; or was saved a
    * moment ago, a quiet "Saved" (ADR 0073, decision 8). */
   edits?: "unsaved" | "saved"
+  /** Its Mark, in its kind's icon's place in its header and where it is
+   * listed, while it calls its Person or says it works, as a terminal
+   * (ADR 0161, decision 5). A list draws it; in its header the frame
+   * only leaves the icon out, and its App draws it at the start of the
+   * Slot `pane.header`, as Threads does a Thread's. */
+  mark?: MarkState
+  /** A moment, in ms since the epoch, whose time ago stands on its row's
+   * right: when it called, in its Mark's colour; else since when what it
+   * runs has run, quiet and still. */
+  since?: number
+  /** How far it says it is, 0 to 100: a number on its row's right, in
+   * the time's place. */
+  progress?: number
+  /** What it says of that, in a few words: its row's tooltip. */
+  says?: string
 }
 
 export type PaneProps<A> = {

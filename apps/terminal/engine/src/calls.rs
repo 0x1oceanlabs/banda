@@ -30,6 +30,10 @@ pub struct Calls {
     /// The program its shell runs, as the terminal's look named it since
     /// the command started: what a command's end is said about.
     pub ran: Option<String>,
+    /// Since when the command its shell runs has run, in ms: from the
+    /// mark of its start to its end's, or the next prompt. It is no news
+    /// as it starts: the terminal says it once it ran a while.
+    pub runs: Option<i64>,
 }
 
 impl Calls {
@@ -39,22 +43,27 @@ impl Calls {
     pub fn heard(&mut self, heard: Heard, front: &str, after: Duration, now: i64) -> bool {
         let front = front.to_owned();
         match heard {
-            Heard::Prompt => self.over(),
+            Heard::Prompt => {
+                let ran = self.runs.take().is_some();
+                self.over() || ran
+            }
             // A new command: its own look names it.
             Heard::Command => {
                 self.ran = None;
+                self.runs = Some(now);
                 false
             }
             Heard::Ended(Ran { code, took }) => {
+                let ran = self.runs.take().is_some();
                 if after.is_zero() || took < after || code.is_some_and(|c| STOPPED.contains(&c)) {
-                    return false;
+                    return ran;
                 }
                 let name = self.ran.clone().unwrap_or(front);
                 let (look, words) = match code {
                     Some(0) | None => (Look::Done, format!("ran {}", spoken(took))),
                     Some(code) => (Look::Failed, format!("exit {code} · ran {}", spoken(took))),
                 };
-                self.call(look, name, words, now, false)
+                self.call(look, name, words, now, false) || ran
             }
             Heard::Bell => self.call(Look::Asking, front, "rang the bell".to_owned(), now, false),
             Heard::Notice(words) => self.call(Look::Asking, front, words, now, false),
@@ -222,5 +231,23 @@ mod tests {
         assert!(!calls.heard(status(State::Clear), FRONT, AFTER, 6));
         calls.heard(status(State::Blocked), FRONT, AFTER, 7);
         assert!(calls.over() && calls.called.is_none());
+    }
+
+    #[test]
+    fn a_command_says_since_when_it_runs_until_it_ends_or_a_prompt_comes() {
+        let mut calls = Calls::default();
+        assert!(!calls.heard(Heard::Command, FRONT, AFTER, 5), "no news yet");
+        assert_eq!(calls.runs, Some(5));
+        // A short one ends: it calls no one, and runs no more.
+        assert!(calls.heard(ended(0, 1), FRONT, AFTER, 6));
+        assert!(calls.runs.is_none() && calls.called.is_none());
+        // One whose end its shell marks nowhere ends at the next prompt.
+        calls.heard(Heard::Command, FRONT, AFTER, 7);
+        // What its program says of itself ends no command.
+        calls.heard(status(State::Idle), FRONT, AFTER, 7);
+        assert_eq!(calls.runs, Some(7));
+        assert!(calls.heard(Heard::Prompt, FRONT, AFTER, 8));
+        assert_eq!(calls.runs, None);
+        assert!(!calls.heard(Heard::Prompt, FRONT, AFTER, 9), "no news");
     }
 }

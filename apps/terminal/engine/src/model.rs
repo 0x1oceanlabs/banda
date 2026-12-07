@@ -292,8 +292,8 @@ pub struct Works {
     pub words: Option<String>,
 }
 
-/// One of a Project's terminals that calls, or whose program says it
-/// works.
+/// One of a Project's terminals that calls, whose program says it
+/// works, or whose shell runs a command.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "terminal/")]
 pub struct Calling {
@@ -304,6 +304,11 @@ pub struct Calling {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub works: Option<Works>,
+    /// Since when the command its shell runs has run, in ms since the
+    /// epoch, where its shell marks its commands (ADR 0161, decision 5).
+    #[ts(optional, type = "number")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runs: Option<i64>,
 }
 
 /// What `terminal.calls` says: a Project's terminals that call or work,

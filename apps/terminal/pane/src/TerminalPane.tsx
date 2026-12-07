@@ -24,7 +24,13 @@ import {
   type Title,
 } from "@banda/contract/terminal"
 import { type Clock, type Found, Surface } from "@banda/ghostty"
-import { usePlaced } from "@banda/core/react"
+import {
+  type Readable,
+  sameData,
+  Store,
+  usePlaced,
+  useStore,
+} from "@banda/core/react"
 import { Button } from "@banda/ui/components/button"
 import { afterMoves, cancelFrame } from "@banda/ui/lib/frames"
 import { type Configure, onTileFocus, tileOf } from "@banda/ui/lib/tile"
@@ -36,7 +42,12 @@ import { FindBar, round } from "@banda/ui/components/find-bar"
 import { MODS } from "@banda/ui/lib/keys"
 import { linkHint, outsideClick, outsideHint } from "@banda/ui/lib/links"
 import { problem as words } from "@banda/ui/lib/words"
-import { definePane, type PaneProps, PROGRAM_KEYS } from "@banda/ui/pane"
+import {
+  definePane,
+  type Label,
+  type PaneProps,
+  PROGRAM_KEYS,
+} from "@banda/ui/pane"
 import {
   BotIcon,
   KeyboardOffIcon,
@@ -45,7 +56,7 @@ import {
   TerminalIcon,
 } from "lucide-react"
 import { Ahead, LOST } from "./ahead"
-import { looking, useCalledSince } from "./calling"
+import { labelOf, looking, sayLabel, useCalling } from "./calling"
 import { forgetRuns, heardRuns, idle } from "./idle"
 import { Input } from "./input"
 import { outsideOf, type Target, targetOf } from "./links"
@@ -223,10 +234,13 @@ function TerminalPane({
       update({ ...args, typed: null, line: null })
   })
   // Only a shell's: the engine follows what runs in front of a shell. It
-  // changes too often to keep in the layout.
+  // changes too often to keep in the layout, or to draw the screen again:
+  // `Says` alone reads it.
+  const [titles] = useState(() => new Store<Title | undefined>(undefined))
   const titled = (title: Title) => {
     if (args.terminal != null) heardRuns(args.terminal, title)
-    label?.({ title: title.program, detail: title.folder })
+    const was = titles.get()
+    if (!(was && sameData(was, title))) titles.set(title)
   }
   // Whether an action runs from this Pane, as the router says for its
   // Project (ADR 0106, law 6); none does where no window runs them.
@@ -269,32 +283,92 @@ function TerminalPane({
   }
   if (args.terminal == null) return null
   return (
-    <Screen
-      key={args.terminal}
-      engine={engine}
-      project={project}
-      terminal={args.terminal}
-      pane={id}
-      shell={args.shell}
-      done={listed(args.done, project)}
-      focused={focused}
-      close={close}
-      titled={titled}
-      followed={followed}
-      inBanda={inBanda}
-      opensHere={(target) =>
-        "file" in target ? inItsApp(target) : whyNot(target) === undefined
-      }
-      hinted={hinted}
-      files={can("file.open", { file: "", project })}
-      paste={can("edit.paste") ? () => run?.("edit.paste") : undefined}
-      fresh={fresh}
-      line={fresh ? (args.typed ?? null) : null}
-      offered={fresh ? (args.line ?? null) : null}
-      lineTyped={() => update({ ...args, typed: null, line: null })}
-    />
+    <>
+      <Says
+        key={`says-${args.terminal}`}
+        engine={engine}
+        project={project}
+        terminal={args.terminal}
+        focused={focused}
+        titles={titles}
+        label={label}
+      />
+      <Screen
+        key={args.terminal}
+        engine={engine}
+        project={project}
+        terminal={args.terminal}
+        pane={id}
+        shell={args.shell}
+        done={listed(args.done, project)}
+        focused={focused}
+        close={close}
+        titled={titled}
+        followed={followed}
+        inBanda={inBanda}
+        opensHere={(target) =>
+          "file" in target ? inItsApp(target) : whyNot(target) === undefined
+        }
+        hinted={hinted}
+        files={can("file.open", { file: "", project })}
+        paste={can("edit.paste") ? () => run?.("edit.paste") : undefined}
+        fresh={fresh}
+        line={fresh ? (args.typed ?? null) : null}
+        offered={fresh ? (args.line ?? null) : null}
+        lineTyped={() => update({ ...args, typed: null, line: null })}
+      />
+    </>
   )
 }
+
+/**
+ * What a terminal's Pane says it is called where it is listed and in its
+ * header: what runs in front and where, with what it calls for and how
+ * long its command has run (ADR 0161, decision 5). A Person who looks at
+ * it, its Pane focused in the window in front, sees what it calls for,
+ * which takes the call back (decision 1): a bell rung under their eyes
+ * calls no one; each call anew, by when it began. Drawn beside the screen
+ * and alone, so a title or a call draws no screen again.
+ */
+function Says({
+  engine,
+  project,
+  terminal,
+  focused,
+  titles,
+  label,
+}: {
+  engine: Engine
+  project: ProjectId
+  terminal: TerminalId
+  focused: boolean
+  titles: Readable<Title | undefined>
+  label: ((label: Label) => void) | undefined
+}) {
+  const title = useStore(titles, same)
+  const calling = useCalling(engine, project, terminal)
+  const looks = useInFront() && focused
+  useEffect(() => (looks ? looking(terminal) : undefined), [looks, terminal])
+  const called = calling?.called?.since
+  useEffect(() => {
+    if (called === undefined || !looks) return
+    engine.call("terminal.seen", { terminal }, { project }).catch(() => {})
+  }, [called, looks, engine, project, terminal])
+  // The same while it says the same: a focus move to a terminal that
+  // calls no one says nothing again.
+  const now = title && labelOf(title, calling, looks)
+  const [said, setSaid] = useState(now)
+  if (now !== said && !(now && said && sameData(now, said))) setSaid(now)
+  useEffect(() => {
+    if (!said) return
+    label?.(said)
+    // For its header's Slot, which is given the Pane alone.
+    return sayLabel(terminal, said)
+  }, [said, label, terminal])
+  return null
+}
+
+const same = <T,>(value: T): T => value
 
 type Now =
   | { is: "starting" }
@@ -369,17 +443,6 @@ function Screen({
   const heardLink = useEffectEvent(followed)
   const hint = useEffectEvent(hinted)
   const paneOf = useEffectEvent(() => (pane === undefined ? {} : { pane }))
-  // A Person who looks at the terminal, its Pane focused in the window in
-  // front, sees what it calls for, which takes the call back (ADR 0161,
-  // decision 1): a bell rung under their eyes calls no one. Each call
-  // anew, by when it began.
-  const called = useCalledSince(engine, project, terminal)
-  const looks = useInFront() && focused
-  useEffect(() => (looks ? looking(terminal) : undefined), [looks, terminal])
-  useEffect(() => {
-    if (called === undefined || !looks) return
-    engine.call("terminal.seen", { terminal }, { project }).catch(() => {})
-  }, [called, looks, engine, project, terminal])
   // What runs in front, last heard: where the paths it prints start.
   const front = useRef<Title>(undefined)
   // Where a link goes, from where the program is now.

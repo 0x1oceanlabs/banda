@@ -177,10 +177,7 @@ export function useKeptHere(
 const namingOf = (stores: Stores): Naming => ({
   shows: showsOf,
   tasks: (columns) => groupTasks(stores.items.get(), columns, showsOf),
-  useNamed: ({ id, pane }) => {
-    const { title, detail, Icon } = labelOf(pane, useLabel(id))
-    return { title, detail, Icon }
-  },
+  useNamed: ({ id, pane }) => labelOf(pane, useLabel(id)),
 })
 
 /** What the Window keeps outside React, for all it draws to read by

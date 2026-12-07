@@ -4,7 +4,12 @@ import type { TerminalId } from "./TerminalId";
 import type { Works } from "./Works";
 
 /**
- * One of a Project's terminals that calls, or whose program says it
- * works.
+ * One of a Project's terminals that calls, whose program says it
+ * works, or whose shell runs a command.
  */
-export type Calling = { terminal: TerminalId, called?: Called, works?: Works, };
+export type Calling = { terminal: TerminalId, called?: Called, works?: Works, 
+/**
+ * Since when the command its shell runs has run, in ms since the
+ * epoch, where its shell marks its commands (ADR 0161, decision 5).
+ */
+runs?: number, };

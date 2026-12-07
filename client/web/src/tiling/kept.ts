@@ -13,7 +13,7 @@ import type { Aside, Flow } from "@banda/contract/workspaces"
 import { type Readable, useStore } from "@banda/core/react"
 import type { LucideIcon } from "lucide-react"
 import { createContext, type ReactNode, useContext } from "react"
-import type { PaneState } from "@banda/ui/pane"
+import type { Label, PaneState } from "@banda/ui/pane"
 import type { Column, Entry, Workspaces } from "./model"
 import { WAITING } from "./unheard"
 
@@ -56,12 +56,11 @@ export const FlowContext = createContext<Flow>("row")
 
 /** What a Pane is called and drawn by where it is listed, as the sidebar
  * lists it: its title and quieter detail, as it says them now, else its
- * kind's; and its kind's icon. */
-export type Named = {
-  title: string
-  detail: string | null
-  Icon?: LucideIcon
-}
+ * kind's; its kind's icon; and its Mark and time, while it says them. */
+export type Named = Pick<
+  Label,
+  "title" | "detail" | "mark" | "since" | "progress" | "says"
+> & { Icon?: LucideIcon }
 
 /**
  * How the Window names its Panes where they are listed. It works them

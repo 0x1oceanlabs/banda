@@ -93,12 +93,24 @@ async fn a_long_command_in_a_marked_shell_calls_as_it_ends_named_as_it_ran() {
     let mut calls = world.calls().await;
     assert!(heard(&mut calls).await.terminals.is_empty());
     // A short one calls no one; the long one that fails does.
-    let typed = "true; sleep 1.5; false\r";
+    let typed = "true; sleep 2; false\r";
     // Its prompt first, so the line is the shell's.
     tokio::time::sleep(Duration::from_millis(500)).await;
     let write = json!({ "terminal": terminal, "data": typed });
     world.call("terminal.write", write).await.unwrap();
-    let ended = until(&mut calls, |calls| !calls.terminals.is_empty()).await;
+    // Once it ran a while it says since when, and calls no one (decision
+    // 5).
+    let running = until(&mut calls, |calls| !calls.terminals.is_empty()).await;
+    assert!(running.terminals[0].runs.is_some(), "{running:?}");
+    assert_eq!(running.terminals[0].called, None, "{running:?}");
+    let called = |calls: &Calls| {
+        calls
+            .terminals
+            .first()
+            .is_some_and(|one| one.called.is_some())
+    };
+    let ended = until(&mut calls, called).await;
+    assert_eq!(ended.terminals[0].runs, None, "{ended:?}");
     let called = ended.terminals[0].called.clone().unwrap();
     assert_eq!(called.look, Look::Failed, "{called:?}");
     assert!(called.words.starts_with("exit 1 · ran "), "{called:?}");
