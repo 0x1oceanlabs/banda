@@ -226,6 +226,7 @@ export function Shell({
         stores={stores}
         here={here}
         tiled={{ store: tiling.store, aside, flow }}
+        frame={frame}
         run={parts.run}
       >
         <PhoneForm projects={projects}>

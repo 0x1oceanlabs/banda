@@ -332,16 +332,7 @@ export const PaneFrame = memo(function PaneFrame({
   // of its own, where nothing tiles, the way back.
   const popOut = frame.popOut
   const placed = !alone && frame.stand !== undefined
-  const menu: MenuFrame = useMemo(
-    () => ({
-      run: (action, args) =>
-        void Promise.resolve(frame.focus(entry.id)).then(() =>
-          frame.run(action, args)
-        ),
-      popOut: popOut !== undefined,
-    }),
-    [frame, entry.id, popOut]
-  )
+  const menu = useMemo(() => menuOf(frame, entry.id), [frame, entry.id])
   const header = useMemo(() => {
     const rows = placed && (
       <Rows entry={entry.id} frame={frame} menu={menu} zoomed={zoomed} />
@@ -570,6 +561,30 @@ export function Elsewhere({
       {children}
     </p>
   )
+}
+
+/** What the Pane menu of `entry` asks: an action runs on the Pane, once
+ * it has the focus. */
+const menuOf = (frame: Frame, entry: string): MenuFrame => ({
+  run: (action, args) =>
+    void Promise.resolve(frame.focus(entry)).then(() =>
+      frame.run(action, args)
+    ),
+  popOut: frame.popOut !== undefined,
+})
+
+/** The Pane menu of `entry` where a list shows it, as the sidebar's row
+ * (ADR 0143, decision 3): the header's own rows. Nothing is zoomed while
+ * a list shows, as a zoom covers the window. */
+export function ListedPaneMenu({
+  entry,
+  frame,
+}: {
+  entry: string
+  frame: Frame
+}) {
+  const menu = useMemo(() => menuOf(frame, entry), [frame, entry])
+  return <Rows entry={entry} frame={frame} menu={menu} zoomed={false} />
 }
 
 /** The Pane menu's rows, with where the Pane stands as the menu opens. */

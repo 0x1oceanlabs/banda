@@ -111,8 +111,10 @@ export function useSidebarKeys(
     if (!at) return
     const asks = at.getAttribute("data-asks") as ProjectAsks | null
     if (asks || !at.hasAttribute("data-card")) {
-      // An open Pane's row: Enter goes to it, as a click does.
+      // An open Pane's row: Enter goes to it, as a click does, and
+      // Shift+F10 opens its menu, as a right click does.
       if (at.hasAttribute("data-pane")) {
+        if (does === "menu") return openCardMenu(at)
         // The one in focus takes the keys, as a card's open Pane does.
         if (does !== "open") return
         if (at.hasAttribute("data-current")) toPane()

@@ -1,0 +1,762 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>A Pane's row in the sidebar: close and menu</title>
+    <link rel="stylesheet" href="../../design/kit/kit.css" />
+    <style>
+      <style>
+      /* Only the page's own layout, and the few parts the kit lacks yet
+         (a Pane's row, the Here shelf, the start screen's tiles): drawn
+         from the kit's tokens, to become kit classes once Roma picks. */
+      body {
+        margin: 0;
+        background: var(--desk-solid);
+      }
+      .page {
+        max-width: 1384px;
+        margin: 0 auto;
+        padding: 28px;
+        display: grid;
+        gap: 44px;
+      }
+      .page h1 {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 600;
+      }
+      .page h2 {
+        margin: 0 0 4px;
+        font-size: 16px;
+        font-weight: 600;
+      }
+      .note {
+        margin: 0 0 12px;
+        color: var(--muted-foreground);
+        font-size: 13px;
+        line-height: 1.55;
+        max-width: 92ch;
+      }
+      .note b {
+        color: var(--foreground);
+        font-weight: 500;
+      }
+      .variants {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 20px;
+        align-items: flex-start;
+      }
+      .variant {
+        display: grid;
+        gap: 8px;
+        justify-items: start;
+        min-width: 0;
+        width: fit-content;
+      }
+      .variant > figcaption {
+        width: 0;
+        min-width: 100%;
+        max-width: none;
+      }
+      .variant > figcaption,
+      .cap {
+        font-size: 13px;
+        color: var(--muted-foreground);
+        line-height: 1.5;
+        max-width: 46ch;
+      }
+      .cap b,
+      .variant > figcaption b {
+        color: var(--foreground);
+        font-weight: 600;
+      }
+      .pick {
+        display: inline-block;
+        margin-left: 6px;
+        padding: 1px 8px;
+        border-radius: var(--r-round);
+        background: var(--foreground);
+        color: var(--background);
+        font-size: 11px;
+        font-weight: 600;
+      }
+      figure {
+        margin: 0;
+      }
+      /* A piece of the window standing alone on the desk. */
+      .stage {
+        min-height: 0;
+        padding: 0;
+        border-radius: var(--r-tile);
+        overflow: hidden;
+        display: block;
+      }
+      .stage > .b-window {
+        border-radius: 0;
+        box-shadow: none;
+      }
+      .stage .b-body {
+        padding: var(--gap);
+      }
+      .stage .b-sidebar {
+        height: 620px;
+      }
+      .stage.is-short .b-sidebar {
+        height: 250px;
+      }
+      .stage.is-tile .b-tile {
+        width: 540px;
+        height: 400px;
+        flex: none;
+      }
+      .hero .b-window {
+        height: 760px;
+      }
+      .hero .b-screen {
+        min-height: 0;
+        padding: 0;
+        border-radius: var(--window-radius);
+        overflow: hidden;
+      }
+      .m-keys {
+        font-size: var(--small-size);
+        color: color-mix(in oklab, var(--muted-foreground) 75%, transparent);
+        margin-left: 2px;
+      }
+      /* --- New parts ------------------------------------------------ */
+      /* A Pane's row: its kind's icon where a Task has its mark. */
+      .m-ico {
+        flex: none;
+        width: 16px;
+        height: 16px;
+        display: grid;
+        place-items: center;
+        color: var(--muted-foreground);
+      }
+      .m-sub {
+        flex: none;
+        font-size: var(--meta-size);
+        color: color-mix(in oklab, var(--muted-foreground) 70%, transparent);
+      }
+      .m-row .b-title {
+        font-weight: 400;
+      }
+      .m-has {
+        flex: none;
+        display: inline-flex;
+        gap: 3px;
+        color: color-mix(in oklab, var(--muted-foreground) 70%, transparent);
+      }
+      .m-row.m-works svg[data-banda-mark] {
+        color: var(--mark-working);
+      }
+      .m-row.is-child {
+        padding-left: 26px;
+      }
+      .m-row.is-child::before {
+        content: "";
+        position: absolute;
+        left: 15px;
+        top: -1px;
+        bottom: 50%;
+        width: 7px;
+        border-left: 1px solid var(--border);
+        border-bottom: 1px solid var(--border);
+        border-bottom-left-radius: 5px;
+      }
+      .m-row.is-child.is-mid::after {
+        content: "";
+        position: absolute;
+        left: 15px;
+        top: 50%;
+        bottom: -1px;
+        border-left: 1px solid var(--border);
+      }
+      /* The Here shelf: this workspace's Panes, above the foot. */
+      .m-shelf {
+        flex: none;
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+        padding: 0 6px 4px;
+        border-top: 1px solid var(--border);
+      }
+      .m-shelf-head {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        height: 30px;
+        padding: 4px 2px 0 8px;
+        font-size: var(--meta-size);
+        font-weight: 500;
+        color: var(--muted-foreground);
+      }
+      .m-shelf-head .b-n {
+        font-weight: 400;
+        opacity: 0.7;
+      }
+      .m-shelf-head .b-ib {
+        margin-left: auto;
+      }
+      .m-fold {
+        height: 28px;
+      }
+      /* The head: Search and +. */
+      .m-head-inline {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        padding: 10px 10px 4px;
+      }
+      .b-tabs.is-tight {
+        gap: 0;
+        padding-left: 8px;
+        padding-right: 6px;
+      }
+      .b-tabs.is-tight .b-tab {
+        padding: 0 6px;
+        gap: 4px;
+      }
+      .b-tabs.is-top {
+        padding-top: 10px;
+      }
+      .m-tab-icons {
+        margin-left: auto;
+        display: flex;
+      }
+      /* The start screen. */
+      .m-start {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        padding: 16px 8px;
+        min-height: 0;
+      }
+      .m-phrase {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 18px;
+        color: var(--muted-foreground);
+      }
+      .m-phrase b {
+        color: var(--foreground);
+        font-weight: 500;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .m-kinds {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 6px;
+      }
+      .m-kinds .b-btn {
+        padding: 0 7px;
+        gap: 5px;
+      }
+      .m-or {
+        font-size: var(--meta-size);
+        color: color-mix(in oklab, var(--muted-foreground) 80%, transparent);
+      }
+      .m-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 8px;
+        width: min(440px, 100%);
+      }
+      .m-kind {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 12px;
+        border-radius: var(--card-radius);
+        box-shadow: inset 0 0 0 1px var(--border);
+        text-align: left;
+      }
+      .m-kind:hover,
+      .m-kind.is-hl {
+        background: var(--hover);
+      }
+      .m-kind .b-icon {
+        width: 18px;
+        height: 18px;
+        color: var(--muted-foreground);
+        flex: none;
+      }
+      .m-kind span.t {
+        display: grid;
+        gap: 1px;
+        min-width: 0;
+      }
+      .m-kind span.t small {
+        font-size: var(--meta-size);
+        color: var(--muted-foreground);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .m-kind .b-kbd {
+        margin-left: auto;
+      }
+      .m-kind.is-wide {
+        grid-column: 1 / -1;
+      }
+      .m-recent {
+        width: min(440px, 100%);
+        display: grid;
+        gap: 1px;
+      }
+      .m-recent-h {
+        font-size: var(--meta-size);
+        color: var(--muted-foreground);
+        padding: 0 8px 4px;
+      }
+      .m-desk-empty {
+        flex: 1;
+        display: grid;
+        place-items: center;
+      }
+      /* The machines. */
+      .m-foot-line {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 6px 14px 0;
+        font-size: var(--meta-size);
+        color: var(--muted-foreground);
+        white-space: nowrap;
+        overflow: hidden;
+      }
+      .m-foot-line span {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+      }
+      .m-mach {
+        margin-left: auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 28px;
+        padding: 0 8px;
+        border-radius: var(--control-radius);
+        font-size: var(--meta-size);
+        color: var(--muted-foreground);
+        white-space: nowrap;
+      }
+      .m-mach:hover {
+        background: var(--hover);
+        color: var(--foreground);
+      }
+      .m-mach .b-icon {
+        width: 14px;
+        height: 14px;
+      }
+      .m-mach .is-asks {
+        color: var(--attention);
+      }
+      .m-pop {
+        width: 288px;
+      }
+      .m-pop .b-menu-item {
+        height: auto;
+        padding: 6px 8px;
+        align-items: flex-start;
+      }
+      .m-pop .who {
+        display: grid;
+        gap: 1px;
+        min-width: 0;
+      }
+      .m-pop .who small {
+        font-size: var(--meta-size);
+        color: var(--muted-foreground);
+      }
+      .m-pop .who small.is-asks {
+        color: var(--attention);
+      }
+      .m-pop .right {
+        margin-left: auto;
+        font-size: var(--meta-size);
+        color: var(--muted-foreground);
+        white-space: nowrap;
+      }
+      .m-pop .is-away {
+        opacity: 0.55;
+      }
+      /* The architecture. */
+      .arch {
+        display: grid;
+        grid-template-columns: 1fr auto 1.1fr auto 1fr;
+        gap: 12px;
+        align-items: center;
+        max-width: 1100px;
+      }
+      .arch .col {
+        display: grid;
+        gap: 8px;
+      }
+      .box {
+        padding: 10px 12px;
+        border-radius: var(--card-radius);
+        background: var(--background);
+        box-shadow: inset 0 0 0 1px var(--border);
+        font-size: 13px;
+        line-height: 1.45;
+        color: var(--foreground);
+      }
+      .box small {
+        display: block;
+        color: var(--muted-foreground);
+        font-size: 12px;
+      }
+      .box.is-main {
+        box-shadow: inset 0 0 0 1px var(--ring);
+      }
+      .arrow {
+        color: var(--muted-foreground);
+        font-size: 18px;
+      }
+      .steps {
+        margin: 12px 0 0;
+        padding-left: 18px;
+        color: var(--muted-foreground);
+        font-size: 13px;
+        line-height: 1.6;
+        max-width: 92ch;
+      }
+      .steps b {
+        color: var(--foreground);
+        font-weight: 500;
+      }
+      .qs {
+        margin: 0;
+        padding-left: 18px;
+        font-size: 13px;
+        line-height: 1.7;
+        color: var(--foreground);
+        max-width: 92ch;
+      }
+      .qs small {
+        color: var(--muted-foreground);
+        font-size: 13px;
+      }
+
+      /* A machine by its icon, its state a dot at its corner. */
+      .m-machs {
+        margin-left: auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        height: 28px;
+        padding: 0 4px;
+        border-radius: var(--control-radius);
+        color: var(--muted-foreground);
+      }
+      .m-machs:hover {
+        background: var(--hover);
+        color: var(--foreground);
+      }
+      .m-mi {
+        position: relative;
+        display: inline-flex;
+        width: 22px;
+        height: 22px;
+        align-items: center;
+        justify-content: center;
+      }
+      .m-mi .b-dot {
+        position: absolute;
+        right: 1px;
+        bottom: 2px;
+        box-shadow: 0 0 0 2px var(--panel);
+      }
+      .m-mi.is-away {
+        opacity: 0.55;
+      }
+      .b-dot.is-asks {
+        background: var(--attention);
+      }
+      .m-one {
+        margin-left: auto;
+        display: inline-flex;
+        width: 28px;
+        height: 28px;
+        align-items: center;
+        justify-content: center;
+        border-radius: var(--control-radius);
+        color: var(--muted-foreground);
+      }
+      .m-one:hover {
+        background: var(--hover);
+        color: var(--foreground);
+      }
+      .m-solo {
+        margin-left: auto;
+        display: inline-flex;
+        min-width: 28px;
+        height: 28px;
+        padding: 0 10px;
+        gap: 6px;
+        align-items: center;
+        justify-content: center;
+        border-radius: var(--control-radius);
+        font-size: var(--meta-size);
+        color: var(--muted-foreground);
+      }
+      .m-solo:hover {
+        background: var(--hover);
+        color: var(--foreground);
+      }
+      .m-solo .b-dot {
+        width: 8px;
+        height: 8px;
+      }
+      .m-solo .is-asks-word {
+        color: var(--attention);
+      }
+      .m-trio {
+        display: flex;
+        gap: 16px;
+        align-items: flex-end;
+        flex-wrap: wrap;
+      }
+      .m-more {
+        font-size: var(--meta-size);
+        padding: 0 2px;
+      }
+      .m-now {
+        margin-left: auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+        height: 28px;
+        padding: 0 8px;
+        font-size: var(--meta-size);
+        color: var(--muted-foreground);
+        overflow: hidden;
+        white-space: nowrap;
+      }
+      .m-now span {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .m-pair {
+        display: flex;
+        gap: 16px;
+        align-items: flex-end;
+        flex-wrap: wrap;
+      }
+      .m-col {
+        display: grid;
+        gap: 10px;
+      }
+      .m-lab {
+        font-size: 11px;
+        color: var(--muted-foreground);
+      }
+      .m-names {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 2px 10px;
+        padding: 4px 10px 0;
+        font-size: var(--meta-size);
+        color: var(--muted-foreground);
+      }
+      .m-names span {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+      }
+      .m-names .is-off {
+        opacity: 0.6;
+      }
+
+      .r-row {
+        flex-direction: row;
+        align-items: center;
+        gap: 8px;
+        font-size: var(--ui-size);
+        color: var(--muted-foreground);
+      }
+      .r-row .b-title {
+        color: var(--foreground);
+      }
+      .r-row.is-under {
+        padding-left: 30px;
+      }
+      .r-row .m-sub {
+        font-size: var(--meta-size);
+      }
+      .r-row.is-hover {
+        background: var(--hover);
+      }
+      .r-row.is-hover .b-acts {
+        display: flex;
+        top: 4px;
+      }
+      .r-row.is-hover .r-hide {
+        visibility: hidden;
+      }
+      .r-act-hl {
+        background: color-mix(in oklab, var(--foreground) 10%, transparent);
+        color: var(--foreground);
+      }
+      .r-stage {
+        position: relative;
+        overflow: visible;
+        margin-right: 120px;
+      }
+      .r-stage .b-sidebar {
+        height: 470px;
+      }
+      .r-menu {
+        position: absolute;
+        left: 150px;
+        top: 200px;
+        z-index: 2;
+      }
+    </style>
+  </head>
+  <body class="b-kit">
+    <div class="page">
+      <header>
+        <h1>Строка Pane в сайдбаре: закрыть и меню</h1>
+        <p class="note">
+          #2036, хвост этапа 5. Сейчас строка Pane только ведёт к нему. Закрыть
+          его или сделать с ним что-то ещё можно лишь в его шапке. Во всех
+          вариантах действия те же, что у Pane в его шапке: никакого второго
+          меню, сайдбар просит окно, окно делает.
+        </p>
+      </header>
+      <section>
+        <h2>Варианты</h2>
+        <div class="variants" id="variants"></div>
+      </section>
+    </div>
+
+    <script src="../../design/kit/icons.js"></script>
+    <script src="../../design/kit/mark.js"></script>
+    <script>
+      const i = (name, size = 14) =>
+        `<i data-icon="${name}" data-size="${size}"></i>`
+      const sign = (letter, color) =>
+        `<span class="b-sign" data-color="${color}">${letter}</span>`
+      const SITE = sign("S", "teal")
+      const API = sign("A", "violet")
+      const head = `
+        <div class="b-sb-head">
+          <button class="b-search">${i("search")}Search<span class="b-key">Alt Space</span></button>
+          <button class="b-ib">${i("plus", 16)}</button>
+        </div>
+        <div class="b-tabs" role="tablist">
+          <button class="b-tab is-current">Inbox <span class="b-n is-turn">1</span></button>
+          <button class="b-tab">Working <span class="b-n">1</span></button>
+          <button class="b-tab">Later</button>
+          <button class="b-tab b-end">${i("archive")}</button>
+        </div>`
+      const card = `
+        <div class="b-card is-current" data-look="asks">
+          <div class="b-line"><span data-mark="asks" data-calls="false"></span><span class="b-title b-fade">Pick the hero's button colour</span><span class="b-time">4m</span></div>
+          <div class="b-line"><span class="b-say b-fade"><span class="b-word">Asks</span>Orange like the logo, or the text's colour?</span></div>
+          <div class="b-line"><span class="b-where">${SITE}<span class="b-fade">site</span></span><span data-emblem="claude"></span></div>
+        </div>`
+      // acts: what shows on the hovered row; hl: the act the pointer is on.
+      const row = (o, acts) => `
+        <div class="b-row r-row ${o.under ? "is-under" : ""} ${o.hover ? "is-hover" : ""}">
+          ${i(o.icon)}<span class="b-title b-fade">${o.title}</span>${o.sub ? `<span class="m-sub r-hide">${o.sub}</span>` : ""}${o.sign ? `<span class="r-hide">${o.sign}</span>` : ""}
+          ${o.hover && acts ? `<div class="b-acts">${acts}</div>` : ""}
+        </div>`
+      const list = (acts, hover) => `
+        <div class="b-list">
+          <div class="b-section"><span>Your turn</span></div>
+          ${card}
+          ${row({ icon: "globe", title: "Landing", sub: ":5173", under: true })}
+          ${row({ icon: "file-diff", title: "Hero.tsx", sub: "+38 −9", under: true })}
+          <div class="b-section"><span>Working · 1</span></div>
+          <div class="b-row is-working"><div class="b-line"><span data-mark="working" data-doing="execute"></span><span class="b-title b-fade">Auth middleware rewrite</span><span class="b-time">21m</span></div></div>
+          <div class="b-section"><span>Panes · 3</span></div>
+          ${row(
+            {
+              icon: "terminal",
+              title: "pnpm dev",
+              sub: "site",
+              sign: SITE,
+              hover: hover === "pnpm",
+            },
+            acts
+          )}
+          ${row({ icon: "globe", title: "Colors · Tailwind CSS", sign: SITE })}
+          ${row({ icon: "folder", title: "api/src", sign: API })}
+        </div>`
+      const foot = `<div class="b-sb-foot"><button class="b-ib">${i("settings", 16)}</button><button class="b-ib">${i("list-filter", 16)}</button><button class="b-ib">${i("bell", 16)}</button></div>`
+      const menu = `
+        <div class="b-menu r-menu">
+          <div class="b-menu-item">${i("columns-3", 16)}<span>Full width</span><span class="b-key">Alt F</span></div>
+          <div class="b-menu-item">${i("maximize-2", 16)}<span>Zoom</span><span class="b-key">Alt Z</span></div>
+          <div class="b-menu-item">${i("layout-grid", 16)}<span>Center the column</span><span class="b-key">Alt C</span></div>
+          <div class="b-menu-item">${i("square-menu", 16)}<span>Column as a deck</span><span class="b-key">Alt T</span></div>
+          <div class="b-menu-sep"></div>
+          <div class="b-menu-item">${i("layers", 16)}<span>To workspace…</span></div>
+          <div class="b-menu-item">${i("external-link", 16)}<span>In its own window</span></div>
+          <div class="b-menu-sep"></div>
+          <div class="b-menu-item is-hl">${i("x", 16)}<span>Close</span><span class="b-key">Alt W</span></div>
+        </div>`
+      const side = (inner, over = "") =>
+        `<div class="b-screen stage r-stage"><div class="b-window"><div class="b-body"><aside class="b-sidebar">${head}${inner}${foot}</aside></div></div>${over}</div>`
+      const lab = (words, inner) =>
+        `<div class="m-col"><span class="m-lab">${words}</span>${inner}</div>`
+      const variant = (letter, title, body, why, picked) => `
+        <figure class="variant" id="${letter}">
+          ${body}
+          <figcaption><b>${title}</b>${picked ? '<span class="pick">Мой выбор</span>' : ""}<br />${why}</figcaption>
+        </figure>`
+      const X = (hl) =>
+        `<button class="b-act ${hl ? "r-act-hl" : ""}" title="Close · Alt+W">${i("x")}</button>`
+      const DOTS = (hl) =>
+        `<button class="b-act ${hl ? "r-act-hl" : ""}" title="Pane menu">${i("ellipsis")}</button>`
+
+      document.getElementById("variants").innerHTML =
+        variant(
+          "a",
+          "A. Крестик при наведении, правый клик — меню Pane",
+          `<div class="m-trio">${lab("наведение", side(list(X(true), "pnpm")))}${lab("правый клик", side(list(X(), "pnpm"), menu))}</div>`,
+          "Как вкладка браузера: крестик справа на строке под мышью, на месте Sign. Правый клик, Shift+F10 или клавиша Menu на выбранной строке открывают то же меню, что ⋯ в шапке Pane, — у мыши. Строка без мыши остаётся тихой, как сейчас.",
+          true
+        ) +
+        variant(
+          "b",
+          "B. Только крестик",
+          `<div class="m-trio">${lab("наведение", side(list(X(true), "pnpm")))}</div>`,
+          "Закрыть — одно действие, которого здесь не хватает; остальное в шапке Pane. Проще всего, но строка Pane тогда умеет меньше, чем карточка Task, у которой меню есть."
+        ) +
+        variant(
+          "c",
+          "C. «⋯» при наведении, крестик внутри меню",
+          `<div class="m-trio">${lab("наведение", side(list(DOTS(true), "pnpm")))}${lab("клик на ⋯", side(list(DOTS(), "pnpm"), menu))}</div>`,
+          "Меню видно глазом, правый клик не нужен. Но закрыть — два клика, а это то, что делают чаще всего."
+        )
+
+      BandaIcons.scan()
+      BandaMark.scan()
+      if (location.hash.includes("light"))
+        document.documentElement.dataset.theme = "light"
+      if (location.hash.includes("solid"))
+        document
+          .querySelectorAll(".b-window")
+          .forEach((w) => (w.dataset.glass = "off"))
+    </script>
+  </body>
+</html>
