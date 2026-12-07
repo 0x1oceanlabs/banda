@@ -709,8 +709,11 @@ PR.
   `refuse`, for every Project not trusted, or for one, whose word goes
   first and holds once that Project is trusted too. The Question's
   third answer, "Let it in, and always from …", sets `accept` for the
-  sender's Project, and trusts nothing. Not built yet: the end of the
-  wait after a day. The asked turn
+  sender's Project, and trusts nothing. A message held for a day with
+  no answer is let go (`elsewhere::let_go`, by the clock that wakes a
+  put-off Task, `time_comes.rs`): its Question closes, and its sender is
+  told, but for one whose Project this one accepts by then, which goes
+  in. The asked turn
   keeps its asker in `agents_askers`: the asking Task, its Project's
   name, and the chain of Tasks that wait for it here and in other
   Projects, so no circle closes across Projects either. The Harness reads

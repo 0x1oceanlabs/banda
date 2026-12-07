@@ -246,7 +246,8 @@ pub fn abandoned(tx: &mut Tx<'_>, effect: &Effect) -> Result<(), Error> {
     shut(tx, author, thread, item)
 }
 
-/// The Harness no longer waits for Question `item`: it closes.
+/// No one waits for Question `item` any more: its Harness, or Banda for
+/// a held message whose day ran out (`elsewhere::let_go`). It closes.
 pub fn withdrawn(tx: &mut Tx<'_>, author: Participant, item: ItemId) -> Result<(), Error> {
     match store::item(tx.sql(), item)? {
         Some((thread, item)) => shut(tx, author, thread, item),

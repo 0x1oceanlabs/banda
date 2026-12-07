@@ -3447,6 +3447,14 @@ pub fn take_held_of(sql: &Connection, thread: ThreadId, gone: bool) -> Result<Ve
     Ok(held.collect::<Result<_, _>>()?)
 }
 
+/// The Questions that ask for a message held since before `before`.
+pub fn held_before(sql: &Connection, before: i64) -> Result<Vec<ItemId>, Error> {
+    let mut statement =
+        sql.prepare_cached("SELECT item FROM agents_held WHERE at < ?1 ORDER BY at")?;
+    let held = statement.query_map(params![before], |row| row.get(0))?;
+    Ok(held.collect::<Result<_, _>>()?)
+}
+
 /// The messages held for `thread`.
 pub fn held_of(sql: &Connection, thread: ThreadId) -> Result<Vec<Held>, Error> {
     let mut statement = sql.prepare_cached("SELECT held FROM agents_held WHERE thread = ?1")?;

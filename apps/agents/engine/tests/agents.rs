@@ -7732,6 +7732,57 @@ async fn a_message_from_a_project_not_trusted_waits_for_the_persons_yes() {
     assert_eq!(inbound().await.unwrap()["projects"][0]["says"], "refuse");
 }
 
+/// A message held for a day with no answer is let go (ADR 0166, decision
+/// 3): its sender is told, and the Question closes.
+#[tokio::test]
+async fn a_message_held_for_a_day_is_let_go_and_its_sender_told() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let (a, va) = work.finish(None, "hello").await;
+    let (b, _) = home.finish(None, "hi there").await;
+    let trust = json!({ "project": work.project, "trusted": false });
+    let untrusts = work.call_in(None, work.person(), "projects.trust", trust);
+    untrusts.await.unwrap();
+    let ask = json!({ "thread": b, "project": home.project, "text": "count" });
+    let held = work.call(agent_of(&va), "agents.send", ask).await.unwrap();
+    assert_eq!(held["held"], json!(true));
+    let state = |view: &ThreadView| {
+        view.items.iter().rev().find_map(|item| match &item.body {
+            Body::Question { state, .. } => Some(*state),
+            _ => None,
+        })
+    };
+    let asked = |view: &ThreadView| state(view) == Some(QuestionState::Open);
+    home.until(&b, asked).await;
+
+    // A day on: the clock that wakes a put-off Task looks again as one is
+    // put off.
+    let store = root
+        .path()
+        .join(".data/projects")
+        .join(home.project.to_string())
+        .join("project.sqlite3");
+    let sql = rusqlite::Connection::open(store).unwrap();
+    let aged = sql.execute("UPDATE agents_held SET at = at - 86400001", []);
+    assert_eq!(aged.unwrap(), 1);
+    drop(sql);
+    let (other, _) = home.finish(None, "good day").await;
+    let later = home.later(home.person(), &other, Some(in_an_hour()));
+    later.await.unwrap();
+
+    let told = work.until(&a, settled(2)).await;
+    let news = told.items.iter().find_map(|item| match &item.body {
+        Body::Notice { text } => Some(text.clone()),
+        _ => None,
+    });
+    let news = news.expect("Banda's line is in the Task");
+    assert!(news.contains("did not answer within a day"), "{news}");
+    let closed = |view: &ThreadView| state(view) == Some(QuestionState::Closed);
+    let view = home.until(&b, closed).await;
+    assert_eq!(view.turns.len(), 1);
+}
+
 #[tokio::test]
 async fn an_agent_tells_a_task_and_no_reply_comes_back() {
     let root = tempfile::tempdir().unwrap();
