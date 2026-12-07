@@ -15,4 +15,10 @@ choices?: Array<Choice>,
  * What names the sub-agent that asks (ADR 0103, decision 28); none
  * for the Agent's own.
  */
-asker?: string, };
+asker?: string, 
+/**
+ * The message it asks to let in, from an Agent of a Project its
+ * Person has not trusted (ADR 0166, decision 3): its Task's title and
+ * its words, on one line. The card says it under the word Held.
+ */
+held?: string, };

@@ -108,7 +108,8 @@ export function listedOf(
       : undefined
   const calls =
     mark === "asking"
-      ? thread.asking[0] && headline(thread.asking[0].title)
+      ? thread.asking[0] &&
+        headline(thread.asking[0].held ?? thread.asking[0].title)
       : mark === "failed"
         ? latest?.reason || NO_REASON
         : mark === "done"
@@ -118,6 +119,7 @@ export function listedOf(
   // 0168): a card's line 2 says it after "Waits on".
   const waitNote = waits && latest?.into_wait ? latest.note : undefined
   const asker = mark === "asking" ? thread.asking[0]?.asker : undefined
+  const heldMessage = mark === "asking" && !!thread.asking[0]?.held
   const answers = project ? answersOf(thread, mark, project) : []
   // A Thread is titled by its first message: that says nothing new.
   const line = thread.message?.split("\n", 1)[0].trim()
@@ -158,6 +160,7 @@ export function listedOf(
     ...(thread.crew ? { crew: thread.crew } : {}),
     ...(calls ? { calls } : {}),
     ...(asker ? { asker } : {}),
+    ...(heldMessage ? { heldMessage: true as const } : {}),
     ...(answers.length ? { answers } : {}),
     ...(said ? { said } : {}),
     ...(harness ? { by: harness } : {}),

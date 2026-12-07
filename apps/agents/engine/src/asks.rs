@@ -134,20 +134,21 @@ fn ask(tx: &mut Tx<'_>, event: &Event) -> Result<Option<&'static str>, Error> {
         return Ok(Some("its Task has had no turn"));
     };
     let (title, app) = (title.to_owned(), event.module.clone());
-    let asked = (title, note, asked.choices);
+    let asked = (title, note, asked.choices, None);
     write(tx, event.author, thread, turn, ask, asked, app)?;
     Ok(None)
 }
 
 /// Writes the Question `app` asks in `thread`, as the entry `ask` of
-/// `turn`, and its fact: its title, its quiet line and its answers.
+/// `turn`, and its fact: its title, its quiet line, its answers and, for
+/// a held message, the line its card says (`Asking::held`).
 pub(crate) fn write(
     tx: &mut Tx<'_>,
     author: banda_kernel::Participant,
     thread: ThreadId,
     turn: crate::model::TurnId,
     ask: ItemId,
-    (title, note, choices): (String, Option<String>, Vec<Choice>),
+    (title, note, choices, held): (String, Option<String>, Vec<Choice>, Option<String>),
     app: String,
 ) -> Result<(), Error> {
     let app = Some(app);
@@ -160,6 +161,7 @@ pub(crate) fn write(
         plan: None,
         sub: None,
         asker: None,
+        held,
         crew: None,
         start: None,
         app: app.clone(),

@@ -141,7 +141,9 @@ impl AgentCounts {
                         // more, with a picture under them. Markdown's
                         // marks stay: the Pane's `headline` takes them out.
                         (_, Some(Calls::Asking)) => thread.asking.first().and_then(|asks| {
-                            asks.title.lines().find(|line| !line.trim().is_empty())
+                            asks.held
+                                .as_deref()
+                                .or_else(|| asks.title.lines().find(|line| !line.trim().is_empty()))
                         }),
                         (_, Some(Calls::Failed)) => {
                             (thread.latest.as_ref()).and_then(|latest| latest.reason.as_deref())

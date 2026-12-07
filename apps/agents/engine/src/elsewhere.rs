@@ -409,6 +409,16 @@ const ALWAYS_FROM: usize = 12;
 /// Questions.
 const HELD: usize = 3;
 
+/// The line a held message's card says under the word Held: its sender's
+/// Task by its title, when it has one, and its words, on one line.
+pub fn held_line(title: &str, text: &str) -> String {
+    let line = match one_line(title) {
+        title if title.is_empty() => one_line(text),
+        title => format!("{title}: {}", one_line(text)),
+    };
+    start(&line, TEXT)
+}
+
 /// Holds what `author`, an Agent of a Project its Person has not trusted,
 /// asks or tells a Task of this one: the Task asks its Person whether to
 /// let it in, in the turn that runs or its latest.
@@ -466,7 +476,12 @@ fn hold(tx: &mut Tx<'_>, author: Participant, asked: Asked) -> Result<Sent, Erro
         answer(REFUSE, "Refuse", false),
     ];
     let item = ItemId::new();
-    let question = (title, Some(note), choices);
+    let question = (
+        title,
+        Some(note),
+        choices,
+        Some(held_line(&from.title, &asked.text)),
+    );
     crate::asks::write(tx, author, thread, turn, item, question, APP.to_owned())?;
     store::keep_held(tx.sql(), item, thread, &Held { asked, author }, tx.now())?;
     Ok(Sent {

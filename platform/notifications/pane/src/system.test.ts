@@ -147,3 +147,12 @@ test("done calls that show at once join in one toast, a line each", () => {
   })
   expect(joinedOf([heard("Docs", "done", "PR #470")], false).body).toBe("Docs")
 })
+
+test("a held message's notice says Held, who wrote and what (ADR 0166, decision 3)", () => {
+  const held = {
+    ...heard("Notes", "asking", "Landing: Which version?"),
+    heldMessage: true as const,
+  }
+  expect(noticeOf(held, true).body).toBe("Held · Landing: Which version?")
+  expect(noticeOf(held, false).body).toBe("Held")
+})

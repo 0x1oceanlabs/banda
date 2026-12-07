@@ -342,6 +342,18 @@ describe("line 2's words (decision 8, spec §2.6)", () => {
     ])
   })
 
+  test("a held message says Held, who wrote and what (ADR 0166, decision 3)", () => {
+    const calls = "Landing page copy: Which version do the notes name?"
+    expect(says(row("turn", { heldMessage: true, calls })).left).toEqual([
+      { kind: "says", word: "Held", text: calls },
+    ])
+    // Heard by that word too.
+    const held = card(row("turn", { heldMessage: true, calls }), {
+      place: "turn",
+    })
+    expect(spokenOf(held, NOW).name).toContain(", Held, ")
+  })
+
   test("a failure with no reason says Failed alone, not that the turn failed", () => {
     expect(
       says(row("turn", { mark: "failed", calls: NO_REASON })).left

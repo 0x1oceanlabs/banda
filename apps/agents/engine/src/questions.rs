@@ -112,6 +112,7 @@ pub fn ask(
         plan: plan.clone(),
         sub,
         asker,
+        held: None,
         crew,
         start: start.clone(),
         app: None,
