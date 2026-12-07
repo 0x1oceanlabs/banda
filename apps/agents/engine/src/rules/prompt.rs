@@ -101,6 +101,23 @@ mod tests {
     use super::*;
     use std::path::PathBuf;
 
+    /// The line and the trailer are written where a Person or an Agent
+    /// reads them too: each place says them as a session is told them.
+    #[test]
+    fn the_line_and_the_trailer_are_the_same_wherever_they_are_written() {
+        let line = "Made in [Banda](https://banda.so)";
+        let trailer = "Co-Authored-By: Banda <noreply@banda.so>";
+        assert!(PULLS.contains(line) && COMMITS.contains(trailer));
+        let places = [
+            ("agents.toml", crate::sending::TEMPLATE),
+            ("README.md", include_str!("../../../README.md")),
+        ];
+        for (place, text) in places {
+            assert!(text.contains(line), "{place} says another line");
+            assert!(text.contains(trailer), "{place} names another co-author");
+        }
+    }
+
     #[test]
     fn a_session_is_told_its_project_its_copy_and_its_machine_after_banda_s_facts() {
         let copy = ProjectCopy {
