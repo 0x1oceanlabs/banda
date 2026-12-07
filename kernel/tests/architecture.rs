@@ -242,8 +242,6 @@ const PLATFORM_NAMES: &[(&str, usize)] = &[
     ("platform/workspaces/engine/src/lib.rs", 1),
     // The old agents.diff made git.diff.
     ("platform/tiling/src/model.rs", 2),
-    // agents.toml, where two of the Tiling's settings are kept.
-    ("platform/workspaces/engine/src/tiling.rs", 2),
 ];
 
 #[test]
