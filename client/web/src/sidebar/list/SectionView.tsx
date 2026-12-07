@@ -1,13 +1,13 @@
-import { type ReactElement, useContext } from "react"
+import { memo, type ReactElement, useContext, useMemo } from "react"
 import type { Engine, ProjectId, ProjectSummary } from "@banda/contract"
+import type { Machines } from "@banda/contract/sidebar"
 import { CutTips } from "@banda/ui/components/fade-text"
 import { Separator } from "@banda/ui/components/separator"
-import { useThisNamed } from "@banda/core/react"
+import { sameData, useThisNamed } from "@banda/core/react"
 import { cn } from "@banda/ui/lib/utils"
 import type { PaneState } from "@banda/ui/pane"
 import { CheckIcon } from "lucide-react"
 import { actsOf } from "../model/acts"
-import type { Row as Arranged } from "../model/rows"
 import { type CardView, callWordOf, LATER_BY_AGENT } from "../cards/model"
 import { type CardAct, SignMenu } from "../cards/ThreadCard"
 import { ChildArrow } from "../cards/parts"
@@ -37,6 +37,72 @@ const signMenu = (project: ProjectSummary, sign: ReactElement) => (
     {sign}
   </ProjectMenu>
 )
+
+type CardItem = Extract<Item, { kind: "card" }>
+
+type CardRowProps = {
+  item: CardItem
+  engine: Engine
+  /** The Later clock the card's words read. */
+  now: number
+  view: CardView
+  current: boolean
+  picked: boolean
+  strayed: boolean
+  named: boolean
+  machines: Machines
+}
+
+/** Whether a card is given what it was: its item is laid out anew at
+ * each change of any list, and says the same while its Thread stands as
+ * it stood, which the lists keep as it was (`keptLists`). */
+function sameCard(was: CardRowProps, now: CardRowProps): boolean {
+  return (Object.keys(was) as (keyof CardRowProps)[]).every((key) =>
+    key === "item" ? sameData(was.item, now.item) : was[key] === now[key]
+  )
+}
+
+/**
+ * One card of the list, with its acts, each naming the key in force that
+ * does it on the pick: Z for Later, S for Archive and Unarchive; Wake,
+ * its App's. It is drawn again only as what it shows changes, not at each
+ * word of every Agent at work: fifty cards drawn at each were most of
+ * what the window did while Agents wrote (#2448).
+ */
+const CardRow = memo(function CardRow({
+  item,
+  machines,
+  ...placed
+}: CardRowProps) {
+  const keyFor = useKeyLabel()
+  const actOn = useActs()
+  const { row, child } = item.entry
+  const acts: CardAct[] = actsOf(row.stand, row.listed).map((act) => ({
+    act,
+    key: keyFor(
+      act === "wake"
+        ? (itemActionOf(row.listed, act)?.id ?? "")
+        : keyId(act === "later" ? "later" : "archive")
+    ),
+    // Wake stands where the time says who put it off (ADR 0074).
+    ...(act === "wake" && row.listed.later?.byAgent
+      ? { note: LATER_BY_AGENT }
+      : {}),
+    run: (card) => actOn(row, act, { card }),
+  }))
+  return (
+    <ThreadRow
+      {...placed}
+      row={row}
+      place={item.stand}
+      at={item.entry.at}
+      machines={machines}
+      {...(child ? { child } : {})}
+      {...(item.panes ? { panes: item.panes } : {})}
+      acts={acts}
+    />
+  )
+}, sameCard)
 
 /**
  * The tab in view (ADR 0098, decisions 3–6 and 24), as one flat list,
@@ -76,7 +142,6 @@ export function SectionView({
   /** The Later clock the cards' words read. */
   now: number
 }) {
-  const keyFor = useKeyLabel()
   const sidebar = useContext(ViewContext)
   const picked = useView(pickedOf)
   const expand = useContext(Expand)
@@ -84,7 +149,10 @@ export function SectionView({
   const host = items[0]?.host
   // Grouped, a header names what each card then leaves out; each card
   // has as many lines as the Person picked.
-  const view: CardView = { group: settings.group, lines: settings.card }
+  const view = useMemo<CardView>(
+    () => ({ group: settings.group, lines: settings.card }),
+    [settings.group, settings.card]
+  )
   // Grouped by Project, this machine's groups stand under its own label,
   // as another's do, where the Person asked it named too (ADR 0095,
   // decision 4). The label names only this machine's cards: another's,
@@ -95,7 +163,6 @@ export function SectionView({
     !named && view.group === "project" && !items.every(closes)
       ? here
       : undefined
-  const actOn = useActs()
   const archiveAll = useArchiveAll()
   // Your turn's cards that are done, as drawn: not one that asks, failed
   // or woke.
@@ -106,31 +173,12 @@ export function SectionView({
       ? [item.entry.row]
       : []
   )
-  /** A card's acts, each naming the key in force that does it on the
-   * pick: Z for Later, S for Archive and Unarchive; Wake, its App's. */
-  const actsFor = (row: Arranged): CardAct[] =>
-    actsOf(row.stand, row.listed).map((act) => ({
-      act,
-      key: keyFor(
-        act === "wake"
-          ? (itemActionOf(row.listed, act)?.id ?? "")
-          : keyId(act === "later" ? "later" : "archive")
-      ),
-      // Wake stands where the time says who put it off (ADR 0074).
-      ...(act === "wake" && row.listed.later?.byAgent
-        ? { note: LATER_BY_AGENT }
-        : {}),
-      run: (card) => actOn(row, act, { card }),
-    }))
-
-  const card = (item: Extract<Item, { kind: "card" }>) => {
-    const { row, child } = item.entry
+  const card = (item: CardItem) => {
+    const { row } = item.entry
     return (
-      <ThreadRow
+      <CardRow
+        item={item}
         engine={engine}
-        row={row}
-        place={item.stand}
-        at={item.entry.at}
         now={now}
         view={view}
         current={isCurrent(row.project.id, row.listed.pane)}
@@ -138,9 +186,6 @@ export function SectionView({
         strayed={strayed.has(row.listed.id)}
         named={named || (label !== undefined && row.host === undefined)}
         machines={settings.machines}
-        {...(child ? { child } : {})}
-        {...(item.panes ? { panes: item.panes } : {})}
-        acts={actsFor(row)}
       />
     )
   }

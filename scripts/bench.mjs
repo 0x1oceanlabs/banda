@@ -7,11 +7,15 @@
 //
 //   scripts/try.sh --hidden --detach
 //   scripts/bench.mjs [--trial SLUG] [--tasks 8] [--turns 30] [--calls 60]
-//                     [--seconds 12]
+//                     [--seconds 12] [--others 0]
 //
 // Each of TASKS Tasks is TURNS turns of CALLS tool calls, some 1.4 entries
 // a call, written anew each run. Then one turn more works in each, its
 // events 50 ms apart, for the second measure, and is stopped after it.
+// OTHERS more Tasks of one short turn stand in the list beside them, as a
+// Person's hundred do: what the list costs shows with them. A trial keeps
+// its Tasks between runs, so start each run to compare from
+// `scripts/try.sh --fresh`.
 // Between the two it says what one row more costs a Thread: the style the
 // page works out again when a row is added to the first Task's, and when
 // it is taken out.
@@ -31,6 +35,7 @@ const { values: options } = parseArgs({
     turns: { type: "string", default: "30" },
     calls: { type: "string", default: "60" },
     seconds: { type: "string", default: "12" },
+    others: { type: "string", default: "0" },
     help: { type: "boolean", short: "h" },
   },
 })
@@ -104,11 +109,17 @@ for (let one = 0; one < count; one++) {
     call("agents.send", { task, text }, project)
   tasks.push(task)
 }
+// The others, which stand in the list alone.
+const others = []
+for (let one = 0; one < Number(options.others); one++)
+  others.push(
+    call("agents.send", { harness: "fake", text: "hi" }, project).task
+  )
 console.error(
-  `Writing ${count} Tasks of ${turns} turns of ${calls} calls each:`
+  `Writing ${count} Tasks of ${turns} turns of ${calls} calls each, and ${others.length} others:`
 )
 for (;;) {
-  const left = turnsLeft(project, tasks).length
+  const left = turnsLeft(project, [...tasks, ...others]).length
   if (left === 0) break
   process.stderr.write(`\r  ${left} turns to go `)
   await pause(2000)
