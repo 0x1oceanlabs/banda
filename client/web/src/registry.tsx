@@ -378,9 +378,16 @@ export function hearLabels(entry: string): () => void {
 /** Keeps what the Pane of `entry` says it shows now, or with `null` that
  * it shows none: a Pane drawn here alone (`hearLabels`). Whether it says
  * another name than it did: its Mark, time and progress are the page's,
- * and no name. */
-export function sayLabel(entry: string, label: Label | null): boolean {
+ * and no name. A title of no words says none, as the engine keeps it
+ * (`kept_name`), unless the Pane says more than its name. */
+export function sayLabel(entry: string, says: Label | null): boolean {
   if (!drawn.has(entry)) return false
+  const nameAlone = (label: Label) =>
+    Object.entries(label).every(
+      ([key, value]) => key === "title" || key === "detail" || value == null
+    )
+  const blank = says && !says.title.trim() && nameAlone(says)
+  const label = blank ? null : says
   const was = said.get(entry)
   if (was !== undefined && sameLabel(was, label)) return false
   tell(new Map(said).set(entry, label))

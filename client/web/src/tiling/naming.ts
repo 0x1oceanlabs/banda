@@ -9,7 +9,7 @@
  * says nothing here, as one not drawn, changes nothing there. Its
  * `edits` stay the page's: they are no name.
  */
-import type { Engine } from "@banda/contract"
+import { type Engine, Unreachable } from "@banda/contract"
 import type { Readable } from "@banda/core/react"
 import type { Named, Pane } from "@banda/contract/workspaces"
 import { saidNow } from "../registry"
@@ -18,8 +18,15 @@ import { sameNamed } from "./arrange"
 /** How long a Pane's name stands before the engine keeps it, in ms. */
 export const SETTLED = 1000
 
+/** How long a name the engine could not be reached for waits before it
+ * is sent again, in ms. */
+export const AGAIN = 5000
+
 export class Naming {
   readonly #waiting = new Map<string, ReturnType<typeof setTimeout>>()
+  /** One more each time it stops: what was on its way before goes no
+   * more, and it hears again after, as a dev build mounts it twice. */
+  #stops = 0
   readonly #engine: Engine
   readonly #kept: (pane: string) => Pick<Pane, "named"> | undefined
 
@@ -35,8 +42,11 @@ export class Naming {
 
   /** The Pane of `pane` said another thing than it did (`sayLabel`): the
    * engine keeps what it says once that has stood, as it says it then.
-   * A title of no words says none. */
-  readonly said = (pane: string): void => {
+   * A title of no words says none, here (`sayLabel`) as there
+   * (`kept_name`). One its
+   * engine could not be reached for goes again, as it stands then; one
+   * the engine refused waits for the Pane to say another thing. */
+  readonly said = (pane: string, after = SETTLED): void => {
     clearTimeout(this.#waiting.get(pane))
     const settled = () => {
       this.#waiting.delete(pane)
@@ -44,21 +54,28 @@ export class Naming {
       const kept = this.#kept(pane)
       // Drawn here no more, it says nothing: the engine keeps its name.
       if (label === undefined || !kept) return
-      const named: Named | null = label?.title.trim()
-        ? { title: label.title, detail: label.detail }
-        : null
+      const named: Named | null = label && {
+        title: label.title,
+        detail: label.detail,
+      }
       if (sameNamed(kept.named, named ?? undefined)) return
+      const stops = this.#stops
       this.#engine
         .command("workspaces.name_pane", { pane, named })
-        .catch((error: unknown) =>
-          console.warn("The engine did not keep a Pane's name:", error)
-        )
+        .catch((error: unknown) => {
+          // Again unless it stopped, or the Pane said another thing since.
+          if (error instanceof Unreachable) {
+            if (stops === this.#stops && !this.#waiting.has(pane))
+              this.said(pane, AGAIN)
+          } else console.warn("The engine did not keep a Pane's name:", error)
+        })
     }
-    this.#waiting.set(pane, setTimeout(settled, SETTLED))
+    this.#waiting.set(pane, setTimeout(settled, after))
   }
 
-  /** Stops every name on its way, for good. */
+  /** Stops every name on its way. */
   stop(): void {
+    this.#stops += 1
     for (const clock of this.#waiting.values()) clearTimeout(clock)
     this.#waiting.clear()
   }

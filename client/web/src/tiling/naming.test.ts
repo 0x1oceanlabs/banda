@@ -2,12 +2,12 @@
  * What a Pane says it shows goes to the engine once it has settled, and
  * only what the engine does not keep already (ADR 0143, decision 5).
  */
-import type { Engine } from "@banda/contract"
+import { type Engine, Unreachable } from "@banda/contract"
 import type { Named } from "@banda/contract/workspaces"
 import type { Label } from "@banda/ui/pane"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { hearLabels, sayLabel } from "../registry"
-import { Naming, namesOf, SETTLED } from "./naming"
+import { AGAIN, Naming, namesOf, SETTLED } from "./naming"
 
 type Sent = { pane: string; named: Named | null }
 
@@ -16,13 +16,16 @@ const gone: (() => void)[] = []
 
 /** A Naming over the Panes of `kept`, each drawn here, and what it sent
  * the engine; `say` is a Pane's `label`, as its frame hands it on. */
-function naming(kept: Record<string, { named?: Named }>) {
+function naming(
+  kept: Record<string, { named?: Named }>,
+  answer: () => Promise<unknown> = () => Promise.resolve({})
+) {
   const sent: Sent[] = []
   const engine = {
     command: (method: string, params: Sent) => {
       expect(method).toBe("workspaces.name_pane")
       sent.push(params)
-      return Promise.resolve({})
+      return answer()
     },
   } as unknown as Engine
   const names = new Naming(engine, (pane) => kept[pane])
@@ -134,4 +137,26 @@ test("the names kept are one map, the same while they are", () => {
   expect(again).toBe(first)
   const other = namesOf(list(pane("a"), pane("b", vim)), first)
   expect([...other]).toEqual([["b", vim]])
+})
+
+test("a name its engine could not be reached for goes again, and one it refused does not", async () => {
+  const answers = [
+    () => Promise.reject(new Unreachable("arc", "arc is away")),
+    () => Promise.resolve({}),
+  ]
+  const { say, sent } = naming({ a: {} }, () => answers.shift()!())
+  say("a", { title: "vim", detail: null })
+  await vi.advanceTimersByTimeAsync(SETTLED)
+  expect(sent).toHaveLength(1)
+  await vi.advanceTimersByTimeAsync(AGAIN)
+  expect(sent).toHaveLength(2)
+  await vi.advanceTimersByTimeAsync(AGAIN * 2)
+  expect(sent).toHaveLength(2)
+
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+  const refused = naming({ b: {} }, () => Promise.reject(new Error("no")))
+  refused.say("b", { title: "vim", detail: null })
+  await vi.advanceTimersByTimeAsync(SETTLED + AGAIN * 2)
+  expect(refused.sent).toHaveLength(1)
+  warn.mockRestore()
 })
