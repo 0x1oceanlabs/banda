@@ -52,10 +52,7 @@ export type QueueActions = {
 
 /** Runs an act named as its button says it; `undefined` when it did not
  * go (`named` and `useAct` in the session). */
-type Act = <T>(
-  what: string,
-  run: () => Promise<T>
-) => Promise<T | undefined>
+type Act = <T>(what: string, run: () => Promise<T>) => Promise<T | undefined>
 
 /** A Thread's queue, as its session hands it on: what waits, whether a
  * message sent now reaches the Agent, the commands on one that waits,
@@ -71,7 +68,7 @@ export function useThreadQueue(
   const [editing, setEditing] = useState<ItemId>()
   const waits = state ? waiting(state) : []
   const last = waits.at(-1)
-  const actions: QueueActions = {
+  const queue: QueueActions = {
     onSendNow: ({ turn }) =>
       void act("Send now", () =>
         engine.command("agents.steer", { turn: turn.id }, project)
@@ -97,7 +94,7 @@ export function useThreadQueue(
     waits,
     /** Whether a message sent now goes into the turn that runs. */
     steering: state !== undefined && steerable(state),
-    actions,
+    queue,
     /** Opens the last waiting message to edit, from ↑ in the composer. */
     editLast: last && (() => setEditing(last.item.id)),
   }
