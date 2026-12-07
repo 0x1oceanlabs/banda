@@ -28,7 +28,7 @@ import {
   type PaneState,
 } from "@banda/ui/pane"
 import { archiveHolds } from "./list"
-import { markOf, waitsOn } from "./marks"
+import { markOf } from "./marks"
 import { headline } from "../asking/asking"
 import { threadPane } from "../ThreadPane"
 import { workWords } from "../thread/subagents"
@@ -98,7 +98,11 @@ export function listedOf(
   const mark = markOf(thread)
   const { latest } = thread
   const planned = progress(thread.plan)
-  const waits = waitsOn(thread)?.map(({ label, since }) => ({ label, since }))
+  // What it waits on, all of it: `standOf` says whether it stands
+  // Waits on (ADR 0168, decision 1).
+  const waits = thread.waits?.length
+    ? thread.waits.map(({ label, since }) => ({ label, since }))
+    : undefined
   // Held by a step that waits, as this window works it out: `standOf`
   // reads the engine's word before it, where the Task carries one (ADR
   // 0169). Its row says what the step needs wherever the engine keeps it

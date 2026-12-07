@@ -1031,7 +1031,7 @@
       "counted": "failed"
     },
     {
-      "case": "it waits on a fact and its turn failed, seen: it rests",
+      "case": "it waits on a fact and its turn failed, seen: it waits on (ADR 0168, decision 1, amended)",
       "thread": {
         "id": "019a0000-0000-7000-8000-000000000001",
         "harness": "fake",
@@ -1055,7 +1055,7 @@
         ],
         "seen": "019a0000-0000-7000-8000-000000000010"
       },
-      "counted": null
+      "counted": "waits_on"
     },
     {
       "case": "it waits on a fact with no turn yet: it waits on",

@@ -400,10 +400,11 @@ export type Listed = {
    * such a Task theirs (ADR 0163, decision 6): it stands in Your turn
    * after they saw it too, and calls no one. */
   held?: true
-  /** What it waits on, when it may stand Waits on (ADR 0168): a fact
-   * Banda watches for its Agent, by the label its row says, "#595", and
-   * since when. None for one that waits on nothing, or that a step of
-   * its Plan or a failed turn keeps its Person's. */
+  /** What it waits on (ADR 0168): a fact Banda watches for its Agent, by
+   * the label its row says, "#595", and since when. It stands Waits on
+   * only where nothing else places it: not at work, put off, archived
+   * or calling its Person (`standOf` in status.ts). None for one that
+   * waits on nothing. */
   waitsOn?: readonly { label: string; since: number }[]
   /** Where its engine says it stands, and why when it is its Person's
    * turn (ADR 0169): `standOf` reads it of a thing at rest. None from an

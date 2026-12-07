@@ -61,5 +61,10 @@ test.each(cases)(
       bar,
       `"${name}": the window's bar and \`banda status\` (counts.rs) count it in different counts`
     ).toEqual(counted ? ADDS[counted] : [])
+    // Waits on adds to no count: where it stands says it apart.
+    expect(
+      stand === "waits",
+      `"${name}": the window and \`banda status\` differ on Waits on`
+    ).toBe(counted === "waits_on")
   }
 )

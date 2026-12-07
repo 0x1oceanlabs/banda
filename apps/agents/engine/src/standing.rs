@@ -88,7 +88,8 @@ const OPEN: Stands = Stands {
 /// one put off calls no one while it sleeps. Then the Archive, which
 /// holds only what neither works nor asks; then what it asks, its work,
 /// its latest turn unseen, a wake, and a step that waits; and with none
-/// of these, what it waits on.
+/// of these, it waits on what it waits on, if anything (ADR 0168,
+/// decision 1).
 pub fn stands(thread: &ListedThread, now: i64, holds: bool) -> Stands {
     let at = |stand| Stands { stand, calls: None };
     if (thread.later.as_ref()).is_some_and(|later| asleep(later, now)) {
@@ -105,23 +106,13 @@ pub fn stands(thread: &ListedThread, now: i64, holds: bool) -> Stands {
     if thread.works() {
         return at(Stand::Working);
     }
-    let quiet = match waits_on(thread) {
-        true => Stand::WaitsOn,
-        false => Stand::Open,
+    let quiet = match thread.waits.is_empty() {
+        true => Stand::Open,
+        false => Stand::WaitsOn,
     };
     (ended(thread).or_else(|| woke_at(thread, now).map(|_| Calls::Woke)))
         .or_else(|| (holds && plans::waits(&thread.thread.plan).is_some()).then_some(Calls::Held))
         .map_or(at(quiet), turn)
-}
-
-/// Whether `thread` may stand Waits on (ADR 0168, decision 1): it waits
-/// on a fact, no step of its Plan waits for its Person, and its latest
-/// turn did not fail. What asks, works or calls comes first, as
-/// [`stands`] has it (`waitsOn` in the agents Pane's `marks.ts`).
-fn waits_on(thread: &ListedThread) -> bool {
-    let failed = (thread.latest.as_ref())
-        .is_some_and(|latest| matches!(latest.state, TurnState::Failed | TurnState::Interrupted));
-    !thread.waits.is_empty() && plans::waits(&thread.thread.plan).is_none() && !failed
 }
 
 fn turn(calls: Calls) -> Stands {

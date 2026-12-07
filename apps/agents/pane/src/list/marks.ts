@@ -36,22 +36,6 @@ export function markOf(thread: ListedThread): MarkState {
 }
 
 /**
- * What a Thread waits on, when it may stand Waits on (ADR 0168, decision
- * 1): it waits on a fact, no step of its Plan waits for its Person, and
- * its latest turn did not fail. What asks, works or calls comes first, as
- * `standOf` has it. `waits_on` in the engine's standing.rs says the same.
- */
-export function waitsOn({
-  waits,
-  plan,
-  latest,
-}: ListedThread): ListedThread["waits"] {
-  if (!waits?.length || waiting(plan)) return undefined
-  const failed = latest?.state === "failed" || latest?.state === "interrupted"
-  return failed ? undefined : waits
-}
-
-/**
  * Whether a Thread works: its latest turn runs, or a sub-agent or a Crew
  * of it works on after that turn ended, so it is not Done until they end
  * (ADR 0103, decision 19). `ListedThread::works` in the engine says the
