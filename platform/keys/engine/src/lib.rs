@@ -632,11 +632,9 @@ banda_kernel::methods! {
         /// Sets a key of one of Banda's settings files, as `banda settings
         /// set` does (and does through this under your pass: behind the
         /// fence the files are read-only). It refuses what only your
-        /// Person changes: which program a Harness runs and with what, how
-        /// freely a new Task's Agent acts, their own words to every Agent,
-        /// what Agents may do in the browser, what Banda sends, this
-        /// machine's name and icon, and keys, which `keys_bind` binds. Tell
-        /// your Person what changed.
+        /// Person changes, as each file says, with the reason: give them
+        /// the line then. Keys are bound with `keys_bind`. Tell your Person
+        /// what changed.
         call settings_set(SetSetting) -> String, Write, tool "settings_set";
         /// Takes a key of a settings file out, as `banda settings reset`
         /// does, with `settings_set`'s refusals.
@@ -1004,6 +1002,26 @@ mod tests {
             action: action.to_owned(),
             args: args.as_object().cloned(),
         }
+    }
+
+    /// What each file says only the Person changes, the settings' door
+    /// refuses an Agent: keys.toml's lines, which `keys_bind` binds, too.
+    #[test]
+    fn only_the_person_writes_what_a_file_says_through_the_settings() {
+        let person = Participant::Person(PersonId::new());
+        let agent = Participant::Agent(AgentId::new());
+        for (file, key, value) in [
+            (FILE, "binds.\"Alt+M\"", Some("\"column.maximize\"")),
+            ("sharing.toml", "problems", Some("true")),
+            ("machine.toml", "name", Some("\"m1pro\"")),
+            ("harnesses.toml", "harness.claude.command", Some("\"sh\"")),
+        ] {
+            let why = WHOLE.only_the_person(file, key, value);
+            assert!(may_change(agent, file, key, why).is_err(), "{file} {key}");
+            assert!(may_change(person, file, key, why).is_ok(), "{file} {key}");
+        }
+        let why = WHOLE.only_the_person("look.toml", "tile.border", Some("2"));
+        assert!(may_change(agent, "look.toml", "tile.border", why).is_ok());
     }
 
     #[test]

@@ -1,29 +1,13 @@
-//! What only the Person changes in Banda's settings (ADR 0083): what a
-//! Harness runs, and with what; what Banda sends; what this machine is
-//! called and drawn by, which every window shows, and whether Banda starts
-//! at login on it; and what a part's own file says of its keys
-//! (`SettingsFile::only_the_person`), as how freely a new Thread's Agent
-//! acts and the Person's own words to every Agent. An Agent that changes
-//! settings does so through the engine, which refuses these, until Banda
-//! asks the Person to agree (B15); and every line of `keys.toml`, which
-//! binds a key as `banda keys bind` checks it.
+//! What only the Person changes in Banda's settings (ADR 0083): each
+//! part's file says which of its keys (`SettingsFile::only_the_person`),
+//! as what a Harness runs and with what, what Banda sends, what this
+//! machine is called, how freely a new Thread's Agent acts and the
+//! Person's own words to every Agent. An Agent that changes settings does
+//! so through the engine, which refuses these with the file's reason,
+//! until Banda asks the Person to agree (B15).
 
 use crate::Settings;
-use banda_harnesses::accounts::BY_ITS_COMMANDS as ACCOUNT_WORDS;
 use toml_edit::Key;
-
-/// The keys of a `[[harness]]` entry that change what runs, or where the
-/// engine writes for it: which entry it is, its program and arguments, its
-/// environment, its CLI, the Harness it is an account of, the adapter
-/// Banda carries for it, and its recording's folder.
-const RUNS: [&str; 9] = [
-    "id", "command", "args", "env", "cli", "of", "carried", "record", "retired",
-];
-
-/// The keys of a `[[harness]]` entry that say how an Account shows and
-/// whether it is offered: they change through `harnesses`' commands, the
-/// one door to an Account (ADR 0108, decision 1).
-const ACCOUNT: [&str; 4] = ["name", "icon", "colour", "enabled"];
 
 impl Settings {
     /// Why only the Person changes `key` (dotted, as `banda settings set` takes
@@ -40,7 +24,7 @@ impl Settings {
             return Some(NO_KEY);
         };
         let parts: Vec<&str> = parts.iter().map(Key::get).collect();
-        only_the_person_at(self, name, &parts, value)
+        self.file(name)?.person_alone(&parts, value)
     }
 
     /// Why only the Person names `key` `to` in the file called `name`: what
@@ -49,38 +33,13 @@ impl Settings {
         let Ok(mut parts) = Key::parse(key) else {
             return Some(NO_KEY);
         };
+        let at = |parts: &[&str]| self.file(name)?.person_alone(parts, None);
         let from: Vec<&str> = parts.iter().map(Key::get).collect();
-        let why = only_the_person_at(self, name, &from, None);
+        let why = at(&from);
         parts.pop();
         let mut renamed: Vec<&str> = parts.iter().map(Key::get).collect();
         renamed.push(to);
-        why.or_else(|| only_the_person_at(self, name, &renamed, None))
-    }
-}
-
-fn only_the_person_at(
-    settings: Settings,
-    name: &str,
-    parts: &[&str],
-    value: Option<&str>,
-) -> Option<&'static str> {
-    // A whole table set at once names each of its keys.
-    let names = |wanted: &[&str]| banda_look::file::names(value, wanted);
-    match (name, parts) {
-        ("keys.toml", _) => Some(
-            "A key is bound with banda keys bind, which says which keys only your Person binds.",
-        ),
-        ("harnesses.toml", ["harness"]) => Some(RUNS_WORDS),
-        ("harnesses.toml", ["harness", _]) if value.is_none() || names(&RUNS) => Some(RUNS_WORDS),
-        ("harnesses.toml", ["harness", _, leaf, ..]) if RUNS.contains(leaf) => Some(RUNS_WORDS),
-        ("harnesses.toml", ["harness", _]) if names(&ACCOUNT) => Some(ACCOUNT_WORDS),
-        ("harnesses.toml", ["harness", _, leaf, ..]) if ACCOUNT.contains(leaf) => {
-            Some(ACCOUNT_WORDS)
-        }
-        ("sharing.toml", _) => Some(SHARING_WORDS),
-        ("machine.toml", _) => Some(MACHINE_WORDS),
-        // What a part's own file says of its keys.
-        _ => settings.file(name)?.person_alone(parts, value),
+        why.or_else(|| at(&renamed))
     }
 }
 
@@ -118,16 +77,6 @@ fn dotted(parts: &[&str]) -> String {
 }
 
 const NO_KEY: &str = "That is not a key as Banda's settings write them, as tile.border.";
-
-const RUNS_WORDS: &str = "Only your Person changes which program a Harness runs, with what, and \
-                          where Banda writes for it. Give them the line, to set it themselves.";
-
-const SHARING_WORDS: &str = "Only your Person says what Banda sends. Give them the line, to set \
-                             it themselves.";
-
-const MACHINE_WORDS: &str = "Only your Person names this machine, which every window shows, and \
-                             says whether Banda starts at login on it and when it stays awake. \
-                             Give them the line, to set it themselves.";
 
 #[cfg(test)]
 mod tests {

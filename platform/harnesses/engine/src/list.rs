@@ -522,7 +522,43 @@ impl List {
 /// own (ADR 0101, decision 3).
 pub const FILE: banda_look::SettingsFile =
     banda_look::SettingsFile::new::<HarnessFile>("harnesses.toml", template, check)
-        .class(banda_look::Class::Machine, &[]);
+        .class(banda_look::Class::Machine, &[])
+        .only_the_person(only_the_person);
+
+/// The keys of a `[[harness]]` entry that change what runs, or where the
+/// engine writes for it: which entry it is, its program and arguments, its
+/// environment, its CLI, the Harness it is an account of, the adapter
+/// Banda carries for it, and its recording's folder.
+const RUNS: [&str; 9] = [
+    "id", "command", "args", "env", "cli", "of", "carried", "record", "retired",
+];
+
+/// The keys of a `[[harness]]` entry that say how an Account shows and
+/// whether it is offered: they change through `harnesses`' commands, the
+/// one door to an Account (ADR 0108, decision 1).
+const ACCOUNT: [&str; 4] = ["name", "icon", "colour", "enabled"];
+
+const RUNS_WORDS: &str = "Only your Person changes which program a Harness runs, with what, and \
+                          where Banda writes for it. Give them the line, to set it themselves.";
+
+/// Why only the Person changes the key of `parts` of harnesses.toml (ADR
+/// 0083): what runs, and an Account, which its own commands change.
+fn only_the_person(parts: &[&str], value: Option<&str>) -> Option<&'static str> {
+    // An entry's key of `keys`, or a whole entry set at once that names
+    // one of them.
+    let touches = |keys: &[&str]| match parts {
+        ["harness", _] => banda_look::file::names(value, keys),
+        ["harness", _, leaf, ..] => keys.contains(leaf),
+        _ => false,
+    };
+    match parts {
+        ["harness"] => Some(RUNS_WORDS),
+        ["harness", _] if value.is_none() => Some(RUNS_WORDS),
+        _ if touches(&RUNS) => Some(RUNS_WORDS),
+        _ if touches(&ACCOUNT) => Some(crate::accounts::BY_ITS_COMMANDS),
+        _ => None,
+    }
+}
 
 /// The Harnesses this machine can start, in this order.
 /// Without the file, Banda starts Claude Code and Codex, each with the

@@ -43,7 +43,13 @@ use uuid::Uuid;
 /// sends is its own (ADR 0101, decision 3).
 pub const SETTINGS: [banda_look::SettingsFile; 1] =
     [banda_look::SettingsFile::of::<settings::SharingSettings>()
-        .class(banda_look::Class::Machine, &[])];
+        .class(banda_look::Class::Machine, &[])
+        .only_the_person(|_, _| {
+            Some(
+                "Only your Person says what Banda sends. Give them the line, to set it \
+                 themselves.",
+            )
+        })];
 
 /// How long an event is kept, sent or waiting: seven days, in ms.
 pub(crate) const KEPT_MS: i64 = 7 * 24 * 60 * 60 * 1000;

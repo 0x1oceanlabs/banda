@@ -70,11 +70,9 @@ set_mod: CallMethod<SetMod, string>,
  * Sets a key of one of Banda's settings files, as `banda settings
  * set` does (and does through this under your pass: behind the
  * fence the files are read-only). It refuses what only your
- * Person changes: which program a Harness runs and with what, how
- * freely a new Task's Agent acts, their own words to every Agent,
- * what Agents may do in the browser, what Banda sends, this
- * machine's name and icon, and keys, which `keys_bind` binds. Tell
- * your Person what changed.
+ * Person changes, as each file says, with the reason: give them
+ * the line then. Keys are bound with `keys_bind`. Tell your Person
+ * what changed.
  */
 settings_set: CallMethod<SetSetting, string>, 
 /**
