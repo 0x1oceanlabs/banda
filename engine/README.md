@@ -284,7 +284,9 @@ same PR.
   (ADR 0173, decisions 1 and 2), which a client may run beside others,
   so what must follow a read is sent after its answer. One the skill's
   brief names in backticks, as `plan`, is kept loaded by a client that
-  puts off the rest (Claude Code's `anthropic/alwaysLoad`; #2418). A call by
+  puts off the rest (Claude Code's `anthropic/alwaysLoad`; #2418). The
+  definitions have a budget, 43.5 KB in all and 3.25 KB a tool, which the
+  engine's test holds and which only falls (ADR 0173, decision 5). A call by
   a name a tool had (`was`) runs that tool, unless another has the name
   now (ADR 0138, decision 5). It adds `skill`,
   which it answers itself from the Banda skill. Its

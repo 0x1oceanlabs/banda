@@ -1269,6 +1269,24 @@ fn an_agent_reaches_banda_through_banda_mcp() {
         .concat()
     );
     assert_eq!(tools[1]["inputSchema"]["required"], json!(["task"]));
+    // An Agent pays for every tool's definition in each session, read or
+    // not (ADR 0173, decision 5): what it lists has a budget, the whole
+    // and each tool's. The numbers only fall: a tool that needs more
+    // words says them in its answer, or is a command of `banda`.
+    let sizes: Vec<(&str, usize)> = (tools.as_array().unwrap().iter())
+        .map(|tool| {
+            let said = [&tool["name"], &tool["description"], &tool["inputSchema"]];
+            let size = said.iter().map(|part| part.to_string().len()).sum();
+            (text(&tool["name"]), size)
+        })
+        .collect();
+    let whole: usize = sizes.iter().map(|(_, size)| size).sum();
+    assert!(
+        whole <= 43_500,
+        "the tools' definitions are {whole} bytes, over their budget"
+    );
+    let long: Vec<_> = sizes.iter().filter(|(_, size)| *size > 3_250).collect();
+    assert!(long.is_empty(), "over a tool's budget: {long:?}");
     // A tool's hints come from its method's line (ADR 0173, decision 2):
     // one that reads says so, and one that acts says nothing.
     let marked = |mark: fn(&Value) -> bool| -> Vec<&str> {
