@@ -49,6 +49,8 @@ export function useFrame({
             ? focusEntry(w, entry)
             : undefined
         ),
+      // A list's Pane, wherever it stands: its workspace comes too.
+      reach: (entry) => change((w) => focusEntry(w, entry)),
       // A Pane that comes as the Sheet comes so, asked for from a tile too.
       open: (project, pane, ...asked) =>
         sheetsOf(pane)

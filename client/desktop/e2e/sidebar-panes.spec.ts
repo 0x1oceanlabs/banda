@@ -169,4 +169,24 @@ test("a Pane's row closes it by its ×, and a right click or Shift+F10 opens its
   await expect(menu).toBeVisible()
   await page.keyboard.press("Escape")
   await leaveSidebar(page)
+
+  // A Pane on another workspace: its menu acts on it, not on the one in
+  // focus here.
+  await openTerminal(page)
+  await expect(panes).toHaveCount(2)
+  const there = await panes.nth(1).getAttribute("data-pane")
+  await panes.nth(1).click({ button: "right" })
+  await menu.getByRole("menuitem", { name: "To a new workspace" }).click()
+  const two = page.getByRole("button", { name: "Workspace 2" })
+  await expect(two).toHaveAttribute("aria-current", "true")
+  await page.getByRole("button", { name: "Workspace 1" }).click()
+  const here = page.locator(
+    'section[data-tile][data-focused="true"]:not([aria-hidden=true] *)'
+  )
+  await expect(here).not.toHaveAttribute("data-tile", there!)
+  const stays = await here.getAttribute("data-tile")
+  await panes.nth(1).click({ button: "right" })
+  await menu.getByRole("menuitem", { name: /^Close/ }).click()
+  await expect(page.locator(`section[data-tile="${there}"]`)).toHaveCount(0)
+  await expect(page.locator(`section[data-tile="${stays}"]`)).toHaveCount(1)
 })

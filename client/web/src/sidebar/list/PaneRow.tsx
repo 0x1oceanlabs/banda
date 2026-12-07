@@ -8,9 +8,11 @@ import { FadeText } from "@banda/ui/components/fade-text"
 import { ProjectSign } from "@banda/ui/components/project-sign"
 import { projectLabel } from "@banda/ui/lib/projects"
 import { cn } from "@banda/ui/lib/utils"
+import type { CSSProperties } from "react"
+import { actsWidth } from "../model/acts"
 import type { PaneRow as Row } from "../model/panes"
 import { XIcon } from "lucide-react"
-import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
+import { useRun } from "@banda/core/react"
 import { useInFocus, usePaneMenus, usePaneNamed } from "../sources"
 import { useOpen } from "./open"
 import { pickProps } from "./usePick"
@@ -43,7 +45,8 @@ export function PaneRow({
   const { Icon, title, detail } = usePaneNamed(pane)
   const { summary } = pane
   const menus = usePaneMenus()
-  const close = useKeyLabel()("pane.close", "Close")
+  // Closing changes in place: the Sidebar over the Strip stays.
+  const run = useRun()
   return (
     <ContextMenu>
       <ContextMenuTrigger
@@ -81,6 +84,12 @@ export function PaneRow({
               </span>
             )}
           </span>
+          {/* The ×'s room under the pointer, as a card keeps its acts'. */}
+          <span
+            data-acts-room=""
+            className="shrink-0"
+            style={{ "--room": `${actsWidth(1)}px` } as CSSProperties}
+          />
         </button>
         {/* Over the row's right, as a card's acts: hidden from the keys,
             which have Alt+W and the menu's Close. */}
@@ -93,10 +102,10 @@ export function PaneRow({
             size="icon-xs"
             tabIndex={-1}
             aria-label={`Close ${title}`}
-            title={close}
+            title="Close"
             data-pane-close=""
             onMouseDown={(event) => event.preventDefault()}
-            onClick={() => open("pane.close", { entry: pane.id })}
+            onClick={() => run("pane.close", { entry: pane.id })}
           >
             <XIcon />
           </Button>
