@@ -34,6 +34,7 @@ import { usePoppedOut } from "./popped-out"
 import { Asked } from "../tiling/AskedPanes"
 import type { Reveal } from "../tiling/layout"
 import { useTiling } from "../tiling/useTiling"
+import { useListedMenus } from "../tiling/PaneFrame"
 import { focused, across, focusEntry, projectIn } from "../tiling/model"
 import { useFlowHere } from "../tiling/flow"
 import { Drawer, useDrawer } from "./Drawer"
@@ -218,6 +219,7 @@ export function Shell({
   const arrangeBar = useArrangeBar(bar.listed, parts.writeSetting)
   const chosen = useChosen(parts, here, opening, projects, onCreated)
   const frame = useFrame({ tiling, parts, stores, popOut, away: awayNow })
+  const menus = useListedMenus(frame, tiling.change)
   // What is asked from outside the window, it does, as for its own.
   useAsked(parts, frame.open)
   return (
@@ -225,8 +227,7 @@ export function Shell({
       <Kept
         stores={stores}
         here={here}
-        tiled={{ store: tiling.store, aside, flow }}
-        frame={frame}
+        tiled={{ store: tiling.store, aside, flow, menus }}
         run={parts.run}
       >
         <PhoneForm projects={projects}>

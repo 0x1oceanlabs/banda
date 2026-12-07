@@ -23,14 +23,7 @@ import {
 import { inFront } from "@banda/ui/hooks/use-in-front"
 import { ItemsContext } from "@banda/ui/hooks/use-item"
 import { paneHost } from "@banda/ui/pane"
-import {
-  type ReactNode,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-} from "react"
+import { type ReactNode, useContext, useEffect, useMemo, useState } from "react"
 import type { Shows } from "../calls/sight"
 import { type Stores, StoresContext } from "../calls/stores"
 import { copyOf, labelOf, showsOf, useLabel } from "../registry"
@@ -51,7 +44,6 @@ import {
   type Workspace,
   type Workspaces,
 } from "../tiling/model"
-import { type Frame, ListedPaneMenu } from "../tiling/PaneFrame"
 import { groupTasks } from "./shows"
 import { useSteady } from "./steady"
 
@@ -194,9 +186,8 @@ const namingOf = (stores: Stores): Naming => ({
 /** What the Window keeps outside React, for all it draws to read by
  * selector: the items and the calls (ADR 0088, decision 7), Here, and
  * the Tiling's workspaces as it draws them, with its port, the aside and
- * the Flow here (`tiling/kept.ts`), and a Pane's menu where a list shows
- * it, by its `frame`; and its `run`, steady, by which what it draws runs
- * an action by id.
+ * the Flow here, and a Pane's menu where a list shows it (`tiling/kept.ts`);
+ * and its `run`, steady, by which what it draws runs an action by id.
  * The items go to the Apps too, as what fills a Pane's header finds the
  * Item it shows there (`useItem`): the store, not `itemsOf`, as a put-off
  * Thread waking changes no Item and so runs no header's selector. */
@@ -204,24 +195,16 @@ export function Kept({
   stores,
   here,
   tiled,
-  frame,
   run,
   children,
 }: {
   stores: Stores
   here: HereStore
   tiled: Tiled
-  /** None where no Pane is framed, as in a test: no Pane menu then. */
-  frame?: Frame
   run: Run
   children: ReactNode
 }) {
   const naming = useMemo(() => namingOf(stores), [stores])
-  const menus = useCallback(
-    (entry: string) =>
-      frame ? <ListedPaneMenu entry={entry} frame={frame} /> : null,
-    [frame]
-  )
   return (
     <StoresContext value={stores}>
       <ItemsContext value={stores.items}>
@@ -230,7 +213,7 @@ export function Kept({
             <AsideContext value={tiled.aside}>
               <FlowContext value={tiled.flow}>
                 <NamingContext value={naming}>
-                  <PaneMenusContext value={menus}>
+                  <PaneMenusContext value={tiled.menus}>
                     <RunContext value={run}>{children}</RunContext>
                   </PaneMenusContext>
                 </NamingContext>

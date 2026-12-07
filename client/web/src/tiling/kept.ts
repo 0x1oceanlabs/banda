@@ -27,6 +27,8 @@ export type Tiled = {
   /** The Flow as this device shows it (`flow.ts`): tiling.toml's, and
    * the device's own Solo. */
   flow: Flow
+  /** The Pane menu of a Pane by its id, where a list shows the Pane. */
+  menus: PaneMenus
 }
 
 /** The Pane menu of a Pane by its id, where a list shows the Pane, as

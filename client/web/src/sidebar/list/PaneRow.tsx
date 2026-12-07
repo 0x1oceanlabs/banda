@@ -17,6 +17,9 @@ import { useInFocus, usePaneMenus, usePaneNamed } from "../sources"
 import { useOpen } from "./open"
 import { pickProps } from "./usePick"
 
+/** The ×'s room in the row's last cell, as a card keeps its acts'. */
+const ROOM = { "--room": `${actsWidth(1)}px` } as CSSProperties
+
 /**
  * An open Pane's row in the section "Panes" (ADR 0143, decision 3): its
  * kind's icon, what it is called now, its quieter detail and its
@@ -59,7 +62,7 @@ export function PaneRow({
           data-current={current || undefined}
           tabIndex={-1}
           className={cn(
-            "flex w-full min-w-0 items-center gap-2 rounded-control px-2 py-1 text-left text-ui text-muted-foreground outline-none group-hover/pane:bg-foreground/5 hover:bg-foreground/5 hover:text-foreground",
+            "flex w-full min-w-0 items-center gap-2 rounded-control px-2 py-1 text-left text-ui text-muted-foreground outline-none group-hover/pane:bg-foreground/5 hover:text-foreground",
             under && "pl-7",
             current && "bg-foreground/8 text-foreground"
           )}
@@ -70,30 +73,31 @@ export function PaneRow({
           <FadeText tip={title} className="min-w-0 flex-1">
             {title}
           </FadeText>
-          {/* The × takes their place under the pointer, as a card's acts
-              take its time's. */}
-          <span data-acts-time="" className="flex shrink-0 items-center gap-2">
-            {detail && (
-              <span className="max-w-24 truncate text-meta text-muted-foreground">
-                {detail}
-              </span>
-            )}
-            {summary && !under && (
-              <span title={projectLabel(summary)}>
-                <ProjectSign project={summary} size={14} />
-              </span>
-            )}
+          {/* The × takes their place under the pointer, in one cell with
+              its room, as a card's acts take its time's. */}
+          <span className="grid shrink-0 items-center justify-items-end">
+            <span
+              data-acts-time=""
+              className="flex items-center gap-2 [grid-area:1/1]"
+            >
+              {detail && (
+                <span className="max-w-24 truncate text-meta text-muted-foreground">
+                  {detail}
+                </span>
+              )}
+              {summary && !under && (
+                <span title={projectLabel(summary)}>
+                  <ProjectSign project={summary} size={14} />
+                </span>
+              )}
+            </span>
+            <span data-acts-room="" style={ROOM} className="[grid-area:1/1]" />
           </span>
-          {/* The ×'s room under the pointer, as a card keeps its acts'. */}
-          <span
-            data-acts-room=""
-            className="shrink-0"
-            style={{ "--room": `${actsWidth(1)}px` } as CSSProperties}
-          />
         </button>
-        {/* Over the row's right, as a card's acts: hidden from the keys,
-            which have Alt+W and the menu's Close. */}
+        {/* Over the row's right, as a card's acts: hidden from the keys
+            and a screen reader, which have the menu's Close. */}
         <span
+          aria-hidden
           data-acts=""
           className="absolute top-1/2 right-1 -translate-y-1/2"
         >
@@ -104,10 +108,11 @@ export function PaneRow({
             aria-label={`Close ${title}`}
             title="Close"
             data-pane-close=""
+            className="size-5 text-muted-foreground"
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => run("pane.close", { entry: pane.id })}
           >
-            <XIcon />
+            <XIcon className="size-3.5" />
           </Button>
         </span>
       </ContextMenuTrigger>
