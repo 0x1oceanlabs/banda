@@ -203,7 +203,7 @@ export function QuestionDrawer({
   return (
     <Docked
       label={headline(title)}
-      className="flex flex-col [border-color:color-mix(in_srgb,var(--attention)_40%,var(--border))] px-4 pt-2.5 pb-3"
+      className="flex flex-col overflow-y-auto [border-color:color-mix(in_srgb,var(--attention)_40%,var(--border))] px-4 pt-2.5 pb-3 *:shrink-0"
       onKeyDown={pick}
     >
       <div className="flex h-6 items-center gap-2">
@@ -252,7 +252,7 @@ export function QuestionDrawer({
       {!folded && !start && (
         <>
           {form ? (
-            <Words className="mt-0.5 max-h-64 overflow-y-auto font-[550]">
+            <Words className="mt-0.5 max-h-64 shrink-0 overflow-y-auto font-[550]">
               {title}
             </Words>
           ) : (
