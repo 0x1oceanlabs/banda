@@ -43,6 +43,17 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("linux") {
         println!("cargo::rustc-link-arg-bins=-Wl,--build-id=sha1");
     }
+    // A main thread has 1 MiB of stack on Windows and 8 on Linux and
+    // macOS: reading every `methods!` table with its schemas, as `banda
+    // methods` and a tool's command do, overflowed it there (#2468).
+    let target = |name: &str| std::env::var(format!("CARGO_CFG_TARGET_{name}")).ok();
+    if target("OS").as_deref() == Some("windows") {
+        let stack = match target("ENV").as_deref() {
+            Some("msvc") => "/STACK:8388608",
+            _ => "-Wl,--stack,8388608",
+        };
+        println!("cargo::rustc-link-arg-bins={stack}");
+    }
 
     // One list of Apps (ADR 0062, decision 11).
     apps();
