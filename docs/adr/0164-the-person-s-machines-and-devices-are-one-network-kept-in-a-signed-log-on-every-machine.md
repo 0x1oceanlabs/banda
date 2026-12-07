@@ -174,6 +174,18 @@ proposed them.
   are a stream, `devices.members`, with `Read` (decision 11). The handed
   lists and `devices.machines` stay until the window reads the members.
 
+- _2026-12-07 (#2313, step 3, a device reaches the members):_
+  `devices.machines` answers from the network: each other member that
+  says a door, at the first it says, as the device the caller is here,
+  then what it was handed that is none of them: a machine from before
+  the network, or a member that says no door, which an engine from
+  before the log said doors cannot be told from. So the window's
+  main and a browser, which reached what `devices.machines` said
+  already, reach a machine that joined with no one handing it, and
+  neither changed. A machine the network removed is handed to none any
+  more. A member that has not taken the device's entry yet refuses it
+  at its door until a window shares the log, or the engines do.
+
 ## Not decided here
 
 - How a machine that joins a network keeps what its own store recorded
