@@ -262,8 +262,13 @@ impl Live {
                                 {
                                     continue;
                                 }
+                                let was_read = was.as_ref().map(|(was, _)| was);
+                                let news = news::news(was_read, snapshot);
+                                let snapshot = &Snapshot {
+                                    checks_due: news::due(was_read, snapshot),
+                                    ..snapshot.clone()
+                                };
                                 store::keep(tx.sql(), pull, snapshot)?;
-                                let news = news::news(was.as_ref().map(|(was, _)| was), snapshot);
                                 let url = pull.url();
                                 // Merged or closed in this read: once, as
                                 // one read so before stays so.
@@ -486,6 +491,7 @@ mod tests {
             checks: Some(Checks::Passing),
             counted: Counted::default(),
             review: None,
+            checks_due: None,
             asked_of_you: false,
             conflicts: false,
             auto_merge: false,

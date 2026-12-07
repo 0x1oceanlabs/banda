@@ -40,7 +40,7 @@ kinds = ["browser.asked", "browser.heard"]
 # its news, the App asks for a Task's wait on one and for its end.
 [needs.listens.told]
 from = "pulls"
-kinds = ["watch.asked", "watch.ended", "checks.failed", "checks.passed", "conflict.found", "comment.added", "review.added", "pull.merged", "pull.closed"]
+kinds = ["watch.asked", "watch.ended", "checks.failed", "checks.passed", "checks.missing", "conflict.found", "comment.added", "review.added", "pull.merged", "pull.closed"]
 
 # An account of this machine's changed or was removed, heard by two
 # listeners: its Tasks' Harness processes are let go, and those of a

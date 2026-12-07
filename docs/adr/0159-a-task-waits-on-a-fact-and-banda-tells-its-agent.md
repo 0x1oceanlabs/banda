@@ -61,6 +61,9 @@ Evidence: [the research](../research/2026-12-06-a-task-that-wakes-on-an-event.md
    - `pulls.conflict.found@1`;
    - `pulls.pull.merged@1`, `pulls.pull.closed@1`;
    - `pulls.checks.missing@1`: no check 15 minutes after a new head.
+     _Built on 2026-12-07:_ only where the head before had checks, so a
+     repository with none says nothing, and from when Banda first read
+     the new head.
 
    The first read of a pull request is its baseline: what was red before
    does not wake. A new head starts its checks again. The reader runs

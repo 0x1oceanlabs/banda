@@ -23,12 +23,15 @@ New Task: the Person sends them, and the App names no other.
 
 As it keeps a read it says what changed since the last, once, as its
 facts (ADR 0159, decision 3; `engine/src/news.rs`): `checks.failed`,
-`checks.passed`, `conflict.found`, `comment.added`, `review.added`,
+`checks.passed`, `checks.missing`, `conflict.found`, `comment.added`, `review.added`,
 `pull.merged`, `pull.closed`, each
 with its words in `notice`, about the pull request: the fact's subject
 is its URL, and it names no Task. A comment or a review is news when
 someone else than the Person's account wrote it, whose own Agents write
-as it, and a bot's comment is none: the last of what is new, by whom and how (`Snapshot.spoke`). A
+as it, and a bot's comment is none: the last of what is new, by whom and how (`Snapshot.spoke`). No check is
+missed 15 minutes after Banda first read a new head, where the head
+before had some (`Snapshot.checks_due`), so a repository with no checks
+says nothing. A
 pull request's first read says nothing. Who waits on a pull request the Tasks keep (`agents`, ADR 0159,
 decision 4): this asks them that a Task wait on one its Agent or Create
 PR made (`watch.asked`, with its number as the wait's label, "#595": ADR

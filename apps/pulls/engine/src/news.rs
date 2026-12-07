@@ -1,7 +1,8 @@
 //! What changed of a pull request between two reads, as facts others hear
 //! (ADR 0159, decision 3): its checks failed or all passed on its head, a
 //! new conflict, a comment or a review of someone else than the Person's
-//! account, merged, closed. Each is said once: the read it came in
+//! account, merged, closed, and no check 15 minutes after a new head
+//! where the one before had some. Each is said once: the read it came in
 //! is kept in the same transaction as its fact. A pull request's first
 //! read is its baseline, and says nothing: what was red before it was
 //! watched wakes no one. A new head starts its checks again.
@@ -12,6 +13,9 @@ use serde::Serialize;
 /// How far this machine's clock may be ahead of GitHub's, in ms.
 const SKEW: i64 = 60_000;
 
+/// How long after a new head its checks are missed, in ms.
+const DUE: i64 = 15 * 60_000;
+
 /// One change, by the kind of its fact.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum News {
@@ -19,6 +23,8 @@ pub enum News {
     Failed(Vec<String>),
     /// Every check of its head settled, and none failed.
     Passed,
+    /// No check came for its head in the time the head before had some.
+    Missing,
     /// It conflicts with its base now.
     Conflict,
     /// Someone else than the Person's account commented on it or
@@ -34,6 +40,7 @@ impl News {
         match self {
             News::Failed(_) => "checks.failed",
             News::Passed => "checks.passed",
+            News::Missing => "checks.missing",
             News::Conflict => "conflict.found",
             News::Spoke(spoke) if spoke.how == How::Commented => "comment.added",
             News::Spoke(_) => "review.added",
@@ -59,6 +66,7 @@ impl News {
                 format!("Update on {at}: {checks} failed{on}: {}.", names.join(", "))
             }
             News::Passed => format!("Update on {at}: every check passed{on}."),
+            News::Missing => format!("Update on {at}: no check started{on} in 15 minutes."),
             News::Conflict => format!("Update on {at}: it conflicts with {} now.", read.base),
             News::Spoke(Spoke { by, how, .. }) => {
                 let did = match how {
@@ -101,6 +109,13 @@ pub fn news(was: Option<&Snapshot>, now: &Snapshot) -> Vec<News> {
     {
         news.push(News::Passed);
     }
+    let due = was.checks_due.filter(|_| same_head);
+    if now.checks.is_none()
+        && now.state == State::Open
+        && due.is_some_and(|due| now.synced_at >= due)
+    {
+        news.push(News::Missing);
+    }
     if now.conflicts && !was.conflicts {
         news.push(News::Conflict);
     }
@@ -121,6 +136,22 @@ pub fn news(was: Option<&Snapshot>, now: &Snapshot) -> Vec<News> {
         }
     }
     news
+}
+
+/// When `now`'s checks are missed, to keep with it: set as a new head
+/// is first read, where the head before had checks or was waited on
+/// for some; kept while none came; none once one came, it was said
+/// ([`news`]), or it is open no more.
+pub fn due(was: Option<&Snapshot>, now: &Snapshot) -> Option<i64> {
+    let was = was?;
+    if now.checks.is_some() || now.state != State::Open {
+        return None;
+    }
+    if was.commit != now.commit {
+        let had = !was.commit.is_empty() && (was.checks.is_some() || was.checks_due.is_some());
+        return had.then_some(now.synced_at + DUE);
+    }
+    was.checks_due.filter(|&due| now.synced_at < due)
 }
 
 /// A change's fact about the pull request, its subject by its URL, as
@@ -157,6 +188,7 @@ mod tests {
             counted: Counted::default(),
             failed: failed.iter().map(|&name| name.to_owned()).collect(),
             review: None,
+            checks_due: None,
             asked_of_you: false,
             conflicts: false,
             auto_merge: false,
@@ -298,5 +330,47 @@ mod tests {
             News::Closed.says(&pull, &read("", None, &[])),
             "Update on #2245: closed without merge."
         );
+    }
+
+    /// No check 15 minutes after a new head, where the head before had
+    /// some, is said once; a first head, a check that came and a pull
+    /// request with no checks ever say nothing.
+    #[test]
+    fn checks_missed_after_a_new_head_are_said_once() {
+        let at = |mut read: Snapshot, synced_at, due| {
+            read.synced_at = synced_at;
+            read.checks_due = due;
+            read
+        };
+        let green = at(read("a1", Some(Checks::Passing), &[]), 0, None);
+        // A new head with no check yet: due in 15 minutes, nothing said.
+        let pushed = at(read("b2", None, &[]), 1000, None);
+        assert_eq!(news(Some(&green), &pushed), []);
+        let due = due(Some(&green), &pushed);
+        assert_eq!(due, Some(1000 + DUE));
+        let pushed = at(pushed, 1000, due);
+        // Still none a minute on: kept, nothing said.
+        let waiting = at(read("b2", None, &[]), 61_000, None);
+        assert_eq!(news(Some(&pushed), &waiting), []);
+        assert_eq!(super::due(Some(&pushed), &waiting), due);
+        // None when it is due: said, and kept no more.
+        let late = at(read("b2", None, &[]), 1000 + DUE, None);
+        assert_eq!(news(Some(&pushed), &late), [News::Missing]);
+        assert_eq!(super::due(Some(&pushed), &late), None);
+        assert_eq!(news(Some(&late), &at(late.clone(), 2000 + DUE, None)), []);
+        // A check that came in time: nothing is missed.
+        let running = at(read("b2", Some(Checks::Running), &[]), 61_000, None);
+        assert_eq!(super::due(Some(&pushed), &running), None);
+        assert_eq!(news(Some(&pushed), &running), []);
+        // A head pushed over one still waited on is waited on too.
+        let again = at(read("c3", None, &[]), 61_000, None);
+        assert_eq!(super::due(Some(&pushed), &again), Some(61_000 + DUE));
+        // One that never had a check is not waited on, nor a first read.
+        let bare = at(read("a1", None, &[]), 0, None);
+        assert_eq!(
+            super::due(Some(&bare), &at(read("b2", None, &[]), 1000, None)),
+            None
+        );
+        assert_eq!(super::due(None, &pushed), None);
     }
 }
