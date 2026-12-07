@@ -135,6 +135,23 @@ proposed them.
     on one of their devices: ADR 0162 leaves an Agent's `Manage` at its
     Project, so an Agent reads the network and changes nothing of it.
 
+## As built
+
+- _2026-12-07 (#2313, step 2, the engine):_ a machine joins in two calls
+  a device that reaches both carries, `devices.admit` on a machine of the
+  network and `devices.join` on the one that joins, which keeps the
+  network's log from then on and adds its devices to it; `devices.take`
+  brings two machines' logs to the same. Each machine's sessions still
+  act as its own owner, whom its Projects name: the network's PersonId
+  names the Person across machines, and no store is rewritten (it settles
+  the first point below). Of two machines that remove each other while
+  apart, the one longer in the network stays, and a machine is removed
+  on another machine, never on itself. A device the network had already
+  keeps the ID the network gave it, on the machine that joins too, whose
+  own window says it is its own by an entry `window`. The machines do
+  not yet reach each other's doors themselves: a device carries the
+  entries.
+
 ## Not decided here
 
 - How a machine that joins a network keeps what its own store recorded

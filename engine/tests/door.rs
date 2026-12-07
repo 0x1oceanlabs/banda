@@ -855,3 +855,86 @@ async fn a_machine_the_person_expects_comes_in_by_its_host_key_for_one_move_and_
         json!([])
     );
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_machine_admitted_to_a_network_lets_its_devices_in_and_a_removal_holds_at_both_doors() {
+    let (arc, mac) = (Engine::start(), Engine::start());
+    let call = |engine: &Engine, method: &str, params: Value| {
+        engine.banda(&["call", method, "--params", &params.to_string()])
+    };
+    // A phone the Person paired on arc: the Mac does not know it.
+    let phone = key();
+    let added = arc.banda(&[
+        "devices",
+        "add",
+        "--key",
+        &public(&phone),
+        "--name",
+        "Phone",
+        "--kind",
+        "phone",
+    ]);
+    let device = added["ok"]["id"].clone();
+    let (_, unknown) = come_in_from(mac.door(), &device, &phone, None).await;
+    assert_eq!(unknown["reason"]["code"], "forbidden", "{unknown}");
+
+    // arc admits the Mac by its host key, the Mac joins by arc's log, and
+    // arc takes what the Mac had: one network.
+    let admit = json!({ "host_key": mac.host_key(), "name": "m1pro" });
+    let log = call(&arc, "devices.admit", admit);
+    let joined = call(&mac, "devices.join", json!({ "entries": log["ok"] }));
+    assert_eq!(
+        joined["ok"]["entries"].as_array().unwrap().len(),
+        3,
+        "{joined}"
+    );
+    let taken = call(
+        &arc,
+        "devices.take",
+        json!({ "entries": joined["ok"]["entries"] }),
+    );
+    assert_eq!(taken["ok"], joined["ok"]["entries"]);
+    for engine in [&arc, &mac] {
+        let listed = engine.banda(&["devices", "list"]);
+        assert_eq!(
+            listed["ok"]["machines"].as_array().unwrap().len(),
+            2,
+            "{listed}"
+        );
+        assert_eq!(listed["ok"]["devices"][0]["id"], device);
+    }
+
+    // The phone comes in at the Mac's door, by the key arc paired.
+    let (mut socket, welcome) = come_in_from(mac.door(), &device, &phone, None).await;
+    assert_eq!(welcome["type"], "welcome", "{welcome}");
+    assert_eq!(welcome["door"]["host_key"], mac.host_key());
+
+    // Removed on arc, it is let in at the Mac no more once the Mac has
+    // the entry: its session there ends at once.
+    arc.banda(&["devices", "remove", device.as_str().unwrap()]);
+    let log = arc.banda(&["call", "devices.log"]);
+    call(&mac, "devices.take", json!({ "entries": log["ok"] }));
+    let goodbye = next(&mut socket).await;
+    assert_eq!(goodbye["reason"]["code"], "revoked", "{goodbye}");
+    let (_, after) = come_in_from(mac.door(), &device, &phone, None).await;
+    assert_eq!(after["reason"]["code"], "revoked", "{after}");
+
+    // The Mac removed from the network keeps none of it.
+    let gone = json!({ "host_key": mac.host_key() });
+    call(&arc, "devices.remove_machine", gone);
+    let log = arc.banda(&["call", "devices.log"]);
+    call(&mac, "devices.take", json!({ "entries": log["ok"] }));
+    let listed = mac.banda(&["devices", "list"]);
+    assert_eq!(
+        listed["ok"]["machines"].as_array().unwrap().len(),
+        1,
+        "{listed}"
+    );
+    assert_eq!(
+        arc.banda(&["devices", "list"])["ok"]["machines"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+}

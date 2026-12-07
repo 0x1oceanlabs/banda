@@ -4,18 +4,23 @@ import type { CommandMethod } from "../CommandMethod";
 import type { Nothing } from "../Nothing";
 import type { StreamMethod } from "../StreamMethod";
 import type { Add } from "./Add";
+import type { Admit } from "./Admit";
 import type { Answer } from "./Answer";
 import type { Ask } from "./Ask";
+import type { Entries } from "./Entries";
+import type { Entry } from "./Entry";
 import type { Expect } from "./Expect";
 import type { Expected } from "./Expected";
 import type { Hand } from "./Hand";
 import type { Invitation } from "./Invitation";
+import type { Joining } from "./Joining";
 import type { Listed } from "./Listed";
 import type { Machine } from "./Machine";
 import type { Near } from "./Near";
 import type { PairedDevice } from "./PairedDevice";
 import type { PushTo } from "./PushTo";
 import type { Remove } from "./Remove";
+import type { RemoveMachine } from "./RemoveMachine";
 import type { Serving } from "./Serving";
 
 export type DevicesMethods = { 
@@ -35,6 +40,46 @@ add: CommandMethod<Add, PairedDevice>,
  * until it is paired again. Said in the machine's log, `removed`.
  */
 remove: CommandMethod<Remove, null>, 
+/**
+ * The network's log as this machine has it (ADR 0164): the
+ * signed entries that say which machines and devices are the
+ * Person's. Hand it to another machine of the network with
+ * `devices.take`.
+ */
+log: CallMethod<Nothing, Array<Entry>>, 
+/**
+ * Admits another of the Person's machines to this machine's
+ * network, by its host key: it signs for the network from here
+ * on, and a device of the network is let in at its door. Answers
+ * the log: hand it to that machine with `devices.join`.
+ */
+admit: CommandMethod<Admit, Array<Entry>>, 
+/**
+ * Joins the network whose log this is, which admitted this
+ * machine (`devices.admit` there): this machine keeps that log
+ * from here on and adds the devices it had to it. Answers the
+ * log it has then, for the network's other machines to take, and
+ * the device that asks as the network knows it: the sessions of
+ * this machine's devices end a moment later, and each comes in
+ * again as that device. A machine in a network with other
+ * machines joins no second one.
+ */
+join: CommandMethod<Entries, Joining>, 
+/**
+ * Takes in the entries of the network's log this machine lacks,
+ * and answers the log it has then: handed back to where the
+ * entries came from, both have the same. A removal it learns of
+ * holds here at once.
+ */
+take: CommandMethod<Entries, Array<Entry>>, 
+/**
+ * Removes a machine from the network, by its host key: it signs
+ * for it no more, what it wrote apart counts for nothing, and
+ * its key is admitted no more. Called on another machine of the
+ * network, never on the one removed, which begins a network of
+ * its own once it learns of it. The last machine is not removed.
+ */
+remove_machine: CommandMethod<RemoveMachine, null>, 
 /**
  * The devices that ask at the door to be paired now, then again
  * as one asks, is answered or runs out of time: each with the

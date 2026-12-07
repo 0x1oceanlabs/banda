@@ -15,7 +15,32 @@ begins the network, as the machine's owner is; a device joins by an
 `add` and goes by a `remove`; the devices are the log read through. A
 removal wins over an `add` of its key that does not follow it, as one
 written on a machine apart; paired again after it, the device is
-another. A
+another.
+
+Another of the Person's machines joins the network in two calls, which a
+device that reaches both carries: `devices.admit` here, by its host key,
+then `devices.join` there, with the log `admit` answered. The machine
+that joins keeps this log from then on, adds the devices it had to it,
+and puts its own aside as `network.<time>.left`. A device the network
+had already is, at this door too, the device the network says: the
+sessions this machine's devices had end a moment after `join` answered,
+and each comes in again as that. Its own window stays its own, by a
+`window` entry it signs. From then on both sign, and a device of the
+network is let in at either door: one that asks at a door that does not
+know its ID is told it at once. `devices.take` hands one
+machine the entries the other has, and answers the log it has then, so
+the two come to the same; a removal a machine learns of so holds there at
+once, with what the device invited and where its pushes went. Only what
+follows the log's first entry, signed, is taken, and more than a log
+holds is refused. `devices.remove_machine`, on another machine of the
+network, removes a machine: it signs nothing its removal did not see,
+its key is admitted no more, and once it learns of it, it begins a
+network of its own. No machine removes itself, the last is not removed,
+one in a network with others joins no second one, and of two that remove
+each other while apart the one longer in the network stays. A device's
+key is no machine's, and a machine's no device's: a removal names its
+member by the key alone. A device's session acts as the owner of the machine it is on: the
+network names the Person by its first machine's. A
 machine that kept its devices in `devices.json` before writes its log
 from it once, and puts that file aside as `devices.moved`. What each
 device was handed of other machines stays beside it, in `handed.json`,
