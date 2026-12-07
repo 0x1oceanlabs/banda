@@ -14628,3 +14628,32 @@ async fn where_a_task_stands_is_said_after_each_change() {
     let said = world.facts("thread.stands").await;
     assert_eq!(said.len(), 5, "{said:?}");
 }
+
+/// `agents.toml` says whether a Plan that waits holds its Task in Your
+/// turn, and the engine hears the file change (ADR 0169, decision 2): it
+/// says where the Task stands again, with no fact about the Task.
+#[tokio::test]
+async fn a_change_of_agents_toml_moves_a_task_its_plan_holds() {
+    let root = tempfile::tempdir().unwrap();
+    let config = tempfile::tempdir().unwrap();
+    let agents = Agents::new(harnesses()).config_in(config.path().to_owned());
+    let world = World::new_with(root.path(), agents).await;
+    let (thread, _) = world.finish(None, "hello").await;
+    let read = json!({ "thread": thread });
+    world
+        .call(world.person(), "agents.read", read)
+        .await
+        .unwrap();
+    let agent = Participant::Agent(world.threads().await.threads[0].agent);
+    let steps = json!([{ "text": "Amend it", "state": "waits", "needs": "Read #1" }]);
+    let plan = json!({ "steps": steps });
+    world.call(agent, "agents.plan", plan).await.unwrap();
+    let held = json!({ "stand": "turn", "calls": "held" });
+    assert_eq!(stands_said(&world, &thread).await, held);
+
+    let file = config.path().join("agents.toml");
+    for (says, stands) in [("false", json!({ "stand": "open" })), ("true", held)] {
+        std::fs::write(&file, format!("waits-in-inbox = {says}\n")).unwrap();
+        assert_eq!(stands_said(&world, &thread).await, stands, "{says}");
+    }
+}
