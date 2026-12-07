@@ -43,7 +43,8 @@ export type MarkState =
   | "waits_on"
 
 /** Which state the logo shows when several are true at once (ADR 0099,
- * decision 9): offline › failed › asking › woke › done › working › rest. */
+ * decision 9): offline › failed › asking › woke › done › working › rest;
+ * open, Later and Waits on call no one, so the logo rests for them. */
 export const MARK_ORDER: Record<MarkState, number> = {
   offline: 8,
   failed: 7,

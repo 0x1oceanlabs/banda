@@ -143,6 +143,7 @@ const LOOKS: readonly (readonly [MarkState, string, string?])[] = [
   ["woke", "Woke"],
   ["idle", "Open", "--mark-open"],
   ["later", "Later", "--mark-later"],
+  ["waits_on", "Waits on", "--mark-later"],
   ["offline", "Offline"],
   ["working", "Working", "--mark-working"],
 ]
