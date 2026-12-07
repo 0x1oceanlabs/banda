@@ -20,15 +20,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@banda/ui/components/dialog"
-import { RadioGroup } from "@banda/ui/components/radio-group"
 import { toast } from "@banda/ui/components/sonner"
 import { Spinner } from "@banda/ui/components/spinner"
 import { useNow } from "@banda/ui/hooks/use-now"
 import { problem } from "@banda/ui/lib/words"
 import { clock } from "@banda/core/react"
 import { named, type Reached, spread } from "./asking"
-import { ChoiceCard } from "./ChoiceCard"
 import { QrCode } from "./QrCode"
+import { type Reach, reachOf, useBesides, Where } from "./Where"
 
 /** How often the dialog looks whether the device came in, in ms. */
 const LOOK_EVERY = 2000
@@ -58,15 +57,16 @@ export function InviteDialog({
   onClose: (joined: boolean) => void
 }) {
   const [stands, setStands] = useState<Stands>({ state: "making" })
-  const [where, setWhere] = useState<"every" | "one">("every")
+  const [where, setWhere] = useState<Reach>("every")
+  const said = useBesides(at, others)
   // Which invitation this is: one whose time ran out is made anew.
   const [nth, setNth] = useState(0)
   const now = useNow(1000)
   // The machine and the others as they are now: the window draws them
   // anew as its machines change, which makes no new invitation.
-  const latest = useRef({ at, others, where })
+  const latest = useRef({ at, others, where, said })
   useEffect(() => {
-    latest.current = { at, others, where }
+    latest.current = { at, others, where, said }
   })
   const { engine } = at
   // The device let in on the others, once, whatever runs again meanwhile.
@@ -103,8 +103,8 @@ export function InviteDialog({
       )
       if (!device || spreading.current !== undefined) return
       spreading.current = device.id
-      const { at, others, where } = latest.current
-      const also = where === "every" ? others : []
+      const { at, others, where, said } = latest.current
+      const also = reachOf(where, others, said)
       const missed = await spread(at, device, also).catch(() =>
         also.map(({ name }) => name)
       )
@@ -123,7 +123,6 @@ export function InviteDialog({
     return () => clearInterval(timer)
   }, [engine, made])
 
-  const every = named([at, ...others].map(({ name }) => name))
   const link = made?.invitation.links[0]
   return (
     <Dialog
@@ -171,23 +170,23 @@ export function InviteDialog({
             )}
           </p>
         )}
-        {others.length > 0 && stands.state === "made" && (
-          <RadioGroup
-            aria-label="Where it joins"
+        {stands.state === "made" && (
+          <Where
+            at={at}
+            said={said}
             value={where}
-            onValueChange={(value) => setWhere(value as "every" | "one")}
-          >
-            <ChoiceCard
-              value="every"
-              title={`On ${every}`}
-              about={`Every machine this window reaches, once it joined ${at.name}.`}
-            />
-            <ChoiceCard
-              value="one"
-              title={`Only ${at.name}`}
-              about="It asks again at each other machine."
-            />
-          </RadioGroup>
+            onChange={setWhere}
+            label="Where it joins"
+            line={(machines) => `It joins your network: ${machines}.`}
+            every={(machines) => ({
+              title: `On ${machines}`,
+              about: `Every machine this window reaches, once it joined ${at.name}.`,
+            })}
+            network={(machines, apart) => ({
+              title: `Only ${machines}`,
+              about: `It asks again at ${apart}.`,
+            })}
+          />
         )}
         <DialogFooter className="items-center">
           {made && (

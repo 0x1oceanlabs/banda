@@ -114,6 +114,45 @@ const members = (listed: Listed): string[] | undefined =>
 export const signsBeside = (listed: Listed, hostKey: string): boolean =>
   hostKey !== listed.host_key && (members(listed)?.includes(hostKey) ?? false)
 
+/** The machines a window reaches beside one: those that sign for that
+ * one's network, and those apart, of another network or from before it.
+ * One that did not say in time is in neither: nothing is said of it. */
+export type Besides = { inside: Reached[]; apart: Reached[] }
+
+/** How long a machine has to say which it is, in ms: a dialog waits for
+ * it. */
+const SAYS_WITHIN = 3000
+
+/**
+ * Says which of `others` sign for the network `at`'s machine is in, as
+ * each says its own host key and `at` its network's. One that does not
+ * answer in time is left out, as is `at`'s own machine reached by
+ * another name; all are apart where `at` does not answer.
+ */
+export async function besides(
+  at: Reached,
+  others: readonly Reached[]
+): Promise<Besides> {
+  const late = new Promise<never>((_, refuse) =>
+    setTimeout(() => refuse(new Error("late")), SAYS_WITHIN)
+  )
+  const [home, ...theirs] = await Promise.allSettled(
+    [at, ...others].map(({ engine }) =>
+      Promise.race([engine.call("devices.list", {}), late])
+    )
+  )
+  if (home?.status !== "fulfilled") return { inside: [], apart: [...others] }
+  const said: Besides = { inside: [], apart: [] }
+  for (const [i, one] of theirs.entries()) {
+    if (one.status !== "fulfilled") continue
+    const { host_key } = one.value
+    if (host_key === home.value.host_key) continue
+    const signs = signsBeside(home.value, host_key)
+    ;(signs ? said.inside : said.apart).push(others[i]!)
+  }
+  return said
+}
+
 /**
  * Makes the machine `x` and the machine `home` one network, where they
  * are two: the one that is alone in its network joins the other's, `x`

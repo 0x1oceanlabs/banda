@@ -26,7 +26,6 @@ import {
   DialogTitle,
 } from "@banda/ui/components/dialog"
 import { Empty, EmptyDescription, EmptyTitle } from "@banda/ui/components/empty"
-import { RadioGroup } from "@banda/ui/components/radio-group"
 import { Group, RowFrame, Rows } from "@banda/ui/components/setting-row"
 import { toast } from "@banda/ui/components/sonner"
 import { Spinner } from "@banda/ui/components/spinner"
@@ -38,11 +37,11 @@ import type { SectionProps } from "@banda/ui/settings"
 import { clock } from "@banda/core/react"
 import { MonitorUpIcon, PlusIcon } from "lucide-react"
 import { hearAsking, named, type Reached } from "./asking"
-import { ChoiceCard } from "./ChoiceCard"
 import { InviteDialog } from "./InviteDialog"
 import { pairedWords, remove } from "./paired"
 import { type Stand, turnOff, turnOn, useStand } from "./push"
 import { KIND_ICONS, useReached } from "./reached"
+import { type Reach, reachOf, useBesides, Where } from "./Where"
 
 export function DevicesSettings({ engine }: SectionProps) {
   const [here, ...hosts] = useReached(engine)
@@ -338,11 +337,12 @@ function RemoveDevice({
   others: readonly Reached[]
   onClose: (removed: boolean) => void
 }) {
-  const [where, setWhere] = useState<"every" | "one">("every")
+  const [where, setWhere] = useState<Reach>("every")
+  const said = useBesides(at, others)
   const { busy, problem, act } = useAct()
   const go = () =>
     act(async () => {
-      const also = where === "every" ? others : []
+      const also = reachOf(where, others, said)
       const { missed } = await remove(at.engine, device, also)
       if (missed.length > 0)
         toast(`${device.name} still reaches ${named(missed)}`, {
@@ -359,24 +359,23 @@ function RemoveDevice({
             It is cut at once. To come back it asks again, with a new code.
           </DialogDescription>
         </DialogHeader>
-        {others.length > 0 && (
-          <RadioGroup
-            aria-label="Where it is removed"
-            value={where}
-            onValueChange={(value) => setWhere(value as "every" | "one")}
-          >
-            <ChoiceCard
-              value="every"
-              title="From every machine"
-              about={`${named([at, ...others].map(({ name }) => name))}.`}
-            />
-            <ChoiceCard
-              value="one"
-              title={`Only from ${at.name}`}
-              about={`It keeps reaching ${named(others.map(({ name }) => name))}.`}
-            />
-          </RadioGroup>
-        )}
+        <Where
+          at={at}
+          said={said}
+          value={where}
+          onChange={setWhere}
+          label="Where it is removed"
+          leaves
+          line={(machines) => `It leaves your network: ${machines}.`}
+          every={(machines) => ({
+            title: "From every machine",
+            about: `${machines}.`,
+          })}
+          network={(machines, apart) => ({
+            title: `Only from ${machines}`,
+            about: `It keeps reaching ${apart}.`,
+          })}
+        />
         {problem && (
           <p role="alert" className="text-meta text-destructive">
             {problem}
@@ -393,7 +392,7 @@ function RemoveDevice({
           <Button
             variant="outline"
             className="text-destructive hover:text-destructive"
-            disabled={busy}
+            disabled={busy || !said}
             onClick={() => void go()}
           >
             Remove {device.name}

@@ -19,7 +19,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@banda/ui/components/dialog"
-import { RadioGroup } from "@banda/ui/components/radio-group"
 import { useAct } from "@banda/ui/hooks/use-act"
 import { useNow } from "@banda/ui/hooks/use-now"
 import { toast } from "@banda/ui/components/sonner"
@@ -31,8 +30,8 @@ import {
   named,
   type Reached,
 } from "./asking"
-import { ChoiceCard } from "./ChoiceCard"
 import { KIND_ICONS, useReached } from "./reached"
+import { type Reach, reachOf, useBesides, Where } from "./Where"
 
 /** Who asks at each of `reached`'s doors now, the first to ask first. */
 function useAsked(reached: readonly Reached[]): Asked[] {
@@ -77,17 +76,17 @@ function Question({
   others: readonly Reached[]
   onClose: () => void
 }) {
-  const [where, setWhere] = useState<"every" | "one">("every")
+  const [where, setWhere] = useState<Reach>("every")
+  const said = useBesides(at, others)
   const { busy, problem, act } = useAct()
   const now = useNow(10_000)
   const Icon = KIND_ICONS[ask.kind]
-  const every = named([at, ...others].map(({ name }) => name))
   const answer = (how: "allow" | "refuse") =>
     act(
       async () => {
         if (how === "refuse")
           return at.engine.command("devices.refuse", { code: ask.code })
-        const also = where === "every" ? others : []
+        const also = reachOf(where, others, said)
         const { device, missed } = await allow(at, ask.code, also)
         const joined = also.filter(({ name }) => !missed.includes(name))
         toast(
@@ -133,24 +132,22 @@ function Question({
             </p>
           </div>
         </div>
-        {others.length > 0 && (
-          <RadioGroup
-            aria-label="Where it joins"
-            value={where}
-            onValueChange={(value) => setWhere(value as "every" | "one")}
-          >
-            <ChoiceCard
-              value="every"
-              title={`Allow on ${every}`}
-              about="Every machine this window reaches."
-            />
-            <ChoiceCard
-              value="one"
-              title={`Only ${at.name}`}
-              about="It asks again at each other machine."
-            />
-          </RadioGroup>
-        )}
+        <Where
+          at={at}
+          said={said}
+          value={where}
+          onChange={setWhere}
+          label="Where it joins"
+          line={(machines) => `It joins your network: ${machines}.`}
+          every={(machines) => ({
+            title: `Allow on ${machines}`,
+            about: "Every machine this window reaches.",
+          })}
+          network={(machines, apart) => ({
+            title: `Only ${machines}`,
+            about: `It asks again at ${apart}.`,
+          })}
+        />
         {problem && (
           <p role="alert" className="text-meta text-destructive">
             {problem}
@@ -164,7 +161,7 @@ function Question({
           >
             Don't allow
           </Button>
-          <Button disabled={busy} onClick={() => void answer("allow")}>
+          <Button disabled={busy || !said} onClick={() => void answer("allow")}>
             Allow
           </Button>
         </DialogFooter>
