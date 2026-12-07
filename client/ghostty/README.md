@@ -45,6 +45,10 @@ Import paths, so the files find each other here, and the tests import
   stayed there as a line (`src/pixels.test.ts`);
 - the font takes `ligatures`, and with it false the canvas draws each
   letter on its own (`textRendering`), as `terminal.toml` says (ADR 0047);
+- the surface takes a `scrollback` in rows, as `terminal.toml` says: Ghostty
+  bounds it in bytes, and T3's 10,000 there was some 600 rows of 120
+  columns; the core makes the bytes of the rows at the width the screen
+  was made at (`src/scrollback.test.ts`);
 - the surface takes a `cursor`, and `setCursor`: Ghostty's own default
   cursor (options 22 and 23), which a reset and DECSCUSR 0 come back to,
   and not only its blink;

@@ -554,6 +554,8 @@ export interface GhosttyTerminalSurfaceOptions {
   readonly font?: GhosttyTerminalFont;
   /** Banda: the cursor it starts with and comes back to; a blinking block if none. */
   readonly cursor?: GhosttyCursor;
+  /** Banda: the rows it keeps above the screen; 10,000 if none. */
+  readonly scrollback?: number;
   /** Read after font and WASM loading. */
   readonly visible?: boolean;
   readonly onData: (data: string) => void;
@@ -817,6 +819,7 @@ export class GhosttyTerminalSurface {
       metrics.height,
       options.theme,
       options.onData,
+      options.scrollback,
     );
     if (options.cursor) core.setDefaultCursor(options.cursor);
     const surface = new GhosttyTerminalSurface(

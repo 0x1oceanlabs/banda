@@ -17,6 +17,9 @@ pub const TEMPLATE: &str = include_str!("../terminal.toml");
 /// takes no other (`client/ghostty/src/t3/surface.ts`).
 pub const SIZES: std::ops::RangeInclusive<f64> = 6.0..=32.0;
 
+/// How many rows a screen keeps above what it shows.
+pub const SCROLLBACKS: std::ops::RangeInclusive<i64> = 1_000..=100_000;
+
 /// The cursor's shape.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize, TS, JsonSchema)]
 #[serde(rename_all = "lowercase")]
@@ -84,6 +87,10 @@ pub struct TerminalSettings {
     /// as it tells you an Agent's work did; 0 for never.
     #[schemars(title = "Tell when a command ends after", range(min = 0), extend("x-person" = true))]
     pub notify_after: Option<f64>,
+    /// How many rows a terminal keeps above what it shows, read as each
+    /// screen is drawn.
+    #[schemars(title = "Scrollback rows", range(min = 1000, max = 100000), extend("x-person" = true))]
+    pub scrollback: Option<i64>,
     /// The cursor, until a program asks for another.
     #[serde(default)]
     pub cursor: CursorSettings,
@@ -109,6 +116,7 @@ pub struct Writing {
     pub echo: Echo,
     pub cursor: CursorStyle,
     pub blink: bool,
+    pub scrollback: u32,
 }
 
 impl OneFile for TerminalSettings {
@@ -124,6 +132,7 @@ impl OneFile for TerminalSettings {
             echo: Some(Echo::Auto),
             shell_integration: Some(true),
             notify_after: Some(10.0),
+            scrollback: Some(10_000),
             cursor: CursorSettings {
                 style: Some(CursorStyle::Block),
                 blink: Some(true),
@@ -139,6 +148,7 @@ impl OneFile for TerminalSettings {
             echo: self.echo.or(under.echo),
             shell_integration: self.shell_integration.or(under.shell_integration),
             notify_after: self.notify_after.or(under.notify_after),
+            scrollback: self.scrollback.or(under.scrollback),
             cursor: self.cursor.over(under.cursor),
         }
     }
@@ -152,10 +162,13 @@ impl OneFile for TerminalSettings {
             echo: self.echo.unwrap_or_default(),
             cursor: cursor.style.unwrap_or_default(),
             blink: cursor.blink.unwrap_or(true),
+            // Checked to be in SCROLLBACKS.
+            scrollback: self.scrollback.map_or(10_000, |rows| rows as u32),
         }
     }
 
-    /// A font names one, and the size is from 6 to 32 pixels.
+    /// A font names one, the size is from 6 to 32 pixels, and the
+    /// scrollback from 1000 to 100000 rows.
     fn check(&mut self, path: &Path, _text: &str, problems: &mut Vec<Problem>) {
         if self
             .font
@@ -183,6 +196,21 @@ impl OneFile for TerminalSettings {
                 format!("size is from {} to {} pixels", SIZES.start(), SIZES.end()),
             ));
             self.size = None;
+        }
+        if self
+            .scrollback
+            .is_some_and(|rows| !SCROLLBACKS.contains(&rows))
+        {
+            problems.push(Problem::of_key(
+                path,
+                "scrollback",
+                format!(
+                    "scrollback is from {} to {} rows",
+                    SCROLLBACKS.start(),
+                    SCROLLBACKS.end()
+                ),
+            ));
+            self.scrollback = None;
         }
     }
 }
@@ -237,6 +265,7 @@ mod tests {
         echo: Echo::Auto,
         cursor: CursorStyle::Block,
         blink: true,
+        scrollback: 10_000,
     };
 
     #[test]
@@ -252,7 +281,7 @@ mod tests {
     #[test]
     fn the_file_chooses_each_key_and_keeps_the_rest() {
         let (writing, problems) = resolved(Some(
-            "font = \"Iosevka\"\nsize = 13.5\nligatures = false\necho = \"off\"\n[cursor]\nstyle = \"bar\"\n",
+            "font = \"Iosevka\"\nsize = 13.5\nligatures = false\necho = \"off\"\nscrollback = 50000\n[cursor]\nstyle = \"bar\"\n",
         ));
         assert!(problems.is_empty());
         assert_eq!(
@@ -264,15 +293,16 @@ mod tests {
                 echo: Echo::Off,
                 cursor: CursorStyle::Bar,
                 blink: true,
+                scrollback: 50_000,
             }
         );
     }
 
     #[test]
-    fn an_empty_font_or_a_size_out_of_range_is_a_problem_and_left_out() {
-        let (writing, problems) = resolved(Some("font = \" \"\nsize = 64\n"));
+    fn an_empty_font_or_a_size_or_scrollback_out_of_range_is_a_problem_and_left_out() {
+        let (writing, problems) = resolved(Some("font = \" \"\nsize = 64\nscrollback = 10\n"));
         assert_eq!(writing, BANDA);
-        assert_eq!(problems.len(), 2);
+        assert_eq!(problems.len(), 3);
         let (_, problems) = resolved(Some("[cursor]\nstyle = \"beam\"\n"));
         assert_eq!(problems.len(), 1);
     }

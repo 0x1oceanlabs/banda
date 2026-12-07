@@ -60,7 +60,10 @@ the same PR.
 - **What it printed stays in memory**, the newest 2 MB, never in the log: a
   screen repaints megabytes. A restart leaves it in the holder's memory,
   for the next engine alone. The bytes become text as they come, a
-  character split between reads whole.
+  character split between reads whole. A window's screen keeps
+  `scrollback` rows of `terminal.toml` (10,000) above what it shows, so
+  more than the engine's 2 MB while it stays drawn; drawn again, as after
+  a crash, it has the 2 MB.
 - **A window watches it through a stream** (`terminal.watch`): the screen
   so far first, then what it prints and the size a window gives it, then
   how it ended. Every window that opens it sees the same screen, and a

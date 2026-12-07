@@ -6,4 +6,4 @@ import type { Echo } from "./Echo";
  * How the terminal writes, every key resolved: a font or a size that is
  * `None` is the look's.
  */
-export type Writing = { font: string | null, size: number | null, ligatures: boolean, echo: Echo, cursor: CursorStyle, blink: boolean, };
+export type Writing = { font: string | null, size: number | null, ligatures: boolean, echo: Echo, cursor: CursorStyle, blink: boolean, scrollback: number, };

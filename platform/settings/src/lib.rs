@@ -574,6 +574,7 @@ mod classes {
                     "echo",
                     "shell-integration",
                     "notify-after",
+                    "scrollback",
                     "cursor",
                 ],
             )],

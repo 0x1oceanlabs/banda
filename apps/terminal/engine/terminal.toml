@@ -32,6 +32,12 @@
 # notification, as you look. Read as each terminal opens; 0 for never.
 # notify-after = 10
 
+# How many rows a terminal keeps above what it shows, from 1000 to
+# 100000: read as each screen is drawn, so a terminal opened again takes
+# a change. What a window draws again after a restart, or on another
+# device, is the newest 2 MB its machine kept.
+# scrollback = 10000
+
 [cursor]
 # "block", "bar" or "underline", until a program asks for another.
 # style = "block"
