@@ -5,7 +5,7 @@
  * a window that reaches two hands one what the other has. A machine from
  * before the network takes none of it, and is paired by key as before.
  */
-import type { Engine } from "@banda/contract"
+import { type Engine, Refused } from "@banda/contract"
 import type { Listed } from "@banda/contract/devices"
 import { problem } from "@banda/ui/lib/words"
 import type { Reached } from "./asking"
@@ -13,18 +13,22 @@ import type { Reached } from "./asking"
 /** The most characters a machine's name holds in the network's log. */
 const NAME_MOST = 64
 
+/** What a machine handed the log answered: it took it, as one of that
+ * network; it keeps a log apart, of another network; or nothing. */
+type Took = "took" | "apart" | undefined
+
 /**
  * Hands each machine of `into` the network's log as `from` has it, and
- * `from` what each answers, so a device let in or removed on one is so
- * on the others of its network at once. One that does not answer, is of
- * another network or is from before it takes nothing. Says which of
- * `into` took it, in their order.
+ * `from` what each of its network answers, so a device let in or removed
+ * on one is so on the others of its network at once. One that does not
+ * answer, is of another network or is from before it takes nothing. Says
+ * what each of `into` did with it, in their order.
  */
 export async function share(
   from: Engine,
   into: readonly Engine[]
-): Promise<boolean[]> {
-  let took = into.map(() => false)
+): Promise<Took[]> {
+  let took: Took[] = into.map(() => undefined)
   if (into.length === 0) return took
   try {
     const entries = await from.call("devices.log", {})
@@ -33,12 +37,21 @@ export async function share(
     const back = await Promise.allSettled(
       into.map((engine) => engine.command("devices.take", { entries }))
     )
-    took = back.map((one) => one.status === "fulfilled")
-    // Each answers its whole log: only what `from` lacks goes back.
-    const had = new Set(entries.map((one) => JSON.stringify(one)))
-    const news = back.flatMap((one) =>
+    // Each answers its whole log: one that begins as this one is of this
+    // network, and only what `from` lacks of it goes back.
+    const first = JSON.stringify(entries[0])
+    const theirs = back.map((one) =>
       one.status === "fulfilled" && Array.isArray(one.value)
-        ? one.value.filter((entry) => !had.has(JSON.stringify(entry)))
+        ? one.value
+        : undefined
+    )
+    took = theirs.map(
+      (log) => log && (JSON.stringify(log[0]) === first ? "took" : "apart")
+    )
+    const had = new Set(entries.map((one) => JSON.stringify(one)))
+    const news = theirs.flatMap((log, i) =>
+      took[i] === "took"
+        ? log!.filter((entry) => !had.has(JSON.stringify(entry)))
         : []
     )
     if (news.length > 0)
@@ -54,37 +67,41 @@ export async function share(
  * `home`'s machine, for good, as for one lost or stolen (ADR 0164,
  * decision 4): no machine of the network takes what it signs from then
  * on, and its key joins no more. Each other machine the window reaches
- * (`reach`, by its host key) is handed the removal, the removed one too,
- * which lets go of the network and of its devices so. Says, by their
- * names, the machines still in the network that did not take it: those
- * trust it until they do.
+ * (`reach`, by its host key) is handed the removal, then the removed one
+ * last, which lets go of the network and of its devices so, and of this
+ * window's session with them. Says, by their names, the machines still
+ * in the network that did not take it, which trust it until they do, and
+ * whether the removed one heard. One removed already, as by a try whose
+ * answer was lost, is handed on still.
  */
 export async function expel(
   home: Engine,
   gone: string,
   reach: (hostKey: string) => Reached | undefined
-): Promise<{ missed: string[] }> {
+): Promise<{ missed: string[]; heard: boolean }> {
   const { machines } = await home.call("devices.list", {})
-  await home.command("devices.remove_machine", { host_key: gone })
-  const reached = machines.flatMap(({ here, host_key }) => {
-    const at = here ? undefined : reach(host_key)
-    return at ? [{ ...at, host_key }] : []
-  })
+  try {
+    await home.command("devices.remove_machine", { host_key: gone })
+  } catch (error) {
+    if (!(error instanceof Refused && error.refusal.code === "not_found"))
+      throw error
+  }
+  const others = machines
+    .filter((one) => !one.here && one.host_key !== gone)
+    .map((one) => ({ ...one, at: reach(one.host_key) }))
+  const asked = others.filter((one) => one.at)
   const took = await share(
     home,
-    reached.map(({ engine }) => engine)
+    asked.map((one) => one.at!.engine)
   )
-  const heard = new Set(
-    reached.filter((_, i) => took[i]).map(({ host_key }) => host_key)
-  )
+  const there = reach(gone)
+  // Its answer is a log of its own, begun as it took the removal.
+  const [left] = there ? await share(home, [there.engine]) : []
   return {
-    missed: machines
-      .filter((one) => !one.here && one.host_key !== gone)
-      .filter((one) => !heard.has(one.host_key))
-      .map(
-        (one) =>
-          reach(one.host_key)?.name ?? one.name ?? "A machine of your network"
-      ),
+    missed: others
+      .filter((one) => took[asked.indexOf(one)] !== "took")
+      .map((one) => one.at?.name ?? one.name ?? "A machine of your network"),
+    heard: left === "apart",
   }
 }
 

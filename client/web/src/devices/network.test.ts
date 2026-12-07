@@ -79,7 +79,11 @@ function machine(name: string, devices: string[], door?: string) {
     }
     if (method === "devices.admit") write(`admit ${host_key}`)
     if (method === "devices.remove") write(`remove ${device}`)
-    if (method === "devices.remove_machine") write(`expel ${host_key}`)
+    if (method === "devices.remove_machine") {
+      if (!state.of.machines.includes(host_key))
+        throw new Refused({ code: "not_found", message: "No such machine." })
+      write(`expel ${host_key}`)
+    }
     if (method === "devices.take") take(entries)
     if (method === "devices.join") {
       const had = state.of.devices
@@ -198,29 +202,48 @@ test("what one machine of a network has is handed to the others, and a device re
 })
 
 test("a machine removed from the network for good signs for none of its machines, lets go of its devices, and one that did not hear is named", async () => {
-  const [arc, mac, pi, nas] = [
+  const [arc, mac, pi, nas, box] = [
     machine("arc", ["phone"]),
     machine("mac", []),
     machine("pi", []),
     machine("nas", []),
+    machine("box", []),
   ]
   for (const one of [mac, pi, nas]) await unite(told(one), told(arc))
   await share(arc.at.engine, [mac.at.engine, pi.at.engine, nas.at.engine])
-  // The window on arc reaches the Mac and the pi; the pi does not answer,
-  // and the nas is a machine this window has not added.
-  pi.at.engine.command = vi.fn(async () => {
+  // The window on arc reaches the Mac, the pi and the box. The pi does
+  // not answer, the box was admitted and never joined, so it answers a
+  // log of its own, and the nas is a machine this window has not added.
+  await arc.at.engine.command("devices.admit", { host_key: "box", name: "" })
+  const away = vi.fn(async () => {
     throw new Error("away")
   }) as unknown as Engine["command"]
+  const [ofPi, ofMac] = [pi.at.engine.command, mac.at.engine.command]
+  pi.at.engine.command = away
+  mac.at.engine.command = away
   const reach = (key: string) =>
-    ({ mac: mac.at, pi: { ...pi.at, name: "Pi" } })[key]
+    ({ mac: mac.at, pi: { ...pi.at, name: "Pi" }, box: box.at })[key]
+  // The Mac is away too: removed here, and it has not heard.
   expect(await expel(arc.at.engine, "mac", reach)).toEqual({
-    missed: ["Pi", "nas"],
+    missed: ["Pi", "nas", "box"],
+    heard: false,
   })
-  expect(arc.signs()).toEqual(["arc", "pi", "nas"])
+  expect(arc.signs()).toEqual(["arc", "pi", "nas", "box"])
+  expect(mac.signs()).toEqual(["arc", "mac", "pi", "nas"])
+  // Asked again once they are back: removed already, it is handed on.
+  pi.at.engine.command = ofPi
+  mac.at.engine.command = ofMac
+  expect(await expel(arc.at.engine, "mac", reach)).toEqual({
+    missed: ["nas", "box"],
+    heard: true,
+  })
+  expect(pi.signs()).toEqual(["arc", "pi", "nas", "box"])
   expect(arc.keys()).toEqual(["phone"])
-  // The Mac heard: a network of its own, with none of the devices.
+  // The Mac heard: a network of its own, with none of the devices, and
+  // arc took none of that log.
   expect(mac.signs()).toEqual(["mac"])
   expect(mac.keys()).toEqual([])
+  expect(arc.did().at(-1)).not.toBe("devices.take")
   expect(signsBeside(arc.listed(), "mac")).toBe(false)
   expect(signsBeside(arc.listed(), "pi")).toBe(true)
   // This machine is no machine beside itself; one from before has none.
@@ -231,11 +254,12 @@ test("a machine removed from the network for good signs for none of its machines
   // What the engine refuses is the caller's to show: nothing is handed.
   const alone = machine("alone", [])
   alone.at.engine.command = vi.fn(async () => {
-    throw new Refused({ code: "not_found", message: "No such machine." })
+    throw new Refused({ code: "conflict", message: "The last is not removed." })
   }) as unknown as Engine["command"]
   await expect(expel(alone.at.engine, "mac", reach)).rejects.toThrow(
-    "No such machine."
+    "The last is not removed."
   )
+  expect(mac.did().at(-1)).toBe("devices.take")
 })
 
 test("a machine added joins this machine's network: the devices of each reach the other, each handed the doors", async () => {

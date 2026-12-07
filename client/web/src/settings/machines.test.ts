@@ -5,6 +5,7 @@ import { ELSEWHERE } from "../boot"
 import {
   addedWords,
   broughtWords,
+  expelledWords,
   AWAKE_ROWS,
   awakeOn,
   awakeSaid,
@@ -519,6 +520,16 @@ test("a machine added says the devices it let in there, its window let in on the
     })
   ).toBe(
     "devbox did not answer: harbor and your devices there are not let in on each other. Refused on arc: This key is paired already."
+  )
+})
+
+test("a machine removed from the network says who did not hear of it: the removed one, and the machines that did not answer", () => {
+  expect(expelledWords("arc", { missed: [], heard: true })).toBeUndefined()
+  expect(expelledWords("arc", { missed: ["devbox"], heard: true })).toBe(
+    "devbox did not answer, and trusts arc for now."
+  )
+  expect(expelledWords("arc", { missed: ["devbox", "pi"], heard: false })).toBe(
+    "arc did not hear of it: your devices are let in there until it does. devbox and pi did not answer, and trust arc for now."
   )
 })
 

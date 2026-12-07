@@ -1,4 +1,4 @@
-import { useCallback, useContext, useState } from "react"
+import { useContext, useMemo, useState } from "react"
 import type { Engine } from "@banda/contract"
 import { Button } from "@banda/ui/components/button"
 import {
@@ -14,9 +14,9 @@ import { toast } from "@banda/ui/components/sonner"
 import { useAct } from "@banda/ui/hooks/use-act"
 import { useRead } from "@banda/ui/hooks/use-read"
 import { HostsContext } from "@banda/core/react"
-import { named } from "../devices/asking"
 import { ChoiceCard } from "../devices/ChoiceCard"
 import { expel, signsBeside } from "../devices/network"
+import { expelledWords } from "./machines"
 
 /**
  * "Remove <name>?", of a machine's row in Settings → Machines: from this
@@ -26,12 +26,14 @@ import { expel, signsBeside } from "../devices/network"
  * window, after either.
  */
 export function RemoveMachine({
+  open,
   engine,
   name,
   hostKey,
   onCancel,
   onRemove,
 }: {
+  open: boolean
   /** This machine's engine. */
   engine: Engine
   name: string
@@ -43,19 +45,34 @@ export function RemoveMachine({
   const kept = useContext(HostsContext)
   const [where, setWhere] = useState<"window" | "network">("window")
   const { busy, problem, act } = useAct()
+  // Whether it is of this machine's network, read as the dialog opens:
+  // Remove waits for it, so the choice is there before the Person acts.
   const listed = useRead(
-    useCallback(() => engine.call("devices.list", {}), [engine])
+    useMemo(
+      () =>
+        open && hostKey !== undefined
+          ? () => engine.call("devices.list", {})
+          : null,
+      [engine, hostKey, open]
+    )
   )
+  const reading = hostKey !== undefined && listed.state === "loading"
   const member =
     hostKey !== undefined &&
     listed.state === "ready" &&
     signsBeside(listed.value, hostKey)
   const forGood = member && where === "network"
+  const close = (then: () => void) => {
+    setWhere("window")
+    then()
+  }
   const go = () => {
-    if (!forGood) return onRemove()
+    if (!forGood) return close(onRemove)
     void act(async () => {
-      const { missed } = await expel(engine, hostKey, (key) => {
-        const host = kept.get().find((one) => one.state.hostKey === key)
+      const did = await expel(engine, hostKey, (key) => {
+        // The entry that is live, of a machine listed twice.
+        const hosts = kept.get().filter((one) => one.state.hostKey === key)
+        const host = hosts.find((one) => one.state.state === "live") ?? hosts[0]
         return (
           host && {
             engine: kept.engine(host.name),
@@ -63,19 +80,19 @@ export function RemoveMachine({
           }
         )
       })
+      const description = expelledWords(name, did)
       toast(
         `Removed ${name} from your network`,
-        missed.length > 0
-          ? {
-              description: `${named(missed)} did not answer, and ${missed.length > 1 ? "trust" : "trusts"} ${name} for now.`,
-            }
-          : undefined
+        description === undefined ? undefined : { description }
       )
-      onRemove()
+      close(onRemove)
     }, "Remove")
   }
   return (
-    <Dialog open onOpenChange={(open) => !open && !busy && onCancel()}>
+    <Dialog
+      open={open}
+      onOpenChange={(now) => !now && !busy && close(onCancel)}
+    >
       <DialogContent showCloseButton={false} className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Remove {name}?</DialogTitle>
@@ -122,10 +139,14 @@ export function RemoveMachine({
           </p>
         )}
         <DialogFooter>
-          <Button variant="outline" disabled={busy} onClick={onCancel}>
+          <Button
+            variant="outline"
+            disabled={busy}
+            onClick={() => close(onCancel)}
+          >
             Cancel
           </Button>
-          <Button variant="destructive" disabled={busy} onClick={go}>
+          <Button variant="destructive" disabled={busy || reading} onClick={go}>
             {forGood ? `Remove ${name} from your network` : `Remove ${name}`}
           </Button>
         </DialogFooter>

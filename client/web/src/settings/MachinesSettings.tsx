@@ -1141,15 +1141,14 @@ function HostRow({
           )}
         </div>
       )}
-      {removing && (
-        <RemoveMachine
-          engine={home}
-          name={name}
-          hostKey={state.hostKey}
-          onCancel={() => setRemoving(false)}
-          onRemove={remove}
-        />
-      )}
+      <RemoveMachine
+        open={removing}
+        engine={home}
+        name={name}
+        hostKey={state.hostKey}
+        onCancel={() => setRemoving(false)}
+        onRemove={remove}
+      />
     </div>
   )
 }
