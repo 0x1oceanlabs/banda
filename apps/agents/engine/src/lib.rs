@@ -1350,8 +1350,9 @@ struct Configure {
 }
 
 /// What `agents.defaults` answers: what a new Thread on a Harness starts
-/// with, what the Harness last offered in this Project, and the accounts
-/// this machine starts a new Thread on. `at` is where the Project's log stood,
+/// with, and what the Harness last offered in this Project; which account
+/// it starts on is the harnesses module's answer (ADR 0167, decision 3).
+/// `at` is where the Project's log stood,
 /// so a window hears when a Thread learns more of what the Harness offers.
 #[derive(Clone, Debug, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "agents/")]
@@ -1360,17 +1361,6 @@ pub struct Defaults {
     pub at: i64,
     pub settings: Settings,
     pub offer: Offer,
-    /// The account a new Thread starts on, by its entry's ID, as this
-    /// machine's `agents.toml` names it: none, the first one on (ADR 0093,
-    /// decision 7).
-    #[ts(optional)]
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub account: Option<String>,
-    /// The account a new Thread starts on while `account` is out, as this
-    /// machine's `agents.toml` names it: none, no other.
-    #[ts(optional)]
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub fallback: Option<String>,
 }
 
 /// What `agents.send` answers: the turn that will run the message, or
@@ -1764,11 +1754,6 @@ impl Agents {
         OneHarness { harness }: OneHarness,
     ) -> Result<Defaults, Refusal> {
         let start = self.new_start(&harness)?;
-        // The machine's own, so a window on another device starts a new
-        // Thread here by this machine's `[start]`, not its device's (ADR
-        // 0106, step 5a).
-        let (account, fallback) =
-            (self.agents_file()).map_or_else(Default::default, |file| sending::accounts(&file));
         let fence = call.project().environment().fence();
         // What the composer shows is what the new Thread gets.
         let (at, (settings, offer)) = call
@@ -1779,8 +1764,6 @@ impl Agents {
             at,
             settings,
             offer,
-            account,
-            fallback,
         })
     }
 
