@@ -483,3 +483,14 @@ test("what its Person saw of a Thread waking shows at once, forward only", async
   settle(engine, list(7, thread({ later })))
   expect(sendingTo(engine).t1).toBeUndefined()
 })
+
+test("a mark on its way shows without the engine's word of where the Task stood (ADR 0169)", () => {
+  const { engine } = engineIn()
+  const stood = thread({ stands: { stand: "turn", calls: "done" } })
+  // Nothing sent: the host's list, its word with it.
+  expect(shownOf(engine, list(1, stood)).stands).toEqual(stood.stands)
+  void mark(engine, PROJECT, "t1", { archived: true })
+  const shown = shownOf(engine, list(1, stood))
+  expect(shown).toHaveProperty("archived")
+  expect(shown).not.toHaveProperty("stands")
+})

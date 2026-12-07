@@ -290,19 +290,21 @@ function applied(state: ThreadList, event: Event): ThreadList {
         until: fact.payload.until,
         someday: fact.payload.someday,
       }
-      return change(state, event, (thread) => ({ ...thread, later }))
+      return change(state, event, (thread) => marked({ ...thread, later }))
     }
     case "thread.woke": {
       const woke = { at: fact.payload.at ?? event.at, by: fact.payload.by }
       return change(state, event, (thread) =>
-        thread.later ? { ...thread, later: { ...thread.later, woke } } : thread
+        thread.later
+          ? marked({ ...thread, later: { ...thread.later, woke } })
+          : thread
       )
     }
     case "thread.woke_seen": {
       const { seen } = fact.payload
       return change(state, event, (thread) =>
         thread.later
-          ? { ...thread, later: { ...thread.later, woke_seen: seen } }
+          ? marked({ ...thread, later: { ...thread.later, woke_seen: seen } })
           : thread
       )
     }
@@ -313,17 +315,19 @@ function applied(state: ThreadList, event: Event): ThreadList {
     }
     case "thread.seen": {
       const { turn } = fact.payload
-      return change(state, event, (thread) => ({ ...thread, seen: turn }))
+      return change(state, event, (thread) => marked({ ...thread, seen: turn }))
     }
     case "thread.unseen":
-      return change(state, event, (thread) => without(thread, "seen"))
+      return change(state, event, (thread) => marked(without(thread, "seen")))
     case "thread.archived": {
       // In the host's time, the event's own, as its `updated_at` is.
       const archived = { at: event.at }
-      return change(state, event, (thread) => ({ ...thread, archived }))
+      return change(state, event, (thread) => marked({ ...thread, archived }))
     }
     case "thread.unarchived":
-      return change(state, event, (thread) => without(thread, "archived"))
+      return change(state, event, (thread) =>
+        marked(without(thread, "archived"))
+      )
     // Deleted, or moved to another Project, whose list has it now.
     case "thread.deleted":
     case "thread.left": {
@@ -371,12 +375,30 @@ export function subagentsKept(
  * sub-agents: the same Thread when it had none. */
 export function without(
   thread: ListedThread,
-  mark: "seen" | "archived" | "changed_lines" | "subagents" | "crew_ended"
+  mark:
+    | "seen"
+    | "archived"
+    | "changed_lines"
+    | "subagents"
+    | "crew_ended"
+    | "stands"
 ): ListedThread {
   if (thread[mark] === undefined) return thread
   const unmarked = { ...thread }
   delete unmarked[mark]
   return unmarked
+}
+
+/**
+ * `thread` as a mark of its Person's leaves it (seen, archived, put off,
+ * woken): where the engine said it stands is old then, so the window
+ * works it out, as it did while the mark was on its way (`sent.ts`),
+ * until `thread.stands` says it again (ADR 0169, decision 4). So the row
+ * does not go back for the moment between the mark's fact and the
+ * engine's word.
+ */
+export function marked(thread: ListedThread): ListedThread {
+  return without(thread, "stands")
 }
 
 /**

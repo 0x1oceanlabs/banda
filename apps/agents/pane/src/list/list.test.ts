@@ -752,3 +752,29 @@ test("a list read says the Tasks that left before it, as the engine kept them, f
     undefined
   )
 })
+
+test("the list keeps where the engine says a Task stands, until its Person marks it (ADR 0169)", () => {
+  const about = (kind: string, payload: object = {}) =>
+    event(kind, { thread: "t1", ...payload }, { author: person, subject: "t1" })
+  const stands = { stand: "turn", calls: "done" }
+  const said = applyThreads(two, about("thread.stands", { stands }))
+  expect(said.tasks.map((t) => t.id)).toEqual(["t2", "t1"])
+  expect(said.tasks[1]).toMatchObject({ stands, updated_at: 1 })
+  // A mark of the Person's makes that old: the window works it out, so
+  // the row does not go back until the engine says.
+  for (const [kind, payload] of [
+    ["thread.seen", { turn: "u1" }],
+    ["thread.archived", {}],
+    ["thread.later", { until: 9, someday: false }],
+  ] as const) {
+    const marked = applyThreads(said, about(kind, payload))
+    expect(marked.tasks[1], kind).not.toHaveProperty("stands")
+    const again = { stand: "open" }
+    const told = applyThreads(marked, about("thread.stands", { stands: again }))
+    expect(told.tasks[1].stands, kind).toEqual(again)
+  }
+  // What its Agent does leaves it: the engine says the move a moment on.
+  const renamed = about("thread.renamed", { title: "One, again", was: "One" })
+  expect(applyThreads(said, renamed).tasks[1].stands).toEqual(stands)
+  expect(THREADS_FILTER.kinds).toContain("thread.stands")
+})
