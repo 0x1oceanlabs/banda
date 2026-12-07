@@ -20,4 +20,10 @@ here: boolean,
 /**
  * When it began the network or was admitted, in ms since the epoch.
  */
-added_at: number, };
+added_at: number, 
+/**
+ * Where its door is served beyond its loopback, as it last said in
+ * the network's log: each as `https://name[:port]`; none before it
+ * said, as for a machine with no door served.
+ */
+doors: Array<string>, };

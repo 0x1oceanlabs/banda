@@ -926,6 +926,19 @@ async fn a_machine_admitted_to_a_network_lets_its_devices_in_and_a_removal_holds
     let (mut socket, welcome) = come_in_from(mac.door(), &device, &phone, None).await;
     assert_eq!(welcome["type"], "welcome", "{welcome}");
     assert_eq!(welcome["door"]["host_key"], mac.host_key());
+    // It hears the network's machines there, in a session of their own:
+    // arc first, and the Mac as the machine that answers.
+    {
+        let (mut hears, _) = come_in_from(mac.door(), &device, &phone, None).await;
+        let members = json!({ "type": "stream", "id": 1, "method": "devices.members" });
+        let opened = called(&mut hears, members).await;
+        assert_eq!(opened["ok"]["stream"], 1, "{opened}");
+        let said = next(&mut hears).await.to_string();
+        let at = |key: &str| said.find(key).unwrap_or_else(|| panic!("{said}"));
+        assert!(at(arc.host_key()) < at(mac.host_key()), "{said}");
+        assert_eq!(said.matches(r#""here":true"#).count(), 1, "{said}");
+        assert!(said.contains(r#""name":"m1pro","here":true"#), "{said}");
+    }
 
     // Removed on arc, it is let in at the Mac no more once the Mac has
     // the entry: its session there ends at once.

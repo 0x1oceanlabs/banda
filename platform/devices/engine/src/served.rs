@@ -113,6 +113,15 @@ pub async fn doors(port: u16) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// Where the door on loopback `port` is served now, as Tailscale says;
+/// none where it does not say, as not installed or late, so what was
+/// known before still holds.
+pub(crate) async fn doors_known(port: u16) -> Option<Vec<String>> {
+    let said = status().await.ok()?;
+    serde_json::from_str::<Status>(&said).ok()?;
+    Some(doors_in(&said, port))
+}
+
 /// What this machine serves on its tailnet now, as Tailscale says.
 async fn status() -> Result<String, Failed> {
     tailscale(&["serve", "status", "--json"], WAIT).await

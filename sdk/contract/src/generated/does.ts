@@ -215,6 +215,7 @@ export const DOES = {
   "devices.invite": "act",
   "devices.hand": "act",
   "devices.machines": "read",
+  "devices.members": "read",
   "devices.expect": "act",
   "devices.leave": "act",
   "devices.push_to": "act",
