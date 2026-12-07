@@ -2431,7 +2431,7 @@ fn banda_status_follow_says_who_works_and_who_waits_until_stdin_closes() {
     assert_eq!(rows[0]["thread"], waiting["task"], "{line}");
     assert_eq!(rows[0]["project"], json!(work), "{line}");
     assert_eq!(rows[0]["project_name"], "Work", "{line}");
-    assert_eq!(rows[0]["state"], "working", "{line}");
+    assert_eq!(rows[0]["stands"], json!({ "stand": "working" }), "{line}");
     assert_eq!(line["agents"]["waiting"], 0, "{line}");
     // Said once, it says the same.
     let once = places.banda(&["status"]).output().unwrap();
@@ -2451,13 +2451,16 @@ fn banda_status_follow_says_who_works_and_who_waits_until_stdin_closes() {
         "{line}"
     );
     let order: Vec<_> = (agents["threads"].as_array().unwrap().iter())
-        .map(|row| (row["thread"].clone(), row["state"].clone()))
+        .map(|row| (row["thread"].clone(), row["stands"].clone()))
         .collect();
     assert_eq!(
         order,
         [
-            (asking["task"].clone(), json!("asking")),
-            (waiting["task"].clone(), json!("working")),
+            (
+                asking["task"].clone(),
+                json!({ "stand": "turn", "calls": "asking" })
+            ),
+            (waiting["task"].clone(), json!({ "stand": "working" })),
         ],
         "{line}"
     );

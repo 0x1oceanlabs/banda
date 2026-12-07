@@ -441,7 +441,7 @@ PR.
   a row, with no message of the Person's between, the news is only shown.
 - **A Task that only waits stands Waits on, and calls no one** (ADR
   0168). While no turn of it runs, nothing calls its Person and it waits
-  on a fact, `counted` says `CountedAs::WaitsOn`: no notice, no push, and
+  on a fact, its `Stands` say `Stand::WaitsOn`: no notice, no push, and
   `banda status` counts it apart (`waits_on`). A turn that ended Done is
   silent only when it went into the wait (`LatestTurn.into_wait`,
   `waits::into_wait`): a turn the Person did not open, or one a wait was
@@ -532,7 +532,7 @@ PR.
   change, and the Task's view and the list's row carry it. It calls no
   one and wakes nothing, yet a step that waits holds its Task in Your
   turn once seen, where `agents.toml`'s `waits-in-inbox` says so, as by
-  default (`Listed.held`, `CountedAs::Held`; `counted.json` has the
+  default (`Listed.held`, `Calls::Held`; `counted.json` has the
   cases): of a Plan with steps not done that the last
   turn ended without, the Agent reads a line before the next message it
   gets, once (`plans::reminder`, the row's `plan_turn`). The Pane draws it as the details card's first
@@ -712,7 +712,7 @@ PR.
   the outbox (`answer-elsewhere`, replayed after a restart, arriving
   once by its receipt) to `agents.answered` there. An Agent finds the
   Task with `tasks(scope: person)`: the other Projects' Tasks as short
-  cards (title, Project, Harness, state as the bar counts it, the Plan's
+  cards (title, Project, Harness, where it stands as the bar counts it (`stands`), the Plan's
   line), the latest 50, those archived left out: each Project makes its
   own (`agents.cards`), read there at once. An Agent of a Project its
   Person has not trusted gets no cards, as it is told of no turn of

@@ -11,7 +11,7 @@
 
 use crate::places::Places;
 use crate::status::{Reader, ReaderGone, Status};
-use banda_agents::counts::{CountedAs, CountedThread};
+use banda_agents::counts::{Calls, CountedThread, Stands};
 use banda_agents::model::ThreadId;
 use banda_devices::{Paired, Pushed};
 use base64::Engine as _;
@@ -48,9 +48,9 @@ pub(crate) fn start(places: Places, paired: Paired) -> tokio::task::JoinHandle<(
 
 struct Teller {
     paired: Paired,
-    /// What each Thread counted as in the line before; none before the
+    /// Where each Thread stood in the line before; none before the
     /// first, which tells of nothing: those called already.
-    known: Option<HashMap<ThreadId, CountedAs>>,
+    known: Option<HashMap<ThreadId, Stands>>,
 }
 
 impl Reader for Teller {
@@ -60,7 +60,7 @@ impl Reader for Teller {
         };
         let machine = line.named.as_ref().map(|named| named.name.as_str());
         let now = (agents.threads.iter())
-            .map(|thread| (thread.thread, thread.state))
+            .map(|thread| (thread.thread, thread.stands))
             .collect();
         let known = self.known.replace(now);
         let began: Vec<Pushed> = (known.iter())
@@ -84,25 +84,23 @@ impl Reader for Teller {
     }
 }
 
-/// The `threads` that count as something else than `known` had them.
+/// The `threads` that stand elsewhere than `known` had them.
 fn began<'a>(
-    known: &'a HashMap<ThreadId, CountedAs>,
+    known: &'a HashMap<ThreadId, Stands>,
     threads: &'a [CountedThread],
 ) -> impl Iterator<Item = &'a CountedThread> {
-    (threads.iter()).filter(|thread| known.get(&thread.thread) != Some(&thread.state))
+    (threads.iter()).filter(|thread| known.get(&thread.thread) != Some(&thread.stands))
 }
 
 /// What a push says of `thread`, on the machine called `machine`; none
 /// for one that does not call its Person: it works, or only woke.
 fn pushed(thread: &CountedThread, machine: Option<&str>) -> Option<Pushed> {
-    let what = match thread.state {
-        CountedAs::Asking => "Asks",
-        CountedAs::Done => "Done",
-        CountedAs::Failed => "Failed",
+    let what = match thread.stands.calls? {
+        Calls::Asking => "Asks",
+        Calls::Done => "Done",
+        Calls::Failed => "Failed",
         // A step that waits calls no one (ADR 0163, decision 6).
-        CountedAs::Working | CountedAs::Woke | CountedAs::Held | CountedAs::WaitsOn => {
-            return None;
-        }
+        Calls::Woke | Calls::Held => return None,
     };
     let at = machine.map_or(String::new(), |machine| format!(" on {machine}"));
     let words = (thread.calls.as_deref()).map_or(String::new(), |words| format!(": {words}"));
@@ -133,22 +131,39 @@ fn to(thread: &CountedThread) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use banda_agents::counts::Stand;
     use banda_kernel::ProjectId;
 
-    fn thread(state: CountedAs, calls: Option<&str>) -> CountedThread {
+    /// Its Person's turn, for `why`.
+    fn turn(why: Calls) -> Stands {
+        Stands {
+            stand: Stand::Turn,
+            calls: Some(why),
+        }
+    }
+
+    const WORKING: Stands = Stands {
+        stand: Stand::Working,
+        calls: None,
+    };
+
+    fn thread(stands: Stands, calls: Option<&str>) -> CountedThread {
         CountedThread {
             thread: ThreadId::new(),
             title: "Deploy docs".to_owned(),
             project: ProjectId::new(),
             project_name: "banda".to_owned(),
-            state,
+            stands,
             calls: calls.map(str::to_owned),
         }
     }
 
     #[test]
     fn a_push_says_the_thread_what_happened_and_where() {
-        let asks = thread(CountedAs::Asking, Some("Keep the old rows, or drop them?"));
+        let asks = thread(
+            turn(Calls::Asking),
+            Some("Keep the old rows, or drop them?"),
+        );
         let said = pushed(&asks, Some("arc")).unwrap();
         assert_eq!(said.title, "Deploy docs · banda");
         assert_eq!(said.body, "Asks on arc: Keep the old rows, or drop them?");
@@ -163,30 +178,30 @@ mod tests {
         assert_eq!(went["pane"]["args"]["thread"], asks.thread.to_string());
         assert_eq!(went["pane"]["args"]["title"], "Deploy docs");
 
-        let done = pushed(&thread(CountedAs::Done, None), Some("devbox")).unwrap();
+        let done = pushed(&thread(turn(Calls::Done), None), Some("devbox")).unwrap();
         assert_eq!(done.body, "Done on devbox");
         // A machine with no name of its own says none.
-        let failed = pushed(&thread(CountedAs::Failed, Some("Out of credit")), None).unwrap();
+        let failed = pushed(&thread(turn(Calls::Failed), Some("Out of credit")), None).unwrap();
         assert_eq!(failed.body, "Failed: Out of credit");
 
-        assert!(pushed(&thread(CountedAs::Working, None), None).is_none());
-        assert!(pushed(&thread(CountedAs::Woke, None), None).is_none());
+        assert!(pushed(&thread(WORKING, None), None).is_none());
+        assert!(pushed(&thread(turn(Calls::Woke), None), None).is_none());
     }
 
     #[test]
     fn a_thread_is_told_of_as_it_begins_to_call_and_not_while_it_goes_on() {
-        let mut working = thread(CountedAs::Working, None);
-        let asking = thread(CountedAs::Asking, Some("Yes?"));
+        let mut working = thread(WORKING, None);
+        let asking = thread(turn(Calls::Asking), Some("Yes?"));
         let known: HashMap<_, _> = [&working, &asking]
-            .map(|thread| (thread.thread, thread.state))
+            .map(|thread| (thread.thread, thread.stands))
             .into();
         // Nothing changed: nothing began.
         let same = [working.clone(), asking.clone()];
         assert_eq!(began(&known, &same).count(), 0);
         // The one at work is done, and a new one fails; the one that
         // asked goes on asking.
-        working.state = CountedAs::Done;
-        let failed = thread(CountedAs::Failed, None);
+        working.stands = turn(Calls::Done);
+        let failed = thread(turn(Calls::Failed), None);
         let now = [working.clone(), asking, failed.clone()];
         let told: Vec<_> = began(&known, &now).map(|thread| thread.thread).collect();
         assert_eq!(told, [working.thread, failed.thread]);

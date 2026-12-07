@@ -225,7 +225,10 @@ export function cardOf(input: CardOf): CardModel {
       left: [
         does
           ? { kind: "works" }
-          : saysOf(row, stand === "waits" ? "Waits on" : tone && WORDS[tone]),
+          : saysOf(
+              row,
+              stand === "waits_on" ? "Waits on" : tone && WORDS[tone]
+            ),
       ],
       right: pulls?.[0]
         ? [pullSlot(pulls[0], pulls.length)]
@@ -512,7 +515,7 @@ export function timeOf(
     if (later?.until !== undefined) return { kind: "wakes", at: later.until }
     return later?.someday ? { kind: "someday" } : { kind: "when done" }
   }
-  const [on, ...more] = (stand === "waits" && !says && listed.waitsOn) || []
+  const [on, ...more] = (stand === "waits_on" && !says && listed.waitsOn) || []
   if (on) return { kind: "on", label: on.label, more: more.length }
   return { kind: "ago", at, ...(tone ? { tone } : {}) }
 }

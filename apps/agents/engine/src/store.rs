@@ -4749,7 +4749,7 @@ mod tests {
 
     #[test]
     fn a_listed_thread_counts_its_direct_sub_agents_while_it_works() {
-        use crate::counts::{CountedAs, counted};
+        use crate::counts::{Calls, Stand, Stands, counted};
         let kept = kept();
         let (turn, _) = kept.turn("Review it");
         let listed = || {
@@ -4779,7 +4779,10 @@ mod tests {
         let now = listed();
         assert_eq!(now.subagents, subs(1, 0, Some("Explore")));
         assert!(now.works());
-        assert_eq!(counted(&now, 0, true), Some(CountedAs::Working));
+        assert_eq!(
+            counted(&now, 0, true).map(|stands| stands.stand),
+            Some(Stand::Working)
+        );
 
         // One it started is not the Thread's to count.
         let mut nested = kept.lane(turn, Some(reviewer.id));
@@ -4800,7 +4803,13 @@ mod tests {
         let now = listed();
         assert_eq!(now.subagents, None);
         assert!(!now.works());
-        assert_eq!(counted(&now, 0, true), Some(CountedAs::Done));
+        assert_eq!(
+            counted(&now, 0, true),
+            Some(Stands {
+                stand: Stand::Turn,
+                calls: Some(Calls::Done)
+            })
+        );
 
         // A new turn runs: what failed before it began is not counted, what
         // fails in it is.

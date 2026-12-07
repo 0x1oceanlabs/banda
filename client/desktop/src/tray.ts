@@ -168,7 +168,7 @@ export function menuBar(
       case "heading":
         return { type: "header", label: item.label }
       case "thread": {
-        const mark = rowIconOf(item.state, platform)
+        const mark = rowIconOf(item.stands, platform)
         return {
           label: item.label,
           ...(item.sublabel !== undefined && { sublabel: item.sublabel }),

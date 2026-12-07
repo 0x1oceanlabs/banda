@@ -1,5 +1,5 @@
 {
-  "about": "What each Thread counts as in the bar at `now` (ADR 0035), null when it is not counted: the window's rule (markOf, then where it stands, standOf, which takes a Thread that woke from Later by itself, unseen, as waiting, then the bar's tally, which leaves out what is asleep or archived), which the engine takes as it is (apps/agents/engine/src/counts.rs). The engine's tests read these cases, and the window's too (apps/agents/pane/src/list/counted.test.ts).",
+  "about": "Where each Thread stands at `now` as the bar counts it (ADR 0035, ADR 0169), its stand and why it calls its Person, null when it is not counted: the window's rule (markOf, then where it stands, standOf, which takes a Thread that woke from Later by itself, unseen, as waiting, then the bar's tally, which leaves out what is asleep or archived), which the engine takes as it is (apps/agents/engine/src/counts.rs). The engine's tests read these cases, and the window's too (apps/agents/pane/src/list/counted.test.ts).",
   "now": 1000,
   "cases": [
     {
@@ -29,7 +29,7 @@
         },
         "asking": []
       },
-      "counted": "working"
+      "counted": { "stand": "working" }
     },
     {
       "case": "a sub-agent works on after its turn ended (ADR 0103, decision 19)",
@@ -47,7 +47,7 @@
         "asking": [],
         "subagents": { "working": 1, "failed": 0, "only": "Reviewer" }
       },
-      "counted": "working"
+      "counted": { "stand": "working" }
     },
     {
       "case": "a sub-agent failed, and none works on after its turn",
@@ -65,7 +65,7 @@
         "asking": [],
         "subagents": { "working": 0, "failed": 1 }
       },
-      "counted": "done"
+      "counted": { "stand": "turn", "calls": "done" }
     },
     {
       "case": "a Question waits while its turn runs",
@@ -84,7 +84,7 @@
           { "item": "019a0000-0000-7000-8000-000000000020", "title": "Run it?" }
         ]
       },
-      "counted": "asking"
+      "counted": { "stand": "turn", "calls": "asking" }
     },
     {
       "case": "a turn ended well, not seen",
@@ -101,7 +101,7 @@
         },
         "asking": []
       },
-      "counted": "done"
+      "counted": { "stand": "turn", "calls": "done" }
     },
     {
       "case": "a turn failed, not seen",
@@ -118,7 +118,7 @@
         },
         "asking": []
       },
-      "counted": "failed"
+      "counted": { "stand": "turn", "calls": "failed" }
     },
     {
       "case": "Banda stopped while the turn ran, not seen",
@@ -135,7 +135,7 @@
         },
         "asking": []
       },
-      "counted": "failed"
+      "counted": { "stand": "turn", "calls": "failed" }
     },
     {
       "case": "its Person stopped the turn",
@@ -206,7 +206,7 @@
         "asking": [],
         "seen": "019a0000-0000-7000-8000-000000000010"
       },
-      "counted": "done"
+      "counted": { "stand": "turn", "calls": "done" }
     },
     {
       "case": "seen, and a Question still asks",
@@ -226,7 +226,7 @@
         ],
         "seen": "019a0000-0000-7000-8000-000000000010"
       },
-      "counted": "asking"
+      "counted": { "stand": "turn", "calls": "asking" }
     },
     {
       "case": "put off until a time to come",
@@ -300,7 +300,7 @@
           "until": 900
         }
       },
-      "counted": "done"
+      "counted": { "stand": "turn", "calls": "done" }
     },
     {
       "case": "put off, and a Question woke it early",
@@ -328,7 +328,7 @@
           "woke": { "at": 300, "by": "question" }
         }
       },
-      "counted": "asking"
+      "counted": { "stand": "turn", "calls": "asking" }
     },
     {
       "case": "it asks, and its Person put it off",
@@ -416,7 +416,7 @@
         "asking": [],
         "archived": { "at": 500 }
       },
-      "counted": "done"
+      "counted": { "stand": "turn", "calls": "done" }
     },
     {
       "case": "archived, and at work again",
@@ -434,7 +434,7 @@
         "asking": [],
         "archived": { "at": 500 }
       },
-      "counted": "working"
+      "counted": { "stand": "working" }
     },
     {
       "case": "woke from Later by itself, no turn, not seen",
@@ -454,7 +454,7 @@
           "until": 900
         }
       },
-      "counted": "woke"
+      "counted": { "stand": "turn", "calls": "woke" }
     },
     {
       "case": "woke from Later as its time came, its turn seen, the wake not",
@@ -481,7 +481,7 @@
           "woke": { "at": 900, "by": "time" }
         }
       },
-      "counted": "woke"
+      "counted": { "stand": "turn", "calls": "woke" }
     },
     {
       "case": "woke from Later by itself, its Person stopped the turn",
@@ -506,7 +506,7 @@
           "until": 900
         }
       },
-      "counted": "woke"
+      "counted": { "stand": "turn", "calls": "woke" }
     },
     {
       "case": "put off until its turn ended, which woke it, the turn seen, the wake not",
@@ -532,7 +532,7 @@
           "woke": { "at": 600, "by": "done" }
         }
       },
-      "counted": "woke"
+      "counted": { "stand": "turn", "calls": "woke" }
     },
     {
       "case": "woke from Later by itself, and its Person saw it wake",
@@ -661,7 +661,7 @@
           "woke": { "at": 900, "by": "time" }
         }
       },
-      "counted": "working"
+      "counted": { "stand": "working" }
     },
     {
       "case": "woke from Later by itself, and a Question asks",
@@ -689,7 +689,7 @@
           "woke": { "at": 900, "by": "time" }
         }
       },
-      "counted": "asking"
+      "counted": { "stand": "turn", "calls": "asking" }
     },
     {
       "case": "woke from Later by itself, its turn ended well, not seen",
@@ -715,7 +715,7 @@
           "woke": { "at": 900, "by": "time" }
         }
       },
-      "counted": "done"
+      "counted": { "stand": "turn", "calls": "done" }
     },
     {
       "case": "woke from Later by itself, its turn failed, not seen",
@@ -741,7 +741,7 @@
           "woke": { "at": 900, "by": "time" }
         }
       },
-      "counted": "failed"
+      "counted": { "stand": "turn", "calls": "failed" }
     },
     {
       "case": "woke from Later by itself, and archived since",
@@ -794,7 +794,7 @@
         ],
         "seen": "019a0000-0000-7000-8000-000000000010"
       },
-      "counted": "held"
+      "counted": { "stand": "turn", "calls": "held" }
     },
     {
       "case": "a step of its Plan waits, its turn's end unseen: the end says it",
@@ -818,7 +818,7 @@
           }
         ]
       },
-      "counted": "done"
+      "counted": { "stand": "turn", "calls": "done" }
     },
     {
       "case": "a step of its Plan waits while it works: its work says it",
@@ -842,7 +842,7 @@
           }
         ]
       },
-      "counted": "working"
+      "counted": { "stand": "working" }
     },
     {
       "case": "its Plan has no step that waits, seen: it rests",
@@ -892,7 +892,7 @@
           }
         ]
       },
-      "counted": "waits_on"
+      "counted": { "stand": "waits_on" }
     },
     {
       "case": "its Person's turn ended in a Task that waited already: it is done",
@@ -917,7 +917,7 @@
           }
         ]
       },
-      "counted": "done"
+      "counted": { "stand": "turn", "calls": "done" }
     },
     {
       "case": "its Person's turn, seen, in a Task that waits: it waits on",
@@ -943,7 +943,7 @@
         ],
         "seen": "019a0000-0000-7000-8000-000000000010"
       },
-      "counted": "waits_on"
+      "counted": { "stand": "waits_on" }
     },
     {
       "case": "it waits on a fact while it works: its work says it",
@@ -969,7 +969,7 @@
           }
         ]
       },
-      "counted": "working"
+      "counted": { "stand": "working" }
     },
     {
       "case": "it waits on a fact and a step of its Plan waits for its Person: it is done",
@@ -1002,7 +1002,7 @@
           }
         ]
       },
-      "counted": "done"
+      "counted": { "stand": "turn", "calls": "done" }
     },
     {
       "case": "it waits on a fact and its turn failed: it failed",
@@ -1028,7 +1028,7 @@
           }
         ]
       },
-      "counted": "failed"
+      "counted": { "stand": "turn", "calls": "failed" }
     },
     {
       "case": "it waits on a fact and its turn failed, seen: it waits on (ADR 0168, decision 1, amended)",
@@ -1055,7 +1055,7 @@
         ],
         "seen": "019a0000-0000-7000-8000-000000000010"
       },
-      "counted": "waits_on"
+      "counted": { "stand": "waits_on" }
     },
     {
       "case": "it waits on a fact with no turn yet: it waits on",
@@ -1075,7 +1075,7 @@
           }
         ]
       },
-      "counted": "waits_on"
+      "counted": { "stand": "waits_on" }
     }
   ]
 }

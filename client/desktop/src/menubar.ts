@@ -21,7 +21,7 @@
  * says what the icon and the menu are for a line; tray.ts draws them.
  */
 import type { EngineStatus } from "@banda/contract"
-import type { CountedAs } from "@banda/contract/agents"
+import type { Calls, Stands } from "@banda/contract/agents"
 import { saidOf } from "@banda/contract/version"
 
 /** Whether Banda lives in the menu bar here, or in the tray: on macOS,
@@ -105,13 +105,12 @@ export function iconOf(
  * know the menu's colour: a row that works has none there, its word says
  * it. */
 export function rowIconOf(
-  state: CountedAs,
+  { stand, calls }: Stands,
   platform: NodeJS.Platform
 ): Icon | null {
+  if (calls) return { file: `row-${calls}.png`, template: false }
   // What waits on a fact calls no one: no mark in colour.
-  if (state === "waits_on") return null
-  if (state !== "working") return { file: `row-${state}.png`, template: false }
-  return platform === "darwin"
+  return stand === "working" && platform === "darwin"
     ? { file: "row-workingTemplate.png", template: true }
     : null
 }
@@ -124,7 +123,7 @@ export type Item =
       label: string
       /** The line under the row, which only macOS draws. */
       sublabel?: string
-      state: CountedAs
+      stands: Stands
       project: string
       thread: string
       title: string
@@ -134,15 +133,21 @@ export type Item =
   | { kind: "open"; label: string }
   | { kind: "quit"; label: string }
 
-/** How each state says itself under its row, as the mark's words. */
-const STATE_WORDS: Record<CountedAs, string> = {
-  working: "Working",
+/** How a row says why it calls its Person, under it, as the mark's
+ * words. */
+const CALL_WORDS: Record<Calls, string> = {
   asking: "Asks you",
   failed: "Failed",
   done: "Done",
   woke: "Woke",
   held: "Waits for you",
-  waits_on: "Waits on",
+}
+
+/** What a row says where it stands: why it calls its Person, else at
+ * work or waiting on a fact, which `banda status` lists beside. */
+function wordOf({ stand, calls }: Stands): string {
+  if (calls) return CALL_WORDS[calls]
+  return stand === "working" ? "Working" : "Waits on"
 }
 
 /** The longest title a row shows whole. */
@@ -181,11 +186,12 @@ export function menuOf(
     for (const one of agents.threads) {
       // What waits on a fact, and not on its Person, goes last, under a
       // heading of its own (ADR 0168).
+      const { stand } = one.stands
       const [now, count] =
-        one.state === "working"
+        stand === "working"
           ? ["Working", agents.working]
-          : one.state === "waits_on"
-            ? [STATE_WORDS.waits_on, agents.waits_on]
+          : stand === "waits_on"
+            ? ["Waits on", agents.waits_on]
             : ["Your turn", agents.waiting]
       if (now !== heading) {
         items.push(
@@ -197,9 +203,9 @@ export function menuOf(
       heading = now
       // What it waits on, as its row in the sidebar says it: "#595".
       const state =
-        one.state === "waits_on" && one.calls
-          ? `${STATE_WORDS.waits_on} ${cut(one.calls)}`
-          : STATE_WORDS[one.state]
+        stand === "waits_on" && one.calls
+          ? `${wordOf(one.stands)} ${cut(one.calls)}`
+          : wordOf(one.stands)
       items.push({
         kind: "thread",
         ...(mac
@@ -208,7 +214,7 @@ export function menuOf(
               sublabel: `${one.project_name} · ${state}`,
             }
           : { label: `${cut(one.title)} · ${state}` }),
-        state: one.state,
+        stands: one.stands,
         project: one.project,
         thread: one.thread,
         title: one.title,

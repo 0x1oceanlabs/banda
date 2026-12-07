@@ -1388,11 +1388,12 @@ pub struct TaskCard {
     /// Its Project's name; empty in No Project.
     pub project_name: String,
     pub harness: String,
-    /// How it stands, as the bar counts it: at work, or waiting for its
-    /// Person and for what. None while it rests or sleeps under a Later.
+    /// Where it stands, as the bar counts it: its Person's turn and why,
+    /// at work, or waiting on a fact. None while it is open or sleeps
+    /// under a Later.
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub state: Option<crate::counts::CountedAs>,
+    pub stands: Option<crate::standing::Stands>,
     /// The step of its Plan that waits on its Person, else the one its
     /// Agent does now (ADR 0163).
     #[ts(optional)]

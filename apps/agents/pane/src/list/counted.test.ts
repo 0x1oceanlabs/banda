@@ -1,18 +1,18 @@
-import type { CountedAs, ListedThread } from "@banda/contract/agents"
+import type { Calls, ListedThread, Stands } from "@banda/contract/agents"
 import { isAway, standOf, takes } from "@banda/ui/status"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, test } from "vitest"
 import { listedOf } from "./rows"
 
-/** `apps/agents/counted.json`: what each Thread counts as in the bar at
- * `now`, null when the bar leaves it out. The engine's copy of the rule,
+/** `apps/agents/counted.json`: where each Thread stands at `now` as the
+ * bar counts it, null when the bar leaves it out. The engine's copy of the rule,
  * `counted()` in counts.rs for `banda status`, reads the same cases. */
 const { now, cases } = JSON.parse(
   readFileSync(join(import.meta.dirname, "../../../counted.json"), "utf8")
 ) as {
   now: number
-  cases: { case: string; thread: ListedThread; counted: CountedAs | null }[]
+  cases: { case: string; thread: ListedThread; counted: Stands | null }[]
 }
 
 /** A count the bar may show (`Count` in the sidebar's settings). */
@@ -26,12 +26,12 @@ const COUNTS = Object.keys({
   working: true,
 } satisfies Record<Count, true>) as Count[]
 
-/** The counts `banda status` adds a Thread to by what it counts as
- * (`AgentCounts::of` in counts.rs): what fails is in `asking`, and all
- * but work in `waiting`; one that woke from Later, or that a step of its
- * Plan holds, only there. In
+/** The counts `banda status` adds a Thread to by why it calls its
+ * Person, else where it stands (`AgentCounts::of` in counts.rs): what
+ * fails is in `asking`, and all of its Person's turn in `waiting`; one
+ * that woke from Later, or that a step of its Plan holds, only there. In
  * `COUNTS`' order. */
-const ADDS: Record<CountedAs, Count[]> = {
+const ADDS: Record<Calls | "working" | "waits_on", Count[]> = {
   working: ["working"],
   asking: ["asking", "waiting"],
   failed: ["asking", "waiting"],
@@ -60,11 +60,13 @@ test.each(cases)(
     expect(
       bar,
       `"${name}": the window's bar and \`banda status\` (counts.rs) count it in different counts`
-    ).toEqual(counted ? ADDS[counted] : [])
+    ).toEqual(
+      counted ? ADDS[(counted.calls ?? counted.stand) as keyof typeof ADDS] : []
+    )
     // Waits on adds to no count: where it stands says it apart.
     expect(
-      stand === "waits",
+      stand === "waits_on",
       `"${name}": the window and \`banda status\` differ on Waits on`
-    ).toBe(counted === "waits_on")
+    ).toBe(counted?.stand === "waits_on")
   }
 )

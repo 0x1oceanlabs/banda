@@ -39,7 +39,7 @@ test.each<[string, Partial<Listed>, Stand]>([
   ["woke by its time", { later: { at: 0, until: 10 } }, "turn"],
   ["woke, seen", { later: { at: 0, until: 10, wokeSeen: true } }, "open"],
   // ADR 0168: nothing calls, and its Agent waits on a fact.
-  ["waits on a fact", { waitsOn: [{ label: "#7", since: 0 }] }, "waits"],
+  ["waits on a fact", { waitsOn: [{ label: "#7", since: 0 }] }, "waits_on"],
   [
     "waits on a fact, done unseen",
     { mark: "done", waitsOn: [{ label: "#7", since: 0 }] },
@@ -452,7 +452,7 @@ test("a Task at rest stands where its engine says; a mark that works or calls sa
     thing({ stands, ...more })
   expect(standOf(rest({ stand: "later" }), 0)).toBe("later")
   expect(standOf(rest({ stand: "archived" }), 0)).toBe("archived")
-  expect(standOf(rest({ stand: "waits_on" }), 0)).toBe("waits")
+  expect(standOf(rest({ stand: "waits_on" }), 0)).toBe("waits_on")
   expect(standOf(rest({ stand: "turn", calls: "woke" }), 0)).toBe("turn")
   // Held as the engine of its machine says, whatever this window read of
   // `agents.toml`: it asks, or is open.
