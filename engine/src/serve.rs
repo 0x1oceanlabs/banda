@@ -163,6 +163,20 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
     let program = std::env::current_exe().map_err(Failure::broken)?;
     // The app the job opens when it has none (macOS).
     let to_keep = app::to_keep(&places, &program, job);
+    // Banda Dev reads Banda's list of Accounts (ADR 0158, decision 4).
+    let accounts = places.accounts();
+    #[cfg(unix)]
+    if accounts.list != places.harnesses() {
+        match banda_settings::accounts::share(&places.harnesses(), &accounts.list) {
+            Ok(shared) if shared == Default::default() => {}
+            Ok(shared) => tracing::info!(
+                moved = ?shared.moved,
+                had = ?shared.had,
+                "Banda Dev's Accounts are Banda's now: its own list stays beside as harnesses.toml.before"
+            ),
+            Err(error) => tracing::warn!(%error, "Banda Dev keeps its own list of Accounts"),
+        }
+    }
     let harnesses = Harnesses::load(&places.harnesses()).map_err(Failure::broken)?;
     let listener = listen(port, last_port).await?;
     let port = listener.local_addr().map_err(Failure::broken)?.port();
@@ -189,7 +203,7 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
     let (environment, noting) = crate::children::noted(environment, &places);
     let (carried, node) = carried(&program);
     harnesses.carry(carried);
-    harnesses.accounts_in(places.data.join("accounts"));
+    harnesses.accounts_in(accounts.roots());
     // Heard from here on: a TERM as the engine opens, or as soon as it
     // says where it listens, stops it as any other does, not by the
     // signal's default.

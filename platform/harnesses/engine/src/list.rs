@@ -490,8 +490,9 @@ pub(crate) struct List {
     /// Where this host keeps the adapters Banda carries and their Node,
     /// as the engine found them.
     carried: Option<Carried>,
-    /// The engine's own Account folders, never supplied by an Agent.
-    accounts: Option<PathBuf>,
+    /// The folders the engine makes Account folders in, never supplied by
+    /// an Agent: Banda's, and Banda Dev's own from before it shared them.
+    accounts: Vec<PathBuf>,
     pub(crate) omarchy: Option<crate::accounts::Omarchy>,
     pub(crate) discover_omarchy: bool,
     pub(crate) excluded_omarchy: Vec<String>,
@@ -508,7 +509,7 @@ impl List {
             .map(|harness| {
                 let mut harness = harness.carried_by(carried);
                 let own =
-                    (self.accounts.as_deref()).and_then(|root| entries::own_folder(&harness, root));
+                    (self.accounts.iter()).find_map(|root| entries::own_folder(&harness, root));
                 harness.holes.writes.extend(own);
                 harness
             })
@@ -929,9 +930,9 @@ impl Harnesses {
 
     /// Gives only a created Account its own profile behind the fence.
     /// The engine sets this root, not the settings or the caller.
-    pub fn accounts_in(&self, root: PathBuf) {
+    pub fn accounts_in(&self, roots: Vec<PathBuf>) {
         let mut list = self.0.lock().unwrap();
-        list.accounts = Some(root);
+        list.accounts = roots;
         let listed = std::mem::take(&mut list.listed);
         list.list(listed);
     }
@@ -965,10 +966,17 @@ impl Harnesses {
     pub(crate) fn folders(&self) -> Vec<PathBuf> {
         let list = self.0.lock().unwrap();
         let file = (list.file.as_ref()).and_then(|(path, _)| path.parent().map(Path::to_path_buf));
+        // A list that is a link to another's, as Banda Dev's to Banda's,
+        // changes in that one's folder (ADR 0158, decision 4).
+        let linked = (list.file.as_ref())
+            .and_then(|(path, _)| dunce::canonicalize(path).ok())
+            .and_then(|real| real.parent().map(Path::to_path_buf));
         let omarchy = (list.omarchy.as_ref()).map(|omarchy| omarchy.folder().to_path_buf());
-        (file.into_iter().chain(omarchy))
+        let mut folders: Vec<PathBuf> = (file.into_iter().chain(linked).chain(omarchy))
             .map(|folder| dunce::canonicalize(&folder).unwrap_or(folder))
-            .collect()
+            .collect();
+        folders.dedup();
+        folders
     }
 
     /// The list as its file says now. A file that changed into one that
@@ -1529,7 +1537,7 @@ mod tests {
         let mut wrong = harness.clone();
         wrong.id = "other".into();
         let list = Harnesses::new(vec![harness, wrong]);
-        list.accounts_in(owned.clone());
+        list.accounts_in(vec![owned.clone()]);
         let work = list.get("work").unwrap();
         assert_eq!(work.holes.writes, vec![folder.clone()]);
         assert!(list.get("other").unwrap().holes.writes.is_empty());
@@ -1549,7 +1557,7 @@ mod tests {
             std::fs::create_dir(&outside).unwrap();
             std::fs::remove_dir(&folder).unwrap();
             std::os::unix::fs::symlink(&outside, &folder).unwrap();
-            list.accounts_in(owned);
+            list.accounts_in(vec![owned]);
             assert!(
                 list.get("work").unwrap().holes.writes.is_empty(),
                 "a link outside the owned root opens no hole"

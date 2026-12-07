@@ -312,6 +312,28 @@ struct Open {
     /// The tables the key is in, and its own name.
     tables: Vec<Key>,
     leaf: String,
+    /// Held from the read to the write: Banda and Banda Dev write one
+    /// `harnesses.toml` (ADR 0158, decision 4), and neither loses the
+    /// other's change.
+    _writing: Option<std::fs::File>,
+}
+
+/// Takes the lock of the file at `path`, wherever a link leads, beside it
+/// as `.<name>.lock`, and holds it till it drops; none where no lock file
+/// can be made, as the write then fails as before.
+pub(crate) fn writing(path: &Path) -> Option<std::fs::File> {
+    let target = dunce::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let folder = target.parent()?;
+    std::fs::create_dir_all(folder).ok()?;
+    let name = target.file_name()?.to_string_lossy();
+    let lock = std::fs::File::options()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(folder.join(format!(".{name}.lock")))
+        .ok()?;
+    lock.lock().ok()?;
+    Some(lock)
 }
 
 impl Open {
@@ -322,6 +344,7 @@ impl Open {
         let mut tables = Key::parse(key)
             .map_err(|error| whole(&path, format!("{key:?} is not a key: {error}")))?;
         let leaf = tables.pop().ok_or_else(|| whole(&path, "no key to set"))?;
+        let _writing = writing(&path);
         let was = read(&path, file).map_err(|error| whole(&path, error))?;
         let document = was
             .parse::<DocumentMut>()
@@ -334,6 +357,7 @@ impl Open {
             document,
             tables,
             leaf,
+            _writing,
         })
     }
 
@@ -594,7 +618,7 @@ fn read(path: &Path, file: &SettingsFile) -> std::io::Result<String> {
 /// Writes whole or not at all, so a reader never meets half a file: into
 /// a file beside it, then over it. A link is followed, so the Person's
 /// dotfiles keep it.
-fn write(path: &Path, text: &str) -> std::io::Result<()> {
+pub(crate) fn write(path: &Path, text: &str) -> std::io::Result<()> {
     let target = dunce::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     let folder = target.parent().map_or_else(PathBuf::new, Path::to_path_buf);
     std::fs::create_dir_all(&folder)?;
