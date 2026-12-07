@@ -21,7 +21,7 @@ import { execFileSync } from "node:child_process"
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, type Page, test } from "@playwright/test"
-import { install, read, reset, type Reading } from "./motion-probe"
+import { install, read, reset, type Reading, STILL_BAR } from "./motion-probe"
 import { keysOf } from "./motion-report"
 import {
   busy,
@@ -331,7 +331,7 @@ for (const latency of [0, 150]) {
     test("each tiling key is drawn, and what is drawn is the engine's", async () => {
       test.setTimeout(180_000)
       const address = await pageSite()
-      window = await startWindow({ files: FREE, latency })
+      window = await startWindow({ files: FREE, latency, look: STILL_BAR })
       const { page } = window
       await strip(page, address)
       await page.evaluate(install)
