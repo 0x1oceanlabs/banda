@@ -131,6 +131,7 @@ pub fn ask(
         start: start.map(Box::new),
         app: None,
         note: None,
+        held: None,
     };
     Ok(Asked::Open(Box::new((item, body, asked))))
 }
@@ -697,6 +698,7 @@ mod tests {
             start: None,
             app: None,
             note: None,
+            held: None,
         }
     }
 

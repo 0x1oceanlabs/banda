@@ -194,13 +194,13 @@ const WORDS: Readonly<Record<Tone, Word>> = {
 /** The word of `listed`'s call at `now`, as its card says it; none for
  * one that calls no one. */
 export function callWordOf(listed: Listed, now: number): Word | undefined {
-  return wordOf(listed, callColor(lookOf(listed, now).look))
+  return wordOf(callColor(lookOf(listed, now).look), listed.heldMessage)
 }
 
 /** The word of a call of `tone`: a held message's Question says Held
  * (ADR 0166, decision 3), any other its colour's word. */
-function wordOf(listed: Listed, tone: Tone | undefined): Word | undefined {
-  if (tone === "attention" && listed.heldMessage) return "Held"
+function wordOf(tone: Tone | undefined, held?: true): Word | undefined {
+  if (tone === "attention" && held) return "Held"
   return tone && WORDS[tone]
 }
 
@@ -233,7 +233,9 @@ export function cardOf(input: CardOf): CardModel {
           ? { kind: "works" }
           : saysOf(
               row,
-              stand === "waits_on" ? "Waits on" : wordOf(listed, tone),
+              stand === "waits_on"
+                ? "Waits on"
+                : wordOf(tone, listed.heldMessage),
               // The number its right shows: one pull's alone.
               pulls?.length === 1 ? `#${pulls[0]!.number}` : undefined
             ),

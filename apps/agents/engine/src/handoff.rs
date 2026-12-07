@@ -356,6 +356,7 @@ mod tests {
                 start: None,
                 app: None,
                 note: None,
+                held: None,
             },
             ..message(false, "")
         };
