@@ -295,7 +295,9 @@ export function Settings({
   // A file the section names twice says its problems once; a Body says
   // those of what it draws at its own rows.
   const names = new Set(
-    (section.files ?? []).filter((file) => !file.drawn).map((file) => file.name)
+    (section.files ?? [])
+      .filter((file) => file.drawn !== true)
+      .map((file) => file.name)
   )
   const above = [...names].flatMap((name) =>
     (wrong.get(name) ?? NONE).filter((p) => !shown.has(`${name}:${p.key}`))

@@ -103,7 +103,7 @@ export const browser = defineModule({
         name: BROWSER_FILE.name,
         tables: ["agents"],
         title: "Agent tools",
-        drawnKeys: ["agents.sites"],
+        drawn: ["agents.sites"],
       },
     ],
     about: aboutOf(BROWSER_FILE.name),

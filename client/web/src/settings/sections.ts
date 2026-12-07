@@ -55,7 +55,7 @@ export function appearanceFor(writes: boolean): Section {
   if (!writes) return { ...section, Body: ShownLook }
   return {
     ...section,
-    files: [{ name: LOOK, drawnKeys: DRAWN, found: FOUND }],
+    files: [{ name: LOOK, drawn: DRAWN, found: FOUND }],
     Body: Appearance,
   }
 }
@@ -122,7 +122,7 @@ export const SECTIONS: Section[] = [
     icon: Columns3Icon,
     files: [
       // The Flow, and any key the file gains; the rules are the Foot's.
-      { name: "tiling.toml", drawnKeys: ["rule"], found: [RULES_ROW] },
+      { name: "tiling.toml", drawn: ["rule"], found: [RULES_ROW] },
       { name: "tiling.toml", tables: ["columns"], title: "Widths" },
     ],
     about: aboutOf("tiling.toml"),
@@ -272,14 +272,14 @@ export function entryOf(section: Section): Entry {
 
 /** Each section's rows, file by file (ADR 0149, decisions 1 and 2): those
  * it draws in their tables, the `rest`, which its files hold and it does
- * not draw, and the `body`, which its Body or Foot draws itself: a
- * `drawn` file's and `drawnKeys`, marked or not. The schemas never
+ * not draw, and the `body`, which its Body or Foot draws itself:
+ * what a file says is `drawn`, marked or not. The schemas never
  * change, so once. */
 const GROUPS = new Map(
   SECTIONS.map((section) => {
     const parts = (section.files ?? []).map((file) => {
       const own = (row: Row) =>
-        !!file.drawn || !!file.drawnKeys?.includes(row.key)
+        file.drawn === true || !!file.drawn?.includes(row.key)
       const rows = rowsFor(file)
       const schema = rows.filter((row) => !own(row))
       return {
