@@ -1,38 +1,26 @@
 /**
  * The account a new Thread starts on (ADR 0093, decision 7): the default,
- * or the fallback while the default is out and the fallback has room. A
- * Thread the Person put on an account themselves starts there; this is
- * for one they did not.
+ * or the fallback while the default is out and the fallback has room, as
+ * its machine's engine says (ADR 0167, decision 5). A Thread the Person
+ * put on an account themselves starts there; this is for one they did not.
  */
 import { useEffect, useMemo, useState } from "react"
 import type { Engine } from "@banda/contract"
 import { AGENTS_FILE } from "@banda/contract/agents"
 import type {
-  AccountList,
   HarnessView,
   Limits,
   LimitsNow,
   LimitWindow,
+  StartsOn,
+  StartsOnNow,
 } from "@banda/contract/harnesses"
 import { clock } from "@banda/core/react"
 import { MINUTE } from "../lib/words"
-import { useAccount, useAccounts } from "./use-harnesses"
 import { READ_AGAIN, useMachineLive, type Source } from "./use-live"
 import { useNow } from "./use-now"
 
-/** Where a new Thread starts, and why. */
-export type StartsOn = {
-  /** The entry it starts on. */
-  id: string
-  /** The default it would start on, as its machine names it (ADR 0108,
-   * decision 4). */
-  default: string
-  /** The default is out: a limit window of it spent, till `until` when
-   * every spent window says when it resets. */
-  out?: { until?: number; signedOut?: true }
-  /** It starts on the fallback, the default being out. */
-  fallback: boolean
-}
+export type { StartsOn }
 
 /** The share of a limit window spent now: a window whose reset passed is
  * empty until the next read. */
@@ -43,7 +31,7 @@ export function usedOf(window: LimitWindow, now: number): number {
 
 /** When an account is out, a window of it spent: the last of its spent
  * windows' resets, or none when one says none, and that window's name.
- * Not out: undefined. */
+ * Not out: undefined. What a move offers says it (`moves.ts`). */
 export function outOf(
   limits: Limits | undefined,
   now: number
@@ -56,38 +44,6 @@ export function outOf(
   return { until: last.resets_at, window: last.label }
 }
 
-/**
- * Where a new Thread starts among `list`'s entries, by the default and the
- * fallback its machine names, as the `limits` last read: none while it
- * names no default. A fallback with no sign-in confirmed, or out too, is
- * no fallback.
- */
-export function startsOn(
-  list: Pick<AccountList, "accounts" | "default" | "fallback">,
-  limits: readonly Limits[],
-  now: number,
-  signedIn: ReadonlyMap<string, boolean | undefined> = new Map()
-): StartsOn | undefined {
-  const first = list.accounts.find((h) => h.id === list.default)
-  if (!first) return undefined
-  const of = (id: string) => limits.find((l) => l.harness === id)
-  const spent = outOf(of(first.id), now)
-  const out =
-    signedIn.get(first.id) === false
-      ? { ...spent, signedOut: true as const }
-      : spent
-  const base = { id: first.id, default: first.id, out, fallback: false }
-  if (!out) return base
-  const fallback = list.accounts.find((h) => h.id === list.fallback)
-  if (
-    !fallback ||
-    signedIn.get(fallback.id) !== true ||
-    outOf(of(fallback.id), now)
-  )
-    return base
-  return { ...base, id: fallback.id, fallback: true }
-}
-
 /** What Settings → Agents says of where new Threads start now: "Work is
  * out until 14:20: new Threads start on Personal until then." None while
  * the default has room. */
@@ -98,12 +54,12 @@ export function startsOnWords(
   if (!starts.out) return undefined
   const name = (id: string) => harnesses.find((h) => h.id === id)?.name ?? id
   const until = starts.out.until
-  const out = starts.out.signedOut
+  const out = starts.out.signed_out
     ? `${name(starts.default)} is signed out`
     : `${name(starts.default)} is out${until === undefined ? "" : ` until ${clock(until)}`}`
   if (!starts.fallback)
     return `${out}: new Tasks start on it still, as no signed-in fallback has room.`
-  const till = starts.out.signedOut
+  const till = starts.out.signed_out
     ? ` till ${name(starts.default)} signs in again`
     : until === undefined
       ? ` till ${name(starts.default)} has room`
@@ -166,35 +122,26 @@ export function useAgentsTold(engine: Engine, on: boolean): AgentsTold {
   return told
 }
 
-/** Where a new Thread starts now on `engine`'s machine, as {@link
- * startsOn} says from that machine's list and limits; none till the list is
- * read, so a Thread never starts on the first account by being quicker
- * than its machine's answer. */
+/** What its machine says to read where a new Thread starts again on: a
+ * change of its Accounts, their limits, or a sign-in. */
+const STARTS_CHANGE = {
+  module: "harnesses",
+  kinds: ["list_changed", "limits_changed", "account_changed"],
+}
+
+/** Where a new Thread starts now on `engine`'s machine, as that machine's
+ * engine says, read again as what it hangs on changes and each minute, as
+ * a reset passes; none till it said, so a Thread never starts on the first
+ * account by being quicker than its machine's answer. */
 export function useStartsOn(engine: Engine): StartsOn | undefined {
-  const list = useAccounts(engine)
-  const { limits, now } = useLimitsNow(engine)
-  const primary = useAccount(engine, list?.default)
-  const secondary = useAccount(engine, list?.fallback)
-  const signedIn = useMemo(
-    () =>
-      new Map([
-        [
-          list?.default ?? "",
-          primary.state === "ready"
-            ? primary.view.account.signed_in_as?.signed_in
-            : undefined,
-        ],
-        [
-          list?.fallback ?? "",
-          secondary.state === "ready"
-            ? secondary.view.account.signed_in_as?.signed_in
-            : undefined,
-        ],
-      ]),
-    [list?.default, list?.fallback, primary, secondary]
+  const source = useMemo<Source<StartsOnNow>>(
+    () => ({
+      read: () => engine.call("harnesses.starts_on", {}),
+      filter: STARTS_CHANGE,
+      apply: () => READ_AGAIN,
+    }),
+    [engine]
   )
-  return useMemo(
-    () => list && startsOn(list, limits, now, signedIn),
-    [list, limits, now, signedIn]
-  )
+  const live = useMachineLive(engine, source, useNow(MINUTE))
+  return live.state === "ready" ? live.view.starts : undefined
 }

@@ -11,6 +11,7 @@ mod omarchy;
 mod profiles;
 pub mod secrets;
 mod sign_ins;
+mod starts;
 
 use crate::acp::Process;
 use crate::hosts::{Activity, Held, Host, Hosts};
@@ -33,6 +34,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 pub use sign_ins::{AccountSignIn, Login};
 pub(crate) use sign_ins::{Held as SignInHeld, digest};
+pub use starts::{Out, StartsOn, StartsOnNow};
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -202,6 +204,40 @@ impl Accounts {
             one.enabled.then(|| one.name.clone())
         };
         ahead::due(&sign_ins, named, now)
+    }
+
+    /// Where a new Task starts as of the log's position `at`, by the
+    /// default, the fallback, their `limits` as last read and whether
+    /// their folders keep a sign-in (ADR 0167, decision 5).
+    pub async fn starts_on(&self, at: i64, limits: &[crate::model::Limits]) -> StartsOnNow {
+        let list = self.list(at);
+        let roles = [list.default.as_deref(), list.fallback.as_deref()];
+        let mut signed = Vec::new();
+        for id in roles.into_iter().flatten() {
+            signed.push((id.to_owned(), self.signed_in(id).await));
+        }
+        let signed_in = |id: &str| {
+            signed
+                .iter()
+                .find(|(one, _)| one == id)
+                .and_then(|(_, is)| *is)
+        };
+        StartsOnNow {
+            at,
+            starts: starts::starts_on(&list, limits, signed_in),
+        }
+    }
+
+    /// Whether entry `id`'s folder keeps a sign-in that has not ended: an
+    /// account of a key or a gateway is; none when it is not known.
+    async fn signed_in(&self, id: &str) -> Option<bool> {
+        let entry = self.harnesses.find(id)?;
+        if entry.kind != AccountKind::Subscription {
+            return Some(true);
+        }
+        let held = sign_ins::held(&entry).await?;
+        let now = banda_kernel::now_ms();
+        Some(held.is_some_and(|held| held.ends.is_none_or(|ends| ends > now)))
     }
 
     /// Keeps the login `harness`'s folder holds now as the one it was signed

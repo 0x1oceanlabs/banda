@@ -17,7 +17,7 @@ use crate::accounts::secrets::{Kept, Secrets};
 use crate::accounts::{
     AccountKey, AccountList, AccountProfile, AccountSignIn, AccountStatus, AccountStore, Accounted,
     Accounts, AddGateway, ConnectAccount, Ending, GatewayAdded, LoginAccount, LoginId, LoginInput,
-    LoginStatus, RemoveAccount, SetModels, SetStart, UpdateAccount,
+    LoginStatus, RemoveAccount, SetModels, SetStart, StartsOnNow, UpdateAccount,
 };
 use crate::limits::Reader;
 use crate::model::{HarnessView, Limits, LimitsLook};
@@ -110,6 +110,12 @@ banda_kernel::methods! {
         /// asked and no credential is returned.
         // ADR 0158.
         call sign_ins(Nothing) -> Vec<AccountSignIn>, Read, tool "account_sign_ins";
+        /// Where a new Task starts now: the default, or the fallback while
+        /// the default is out of its limits or signed out and the fallback
+        /// is signed in with room (ADR 0167, decision 5). Read it again on
+        /// `list_changed`, `limits_changed` or `account_changed`, and as a
+        /// minute passes.
+        call starts_on(Nothing) -> StartsOnNow, Read, pass;
         /// Keeps the login an Account's folder holds now as the one it was
         /// signed in as, after another login was said there. An Agent
         /// keeps it when its Person says so: what it kept is said in the
@@ -334,6 +340,13 @@ impl HarnessesModule {
         // Where the log is first: a change after it is told after it.
         let at = call.project().at().await?;
         Ok(self.accounts.list(at))
+    }
+
+    async fn starts_on(&self, call: Call, _: Nothing) -> Result<StartsOnNow, Refusal> {
+        let project = call.project();
+        let at = project.at().await?;
+        let (limits, _) = self.limits.now(project, false).await?;
+        Ok(self.accounts.starts_on(at, &limits).await)
     }
 
     async fn sign_ins(&self, _: Call, _: Nothing) -> Result<Vec<AccountSignIn>, Refusal> {

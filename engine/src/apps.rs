@@ -1078,6 +1078,10 @@ mod tests {
                 "an Agent's `banda account list` reads what `list` gives it as a tool",
             ),
             (
+                "harnesses.starts_on",
+                "an Agent's `banda account list` reads the account a new Task starts on (ADR 0167, decision 5)",
+            ),
+            (
                 "harnesses.update_account",
                 "an Agent may rename an Account and turn it on or off (ADR 0104, decision 4)",
             ),
