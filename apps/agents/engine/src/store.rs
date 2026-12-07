@@ -996,16 +996,16 @@ pub fn told(sql: &Connection, thread: ThreadId) -> Result<Option<SessionTold>, E
         .and_then(|text| serde_json::from_str(&text).ok()))
 }
 
-/// The whole of what `thread`'s session was told as it last opened.
-pub fn told_text(sql: &Connection, thread: ThreadId) -> Result<Option<String>, Error> {
-    let text: Option<Option<String>> = sql
+/// The whole of what `thread`'s session was told as it last opened:
+/// none with no such Thread, and none inside before one opened.
+pub fn told_text(sql: &Connection, thread: ThreadId) -> Result<Option<Option<String>>, Error> {
+    Ok(sql
         .query_row(
             "SELECT told_text FROM agents_threads WHERE id = ?1",
             params![thread],
             |row| row.get(0),
         )
-        .optional()?;
-    Ok(text.flatten())
+        .optional()?)
 }
 
 pub fn thread(sql: &Connection, id: ThreadId) -> Result<Option<ThreadSummary>, Error> {

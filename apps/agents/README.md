@@ -293,7 +293,12 @@ PR.
   (`projects.update`'s `instructions`), both read as it opens. A Harness
   that takes no system prompt gets all but the brief after the one from
   its `banda mcp` (`BANDA_TOLD`). A session that runs keeps what it was
-  given. A short run (`agents.write`) is told nothing.
+  given. A short run (`agents.write`) is told nothing. As a session opens
+  with Banda, the Thread keeps what it was told (decision 6): how and
+  when, and how many characters of each set of words (`SessionTold`,
+  in `agents.task` and the fact `thread.told`), and the whole text, with
+  Banda's facts first (`agents.told`), which the Task's details show as
+  "Read as it started".
 - **A session belongs to its Thread.** The Thread keeps the Harness's
   session ID as evidence. A Thread whose process went resumes its session,
   or loads it; when the Harness can do neither, the Thread starts a new one

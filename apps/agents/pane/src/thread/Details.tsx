@@ -45,7 +45,8 @@ export function useWide(pane: RefObject<HTMLElement | null>): boolean {
 
 /** The card and its button: at the top right when `wide`, else in a
  * popover; `shown` as the Thread keeps it. None when the Task has no
- * Plan and no module gives it rows. */
+ * Plan, no module gives it rows and no session of its read Banda's
+ * words yet. */
 export function ThreadDetails({
   wide,
   shown,
@@ -89,7 +90,7 @@ export function ThreadDetails({
         </section>
       ))}
       {told && props.thread && (
-        <section aria-label="Read as it started" className={sections}>
+        <section aria-label="What its session read" className={sections}>
           <Told
             engine={props.engine}
             project={props.project}

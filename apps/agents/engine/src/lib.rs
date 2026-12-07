@@ -1563,11 +1563,11 @@ impl Agents {
         call: Call,
         OneThread { thread }: OneThread,
     ) -> Result<Option<String>, Refusal> {
-        let text = call
+        let (_, text) = call
             .project()
             .view(move |sql| store::told_text(sql, thread))
             .await?;
-        Ok(text.1)
+        text.ok_or_else(|| Refusal::not_found("There is no such Task."))
     }
 
     async fn entries(&self, call: Call, ask: EntriesAsk) -> Result<TaskEntries, Refusal> {
