@@ -167,10 +167,13 @@ pub enum Count {
 #[ts(export, export_to = "sidebar/")]
 pub enum MachineRows {
     /// Its icon and its name, after the Project.
+    #[schemars(title = "Icon and name")]
     Named,
     /// Its icon alone.
+    #[schemars(title = "Icon")]
     Icon,
     /// Not at all: its label and its Panes' headers still name it.
+    #[schemars(title = "Off")]
     Off,
 }
 

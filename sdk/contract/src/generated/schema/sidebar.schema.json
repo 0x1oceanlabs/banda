@@ -295,16 +295,19 @@
       "description": "How another machine shows on its rows (ADR 0095, decision 5).",
       "oneOf": [
         {
+          "title": "Icon and name",
           "description": "Its icon and its name, after the Project.",
           "type": "string",
           "const": "named"
         },
         {
+          "title": "Icon",
           "description": "Its icon alone.",
           "type": "string",
           "const": "icon"
         },
         {
+          "title": "Off",
           "description": "Not at all: its label and its Panes' headers still name it.",
           "type": "string",
           "const": "off"

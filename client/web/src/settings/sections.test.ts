@@ -14,6 +14,18 @@ import {
   switches,
 } from "./sections"
 
+test("another machine on rows is offered in the schema's words, as the Show card says them", () => {
+  const row = rowsOf("sidebar.toml").find((one) => one.key === "machines.rows")
+  expect(row?.control).toMatchObject({
+    kind: "choice",
+    options: [
+      { value: "named", title: "Icon and name" },
+      { value: "icon", title: "Icon" },
+      { value: "off", title: "Off" },
+    ],
+  })
+})
+
 test("each section has an id of its own, so a link can open any of them", () => {
   const ids = SECTIONS.map((section) => section.id)
   expect(ids).toEqual([...new Set(ids)])

@@ -119,7 +119,6 @@ import {
 } from "../machines/words"
 import type { SectionProps } from "@banda/ui/settings"
 import { RemoveMachine } from "./RemoveMachine"
-import { MachineRowsPicker } from "./rows"
 import { RowFrame } from "@banda/ui/components/setting-row"
 import { SettingRow } from "./SettingRow"
 import { UpdatesRow } from "./UpdatesRow"
@@ -392,7 +391,6 @@ function ShowCard({ name, lit }: { name?: string; lit?: string }) {
             setting={keyed?.[row.key]}
             problems={problems.filter((one) => one.key === row.key)}
             lit={lit === row.key}
-            Custom={row.key === "machines.rows" ? MachineRowsPicker : undefined}
           />
         ))}
       </CardContent>
