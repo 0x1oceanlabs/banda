@@ -59,6 +59,12 @@ base_oid: string,
  */
 files: number, 
 /**
+ * Whether a Task of the Project waits on it, so Banda tells that
+ * Task's Agent its news (ADR 0159, decision 4); none where no Task
+ * links it, so there is no one to tell.
+ */
+told?: boolean, 
+/**
  * The Task that works on it, where one links it: the one that made
  * it, or else the last that linked it. An Agent's work goes there.
  */

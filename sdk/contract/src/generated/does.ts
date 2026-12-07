@@ -179,6 +179,7 @@ export const DOES = {
   "pulls.unlink": "act",
   "pulls.list_task": "read",
   "pulls.page": "read",
+  "pulls.tell": "act",
   "pulls.act": "act",
   "terminal.open": "act",
   "terminal.write": "act",

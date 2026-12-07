@@ -199,6 +199,7 @@ fn parse_page(answer: &Value, pull: &PullRef, now: i64) -> Option<Page> {
         head_oid: node["headRefOid"].as_str().unwrap_or_default().to_owned(),
         base_oid: node["baseRefOid"].as_str().unwrap_or_default().to_owned(),
         files: node["changedFiles"].as_u64().unwrap_or_default() as u32,
+        told: None,
         // The Project's links say it, not GitHub.
         task: None,
         comments: comments

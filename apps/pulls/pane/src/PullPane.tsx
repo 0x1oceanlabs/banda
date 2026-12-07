@@ -14,6 +14,7 @@ import {
   TabsTrigger,
 } from "@banda/ui/components/tabs"
 import { PaneLinks, usePaneLinks } from "@banda/ui/components/pane-links"
+import { Button } from "@banda/ui/components/button"
 import { Spinner } from "@banda/ui/components/spinner"
 import { useRead } from "@banda/ui/hooks/use-read"
 import { useNow } from "@banda/ui/hooks/use-now"
@@ -26,8 +27,10 @@ import type { ProjectId } from "@banda/contract"
 import {
   ArrowRightIcon,
   ArrowUpRightIcon,
+  BellOffIcon,
   CircleCheckIcon,
   CircleXIcon,
+  EyeIcon,
   GitMergeIcon,
   GitPullRequestClosedIcon,
   GitPullRequestDraftIcon,
@@ -144,6 +147,21 @@ function PullPane({
     },
     [engine, project, args.pull]
   )
+  // The switch as the Person set it, shown until a read says the same:
+  // the Tasks keep who waits and answer a moment after they are asked,
+  // so it is read at once and a second later.
+  const [set, setSet] = useState<{ pull: string; on: boolean } | null>(null)
+  const tell = useCallback(
+    async (on: boolean) => {
+      await engine.command("pulls.tell", { pull: args.pull, on }, project)
+      setSet({ pull: args.pull, on })
+      setTaken((n) => n + 1)
+      setTimeout(() => setTaken((n) => n + 1), 1000)
+    },
+    [engine, project, args.pull]
+  )
+  const said = reading.state === "ready" ? reading.value.told : undefined
+  if (set && (set.pull !== args.pull || set.on === said)) setSet(null)
   // An Agent's work goes to a Task's composer by Banda's verb, naming no
   // App (ADR 0157); where nothing answers it, the foot offers none.
   const ask: AskAgent | undefined =
@@ -175,11 +193,52 @@ function PullPane({
         now={minute}
         open={open}
         act={act}
+        told={set?.pull === args.pull ? set.on : page.value.told}
+        tell={tell}
         ask={ask}
         tab={tab}
         setTab={setTab}
       />
     </PaneLinks>
+  )
+}
+
+/**
+ * Whether Banda tells the Agent of the Task that works on it its news
+ * (ADR 0159, decision 4), and the Person's switch of it: only where a
+ * Task links it, while it is open.
+ */
+function Told({
+  told,
+  tell,
+}: {
+  told: boolean
+  tell: (on: boolean) => Promise<void>
+}) {
+  const [busy, setBusy] = useState(false)
+  const Icon = told ? EyeIcon : BellOffIcon
+  return (
+    <Button
+      size="xs"
+      variant="ghost"
+      className="ml-auto"
+      aria-pressed={told}
+      disabled={busy}
+      title={
+        told
+          ? "Banda tells the Task's Agent what changes here. Click to stop."
+          : "Banda tells no Agent what changes here. Click to tell the Task's Agent."
+      }
+      onClick={() => {
+        setBusy(true)
+        void tell(!told)
+          .catch(() => undefined)
+          .finally(() => setBusy(false))
+      }}
+    >
+      <Icon />
+      {told ? "Agent is told" : "Agent is not told"}
+    </Button>
   )
 }
 
@@ -191,6 +250,8 @@ function Shown({
   now,
   open,
   act,
+  told,
+  tell,
   ask,
   tab,
   setTab,
@@ -199,6 +260,8 @@ function Shown({
   now: number
   open: (address: string, outside: boolean) => void
   act: Act
+  told: boolean | undefined
+  tell: (on: boolean) => Promise<void>
   ask?: AskAgent
   tab: Tab
   setTab: (tab: Tab) => void
@@ -226,6 +289,9 @@ function Shown({
             <span className="text-added">+{pr.additions}</span>{" "}
             <span className="text-removed">−{pr.deletions}</span>
           </span>
+          {told !== undefined && pr.state === "open" && (
+            <Told told={told} tell={tell} />
+          )}
         </div>
       </header>
       <Tabs

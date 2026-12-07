@@ -93,3 +93,59 @@ pub fn open(rows: &[Row], known: &[(PullRef, Option<(Snapshot, bool)>)]) -> bool
         open && rows.iter().any(|row| row.pull == *pull && row.auto_fix)
     })
 }
+
+/// Whether a Task waits on `pull`, of the `rows` that link it; none
+/// where none links it.
+pub fn told(rows: &[Row], pull: &PullRef) -> Option<bool> {
+    let mut linking = rows.iter().filter(|row| row.pull == *pull).peekable();
+    linking.peek()?;
+    Some(linking.any(|row| row.auto_fix))
+}
+
+/// The Person's switch (ADR 0159, decision 4): asks that the Task that
+/// works on `pull` wait on it, or that none that links it does. Says
+/// whether a Task links it.
+pub fn set(tx: &mut Tx<'_>, author: Participant, pull: &PullRef, on: bool) -> Result<bool, Error> {
+    let rows = crate::store::links(tx.sql())?;
+    let linking: Vec<&Row> = rows.iter().filter(|row| row.pull == *pull).collect();
+    // On, the Task that works on it; off, each that links it: the copy
+    // here lags what the Tasks keep, and they take no end of a wait
+    // they do not keep.
+    let asked: Vec<&Row> = match on {
+        true => crate::reader::owner(&linking).into_iter().collect(),
+        false => linking.clone(),
+    };
+    for row in asked {
+        ask(tx, author, &row.thread, pull, on)?;
+    }
+    Ok(!linking.is_empty())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::By;
+
+    /// A page says whether its pull request's news is told: to no one
+    /// where no Task links it, and to one as soon as one that links it
+    /// waits.
+    #[test]
+    fn a_pull_request_is_told_of_once_a_task_that_links_it_waits() {
+        let pull = |number| PullRef {
+            host: "github.com".into(),
+            repo: "o/r".into(),
+            number,
+        };
+        let row = |thread: &str, number, auto_fix| Row {
+            thread: thread.into(),
+            pull: pull(number),
+            url: pull(number).url(),
+            by: By::Person,
+            auto_fix,
+        };
+        let rows = [row("t1", 7, false), row("t2", 7, true), row("t1", 8, false)];
+        assert_eq!(told(&rows, &pull(7)), Some(true));
+        assert_eq!(told(&rows, &pull(8)), Some(false));
+        assert_eq!(told(&rows, &pull(9)), None);
+    }
+}
