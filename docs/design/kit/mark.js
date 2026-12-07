@@ -134,7 +134,7 @@
     // waits_on: awake, it looks at what it waits on, to its right; a slow
     // blink, and now and then it looks back (ADR 0168)
     waits_on: function (t, time, s) { var b = sin(2 * PI * (time + s) / BREATH), p = (time + s) % 9
-      return P({ sx: 1 - .012 * b, sy: 1 + .03 * b, ex: p < 7.4 ? 3.2 : 0, ey: p < 7.4 ? -.6 : 0, open: blink(time + s, 4.2) }) },
+      return P({ sx: 1 - .012 * b, sy: 1 + .03 * b, ex: p < 7.4 ? 3.2 : 0, ey: p < 7.4 ? -.6 : 0, open: blink(time + s, 3.4) }) },
   }
   function flip(t) {
     var pose = P({ eye: t > .2 ? 'happy' : 'open' })

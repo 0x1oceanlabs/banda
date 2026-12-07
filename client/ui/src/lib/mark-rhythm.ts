@@ -338,14 +338,10 @@ export const LOOPS = {
   bob: wave("move", 2.2, [0, -1.5], [0, 1.5]),
   ponder: wave("look", 7, [0.8, 0], [-0.8, 0]),
   // Waits on watches what it waits on, and now and then looks back at
-  // its Person; it blinks slowly.
+  // its Person (`STILL.waits_on` in banda-mark.tsx looks there).
   watch: held("look", 9, [
     [0, [0, 0]],
     [7.4, [-3.2, 0.6]],
-  ]),
-  "blink-long": held("lid", 4.2, [
-    [0, [1]],
-    [0.2, [0]],
   ]),
   "blink-slow": held("lid", 3.4, [
     [0, [1]],
@@ -477,7 +473,7 @@ export const LOOPED: Partial<Record<Shown, readonly LoopName[]>> = {
   asking: ["hop", "blink"],
   failed: ["shake", "shake-turn"],
   later: ["sleep"],
-  waits_on: ["breath", "watch", "blink-long"],
+  waits_on: ["breath", "watch", "blink-slow"],
   offline: ["snore", "zz"],
   think: ["bob", "sway", "ponder", "blink-slow"],
   read: ["work", "scan", "scan-lid"],
