@@ -5328,7 +5328,7 @@ async fn a_project_keeps_words_for_its_agents() {
         .unwrap();
     let project = create(&kernel, owner, "Web").await;
     let module = hears.projects.lock().unwrap()[0].clone();
-    assert_eq!(module.instructions(), "");
+    assert_eq!(module.instructions(), None);
     let say = |project: ProjectId, words: String| {
         let params = json!({ "project": project, "instructions": words });
         projects(&kernel, owner, "update", params)
@@ -5336,14 +5336,21 @@ async fn a_project_keeps_words_for_its_agents() {
     let words = "Answer in Russian.";
     let said = say(project.id, format!("\n{words}\n\n")).await.unwrap();
     assert_eq!(said.get("instructions"), None, "not in the list's line");
-    assert_eq!(module.instructions(), words, "with no blank ends");
+    assert_eq!(module.instructions().unwrap(), words, "with no blank ends");
+    let read = projects(
+        &kernel,
+        owner,
+        "instructions",
+        json!({ "project": project.id }),
+    );
+    assert_eq!(read.await.unwrap(), words, "as a window reads them");
     let manifest = root
         .path()
         .join(format!(".data/projects/{}/project.json", project.id));
     let kept: Value = serde_json::from_slice(&std::fs::read(&manifest).unwrap()).unwrap();
     assert_eq!(kept["instructions"], words);
     say(project.id, " \n".into()).await.unwrap();
-    assert_eq!(module.instructions(), "", "blank is none");
+    assert_eq!(module.instructions(), None, "blank is none");
     let long = "x".repeat(banda_kernel::WORDS_MOST + 1);
     assert_eq!(say(project.id, long).await.unwrap_err().code, Code::Invalid);
     let scratch = create_scratch(&kernel, owner, CommandId::new())

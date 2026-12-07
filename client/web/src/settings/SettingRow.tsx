@@ -315,19 +315,22 @@ export function Field({
  * field the row's width, written as the Person leaves it or the field
  * goes, and how many characters it holds of the `most` it may. Text over
  * it is not written, and says so. */
-function Lines({
+export function Lines({
   label,
   shown,
   most,
+  placeholder,
   onCommit,
 }: {
   label: string
   shown: string
   most?: number
+  placeholder?: string
   onCommit: (text: string) => void
 }) {
   const [text, setText] = useState(shown)
-  const count = [...text].length
+  // Counted as the engine counts them: with no blank ends.
+  const count = [...text.trim()].length
   const over = most !== undefined && count > most
   // Written once as the field is left or goes: Settings closed, or another
   // section, may take it with no blur. What it wrote last, so the field
@@ -348,6 +351,7 @@ function Lines({
         aria-label={label}
         aria-invalid={over || undefined}
         value={text}
+        placeholder={placeholder}
         className="max-h-96 min-h-24 font-mono text-meta"
         onChange={(event) => setText(event.currentTarget.value)}
         onBlur={() => commit.current()}

@@ -282,11 +282,12 @@ PR.
   one, appended to the Harness's own: the skill's brief (the engine's
   `Pipe::facts`), then where its Task is: its Project, or No Project, its
   Copy and branch, and the machine (`rules/prompt.rs`), then the Person's
-  words, `agents.toml`'s `instructions`, read as it opens, which only
-  the Person writes (ADR 0173, decision 8): the engine refuses an Agent
-  the key, and the fence keeps the file where it holds. A Harness that
-  takes no system prompt gets the last two after the brief from its
-  `banda mcp` (`BANDA_TOLD`). A session that runs keeps what it was
+  words, `agents.toml`'s `instructions`, which only the Person writes
+  (ADR 0173, decision 8): the engine refuses an Agent the key, and the
+  fence keeps the file where it holds; then theirs for its Project
+  (`projects.update`'s `instructions`), both read as it opens. A Harness
+  that takes no system prompt gets all but the brief after the one from
+  its `banda mcp` (`BANDA_TOLD`). A session that runs keeps what it was
   given. A short run (`agents.write`) is told nothing.
 - **A session belongs to its Thread.** The Thread keeps the Harness's
   session ID as evidence. A Thread whose process went resumes its session,

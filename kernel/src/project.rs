@@ -342,14 +342,12 @@ impl Project {
     /// A Project's words to its Agents as it keeps them: with no blank
     /// ends, up to [`WORDS_MOST`](crate::WORDS_MOST) characters.
     pub(crate) fn words_of(words: &str) -> Result<&str, Refusal> {
-        let words = words.trim();
-        if words.chars().count() > crate::WORDS_MOST {
-            return Err(Refusal::invalid(format!(
+        crate::words(words).ok_or_else(|| {
+            Refusal::invalid(format!(
                 "A Project's words hold up to {} characters.",
                 crate::WORDS_MOST
-            )));
-        }
-        Ok(words)
+            ))
+        })
     }
 
     /// The name as a Project's folder takes it; on Windows, not one that
@@ -559,6 +557,11 @@ impl Project {
     /// The picture its sign keeps, found or picked.
     pub(crate) fn picture(&self) -> Option<Kept> {
         self.manifest.lock().unwrap().picture.clone()
+    }
+
+    /// Its words to its Agents ([`Manifest::instructions`]).
+    pub(crate) fn instructions(&self) -> String {
+        self.manifest.lock().unwrap().instructions.clone()
     }
 
     /// Changes its `project.json` with `change`, and keeps it once written.
@@ -1096,9 +1099,9 @@ impl ModuleProject {
     }
 
     /// Its words to its Agents, as its Person or a trusted Agent wrote them
-    /// (`projects.update`); empty when it says none.
-    pub fn instructions(&self) -> String {
-        self.project.manifest.lock().unwrap().instructions.clone()
+    /// (`projects.update`); none when it says none, as in No Project.
+    pub fn instructions(&self) -> Option<String> {
+        Some(self.project.instructions()).filter(|words| !words.is_empty())
     }
 
     /// Carries `method`, a command of this module named without its

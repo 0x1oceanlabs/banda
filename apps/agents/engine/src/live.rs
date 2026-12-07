@@ -310,9 +310,9 @@ impl Live {
     /// 2), and the entry `harness`, which runs it, which the session's
     /// process holds while the session is open in it; and what Banda
     /// tells its Agent (ADR 0165): when the session takes a system prompt
-    /// (`prompted`), its facts there, then where its Task is and its
-    /// Person's words; else these last two after the brief its `banda
-    /// mcp` says.
+    /// (`prompted`), its facts there, then where its Task is, its
+    /// Person's words and theirs for its Project; else these last after
+    /// the brief its `banda mcp` says.
     pub fn banda(
         &self,
         project: &ModuleProject,
@@ -331,7 +331,8 @@ impl Live {
         };
         let (signs, words) = (self.agents_file.as_deref())
             .map_or((crate::sending::Signs::DEFAULT, None), crate::sending::told);
-        let told = prompt::told(&at, signs, words.as_deref());
+        let theirs = project.instructions();
+        let told = prompt::told(&at, signs, words.as_deref(), theirs.as_deref());
         let told = match prompted {
             true => Told::Prompt(prompt::text(pipe.facts, &told)),
             false => Told::Mcp(told),

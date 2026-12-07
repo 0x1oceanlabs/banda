@@ -92,6 +92,11 @@ tools: CallMethod<Nothing, Array<Tool>>,
  */
 sign: CallMethod<OneProject, string | null>, 
 /**
+ * A Project's words to its Agents, as `update` keeps them; empty
+ * when it says none. Not in its summary, which every list carries.
+ */
+instructions: CallMethod<OneProject, string>, 
+/**
  * Looks in a Project's folder for its sign's picture again.
  */
 find_sign: CommandMethod<OneProject, ProjectSummary>, 

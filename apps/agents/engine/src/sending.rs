@@ -11,6 +11,7 @@
 //! reads the file itself as a Thread starts ([`start`]).
 
 use crate::model::{HarnessOption, Mode, Offer, OptionValue, Settings};
+use banda_kernel::WORDS_MOST;
 use banda_look::keyed::Retired;
 use banda_look::{OneFile, Problem};
 use schemars::JsonSchema;
@@ -123,9 +124,6 @@ impl Signs {
     };
 }
 
-/// The most characters the Person's words hold (ADR 0165, decision 4).
-pub const WORDS_MOST: usize = 16_000;
-
 /// How long the focus stays on a Thread before it is seen, by default.
 pub const SEEN_AFTER: f64 = 2.5;
 
@@ -219,7 +217,7 @@ impl OneFile for AgentsSettings {
         if self
             .instructions
             .as_deref()
-            .is_some_and(|words| words.chars().count() > WORDS_MOST)
+            .is_some_and(|text| banda_kernel::words(text).is_none())
         {
             let says = format!("instructions holds up to {WORDS_MOST} characters");
             problems.push(Problem::of_key(path, "instructions", says));
@@ -364,7 +362,10 @@ pub fn told(file: &Path) -> (Signs, Option<String>) {
         pulls: says(read.signature, "signature", SIGNATURE),
         commits: says(read.co_author, "co-author", CO_AUTHOR),
     };
-    let words = read.instructions.filter(|words| !words.trim().is_empty());
+    let words = (read.instructions.as_deref())
+        .and_then(banda_kernel::words)
+        .filter(|words| !words.is_empty())
+        .map(str::to_owned);
     (signs, words)
 }
 
