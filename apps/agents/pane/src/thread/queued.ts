@@ -5,9 +5,10 @@
  * says (`can`, `now`); this module reads that and sends its commands, and
  * the composer and the Queue ask it.
  */
+import { useState } from "react"
 import type { Engine, ProjectId } from "@banda/contract"
 import type { Item, ItemId, ThreadId, TurnView } from "@banda/contract/agents"
-import type { ThreadState } from "./state"
+import { running, type ThreadState } from "./state"
 
 /** A message that waits for its turn: shown after the Thread, where a
  * Person can change it, take it back or send it now. */
@@ -32,8 +33,7 @@ export function waiting(state: ThreadState): Waiting[] {
 export function steerable(state: ThreadState): boolean {
   if (state.now !== undefined)
     return state.now === "joins" || state.now === "takes_over"
-  const running = state.turns.findLast((turn) => turn.state === "running")
-  return running?.can.steer ?? false
+  return running(state)?.can.steer ?? false
 }
 
 /** What a Person does with a message that waits, as T3 Code offers it. */
@@ -52,20 +52,26 @@ export type QueueActions = {
 
 /** Runs an act named as its button says it; `undefined` when it did not
  * go (`named` and `useAct` in the session). */
-export type Act = <T>(
+type Act = <T>(
   what: string,
   run: () => Promise<T>
 ) => Promise<T | undefined>
 
-/** The queue's commands for `thread`, each one the engine's. */
-export function queueActions(
+/** A Thread's queue, as its session hands it on: what waits, whether a
+ * message sent now reaches the Agent, the commands on one that waits,
+ * each the engine's, and the one open to edit. */
+export function useThreadQueue(
   engine: Engine,
   project: ProjectId,
   thread: ThreadId | null,
-  act: Act,
-  editing: Pick<QueueActions, "editing" | "onEditing">
-): QueueActions {
-  return {
+  state: ThreadState | undefined,
+  act: Act
+) {
+  // The waiting message open to edit, from its Edit or ↑ in the composer.
+  const [editing, setEditing] = useState<ItemId>()
+  const waits = state ? waiting(state) : []
+  const last = waits.at(-1)
+  const actions: QueueActions = {
     onSendNow: ({ turn }) =>
       void act("Send now", () =>
         engine.command("agents.steer", { turn: turn.id }, project)
@@ -84,6 +90,15 @@ export function queueActions(
         engine.command("agents.resume", { thread }, project)
       )
     },
-    ...editing,
+    editing,
+    onEditing: setEditing,
+  }
+  return {
+    waits,
+    /** Whether a message sent now goes into the turn that runs. */
+    steering: state !== undefined && steerable(state),
+    actions,
+    /** Opens the last waiting message to edit, from ↑ in the composer. */
+    editLast: last && (() => setEditing(last.item.id)),
   }
 }

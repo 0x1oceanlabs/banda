@@ -48,7 +48,7 @@ import { useThread } from "./live-thread"
 import { settledTurn } from "../list/marks"
 import { useImageReader } from "../entries/parts/MessageImages"
 import { base64Of, dataUrl } from "../composer/images"
-import { queueActions, steerable, waiting } from "./queued"
+import { useThreadQueue } from "./queued"
 import { mark, type PersonMark } from "../list/sent"
 import { type WhenPresent, whenPresent } from "./presence"
 import { useLooking } from "./looking"
@@ -449,10 +449,9 @@ export function useThreadSession({
     [engine, project, unplaced]
   )
 
-  // The waiting message open to edit, from its Edit or ↑ in the composer.
-  const [editing, setEditing] = useState<ItemId>()
-  const waits = state ? waiting(state) : []
-  const last = waits.at(-1)
+  const inQueue = useThreadQueue(engine, project, thread, state, (what, run) =>
+    acting.act(named(what, run))
+  )
   // The Question the Agent waits on: one with a form opens on the composer,
   // and a message sent while the Agent's own waits says no to it first, as
   // in T3 Code; a sub-agent's stays open (ADR 0103, decision 28).
@@ -692,14 +691,6 @@ export function useThreadSession({
         )
       )
       .then((forked) => forked && update({ ...forked, harness }))
-  const queue = queueActions(
-    engine,
-    project,
-    thread,
-    (what, run) => acting.act(named(what, run)),
-    { editing, onEditing: setEditing }
-  )
-
   // The Copy the Thread works in, by its name (ADR 0145).
   const worksIn = state?.copy
   return {
@@ -746,11 +737,11 @@ export function useThreadSession({
     /** What the Person sent, for ↑ in the composer. */
     history: () => (state ? sent(state) : []),
     /** Whether a message sent now goes into the turn that runs. */
-    steering: state !== undefined && steerable(state),
+    steering: inQueue.steering,
     images,
     findFiles,
     keep,
-    waits,
+    waits: inQueue.waits,
     asking,
     planned,
     send: async (text: string, images: Image[], steer: boolean) =>
@@ -816,9 +807,9 @@ export function useThreadSession({
                 { project, once: true }
               )
               .then((answer) => answer.files ?? null),
-    queue,
+    queue: inQueue.actions,
     /** Opens the last waiting message to edit, from ↑ in the composer. */
-    editLast: last && (() => setEditing(last.item.id)),
+    editLast: inQueue.editLast,
   }
 }
 
