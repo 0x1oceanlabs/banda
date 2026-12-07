@@ -2,7 +2,7 @@ import { type Engine, Refused } from "@banda/contract"
 import type { Listed, PairedDevice } from "@banda/contract/devices"
 import { expect, test, vi } from "vitest"
 import { bringIn } from "./asking"
-import { expel, share, signsBeside, unite } from "./network"
+import { besides, expel, share, signsBeside, unite } from "./network"
 import { remove } from "./paired"
 
 /** A network as its machines keep it: the entries, as words, the
@@ -295,4 +295,28 @@ test("a machine added joins this machine's network: the devices of each reach th
     ["arc-window", ["here"]],
   ])
   expect(hands(here)).toHaveLength(3)
+})
+
+test("the machines a window reaches beside one are of its network or apart, as each says its host key; one that does not answer is neither, nor is the machine itself by another name", async () => {
+  const [arc, mac, box] = [
+    machine("arc", []),
+    machine("mac", []),
+    machine("box", []),
+  ]
+  await unite(told(mac), told(arc))
+  const away = {
+    name: "nas",
+    engine: {
+      call: () => Promise.reject(new Error("away")),
+    } as unknown as Engine,
+  }
+  const twice = { ...arc.at, name: "arc by ssh" }
+  const said = await besides(arc.at, [mac.at, box.at, away, twice])
+  expect(said).toEqual({ inside: [mac.at], apart: [box.at] })
+  // Where the one it is done on does not answer, nothing is known of
+  // its network: all are apart.
+  expect(await besides(away, [arc.at, mac.at])).toEqual({
+    inside: [],
+    apart: [arc.at, mac.at],
+  })
 })

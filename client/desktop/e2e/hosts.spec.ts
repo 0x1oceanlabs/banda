@@ -3053,6 +3053,25 @@ test("Settings → Machines: this machine names itself, arc is renamed on arc, t
       .getByText("After the network")
   ).toBeVisible({ timeout: 20_000 })
 
+  // In one network a device is removed from every machine of it: Remove…
+  // offers no machine to keep it on, and names them (#2404).
+  const phone = Buffer.alloc(32, 7).toString("base64url")
+  onThis("devices", "add", "--key", phone, "--name", "Phone", "--kind", "phone")
+  await toSection(settings, "Devices")
+  await settings.getByRole("button", { name: "Remove Phone…" }).click()
+  const ofPhone = page.getByRole("dialog", { name: "Remove Phone?" })
+  await expect(ofPhone).toContainText(
+    /It leaves your network: .+ and Cloud 2\./
+  )
+  await expect(ofPhone.getByRole("radiogroup")).toHaveCount(0)
+  await ofPhone.getByRole("button", { name: "Cancel" }).click()
+  onThis("devices", "remove", "Phone")
+  await toSection(settings, "Machines")
+  // The section draws anew: its row is opened again where it closed.
+  await expect(row).toBeVisible()
+  if ((await row.getByRole("button", { expanded: true }).count()) === 0)
+    await row.getByRole("button", { expanded: false }).first().click()
+
   // Two acts at once in its row: a Test main holds, and an address
   // refused meanwhile. The refusal ends first and the Test runs on, so
   // the row stays busy and says so until the Test ends too (#966).
