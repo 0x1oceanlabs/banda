@@ -69,7 +69,9 @@ const CONNECTS: &str = "connect-src 'self'";
 /// [`POLICY`] for a page that may also connect to `doors`, each the host
 /// of another machine's door, with its port where it has one (ADR 0124,
 /// decision 6): its WebSocket and its files, by TLS alone. Each is a door
-/// a window of the Person's handed to a device here, never a pattern.
+/// a machine of this machine's network says is its own in the network's
+/// log (ADR 0164, decision 8), or one a window of the Person's handed to
+/// a device here, never a pattern.
 fn policy(doors: &[String]) -> String {
     let more: String = (doors.iter())
         .map(|door| format!(" wss://{door} https://{door}"))
