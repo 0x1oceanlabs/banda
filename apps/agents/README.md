@@ -612,7 +612,11 @@ PR.
   queue by the rules as they stand then, or refuses it, and the sender's
   Agent is told a refusal from the outbox (`said-elsewhere` to
   `agents.said`), as Banda's word in its Task; a Task deleted or moved
-  refuses what it held. Not built yet: "always from this Project", the
+  refuses what it held, and so does one whose Person took back the
+  entries its Question was among. A Task holds three messages at most,
+  one of each Task that writes, and one that has had no turn yet holds
+  none: those are refused at once. A held message's Question is not its
+  Agent's (`store::asks`), so it stops no other message. Not built yet: "always from this Project", the
   Project's own accept/hold/refuse, and the end of the wait after a
   day. The asked turn
   keeps its asker in `agents_askers`: the asking Task, its Project's

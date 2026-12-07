@@ -276,10 +276,16 @@ const APP: &str = "agents";
 const IN: &str = "in";
 const REFUSE: &str = "refuse";
 
-/// How much of the sender's title the Question says, and of its message
-/// in its quiet line, in characters.
-const FROM: usize = 80;
-const TEXT: usize = 300;
+/// How much of the sender's title and of its Project's name the Question
+/// says, and of its message in its quiet line, in characters: its title
+/// and that line fit what an App's Question may be (`asks.rs`).
+const FROM: usize = 60;
+const TEXT: usize = 299;
+
+/// How many messages a Task holds at most, and one of each Task that
+/// writes: the rest are refused at once, so no Agent fills a Task with
+/// Questions.
+const HELD: usize = 3;
 
 /// Holds what `author`, an Agent of a Project its Person has not trusted,
 /// asks or tells a Task of this one: the Task asks its Person whether to
@@ -301,6 +307,21 @@ fn hold(tx: &mut Tx<'_>, author: Participant, asked: Asked) -> Result<Sent, Erro
         .into());
     };
     let from = &asked.asker;
+    let held = store::held_of(tx.sql(), thread)?;
+    if held.iter().any(|held| held.asked.asker.place == from.place) {
+        return Err(Refusal::conflict(
+            "Your earlier message to that Task still waits for its Person's yes: write to it \
+             once they answered.",
+        )
+        .into());
+    }
+    if held.len() >= HELD {
+        return Err(Refusal::conflict(format!(
+            "That Task holds {HELD} messages for its Person's yes already: it takes no more \
+             until they answer."
+        ))
+        .into());
+    }
     let title = format!(
         "Let in a message from \"{}\" in {}, a Project you have not trusted?",
         start(&one_line(&from.title), FROM),
@@ -336,22 +357,32 @@ pub fn decided(tx: &mut Tx<'_>, item: ItemId, choice: &str) -> Result<(), Error>
     let Some((thread, Held { asked, author })) = store::take_held(tx.sql(), item)? else {
         return Ok(());
     };
-    if choice == IN {
-        let_in(tx, author, asked)?;
-        return Ok(());
+    if choice != IN {
+        return refused(tx, thread, &asked.asker, "was refused by its Person");
     }
-    refused(tx, thread, &asked.asker, "was refused by its Person")
+    // A rule that refuses it now is the sender's to hear, not the Person's:
+    // their answer stands.
+    let sender = asked.asker.clone();
+    match let_in(tx, author, asked) {
+        Ok(_) => Ok(()),
+        Err(Error::Refused(why)) => {
+            let how = format!("was let in by its Person, but not taken: {}", why.message);
+            refused(tx, thread, &sender, how.trim_end_matches('.'))
+        }
+        Err(error) => Err(error),
+    }
 }
 
-/// `thread` leaves this Project, deleted or moved: the messages held for
-/// it are refused.
-pub fn left(tx: &mut Tx<'_>, thread: ThreadId) -> Result<(), Error> {
-    for (_, Held { asked, .. }) in store::take_held_of(tx.sql(), thread)? {
+/// The messages held for `thread` are refused: all of them, as it leaves
+/// this Project, deleted or moved; or with `gone`, those whose Question
+/// went with the entries its Person took back.
+pub fn left(tx: &mut Tx<'_>, thread: ThreadId, gone: bool) -> Result<(), Error> {
+    for Held { asked, .. } in store::take_held_of(tx.sql(), thread, gone)? {
         refused(
             tx,
             thread,
             &asked.asker,
-            "was not let in: the Task left its Project",
+            "was not let in: its Task went on without it",
         )?;
     }
     Ok(())
@@ -391,7 +422,10 @@ fn refused(tx: &mut Tx<'_>, thread: ThreadId, sender: &Asker, how: &str) -> Resu
         to: sender.place.project,
         said: Noticed {
             thread: sender.place.thread,
-            says: format!("Your message to Task \"{title}\" {how}."),
+            says: format!(
+                "Your message to Task \"{title}\" {how}. Nothing more comes of it, and no \
+                 watch is set."
+            ),
         },
     };
     tx.enqueue(SAID, &format!("said:{}", sender.place.thread), &say)
@@ -411,15 +445,32 @@ pub async fn carry_said(project: ModuleProject, effect: &Effect) -> Outcome {
     let Ok(params) = serde_json::to_value(&said) else {
         return Outcome::Fail("Banda's word that cannot be written".into());
     };
-    arrive(&project, to, id, "said", agent, params).await
+    arrive(&project, to, id, "said", agent, params, false).await
 }
 
 /// Takes Banda's word of another Project's Task for one of this
-/// Project's, and tells its Agent.
+/// Project's, and tells its Agent. A Task that went to another Project
+/// of this machine meanwhile hears it there, as an answer does.
 pub async fn said(call: Call, said: Noticed) -> Result<(), Refusal> {
-    from_elsewhere(&call, None)?;
-    let Noticed { thread, says } = said;
-    call.command(move |tx| waits::say(tx, thread, &says)).await
+    let author = from_elsewhere(&call, None)?;
+    let (thread, says) = (said.thread, said.says.clone());
+    let went = call
+        .command(move |tx| {
+            if store::thread(tx.sql(), thread)?.is_none() {
+                return store::went_to(tx.sql(), thread);
+            }
+            waits::tell(tx, thread, &says)?;
+            Ok(None)
+        })
+        .await?;
+    if let Some(to) = went {
+        let params = serde_json::to_value(&said).map_err(|_| Refusal::internal())?;
+        let on = call
+            .project()
+            .deliver(to, CommandId::new(), "said", author, params);
+        on.await?;
+    }
+    Ok(())
 }
 
 /// Takes the answer a Task of another Project gives one of this Project's
@@ -555,7 +606,7 @@ pub async fn carry(project: ModuleProject, effect: &Effect) -> Outcome {
     let Ok(params) = serde_json::to_value(&answered) else {
         return Outcome::Fail("an answer that cannot be written".into());
     };
-    arrive(&project, to.project, id, "answered", agent, params).await
+    arrive(&project, to.project, id, "answered", agent, params, true).await
 }
 
 /// Carries `params` to `method` of `to` as `agent`'s, under `id`. What
@@ -568,16 +619,21 @@ async fn arrive(
     method: &str,
     agent: AgentId,
     params: Value,
+    once: bool,
 ) -> Outcome {
     let author = Participant::Agent(agent);
     let mut carried = (project.deliver(to, id, method, author, params.clone())).await;
     // A run cut short left its receipt there unsure: what `answered` and
     // `ended` write is written whole or not at all, and each keeps what
-    // it takes once, so it is carried again under a new command.
-    if carried
-        .as_ref()
-        .is_err_and(|refused| refused.code == banda_kernel::Code::MayHaveRun)
-    {
+    // it takes once, so it is carried again under a new command. What
+    // is not taken `once`, as Banda's word, is let go of there: said
+    // twice, it would open two turns.
+    let unsure = |refused: &Refusal| refused.code == banda_kernel::Code::MayHaveRun;
+    if !once && carried.as_ref().is_err_and(unsure) {
+        tracing::warn!(method, "it may not have arrived in another Project's Task");
+        return Outcome::Done;
+    }
+    if carried.as_ref().is_err_and(unsure) {
         carried = (project.deliver(to, CommandId::new(), method, author, params)).await;
     }
     match carried {
@@ -737,7 +793,7 @@ pub async fn carry_end(project: ModuleProject, effect: &Effect) -> Outcome {
     let Ok(params) = serde_json::to_value(&ended) else {
         return Outcome::Fail("the end of a watch that cannot be written".into());
     };
-    arrive(&project, to, id, "ended", agent, params).await
+    arrive(&project, to, id, "ended", agent, params, true).await
 }
 
 /// Takes that a turn of another Project's Task ended, for one of this
