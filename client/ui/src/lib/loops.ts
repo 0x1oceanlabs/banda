@@ -20,6 +20,7 @@
  *
  * Moves and news are not loops: they end, and play at the screen's rate.
  */
+import { onDraw } from "./frames"
 
 /** How many times a second the loops step (ADR 0117, decision 1). */
 export const STEPS = 12
@@ -92,7 +93,7 @@ function onStart() {
   // one frame were 400 ms of it (#2448).
   for (const animation of page.getAnimations()) hold(animation)
   looked = true
-  page.defaultView?.requestAnimationFrame(() => (looked = false))
+  onDraw(() => (looked = false))
 }
 
 function onCancel() {
