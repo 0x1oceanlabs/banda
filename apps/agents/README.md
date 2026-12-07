@@ -443,7 +443,12 @@ PR.
   a Task says that Task's title. The list entry carries them
   (`ListedThread.waits`), and the window reads its list again on
   `wait.set` and `wait.ended`; `counted.json` holds the rule's cases for
-  the engine and the window.
+  the engine and the window. A wait lasts a day with no news of its
+  subject (`waits::LASTS`, or the `lasts` its App gives in milliseconds;
+  `agents_waits.until`), and news starts the time again. When it is up,
+  the clock that wakes a Later ends the wait (`time_comes.rs`,
+  `waits::overdue`) and tells the Agent, which reports to its Person
+  once its Task waits on nothing more: that turn calls as Done.
 - **A Thread has settings: a mode, Plan, and the Harness's options.** The
   modes are Supervised, Auto-accept edits, Auto and Full access. Only a Person changes them, under the message box
   (`agents.configure`, which needs the Decide right): how freely an Agent

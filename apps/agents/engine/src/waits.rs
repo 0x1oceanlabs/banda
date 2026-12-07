@@ -31,6 +31,12 @@
 //! ([`crate::elsewhere`], which calls [`on_task_elsewhere`] and
 //! [`ended_elsewhere`]).
 //!
+//! A wait lasts a day with no news of its subject ([`LASTS`]; ADR 0168,
+//! decision 6): then it ends, and the Agent is told so, to report to its
+//! Person where things stand ([`overdue`], on the clock of
+//! [`crate::time_comes`]). Banda says no "nothing happened" of its own:
+//! the Agent knows what it waited for.
+//!
 //! Banda bounds what it starts itself (decision 8): news that comes while
 //! a turn it opened still waits joins it, as a quiet line its prompt
 //! takes along; and after [`IN_A_ROW`] turns Banda opened with no word of
@@ -45,6 +51,16 @@ use crate::rules::to_thread::IN_A_ROW;
 use crate::{elsewhere, emit, laters, store, writer};
 use banda_kernel::{Error, Participant, Refusal, Tx};
 use rusqlite::Connection;
+
+/// How long a wait lasts with no news of its subject, in milliseconds:
+/// a day (ADR 0168, decision 6).
+pub const LASTS: i64 = 24 * HOUR;
+
+/// An hour, in milliseconds.
+const HOUR: i64 = 60 * 60 * 1000;
+
+/// The longest a wait lasts where its App names a time: thirty days.
+const LONGEST: i64 = 30 * LASTS;
 
 /// How long news the Agent is told may be, in characters: a notice's
 /// length, less the words that say one stays with the Person.
@@ -83,7 +99,7 @@ pub fn on_task(
     if store::thread(tx.sql(), on)?.is_none() {
         return Err(Refusal::not_found("There is no such Task in this Project.").into());
     }
-    wait(tx, by, thread, (TASK, &on.to_string(), None), true)?;
+    wait(tx, by, thread, (TASK, &on.to_string(), None), Some(LASTS))?;
     store::goes_on(tx.sql(), on)
 }
 
@@ -95,7 +111,7 @@ pub fn on_task_elsewhere(
     thread: ThreadId,
     on: ThreadId,
 ) -> Result<(), Error> {
-    wait(tx, by, thread, (TASK, &on.to_string(), None), true)
+    wait(tx, by, thread, (TASK, &on.to_string(), None), Some(LASTS))
 }
 
 /// A turn of `on`, a Task of another Project, ended, or it went from
@@ -118,7 +134,7 @@ pub fn ended_elsewhere(
     if let Some(news) = news {
         tell(tx, thread, news)?;
     }
-    wait(tx, by, thread, (TASK, &subject, None), false)
+    wait(tx, by, thread, (TASK, &subject, None), None)
 }
 
 /// `turn`, which ran, ended in `state`, for `reason`: each Task that
@@ -155,7 +171,7 @@ pub fn turn_ended(
         if turn.answers() != Some(waiter) {
             tell(tx, waiter, &news)?;
         }
-        wait(tx, by, waiter, (TASK, &subject, None), false)?;
+        wait(tx, by, waiter, (TASK, &subject, None), None)?;
     }
     let asked = match turn.opener {
         Opener::Asked if !watching.is_empty() => {
@@ -193,7 +209,7 @@ pub fn task_gone(
         if store::archived(tx.sql(), waiter)?.is_none() {
             tell(tx, waiter, &news)?;
         }
-        wait(tx, by, waiter, (TASK, &subject, None), false)?;
+        wait(tx, by, waiter, (TASK, &subject, None), None)?;
     }
     if let Some(agent) = store::agent_of(tx.sql(), thread)? {
         for watcher in watching {
@@ -227,9 +243,13 @@ pub fn heard(tx: &mut Tx<'_>, event: &banda_kernel::Event) -> Result<(), Error> 
     match (thread, waits, event.payload["notice"].as_str()) {
         (Some(thread), Some(waits), _) => {
             let label = event.payload["label"].as_str();
-            wait(tx, by, thread, (source, subject, label), waits)
+            // As long as its App says, or a day.
+            let asked = event.payload["lasts"].as_i64().unwrap_or(LASTS);
+            let lasts = waits.then(|| asked.clamp(1, LONGEST));
+            wait(tx, by, thread, (source, subject, label), lasts)
         }
         (_, None, Some(news)) => {
+            store::renew_waits(tx.sql(), source, subject, tx.now())?;
             for thread in store::waiting(tx.sql(), source, subject)? {
                 tell(tx, thread, news)?;
             }
@@ -248,13 +268,13 @@ fn wait(
     by: Participant,
     thread: ThreadId,
     (source, subject, label): (&str, &str, Option<&str>),
-    waits: bool,
+    lasts: Option<i64>,
 ) -> Result<(), Error> {
     if store::thread(tx.sql(), thread)?.is_none() {
         return Ok(());
     }
-    let now = tx.now();
-    if !store::keep_wait(tx.sql(), thread, (source, subject, label), waits, now)? && !waits {
+    let (now, waits) = (tx.now(), lasts.is_some());
+    if !store::keep_wait(tx.sql(), thread, (source, subject, label), lasts, now)? && !waits {
         return Ok(());
     }
     let (source, subject) = (source.to_owned(), subject.to_owned());
@@ -274,6 +294,38 @@ fn wait(
         laters::waited(tx, by, thread)?;
     }
     Ok(())
+}
+
+/// The time of some of `thread`'s waits is up with no news (ADR 0168,
+/// decision 6): each ends, and its Agent is told so, once for them all.
+/// With nothing more to wait on, it is to report to its Person, and that
+/// turn calls them as any other. With none whose time is up, as when
+/// news came meanwhile: nothing.
+pub fn overdue(tx: &mut Tx<'_>, thread: ThreadId) -> Result<(), Error> {
+    let up = store::waits_up(tx.sql(), thread, tx.now())?;
+    let Some(lasted) = up.iter().map(|&(_, lasted)| lasted).max() else {
+        return Ok(());
+    };
+    let Some((_, agent)) = store::title_and_agent(tx.sql(), thread)? else {
+        return Ok(());
+    };
+    for (on, _) in &up {
+        let ends = (on.source.as_str(), on.subject.as_str(), None);
+        wait(tx, Participant::Agent(agent), thread, ends, None)?;
+    }
+    let rest = match store::waits(tx.sql(), thread)?.is_empty() {
+        true => {
+            "Your Task waits on nothing more: tell your Person where things stand, what was \
+             done and what you need of them."
+        }
+        false => "Your Task still waits on the rest.",
+    };
+    let labels: Vec<&str> = up.iter().map(|(on, _)| on.label.as_str()).collect();
+    let (labels, hours) = (labels.join(", "), (lasted / HOUR).max(1));
+    let news = format!(
+        "No news of {labels} for {hours} h: Banda no longer watches it for your Task. {rest}"
+    );
+    tell(tx, thread, &news)
 }
 
 /// Tells `thread`'s Agent `says`: Banda's line in the Task, and a turn it
