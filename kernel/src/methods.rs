@@ -57,7 +57,7 @@ pub trait Reads {
     }
 
     /// The method asked for, by its whole name, for the words of a
-    /// refusal; empty where it is not known.
+    /// strict read's refusal; one that never asks strictly says none.
     fn method(&self) -> &str {
         ""
     }
@@ -85,10 +85,7 @@ fn takes<T: JsonSchema>(method: &str) -> String {
     let schema = taken(schemars::schema_for!(T));
     let fields = schema["properties"].as_object();
     let fields = fields.map(|fields| fields.keys().map(String::as_str).collect::<Vec<_>>());
-    let whole = match method.is_empty() {
-        true => "`banda methods`".to_owned(),
-        false => format!("`banda methods {method}`"),
-    };
+    let whole = format!("`banda methods {method}`");
     match fields.as_deref() {
         // The read said it takes none.
         Some([]) => String::new(),
