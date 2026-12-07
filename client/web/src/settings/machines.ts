@@ -174,6 +174,23 @@ export function broughtWords(
   return all.length > 0 ? all.join(" ") : undefined
 }
 
+/** What a window says under "Removed <name> from your network"
+ * (`expel`; ADR 0164, decision 4): that the removed machine did not hear
+ * of it, and the machines of the network that did not take the removal;
+ * none where all did. */
+export function expelledWords(
+  name: string,
+  { missed, heard }: { missed: readonly string[]; heard: boolean }
+): string | undefined {
+  const all = [
+    !heard &&
+      `${name} did not hear of it: your devices are let in there until it does.`,
+    missed.length > 0 &&
+      `${named(missed)} did not answer, and ${missed.length > 1 ? "trust" : "trusts"} ${name} for now.`,
+  ].filter(Boolean)
+  return all.length > 0 ? all.join(" ") : undefined
+}
+
 /** Why another machine's name and icon cannot be changed now: only its
  * engine writes them, and only while it is live. */
 export const renameWords = (name: string) => `Rename ${name} when it is back`
