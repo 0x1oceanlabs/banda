@@ -77,6 +77,9 @@ Evidence: [the research](../research/2026-12-06-agents-talk-to-agents.md).
      as ADR 0159, decision 5 has it since). The Task waits on that Task
      as it waits on a pull request; as a turn of it ends, Banda tells
      its Agent how, with the last reply, once.
+     _Amended 2026-12-07, after the trial on real Harnesses:_ a Task
+     that is deleted or moves tells those that wait on it so, since an
+     Agent left with no word waited on for ever.
 
 6. **Across machines, a signed peer command, kept until delivered.** A
    message to a Task on another machine is a command the sending engine

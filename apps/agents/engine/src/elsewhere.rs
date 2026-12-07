@@ -23,7 +23,7 @@
 //! and is never its Person's word (ADR 0083).
 
 use crate::counts;
-use crate::model::{Choice, ItemId, ListedThread, Opener, TaskCard, ThreadId, TurnId};
+use crate::model::{Body, Choice, ItemId, ListedThread, Opener, TaskCard, ThreadId, TurnId};
 use crate::rules;
 use crate::rules::title::{one_line, start};
 use crate::store;
@@ -42,10 +42,15 @@ use ts_rs::TS;
 /// has, as cards, the latest first, those archived left out (ADR 0166,
 /// decision 4). Each Project makes its own (`agents.cards`), as `read_in`
 /// reaches them there, all at once; one that moves or changes its Apps
-/// now is left out.
+/// now is left out. An Agent of a Project its Person has not trusted
+/// gets none, as it is told of no turn of theirs ([`watched`]): it writes
+/// to a Task whose ID its Person gave it.
 pub async fn cards(call: &Call) -> Vec<TaskCard> {
     let here = call.project();
     let author = call.participant();
+    if author.agent().is_some() && !here.trusted() {
+        return Vec::new();
+    }
     let reads = here
         .neighbours()
         .await
@@ -355,6 +360,16 @@ fn hold(tx: &mut Tx<'_>, author: Participant, asked: Asked) -> Result<Sent, Erro
 /// they stand now, or its sender is told it was refused.
 pub fn decided(tx: &mut Tx<'_>, item: ItemId, choice: &str) -> Result<(), Error> {
     let Some((thread, Held { asked, author })) = store::take_held(tx.sql(), item)? else {
+        // The Question came with a Task that moved or was forked, and its
+        // message stayed behind, refused: nothing is there to let in.
+        let ours = |body| matches!(body, Body::Question { app: Some(app), .. } if app == APP);
+        if choice == IN && store::item(tx.sql(), item)?.is_some_and(|(_, item)| ours(item.body)) {
+            return Err(Refusal::conflict(
+                "That message is held no longer: its Task moved or was copied since, and its \
+                 sender was told it was not let in. Refuse it to close this.",
+            )
+            .into());
+        }
         return Ok(());
     };
     if choice != IN {
@@ -755,8 +770,9 @@ pub async fn watched(call: Call, watched: Watched) -> Result<Waiting, Refusal> {
 }
 
 /// Queues for `watcher`, a Task of another Project, that a turn of
-/// `thread`, whose Agent is `agent`, ended, as `news` says, or that it
-/// left, with none.
+/// `thread`, whose Agent is `agent`, ended, or that it left, as `news`
+/// says; with none, for the Task that asked for that turn, whose answer
+/// is its news.
 pub fn end_watch(
     tx: &mut Tx<'_>,
     agent: AgentId,

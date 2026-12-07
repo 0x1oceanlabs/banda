@@ -119,7 +119,11 @@ pub async fn move_task(
         .write(move |tx| arrive(tx, author, thread, &came, &images, (home, None), &said))
         .await?;
     let left = call
-        .command(move |tx| leave(tx, author, thread, &rows, (project, None)))
+        .command(move |tx| {
+            let how = format!("moved to the Project {project}");
+            crate::waits::task_gone(tx, author, thread, &how)?;
+            leave(tx, author, thread, &rows, (project, None))
+        })
         .await;
     match &left {
         // It is here no more, so nothing of it goes on here by itself.
@@ -323,7 +327,9 @@ pub(crate) fn arrive(
 /// Takes `thread` out of this Project for `to`, if it is still as `rows`,
 /// what was copied there, has it, and still at rest: what other Threads
 /// do for it is no row of its own, and what its Person saw of it
-/// meanwhile is let go.
+/// meanwhile is let go. Those that wait on it are told by who moves it
+/// (`waits::task_gone`), in the same change: not for the copy of a move
+/// that failed, taken back out, since that Task never came.
 pub(crate) fn leave(
     tx: &mut Tx<'_>,
     author: Participant,
@@ -341,7 +347,6 @@ pub(crate) fn leave(
         return Err(Refusal::conflict(changed).into());
     }
     may_move(stands(tx.sql(), thread)?)?;
-    crate::waits::task_gone(tx, author, thread)?;
     store::forget_thread(tx.sql(), thread, tx.now())?;
     store::keep_left(tx.sql(), thread, (to, machine.as_deref()), tx.now())?;
     let left = Fact::ThreadLeft {

@@ -6737,7 +6737,8 @@ async fn threads_one_thread_send_show_visual_and_preview_visual_are_an_agents_to
                     title and Harness, what it was last asked, how its latest turn stands, and \
                     the Questions it waits on. With `scope: person`, those of your Person's \
                     other Projects on this machine too, as short cards: the Tasks you may \
-                    `send` to by their Project.",
+                    `send` to by their Project. In a Project your Person has not trusted \
+                    you get no cards: ask them for a Task's ID, or to trust the Project.",
                 "schema": {
                     "type": "object",
                     "properties": { "scope": { "$ref": "#/$defs/Scope", "default": "project" } },
@@ -7413,6 +7414,13 @@ async fn an_agent_finds_the_tasks_of_its_persons_other_projects() {
     // The card is how it finds the Task it asks.
     let ask = json!({ "thread": b, "project": home.project, "text": "count" });
     work.call(agent_a, "agents.send", ask).await.unwrap();
+    // A Project its Person has not trusted is told of no other's Tasks.
+    let trust = json!({ "project": work.project, "trusted": false });
+    let untrusts = work.call_in(None, work.person(), "projects.trust", trust);
+    untrusts.await.unwrap();
+    let scope = json!({ "scope": "person" });
+    let listed = work.call(agent_a, "agents.tasks", scope).await.unwrap();
+    assert!(listed.get("elsewhere").is_none(), "{listed}");
 }
 
 #[tokio::test]
@@ -7633,6 +7641,19 @@ async fn an_agent_waits_for_another_tasks_turn_and_is_told_once_how_it_ended() {
     // The turn that ran ends, stopped: now it is told.
     (work.on_turn("agents.stop", &running["turn"]).await).unwrap();
     assert_eq!(work.until(&a, settled(3)).await.turns.len(), 3);
+
+    // C deleted while A waits for it: A is told so, and waits no longer.
+    let turns = work.thread(&a).await.turns.len();
+    work.call(agent_a, "agents.wait", on(&c)).await.unwrap();
+    work.archive(work.person(), &c, true).await.unwrap();
+    work.delete(work.person(), &c).await.unwrap();
+    let told = work.until(&a, settled(turns + 1)).await;
+    let gone = told.items.iter().rev().find_map(|item| match &item.body {
+        Body::Notice { text } => Some(text.clone()),
+        _ => None,
+    });
+    let gone = gone.expect("Banda's line is in the Task");
+    assert!(gone.contains("was deleted, and the watch"), "{gone}");
 }
 
 #[tokio::test]
@@ -7680,19 +7701,18 @@ async fn an_agent_waits_for_a_task_of_another_project_and_is_told_once() {
     home.finish(Some(&b), "and once more").await;
     assert_eq!(work.until(&a, settled(2)).await.turns.len(), 2);
 
-    // B deleted while A waits for it: A waits no longer, with no turn.
+    // B deleted while A waits for it: A is told so, and waits no longer.
     assert_eq!(wait().await.unwrap(), json!({ "goes_on": false }));
     home.archive(home.person(), &b, true).await.unwrap();
     home.delete(home.person(), &b).await.unwrap();
-    let since = std::time::Instant::now();
-    while ended().await < 4 {
-        assert!(
-            since.elapsed() < Duration::from_secs(5),
-            "the watch never ended"
-        );
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
-    assert_eq!(work.until(&a, settled(2)).await.turns.len(), 2);
+    let told = work.until(&a, settled(3)).await;
+    let gone = told.items.iter().rev().find_map(|item| match &item.body {
+        Body::Notice { text } => Some(text.clone()),
+        _ => None,
+    });
+    let gone = gone.expect("Banda's line is in the Task");
+    assert!(gone.contains("was deleted, and the watch"), "{gone}");
+    assert_eq!(ended().await, 4);
 }
 
 #[tokio::test]

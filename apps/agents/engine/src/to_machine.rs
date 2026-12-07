@@ -1001,6 +1001,7 @@ pub async fn leave(live: &Live, call: &Call, ask: Leave) -> Result<(), Refusal> 
     // its source does: the Copy stays while one does.
     let lone = call
         .command(move |tx| {
+            crate::waits::task_gone(tx, author, thread, "moved to another machine")?;
             to_project::leave(tx, author, thread, &rows, to)?;
             Ok(match &copy {
                 Some(name) if store::threads_in_copy(tx.sql(), name)? == 0 => {
@@ -1100,7 +1101,7 @@ pub async fn give_back(live: &Live, call: &Call, OneMove { id }: OneMove) -> Res
             }
             Some(_) => {}
         }
-        crate::waits::task_gone(tx, author, thread)?;
+        crate::waits::task_gone(tx, author, thread, "left this Project")?;
         store::forget_thread(tx.sql(), thread, tx.now())?;
         store::keep_left(tx.sql(), thread, (from, None), tx.now())?;
         let left = Fact::ThreadLeft {
