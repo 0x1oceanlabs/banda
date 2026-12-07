@@ -13,12 +13,12 @@ use serde_json::{Map, Value, json};
 use std::path::Path;
 
 /// One method, as `banda methods` knows it.
-struct Known {
+pub struct Known {
     /// `<module>.<method>`, as `banda call` takes it.
-    method: String,
-    line: Method,
+    pub method: String,
+    pub line: Method,
     /// Its tool, which an installed App's method takes its schema from.
-    tool: Option<Tool>,
+    pub tool: Option<Tool>,
     /// What each line of its table takes, made when asked: Banda's own
     /// tables keep it.
     takes: Option<fn() -> Takes>,
@@ -27,7 +27,7 @@ struct Known {
 impl Known {
     /// The schema of what it takes: every line of Banda's own tables has
     /// one, and of an installed App's, a tool's.
-    fn takes(&self) -> Option<Value> {
+    pub fn takes(&self) -> Option<Value> {
         let Some(takes) = self.takes else {
             return self.tool.as_ref().map(|tool| tool.schema.clone());
         };
@@ -38,7 +38,7 @@ impl Known {
 
 /// Every method of the kernel's own, of Banda's parts, then of the Apps
 /// installed in `installed`.
-fn known(installed: Option<&Path>) -> Vec<Known> {
+pub fn known(installed: Option<&Path>) -> Vec<Known> {
     // The kernel's own tables have no tool.
     let own = (banda_kernel::methods::own().into_iter())
         .map(|(module, _, lines, takes)| (module.to_owned(), lines, Vec::new(), Some(takes)));
@@ -161,7 +161,7 @@ fn whole(known: &Known) -> Value {
 }
 
 /// Whether `name` is the method's tool, by its name now or one it had.
-fn answers_to(known: &Known, name: &str) -> bool {
+pub fn answers_to(known: &Known, name: &str) -> bool {
     let tool = known.tool.as_ref();
     tool.is_some_and(|tool| tool.name == name || tool.was.iter().any(|was| was == name))
 }
@@ -249,7 +249,7 @@ fn none(name: &str, known: &[Known]) -> Refusal {
 }
 
 /// How many letters mistyped still leave a name near another.
-const NEAR: usize = 2;
+pub const NEAR: usize = 2;
 
 /// What to do next about `name`, which is no method, as words after a
 /// refusal's: the methods near it, or where its module's are listed, then

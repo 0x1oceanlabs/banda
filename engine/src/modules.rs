@@ -351,7 +351,9 @@ fn topic(offers: &[Offer]) -> String {
          paths a module takes that are not in the contract yet. `banda \
          methods` lists what you can ask with `banda call`, a line a method, \
          `banda methods <module>` one module's, and `banda methods <method>`, \
-         or a tool's name, says what it takes, with a call to start from.\n",
+         or a tool's name, says what it takes, with a call to start from. A \
+         tool is a command too, by its name: `banda tasks --scope person`, \
+         its flags the tool's fields, which `banda <tool> --help` lists.\n",
     );
     for offer in offers {
         let Manifest {

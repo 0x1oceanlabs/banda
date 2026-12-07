@@ -59,6 +59,13 @@ words: that stays.
    What starts, stops and reaches the engine stays written by hand:
    `serve`, `start`, `stop`, `status`, `pair`, `mcp`; so does what runs
    with no engine: `settings`, `keys`, `look`, `skill`, `modules`.
+   _As step 5 was built:_ the hand-written `tasks`, `ask`, `tell`, `wait`
+   and `thread` went; `ask` is `send`. The other commands that name a
+   method by hand, as `account`, `devices`, `update` and `project add`,
+   which makes a path whole first, stay as they were, counted by file in
+   a list that only falls. A tool's command answers bare, with no
+   `{"ok": …}`. A Person names its Project with `--project`: their
+   terminal's is not taken, as a machine's tool takes none.
 
 4. **A caller a hand wrote asks strictly.** `banda call`, a named command
    and `banda mcp` say so with their call, and the engine then refuses a
