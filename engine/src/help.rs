@@ -62,12 +62,17 @@ const TOOL: (&str, &str) = (
     "An Agent's tool by its name, as `banda tasks --scope person`",
 );
 
+/// Every command of the groups, with its example.
+fn commands() -> impl Iterator<Item = &'static (&'static str, &'static str)> {
+    GROUPS.iter().flat_map(|(_, commands)| commands.iter())
+}
+
 const USAGE: &str = "banda [--host <machine>] <command>";
 
 /// `command`, `banda` whole, with its help in groups and an example at
 /// the end of each command's own.
 pub fn grouped(mut command: Command) -> Command {
-    for (name, example) in GROUPS.iter().flat_map(|(_, commands)| commands.iter()) {
+    for (name, example) in commands() {
         command =
             command.mut_subcommand(name, |own| own.after_help(format!("Example:\n  {example}")));
     }
@@ -79,17 +84,17 @@ pub fn grouped(mut command: Command) -> Command {
 fn whole(command: &Command) -> String {
     let about = command.get_about().map(ToString::to_string);
     let mut help = format!("{}\n\nUsage: {USAGE}\n", about.unwrap_or_default());
-    let names = GROUPS.iter().flat_map(|(_, commands)| commands.iter());
+    let names = commands();
     let wide = names.map(|(name, _)| name.len()).max().unwrap_or_default();
+    let said = |name: &str| {
+        let own = command.find_subcommand(name)?;
+        Some(own.get_about()?.to_string())
+    };
     for (at, (title, commands)) in GROUPS.iter().enumerate() {
         write!(help, "\n{title}:\n").ok();
-        let about = |name: &str| {
-            let own = command.find_subcommand(name)?;
-            Some(own.get_about()?.to_string())
-        };
         let lines = commands
             .iter()
-            .map(|(name, _)| (*name, about(name).unwrap_or_default()));
+            .map(|(name, _)| (*name, said(name).unwrap_or_default()));
         // The tools' line goes with the methods they ask.
         let tools = (at == 0).then_some((TOOL.0, TOOL.1.to_owned()));
         for (name, about) in lines.chain(tools) {
@@ -138,7 +143,7 @@ mod tests {
         }
         // Each command says what it is, and its example is a command
         // line of its own that reads.
-        for (name, example) in GROUPS.iter().flat_map(|(_, commands)| commands.iter()) {
+        for (name, example) in commands() {
             let own = command.find_subcommand(name).unwrap();
             assert!(own.get_about().is_some(), "{name} says nothing");
             assert!(example.starts_with(&format!("banda {name}")), "{example}");

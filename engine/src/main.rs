@@ -476,9 +476,9 @@ enum Command {
     },
     /// Speaks MCP on stdio for an Agent in a Task.
     ///
-    /// Speaks MCP on stdio for an Agent in a Task: the tools of Banda's
-    /// methods, and the Banda skill. The agents module starts it for each
-    /// session, with BANDA_TOKEN and BANDA_ENGINE.
+    /// Its tools are those of Banda's methods, with the Banda skill. The
+    /// agents module starts it for each session, with BANDA_TOKEN and
+    /// BANDA_ENGINE.
     Mcp {
         /// The session took Banda's facts as its system prompt (ADR 0165,
         /// decision 2): its instructions say only what Banda is.
