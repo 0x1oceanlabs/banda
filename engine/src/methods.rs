@@ -223,32 +223,74 @@ pub fn methods(name: Option<String>, json: bool, installed: Option<&Path>) -> Re
     Ok(())
 }
 
+/// What `banda call` says after the engine's words for a call that was
+/// malformed, so the caller knows what to do next (ADR 0171, decision 7):
+/// for a method that is in no table, the methods near it; for one that
+/// is, the fields it takes and where each is said. Any other refusal is
+/// left as it is.
+pub fn next_step(method: &str, mut refusal: Refusal, installed: Option<&Path>) -> Refusal {
+    if refusal.code != banda_kernel::Code::Invalid {
+        return refusal;
+    }
+    let known = known(installed);
+    let next = match known.iter().find(|known| known.method == method) {
+        None => format!("{} `banda methods` lists them all.", near(method, &known)),
+        Some(known) => {
+            let takes = known.takes().unwrap_or_default();
+            let fields: Vec<&str> = (takes["properties"].as_object().into_iter().flatten())
+                .map(|(name, _)| name.as_str())
+                .collect();
+            let takes = match fields.is_empty() {
+                true => "It takes nothing".to_owned(),
+                false => format!("It takes `{}`", fields.join("`, `")),
+            };
+            format!(" {takes}: `banda methods {method}` says the whole.")
+        }
+    };
+    refusal.message.push_str(&next);
+    refusal
+}
+
 /// The refusal for a name that is no method, tool or module, with the
 /// methods near it.
 fn none(name: &str, known: &[Known]) -> Refusal {
+    Refusal::not_found(format!(
+        "There is no method, tool or module \"{name}\".{} `banda methods` lists them all.",
+        near(name, known)
+    ))
+}
+
+/// The methods near `name`, as words after a refusal's; or where its
+/// module's are listed; or nothing.
+fn near(name: &str, known: &[Known]) -> String {
     let bare = name.rsplit('.').next().unwrap_or(name);
-    let near_it = |known: &&Known| {
-        let tool = known.line.tool.is_some_and(|tool| tool.contains(bare));
-        !bare.is_empty() && (known.method.contains(bare) || tool)
+    // How far a method is: by the letters mistyped in its name or its
+    // tool's, or, holding the name whole, as far as any still near.
+    let far = |known: &Known| {
+        let tool = known.line.tool.unwrap_or_default();
+        let holds = known.method.contains(bare) || tool.contains(bare);
+        let mistyped = strsim::damerau_levenshtein(name, &known.method)
+            .min(strsim::damerau_levenshtein(bare, tool));
+        mistyped.min(if holds { 2 } else { usize::MAX })
     };
-    let near: Vec<&str> = (known.iter().filter(near_it))
-        .map(|known| known.method.as_str())
-        .take(5)
+    // A name of a letter or two is in every other method's.
+    let mut near: Vec<(usize, &str)> = (known.iter())
+        .map(|known| (far(known), known.method.as_str()))
+        .filter(|(far, _)| bare.len() > 2 && *far <= 2)
         .collect();
+    near.sort_by_key(|(far, _)| *far);
+    let near: Vec<&str> = near.into_iter().map(|(_, method)| method).take(5).collect();
     // A module that is there, with a method that is not: its own list.
     let module = name.split_once('.').map(|(module, _)| module);
     let module = module.filter(|module| {
         let of = format!("{module}.");
         known.iter().any(|known| known.method.starts_with(&of))
     });
-    let near = match (near.is_empty(), module) {
+    match (near.is_empty(), module) {
         (false, _) => format!(" Near it: {}.", near.join(", ")),
         (true, Some(module)) => format!(" `banda methods {module}` lists that module's."),
         (true, None) => String::new(),
-    };
-    Refusal::not_found(format!(
-        "There is no method, tool or module \"{name}\".{near} `banda methods` lists them all."
-    ))
+    }
 }
 
 #[cfg(test)]
@@ -324,6 +366,9 @@ mod tests {
         let known = known(None);
         let refused = none("agents.sned", &known);
         assert_eq!(refused.code, banda_kernel::Code::NotFound);
+        assert!(refused.message.contains("agents.send"), "{refused}");
+        // Nothing near it in a module that is there: that module's list.
+        let refused = none("agents.zzzzzz", &known);
         assert!(
             refused.message.contains("`banda methods agents`"),
             "{refused}"
@@ -331,6 +376,25 @@ mod tests {
         let refused = none("task", &known);
         assert!(refused.message.contains("agents.task"), "{refused}");
         assert_eq!(in_short("Reads a Task. Then more."), "Reads a Task");
+    }
+
+    #[test]
+    fn a_malformed_call_is_told_what_to_do_next_and_another_refusal_is_left() {
+        let said = |method: &str, refusal: Refusal| next_step(method, refusal, None).message;
+        let unfit = || Refusal::invalid("The call's parameters do not fit.");
+        let fields = said("agents.tasks", unfit());
+        assert!(fields.contains("It takes `scope`"), "{fields}");
+        assert!(fields.contains("`banda methods agents.tasks`"), "{fields}");
+        let nothing = said("projects.list", unfit());
+        assert!(nothing.contains("It takes nothing"), "{nothing}");
+        let unknown = said("agents.sned", Refusal::invalid("There is no method."));
+        assert!(unknown.contains("Near it: agents.send"), "{unknown}");
+        assert!(
+            unknown.ends_with("`banda methods` lists them all."),
+            "{unknown}"
+        );
+        let other = said("agents.tasks", Refusal::forbidden("No."));
+        assert_eq!(other, "No.");
         assert_eq!(in_short("Search\tnotes.\nArgs:\n  query"), "Search notes");
     }
 }

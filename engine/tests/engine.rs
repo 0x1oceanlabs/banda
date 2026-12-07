@@ -285,6 +285,15 @@ fn a_script_drives_an_agent_through_the_engine_a_window_started() {
     assert!(String::from_utf8_lossy(&mistyped.stderr).contains("takes no `scpe`"));
     let extra = places.call("projects.list", None, json!({ "extra": 1 }));
     assert_eq!(refusal(&extra), "invalid");
+    // A malformed call is told the next step (decision 7): what the
+    // method takes, or the methods near a name that is none.
+    let said = String::from_utf8_lossy(&mistyped.stderr).into_owned();
+    assert!(said.contains("It takes `scope`"), "{said}");
+    assert!(said.contains("`banda methods agents.tasks`"), "{said}");
+    let unknown = places.call("agents.taks", Some(project), json!({}));
+    assert_eq!(refusal(&unknown), "invalid");
+    let said = String::from_utf8_lossy(&unknown.stderr).into_owned();
+    assert!(said.contains("agents.task"), "{said}");
 
     let file = places.state.join("engine.json");
     let real = std::fs::read_to_string(&file).unwrap();

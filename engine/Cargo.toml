@@ -43,6 +43,7 @@ rustix.workspace = true
 ring.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+strsim.workspace = true
 sha2.workspace = true
 sysinfo.workspace = true
 tokio.workspace = true

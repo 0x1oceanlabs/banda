@@ -930,7 +930,14 @@ async fn run(command: Command, places: Places) -> Result<(), Failure> {
             })?;
             let mut client = Client::connect(&places).await?.in_copy(copy);
             let command = command.unwrap_or_default();
-            let answer = client.call(&method, project, command, params).await?;
+            let answer = client.call(&method, project, command, params).await;
+            let answer = answer.map_err(|failure| match failure {
+                Failure::Refused(refusal) => {
+                    let installed = places.installed();
+                    Failure::Refused(methods::next_step(&method, refusal, Some(&installed)))
+                }
+                failure => failure,
+            })?;
             crate::say!("{}", json!({ "ok": answer }));
             Ok(())
         }
