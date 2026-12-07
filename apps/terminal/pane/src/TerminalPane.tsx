@@ -175,12 +175,9 @@ export const terminalPane = definePane<TerminalArgs>({
   // it, and the one it was stops as any Pane's that left. One where a
   // program runs stays on its machine, and so does any the engine said
   // nothing of (ADR 0150, decision 6).
-  moved: (args, there) =>
+  moved: (args) =>
     args.shell && args.terminal != null && idle(args.terminal)
-      ? {
-          ...NEW_TERMINAL,
-          ...(there.copy !== undefined && { copy: there.copy }),
-        }
+      ? NEW_TERMINAL
       : undefined,
   Pane: TerminalPane,
 })

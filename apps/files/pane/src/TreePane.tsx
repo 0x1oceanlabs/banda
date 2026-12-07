@@ -204,9 +204,8 @@ export const treePane = definePane<TreeArgs>({
   // Beside a Task that moved: the folder there from its top, or the
   // Task's Copy of it. The folders open and the row picked were the
   // other folder's.
-  moved: (args, there) => ({
+  moved: (args) => ({
     dir: "",
-    ...(there.copy !== undefined && { copy: there.copy }),
     ...(args.hidden !== undefined && { hidden: args.hidden }),
   }),
   Pane: TreePane,

@@ -323,13 +323,14 @@ export type PaneKind<A extends { [key: string]: JsonValue }> = {
   }) => Promise<unknown> | void
   /**
    * What it shows once the Task it stands beside, in its Group, moved to
-   * another Project (ADR 0150, decision 8): its args there, with the Copy
-   * of that Project's folder the Task works in now, if any; or `null`,
-   * when what it showed is the other Project's alone and it closes. A
-   * kind that says nothing, or `undefined` for this Pane, stays as it
-   * is, on the Project the Task left: a terminal where a program runs.
+   * another Project (ADR 0150, decision 8): its args there, whose `copy`
+   * the Window sets to the Copy of that Project's folder the Task works in
+   * now, or takes away; or `null`, when what it showed is the other
+   * Project's alone and it closes. A kind that says nothing, or
+   * `undefined` for this Pane, stays as it is, on the Project the Task
+   * left: a terminal where a program runs.
    */
-  moved?: (args: A, there: { copy?: string }) => A | null | undefined
+  moved?: (args: A) => A | null | undefined
   Pane: ComponentType<PaneProps<A>>
 }
 

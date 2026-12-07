@@ -77,6 +77,16 @@ function useMovedFollow(
 }
 
 /**
+ * `args` in `copy`, the Copy a moved Task works in there, or in none: the
+ * Window says it, by the `copy` arg, whatever the kind's own said.
+ */
+function inCopy(args: object, copy: string | undefined): JsonValue {
+  const there: Record<string, unknown> = { ...args }
+  delete there.copy
+  return { ...there, ...(copy !== undefined && { copy }) } as JsonValue
+}
+
+/**
  * The Project `moved` is in now, as `all` the Window heard says: one
  * that moved on from where it went, while this window was closed, is
  * followed to where it stopped.
@@ -130,13 +140,13 @@ export function following(
     .flatMap((entry) => {
       const says = kindOf(entry.pane.kind)?.moved
       if (!says) return []
-      const args = says(entry.pane.args, copy === undefined ? {} : { copy })
+      const args = says(entry.pane.args)
       // This one stays, as its kind says.
       if (args === undefined) return []
       return [
         args === null
           ? { pane: entry.id, close: true }
-          : { pane: entry.id, args: args as JsonValue },
+          : { pane: entry.id, args: inCopy(args, copy) },
       ]
     })
   // As Arrange names them: the Projects that have a workspace of their
