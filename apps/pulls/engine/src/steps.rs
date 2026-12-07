@@ -70,6 +70,20 @@ pub fn more(standing: &Standing<'_>, next: &Next) -> Vec<Step> {
     if pr.state == State::Open && pr.auto_merge && may.cancel_auto_merge {
         steps.push(Step::CancelAutoMerge);
     }
+    // Merge anyway: a check failed that its branch does not require, so
+    // GitHub lets it merge (`UNSTABLE`) while the button says Fix.
+    let fix = next
+        .agent
+        .as_ref()
+        .is_some_and(|work| work.kind == Work::Fix);
+    let lets = pr.state == State::Open && !pr.draft && !pr.auto_merge;
+    if let Some(&way) = standing.ways.first()
+        && fix
+        && lets
+        && standing.merge_state == "UNSTABLE"
+    {
+        steps.push(Step::Merge { way });
+    }
     steps.retain(|step| Some(step) != next.act.as_ref());
     steps
 }
@@ -142,7 +156,7 @@ pub fn next(standing: &Standing<'_>) -> Next {
             ),
         );
     }
-    if pr.review == Some(Review::ChangesRequested) {
+    if pr.review == Some(Review::ChangesRequested) && !merges {
         return work(
             Work::Answer,
             "Changes were asked for.".into(),
@@ -470,6 +484,20 @@ mod tests {
             Work::Answer
         );
         assert_eq!(next_of(&open(), &[], "CLEAN", &squash).agent, None);
+        // GitHub lets it merge though a check failed: Merge anyway waits
+        // under `⋯`, and not where its rules hold it.
+        let red = open();
+        let lets = standing(&red, &failed, "UNSTABLE", &squash);
+        assert!(more(&lets, &next(&lets)).contains(&Step::Merge { way: Way::Squash }));
+        // Changes asked for are no failed check: nothing to merge past.
+        let asked = Snapshot {
+            review: Some(Review::ChangesRequested),
+            ..open()
+        };
+        let answer = standing(&asked, &[], "UNSTABLE", &squash);
+        assert!(!more(&answer, &next(&answer)).contains(&Step::Merge { way: Way::Squash }));
+        let held = standing(&red, &failed, "BLOCKED", &squash);
+        assert!(!more(&held, &next(&held)).contains(&Step::Merge { way: Way::Squash }));
         // Armed to merge, it merges only once fixed: the fix comes first,
         // and the way back waits under `⋯`.
         let armed = Snapshot {

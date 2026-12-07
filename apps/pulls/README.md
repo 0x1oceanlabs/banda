@@ -19,7 +19,9 @@ the next thing is an Agent's work (a check failed, a conflict, changes
 asked for), `Next.agent` holds the engine's words for it, and its button
 ("Fix with the Agent"…) asks Banda's verb `draft.message@1` to write them
 into the composer of the Task that works on it (`Page.task`), else of a
-New Task: the Person sends them, and the App names no other.
+New Task: the Person sends them, and the App names no other. Where
+GitHub lets it merge past a check its branch does not require, `⋯` holds
+"Merge anyway…", whose question names what failed.
 
 As it keeps a read it says what changed since the last, once, as its
 facts (ADR 0159, decision 3; `engine/src/news.rs`): `checks.failed`,

@@ -198,7 +198,8 @@ export function PullFoot({
                 disabled={busy}
                 onClick={() => take(step)}
               >
-                {stepWords(step)}
+                {/* A merge here is one GitHub lets through a failed check. */}
+                {step.kind === "merge" ? "Merge anyway" : stepWords(step)}
                 {asks(step) && "…"}
               </DropdownMenuItem>
             ))}
@@ -252,12 +253,13 @@ function Ask({
   const [said, setSaid] = useState(step)
   if (step && step !== said) setSaid(step)
   const { number } = page.pull
-  const { base, additions, deletions } = page.snapshot
+  const { base, additions, deletions, failed = [] } = page.snapshot
   const [title, words] =
     said?.kind === "merge"
       ? [
           `${MERGE[said.way]} #${number} into ${base}?`,
-          `+${additions} −${deletions}, ${LANDS[said.way](page)}`,
+          // A merge past a failed check names it.
+          `${failed.length > 0 ? `${failed.join(", ")} failed. ` : ""}+${additions} −${deletions}, ${LANDS[said.way](page)}`,
         ]
       : [`Close #${number} without merging?`, "It can be reopened."]
   return (
