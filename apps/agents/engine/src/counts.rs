@@ -171,7 +171,7 @@ impl AgentCounts {
         });
         let mut counts = AgentCounts::default();
         for (_, _, row) in rows {
-            let Stands { stand, calls } = row.stands;
+            let Stands { stand, calls, .. } = row.stands;
             let at = |place| u32::from(stand == place);
             let one = |why| u32::from(calls == Some(why));
             counts.working += at(Stand::Working);
@@ -530,6 +530,15 @@ mod tests {
         let woken = put_off(thread("Woken", 100), later(2_000, Some(by_hand), None));
         let sleeps = put_off(thread("Sleeps", 100), later(2_000, None, None));
         let done = turn(thread("Done", 500), TurnState::Done, 400);
+        // Put off while it works, it sleeps and works all the same.
+        let runs = turn(thread("Runs", 100), TurnState::Running, 50);
+        let runs = put_off(runs, later(2_000, None, None));
+        let asleep = Stands {
+            does: Some(crate::standing::Does::Working),
+            ..Stands::at(Stand::Later)
+        };
+        assert_eq!(stands(&runs, 1_000, true), asleep);
+        assert_eq!(stands(&sleeps, 1_000, true), Stands::at(Stand::Later));
         assert_eq!(counted(&woke, 1_000, true), Some(Stands::turn(Calls::Woke)));
         assert_eq!(counted(&woke, 899, true), None, "asleep still");
         assert_eq!(counted(&seen, 1_000, true), None, "its Person saw it wake");

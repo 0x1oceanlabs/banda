@@ -204,7 +204,7 @@ export function cardOf(input: CardOf): CardModel {
   const { child } = input
   const { listed, stand } = row
   const { look } = lookOf(listed, now)
-  const does = works(look) ? doesOf(listed, now) : undefined
+  const does = works(look) ? doesOf(listed) : undefined
   const subagents = does && subagentsSaid(does, listed.subagents?.said)
   const tone = callColor(look)
   // Line 2's right: its pull requests, once it links one (F2); else the

@@ -394,7 +394,8 @@ export function without(
  * `thread.stands` wins a moment later. Only where the mark alone says
  * where it goes, as the engine says a Task only when it moves, so one
  * drawn where it does not go would stay there:
- * - `later`: there, as a Later outranks the rest;
+ * - `later`: there, as a Later outranks the rest, working or asking on
+ *   as it did (`Stands.does`);
  * - `archived`: there, unless it is put off, works or asks, which the
  *   archive does not hold;
  * - `unarchived`: open;
@@ -409,19 +410,27 @@ export function ahead(
 ): ListedThread {
   const { stands } = thread
   if (!stands) return thread
+  if (mark === "later") {
+    if (stands.stand === "later") return thread
+    const does =
+      stands.calls === "asking"
+        ? ("asking" as const)
+        : stands.stand === "working"
+          ? ("working" as const)
+          : undefined
+    return { ...thread, stands: { stand: mark, ...(does && { does }) } }
+  }
   const stand =
-    mark === "later"
-      ? mark
-      : mark === "archived"
-        ? stands.stand !== "later" &&
-          stands.stand !== "working" &&
-          stands.calls !== "asking" &&
-          mark
-        : mark === "unarchived"
-          ? stands.stand === "archived" && "open"
-          : (stands.calls === "done" || stands.calls === "failed") &&
-            thread.seen === thread.latest?.turn &&
-            "open"
+    mark === "archived"
+      ? stands.stand !== "later" &&
+        stands.stand !== "working" &&
+        stands.calls !== "asking" &&
+        mark
+      : mark === "unarchived"
+        ? stands.stand === "archived" && "open"
+        : (stands.calls === "done" || stands.calls === "failed") &&
+          thread.seen === thread.latest?.turn &&
+          "open"
   return stand && stand !== stands.stand
     ? { ...thread, stands: { stand } }
     : thread

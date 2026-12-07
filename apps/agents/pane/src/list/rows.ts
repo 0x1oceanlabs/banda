@@ -102,7 +102,7 @@ export function listedOf(
     : undefined
   // Its row says what a step that waits needs wherever its engine keeps
   // it its Person's and nothing calls them aloud: held, or woken.
-  const needs = planned?.waits && stands?.stand === "turn"
+  const needs = planned?.waits && stands?.stand === "turn" && mark === "rest"
   const calls =
     mark === "asking"
       ? thread.asking[0] && headline(thread.asking[0].title)
@@ -112,7 +112,7 @@ export function listedOf(
           ? (endedOf(thread) ?? latest?.note)
           : // Held at rest by a step that waits, it says what the step
             // needs, as a Question says its title.
-            needs && mark === "rest"
+            needs
             ? waiting(thread.plan)?.needs
             : undefined
   // What its Agent told its Person as its turn went into the wait (ADR
@@ -129,7 +129,7 @@ export function listedOf(
   // with no step of its Plan waiting for them (ADR 0168, decision 1).
   const tells =
     latest &&
-    stands?.stand !== "working" &&
+    mark !== "working" &&
     (latest.state === "failed" ||
       latest.state === "interrupted" ||
       (latest.state === "done" && !(latest.into_wait && !planned?.waits)))

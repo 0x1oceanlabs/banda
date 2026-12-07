@@ -23,7 +23,7 @@ import {
   type PaneState,
   QUIET,
 } from "@banda/ui/pane"
-import { attentionOf, callsOf, mayArchive, nextStuck } from "@banda/ui/status"
+import { attentionOf, callsOf, mayArchive } from "@banda/ui/status"
 import { nextWake, wakeAfter } from "./later"
 
 /** What calls the Person now. */
@@ -247,14 +247,10 @@ export function ownLists({ hosts }: Stores): Lists {
 
 const NO_LISTS: Lists = {}
 
-/** The sooner of two moments, either of which may be none. */
-const soonest = (a?: number, b?: number) =>
-  a === undefined ? b : b === undefined ? a : Math.min(a, b)
-
 /**
  * Keeps the calls following the items and the Later clock: worked out
- * again as the lists change, as the next Later wakes by its time, and as
- * a Thread at work gets stuck (`nextStuck`), and only then. The calls are
+ * again as the lists change and as the next Later wakes by its time, and
+ * only then: a Task's engine says when it is stuck. The calls are
  * set anew after every change of the items, so what reads both may listen
  * to the calls alone, and hears once, with both new. A Pane that calls
  * and is no Task calls as one: the bar's Mark shows it among the loudest
@@ -283,8 +279,7 @@ export function followCalls({ items, panes, calls }: Stores): () => void {
           ? was
           : attention,
     })
-    // It moves too as a Thread at work gets stuck, so its Mark shows it.
-    const next = soonest(nextWake(lists, now), nextStuck(lists, now))
+    const next = nextWake(lists, now)
     if (next !== undefined)
       timer = setTimeout(() => work(Date.now()), wakeAfter(next))
   }

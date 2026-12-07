@@ -579,7 +579,11 @@ PR.
   `agents.toml` by the engine's one watcher, reads the setting as the
   file changes, and looks at every Task as it starts and as that
   setting changes. A Task none was ever said of is open; a
-  moved Task carries no `stands`, and is said again where it comes. The
+  moved Task carries no `stands`, and is said again where it comes. One
+  put off says what it does all the same (`Stands.does`, working or
+  asking), as a Later outranks both; and after a mark of its Person's
+  the window draws ahead (seen, archived, unarchived, Later) the Task is
+  said even where it stood, so the word always answers the mark. The
   window keeps the answer in its list, makes the Task's mark of it
   (`markSaid` in `client/ui/src/status.ts`) and reads where it stands
   (`standOf`): at work, asking, done, failed, held by its Plan, woken,
@@ -589,7 +593,8 @@ PR.
   off, back out of the archive, or seen of the turn that called, draws
   the row ahead on its way and as it is heard (`sent.ts`, `ahead` in
   `list.ts`), so the row moves under the click, and the engine's word
-  wins a moment later (decision 4). A Task its engine says nothing of,
+  wins a moment later (decision 4). Marked unread, or its waking seen,
+  it waits for that word. A Task its engine says nothing of,
   as one older than the word, rests and is open.
 - **What a Task at work shows.** A usage limit that holds it, that it
   said nothing for three minutes, that its Harness compacts, or what

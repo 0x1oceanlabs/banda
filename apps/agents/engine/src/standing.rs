@@ -67,6 +67,17 @@ pub enum Calls {
     Held,
 }
 
+/// What a Task put off does while it sleeps.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export, export_to = "agents/")]
+pub enum Does {
+    /// A Question waits for its answer.
+    Asking,
+    /// Its Agent is at work.
+    Working,
+}
+
 /// Where a Task stands, and why when it is its Person's turn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "agents/")]
@@ -75,6 +86,12 @@ pub struct Stands {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub calls: Option<Calls>,
+    /// What one put off does all the same: a Later outranks its work and
+    /// its Question, so `stand` says neither, and its Mark and what may
+    /// be done with it need them, as "When it's done" and quitting.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub does: Option<Does>,
 }
 
 impl Stands {
@@ -83,20 +100,22 @@ impl Stands {
         Stands {
             stand: Stand::Turn,
             calls: Some(calls),
+            does: None,
         }
     }
 
     /// At `stand`, where nothing calls its Person.
     pub const fn at(stand: Stand) -> Stands {
-        Stands { stand, calls: None }
+        Stands {
+            stand,
+            calls: None,
+            does: None,
+        }
     }
 }
 
 /// Where a Task none was said of stands.
-const OPEN: Stands = Stands {
-    stand: Stand::Open,
-    calls: None,
-};
+const OPEN: Stands = Stands::at(Stand::Open);
 
 /// Where `thread` stands at `now`; `holds` is whether `agents.toml` keeps
 /// a Task whose Plan waits for its Person theirs. A Later comes first:
@@ -107,7 +126,15 @@ const OPEN: Stands = Stands {
 /// decision 1).
 pub fn stands(thread: &ListedThread, now: i64, holds: bool) -> Stands {
     if (thread.later.as_ref()).is_some_and(|later| asleep(later, now)) {
-        return Stands::at(Stand::Later);
+        let does = match (thread.asking.is_empty(), thread.works()) {
+            (false, _) => Some(Does::Asking),
+            (true, true) => Some(Does::Working),
+            (true, false) => None,
+        };
+        return Stands {
+            does,
+            ..Stands::at(Stand::Later)
+        };
     }
     if thread.is_archived() {
         return Stands::at(Stand::Archived);
@@ -236,6 +263,16 @@ enum Which {
     Some(Vec<ThreadId>),
 }
 
+/// The marks of its Person's after which a Task is said where it stands
+/// even where it stood: the window draws these ahead of the word (ADR
+/// 0169, decision 4), and the word is what puts its row right.
+const ANSWERED: [&str; 4] = [
+    "thread.seen",
+    "thread.archived",
+    "thread.unarchived",
+    "thread.later",
+];
+
 /// Says where the Project's Tasks stand as they move (ADR 0169, decision
 /// 2). After each change that may move one, once it is kept, it works out
 /// where the Tasks that change was about stand, and says those that moved
@@ -243,7 +280,8 @@ enum Which {
 /// it stands after it. As it starts, and when `agents.toml` in `config`
 /// changes what holds a Task, it looks at them all. With no folder, an
 /// engine that keeps no settings, a Plan that waits holds. It stops with
-/// its Project.
+/// its Project. A Task its Person marked is said again though it stands
+/// where it stood ([`ANSWERED`]).
 pub async fn watch(mut heard: Listener, config: Option<PathBuf>) {
     let holds_now = || config.as_deref().is_none_or(sending::waits_in_inbox);
     let mut settings = match (heard.project(), config.as_deref()) {
@@ -252,6 +290,7 @@ pub async fn watch(mut heard: Listener, config: Option<PathBuf>) {
     };
     let mut holds = holds_now();
     let mut which = Which::All;
+    let mut again: Vec<ThreadId> = Vec::new();
     let mut through: Option<i64> = None;
     loop {
         let Some(project) = heard.project() else {
@@ -262,12 +301,14 @@ pub async fn watch(mut heard: Listener, config: Option<PathBuf>) {
         let said = if which == Which::Some(Vec::new()) {
             Ok(())
         } else {
-            let (now, look) = (now_ms(), which.clone());
-            match project.read(move |sql| moved(sql, &look, now, holds)).await {
+            let (now, look, marked) = (now_ms(), which.clone(), again.clone());
+            let read = move |sql: &Connection| moved(sql, &look, &marked, now, holds);
+            match project.read(read).await {
                 Ok(moved) if moved.is_empty() => Ok(()),
                 Ok(_) => {
-                    let which = which.clone();
-                    project.write(move |tx| say(tx, &which, holds)).await
+                    let (which, again) = (which.clone(), again.clone());
+                    let say = move |tx: &mut Tx<'_>| say(tx, &which, &again, holds);
+                    project.write(say).await
                 }
                 Err(error) => Err(error),
             }
@@ -288,6 +329,7 @@ pub async fn watch(mut heard: Listener, config: Option<PathBuf>) {
         // Until the next change, and all that came with it, or a change
         // of the settings: one of what holds a Task may move them all.
         let mut about = Vec::new();
+        again.clear();
         let mut next = tokio::select! {
             next = heard.next() => Ok(next),
             () = changed(&mut settings) => Err(()),
@@ -306,6 +348,12 @@ pub async fn watch(mut heard: Listener, config: Option<PathBuf>) {
             match next {
                 Ok(Ok(Some(event))) => {
                     through = Some(event.seq);
+                    if ANSWERED.contains(&event.kind.as_str())
+                        && let Some(task) = event.subject.as_deref()
+                        && let Ok(task) = task.parse()
+                    {
+                        again.push(task);
+                    }
                     about.push(event.subject);
                 }
                 Ok(Ok(None) | Err(_)) => return,
@@ -322,11 +370,13 @@ pub async fn watch(mut heard: Listener, config: Option<PathBuf>) {
 }
 
 /// The Tasks of `which` that stand at `now` elsewhere than was last said
-/// of them, each with its Agent and where it stands. One none was said of
-/// is open, so a new Task is none of them until it moves.
+/// of them, and those of `again` wherever they stand, each with its Agent
+/// and where it stands. One none was said of is open, so a new Task is
+/// none of them until it moves.
 fn moved(
     sql: &Connection,
     which: &Which,
+    again: &[ThreadId],
     now: i64,
     holds: bool,
 ) -> Result<Vec<(ThreadId, AgentId, Stands)>, Error> {
@@ -345,16 +395,17 @@ fn moved(
     for thread in listed {
         let id = thread.thread.id;
         let stands = stands(&thread, now, holds);
-        if said(sql, id)?.unwrap_or(OPEN) != stands {
+        if again.contains(&id) || said(sql, id)?.unwrap_or(OPEN) != stands {
             moved.push((id, thread.agent, stands));
         }
     }
     Ok(moved)
 }
 
-/// Says each Task of `which` that moved, and keeps what it said.
-fn say(tx: &mut Tx<'_>, which: &Which, holds: bool) -> Result<(), Error> {
-    for (thread, agent, stands) in moved(tx.sql(), which, tx.now(), holds)? {
+/// Says each Task of `which` that moved, and each of `again`, and keeps
+/// what it said.
+fn say(tx: &mut Tx<'_>, which: &Which, again: &[ThreadId], holds: bool) -> Result<(), Error> {
+    for (thread, agent, stands) in moved(tx.sql(), which, again, tx.now(), holds)? {
         tx.sql().execute(
             "UPDATE agents_threads SET stands = ?2 WHERE id = ?1",
             params![thread, store::json(&stands)?],
