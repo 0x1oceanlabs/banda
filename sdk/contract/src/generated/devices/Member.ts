@@ -24,6 +24,7 @@ added_at: number,
 /**
  * Where its door is served beyond its loopback, as it last said in
  * the network's log: each as `https://name[:port]`; none before it
- * said, as for a machine with no door served.
+ * said, as for a machine with no door served, and from an engine
+ * from before the log said doors.
  */
-doors: Array<string>, };
+doors?: Array<string>, };

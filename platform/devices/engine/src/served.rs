@@ -156,7 +156,7 @@ const SERVE_WAIT: Duration = Duration::from_secs(20);
 /// How long the door is let be before it is asked again: while on, to
 /// serve it again where it was taken down, or to find a refusal gone;
 /// while off, a take-down that failed.
-const SERVE_AGAIN: Duration = Duration::from_secs(5 * 60);
+pub(crate) const SERVE_AGAIN: Duration = Duration::from_secs(5 * 60);
 
 /// What this Banda served on the tailnet, kept in its state so a run
 /// after takes down only that: the tailnet's HTTPS port, and the loopback

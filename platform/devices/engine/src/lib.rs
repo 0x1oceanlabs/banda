@@ -318,6 +318,9 @@ struct Kept {
     /// Where the door is served beyond loopback, as Tailscale last said;
     /// none before it answered.
     doors: Mutex<Option<Vec<String>>>,
+    /// The machines that sign for the network, as the log has them: said
+    /// anew only as they change.
+    members: watch::Sender<Vec<Member>>,
 }
 
 /// This machine's host key and the devices it paired, as the engine holds
@@ -351,6 +354,7 @@ impl Paired {
                 .unwrap_or_default()
         };
         let known = read_through(log.read(), &host_key, machines);
+        let members = members_of(log.read(), &host_key);
         // Guests that do not read are let go of: each is asked for again.
         let guests_file = state.join(GUESTS);
         let guests = read_or_none(&guests_file);
@@ -375,6 +379,7 @@ impl Paired {
             serving: watch::channel(served::Serving::default()).0,
             served_file: state.join(SERVED),
             doors: Mutex::new(None),
+            members: watch::channel(members).0,
         })))
     }
 
@@ -386,19 +391,25 @@ impl Paired {
             return;
         };
         let (file, told) = (self.0.served_file.clone(), self.0.serving.clone());
+        // Heard from before the serving starts, so its first word is not
+        // missed.
+        let serving = told.subscribe();
         tokio::spawn(served::keep(door, file, wanted, https, told));
-        tokio::spawn(self.clone().say_where(door));
+        tokio::spawn(self.clone().say_where(door, serving));
     }
 
     /// Keeps the network's log saying where this machine's door, on
     /// loopback `door`, is served (ADR 0164, decision 8): asked of
-    /// Tailscale as the door's serving settles ([`served::keep`]), and said
-    /// again where the log says otherwise, as after this machine joined a
-    /// network. What Tailscale does not answer changes nothing said.
-    async fn say_where(self, door: u16) {
-        let mut serving = self.0.serving.subscribe();
-        let mut kept = self.0.kept.subscribe();
-        let mut asks = true;
+    /// Tailscale once the door's serving has settled for this run
+    /// ([`served::keep`]), as it settles again, and in a while, as a door
+    /// may be served or taken down by hand; and said again where the log
+    /// says otherwise, as after this machine joined a network. What
+    /// Tailscale does not answer changes nothing said.
+    async fn say_where(self, door: u16, mut serving: watch::Receiver<served::Serving>) {
+        let mut members = self.0.members.subscribe();
+        // Before the serving's first word, the door may go to the last
+        // run's port still.
+        let mut asks = false;
         loop {
             let settled = !serving.borrow_and_update().pending;
             if asks && settled {
@@ -407,7 +418,7 @@ impl Paired {
                 }
                 asks = false;
             }
-            kept.borrow_and_update();
+            members.borrow_and_update();
             let saying = self.clone();
             if let Err(refusal) = written(move || saying.say_doors()).await {
                 tracing::warn!(why = %refusal.message, "this machine's doors are not in its log");
@@ -417,7 +428,8 @@ impl Paired {
                     Ok(()) => asks = true,
                     Err(_) => return,
                 },
-                changed = kept.changed() => if changed.is_err() { return },
+                changed = members.changed() => if changed.is_err() { return },
+                () = tokio::time::sleep(served::SERVE_AGAIN) => asks = true,
             }
         }
     }
@@ -439,9 +451,12 @@ impl Paired {
         let host_key = self.host_key_text();
         let said = {
             let log = self.0.log.lock().unwrap();
+            // The Person's gestures keep the log's other half: a machine
+            // whose doors change over and over fills none of it.
+            let room = log.entries().len() < log::DOORS_UNTIL;
             (log.read().signing())
                 .find(|one| one.key == host_key)
-                .map(|one| one.doors == doors)
+                .map(|one| one.doors == doors || !room)
         };
         match said {
             Some(false) => self.record(None, log::Does::Doors { doors }),
@@ -603,7 +618,7 @@ impl Paired {
     /// as `name` or `name:port`: where a page this machine serves may
     /// connect besides its own door.
     pub fn other_doors(&self) -> Vec<String> {
-        let mut doors: Vec<String> = (self.machines().iter())
+        let mut doors: Vec<String> = (self.0.members.borrow().iter())
             .filter(|one| !one.here)
             .flat_map(|one| &one.doors)
             .filter_map(|door| door_host(door))
@@ -953,6 +968,14 @@ impl Paired {
             let _ = self.0.pushes.keep(*device, None);
         }
         self.0.kept.send_modify(|kept| *kept += 1);
+        let members = members_of(log.read(), &host_key);
+        self.0.members.send_if_modified(|said| {
+            let changed = *said != members;
+            if changed {
+                *said = members;
+            }
+            changed
+        });
         Ok(!lost.is_empty())
     }
 
@@ -963,17 +986,7 @@ impl Paired {
 
     /// The machines that sign for the network, the first first.
     fn machines(&self) -> Vec<Member> {
-        let host_key = self.host_key_text();
-        let log = self.0.log.lock().unwrap();
-        (log.read().signing())
-            .map(|one| Member {
-                here: one.key == host_key,
-                host_key: one.key.clone(),
-                name: one.name.clone(),
-                added_at: one.added_at,
-                doors: one.doors.clone(),
-            })
-            .collect()
+        self.0.members.borrow().clone()
     }
 
     /// The network's log, as this machine has it.
@@ -1116,6 +1129,12 @@ impl Paired {
                 // One too long for an entry pairs again.
                 let _ = theirs.append(&self.0.host, at, one.added_by, does);
             }
+            // Where its door is served, so the log it answers, which the
+            // network's other machines take, says it already.
+            let doors = self.0.doors.lock().unwrap().clone().unwrap_or_default();
+            if !doors.is_empty() {
+                let _ = theirs.append(&self.0.host, now_ms(), None, log::Does::Doors { doors });
+            }
             let file = self.0.state.join(log::FILE);
             std::fs::copy(&file, file.with_extension(left(now_ms()))).map_err(internal)?;
             theirs.keep().map_err(internal)?;
@@ -1149,6 +1168,20 @@ impl Paired {
         self.0.kept.send_modify(|kept| *kept += 1);
         Ok(())
     }
+}
+
+/// The machines that sign for the network `read` is, the first first, as
+/// this machine of `host_key` says them.
+fn members_of(read: &log::Read, host_key: &str) -> Vec<Member> {
+    (read.signing())
+        .map(|one| Member {
+            here: one.key == host_key,
+            host_key: one.key.clone(),
+            name: one.name.clone(),
+            added_at: one.added_at,
+            doors: one.doors.clone(),
+        })
+        .collect()
 }
 
 /// The devices `read` has, as this machine of `host_key` says them, each
@@ -1760,8 +1793,10 @@ pub struct Member {
     pub added_at: i64,
     /// Where its door is served beyond its loopback, as it last said in
     /// the network's log: each as `https://name[:port]`; none before it
-    /// said, as for a machine with no door served.
+    /// said, as for a machine with no door served, and from an engine
+    /// from before the log said doors.
     #[serde(default)]
+    #[ts(optional, as = "Option<Vec<String>>")]
     pub doors: Vec<String>,
 }
 
@@ -1963,10 +1998,7 @@ impl DevicesModule {
     }
 
     async fn members(&self, _: Call, _: Nothing) -> Result<Stream, Refusal> {
-        let paired = self.paired.clone();
-        Ok(watching_as(self.paired.0.kept.subscribe(), move |_| {
-            serde_json::to_value(paired.machines()).ok()
-        }))
+        Ok(watching(self.paired.0.members.subscribe()))
     }
 
     async fn hand(&self, _: Call, hand: Hand) -> Result<PairedDevice, Refusal> {
@@ -2689,17 +2721,25 @@ mod tests {
             host_key: mac.host_key_text(),
             name: "m1pro".to_owned(),
         };
+        let members = arc.0.members.subscribe();
         let joining = mac.join(arc.admit(admit, None).unwrap(), None).unwrap();
-        assert!(mac.machines()[1].doors.is_empty());
-        mac.say_doors().unwrap();
         assert_eq!(mac.machines()[1].doors, [door("m1pro")]);
+        let had = mac.entries().len();
+        mac.say_doors().unwrap();
+        assert_eq!(mac.entries().len(), had, "said as it joined");
         assert_eq!(
             mac.other_doors(),
             ["arc.example.ts.net", "b.example.ts.net"]
         );
         arc.take(joining.entries).unwrap();
-        arc.take(mac.entries()).unwrap();
         assert_eq!(arc.other_doors(), ["m1pro.example.ts.net"]);
+        // The members are said anew as a machine comes, and not as a
+        // device does.
+        assert!(members.has_changed().unwrap());
+        let members = arc.0.members.subscribe();
+        let phone = URL_SAFE_NO_PAD.encode([9; 32]);
+        arc.add(add(&phone, "Phone"), None).unwrap();
+        assert!(!members.has_changed().unwrap());
         let members = arc.machines();
         assert!(members[0].here && !members[1].here);
         assert_eq!(members[1].doors, [door("m1pro")]);

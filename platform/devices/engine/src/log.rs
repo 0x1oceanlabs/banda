@@ -68,6 +68,11 @@ pub(crate) enum Does {
 /// The most doors a machine says: more are not read.
 pub(crate) const DOORS_MOST: usize = 8;
 
+/// How long a log may be for a machine to say its doors in it still: a
+/// machine writes those by itself, and the rest is left to what the
+/// Person does.
+pub(crate) const DOORS_UNTIL: usize = ENTRIES_MOST / 2;
+
 /// The doors of `doors` a machine may say, each once, in their order: an
 /// https address with no path, and [`DOORS_MOST`] at most.
 pub(crate) fn doors_said(doors: Vec<String>) -> Vec<String> {
@@ -403,6 +408,10 @@ impl Log {
         let text = serde_json::to_string(&body).expect("a body is plain JSON");
         if text.len() > BODY_MOST {
             return Err(refused("an entry of the network's log is too long"));
+        }
+        // One more than a log holds, no other machine would take.
+        if self.entries.len() >= ENTRIES_MOST {
+            return Err(refused("the network's log is full"));
         }
         let signature = URL_SAFE_NO_PAD.encode(host.sign(&signed(&text)));
         let entry = Entry {
@@ -760,11 +769,11 @@ mod tests {
             let last = entries.last_mut().unwrap();
             last.body = last.body.replace(
                 r#"{"does":"remove","key":"k"}"#,
-                r#"{"does":"rename","name":"n"}"#,
+                r#"{"does":"from_a_later_banda","what":"k"}"#,
             );
             last.signature = URL_SAFE_NO_PAD.encode(host.sign(&signed(&last.body)));
         });
-        assert!(log.entries[1].body.contains("rename"));
+        assert!(log.entries[1].body.contains("from_a_later_banda"));
         log.write(&host, 3, None, add(&joined(1))).unwrap();
         assert!(log.entries[2].body.contains(&log.entries[1].hash()));
         assert_eq!(log.read().devices.len(), 1);

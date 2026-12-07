@@ -338,10 +338,11 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
     let at_door = match crate::page::Page::find(&pipe.program, from_checkout()) {
         Some(page) => {
             tracing::info!(files = %page.root().display(), "the door serves the window's page");
-            // It may connect to the other machines its devices were
-            // handed, besides this door.
-            let handed = paired.clone();
-            let page = page.connecting(move || handed.other_doors());
+            // It may connect to the other machines of its network, at
+            // the doors each says, and to those its devices were handed,
+            // besides this door.
+            let others = paired.clone();
+            let page = page.connecting(move || others.other_doors());
             at_door.merge(page.router(says))
         }
         None => at_door.route("/", axum::routing::get(says)),
