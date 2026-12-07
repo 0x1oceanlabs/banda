@@ -395,9 +395,10 @@ export type Listed = {
    * its Plan or a failed turn keeps its Person's. */
   waitsOn?: readonly { label: string; since: number }[]
   /** Where its engine says it stands, and why when it is its Person's
-   * turn (ADR 0169): `standOf` reads it. None from an engine that does
-   * not say it, and while a mark of its Person's is on its way or was
-   * just heard: then `standOf` works it out, until the engine says. */
+   * turn (ADR 0169): `standOf` reads it of a thing at rest. None from an
+   * engine that does not say it, and while a mark of its Person's is on
+   * its way or was just heard: then `standOf` works it out, until the
+   * engine says. */
   stands?: Stands
   /** The pull requests it links, the most urgent first, as the pulls App
    * lists them (ADR 0076): its card shows them on line 2's right (ADR

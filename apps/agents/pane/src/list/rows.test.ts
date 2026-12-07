@@ -314,20 +314,25 @@ test("the turn Claude went on with after a Crew calls with the Crew's end, and n
   expect(listedOf(thread({ latest }), "Claude").calls).toBe("Hi")
 })
 
-test("a row carries where its engine says the Task stands, and is held as that says (ADR 0169)", () => {
+test("a row carries where its engine says the Task stands, and says what its step needs where that is its Person's turn (ADR 0169)", () => {
   const planned = thread({
     plan: [{ text: "Amend it", state: "waits", needs: "Read #1" }],
   })
-  // The engine's word, not `agents.toml` as this window reads it.
+  // The engine's word goes with the row; held stays what this window
+  // works out, for where that word is not read.
   const open = { ...planned, stands: { stand: "open" as const } }
   const row = listedOf(open, "Claude", undefined, true)
-  expect([row.stands, row.held]).toEqual([{ stand: "open" }, undefined])
-  const held = {
-    ...planned,
-    stands: { stand: "turn" as const, calls: "held" as const },
+  expect([row.stands, row.held, row.calls]).toEqual([
+    { stand: "open" },
+    true,
+    undefined,
+  ])
+  // Its Person's turn as the engine says, whatever calls them: the row
+  // says what the step needs, woken too.
+  for (const calls of ["held", "woke"] as const) {
+    const turn = { ...planned, stands: { stand: "turn" as const, calls } }
+    expect(listedOf(turn, "Claude").calls, calls).toBe("Read #1")
   }
-  const kept = listedOf(held, "Claude")
-  expect([kept.held, kept.calls]).toEqual([true, "Read #1"])
   // An engine that says none: as this window works it out.
   expect(listedOf(planned, "Claude")).not.toHaveProperty("stands")
 })

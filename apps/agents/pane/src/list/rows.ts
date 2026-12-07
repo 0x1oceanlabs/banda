@@ -99,11 +99,13 @@ export function listedOf(
   const { latest } = thread
   const planned = progress(thread.plan)
   const waits = waitsOn(thread)?.map(({ label, since }) => ({ label, since }))
-  // Held by a step that waits: as the engine says where it says where
-  // the Task stands (ADR 0169), or by `agents.toml` as this window reads
-  // it for one that does not.
+  // Held by a step that waits, as this window works it out: `standOf`
+  // reads the engine's word before it, where the Task carries one (ADR
+  // 0169). Its row says what the step needs wherever the engine keeps it
+  // its Person's, whatever else calls them.
   const { stands } = thread
-  const held = stands ? stands.calls === "held" : holds && planned?.waits
+  const held = holds && planned?.waits
+  const needs = planned?.waits && (stands ? stands.stand === "turn" : held)
   const calls =
     mark === "asking"
       ? thread.asking[0] && headline(thread.asking[0].title)
@@ -113,7 +115,7 @@ export function listedOf(
           ? (endedOf(thread) ?? latest?.note)
           : // Held at rest by a step that waits, it says what the step
             // needs, as a Question says its title.
-            held && mark === "rest"
+            needs && mark === "rest"
             ? waiting(thread.plan)?.needs
             : undefined
   const asker = mark === "asking" ? thread.asking[0]?.asker : undefined

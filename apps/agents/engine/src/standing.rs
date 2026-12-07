@@ -1,10 +1,11 @@
 //! Where a Task stands for its Person, and what of it calls them, said
 //! once (ADR 0169, decision 1): its turn, open, at work, waiting on a
-//! fact (ADR 0168), put off until Later, or archived. The bar's counts read it (`counts.rs`); the
-//! window still works out the same by its own rule (`standOf` in its
-//! `status.ts`), and `apps/agents/counted.json` holds the two equal until
-//! it reads this one. [`stands`] is pure: the caller brings the Task as
-//! listed, the time and the setting.
+//! fact (ADR 0168), put off until Later, or archived. The bar's counts
+//! read it (`counts.rs`); the window reads it of a Task at rest and works
+//! out the rest by its own rule (`standOf` in its `status.ts`), which
+//! `apps/agents/counted.json` holds equal to this one until it goes.
+//! [`stands`] is pure: the caller brings the Task as listed, the time and
+//! the setting.
 //!
 //! The engine says each change by `thread.stands` (decision 2):
 //! [`watch`] hears what may move a Task, and once that change is kept it
@@ -204,6 +205,14 @@ pub fn moves() -> EventFilter {
 /// written, and reads it only when that changed.
 const LOOK: Duration = Duration::from_secs(5);
 
+/// How long after a failure the engine tries to say it again.
+const AGAIN: Duration = Duration::from_secs(1);
+
+/// How long after `agents.toml` was written it is read at each look: a
+/// look may come while it is being written, and a second write within
+/// the clock's tick shows no later time.
+const FRESH: Duration = Duration::from_secs(30);
+
 /// `agents.toml`'s `waits-in-inbox` in a folder of settings, read again
 /// only as the file changes. With no folder, an engine that keeps no
 /// settings, a Plan that waits holds.
@@ -232,8 +241,11 @@ impl Holds {
         let written = std::fs::metadata(file)
             .and_then(|file| file.modified())
             .ok();
-        if self.holds.is_some() && written == self.written {
-            return (self.holds.unwrap_or(true), false);
+        let fresh = written.is_some_and(|at| at.elapsed().is_ok_and(|ago| ago < FRESH));
+        if let (Some(holds), false) = (self.holds, fresh)
+            && written == self.written
+        {
+            return (holds, false);
         }
         self.written = written;
         let holds = sending::waits_in_inbox(config);
@@ -270,15 +282,20 @@ pub async fn watch(mut heard: Listener, config: Option<PathBuf>) {
         // Read first: most changes move no Task, and then nothing is
         // written; and with no Task to look at, nothing is read.
         if which != Which::Some(Vec::new()) {
-            let (now, look) = (now_ms(), which.clone());
+            let (now, look, say_of) = (now_ms(), which.clone(), which.clone());
             let moved = project.read(move |sql| moved(sql, &look, now, holds)).await;
             let said = match moved {
                 Ok(moved) if moved.is_empty() => Ok(()),
-                Ok(_) => project.write(move |tx| say(tx, &which, holds)).await,
+                Ok(_) => project.write(move |tx| say(tx, &say_of, holds)).await,
                 Err(error) => Err(error),
             };
+            // Not said: the same Tasks are looked at again, and the facts
+            // that moved them are not acked, so none stays said wrongly.
             if let Err(error) = said {
                 tracing::warn!(%error, "where the Tasks stand was not said");
+                drop(project);
+                tokio::time::sleep(AGAIN).await;
+                continue;
             }
         }
         drop(project);
