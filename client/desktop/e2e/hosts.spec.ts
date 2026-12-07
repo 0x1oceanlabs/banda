@@ -2725,7 +2725,7 @@ async function settingsScrolledTo(target: Locator) {
 test("Settings → Machines: this machine names itself, arc is renamed on arc, tested, away, removed, and added again, numbered past a name and an icon shown", async () => {
   test.setTimeout(shots ? 300_000 : 180_000)
   arc = newArc()
-  await seed(arc)
+  const project = await seed(arc)
   // Banda's own, as a Person's PATH would have it there: Add's Connect
   // and the window find it with no `banda` in hosts.toml.
   writeFileSync(
@@ -3042,12 +3042,16 @@ test("Settings → Machines: this machine names itself, arc is renamed on arc, t
       )
     })
     .toBe(true)
+  // arc ended the session this window had, as its device is another there
+  // now: the window pairs anew and hears arc on, a Thread started there
+  // after the join too.
   await expect(header).toContainText("Cloud 2")
+  send(arc, project, "After the network")
   await expect(
     sidebarOf(page)
       .getByRole("group", { name: "Cloud 2", exact: true })
-      .getByText("Bench window tests")
-  ).toBeVisible()
+      .getByText("After the network")
+  ).toBeVisible({ timeout: 20_000 })
 
   // Two acts at once in its row: a Test main holds, and an address
   // refused meanwhile. The refusal ends first and the Test runs on, so

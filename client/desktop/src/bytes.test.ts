@@ -104,6 +104,7 @@ const hostsLayer = ({
     current: Effect.die("unused"),
     changes: Stream.die("unused"),
     start: () => Effect.die("unused"),
+    pair: () => Effect.die("unused"),
     add: () => Effect.die("unused"),
     set: () => Effect.die("unused"),
     remove: () => Effect.die("unused"),
