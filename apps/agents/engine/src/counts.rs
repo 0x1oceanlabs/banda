@@ -526,6 +526,16 @@ mod tests {
         };
         assert_eq!(counted(&seen, 20, true), Some(CountedAs::Held));
         assert_eq!(counted(&seen, 20, false), None);
+        // Not held, it waits on what it waits on (ADR 0168, decision 1).
+        let mut waiting = seen.clone();
+        waiting.waits = vec![crate::model::WaitsOn {
+            source: "pulls".into(),
+            subject: "https://github.com/o/r/pull/7".into(),
+            label: "#7".into(),
+            since: 15,
+        }];
+        assert_eq!(counted(&waiting, 20, false), Some(CountedAs::WaitsOn));
+        assert_eq!(counted(&waiting, 20, true), Some(CountedAs::Held));
         let project = ProjectId::new();
         let projects = [ProjectThreads {
             project,

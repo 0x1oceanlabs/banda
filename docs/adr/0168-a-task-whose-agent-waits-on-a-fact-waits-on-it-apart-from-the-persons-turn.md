@@ -38,10 +38,15 @@ _decided_.
 1. **A fifth place: Waits on** (_decided_). A Task stands **Waits on**
    when all of these hold:
    - no turn of it runs, and no sub-agent or Crew of it works;
-   - nothing calls its Person: no Question, its latest turn did not fail,
-     no step of its Plan waits for them (ADR 0163), it did not wake from a
-     Later by itself;
+   - nothing calls its Person: it is not their turn, for a Question, a
+     turn that failed, or ended and did not go into the wait, that they
+     have not seen, a wake from Later, or a step of its Plan that holds it there (ADR 0163);
    - it waits on at least one fact (ADR 0159), kept in `agents_waits`.
+
+   So a Task whose failed turn its Person has seen, or whose Plan's step
+   waits for them where `agents.toml` does not hold it in Your turn,
+   still waits on what it waits on: news still opens its Agent's turn
+   (_amended_ by Roma on 2026-12-07; it stood Open before).
 
    A Later the Person or the Agent put on it, and the Archive, come first,
    as today. Its turn that ended calls no one: no sound, no notice, no
