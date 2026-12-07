@@ -436,12 +436,30 @@ pub struct Done {
 }
 
 /// What `git.folder_for` is asked: commits of the folder a Thread moves
-/// from, each named whole.
+/// from, each named whole, and whether it works in a Copy there.
 #[derive(Clone, Debug, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "git/")]
 pub struct FolderAsk {
     #[serde(default)]
     pub commits: Vec<String>,
+    /// The Thread works in a Copy where it leaves (ADR 0145).
+    #[serde(default)]
+    pub copied: bool,
+}
+
+/// Why a Thread's work goes into a Copy of the folder it moves to (ADR
+/// 0150, decision 1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export, export_to = "git/")]
+pub enum IntoCopy {
+    /// It worked in a Copy where it left.
+    Had,
+    /// This folder has changes of its own, or a command of Banda's writes
+    /// in it now.
+    Busy,
+    /// Its Project starts its Tasks in Copies.
+    Starts,
 }
 
 /// What a Project's folder is to a move (ADR 0116, decision 8).
@@ -451,7 +469,8 @@ pub struct FolderFor {
     /// Whether it is a git repository.
     pub git: bool,
     /// Whether nothing in it is changed and not committed, and no command
-    /// of Banda's writes in it now.
+    /// of Banda's writes in it now. A carrier reads `into_copy` for what
+    /// it means to a move; this, only of an older engine (grace, #2453).
     pub free: bool,
     /// `HEAD` and the commits before it on its own line, the newest
     /// first, then its remotes' branches, as commits: what a folder it
@@ -460,10 +479,15 @@ pub struct FolderFor {
     /// The commits asked for that it has.
     pub has: Vec<String>,
     /// Whether what starts in its Project starts in a Copy (ADR 0145,
-    /// decision 1): a Task that arrives there works in one too (ADR
-    /// 0150, decision 1).
+    /// decision 1); read as `free` is.
     #[serde(default)]
     pub in_copy: bool,
+    /// Where a Thread's work goes here, when it goes, as it has some of
+    /// `commits`: into a Copy of this folder, and why; none for the folder
+    /// itself. The one rule both the window's look and the carrier read.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub into_copy: Option<IntoCopy>,
 }
 
 /// What `git.pack_folder` is asked: the move, the Thread whose snapshot

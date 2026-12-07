@@ -20,7 +20,9 @@
 //! for, and runs as their own git does.
 
 use crate::checkpoint;
-use crate::model::{FolderAsk, FolderFor, PackFolder, PackedFolder, UnpackFolder, UnpackedFolder};
+use crate::model::{
+    FolderAsk, FolderFor, IntoCopy, PackFolder, PackedFolder, UnpackFolder, UnpackedFolder,
+};
 use crate::repo::{Repo, in_way};
 use crate::run::Opts;
 use banda_kernel::{Call, Error, ModuleProject, Refusal};
@@ -91,7 +93,7 @@ async fn sha256(path: PathBuf) -> Result<(u64, String), Error> {
 pub async fn folder_for(
     project: &ModuleProject,
     busy: bool,
-    FolderAsk { commits }: FolderAsk,
+    FolderAsk { commits, copied }: FolderAsk,
 ) -> Result<FolderFor, Refusal> {
     let Some(repo) = Repo::find(project).await? else {
         return Ok(FolderFor {
@@ -100,6 +102,7 @@ pub async fn folder_for(
             tips: Vec::new(),
             has: Vec::new(),
             in_copy: false,
+            into_copy: None,
         });
     };
     let mut has = Vec::new();
@@ -126,13 +129,31 @@ pub async fn folder_for(
         }
     }
     let free = !busy && repo.porcelain().await?.files.is_empty();
+    let in_copy = project.starts_in_copy();
+    let into_copy = (!has.is_empty())
+        .then(|| into_copy(copied, free, in_copy))
+        .flatten();
     Ok(FolderFor {
         git: true,
         free,
         tips,
         has,
-        in_copy: project.starts_in_copy(),
+        in_copy,
+        into_copy,
     })
+}
+
+/// Why a Thread's work that goes here goes into a Copy, if it does (ADR
+/// 0150, decision 1): it was in one, or it would meet this folder's own
+/// changes, or this Project starts its Tasks in one.
+fn into_copy(copied: bool, free: bool, starts_in_copy: bool) -> Option<IntoCopy> {
+    if copied {
+        Some(IntoCopy::Had)
+    } else if !free {
+        Some(IntoCopy::Busy)
+    } else {
+        starts_in_copy.then_some(IntoCopy::Starts)
+    }
 }
 
 /// Keeps the folder as it is now as `thread`'s snapshot, and writes move
@@ -360,6 +381,15 @@ async fn went_another_way(repo: &Repo, branch: &str, head: &str) -> Result<(), R
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn work_goes_into_a_copy_as_it_was_in_one_then_as_the_folder_is_busy_then_as_its_project_starts_in_one()
+     {
+        assert_eq!(into_copy(true, false, true), Some(IntoCopy::Had));
+        assert_eq!(into_copy(false, false, true), Some(IntoCopy::Busy));
+        assert_eq!(into_copy(false, true, true), Some(IntoCopy::Starts));
+        assert_eq!(into_copy(false, true, false), None);
+    }
 
     #[test]
     fn a_commit_is_named_whole_and_a_snapshot_by_its_threads_id() {
