@@ -2,6 +2,7 @@
 //! GitHub last said, and which Agent is which Thread's.
 
 use crate::model::{By, Linked, PullRef, Snapshot, State};
+use crate::watch;
 use banda_kernel::{Error, Participant, Tx};
 use rusqlite::{Connection, OptionalExtension, params};
 
@@ -56,34 +57,6 @@ pub struct Row {
     pub url: String,
     pub by: By,
     pub auto_fix: bool,
-}
-
-/// Asks that `thread` wait on `pull`, or `waits` no longer: `watch.asked`
-/// or `watch.ended` about the pull request, which the Tasks hear. They
-/// keep who waits, and say so (`watched`).
-pub fn ask(
-    tx: &mut Tx<'_>,
-    author: Participant,
-    thread: &str,
-    pull: &PullRef,
-    waits: bool,
-) -> Result<(), Error> {
-    let kind = if waits { "watch.asked" } else { "watch.ended" };
-    // What the Task calls the wait where it shows it (ADR 0168).
-    let label = format!("#{}", pull.number);
-    let asked = serde_json::json!({ "thread": thread, "waits": waits, "label": label });
-    tx.emit(kind, VERSION, Some(&pull.url()), author, &asked)?;
-    Ok(())
-}
-
-/// Keeps what the Tasks said: `thread` waits on `pull`, or no longer.
-pub fn watched(sql: &Connection, thread: &str, pull: &PullRef, waits: bool) -> Result<(), Error> {
-    sql.execute(
-        "UPDATE pulls_links SET auto_fix = ?5
-         WHERE thread = ?1 AND host = ?2 AND repo = ?3 AND number = ?4",
-        params![thread, pull.host, pull.repo, pull.number, waits],
-    )?;
-    Ok(())
 }
 
 /// Links `pull` to `thread`, unless it is linked, or `made` already
@@ -144,7 +117,7 @@ pub fn link(
     // One read merged or closed already has no news to wait on.
     let ended = read(tx.sql(), pull)?.is_some_and(|(read, _)| read.state != State::Open);
     if by.made() && !ended {
-        ask(tx, author, thread, pull, true)?;
+        watch::ask(tx, author, thread, pull, true)?;
     }
     Ok(true)
 }
@@ -178,7 +151,7 @@ pub fn unlink(
         by: By::from_word(&by),
     };
     tx.emit("pull.unlinked", VERSION, Some(thread), author, &unlinked)?;
-    ask(tx, author, thread, pull, false)?;
+    watch::ask(tx, author, thread, pull, false)?;
     Ok(true)
 }
 

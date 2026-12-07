@@ -194,7 +194,7 @@ impl Live {
         });
         let known = self.known(&rows).await?;
         self.watches
-            .store(watches(&rows, &known), Ordering::Relaxed);
+            .store(crate::watch::open(&rows, &known), Ordering::Relaxed);
         let (paused_until, missed) = {
             let state = self.state.lock().unwrap();
             (state.paused_until, state.missing.is_some())
@@ -294,7 +294,7 @@ impl Live {
                                 // and with no news too, as one first read
                                 // so.
                                 for row in rows.iter().filter(|row| ended && row.pull == *pull) {
-                                    store::ask(tx, author, &row.thread, pull, false)?;
+                                    crate::watch::ask(tx, author, &row.thread, pull, false)?;
                                 }
                             }
                             Ok(())
@@ -349,16 +349,6 @@ fn owner<'a>(linking: &[&'a Row]) -> Option<&'a Row> {
         .find(|row| row.by != By::Person)
         .or(linking.last())
         .copied()
-}
-
-/// Whether a Task waits on a pull request still open, or not read yet.
-fn watches(rows: &[Row], known: &[(PullRef, Option<(Snapshot, bool)>)]) -> bool {
-    known.iter().any(|(pull, kept)| {
-        let open = kept
-            .as_ref()
-            .is_none_or(|(snapshot, _)| snapshot.state == State::Open);
-        open && rows.iter().any(|row| row.pull == *pull && row.auto_fix)
-    })
 }
 
 /// How often the open ones are read: every minute, or every five once
