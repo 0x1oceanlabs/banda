@@ -37,6 +37,11 @@ const ROW_DATA = {
   cells: 3,
 } as const;
 
+// Banda: what `ghostty_row_get` says of a row the shell marked (OSC 133):
+// `semanticPrompt`'s value is `prompt` on the row a prompt starts.
+const ROW_SEMANTIC_PROMPT = 6;
+const SEMANTIC_PROMPT = 1;
+
 const CELL_DATA = {
   raw: 1,
   style: 2,
@@ -538,6 +543,50 @@ export class GhosttyTerminalCore {
     this.runtime.view(scroll + value.offset, value.size).setInt32(0, deltaRows, true);
     this.runtime.call("ghostty_terminal_scroll_viewport", this.terminal, scroll);
     this.runtime.free(scroll, layout.size);
+  }
+
+  // Banda: the screen's row a prompt starts on (OSC 133), the first
+  // before `row` for a `step` of -1 or after it for 1, scrollback too;
+  // none where the shell marked none there.
+  promptRow(row: number, step: -1 | 1): number | null {
+    this.ensureActive();
+    const total = this.scrollbarState()?.total ?? 0;
+    // One point and one ref for the whole walk: only the point's row
+    // changes.
+    const pointLayout = this.runtime.layout("GhosttyPoint");
+    const refSize = this.runtime.layout("GhosttyGridRef").size;
+    const point = this.runtime.alloc(pointLayout.size);
+    const ref = this.runtime.alloc(refSize);
+    try {
+      this.runtime.setField(point, "GhosttyPoint", "tag", 2);
+      const value = pointLayout.fields.value!;
+      const at = this.runtime.view(point + value.offset, value.size);
+      const flag = this.scratch + 8;
+      for (let y = row + step; y >= 0 && y < total; y += step) {
+        at.setUint32(4, y, true);
+        this.runtime.setField(ref, "GhosttyGridRef", "size", refSize);
+        if (
+          this.runtime.call("ghostty_terminal_grid_ref", this.terminal, point, ref) !==
+            GHOSTTY_SUCCESS ||
+          this.runtime.call("ghostty_grid_ref_row", ref, this.scratch) !== GHOSTTY_SUCCESS
+        ) {
+          continue;
+        }
+        const raw = this.runtime.memoryDataView().getBigUint64(this.scratch, true);
+        this.runtime.memoryBytes()[flag] = 0;
+        if (
+          this.runtime.call("ghostty_row_get", raw, ROW_SEMANTIC_PROMPT, flag) ===
+            GHOSTTY_SUCCESS &&
+          this.runtime.memoryBytes()[flag] === SEMANTIC_PROMPT
+        ) {
+          return y;
+        }
+      }
+      return null;
+    } finally {
+      this.runtime.free(ref, refSize);
+      this.runtime.free(point, pointLayout.size);
+    }
   }
 
   scrollToBottom(): void {

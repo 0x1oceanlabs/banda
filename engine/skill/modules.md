@@ -191,6 +191,8 @@ Its actions, which `keys.toml` binds by id, with their keys under Banda's own mo
 - Zoom the terminal out (`terminal.zoom-out`), Ctrl+-, `[binds.terminal]`
 - The terminal at its own size (`terminal.zoom-reset`), Ctrl+0, `[binds.terminal]`
 - Find in the terminal (`terminal.find`), Ctrl+Shift+F, `[binds.terminal]`
+- Go to the prompt before (`terminal.prompt.before`), Ctrl+Shift+PageUp, `[binds.terminal]`
+- Go to the prompt after (`terminal.prompt.after`), Ctrl+Shift+PageDown, `[binds.terminal]`
 
 Its scopes, whose actions' keys work while the focus is in them and are bound in their own table of `keys.toml`: `terminal` (the Terminal).
 

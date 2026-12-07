@@ -43,6 +43,8 @@ const DEFAULT_TERMINAL_FONT_FAMILY =
 const CONTENT_PADDING = 4;
 const MIN_SCROLLBAR_THUMB_HEIGHT = 18;
 const CURSOR_BLINK_INTERVAL_MS = 500;
+// Banda: how long a prompt a jump went to shows lit (ADR 0161, decision 7).
+const PROMPT_LIT_MS = 700;
 /** End an unterminated synchronized update instead of freezing the last frame. */
 const SYNCHRONIZED_OUTPUT_RENDER_TIMEOUT_MS = 500;
 const TERMINAL_FONT_LOAD_TEXT = "iMW0@# .";
@@ -648,6 +650,13 @@ export class GhosttyTerminalSurface {
   private selectionEnd: { x: number; y: number } | null = null;
   // Banda: the selection find made, so closing it lets go of that one alone.
   private foundShown: GhosttySelectionRange["screen"] | null = null;
+  // Banda: the row a prompt jump lights, over the screen, and the
+  // screen's row it lights; the timer that puts it out; and the screen's
+  // row the last jump went to.
+  private readonly lit = document.createElement("div");
+  private litRow: number | null = null;
+  private promptLit: number | null = null;
+  private promptAt: number | null = null;
   private selectionAnchorScreen: { x: number; y: number } | null = null;
   private selectionMode: "cell" | "word" | "line" = "cell";
   private selectionBase: {
@@ -724,6 +733,12 @@ export class GhosttyTerminalSurface {
     this.input = input;
     this.scrollbar = scrollbar;
     this.scrollbarThumb = scrollbarThumb;
+    // Banda: the row a prompt jump lights (ADR 0161, decision 7).
+    this.lit.className = "pointer-events-none absolute inset-x-0 bg-foreground/10";
+    this.lit.setAttribute("aria-hidden", "true");
+    this.lit.dataset.promptLit = "";
+    this.lit.hidden = true;
+    mount.append(this.lit);
     this.context = context;
     this.core = core;
     this.mouseAnyEventTracking = core.isMouseAnyEventTracking();
@@ -1231,6 +1246,48 @@ export class GhosttyTerminalSurface {
     }
   }
 
+  // Banda: to the prompt before or after the one at the view's top, or
+  // the one the last jump went to while it is in view (ADR 0161, decision
+  // 7), at the top as far as the screen scrolls, its row lit for a moment
+  // over the screen, not as a selection. Down past the last, to the
+  // bottom. Whether it moved: in the alternate screen, or with no prompt
+  // that way, the key is the program's.
+  jumpToPrompt(step: -1 | 1): boolean {
+    const bar = this.core.scrollbarState();
+    if (!bar || this.core.isAlternateScreen()) return false;
+    const last = this.promptAt;
+    const from =
+      last !== null && last >= bar.offset && last < bar.offset + bar.len ? last : bar.offset;
+    const y = this.core.promptRow(from, step);
+    if (y === null) {
+      if (step < 0 || this.isAtBottom()) return false;
+      this.scrollToBottom();
+      return true;
+    }
+    this.scrollViewport(y - bar.offset);
+    this.promptAt = y;
+    // Lit as the next frame draws it, and while frames move it.
+    this.litRow = y;
+    if (this.promptLit !== null) window.clearTimeout(this.promptLit);
+    this.promptLit = window.setTimeout(() => {
+      this.promptLit = null;
+      this.litRow = null;
+      this.lit.hidden = true;
+    }, PROMPT_LIT_MS);
+    this.requestRender();
+    return true;
+  }
+
+  // Banda: the lit row where the canvas draws it now, or none out of view.
+  private placeLit(): void {
+    const row =
+      this.litRow === null ? undefined : this.core.screenPointToViewport(0, this.litRow)?.y;
+    this.lit.hidden = row === undefined;
+    if (row === undefined) return;
+    this.lit.style.top = `${this.originY + row * this.metrics.height}px`;
+    this.lit.style.height = `${this.metrics.height}px`;
+  }
+
   scrollToBottom(): void {
     this.core.scrollToBottom();
     this.forceFullRender = true;
@@ -1244,6 +1301,7 @@ export class GhosttyTerminalSurface {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    if (this.promptLit !== null) window.clearTimeout(this.promptLit);
     this.stopObservingResize();
     document.fonts.removeEventListener("loadingdone", this.onFontsLoaded);
     this.dprMedia?.removeEventListener("change", this.onDevicePixelRatioChange);
@@ -1269,6 +1327,7 @@ export class GhosttyTerminalSurface {
       this.canvas.remove();
       this.input.remove();
       this.scrollbar.remove();
+      this.lit.remove();
     }
   }
 
@@ -2251,6 +2310,7 @@ export class GhosttyTerminalSurface {
         : {}),
     });
     this.positionInput();
+    this.placeLit();
     this.updateScrollbar(scrollState);
     this.forceFullRender = false;
     this.drawn += 1;

@@ -155,6 +155,14 @@ the same PR.
     alone), as the Tiling draws none and only leaves its icon out. The
     label, the look and `terminal.seen` live in a leaf beside the
     screen (`Says`), so a title or a call draws no screen again.
+  - Its keys go from prompt to prompt (ADR 0161, decision 7):
+    `Ctrl+Shift+PageUp` and `PageDown`, `⌘⇧` on a Mac (#2484)
+    (`terminal.prompt.before`, `terminal.prompt.after`, the terminal's
+    scope, so Keys changes them). The prompt before or after the one at
+    the view's top comes to its top, its row lit for a moment; down past
+    the last, the view goes to the bottom. They go by the rows the shell
+    marked (OSC 133), which Ghostty keeps: a shell Banda does not mark has
+    none, and no mark is drawn beside a prompt.
   - Closing the Pane closes its terminal. Moving it to another column or
     workspace draws it again and does not.
 
