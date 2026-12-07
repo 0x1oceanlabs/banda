@@ -308,11 +308,13 @@ GitHub: it spends your Person's tokens on waiting.
 To wait on a pull request you did not open, link it to your Task with
 `link_pull_request`: Banda watches it the same way.
 
-To leave your Person's list while you wait, put your Task off with
-`later`, as `after`: `1d`. News of the pull request still starts your
-turn there, a question of yours wakes it, and it comes back to your
-Person by itself once every pull request it waits on is merged or
-closed.
+While your Task waits on a pull request or on another Task, it leaves
+your Person's list by itself and stands Waits on: never put it off
+with `later` for that. End a turn while you still wait with a line or
+two of where things stand. When nothing more waits, your last reply
+reports the whole chain since your Person last looked: what was done,
+what was tried and what was not. After a day with no news Banda ends
+the watch and tells you: report then.
 
 <!-- brief -->
 ## When Banda is in your way

@@ -439,6 +439,15 @@ ALTER TABLE agents_threads ADD COLUMN stands TEXT;
 -- (ADR 0168, decision 5). NULL for one kept before this was.
 ALTER TABLE agents_waits ADD COLUMN label TEXT;
 "#,
+    r#"
+-- How long a wait lasts with no news of its subject, and until when by now, both in
+-- milliseconds (ADR 0168, decision 6). One kept before this was lasts a day from here:
+-- what news came of it before was not kept.
+ALTER TABLE agents_waits ADD COLUMN lasts INTEGER;
+ALTER TABLE agents_waits ADD COLUMN until INTEGER;
+UPDATE agents_waits SET lasts = 86400000,
+    until = CAST(strftime('%s', 'now') AS INTEGER) * 1000 + 86400000;
+"#,
 ];
 
 /// How many Tasks that left a Project it remembers, the newest: a window
@@ -3224,23 +3233,25 @@ pub fn thread_visuals(sql: &Connection, thread: ThreadId) -> Result<Vec<VisualId
 }
 
 /// Keeps that `thread` waits on `subject` of `source`'s facts, called
-/// `label` where it shows, or that it no longer does. Says whether that
-/// changed. A wait asked for again keeps when it was set, and takes the
-/// label given now.
+/// `label` where it shows, from `now` and for `lasts` milliseconds with
+/// no news, or, with no `lasts`, that it no longer does. Says whether
+/// that changed. A wait asked for again keeps when it was set, takes the
+/// label given now, and its time starts again.
 pub fn keep_wait(
     sql: &Connection,
     thread: ThreadId,
     (source, subject, label): (&str, &str, Option<&str>),
-    waits: bool,
+    lasts: Option<i64>,
     now: i64,
 ) -> Result<bool, Error> {
-    let changed = if waits {
+    let changed = if let Some(lasts) = lasts {
         sql.execute(
-            "INSERT INTO agents_waits (thread, source, subject, set_at, label)
-             VALUES (?1, ?2, ?3, ?4, ?5)
+            "INSERT INTO agents_waits (thread, source, subject, set_at, label, lasts, until)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?4 + ?6)
              ON CONFLICT (thread, source, subject)
-             DO UPDATE SET label = COALESCE(excluded.label, label)",
-            params![thread, source, subject, now, label],
+             DO UPDATE SET label = COALESCE(excluded.label, label),
+                 lasts = excluded.lasts, until = excluded.until",
+            params![thread, source, subject, now, label, lasts],
         )?
     } else {
         sql.execute(
@@ -3249,6 +3260,25 @@ pub fn keep_wait(
         )?
     };
     Ok(changed > 0)
+}
+
+/// News of `subject` of `source`'s facts came at `now`: the time of each
+/// wait on it starts again.
+pub fn renew_waits(sql: &Connection, source: &str, subject: &str, now: i64) -> Result<(), Error> {
+    sql.execute(
+        "UPDATE agents_waits SET until = ?3 + lasts WHERE source = ?1 AND subject = ?2",
+        params![source, subject, now],
+    )?;
+    Ok(())
+}
+
+/// Each Task that waits, and when the first of its waits ends with no
+/// news, in milliseconds since the epoch.
+pub fn wait_ends(sql: &Connection) -> Result<Vec<(ThreadId, i64)>, Error> {
+    let mut statement =
+        sql.prepare_cached("SELECT thread, MIN(until) FROM agents_waits GROUP BY thread")?;
+    let ends = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    Ok(ends.collect::<Result<_, _>>()?)
 }
 
 /// Whether a turn of `thread` runs or waits to.
@@ -3265,25 +3295,37 @@ pub fn goes_on(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
 /// Task of this Project by its title, or by its subject where it has
 /// neither.
 pub fn waits(sql: &Connection, thread: ThreadId) -> Result<Vec<WaitsOn>, Error> {
+    let all = waits_up(sql, thread, i64::MAX)?;
+    Ok(all.into_iter().map(|(on, _)| on).collect())
+}
+
+/// The waits of `thread` whose time is up at `now`, as [`waits`] says
+/// them, each with how long it lasted, in milliseconds.
+pub fn waits_up(
+    sql: &Connection,
+    thread: ThreadId,
+    now: i64,
+) -> Result<Vec<(WaitsOn, i64)>, Error> {
     let mut statement = sql.prepare_cached(
         "SELECT w.source, w.subject,
             COALESCE(w.label, NULLIF(t.title, ''),
                 CASE WHEN t.id IS NOT NULL THEN ?3 WHEN w.source = ?2 THEN ?4 ELSE w.subject END),
-            w.set_at
+            w.set_at, COALESCE(w.lasts, 0)
          FROM agents_waits w
          LEFT JOIN agents_threads t ON w.source = ?2 AND t.id = w.subject
-         WHERE w.thread = ?1 ORDER BY w.set_at, w.rowid",
+         WHERE w.thread = ?1 AND COALESCE(w.until, 0) <= ?5 ORDER BY w.set_at, w.rowid",
     )?;
     let (task, elsewhere) = (crate::waits::TASK, crate::waits::ELSEWHERE);
     let waits = statement.query_map(
-        params![thread, task, crate::counts::UNTITLED, elsewhere],
+        params![thread, task, crate::counts::UNTITLED, elsewhere, now],
         |row| {
-            Ok(WaitsOn {
+            let on = WaitsOn {
                 source: row.get(0)?,
                 subject: row.get(1)?,
                 label: row.get(2)?,
                 since: row.get(3)?,
-            })
+            };
+            Ok((on, row.get(4)?))
         },
     )?;
     Ok(waits.collect::<Result<_, _>>()?)

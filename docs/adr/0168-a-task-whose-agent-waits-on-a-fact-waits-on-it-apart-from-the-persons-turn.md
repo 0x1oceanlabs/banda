@@ -91,14 +91,22 @@ _decided_.
    window, `banda status` and another machine read the same. `agents`
    names no other field of the App's.
 
-6. **A wait ends, and then the Person hears of it.** Each wait has a
-   deadline: 24 hours from when it was set, unless the one who asks names
-   another (ADR 0159, decision 2's default, which the waits built lack).
-   At the deadline, or after ADR 0159's ten turns in a row that Banda
-   opened, the wait ends. If the Task then waits on nothing, it comes to
-   Your turn with the word **Woke** and why: "Waited 24 h on #2365: no
-   news". A wait whose subject is gone, a pull request merged or closed or
-   a Task deleted, ends after its last news is told.
+6. **A wait ends, and then the Person hears of it.** Each wait lasts 24
+   hours with no news of its subject, unless the App that asks names
+   another time (ADR 0159, decision 2's default, which the waits built
+   lacked); news of the subject starts the time again. When the time is
+   up the wait ends, and Banda tells the Agent so: "No news of #2365 for
+   24 h: the watch on it ended." If the Task then waits on nothing, the
+   Agent is to report to its Person where things stand, and that turn
+   calls them as Done, as any other (_decided_, Roma, 2026-12-07, in
+   place of a "Woke" line with no report: the Agent knows what it waited
+   for, and Banda keeps no new state). A wait whose subject is gone, a
+   pull request merged or closed or a Task deleted, ends after its last
+   news is told.
+
+   ADR 0159's ten turns in a row that Banda opened end no wait: the
+   tenth calls its Person as Done (decision 1), the news after it is only
+   shown, and once they write in the Task Banda tells its Agent again.
 
 7. **The Agent reports the chain once.** While it still waits, the Agent
    ends a turn with a line or two of where things stand. When nothing more
@@ -145,5 +153,6 @@ _decided_.
    what it waits on, and a card of more lines says "Waits on #2365" on
    its second. The shelf's count is of what works; with nothing at work
    its heading is "Waits on".
-4. **The end of a wait**: the deadline of decision 6, the "Woke" line and
-   why; the skill's and the news' words of decision 7.
+4. **The end of a wait** (_built_): the time of decision 6 on the clock
+   that wakes a Later (`time_comes.rs`), the Agent told as it ends; the
+   skill's words of decisions 4 and 7.
