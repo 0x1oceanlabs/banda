@@ -132,9 +132,11 @@ invite: CommandMethod<Nothing, Invitation>,
  */
 hand: CommandMethod<Hand, PairedDevice>, 
 /**
- * The other machines the device that asks was handed, then again
- * as this machine's devices change: where it reaches each, and
- * as which device. None for a program on the machine.
+ * The other machines the device that asks reaches, then again as
+ * they change: those of this machine's network whose door is
+ * served (ADR 0164), where it is the device it is here, and
+ * those it was handed besides (`devices.hand`). Where it reaches
+ * each, and as which device. None for a program on the machine.
  */
 machines: StreamMethod<Nothing, Array<Machine>>, 
 /**

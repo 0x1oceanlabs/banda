@@ -451,10 +451,16 @@ impl Paired {
         let host_key = self.host_key_text();
         let says = {
             let log = self.0.log.lock().unwrap();
+            let other = (log.read().signing()).any(|one| one.key == host_key && one.doors != doors);
             // The Person's gestures keep the log's other half: a machine
             // whose doors change over and over fills none of it.
-            log.entries().len() < log::DOORS_UNTIL
-                && (log.read().signing()).any(|one| one.key == host_key && one.doors != doors)
+            let room = log.entries().len() < log::DOORS_UNTIL;
+            if other && !room {
+                tracing::warn!(
+                    "the network's log is half full: this machine's doors are said no more"
+                );
+            }
+            other && room
         };
         match says {
             true => self.record(None, log::Does::Doors { doors }),
@@ -583,6 +589,10 @@ impl Paired {
             }
         }
         let _changing = self.0.changing.lock().unwrap();
+        // One the network removed is handed to none: a window that
+        // reaches it still may name it.
+        let mut machines = machines;
+        machines.retain(|one| !gone(self.0.log.lock().unwrap().read(), one));
         let mut known = self.0.known.lock().unwrap().clone();
         let Some(one) = (known.iter_mut()).find(|one| one.id == device && one.removed_at.is_none())
         else {
@@ -601,14 +611,46 @@ impl Paired {
         Ok(handed)
     }
 
-    /// The other machines `device` was handed; none for one this machine
-    /// lets in no more, and for a caller that is no device.
-    fn handed(&self, device: Option<DeviceId>) -> Vec<Machine> {
+    /// The other machines `device` reaches beside this one: those of this
+    /// machine's network that say a door, at the first each says in the
+    /// log, where it is the device it is here; then those it was handed
+    /// that are none of them, as machines from before the network and
+    /// members that say no door. A member it was handed keeps the name
+    /// it was handed by, which the device knows it by. None for one this
+    /// machine lets in no more, and for a caller that is no device.
+    fn reached(&self, device: Option<DeviceId>) -> Vec<Machine> {
         let known = self.0.known.lock().unwrap();
-        (known.iter())
-            .find(|one| Some(one.id) == device && one.removed_at.is_none())
-            .map(|one| one.machines.clone())
-            .unwrap_or_default()
+        let it = |one: &&PairedDevice| Some(one.id) == device && one.removed_at.is_none();
+        let Some(device) = known.iter().find(it) else {
+            return Vec::new();
+        };
+        let handed = |key: &str| device.machines.iter().find(|one| one.host_key == key);
+        let mut machines: Vec<Machine> = (self.0.members.borrow().iter())
+            .filter(|one| !one.here)
+            .filter_map(|one| {
+                let door = one.doors.first()?;
+                // The network's first has no name another gave it: its
+                // door's, then.
+                let named = || door_host(door)?.split('.').next().map(str::to_owned);
+                let before = handed(&one.host_key).map(|had| had.name.clone());
+                Some(Machine {
+                    name: before.or_else(|| one.name.clone()).or_else(named)?,
+                    host_key: one.host_key.clone(),
+                    door: door.clone(),
+                    device: device.id,
+                })
+            })
+            .collect();
+        let more: Vec<Machine> = (device.machines.iter())
+            .filter(|one| {
+                !machines
+                    .iter()
+                    .any(|member| member.host_key == one.host_key)
+            })
+            .cloned()
+            .collect();
+        machines.extend(more);
+        machines
     }
 
     /// The doors of the other machines of this machine's network, as
@@ -965,7 +1007,8 @@ impl Paired {
             // a subscription `push` finds no device for.
             let _ = self.0.pushes.keep(*device, None);
         }
-        self.0.kept.send_modify(|kept| *kept += 1);
+        // The members first: who hears the count reads them too
+        // (`devices.machines`).
         let members = members_of(log.read(), &host_key);
         self.0.members.send_if_modified(|said| {
             let changed = *said != members;
@@ -974,6 +1017,7 @@ impl Paired {
             }
             changed
         });
+        self.0.kept.send_modify(|kept| *kept += 1);
         Ok(!lost.is_empty())
     }
 
@@ -1182,8 +1226,16 @@ fn members_of(read: &log::Read, host_key: &str) -> Vec<Member> {
         .collect()
 }
 
+/// Whether `machine` is one the network `read` is removed: it is handed
+/// to no device any more.
+fn gone(read: &log::Read, machine: &Machine) -> bool {
+    let it = |one: &log::Host| one.key == machine.host_key && one.removed_at.is_some();
+    read.machines.iter().any(it)
+}
+
 /// The devices `read` has, as this machine of `host_key` says them, each
-/// paired now with the machines `machines` says it was handed.
+/// paired now with the machines `machines` says it was handed: but one
+/// the network removed, which is handed to none any more.
 fn read_through(
     read: &log::Read,
     host_key: &str,
@@ -1192,6 +1244,8 @@ fn read_through(
     (read.devices.iter())
         .map(|one| {
             let device = &one.device;
+            let mut handed = machines(device.id);
+            handed.retain(|machine| !gone(read, machine));
             PairedDevice {
                 id: device.id,
                 name: device.name.clone(),
@@ -1204,7 +1258,7 @@ fn read_through(
                 invited: device.invited,
                 removed_at: one.removed_at,
                 machines: match one.removed_at {
-                    None => machines(device.id),
+                    None => handed,
                     Some(_) => Vec::new(),
                 },
             }
@@ -1614,9 +1668,11 @@ banda_kernel::methods! {
         /// (`devices.list`) and reaches each at its door, and the page
         /// this machine serves may connect there.
         command hand(Hand) -> PairedDevice, Manage;
-        /// The other machines the device that asks was handed, then again
-        /// as this machine's devices change: where it reaches each, and
-        /// as which device. None for a program on the machine.
+        /// The other machines the device that asks reaches, then again as
+        /// they change: those of this machine's network whose door is
+        /// served (ADR 0164), where it is the device it is here, and
+        /// those it was handed besides (`devices.hand`). Where it reaches
+        /// each, and as which device. None for a program on the machine.
         stream machines(Nothing) -> Vec<Machine>, Manage, read;
         /// The machines of this machine's network (ADR 0164), now and as
         /// the network changes: each by its host key, with the name it was
@@ -1991,7 +2047,7 @@ impl DevicesModule {
     async fn machines(&self, call: Call, _: Nothing) -> Result<Stream, Refusal> {
         let (paired, device) = (self.paired.clone(), call.device());
         Ok(watching_as(self.paired.0.kept.subscribe(), move |_| {
-            serde_json::to_value(paired.handed(device)).ok()
+            serde_json::to_value(paired.reached(device)).ok()
         }))
     }
 
@@ -2736,23 +2792,53 @@ mod tests {
         assert!(members.has_changed().unwrap());
         let members = arc.0.members.subscribe();
         let phone = URL_SAFE_NO_PAD.encode([9; 32]);
-        arc.add(add(&phone, "Phone"), None).unwrap();
+        let phone = arc.add(add(&phone, "Phone"), None).unwrap();
         assert!(!members.has_changed().unwrap());
         let members = arc.machines();
         assert!(members[0].here && !members[1].here);
         assert_eq!(members[1].doors, [door("m1pro")]);
+        // A device of the network reaches its other machines where each
+        // says its door is, as the device it is here: nobody handed it
+        // them. One handed that is a member is said once, as the log has it.
+        let at_mac = Machine {
+            name: "m1pro".to_owned(),
+            host_key: mac.host_key_text(),
+            door: door("m1pro"),
+            device: phone.id,
+        };
+        assert_eq!(arc.reached(Some(phone.id)), std::slice::from_ref(&at_mac));
+        let before = Machine {
+            name: "Roma's Mac".to_owned(),
+            door: door("old"),
+            ..at_mac
+        };
+        arc.hand(phone.id, vec![before]).unwrap();
+        let reaches = arc.reached(Some(phone.id));
+        assert_eq!(reaches.len(), 1);
+        let by = (reaches[0].name.as_str(), &reaches[0].door);
+        assert_eq!(by, ("Roma's Mac", &door("m1pro")), "by the name it knows");
+        // The network's first has no name another gave it: its door's.
+        mac.take(arc.entries()).unwrap();
+        let at_arc = &mac.reached(Some(phone.id))[0];
+        assert_eq!((at_arc.name.as_str(), &at_arc.door), ("arc", &door("arc")));
+        assert!(arc.reached(None).is_empty());
 
         // Served no more: said, and the page connects there no more.
         mac.served_at(Vec::new());
         mac.say_doors().unwrap();
         arc.take(mac.entries()).unwrap();
-        assert!(arc.other_doors().is_empty());
+        assert_eq!(arc.other_doors(), ["old.example.ts.net"], "the handed one");
+        assert_eq!(arc.reached(Some(phone.id))[0].door, door("old"));
         // A machine removed is no member, and its doors go with it.
         mac.served_at(vec![door("m1pro")]);
         mac.say_doors().unwrap();
         arc.take(mac.entries()).unwrap();
+        let removed = arc.reached(Some(phone.id));
         arc.remove_machine(&mac.host_key_text(), None).unwrap();
-        assert!(arc.other_doors().is_empty());
+        assert!(arc.other_doors().is_empty(), "nor is it handed any more");
+        assert!(arc.reached(Some(phone.id)).is_empty());
+        arc.hand(phone.id, removed).unwrap();
+        assert!(arc.reached(Some(phone.id)).is_empty(), "nor handed again");
         assert_eq!(arc.machines().len(), 1);
     }
 
@@ -2775,9 +2861,9 @@ mod tests {
             .unwrap();
         assert_eq!(handed.machines, [devbox.clone(), mac]);
         // The device reads them as its own; a program on the machine has none.
-        assert_eq!(paired.handed(Some(phone.id)).len(), 2);
-        assert!(paired.handed(None).is_empty());
-        assert!(paired.handed(Some(DeviceId::new())).is_empty());
+        assert_eq!(paired.reached(Some(phone.id)).len(), 2);
+        assert!(paired.reached(None).is_empty());
+        assert!(paired.reached(Some(DeviceId::new())).is_empty());
         assert_eq!(
             paired.other_doors(),
             ["devbox.example.ts.net", "m1pro.example.ts.net:8443"]
@@ -2817,7 +2903,7 @@ mod tests {
         }
         // A device removed hands nothing on, and is handed nothing.
         paired.remove(phone.id, None).unwrap();
-        assert!(paired.handed(Some(phone.id)).is_empty());
+        assert!(paired.reached(Some(phone.id)).is_empty());
         assert!(paired.other_doors().is_empty());
         assert!(paired.hand(phone.id, Vec::new()).is_err());
     }

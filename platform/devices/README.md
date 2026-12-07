@@ -52,9 +52,14 @@ key is no machine's, and a machine's no device's: a removal names its
 member by the key alone. A device's session acts as the owner of the machine it is on: the
 network names the Person by its first machine's. A
 machine that kept its devices in `devices.json` before writes its log
-from it once, and puts that file aside as `devices.moved`. What each
-device was handed of other machines stays beside it, in `handed.json`,
-until the window reads the network (#2313).
+from it once, and puts that file aside as `devices.moved`. A device
+reaches the network's other machines by `devices.machines`: each member
+that says a door, at the first it says in the log, as the device it is
+here, with nobody handing it. What a device was handed besides
+(`devices.hand`), in `handed.json`, is for machines from before the
+network and members that say no door: a member that says one is said
+once, at that door and by the name the device was handed it by, and one
+the network removed is handed to none any more.
 
 A device this machine has not paired asks at its door, and the Person
 allows it by its code; or they make an invitation first
