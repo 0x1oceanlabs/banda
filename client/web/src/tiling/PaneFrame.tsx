@@ -53,10 +53,11 @@ import {
 } from "@banda/core/react"
 import { sayComposer } from "../window/attach"
 import { heightAt } from "./layout"
-import type { Plan } from "./arrange"
-import type { Entry } from "./model"
+import type { Change, Plan } from "./arrange"
+import { type Entry, focusEntry } from "./model"
 import { type MenuFrame, PaneMenu, type Stand } from "./PaneMenu"
 import { gateOf, PaneMount, usePaneHandles, useWelcome } from "./mount"
+import type { PaneMenus } from "./kept"
 import { PaneSlot } from "./PaneSlot"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { Title } from "../titles/Title"
@@ -65,10 +66,6 @@ import { Title } from "../titles/Title"
 export type Frame = {
   /** Done once the tile has the focus, where the window waits for it. */
   focus: (entry: string) => void | Promise<void>
-  /** Gives the Pane the focus wherever it stands, on another workspace
-   * too, as a list that shows every workspace's Panes asks: done once it
-   * has it. None where Panes stand on no workspace. */
-  reach?: (entry: string) => void | Promise<void>
   open: (
     project: ProjectId,
     pane: PaneState,
@@ -579,22 +576,26 @@ const menuOf = (
   popOut: frame.popOut !== undefined,
 })
 
-/** The Pane menu of `entry` where a list shows it, as the sidebar's row
- * (ADR 0143, decision 3): the header's own rows, run once the Pane has
- * the focus, on whichever workspace it stands. Nothing is zoomed while a
- * list shows, as a zoom covers the window. */
-export function ListedPaneMenu({
-  entry,
-  frame,
-}: {
-  entry: string
-  frame: Frame
-}) {
-  const menu = useMemo(
-    () => menuOf(frame, entry, frame.reach ?? frame.focus),
-    [frame, entry]
+/**
+ * The Pane menus where a list shows every workspace's Panes, as the
+ * sidebar's rows (ADR 0143, decision 3): each the header's own rows, run
+ * once its Pane has the focus, on whichever workspace it stands (`change`
+ * takes the Strip there). Nothing is zoomed while a list shows, as a zoom
+ * covers the window.
+ */
+export function useListedMenus(
+  frame: Frame,
+  change: (how: Change) => Promise<void>
+): PaneMenus {
+  return useCallback(
+    (entry: string) => {
+      const menu = menuOf(frame, entry, (id) =>
+        change((w) => focusEntry(w, id))
+      )
+      return <Rows entry={entry} frame={frame} menu={menu} zoomed={false} />
+    },
+    [frame, change]
   )
-  return <Rows entry={entry} frame={frame} menu={menu} zoomed={false} />
 }
 
 /** The Pane menu's rows, with where the Pane stands as the menu opens. */
