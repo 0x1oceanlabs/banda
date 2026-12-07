@@ -298,6 +298,53 @@ fn a_script_drives_an_agent_through_the_engine_a_window_started() {
     assert!(said.contains("Near it: agents.task"), "{said}");
     assert!(said.contains("`banda methods` lists them all."), "{said}");
 
+    // A log and a stream end when asked (ADR 0171): after so many lines,
+    // or once none came for a while. A stream's pieces are lines of JSON.
+    let lines = |args: &[&str]| {
+        let output = places.banda(args).output().unwrap();
+        assert!(output.status.success(), "{args:?}: {output:?}");
+        let said = String::from_utf8(output.stdout).unwrap();
+        let lines = said.lines().map(|line| serde_json::from_str(line).unwrap());
+        lines.collect::<Vec<Value>>()
+    };
+    let two = lines(&["follow", "--project", project, "--count", "2"]);
+    assert_eq!(two.len(), 2);
+    assert_eq!(two[1]["seq"], 2);
+    let all = lines(&["follow", "--project", project, "--until-idle=0.3"]);
+    assert!(all.len() > 2, "{all:?}");
+    let none = lines(&[
+        "follow",
+        "--project",
+        project,
+        "--after",
+        "999999999",
+        "--until-idle",
+    ]);
+    assert!(none.is_empty(), "{none:?}");
+    let watched = lines(&["call", "git.watch", "--project", project, "--count", "1"]);
+    assert_eq!(watched.len(), 1, "{watched:?}");
+    assert!(watched[0].get("ok").is_none(), "{watched:?}");
+    let mut once = places.banda(&["call", "projects.list", "--count", "1"]);
+    let once = once.output().unwrap();
+    assert_eq!(refusal(&once), "invalid");
+    let mut once = places.banda(&["call", "agents.tasks", "--project", project, "--count=1"]);
+    let once = once.output().unwrap();
+    assert_eq!(refusal(&once), "invalid");
+    assert!(String::from_utf8_lossy(&once.stderr).contains("is not a stream"));
+    // One the engine refuses says so, however soon it was to end; and a
+    // stream called with no end asked is heard all the same.
+    let nowhere = uuid::Uuid::now_v7().to_string();
+    let mut refused = places.banda(&["call", "git.watch", "--project", &nowhere, "--count", "0"]);
+    assert_eq!(refusal(&refused.output().unwrap()), "not_found");
+    let mut watch = places.banda(&["call", "git.watch", "--project", project]);
+    let mut watch = watch.stdout(Stdio::piped()).spawn().unwrap();
+    let mut first = String::new();
+    let mut said = BufReader::new(watch.stdout.take().unwrap());
+    said.read_line(&mut first).unwrap();
+    assert!(serde_json::from_str::<Value>(&first).unwrap().is_object());
+    watch.kill().unwrap();
+    watch.wait().unwrap();
+
     let file = places.state.join("engine.json");
     let real = std::fs::read_to_string(&file).unwrap();
     std::fs::write(

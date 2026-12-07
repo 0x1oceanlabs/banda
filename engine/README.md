@@ -391,7 +391,14 @@ same PR.
   beside a flattened one (`workspaces.open`'s `place`).
 - **The CLI prints JSON.** `banda call <method>` prints `{"ok": …}`, as
   `banda project add <path>` does with the Project it added.
-  `banda follow` prints events, one per line.
+  `banda follow` prints events, one per line, and `banda call` of a
+  stream its pieces, bare, one per line too (`Client::hear`). Both end
+  with `--count <lines>`, or `--until-idle[=<seconds>]` once none came
+  for so long (`client::Until`); with neither, when the engine ends
+  them. The engine says what is a stream: a call it refuses as one
+  (`methods::is_stream`) is heard, and one asked to end is heard at
+  once, so the engine refuses what is none. A refusal is read before
+  any end is counted.
 - **`banda --help`** lists the commands in groups, a line each, on one
   screen (`src/help.rs`): what an Agent or a Person asks Banda, the
   window's, the machine's for its Person, and what Banda runs itself. A

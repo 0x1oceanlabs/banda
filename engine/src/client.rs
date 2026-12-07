@@ -391,6 +391,12 @@ impl Client {
         params: Value,
     ) -> Result<Value, Failure> {
         let id = self.asked(method, project, command, params).await?;
+        self.answered(id).await
+    }
+
+    /// The engine's answer to the frame `id`: a call's, or that it took a
+    /// stream or a subscription, which it says before the first line.
+    async fn answered(&mut self, id: u64) -> Result<Value, Failure> {
         loop {
             if let EngineFrame::Result {
                 id: answered,
@@ -425,12 +431,18 @@ impl Client {
             id,
             method: method.to_owned(),
             project,
-            copy: (self.copy.clone()).or_else(|| self.here.clone().filter(|_| placed(method))),
+            copy: self.copy_for(method),
             command: Some(command),
             not_after: None,
             params,
         };
         self.send(&frame).await.map(|()| id)
+    }
+
+    /// The Copy a call of `method` names: the one asked for, else the
+    /// one this program runs in, for a method that acts in a folder.
+    fn copy_for(&self, method: &str) -> Option<String> {
+        (self.copy.clone()).or_else(|| self.here.clone().filter(|_| placed(method)))
     }
 
     /// Follows `project`'s events after `after`, beside what else this
@@ -468,11 +480,21 @@ impl Client {
 
     /// Hears the machine's stream `method`, asked with `params`.
     pub async fn stream_with(&mut self, method: &str, params: Value) -> Result<u64, Failure> {
+        self.stream_in(method, None, params).await
+    }
+
+    /// Hears the stream `method` of `project`, or of the machine.
+    async fn stream_in(
+        &mut self,
+        method: &str,
+        project: Option<ProjectId>,
+        params: Value,
+    ) -> Result<u64, Failure> {
         let id = self.next_id();
         let frame = ClientFrame::Stream {
             id,
-            project: None,
-            copy: None,
+            project,
+            copy: project.and_then(|_| self.copy_for(method)),
             method: method.to_owned(),
             params,
         };
@@ -485,34 +507,66 @@ impl Client {
         self.receive().await
     }
 
+    /// The next frame, or none once `until` says the wait is over.
+    async fn next(&mut self, until: &Until) -> Result<Option<EngineFrame>, Failure> {
+        if until.count == Some(0) {
+            return Ok(None);
+        }
+        let Some(by) = until.by else {
+            return self.receive().await.map(Some);
+        };
+        match tokio::time::timeout_at(by, self.receive()).await {
+            Ok(frame) => frame.map(Some),
+            Err(_) => Ok(None),
+        }
+    }
+
+    /// Hands each piece of the stream `method`, asked with `params` in
+    /// `project`, to `each`, until the stream ends or `until` says so.
+    pub async fn hear(
+        &mut self,
+        method: &str,
+        project: Option<ProjectId>,
+        params: Value,
+        mut until: Until,
+        mut each: impl FnMut(&Value),
+    ) -> Result<(), Failure> {
+        let id = self.stream_in(method, project, params).await?;
+        self.answered(id).await?;
+        until.waits();
+        while let Some(frame) = self.next(&until).await? {
+            match frame {
+                EngineFrame::Piece { stream, data } if stream == id => {
+                    each(&data);
+                    until.took();
+                }
+                EngineFrame::Ended { stream } if stream == id => break,
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
     /// Hands each event of `project` after `after` to `each`, until the
-    /// engine closes the connection.
+    /// engine closes the connection or `until` says so.
     pub async fn follow(
         &mut self,
         project: ProjectId,
         after: i64,
         filter: EventFilter,
+        mut until: Until,
         mut each: impl FnMut(&Event),
     ) -> Result<(), Failure> {
-        let id = self.next_id();
-        self.send(&ClientFrame::Subscribe {
-            id,
-            project,
-            after,
-            filter,
-        })
-        .await?;
+        let id = self.subscribe(project, after, filter).await?;
+        self.answered(id).await?;
+        until.waits();
         let mut last = after;
-        loop {
-            match self.receive().await? {
-                EngineFrame::Result {
-                    id: answered,
-                    error: Some(refusal),
-                    ..
-                } if answered == id => return Err(Failure::Refused(refusal)),
+        while let Some(frame) = self.next(&until).await? {
+            match frame {
                 EngineFrame::Event { event, .. } => {
                     last = event.seq;
                     each(&event);
+                    until.took();
                 }
                 EngineFrame::Resync { .. } => {
                     return Err(Failure::broken(format!(
@@ -522,7 +576,58 @@ impl Client {
                 _ => {}
             }
         }
+        Ok(())
     }
+}
+
+/// When `banda follow` and a stream of `banda call` end, though more may
+/// come: after so many lines, or once none came for so long. With
+/// neither, never.
+#[derive(clap::Args, Clone, Copy, Debug, Default)]
+pub struct Until {
+    /// Ends after so many lines.
+    #[arg(long, value_name = "LINES")]
+    count: Option<u64>,
+    /// Ends once no line came for so many seconds: `--until-idle=0.5`.
+    /// One second when none is given.
+    #[arg(
+        long = "until-idle",
+        value_name = "SECONDS",
+        num_args = 0..=1,
+        require_equals = true,
+        default_missing_value = "1",
+        value_parser = seconds
+    )]
+    idle: Option<std::time::Duration>,
+    /// By when the next line comes, counted from the last one given, not
+    /// from any frame. A wait too long for the clock has no end.
+    #[arg(skip)]
+    by: Option<tokio::time::Instant>,
+}
+
+impl Until {
+    /// Whether any end was asked for.
+    pub fn is_asked(&self) -> bool {
+        self.count.is_some() || self.idle.is_some()
+    }
+
+    fn waits(&mut self) {
+        let now = tokio::time::Instant::now();
+        self.by = self.idle.and_then(|idle| now.checked_add(idle));
+    }
+
+    fn took(&mut self) {
+        self.count = self.count.map(|left| left.saturating_sub(1));
+        self.waits();
+    }
+}
+
+/// A count of seconds, as `--until-idle` takes it.
+fn seconds(said: &str) -> Result<std::time::Duration, String> {
+    let seconds = said.parse().ok();
+    seconds
+        .and_then(|seconds| std::time::Duration::try_from_secs_f64(seconds).ok())
+        .ok_or_else(|| format!("{said:?} is no count of seconds, as 2 or 0.5"))
 }
 
 /// Whether `method` acts in a Project's folder, so that a Copy may be

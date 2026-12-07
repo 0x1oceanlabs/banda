@@ -113,6 +113,19 @@ pub fn is_none(refusal: &Refusal) -> bool {
 
 const NONE: &str = "There is no method \"";
 
+/// The refusal of a call of the stream `name`.
+pub fn stream(name: &'static str) -> Refusal {
+    Refusal::invalid(format!("{}{STREAM}", bare(name)))
+}
+
+/// Whether `refusal` says the method called is a stream, for the CLI,
+/// which hears it then. The words are this file's alone, as [`is_none`]'s.
+pub fn is_stream(refusal: &Refusal) -> bool {
+    refusal.code == crate::Code::Invalid && refusal.message.ends_with(STREAM)
+}
+
+const STREAM: &str = " is a stream.";
+
 /// The params of a method that takes none. Any JSON reads as it, so a
 /// window may send `{}` or more; a caller that asks strictly, as the CLI,
 /// sends `null` or `{}`, and anything else is refused ([`read`]).
@@ -617,7 +630,7 @@ macro_rules! methods {
     (@marked $mark:tt $($marks:tt)*) => { $crate::methods!(@marked $($marks)*) };
 
     (@call stream $self:ident $ask:ident $params:ident $name:ident $p:ty, $a:ty) => {
-        Err($crate::Refusal::invalid(format!("{} is a stream.", $crate::methods::bare(stringify!($name)))))
+        Err($crate::methods::stream(stringify!($name)))
     };
 
     (@call $kind:ident $self:ident $ask:ident $params:ident $name:ident $p:ty, $a:ty) => {{

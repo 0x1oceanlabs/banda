@@ -213,6 +213,8 @@ enum Command {
         /// Repeats an earlier command safely: it runs once per ID.
         #[arg(long)]
         command: Option<CommandId>,
+        #[command(flatten)]
+        until: client::Until,
     },
     /// Adds a Project, as the window's "Add Project" does.
     // `banda space` before ADR 0069 (grace).
@@ -289,6 +291,8 @@ enum Command {
         /// Only events of this kind; give it more than once for more kinds.
         #[arg(long = "kind")]
         kinds: Vec<String>,
+        #[command(flatten)]
+        until: client::Until,
     },
     /// Prints the window's look as JSON.
     ///
@@ -889,6 +893,7 @@ async fn run(command: Command, places: Places) -> Result<(), Failure> {
             copy,
             params,
             command,
+            until,
         } => {
             let params = given.or(params).unwrap_or_else(|| "{}".to_owned());
             let params: Value = serde_json::from_str(&params).map_err(|error| {
@@ -899,17 +904,35 @@ async fn run(command: Command, places: Places) -> Result<(), Failure> {
                 Failure::Refused(Refusal::invalid(words))
             })?;
             let mut client = Client::connect(&places).await?.in_copy(copy);
-            let command = command.unwrap_or_default();
-            let answer = client.call(&method, project, command, params).await;
-            let answer = answer.map_err(|failure| match failure {
+            let installed = places.installed();
+            let next_step = |failure| match failure {
                 Failure::Refused(refusal) => {
-                    let installed = places.installed();
                     Failure::Refused(methods::next_step(&method, refusal, Some(&installed)))
                 }
                 failure => failure,
-            })?;
-            crate::say!("{}", json!({ "ok": answer }));
-            Ok(())
+            };
+            // A stream's pieces, a line each, as `follow` prints events.
+            // Asked to end, it is heard at once: the engine refuses what
+            // is none. Else a call the engine says is a stream is heard.
+            if !until.is_asked() {
+                let id = command.unwrap_or_default();
+                match client.call(&method, project, id, params.clone()).await {
+                    Err(Failure::Refused(refusal))
+                        if banda_kernel::methods::is_stream(&refusal) => {}
+                    answer => {
+                        crate::say!("{}", json!({ "ok": answer.map_err(next_step)? }));
+                        return Ok(());
+                    }
+                }
+            }
+            if command.is_some() {
+                return Err(Failure::Refused(Refusal::invalid(format!(
+                    "{method} is heard as a stream, which runs no command: leave --command out."
+                ))));
+            }
+            let said = |piece: &Value| crate::say!("{piece}");
+            let heard = client.hear(&method, project, params, until, said);
+            heard.await.map_err(next_step)
         }
         Command::Project {
             what:
@@ -1001,6 +1024,7 @@ async fn run(command: Command, places: Places) -> Result<(), Failure> {
             module,
             subject,
             kinds,
+            until,
         } => {
             let kinds = (!kinds.is_empty()).then_some(kinds);
             let filter = EventFilter {
@@ -1018,7 +1042,7 @@ async fn run(command: Command, places: Places) -> Result<(), Failure> {
                 })?,
             };
             client
-                .follow(project, after, filter, |event| {
+                .follow(project, after, filter, until, |event| {
                     crate::say!("{}", json!(event))
                 })
                 .await
