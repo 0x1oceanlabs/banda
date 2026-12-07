@@ -10107,6 +10107,17 @@ impl banda_kernel::Copier for Folders {
         })
     }
 
+    async fn again(
+        &self,
+        of: &Path,
+        _: Arc<dyn banda_kernel::Environment>,
+        copy: &banda_kernel::ProjectCopy,
+    ) -> Result<(), banda_kernel::Refusal> {
+        std::fs::create_dir_all(&copy.folder).unwrap();
+        std::fs::write(copy.folder.join("of"), of.display().to_string()).unwrap();
+        Ok(())
+    }
+
     async fn lost(
         &self,
         copy: &banda_kernel::ProjectCopy,
@@ -10196,6 +10207,32 @@ async fn a_task_started_in_a_copy_works_in_its_copys_folder_not_the_projects() {
             .unwrap_err();
         assert_eq!(refused.code, Code::Invalid, "{refused:?}");
     }
+}
+
+/// A Task whose Copy's folder was removed by hand goes on: its next turn
+/// makes the Copy again from its branch, and works there.
+#[tokio::test]
+async fn a_task_whose_copy_was_removed_by_hand_goes_on_in_it_made_again() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (thread, _) = world.finish_in_a_copy("on disk").await;
+    let copies = world.copies().await;
+    let [copy] = copies.as_slice() else {
+        panic!("one Copy: {copies:?}")
+    };
+    std::fs::remove_dir_all(&copy.folder).unwrap();
+
+    let sent = world.send(Some(&thread), "on disk").await;
+    let view = world
+        .until(&thread, |v| {
+            state(v, &sent["turn"])
+                .is_some_and(|s| s != TurnState::Queued && s != TurnState::Running)
+        })
+        .await;
+    assert_eq!(state(&view, &sent["turn"]), Some(TurnState::Done));
+    assert!(copy.folder.join("of").is_file(), "made again");
+    assert!(copy.folder.join("made.txt").is_file(), "and worked in");
+    assert_eq!(world.copies().await, copies, "the same Copy");
 }
 
 /// A Project whose settings say so starts a new Task in a Copy when

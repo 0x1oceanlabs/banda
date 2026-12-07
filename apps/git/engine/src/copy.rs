@@ -103,7 +103,7 @@ impl Repo {
         ];
         if let Err(failed) = self.run(added, self.asked()).await {
             if !self.is_copy_at(folder, &base).await {
-                self.take_back(folder, branch).await;
+                self.take_back(folder, Some(branch)).await;
                 return Err(failed);
             }
             tracing::warn!(folder = %folder.display(), "a Copy was made, and its checkout's hook failed");
@@ -140,6 +140,70 @@ impl Repo {
             base,
             from: from.map(|tip| tip.name),
         })
+    }
+
+    /// Makes the Copy in `folder` again, which is gone, as one removed by
+    /// hand, on the branch git last saw checked out there, else `made`
+    /// (`BadRef` when neither is here). What was committed comes back.
+    pub async fn copy_again(&self, folder: &Path, made: Option<&str>) -> Result<(), Failure> {
+        let last = self.checked_out_at(folder).await?;
+        let _ = git(&self.top, ["worktree", "prune"], self.asked()).await;
+        let branches = self.branches().await?;
+        let branch = (last.iter().map(String::as_str).chain(made))
+            .find(|one| branches.iter().any(|b| b == one))
+            .ok_or(Failure(Reason::BadRef))?;
+        // Put back by hand meanwhile: it is the Person's, as it is.
+        if folder.exists() {
+            return Ok(());
+        }
+        let added = [
+            "worktree".as_ref(),
+            "add".as_ref(),
+            folder.as_os_str(),
+            branch.as_ref(),
+        ];
+        if let Err(failed) = self.run(added, self.asked()).await {
+            let on = git(folder, ["symbolic-ref", "--quiet", "HEAD"], Opts::default()).await;
+            let whole = on.is_ok_and(|ran| {
+                ran.success && ran.text().trim() == format!("refs/heads/{branch}")
+            });
+            if !whole {
+                self.take_back(folder, None).await;
+                return Err(failed);
+            }
+            tracing::warn!(folder = %folder.display(), "a Copy was made again, and its checkout's hook failed");
+        }
+        tracing::warn!(folder = %folder.display(), branch, "a Copy's folder was gone, and was made again");
+        if let Err(error) = self.include(folder).await {
+            tracing::warn!(
+                ?error,
+                "a Copy made again did not take all its ignored files"
+            );
+        }
+        Ok(())
+    }
+
+    /// The branch git last saw checked out in the worktree at `folder`,
+    /// whether that folder is there or gone; none for a detached one, or
+    /// a folder git keeps no worktree at.
+    async fn checked_out_at(&self, folder: &Path) -> Result<Option<String>, Failure> {
+        let ran = self
+            .run(["worktree", "list", "--porcelain"], Opts::default())
+            .await?;
+        let text = ran.text();
+        let block = text.split("\n\n").find(|block| {
+            block
+                .lines()
+                .next()
+                .and_then(|line| line.strip_prefix("worktree "))
+                .is_some_and(|at| Path::new(at) == folder)
+        });
+        Ok(block.and_then(|block| {
+            block
+                .lines()
+                .find_map(|line| line.strip_prefix("branch refs/heads/"))
+                .map(str::to_owned)
+        }))
     }
 
     /// Copies into the Copy at `folder` the files `.worktreeinclude` at
@@ -261,8 +325,8 @@ impl Repo {
     }
 
     /// Takes back what a `worktree add` that failed left: its folder, what
-    /// git kept of it, and the branch made for it.
-    async fn take_back(&self, folder: &Path, branch: &str) {
+    /// git kept of it, and the branch made for it, when one was.
+    async fn take_back(&self, folder: &Path, branch: Option<&str>) {
         let removed = [
             "worktree".as_ref(),
             "remove".as_ref(),
@@ -274,7 +338,9 @@ impl Repo {
             let _ = std::fs::remove_dir_all(folder);
         }
         let _ = git(&self.top, ["worktree", "prune"], self.asked()).await;
-        let _ = git(&self.top, ["branch", "-D", "--", branch], self.asked()).await;
+        if let Some(branch) = branch {
+            let _ = git(&self.top, ["branch", "-D", "--", branch], self.asked()).await;
+        }
     }
 
     /// Removes the Copy in `folder`, and `made`, the branch made with it,
@@ -437,6 +503,21 @@ impl banda_kernel::Copier for Worktrees {
             base: Some(made.base),
             from: made.from,
         })
+    }
+
+    async fn again(
+        &self,
+        of: &Path,
+        environment: Arc<dyn Environment>,
+        copy: &banda_kernel::ProjectCopy,
+    ) -> Result<(), Refusal> {
+        let repo = top_at(of, environment).await?;
+        match repo.copy_again(&copy.folder, copy.branch.as_deref()).await {
+            Err(Failure(Reason::BadRef)) => Err(Refusal::conflict(
+                "Its branch is not in the repository any more: there is nothing to make it again from.",
+            )),
+            again => Ok(again?),
+        }
     }
 
     async fn lost(
@@ -712,6 +793,46 @@ mod tests {
         // They are ignored there too: nothing would be lost with it.
         let lost = lost(&folder, Some("banda/c"), local()).await.unwrap();
         assert!(lost.nothing(), "{lost:?}");
+    }
+
+    #[tokio::test]
+    async fn a_copy_removed_by_hand_is_made_again_from_its_branch() {
+        let (_root, repo, copies) = world();
+        let folder = copies.join("c");
+        let at = Repo::at(repo.clone());
+        at.copy(&folder, "banda/c").await.unwrap();
+        std::fs::write(folder.join("b.txt"), "kept\n").unwrap();
+        sh(&folder, &["add", "."]);
+        sh(&folder, &["commit", "--quiet", "-m", "kept"]);
+        std::fs::write(folder.join("c.txt"), "never committed\n").unwrap();
+        std::fs::remove_dir_all(&folder).unwrap();
+
+        at.copy_again(&folder, Some("banda/c")).await.unwrap();
+        assert_eq!(
+            std::fs::read_to_string(folder.join("b.txt")).unwrap(),
+            "kept\n"
+        );
+        assert!(!folder.join("c.txt").exists(), "only what was committed");
+        let on = sh(&folder, &["symbolic-ref", "--short", "HEAD"]);
+        assert_eq!(on, "banda/c");
+        // Its folder there, it is as it is.
+        at.copy_again(&folder, Some("banda/c")).await.unwrap();
+
+        // Renamed there, as an Agent may, it comes back on the new name.
+        sh(&folder, &["branch", "--quiet", "-m", "fix/y"]);
+        std::fs::remove_dir_all(&folder).unwrap();
+        at.copy_again(&folder, Some("banda/c")).await.unwrap();
+        let on = sh(&folder, &["symbolic-ref", "--short", "HEAD"]);
+        assert_eq!(on, "fix/y");
+        assert!(folder.join("b.txt").is_file());
+
+        // Its branches gone too, there is nothing to make it from.
+        std::fs::remove_dir_all(&folder).unwrap();
+        sh(&repo, &["worktree", "prune"]);
+        sh(&repo, &["branch", "--quiet", "-D", "fix/y"]);
+        let refused = at.copy_again(&folder, Some("banda/c")).await.unwrap_err();
+        assert_eq!(refused, Failure(Reason::BadRef));
+        assert!(!folder.exists(), "no folder stays");
     }
 
     #[tokio::test]

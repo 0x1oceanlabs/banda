@@ -278,7 +278,9 @@ The kernel holds only what every module needs, and it names no module.
   `projects.update`, only the Person's; `ModuleProject::starts_in_copy`):
   the module that starts work reads it, as agents does for a new Task.
   A module makes and removes them through its Project
-  (`ModuleProject::make_copy`, `copy_lost`, `remove_copy`). A pass
+  (`ModuleProject::make_copy`, `copy_lost`, `remove_copy`), and has one
+  whose folder is gone made again from its branch (`copy_again`,
+  `Copier::again`), under the same one-at-a-time as making. A pass
   reads and changes only its own Project's. `projects.copy` and
   `projects.uncopy` run as they arrive, outside their session's queue,
   as a checkout may take minutes; each Project does one at a time. A
