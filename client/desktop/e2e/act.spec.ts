@@ -31,7 +31,7 @@ function refused(...args: string[]): { status: number; message: string } {
   throw new Error(`banda act ${args.join(" ")} was not refused`)
 }
 
-test("banda act runs an action in the window by its id, as its key does: the Overview and a terminal; and one that does not run says why and exits 1", async () => {
+test("banda act runs an action in the window by its id, as its key does: the Overview and a terminal; and one that does not run says why, and exits by it", async () => {
   window = await startWindow()
   const { page } = window
   await firstThread(page)
@@ -53,8 +53,9 @@ test("banda act runs an action in the window by its id, as its key does: the Ove
   // An action of a scope runs for the Pane in focus, the terminal, and
   // one of another scope is refused, naming it.
   window.banda("act", "terminal.zoom-in")
+  // It is a `conflict`, which exits 6 (ADR 0171, decision 6).
   expect(refused("browser.reload")).toEqual({
-    status: 1,
+    status: 6,
     message:
       'browser.reload runs in the scope "browser", and the focus is not there now.',
   })
