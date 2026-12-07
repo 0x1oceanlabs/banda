@@ -1533,13 +1533,15 @@ test("the page keeps no more stores in a module than the list holds", () => {
  * Threads draws its details card and what docks on its composer, each
  * through one part, the Tiling a Pane's header and its
  * tile's label in the Overview, through one part, and Harnesses a spent
- * account in the limits widget. Only the Window gives
+ * account in the limits widget, and Settings a Project's rows from the
+ * Apps on its page. Only the Window gives
  * what fills them, as it gives the previewers; no module gives a Slot's
  * fillers a field of its own, as `threadDetails` was.
  */
 const SLOT_READERS = {
   "limits.account": "platform/harnesses/pane/src/LimitsWidget.tsx",
   "pane.header": "client/web/src/tiling/PaneSlot.tsx",
+  "project.settings": "client/web/src/settings/ProjectsSettings.tsx",
   "thread.details": "apps/agents/pane/src/thread/Details.tsx",
   "thread.docked": "apps/agents/pane/src/thread/Docked.tsx",
 }

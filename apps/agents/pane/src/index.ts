@@ -33,6 +33,7 @@ import { waitingThreads } from "./list/waiting"
 import { move } from "./list/marks-moved"
 import { answering, showTask, textOf } from "./list/answering"
 import { agentsSection } from "./settings/Section"
+import { inboundRows } from "./settings/Inbound"
 
 /**
  * A new Thread, in a new column, on this computer's first Harness (ADR
@@ -216,7 +217,7 @@ export const agents = defineModule({
   items: threadItems,
   top: [moveThread],
   settings: agentsSection,
-  slots: [threadHeader, waitingThreads],
+  slots: [threadHeader, waitingThreads, inboundRows],
   // This machine's window moves the marks it kept to their host, once
   // (ADR 0096, decision 9): its own engine's, never another host's, the
   // session of its home, a Project of this machine's. A message that
