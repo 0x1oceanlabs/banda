@@ -3,9 +3,18 @@
 Research, 2026-12-07. An audit and a proposal, not a decision: Roma's calls
 come first (§9), then ADRs, then PRs. No code changed in this work.
 
+**Roma answered the calls that shape it on 2026-12-07**, and they are
+folded in: on a company's computer each Person has a machine of their own
+and the team has one, where people work together from the first day and
+come in by an invitation, with no service of ours (§5.5); the phone is a
+React Native shell, and a Pane is a page in it (§5.6). §9.2 keeps what
+was asked, what was answered and what is still open.
+
 It serves principles 1 (three actors), 4 (the engine is the operating
-system, the client is the browser), 8 (a team is new rights, not a new
-model) and 9 (where the work runs makes no difference) of
+system, the client is the browser), 5 (a network with no centre), 6
+(everything can run on the Person's own machines), 8 (a team is new
+rights, not a new model) and 9 (where the work runs makes no difference)
+of
 [what we build](../what-we-build.md), and stories 1, 4, 5 and 6.
 
 ## 0. Status, sources and limits
@@ -132,23 +141,33 @@ nearly independent:
 |---|---|---|---|
 | **0. Ground** | CI that checks `main`; ten ratchets with today's numbers as their lists; the access table as a file | every phase | no |
 | **1. The engine works alone** | The window's second doors close: bytes, settings, machines, calls, the device road, where a Task stands | the phone; a server no window serves | two steps (P1-7, P1-10) |
-| **2. The engine runs on a server** | A server profile, a listener, bounds, the request record, backup, restart without cutting turns | Cloud: the Person's own server, then our hosts | P2-8, P2-10; short ADRs for P2-2, P2-3 |
-| **3. Who acts** | 3a, unseen: one caller of `decide`, the origin on every record, `projects.*` on the write path, reach as a policy. 3b: members and roles | authorization | 3a: one short ADR. 3b: the members ADR |
-| **4. A thin client on a weak link** | A Task read in pages, bytes over HTTP, versions that mean something, declared facts, views from the engine | the phone on a mobile network; an older client | P4-6 |
+| **2. The engine runs on a server** | A server profile, a listener, bounds, the request record, backup, restart without cutting turns. **2b: many machines on one computer**, one for each Person and one for a team | Cloud: the Person's own server, a company's computer, then our hosts | P2-8; short ADRs for P2-2, P2-3 and 2b |
+| **3. Who acts** | 3a, unseen: one caller of `decide`, the origin on every record, `projects.*` on the write path, reach as a policy. 3b: members and roles, and a Person who comes in by an invitation | people working together in a team's machine; authorization | 3a: one short ADR. 3b: the members ADR, now first in line |
+| **4. A thin client on a weak link** | A Task read in pages, bytes over HTTP, versions that mean something, declared facts, views from the engine. **4b: what a native shell needs of the page** | the phone on a mobile network; an older client | P4-6; the phone's ADR |
 | **5. Structure** | `apps/agents` split inside; the module interface held; features out of the engine crate | the pace of 1 to 4 | no |
 | **6. The App API** | Narrow it before a stranger's App depends on it | Apps from elsewhere | the status of ADRs 0126, 0147, 0148 |
 
-Phases 1, 2 and 3a run side by side after phase 0: they touch different
+Phases 1, 2 and 3 run side by side after phase 0: they touch different
 files (the window and the platform; the engine crate; the kernel). Phase
 5 runs under all of them, a step when a phase touches its files.
 
-Two calls change the plan's shape, and both are Roma's (§9.2, questions
-1 and 2). This plan assumes: **one engine for each Person or team
-machine, never one engine for many tenants** (ADR 0081, decision 10,
-stands), and **the phone is a native shell around the page** (Roma,
-2026-12-06; ADR 0089), not a client with no DOM. Under those two, about a
-third of what a "multi-tenant engine and a React Native client" would
-cost is not needed at all.
+Two calls shape the plan, and Roma made both on 2026-12-07 (§9.2):
+
+- **An engine is a wall, and one computer holds many.** On a company's
+  computer each Person has an engine under their own OS user, and the
+  team has one more, for the Projects people share. ADR 0081, decision
+  10, stands: never one engine for many tenants. So the wall between
+  people is the operating system's, the kernel learns no tenant, and an
+  Environment for each Person (P2-10) leaves the critical path.
+- **People work together from the first day**, so members and roles
+  (phase 3b) are no longer the far end of the plan: they run beside phase
+  2, and the members ADR is the first to write. People come in by an
+  invitation at the door; an identity from Banda Cloud or a company's own
+  is a later adapter.
+- **The phone is a React Native shell around the page**, in three stages:
+  the shell, then a native input, then a native list. A Pane stays a page.
+  Everything in phases 1 and 4 is needed for it; a second drawing of every
+  Pane is not.
 
 ## 2. Numbers
 
@@ -533,7 +552,14 @@ flowchart TB
     e2 --- h2
   end
 
-  subgraph Own["The Person's own machine: laptop, arc, a company's server"]
+  subgraph Company["A company's computer: a machine for each Person, one for the team"]
+    front["one address"]
+    ep["a Person's engine, as their OS user<br/>their Projects, their sign-ins"]
+    et["the team's engine, as the team's OS user<br/>shared Projects, members and roles"]
+    front --> ep & et
+  end
+
+  subgraph Own["The Person's own machine: a laptop, arc"]
     e1["banda serve"]
     h1["Harnesses"]
     e1 --- h1
@@ -542,24 +568,27 @@ flowchart TB
   subgraph Clients["Clients: they show and ask, and decide nothing"]
     desk["desktop: Electron main = the window and the device's port"]
     web["a browser tab: the page from a door"]
-    phone["the phone: a native shell around the same page"]
+    phone["the phone: a native shell, and a Pane is a page in it"]
     cli["banda call / follow / mcp"]
   end
 
   Clients -- "one road: the door, by the device's own key" --> e1
   Clients -- "the same road" --> e2
+  Clients -- "the same road" --> front
   e1 <-. "a Task's move, a guest at the door" .-> e2
   dir -. "finds a door; never opens an engine" .-> Clients
   e2 -- "sealed push, sealed backup" --> push
   e1 -. "the same, if the Person wants" .-> push
 ```
 
-- **A tenant is a machine.** Banda Cloud is many tenants in its control
-  plane and one engine for each Person or team. The kernel learns no
-  tenant. This is ADR 0081, decision 10, and ADR 0101 as they stand.
-- **A team is members, not a tenant.** Several Persons work in one
-  Project on one machine: a company's server, or a machine in Banda Cloud.
-  That is authorization inside one engine's access path (§5.4).
+- **An engine is a wall, and a tenant is an engine.** Banda Cloud is many
+  tenants in its control plane and one engine for each Person or team. A
+  company's computer is the same shape, run by the company: a machine for
+  each Person and one for the team (§5.5). The kernel learns no tenant.
+  This is ADR 0081, decision 10, and ADR 0101 as they stand.
+- **A team is members in the team's machine.** Several Persons work in
+  one Project there, on a company's computer or in Banda Cloud. That is
+  authorization inside one engine's access path (§5.4).
 - **The engine is whole with no client.** Everything a window does today
   that outlasts a glance (who is told, what stops, what a setting is, which
   machines are the Person's) is the engine's, and each client reaches it by
@@ -612,7 +641,8 @@ who someone is.
 ```
 Identity (a port)    who is this connection?   → a Caller, with when it ends
    adapters: the owner's secret (programs on the machine) · a device's key (the door)
-             a pass (an Agent, an App) · a guest machine (a move) · OIDC (later)
+             an invitation for a Person (P3-11) · a pass (an Agent, an App)
+             a guest machine (a move) · OIDC, Banda Cloud's or a company's (later, P3-15)
 Access (the kernel)  what may this Caller do here?   one function, one caller of it
 Module               names the Right its method needs; never asks what kind the caller is
 ```
@@ -667,6 +697,13 @@ as this machine's owner" is **viewer**, and a viewer is safe only once
 reading a path is a rule (P3-6). The members ADR must say this in its
 first paragraph, and the window must say it where a member is added.
 
+Roma's choice of 2026-12-07 makes this true and harmless where people
+work together: a shared Project lives in a machine whose OS user is the
+team's (§5.5), so "works as this machine's owner" gives a member the
+team's files and the company's sign-ins, and nothing of another Person's.
+All four roles can be offered there. In a Person's own machine, only
+viewer is offered to anyone else.
+
 **What is for a Project, a machine, a tenant.**
 
 | For | What | Kept |
@@ -681,6 +718,164 @@ and 4, and its open point on the owner a machine minted), 0124 (decision
 which gains "and never more than its Person's role"), 0083 (decisions 3
 and 6), 0166 (decision 3), 0096 (seen and archive, which become a
 Person's), and 0040 and 0167 if Accounts ever have an owner.
+
+### 5.5 A company's computer: a machine for each Person, and one for the team
+
+Roma, 2026-12-07. The first case to build beyond one Person is not Banda
+Cloud but a company's own computer. All its work and data stay there. Its
+people reach it from their own computers and phones, each of which may
+run Banda too. They work in the same Projects from the first day, and
+they come in with no service of ours. Banda Cloud's auth service, with
+people, organisations and rights, comes later, and nothing here builds
+it.
+
+There are two ways to put many Persons on one computer, and they answer
+different needs:
+
+| | An engine for each Person | One engine for all |
+|---|---|---|
+| The wall between people | the OS user's, held by the operating system | our code: rights in the kernel, and an Environment for each Person |
+| A Harness Account, the GitHub token, ssh, settings, a terminal | each Person's own, with no line of code | one for all, until the 11 modules of the machine's scope keep them by Person (A4, A5, A11) |
+| Two people in one Project | no | yes |
+| What it asks | phase 2, and five steps of phase 2b | phase 3b, P2-10 and the machine's state by Person: the largest work in this plan, in the kernel |
+| Its risk | more processes; an engine's memory is not measured | whoever opens a terminal is the engine's OS user, and reads everyone's work (A14) |
+
+**Chosen: both, each for what it is good at.**
+
+```mermaid
+flowchart LR
+  subgraph box["A company's computer"]
+    front["one address"]
+    a["a Person's machine<br/>their OS user, their Projects,<br/>their sign-ins"]
+    b["another Person's machine"]
+    t["the team's machine<br/>the team's OS user, shared Projects,<br/>members and roles,<br/>the company's sign-ins and models"]
+    front --> a & b & t
+  end
+  la["a Person's laptop and phone,<br/>with Banda of their own"] --> front
+```
+
+- **A Person's machine there** is `banda serve` as that Person's OS user.
+  It is the shape the engine has already: a service of the user's
+  systemd, from boot with linger on (`engine/src/service.rs:7-10` ✓),
+  with its state in that user's home. Findings A1 to A14 do not bite
+  there, as the Person is the machine's owner. It is what a host in
+  Banda Cloud is (ADR 0081, decision 10), run by the company itself
+  (principle 6).
+- **The team's machine** is the same program as an OS user that is the
+  team's and no Person's. It holds the Projects people share, their
+  members and roles (phase 3b), and the sign-ins that are the company's:
+  its models' address, a Harness Account of the company, a token for its
+  repositories. A member who writes to an Agent there works as that OS
+  user (§5.4), and nothing personal is in its reach.
+- **What a Person sees** is one address, and two machines beside their
+  laptop: their own there, and the team's. The window merges machines
+  into one list already (ADR 0101; `client/core`'s router).
+- **Principle 5** says "a company is one more machine in the network".
+  It becomes a few machines on one computer, and the order among people
+  still comes from access rights, in the team's.
+
+**What a computer of many machines asks** (phase 2b). None of it is in
+the kernel.
+
+- One address in front of many doors. A door asks for one fixed port for
+  each channel and takes any other when it is taken, and it is served on
+  the tailnet's 443, which a computer has once
+  (`engine/src/places.rs:115-138` ✓). So the second engine on a computer
+  has a door no invitation names.
+- Adding a Person or a team: the OS user, the engine's unit, its door's
+  name, its limits, the first invitation.
+- One program for every engine, updated once, and each engine restarted
+  by its drain (P2-8), not by the updater's own move.
+- Limits for each machine, which the operating system holds (a systemd
+  slice: memory, CPU, tasks), and a list the company's admin reads.
+- What an admin sets once for every machine there: Harness entries and
+  the models' address.
+
+**What "together from the first day" asks** (phase 3b, now on the main
+line).
+
+- **A device let in is a Person, not the owner.** Today
+  `devices.invite` takes nothing and names nobody
+  (`platform/devices/engine/src/lib.rs:1506` ✓), and the device it pairs
+  acts as the machine's owner (A3). In the team's machine an invitation
+  names a Person and a role, and the device acts as that Person.
+- **Coming in needs no service of ours.** "An invitation at the door" is
+  one adapter of the Identity port (§5.4), built on the pairing there is
+  (ADR 0152). OIDC, Banda Cloud's or a company's own, is a later adapter
+  of the same port (P3-15), and changes nothing in the kernel's access.
+- **A shared Task says who.** Each message carries the Person who wrote
+  it; a Question is asked of the Person the turn works for; who is told
+  is decided for each Person (P1-6); a Person's marks on a Task are
+  theirs (P3-8).
+- **Formats kept on disk are decided sooner.** Members (P3-10), marks by
+  Person (P3-8) and where a record came from (P3-3) are written before
+  the first team uses them. The ADR comes first, and the first team runs
+  them in the team's machine alone, where a mistake costs one machine's
+  migration.
+
+**Not tried.** Several engines under several OS users on one computer:
+an engine's memory, the ports, a unit for a user who never logs in.
+P2-14 is that trial, and it comes first.
+
+### 5.6 The phone: a native shell, and a Pane is a page in it
+
+Roma, 2026-12-07. The phone's app is React Native. Navigation and the
+message's input are native, the list of Tasks perhaps later; a Task and
+every App's Pane are the page, in a WebView. It is built in three
+stages: the shell, the input, the list.
+
+**The shell is to the phone what Electron main is to the desktop**: the
+window, and the device's port. It decides nothing. So what phase 1
+closes in main (bytes, settings, who is told, the device road, where a
+Task stands) is exactly what keeps the shell thin, and the check that
+holds main's bridge (§7, check 7) holds the shell's.
+
+| What | Where | Why |
+|---|---|---|
+| Sign-in and pairing, the list of machines, navigation and its gestures, push, sharing in, the camera, voice | native | a device's nature |
+| The message's input | native, in stage 2 | the keyboard is where a WebView is worst |
+| A Task, a terminal, any App's Pane | the page, in a WebView | Hermes runs no WebAssembly and ghostty needs a canvas (ADR 0089's finding, which still holds); the composer is 4,033 lines and a Task's fold 886, and neither is written twice |
+| The list of Tasks | the page first; native in stage 3 | a native list carries no rule only once the engine sends a row whole (P4-5) and says where a Task stands (P1-9) |
+
+Four rules of its design:
+
+1. **One device key, in the phone's keystore.** The page's device port
+   has two adapters today, the desktop's and the browser's
+   (`client/web/src/boot/desktop.ts`, `browser.ts` ✓ that they exist);
+   the shell is a third (P4-10). The page asks the shell to sign, and
+   pairs nothing itself. The browser's adapter keeps its key in
+   IndexedDB ○, which iOS may empty: a phone that pairs by a page loses
+   its pairing (#2241).
+2. **One page, kept warm.** The shell tells it which Pane to show; it is
+   not a WebView for each screen, each with its own socket and cache.
+3. **The page ships in the app**, as it does in the desktop's. One phone
+   reaches several machines of several versions, so the phone needs the
+   range of P4-3 as the desktop does. An engine still serves its own
+   page to a browser (`engine/src/page.rs` ✓).
+4. **A native part speaks to the page first, not to the engine.** In
+   stages 1 and 2 the shell holds no line of the protocol: the native
+   input drives the page's composer over the bridge (P4-12). Only the
+   native list needs the contract's client in Hermes.
+
+| Stage | What is native | What it needs |
+|---|---|---|
+| 1. The shell | pairing by the keystore's key, machines, navigation, push, sharing in. The page whole, in its phone form (`client/web/src/phone/`, 208 lines ✓; ADR 0089, decision 8) | P1-1, P1-3, P1-4, P1-6, P1-7, P1-9, P4-1, P4-2, P2-4; then P4-10 and P4-11 |
+| 2. The input | the message's input, attachments from the phone's pickers, voice | P4-12 |
+| 3. The list | the list of Tasks; a Task opens with the system's own transition | P4-5, P4-13, P4-14. The Mark is 2,091 lines of drawing and 554 of rhythm ○: a plain mark first |
+
+What the contract's client lacks in Hermes ✓: WebCrypto's Ed25519 and
+HMAC (`sdk/contract/src/door.ts:166-174,352-374`), and a storage that
+answers at once (`client/core/src/queue.ts:196-202`). Drafts are in the
+device's `localStorage` (`apps/agents/pane/src/composer/drafts.ts` ✓ that
+it is there) and stay the device's, behind the storage port.
+
+It needs one ADR, "The phone is a native shell, and a Pane is a page in
+it", which amends ADR 0089 (it deferred "the native phone app") and the
+vision's decision 15 (a PWA first). The app itself, its stores and the
+Apple account are not refactoring and are outside this plan.
+
+**Not tried.** `@banda/core` under Hermes; a long Task in a WebView on a
+phone; the keyboard beside a WebView.
 
 ## 6. The plan
 
@@ -730,8 +925,9 @@ server with no window decides everything it must. Carries out ADR 0127,
 
 ### Phase 2. The engine runs on a server
 
-First the Person's own server reached from anywhere, then a machine in
-Banda Cloud. Almost none of it is in the kernel.
+First the Person's own server reached from anywhere, then a company's
+computer with a machine for each Person (2b), then a machine in Banda
+Cloud. Almost none of it is in the kernel.
 
 | ID | What changes | Files | It removes | New ADR | Check | Size | After |
 |---|---|---|---|---|---|---|---|
@@ -749,6 +945,19 @@ Banda Cloud. Almost none of it is in the kernel.
 | P2-12 | A port of a machine opens with no ssh: a forward through the door, by a token for one port and the Person's gesture | the door, `client/desktop/src/forward.ts` | B12 | **yes**: it reaches a machine's loopback | a door test | L | P2-3 |
 | P2-13 | A device says its own facts by a call, and the look is served for that device | `platform/look/engine/src/module.rs:343`, `engine/src/apps.rs:156-161`, `client/desktop/src/os-window/system.ts` | one look for a whole machine | no | a test with two devices | S-M | – |
 
+**2b. Many machines on one computer** (§5.5): a machine for each Person
+and one for a team, on a company's computer. It is also what a host of
+Banda Cloud does, so it is built once. One ADR, "A computer of many
+machines", with P2-3's.
+
+| ID | What changes | Files | It removes | New ADR | Check | Size | After |
+|---|---|---|---|---|---|---|---|
+| P2-14 | **Several machines on one computer, tried first**: two OS users, each with `banda serve` as its own service, from boot, for a user who never logs in. What collides is listed and fixed: the door's port, the address it is served on, anything kept in a folder both reach. An engine's memory and start are measured here | `engine/src/places.rs:115-138`, `engine/src/service.rs` | – | no | check 23 | S-M | P2-1 |
+| P2-15 | **One address for many doors**: a machine's door has a name behind a front; first a proxy's configuration that Banda writes, which routes by that name; the door trusts that proxy's headers and no other's | `engine/src/places.rs`, `platform/devices/engine/src/served.rs` | B1, for many | **yes** | door tests behind a proxy | M | P2-3, P2-14 |
+| P2-16 | **Adding a Person or a team to a computer is one command of its admin**: the OS user, the unit, the door's name, the limits the operating system holds (a systemd slice: memory, CPU, tasks) and the first invitation. Removing one stops its engine and keeps its data until told | a new part of the CLI, beside `engine/src/service.rs` | – | the same | a test in the server container | M | P2-14, P2-15 |
+| P2-17 | **One program, many engines**: one install every engine there runs; an update restarts each by its drain; the admin's list says each machine's version, health and size | `platform/updates/engine`, `engine/src/service.rs` | B8, for many | no | the container test updates two | M | P2-2, P2-8, P2-16 |
+| P2-18 | **What an admin sets once for every machine there**: Harness entries and the models' address, under each machine's own settings | `platform/harnesses/engine`, the settings' one writer | – | the same | a settings test with two layers | S-M | P2-16; when a company asks |
+
 ### Phase 3. Who acts
 
 **3a. The base, which nobody sees.** It changes no behaviour, so it can
@@ -765,17 +974,22 @@ week.
 | P3-6 | **Reaching a path is a rule the kernel is asked**: the owner any path; anyone else inside the Projects they stand in. A byte token is bound to the session that asked | `kernel/src/reach.rs:27-51`, `apps/files/engine/src/lib.rs:457-512`, `platform/bytes/engine/src/lib.rs:25-27,170-178` | A4 | no | a matrix test with a caller who is not the owner | M | P3-1 |
 | P3-7 | **A sign-in is asked for someone**: the GitHub token, the ssh agent and a Harness Account come from a port that is told for whom and for which Project; today it answers the owner's. `gh.rs` leaves the kernel with it | `kernel/src/gh.rs`, `platform/harnesses/engine/src/github.rs:28-41`, `apps/agents/engine/src/live.rs:348-419`, `platform/git-cli/src/lib.rs:286-306` | A5, A11 (the seam), E4 (part) | no | the kernel names no `gh` | M | – |
 
-**3b. Members and roles.** After Roma's calls (§9.2, questions 3 to 6)
-and one ADR, "A Project has members, and a role says what each may do".
+**3b. Members and roles.** On the main line since 2026-12-07: people
+work together in the team's machine from the first day (§5.5). One ADR
+first, "A Project has members, and a role says what each may do", with
+Roma's answers to §9.2's questions 3 to 6 and 19 to 21 in it. It is
+written while 3a lands.
 
 | ID | What changes | Files | It removes | Check | Size | After |
 |---|---|---|---|---|---|---|
 | P3-8 | A Person's marks on a Task are that Person's: seen, archived, Later and cleared by (Task, Person); today's columns become the owner's | `apps/agents/engine/src/store.rs:157-212`, `standing.rs`, `marks.rs`, `laters.rs` | A10 | a test with two Persons | M | the ADR, P5-2 |
 | P3-9 | One PersonId on every machine of the Person's network; what a machine recorded under the owner it minted is read through a table of names it had, and no log is rewritten | `engine/src/places.rs:411-423`, `platform/devices/engine` (the network), `kernel/src/scopes.rs` | A1 (half) | a test joins two machines | M | the ADR |
 | P3-10 | Members: a kernel table in the Project's store, `projects.invite`, `members`, `role`, `remove`, each with a fact; the roles' table in `access.rs`; `welcome` says who the session is and what it may do; a pass names the Person its Task works for | `kernel/src/projects.rs`, `access.rs`, `api.rs`, `passes.rs` | A1, A2 | the matrix test, grown by roles | M-L | P3-1 to P3-6, P3-9 |
-| P3-11 | An identity from outside: OIDC at `auth.banda.so` (ADR 0081, decision 7) maps to a PersonId the machine keeps; sessions that end and can be ended; a pairing Banda Cloud brokers and a device approves | `kernel/src/api.rs`, `platform/devices/engine`, a new adapter | A8, A3 | door tests | L | P3-2, P3-10 |
+| P3-11 | **A Person comes in by an invitation**, with no service of ours: an invitation names a Person and a role; the device it pairs acts as that Person and never as the owner; a session ends when its member is removed. The first adapter of the Identity port beside the owner's | `platform/devices/engine/src/lib.rs:1246,1506`, `kernel/src/api.rs`, `kernel/src/devices.rs` | A3, A8 | check 25; door tests | M-L | P3-2, P3-10 |
 | P3-12 | Taking a right away ends what runs under it: subscriptions and streams of a session ask again | `kernel/src/router.rs:572-600`, `kernel/src/api.rs` | A9 | a test removes a member mid-follow | S-M | P3-10 |
 | P3-13 | `banda audit`: who did what, read from receipts and facts; how long receipts are kept for it | `engine/src/`, `kernel/src/store.rs:541-564` | – | a CLI test | M | P3-3, P3-4 |
+| P3-14 | **A shared Task says who**: each message carries the Person who wrote it, and the window shows it where a Project has more than one member; a Question is asked of the Person the turn works for; who is told is decided for each Person. A mock first | `apps/agents/engine/src/` (a message's writer), `platform/notifications` (P1-6), the agents Pane | A6, as shown | a test with two Persons in one Task | M | P3-3, P3-10, P1-6; Roma, for the mock |
+| P3-15 | **An identity from outside, later**: OIDC, Banda Cloud's at `auth.banda.so` (ADR 0081, decision 7) or a company's own, is one more adapter of the Identity port and maps a subject to a PersonId the machine keeps; a pairing Banda Cloud brokers and a device approves | `kernel/src/api.rs`, `platform/devices/engine`, a new adapter | – | door tests | L | P3-11; with Banda Cloud's auth |
 
 ### Phase 4. A thin client on a weak link
 
@@ -790,7 +1004,18 @@ and one ADR, "A Project has members, and a role says what each may do".
 | P4-7 | `resync`: a subscription too far behind is told to read its view again | `kernel/src/api.rs`, `sdk/contract/src/engine.ts`, `client/ui/src/hooks/use-live.ts` | part of D4 | no | a contract test | S | – |
 | P4-8 | Only if a measurement asks: many events in one frame, and compression, as the first protocol 2 | `kernel/src/api.rs`, `sdk/contract/src/engine.ts` | – | no | P4-3 | M | P4-3 |
 | P4-9 | **One test kit, two makers**: in process, or at a door of an engine anywhere; the checkpoints and the cases become material a client in any language can run | the nine `World` kits, `apps/agents/pane/src/thread/checkpoints.test.ts` | D8 | no | the kit runs against P2-1's container | M-L | P2-1 |
-| P4-10 | **Only if the phone is a client with no DOM** (§9.2, question 2): the rules with no DOM leave `@banda/ui` for a package any client imports; the contract's client takes its crypto and its storage from a port | `client/ui/src/status.ts`, `lib/*`, `pane.ts` (`Listed`), `apps/agents/pane/src/thread/state.ts`, `sdk/contract/src/door.ts` | C10, D7 | no | the no-DOM lint, widened | M-L | Roma |
+
+**4b. What a native shell needs of the page** (§5.6). One ADR, "The phone
+is a native shell, and a Pane is a page in it". The app itself is a new
+part and no refactoring.
+
+| ID | What changes | Files | It removes | New ADR | Check | Size | After |
+|---|---|---|---|---|---|---|---|
+| P4-10 | **The device's port has a third adapter, a shell's**: the key (the page asks the shell to sign, by a key in the phone's keystore), storage, a file's address, push and what is a device's by nature come over one typed bridge. Its table is one list with Electron's and carries no rule | `client/web/src/boot/` (beside `desktop.ts` and `browser.ts`) | – | **yes** | check 24 | M | P1-3, P1-4, P1-7 |
+| P4-11 | **A push any device can take**: a device says how it is reached (Web Push, APNs, FCM); the engine seals what it sends and a gateway carries it; only the devices of the Person who is told hear it | `platform/devices/engine/src/push.rs:47-60` | C11 | the same; the gateway is Banda Cloud's or a company's own | push tests with a gateway of the test's | M | P1-6 |
+| P4-12 | **A Pane alone, and the composer behind one door** (stage 2): the page draws one Pane with no Bar, list or input when the shell says which; the composer's model (what Send does, steer or queue, slash, an attachment by its token, who and how as data) is apart from its drawing, so a native input drives it over the bridge | `client/web/src/phone/`, `apps/agents/pane/src/composer/` | C12, in part | the same | a page test drives the composer with no input of the DOM | M-L | P4-10, P4-2 |
+| P4-13 | **The contract's client runs where there is no browser** (stage 3): its crypto (Ed25519, HMAC) and its storage come from a port | `sdk/contract/src/door.ts:166-174,352-374`, `client/core/src/queue.ts:196-202` | D7 | no | check 11; the core's tests run with no WebCrypto | M | – |
+| P4-14 | **The list's rows and the calls live in the core** (stage 3), as ADR 0089, decision 1, planned: the items and calls stores and read-then-follow, with no React. With a row sent whole (P4-5), a native list needs no more: the sidebar's model stays where it is | `client/web/src/calls/stores.ts`, `fold.ts`, `client/ui/src/hooks/use-live.ts` | C6, C10 | no | the no-DOM lint | M | P4-5, P1-9 |
 
 ### Phase 5. Structure that serves the steps above
 
@@ -831,35 +1056,50 @@ flowchart LR
   P0["Phase 0: ground"] --> P1["Phase 1: the engine works alone"]
   P0 --> P2["Phase 2: the engine runs on a server"]
   P0 --> P3a["Phase 3a: the base of access"]
-  P1 --> M["The phone: a shell around the page"]
-  P4a["P4-1, P4-2: pages, bytes"] --> M
-  P2 --> C1["Cloud 1: the Person's own server"]
+  P2 --> C1["The Person's own server, from anywhere"]
   P1 --> C1
-  C1 --> C2["Cloud 2: a machine in Banda Cloud"]
-  P3a --> ADR["The members ADR"] --> P3b["Phase 3b: members and roles"]
-  P3b --> T["Teams"]
-  P3b --> C2
-  P210["P2-10: an Environment for each Person"] --> T
-  P4b["P4-3 to P4-7: versions, facts, views"] --> M
-  P5["Phase 5: structure"] -.-> P1 & P3b & P4b
+  P2 --> P2b["Phase 2b: many machines on one computer"]
+  P2b --> CO1["A company's computer: a machine for each Person"]
+  P3a --> P3b["Phase 3b: members, roles, an invitation for a Person"]
+  ADR["The members ADR"] --> P3b
+  P3b --> CO2["The team's machine: people work together"]
+  CO1 --> CO2
+  C1 --> C2["A machine in Banda Cloud"]
+  P2b --> C2
+  P315["P3-15: an identity from outside"] --> C2
+  P1 --> S1["The phone 1: the shell"]
+  P4a["P4-1, P4-2: pages, bytes"] --> S1
+  P410["P4-10, P4-11: the shell's adapter, push"] --> S1
+  S1 --> S2["The phone 2: a native input (P4-12)"]
+  S2 --> S3["The phone 3: a native list (P4-5, P4-13, P4-14)"]
+  P5["Phase 5: structure"] -.-> P1 & P3b & P4a
 ```
 
 - **Four lanes at once after phase 0**, as they meet in few files: the
   window and the platform (phase 1; tracks 1 and 3 hold most of it
-  already); the engine crate (phase 2); the kernel (phase 3a, one session
-  at a time: `api.rs`, `router.rs` and `module.rs` are files many touch);
-  the agents module (P4-1, P5-1 to P5-3).
+  already); the engine crate (phase 2 and 2b); the kernel (phase 3, one
+  session at a time: `api.rs`, `router.rs` and `module.rs` are files many
+  touch); the agents module (P4-1, P5-1 to P5-3).
+- **Phase 3 is no longer behind the others.** 3a starts as phase 0 ends,
+  and the members ADR is written while it lands, so that 3b starts the
+  day 3a is done.
 - **The shortest way to the Person's own server from anywhere**: P0-1,
   P1-2, P1-3, P1-4, P2-1, P2-2, P2-3, P2-4, P2-5, P2-6. Ten steps; none
   waits for Roma but the two short ADRs of P2-2 and P2-3.
-- **The shortest way to the phone as a shell around the page**: P1-1,
-  P1-3, P1-4, P1-6, P1-7, P1-9, P4-1, P4-2, P2-4, with P1-2 and P2-3 for a
-  door it can reach.
-- **The shortest way to two people in one Project**: P0-7, P3-1 to P3-7,
-  the ADR, P5-2, P3-8 to P3-12. A member below "works as this machine's
-  owner" also needs P2-10.
-- **About 100 PRs in 76 steps**: some 12 in phase 0, 20 in phase 1, 16 in
-  phase 2, 17 in phase 3, 14 in phase 4, 15 in phase 5 and 8 in phase 6.
+- **The shortest way to a company's computer where each Person has a
+  machine**: those ten, then P2-14, P2-15 and P2-16. P2-8 (the drain) and
+  P2-17 come before the first update there. Nothing of it is in the
+  kernel.
+- **The shortest way to people working together in the team's machine**:
+  P0-7, P3-1 to P3-6, the ADR, P5-2, P3-8, P3-10, P3-11, P3-12 and P3-14.
+  One PersonId (P3-9), a sign-in asked for someone (P3-7) and the audit's
+  command (P3-13) can follow. P2-10 is not on it.
+- **The shortest way to the phone's first stage**: P1-1, P1-3, P1-4,
+  P1-6, P1-7, P1-9, P4-1, P4-2, P2-4, then P4-10 and P4-11, with P1-2 and
+  P2-3 for a door it can reach. Stage 2 adds P4-12; stage 3 adds P4-5,
+  P4-13 and P4-14.
+- **About 115 PRs in 87 steps**: some 12 in phase 0, 20 in phase 1, 22 in
+  phase 2, 20 in phase 3, 19 in phase 4, 15 in phase 5 and 8 in phase 6.
   Eight steps are L. Three steps are in plans that run already: P1-5
   (#2313), P1-9 (#2399) and P5-9 (#1799).
 
@@ -895,6 +1135,9 @@ and a test of the check itself. The first lists are measured on
 | 20 | A sequence of acts is the engine's | a Pane's function that awaits two acts in a row is listed | about 5 | `client/web/src/architecture.test.ts` | P1-10 |
 | 21 | The engine crate holds no feature | lines of `engine/src` outside the composition, the CLI and `mcp`, as a ceiling | about 4,500 | `engine/src/apps.rs` tests | P5-7 |
 | 22 | The store of `apps/agents` calls no rule, and its contexts' edges only fall | scan of `use crate::` between the listed context files | 5; the edges as counted | `apps/agents/engine/tests/architecture.rs` | P5-1 |
+| 23 | Several machines run on one computer, and none reaches another | the server container starts two OS users' engines; a smoke at each door; one's pass and one's device are refused at the other | none | CI | P2-14 |
+| 24 | A shell carries no rule | check 7's two lists cover every shell's bridge: Electron's and the phone's | the phone's starts empty | `client/desktop/src/architecture.test.ts`, and the phone's beside it | P4-10 |
+| 25 | A device let in for a Person is never the owner | check 14's matrix gains an invited member's device, for each role, against the six rights | none | `kernel/tests/` | P3-11 |
 
 Three checks asked for need no new test. "`client/core` imports no DOM"
 exists (`client/web/src/architecture.test.ts:1819-1984`,
@@ -931,9 +1174,17 @@ plan that changes one of these is doing the wrong thing.
 
 And six things this plan chooses not to do:
 
-- **Not a tenant in the kernel.** One engine for many Persons would
-  rewrite the machine's scope (11 modules, the settings, the Accounts, the
-  network) and make the engine the wall between customers.
+- **Not a tenant in the kernel, and not one engine for a whole
+  company.** One engine for many Persons would rewrite the machine's scope
+  (11 modules, the settings, the Accounts, the network) and make the
+  engine the wall between people. Roma chose the other way on 2026-12-07:
+  an engine for each Person and one for the team (§5.5).
+- **Not an Environment for each Person now.** With an OS user for each
+  machine, the operating system is the wall. P2-10 stays in the plan for
+  a role below "works as this machine's owner", and leaves its critical
+  path.
+- **Not a second drawing of a Pane.** On the phone a Pane is the page
+  (§5.6); only the input and, later, the list are native.
 - **Not a split of `client/desktop/src/hosts.ts` as it is.** P1-5 deletes
   two thirds of it; a move first would be a second version of code that is
   leaving.
@@ -955,12 +1206,14 @@ And six things this plan chooses not to do:
 |---|---|---|
 | **The factory outruns the kernel steps** | 60 PRs a day; P3-1 to P3-3 change `api.rs`, `router.rs` and `module.rs`, files many touch | Small PRs that change signatures and nothing else; one session holds the kernel lane; phase 0's checks land first, so a new call site of `decide` is refused the day after |
 | **A format that cannot be taken back** | P3-3 (where a record came from), P3-8 (marks by Person), P3-10 (members) and P4-6 (no pieces in the log) change what is kept on disk, and the log is never rewritten | An ADR before each; optional columns filled by the kernel; a test that reads a log from before |
-| **A role that promises more than the machine holds** | Until P2-10, a member's Agent runs as the machine's OS user | The ADR and the window say so; only viewer is offered as less than a member until then |
+| **A role that promises more than the machine holds** | A member's Agent runs as the machine's OS user | Shared Projects live in the team's machine, whose OS user holds nothing personal (§5.5); the ADR and the window say that a member works as that user. A Person's own machine offers no role but viewer until P2-10 |
+| **The members' formats are decided in a hurry** | "Together from the first day" puts P3-8, P3-10 and P3-3 ahead of the plan's other formats, and a log is never rewritten | The ADR first; 3a lands before; the first team runs them in the team's machine alone, where a mistake costs one machine's migration |
+| **Many engines cost more than one** | An engine's memory and start were never measured, and a company's computer runs one for each Person and one more | P2-14 measures before anything is built on it; P2-7 closes what is idle |
 | **A Project that sleeps misses its hour** | P2-7 closes idle stores; a Later, a watch and a waiting effect each need to wake one | An index of what wakes, in the machine's store; P2-7 comes after P2-5, so it can be seen; it is last in phase 2 for the Person's own server |
 | **Views from the engine swell the facts** | A fact that carries a whole row is larger than a delta | Measure with P4-9's recordings before P4-5; a row is small beside a reply's pieces, which P4-6 removes |
 | **The numbers here are not measurements** | No store, frame or start was timed | P2-1 and P2-5 come first in phase 2 so that P2-7, P4-6 and P4-8 are decided on numbers |
-| **Too much at once** | 76 steps beside three running tracks | Phase 0 and the two shortest ways (§6.1) first; phase 5 only when touched; phase 6 only before the first App from elsewhere |
-| **Roma's decisions are the scarcest input** | 14 questions below | Only questions 1 and 2 shape the plan. Phase 0 needs none; phases 2 (but P2-8, P2-10) and 3a need only short ADRs; phase 1 needs two answers |
+| **Too much at once** | 87 steps beside three running tracks | Phase 0 and the two shortest ways (§6.1) first; phase 5 only when touched; phase 6 only before the first App from elsewhere |
+| **Roma's decisions are the scarcest input** | Eight questions are still open below | The calls that shape the plan are made (questions 1, 2 and 15 to 18). Phase 0 needs none; phases 2 and 3a need only short ADRs; the members ADR needs questions 3 to 6 and 19 to 21 |
 
 ### 9.2 What Roma decides
 
@@ -968,20 +1221,32 @@ Each with the recommendation, and the steps it holds.
 
 | # | The question | Recommendation | Holds |
 |---|---|---|---|
-| 1 | **"Multi-tenant": one engine for many Persons, or one engine for each?** The task's words say multi-tenant; ADR 0081 decision 10, ADR 0101 and what we build say one VM for each Person and no central server | **One engine for each Person or team machine.** Banda Cloud is many tenants in its control plane (auth, the directory, relay, push, backup). It needs nothing of the kernel, and the wall between customers is the container, not our code. A team is members in a Project | the whole plan's shape |
-| 2 | **The phone: a native shell around the page, or a client with no DOM?** The task says native or React Native with no DOM; on 2026-12-06 Roma chose a shell around `client/web`; ADR 0089 says the same page in a phone form | **The shell.** Everything in phases 1 and 4 is needed either way. A client with no DOM adds P4-10 and a second drawing of every Pane (the Mark alone is 2,091 lines). It needs the ADR that amends the vision's decision 15 (a PWA first) | P4-10; C10, D7 |
-| 3 | **What does a role below owner mean while Agents run as the machine's OS user?** | Offer **owner, member, viewer** first. Say that a member works on that machine as its owner does, through Agents. `admin` and anything finer come with an Environment for each Person (P2-10) | the members ADR |
-| 4 | **Whose sign-ins does a member's Agent use**: the Harness Account, the GitHub token, the ssh agent? | First: the machine owner's, by the trust the Person already says for a Project, and shown where a member is added. Later: each Person's own, through the port of P3-7 | P3-7, P3-10 |
+| 1 | **"Multi-tenant": one engine for many Persons, or one engine for each?** | **Answered, 2026-12-07: one engine for each.** Banda Cloud is many tenants in its control plane alone. The first case is a company's own computer, with a machine for each Person and one for the team (§5.5) | the whole plan's shape; phase 2b |
+| 2 | **The phone: a native shell around the page, or a client with no DOM?** | **Answered, 2026-12-07: a React Native shell, and a Pane is a page in a WebView**; the input native, then the list (§5.6). It needs the ADR that amends ADR 0089 and the vision's decision 15 | phase 4b; C10, D7 |
+| 3 | **What does a role below owner mean while Agents run as the machine's OS user?** | In the team's machine, offer **owner, admin, member, viewer**: a member works as the team's OS user, where nothing personal is, and the ADR and the window say so. In a Person's own machine, offer viewer alone until P2-10 | the members ADR |
+| 4 | **Whose sign-ins does a member's Agent use**: the Harness Account, the GitHub token, the ssh agent? | By where the work is: in a Person's machine their own, in the team's machine the company's. A member's own token for a push from the team's machine comes later, through the port of P3-7 | P3-7, P3-10 |
 | 5 | **One PersonId**: what becomes of what a machine recorded under the owner it minted (ADR 0164's open point)? | A table of the names a Person had on that machine, read where a record is shown and where access is decided. No log is rewritten | P3-9 |
 | 6 | **The words**: a person's account against a Harness's Account; a member of a Project against a Member of the network; an owner | "Banda account", always two words, for what a Person signs in to Banda Cloud with; "member" for a Person in a Project, and the network's become "its machines and devices"; "owner" is a role's name | the members ADR, `GLOSSARY.md` |
 | 7 | **Pieces of a reply out of the durable log** (amends ADR 0002, decision 6) | Yes, after a measurement. Old logs stay as they are | P4-6 |
 | 8 | **A turn across a restart** | A drain now: the engine waits for turns before a deploy, and a turn that had not begun starts by itself. A holder for the Harness's process later, with the terminal's (#462) | P2-8 |
-| 9 | **Agents on a server, while the fence is off until designed whole** (ADR 0115) | Between tenants, the container. Inside it, a Harness under an OS user or in a box of its own through the Environment port, rather than waiting for the fence to hold everywhere | P2-10 |
+| 9 | **Agents on a server, while the fence is off until designed whole** (ADR 0115) | Between tenants, the container; between people on a company's computer, the OS user (§5.5). Inside a machine, a Harness under an OS user or in a box of its own through the Environment port, rather than waiting for the fence to hold everywhere | P2-10 |
 | 10 | **The App API**: accept ADRs 0126, 0147, 0148, or call it unstable? | Mark App API 1 unstable until P6-2 to P6-7, then accept the three together | phase 6 |
 | 11 | **The worker's lease**, built for ADR 0082's A6 and called by nobody | Remove it until a worker asks; git keeps it | P5-6 |
 | 12 | **The git button**: git asks an Agent to write the message, so one App would call another | An intent (ADR 0157): git asks "write words for this", and agents answers it | P1-10 |
-| 13 | **Who holds this plan**: three tracks run now | Phase 1 into tracks 1 and 3, which hold most of it. One new track, "the server", for phase 2. The kernel lane (phase 3a) one session at a time. `docs/now.md` names them | `docs/now.md` |
+| 13 | **Who holds this plan**: three tracks run now | Phase 1 into tracks 1 and 3, which hold most of it. One new track, "the server", for phases 2 and 2b. The kernel lane (phase 3, with the members ADR) one session at a time. The phone's shell is a track of its own once its ADR is accepted. `docs/now.md` names them | `docs/now.md` |
 | 14 | **A merge queue?** | Not yet. Check every push to `main` (P0-1) and build once (P0-3); a queue when a run is under ten minutes | P0-1 |
+| 15 | **How do many Persons live on a company's computer?** | **Answered, 2026-12-07: an engine for each Person under their own OS user, and one for the team** | phase 2b; P2-10 off the critical path |
+| 16 | **Do people work in one Project together from the first day?** | **Answered, 2026-12-07: yes.** Phase 3b runs beside phase 2, and the members ADR is the first to write | phase 3b |
+| 17 | **How do people come in before Banda Cloud's auth, and must it work with no service of ours?** | **Answered, 2026-12-07: an invitation at the door**, for a Person. OIDC, ours or a company's own, is a later adapter | P3-11, P3-15 |
+| 18 | **The phone's order** | **Answered, 2026-12-07: the shell, then a native input, then a native list** | P4-10 to P4-14 |
+| 19 | **Is a Person in the team's machine the same PersonId as in their own machine there and on their laptop?** | Yes, where they have one: the invitation carries the PersonId their own machine has. Where they have none, the team's machine mints one, and the table of names of P3-9 joins them later | P3-9, P3-10, P3-11 |
+| 20 | **Who is the owner of the team's machine?** | Nobody's Person: whoever holds its OS account, the company's admin. The first admin's role is given from that machine's CLI, and "owner" there is a role | the members ADR; P2-16 |
+| 21 | **In a shared Task, who answers a Question and who is told?** | The Person the turn works for is asked and told; every member who may read sees it; an admin may answer | P3-14, P1-6 |
+| 22 | **What does a company's admin see?** | Who is in, each machine's health, version and size, and the team's machine by their role there. A Person's own machine is not the admin's to read through Banda; the page that adds a Person says that whoever holds root on the computer can read its disk | P2-16, P2-17 |
+| 23 | **Push with no service of ours** | Sealed, through Banda's gateway by default: Apple and Google take a push only from the app's own sender. The gateway is open, for a company that builds the app as its own | P4-11 |
+| 24 | **How many people, and when?** Is the phone needed there from the start? | Roma's to say. It sizes P2-7, the limits of P2-16, and whether phase 4b starts beside phases 2 and 3 or after | the order |
+| 25 | **The words for §5.5** | "Computer" for the hardware; a host and a machine stay what they are, so a company's computer holds several machines. `GLOSSARY.md` says so in the ADR of phase 2b | `GLOSSARY.md` |
+| 26 | **React Native by Expo or bare; iOS or Android first** | For the phone's ADR; this plan needs neither answer | the phone's ADR |
 
 ### 9.3 What was not checked
 
@@ -1009,6 +1274,12 @@ Each with the recommendation, and the steps it holds.
 - **Open PRs.** 21 were open at the time; only #2424 (ADR 0164, the window
   joins the network) was looked at. A step here may already be in one:
   look before starting, as `AGENTS.md` says.
+- **Several engines on one computer**, each under its own OS user: not
+  run. That two collide only on the door's port and the address it is
+  served on is read from `engine/src/places.rs`, not seen (P2-14).
+- **The phone**: `@banda/core` and `@banda/contract` under Hermes, a long
+  Task in a WebView, and the keyboard beside one were not tried. What a
+  React Native shell costs is not estimated here.
 - **Windows and macOS**, and their share of red runs.
 - **Banda Cloud's own services** (auth, the directory, relay, push,
   backup) are outside this audit: this page readies the engine and the
