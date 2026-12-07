@@ -376,7 +376,10 @@ same PR.
   exits by the refusal's code: 4 `not_found`, 5 `forbidden`, 6
   `conflict`, 7 `may_have_run`, 1 any other. A wrong command line, or a
   CLI that cannot do its part, says so on stderr and exits 2; no engine
-  that answers, 69. A call that broke off names the command ID that
+  that answers, 69. To an `invalid` refusal `banda call` adds the next
+  step (`methods::next_step`; decision 7): the fields the method takes
+  and `banda methods <name>`, or, for a name in no table, the methods
+  near it. A call that broke off names the command ID that
   repeats it safely. A reader that went away, as `head`, ends the
   command quietly. Nothing but `said.rs` prints a result: its test holds
   it, and lists the few files that write stdout themselves, each with
