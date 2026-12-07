@@ -69,6 +69,7 @@ export function Composer({
   busy,
   working,
   steering,
+  takesOver,
   usage,
   commands,
   skills,
@@ -116,6 +117,8 @@ export function Composer({
   working: TurnView | undefined
   /** A turn runs, so a message can go into it. */
   steering: boolean
+  /** A message takes over what the Agent does by itself, now or queued. */
+  takesOver?: boolean
   /** How full the Agent's context is, once its Harness has said. */
   usage?: Usage
   /** The slash commands a message can start with, suggested as it is
@@ -425,6 +428,7 @@ export function Composer({
             name={name}
             enter={enter}
             steering={steering}
+            takesOver={takesOver}
             working={working}
             written={written}
             ready={ready}

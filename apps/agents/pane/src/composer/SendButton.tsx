@@ -23,6 +23,7 @@ export function SendButton({
   name,
   enter,
   steering,
+  takesOver,
   working,
   written,
   ready,
@@ -38,6 +39,9 @@ export function SendButton({
   enter: Enter
   /** A turn runs, so a message can go into it. */
   steering: boolean
+  /** The Agent works by itself, so a message takes over at once, sent
+   * now or queued. */
+  takesOver?: boolean
   /** The turn Stop stops. */
   working: TurnView | undefined
   written: boolean
@@ -69,7 +73,15 @@ export function SendButton({
   if (whenBack !== undefined)
     return <SendWhenBack title={whenBack} disabled={!ready} busy={busy} />
   const look =
-    PRIMARY[!steering ? "send" : steers(enter, false) ? "steer" : "queue"]
+    PRIMARY[
+      takesOver
+        ? "takeOver"
+        : !steering
+          ? "send"
+          : steers(enter, false)
+            ? "steer"
+            : "queue"
+    ]
   return (
     <Button
       type="submit"
@@ -124,7 +136,7 @@ function SendWhenBack({
 
 /** What the primary button does with a message, and says so. */
 const PRIMARY: Record<
-  "send" | Enter,
+  "send" | "takeOver" | Enter,
   {
     label: string
     icon: React.ReactNode
@@ -132,6 +144,12 @@ const PRIMARY: Record<
   }
 > = {
   send: { label: "Send", icon: <ArrowUpIcon /> },
+  takeOver: {
+    label: "Send",
+    icon: <ArrowUpIcon />,
+    title: (name) =>
+      `Send: ${name} works by itself, so yours takes over at once.`,
+  },
   steer: {
     label: "Steer",
     icon: <CornerUpRightIcon />,

@@ -13,7 +13,8 @@ import {
 import { PauseIcon, PlayIcon } from "lucide-react"
 import { type ImageReader, MessageImages } from "../entries/parts/MessageImages"
 import type { ListedThread } from "@banda/contract/agents"
-import type { QueueActions, Waiting } from "./queued"
+import type { Now } from "@banda/contract/agents"
+import { type QueueActions, type Waiting, whyWaits } from "./queued"
 import { writerOf } from "./state"
 import { THREAD_ZOOM, Writer, type Writers } from "../entries/parts/Messages"
 
@@ -27,6 +28,7 @@ export function Queue({
   waiting,
   held,
   steerable,
+  now,
   name,
   busy,
   reader,
@@ -39,10 +41,17 @@ export function Queue({
     held: boolean
     /** A turn runs that a message can go into now. */
     steerable: boolean
+    /** What a message sent now does, as the engine says it. */
+    now?: Now
     name: string
     busy: boolean
     reader: ImageReader
   }) {
+  const why = whyWaits(now, name)
+  const sendNow =
+    now === "takes_over"
+      ? `Send it now: it takes over what ${name} does by itself.`
+      : `Send it now: ${name} reads it as it works.`
   if (waiting.length === 0) return null
   const count =
     waiting.length === 1
@@ -79,8 +88,9 @@ export function Queue({
           <li key={one.item.id}>
             <WaitingMessage
               waiting={one}
-              name={name}
               steerable={steerable}
+              why={why}
+              sendNow={sendNow}
               busy={busy}
               reader={reader}
               writer={writerOf(writers, one.item)}
@@ -96,8 +106,9 @@ export function Queue({
 
 function WaitingMessage({
   waiting,
-  name,
   steerable,
+  why,
+  sendNow,
   busy,
   reader,
   onSendNow,
@@ -109,8 +120,11 @@ function WaitingMessage({
   onOpenThread,
 }: Omit<QueueActions, "onContinue"> & {
   waiting: Waiting
-  name: string
   steerable: boolean
+  /** Why it cannot go now, if more than its place keeps it. */
+  why?: ReturnType<typeof whyWaits>
+  /** Send now's tooltip. */
+  sendNow: string
   busy: boolean
   reader: ImageReader
   /** The other Thread whose Agent wrote it, if one did. */
@@ -170,11 +184,15 @@ function WaitingMessage({
               side === "end" && "justify-end"
             )}
           >
-            <span>Queued</span>
+            {why ? (
+              <span title={why.title}>{why.word}</span>
+            ) : (
+              <span>Queued</span>
+            )}
             {steerable && (
               <Action
                 disabled={busy}
-                title={`Send it now: ${name} reads it as it works.`}
+                title={sendNow}
                 onClick={() => onSendNow(waiting)}
               >
                 Send now
