@@ -406,6 +406,9 @@ export type Listed = {
    * or calling its Person (`standOf` in status.ts). None for one that
    * waits on nothing. */
   waitsOn?: readonly { label: string; since: number }[]
+  /** What its Agent told its Person (`notify`) as its turn went into the
+   * wait (ADR 0168): a card says it after "Waits on". */
+  waitNote?: string
   /** Where its engine says it stands, and why when it is its Person's
    * turn (ADR 0169): `standOf` reads it of a thing at rest. None from an
    * engine that does not say it, and while a mark of its Person's is on
@@ -428,9 +431,7 @@ export type Listed = {
   crew?: ListedCrew
   /**
    * What calls the Person, in a few words: what it asks, why it failed.
-   * A toast or a system notification says it too. Of one whose Agent
-   * went into a wait, what it told them of it (ADR 0168), which calls no
-   * one.
+   * A toast or a system notification says it too.
    */
   calls?: string
   /** What names the sub-agent whose Question calls, its first one's (ADR

@@ -356,7 +356,7 @@ test("a Thread whose Agent went into a wait carries what it told its Person of i
   const listed = listedOf(thread({ latest, waits }), "Claude")
   expect(listed).toMatchObject({
     mark: "rest",
-    calls: "merges on green",
+    waitNote: "merges on green",
     waitsOn: [{ label: "#7", since: 4 }],
   })
   expect(

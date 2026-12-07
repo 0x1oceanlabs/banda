@@ -131,15 +131,19 @@ test("a card that waits on its own pull request says its Agent's words, not the 
     }).lines[1]!.left
   const on = (...labels: string[]) =>
     labels.map((label) => ({ label, since: NOW - 60_000 }))
-  expect(says({ waitsOn: on("#7"), calls: "merges on green" })).toEqual([
+  expect(says({ waitsOn: on("#7"), waitNote: "merges on green" })).toEqual([
     { kind: "says", word: "Waits on", text: "merges on green" },
   ])
-  expect(says({ waitsOn: on("#7"), calls: undefined })).toEqual([
+  expect(says({ waitsOn: on("#7") })).toEqual([
     { kind: "says", word: "Waits on" },
   ])
-  expect(says({ waitsOn: on("#7", "Engine move"), calls: "x" })).toEqual([
+  expect(says({ waitsOn: on("#7", "Engine move"), waitNote: "x" })).toEqual([
     { kind: "says", word: "Waits on", text: "Engine move" },
   ])
+  // "2 PRs" shows no number: it says which.
+  expect(
+    says({ waitsOn: on("#7"), pulls: [pull(7), pull(8)], waitNote: "x" })
+  ).toEqual([{ kind: "says", word: "Waits on", text: "#7" }])
 })
 
 describe("3, 2 or 1 lines (ADR 0098, decisions 8 and 9, as amended again)", () => {

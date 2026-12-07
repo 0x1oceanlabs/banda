@@ -212,7 +212,7 @@ export function menuOf(
         )
       }
       heading = now
-      // What it waits on, as its row in the sidebar says it: "#595".
+      // What it waits on, as a one-line row in the sidebar says it: "#595".
       const word = wordOf(one.stands)
       const state =
         stand === "waits_on" && one.calls ? `${word} ${cut(one.calls)}` : word
