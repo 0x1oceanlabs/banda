@@ -110,6 +110,7 @@ export const MARK_WORDS: Record<MarkState, string> = {
   offline: "Offline",
   woke: "Woke",
   later: "Later",
+  waits_on: "Waits on",
 }
 
 /** Where a mark's masks reach, in its user space: past every pose. */
@@ -531,6 +532,7 @@ const SHAPE_OF: Record<Shown, number> = {
   offline: SQUARE,
   woke: SQUARE,
   later: SQUARE,
+  waits_on: SQUARE,
   think: CIRCLE,
   read: CIRCLE,
   search: CIRCLE,
@@ -649,6 +651,8 @@ const STILL: Record<Shown, Pose> = {
   offline: { ...ASLEEP, zz: 1 },
   woke: { ...BASE, big: 1.12, bells: 1 },
   later: ASLEEP,
+  // Awake, it looks to its right, at what it waits on (ADR 0168).
+  waits_on: { ...BASE, ex: 3.2, ey: -0.6 },
 }
 
 /** Reading, between its loops' moves: as `read` and `other` stand. */
@@ -1341,6 +1345,7 @@ const WEIGHT_OF: Partial<Record<MarkState, string>> = {
   idle: "text-mark-open",
   working: "text-mark-working",
   later: "text-mark-later",
+  waits_on: "text-mark-later",
 }
 
 /** A Thread's mark, as the sidebar, the Banda menu and its Pane's header

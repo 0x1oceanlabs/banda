@@ -11,7 +11,7 @@
  *   BandaMark.svg(opts)    a still SVG string, for static places
  *   BandaMark.quiet = true stills every call (asks hop, failed shake, woke ring)
  *
- * state:  asks | failed | done | woke | open | later | offline | working | rest
+ * state:  asks | failed | done | woke | open | later | waits_on | offline | working | rest
  *         (aliases: asking -> asks, idle -> open; rest = the logo with no eyes)
  * doing:  (with state "working") think | read | search | edit | execute | fetch |
  *         reply | other | subagents | compacting | stuck | limit
@@ -131,6 +131,10 @@
     offline: function (t, time) { var b = sin(2 * PI * time / SLEEP)
       return P({ ty: 1.5, rot: 7, sx: 1 + .02 * b, sy: 1 + .045 * b, ey: 2.5, eye: 'closed', zz: 1 }) },
     rest: function () { return P({ eyes: 0 }) },
+    // waits_on: awake, it looks at what it waits on, to its right; a slow
+    // blink, and now and then it looks back (ADR 0168)
+    waits_on: function (t, time, s) { var b = sin(2 * PI * (time + s) / BREATH), p = (time + s) % 9
+      return P({ sx: 1 - .012 * b, sy: 1 + .03 * b, ex: p < 7.4 ? 3.2 : 0, ey: p < 7.4 ? -.6 : 0, open: blink(time + s, 4.2) }) },
   }
   function flip(t) {
     var pose = P({ eye: t > .2 ? 'happy' : 'open' })
@@ -205,7 +209,7 @@
       asks: P({ w: only(TR), rot: -6, ex: -2.5, ey: 1.5, big: 1.12 }), failed: P({ w: only(OC), rot: -TILT, eye: 'cross' }),
       done: P({ eye: 'happy' }), woke: P({ big: 1.12, bells: 1 }), open: P({}),
       later: P({ ty: 1.5, rot: 7, ey: 2.5, eye: 'closed' }), offline: P({ ty: 1.5, rot: 7, ey: 2.5, eye: 'closed', zz: 1 }),
-      rest: P({ eyes: 0 }),
+      rest: P({ eyes: 0 }), waits_on: P({ ex: 3.2, ey: -.6 }),
     }[o.state] || P({})
   }
 
@@ -239,6 +243,7 @@
       case 'later': return M.later
       case 'offline': return M.offline
       case 'rest': return M.rest
+      case 'waits_on': return M.waits_on
       default: return M.open
     }
   }
@@ -433,7 +438,7 @@
   }
 
   var BandaMark = { mount: mount, scan: scan, svg: svgString, quiet: false,
-    states: ['asks', 'failed', 'done', 'woke', 'open', 'later', 'offline', 'working', 'rest'],
+    states: ['asks', 'failed', 'done', 'woke', 'open', 'later', 'waits_on', 'offline', 'working', 'rest'],
     doings: ['think', 'read', 'search', 'edit', 'execute', 'fetch', 'reply', 'other', 'subagents', 'compacting', 'stuck', 'limit'],
     rhythm: { call: CALL, blink: BLINK, breath: BREATH, sleep: SLEEP, cursorMs: 530, blendS: .45, leapS: .6, holdS: 1.5 } }
   global.BandaMark = BandaMark

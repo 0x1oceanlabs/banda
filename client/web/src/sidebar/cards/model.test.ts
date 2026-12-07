@@ -122,6 +122,26 @@ test("a card that waits on a fact says what it waits on", () => {
   )
 })
 
+// What line 2's right shows as a pull request is not said twice: past
+// "Waits on", its Agent's own words, or what else it waits on.
+test("a card that waits on its own pull request says its Agent's words, not the number again", () => {
+  const says = (listed: Partial<Listed>) =>
+    card(row("waits_on", { mark: "rest", pulls: [pull(7)], ...listed }), {
+      view: { group: "none", lines: 3 },
+    }).lines[1]!.left
+  const on = (...labels: string[]) =>
+    labels.map((label) => ({ label, since: NOW - 60_000 }))
+  expect(says({ waitsOn: on("#7"), calls: "merges on green" })).toEqual([
+    { kind: "says", word: "Waits on", text: "merges on green" },
+  ])
+  expect(says({ waitsOn: on("#7"), calls: undefined })).toEqual([
+    { kind: "says", word: "Waits on" },
+  ])
+  expect(says({ waitsOn: on("#7", "Engine move"), calls: "x" })).toEqual([
+    { kind: "says", word: "Waits on", text: "Engine move" },
+  ])
+})
+
 describe("3, 2 or 1 lines (ADR 0098, decisions 8 and 9, as amended again)", () => {
   test("every card has the lines the Person picked, wherever it stands and however the list is grouped", () => {
     const places: Stand[] = [

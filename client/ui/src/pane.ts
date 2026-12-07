@@ -428,7 +428,9 @@ export type Listed = {
   crew?: ListedCrew
   /**
    * What calls the Person, in a few words: what it asks, why it failed.
-   * A toast or a system notification says it too.
+   * A toast or a system notification says it too. Of one whose Agent
+   * went into a wait, what it told them of it (ADR 0168), which calls no
+   * one.
    */
   calls?: string
   /** What names the sub-agent whose Question calls, its first one's (ADR

@@ -266,10 +266,9 @@ function heldOf(listed: Listed): boolean {
 }
 
 function lookIn(listed: Listed, stand: Stand, now: number): MarkState {
-  // What waits on a fact sleeps as one put off does: Banda wakes its
-  // Agent (ADR 0168).
-  if (stand === "later" || stand === "archived" || stand === "waits_on")
-    return "later"
+  if (stand === "later" || stand === "archived") return "later"
+  // Awake, it watches what it waits on: Banda wakes its Agent (ADR 0168).
+  if (stand === "waits_on") return "waits_on"
   if (stand === "turn" && wokeRings(listed, now)) return "woke"
   if (stand === "open" && listed.mark === "rest") return "idle"
   // Held in Your turn by a step that waits, seen and at rest, it asks:

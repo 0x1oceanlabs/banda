@@ -515,6 +515,7 @@ eight states before it).
 | Woke | square | `--woke` | wakes, rings two small bells |
 | Open | square | the text's (light: 80%) | looks around, blinks |
 | Later | square | muted | asleep, breathes, no zz |
+| Waits on | square | muted | awake, looks right at what it waits on, blinks slowly, looks back now and then |
 | Offline | square | muted | asleep with zz |
 
 - **At work** it is `--working`, muted (dark 60%, light 80%, [0107]), and

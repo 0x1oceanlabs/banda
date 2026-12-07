@@ -405,10 +405,17 @@ function saysOf({ listed }: Pick<Row, "listed">, word: Word | undefined): Says {
           : {}),
         ...(calls ? { text: calls } : {}),
       }
-    // What it waits on (ADR 0168), all of it; a card of one line says
-    // the first in its time's place (`timeOf`).
+    // What it waits on (ADR 0168) that line 2's right does not show as a
+    // pull request already; with all there, its Agent's own words, so
+    // nothing is said twice. A card of one line says the first in its
+    // time's place (`timeOf`).
     case "Waits on": {
-      const text = listed.waitsOn?.map((on) => on.label).join(", ")
+      const shown = new Set(listed.pulls?.map((pull) => `#${pull.number}`))
+      const text =
+        listed.waitsOn
+          ?.map((on) => on.label)
+          .filter((label) => !shown.has(label))
+          .join(", ") || calls
       return { kind: "says", word, ...(text ? { text } : {}) }
     }
     case undefined: {

@@ -336,3 +336,30 @@ test("a row carries where its engine says the Task stands, and says what its ste
   // An engine that says none: as this window works it out.
   expect(listedOf(planned, "Claude")).not.toHaveProperty("stands")
 })
+
+test("a Thread whose Agent went into a wait carries what it told its Person of it, and waits on it (ADR 0168)", () => {
+  const waits = [
+    {
+      source: "pulls",
+      subject: "https://github.com/o/r/pull/7",
+      label: "#7",
+      since: 4,
+    },
+  ]
+  const latest = {
+    turn: "u1",
+    state: "done" as const,
+    began: 3,
+    note: "merges on green",
+    into_wait: true,
+  }
+  const listed = listedOf(thread({ latest, waits }), "Claude")
+  expect(listed).toMatchObject({
+    mark: "rest",
+    calls: "merges on green",
+    waitsOn: [{ label: "#7", since: 4 }],
+  })
+  expect(
+    listedOf(thread({ latest: { ...latest, into_wait: false } }), "Claude").mark
+  ).toBe("done")
+})
