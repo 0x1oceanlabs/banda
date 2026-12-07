@@ -262,6 +262,17 @@ pub struct Declared {
     pub ui: bool,
 }
 
+impl Declared {
+    /// Whether it reads or acts: a view writes nothing, whatever right it
+    /// asks, and a call reads by its right `Read`.
+    pub fn does(&self) -> Does {
+        match (self.kind, self.right) {
+            (Kind::View, _) | (Kind::Call, Right::Read) => Does::Read,
+            _ => Does::Act,
+        }
+    }
+}
+
 /// An App read from its folder, and checked.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Folder {
@@ -583,11 +594,7 @@ impl Folder {
                 name: kept(method.name.clone()),
                 kind: method.kind,
                 right: method.right,
-                does: match (method.kind, method.right) {
-                    // A view writes nothing, whatever right it asks.
-                    (Kind::View, _) | (Kind::Call, Right::Read) => Does::Read,
-                    _ => Does::Act,
-                },
+                does: method.does(),
                 tool: method.tool.then(|| kept(self.tool_name(&method.name))),
                 pass: false,
                 guest: false,
@@ -604,6 +611,7 @@ impl Folder {
             name: self.tool_name(screen::METHOD),
             method: format!("{}.{}", self.id, screen::METHOD),
             kind: Kind::Call,
+            does: Does::Read,
             description: screen::about(self),
             schema: screen::schema(self),
             was: Vec::new(),
@@ -619,6 +627,7 @@ impl Folder {
                     Kind::View => Kind::Call,
                     kind => kind,
                 },
+                does: method.does(),
                 description: method.about.clone(),
                 schema: method.params.clone(),
                 was: Vec::new(),

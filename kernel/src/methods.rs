@@ -30,7 +30,8 @@
 //! through `banda mcp` (ADR 0019, decision 3): its description is the
 //! method's `///`, and its input the JSON Schema of its params. Each
 //! `, was "<name>"` after it is a name the tool had: no list shows it, and
-//! a call by it still runs (ADR 0138, decision 5). A tool's
+//! a call by it still runs (ADR 0138, decision 5). A tool says whether
+//! its line reads or acts, with no word of its own for it. A tool's
 //! answer that holds `pictures` shows them to the Agent as images, beside
 //! the rest of it as text (ADR 0037, decision 3).
 
@@ -162,6 +163,12 @@ pub struct Tool {
     /// kind: its tools count as `call`s.
     #[serde(default = "unsaid")]
     pub kind: Kind,
+    /// Whether its method reads or acts, as its line says ([`Does`]):
+    /// what a client may plan by, and no right hangs on (ADR 0173,
+    /// decision 2). An older engine says neither: its tools count as
+    /// acting.
+    #[serde(default = "acts")]
+    pub does: Does,
     /// What it does, from the method's `///`.
     pub description: String,
     /// The JSON Schema of its params.
@@ -175,11 +182,19 @@ pub struct Tool {
 
 impl Tool {
     /// A tool from a `methods!` line, its doc lines joined into words.
-    pub fn new(name: &str, method: String, kind: Kind, doc: &[&str], schema: Schema) -> Tool {
+    pub fn new(
+        name: &str,
+        method: String,
+        kind: Kind,
+        does: Does,
+        doc: &[&str],
+        schema: Schema,
+    ) -> Tool {
         Tool {
             name: name.to_owned(),
             method,
             kind,
+            does,
             description: words(doc),
             schema: taken(schema),
             was: Vec::new(),
@@ -230,6 +245,12 @@ fn unsaid() -> Kind {
     Kind::Call
 }
 
+/// What a tool does when its engine did not say: it acts, so no client
+/// takes it for a read.
+fn acts() -> Does {
+    Does::Act
+}
+
 /// The refusal for a command sent with no command ID.
 pub(crate) fn needs_command_id(method: &str) -> Refusal {
     Refusal::invalid(format!("{method} is a command and needs a command ID."))
@@ -239,7 +260,7 @@ pub(crate) fn needs_command_id(method: &str) -> Refusal {
 /// only reads, so it may wait for the link and go again; or it acts, so
 /// it goes now, at most once, or fails at once while its machine is
 /// away. The module's doc says which a line is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, TS)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, serde::Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
 #[ts(export, rename = "MethodDoes")]
 pub enum Does {
@@ -479,7 +500,10 @@ macro_rules! methods {
             #[allow(dead_code, unused_mut, unused_variables)]
             fn method_tools(module: &str) -> Vec<$crate::methods::Tool> {
                 let mut tools = Vec::new();
-                $( $crate::methods!(@tool tools module $kind $name($params) [$($doc)*] $($mark $($tool)?)*); )*
+                $(
+                    let does = $crate::methods!(@does $kind $right [$($mark $($tool)?)*]);
+                    $crate::methods!(@tool tools module $kind does $name($params) [$($doc)*] $($mark $($tool)?)*);
+                )*
                 tools
             }
         }
@@ -559,18 +583,19 @@ macro_rules! methods {
     (@guest) => { false };
     (@guest guest $($marks:tt)*) => { true };
     (@guest $mark:tt $($marks:tt)*) => { $crate::methods!(@guest $($marks)*) };
-    (@tool $tools:ident $module:ident $kind:ident $name:ident($p:ty) [$($doc:literal)*]) => {};
-    (@tool $tools:ident $module:ident $kind:ident $name:ident($p:ty) [$($doc:literal)*] tool $tool:literal $($marks:tt)*) => {
+    (@tool $tools:ident $module:ident $kind:ident $does:ident $name:ident($p:ty) [$($doc:literal)*]) => {};
+    (@tool $tools:ident $module:ident $kind:ident $does:ident $name:ident($p:ty) [$($doc:literal)*] tool $tool:literal $($marks:tt)*) => {
         $tools.push($crate::methods::Tool::new(
             $tool,
             format!("{}.{}", $module, $crate::methods::bare(stringify!($name))),
             $crate::methods!(@kind $kind),
+            $does,
             &[$($doc),*],
             $crate::schemars::schema_for!($p),
         ).was($crate::methods!(@was [] $($marks)*)));
     };
-    (@tool $tools:ident $module:ident $kind:ident $name:ident($p:ty) [$($doc:literal)*] $mark:tt $($marks:tt)*) => {
-        $crate::methods!(@tool $tools $module $kind $name($p) [$($doc)*] $($marks)*)
+    (@tool $tools:ident $module:ident $kind:ident $does:ident $name:ident($p:ty) [$($doc:literal)*] $mark:tt $($marks:tt)*) => {
+        $crate::methods!(@tool $tools $module $kind $does $name($p) [$($doc)*] $($marks)*)
     };
     // What a line does: a command acts; a call or a stream reads by its
     // right `Read`, or by `read`, and acts otherwise.
