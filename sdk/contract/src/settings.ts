@@ -66,12 +66,21 @@ export const SCHEMAS: { [file: string]: Schema } = {
   "screen.toml": screen as Schema,
 }
 
+/** `file`'s schema: `keys.toml`'s too, whose lines the Keys section
+ * draws, not rows. */
+const schemaOf = (file: string): Schema | undefined =>
+  file === "keys.toml" ? (keys as Schema) : SCHEMAS[file]
+
 /** Whose copy `file` is, but for the top-level keys that say their own
- * (ADR 0101, decision 3): the device's, as in doubt. `keys.toml` too,
- * whose lines the Keys section draws, not rows. */
+ * (ADR 0101, decision 3): the device's, as in doubt. */
 export const fileClass = (file: string): Class =>
-  (file === "keys.toml" ? (keys as Schema) : SCHEMAS[file])?.["x-class"] ??
-  "device"
+  schemaOf(file)?.["x-class"] ?? "device"
+
+/** Whose copy `key` of `file` is (ADR 0101, decision 3): its top-level
+ * key's class, else the file's. */
+export const classOf = (file: string, key: string): Class =>
+  schemaOf(file)?.properties?.[key.split(".")[0]!]?.["x-class"] ??
+  fileClass(file)
 
 /** One value a key may take, and what it means. */
 /** A value a key may take: in the schema's words where it has some

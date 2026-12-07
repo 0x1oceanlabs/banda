@@ -2,8 +2,9 @@
  * The one row (ADR 0016, decision 4): any key of any file, drawn from its
  * schema; what it is now and where that comes from beside it (decision 6);
  * and a ↶ for a key the Person's file sets. A change applies at once:
- * `banda settings set` writes it, and the look brings it back; a key of
- * another machine's, its engine (ADR 0106, step 5b).
+ * the section's writer writes it (a key of the machine's through the
+ * engine of the machine shown, the rest through `banda settings set`;
+ * ADR 0106, step 5b), and the look brings it back.
  */
 import type { JsonValue } from "@banda/contract"
 import type { Problem } from "@banda/contract/look"
@@ -29,12 +30,16 @@ export function SettingRow({
   lit,
   Custom,
   writer = onThisDevice,
+  here = true,
   where,
 }: {
   row: Row
   setting?: Setting
-  /** Where it is written: this device's file, or a machine's engine. */
+  /** How it is written: to this device's file, or a key of the
+   * machine's through its engine. */
   writer?: SettingsWriter
+  /** Its file is this computer's, to open here: not another machine's. */
+  here?: boolean
   /** Whose copy it is, said beside it where Settings shows another
    * machine's: "on this Mac". */
   where?: string
@@ -55,7 +60,7 @@ export function SettingRow({
       value={setting?.value}
       onSet={set}
       onReset={reset}
-      here={writer === onThisDevice}
+      here={here}
     />
   )
   return (

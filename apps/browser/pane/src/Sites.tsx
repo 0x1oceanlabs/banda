@@ -14,7 +14,7 @@ import type { SectionProps, SettingsWriter } from "@banda/ui/settings"
 
 const RULES = [{ value: "allow" }, { value: "deny" }]
 
-export function BrowserSites({ lit, device }: SectionProps) {
+export function BrowserSites({ lit, writer }: SectionProps) {
   const { sites } = useFile(BROWSER_FILE)
   const all = Object.entries(sites)
   return (
@@ -31,7 +31,7 @@ export function BrowserSites({ lit, device }: SectionProps) {
               site={site}
               rule={rule}
               lit={lit}
-              settings={device}
+              settings={writer}
             />
           ))
         )}
@@ -55,7 +55,8 @@ function Site({
   rule: SiteRule
   /** The key a link names. */
   lit?: string
-  /** This device's files, where the window writes them. */
+  /** How the section writes: the sites are the machine's, written
+   * through its engine. */
   settings?: SettingsWriter
 }) {
   const { refused, write } = useWrite({ against: rule })

@@ -244,8 +244,10 @@ same PR.
   from (`SettingsArgs.on`). General, Projects and Problems switch too:
   they show what a machine's engine keeps, in no file (`Section.machine`,
   `switches`; ADR 0124). The machine's rows read through
-  `useMachineSettings` and write through that engine (`keys.settings_set`,
-  `throughEngine`), the section's own Body and Foot take that engine and
+  `useMachineSettings`; a section writes through one door, its rows and
+  its Body alike (`writerOf`): a key of the machine's through the engine
+  of the machine shown (`keys.settings_set`), this machine's too, and the
+  rest to this device's files. The section's own Body and Foot take that engine and
   act for that machine through the router, and the rest say "on this
   Mac": so Look into it on arc's Problem starts its Thread on arc, and
   Locate, which picks with this device's picker, says "Not on arc yet".

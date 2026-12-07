@@ -8,12 +8,12 @@ import { act, createElement } from "react"
 import { createRoot } from "react-dom/client"
 import { expect, test, vi } from "vitest"
 import { type Engine, Unreachable } from "@banda/contract"
+import { classOf } from "@banda/contract/settings"
 import {
-  classOf,
   hasMachinePart,
   type MachineSettings,
-  throughEngine,
   useMachineSettings,
+  writerOf,
 } from "./machine-settings"
 
 test("a key is the machine's, shared or the device's by its top-level key's class, the device's in doubt", () => {
@@ -24,6 +24,9 @@ test("a key is the machine's, shared or the device's by its top-level key's clas
   expect(classOf("browser.toml", "tabs.side")).toBe("device")
   expect(classOf("look.toml", "notify.on")).toBe("shared")
   expect(classOf("nothing.toml", "x")).toBe("device")
+  // keys.toml's lines are every device's; its mod, each device's own.
+  expect(classOf("keys.toml", "binds.x")).toBe("shared")
+  expect(classOf("keys.toml", "mod")).toBe("device")
   expect(hasMachinePart("sharing.toml")).toBe(true)
   expect(hasMachinePart("terminal.toml")).toBe(false)
   expect(hasMachinePart("look.toml")).toBe(false)
@@ -95,10 +98,22 @@ test("a machine's part is read through its engine, again as it says a file chang
   ).toEqual([])
 })
 
-test("a write through a machine's engine says its refusal in words, none when written", async () => {
-  const { engine } = machine(() => "on")
-  const writer = throughEngine(engine)
+test("a section writes a key of the machine's through its engine, which says a refusal in words, and the rest to this device's files", async () => {
+  const { engine, calls } = machine(() => "on")
+  const writer = writerOf(engine)
   expect(await writer.set("sharing.toml", "problems", "true")).toEqual([
     "arc is away: nothing was sent.",
+  ])
+  await writer.reset("agents.toml", "start.account")
+  // This device's: through the desktop, which a test has not.
+  const desktop = ["Only Banda's app writes the settings."]
+  expect(await writer.set("look.toml", "tile.border", "2")).toEqual(desktop)
+  expect(await writer.set("agents.toml", "enter", '"queue"')).toEqual(desktop)
+  expect(calls.map(([method, params]) => [method, params])).toEqual([
+    [
+      "keys.settings_set",
+      { file: "sharing.toml", key: "problems", value: "true" },
+    ],
+    ["keys.settings_reset", { file: "agents.toml", key: "start.account" }],
   ])
 })

@@ -12,6 +12,7 @@ import type { Named } from "@banda/contract/machines"
 import {
   aboutOf,
   type Class,
+  classOf,
   fileClass,
   type Row,
   SCHEMAS,
@@ -71,7 +72,7 @@ import {
 } from "../tiling/mount"
 import { kindOf, usual } from "../registry"
 import { MachinePill } from "../window/named"
-import { classOf, throughEngine, useMachineSettings } from "./machine-settings"
+import { useMachineSettings, writerOf } from "./machine-settings"
 import { device } from "../boot"
 import {
   filesOf,
@@ -184,10 +185,8 @@ export function Settings({
     on === undefined ? undefined : machineEngine,
     fileNames
   )
-  const machineWriter = useMemo(
-    () => throughEngine(machineEngine),
-    [machineEngine]
-  )
+  // One door for the section, its rows and its Body alike.
+  const writer = useMemo(() => writerOf(machineEngine), [machineEngine])
   // The Pane a section opened over the settings, which goes with the
   // section and the machine it was opened for.
   const showing = `${section.id} ${on ?? ""}`
@@ -199,8 +198,7 @@ export function Settings({
     lit: at.key,
     run: acts.run,
     runs: acts.runs,
-    writer: machineWriter,
-    device: device.settings.writes() ? device.settings : undefined,
+    writer,
     reveal: on === undefined ? device.settings.reveal : undefined,
     open: (pane, project) => setOver({ pane, project, showing }),
   }
@@ -244,24 +242,25 @@ export function Settings({
   }
   // A problem shows at the row of its key; the rest, above the section.
   const row = (r: Row, whose?: Class) => {
-    const mine = theirs(r)
-    const setting = mine
+    const there = theirs(r)
+    const setting = there
       ? machine.keyed[r.file]?.[r.key]
       : keyed[r.file]?.[r.key]
-    const here = (mine ? machine.problems : (wrong.get(r.file) ?? NONE)).filter(
-      (p) => p.key === r.key
-    )
+    const problems = (
+      there ? machine.problems : (wrong.get(r.file) ?? NONE)
+    ).filter((p) => p.key === r.key)
     return (
       <SettingRow
         key={`${r.file}:${r.key}`}
         row={r}
         setting={setting}
         lit={r.key === at.key}
-        problems={here}
+        problems={problems}
         Custom={section.custom?.[r.key]}
-        writer={mine ? machineWriter : undefined}
+        writer={writer}
+        here={!there}
         where={
-          on !== undefined && !mine
+          on !== undefined && !there
             ? `on ${THIS_COMPUTER}`
             : whose && whoseWords(whose, named.name)
         }

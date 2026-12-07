@@ -106,13 +106,11 @@ export type SectionProps = {
   run?: WindowApi["run"]
   /** Whether an action runs for that machine, and why not. */
   runs?: PaneProps<Args>["runs"]
-  /** Writes the files of the machine it shows, through that machine's
-   * engine as the Person (ADR 0108, decision 1): a machine away refuses
-   * at once, in its words. */
+  /** Writes as the section's rows do: a key of the machine's through the
+   * engine of the machine it shows, as the Person (ADR 0108, decision 1),
+   * where a machine away refuses at once, in its words; the rest to this
+   * device's files, which a browser does not write. */
   writer: SettingsWriter
-  /** Writes this device's files, as the look reads them; none where the
-   * window does not write them, as in a browser. */
-  device?: SettingsWriter
   /** Shows a file of this computer's in its folder, for the Person to
    * open; none for another machine's, which this computer cannot open
    * (ADR 0106, decision 7). */
