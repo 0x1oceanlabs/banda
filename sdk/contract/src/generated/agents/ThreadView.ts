@@ -3,6 +3,7 @@ import type { Crew } from "./Crew";
 import type { Item } from "./Item";
 import type { Now } from "./Now";
 import type { Offer } from "./Offer";
+import type { SessionTold } from "./SessionTold";
 import type { Settings } from "./Settings";
 import type { Subagent } from "./Subagent";
 import type { ThreadId } from "./ThreadId";
@@ -58,4 +59,9 @@ edits?: Array<Item>,
  * Its Crews, in the order they started (ADR 0103, decision 10). Left
  * out when it has none.
  */
-crews?: Array<Crew>, };
+crews?: Array<Crew>, 
+/**
+ * What its session was told as it last opened (ADR 0165, decision
+ * 6); none before one opened with Banda.
+ */
+told?: SessionTold, };

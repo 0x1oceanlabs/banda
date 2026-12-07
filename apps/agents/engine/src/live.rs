@@ -45,7 +45,7 @@
 
 use crate::acp::{Answer, Connection, Session, WeakSession};
 use crate::doing::Doings;
-use crate::model::{CrewId, ItemId, SubagentId, ThreadId, TurnId, Values};
+use crate::model::{CrewId, ItemId, SessionTold, SubagentId, ThreadId, TurnId, Values};
 use crate::rules::prompt;
 use crate::touching::Touches;
 use crate::{Pipe, Reach, Told, kept};
@@ -333,14 +333,23 @@ impl Live {
             .map_or((crate::sending::Signs::DEFAULT, None), crate::sending::told);
         let theirs = project.instructions();
         let told = prompt::told(&at, signs, words.as_deref(), theirs.as_deref());
+        let whole = prompt::text(pipe.facts, &told);
+        let chars = |words: Option<&String>| words.map_or(0, |words| words.chars().count());
+        let kept = SessionTold {
+            at: banda_kernel::now_ms(),
+            prompted,
+            words: chars(words.as_ref()),
+            project: (!project.scratch()).then(|| chars(theirs.as_ref())),
+        };
         let told = match prompted {
-            true => Told::Prompt(prompt::text(pipe.facts, &told)),
+            true => Told::Prompt(whole.clone()),
             false => Told::Mcp(told),
         };
         Some(Reach {
             program,
             pass,
             told,
+            kept: (kept, whole),
         })
     }
 

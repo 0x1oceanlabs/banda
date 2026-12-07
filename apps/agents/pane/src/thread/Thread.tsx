@@ -563,6 +563,8 @@ export function Thread(props: PaneProps<ThreadArgs>) {
               thread={thread}
               harness={harness ? { id: harness, name: short } : null}
               plan={state?.plan ?? []}
+              told={state?.told}
+              onSettings={run && ((link) => run("settings.open", { link }))}
               working={
                 state?.turns.some((turn) => turn.state === "running") ?? false
               }

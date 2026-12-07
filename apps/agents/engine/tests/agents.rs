@@ -1342,7 +1342,7 @@ async fn a_harness_that_takes_no_system_prompt_gets_the_brief_from_banda_mcp() {
     std::fs::write(config.join("agents.toml"), words).unwrap();
     let agents = Agents::new(fake).config_in(config).piped(pipe);
     let world = World::new_with(root.path(), agents).await;
-    ask_session(&world, None).await;
+    let (task, _) = ask_session(&world, None).await;
     let read = |file: &PathBuf| -> Value {
         serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap()
     };
@@ -1358,6 +1358,20 @@ async fn a_harness_that_takes_no_system_prompt_gets_the_brief_from_banda_mcp() {
     let told = told["value"].as_str().unwrap();
     assert!(told.starts_with("## Where this Task is\n\n"), "{told}");
     assert!(told.ends_with("\n## Your Person's words\n\nAnswer in Russian.\n"));
+    // Its details name what it was told, and how, and keep the whole of
+    // it, Banda's facts first (ADR 0165, decision 6).
+    let view = (world.call(world.person(), "agents.task", json!({ "thread": task })))
+        .await
+        .unwrap();
+    let given = &view["told"];
+    assert_eq!(given["prompted"], false, "{given}");
+    assert_eq!(given["words"], "Answer in Russian.".len(), "{given}");
+    assert_eq!(given["project"], 0, "a Project that says none: {given}");
+    assert!(given["at"].as_i64().unwrap() > 0, "{given}");
+    let whole = (world.call(world.person(), "agents.told", json!({ "thread": task })))
+        .await
+        .unwrap();
+    assert_eq!(whole, json!(format!("# Banda\n\n{told}")));
     // And how its Agent signs what it publishes, until the file says not.
     assert!(told.contains("Made in [Banda](https://banda.so)"), "{told}");
     assert!(told.contains("Co-Authored-By: Banda"), "{told}");

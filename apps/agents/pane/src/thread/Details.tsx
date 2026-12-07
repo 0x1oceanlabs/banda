@@ -15,7 +15,7 @@
  * is, "2/5", in the attention's colour while a step waits for the Person.
  */
 import type { RefObject } from "react"
-import type { TaskStep } from "@banda/contract/agents"
+import type { SessionTold, TaskStep } from "@banda/contract/agents"
 import { Button } from "@banda/ui/components/button"
 import { InHeader } from "@banda/ui/components/pane-header"
 import {
@@ -34,6 +34,7 @@ import { useWiderThan } from "@banda/ui/hooks/use-wider-than"
 import { cn } from "@banda/ui/lib/utils"
 import { SquareMenuIcon } from "lucide-react"
 import { TaskPlan } from "./TaskPlan"
+import { Told } from "./Told"
 import { progress } from "./plan"
 
 /** Whether `pane` is wide enough to hold the card beside the messages,
@@ -52,11 +53,17 @@ export function ThreadDetails({
   plan,
   working,
   onGo,
+  told,
+  onSettings,
   ...props
 }: DetailsProps & {
   /** The Task's Plan, and whether the Task works. */
   plan: TaskStep[]
   working: boolean
+  /** What its session read of Banda as it last opened (ADR 0165), and
+   * how the card opens the settings that change it. */
+  told?: SessionTold
+  onSettings?: (link: string) => void
   /** Goes to the item of the Task's a step last changed at. */
   onGo: (at: string) => void
   wide: boolean
@@ -65,7 +72,7 @@ export function ThreadDetails({
 }) {
   const details = useSlot("thread.details")
   const far = progress(plan)
-  if (details.length === 0 && !far) return null
+  if (details.length === 0 && !far && !told) return null
 
   const sections =
     "flex flex-col gap-0.5 border-t pt-1 first:border-t-0 first:pt-0 empty:hidden [&+section]:mt-1"
@@ -81,6 +88,17 @@ export function ThreadDetails({
           <Fill {...props} />
         </section>
       ))}
+      {told && props.thread && (
+        <section aria-label="Read as it started" className={sections}>
+          <Told
+            engine={props.engine}
+            project={props.project}
+            thread={props.thread}
+            told={told}
+            onSettings={onSettings}
+          />
+        </section>
+      )}
     </div>
   )
   // The count, where the card is not beside the messages to say it.

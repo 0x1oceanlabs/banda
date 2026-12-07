@@ -675,7 +675,14 @@ async fn work(
     // In its Copy, the pass names the Copy too: what its tools ask of
     // Banda acts there (ADR 0145, decision 7).
     // It is told Banda's facts and where its Task is (ADR 0165).
-    let banda = |prompted| live.banda(&there, turn.agent, thread, &harness.id, prompted);
+    // What it was told, kept for its details once it opened (ADR 0165,
+    // decision 6).
+    let mut kept = None;
+    let banda = |prompted| {
+        let reach = live.banda(&there, turn.agent, thread, &harness.id, prompted);
+        kept = reach.as_ref().map(|reach| reach.kept.clone());
+        reach
+    };
     let (session, opened) = connection
         .session(
             thread,
@@ -738,6 +745,10 @@ async fn work(
     let usage = session.usage();
     project
         .write(move |tx| {
+            if let Some((told, text)) = kept {
+                store::set_told(tx.sql(), thread, &told, &text)?;
+                emit(tx, agent, thread, &Fact::ThreadTold { thread, told })?;
+            }
             if let Some(mut arrived) = arrived {
                 if !arrived.shown {
                     let (from, to, how) = arrived.divider.clone();

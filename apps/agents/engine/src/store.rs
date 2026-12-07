@@ -8,9 +8,9 @@ use crate::full_access::Chosen;
 use crate::model::{
     AccountUse, Archived, Asking, Body, Crew, CrewBrief, CrewEnded, CrewId, CrewState, Failure,
     Image, ImageId, Item, ItemId, LISTED_MESSAGE, Later, LatestTurn, ListedThread, Offer, Opener,
-    PlanStep, QuestionState, Settings, Subagent, SubagentId, SubagentState, Subagents, TaskStep,
-    ThreadId, ThreadSummary, ToolContent, ToolStatus, TurnId, TurnState, TurnView, Usage, VisualId,
-    WaitsOn, Went, WrittenFrom,
+    PlanStep, QuestionState, SessionTold, Settings, Subagent, SubagentId, SubagentState, Subagents,
+    TaskStep, ThreadId, ThreadSummary, ToolContent, ToolStatus, TurnId, TurnState, TurnView, Usage,
+    VisualId, WaitsOn, Went, WrittenFrom,
 };
 use crate::rules::Lanes;
 use crate::search;
@@ -463,6 +463,12 @@ UPDATE agents_waits SET lasts = 86400000,
 -- What the engine last said a Person may do in the Thread, by the fact
 -- `thread.can` (ADR 0170, decision 2), so it says only what changed.
 ALTER TABLE agents_threads ADD COLUMN said TEXT;
+"#,
+    r#"
+-- What a Thread's session was told of Banda as it last opened (ADR 0165,
+-- decision 6): as its details name it, as JSON, and the whole text.
+ALTER TABLE agents_threads ADD COLUMN told TEXT;
+ALTER TABLE agents_threads ADD COLUMN told_text TEXT;
 "#,
 ];
 
@@ -958,6 +964,48 @@ fn read_plan(row: &Row<'_>) -> rusqlite::Result<Vec<TaskStep>> {
     Ok(text
         .and_then(|text| serde_json::from_str(&text).ok())
         .unwrap_or_default())
+}
+
+/// Keeps what `thread`'s session was told as it opened, and the whole
+/// `text` of it.
+pub fn set_told(
+    sql: &Connection,
+    thread: ThreadId,
+    told: &SessionTold,
+    text: &str,
+) -> Result<(), Error> {
+    sql.execute(
+        "UPDATE agents_threads SET told = ?2, told_text = ?3 WHERE id = ?1",
+        params![thread, json(told)?, text],
+    )?;
+    Ok(())
+}
+
+/// What `thread`'s session was told as it last opened. One a newer
+/// engine wrote in another shape is none.
+pub fn told(sql: &Connection, thread: ThreadId) -> Result<Option<SessionTold>, Error> {
+    let text: Option<Option<String>> = sql
+        .query_row(
+            "SELECT told FROM agents_threads WHERE id = ?1",
+            params![thread],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(text
+        .flatten()
+        .and_then(|text| serde_json::from_str(&text).ok()))
+}
+
+/// The whole of what `thread`'s session was told as it last opened.
+pub fn told_text(sql: &Connection, thread: ThreadId) -> Result<Option<String>, Error> {
+    let text: Option<Option<String>> = sql
+        .query_row(
+            "SELECT told_text FROM agents_threads WHERE id = ?1",
+            params![thread],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(text.flatten())
 }
 
 pub fn thread(sql: &Connection, id: ThreadId) -> Result<Option<ThreadSummary>, Error> {
