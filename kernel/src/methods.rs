@@ -90,7 +90,8 @@ fn takes<T: JsonSchema>(method: &str) -> String {
         false => format!("`banda methods {method}`"),
     };
     match fields.as_deref() {
-        Some([]) => " It takes nothing.".to_owned(),
+        // The read said it takes none.
+        Some([]) => String::new(),
         Some(fields) => format!(
             " It takes `{}`: {whole} says the whole.",
             fields.join("`, `")

@@ -228,9 +228,12 @@ pub fn methods(name: Option<String>, json: bool, installed: Option<&Path>) -> Re
 /// is left as it is, and so is one for a name these tables hold, which
 /// that engine or Project does not serve.
 pub fn next_step(method: &str, mut refusal: Refusal, installed: Option<&Path>) -> Refusal {
+    if !banda_kernel::methods::is_none(&refusal) {
+        return refusal;
+    }
     let known = known(installed);
     let held = known.iter().any(|known| known.method == method);
-    if banda_kernel::methods::is_none(&refusal) && !held {
+    if !held {
         let near = near(method, &known);
         (refusal.message).push_str(&format!("{near} `banda methods` lists them all."));
     }
@@ -250,35 +253,33 @@ fn none(name: &str, known: &[Known]) -> Refusal {
 /// module's are listed; or nothing.
 fn near(name: &str, known: &[Known]) -> String {
     let bare = name.rsplit('.').next().unwrap_or(name);
+    // A module named alone: its own list.
+    let of = format!("{name}.");
+    if known.iter().any(|known| known.method.starts_with(&of)) {
+        return format!(" `banda methods {name}` lists that module's.");
+    }
+    // A name of a letter or two is near every other, and in it.
+    let long = bare.len() > 2;
     // How far a method is, by the letters mistyped in its whole name, or
     // in its tool's or its own for a name with no module; one that holds
     // the name whole is as far as any still near.
     let far = |known: &Known| {
-        let tool = known.line.tool.unwrap_or_default();
-        let alone = match name.contains('.') {
-            true => usize::MAX,
-            false => [tool, known.line.name]
-                .map(|other| strsim::damerau_levenshtein(name, other))
-                // In a short name two letters are most of it.
-                .map(|far| {
-                    if name.len() < 7 && far > 1 {
-                        usize::MAX
-                    } else {
-                        far
-                    }
-                })
-                .into_iter()
-                .min()
-                .unwrap_or(usize::MAX),
-        };
+        let tool = known.line.tool;
+        let alone = (tool.into_iter().chain([known.line.name]))
+            .filter(|_| long && !name.contains('.'))
+            .map(|other| strsim::damerau_levenshtein(name, other))
+            // In a short name two letters are most of it.
+            .filter(|far| name.len() > 6 || *far < 2)
+            .min()
+            .unwrap_or(usize::MAX);
         let whole = strsim::damerau_levenshtein(name, &known.method);
-        // A name of a letter or two is in every other method's.
-        let holds = bare.len() > 2 && (known.method.contains(bare) || tool.contains(bare));
+        let tool = tool.is_some_and(|tool| tool.contains(bare));
+        let holds = long && (known.method.contains(bare) || tool);
         whole.min(alone).min(if holds { 2 } else { usize::MAX })
     };
     let mut near: Vec<(usize, &str)> = (known.iter())
         .map(|known| (far(known), known.method.as_str()))
-        .filter(|(far, _)| *far <= 2)
+        .filter(|(far, _)| long && *far <= 2)
         .collect();
     near.sort_by_key(|(far, _)| *far);
     let near: Vec<&str> = near.into_iter().map(|(_, method)| method).take(5).collect();
@@ -394,6 +395,13 @@ mod tests {
         // A short last part, a letter off.
         let short = said("keys.lis", none("keys.lis"));
         assert!(short.contains("Near it: keys.list"), "{short}");
+        // A name of a letter, or none, is near nothing; a module's alone
+        // is told its list.
+        for name in ["x", "", "a.b"] {
+            assert!(!said(name, none(name)).contains("Near it"), "{name}");
+        }
+        let module = said("agents", none("agents"));
+        assert!(module.contains("`banda methods agents` lists"), "{module}");
         // One these tables hold, which that engine does not serve; and
         // any other refusal.
         let held = said("agents.send", none("agents.send"));
