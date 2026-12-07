@@ -118,6 +118,14 @@ pub fn brief() -> &'static str {
     &BRIEF
 }
 
+/// Whether the brief names `word` as code, in backticks, as it names the
+/// tools it asks every Task to use: `plan`, `later`. `banda mcp` keeps
+/// those loaded for a client that puts off the rest, so a backtick here
+/// changes what it lists; a topic's name counts as one too.
+pub fn names(word: &str) -> bool {
+    brief().contains(&format!("`{word}`"))
+}
+
 /// What `banda mcp` says as its `instructions` to a session that took
 /// Banda's facts as its system prompt (ADR 0165, decision 2): what Banda
 /// is, the brief's head, and where the rest is, so the facts are not said
@@ -266,6 +274,7 @@ mod tests {
         assert!(headings.contains(&"## Showing, not only telling"));
         assert_eq!(headings.last(), Some(&"## The Banda skill"));
         assert!(brief().starts_with(HEAD) && !brief().contains("<!--"));
+        assert!(names("plan") && names("skill") && !names("send") && !names("Plan"));
         assert!(
             !core(Reach::Tool).contains("<!--"),
             "the mark is not the skill's"

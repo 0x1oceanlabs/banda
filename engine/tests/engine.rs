@@ -1267,6 +1267,61 @@ fn an_agent_reaches_banda_through_banda_mcp() {
         .concat()
     );
     assert_eq!(tools[1]["inputSchema"]["required"], json!(["task"]));
+    // A tool's hints come from its method's line (ADR 0173, decision 2):
+    // one that reads says so, and one that acts says nothing.
+    let marked = |mark: fn(&Value) -> bool| -> Vec<&str> {
+        let tools = tools.as_array().unwrap().iter();
+        tools
+            .filter(|tool| mark(tool))
+            .map(|tool| text(&tool["name"]))
+            .collect()
+    };
+    let reads = marked(|tool| tool["annotations"] == json!({ "readOnlyHint": true }));
+    assert_eq!(
+        reads,
+        [
+            "tasks",
+            "read",
+            "preview_visual",
+            "browser_tabs",
+            "browser_snapshot",
+            "browser_screenshot",
+            "browser_wait_for",
+            "list_task_pull_requests",
+            "accounts",
+            "account_sign_ins",
+            "account_profiles",
+            "account_status",
+            "login_status",
+            "limits",
+            "keys_list",
+            "settings_get",
+            "problems",
+            "problem",
+            "find_issues",
+            "screen_windows",
+            "panes",
+            "skill"
+        ]
+    );
+    assert_eq!(
+        marked(|tool| !tool["annotations"].is_null()),
+        reads,
+        "no other hint"
+    );
+    // The tools the brief names are kept loaded, for a client that puts
+    // off the rest; `problems` among them, by the topic of its name.
+    let kept = marked(|tool| tool["_meta"]["anthropic/alwaysLoad"] == true);
+    let named = [
+        "show_visual",
+        "preview_visual",
+        "plan",
+        "later",
+        "wake",
+        "problems",
+        "skill",
+    ];
+    assert_eq!(kept, named);
 
     // An Agent reads what broke in Banda, to look into it (ADR 0039).
     let (error, listed) = mcp.call(90, "problems", json!({}));

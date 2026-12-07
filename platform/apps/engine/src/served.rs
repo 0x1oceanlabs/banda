@@ -61,6 +61,15 @@ fn right_of(tool: &Listed) -> Right {
     }
 }
 
+/// What a tool of an MCP server does: it reads, when the server says it
+/// only reads.
+fn does(tool: &Listed) -> Does {
+    match tool.reads {
+        true => Does::Read,
+        false => Does::Act,
+    }
+}
+
 /// The methods of `app` as `apps.describe` lists them: its own, then the
 /// tools its MCP server `listed`.
 pub fn described(app: &Folder, listed: &[Listed]) -> Vec<Method> {
@@ -68,10 +77,7 @@ pub fn described(app: &Folder, listed: &[Listed]) -> Vec<Method> {
         name: kept(tool.name.clone()),
         kind: Kind::Call,
         right: right_of(tool),
-        does: match tool.reads {
-            true => Does::Read,
-            false => Does::Act,
-        },
+        does: does(tool),
         tool: Some(kept(app.tool_name(&tool.name))),
         pass: false,
         guest: false,
@@ -88,6 +94,7 @@ pub fn tools(app: &Folder, listed: &[Listed]) -> Vec<Tool> {
         name: app.tool_name(&tool.name),
         method: format!("{}.{}", app.id, tool.name),
         kind: Kind::Call,
+        does: does(tool),
         description: tool.description.clone(),
         schema: tool.schema.clone(),
         was: Vec::new(),

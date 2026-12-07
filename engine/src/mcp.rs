@@ -59,7 +59,7 @@ use crate::client::{Client, Pass};
 use banda_agents::TOLD_VARIABLE;
 use banda_kernel::api::EngineFrame;
 use banda_kernel::{
-    Code, CommandId, ENGINE_VARIABLE, Kind, Picture, Refusal, TOKEN_VARIABLE, Tool,
+    Code, CommandId, Does, ENGINE_VARIABLE, Kind, Picture, Refusal, TOKEN_VARIABLE, Tool,
 };
 use banda_skill::Reach;
 use serde_json::{Value, json};
@@ -226,10 +226,9 @@ impl Engine {
     /// The engine's tools and `skill`, as MCP lists them.
     async fn list(&mut self, request: u64) {
         let listed = self.link().await.map(|link| {
-            let listed = link.tools.iter().map(|tool| {
-                json!({ "name": tool.name, "description": tool.description, "inputSchema": tool.schema })
-            });
-            json!({ "tools": listed.chain([skill_tool()]).collect::<Vec<_>>() })
+            let skill = skill_tool();
+            let listed = link.tools.iter().chain([&skill]).map(listing);
+            json!({ "tools": listed.collect::<Vec<_>>() })
         });
         self.answer(request, listed.map_err(|broke| (INTERNAL, broke.words())));
     }
@@ -674,18 +673,46 @@ fn cut_short(name: &str, broke: &str) -> Value {
     said(text, true)
 }
 
-fn skill_tool() -> Value {
-    json!({
-        "name": "skill",
-        "description": "A topic of the Banda skill: how to work in Banda and change it \
-            for the Person. With no topic, the skill's core, which lists the topics.",
-        "inputSchema": {
+/// A tool as MCP lists it. What it says of the tool comes from its line
+/// in `methods!` (ADR 0173, decisions 1 and 2): one whose method reads is
+/// `readOnlyHint`, which a client may plan by, as running it beside
+/// others. One the brief names ([`banda_skill::names`]), as `plan`, is
+/// kept loaded (Claude Code's `anthropic/alwaysLoad`; #2418, M3): a client that puts
+/// off the tools' definitions would else look up, in every Task, what
+/// Banda asks of every Task.
+fn listing(tool: &Tool) -> Value {
+    let mut listed = json!({
+        "name": tool.name,
+        "description": tool.description,
+        "inputSchema": tool.schema,
+    });
+    if tool.does == Does::Read {
+        listed["annotations"] = json!({ "readOnlyHint": true });
+    }
+    if banda_skill::names(&tool.name) {
+        listed["_meta"] = json!({ "anthropic/alwaysLoad": true });
+    }
+    listed
+}
+
+/// `skill`, the one tool `banda mcp` answers itself.
+fn skill_tool() -> Tool {
+    Tool {
+        name: "skill".into(),
+        method: String::new(),
+        kind: Kind::Call,
+        does: Does::Read,
+        description: "A topic of the Banda skill: how to work in Banda and change it for the \
+                      Person. With no topic, the skill's core, which lists the topics."
+            .into(),
+        schema: json!({
             "type": "object",
             "properties": {
                 "topic": { "type": "string", "description": "The topic's name, as the list says it." }
             },
-        },
-    })
+        }),
+        was: Vec::new(),
+    }
 }
 
 fn skill(arguments: &Value) -> Value {
@@ -714,6 +741,30 @@ mod tests {
         assert!(named(&tools, "thread").is_none());
         let taken = [tool("tasks", &["threads"]), tool("threads", &[])];
         assert_eq!(named(&taken, "threads").unwrap().name, "threads");
+    }
+
+    #[test]
+    fn a_tool_is_listed_with_what_its_line_says_it_does() {
+        let tool = |name: &str, does: Option<&str>| {
+            let mut tool =
+                json!({ "name": name, "method": "a.b", "description": "", "schema": {} });
+            if let Some(does) = does {
+                tool["does"] = json!(does);
+            }
+            listing(&serde_json::from_value::<Tool>(tool).unwrap())
+        };
+        let reads = json!({ "readOnlyHint": true });
+        assert_eq!(tool("tasks", Some("read"))["annotations"], reads);
+        // One that acts says nothing, and so does one of an older engine,
+        // which says not what its tools do.
+        for acts in [tool("send", Some("act")), tool("old", None)] {
+            assert_eq!((acts.get("annotations"), acts.get("_meta")), (None, None));
+        }
+        // What the brief names is kept loaded, whatever it does.
+        let kept = json!({ "anthropic/alwaysLoad": true });
+        assert_eq!(tool("plan", Some("act"))["_meta"], kept);
+        let skill = listing(&skill_tool());
+        assert_eq!((&skill["annotations"], &skill["_meta"]), (&reads, &kept));
     }
 
     #[test]

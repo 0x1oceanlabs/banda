@@ -108,7 +108,9 @@ this machine (ADR 0126).
   are kept with the install and are the App's methods from then:
   `<app>.<tool>`, each an Agent's tool `<app>_<tool>` in `banda mcp`,
   with the server's description and schema. One that says it only reads
-  (`readOnlyHint`) needs the right to read, the rest to write; a tool
+  (`readOnlyHint`) needs the right to read, the rest to write, and
+  `banda mcp` lists it to the Agent's client as reading, as it lists an
+  App's view and its call that needs only to read; a tool
   whose name is not letters, digits, `_` and `-` is left out. One server
   serves the App on a machine, started at the first call of a tool and
   again when it has ended. A tool's text is its answer, its images go on

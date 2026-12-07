@@ -7,7 +7,7 @@ use banda_apps::folder::Folder;
 use banda_apps::installed::{Installed, InstalledFrom};
 use banda_kernel::host::Node;
 use banda_kernel::{
-    AgentId, Caller, Code, CommandId, Kernel, Participant, PersonId, ProjectSummary, Refusal,
+    AgentId, Caller, Code, CommandId, Does, Kernel, Participant, PersonId, ProjectSummary, Refusal,
 };
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -180,6 +180,11 @@ async fn an_installed_app_keeps_what_its_commands_write_in_each_project_and_agen
         .find(|tool| tool.name == "clients_find")
         .unwrap();
     assert_eq!(tool.method, "clients.find");
+    // A tool says what its method does: this one reads, and one that
+    // adds acts.
+    assert_eq!(tool.does, Does::Read);
+    let adds = tools.iter().find(|tool| tool.name == "clients_add");
+    assert_eq!(adds.unwrap().does, Does::Act);
     assert!(tool.description.starts_with("Finds clients"));
     assert_eq!(tool.schema["properties"]["city"]["type"], "string");
 
@@ -973,6 +978,14 @@ async fn an_apps_mcp_server_gives_its_tools_as_the_apps_own() {
             named("echo_fail", "echo.fail", "Fails, in its own words."),
         ]
     );
+
+    // What the server says only reads is listed as a read, the rest as
+    // acts.
+    let does: Vec<_> = (listed().await.into_iter())
+        .filter(|tool| tool.name.starts_with("echo_"))
+        .map(|tool| tool.does)
+        .collect();
+    assert_eq!(does, [Does::Read, Does::Act, Does::Act]);
 
     // A call goes to the server, and its text is the answer.
     let said = asked("echo.say", json!({ "words": "hello" })).await;
