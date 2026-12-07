@@ -419,6 +419,9 @@ impl Transcript {
         loop {
             let due = self.due;
             let gathered = until(due);
+            // Looked at first: a sub-agent's word that moves when the
+            // Thread tires wakes the loop, which asks again when.
+            let moved = self.doer.as_mut().map(Doer::moved);
             let saying = until(self.doer.as_ref().and_then(Doer::due));
             tokio::select! {
                 biased;
@@ -430,6 +433,10 @@ impl Transcript {
                 () = saying => if let Some(doer) = &mut self.doer {
                     doer.say();
                 },
+                () = async { match moved {
+                    Some(moved) => moved.await,
+                    None => std::future::pending().await,
+                } } => {}
             }
         }
         self.close().await

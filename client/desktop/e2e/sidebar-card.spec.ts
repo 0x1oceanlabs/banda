@@ -905,10 +905,10 @@ const AT_WORK = [
 test("the Working tab: ten Agents each at something else, one stuck and one at its usage limit, in dark and light (ADR 0099, M3b)", async () => {
   test.setTimeout(240_000)
   // Stuck comes by the engine's clock (ADR 0169, decision 3): here after
-  // a minute of nothing said.
+  // 90 s of nothing said.
   window = await startWindow({
     look: 'mode = "dark"\n',
-    env: { BANDA_TEST_STUCK: "60000" },
+    env: { BANDA_TEST_STUCK: "90000" },
   })
   const { page } = window
   await firstThread(page)
@@ -926,11 +926,11 @@ test("the Working tab: ten Agents each at something else, one stuck and one at i
         call(window, "agents.rename", { thread: idOf(window, text), title })
       )
   }
-  // One says nothing; 45 s on, the rest start: the first alone is stuck
-  // as its minute comes, while the rest are 45 s from theirs. The page's
+  // One says nothing; 75 s on, the rest start: the first alone is stuck
+  // as its 90 s come, while the rest are 75 s from theirs. The page's
   // clock moves two minutes ahead, for what its card says of how long.
   await start("silent 600", "Keep awake while Agents work")
-  await page.waitForTimeout(45_000)
+  await page.waitForTimeout(75_000)
   for (const [title, text] of AT_WORK) await start(text, title)
   await sidebar.getByRole("tab", { name: /^Working/ }).click()
   const panel = sidebar.getByRole("tabpanel")

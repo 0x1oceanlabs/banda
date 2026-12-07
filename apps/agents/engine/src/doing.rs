@@ -25,6 +25,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::sync::watch;
 use tokio::time::Instant;
 use ts_rs::TS;
 
@@ -89,16 +90,17 @@ pub enum Shows {
 }
 
 /// What a Thread that does `now` shows at `at`, stuck after `stuck`
-/// milliseconds of nothing said.
-pub fn shows(now: &DoingNow, at: i64, stuck: i64) -> Shows {
+/// milliseconds of nothing said. None for one that says nothing of what
+/// it does, as while its turn only waits on a command in the background.
+pub fn shows(now: &DoingNow, at: i64, stuck: i64) -> Option<Shows> {
     if now.limit_until.is_some() {
-        Shows::Limit
+        Some(Shows::Limit)
     } else if now.stepped.is_some_and(|stepped| at - stepped >= stuck) {
-        Shows::Stuck
+        Some(Shows::Stuck)
     } else if now.compacting {
-        Shows::Compacting
+        Some(Shows::Compacting)
     } else {
-        Shows::Doing
+        (now.doing.is_some() || now.stepped.is_some()).then_some(Shows::Doing)
     }
 }
 
@@ -147,7 +149,8 @@ pub struct DoingNow {
     pub limit_until: Option<i64>,
     /// What of all this its Mark shows, by the engine's clock (ADR 0169):
     /// a window draws it, and works nothing out. None from an engine that
-    /// does not say it, and once its turn ended.
+    /// does not say it, once its turn ended, and while it only waits on a
+    /// command in the background.
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shows: Option<Shows>,
@@ -594,7 +597,7 @@ impl Doings {
 
     /// `now`, with what it shows at `at`.
     fn shown(&self, mut now: DoingNow, at: i64) -> DoingNow {
-        now.shows = Some(shows(&now, at, self.stuck));
+        now.shows = shows(&now, at, self.stuck);
         now
     }
 
@@ -636,7 +639,7 @@ impl Doings {
                     if *of == turn && (now.doing.is_some() || now.stepped.is_some()) =>
                 {
                     (now.doing, now.stepped) = (None, None);
-                    now.shows = Some(shows(now, banda_kernel::now_ms(), self.stuck));
+                    now.shows = shows(now, banda_kernel::now_ms(), self.stuck);
                     true
                 }
                 _ => false,
@@ -653,7 +656,7 @@ impl Doings {
             .send_if_modified(|all| match all.get_mut(&thread) {
                 Some((_, now)) if now.stepped.is_none_or(|was| at >= was + EVERY) => {
                     now.stepped = Some(at);
-                    now.shows = Some(shows(now, at, self.stuck));
+                    now.shows = shows(now, at, self.stuck);
                     true
                 }
                 _ => false,
@@ -667,8 +670,14 @@ impl Doings {
         let all = self.projects.of(project);
         let all = all.borrow();
         let (_, now) = all.get(&thread)?;
-        let at = now.stepped? + self.stuck;
+        let at = now.stepped?.saturating_add(self.stuck);
         (at > banda_kernel::now_ms()).then_some(at)
+    }
+
+    /// Hears `project`'s Threads change what they do: a turn's loop wakes
+    /// by it, as a sub-agent's word moves when its Thread tires.
+    fn heard(&self, project: ProjectId) -> watch::Receiver<AtWork> {
+        self.projects.of(project).subscribe()
     }
 
     /// The time came: `turn` of `thread` shows what it shows now, stuck
@@ -679,8 +688,8 @@ impl Doings {
             .of(project)
             .send_if_modified(|all| match all.get_mut(&thread) {
                 Some((of, now)) if *of == turn => {
-                    let was = now.shows.replace(shows(now, at, self.stuck));
-                    was != now.shows
+                    let shows = shows(now, at, self.stuck);
+                    std::mem::replace(&mut now.shows, shows) != shows
                 }
                 _ => false,
             });
@@ -754,18 +763,38 @@ pub struct Doer {
     thread: ThreadId,
     turn: TurnId,
     fold: Fold,
+    /// What its Project's Threads do, as it last looked.
+    heard: watch::Receiver<AtWork>,
 }
 
 impl Doer {
     pub fn new(doings: Arc<Doings>, project: ProjectId, thread: ThreadId, turn: TurnId) -> Doer {
         let fold = Fold::new(banda_kernel::now_ms());
         doings.set(project, thread, turn, fold.now().clone());
+        let heard = doings.heard(project);
         Doer {
             doings,
             project,
             thread,
             turn,
             fold,
+            heard,
+        }
+    }
+
+    /// Looks at what its Project's Threads do now, and gives what comes
+    /// to an end as any of them does something new: its Thread may tire
+    /// at another time then, as a sub-agent's word moved when it last
+    /// stepped. Asked before [`Doer::due`], so no change between the two
+    /// is missed.
+    pub fn moved(&mut self) -> impl Future<Output = ()> + Send + 'static {
+        self.heard.borrow_and_update();
+        let mut heard = self.heard.clone();
+        async move {
+            // Never, once nothing says it any more.
+            if heard.changed().await.is_err() {
+                std::future::pending::<()>().await;
+            }
         }
     }
 
@@ -1259,26 +1288,27 @@ mod tests {
             limit_until: Some(9),
             shows: None,
         };
-        assert_eq!(shows(&all, STUCK, STUCK), Shows::Limit);
+        assert_eq!(shows(&all, STUCK, STUCK), Some(Shows::Limit));
         let quiet = DoingNow {
             limit_until: None,
             ..all
         };
-        assert_eq!(shows(&quiet, STUCK, STUCK), Shows::Stuck);
-        assert_eq!(shows(&quiet, STUCK - 1, STUCK), Shows::Compacting);
+        assert_eq!(shows(&quiet, STUCK, STUCK), Some(Shows::Stuck));
+        assert_eq!(shows(&quiet, STUCK - 1, STUCK), Some(Shows::Compacting));
         let works = DoingNow {
             compacting: false,
             ..quiet
         };
-        assert_eq!(shows(&works, STUCK - 1, STUCK), Shows::Doing);
+        assert_eq!(shows(&works, STUCK - 1, STUCK), Some(Shows::Doing));
         // One that waits on a command in the background last stepped
         // never: its silence is no Agent stuck.
         let waits = DoingNow {
             stepped: None,
             ..works
         };
-        assert_eq!(shows(&waits, i64::MAX, STUCK), Shows::Doing);
-        assert_eq!(shows(&DoingNow::default(), 0, STUCK), Shows::Doing);
+        assert_eq!(shows(&waits, i64::MAX, STUCK), Some(Shows::Doing));
+        // One that says nothing of what it does shows nothing.
+        assert_eq!(shows(&DoingNow::default(), 0, STUCK), None);
     }
 
     /// The clock is the engine's (ADR 0169, decision 3): a Thread that
@@ -1326,6 +1356,30 @@ mod tests {
         // Waiting on a command in the background, it never tires.
         doings.waits(project, thread, turn);
         assert_eq!(doings.tires(project, thread), None);
-        assert_eq!(shown(), Some(Shows::Doing));
+        assert_eq!(shown(), None);
+        // A time too long to add up is never.
+        let never = Doings::stuck_after(i64::MAX);
+        never.set(project, thread, turn, begun(at));
+        assert_eq!(never.tires(project, thread), Some(i64::MAX));
+    }
+
+    /// A sub-agent's word moves when its Thread stepped from outside its
+    /// turn's loop: the loop wakes by it, and waits for the new time.
+    #[tokio::test]
+    async fn a_turns_loop_wakes_as_a_sub_agents_word_moves_when_it_tires() {
+        let doings = Arc::new(Doings::default());
+        let (project, thread) = (ProjectId::new(), ThreadId::new());
+        let mut doer = Doer::new(doings.clone(), project, thread, TurnId::new());
+        let moved = doer.moved();
+        let before = doer.due().unwrap();
+        doings.stepped(project, thread, banda_kernel::now_ms() + EVERY);
+        tokio::time::timeout(Duration::from_secs(1), moved)
+            .await
+            .expect("the loop wakes");
+        // Looked at, it waits for the next change, and for the later time.
+        let again = doer.moved();
+        assert!(doer.due().unwrap() > before);
+        let waits = tokio::time::timeout(Duration::from_millis(20), again).await;
+        assert!(waits.is_err(), "nothing changed since it looked");
     }
 }
