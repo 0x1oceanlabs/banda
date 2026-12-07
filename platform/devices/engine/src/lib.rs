@@ -42,6 +42,7 @@
 //! ([`Paired::push`]).
 
 mod log;
+pub mod meeting;
 mod nearby;
 mod push;
 mod served;
@@ -124,6 +125,10 @@ const ASKING_MOST: usize = 8;
 
 /// How long an asking waits for the Person's answer, in ms.
 const ASKING_FOR: i64 = 5 * 60 * 1000;
+
+/// How long a machine of the network stays at another's door as it comes
+/// to share the log, in ms.
+const MEETS_FOR: i64 = 60 * 1000;
 
 /// How many invitations wait to be used at once.
 const INVITED_MOST: usize = 8;
@@ -306,6 +311,10 @@ struct Kept {
     /// Who a device's session acts as: this machine's owner, whom its
     /// Projects name. The network names its Person by its first machine's.
     owner: PersonId,
+    /// A Project that is none, made anew at each start: where a machine
+    /// of the network is a guest as it comes to share the log, so it
+    /// reaches nothing a Project holds.
+    nowhere: ProjectId,
     /// The engine's state folder, where the log is kept.
     state: PathBuf,
     /// The network's log, as its file has it.
@@ -383,6 +392,7 @@ impl Paired {
             host,
             door: OnceLock::new(),
             owner,
+            nowhere: ProjectId::new(),
             state: state.to_owned(),
             log: Mutex::new(log),
             handed_file,
@@ -1082,6 +1092,21 @@ impl Paired {
         self.0.members.borrow().clone()
     }
 
+    /// The other machine of the network that is the device `id` at this
+    /// machine's door ([`DeviceId::of_machine`]), by its host key; none for
+    /// any other device, and for a machine the network removed.
+    fn meets(&self, id: DeviceId) -> Option<String> {
+        (self.0.members.borrow().iter())
+            .find(|one| !one.here && DeviceId::of_machine(&one.host_key) == id)
+            .map(|one| one.host_key.clone())
+    }
+
+    /// The machines that sign for the network, now and as they change:
+    /// who keeps the log shared with them hears it ([`Paired::take`]).
+    fn members(&self) -> watch::Receiver<Vec<Member>> {
+        self.0.members.subscribe()
+    }
+
     /// The network's log, as this machine has it.
     fn entries(&self) -> Vec<Entry> {
         self.0.log.lock().unwrap().entries().to_vec()
@@ -1447,6 +1472,20 @@ impl Devices for Paired {
 
     fn device(&self, id: DeviceId) -> Option<Device> {
         let key = |key: &str| URL_SAFE_NO_PAD.decode(key).ok()?.try_into().ok();
+        // A machine of the network, come to share its log (ADR 0164,
+        // decision 6): a guest in no Project, for a moment.
+        if let Some(host_key) = self.meets(id) {
+            return Some(Device {
+                key: key(&host_key)?,
+                person: self.0.owner,
+                origin: None,
+                removed: false,
+                guest: Some(devices::Guest {
+                    project: self.0.nowhere,
+                    until: now_ms() + MEETS_FOR,
+                }),
+            });
+        }
         // A guest past its time stays known, so it is told why it gets
         // no session, until the next change lets go of it.
         if let Some(guest) = (self.0.guests.lock().unwrap().iter()).find(|one| one.id == id) {
@@ -1685,6 +1724,15 @@ banda_kernel::methods! {
         /// entries came from, both have the same. A removal it learns of
         /// holds here at once.
         command take(Entries) -> Vec<Entry>, Manage;
+        /// Said by another machine of this machine's network, come to
+        /// its door by its host key (ADR 0164, decision 6): takes in the
+        /// entries of the log this machine lacks, as `take` does, and
+        /// answers the log it has then, for that machine to take. Only a
+        /// machine that signs for the network says it: a device, and a
+        /// machine expected for a move, are refused. A `call`, though it
+        /// writes: said over and over, it keeps no receipt of each log
+        /// it answered, and said twice it changes nothing more.
+        call meet(Entries) -> Vec<Entry>, Manage, guest;
         /// Removes a machine from the network, by its host key: it signs
         /// for it no more, what it wrote apart counts for nothing, and
         /// its key is admitted no more. Called on another machine of the
@@ -2048,6 +2096,16 @@ impl DevicesModule {
 
     async fn take(&self, _: Call, Entries { entries }: Entries) -> Result<Vec<Entry>, Refusal> {
         let paired = self.paired.clone();
+        written(move || paired.take(entries)).await
+    }
+
+    async fn meet(&self, call: Call, Entries { entries }: Entries) -> Result<Vec<Entry>, Refusal> {
+        let paired = self.paired.clone();
+        if call.device().and_then(|id| paired.meets(id)).is_none() {
+            return Err(Refusal::forbidden(
+                "Only a machine of this machine's network shares its log here.",
+            ));
+        }
         written(move || paired.take(entries)).await
     }
 
@@ -2995,5 +3053,38 @@ mod tests {
         assert!(paired.reached(Some(phone.id)).is_empty());
         assert!(paired.other_doors().is_empty());
         assert!(paired.hand(phone.id, Vec::new()).is_err());
+    }
+
+    /// A machine of the network is a device at this door by its host
+    /// key alone (ADR 0164, decision 6): the same for the same key, no
+    /// other machine's, and for no longer than it signs for the network.
+    #[test]
+    fn a_machine_of_the_network_is_a_guest_at_the_door_by_its_host_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let paired = Paired::open(dir.path(), PersonId::new()).unwrap();
+        let own = DeviceId::of_machine(&paired.host_key_text());
+        assert_eq!(own, DeviceId::of_machine(&paired.host_key_text()));
+        // Its own key is no other machine's.
+        assert!(paired.device(own).is_none());
+
+        let other = host_key(&dir.path().join("other")).unwrap();
+        let key = URL_SAFE_NO_PAD.encode(other.public_key());
+        let id = DeviceId::of_machine(&key);
+        assert_ne!(id, own);
+        assert!(paired.device(id).is_none());
+        let admit = Admit {
+            host_key: key.clone(),
+            name: "m1pro".to_owned(),
+        };
+        paired.admit(admit, None).unwrap();
+        let known = paired.device(id).expect("a machine of the network");
+        assert_eq!(known.key.as_slice(), other.public_key().as_ref());
+        let guest = known.guest.expect("it comes as a guest");
+        assert_eq!(guest.project, paired.0.nowhere);
+        assert!(guest.until <= now_ms() + MEETS_FOR);
+        assert_eq!(paired.meets(id), Some(key.clone()));
+
+        paired.remove_machine(&key, None).unwrap();
+        assert!(paired.device(id).is_none());
     }
 }

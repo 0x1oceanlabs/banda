@@ -323,6 +323,13 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
         named: machine.named(),
     }));
 
+    // And the network's log goes between its machines themselves (ADR
+    // 0164, decision 6).
+    banda_devices::meeting::keep(
+        paired.clone(),
+        std::sync::Arc::new(crate::meet::Doors(paired.clone())),
+    );
+
     let identity = OwnerSecret {
         secret: running.secret.clone(),
         owner,

@@ -74,6 +74,17 @@ join: CommandMethod<Entries, Joining>,
  */
 take: CommandMethod<Entries, Array<Entry>>, 
 /**
+ * Said by another machine of this machine's network, come to
+ * its door by its host key (ADR 0164, decision 6): takes in the
+ * entries of the log this machine lacks, as `take` does, and
+ * answers the log it has then, for that machine to take. Only a
+ * machine that signs for the network says it: a device, and a
+ * machine expected for a move, are refused. A `call`, though it
+ * writes: said over and over, it keeps no receipt of each log
+ * it answered, and said twice it changes nothing more.
+ */
+meet: CallMethod<Entries, Array<Entry>>, 
+/**
  * Removes a machine from the network, by its host key: it signs
  * for it no more, what it wrote apart counts for nothing, and
  * its key is admitted no more. Called on another machine of the

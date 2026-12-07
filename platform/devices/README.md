@@ -42,7 +42,18 @@ machine the entries the other has, and answers the log it has then, so
 the two come to the same; a removal a machine learns of so holds there at
 once, with what the device invited and where its pushes went. Only what
 follows the log's first entry, signed, is taken, and more than a log
-holds is refused. `devices.remove_machine`, on another machine of the
+holds is refused.
+
+The machines share the log themselves too (`meeting.rs`; ADR 0164,
+decision 6): as the log changes here, at the start and every ten
+minutes, this machine comes to the door of each other member that says
+one, and says `devices.meet` with the log it has, which takes it as
+`take` does and answers the log there. It comes by its host key, as the
+device that key makes it (`DeviceId::of_machine`), and the door lets it in
+as a guest in no Project, for a minute: `devices.meet` is all it
+reaches, and the method refuses every caller that is no machine of the
+network. The engine gives the road, the doors the log says, with TLS
+(`engine/src/meet.rs`). `devices.remove_machine`, on another machine of the
 network, removes a machine: it signs nothing its removal did not see,
 its key is admitted no more, and once it learns of it, it begins a
 network of its own. No machine removes itself, the last is not removed,

@@ -1138,6 +1138,11 @@ mod tests {
                 "it puts the folder's work the Task goes on with here, before the Task",
             ),
             (
+                "devices.meet",
+                "a machine of this network shares the network's log (ADR 0164, decision 6): \
+                 the method refuses every guest that is no such machine",
+            ),
+            (
                 "devices.leave",
                 "it says its move ended, so this machine expects it no more",
             ),

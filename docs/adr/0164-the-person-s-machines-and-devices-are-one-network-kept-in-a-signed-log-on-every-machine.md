@@ -186,6 +186,21 @@ proposed them.
   more. A member that has not taken the device's entry yet refuses it
   at its door until a window shares the log, or the engines do.
 
+- _2026-12-07 (#2313, step 3, the engines share the log):_ decision 6
+  is built. A machine comes to the door of each other member that says
+  one, by the doors in the log, on the tailnet: as the log changes
+  here, at its start, and every ten minutes. It says `hello` by its
+  host key, as the device that key makes it (`DeviceId::of_machine`), which
+  both know with nothing said before, and the door lets it in as a
+  guest of ADR 0125 in a Project that is none, for a minute. It reaches
+  `devices.meet` alone, which takes the log it says and answers the log
+  here, and refuses every caller that is no machine of the network: a
+  device, and a machine expected for a move. A machine the network
+  removed is let in no more, so it learns of it from a device, as
+  before. A member that says no door is met when it comes here; an
+  engine from before this refuses, and is asked again at the next
+  round. The window still carries the log too.
+
 ## Not decided here
 
 - How a machine that joins a network keeps what its own store recorded

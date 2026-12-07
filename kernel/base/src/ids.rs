@@ -2,7 +2,8 @@
 //! decision 7). An ID Banda makes is a UUIDv7, except a derived one, a
 //! UUIDv5: a command ID derived from what sends it ([`CommandId::derive`]),
 //! and what a workspaces command makes, derived from that command's ID
-//! (ADR 0088, decision 11).
+//! (ADR 0088, decision 11), and the device a machine is at another's door
+//! ([`DeviceId::of_machine`]).
 
 /// Defines an ID type: a UUID that is a string on the wire. A module uses
 /// it for its own IDs. In the engine (the feature `engine`) it is text in
@@ -108,6 +109,17 @@ impl CommandId {
     pub fn derive(source: &str, step: &str) -> CommandId {
         let source = uuid::Uuid::new_v5(&DERIVED, source.as_bytes());
         CommandId(uuid::Uuid::new_v5(&source, step.as_bytes()))
+    }
+}
+
+impl DeviceId {
+    /// The device a machine is at the door of another machine of its
+    /// network, as it comes to share the log (ADR 0164, decision 6):
+    /// made from its host key, a UUIDv5, so both know it with nothing
+    /// said before. No device that pairs has such an ID.
+    pub fn of_machine(host_key: &str) -> DeviceId {
+        let machines = uuid::Uuid::new_v5(&DERIVED, b"a machine at a door");
+        DeviceId(uuid::Uuid::new_v5(&machines, host_key.as_bytes()))
     }
 }
 
