@@ -281,9 +281,7 @@ impl Live {
             pipe,
             passes: Mutex::default(),
             touches: Arc::default(),
-            doings: Arc::new(Doings::stuck_after(
-                i64::try_from(stuck.as_millis()).unwrap_or(i64::MAX),
-            )),
+            doings: Arc::new(Doings::stuck_after(stuck)),
             working,
             holds: Mutex::default(),
             offers,

@@ -196,8 +196,8 @@ export function sameDoes(a: Does, b: Does): boolean {
 export function nextStuck(lists: Lists, now: number): number | undefined {
   let next: number | undefined
   for (const listed of Object.values(lists).flat()) {
-    if (!works(listed.mark) || listed.stepped === undefined) continue
-    if (listed.shows) continue
+    if (listed.shows || !works(listed.mark) || listed.stepped === undefined)
+      continue
     const at = listed.stepped + STUCK
     if (at > now) next = Math.min(next ?? at, at)
   }

@@ -158,6 +158,8 @@ export function lendChromium(data: string): void {
  * folder. Unless `asked` is false, the first run's sharing question was
  * answered already: nothing shared. `latency` is how many ms late the
  * page hears the engine, as from a host far away (`BANDA_TEST_LATENCY`).
+ * `stuck` is after how many ms of nothing said the engine says an Agent
+ * stuck, instead of three minutes (`BANDA_TEST_STUCK`).
  * `env` is more of the window's environment; `dir`, the throwaway folder
  * of a window before, to open again on what it left. */
 export async function startWindow({
@@ -170,6 +172,7 @@ export async function startWindow({
   asked = true,
   deviceScaleFactor = 1,
   latency = 0,
+  stuck = 0,
   env: more = {} as Record<string, string>,
   browser = false,
   dir = mkdtempSync(join(tmpdir(), "banda-window-")),
@@ -245,6 +248,7 @@ export async function startWindow({
     // What the engine says reaches the page this many ms late, as from a
     // host far away (`Address.latency`).
     ...(latency > 0 && { BANDA_TEST_LATENCY: String(latency) }),
+    ...(stuck > 0 && { BANDA_TEST_STUCK: String(stuck) }),
     ...more,
   }
   const app = await electron.launch({

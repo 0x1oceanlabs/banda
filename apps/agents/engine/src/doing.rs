@@ -581,30 +581,29 @@ pub struct Doings {
 
 impl Default for Doings {
     fn default() -> Doings {
-        Doings::stuck_after(STUCK)
+        Doings::stuck_after(Duration::from_millis(STUCK.unsigned_abs()))
     }
 }
 
 impl Doings {
-    /// With a turn that says nothing shown stuck after `stuck`
-    /// milliseconds.
-    pub fn stuck_after(stuck: i64) -> Doings {
+    /// With a turn that says nothing shown stuck after `stuck`.
+    pub fn stuck_after(stuck: Duration) -> Doings {
         Doings {
             projects: ByProject::default(),
-            stuck,
+            stuck: i64::try_from(stuck.as_millis()).unwrap_or(i64::MAX),
         }
     }
 
-    /// `now`, with what it shows at `at`.
-    fn shown(&self, mut now: DoingNow, at: i64) -> DoingNow {
-        now.shows = shows(&now, at, self.stuck);
-        now
+    /// `now` shows what it shows at `at`: said again after each change of
+    /// what a Thread does.
+    fn show(&self, now: &mut DoingNow, at: i64) {
+        now.shows = shows(now, at, self.stuck);
     }
 
     /// `turn` of `thread` began: it is what the Thread does now, whatever
     /// turn of it ran before.
-    pub fn set(&self, project: ProjectId, thread: ThreadId, turn: TurnId, now: DoingNow) {
-        let now = self.shown(now, banda_kernel::now_ms());
+    pub fn set(&self, project: ProjectId, thread: ThreadId, turn: TurnId, mut now: DoingNow) {
+        self.show(&mut now, banda_kernel::now_ms());
         self.projects.of(project).send_modify(|all| {
             all.insert(thread, (turn, now));
         });
@@ -620,7 +619,8 @@ impl Doings {
             .send_if_modified(|all| match all.get_mut(&thread) {
                 Some((of, was)) if *of == turn => {
                     let stepped = was.stepped.max(now.stepped);
-                    *was = self.shown(DoingNow { stepped, ..now }, banda_kernel::now_ms());
+                    *was = DoingNow { stepped, ..now };
+                    self.show(was, banda_kernel::now_ms());
                     true
                 }
                 _ => false,
@@ -639,7 +639,7 @@ impl Doings {
                     if *of == turn && (now.doing.is_some() || now.stepped.is_some()) =>
                 {
                     (now.doing, now.stepped) = (None, None);
-                    now.shows = shows(now, banda_kernel::now_ms(), self.stuck);
+                    self.show(now, banda_kernel::now_ms());
                     true
                 }
                 _ => false,
@@ -656,40 +656,32 @@ impl Doings {
             .send_if_modified(|all| match all.get_mut(&thread) {
                 Some((_, now)) if now.stepped.is_none_or(|was| at >= was + EVERY) => {
                     now.stepped = Some(at);
-                    now.shows = shows(now, at, self.stuck);
+                    self.show(now, at);
                     true
                 }
                 _ => false,
             });
     }
 
-    /// When `thread`'s silence makes it stuck, in milliseconds since the
-    /// epoch: none once that came, and while nothing of it says when it
-    /// last stepped.
-    pub fn tires(&self, project: ProjectId, thread: ThreadId) -> Option<i64> {
-        let all = self.projects.of(project);
-        let all = all.borrow();
-        let (_, now) = all.get(&thread)?;
-        let at = now.stepped?.saturating_add(self.stuck);
+    /// When the silence of `thread`, among `all` its Project's Threads at
+    /// work, makes it stuck, in milliseconds since the epoch: none once
+    /// that came, and while nothing of it says when it last stepped.
+    fn tires_in(&self, all: &AtWork, thread: ThreadId) -> Option<i64> {
+        let at = stepped_in(all, thread)?.saturating_add(self.stuck);
         (at > banda_kernel::now_ms()).then_some(at)
     }
 
-    /// Hears `project`'s Threads change what they do: a turn's loop wakes
-    /// by it, as a sub-agent's word moves when its Thread tires.
-    fn heard(&self, project: ProjectId) -> watch::Receiver<AtWork> {
-        self.projects.of(project).subscribe()
-    }
-
     /// The time came: `turn` of `thread` shows what it shows now, stuck
-    /// if it said nothing since ([`Doings::tires`]), and is said so.
+    /// if it said nothing since ([`Doer::due`]), and is said so.
     pub fn tire(&self, project: ProjectId, thread: ThreadId, turn: TurnId) {
         let at = banda_kernel::now_ms();
         self.projects
             .of(project)
             .send_if_modified(|all| match all.get_mut(&thread) {
                 Some((of, now)) if *of == turn => {
-                    let shows = shows(now, at, self.stuck);
-                    std::mem::replace(&mut now.shows, shows) != shows
+                    let was = now.shows;
+                    self.show(now, at);
+                    now.shows != was
                 }
                 _ => false,
             });
@@ -733,6 +725,11 @@ impl Doings {
     }
 }
 
+/// When `thread` last stepped, among `all` its Project's Threads at work.
+fn stepped_in(all: &AtWork, thread: ThreadId) -> Option<i64> {
+    all.get(&thread)?.1.stepped
+}
+
 /// What changed from `told` to `now`: each Thread that does something new,
 /// then each whose turn ended, with nothing.
 fn news(
@@ -771,7 +768,7 @@ impl Doer {
     pub fn new(doings: Arc<Doings>, project: ProjectId, thread: ThreadId, turn: TurnId) -> Doer {
         let fold = Fold::new(banda_kernel::now_ms());
         doings.set(project, thread, turn, fold.now().clone());
-        let heard = doings.heard(project);
+        let heard = doings.projects.of(project).subscribe();
         Doer {
             doings,
             project,
@@ -782,17 +779,17 @@ impl Doer {
         }
     }
 
-    /// Looks at what its Project's Threads do now, and gives what comes
-    /// to an end as any of them does something new: its Thread may tire
-    /// at another time then, as a sub-agent's word moved when it last
-    /// stepped. Asked before [`Doer::due`], so no change between the two
-    /// is missed.
-    pub fn moved(&mut self) -> impl Future<Output = ()> + Send + 'static {
-        self.heard.borrow_and_update();
-        let mut heard = self.heard.clone();
+    /// What comes to an end as its Thread steps at another time than it
+    /// last did now: a sub-agent's word moved it, from outside its turn's
+    /// loop, so the Thread tires at another time. Asked before
+    /// [`Doer::due`], so no step between the two is missed.
+    pub fn moved(&self) -> impl Future<Output = ()> + Send + 'static {
+        let (mut heard, thread) = (self.heard.clone(), self.thread);
+        let was = stepped_in(&heard.borrow(), thread);
         async move {
+            let moved = heard.wait_for(|all| stepped_in(all, thread) != was);
             // Never, once nothing says it any more.
-            if heard.changed().await.is_err() {
+            if moved.await.is_err() {
                 std::future::pending::<()>().await;
             }
         }
@@ -808,11 +805,8 @@ impl Doer {
     /// When what waits may be said, or its silence makes its Thread
     /// stuck, whichever is first; none while neither waits.
     pub fn due(&self) -> Option<Instant> {
-        let tires = self.doings.tires(self.project, self.thread);
-        let at = match (self.fold.due(), tires) {
-            (Some(said), Some(tires)) => said.min(tires),
-            (said, tires) => said.or(tires)?,
-        };
+        let tires = (self.doings).tires_in(&self.heard.borrow(), self.thread);
+        let at = self.fold.due().into_iter().chain(tires).min()?;
         let wait = at - banda_kernel::now_ms();
         let wait = Duration::from_millis(u64::try_from(wait).unwrap_or(0));
         Some(Instant::now() + wait)
@@ -1319,6 +1313,7 @@ mod tests {
         let doings = Arc::new(Doings::default());
         let (project, thread, turn) = (ProjectId::new(), ThreadId::new(), TurnId::new());
         let shown = || doings.now(project)[&thread].1.shows;
+        let tires = |doings: &Doings| doings.tires_in(&doings.now(project), thread);
         let mut heard = doings.projects.of(project).subscribe();
         let at = banda_kernel::now_ms();
         let begun = |stepped| DoingNow {
@@ -1327,8 +1322,7 @@ mod tests {
         };
         doings.set(project, thread, turn, begun(at));
         assert_eq!(shown(), Some(Shows::Doing));
-        let tires = doings.tires(project, thread).unwrap();
-        assert_eq!(tires, at + STUCK);
+        assert_eq!(tires(&doings), Some(at + STUCK));
         // Before its time, and of a turn that is not its own: nothing.
         heard.borrow_and_update();
         doings.tire(project, thread, turn);
@@ -1341,7 +1335,7 @@ mod tests {
         assert_eq!(shown(), Some(Shows::Doing));
         heard.borrow_and_update();
         std::thread::sleep(Duration::from_millis(5));
-        assert_eq!(doings.tires(project, thread), None);
+        assert_eq!(tires(&doings), None);
         doings.tire(project, thread, turn);
         assert_eq!(shown(), Some(Shows::Stuck));
         assert!(heard.has_changed().unwrap());
@@ -1352,15 +1346,15 @@ mod tests {
         // A sub-agent's word, or its own, and it works again.
         doings.stepped(project, thread, banda_kernel::now_ms());
         assert_eq!(shown(), Some(Shows::Doing));
-        assert!(doings.tires(project, thread).is_some());
+        assert!(tires(&doings).is_some());
         // Waiting on a command in the background, it never tires.
         doings.waits(project, thread, turn);
-        assert_eq!(doings.tires(project, thread), None);
+        assert_eq!(tires(&doings), None);
         assert_eq!(shown(), None);
         // A time too long to add up is never.
-        let never = Doings::stuck_after(i64::MAX);
+        let never = Doings::stuck_after(Duration::MAX);
         never.set(project, thread, turn, begun(at));
-        assert_eq!(never.tires(project, thread), Some(i64::MAX));
+        assert_eq!(tires(&never), Some(i64::MAX));
     }
 
     /// A sub-agent's word moves when its Thread stepped from outside its
@@ -1369,7 +1363,7 @@ mod tests {
     async fn a_turns_loop_wakes_as_a_sub_agents_word_moves_when_it_tires() {
         let doings = Arc::new(Doings::default());
         let (project, thread) = (ProjectId::new(), ThreadId::new());
-        let mut doer = Doer::new(doings.clone(), project, thread, TurnId::new());
+        let doer = Doer::new(doings.clone(), project, thread, TurnId::new());
         let moved = doer.moved();
         let before = doer.due().unwrap();
         doings.stepped(project, thread, banda_kernel::now_ms() + EVERY);
@@ -1380,6 +1374,11 @@ mod tests {
         let again = doer.moved();
         assert!(doer.due().unwrap() > before);
         let waits = tokio::time::timeout(Duration::from_millis(20), again).await;
-        assert!(waits.is_err(), "nothing changed since it looked");
+        assert!(waits.is_err(), "it did not step since it looked");
+        // What another Thread does wakes no one.
+        let other = doer.moved();
+        doings.set(project, ThreadId::new(), TurnId::new(), DoingNow::default());
+        let waits = tokio::time::timeout(Duration::from_millis(20), other).await;
+        assert!(waits.is_err(), "another Thread's doing is not its own");
     }
 }
