@@ -516,7 +516,7 @@ test("the Mark lives: its loops play as CSS, news plays on the clock and hands t
 test("a working Mark shows what its Agent does, and stuck once it says nothing for three minutes (ADR 0099, step 3)", async () => {
   window = await startWindow({
     look: 'mode = "dark"\n',
-    env: { BANDA_TEST_STUCK: "8000" },
+    stuck: 8_000,
   })
   const { page } = window
   await firstThread(page)
@@ -728,7 +728,7 @@ test("each doing the window draws live, recorded in dark and light, laid out as 
   // 75 s of nothing said, once the doings were recorded.
   window = await startWindow({
     look: 'mode = "dark"\n',
-    env: { BANDA_TEST_STUCK: "75000" },
+    stuck: 75_000,
   })
   const { app, page, dir } = window
   await app.evaluate(

@@ -816,7 +816,7 @@ test("a working card says what its Agent does as its Mark shows it: the command 
   // 15 s of nothing said.
   window = await startWindow({
     look: 'mode = "dark"\n',
-    env: { BANDA_TEST_STUCK: "15000" },
+    stuck: 15_000,
   })
   const { page } = window
   await firstThread(page)
@@ -908,7 +908,7 @@ test("the Working tab: ten Agents each at something else, one stuck and one at i
   // 90 s of nothing said.
   window = await startWindow({
     look: 'mode = "dark"\n',
-    env: { BANDA_TEST_STUCK: "90000" },
+    stuck: 90_000,
   })
   const { page } = window
   await firstThread(page)

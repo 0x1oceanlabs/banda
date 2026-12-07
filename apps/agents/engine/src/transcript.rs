@@ -421,7 +421,7 @@ impl Transcript {
             let gathered = until(due);
             // Looked at first: a sub-agent's word that moves when the
             // Thread tires wakes the loop, which asks again when.
-            let moved = self.doer.as_mut().map(Doer::moved);
+            let moved = self.doer.as_ref().map(Doer::moved);
             let saying = until(self.doer.as_ref().and_then(Doer::due));
             tokio::select! {
                 biased;
