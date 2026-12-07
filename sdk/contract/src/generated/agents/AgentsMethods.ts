@@ -88,7 +88,9 @@ export type AgentsMethods = {
  * and Harness, what it was last asked, how its latest turn stands,
  * and the Questions it waits on. With `scope: person`, those of
  * your Person's other Projects on this machine too, as short
- * cards: the Tasks you may `send` to by their Project.
+ * cards: the Tasks you may `send` to by their Project. In a
+ * Project your Person has not trusted you get no cards: ask them
+ * for a Task's ID, or to trust the Project.
  */
 tasks: CallMethod<Listing, ThreadList>, 
 /**
@@ -416,8 +418,9 @@ wake: CommandMethod<WakeAsk, null>,
  * in a turn of your own, once. End your turn meanwhile, and never
  * poll; call it again for that Task's next turn. `goes_on` says
  * whether a turn of it goes on now: when none does, you are told
- * as its next one ends. What you `send` a Task answers by itself,
- * with no `wait`.
+ * as its next one ends, or as it is deleted or moves. What you
+ * `send` a Task answers by itself, with no `wait`, and that
+ * answer ends a wait on it with no other word.
  */
 wait: CommandMethod<WaitAsk, Waiting>, 
 /**

@@ -667,7 +667,9 @@ PR.
   Task with `tasks(scope: person)`: the other Projects' Tasks as short
   cards (title, Project, Harness, state as the bar counts it, the Plan's
   line), the latest 50, those archived left out: each Project makes its
-  own (`agents.cards`), read there at once.
+  own (`agents.cards`), read there at once. An Agent of a Project its
+  Person has not trusted gets no cards, as it is told of no turn of
+  theirs: it writes to a Task whose ID its Person gave it.
 - **`tell`: a message with no reply asked** (ADR 0166, decision 5), to a
   Task of this Project or of another, by the same roads as `send`. Its
   turn's opener is `tell`: nothing goes back as it ends, the Task that
@@ -686,9 +688,11 @@ PR.
   Banda's line with how it ended and its last reply, a turn of its own,
   and `wait.ended`, once. A message taken back or stopped before its
   turn began ends no turn; the Task that asked for the turn gets its
-  answer by itself, and only its wait ends. One deleted or moved lets
-  its waiters go, each said by `wait.ended` (`waits::task_gone`), and
-  such a wait does not move with a Task. With `project`, the Task is of
+  answer by itself, and only its wait ends. One deleted or moved tells
+  its waiters so, in Banda's line and a turn, and lets them go, each
+  said by `wait.ended` (`waits::task_gone`): such a wait does not move
+  with a Task, and the line names the Project it moved to. A waiter its
+  Person archived only waits no longer. With `project`, the Task is of
   another Project of this machine (`elsewhere.rs`): that Project keeps
   who watches it (`agents.watched`, `agents_watchers`), refusing a
   Project its Person does not trust, and this one keeps the wait as for

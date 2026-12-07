@@ -52,11 +52,10 @@ const NEWS: usize = 400;
 
 /// What goes after the news in the Agent's prompt: whose words they are,
 /// and what not to do about them (ADR 0159, decision 7).
-const AFTER: &str = "This is Banda's message, not your Person's: Banda watches this for your \
-     Task and tells you when it changes. Unless it says the watch ended, the watch stays on: do \
-     not set it again, do not poll for it and do not sleep in a loop. It is no decision to \
-     merge. Do what this calls for in your Task, or say that nothing is needed, and end your \
-     turn.";
+const AFTER: &str = "This is Banda's message, not your Person's, and no decision of theirs, as \
+     one to merge. A watch it is about stays on unless it says that watch ended: do not set it \
+     again, do not poll for it and do not sleep in a loop. Do what this calls for in your Task, \
+     or say that nothing is needed, and end your turn.";
 
 /// The source of a wait on a Task of this Project: its subject is that
 /// Task's ID.
@@ -99,9 +98,10 @@ pub fn on_task_elsewhere(
     wait(tx, by, thread, (TASK, &on.to_string(), None), true)
 }
 
-/// A turn of `on`, a Task of another Project, ended, as `news` says, or
-/// it went from there with none: `thread`, if it waits on it still, is
-/// told, and waits on it no longer. Of a Task that is this Project's by
+/// A turn of `on`, a Task of another Project, ended, or it went from
+/// there, as `news` says; with none, its answer came by itself, or no
+/// one watches there: `thread`, if it waits on it still, is told, and
+/// waits on it no longer. Of a Task that is this Project's by
 /// now, as one moved here, the word is late: its turns end here.
 pub fn ended_elsewhere(
     tx: &mut Tx<'_>,
@@ -140,13 +140,16 @@ pub fn turn_ended(
     if waiting.is_empty() && watching.is_empty() {
         return Ok(());
     }
-    let title = store::title(tx.sql(), turn.thread)?.unwrap_or_default();
-    let title = start(&one_line(&title), TITLE);
     let reply = store::last_reply(tx.sql(), turn.thread, turn.id, turn.agent)?;
-    let ended = crate::rules::to_thread::answer_of(state, reason, reply);
+    // Its reply is marked as its own, apart from Banda's words.
+    let ended = match (state, reply) {
+        (TurnState::Done, Some(reply)) => format!("Its last reply: {reply}"),
+        (state, reply) => crate::rules::to_thread::answer_of(state, reason, reply),
+    };
     // The watch's end goes first: a long reply is cut at its end.
     let news = format!(
-        "Task \"{title}\" ({subject}) ended its turn, and the watch on it ended with that. {ended}"
+        "{} {ended}",
+        watch_ended(tx, turn.thread, "ended its turn")?
     );
     for waiter in waiting {
         if turn.answers() != Some(waiter) {
@@ -167,26 +170,46 @@ pub fn turn_ended(
     Ok(())
 }
 
-/// `thread` goes from this Project, deleted or moved: the Tasks that wait
-/// on it wait no longer, as each is said, those of other Projects from
-/// the outbox.
-pub fn task_gone(tx: &mut Tx<'_>, by: Participant, thread: ThreadId) -> Result<(), Error> {
-    let subject = thread.to_string();
-    for waiter in store::waiting(tx.sql(), TASK, &subject)? {
-        wait(tx, by, waiter, (TASK, &subject, None), false)?;
-    }
-    // And the messages held for it are refused.
+/// `thread` goes from this Project, as `how` says, "was deleted" or where
+/// it moved: the Tasks that wait on it are told so and wait no longer,
+/// those of other Projects from the outbox. One its Person archived only
+/// waits no longer: this is no reason to bring it back and run its Agent.
+pub fn task_gone(
+    tx: &mut Tx<'_>,
+    by: Participant,
+    thread: ThreadId,
+    how: &str,
+) -> Result<(), Error> {
+    // The messages held for it are refused.
     elsewhere::left(tx, thread, false)?;
+    let subject = thread.to_string();
+    let waiting = store::waiting(tx.sql(), TASK, &subject)?;
     let watching = store::take_watchers(tx.sql(), thread)?;
-    if watching.is_empty() {
+    if waiting.is_empty() && watching.is_empty() {
         return Ok(());
+    }
+    let news = watch_ended(tx, thread, how)?;
+    for waiter in waiting {
+        if store::archived(tx.sql(), waiter)?.is_none() {
+            tell(tx, waiter, &news)?;
+        }
+        wait(tx, by, waiter, (TASK, &subject, None), false)?;
     }
     if let Some(agent) = store::agent_of(tx.sql(), thread)? {
         for watcher in watching {
-            elsewhere::end_watch(tx, agent, thread, watcher, None)?;
+            elsewhere::end_watch(tx, agent, thread, watcher, Some(&news))?;
         }
     }
     Ok(())
+}
+
+/// Banda's words that the watch on `thread` ended, as it did `what`.
+fn watch_ended(tx: &Tx<'_>, thread: ThreadId, what: &str) -> Result<String, Error> {
+    let title = store::title(tx.sql(), thread)?.unwrap_or_default();
+    let title = start(&one_line(&title), TITLE);
+    Ok(format!(
+        "Task \"{title}\" ({thread}) {what}, and the watch on it ended with that."
+    ))
 }
 
 /// Hears one fact of an App about a subject of its own: a wait it asks
