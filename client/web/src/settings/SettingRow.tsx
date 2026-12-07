@@ -44,7 +44,7 @@ export function SettingRow({
    * machine's: "on this Mac". */
   where?: string
   /** What is wrong in the file at this key. */
-  problems: Problem[]
+  problems: readonly Problem[]
   /** A link named it: it shows lit. */
   lit?: boolean
   /** The section's own control, instead of the schema's. */
@@ -81,6 +81,7 @@ export function SettingRow({
           row={row}
           setting={setting}
           set={set}
+          reset={reset}
           control={control}
           refused={refused}
           forget={forget}

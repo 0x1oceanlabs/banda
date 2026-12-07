@@ -11,16 +11,14 @@
  * (`ShownLook`).
  */
 import type { CSSProperties } from "react"
-import type { JsonValue } from "@banda/contract"
 import type { Look, Preview } from "@banda/contract/look"
 import { type Row, tomlOf } from "@banda/contract/settings"
 import { useHereNamed } from "@banda/core/react"
-import { Choice, Group, RowFrame, Rows } from "@banda/ui/components/setting-row"
-import { Switch } from "@banda/ui/components/switch"
+import { Choice, Group, Rows } from "@banda/ui/components/setting-row"
 import { useWrite } from "@banda/ui/hooks/use-write"
 import { useLook } from "@banda/ui/lib/look"
 import { cn } from "@banda/ui/lib/utils"
-import type { SectionProps } from "@banda/ui/settings"
+import type { CustomRow, SectionProps } from "@banda/ui/settings"
 import { CheckIcon } from "lucide-react"
 import { useLookSettings, useThemes } from "../look"
 import {
@@ -46,49 +44,93 @@ import {
   THEMES_OWN,
 } from "./appearance-keys"
 import { onThisDevice } from "./machine-settings"
+import { SettingRow } from "./SettingRow"
 
 const whole = (look: Look) => look
 
-/** One key of look.toml, as a row of the page's own reads and writes it:
- * `set` with no value takes the Person's line out. */
-function useKey(row: Row) {
-  const setting = useLookSettings()[LOOK]?.[row.key]
-  const { refused, write } = useWrite({ against: setting?.value })
-  const reset = () => write(onThisDevice.reset(LOOK, row.key))
-  const set = (value?: JsonValue) =>
-    value === undefined
-      ? reset()
-      : write(onThisDevice.set(LOOK, row.key, tomlOf(value)))
-  return { setting, refused, set, reset }
+/** The mode, system first, as the three stand side by side; a theme of
+ * one scheme says so instead. */
+const Mode: CustomRow = ({ row, set }) => {
+  const now = themeNowOf(useLook(whole, null))
+  const schemes = schemeRows(now)
+    .map((one) => ({
+      value: one.value,
+      words: one.value === "system" ? "System" : one.title,
+    }))
+    .sort((a, b) => Number(b.value === "system") - Number(a.value === "system"))
+  return schemes.length > 0 ? (
+    <Choice
+      label={row.title}
+      options={schemes}
+      value={now.mode}
+      onPick={(picked) => set(tomlOf(picked))}
+    />
+  ) : (
+    <span className="text-meta text-muted-foreground">
+      This theme is {now.only ?? "one scheme"} only
+    </span>
+  )
+}
+
+/** The corners, each a step of the theme's; the theme's own is no line. */
+const Corners: CustomRow = ({ row, setting, set, reset }) => (
+  <Choice
+    label={row.title}
+    options={[...CORNERS]}
+    value={cornersOf(setting)}
+    onPick={(picked) => (picked === THEMES_OWN ? reset() : set(tomlOf(picked)))}
+  />
+)
+
+/** The accent, a dot of each of the theme's colours. */
+const Accent: CustomRow = ({ row, setting, set, reset }) => {
+  const now = accentOf(setting)
+  // The theme's own accent is no line of the Person's.
+  const pick = (value?: string) =>
+    value === undefined ? reset() : set(tomlOf(value))
+  return (
+    <div role="radiogroup" aria-label={row.title} className="flex gap-2">
+      {ACCENTS.map((one) => (
+        <button
+          key={one.title}
+          type="button"
+          role="radio"
+          aria-checked={one === now}
+          aria-label={one.title}
+          title={one.title}
+          onClick={() =>
+            pick(
+              accentValue(
+                one,
+                document.documentElement.classList.contains("dark")
+              )
+            )
+          }
+          className="size-5 rounded-full outline-offset-2 outline-focus aria-checked:outline-2"
+          style={{ background: `var(--${one.token})` }}
+        />
+      ))}
+    </div>
+  )
 }
 
 export function Appearance({ lit }: SectionProps) {
   const now = themeNowOf(useLook(whole, null))
   // Asked as the section shows: a theme's folder may have come since.
   const cards = themeCards(now, useThemes(true))
-  const theme = useKey(THEME_ROW)
-  const mode = useKey(MODE_ROW)
-  const glass = useKey(GLASS_ROW)
-  const corners = useKey(CORNERS_ROW)
-  const accent = useKey(ACCENT_ROW)
-  const frame = (row: Row, key: ReturnType<typeof useKey>) => ({
-    dataKey: row.key,
-    lit: lit === row.key,
-    title: row.title,
-    about: row.about,
-    file: LOOK,
-    from: key.setting?.from,
-    onReset: key.reset,
-    wrong: key.refused,
-  })
-  // The system first, as the three stand side by side.
-  const schemes = schemeRows(now)
-    .map((row) => ({
-      value: row.value,
-      words: row.value === "system" ? "System" : row.title,
-    }))
-    .sort((a, b) => Number(b.value === "system") - Number(a.value === "system"))
-  const accentNow = accentOf(accent.setting)
+  const keyed = useLookSettings()[LOOK]
+  const theme = keyed?.[THEME_ROW.key]
+  const { refused, write } = useWrite({ against: theme?.value })
+  const row = (r: Row, Custom?: CustomRow) => (
+    <SettingRow
+      row={r}
+      setting={keyed?.[r.key]}
+      // look.toml's problems are said above the section.
+      problems={[]}
+      lit={lit === r.key}
+      Custom={Custom}
+    />
+  )
   return (
     <>
       <div className="flex flex-col gap-1.5">
@@ -101,80 +143,28 @@ export function Appearance({ lit }: SectionProps) {
           data-key={THEME_ROW.key}
           className="grid grid-cols-2 items-start gap-3 @xl:grid-cols-4"
         >
+          {/* A grid of cards, not a row: it writes its key itself. */}
           {cards.map((card) => (
             <Card
               key={card.value}
               card={card}
-              onPick={() => theme.set(card.value)}
+              onPick={() =>
+                write(onThisDevice.set(LOOK, THEME_ROW.key, tomlOf(card.value)))
+              }
             />
           ))}
         </div>
-        {theme.refused.map((message) => (
+        {refused.map((message) => (
           <p key={message} role="alert" className="text-meta text-destructive">
             {message}
           </p>
         ))}
       </div>
       <Group title="This device">
-        <RowFrame {...frame(MODE_ROW, mode)}>
-          {schemes.length > 0 ? (
-            <Choice
-              label={MODE_ROW.title}
-              options={schemes}
-              value={now.mode}
-              onPick={mode.set}
-            />
-          ) : (
-            <span className="text-meta text-muted-foreground">
-              This theme is {now.only ?? "one scheme"} only
-            </span>
-          )}
-        </RowFrame>
-        <RowFrame {...frame(GLASS_ROW, glass)}>
-          <Switch
-            label={GLASS_ROW.title}
-            on={glass.setting?.value === true}
-            onChange={glass.set}
-          />
-        </RowFrame>
-        <RowFrame {...frame(CORNERS_ROW, corners)}>
-          <Choice
-            label={CORNERS_ROW.title}
-            options={[...CORNERS]}
-            value={cornersOf(corners.setting)}
-            onPick={(picked) =>
-              corners.set(picked === THEMES_OWN ? undefined : picked)
-            }
-          />
-        </RowFrame>
-        <RowFrame {...frame(ACCENT_ROW, accent)}>
-          <div
-            role="radiogroup"
-            aria-label={ACCENT_ROW.title}
-            className="flex gap-2"
-          >
-            {ACCENTS.map((one) => (
-              <button
-                key={one.title}
-                type="button"
-                role="radio"
-                aria-checked={one === accentNow}
-                aria-label={one.title}
-                title={one.title}
-                onClick={() =>
-                  accent.set(
-                    accentValue(
-                      one,
-                      document.documentElement.classList.contains("dark")
-                    )
-                  )
-                }
-                className="size-5 rounded-full outline-offset-2 outline-focus aria-checked:outline-2"
-                style={{ background: `var(--${one.token})` }}
-              />
-            ))}
-          </div>
-        </RowFrame>
+        {row(MODE_ROW, Mode)}
+        {row(GLASS_ROW)}
+        {row(CORNERS_ROW, Corners)}
+        {row(ACCENT_ROW, Accent)}
       </Group>
     </>
   )

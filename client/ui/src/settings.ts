@@ -21,6 +21,8 @@ export type CustomRow = ComponentType<{
   row: Row
   setting?: Setting
   set: (value: string) => void
+  /** Takes the Person's line out, so the key is Banda's or the theme's. */
+  reset: () => void
   control: ReactNode
   refused: readonly string[]
   forget: () => void
