@@ -1,8 +1,10 @@
 //! `agents.write`: a short run of a Thread's Harness, apart from the
 //! Thread (ADR 0034, decision 3), as T3 Code's text model writes a
-//! commit's message. It runs in a session of its own in the Project's
-//! folder, on the Thread's model at the least effort the Harness offers
-//! for it, planning and asking before it changes anything; whatever it
+//! commit's message. It runs in a session of its own in the folder the
+//! Thread works in, its Copy's or its Project's, whatever Copy it is
+//! asked from; one of no Thread, where it is asked from. It runs on the
+//! Thread's model at the least effort the Harness offers for it,
+//! planning and asking before it changes anything; whatever it
 //! asks is refused, and nobody sees it. Only its reply comes back, and
 //! the session is closed. Stopped, it stops at once, its turn cancelled
 //! and its session closed all the same. The Thread's own session is not

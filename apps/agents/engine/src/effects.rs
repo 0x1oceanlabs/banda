@@ -579,13 +579,14 @@ async fn begun(live: &Live, project: &ModuleProject, turn: &store::Turn) -> Opti
 
 /// The Project as a Thread in `copy` sees it: in its own Copy of the
 /// folder, when it has one (ADR 0145), whose folder, when it was removed
-/// by hand since, is made again from its branch, so the Task goes on.
+/// by hand since, is made again from its branch, so the Task goes on;
+/// else in its Project's folder, whatever Copy its caller works in.
 pub(crate) async fn works_in(
     project: &ModuleProject,
     copy: Option<&str>,
 ) -> Result<ModuleProject, Refusal> {
     let Some(copy) = copy else {
-        return Ok(project.clone());
+        return Ok(project.outside_copy());
     };
     let there = project.in_copy(copy)?;
     if !there.folder().is_dir() {
