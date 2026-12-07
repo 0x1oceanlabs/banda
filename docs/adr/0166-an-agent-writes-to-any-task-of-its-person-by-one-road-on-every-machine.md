@@ -98,7 +98,11 @@ Evidence: [the research](../research/2026-12-06-agents-talk-to-agents.md).
    circle along the whole chain of asks, whose id travels with each
    message across machines; ten turns in a row that Agents started, then
    the Task waits for its Person (ADR 0159, decision 8); the same message
-   twice from one sender is dropped.
+   twice from one sender is dropped. _Amended 2026-12-07 (Roma's call,
+   after the trial on real Harnesses):_ the ten in a row bound what is
+   told, a `tell` and Banda's news. An ask is not counted: a Task that
+   works for another takes as many as its work needs, and the circle
+   rule holds it.
 
 8. **An Agent outside Banda writes with a named pass** (_decided_). The
    Person gives one: `banda pass new "codex in tmux"`. A message with it
