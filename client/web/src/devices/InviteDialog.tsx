@@ -69,6 +69,8 @@ export function InviteDialog({
     latest.current = { at, others, where }
   })
   const { engine } = at
+  // The invitations this dialog made, by what the machine tells them by.
+  const ids = useRef(new Set<string>())
   // The device let in on the others, once, whatever runs again meanwhile.
   const spreading = useRef<string>(undefined)
 
@@ -77,6 +79,7 @@ export function InviteDialog({
     void (async () => {
       try {
         const invitation = await engine.command("devices.invite", {})
+        if (invitation.id !== undefined) ids.current.add(invitation.id)
         if (on) setStands({ state: "made", invitation, at: Date.now() })
       } catch (error) {
         if (on) setStands({ state: "refused", why: problem(error) })
@@ -96,10 +99,17 @@ export function InviteDialog({
     if (!made) return
     const look = async () => {
       if (spreading.current !== undefined) return
-      const { devices } = await engine.call("devices.list", {})
-      // The device this invitation let in names who made it.
-      const device = devices.find(
-        (one) => one.invited && one.added_by === made.invitation.by
+      const { devices, invited } = await engine.call("devices.list", {})
+      // The machine says which device an invitation let in: one that
+      // another invitation of this window's let in is not it. The ones
+      // this dialog made before count too, as the machine may hold one
+      // good that this device's clock says is out.
+      const came = invited?.find((one) => ids.current.has(one.invitation))
+      const device = devices.find((one) =>
+        made.invitation.id === undefined
+          ? // An engine from before it said so: whoever this device invited.
+            one.invited && one.added_by === made.invitation.by
+          : one.id === came?.device && !one.removed_at
       )
       if (!device || spreading.current !== undefined) return
       spreading.current = device.id

@@ -265,6 +265,8 @@ struct Waiting {
 
 /// An invitation as it waits to be used.
 struct Invited {
+    /// What the machine and the window tell it by: no secret.
+    id: String,
     secret: [u8; 32],
     until: i64,
     /// The device whose session made it; none for the console.
@@ -273,6 +275,22 @@ struct Invited {
     /// until its time is out, as where the door's word was lost on the
     /// way; none while no device used it.
     used_by: Option<String>,
+    /// That device, once it is paired: `devices.list` says it.
+    device: Option<DeviceId>,
+}
+
+impl Invited {
+    /// Whether the machine keeps it at `now`: until its time is out, and
+    /// one a device used as long again, for the window that made it to
+    /// read who came at its last moment.
+    fn kept(&self, now: i64) -> bool {
+        let read_for = if self.used_by.is_some() {
+            INVITED_FOR
+        } else {
+            0
+        };
+        self.until + read_for > now
+    }
 }
 
 struct Kept {
@@ -741,28 +759,34 @@ impl Paired {
         Ok(())
     }
 
-    /// Makes an invitation by `by`'s session, none for the console: its
-    /// secret, and when its time is out. It lets one device in.
-    fn invite(&self, by: Option<DeviceId>) -> Result<(String, i64), Refusal> {
-        let mut secret = [0u8; 32];
-        SystemRandom::new().fill(&mut secret).map_err(internal)?;
+    /// Makes an invitation by `by`'s session, none for the console: what
+    /// it is told by, its secret, and when its time is out. It lets one
+    /// device in.
+    fn invite(&self, by: Option<DeviceId>) -> Result<(String, String, i64), Refusal> {
+        let (mut secret, mut id) = ([0u8; 32], [0u8; 9]);
+        let random = SystemRandom::new();
+        random.fill(&mut secret).map_err(internal)?;
+        random.fill(&mut id).map_err(internal)?;
+        let id = URL_SAFE_NO_PAD.encode(id);
         let now = now_ms();
         let until = now + INVITED_FOR;
         let mut invitations = self.0.invitations.lock().unwrap();
-        invitations.retain(|one| one.until > now);
-        if invitations.len() >= INVITED_MOST {
+        invitations.retain(|one| one.kept(now));
+        if invitations.iter().filter(|one| one.until > now).count() >= INVITED_MOST {
             return Err(Refusal::conflict(
                 "Too many invitations wait to be used on this machine. Use one, or try again \
                  in a few minutes.",
             ));
         }
         invitations.push(Invited {
+            id: id.clone(),
             secret,
             until,
             by,
             used_by: None,
+            device: None,
         });
-        Ok((URL_SAFE_NO_PAD.encode(secret), until))
+        Ok((id, URL_SAFE_NO_PAD.encode(secret), until))
     }
 
     /// Holds for the device of `key` the invitation that `proof` proves
@@ -789,8 +813,8 @@ impl Paired {
         };
         let now = now_ms();
         let mut invitations = self.0.invitations.lock().unwrap();
-        invitations.retain(|one| one.until > now);
-        let one = invitations.iter_mut().find(|one| proves(one));
+        invitations.retain(|one| one.kept(now));
+        let one = (invitations.iter_mut()).find(|one| one.until > now && proves(one));
         let one = one.ok_or_else(refused)?;
         let first = one.used_by.is_none();
         if one.used_by.as_deref().is_some_and(|used| used != key) {
@@ -800,9 +824,34 @@ impl Paired {
         Ok((one.by, first))
     }
 
+    /// The invitations of this machine that let a device in, each while
+    /// the machine keeps it ([`Invited::kept`]).
+    fn used(&self) -> Vec<Used> {
+        let invitations = self.0.invitations.lock().unwrap();
+        let used = |one: &Invited| {
+            one.device.map(|device| Used {
+                invitation: one.id.clone(),
+                device,
+            })
+        };
+        invitations.iter().filter_map(used).collect()
+    }
+
+    /// The device of `key`, which holds the invitation it used, is
+    /// `device`.
+    fn came(&self, key: &str, device: DeviceId) {
+        let mut invitations = self.0.invitations.lock().unwrap();
+        for one in invitations.iter_mut() {
+            if one.used_by.as_deref() == Some(key) {
+                one.device = Some(device);
+            }
+        }
+    }
+
     /// The device of `key` came in by its invitation as `device`: an
     /// asking it left without one, as from another page, is answered so.
     fn joined(&self, key: &str, device: DeviceId) {
+        self.came(key, device);
         let left: Vec<Waiting> = {
             let mut waiting = self.0.waiting.lock().unwrap();
             let (left, stay) = waiting.drain(..).partition(|one| one.key == key);
@@ -874,8 +923,10 @@ impl Paired {
         *known = read;
         drop(known);
         for device in &lost {
-            // What it invited comes in no more.
-            (self.0.invitations.lock().unwrap()).retain(|one| one.by != Some(*device));
+            // What it invited comes in no more, and neither does it, by
+            // the invitation it holds.
+            (self.0.invitations.lock().unwrap())
+                .retain(|one| one.by != Some(*device) && one.device != Some(*device));
             // It is told nothing more; a file that would not write keeps
             // a subscription `push` finds no device for.
             let _ = self.0.pushes.keep(*device, None);
@@ -1285,6 +1336,14 @@ impl Devices for Paired {
             known.iter().find(it).map(|one| one.id)
         };
         if let Some(device) = member {
+            // It needs no invitation, yet one it holds is used by it: the
+            // window that made it hears who came, and no other device
+            // comes in by it.
+            if let Some(proof) = &asking.invited
+                && self.invited(proof, &asking.nonce, &key).is_ok()
+            {
+                self.came(&key, device);
+            }
             let _ = answer.send(Ok(device));
             return Ok(Asked {
                 until,
@@ -1560,6 +1619,11 @@ pub struct Invitation {
     pub secret: String,
     /// This machine's host key, which the device holds its door to.
     pub host_key: String,
+    /// What `devices.list` tells it by, as it says which device it let
+    /// in (`invited`): no secret. None from an engine before it said so.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub id: Option<String>,
     /// When its time is out, in ms since the epoch.
     #[ts(type = "number")]
     pub until: i64,
@@ -1605,6 +1669,16 @@ pub struct Expected {
     pub port: Option<u16>,
 }
 
+/// An invitation that let a device in, as `devices.list` says it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "devices/")]
+pub struct Used {
+    /// The invitation, by its `id`.
+    pub invitation: String,
+    /// The device it let in, or that held it and was paired already.
+    pub device: DeviceId,
+}
+
 /// What `devices.list` answers.
 #[derive(Debug, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "devices/")]
@@ -1619,6 +1693,12 @@ pub struct Listed {
     /// The machines it expects now, each to bring a Task (ADR 0125).
     #[serde(default)]
     pub guests: Vec<Guest>,
+    /// The invitations this machine made that let a device in, each
+    /// until twice its time is out or this engine stops: the window that
+    /// made one reads here which device came by it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<Used>>")]
+    pub invited: Vec<Used>,
     /// Where this machine's door is served beyond loopback now, as
     /// `https://arc.example.ts.net`: none where nothing serves it.
     #[serde(default)]
@@ -1746,6 +1826,7 @@ impl DevicesModule {
             devices: self.paired.listed(),
             machines: self.paired.machines(),
             guests: self.paired.expected(),
+            invited: self.paired.used(),
             doors: self.doors().await,
             pushed: self.paired.pushed(),
         })
@@ -1859,13 +1940,14 @@ impl DevicesModule {
             ));
         }
         let by = call.device();
-        let (secret, until) = self.paired.invite(by)?;
+        let (id, secret, until) = self.paired.invite(by)?;
         let host_key = self.paired.host_key_text();
         let link = |door: String| format!("{door}/#{host_key}.{secret}");
         let links = doors.into_iter().map(link).collect();
         Ok(Invitation {
             secret,
             host_key,
+            id: Some(id),
             until,
             links,
             by,
@@ -2113,7 +2195,7 @@ mod tests {
         let state = tempfile::tempdir().unwrap();
         let paired = Paired::open(state.path(), PersonId::new()).unwrap();
         let secrets: Vec<String> = (0..INVITED_MOST)
-            .map(|_| paired.invite(None).unwrap().0)
+            .map(|_| paired.invite(None).unwrap().1)
             .collect();
         // Each is its own.
         let mut once = secrets.clone();
@@ -2127,6 +2209,13 @@ mod tests {
         // A proof that proves none of them takes none out.
         assert!(paired.invited("bm90LWEtcHJvb2Y", "nonce", "key").is_err());
         assert!(paired.invite(None).is_err());
+        // One nobody used goes as its time is out; one a device used is
+        // kept as long again, for its window to read who came.
+        let mut invitations = paired.0.invitations.lock().unwrap();
+        let one = &mut invitations[0];
+        assert!(one.kept(one.until - 1) && !one.kept(one.until));
+        one.used_by = Some("key".to_owned());
+        assert!(one.kept(one.until + INVITED_FOR - 1) && !one.kept(one.until + INVITED_FOR));
     }
 
     #[test]

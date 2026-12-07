@@ -60,6 +60,9 @@ A device this machine has not paired asks at its door, and the Person
 allows it by its code; or they make an invitation first
 (`devices.invite`, ADR 0152), a secret for one device and five minutes,
 and the device that proves it holds it is paired with no one asked.
+`devices.list` says which device each invitation let in (`invited`, by
+the invitation's `id`), while the machine still keeps it: the window
+that made one reads there who came by it, never guessing by who made it.
 
 Where `serve-door` in machine.toml says so, the module serves this
 machine's door on the tailnet with `tailscale serve`, on its channel's

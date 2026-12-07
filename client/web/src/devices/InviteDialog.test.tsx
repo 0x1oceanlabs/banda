@@ -5,7 +5,7 @@
  * device it lets in came, lets it in on the other machines it reaches.
  */
 import { type Engine, Refused } from "@banda/contract"
-import type { Invitation, PairedDevice } from "@banda/contract/devices"
+import type { Invitation, PairedDevice, Used } from "@banda/contract/devices"
 import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { encode } from "uqr"
@@ -53,6 +53,7 @@ const PHONE: PairedDevice = {
 
 /** A machine whose devices are `devices` now, and what it was asked. */
 function machine(devices: PairedDevice[], invite?: Invitation | Refused) {
+  const invited: Used[] = []
   const command = vi.fn(async (method: string, params: object) => {
     if (method === "devices.invite") {
       if (invite instanceof Refused) throw invite
@@ -65,10 +66,12 @@ function machine(devices: PairedDevice[], invite?: Invitation | Refused) {
   const call = vi.fn(async () => ({
     host_key: "host",
     devices: [...devices],
+    invited: [...invited],
     doors: ["https://there.example.ts.net"],
   }))
   return {
     devices,
+    invited,
     command,
     call,
     engine: { command, call } as unknown as Engine,
@@ -98,11 +101,20 @@ test("an invitation shows as a QR code and its link; the device it lets in joins
   const invitation: Invitation = {
     secret: "s".repeat(43),
     host_key: "h".repeat(43),
+    id: "this-one",
     until: Date.now() + 5 * 60_000,
     links: [LINK],
     by: MAC.id,
   }
-  const arc = machine([MAC], invitation)
+  // A device an earlier invitation of this window's let in is there
+  // already, and the machine says by which: not this one's.
+  const before: PairedDevice = {
+    ...PHONE,
+    id: "watch" as PairedDevice["id"],
+    name: "Watch",
+  }
+  const arc = machine([MAC, before], invitation)
+  arc.invited.push({ invitation: "an-earlier-one", device: before.id })
   const devbox = machine([])
   const closed = vi.fn()
   await shown(
@@ -133,8 +145,9 @@ test("an invitation shows as a QR code and its link; the device it lets in joins
   })
   await tick(2000)
   expect(dialog.getAttribute("data-invite")).toBe("made")
-  // The phone opens it: arc lists it, invited by this window's device.
+  // The phone opens it: arc lists it, and says this invitation let it in.
   arc.devices.push(PHONE)
+  arc.invited.push({ invitation: "this-one", device: PHONE.id })
   await tick(2000)
   expect(dialog.getAttribute("data-invite")).toBe("joined")
   expect(dialog.textContent).toContain("Roma's iPhone joined arc and devbox.")
@@ -200,11 +213,13 @@ test("a machine whose door is served nowhere says why it makes no invitation, an
       "Date",
     ],
   })
+  // From an engine before it said which device an invitation let in.
   const soon: Invitation = {
     secret: "s".repeat(43),
     host_key: "h".repeat(43),
     until: Date.now() + 1500,
     links: [LINK],
+    by: MAC.id,
   }
   const arc = machine([], soon)
   await shown(
@@ -229,6 +244,11 @@ test("a machine whose door is served nowhere says why it makes no invitation, an
   expect(
     arc.command.mock.calls.filter(([method]) => method === "devices.invite")
   ).toHaveLength(2)
+  // Such an engine names no device: the one this window's device
+  // invited is it, as before.
+  arc.devices.push(PHONE)
+  await tick(2000)
+  expect(document.body.textContent).toContain("Roma's iPhone joined arc.")
 })
 
 test("a QR code draws each dark module of the link's code once, inside a margin of four", async () => {
