@@ -466,9 +466,13 @@ ALTER TABLE agents_threads ADD COLUMN said TEXT;
 "#,
     r#"
 -- What a Thread's session was told of Banda as it last opened (ADR 0165,
--- decision 6): as its details name it, as JSON, and the whole text.
-ALTER TABLE agents_threads ADD COLUMN told TEXT;
-ALTER TABLE agents_threads ADD COLUMN told_text TEXT;
+-- decision 6): as its details name it, as JSON, and the whole text. Apart
+-- from the Thread's row, which each of its entries writes again.
+CREATE TABLE agents_told (
+    thread TEXT PRIMARY KEY,
+    told TEXT NOT NULL,
+    text TEXT NOT NULL
+);
 "#,
 ];
 
@@ -975,7 +979,8 @@ pub fn set_told(
     text: &str,
 ) -> Result<(), Error> {
     sql.execute(
-        "UPDATE agents_threads SET told = ?2, told_text = ?3 WHERE id = ?1",
+        "INSERT INTO agents_told (thread, told, text) VALUES (?1, ?2, ?3)
+         ON CONFLICT (thread) DO UPDATE SET told = ?2, text = ?3",
         params![thread, json(told)?, text],
     )?;
     Ok(())
@@ -984,27 +989,20 @@ pub fn set_told(
 /// What `thread`'s session was told as it last opened. One a newer
 /// engine wrote in another shape is none.
 pub fn told(sql: &Connection, thread: ThreadId) -> Result<Option<SessionTold>, Error> {
-    let text: Option<Option<String>> = sql
-        .query_row(
-            "SELECT told FROM agents_threads WHERE id = ?1",
-            params![thread],
-            |row| row.get(0),
-        )
-        .optional()?;
-    Ok(text
-        .flatten()
-        .and_then(|text| serde_json::from_str(&text).ok()))
+    let told = told_as(sql, thread, "told")?;
+    Ok(told.and_then(|told| serde_json::from_str(&told).ok()))
 }
 
-/// The whole of what `thread`'s session was told as it last opened:
-/// none with no such Thread, and none inside before one opened.
-pub fn told_text(sql: &Connection, thread: ThreadId) -> Result<Option<Option<String>>, Error> {
+/// The whole of what `thread`'s session was told as it last opened.
+pub fn told_text(sql: &Connection, thread: ThreadId) -> Result<Option<String>, Error> {
+    told_as(sql, thread, "text")
+}
+
+/// The `column` of what `thread`'s session was told, once one opened.
+fn told_as(sql: &Connection, thread: ThreadId, column: &str) -> Result<Option<String>, Error> {
+    let query = format!("SELECT {column} FROM agents_told WHERE thread = ?1");
     Ok(sql
-        .query_row(
-            "SELECT told_text FROM agents_threads WHERE id = ?1",
-            params![thread],
-            |row| row.get(0),
-        )
+        .query_row(&query, params![thread], |row| row.get(0))
         .optional()?)
 }
 
@@ -2190,6 +2188,7 @@ pub fn delete_thread(sql: &Connection, thread: ThreadId) -> Result<(), Error> {
     for each in [
         "DELETE FROM agents_notices WHERE thread = ?1",
         "DELETE FROM agents_waits WHERE thread = ?1",
+        "DELETE FROM agents_told WHERE thread = ?1",
         "DELETE FROM agents_items WHERE thread = ?1",
         "DELETE FROM agents_subagents WHERE thread = ?1",
         "DELETE FROM agents_crews WHERE thread = ?1",
@@ -5728,7 +5727,10 @@ mod tests {
         // (`elsewhere::left`).
         // And what the Project does with messages from Projects not
         // trusted: the Project's own word, of no Task.
-        const APART: [&str; 8] = [
+        // And what its session read as it opened (ADR 0165): where it
+        // goes, its session opens anew and keeps what it reads there.
+        const APART: [&str; 9] = [
+            "agents_told",
             "agents_inbound",
             "agents_images",
             "agents_backfill",

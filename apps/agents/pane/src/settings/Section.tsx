@@ -16,6 +16,10 @@ import { BotIcon } from "lucide-react"
 import { AgentsSettings, type SettingsFile } from "./AgentsSettings"
 import { FENCE_LINK } from "./fence"
 
+/** Where the Person's words are, as a link to the settings: Agents, the
+ * row lit (ADR 0165, decision 4). */
+export const WORDS_LINK = "agents/instructions"
+
 function Agents({ engine, lit, run, writer, reveal, open }: SectionProps) {
   // A machine's settings file, which keeps the mode the Person chooses
   // for a Harness's new Threads: only Full access chosen here counts

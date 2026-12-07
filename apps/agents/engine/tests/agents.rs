@@ -1373,6 +1373,7 @@ async fn a_harness_that_takes_no_system_prompt_gets_the_brief_from_banda_mcp() {
         .unwrap();
     assert_eq!(whole, json!(format!("# Banda\n\n{told}")));
     let none = json!({ "thread": banda_agents::model::ThreadId::new() });
+    // Of none, or before one opened, there is nothing to read.
     let refused = world.call(world.person(), "agents.told", none).await;
     assert_eq!(refused.unwrap_err().code, Code::NotFound);
     // And how its Agent signs what it publishes, until the file says not.

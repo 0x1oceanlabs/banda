@@ -15,6 +15,7 @@
  * is, "2/5", in the attention's colour while a step waits for the Person.
  */
 import type { RefObject } from "react"
+import type { JsonValue } from "@banda/contract"
 import type { SessionTold, TaskStep } from "@banda/contract/agents"
 import { Button } from "@banda/ui/components/button"
 import { InHeader } from "@banda/ui/components/pane-header"
@@ -55,16 +56,17 @@ export function ThreadDetails({
   working,
   onGo,
   told,
-  onSettings,
+  run,
   ...props
 }: DetailsProps & {
   /** The Task's Plan, and whether the Task works. */
   plan: TaskStep[]
   working: boolean
   /** What its session read of Banda as it last opened (ADR 0165), and
-   * how the card opens the settings that change it. */
+   * how the card runs the window's actions, as the settings that change
+   * it. */
   told?: SessionTold
-  onSettings?: (link: string) => void
+  run?: (action: string, args?: { [key: string]: JsonValue }) => void
   /** Goes to the item of the Task's a step last changed at. */
   onGo: (at: string) => void
   wide: boolean
@@ -96,7 +98,7 @@ export function ThreadDetails({
             project={props.project}
             thread={props.thread}
             told={told}
-            onSettings={onSettings}
+            run={run}
           />
         </section>
       )}

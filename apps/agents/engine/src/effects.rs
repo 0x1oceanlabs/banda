@@ -688,11 +688,11 @@ async fn work(
     // It is told Banda's facts and where its Task is (ADR 0165).
     // What it was told, kept for its details once it opened (ADR 0165,
     // decision 6).
-    let mut kept = None;
+    let mut read = None;
     let banda = |prompted| {
-        let reach = live.banda(&there, turn.agent, thread, &harness.id, prompted);
-        kept = reach.as_ref().map(|reach| reach.kept.clone());
-        reach
+        let (reach, told) = live.banda(&there, turn.agent, thread, &harness.id, prompted)?;
+        read = Some(told);
+        Some(reach)
     };
     let (session, opened) = connection
         .session(
@@ -706,7 +706,7 @@ async fn work(
         .await?;
     // Kept as it opened, before anything of the turn may fail: the next
     // turn goes on in the session and tells it nothing again.
-    if let Some((told, text)) = kept {
+    if let Some((told, text)) = read {
         let agent = Participant::Agent(turn.agent);
         project
             .write(move |tx| {
