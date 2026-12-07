@@ -6,7 +6,6 @@
  * and the window's switch says which machine's (ADR 0120, decision 5).
  */
 import type {
-  HarnessView,
   Limits,
   LimitsNow,
   LimitWindow,
@@ -19,21 +18,13 @@ import {
   type Live,
   type Source,
 } from "@banda/ui/hooks/use-live"
+import { useAccounts } from "@banda/ui/hooks/use-harnesses"
 import { useNow } from "@banda/ui/hooks/use-now"
-import { useRead } from "@banda/ui/hooks/use-read"
 import { cn } from "@banda/ui/lib/utils"
 import { MINUTE, fullDate } from "@banda/ui/lib/words"
 import { definePane, type PaneProps } from "@banda/ui/pane"
 import { GaugeIcon } from "lucide-react"
-import {
-  lazy,
-  Suspense,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react"
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react"
 import { elapsedOf, paceOf, paceWords, resetWords, usedOf } from "./limits"
 import { Dot, Quiet, Segment, Segments } from "./parts"
 import type { Form } from "./Spend"
@@ -92,15 +83,12 @@ export type Counted = UsageNow & { before?: UsageNow }
 function UsagePane({ engine, args, update, close }: PaneProps<UsageArgs>) {
   const { tab, period } = { ...START, ...args }
   const now = useNow(MINUTE)
-  const list = useRead(
-    useCallback(() => engine.call("harnesses.list", {}), [engine])
-  )
+  const list = useAccounts(engine)
   const limits = useLimits(engine, now)
   const usage = useUsage(engine, period, now)
-  const views = list.state === "ready" ? list.value : NONE
   const accounts = useMemo(
     () =>
-      accountsOf(views, [
+      accountsOf(list, [
         ...(limits.state === "ready"
           ? limits.view.limits.map((l) => l.harness)
           : []),
@@ -108,7 +96,7 @@ function UsagePane({ engine, args, update, close }: PaneProps<UsageArgs>) {
           ? usage.view.reads.map((r) => r.harness)
           : []),
       ]),
-    [views, limits, usage]
+    [list, limits, usage]
   )
   const [off, setOff] = useState<ReadonlySet<string>>(new Set())
   const on = useMemo(
@@ -197,8 +185,6 @@ function UsagePane({ engine, args, update, close }: PaneProps<UsageArgs>) {
     </div>
   )
 }
-
-const NONE: HarnessView[] = []
 
 /** The limits as last read, kept current as the bar's widget keeps them;
  * opening the Pane asks for a read, as opening its popover does. */

@@ -102,6 +102,7 @@ const account = (
   harness,
   name,
   kind,
+  title: { claude: "Claude Code", codex: "Codex" }[kind],
   windows: [
     { ...session, used: used[0], resets_at: now + HOUR + 12 * MINUTE },
     { ...weekly, used: used[1] },

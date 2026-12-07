@@ -93,20 +93,21 @@ export function staleOf(limits: Limits, now: number): boolean {
   )
 }
 
-/** The Harnesses Banda reads the limits of, by `Limits.kind`. */
-const HARNESSES: Readonly<Record<string, string>> = {
-  claude: "Claude Code",
-  codex: "Codex",
-}
-
 /** Which Harness an account is of: its kind, else its entry's ID. */
 export function harnessOf(limits: Limits): string {
   return limits.kind ?? limits.harness
 }
 
-/** The Harness's name: `Claude Code`. */
+/** What an engine from before `Limits.title` did not say. Remove once no
+ * machine runs one. */
+const BEFORE_TITLE: Readonly<Record<string, string>> = {
+  claude: "Claude Code",
+  codex: "Codex",
+}
+
+/** The Harness's name, as its machine says it: `Claude Code`. */
 export function harnessName(limits: Limits): string {
-  return HARNESSES[harnessOf(limits)] ?? limits.name
+  return limits.title ?? BEFORE_TITLE[harnessOf(limits)] ?? limits.name
 }
 
 /** The share spent of an account's fullest window: at 100 the account
@@ -117,7 +118,7 @@ export function fullestOf(limits: Limits, now: number): number {
 
 /** The accounts that have windows, by Harness, each Harness where its
  * first account stands. */
-export function byHarness(limits: readonly Limits[]): Limits[][] {
+export function harnessGroups(limits: readonly Limits[]): Limits[][] {
   const groups = new Map<string, Limits[]>()
   for (const l of limits) {
     if (l.windows.length === 0) continue
@@ -135,7 +136,7 @@ export type Room = { harness: string; best: Limits; share: number }
 /** The account with the most room of each Harness (ADR 0055, decision
  * 2): the lowest fullest window, the first of equals. */
 export function roomsOf(limits: readonly Limits[], now: number): Room[] {
-  return byHarness(limits).map((group) => {
+  return harnessGroups(limits).map((group) => {
     const best = group.reduce((a, b) =>
       fullestOf(b, now) < fullestOf(a, now) ? b : a
     )
@@ -158,7 +159,7 @@ export function shareOf(
 /** Whether an account is out while another of its Harness has room: work
  * can go on there, so the widget marks it. */
 export function someOut(limits: readonly Limits[], now: number): boolean {
-  return byHarness(limits).some(
+  return harnessGroups(limits).some(
     (group) =>
       group.some((l) => fullestOf(l, now) >= 100) &&
       group.some((l) => fullestOf(l, now) < 100)
@@ -173,7 +174,7 @@ export function mostRoomOf(
   now: number
 ): Set<Limits> {
   return new Set(
-    byHarness(limits)
+    harnessGroups(limits)
       .filter((group) => group.length > 1)
       .flatMap((group) => roomsOf(group, now))
       .filter((room) => room.share < 100)
@@ -226,7 +227,7 @@ export function shortName(name: string): string {
  * window, or when it has room again. "Claude Code: Personal Weekly 74% ·
  * Work out, back in 1h 12m · Codex: Weekly 4%". */
 export function tooltipOf(limits: readonly Limits[], now: number): string {
-  return byHarness(limits)
+  return harnessGroups(limits)
     .map((group) => {
       const harness = harnessName(group[0]!)
       const accounts = group.map((l) => {
