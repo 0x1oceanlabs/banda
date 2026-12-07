@@ -603,8 +603,18 @@ PR.
   `elsewhere.rs`): `send` with `project` beside `task`, words only, into a
   Task there is. The engine carries it there at once
   (`ModuleProject::deliver` to `agents.asked`), so a refusal is the
-  Agent's answer; until a message can be held for its Person, the other
-  Project takes one only from a Project its Person trusts. The asked turn
+  Agent's answer. One from a Project its Person has not trusted is
+  held (decision 3): the Task asks its Person, as an App asks
+  (`asks::write`, the Question's `app` is `agents`), in its turn that
+  runs or its latest, with who wrote and the start of what; the message
+  is kept in `agents_held` by that Question, and `send` answers `held`.
+  Their answer (`agents.answer`, `elsewhere::decided`) lets it into the
+  queue by the rules as they stand then, or refuses it, and the sender's
+  Agent is told a refusal from the outbox (`said-elsewhere` to
+  `agents.said`), as Banda's word in its Task; a Task deleted or moved
+  refuses what it held. Not built yet: "always from this Project", the
+  Project's own accept/hold/refuse, and the end of the wait after a
+  day. The asked turn
   keeps its asker in `agents_askers`: the asking Task, its Project's
   name, and the chain of Tasks that wait for it here and in other
   Projects, so no circle closes across Projects either. The Harness reads

@@ -164,6 +164,8 @@ pub fn task_gone(tx: &mut Tx<'_>, by: Participant, thread: ThreadId) -> Result<(
     for waiter in store::waiting(tx.sql(), TASK, &subject)? {
         wait(tx, by, waiter, TASK, &subject, false)?;
     }
+    // And the messages held for it are refused.
+    elsewhere::left(tx, thread)?;
     let watching = store::take_watchers(tx.sql(), thread)?;
     if watching.is_empty() {
         return Ok(());
@@ -231,6 +233,12 @@ fn wait(
         laters::waited(tx, by, thread)?;
     }
     Ok(())
+}
+
+/// Tells `thread`'s Agent `says`, Banda's word of another Project's Task
+/// (`elsewhere.rs`), as news of what it waits on is told.
+pub fn say(tx: &mut Tx<'_>, thread: ThreadId, says: &str) -> Result<(), Error> {
+    tell(tx, thread, says)
 }
 
 /// Tells `thread`'s Agent `says`: Banda's line in the Task, and a turn it

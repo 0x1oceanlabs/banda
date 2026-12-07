@@ -133,12 +133,29 @@ fn ask(tx: &mut Tx<'_>, event: &Event) -> Result<Option<&'static str>, Error> {
     let Some(turn) = turn else {
         return Ok(Some("its Task has had no turn"));
     };
-    let (title, app) = (title.to_owned(), Some(event.module.clone()));
+    let (title, app) = (title.to_owned(), event.module.clone());
+    let asked = (title, note, asked.choices);
+    write(tx, event.author, thread, turn, ask, asked, app)?;
+    Ok(None)
+}
+
+/// Writes the Question `app` asks in `thread`, as the entry `ask` of
+/// `turn`, and its fact: its title, its quiet line and its answers.
+pub(crate) fn write(
+    tx: &mut Tx<'_>,
+    author: banda_kernel::Participant,
+    thread: ThreadId,
+    turn: crate::model::TurnId,
+    ask: ItemId,
+    (title, note, choices): (String, Option<String>, Vec<Choice>),
+    app: String,
+) -> Result<(), Error> {
+    let app = Some(app);
     let fact = Fact::QuestionAsked {
         item: ask,
         turn,
         title: title.clone(),
-        choices: asked.choices.clone(),
+        choices: choices.clone(),
         form: None,
         plan: None,
         sub: None,
@@ -151,11 +168,11 @@ fn ask(tx: &mut Tx<'_>, event: &Event) -> Result<Option<&'static str>, Error> {
     let item = Item {
         id: ask,
         turn: Some(turn),
-        author: event.author,
+        author,
         at: tx.now(),
         body: Body::Question {
             title,
-            choices: asked.choices,
+            choices,
             form: None,
             plan: None,
             state: QuestionState::Open,
@@ -170,8 +187,8 @@ fn ask(tx: &mut Tx<'_>, event: &Event) -> Result<Option<&'static str>, Error> {
     };
     store::insert_item(tx.sql(), thread, &item, None)?;
     store::touch_thread(tx.sql(), thread, tx.now())?;
-    emit(tx, event.author, thread, &fact)?;
-    Ok(None)
+    emit(tx, author, thread, &fact)?;
+    Ok(())
 }
 
 /// Sends what `event` says to its Task's Agent, as the message of the

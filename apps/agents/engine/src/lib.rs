@@ -610,6 +610,9 @@ banda_kernel::methods! {
         /// reply comes back to your Task by itself: with no answer to
         /// get, `tell` instead. A message waits its turn in a Task that
         /// works; a Person's with `steer` joins the turn that runs.
+        /// `held` in the answer: that Task's Person has not trusted your
+        /// Project, and the message waits for their yes; its answer comes
+        /// as they let it in, and Banda tells you if they refuse it.
         command send(Send) -> Sent, Write, tool "send";
         /// Tells a Task something, of this Project or of another of your
         /// Person's Projects on this machine, with no reply asked: none
@@ -633,6 +636,10 @@ banda_kernel::methods! {
         /// for one of this Project's that waits for it, carried here as
         /// `asked` is.
         command ended(elsewhere::Ended) -> (), Write;
+        /// Banda's word of another Project's Task for one of this
+        /// Project's, as that its message was refused, carried here as
+        /// `asked` is.
+        command said(elsewhere::Noticed) -> (), Write;
         /// A waiting message's new text.
         command edit(Edit) -> (), Write;
         /// Takes a waiting message back.
@@ -1347,6 +1354,12 @@ pub struct Sent {
     pub thread: ThreadId,
     pub turn: TurnId,
     pub item: ItemId,
+    /// It waits for the Person of that Task to let it in (ADR 0166,
+    /// decision 3): `item` is the Question that asks them, in `turn`.
+    /// Banda tells you if they refuse it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    pub held: bool,
 }
 
 /// What `agents.fork` answers: the new Thread.
@@ -1956,8 +1969,12 @@ impl Agents {
         } = params;
         let author = call.participant();
         let live = self.live.clone();
-        call.command(move |tx| questions::answer(tx, &live, author, item, choice, values))
-            .await
+        call.command(move |tx| {
+            questions::answer(tx, &live, author, item, choice.clone(), values)?;
+            // A held message's Question is the engine's own (ADR 0166).
+            elsewhere::decided(tx, item, &choice)
+        })
+        .await
     }
 
     async fn attach(
@@ -2052,6 +2069,10 @@ impl Agents {
 
     async fn watched(&self, call: Call, watched: elsewhere::Watched) -> Result<Waiting, Refusal> {
         elsewhere::watched(call, watched).await
+    }
+
+    async fn said(&self, call: Call, said: elsewhere::Noticed) -> Result<(), Refusal> {
+        elsewhere::said(call, said).await
     }
 
     async fn ended(&self, call: Call, ended: elsewhere::Ended) -> Result<(), Refusal> {
@@ -2400,7 +2421,10 @@ impl Module for Agents {
     }
 
     fn arrives(&self, method: &str) -> bool {
-        matches!(method, "asked" | "answered" | "cards" | "watched" | "ended")
+        matches!(
+            method,
+            "asked" | "answered" | "cards" | "watched" | "ended" | "said"
+        )
     }
 
     /// A title waits for a Harness's model to write it.
@@ -2435,6 +2459,7 @@ impl Module for Agents {
             moving::MOVE => moving::run(&self.moves, &self.carries, project, &effect).await,
             elsewhere::ANSWER => elsewhere::carry(project, &effect).await,
             elsewhere::ENDED => elsewhere::carry_end(project, &effect).await,
+            elsewhere::SAID => elsewhere::carry_said(project, &effect).await,
             other => Outcome::Fail(format!("agents runs no effect of kind {other}")),
         }
     }
@@ -2540,7 +2565,7 @@ impl Module for Agents {
             moving::MOVE => OnRestart::Replay,
             // Carried again, it arrives once: its command's receipt there
             // answers.
-            elsewhere::ANSWER | elsewhere::ENDED => OnRestart::Replay,
+            elsewhere::ANSWER | elsewhere::ENDED | elsewhere::SAID => OnRestart::Replay,
             _ => OnRestart::Abandon,
         }
     }
@@ -2859,6 +2884,7 @@ fn send(
             thread,
             turn: running.id,
             item: item.id,
+            held: false,
         };
         return Ok(sent);
     }
@@ -2888,6 +2914,7 @@ fn send(
         thread,
         turn: turn.id,
         item: item.id,
+        held: false,
     })
 }
 
@@ -3130,5 +3157,6 @@ fn retry(tx: &mut Tx<'_>, author: Participant, turn: TurnId) -> Result<Option<Se
         thread: found.thread,
         turn: again,
         item: found.message,
+        held: false,
     }))
 }

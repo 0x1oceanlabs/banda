@@ -13,13 +13,19 @@
 //!   Project ([`watch`]): `watched` keeps there who watches, and as a turn
 //!   of it ends, or it leaves, the news goes back from its outbox
 //!   ([`ENDED`]), and `ended` takes it here ([`crate::waits`]).
+//! - A message from a Project its Person has not trusted is held
+//!   ([`hold`], decision 3): the Task asks its Person, as an App asks
+//!   (`asks.rs`), and their answer lets it in or refuses it
+//!   ([`decided`]). The sender hears a refusal from the outbox
+//!   ([`SAID`]), as Banda's word in its Task.
 //!
 //! What another Project's Agent writes runs with the rights it has here,
 //! and is never its Person's word (ADR 0083).
 
 use crate::counts;
-use crate::model::{ListedThread, Opener, TaskCard, ThreadId, TurnId};
+use crate::model::{Choice, ItemId, ListedThread, Opener, TaskCard, ThreadId, TurnId};
 use crate::rules;
+use crate::rules::title::{one_line, start};
 use crate::store;
 use crate::{Message, Sent, Target, Waiting, waits};
 use banda_kernel::{
@@ -121,7 +127,7 @@ pub struct Asker {
 
 /// What `asked` takes: the message for `thread`, from `asker`, and
 /// whether the Person trusts the Project it comes from.
-#[derive(Deserialize, Serialize, TS)]
+#[derive(Clone, Deserialize, Serialize, TS)]
 #[ts(export_to = "agents/")]
 pub struct Asked {
     thread: ThreadId,
@@ -221,38 +227,199 @@ pub async fn write_to(
 
 /// Takes what another Project's Agent asks a Task of this one.
 pub async fn asked(call: Call, asked: Asked) -> Result<Sent, Refusal> {
+    let author = from_elsewhere(&call, Some(asked.asker.place.project))?;
+    // One from a Project its Person does not trust waits for their yes
+    // (ADR 0166, decision 3).
+    call.command(move |tx| match asked.trusted {
+        true => let_in(tx, author, asked),
+        false => hold(tx, author, asked),
+    })
+    .await
+}
+
+/// Writes what `author`, another Project's Agent, asks or tells a Task of
+/// this one, into its queue.
+fn let_in(tx: &mut Tx<'_>, author: Participant, asked: Asked) -> Result<Sent, Error> {
     let Asked {
         thread,
         text,
         asker,
-        trusted,
         tells,
+        ..
     } = asked;
-    let author = from_elsewhere(&call, Some(asker.place.project))?;
-    // Until its Person can hold such a message to say yes to (ADR 0166,
-    // decision 3), one from a Project they do not trust is refused.
-    if !trusted {
-        return Err(Refusal::forbidden(format!(
-            "The Project \"{}\" takes a message from another Project's Agent only once its \
-             Person trusts yours.",
-            call.project().name()
-        )));
+    let title = (store::title(tx.sql(), thread)?)
+        .ok_or_else(|| Refusal::not_found("There is no such Task."))?;
+    // What is told waits for nothing: `send` holds its rule.
+    if tells {
+        return write(tx, author, thread, text, (Opener::Tell, asker));
     }
-    call.command(move |tx| {
-        let title = (store::title(tx.sql(), thread)?)
-            .ok_or_else(|| Refusal::not_found("There is no such Task."))?;
-        // What is told waits for nothing: `send` holds its rule.
-        if tells {
-            return write(tx, author, thread, text, (Opener::Tell, asker));
-        }
-        let asks = store::asks(tx.sql(), thread)?;
-        let from = asker.place.thread;
-        // A Task's ID is no other Project's: the chain is read by it.
-        let waiting: Vec<ThreadId> = asker.chain.iter().map(|place| place.thread).collect();
-        rules::to_thread::may_write(from, thread, &title, asks, &waiting)?;
-        write(tx, author, thread, text, (Opener::Asked, asker))
+    let asks = store::asks(tx.sql(), thread)?;
+    let from = asker.place.thread;
+    // A Task's ID is no other Project's: the chain is read by it.
+    let waiting: Vec<ThreadId> = asker.chain.iter().map(|place| place.thread).collect();
+    rules::to_thread::may_write(from, thread, &title, asks, &waiting)?;
+    write(tx, author, thread, text, (Opener::Asked, asker))
+}
+
+/// A message that waits for the Person's yes, and who wrote it.
+#[derive(Deserialize, Serialize)]
+pub struct Held {
+    asked: Asked,
+    author: Participant,
+}
+
+/// The App whose Question asks for a held message: this one, which acts
+/// on the answer itself.
+const APP: &str = "agents";
+
+/// The answers that Question offers, by their IDs.
+const IN: &str = "in";
+const REFUSE: &str = "refuse";
+
+/// How much of the sender's title the Question says, and of its message
+/// in its quiet line, in characters.
+const FROM: usize = 80;
+const TEXT: usize = 300;
+
+/// Holds what `author`, an Agent of a Project its Person has not trusted,
+/// asks or tells a Task of this one: the Task asks its Person whether to
+/// let it in, in the turn that runs or its latest.
+fn hold(tx: &mut Tx<'_>, author: Participant, asked: Asked) -> Result<Sent, Error> {
+    let thread = asked.thread;
+    if store::thread(tx.sql(), thread)?.is_none() {
+        return Err(Refusal::not_found("There is no such Task.").into());
+    }
+    let turn = match store::running(tx.sql(), thread)? {
+        Some(running) => Some(running.id),
+        None => store::latest_ended(tx.sql(), thread)?,
+    };
+    let Some(turn) = turn else {
+        return Err(Refusal::conflict(
+            "That Task has had no turn yet: it takes no message from a Project its Person has \
+             not trusted.",
+        )
+        .into());
+    };
+    let from = &asked.asker;
+    let title = format!(
+        "Let in a message from \"{}\" in {}, a Project you have not trusted?",
+        start(&one_line(&from.title), FROM),
+        start(&one_line(&from.project_name), FROM),
+    );
+    let note = start(&one_line(&asked.text), TEXT);
+    let answer = |id: &str, name: &str, allows| Choice {
+        id: id.to_owned(),
+        name: name.to_owned(),
+        allows,
+        always: false,
+    };
+    let choices = vec![
+        answer(IN, "Let it in", true),
+        answer(REFUSE, "Refuse", false),
+    ];
+    let item = ItemId::new();
+    let question = (title, Some(note), choices);
+    crate::asks::write(tx, author, thread, turn, item, question, APP.to_owned())?;
+    store::keep_held(tx.sql(), item, thread, &Held { asked, author }, tx.now())?;
+    Ok(Sent {
+        thread,
+        turn,
+        item,
+        held: true,
     })
-    .await
+}
+
+/// The Person answered the Question `item` with `choice`: when it asks
+/// for a held message, that goes into its Task's queue, by the rules as
+/// they stand now, or its sender is told it was refused.
+pub fn decided(tx: &mut Tx<'_>, item: ItemId, choice: &str) -> Result<(), Error> {
+    let Some((thread, Held { asked, author })) = store::take_held(tx.sql(), item)? else {
+        return Ok(());
+    };
+    if choice == IN {
+        let_in(tx, author, asked)?;
+        return Ok(());
+    }
+    refused(tx, thread, &asked.asker, "was refused by its Person")
+}
+
+/// `thread` leaves this Project, deleted or moved: the messages held for
+/// it are refused.
+pub fn left(tx: &mut Tx<'_>, thread: ThreadId) -> Result<(), Error> {
+    for (_, Held { asked, .. }) in store::take_held_of(tx.sql(), thread)? {
+        refused(
+            tx,
+            thread,
+            &asked.asker,
+            "was not let in: the Task left its Project",
+        )?;
+    }
+    Ok(())
+}
+
+/// The effect that carries Banda's word to a Task of another Project.
+pub const SAID: &str = "said-elsewhere";
+
+/// What `said` takes: Banda's word `says`, for `thread`'s Agent.
+#[derive(Deserialize, Serialize, TS)]
+#[ts(export_to = "agents/")]
+pub struct Noticed {
+    thread: ThreadId,
+    says: String,
+}
+
+/// The [`SAID`] effect: `said`, for a Task of the Project `to`, by
+/// `agent`, under `id`.
+#[derive(Deserialize, Serialize)]
+struct Say {
+    id: CommandId,
+    agent: AgentId,
+    to: ProjectId,
+    said: Noticed,
+}
+
+/// Queues for `sender` that its message to `thread` came to nothing, as
+/// `how` says.
+fn refused(tx: &mut Tx<'_>, thread: ThreadId, sender: &Asker, how: &str) -> Result<(), Error> {
+    let Some((title, agent)) = store::title_and_agent(tx.sql(), thread)? else {
+        return Ok(());
+    };
+    let title = start(&one_line(&title), FROM);
+    let say = Say {
+        id: CommandId::new(),
+        agent,
+        to: sender.place.project,
+        said: Noticed {
+            thread: sender.place.thread,
+            says: format!("Your message to Task \"{title}\" {how}."),
+        },
+    };
+    tx.enqueue(SAID, &format!("said:{}", sender.place.thread), &say)
+}
+
+/// Carries Banda's queued word to its Project.
+pub async fn carry_said(project: ModuleProject, effect: &Effect) -> Outcome {
+    let Ok(Say {
+        id,
+        agent,
+        to,
+        said,
+    }) = serde_json::from_value(effect.payload.clone())
+    else {
+        return Outcome::Fail("Banda's word for another Project's Task that reads amiss".into());
+    };
+    let Ok(params) = serde_json::to_value(&said) else {
+        return Outcome::Fail("Banda's word that cannot be written".into());
+    };
+    arrive(&project, to, id, "said", agent, params).await
+}
+
+/// Takes Banda's word of another Project's Task for one of this
+/// Project's, and tells its Agent.
+pub async fn said(call: Call, said: Noticed) -> Result<(), Refusal> {
+    from_elsewhere(&call, None)?;
+    let Noticed { thread, says } = said;
+    call.command(move |tx| waits::say(tx, thread, &says)).await
 }
 
 /// Takes the answer a Task of another Project gives one of this Project's

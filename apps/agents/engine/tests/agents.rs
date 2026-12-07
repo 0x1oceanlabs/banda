@@ -7312,22 +7312,6 @@ async fn an_agent_asks_a_task_of_another_project_and_its_answer_comes_back() {
     let to = |thread: &Value, project: ProjectId, text: &str| json!({ "thread": thread, "project": project, "text": text });
     let code = |written: Result<Value, banda_kernel::Refusal>| written.unwrap_err().code;
 
-    // A Project its Person does not trust writes to no other (ADR 0166,
-    // decision 3, until a message can be held).
-    let trust = |trusted: bool| json!({ "project": work.project, "trusted": trusted });
-    let person = work.person();
-    (work
-        .call_in(None, person, "projects.trust", trust(false))
-        .await)
-        .unwrap();
-    let untrusted = work
-        .call(agent_a, "agents.send", to(&b, home.project, "count"))
-        .await;
-    assert_eq!(code(untrusted), Code::Forbidden);
-    (work
-        .call_in(None, person, "projects.trust", trust(true))
-        .await)
-        .unwrap();
     // Words only, into a Task there is.
     let new = json!({ "harness": "fake", "project": home.project, "text": "count" });
     assert_eq!(
@@ -7362,6 +7346,76 @@ async fn an_agent_asks_a_task_of_another_project_and_its_answer_comes_back() {
     home.call(agent_b, "agents.send", to(&a, work.project, "now then"))
         .await
         .unwrap();
+}
+
+/// A message from a Project its Person has not trusted is held (ADR
+/// 0166, decision 3): the Task asks them, and their answer lets it in or
+/// refuses it.
+#[tokio::test]
+async fn a_message_from_a_project_not_trusted_waits_for_the_persons_yes() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let (a, va) = work.finish(None, "hello").await;
+    let (b, _) = home.finish(None, "hi there").await;
+    let agent_a = agent_of(&va);
+    let trust = json!({ "project": work.project, "trusted": false });
+    let untrusts = work.call_in(None, work.person(), "projects.trust", trust);
+    untrusts.await.unwrap();
+    let open = |view: &ThreadView| {
+        let asks = |item: &&Item| {
+            let open = QuestionState::Open;
+            matches!(&item.body, Body::Question { state, .. } if *state == open)
+        };
+        view.items.iter().rev().find(asks).cloned()
+    };
+    let answer = |item: ItemId, choice: &'static str| {
+        let answer = json!({ "item": item, "choice": choice });
+        home.call(home.person(), "agents.answer", answer)
+    };
+
+    // Held: B asks its Person, with who wrote and what, and takes no turn.
+    let ask = json!({ "thread": b, "project": home.project, "text": "count" });
+    let held = work.call(agent_a, "agents.send", ask.clone()).await;
+    assert_eq!(held.unwrap()["held"], json!(true));
+    let view = home.until(&b, |view| open(view).is_some()).await;
+    assert_eq!(view.turns.len(), 1);
+    let question = open(&view).unwrap();
+    let Body::Question {
+        title,
+        note,
+        choices,
+        ..
+    } = &question.body
+    else {
+        panic!("a Question")
+    };
+    assert!(
+        title.starts_with("Let in a message from \"hello\""),
+        "{title}"
+    );
+    assert_eq!(note.as_deref(), Some("count"));
+    let ids: Vec<_> = choices.iter().map(|choice| choice.id.as_str()).collect();
+    assert_eq!(ids, ["in", "refuse"]);
+
+    // Refused: B takes nothing, and A's Agent is told so by Banda.
+    answer(question.id, "refuse").await.unwrap();
+    let told = work.until(&a, settled(2)).await;
+    let news = told.items.iter().find_map(|item| match &item.body {
+        Body::Notice { text } => Some(text.clone()),
+        _ => None,
+    });
+    let news = news.expect("Banda's line is in the Task");
+    assert!(news.contains("\"hi there\" was refused"), "{news}");
+    assert_eq!(home.until(&b, settled(1)).await.turns.len(), 1);
+
+    // Let in: B reads it in a turn of its own, and its answer comes back.
+    let held = work.call(agent_a, "agents.send", ask).await.unwrap();
+    assert_eq!(held["held"], json!(true));
+    let view = home.until(&b, |view| open(view).is_some()).await;
+    answer(open(&view).unwrap().id, "in").await.unwrap();
+    assert_eq!(home.until(&b, settled(2)).await.turns.len(), 2);
+    assert_eq!(work.until(&a, settled(3)).await.turns.len(), 3);
 }
 
 #[tokio::test]

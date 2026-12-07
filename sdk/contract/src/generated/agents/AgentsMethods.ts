@@ -35,6 +35,7 @@ import type { MoveThread } from "./MoveThread";
 import type { MoveTo } from "./MoveTo";
 import type { MovedOn } from "./MovedOn";
 import type { Moving } from "./Moving";
+import type { Noticed } from "./Noticed";
 import type { Notify } from "./Notify";
 import type { OneCrew } from "./OneCrew";
 import type { OneHarness } from "./OneHarness";
@@ -185,6 +186,9 @@ doing: StreamMethod<Nothing, ThreadsDoing>,
  * reply comes back to your Task by itself: with no answer to
  * get, `tell` instead. A message waits its turn in a Task that
  * works; a Person's with `steer` joins the turn that runs.
+ * `held` in the answer: that Task's Person has not trusted your
+ * Project, and the message waits for their yes; its answer comes
+ * as they let it in, and Banda tells you if they refuse it.
  */
 send: CommandMethod<Send, Sent>, 
 /**
@@ -219,6 +223,12 @@ watched: CommandMethod<Watched, Waiting>,
  * `asked` is.
  */
 ended: CommandMethod<Ended, null>, 
+/**
+ * Banda's word of another Project's Task for one of this
+ * Project's, as that its message was refused, carried here as
+ * `asked` is.
+ */
+said: CommandMethod<Noticed, null>, 
 /**
  * A waiting message's new text.
  */
