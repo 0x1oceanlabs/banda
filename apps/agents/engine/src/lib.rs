@@ -222,11 +222,12 @@ pub struct Reach {
     pub program: Program,
     pub pass: Pass,
     pub told: Told,
-    /// What it was told, as its Task's details name it (ADR 0165,
-    /// decision 6), and the whole of it: Banda's facts, then what [`Told`]
-    /// holds, whichever road it went.
-    pub kept: (model::SessionTold, String),
 }
+
+/// What a session was told, as its Task's details name it (ADR 0165,
+/// decision 6), and the whole of it: Banda's facts, then what [`Told`]
+/// holds, whichever road it went.
+pub type Read = (model::SessionTold, String);
 
 /// What Banda tells a session's Agent, and by which road (ADR 0165,
 /// decision 2).
@@ -582,8 +583,8 @@ banda_kernel::methods! {
         call task(OneThread) -> ThreadView, Read;
         /// The whole of what a Task's session was told of Banda as it last
         /// opened: Banda's facts, where its Task is and its Person's words
-        /// (ADR 0165, decision 6). None before one opened with Banda.
-        call told(OneThread) -> Option<String>, Read;
+        /// (ADR 0165, decision 6). Refused before one opened with Banda.
+        call told(OneThread) -> String, Read;
         /// One Task of this Project, in few words: its latest messages
         /// and replies whole, each call by its title and how it stands,
         /// and how its turns stand. `earlier` in the answer says more came
@@ -1568,16 +1569,12 @@ impl Agents {
         Ok(ThreadView { at, ..view })
     }
 
-    async fn told(
-        &self,
-        call: Call,
-        OneThread { thread }: OneThread,
-    ) -> Result<Option<String>, Refusal> {
+    async fn told(&self, call: Call, OneThread { thread }: OneThread) -> Result<String, Refusal> {
         let (_, text) = call
             .project()
             .view(move |sql| store::told_text(sql, thread))
             .await?;
-        text.ok_or_else(|| Refusal::not_found("There is no such Task."))
+        text.ok_or_else(|| Refusal::not_found("No session of this Task opened with Banda yet."))
     }
 
     async fn entries(&self, call: Call, ask: EntriesAsk) -> Result<TaskEntries, Refusal> {

@@ -48,7 +48,7 @@ use crate::doing::Doings;
 use crate::model::{CrewId, ItemId, SessionTold, SubagentId, ThreadId, TurnId, Values};
 use crate::rules::prompt;
 use crate::touching::Touches;
-use crate::{Pipe, Reach, Told, kept};
+use crate::{Pipe, Reach, Read, Told, kept};
 use banda_harnesses::hosts::{Held, Hosts};
 use banda_harnesses::{Failed, Harness, Place};
 use banda_kernel::{
@@ -312,7 +312,8 @@ impl Live {
     /// tells its Agent (ADR 0165): when the session takes a system prompt
     /// (`prompted`), its facts there, then where its Task is, its
     /// Person's words and theirs for its Project; else these last after
-    /// the brief its `banda mcp` says.
+    /// the brief its `banda mcp` says; and what it was told, to keep for
+    /// its Task's details ([`Read`]).
     pub fn banda(
         &self,
         project: &ModuleProject,
@@ -320,7 +321,7 @@ impl Live {
         thread: ThreadId,
         harness: &str,
         prompted: bool,
-    ) -> Option<Reach> {
+    ) -> Option<(Reach, Read)> {
         let pipe = self.pipe.as_ref()?;
         let (program, pass) = pipe.program(project, agent, thread, harness)?;
         let (name, machine) = (project.name(), pipe.machine());
@@ -345,12 +346,12 @@ impl Live {
             true => Told::Prompt(whole.clone()),
             false => Told::Mcp(told),
         };
-        Some(Reach {
+        let reach = Reach {
             program,
             pass,
             told,
-            kept: (kept, whole),
-        })
+        };
+        Some((reach, (kept, whole)))
     }
 
     /// The variables that hand the `banda` in every shell of `harness`'s

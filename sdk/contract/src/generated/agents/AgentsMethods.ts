@@ -126,9 +126,9 @@ task: CallMethod<OneThread, ThreadView>,
 /**
  * The whole of what a Task's session was told of Banda as it last
  * opened: Banda's facts, where its Task is and its Person's words
- * (ADR 0165, decision 6). None before one opened with Banda.
+ * (ADR 0165, decision 6). Refused before one opened with Banda.
  */
-told: CallMethod<OneThread, string | null>, 
+told: CallMethod<OneThread, string>, 
 /**
  * One Task of this Project, in few words: its latest messages
  * and replies whole, each call by its title and how it stands,

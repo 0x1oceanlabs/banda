@@ -292,8 +292,9 @@ PR.
   with Banda, the Thread keeps what it was told (decision 6): how and
   when, and how many characters of each set of words (`SessionTold`,
   in `agents.task` and the fact `thread.told`), and the whole text, with
-  Banda's facts first (`agents.told`), which the Task's details show as
-  "Read as it started".
+  Banda's facts first (`agents.told`), in `agents_told`, apart from the
+  Thread's busy row. The Task's details show them as "Read as it
+  started".
 - **A session belongs to its Thread.** The Thread keeps the Harness's
   session ID as evidence. A Thread whose process went resumes its session,
   or loads it; when the Harness can do neither, the Thread starts a new one
