@@ -59,8 +59,10 @@ const GROUPS: [(&str, &[(&str, &str)]); 4] = [
 /// no subcommand of clap's.
 const TOOL: (&str, &str) = (
     "<tool>",
-    "An Agent's tool by its name: `banda tasks`, `banda send --task <id> --text hi`",
+    "An Agent's tool by its name, as `banda tasks --scope person`",
 );
+
+const USAGE: &str = "banda [--host <machine>] <command>";
 
 /// `command`, `banda` whole, with its help in groups and an example at
 /// the end of each command's own.
@@ -70,16 +72,15 @@ pub fn grouped(mut command: Command) -> Command {
             command.mut_subcommand(name, |own| own.after_help(format!("Example:\n  {example}")));
     }
     let help = whole(&command);
-    command.override_help(help)
+    command.override_usage(USAGE).override_help(help)
 }
 
 /// What `banda --help` prints.
 fn whole(command: &Command) -> String {
     let about = command.get_about().map(ToString::to_string);
-    let mut help = format!(
-        "{}\n\nUsage: banda [--host <machine>] <command>\n",
-        about.unwrap_or_default()
-    );
+    let mut help = format!("{}\n\nUsage: {USAGE}\n", about.unwrap_or_default());
+    let names = GROUPS.iter().flat_map(|(_, commands)| commands.iter());
+    let wide = names.map(|(name, _)| name.len()).max().unwrap_or_default();
     for (at, (title, commands)) in GROUPS.iter().enumerate() {
         write!(help, "\n{title}:\n").ok();
         let about = |name: &str| {
@@ -92,16 +93,22 @@ fn whole(command: &Command) -> String {
         // The tools' line goes with the methods they ask.
         let tools = (at == 0).then_some((TOOL.0, TOOL.1.to_owned()));
         for (name, about) in lines.chain(tools) {
-            writeln!(help, "  {name:<9} {about}").ok();
+            writeln!(help, "  {name:<wide$}  {about}").ok();
         }
     }
-    help.push_str(
+    // `--host` is said here alone, in its own words.
+    let host = command.get_arguments().find(|own| own.get_id() == "host");
+    let host = host.and_then(|host| Some(host.get_help()?.to_string()));
+    write!(
+        help,
         "\n`banda <command> --help` says the whole, with an example.\n\n\
          Options:\n  \
-           --host <machine>  Asks another machine of hosts.toml, for status, call and follow\n  \
+           --host <machine>  {}\n  \
            -h, --help        Prints this\n  \
            -V, --version     Prints which Banda this is",
-    );
+        host.unwrap_or_default()
+    )
+    .ok();
     help
 }
 
@@ -127,11 +134,18 @@ mod tests {
         let help = whole(&command);
         assert!(help.lines().count() <= 50, "{}", help.lines().count());
         for line in help.lines() {
-            assert!(line.chars().count() <= 100, "too wide: {line}");
+            assert!(line.chars().count() <= 80, "too wide: {line}");
         }
-        // Each example is of its own command.
+        // Each command says what it is, and its example is a command
+        // line of its own that reads.
         for (name, example) in GROUPS.iter().flat_map(|(_, commands)| commands.iter()) {
+            let own = command.find_subcommand(name).unwrap();
+            assert!(own.get_about().is_some(), "{name} says nothing");
             assert!(example.starts_with(&format!("banda {name}")), "{example}");
+            let id = "01a23931-3c5b-769c-a39f-10bd1bf3877b";
+            let line = example.replace("<id>", id);
+            let read = command.clone().try_get_matches_from(line.split(' '));
+            assert!(read.is_ok(), "{example}: {}", read.unwrap_err());
         }
     }
 }

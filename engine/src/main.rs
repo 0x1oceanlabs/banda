@@ -118,9 +118,10 @@ use std::process::ExitCode;
     about = "Banda: a tiling workspace for working with Agents."
 )]
 struct Cli {
-    /// Another machine of hosts.toml, for status, call and follow: this
-    /// banda acts there as a device of its own, paired once with `banda
-    /// pair`.
+    /// Asks another machine of hosts.toml: status, call and follow
+    ///
+    /// This banda acts there as a device of its own, paired once with
+    /// `banda pair`. Said in `banda --help` alone (`help.rs`).
     #[arg(long, global = true, value_name = "MACHINE", hide = true)]
     host: Option<String>,
     #[command(subcommand)]
@@ -475,7 +476,7 @@ enum Command {
     },
     /// Speaks MCP on stdio for an Agent in a Task.
     ///
-    /// Speaks MCP on stdio for an Agent in a Thread: the tools of Banda's
+    /// Speaks MCP on stdio for an Agent in a Task: the tools of Banda's
     /// methods, and the Banda skill. The agents module starts it for each
     /// session, with BANDA_TOKEN and BANDA_ENGINE.
     Mcp {
