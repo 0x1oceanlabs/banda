@@ -1179,7 +1179,8 @@ fn update() -> Tracing {
         "update",
         "A Pane keeps new args where it is, an object; two Panes may show the same then, \
          and one opened names the first. Args are the same with their keys in any order, \
-         and a null in them is part of them.",
+         and a null in them is part of them. A Pane keeps what it said it shows, a title \
+         and a detail, until it says none.",
     );
     let one = t.opened(shows(WORK, "a.a", 1));
     t.ok("update", json!({ "pane": one, "args": { "n": 7 } }));
@@ -1214,6 +1215,35 @@ fn update() -> Tracing {
         );
         assert_eq!(named["new"], true);
     }
+    // What a Pane said it shows stays through its new args, and goes as
+    // it says none.
+    let said = json!({ "title": "vim", "detail": "~/code" });
+    t.ok("name_pane", json!({ "pane": two, "named": said }));
+    t.ok("update", json!({ "pane": two, "args": { "n": 9 } }));
+    t.ok(
+        "name_pane",
+        json!({ "pane": two, "named": { "title": "zsh", "detail": null } }),
+    );
+    t.refused(
+        "name_pane",
+        json!({ "pane": two, "named": { "title": " ", "detail": null } }),
+        Code::Invalid,
+    );
+    // A word longer than a line of a list is kept as long as one.
+    let long = json!({ "title": "x".repeat(201), "detail": "y".repeat(201) });
+    t.ok("name_pane", json!({ "pane": two, "named": long }));
+    let kept = model::named_of(t.list(), two.parse().unwrap()).unwrap();
+    let chars = |word: &str| word.chars().count();
+    assert_eq!(
+        (chars(&kept.title), kept.detail.as_deref().map(chars)),
+        (200, Some(200))
+    );
+    t.refused(
+        "name_pane",
+        json!({ "pane": NOWHERE, "named": said }),
+        Code::NotFound,
+    );
+    t.ok("name_pane", json!({ "pane": two, "named": null }));
     t
 }
 

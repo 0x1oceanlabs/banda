@@ -68,6 +68,60 @@ test("the open Panes that are no Task's close the Inbox, each stands once, and a
   await expect(panes).toHaveCount(0)
 })
 
+/** Tells the engine what the Pane `pane` says it shows, as a client does. */
+function namePane(window: Window, pane: string, named: object | null) {
+  const params = JSON.stringify({ pane, named })
+  window.banda("call", "workspaces.name_pane", "--params", params)
+}
+
+/** What the engine keeps of what the Pane `id` said it shows. */
+function keptName(window: Window, id: string) {
+  type Kept = { columns: { panes: { id: string; named?: unknown }[] }[] }
+  const listed = JSON.parse(window.banda("call", "workspaces.list")) as {
+    ok: { workspaces: Kept[] }
+  }
+  const { workspaces } = listed.ok
+  const panes = workspaces.flatMap((w) => w.columns.flatMap((c) => c.panes))
+  return panes.find((pane) => pane.id === id)?.named ?? null
+}
+
+test("what a Pane says it shows is its own by the engine, and names it where it says nothing (ADR 0143, decision 5)", async () => {
+  window = await startWindow()
+  const { page } = window
+  await firstThread(page)
+  const sidebar = sidebarOf(page)
+  const focused = page.locator('section[data-tile][data-focused="true"]')
+  const task = (await focused.getAttribute("data-tile"))!
+
+  // A terminal says what its shell runs: the engine keeps it once it has
+  // stood, as its row and its tile say it.
+  await openTerminal(page)
+  const terminal = (await focused.getAttribute("data-tile"))!
+  expect(terminal).not.toBe(task)
+  await expect
+    .poll(() => keptName(window, terminal), { timeout: 15_000 })
+    .not.toBeNull()
+  const { title } = keptName(window, terminal) as { title: string }
+  await expect(sidebar.locator(`[data-pane="${terminal}"]`)).toContainText(
+    title
+  )
+
+  // A Pane that says nothing here is called as the engine keeps it, in
+  // the list and on its tile; with none kept, by its kind again.
+  const row = sidebar.locator(`[data-pane="${task}"]`)
+  await expect(row).toHaveText(/New Task/)
+  const named = { title: "Said elsewhere", detail: "by another client" }
+  namePane(window, task, named)
+  await expect(row).toContainText("Said elsewhere")
+  await expect(row).toContainText("by another client")
+  await expect(
+    page.locator(`section[data-tile="${task}"]`)
+  ).toHaveAccessibleName("Said elsewhere")
+  namePane(window, task, null)
+  await expect(row).toHaveText(/New Task/)
+  expect(keptName(window, task)).toBeNull()
+})
+
 test("a Group's Panes stand with its Task: rows under its card while it is in focus, icons on it else (ADR 0143, decision 3)", async () => {
   window = await startWindow()
   const { page } = window

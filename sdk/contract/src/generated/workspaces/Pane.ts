@@ -2,6 +2,7 @@
 import type { AgentId } from "../AgentId";
 import type { ProjectId } from "../ProjectId";
 import type { JsonValue } from "../serde_json/JsonValue";
+import type { Named } from "./Named";
 import type { PaneId } from "./PaneId";
 
 /**
@@ -20,6 +21,11 @@ by?: AgentId,
  * rest left out (ADR 0025, decision 4).
  */
 height?: string, 
+/**
+ * What it said it shows now, for every client to call it by (ADR
+ * 0143, decision 5). Left out, it said none: its kind names it.
+ */
+named?: Named, 
 /**
  * Kept as `space` before ADR 0069 (for good).
  */

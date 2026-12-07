@@ -26,15 +26,17 @@ import { paneHost } from "@banda/ui/pane"
 import { type ReactNode, useContext, useEffect, useMemo, useState } from "react"
 import type { Shows } from "../calls/sight"
 import { type Stores, StoresContext } from "../calls/stores"
-import { copyOf, labelOf, showsOf, useLabel } from "../registry"
+import { copyOf, nameOf, showsOf, useLabel } from "../registry"
 import {
   AsideContext,
   FlowContext,
+  KeptNamesContext,
   type Naming,
   NamingContext,
   PaneMenusContext,
   type Tiled,
   TilingContext,
+  useKeptName,
 } from "../tiling/kept"
 import {
   current,
@@ -173,11 +175,15 @@ export function useKeptHere(
 }
 
 /** How the Window names its Panes where they are listed (`Naming`): what
- * a Pane says it shows now, else its kind's name, with its kind's icon. */
+ * a Pane says it shows now, else what the engine keeps of what it said,
+ * else its kind's name, with its kind's icon. */
 const namingOf = (stores: Stores): Naming => ({
   shows: showsOf,
   tasks: (columns) => groupTasks(stores.items.get(), columns, showsOf),
-  useNamed: ({ id, pane }) => labelOf(pane, useLabel(id)),
+  useNamed: ({ id, pane }) => {
+    const said = useLabel(id)
+    return nameOf(pane, said, useKeptName(id, said === undefined))
+  },
 })
 
 /** What the Window keeps outside React, for all it draws to read by
@@ -207,15 +213,17 @@ export function Kept({
       <ItemsContext value={stores.items}>
         <HereContext value={here}>
           <TilingContext value={tiled.store}>
-            <AsideContext value={tiled.aside}>
-              <FlowContext value={tiled.flow}>
-                <NamingContext value={naming}>
-                  <PaneMenusContext value={tiled.menus}>
-                    <RunContext value={run}>{children}</RunContext>
-                  </PaneMenusContext>
-                </NamingContext>
-              </FlowContext>
-            </AsideContext>
+            <KeptNamesContext value={tiled.names}>
+              <AsideContext value={tiled.aside}>
+                <FlowContext value={tiled.flow}>
+                  <NamingContext value={naming}>
+                    <PaneMenusContext value={tiled.menus}>
+                      <RunContext value={run}>{children}</RunContext>
+                    </PaneMenusContext>
+                  </NamingContext>
+                </FlowContext>
+              </AsideContext>
+            </KeptNamesContext>
           </TilingContext>
         </HereContext>
       </ItemsContext>

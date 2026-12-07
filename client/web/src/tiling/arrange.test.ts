@@ -20,6 +20,7 @@ import {
   workspaceMoved,
 } from "./arrange"
 import { apply } from "./engine"
+import { namesOf } from "./naming"
 import {
   close,
   current,
@@ -439,6 +440,32 @@ describe("applyChange", () => {
     expect(args.at).toBe(4)
     expect(args.workspaces[0].columns[0].panes[0].args).toEqual({ x: "y" })
     expect(args.workspaces[0].columns[1]).toEqual(kept[0].columns[1])
+  })
+
+  test("takes what a Pane said it shows, and that it says none (ADR 0143, decision 5)", () => {
+    const kept = keptOf(arranged())
+    const before = { at: 3, workspaces: kept, aside: null }
+    const id = kept[0].columns[0].panes[0].id
+    const named = { title: "vim", detail: "~/code" }
+    const said = applyChange(before, event(4, { pane: id, named }))
+    expect(said.at).toBe(4)
+    expect(said.workspaces[0].columns[0].panes[0]).toEqual({
+      ...kept[0].columns[0].panes[0],
+      named,
+    })
+    // The rest stays the same objects, and so draws nothing again.
+    expect(said.workspaces[0].columns[1]).toBe(kept[0].columns[1])
+    // Drawn, the workspaces are the same: a name draws no Tile again
+    // (ADR 0088, decision 7), and the names are read apart.
+    const drawn = resolve(kept, NO_VIEW)
+    expect(resolve(said.workspaces, NO_VIEW, drawn)).toBe(drawn)
+    expect(namesOf(said.workspaces, new Map()).get(id)).toEqual(named)
+    const other = applyChange(
+      said,
+      event(5, { pane: id, named: { title: "zsh", detail: null } })
+    )
+    const none = applyChange(other, event(6, { pane: id, named: null }))
+    expect(none.workspaces).toEqual(kept)
   })
 
   test("that an Agent asked for a Pane, said for other machines' windows, changes nothing here (ADR 0120, decision 6)", () => {

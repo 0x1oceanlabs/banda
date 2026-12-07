@@ -9,12 +9,14 @@
  * reads the workspaces so is drawn again only as what it selects changes,
  * not on each key that moves the focus.
  */
-import type { Aside, Flow } from "@banda/contract/workspaces"
+import type { Aside, Flow, Named as Kept } from "@banda/contract/workspaces"
 import { type Readable, useStore } from "@banda/core/react"
 import type { LucideIcon } from "lucide-react"
-import { createContext, type ReactNode, useContext } from "react"
+import { createContext, type ReactNode, useCallback, useContext } from "react"
 import type { Label, PaneState } from "@banda/ui/pane"
+import { sameNamed } from "./arrange"
 import type { Column, Entry, Workspaces } from "./model"
+import type { KeptNames } from "./naming"
 import { WAITING } from "./unheard"
 
 /** What the Window gives of its Tiling to what it draws. */
@@ -29,7 +31,17 @@ export type Tiled = {
   flow: Flow
   /** The Pane menu of a Pane by its id, where a list shows the Pane. */
   menus: PaneMenus
+  /** What each Pane said it shows, as the engine keeps it (ADR 0143,
+   * decision 5). */
+  names: Readable<KeptNames>
 }
+
+/** The names the engine keeps: none where no Window gives them. */
+export const KeptNamesContext = createContext<Readable<KeptNames>>({
+  get: () => NO_NAMES,
+  subscribe: () => () => {},
+})
+const NO_NAMES: KeptNames = new Map()
 
 /** The Pane menu of a Pane by its id, where a list shows the Pane, as
  * the sidebar's row (ADR 0143, decision 3): its header's own rows,
@@ -63,9 +75,9 @@ export type Named = Pick<
 > & { Icon?: LucideIcon }
 
 /**
- * How the Window names its Panes where they are listed. It works them
- * out by a Pane's kind today; they are to be a Pane's own, beside its
- * kind and args, for every client to read (ADR 0143, decision 5).
+ * How the Window names its Panes where they are listed: by what a Pane
+ * says it shows, which is its own beside its kind and args for every
+ * client to read (ADR 0143, decision 5), else by its kind.
  */
 export type Naming = {
   /** The one thing a Pane shows, if it shows one, as an Item's id. */
@@ -104,3 +116,25 @@ export function useTiled<S>(
 ): S {
   return useStore(useContext(TilingContext), select, equal)
 }
+
+/** What the Pane `id` said it shows, as the engine keeps it for every
+ * client (ADR 0143, decision 5), drawn again only as it keeps another:
+ * what names a Pane that says nothing here, as one not drawn yet. None,
+ * and nothing drawn again, while it is not `wanted`, as while the Pane
+ * says its own name here. */
+export function useKeptName(id: string, wanted = true): Kept | undefined {
+  const select = useCallback(
+    (names: KeptNames) => (wanted ? names.get(id) : undefined),
+    [id, wanted]
+  )
+  return useStore(useContext(KeptNamesContext), select, sameKept)
+}
+
+const sameKept = (a: Kept | undefined, b: Kept | undefined) => sameNamed(a, b)
+
+/** Every name the engine keeps, by Pane, for a list of them. */
+export function useKeptNames(): KeptNames {
+  return useStore(useContext(KeptNamesContext), same)
+}
+
+const same = <T>(value: T) => value

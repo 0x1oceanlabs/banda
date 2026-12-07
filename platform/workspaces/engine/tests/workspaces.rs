@@ -407,6 +407,25 @@ async fn the_arrangement_is_kept_said_in_events_and_survives_a_restart() {
     let now = machine.list().await;
     assert_eq!(events[2].1["workspaces"], now["workspaces"]);
     assert_eq!(now["workspaces"][0]["columns"][0]["width"], "1/2");
+    // What the Pane said it shows says only that, once. It is the
+    // Pane's, beside its kind and args; `panes` says none, as what an
+    // Agent sees of a Pane is its kind's to say.
+    let said = json!({ "title": "Banda", "detail": "banda.so" });
+    let named = json!({ "pane": opened["pane"], "named": said });
+    for _ in 0..2 {
+        let name = machine.command("workspaces.name_pane", named.clone());
+        name.await.unwrap();
+    }
+    let events = machine.events().await;
+    assert_eq!(events.len(), 4);
+    assert_eq!(events[3], ("named".to_owned(), named));
+    let now = machine.list().await;
+    assert_eq!(panes(&now["workspaces"])[0]["named"], said);
+    let seen = machine
+        .command("workspaces.panes", json!({}))
+        .await
+        .unwrap();
+    assert_eq!(panes(&seen)[0].get("named"), None);
 
     // A wrong one is refused, and changes nothing.
     let gone = json!({ "pane": PaneId::new() });

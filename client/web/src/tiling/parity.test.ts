@@ -8,7 +8,9 @@
  * code is one.
  *
  * The window's own reading of an arrangement is held on every one too: it
- * draws it and keeps it again as it was (`resolve`, `keptOf`).
+ * draws it and keeps it again as it was (`resolve`, `keptOf`), but for
+ * what each Pane said it shows: the window reads that apart, so a name
+ * draws nothing again (`naming.ts`).
  */
 import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
@@ -107,7 +109,22 @@ describe.each(traces)("%s", (_, trace) => {
 
   test("the window draws each arrangement and keeps it again as it was", () => {
     for (const list of [trace.start, ...trace.steps.map((s) => s.after)]) {
-      expect(text(keptOf(resolve(list, NO_VIEW)))).toBe(text(list))
+      expect(text(keptOf(resolve(list, NO_VIEW)))).toBe(text(unnamed(list)))
     }
   })
 })
+
+/** `list` with no Pane's name in it. */
+function unnamed(list: Workspace[]): Workspace[] {
+  return list.map((workspace) => ({
+    ...workspace,
+    columns: workspace.columns.map((column) => ({
+      ...column,
+      panes: column.panes.map((pane) => {
+        const one = { ...pane }
+        delete one.named
+        return one
+      }),
+    })),
+  }))
+}

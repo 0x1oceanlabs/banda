@@ -60,8 +60,10 @@ and closes it (`pane.close` with `entry`); a right click, or Shift+F10 on
 a row picked, opens the Pane's own menu, its header's rows, which the
 Window gives (`PaneMenus` in `tiling/kept.ts`) and runs once the Pane has
 the focus on its workspace. What a Pane is called is
-the Window's to say (`Naming` in `tiling/kept.ts`), and its row alone is
-drawn again as it changes. The counts and the small inbox list no Pane.
+the Window's to say (`Naming` in `tiling/kept.ts`): what the Pane says it
+shows here, else what the engine keeps of what it said (ADR 0143,
+decision 5), else its kind's name. Its row alone is drawn again as it
+changes. The counts and the small inbox list no Pane.
 Under the pointer no row comes in under a card: a Task that comes into
 focus there keeps its Panes as icons until the pointer leaves
 (`model/still.ts`).

@@ -14,7 +14,8 @@ import { GripHorizontalIcon, PlusIcon, XIcon } from "lucide-react"
 import { Button } from "@banda/ui/components/button"
 import type { ProjectId, ProjectSummary } from "@banda/contract"
 import { DEFAULT_OVERVIEW } from "@banda/contract/look"
-import { labelOf, useSaid } from "../registry"
+import { nameOf, useSaid } from "../registry"
+import { useKeptNames } from "./kept"
 import { workspaceTo } from "./arrange"
 import { moveOf, useLookColumns, useLookOverview } from "../look"
 import { Moving } from "../motion"
@@ -755,6 +756,7 @@ function Row({
 }) {
   const closeTitle = useKeyLabel()("pane.close", "Close")
   const said = useSaid()
+  const names = useKeptNames()
   const { called } = useShows(shows, workspace)
   const empty = workspace.columns.length === 0
   const scale = empty ? zoom : fit.zoom
@@ -809,7 +811,11 @@ function Row({
             style={{ width: (fit.columns[c] ?? 0) * scale }}
           >
             {column.entries.map((entry, e) => {
-              const { title } = labelOf(entry.pane, said.get(entry.id))
+              const { title } = nameOf(
+                entry.pane,
+                said.get(entry.id),
+                names.get(entry.id)
+              )
               const project = projectLabel(projectOf(entry.project))
               const active = column.active === e
               const call = called(entry)

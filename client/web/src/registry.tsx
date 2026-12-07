@@ -7,6 +7,7 @@
  */
 import { ordered, type LinkClaim } from "@banda/ui/lib/claims"
 import { type Engine, Unreachable } from "@banda/contract"
+import type { Named } from "@banda/contract/workspaces"
 import { type Act, HERE, type KeptHosts, sameData } from "@banda/core"
 import type { Verb } from "@banda/ui/intents"
 import {
@@ -342,24 +343,56 @@ export function identityOf(pane: PaneState): PaneState {
 }
 
 /** What Panes said they show now (`PaneProps.label`), by their entry:
- * kept while the window runs, not in its layout. */
-let said: ReadonlyMap<string, Label> = new Map()
+ * kept here while the window runs, to draw at once; the engine keeps it
+ * too, for a Pane that says nothing here (`tiling/naming.ts`). `null` is
+ * a Pane that said it shows none, and so is called by its kind; one that
+ * said nothing here, as one not drawn, is not in it. */
+let said: ReadonlyMap<string, Label | null> = new Map()
 const hearing = new Set<() => void>()
+/** The Panes drawn here now, by their entry: what one says is kept. */
+const drawn = new Set<string>()
 
-/** Keeps what the Pane of `entry` says it shows now, or with `null`
- * forgets it. */
-export function sayLabel(entry: string, label: Label | null): void {
+/** What the Pane of `entry` says is kept from now, as it is drawn here,
+ * until the function this gives is called, as it is drawn no more: what
+ * it said is forgotten then, and what it says as it goes is not kept. */
+export function hearLabels(entry: string): () => void {
+  drawn.add(entry)
+  return () => {
+    drawn.delete(entry)
+    if (!said.has(entry)) return
+    const next = new Map(said)
+    next.delete(entry)
+    tell(next)
+  }
+}
+
+/** Keeps what the Pane of `entry` says it shows now, or with `null` that
+ * it shows none: a Pane drawn here alone (`hearLabels`). Whether it says
+ * another name than it did: its Mark, time and progress are the page's,
+ * and no name. */
+export function sayLabel(entry: string, label: Label | null): boolean {
+  if (!drawn.has(entry)) return false
   const was = said.get(entry)
-  if (label === null ? !was : was && sameData(was, label)) return
-  const next = new Map(said)
-  if (label === null) next.delete(entry)
-  else next.set(entry, label)
+  if (was !== undefined && sameLabel(was, label)) return false
+  tell(new Map(said).set(entry, label))
+  return (
+    was === undefined ||
+    was?.title !== label?.title ||
+    was?.detail !== label?.detail
+  )
+}
+
+/** Whether two Panes say the same, or both that they show none. */
+const sameLabel = (a: Label | null, b: Label | null): boolean =>
+  a === null || b === null ? a === b : sameData(a, b)
+
+function tell(next: ReadonlyMap<string, Label | null>): void {
   said = next
   for (const hear of hearing) hear()
 }
 
 /** What Panes said they show now, by their entry. */
-export function saidNow(): ReadonlyMap<string, Label> {
+export function saidNow(): ReadonlyMap<string, Label | null> {
   return said
 }
 
@@ -369,15 +402,30 @@ function hearSaid(hear: () => void): () => void {
 }
 
 /** What Panes said they show now, drawn again as one says another. */
-export function useSaid(): ReadonlyMap<string, Label> {
+export function useSaid(): ReadonlyMap<string, Label | null> {
   return useSyncExternalStore(hearSaid, saidNow)
 }
 
-/** What the Pane of `entry` said it shows now, drawn again only as it
- * says another. */
-export function useLabel(entry: string): Label | undefined {
+/** What the Pane of `entry` said it shows now, `null` when it said none
+ * and nothing when it said nothing here, drawn again only as it says
+ * another. */
+export function useLabel(entry: string): Label | null | undefined {
   const read = useCallback(() => said.get(entry), [entry])
   return useSyncExternalStore(hearSaid, read, read)
+}
+
+/**
+ * What a Pane is called, the one rule for every place that names it: what
+ * it `said` it shows here; where it said none (`null`), its kind's; and
+ * where it said nothing here, as one not drawn, what the engine keeps of
+ * what it said (`named`; ADR 0143, decision 5), else its kind's.
+ */
+export function nameOf(
+  pane: PaneState,
+  said: Label | null | undefined,
+  named: Named | undefined
+): Label & { Icon: LucideIcon | undefined } {
+  return labelOf(pane, said === undefined ? named : (said ?? undefined))
 }
 
 /** A Pane's title, quieter detail and icon: what it said it shows `now`,

@@ -2,12 +2,14 @@
 import type { DeviceId } from "../DeviceId";
 import type { JsonValue } from "../serde_json/JsonValue";
 import type { Aside } from "./Aside";
+import type { Named } from "./Named";
 import type { PaneId } from "./PaneId";
 import type { Workspace } from "./Workspace";
 
 /**
  * What the module's events hold: the arrangement after it, or, for
- * `updated`, a Pane's new args; and the device whose arrangement
+ * `updated`, a Pane's new args, and for `named`, what it said it shows;
+ * and the device whose arrangement
  * changed, left out for this machine's own window's.
  */
-export type Changed = { device?: DeviceId, } & ({ workspaces: Array<Workspace>, aside: Aside | null, } | { workspaces: Array<Workspace>, } | { pane: PaneId, args: JsonValue, });
+export type Changed = { device?: DeviceId, } & ({ workspaces: Array<Workspace>, aside: Aside | null, } | { workspaces: Array<Workspace>, } | { pane: PaneId, args: JsonValue, } | { pane: PaneId, named: Named | null, });

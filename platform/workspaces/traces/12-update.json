@@ -1,5 +1,5 @@
 {
-  "about": "A Pane keeps new args where it is, an object; two Panes may show the same then, and one opened names the first. Args are the same with their keys in any order, and a null in them is part of them.",
+  "about": "A Pane keeps new args where it is, an object; two Panes may show the same then, and one opened names the first. Args are the same with their keys in any order, and a null in them is part of them. A Pane keeps what it said it shows, a title and a detail, until it says none.",
   "start": [
     {
       "id": "e059b3de-e833-54f8-96d6-4759445c56c0",
@@ -654,6 +654,602 @@
                       ]
                     },
                     "n": 8
+                  }
+                }
+              ],
+              "full": false
+            },
+            {
+              "id": "d573fc4f-92ab-5588-a860-0447f24479e6",
+              "panes": [
+                {
+                  "id": "586bac51-6ee4-5c51-940c-a47e9ce636e5",
+                  "project": "a0000000-0000-4000-8000-000000000001",
+                  "kind": "a.a",
+                  "args": {
+                    "deep": {
+                      "a": "x",
+                      "b": [
+                        1,
+                        {}
+                      ]
+                    },
+                    "n": 8
+                  }
+                }
+              ],
+              "full": false
+            },
+            {
+              "id": "aac5e167-d57c-5659-aa3c-910ee37208ff",
+              "panes": [
+                {
+                  "id": "c067fd27-5ae1-5bae-b13c-f3a9516a9e1b",
+                  "project": "a0000000-0000-4000-8000-000000000001",
+                  "kind": "a.a",
+                  "args": {
+                    "deep": {
+                      "a": "x",
+                      "b": [
+                        1,
+                        {
+                          "z": 1
+                        }
+                      ]
+                    },
+                    "n": 8
+                  }
+                }
+              ],
+              "full": false
+            }
+          ]
+        },
+        {
+          "id": "58f9142f-1977-5fcd-af41-096dd948b1a2",
+          "columns": []
+        }
+      ]
+    },
+    {
+      "method": "workspaces.name_pane",
+      "seed": "0000000c-0000-4000-8000-00000000000f",
+      "params": {
+        "named": {
+          "detail": "~/code",
+          "title": "vim"
+        },
+        "pane": "3df369cc-c714-5ffb-a96b-68d3632d0209"
+      },
+      "answer": {},
+      "after": [
+        {
+          "id": "e059b3de-e833-54f8-96d6-4759445c56c0",
+          "columns": [
+            {
+              "id": "28fe14b4-78f4-52e6-b6a1-3ae3ae261e2b",
+              "panes": [
+                {
+                  "id": "3df369cc-c714-5ffb-a96b-68d3632d0209",
+                  "project": "a0000000-0000-4000-8000-000000000001",
+                  "kind": "a.a",
+                  "args": {
+                    "deep": {
+                      "a": "x",
+                      "b": [
+                        1,
+                        {
+                          "z": null
+                        }
+                      ]
+                    },
+                    "n": 8
+                  },
+                  "named": {
+                    "title": "vim",
+                    "detail": "~/code"
+                  }
+                }
+              ],
+              "full": false
+            },
+            {
+              "id": "d573fc4f-92ab-5588-a860-0447f24479e6",
+              "panes": [
+                {
+                  "id": "586bac51-6ee4-5c51-940c-a47e9ce636e5",
+                  "project": "a0000000-0000-4000-8000-000000000001",
+                  "kind": "a.a",
+                  "args": {
+                    "deep": {
+                      "a": "x",
+                      "b": [
+                        1,
+                        {}
+                      ]
+                    },
+                    "n": 8
+                  }
+                }
+              ],
+              "full": false
+            },
+            {
+              "id": "aac5e167-d57c-5659-aa3c-910ee37208ff",
+              "panes": [
+                {
+                  "id": "c067fd27-5ae1-5bae-b13c-f3a9516a9e1b",
+                  "project": "a0000000-0000-4000-8000-000000000001",
+                  "kind": "a.a",
+                  "args": {
+                    "deep": {
+                      "a": "x",
+                      "b": [
+                        1,
+                        {
+                          "z": 1
+                        }
+                      ]
+                    },
+                    "n": 8
+                  }
+                }
+              ],
+              "full": false
+            }
+          ]
+        },
+        {
+          "id": "58f9142f-1977-5fcd-af41-096dd948b1a2",
+          "columns": []
+        }
+      ]
+    },
+    {
+      "method": "workspaces.update",
+      "seed": "0000000c-0000-4000-8000-000000000010",
+      "params": {
+        "args": {
+          "n": 9
+        },
+        "pane": "3df369cc-c714-5ffb-a96b-68d3632d0209"
+      },
+      "answer": {},
+      "after": [
+        {
+          "id": "e059b3de-e833-54f8-96d6-4759445c56c0",
+          "columns": [
+            {
+              "id": "28fe14b4-78f4-52e6-b6a1-3ae3ae261e2b",
+              "panes": [
+                {
+                  "id": "3df369cc-c714-5ffb-a96b-68d3632d0209",
+                  "project": "a0000000-0000-4000-8000-000000000001",
+                  "kind": "a.a",
+                  "args": {
+                    "n": 9
+                  },
+                  "named": {
+                    "title": "vim",
+                    "detail": "~/code"
+                  }
+                }
+              ],
+              "full": false
+            },
+            {
+              "id": "d573fc4f-92ab-5588-a860-0447f24479e6",
+              "panes": [
+                {
+                  "id": "586bac51-6ee4-5c51-940c-a47e9ce636e5",
+                  "project": "a0000000-0000-4000-8000-000000000001",
+                  "kind": "a.a",
+                  "args": {
+                    "deep": {
+                      "a": "x",
+                      "b": [
+                        1,
+                        {}
+                      ]
+                    },
+                    "n": 8
+                  }
+                }
+              ],
+              "full": false
+            },
+            {
+              "id": "aac5e167-d57c-5659-aa3c-910ee37208ff",
+              "panes": [
+                {
+                  "id": "c067fd27-5ae1-5bae-b13c-f3a9516a9e1b",
+                  "project": "a0000000-0000-4000-8000-000000000001",
+                  "kind": "a.a",
+                  "args": {
+                    "deep": {
+                      "a": "x",
+                      "b": [
+                        1,
+                        {
+                          "z": 1
+                        }
+                      ]
+                    },
+                    "n": 8
+                  }
+                }
+              ],
+              "full": false
+            }
+          ]
+        },
+        {
+          "id": "58f9142f-1977-5fcd-af41-096dd948b1a2",
+          "columns": []
+        }
+      ]
+    },
+    {
+      "method": "workspaces.name_pane",
+      "seed": "0000000c-0000-4000-8000-000000000011",
+      "params": {
+        "named": {
+          "detail": null,
+          "title": "zsh"
+        },
+        "pane": "3df369cc-c714-5ffb-a96b-68d3632d0209"
+      },
+      "answer": {},
+      "after": [
+        {
+          "id": "e059b3de-e833-54f8-96d6-4759445c56c0",
+          "columns": [
+            {
+              "id": "28fe14b4-78f4-52e6-b6a1-3ae3ae261e2b",
+              "panes": [
+                {
+                  "id": "3df369cc-c714-5ffb-a96b-68d3632d0209",
+                  "project": "a0000000-0000-4000-8000-000000000001",
+                  "kind": "a.a",
+                  "args": {
+                    "n": 9
+                  },
+                  "named": {
+                    "title": "zsh",
+                    "detail": null
+                  }
+                }
+              ],
+              "full": false
+            },
+            {
+              "id": "d573fc4f-92ab-5588-a860-0447f24479e6",
+              "panes": [
+                {
+                  "id": "586bac51-6ee4-5c51-940c-a47e9ce636e5",
+                  "project": "a0000000-0000-4000-8000-000000000001",
+                  "kind": "a.a",
+                  "args": {
+                    "deep": {
+                      "a": "x",
+                      "b": [
+                        1,
+                        {}
+                      ]
+                    },
+                    "n": 8
+                  }
+                }
+              ],
+              "full": false
+            },
+            {
+              "id": "aac5e167-d57c-5659-aa3c-910ee37208ff",
+              "panes": [
+                {
+                  "id": "c067fd27-5ae1-5bae-b13c-f3a9516a9e1b",
+                  "project": "a0000000-0000-4000-8000-000000000001",
+                  "kind": "a.a",
+                  "args": {
+                    "deep": {
+                      "a": "x",
+                      "b": [
+                        1,
+                        {
+                          "z": 1
+                        }
+                      ]
+                    },
+                    "n": 8
+                  }
+                }
+              ],
+              "full": false
+            }
+          ]
+        },
+        {
+          "id": "58f9142f-1977-5fcd-af41-096dd948b1a2",
+          "columns": []
+        }
+      ]
+    },
+    {
+      "method": "workspaces.name_pane",
+      "seed": "0000000c-0000-4000-8000-000000000012",
+      "params": {
+        "named": {
+          "detail": null,
+          "title": " "
+        },
+        "pane": "3df369cc-c714-5ffb-a96b-68d3632d0209"
+      },
+      "refused": "invalid",
+      "after": [
+        {
+          "id": "e059b3de-e833-54f8-96d6-4759445c56c0",
+          "columns": [
+            {
+              "id": "28fe14b4-78f4-52e6-b6a1-3ae3ae261e2b",
+              "panes": [
+                {
+                  "id": "3df369cc-c714-5ffb-a96b-68d3632d0209",
+                  "project": "a0000000-0000-4000-8000-000000000001",
+                  "kind": "a.a",
+                  "args": {
+                    "n": 9
+                  },
+                  "named": {
+                    "title": "zsh",
+                    "detail": null
+                  }
+                }
+              ],
+              "full": false
+            },
+            {
+              "id": "d573fc4f-92ab-5588-a860-0447f24479e6",
+              "panes": [
+                {
+                  "id": "586bac51-6ee4-5c51-940c-a47e9ce636e5",
+                  "project": "a0000000-0000-4000-8000-000000000001",
+                  "kind": "a.a",
+                  "args": {
+                    "deep": {
+                      "a": "x",
+                      "b": [
+                        1,
+                        {}
+                      ]
+                    },
+                    "n": 8
+                  }
+                }
+              ],
+              "full": false
+            },
+            {
+              "id": "aac5e167-d57c-5659-aa3c-910ee37208ff",
+              "panes": [
+                {
+                  "id": "c067fd27-5ae1-5bae-b13c-f3a9516a9e1b",
+                  "project": "a0000000-0000-4000-8000-000000000001",
+                  "kind": "a.a",
+                  "args": {
+                    "deep": {
+                      "a": "x",
+                      "b": [
+                        1,
+                        {
+                          "z": 1
+                        }
+                      ]
+                    },
+                    "n": 8
+                  }
+                }
+              ],
+              "full": false
+            }
+          ]
+        },
+        {
+          "id": "58f9142f-1977-5fcd-af41-096dd948b1a2",
+          "columns": []
+        }
+      ]
+    },
+    {
+      "method": "workspaces.name_pane",
+      "seed": "0000000c-0000-4000-8000-000000000013",
+      "params": {
+        "named": {
+          "detail": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+          "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        },
+        "pane": "3df369cc-c714-5ffb-a96b-68d3632d0209"
+      },
+      "answer": {},
+      "after": [
+        {
+          "id": "e059b3de-e833-54f8-96d6-4759445c56c0",
+          "columns": [
+            {
+              "id": "28fe14b4-78f4-52e6-b6a1-3ae3ae261e2b",
+              "panes": [
+                {
+                  "id": "3df369cc-c714-5ffb-a96b-68d3632d0209",
+                  "project": "a0000000-0000-4000-8000-000000000001",
+                  "kind": "a.a",
+                  "args": {
+                    "n": 9
+                  },
+                  "named": {
+                    "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+                    "detail": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+                  }
+                }
+              ],
+              "full": false
+            },
+            {
+              "id": "d573fc4f-92ab-5588-a860-0447f24479e6",
+              "panes": [
+                {
+                  "id": "586bac51-6ee4-5c51-940c-a47e9ce636e5",
+                  "project": "a0000000-0000-4000-8000-000000000001",
+                  "kind": "a.a",
+                  "args": {
+                    "deep": {
+                      "a": "x",
+                      "b": [
+                        1,
+                        {}
+                      ]
+                    },
+                    "n": 8
+                  }
+                }
+              ],
+              "full": false
+            },
+            {
+              "id": "aac5e167-d57c-5659-aa3c-910ee37208ff",
+              "panes": [
+                {
+                  "id": "c067fd27-5ae1-5bae-b13c-f3a9516a9e1b",
+                  "project": "a0000000-0000-4000-8000-000000000001",
+                  "kind": "a.a",
+                  "args": {
+                    "deep": {
+                      "a": "x",
+                      "b": [
+                        1,
+                        {
+                          "z": 1
+                        }
+                      ]
+                    },
+                    "n": 8
+                  }
+                }
+              ],
+              "full": false
+            }
+          ]
+        },
+        {
+          "id": "58f9142f-1977-5fcd-af41-096dd948b1a2",
+          "columns": []
+        }
+      ]
+    },
+    {
+      "method": "workspaces.name_pane",
+      "seed": "0000000c-0000-4000-8000-000000000014",
+      "params": {
+        "named": {
+          "detail": "~/code",
+          "title": "vim"
+        },
+        "pane": "e0000000-0000-4000-8000-000000000001"
+      },
+      "refused": "not_found",
+      "after": [
+        {
+          "id": "e059b3de-e833-54f8-96d6-4759445c56c0",
+          "columns": [
+            {
+              "id": "28fe14b4-78f4-52e6-b6a1-3ae3ae261e2b",
+              "panes": [
+                {
+                  "id": "3df369cc-c714-5ffb-a96b-68d3632d0209",
+                  "project": "a0000000-0000-4000-8000-000000000001",
+                  "kind": "a.a",
+                  "args": {
+                    "n": 9
+                  },
+                  "named": {
+                    "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+                    "detail": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+                  }
+                }
+              ],
+              "full": false
+            },
+            {
+              "id": "d573fc4f-92ab-5588-a860-0447f24479e6",
+              "panes": [
+                {
+                  "id": "586bac51-6ee4-5c51-940c-a47e9ce636e5",
+                  "project": "a0000000-0000-4000-8000-000000000001",
+                  "kind": "a.a",
+                  "args": {
+                    "deep": {
+                      "a": "x",
+                      "b": [
+                        1,
+                        {}
+                      ]
+                    },
+                    "n": 8
+                  }
+                }
+              ],
+              "full": false
+            },
+            {
+              "id": "aac5e167-d57c-5659-aa3c-910ee37208ff",
+              "panes": [
+                {
+                  "id": "c067fd27-5ae1-5bae-b13c-f3a9516a9e1b",
+                  "project": "a0000000-0000-4000-8000-000000000001",
+                  "kind": "a.a",
+                  "args": {
+                    "deep": {
+                      "a": "x",
+                      "b": [
+                        1,
+                        {
+                          "z": 1
+                        }
+                      ]
+                    },
+                    "n": 8
+                  }
+                }
+              ],
+              "full": false
+            }
+          ]
+        },
+        {
+          "id": "58f9142f-1977-5fcd-af41-096dd948b1a2",
+          "columns": []
+        }
+      ]
+    },
+    {
+      "method": "workspaces.name_pane",
+      "seed": "0000000c-0000-4000-8000-000000000015",
+      "params": {
+        "named": null,
+        "pane": "3df369cc-c714-5ffb-a96b-68d3632d0209"
+      },
+      "answer": {},
+      "after": [
+        {
+          "id": "e059b3de-e833-54f8-96d6-4759445c56c0",
+          "columns": [
+            {
+              "id": "28fe14b4-78f4-52e6-b6a1-3ae3ae261e2b",
+              "panes": [
+                {
+                  "id": "3df369cc-c714-5ffb-a96b-68d3632d0209",
+                  "project": "a0000000-0000-4000-8000-000000000001",
+                  "kind": "a.a",
+                  "args": {
+                    "n": 9
                   }
                 }
               ],

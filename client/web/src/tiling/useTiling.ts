@@ -48,6 +48,7 @@ import {
   unseen,
   Unanswered,
 } from "./unheard"
+import { keptNames, keptPane, Naming } from "./naming"
 import { keepView, loadView, moveOver } from "./store"
 import { useArranged } from "./useArranged"
 
@@ -282,6 +283,26 @@ export function useTiling({
     },
     [engine, store]
   )
+  // What a Pane says it shows, kept by the engine once it has settled:
+  // a Pane it drew ahead of the engine too, as its command went first.
+  const naming = useMemo(
+    () =>
+      new Naming(engine, (pane) => {
+        const { predicted, heard } = store.get()
+        return keptPane(predicted ?? heard ?? [], pane)
+      }),
+    [engine, store]
+  )
+  useEffect(() => () => naming.stop(), [naming])
+  // The names the engine keeps, read by Pane (`kept.ts`).
+  const names = useMemo(
+    () =>
+      keptNames(() => {
+        const { predicted, heard } = store.get()
+        return predicted ?? heard
+      }, store.subscribe),
+    [store]
+  )
   // The workspaces as last drawn, for what runs between draws.
   const drawnNow = useCallback(
     () => drawing(store.get().state),
@@ -317,6 +338,8 @@ export function useTiling({
     changing,
     change,
     update,
+    name: naming.said,
+    names,
   }
 }
 
