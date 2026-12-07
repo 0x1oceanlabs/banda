@@ -19,6 +19,7 @@ import { clock } from "@banda/core/react"
 import { MINUTE } from "../lib/words"
 import { READ_AGAIN, useMachineLive, type Source } from "./use-live"
 import { useNow } from "./use-now"
+import { useMachine } from "./use-status"
 
 export type { StartsOn }
 
@@ -143,5 +144,13 @@ export function useStartsOn(engine: Engine): StartsOn | undefined {
     [engine]
   )
   const live = useMachineLive(engine, source, useNow(MINUTE))
-  return live.state === "ready" ? live.view.starts : undefined
+  const machine = useMachine(engine)
+  if (!machine) return undefined
+  // While a Pane that just opened reads it again, it starts where its
+  // machine last said: a draft never blinks to no account.
+  if (live.state === "ready") said.set(machine, live.view.starts)
+  return said.get(machine)
 }
+
+/** Where a new Thread starts, as each machine last said, by its name. */
+const said = new Map<string, StartsOn | undefined>()
