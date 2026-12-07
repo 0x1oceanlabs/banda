@@ -3088,6 +3088,38 @@ test("Settings → Machines: this machine names itself, arc is renamed on arc, t
   expect(readFileSync(hostsFile, "utf8")).toBe(
     '[[hosts]]\nname = "arc"\nssh = "arc"\n'
   )
+
+  // Removed from the network for good, as one lost (ADR 0164, decision
+  // 4): Remove… asks how far now, the window alone by default. This
+  // machine signs alone, arc hears of it and begins a network of its own,
+  // and the window shows it no more.
+  await row.getByRole("button", { name: "Remove…" }).click()
+  const leaving = page.getByRole("dialog", { name: "Remove Cloud 2?" })
+  await expect(
+    leaving.getByRole("radio", { name: /From this window/ })
+  ).toBeChecked()
+  await expect(
+    leaving.getByRole("button", { name: "Remove Cloud 2", exact: true })
+  ).toBeVisible()
+  await leaving
+    .getByRole("radio", { name: /From your network, for good/ })
+    .click()
+  await expect(leaving).toContainText(
+    "This cannot be undone: Cloud 2 joins again only with a new host key."
+  )
+  await settingsShot(page, "7-remove-for-good")
+  await leaving
+    .getByRole("button", { name: "Remove Cloud 2 from your network" })
+    .click()
+  await expect(row).toHaveCount(0)
+  await expect(
+    page.getByText("Removed Cloud 2 from your network")
+  ).toBeVisible()
+  expect(readFileSync(hostsFile, "utf8")).toBe("")
+  const [ourKey] = networkOf(onThis).machines
+  expect(networkOf(onThis).machines).toHaveLength(1)
+  await expect.poll(() => networkOf(onArc).machines).not.toContain(ourKey)
+  expect(networkOf(onArc).machines).toHaveLength(1)
 })
 
 test("Settings → Machines, Show: only with another machine; how it shows on its cards changes them at once, at work too; a search lands on it, and Name this machine too names this one", async () => {

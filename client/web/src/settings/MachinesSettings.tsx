@@ -35,14 +35,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@banda/ui/components/card"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@banda/ui/components/dialog"
 import { Input } from "@banda/ui/components/input"
 import { MachineIcon, MachineMark } from "@banda/ui/components/machine-icon"
 import {
@@ -126,6 +118,7 @@ import {
   stateWords,
 } from "../machines/words"
 import type { SectionProps } from "@banda/ui/settings"
+import { RemoveMachine } from "./RemoveMachine"
 import { MachineRowsPicker } from "./rows"
 import { RowFrame } from "@banda/ui/components/setting-row"
 import { SettingRow } from "./SettingRow"
@@ -277,6 +270,7 @@ export function MachinesSettings({ engine, lit, run }: SectionProps) {
           {hosts.map((host) => (
             <HostRow
               key={host.name}
+              home={engine}
               host={host}
               lit={lit}
               run={run}
@@ -740,12 +734,15 @@ function EntryField({
  * for it, and the Person would not see it go.
  */
 function HostRow({
+  home,
   host,
   lit,
   run,
   others,
   claude,
 }: {
+  /** This machine's engine. */
+  home: Engine
   host: Shown
   lit?: string
   run?: SectionProps["run"]
@@ -1144,29 +1141,15 @@ function HostRow({
           )}
         </div>
       )}
-      <Dialog
-        open={removing}
-        onOpenChange={(now) => !now && setRemoving(false)}
-      >
-        <DialogContent showCloseButton={false}>
-          <DialogHeader>
-            <DialogTitle>Remove {name}?</DialogTitle>
-            <DialogDescription>Its Projects stay on {name}.</DialogDescription>
-          </DialogHeader>
-          <p className="text-ui text-muted-foreground">
-            This window stops showing its Projects and Tasks, and Banda goes on
-            running there. Add it again to see them.
-          </p>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setRemoving(false)}>
-              Cancel
-            </Button>
-            <Button variant="destructive" onClick={remove}>
-              Remove {name}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {removing && (
+        <RemoveMachine
+          engine={home}
+          name={name}
+          hostKey={state.hostKey}
+          onCancel={() => setRemoving(false)}
+          onRemove={remove}
+        />
+      )}
     </div>
   )
 }

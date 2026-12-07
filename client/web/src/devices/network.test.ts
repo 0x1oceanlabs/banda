@@ -2,7 +2,7 @@ import { type Engine, Refused } from "@banda/contract"
 import type { Listed, PairedDevice } from "@banda/contract/devices"
 import { expect, test, vi } from "vitest"
 import { bringIn } from "./asking"
-import { share, unite } from "./network"
+import { expel, share, signsBeside, unite } from "./network"
 import { remove } from "./paired"
 
 /** A network as its machines keep it: the entries, as words, the
@@ -34,7 +34,16 @@ function machine(name: string, devices: string[], door?: string) {
       if (does === "add") state.of.devices.push(what)
       if (does === "remove")
         state.of.devices = state.of.devices.filter((key) => key !== what)
+      if (does === "expel")
+        state.of.machines = state.of.machines.filter((key) => key !== what)
     }
+    // Removed from the network, it begins one of its own, with no device.
+    if (!state.of.machines.includes(name))
+      state.of = {
+        entries: [`begin ${name} anew`],
+        machines: [name],
+        devices: [],
+      }
   }
   const write = (entry: string) => take([state.of.entries[0]!, entry])
   const listed = (): Listed =>
@@ -42,6 +51,7 @@ function machine(name: string, devices: string[], door?: string) {
       host_key: name,
       machines: state.of.machines.map((host_key) => ({
         host_key,
+        name: host_key,
         here: host_key === name,
         added_at: 1,
       })),
@@ -69,6 +79,7 @@ function machine(name: string, devices: string[], door?: string) {
     }
     if (method === "devices.admit") write(`admit ${host_key}`)
     if (method === "devices.remove") write(`remove ${device}`)
+    if (method === "devices.remove_machine") write(`expel ${host_key}`)
     if (method === "devices.take") take(entries)
     if (method === "devices.join") {
       const had = state.of.devices
@@ -184,6 +195,47 @@ test("what one machine of a network has is handed to the others, and a device re
   expect(done).toEqual({ missed: [] })
   expect([arc.keys(), mac.keys(), pi.keys()]).toEqual([[], [], []])
   expect(arc.did().filter((one) => one === "devices.remove")).toEqual([])
+})
+
+test("a machine removed from the network for good signs for none of its machines, lets go of its devices, and one that did not hear is named", async () => {
+  const [arc, mac, pi, nas] = [
+    machine("arc", ["phone"]),
+    machine("mac", []),
+    machine("pi", []),
+    machine("nas", []),
+  ]
+  for (const one of [mac, pi, nas]) await unite(told(one), told(arc))
+  await share(arc.at.engine, [mac.at.engine, pi.at.engine, nas.at.engine])
+  // The window on arc reaches the Mac and the pi; the pi does not answer,
+  // and the nas is a machine this window has not added.
+  pi.at.engine.command = vi.fn(async () => {
+    throw new Error("away")
+  }) as unknown as Engine["command"]
+  const reach = (key: string) =>
+    ({ mac: mac.at, pi: { ...pi.at, name: "Pi" } })[key]
+  expect(await expel(arc.at.engine, "mac", reach)).toEqual({
+    missed: ["Pi", "nas"],
+  })
+  expect(arc.signs()).toEqual(["arc", "pi", "nas"])
+  expect(arc.keys()).toEqual(["phone"])
+  // The Mac heard: a network of its own, with none of the devices.
+  expect(mac.signs()).toEqual(["mac"])
+  expect(mac.keys()).toEqual([])
+  expect(signsBeside(arc.listed(), "mac")).toBe(false)
+  expect(signsBeside(arc.listed(), "pi")).toBe(true)
+  // This machine is no machine beside itself; one from before has none.
+  expect(signsBeside(arc.listed(), "arc")).toBe(false)
+  expect(
+    signsBeside({ ...arc.listed(), machines: undefined } as never, "pi")
+  ).toBe(false)
+  // What the engine refuses is the caller's to show: nothing is handed.
+  const alone = machine("alone", [])
+  alone.at.engine.command = vi.fn(async () => {
+    throw new Refused({ code: "not_found", message: "No such machine." })
+  }) as unknown as Engine["command"]
+  await expect(expel(alone.at.engine, "mac", reach)).rejects.toThrow(
+    "No such machine."
+  )
 })
 
 test("a machine added joins this machine's network: the devices of each reach the other, each handed the doors", async () => {

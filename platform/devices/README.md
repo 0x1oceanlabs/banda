@@ -20,8 +20,12 @@ another.
 The window carries the network between the machines it reaches
 (`client/web/src/devices/network.ts`): a machine it adds and the one it
 is on become one network (`unite`), and a device it lets in or removes
-on one is handed to the others by the log (`share`). A machine from
-before the network is paired by key as before.
+on one is handed to the others by the log (`share`). Remove, in a
+machine's row of Settings → Machines, asks how far: from this window,
+where it stays in the network, or from the network for good, as one lost
+or stolen (`expel`: `devices.remove_machine` here, then the log to the
+machines the window reaches, the removed one too). A machine from before
+the network is paired by key as before.
 
 Another of the Person's machines joins the network in two calls, which a
 device that reaches both carries: `devices.admit` here, by its host key,
