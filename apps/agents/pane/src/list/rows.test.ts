@@ -85,11 +85,10 @@ test("a Thread at work lists what it does, in the window's words (ADR 0099, deci
     began: 3,
     doing: { what: "execute", title: "pnpm test", since: 4 },
     stepped: 6,
-    compacting: true,
     limitUntil: 9000,
   })
   const listed = listedOf(thread(), "Claude")
-  for (const field of ["doing", "stepped", "compacting", "limitUntil"])
+  for (const field of ["doing", "stepped", "limitUntil"])
     expect(listed).not.toHaveProperty(field)
 })
 

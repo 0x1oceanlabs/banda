@@ -30,6 +30,9 @@ export function folded(listed: readonly Listed[]): readonly Listed[] {
         ...thing,
         ...(louder !== thing && {
           mark: louder.mark,
+          // Its engine's word says nothing of that mark: the row stands
+          // by the mark (`standOf`).
+          stands: undefined,
           changed: Math.max(thing.changed, louder.changed),
           ...(louder.calls !== undefined && { calls: louder.calls }),
         }),

@@ -397,17 +397,14 @@ export type Listed = {
    * thought, or its reply. None while none runs. */
   doing?: Doing
   /** When the work that runs now last said anything, in milliseconds
-   * since the epoch: long ago, it is stuck. */
+   * since the epoch: what "No events for 6m" counts from. */
   stepped?: number
-  /** Its Harness compacts the context now. */
-  compacting?: true
   /** When a usage limit the work that runs now waits on lets it go on,
    * in milliseconds since the epoch. */
   limitUntil?: number
   /** What of all that its Mark shows, as its engine says by its own
-   * clock (ADR 0169, decisions 1 and 3): `doesOf` reads it. None from an
-   * engine that does not say it, and of what is no Task: then `doesOf`
-   * works it out, by the window's clock. */
+   * clock (ADR 0169, decisions 1 and 3): `doesOf` reads it. None of what
+   * is no Task. */
   shows?: Shows
   /** How many lines its last work that ended added and removed in files,
    * which its card shows as "+38 −9" (ADR 0098, decision 8). None when
@@ -427,7 +424,8 @@ export type Listed = {
   /** Where its engine says it stands, and why when it is its Person's
    * turn (ADR 0169): `standOf` reads it, and a Task's `mark` is made of
    * it. A mark of its Person's on its way draws it ahead, and the
-   * engine's word wins. None of what is no Task. */
+   * engine's word wins. None of what is no Task, and of a Task another
+   * App put a louder mark on (`folded`): that stands by its mark. */
   stands?: Stands
   /** The pull requests it links, the most urgent first, as the pulls App
    * lists them (ADR 0076): its card shows them on line 2's right (ADR

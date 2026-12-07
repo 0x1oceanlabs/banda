@@ -102,7 +102,10 @@ export function listedOf(
     : undefined
   // Its row says what a step that waits needs wherever its engine keeps
   // it its Person's and nothing calls them aloud: held, or woken.
-  const needs = planned?.waits && stands?.stand === "turn" && mark === "rest"
+  const needs =
+    stands?.stand === "turn" && mark === "rest"
+      ? waiting(thread.plan)?.needs
+      : undefined
   const calls =
     mark === "asking"
       ? thread.asking[0] && headline(thread.asking[0].title)
@@ -110,11 +113,7 @@ export function listedOf(
         ? latest?.reason || NO_REASON
         : mark === "done"
           ? (endedOf(thread) ?? latest?.note)
-          : // Held at rest by a step that waits, it says what the step
-            // needs, as a Question says its title.
-            needs
-            ? waiting(thread.plan)?.needs
-            : undefined
+          : needs
   // What its Agent told its Person as its turn went into the wait (ADR
   // 0168): a card's line 2 says it after "Waits on".
   const waitNote = waits && latest?.into_wait ? latest.note : undefined
@@ -126,7 +125,9 @@ export function listedOf(
   // A turn that ended and tells its Person something, seen or not: "Mark
   // as unread" makes it call again (ADR 0077, decision 6). One they
   // stopped tells nothing, and neither does one that went into a wait
-  // with no step of its Plan waiting for them (ADR 0168, decision 1).
+  // with no step of its Plan waiting for them (ADR 0168, decision 1):
+  // the twin of `ended` in the engine's `standing.rs`, less whether it
+  // was seen, until the engine says what its Person may do with a Task.
   const tells =
     latest &&
     mark !== "working" &&
@@ -149,7 +150,6 @@ export function listedOf(
     ...(latest?.state === "running" ? { began: latest.began } : {}),
     ...(thread.doing ? { doing: thread.doing } : {}),
     ...(thread.stepped !== undefined ? { stepped: thread.stepped } : {}),
-    ...(thread.compacting ? { compacting: true as const } : {}),
     ...(thread.limit_until !== undefined
       ? { limitUntil: thread.limit_until }
       : {}),

@@ -488,7 +488,7 @@ describe("a working card's words (decision 8, spec §2.6; ADR 0099, decision 2)"
 
   // Which holds its engine says, by its clock (`shows`, ADR 0169).
   test("as its engine says: the limit, silence, compacting, or the doing", () => {
-    const all = { ...doing("execute", "pnpm test"), compacting: true as const }
+    const all = doing("execute", "pnpm test")
     expect(
       works({ ...all, limitUntil: at16, stepped: NOW - HOUR, shows: "limit" })
     ).toBe("Usage limit · goes on at 16:00")

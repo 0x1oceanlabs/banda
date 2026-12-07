@@ -15,6 +15,7 @@ import {
 import { sameData } from "@banda/core/react"
 import { READ_AGAIN, type Source } from "@banda/ui/hooks/use-live"
 import type { Left } from "@banda/ui/pane"
+import { markSaid, mayArchive } from "@banda/ui/status"
 
 /** How much of a message the list keeps, as the engine does. */
 export const LISTED_MESSAGE = 200
@@ -250,8 +251,11 @@ function applied(state: ThreadList, event: Event): ThreadList {
     case "thread.stands": {
       // Where the engine says it stands (ADR 0169): its mark is made of
       // it, and `standOf` reads it.
+      // The same row when it says what the row was drawn ahead to.
       const { stands } = fact.payload
-      return change(state, event, (thread) => ({ ...thread, stands }))
+      return change(state, event, (thread) =>
+        sameData(thread.stands, stands) ? thread : { ...thread, stands }
+      )
     }
     case "question.asked": {
       const { item, title, choices, form, plan, asker } = fact.payload
@@ -391,9 +395,9 @@ export function without(
  * `thread` drawn ahead of its engine's word, as a mark of its Person's
  * moves it (ADR 0169, decision 4): the row moves under the click, on the
  * mark's way (`sent.ts`) and as its fact is heard, and the engine's
- * `thread.stands` wins a moment later. Only where the mark alone says
- * where it goes, as the engine says a Task only when it moves, so one
- * drawn where it does not go would stay there:
+ * `thread.stands` wins a moment later: it answers each of these marks,
+ * even where the Task stood. Only where the mark alone says where it
+ * goes, so the row does not move twice:
  * - `later`: there, as a Later outranks the rest, working or asking on
  *   as it did (`Stands.does`);
  * - `archived`: there, unless it is put off, works or asks, which the
@@ -410,22 +414,16 @@ export function ahead(
 ): ListedThread {
   const { stands } = thread
   if (!stands) return thread
+  // What it does now, as its mark says it.
+  const does = markSaid(stands)
   if (mark === "later") {
     if (stands.stand === "later") return thread
-    const does =
-      stands.calls === "asking"
-        ? ("asking" as const)
-        : stands.stand === "working"
-          ? ("working" as const)
-          : undefined
-    return { ...thread, stands: { stand: mark, ...(does && { does }) } }
+    const on = does === "working" || does === "asking" ? { does } : {}
+    return { ...thread, stands: { stand: mark, ...on } }
   }
   const stand =
     mark === "archived"
-      ? stands.stand !== "later" &&
-        stands.stand !== "working" &&
-        stands.calls !== "asking" &&
-        mark
+      ? stands.stand !== "later" && mayArchive({ mark: does }) && mark
       : mark === "unarchived"
         ? stands.stand === "archived" && "open"
         : (stands.calls === "done" || stands.calls === "failed") &&

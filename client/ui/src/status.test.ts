@@ -144,7 +144,6 @@ test.each<[string, Partial<Listed>, MarkDoing]>([
   [
     "compacts its context",
     {
-      compacting: true,
       shows: "compacting",
       doing: { what: "read", since: 0 },
     },
@@ -159,7 +158,6 @@ test.each<[string, Partial<Listed>, MarkDoing]>([
     "said nothing for long",
     {
       stepped: 0,
-      compacting: true,
       shows: "stuck",
       doing: { what: "execute", since: 0 },
     },
@@ -228,7 +226,7 @@ test("what a working Thread does, as its card says it", () => {
   })
   // Which holds is its engine's to say, by its clock (ADR 0169, decision
   // 3): with nothing said, the window works none out.
-  expect(does({ stepped: 0, limitUntil: 9 * MIN, compacting: true })).toEqual({
+  expect(does({ stepped: 0, limitUntil: 9 * MIN })).toEqual({
     doing: "other",
   })
   expect(does({ stepped: 2 * MIN, shows: "stuck" })).toEqual({
@@ -241,7 +239,7 @@ test("what a working Thread does, as its card says it", () => {
     kind: "read",
     on: "a.ts",
   })
-  expect(does({ stepped: 0, compacting: true, shows: "compacting" })).toEqual({
+  expect(does({ stepped: 0, shows: "compacting" })).toEqual({
     doing: "compacting",
   })
   expect(does({ limitUntil: 9 * MIN, shows: "limit" })).toEqual({
@@ -465,14 +463,9 @@ test("a Task stands where its engine says, and its mark is made of that word", (
   // None said, as by an engine older than the word: it rests, open.
   expect(markSaid(undefined)).toBe("rest")
 
-  // Another App's louder mark on the row is not the engine's (`folded`):
-  // the row stands by that mark.
-  const folded = thing({ stands: { stand: "open" }, mark: "asking" })
-  expect(standOf(folded, 0)).toBe("turn")
-  const away = thing({
-    stands: { stand: "later" },
-    mark: "failed",
-    later: { at: 0, until: 1e9 },
-  })
+  // A row another App put a louder mark on carries no word (`folded`):
+  // it stands by that mark.
+  expect(standOf(thing({ mark: "asking" }), 0)).toBe("turn")
+  const away = thing({ mark: "failed", later: { at: 0, until: 1e9 } })
   expect(standOf(away, 0)).toBe("later")
 })
