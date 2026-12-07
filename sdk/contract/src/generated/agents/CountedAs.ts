@@ -5,4 +5,4 @@
  * what. The words are the Mark's, but `working`, as the bar counts its
  * `running`, and `woke`, which has no Mark of its own.
  */
-export type CountedAs = "working" | "asking" | "failed" | "done" | "woke" | "held";
+export type CountedAs = "working" | "asking" | "failed" | "done" | "woke" | "held" | "waits_on";

@@ -867,6 +867,215 @@
         "seen": "019a0000-0000-7000-8000-000000000010"
       },
       "counted": null
+    },
+    {
+      "case": "its turn went into a wait, unseen: it waits on, in no count (ADR 0168)",
+      "thread": {
+        "id": "019a0000-0000-7000-8000-000000000001",
+        "harness": "fake",
+        "title": "One",
+        "updated_at": 100,
+        "agent": "019a0000-0000-7000-8000-000000000002",
+        "latest": {
+          "turn": "019a0000-0000-7000-8000-000000000010",
+          "state": "done",
+          "began": 100,
+          "into_wait": true
+        },
+        "asking": [],
+        "waits": [
+          {
+            "source": "pulls",
+            "subject": "https://github.com/o/r/pull/7",
+            "label": "#7",
+            "since": 150
+          }
+        ]
+      },
+      "counted": "waits_on"
+    },
+    {
+      "case": "its Person's turn ended in a Task that waited already: it is done",
+      "thread": {
+        "id": "019a0000-0000-7000-8000-000000000001",
+        "harness": "fake",
+        "title": "One",
+        "updated_at": 100,
+        "agent": "019a0000-0000-7000-8000-000000000002",
+        "latest": {
+          "turn": "019a0000-0000-7000-8000-000000000010",
+          "state": "done",
+          "began": 100
+        },
+        "asking": [],
+        "waits": [
+          {
+            "source": "pulls",
+            "subject": "https://github.com/o/r/pull/7",
+            "label": "#7",
+            "since": 150
+          }
+        ]
+      },
+      "counted": "done"
+    },
+    {
+      "case": "its Person's turn, seen, in a Task that waits: it waits on",
+      "thread": {
+        "id": "019a0000-0000-7000-8000-000000000001",
+        "harness": "fake",
+        "title": "One",
+        "updated_at": 100,
+        "agent": "019a0000-0000-7000-8000-000000000002",
+        "latest": {
+          "turn": "019a0000-0000-7000-8000-000000000010",
+          "state": "done",
+          "began": 100
+        },
+        "asking": [],
+        "waits": [
+          {
+            "source": "pulls",
+            "subject": "https://github.com/o/r/pull/7",
+            "label": "#7",
+            "since": 150
+          }
+        ],
+        "seen": "019a0000-0000-7000-8000-000000000010"
+      },
+      "counted": "waits_on"
+    },
+    {
+      "case": "it waits on a fact while it works: its work says it",
+      "thread": {
+        "id": "019a0000-0000-7000-8000-000000000001",
+        "harness": "fake",
+        "title": "One",
+        "updated_at": 100,
+        "agent": "019a0000-0000-7000-8000-000000000002",
+        "latest": {
+          "turn": "019a0000-0000-7000-8000-000000000010",
+          "state": "running",
+          "began": 100,
+          "into_wait": true
+        },
+        "asking": [],
+        "waits": [
+          {
+            "source": "pulls",
+            "subject": "https://github.com/o/r/pull/7",
+            "label": "#7",
+            "since": 150
+          }
+        ]
+      },
+      "counted": "working"
+    },
+    {
+      "case": "it waits on a fact and a step of its Plan waits for its Person: it is done",
+      "thread": {
+        "id": "019a0000-0000-7000-8000-000000000001",
+        "harness": "fake",
+        "title": "One",
+        "updated_at": 100,
+        "agent": "019a0000-0000-7000-8000-000000000002",
+        "latest": {
+          "turn": "019a0000-0000-7000-8000-000000000010",
+          "state": "done",
+          "began": 100,
+          "into_wait": true
+        },
+        "asking": [],
+        "waits": [
+          {
+            "source": "pulls",
+            "subject": "https://github.com/o/r/pull/7",
+            "label": "#7",
+            "since": 150
+          }
+        ],
+        "plan": [
+          {
+            "text": "Amend the ADR",
+            "state": "waits",
+            "needs": "Read #1 and say ok"
+          }
+        ]
+      },
+      "counted": "done"
+    },
+    {
+      "case": "it waits on a fact and its turn failed: it failed",
+      "thread": {
+        "id": "019a0000-0000-7000-8000-000000000001",
+        "harness": "fake",
+        "title": "One",
+        "updated_at": 100,
+        "agent": "019a0000-0000-7000-8000-000000000002",
+        "latest": {
+          "turn": "019a0000-0000-7000-8000-000000000010",
+          "state": "failed",
+          "began": 100,
+          "into_wait": true
+        },
+        "asking": [],
+        "waits": [
+          {
+            "source": "pulls",
+            "subject": "https://github.com/o/r/pull/7",
+            "label": "#7",
+            "since": 150
+          }
+        ]
+      },
+      "counted": "failed"
+    },
+    {
+      "case": "it waits on a fact and its turn failed, seen: it rests",
+      "thread": {
+        "id": "019a0000-0000-7000-8000-000000000001",
+        "harness": "fake",
+        "title": "One",
+        "updated_at": 100,
+        "agent": "019a0000-0000-7000-8000-000000000002",
+        "latest": {
+          "turn": "019a0000-0000-7000-8000-000000000010",
+          "state": "failed",
+          "began": 100,
+          "into_wait": true
+        },
+        "asking": [],
+        "waits": [
+          {
+            "source": "pulls",
+            "subject": "https://github.com/o/r/pull/7",
+            "label": "#7",
+            "since": 150
+          }
+        ],
+        "seen": "019a0000-0000-7000-8000-000000000010"
+      },
+      "counted": null
+    },
+    {
+      "case": "it waits on a fact with no turn yet: it waits on",
+      "thread": {
+        "id": "019a0000-0000-7000-8000-000000000001",
+        "harness": "fake",
+        "title": "One",
+        "updated_at": 100,
+        "agent": "019a0000-0000-7000-8000-000000000002",
+        "asking": [],
+        "waits": [
+          {
+            "source": "pulls",
+            "subject": "https://github.com/o/r/pull/7",
+            "label": "#7",
+            "since": 150
+          }
+        ]
+      },
+      "counted": "waits_on"
     }
   ]
 }

@@ -69,7 +69,9 @@ pub fn ask(
     waits: bool,
 ) -> Result<(), Error> {
     let kind = if waits { "watch.asked" } else { "watch.ended" };
-    let asked = serde_json::json!({ "thread": thread, "waits": waits });
+    // What the Task calls the wait where it shows it (ADR 0168).
+    let label = format!("#{}", pull.number);
+    let asked = serde_json::json!({ "thread": thread, "waits": waits, "label": label });
     tx.emit(kind, VERSION, Some(&pull.url()), author, &asked)?;
     Ok(())
 }

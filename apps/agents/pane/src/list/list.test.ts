@@ -286,6 +286,22 @@ test("a Thread that goes back to before a message has the list read again", () =
   expect(applyThreads(one, back("t1"))).toBe(one)
 })
 
+test("a Thread that waits on a fact, or no longer, has the list read again, and a turn's end says it went into a wait (ADR 0168)", () => {
+  const on = { source: "pulls", subject: "https://github.com/o/r/pull/7" }
+  const waits = (kind: "wait.set" | "wait.ended", thread: string) =>
+    event(kind, on, { subject: thread })
+  // Only the engine keeps what it waits on, and the label it shows.
+  expect(readsAgain(one, waits("wait.set", "t1"))).toBe(true)
+  expect(readsAgain(one, waits("wait.ended", "t1"))).toBe(true)
+  expect(readsAgain(one, waits("wait.set", "t2"))).toBe(false)
+  const ended = event(
+    "turn.ended",
+    { turn: "u1", state: "done", into_wait: true },
+    { subject: "t1" }
+  )
+  expect(applyThreads(one, ended).tasks[0]!.latest?.into_wait).toBe(true)
+})
+
 test("a Thread its Person deleted leaves the list, wherever it stood (ADR 0098, decision 14)", () => {
   const deleted = (thread: string) =>
     event("thread.deleted", { thread }, { author: person, subject: thread })

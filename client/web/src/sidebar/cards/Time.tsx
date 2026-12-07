@@ -2,7 +2,8 @@
  * How a card's time is drawn (`model.ts`, spec §2.5): short and still,
  * "now", "14m", "2h", "3d", "Mar 3"; put off, when it wakes, "18:30",
  * "Tue 9:00", "Mar 3", "someday" or "when done"; at a usage limit, when
- * its Agent goes on, "15:00". Nothing ticks by the second: one timer
+ * its Agent goes on, "15:00"; waiting on a fact, what it waits on,
+ * "#595" (ADR 0168). Nothing ticks by the second: one timer
  * draws the cards again as each minute begins (`useMinute`). A call's time takes its colour, the only colour on a card but
  * its mark's (ADR 0098, decision 8).
  */
@@ -22,6 +23,7 @@ export const TONES: Readonly<Record<Tone, string>> = {
  * than Later, whose time says when it wakes. */
 const QUIET: Readonly<Record<Quiet, string>> = {
   working: "text-muted-foreground/60",
+  waits: "text-muted-foreground/70",
   later: "text-muted-foreground/70",
   archived: "text-muted-foreground/60",
 }
@@ -38,6 +40,8 @@ export function timeWords(time: Time, now: number): string {
       return "someday"
     case "when done":
       return "when done"
+    case "on":
+      return time.more > 0 ? `${time.label} +${time.more}` : time.label
   }
 }
 
@@ -57,7 +61,11 @@ export function CardTime({
     <span
       data-time=""
       className={cn(
-        "shrink-0 text-meta tabular-nums",
+        "text-meta tabular-nums",
+        // What it waits on may be a Task's title: cut past a few words,
+        // so the card's own title keeps the line.
+        "shrink-0",
+        time.kind === "on" && "max-w-24 truncate",
         tone
           ? cn("font-medium", TONES[tone])
           : quiet

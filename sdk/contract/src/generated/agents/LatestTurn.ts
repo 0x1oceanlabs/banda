@@ -23,4 +23,12 @@ note?: string,
 /**
  * What failed, when the turn failed for a reason the Person mends.
  */
-failure?: Failure, };
+failure?: Failure, 
+/**
+ * It went into a wait (ADR 0168, decision 1): its Person did not
+ * open it, as one Banda opened with news, or what its Task waits on
+ * was set since it began. While its Task still waits, its end calls
+ * no one. A turn its Person opened in a Task that waited already
+ * calls as any other.
+ */
+into_wait?: boolean, };
