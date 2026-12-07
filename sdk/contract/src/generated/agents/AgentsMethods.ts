@@ -25,6 +25,7 @@ import type { Image } from "./Image";
 import type { ImageData } from "./ImageData";
 import type { ImportMarks } from "./ImportMarks";
 import type { Imported } from "./Imported";
+import type { Inbounds } from "./Inbounds";
 import type { Keep } from "./Keep";
 import type { Keeps } from "./Keeps";
 import type { Kept } from "./Kept";
@@ -57,6 +58,7 @@ import type { SearchAsk } from "./SearchAsk";
 import type { SeeWokeAsk } from "./SeeWokeAsk";
 import type { Send } from "./Send";
 import type { Sent } from "./Sent";
+import type { SetInbound } from "./SetInbound";
 import type { ShowVisual } from "./ShowVisual";
 import type { Since } from "./Since";
 import type { SubagentView } from "./SubagentView";
@@ -99,6 +101,22 @@ tasks: CallMethod<Listing, ThreadList>,
  * finds of them (ADR 0166, decision 4).
  */
 cards: CallMethod<Nothing, Array<TaskCard>>, 
+/**
+ * What this Project does with a message from an Agent of a
+ * Project its Person has not trusted (ADR 0166, decision 3):
+ * `accept` it into the Task's queue, `hold` it for the Person's
+ * yes, as when nothing is set, or `refuse` it; and the Projects
+ * it says something of, trusted or not, as "always from this
+ * Project" does.
+ */
+inbound: CallMethod<Nothing, Inbounds>, 
+/**
+ * Sets what this Project does with such messages: from `project`,
+ * or from every Project not trusted with none; with no `says`,
+ * what was said is forgotten. It trusts no Project. Messages
+ * held already stay for their answer.
+ */
+set_inbound: CommandMethod<SetInbound, null>, 
 /**
  * One Task of this Project whole, as the window draws it: every
  * entry with all it holds, its turns and what each may do now,

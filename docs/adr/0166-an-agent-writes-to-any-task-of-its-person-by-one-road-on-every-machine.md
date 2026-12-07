@@ -57,7 +57,12 @@ Evidence: [the research](../research/2026-12-06-agents-talk-to-agents.md).
    Default: `accept` from an Agent of a trusted Project, `hold` from any
    other (ADR 0162: trust is the Person's gesture alone). An Agent of a
    trusted Project may change the setting, as any Project setting
-   (ADR 0162, decision 1).
+   (ADR 0162, decision 1). _Amended 2026-12-07, as it was built:_ the
+   Project says it for every Project not trusted, and for one Project,
+   whose word goes first and holds whether that one is trusted or not;
+   the held Question's "always from this Project" sets `accept` for the
+   sender's, and trusts nothing. A `wait` goes by trust alone: what it
+   tells is the Task's reply, which this setting lets no one read.
 
 4. **Finding.** `tasks` takes `scope: project | person`. With `person` it
    lists the Person's Tasks on every machine of the network, each as a

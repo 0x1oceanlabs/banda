@@ -3,7 +3,7 @@
 
 use crate::changes::ChangedLines;
 use crate::doing::AtWork;
-use crate::elsewhere::{Asker, Held, Place};
+use crate::elsewhere::{Asker, Held, Inbound, Place};
 use crate::full_access::Chosen;
 use crate::model::{
     AccountUse, Archived, Asking, Body, Crew, CrewBrief, CrewEnded, CrewId, CrewState, Failure,
@@ -438,6 +438,17 @@ ALTER TABLE agents_threads ADD COLUMN stands TEXT;
 -- What a wait is called where it shows, in its App's words, as a pull request's number
 -- (ADR 0168, decision 5). NULL for one kept before this was.
 ALTER TABLE agents_waits ADD COLUMN label TEXT;
+"#,
+    r#"
+-- What this Project does with a message from an Agent of a Project its
+-- Person has not trusted (ADR 0166, decision 3), as JSON: `accept`,
+-- `hold` or `refuse`. The row of project '' says it for every such
+-- Project, and none is `hold`; a row of a Project's ID says it for that
+-- one, as its Person's "always from this Project" does.
+CREATE TABLE agents_inbound (
+    project TEXT PRIMARY KEY,
+    says TEXT NOT NULL
+);
 "#,
 ];
 
@@ -3299,6 +3310,57 @@ pub fn waiting(sql: &Connection, source: &str, subject: &str) -> Result<Vec<Thre
     Ok(threads.collect::<Result<_, _>>()?)
 }
 
+/// What this Project says of a message from `project`, one its Person
+/// has not trusted, or of every such Project with none; if it says.
+pub fn inbound(sql: &Connection, project: Option<ProjectId>) -> Result<Option<Inbound>, Error> {
+    Ok(sql
+        .query_row(
+            "SELECT says FROM agents_inbound WHERE project = ?1",
+            params![inbound_of(project)],
+            |row| column(row, 0),
+        )
+        .optional()?)
+}
+
+/// The row of `agents_inbound` that speaks of `project`, or of every
+/// Project not trusted with none.
+fn inbound_of(project: Option<ProjectId>) -> String {
+    project
+        .map(|project| project.to_string())
+        .unwrap_or_default()
+}
+
+/// Keeps what this Project `says` of a message from `project`, or of
+/// every Project not trusted with none; nothing said forgets it.
+pub fn set_inbound(
+    sql: &Connection,
+    project: Option<ProjectId>,
+    says: Option<Inbound>,
+) -> Result<(), Error> {
+    let project = inbound_of(project);
+    match says {
+        Some(says) => sql.execute(
+            "INSERT INTO agents_inbound (project, says) VALUES (?1, ?2)
+             ON CONFLICT (project) DO UPDATE SET says = excluded.says",
+            params![project, json(&says)?],
+        )?,
+        None => sql.execute(
+            "DELETE FROM agents_inbound WHERE project = ?1",
+            params![project],
+        )?,
+    };
+    Ok(())
+}
+
+/// What this Project says of each Project it says something of.
+pub fn inbounds(sql: &Connection) -> Result<Vec<(ProjectId, Inbound)>, Error> {
+    let mut statement = sql.prepare_cached(
+        "SELECT project, says FROM agents_inbound WHERE project != '' ORDER BY project",
+    )?;
+    let said = statement.query_map([], |row| Ok((row.get(0)?, column(row, 1)?)))?;
+    Ok(said.collect::<Result<_, _>>()?)
+}
+
 /// Keeps `held`, a message for `thread` that waits for its Person's yes,
 /// by the Question `item` that asks for it.
 pub fn keep_held(
@@ -5553,7 +5615,10 @@ mod tests {
         // go as it leaves (`waits::task_gone`).
         // And the messages held for it: refused as it leaves
         // (`elsewhere::left`).
-        const APART: [&str; 7] = [
+        // And what the Project does with messages from Projects not
+        // trusted: the Project's own word, of no Task.
+        const APART: [&str; 8] = [
+            "agents_inbound",
             "agents_images",
             "agents_backfill",
             "agents_copies",

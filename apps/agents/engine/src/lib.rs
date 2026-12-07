@@ -546,6 +546,18 @@ banda_kernel::methods! {
         /// archived: what an Agent of another of its Person's Projects
         /// finds of them (ADR 0166, decision 4).
         call cards(Nothing) -> Vec<TaskCard>, Read;
+        /// What this Project does with a message from an Agent of a
+        /// Project its Person has not trusted (ADR 0166, decision 3):
+        /// `accept` it into the Task's queue, `hold` it for the Person's
+        /// yes, as when nothing is set, or `refuse` it; and the Projects
+        /// it says something of, trusted or not, as "always from this
+        /// Project" does.
+        call inbound(Nothing) -> elsewhere::Inbounds, Read;
+        /// Sets what this Project does with such messages: from `project`,
+        /// or from every Project not trusted with none; with no `says`,
+        /// what was said is forgotten. It trusts no Project. Messages
+        /// held already stay for their answer.
+        command set_inbound(elsewhere::SetInbound) -> (), Manage;
         /// One Task of this Project whole, as the window draws it: every
         /// entry with all it holds, its turns and what each may do now,
         /// and its settings. An Agent reads it with `entries`.
@@ -1472,6 +1484,16 @@ impl Agents {
             send(tx, author, target, message, None, false, by, &fence)
         })
         .await
+    }
+
+    async fn inbound(&self, call: Call, _: Nothing) -> Result<elsewhere::Inbounds, Refusal> {
+        elsewhere::inbound(&call).await
+    }
+
+    async fn set_inbound(&self, call: Call, set: elsewhere::SetInbound) -> Result<(), Refusal> {
+        let elsewhere::SetInbound { project, says } = set;
+        call.command(move |tx| store::set_inbound(tx.sql(), project, says))
+            .await
     }
 
     async fn cards(&self, call: Call, _: Nothing) -> Result<Vec<TaskCard>, Refusal> {

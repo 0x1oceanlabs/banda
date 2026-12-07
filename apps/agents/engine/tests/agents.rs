@@ -7557,7 +7557,8 @@ async fn a_message_from_a_project_not_trusted_waits_for_the_persons_yes() {
     let more = work.call(agent_a, "agents.send", ask.clone()).await;
     assert_eq!(more.unwrap_err().code, Code::Conflict);
     let ids: Vec<_> = choices.iter().map(|choice| choice.id.as_str()).collect();
-    assert_eq!(ids, ["in", "refuse"]);
+    assert_eq!(ids, ["in", "always", "refuse"]);
+    assert_eq!(choices[1].name, "Let it in, and always from Work");
 
     // Refused: B takes nothing, and A's Agent is told so by Banda.
     answer(question.id, "refuse").await.unwrap();
@@ -7571,12 +7572,72 @@ async fn a_message_from_a_project_not_trusted_waits_for_the_persons_yes() {
     assert_eq!(home.until(&b, settled(1)).await.turns.len(), 1);
 
     // Let in: B reads it in a turn of its own, and its answer comes back.
-    let held = work.call(agent_a, "agents.send", ask).await.unwrap();
+    let held = work
+        .call(agent_a, "agents.send", ask.clone())
+        .await
+        .unwrap();
     assert_eq!(held["held"], json!(true));
     let view = home.until(&b, |view| open(view).is_some()).await;
     answer(open(&view).unwrap().id, "in").await.unwrap();
     assert_eq!(home.until(&b, settled(2)).await.turns.len(), 2);
     assert_eq!(work.until(&a, settled(3)).await.turns.len(), 3);
+
+    // "Always": this one is let in, and the next of its Project is held
+    // no more, though that Project is trusted no more than it was.
+    let held = work
+        .call(agent_a, "agents.send", ask.clone())
+        .await
+        .unwrap();
+    assert_eq!(held["held"], json!(true));
+    let view = home.until(&b, |view| open(view).is_some()).await;
+    answer(open(&view).unwrap().id, "always").await.unwrap();
+    assert_eq!(home.until(&b, settled(3)).await.turns.len(), 3);
+    work.until(&a, settled(4)).await;
+    let inbound = || home.call(home.person(), "agents.inbound", json!({}));
+    let says = inbound().await.unwrap();
+    assert_eq!(says["untrusted"], "hold");
+    let from = json!([{ "project": work.project, "name": "Work", "says": "accept" }]);
+    assert_eq!(says["projects"], from);
+    let sent = work
+        .call(agent_a, "agents.send", ask.clone())
+        .await
+        .unwrap();
+    assert!(sent.get("held").is_none(), "{sent}");
+    assert_eq!(home.until(&b, settled(4)).await.turns.len(), 4);
+    work.until(&a, settled(5)).await;
+
+    // The Project's own word: forgotten for that one, and every Project
+    // not trusted refused at once, or taken.
+    let set = |says: Value| home.call(home.person(), "agents.set_inbound", says);
+    set(json!({ "project": work.project })).await.unwrap();
+    set(json!({ "says": "refuse" })).await.unwrap();
+    assert_eq!(inbound().await.unwrap()["projects"], json!([]));
+    let refused = work.call(agent_a, "agents.send", ask.clone()).await;
+    let refused = refused.unwrap_err();
+    assert_eq!(refused.code, Code::Forbidden, "{refused}");
+    set(json!({ "says": "accept" })).await.unwrap();
+    let sent = work
+        .call(agent_a, "agents.send", ask.clone())
+        .await
+        .unwrap();
+    assert!(sent.get("held").is_none(), "{sent}");
+    assert_eq!(home.until(&b, settled(5)).await.turns.len(), 5);
+    work.until(&a, settled(6)).await;
+    // What is said of one Project goes before what is said of them all,
+    // and holds once its Person trusts it too.
+    let of_work = json!({ "project": work.project, "says": "refuse" });
+    set(of_work).await.unwrap();
+    let refused = work.call(agent_a, "agents.send", ask.clone()).await;
+    assert_eq!(refused.unwrap_err().code, Code::Forbidden);
+    let trust = json!({ "project": work.project, "trusted": true });
+    let trusts = work.call_in(None, work.person(), "projects.trust", trust);
+    trusts.await.unwrap();
+    let refused = work.call(agent_a, "agents.send", ask).await;
+    assert_eq!(refused.unwrap_err().code, Code::Forbidden);
+    // A key that is not one is refused, and forgets nothing.
+    let wrong = set(json!({ "project": work.project, "say": "accept" })).await;
+    assert_eq!(wrong.unwrap_err().code, Code::Invalid);
+    assert_eq!(inbound().await.unwrap()["projects"][0]["says"], "refuse");
 }
 
 #[tokio::test]

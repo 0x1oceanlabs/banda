@@ -667,9 +667,15 @@ PR.
   entries its Question was among. A Task holds three messages at most,
   one of each Task that writes, and one that has had no turn yet holds
   none: those are refused at once. A held message's Question is not its
-  Agent's (`store::asks`), so it stops no other message. Not built yet: "always from this Project", the
-  Project's own accept/hold/refuse, and the end of the wait after a
-  day. The asked turn
+  Agent's (`store::asks`), so it stops no other message. The Project
+  says what it does with such messages (`agents_inbound`, read by
+  `agents.inbound`, set by `agents.set_inbound`, which only who manages
+  the Project calls): `hold`, as when nothing is set, `accept` or
+  `refuse`, for every Project not trusted, or for one, whose word goes
+  first and holds once that Project is trusted too. The Question's
+  third answer, "Let it in, and always from …", sets `accept` for the
+  sender's Project, and trusts nothing. Not built yet: the end of the
+  wait after a day. The asked turn
   keeps its asker in `agents_askers`: the asking Task, its Project's
   name, and the chain of Tasks that wait for it here and in other
   Projects, so no circle closes across Projects either. The Harness reads
