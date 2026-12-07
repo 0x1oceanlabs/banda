@@ -52,6 +52,7 @@ export function stepLoops(document: Document): () => void {
     timer = undefined
     for (const animation of held.keys()) animation.play()
     held.clear()
+    looked = false
     page = undefined
   }
 }
@@ -79,23 +80,19 @@ function now(): number {
   return performance.now()
 }
 
-function onStart(event: Event) {
-  const { target } = event
-  if (!(target instanceof Element)) return
-  const { animationName, pseudoElement } = event as AnimationEvent
-  // A pseudo-element's loop is the element's, found among its subtree's.
-  const all = pseudoElement
-    ? target.getAnimations({ subtree: true })
-    : target.getAnimations()
-  for (const animation of all) {
-    const effect = animation.effect as KeyframeEffect | null
-    if (
-      nameOf(animation) === animationName &&
-      effect?.target === target &&
-      (effect.pseudoElement ?? "") === (pseudoElement ?? "")
-    )
-      hold(animation)
-  }
+/** Whether this frame's starts were looked at: a frame tells its starts
+ * before it runs what waits for it, which says the frame is over. */
+let looked = false
+
+function onStart() {
+  if (!page || looked) return
+  // One look at the page's animations holds every loop a frame started,
+  // not a look for each start: an element asked its animations is given
+  // them out of all the page's, and sixty Marks that start their loops in
+  // one frame were 400 ms of it (#2448).
+  for (const animation of page.getAnimations()) hold(animation)
+  looked = true
+  page.defaultView?.requestAnimationFrame(() => (looked = false))
 }
 
 function onCancel() {

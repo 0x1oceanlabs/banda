@@ -68,20 +68,32 @@ class Loop {
 async function loops() {
   vi.resetModules()
   const all: Loop[] = []
-  document.getAnimations = () => all as unknown as Animation[]
+  document.getAnimations = () =>
+    all.filter((one) => one.playState !== "idle") as unknown as Animation[]
+  // What waits for the frame, which each start here ends first: a start
+  // is a frame of its own, unless it is told `same`.
+  const waiting: FrameRequestCallback[] = []
+  vi.stubGlobal("requestAnimationFrame", (run: FrameRequestCallback) =>
+    waiting.push(run)
+  )
+  const frame = () => {
+    for (const run of waiting.splice(0)) run(performance.now())
+  }
   const module = await import("./loops")
-  /** `name` starts on `element`, as CSS starts one, and says so. */
+  /** `name` starts on `element`, as CSS starts one, and says so: in a
+   * frame of its own, which started the loops of `also` too; or, `same`
+   * given, that loop's start is told in the frame the last one was. */
   const start = (
     element: Element,
     name: string,
-    options?: ConstructorParameters<typeof Loop>[2]
+    options?: ConstructorParameters<typeof Loop>[2],
+    told: { also?: Loop[]; same?: Loop } = {}
   ) => {
-    const loop = new Loop(element, name, options)
-    all.push(loop)
-    element.getAnimations = () =>
-      all.filter(
-        (one) => one.effect.target === element && one.playState !== "idle"
-      ) as unknown as Animation[]
+    const loop = told.same ?? new Loop(element, name, options)
+    if (!told.same) {
+      frame()
+      all.push(loop, ...(told.also ?? []))
+    }
     const event = new Event("animationstart", { bubbles: true })
     Object.assign(event, {
       animationName: name,
@@ -111,6 +123,7 @@ beforeEach(() => {
 
 afterEach(() => {
   stop()
+  vi.unstubAllGlobals()
   vi.useRealTimers()
 })
 
@@ -176,7 +189,6 @@ test("a pseudo-element's loop is held too", async () => {
   const { stepLoops, start } = await loops()
   stop = stepLoops(document)
   const meter = element()
-  meter.getAnimations = () => []
   const sheen = start(meter, "update-sheen", { pseudo: "::after" })
   expect(sheen.playState).toBe("paused")
 })
@@ -310,4 +322,26 @@ test("a step reads every loop before it sets one's time, so the page works its s
   // Chromium works the style out as a CSS animation is asked its state,
   // if anything changed since: a read after another loop's set would.
   expect(asked.join(" ")).toMatch(/^(read read read set set set ?)+$/)
+})
+
+test("the starts of one frame take one look at the page's animations, and the next frame's another", async () => {
+  const { stepLoops, start } = await loops()
+  stop = stepLoops(document)
+  const all = document.getAnimations.bind(document)
+  let looks = 0
+  document.getAnimations = () => {
+    looks++
+    return all()
+  }
+  // Two loops the frame started, each told in its turn: the look the
+  // first one's start took held them both.
+  const blink = new Loop(element(), "mark-blink")
+  const breath = start(element(), "mark-breath", {}, { also: [blink] })
+  start(blink.effect.target, "mark-blink", {}, { same: blink })
+  expect(looks).toBe(1)
+  expect(breath.playState).toBe("paused")
+  expect(blink.playState).toBe("paused")
+  const spin = start(element(), "spin")
+  expect(looks).toBe(2)
+  expect(spin.playState).toBe("paused")
 })
