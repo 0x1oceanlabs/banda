@@ -450,6 +450,7 @@ dependencies = [
  "banda-tiling",
  "base64 0.22.1",
  "dirs",
+ "dunce",
  "futures",
  "rusqlite",
  "schemars 1.2.3",

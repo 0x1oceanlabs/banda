@@ -232,7 +232,9 @@ export function heldDoing<T = MarkDoing | undefined>(
  * archived or open, by the settings and the clock of the machine the
  * thing is on.
  */
-function saidOf(listed: Listed): Stands | undefined {
+export function saidOf(
+  listed: Pick<Listed, "stands" | "mark">
+): Stands | undefined {
   const { stands, mark } = listed
   if (!stands || mark !== "rest" || stands.stand === "working") return
   const { calls } = stands

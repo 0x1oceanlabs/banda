@@ -17,7 +17,7 @@ import type {
   Later,
   Subagents,
 } from "@banda/contract/agents"
-import { mayArchive } from "@banda/ui/status"
+import { mayArchive, saidOf } from "@banda/ui/status"
 import {
   type Answering,
   type Listed,
@@ -102,10 +102,11 @@ export function listedOf(
   // Held by a step that waits, as this window works it out: `standOf`
   // reads the engine's word before it, where the Task carries one (ADR
   // 0169). Its row says what the step needs wherever the engine keeps it
-  // its Person's, whatever else calls them.
+  // its Person's, whatever else calls them, by that word where it is read.
   const { stands } = thread
   const held = holds && planned?.waits
-  const needs = planned?.waits && (stands ? stands.stand === "turn" : held)
+  const word = saidOf({ stands, mark })
+  const needs = planned?.waits && (word ? word.stand === "turn" : held)
   const calls =
     mark === "asking"
       ? thread.asking[0] && headline(thread.asking[0].title)
