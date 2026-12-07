@@ -100,7 +100,17 @@ function onStart(event: Event) {
 
 function onCancel() {
   for (const animation of held.keys())
-    if (animation.playState === "idle") held.delete(animation)
+    if (gone(animation)) held.delete(animation)
+}
+
+/** Whether `animation` was cancelled: it has neither a time nor a start
+ * then. Not asked by its `playState`, which works the page's style out
+ * for each animation asked: 1.5 ms for the loops of some sixty Marks, at
+ * every step and every cancel (#2448). Its times are plain reads, of the
+ * style as it was last worked out: one CSS took away since goes at its
+ * `animationcancel`. */
+function gone(animation: Animation): boolean {
+  return animation.currentTime === null && animation.startTime === null
 }
 
 /** A CSS animation's name, or none for one made in script. */
@@ -141,23 +151,23 @@ function soon() {
 function step() {
   timer = undefined
   const time = now()
-  // Every loop is read before any is written: a CSS animation asked its
-  // state works the page's style out first, so one read after another's
-  // write would work it out once for each loop, not once for the step.
+  // Every loop is read before any is written, so a read never follows
+  // another's write.
   const again: Animation[] = []
   const moved: [Animation, number][] = []
   for (const [animation, one] of held) {
     const element = (animation.effect as KeyframeEffect | null)?.target
     // Gone: cancelled, or its element out of the page, which says nothing
     // the page hears.
-    if (animation.playState === "idle" || !element?.isConnected) {
+    const at = timeOf(animation)
+    if (!element?.isConnected || (at === undefined && gone(animation))) {
       held.delete(animation)
       continue
     }
-    const at = timeOf(animation)
     if (at === undefined) continue
-    // Played again from outside: held again, from where it played.
-    if (animation.playState !== "paused") {
+    // Played again from outside: held again, from where it played. Its
+    // start says so, which it has from the frame after it was played.
+    if (animation.startTime !== null) {
       again.push(animation)
       one.origin = time - at
     }
