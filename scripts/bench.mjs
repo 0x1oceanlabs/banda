@@ -137,6 +137,22 @@ for (const task of tasks)
   })
 const entries = call("agents.task", { task: tasks[0] }, project).items.length
 drive("wait", "[data-slot=message-scroller-item]")
+// A fresh trial asks its first run's question over the window, and the
+// page under its blurred backdrop is another page to draw: answered as a
+// Person does who ticks neither box.
+drive(
+  "eval",
+  `(() => {
+    const asked = [...document.querySelectorAll("[role=dialog]")].find(
+      (dialog) => dialog.textContent.includes("Help make Banda better?")
+    )
+    const button = [...(asked?.querySelectorAll("button") ?? [])].find(
+      (button) => button.textContent === "Continue"
+    )
+    button?.click()
+    return Boolean(button)
+  })()`
+)
 await pause(3000)
 
 console.log(
