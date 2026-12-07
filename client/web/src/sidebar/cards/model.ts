@@ -41,7 +41,7 @@ export type CardView = { group: GroupBy; lines: Card }
 export type Tone = CallColor
 
 /** Line 2's word (decision 8), neutral, in the text's colour. */
-export type Word = "Asks" | "Done" | "Failed" | "Woke"
+export type Word = "Asks" | "Done" | "Failed" | "Woke" | "Waits on"
 
 /** How quiet a card is (decision 3): grey at work, asleep put off or
  * archived. */
@@ -49,9 +49,12 @@ export type Quiet = Exclude<Stand, "turn" | "open">
 
 /** A time a card says, as a moment and a kind: how long ago, short and
  * still; when it wakes, or goes on past a usage limit, by the clock; or a
- * Later that keeps no time. */
+ * Later that keeps no time. One that waits on a fact says what it waits
+ * on in its time's place, the first by its label and how many `more`
+ * (ADR 0168). */
 export type Time =
   | { kind: "ago"; at: number; tone?: Tone }
+  | { kind: "on"; label: string; more: number }
   | { kind: "wakes"; at: number }
   | { kind: "goes on"; at: number }
   | { kind: "someday" }
@@ -66,8 +69,15 @@ export type Slot =
   | { kind: "mark"; look: MarkState }
   | { kind: "title" }
   | { kind: "time" }
-  /** Line 2: a word and what it says, or who put it off and when. */
-  | { kind: "says"; word?: Word; putOff?: PutOff; text?: string }
+  /** Line 2: a word and what it says, or who put it off and when. One
+   * that waits on a fact says its place's word, then what it waits on
+   * (ADR 0168). */
+  | {
+      kind: "says"
+      word?: Word
+      putOff?: PutOff
+      text?: string
+    }
   /** Line 2 at work: what its Agent does (`CardModel.does`). */
   | { kind: "works" }
   /** Line 2's right: the lines its last work that ended added and
@@ -212,7 +222,11 @@ export function cardOf(input: CardOf): CardModel {
       ],
     },
     {
-      left: [does ? { kind: "works" } : saysOf(row, tone && WORDS[tone])],
+      left: [
+        does
+          ? { kind: "works" }
+          : saysOf(row, stand === "waits" ? "Waits on" : tone && WORDS[tone]),
+      ],
       right: pulls?.[0]
         ? [pullSlot(pulls[0], pulls.length)]
         : changed
@@ -253,7 +267,7 @@ export function cardOf(input: CardOf): CardModel {
     lines: linesAt(lines, view.lines),
     ...(tone ? { tone } : {}),
     ...(quiet ? { quiet } : {}),
-    time: timeOf(row, at, tone),
+    time: timeOf(row, at, tone, view.lines > 1),
     ...(does ? { does } : {}),
     ...(subagents ? { subagents } : {}),
     ...(away === undefined
@@ -388,6 +402,12 @@ function saysOf({ listed }: Pick<Row, "listed">, word: Word | undefined): Says {
           : {}),
         ...(calls ? { text: calls } : {}),
       }
+    // What it waits on (ADR 0168), all of it; a card of one line says
+    // the first in its time's place (`timeOf`).
+    case "Waits on": {
+      const text = listed.waitsOn?.map((on) => on.label).join(", ")
+      return { kind: "says", word, ...(text ? { text } : {}) }
+    }
     case undefined: {
       const text = calls ?? said
       return { kind: "says", ...(text ? { text } : {}) }
@@ -479,17 +499,21 @@ export function timeShown({ does, time }: CardModel): Time {
 }
 
 /** The time a Thread that stands as `row` says, counted from `at` (§2.5):
- * how long ago, in its call's `tone`; put off, when it wakes. */
+ * how long ago, in its call's `tone`; put off, when it wakes; waiting on
+ * a fact, on what, unless its second line `says` so already. */
 export function timeOf(
   { listed, stand }: Pick<Row, "listed" | "stand">,
   at: number,
-  tone?: Tone
+  tone?: Tone,
+  says = false
 ): Time {
   if (stand === "later") {
     const { later } = listed
     if (later?.until !== undefined) return { kind: "wakes", at: later.until }
     return later?.someday ? { kind: "someday" } : { kind: "when done" }
   }
+  const [on, ...more] = (stand === "waits" && !says && listed.waitsOn) || []
+  if (on) return { kind: "on", label: on.label, more: more.length }
   return { kind: "ago", at, ...(tone ? { tone } : {}) }
 }
 
@@ -657,5 +681,7 @@ function timeSaid(time: Time, now: number): string {
       return "someday"
     case "when done":
       return "when it's done"
+    case "on":
+      return time.more > 0 ? `${time.label} and ${time.more} more` : time.label
   }
 }

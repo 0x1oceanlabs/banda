@@ -23,6 +23,7 @@ import {
   worksWords,
 } from "./model"
 import { atOf } from "../model/inbox"
+import { timeWords } from "./Time"
 
 /** Tuesday, 10 November 2026, 15:00 by the local clock. */
 const NOW = new Date(2026, 10, 10, 15, 0).getTime()
@@ -97,9 +98,40 @@ const kinds = ({ lines }: CardModel) =>
       `${left.map((slot) => slot.kind).join(" ")} | ${right.map((slot) => slot.kind).join(" ")}`
   )
 
+// ADR 0168: what it waits on stands in its time's place on a card of one
+// line; with more lines, line 2 says all of it after its word.
+test("a card that waits on a fact says what it waits on", () => {
+  const waitsOn = [
+    { label: "#7", since: NOW - 60_000 },
+    { label: "Engine move", since: NOW - 30_000 },
+  ]
+  const of = (lines: 3 | 1) =>
+    card(row("waits", { mark: "rest", waitsOn }), {
+      view: { group: "none", lines },
+    })
+  expect(of(1).time).toEqual({ kind: "on", label: "#7", more: 1 })
+  expect(timeWords(of(1).time, NOW)).toBe("#7 +1")
+  expect(of(1).quiet).toBe("waits")
+  const three = of(3)
+  expect(three.time.kind).toBe("ago")
+  expect(three.lines[1]!.left).toEqual([
+    { kind: "says", word: "Waits on", text: "#7, Engine move" },
+  ])
+  expect(spokenOf(of(1), NOW).name).toBe(
+    "Fix the form, Waits on, #7 and 1 more"
+  )
+})
+
 describe("3, 2 or 1 lines (ADR 0098, decisions 8 and 9, as amended again)", () => {
   test("every card has the lines the Person picked, wherever it stands and however the list is grouped", () => {
-    const places: Stand[] = ["turn", "open", "working", "later", "archived"]
+    const places: Stand[] = [
+      "turn",
+      "open",
+      "working",
+      "waits",
+      "later",
+      "archived",
+    ]
     for (const lines of [3, 2, 1] as const)
       for (const group of ["none", "project"] as const)
         for (const place of places)

@@ -63,6 +63,9 @@ const PLACES: Readonly<Record<Stand, string>> = {
   turn: "Tasks",
   open: "Tasks",
   working: STAND_WORDS.working,
+  // What waits on a fact is on Working's shelf, after what works (ADR
+  // 0168).
+  waits: STAND_WORDS.working,
   later: STAND_WORDS.later,
   archived: STAND_WORDS.archived,
 }

@@ -142,6 +142,7 @@ const status: EngineStatus = {
     failed: 0,
     done: 1,
     waiting: 2,
+    waits_on: 0,
     threads: [
       {
         thread: "t1",

@@ -1441,6 +1441,12 @@ pub struct ListedThread {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
+    /// What it waits on (ADR 0159), the first set first: news of each is
+    /// told its Agent. With nothing that calls its Person, it stands
+    /// Waits on (ADR 0168).
+    #[ts(as = "Option<Vec<WaitsOn>>", optional)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub waits: Vec<WaitsOn>,
     /// Its latest Later (ADR 0074), asleep or woken.
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1723,6 +1729,31 @@ pub struct LatestTurn {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub failure: Option<Failure>,
+    /// It went into a wait (ADR 0168, decision 1): its Person did not
+    /// open it, as one Banda opened with news, or what its Task waits on
+    /// was set since it began. While its Task still waits, its end calls
+    /// no one. A turn its Person opened in a Task that waited already
+    /// calls as any other.
+    #[ts(as = "Option<bool>", optional)]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub into_wait: bool,
+}
+
+/// One thing a Task waits on (ADR 0159): a subject of an App's facts.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "agents/")]
+pub struct WaitsOn {
+    /// The App whose facts it waits on, as `pulls`.
+    pub source: String,
+    /// The subject of those facts, in that App's words: a pull request's
+    /// address.
+    pub subject: String,
+    /// What it is called where the Task shows it, as "#595": the App's
+    /// word, or the subject where it gave none.
+    pub label: String,
+    /// When the wait was set, in milliseconds since the epoch.
+    #[ts(type = "number")]
+    pub since: i64,
 }
 
 /// What the agents module publishes, version 1: each fact is an Event's
@@ -1821,6 +1852,11 @@ pub enum Fact {
         #[ts(optional)]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         changed_lines: Option<crate::changes::ChangedLines>,
+        /// It went into a wait, as [`LatestTurn::into_wait`] says: while
+        /// its Task waits on a fact, its end calls no one (ADR 0168).
+        #[ts(as = "Option<bool>", optional)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        into_wait: bool,
     },
     /// A message waits for a turn of its own: a failed turn's, tried
     /// again, or one that could not join the turn it was sent into.
@@ -2303,7 +2339,15 @@ pub enum Fact {
     /// pull request by its address: its Agent is told the news of it
     /// (ADR 0159, decision 2).
     #[serde(rename = "wait.set")]
-    WaitSet { source: String, subject: String },
+    WaitSet {
+        source: String,
+        subject: String,
+        /// What the wait is called where the Task shows it, as "#595",
+        /// when its App said (ADR 0168, decision 5).
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        label: Option<String>,
+    },
     /// It waits on it no longer.
     #[serde(rename = "wait.ended")]
     WaitEnded { source: String, subject: String },

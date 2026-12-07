@@ -26,7 +26,8 @@ someone else than the Person's account wrote it, whose own Agents write
 as it, and a bot's comment is none: the last of what is new, by whom and how (`Snapshot.spoke`). A
 pull request's first read says nothing. Who waits on a pull request the Tasks keep (`agents`, ADR 0159,
 decision 4): this asks them that a Task wait on one its Agent or Create
-PR made (`watch.asked`), and that it wait no more once it is let go of,
+PR made (`watch.asked`, with its number as the wait's label, "#595": ADR
+0168), and that it wait no more once it is let go of,
 merged or closed (`watch.ended`). What they then say (`wait.set`,
 `wait.ended`) it keeps as `auto_fix`, a copy for two things only: such a
 pull request is read while it is open with no window open too, and what

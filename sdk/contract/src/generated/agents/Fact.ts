@@ -88,7 +88,12 @@ note?: string,
  * changed, when they changed any (ADR 0098, decision 8). Older
  * logs leave it out.
  */
-changed_lines?: ChangedLines, } } | { "kind": "turn.queued", "payload": { turn: TurnId, message: ItemId, } } | { "kind": "thread.held", "payload": { thread: ThreadId, held: boolean, } } | { "kind": "thread.later", "payload": { thread: ThreadId, until?: number, 
+changed_lines?: ChangedLines, 
+/**
+ * It went into a wait, as [`LatestTurn::into_wait`] says: while
+ * its Task waits on a fact, its end calls no one (ADR 0168).
+ */
+into_wait?: boolean, } } | { "kind": "turn.queued", "payload": { turn: TurnId, message: ItemId, } } | { "kind": "thread.held", "payload": { thread: ThreadId, held: boolean, } } | { "kind": "thread.later", "payload": { thread: ThreadId, until?: number, 
 /**
  * Someday: no time, and it never wakes by itself.
  */
@@ -146,4 +151,9 @@ ended: number, } } | { "kind": "subagent.messaged", "payload": { item: ItemId, t
  * The last line its script logged, when its end says one no
  * frame said while it worked.
  */
-log?: string, tokens?: number, ended: number, } } | { "kind": "visual.shown", "payload": { item: ItemId, turn: TurnId, visual: VisualId, title: string, height: number, heights: Array<Fit>, } } | { "kind": "issue.drafted", "payload": { item: ItemId, turn: TurnId, fingerprint: string, title: string, body: string, comment_on?: number, } } | { "kind": "issue.answered", "payload": { item: ItemId, state: IssueState, title?: string, body?: string, url?: string, } } | { "kind": "wait.set", "payload": { source: string, subject: string, } } | { "kind": "wait.ended", "payload": { source: string, subject: string, } };
+log?: string, tokens?: number, ended: number, } } | { "kind": "visual.shown", "payload": { item: ItemId, turn: TurnId, visual: VisualId, title: string, height: number, heights: Array<Fit>, } } | { "kind": "issue.drafted", "payload": { item: ItemId, turn: TurnId, fingerprint: string, title: string, body: string, comment_on?: number, } } | { "kind": "issue.answered", "payload": { item: ItemId, state: IssueState, title?: string, body?: string, url?: string, } } | { "kind": "wait.set", "payload": { source: string, subject: string, 
+/**
+ * What the wait is called where the Task shows it, as "#595",
+ * when its App said (ADR 0168, decision 5).
+ */
+label?: string, } } | { "kind": "wait.ended", "payload": { source: string, subject: string, } };

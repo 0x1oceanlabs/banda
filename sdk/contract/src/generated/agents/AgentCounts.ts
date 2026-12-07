@@ -31,8 +31,14 @@ failed: number,
  */
 done: number, 
 /**
+ * Threads whose Agents wait on a fact, and not on their Person (ADR
+ * 0168): in no other count.
+ */
+waits_on: number, 
+/**
  * What waits, the one that waited longest first, as the Inbox's
  * Your turn goes; then what works, by when it began, so rows do not
- * move while Agents write (ADR 0098, decision 3).
+ * move while Agents write (ADR 0098, decision 3); then what waits
+ * on a fact, by when it began to wait.
  */
 threads: Array<CountedThread>, };

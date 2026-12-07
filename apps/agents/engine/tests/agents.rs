@@ -1612,6 +1612,94 @@ async fn a_fact_a_task_waits_on_is_told_its_agent_in_a_turn_banda_opens() {
     );
 }
 
+/// What a Task waits on is on its list entry, by the label its App
+/// gave, and a turn that went into a wait says so (ADR 0168, decisions 1
+/// and 5): one in which the wait was set, and one Banda opened with
+/// news. A turn its Person opens in a Task that waited already does not.
+#[tokio::test]
+async fn a_listed_task_says_what_it_waits_on_and_whether_its_turn_went_into_the_wait() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (thread, _) = world.finish(None, "hello").await;
+    let listed = world.listed(&thread).await;
+    assert!(listed.waits.is_empty());
+    assert!(!listed.latest.unwrap().into_wait, "it waits on nothing");
+
+    let pull = "https://github.com/acme/app/pull/7";
+    let say = |told: Value| world.call(world.person(), "pulls.say", told);
+    // The Task as listed once it waits on `count` things: a wait is heard
+    // a moment after it is asked for.
+    let waits = async |count: usize| {
+        for _ in 0..500 {
+            let listed = world.listed(&thread).await;
+            if listed.waits.len() == count {
+                return listed;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("the Task never waited on {count}");
+    };
+    let wait = json!({ "subject": pull, "thread": thread, "waits": true, "label": "#7" });
+    say(wait.clone()).await.unwrap();
+    let listed = waits(1).await;
+    let on: Vec<_> = (listed.waits.iter())
+        .map(|on| (on.source.as_str(), on.subject.as_str(), on.label.as_str()))
+        .collect();
+    assert_eq!(on, [("pulls", pull, "#7")]);
+    assert!(listed.latest.unwrap().into_wait, "set since it began");
+    let set = world.events_of(&thread, "wait.set").await;
+    assert_eq!(set[0]["label"], "#7");
+
+    // Its Person's turn, in a Task that waited already.
+    world.finish(Some(&thread), "again").await;
+    let listed = world.listed(&thread).await;
+    assert_eq!(listed.waits.len(), 1);
+    assert!(!listed.latest.unwrap().into_wait, "its Person's own turn");
+
+    // A turn Banda opened with news. Asked for again with no label, the
+    // wait keeps the one it had, and when it was set.
+    let since = listed.waits[0].since;
+    let again = json!({ "subject": pull, "thread": thread, "waits": true });
+    say(again).await.unwrap();
+    let news = json!({ "subject": pull, "notice": "Update on #7: every check passed." });
+    say(news).await.unwrap();
+    world
+        .until(&thread, |v| {
+            v.turns.len() == 3 && v.turns[2].state == TurnState::Done
+        })
+        .await;
+    let listed = world.listed(&thread).await;
+    assert_eq!(
+        (listed.waits[0].label.as_str(), listed.waits[0].since),
+        ("#7", since)
+    );
+    assert!(listed.latest.unwrap().into_wait, "Banda opened it");
+    // Each turn's end says it too, for a list kept by its facts.
+    let ended = world.events_of(&thread, "turn.ended").await;
+    let into: Vec<_> = (ended.iter())
+        .map(|ended| ended["into_wait"] == true)
+        .collect();
+    assert_eq!(into, [false, false, true]);
+
+    // A wait with no label is called by its subject.
+    let other = "https://github.com/acme/app/pull/8";
+    let bare = json!({ "subject": other, "thread": thread, "waits": true });
+    say(bare).await.unwrap();
+    let listed = waits(2).await;
+    assert_eq!(listed.waits[1].label, other);
+
+    // The waits over, the turn that went into them calls as any other.
+    for subject in [pull, other] {
+        let ends = json!({ "subject": subject, "thread": thread, "waits": false });
+        say(ends).await.unwrap();
+    }
+    let listed = waits(0).await;
+    assert!(
+        !listed.latest.unwrap().into_wait,
+        "it waits on nothing more"
+    );
+}
+
 /// A Task its Agent put off while it waits (ADR 0159): news still opens
 /// its Agent's turn, and it sleeps on; as the last thing it waits on
 /// ends, it comes back to its Person. One its Person put off sleeps on.
