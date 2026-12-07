@@ -67,7 +67,9 @@ the same PR.
   back `working` and `blocked`. A call is named by the command that
   ended or the program in front, stays until `terminal.seen`, and the
   same call again is no news. A shell Banda marks shows what runs in
-  front even when it was opened by name.
+  front even when it was opened by name. Once a command has run a
+  second, it says since when (`runs`), till it ends or a prompt comes:
+  one as short as `ls` moves nothing in a window.
 - **A new shell here starts where the last one was** (#1479): reopened
   once its program ended, a terminal starts in the folder its shell's
   last look saw, while that is still there.
@@ -135,6 +137,18 @@ the same PR.
     stream (`calling.ts`). What a terminal calls for while that Pane is
     looked at, the Watch lists nowhere, so a bell rung under the Person's
     eyes moves nothing in the Window.
+  - What it says it is called (`PaneProps.label`, `labelOf` in
+    `calling.ts`) carries where it stands (ADR 0161, decision 5): while
+    it calls and the Person looks elsewhere, the call's Mark, its words
+    and since when, under the name of the command that called; while it
+    works, the working Mark and how far, or since when; while a command
+    runs, since when. Its sidebar row draws the Mark in its icon's place
+    and the time or how far in its detail's, in the call's colour. Its
+    header's Mark the App draws in the Slot `pane.header` (`header.tsx`),
+    from what its Pane said (`sayLabel`, as the Slot gives the Pane
+    alone), as the Tiling draws none and only leaves its icon out. The
+    label, the look and `terminal.seen` live in a leaf beside the
+    screen (`Says`), so a title or a call draws no screen again.
   - Closing the Pane closes its terminal. Moving it to another column or
     workspace draws it again and does not.
 

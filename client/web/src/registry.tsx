@@ -7,7 +7,7 @@
  */
 import { ordered, type LinkClaim } from "@banda/ui/lib/claims"
 import { type Engine, Unreachable } from "@banda/contract"
-import { type Act, HERE, type KeptHosts } from "@banda/core"
+import { type Act, HERE, type KeptHosts, sameData } from "@banda/core"
 import type { Verb } from "@banda/ui/intents"
 import {
   type Action,
@@ -350,14 +350,7 @@ const hearing = new Set<() => void>()
  * forgets it. */
 export function sayLabel(entry: string, label: Label | null): void {
   const was = said.get(entry)
-  if (
-    label === null
-      ? !was
-      : was?.title === label.title &&
-        was.detail === label.detail &&
-        was.edits === label.edits
-  )
-    return
+  if (label === null ? !was : was && sameData(was, label)) return
   const next = new Map(said)
   if (label === null) next.delete(entry)
   else next.set(entry, label)

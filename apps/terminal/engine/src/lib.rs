@@ -39,7 +39,7 @@ use banda_kernel::{
     Call, Hands, Kind, Module, ModuleProject, Nothing, ProjectId, Refusal, Right, Stream,
 };
 use banda_look::OneFile;
-use model::{Calling, Calls, Open, Piece, Running, Servers, Size, TerminalId, Watch};
+use model::{Calls, Open, Piece, Running, Servers, Size, TerminalId, Watch};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 #[cfg(unix)]
@@ -310,18 +310,12 @@ fn count(open: &HashMap<TerminalId, Arc<Terminal>>, project: ProjectId) -> Runni
     }
 }
 
-/// `project`'s terminals that call or work, in the order of their IDs.
+/// `project`'s terminals that call, work or run a command, in the order
+/// of their IDs.
 fn calling(open: &HashMap<TerminalId, Arc<Terminal>>, project: ProjectId) -> Calls {
     let mut terminals: Vec<_> = (open.iter())
         .filter(|(_, terminal)| terminal.project == project)
-        .filter_map(|(id, terminal)| {
-            let (called, works) = terminal.calling();
-            (called.is_some() || works.is_some()).then_some(Calling {
-                terminal: *id,
-                called,
-                works,
-            })
-        })
+        .filter_map(|(id, terminal)| terminal.calling(*id))
         .collect();
     terminals.sort_by_key(|calling| calling.terminal);
     Calls { terminals }

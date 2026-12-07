@@ -229,7 +229,10 @@ export const PaneFrame = memo(function PaneFrame({
   const keyFor = useKeyLabel()
   const kind = kindOf(entry.pane.kind)
   const element = useRef<HTMLElement>(null)
-  const { title, detail, edits, Icon } = labelOf(entry.pane, useLabel(entry.id))
+  const { title, detail, edits, mark, Icon } = labelOf(
+    entry.pane,
+    useLabel(entry.id)
+  )
   // A Project of another host's is that host's engine's (ADR 0081): only
   // a kind that opens there does, on it; another says it is not there yet.
   // Its host is the one the directory says, its args' only as an
@@ -427,7 +430,10 @@ export const PaneFrame = memo(function PaneFrame({
           {(zoomed || away || kind?.header !== false) && (
             <PaneHeader
               title={title}
-              icon={item ? undefined : Icon}
+              // Its Mark stands in its icon's place while it says one, as
+              // a terminal that calls (ADR 0161, decision 5): its App
+              // draws it at the Slot's start.
+              icon={item || mark ? undefined : Icon}
               onClose={close}
               className={kind?.header === "bare" ? "border-b-0" : undefined}
             >

@@ -1355,7 +1355,9 @@ export function ThreadMark({
   current,
   className,
 }: {
-  listed: Listed
+  /** What it is the Mark of: a Thread as its App lists it, or any thing
+   * with a Mark, as a Pane that calls, by an ID of its own. */
+  listed: Pick<Listed, "id" | "mark" | "subagents">
   look?: MarkState
   doing?: MarkDoing
   /** Its `doing` has held already, as its card's words hold it. */

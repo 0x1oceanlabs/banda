@@ -14,7 +14,7 @@ use crate::calls::Calls;
 use crate::front::{Front, program_of};
 use crate::history::{Decoder, History, Since};
 use crate::marks::{Heard, Marks};
-use crate::model::{Called, Drawn, Ended, Piece, Size, Title, Works};
+use crate::model::{Calling, Drawn, Ended, Piece, Size, TerminalId, Title};
 use crate::servers::TERMINAL_VARIABLE;
 use banda_kernel::{
     ModuleProject, PANE_VARIABLE, Program, ProjectId, PtyControl, Started, Stream, project_env,
@@ -39,6 +39,10 @@ const TYPING: Duration = Duration::from_secs(5);
 /// command typed has mostly started at the first, and one whose shell is
 /// slow to start it at the second.
 const LOOKS: [Duration; 2] = [Duration::from_millis(250), Duration::from_secs(1)];
+
+/// How long a command runs before its terminal says it runs: one as short
+/// as `ls` moves nothing in a window.
+const RUNS_AFTER_MS: i64 = 1000;
 
 /// How long a program prints nothing before its prompt is taken to stand.
 const QUIET: Duration = Duration::from_millis(150);
@@ -204,6 +208,8 @@ impl Terminal {
                 });
                 let mut now = self.now.lock().unwrap();
                 let came_or_left = std::mem::replace(&mut now.program, program) != program;
+                // A command that has run a while is said to run.
+                let runs_long = runs_long(now.calls.runs);
                 let titled = match title {
                     Some(title) if now.title.as_ref() != Some(&title) => {
                         if program {
@@ -215,7 +221,7 @@ impl Terminal {
                     _ => false,
                 };
                 drop(now);
-                if came_or_left {
+                if came_or_left || runs_long {
                     self.fronts.send_replace(());
                 }
                 if titled {
@@ -284,10 +290,19 @@ impl Terminal {
         changed
     }
 
-    /// What it calls its Person for, and what its program says it does.
-    pub fn calling(&self) -> (Option<Called>, Option<Works>) {
+    /// What it, `terminal`, calls its Person for, what its program says
+    /// it does, and since when its shell's command has run a while, while
+    /// the terminal does; none where it does none of them.
+    pub fn calling(&self, terminal: TerminalId) -> Option<Calling> {
         let now = self.now.lock().unwrap();
-        (now.calls.called.clone(), now.calls.works.clone())
+        let runs = (now.calls.runs).filter(|&at| now.ended.is_none() && runs_long(Some(at)));
+        let Calls { called, works, .. } = &now.calls;
+        (called.is_some() || works.is_some() || runs.is_some()).then(|| Calling {
+            terminal,
+            called: called.clone(),
+            works: works.clone(),
+            runs,
+        })
     }
 
     /// Its Person saw it: its call is taken back.
@@ -501,4 +516,9 @@ fn shell() -> String {
 
 fn plain(error: impl std::fmt::Display) -> String {
     error.to_string()
+}
+
+/// Whether a command that started at `runs` has run a while.
+fn runs_long(runs: Option<i64>) -> bool {
+    runs.is_some_and(|at| banda_kernel::now_ms() - at >= RUNS_AFTER_MS)
 }
