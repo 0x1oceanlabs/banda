@@ -511,14 +511,15 @@ test("the Mark lives: its loops play as CSS, news plays on the clock and hands t
 
 // ADR 0099, step 3: a working Mark shows what its Agent does, as the
 // engine says it, each doing for at least 1.5 s; and stuck once its Agent
-// has said nothing for three minutes, as the list's one clock wakes for it.
+// has said nothing for three minutes, as the engine says by its own clock
+// (ADR 0169, decision 3): here after eight seconds, as the test asks it.
 test("a working Mark shows what its Agent does, and stuck once it says nothing for three minutes (ADR 0099, step 3)", async () => {
-  window = await startWindow({ look: 'mode = "dark"\n' })
+  window = await startWindow({
+    look: 'mode = "dark"\n',
+    env: { BANDA_TEST_STUCK: "8000" },
+  })
   const { page } = window
   await firstThread(page)
-  // The page's clock is moved on by hand later, its timers made anew.
-  await page.clock.install()
-  await page.reload()
   const sidebar = sidebarOf(page)
   await expect(sidebar).toBeVisible()
 
@@ -553,10 +554,9 @@ test("a working Mark shows what its Agent does, and stuck once it says nothing f
   await expect(mark).toHaveAttribute("data-doing", "read")
   await expect(mark).toHaveAttribute("data-loop", "read")
 
-  // An Agent that says nothing: at first the calm series, then, three
-  // minutes on, stuck, its eyes half closed. The other one, silent as
-  // long, is stuck too. The page's clock stays ahead of the engine's from
-  // here, so what either says next is three minutes old to it.
+  // An Agent that says nothing: at first the calm series, then, as the
+  // engine says it, stuck, its eyes half closed. The other one, silent
+  // longer, is stuck too.
   call(window, "agents.send", {
     harness: "fake",
     text: "silent 200",
@@ -566,10 +566,9 @@ test("a working Mark shows what its Agent does, and stuck once it says nothing f
     name: "Working",
   })
   await expect(silent).toHaveAttribute("data-doing", "other")
-  await page.clock.fastForward("02:30")
-  await expect(silent).toHaveAttribute("data-doing", "other")
-  await page.clock.fastForward("00:40")
-  await expect(silent).toHaveAttribute("data-doing", "stuck")
+  await expect(silent).toHaveAttribute("data-doing", "stuck", {
+    timeout: 30_000,
+  })
   await expect(silent).toHaveAttribute("data-loop", "stuck")
   await expect
     .poll(() => loopsOf(silent))
@@ -723,9 +722,14 @@ const DOINGS = [
 // window of their own over the same seconds, as
 // test-results/sidebar-m3a-doings-mock.webm.
 test("each doing the window draws live, recorded in dark and light, laid out as the approved mock's (ADR 0099, step 3)", async () => {
-  test.setTimeout(150_000)
+  test.setTimeout(240_000)
   const size = { width: 1440, height: 900 }
-  window = await startWindow({ look: 'mode = "dark"\n' })
+  // Stuck comes by the engine's clock (ADR 0169, decision 3): here after
+  // 75 s of nothing said, once the doings were recorded.
+  window = await startWindow({
+    look: 'mode = "dark"\n',
+    env: { BANDA_TEST_STUCK: "75000" },
+  })
   const { app, page, dir } = window
   await app.evaluate(
     ({ BrowserWindow }, { width, height }) =>
@@ -734,9 +738,6 @@ test("each doing the window draws live, recorded in dark and light, laid out as 
   )
   await page.setViewportSize(size)
   await firstThread(page)
-  // Stuck comes by the page's clock, moved on by hand.
-  await page.clock.install()
-  await page.reload()
   await expect(sidebarOf(page)).toBeVisible()
   for (const [, , , text] of DOINGS)
     call(window, "agents.send", { harness: "fake", text, settings: null })
@@ -856,9 +857,10 @@ test("each doing the window draws live, recorded in dark and light, laid out as 
     await mode("light")
     await hold(6000)
     await picture("doings-light")
-    // Three minutes on, every Agent that said nothing is stuck.
-    await page.clock.fastForward("03:10")
-    await expect(markOf("silent 600")).toHaveAttribute("data-doing", "stuck")
+    // Its time on, every Agent that said nothing is stuck.
+    await expect(markOf("silent 600")).toHaveAttribute("data-doing", "stuck", {
+      timeout: 120_000,
+    })
     await expect(page.locator("aside [data-news]")).toHaveCount(0, {
       timeout: 5000,
     })

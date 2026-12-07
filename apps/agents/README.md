@@ -558,6 +558,18 @@ PR.
   of the Person's on its way and just heard (`sent.ts`, `marked` in
   `list.ts`), so the row moves under the click. That rule also serves an
   engine that says none, with `counted.json` holding the two equal.
+- **What a Task at work shows.** A usage limit that holds it, that it
+  said nothing for three minutes, that its Harness compacts, or what
+  its turn does: the first that holds, said once, in `doing.rs`
+  (`shows`, pure: what the turn does and the time in; ADR 0169,
+  decisions 1 and 3). `agents.doing` and a listed Task carry it
+  (`shows`), and the clock is the engine's: the turn's own loop wakes
+  as its silence comes to three minutes and says it stuck
+  (`Doings::tire`), so a window keeps no clock for it. The window
+  draws it (`doesOf` in `client/ui/src/status.ts`), and works it out
+  by its own clock only for an engine that says none.
+  `BANDA_TEST_STUCK=<ms>` shortens the three minutes, for the
+  end-to-end tests.
 - **An Agent's Steps** for its turn are one entry whose steps follow the
   Harness: each plan it sends replaces the steps, and an empty one clears
   them. A new turn's plan is a new entry. Codex in plan mode writes its

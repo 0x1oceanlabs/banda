@@ -122,6 +122,9 @@ use touching::Touching;
 use ts_rs::TS;
 use visuals::{Inlined, Visuals};
 
+/// How long a turn at work says nothing before it shows stuck.
+const STUCK: Duration = Duration::from_millis(doing::STUCK.unsigned_abs());
+
 /// The module's settings file in `~/.config/banda` (ADR 0016): how
 /// messages are sent and what a new Thread starts with, which the look
 /// resolves for the window. How a new Thread starts, the menu of each
@@ -167,6 +170,7 @@ pub struct Agents {
     offers: Arc<offers::Offers>,
     idle: Duration,
     quiet: Duration,
+    stuck: Duration,
     pipe: Option<Pipe>,
     /// The count each running turn holds one of: the engine's, which keeps
     /// its machine awake while it is above nothing (ADR 0097).
@@ -293,6 +297,7 @@ impl Agents {
             live: Arc::new(Live::new(
                 IDLE,
                 between::QUIET,
+                STUCK,
                 None,
                 working.clone(),
                 offers.clone(),
@@ -301,6 +306,7 @@ impl Agents {
             offers,
             idle: IDLE,
             quiet: between::QUIET,
+            stuck: STUCK,
             pipe: None,
             working,
             bytes: Bytes::new(),
@@ -390,10 +396,17 @@ impl Agents {
         Self { quiet, ..self }.live_again()
     }
 
+    /// Shows a turn at work stuck after `stuck` with nothing said,
+    /// instead of three minutes: a test's clock.
+    pub fn stuck_after(self, stuck: Duration) -> Self {
+        Self { stuck, ..self }.live_again()
+    }
+
     fn live_again(mut self) -> Self {
         self.live = Arc::new(Live::new(
             self.idle,
             self.quiet,
+            self.stuck,
             self.pipe.clone(),
             self.working.clone(),
             self.offers.clone(),

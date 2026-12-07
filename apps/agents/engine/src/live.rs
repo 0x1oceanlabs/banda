@@ -260,12 +260,14 @@ impl Turns {
 
 impl Live {
     /// Hosts let go after `idle` with nothing to do; a turn the Agent
-    /// went on with by itself ends after `quiet` with nothing said; each
+    /// went on with by itself ends after `quiet` with nothing said, and
+    /// one at work shows stuck after `stuck` with nothing said; each
     /// session gets `banda mcp` through `pipe`; each turn counts in
     /// `working` while it runs.
     pub fn new(
         idle: Duration,
         quiet: Duration,
+        stuck: Duration,
         pipe: Option<Pipe>,
         working: Working,
         offers: Arc<crate::offers::Offers>,
@@ -279,7 +281,9 @@ impl Live {
             pipe,
             passes: Mutex::default(),
             touches: Arc::default(),
-            doings: Arc::default(),
+            doings: Arc::new(Doings::stuck_after(
+                i64::try_from(stuck.as_millis()).unwrap_or(i64::MAX),
+            )),
             working,
             holds: Mutex::default(),
             offers,
@@ -882,6 +886,7 @@ mod tests {
         Arc::new(Live::new(
             Duration::from_secs(60),
             Duration::from_secs(60),
+            Duration::from_secs(180),
             None,
             working,
             Arc::default(),

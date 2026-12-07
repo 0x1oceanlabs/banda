@@ -10,7 +10,7 @@
 import type { ComponentType, ReactNode } from "react"
 import type { LucideIcon } from "lucide-react"
 import type { Engine, JsonValue, ProjectId } from "@banda/contract"
-import type { ChangedLines, Doing, Stands } from "@banda/contract/agents"
+import type { ChangedLines, Doing, Shows, Stands } from "@banda/contract/agents"
 import type { Pull } from "@banda/contract/pulls"
 import {
   type PaneDevice,
@@ -378,6 +378,11 @@ export type Listed = {
   /** When a usage limit the work that runs now waits on lets it go on,
    * in milliseconds since the epoch. */
   limitUntil?: number
+  /** What of all that its Mark shows, as its engine says by its own
+   * clock (ADR 0169, decisions 1 and 3): `doesOf` reads it. None from an
+   * engine that does not say it, and of what is no Task: then `doesOf`
+   * works it out, by the window's clock. */
+  shows?: Shows
   /** How many lines its last work that ended added and removed in files,
    * which its card shows as "+38 −9" (ADR 0098, decision 8). None when
    * that work changed no line. */
