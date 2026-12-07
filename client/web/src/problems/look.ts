@@ -10,7 +10,9 @@
  * Project in front may be another machine's.
  */
 import type { Engine, ProjectId, ProjectSummary } from "@banda/contract"
+import { toast } from "@banda/ui/components/sonner"
 import { openProjects } from "@banda/ui/lib/projects"
+import { problem } from "@banda/ui/lib/words"
 
 /** What `new.task@1` is given to look into a Problem: its Project, and
  * what it asks. */
@@ -33,7 +35,8 @@ export function lookInto(
 
 /** Looks into a Problem as it is clicked, by asking `run` for a new
  * Task: nothing is read before. `engine` is the machine's that keeps it,
- * and `machine` its No Project. */
+ * and `machine` its No Project. What stops it, as a Problem that machine
+ * does not keep, the Person reads in a toast, the engine's words. */
 export function lookingInto(
   engine: Engine,
   machine: ProjectId,
@@ -43,12 +46,12 @@ export function lookingInto(
     void Promise.all([
       engine.call("problems.problem", { fingerprint }),
       engine.call("projects.list", {}),
-    ])
-      .then(([report, projects]) =>
+    ]).then(
+      ([report, projects]) =>
         run(
           "new.task@1",
           lookInto(fingerprint, report.checkout, projects, machine)
-        )
-      )
-      .catch(() => undefined)
+        ),
+      (error: unknown) => toast.error(problem(error, "Look into it"))
+    )
 }
