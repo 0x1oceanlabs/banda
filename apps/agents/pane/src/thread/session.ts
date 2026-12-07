@@ -48,7 +48,7 @@ import { useThread } from "./live-thread"
 import { settledTurn } from "../list/marks"
 import { useImageReader } from "../entries/parts/MessageImages"
 import { base64Of, dataUrl } from "../composer/images"
-import type { QueueActions } from "./Queue"
+import { queueActions, steerable, waiting } from "./queued"
 import { mark, type PersonMark } from "../list/sent"
 import { type WhenPresent, whenPresent } from "./presence"
 import { useLooking } from "./looking"
@@ -61,8 +61,6 @@ import {
   DEFAULT_SETTINGS,
   proposedPlan,
   sent,
-  steerable,
-  waiting,
   working,
 } from "./state"
 
@@ -694,36 +692,13 @@ export function useThreadSession({
         )
       )
       .then((forked) => forked && update({ ...forked, harness }))
-  const queue: QueueActions = {
-    onSendNow: ({ turn }) =>
-      void acting.act(
-        named("Send now", () =>
-          engine.command("agents.steer", { turn: turn.id }, project)
-        )
-      ),
-    onEdit: async ({ turn }, text) =>
-      (await acting.act(
-        named("your edit", () =>
-          engine.command("agents.edit", { turn: turn.id, text }, project)
-        )
-      )) !== undefined,
-    onRemove: ({ turn }) =>
-      void acting.act(
-        named("Remove", () =>
-          engine.command("agents.withdraw", { turn: turn.id }, project)
-        )
-      ),
-    editing,
-    onEditing: setEditing,
-    onContinue: () => {
-      if (thread === null) return
-      void acting.act(
-        named("Continue", () =>
-          engine.command("agents.resume", { thread }, project)
-        )
-      )
-    },
-  }
+  const queue = queueActions(
+    engine,
+    project,
+    thread,
+    (what, run) => acting.act(named(what, run)),
+    { editing, onEditing: setEditing }
+  )
 
   // The Copy the Thread works in, by its name (ADR 0145).
   const worksIn = state?.copy

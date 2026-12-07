@@ -3,7 +3,8 @@ import type { Subagent, TurnView } from "@banda/contract/agents"
 import { expect, test } from "vitest"
 import { event, person, subagent } from "../testing"
 import { delegations, laneThread } from "./beside"
-import { apply, EMPTY, NOTHING, steerable } from "./state"
+import { steerable } from "./queued"
+import { apply, EMPTY, NOTHING } from "./state"
 import {
   awaiting,
   did,

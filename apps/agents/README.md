@@ -202,7 +202,9 @@ PR.
   turn forks or is gone back to turns for every turn at once, so the Pane
   works those two out, and the checkpoints hold it to the engine. The
   Pane applies the fact and works out nothing else, but for a Task whose
-  engine is from before and says none (decision 4).
+  engine is from before and says none (decision 4). In the Pane the queue is
+  one module, `thread/queued.ts`: which messages wait, whether one sent
+  now reaches the Agent, and the commands on one that waits.
 - **The Agent can go on by itself between turns**, as Claude Code does when
   a background task it started ends or a wakeup fires. Each session that
   ran a turn has a listener (`between.rs`): what the session says then
