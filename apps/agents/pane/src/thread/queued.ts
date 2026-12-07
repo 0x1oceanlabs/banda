@@ -48,8 +48,11 @@ export function steerable(state: ThreadState): boolean {
  * Continue; with none of these, it is only Queued. */
 export function whyWaits(
   now: Now | undefined,
+  held: boolean,
   name: string
 ): { word: string; title: string } | undefined {
+  // The engine says a held queue as `stopping` too: Continue says it.
+  if (held) return undefined
   if (now === "asks")
     return {
       word: "Waits for your answer",
