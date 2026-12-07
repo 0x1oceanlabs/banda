@@ -87,7 +87,7 @@
     }
   ],
   "sources": [],
-  "watches": 0,
+  "watches": 1,
   "bar": [
     {
       "id": "terminal.ports",

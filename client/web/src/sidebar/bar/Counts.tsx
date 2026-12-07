@@ -34,7 +34,8 @@ import {
 import { type Here, useHere } from "@banda/core/react"
 import { cn } from "@banda/ui/lib/utils"
 import type { Widget, WidgetProps } from "@banda/ui/module"
-import { useState } from "react"
+import type { Lists } from "@banda/ui/pane"
+import { useMemo, useState } from "react"
 import { useLookSidebar } from "../../look"
 import { SmallInbox } from "./SmallInbox"
 import type { SidebarInput } from "../model/drawn"
@@ -58,12 +59,17 @@ function colourOf(mark: MarkState, color: boolean): string {
 
 /** Whether the Sidebar shows: with it, the counts say the same. */
 const sidebarOf = (here: Here) => here.sidebar
-/** The one thing the Pane in focus shows, and its Project, each a word:
- * a move of the focus that keeps them, or between Panes that show none,
- * draws the counts not. */
-const aheadThingOf = (here: Here) => here.pane?.subject
-const aheadProjectOf = (here: Here) =>
-  here.pane?.subject ? here.pane.project : undefined
+/** The title of the Agent's Thread the Pane in focus shows, of what
+ * every App `lists`: a word, so a move of the focus that keeps it, or
+ * between Panes that show none, as two terminals, draws the counts not. */
+const aheadOf =
+  (lists: Lists) =>
+  (here: Here): string | undefined => {
+    const pane = here.pane
+    if (pane?.subject === undefined) return undefined
+    const row = lists[pane.project]?.find((one) => one.id === pane.subject)
+    return row?.agent !== undefined ? row.title : undefined
+  }
 
 /** The sidebar's Inbox, as the counts read it: whatever tab the list
  * shows, its counts are the same. */
@@ -78,15 +84,10 @@ export function useYourTurn(projects: readonly ProjectSummary[]): number {
 /** The counts, as the top of this file says. */
 function Counts({ engine, projects }: WidgetProps) {
   const sidebarShown = useHere(sidebarOf)
-  const aheadProject = useHere(aheadProjectOf)
-  const aheadThing = useHere(aheadThingOf)
   const look = useLookSidebar()
   // What the sidebar draws says the counts, so they say what it says.
   const { drawn, lists } = useDrawn(projects, look, INBOX)
-  const aheadRow = aheadProject
-    ? lists[aheadProject]?.find((listed) => listed.id === aheadThing)
-    : undefined
-  const current = aheadRow?.agent !== undefined ? aheadRow : undefined
+  const ahead = useHere(useMemo(() => aheadOf(lists), [lists]))
   const settings = look.bar
   // The counts in `[bar] counts`' order; a count of none is left out.
   const tallies = settings.counts.flatMap((count) =>
@@ -116,9 +117,9 @@ function Counts({ engine, projects }: WidgetProps) {
   const words = tallies.map((t) => `${t.count} ${WORDS[t.of]}`).join(" · ")
   return (
     <SmallInbox engine={engine} working={working} label={words}>
-      {current && !sidebarShown && (
+      {ahead !== undefined && !sidebarShown && (
         <span className="max-w-40 truncate border-r border-border pr-2.5 font-medium text-foreground">
-          {current.title}
+          {ahead}
         </span>
       )}
       {tallies.map((t) => (

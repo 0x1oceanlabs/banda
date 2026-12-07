@@ -9,7 +9,7 @@ import { FILES_FILE } from "@banda/contract/files"
 import { aboutOf, tomlOf } from "@banda/contract/settings"
 import { fileNow } from "@banda/ui/lib/look"
 import { actInScope } from "@banda/ui/hooks/use-scope"
-import { defineModule, scoped, takes } from "@banda/ui/module"
+import { defineModule, itemOf, scoped, takes } from "@banda/ui/module"
 import { FolderIcon } from "lucide-react"
 import { filePane, openFile, peekFile } from "./FilePane"
 import { FILES, KEYS } from "./keys"
@@ -39,8 +39,12 @@ export const files = defineModule({
         const asked = typeof args.project === "string" ? args.project : null
         const project = (asked as ProjectId | null) ?? at?.project
         const dir = typeof args.dir === "string" ? args.dir : ""
-        // Opened from a Thread, it marks and follows that Thread's turns.
-        const thread = at?.project === project ? at?.subject : undefined
+        // Opened from a Thread, it marks and follows that Thread's turns:
+        // the Task the Pane in focus shows, and no other thing a Pane
+        // shows, as a terminal.
+        const shown = itemOf(window)
+        const thread =
+          shown && shown.project === project ? shown.listed.id : undefined
         // Beside a Pane in a Copy, the Project's folder asked for is the
         // Copy's (ADR 0145, decision 10), which the Pane names once read.
         const copy = at?.project === project ? at?.copy : undefined

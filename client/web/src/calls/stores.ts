@@ -12,7 +12,7 @@
  */
 import { createContext, useCallback, useContext } from "react"
 import type { ProjectId } from "@banda/contract"
-import { works } from "@banda/ui/components/banda-mark"
+import { loudest, works } from "@banda/ui/components/banda-mark"
 import { type Readable, sameData, Store, useStore } from "@banda/core/react"
 import {
   type Attention,
@@ -40,11 +40,20 @@ export type Calls = {
 }
 
 export type Stores = {
+  /** The Tasks the Apps list. */
   items: Store<Lists>
+  /** What the Apps list that is no Task (`Listed.task`): the open Panes
+   * that call, as a terminal (ADR 0161). Only the calls read it, so
+   * nothing that lists Tasks takes one. */
+  panes: Store<Lists>
   calls: Store<Calls>
-  /** What each host's Watches listed last, by its name, this machine's as
-   * `HERE`: `items` merges them. */
+  /** The Tasks each host's Watches listed last, by its name, this
+   * machine's as `HERE`: `items` merges them. */
   hosts: Map<string, Lists>
+  /** What each host's Watches listed last that is no Task, so no reader
+   * of a host's Tasks counts it: `panes` merges them. None of a host out
+   * of reach, whose Panes no look reaches. */
+  beside: Map<string, Lists>
   /** The other hosts out of the Window's reach since they last listed,
    * whose lists stand marked as last heard (`markAway`), until their
    * Watches list again. */
@@ -86,8 +95,10 @@ export const HERE = "this"
 export function newStores(now = Date.now()): Stores {
   return {
     items: new Store<Lists>({}),
+    panes: new Store<Lists>({}),
     calls: new Store<Calls>({ attention: QUIET, now, list: [] }),
     hosts: new Map(),
+    beside: new Map(),
     away: new Set(),
     moved: new Store<readonly Moved[]>([]),
   }
@@ -142,13 +153,29 @@ function mergedLists(hosts: ReadonlyMap<string, Lists>): Lists {
  * every other host's, another host's marked as that host's (`onHost`). */
 export function takeLists(stores: Stores, lists: Lists, host = HERE): void {
   const placed = host === HERE ? lists : onHost(lists, host)
-  stores.hosts.set(host, placed)
+  // The Tasks, and apart what is none (`Listed.task`): each Project in
+  // both, so both are the same host's.
+  const tasks: Record<ProjectId, readonly Listed[]> = {}
+  const rest: Record<ProjectId, readonly Listed[]> = {}
+  for (const [key, listed] of Object.entries(placed)) {
+    tasks[key as ProjectId] = listed.filter((one) => one.task !== false)
+    rest[key as ProjectId] = listed.filter((one) => one.task === false)
+  }
+  stores.hosts.set(host, tasks)
+  stores.beside.set(host, rest)
   stores.away.delete(host)
   merge(stores)
 }
 
-/** The items again, as every host listed last. */
-function merge({ items, hosts }: Stores): void {
+/** The items again, as every host listed last, and what is no Task
+ * first, so what hears the items reads both new. */
+function merge({ items, panes, hosts, beside }: Stores): void {
+  // Only the Projects where one calls, so lists of Tasks alone change
+  // nothing here, and the calls are told of once.
+  const calling = Object.fromEntries(
+    Object.entries(mergedLists(beside)).filter(([, listed]) => listed.length)
+  )
+  panes.set(keptLists(panes.get(), calling))
   items.set(keptLists(items.get(), mergedLists(hosts)))
 }
 
@@ -167,6 +194,9 @@ export function markAway(stores: Stores, names: readonly string[]): void {
     if (name === HERE || !said || stores.away.has(name)) continue
     stores.away.add(name)
     stores.hosts.set(name, withAll(said, { away: true }))
+    // A Pane that called there calls no one meanwhile: no look reaches
+    // it, so nothing could take its call back.
+    stores.beside.delete(name)
     marked = true
   }
   if (marked) merge(stores)
@@ -206,6 +236,7 @@ export function dropHost(stores: Stores, host: string): void {
   if (host === HERE || !stores.hosts.has(host)) return
   takeLists(stores, {}, host)
   stores.hosts.delete(host)
+  stores.beside.delete(host)
 }
 
 /** What this machine lists, without the other hosts': what Quit and a
@@ -225,9 +256,12 @@ const soonest = (a?: number, b?: number) =>
  * again as the lists change, as the next Later wakes by its time, and as
  * a Thread at work gets stuck (`nextStuck`), and only then. The calls are
  * set anew after every change of the items, so what reads both may listen
- * to the calls alone, and hears once, with both new. Returns how to stop.
+ * to the calls alone, and hears once, with both new. A Pane that calls
+ * and is no Task calls as one: the bar's Mark shows it among the loudest
+ * (ADR 0161, decision 6), and its count stays the Tasks'. Returns how to
+ * stop.
  */
-export function followCalls({ items, calls }: Stores): () => void {
+export function followCalls({ items, panes, calls }: Stores): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined
   const work = (now: number) => {
     clearTimeout(timer)
@@ -235,10 +269,15 @@ export function followCalls({ items, calls }: Stores): () => void {
     // The bar's Mark stays the same object while it says the same, so
     // the bar is not drawn again for each change of the lists.
     const was = calls.get().attention
-    const attention = attentionOf(lists, now)
+    const tasks = attentionOf(lists, now)
+    const beside = callsOf(panes.get(), now)
+    const attention = {
+      ...tasks,
+      mark: loudest([tasks.mark, ...beside.map((call) => call.chime)]),
+    }
     calls.set({
       now,
-      list: callsOf(lists, now),
+      list: [...callsOf(lists, now), ...beside],
       attention:
         was.mark === attention.mark && was.waiting === attention.waiting
           ? was
@@ -250,9 +289,10 @@ export function followCalls({ items, calls }: Stores): () => void {
       timer = setTimeout(() => work(Date.now()), wakeAfter(next))
   }
   work(calls.get().now)
-  const stop = items.subscribe(() => work(calls.get().now))
+  const again = () => work(calls.get().now)
+  const stops = [items.subscribe(again), panes.subscribe(again)]
   return () => {
-    stop()
+    for (const stop of stops) stop()
     clearTimeout(timer)
   }
 }
@@ -280,6 +320,14 @@ export function itemsOf({ items, calls }: Stores): Readable<Lists> {
     },
   }
 }
+
+/** What calls the Person now, as code outside React reads it
+ * (`WindowApi.calls`): heard after each change of the items, with what
+ * calls and the items both new. */
+export const callingOf = ({ calls }: Stores): Readable<readonly Call[]> => ({
+  get: () => calls.get().list,
+  subscribe: calls.subscribe,
+})
 
 /** What `project`'s Apps list as `thing` in `lists`, if they list it. */
 export function itemIn(

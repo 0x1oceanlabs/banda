@@ -9,6 +9,7 @@ import { TerminalIcon } from "lucide-react"
 import { ServersWidget } from "./Servers"
 import { TERMINAL } from "./scopes"
 import { NEW_TERMINAL, terminalPane } from "./TerminalPane"
+import { terminalWatch } from "./TerminalWatch"
 
 export { terminalPane }
 export type { Done, TerminalArgs } from "./TerminalPane"
@@ -17,6 +18,7 @@ export const terminal = defineModule({
   id: "terminal",
   engine: true,
   panes: [terminalPane],
+  watches: [terminalWatch],
   actions: [
     {
       id: "terminal.new",

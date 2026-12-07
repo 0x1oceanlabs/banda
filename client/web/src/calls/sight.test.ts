@@ -238,6 +238,14 @@ test("Alt+U goes to the next call below, in the sidebar's order, and round", () 
   // A call the sidebar lists nowhere comes last.
   expect(nextCall([call("t9", "asking", 0)], order, "s:t4")?.about).toBe("t9")
   expect(nextCall([], order)).toBeUndefined()
+  // Those it lists nowhere, as two terminals, the one that called first
+  // first: each is reached from the other while it still calls.
+  const beside = [...calling, call("x2", "failed", 7), call("x1", "done", 3)]
+  expect(nextCall(beside, order, "s:t4")?.about).toBe("x1")
+  expect(nextCall(beside, order, "s:x1")?.about).toBe("x2")
+  expect(nextCall(beside, order, "s:x2")?.about).toBe("t1")
+  // The one that calls alone has no next.
+  expect(nextCall([call("x1", "done", 3)], order, "s:x1")).toBeUndefined()
   // By the Pane in focus: the Thread it shows, or none.
   expect(
     callAfter(calling, order, { project: "s", subject: "t2" })?.about

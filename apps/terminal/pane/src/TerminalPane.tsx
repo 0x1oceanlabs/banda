@@ -45,6 +45,7 @@ import {
   TerminalIcon,
 } from "lucide-react"
 import { Ahead, LOST } from "./ahead"
+import { looking, useCalledSince } from "./calling"
 import { forgetRuns, heardRuns, idle } from "./idle"
 import { Input } from "./input"
 import { outsideOf, type Target, targetOf } from "./links"
@@ -52,6 +53,7 @@ import { type MenuAt, TerminalMenu } from "./TerminalMenu"
 import { onThemeChange, useFile } from "@banda/ui/lib/look"
 import { cursorOf, fontOf, themeOf } from "./theme"
 import { ZoomBadge } from "@banda/ui/components/zoom-badge"
+import { useInFront } from "@banda/ui/hooks/use-in-front"
 import { useScope } from "@banda/ui/hooks/use-scope"
 import { useZoom, zoomHandlers } from "@banda/ui/hooks/use-zoom"
 import { TERMINAL } from "./scopes"
@@ -137,6 +139,9 @@ export const terminalPane = definePane<TerminalArgs>({
   // A line typed once is not what the Pane is: forgetting it keeps the
   // Pane, and its program.
   identity: (args) => ({ ...args, typed: null, line: null }),
+  // Its terminal, as the terminal's Watch lists one that calls (ADR
+  // 0161): a Person who looks at the Pane sees it.
+  shows: (args) => args.terminal ?? null,
   icon: TerminalIcon,
   inCopy: true,
   start: NEW_TERMINAL,
@@ -364,6 +369,17 @@ function Screen({
   const heardLink = useEffectEvent(followed)
   const hint = useEffectEvent(hinted)
   const paneOf = useEffectEvent(() => (pane === undefined ? {} : { pane }))
+  // A Person who looks at the terminal, its Pane focused in the window in
+  // front, sees what it calls for, which takes the call back (ADR 0161,
+  // decision 1): a bell rung under their eyes calls no one. Each call
+  // anew, by when it began.
+  const called = useCalledSince(engine, project, terminal)
+  const looks = useInFront() && focused
+  useEffect(() => (looks ? looking(terminal) : undefined), [looks, terminal])
+  useEffect(() => {
+    if (called === undefined || !looks) return
+    engine.call("terminal.seen", { terminal }, { project }).catch(() => {})
+  }, [called, looks, engine, project, terminal])
   // What runs in front, last heard: where the paths it prints start.
   const front = useRef<Title>(undefined)
   // Where a link goes, from where the program is now.

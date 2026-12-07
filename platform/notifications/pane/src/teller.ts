@@ -8,8 +8,8 @@
 import type { ProjectId } from "@banda/contract"
 import { toast } from "@banda/ui/components/sonner"
 import type { Thing, WindowApi } from "@banda/ui/module"
-import type { Call, Lists, PaneState } from "@banda/ui/pane"
-import { callsOf, hostsAway } from "@banda/ui/status"
+import type { Call, PaneState } from "@banda/ui/pane"
+import { hostsAway } from "@banda/ui/status"
 import { type Chime, player } from "@banda/ui/sound"
 import { type Desktop, desktopOf } from "./desktop"
 import { keep } from "./recent"
@@ -73,8 +73,12 @@ export function startTelling(
     elsewhere: window.elsewhere(),
   })
 
-  const withdraw = (keys: Iterable<string>) => {
+  // Takes back what was told of each of `keys`, and what still gathers:
+  // one that stops calling, or is looked at, before the moment ends is
+  // not told.
+  const withdraw = (keys: readonly string[]) => {
     const had = summarized.size
+    gathered = gathered.filter((call) => !keys.includes(call.key))
     for (const key of keys) {
       if (toasted.delete(key)) toast.dismiss(key)
       if (noticed.delete(key)) desktop?.withdraw(key)
@@ -200,14 +204,12 @@ export function startTelling(
   // while the call may still wait for them, as a Question does. One still
   // gathered is not told, though they look away before the moment ends,
   // as two quick Alt+U go to it and on.
-  const seen = () => {
-    const looked = lookedAt(calling, window.here.get()).map((call) => call.key)
-    gathered = gathered.filter((call) => !looked.includes(call.key))
-    withdraw(looked)
-  }
+  const seen = () =>
+    withdraw(lookedAt(calling, window.here.get()).map((call) => call.key))
 
-  const heard = (lists: Lists) => {
-    const now = callsOf(lists)
+  const heard = () => {
+    const lists = window.items.get()
+    const now = window.calls.get()
     const { fresh, gone } = newsOf(calling, now)
     calling = now
     const projects = new Set(Object.keys(lists))
@@ -229,10 +231,11 @@ export function startTelling(
     timer ??= setTimeout(() => void tellNews(), GATHER)
   }
 
-  heard(window.items.get())
+  heard()
   const stops = [
     clickToasts(),
-    window.items.subscribe(() => heard(window.items.get())),
+    // Set anew after each change of the lists, so it hears once.
+    window.calls.subscribe(heard),
     // Where the Person is changes what they look at.
     window.here.subscribe(seen),
     // A click on a notice brings the window to the front and goes there;

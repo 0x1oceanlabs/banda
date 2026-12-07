@@ -119,11 +119,16 @@ export function nextCall(
   here?: string
 ): Call | undefined {
   const sorted = byOrder(
-    calling.filter((call) => call.key !== here),
+    calling,
     order,
     (call) => call.key,
     (a, b) => a.since - b.since
   )
+  // From one that calls itself, the one after it: so each of those the
+  // sidebar lists nowhere, as two terminals, is reached in its turn.
+  const own = sorted.findIndex((call) => call.key === here)
+  if (own >= 0)
+    return sorted.length > 1 ? sorted[(own + 1) % sorted.length] : undefined
   const at = placeIn(order)
   const from = here === undefined ? -1 : at(here)
   return sorted.find((call) => at(call.key) > from) ?? sorted[0]

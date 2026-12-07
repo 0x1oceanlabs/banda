@@ -11,7 +11,7 @@ import { HostsContext, useEngineOf, usePaneOn } from "@banda/core/react"
 import { device } from "../boot"
 import { quiet } from "../calls/quiet"
 import { besideOf, callAfter } from "../calls/sight"
-import { itemsOf, type Stores, workingHere } from "../calls/stores"
+import { callingOf, itemsOf, type Stores, workingHere } from "../calls/stores"
 import { elsewhere } from "../devices/elsewhere"
 import type { useLookDrawer } from "../look"
 import { lookingInto } from "../problems/look"
@@ -108,6 +108,7 @@ export function useParts({
   // A Pane picked opens on the host its Project is on (ADR 0081).
   const paneOn = usePaneOn()
   const [items] = useState(() => itemsOf(stores))
+  const [calling] = useState(() => callingOf(stores))
   const parts = useSteady<Parts>({
     change,
     home,
@@ -126,6 +127,7 @@ export function useParts({
       return at && { project: at.project, right: at.from ? at.right : null }
     },
     items,
+    calls: calling,
     sight: (thing) =>
       sightNow(thing, drawnNow(), awayNow.current, zoomed !== undefined),
     // The one answer to `pane.pick` (ADR 0087, decision 7): the Tiling
