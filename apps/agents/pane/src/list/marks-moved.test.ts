@@ -165,9 +165,20 @@ test("the frozen rule archives what the window's showed archived, and no more", 
                   },
                 })
               }
+  // The row as the engine's word makes it now (ADR 0169): the old rule
+  // only asked whether it works or asks.
+  const stands = (thread: ListedThread): ListedThread["stands"] =>
+    thread.latest?.state === "running"
+      ? { stand: "working" }
+      : thread.asking.length > 0
+        ? { stand: "turn", calls: "asking" }
+        : { stand: "open" }
   const live = ({ thread, old }: (typeof cases)[number]) =>
     wasArchived(
-      listedOf({ ...thread, seen: old.seen[thread.id] }, "fake"),
+      listedOf(
+        { ...thread, seen: old.seen[thread.id], stands: stands(thread) },
+        "fake"
+      ),
       old.says[thread.id],
       old.before
     )

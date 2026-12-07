@@ -13,6 +13,14 @@ const thread = (more: Partial<ListedThread> = {}): ListedThread => ({
   ...more,
 })
 
+// Where its engine says a Task stands (ADR 0169): its row's mark is made
+// of it, so each case says it as the engine would.
+const WORKS = { stand: "working" } as const
+const OPEN = { stand: "open" } as const
+const ASKS = { stand: "turn", calls: "asking" } as const
+const DONE = { stand: "turn", calls: "done" } as const
+const FAILED = { stand: "turn", calls: "failed" } as const
+
 test("a quiet Thread lists its title, Harness, Agent and what it was asked", () => {
   const listed = listedOf(
     thread({ message: "fix the form\nand more" }),
@@ -40,20 +48,21 @@ test("a Thread an Agent started names its parent; one its Person started names n
 
 test("a listed thread says who asks: only the first Question's sub-agent", () => {
   const asks = (asking: ListedThread["asking"]) =>
-    listedOf(thread({ asking }), "Claude").asker
+    listedOf(thread({ asking, stands: ASKS }), "Claude").asker
   const reviewer = { item: "q1", title: "pnpm vitest", asker: "Reviewer" }
   const own = { item: "q2", title: "Run npm test?" }
   expect(asks([reviewer, own])).toBe("Reviewer")
   expect(asks([own, reviewer])).toBeUndefined()
-  expect(listedOf(thread({ asking: [own] }), "Claude")).not.toHaveProperty(
-    "asker"
-  )
+  expect(
+    listedOf(thread({ asking: [own], stands: ASKS }), "Claude")
+  ).not.toHaveProperty("asker")
 })
 
 test("a Thread that asks says what it asks", () => {
   const asking = thread({
     latest: { turn: "u1", state: "running", began: 3 },
     asking: [{ item: "q1", title: "Run npm test?" }],
+    stands: ASKS,
   })
   expect(listedOf(asking, "Claude")).toMatchObject({
     mark: "asking",
@@ -69,6 +78,7 @@ test("a Thread at work lists what it does, in the window's words (ADR 0099, deci
     stepped: 6,
     compacting: true,
     limit_until: 9000,
+    stands: WORKS,
   })
   expect(listedOf(working, "Claude")).toMatchObject({
     mark: "working",
@@ -106,35 +116,40 @@ test("a Thread lists how many lines its last turn that ended changed, and nothin
     waits: true,
   })
   expect(listedOf(thread(), "Claude")).not.toHaveProperty("plan")
-  // Where `agents.toml` holds it, a step that waits holds the Task and
-  // its row says what the step needs (decision 6); else neither.
-  const held = listedOf(planned, "Claude", undefined, true)
-  expect([held.held, held.calls]).toEqual([true, "Read #1"])
-  const free = listedOf(planned, "Claude")
-  expect([free.held, free.calls]).toEqual([undefined, undefined])
+  // Where its engine holds it by a step that waits, its row says what
+  // the step needs (decision 6); open, it says nothing.
+  const held = { stand: "turn", calls: "held" } as const
+  expect(listedOf({ ...planned, stands: held }, "Claude").calls).toBe("Read #1")
+  expect(listedOf({ ...planned, stands: OPEN }, "Claude").calls).toBeUndefined()
 })
 
 test("a failed Thread says why, or that it failed", () => {
   const failed = (reason?: string) =>
-    thread({ latest: { turn: "u1", state: "failed", began: 3, reason } })
+    thread({
+      latest: { turn: "u1", state: "failed", began: 3, reason },
+      stands: FAILED,
+    })
   expect(listedOf(failed("Sign in to Codex"), "").calls).toBe(
     "Sign in to Codex"
   )
   expect(listedOf(failed(), "").calls).toBe(NO_REASON)
-  expect(listedOf({ ...failed(), seen: "u1" }, "").calls).toBeUndefined()
+  const seen = { ...failed(), seen: "u1", stands: OPEN }
+  expect(listedOf(seen, "").calls).toBeUndefined()
 })
 
 test("a done Thread says what its Agent told of its turn, once it is unseen", () => {
   const done = (note?: string) =>
-    thread({ latest: { turn: "u1", state: "done", began: 3, note } })
+    thread({
+      latest: { turn: "u1", state: "done", began: 3, note },
+      stands: DONE,
+    })
   expect(listedOf(done("PR #470 is open"), "")).toMatchObject({
     mark: "done",
     calls: "PR #470 is open",
   })
   expect(listedOf(done(), "").calls).toBeUndefined()
-  expect(
-    listedOf({ ...done("PR #470 is open"), seen: "u1" }, "").calls
-  ).toBeUndefined()
+  const seen = { ...done("PR #470 is open"), seen: "u1", stands: OPEN }
+  expect(listedOf(seen, "").calls).toBeUndefined()
 })
 
 test("what it was asked shows only when it says more than the title", () => {
@@ -172,6 +187,7 @@ test("a toast answers a Question by its choices, and a failed turn by trying aga
   const asking = thread({
     latest: { turn: "u1", state: "running", began: 3 },
     asking: [{ item: "q1", title: "Run npm test?", choices }],
+    stands: ASKS,
   })
   expect(listedOf(asking, "", "p").answers).toEqual([
     {
@@ -189,6 +205,7 @@ test("a toast answers a Question by its choices, and a failed turn by trying aga
   const form = thread({
     latest: { turn: "u1", state: "running", began: 3 },
     asking: [{ item: "q1", title: "Which?" }],
+    stands: ASKS,
   })
   expect(listedOf(form, "", "p").answers).toBeUndefined()
 
@@ -200,6 +217,7 @@ test("a toast answers a Question by its choices, and a failed turn by trying aga
         began: 3,
         ...(failure && { failure }),
       },
+      stands: FAILED,
     })
   expect(listedOf(failed(), "", "p").answers).toEqual([
     { label: "Try again", action: RETRY, args: { project: "p", turn: "u1" } },
@@ -208,7 +226,8 @@ test("a toast answers a Question by its choices, and a failed turn by trying aga
     [{ label: "Sign in", action: SHOW }]
   )
   // Seen, it calls no more.
-  expect(listedOf({ ...failed(), seen: "u1" }, "", "p").answers).toBeUndefined()
+  const seen = { ...failed(), seen: "u1", stands: OPEN }
+  expect(listedOf(seen, "", "p").answers).toBeUndefined()
 })
 
 test("a Thread is archived while its host's archive holds: nothing happened since, and it neither works nor asks", () => {
@@ -226,12 +245,14 @@ test("a Thread is archived while its host's archive holds: nothing happened sinc
   const running = thread({
     archived: { at: 9 },
     latest: { turn: "u1", state: "running", began: 3 },
+    stands: WORKS,
   })
   expect(listedOf(running, "").archived).toBeUndefined()
   const asking = {
     ...done,
     archived: { at: 9 },
     asking: [{ item: "q", title: "?" }],
+    stands: ASKS,
   }
   expect(listedOf(asking, "").archived).toBeUndefined()
   expect(listedOf(done, "").archived).toBeUndefined()
@@ -266,7 +287,11 @@ test("a Thread put off Someday lists it, which no time tells from until done (AD
 test("a Thread whose sub-agents work on after its turn lists as working, with line 2's words (ADR 0103, decisions 19 and 32)", () => {
   const latest = { turn: "u1", state: "done" as const, began: 1 }
   const listed = listedOf(
-    thread({ latest, subagents: { working: 1, failed: 1, only: "Reviewer" } }),
+    thread({
+      latest,
+      subagents: { working: 1, failed: 1, only: "Reviewer" },
+      stands: WORKS,
+    }),
     "Claude"
   )
   expect(listed.mark).toBe("working")
@@ -281,7 +306,7 @@ test("a Thread whose sub-agents work on after its turn lists as working, with li
 test("a Thread whose Crew works on lists as working, line 2 naming the Crew and its phase (ADR 0103, decision 32)", () => {
   const latest = { turn: "u1", state: "done" as const, began: 1 }
   const crew = { title: "audit-routes", phase: "Fix", done: 4, of: 7 }
-  const listed = listedOf(thread({ latest, crew }), "Claude")
+  const listed = listedOf(thread({ latest, crew, stands: WORKS }), "Claude")
   expect(listed.mark).toBe("working")
   expect(listed.subagents).toEqual({
     working: 0,
@@ -306,35 +331,50 @@ test("the turn Claude went on with after a Crew calls with the Crew's end, and n
     thread({
       latest,
       crew_ended: { title: "audit-routes", state: "done", failed: 2 },
+      stands: DONE,
     }),
     "Claude"
   )
   expect(listed.mark).toBe("done")
   expect(listed.calls).toBe("Crew audit-routes finished · 2 failed")
-  expect(listedOf(thread({ latest }), "Claude").calls).toBe("Hi")
+  expect(listedOf(thread({ latest, stands: DONE }), "Claude").calls).toBe("Hi")
 })
 
-test("a row carries where its engine says the Task stands, and says what its step needs where that is its Person's turn (ADR 0169)", () => {
-  const planned = thread({
-    plan: [{ text: "Amend it", state: "waits", needs: "Read #1" }],
-  })
-  // The engine's word goes with the row; held stays what this window
-  // works out, for where that word is not read.
-  const open = { ...planned, stands: { stand: "open" as const } }
-  const row = listedOf(open, "Claude", undefined, true)
-  expect([row.stands, row.held, row.calls]).toEqual([
-    { stand: "open" },
-    true,
-    undefined,
-  ])
-  // Its Person's turn as the engine says, whatever calls them: the row
-  // says what the step needs, woken too.
+test("a row's mark is made of where its engine says the Task stands, whatever its turns would say (ADR 0169)", () => {
+  const running = { turn: "u1", state: "running", began: 3 } as const
+  const ended = { turn: "u1", state: "done", began: 3 } as const
+  const mark = (more: Partial<ListedThread>) =>
+    listedOf(thread(more), "Claude").mark
+  expect(mark({ stands: WORKS })).toBe("working")
+  expect(mark({ stands: ASKS })).toBe("asking")
+  expect(mark({ stands: FAILED })).toBe("failed")
+  expect(mark({ stands: DONE })).toBe("done")
+  // The word a moment behind the facts: the row waits for it.
+  expect(mark({ latest: running, stands: OPEN })).toBe("rest")
+  expect(mark({ latest: ended, stands: WORKS })).toBe("working")
+  // Put off, archived, held, woken or waiting on a fact, it rests, and
+  // the row carries the word for where it stands.
+  for (const stands of [
+    { stand: "later" },
+    { stand: "archived" },
+    { stand: "waits_on" },
+    { stand: "turn", calls: "held" },
+    { stand: "turn", calls: "woke" },
+  ] as const) {
+    const row = listedOf(thread({ latest: ended, stands }), "Claude")
+    expect([row.mark, row.stands], stands.stand).toEqual(["rest", stands])
+  }
+  // Its Person's turn with nothing called aloud: the row says what a
+  // step that waits needs, woken too.
+  const plan = [{ text: "Amend it", state: "waits", needs: "Read #1" }] as const
   for (const calls of ["held", "woke"] as const) {
-    const turn = { ...planned, stands: { stand: "turn" as const, calls } }
+    const turn = thread({ plan: [...plan], stands: { stand: "turn", calls } })
     expect(listedOf(turn, "Claude").calls, calls).toBe("Read #1")
   }
-  // An engine that says none: as this window works it out.
-  expect(listedOf(planned, "Claude")).not.toHaveProperty("stands")
+  // None said, as by an engine older than the word: it rests.
+  const old = listedOf(thread({ latest: running }), "Claude")
+  expect(old.mark).toBe("rest")
+  expect(old).not.toHaveProperty("stands")
 })
 
 test("a Thread whose Agent went into a wait carries what it told its Person of it, and waits on it (ADR 0168)", () => {

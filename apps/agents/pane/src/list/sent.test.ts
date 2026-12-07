@@ -436,9 +436,9 @@ test("the bar's Mark, the waiting count and the rows follow what was sent, as th
   const failed = thread({
     id: "t2",
     latest: { turn: "u2", state: "failed", began: 4 },
-    seen: "u2",
+    stands: { stand: "turn", calls: "failed" },
   })
-  const threads = [thread({ seen: "u1" }), failed]
+  const threads = [thread({ stands: { stand: "turn", calls: "done" } }), failed]
   const report = () => {
     const listed = shown(threads, sendingTo(engine)).map((one) =>
       listedOf(one, "Fake AI")
@@ -449,17 +449,17 @@ test("the bar's Mark, the waiting count and the rows follow what was sent, as th
     }
   }
   expect(report()).toEqual({
-    mark: "rest",
-    waiting: 0,
-    marks: ["rest", "rest"],
-  })
-  // Marked unread: both are the Person's turn again.
-  void mark(engine, PROJECT, "t1", { seen: null })
-  void mark(engine, PROJECT, "t2", { seen: null })
-  expect(report()).toEqual({
     mark: "failed",
     waiting: 2,
     marks: ["done", "failed"],
+  })
+  // Marked read: both rest at once, ahead of the engine's word.
+  void mark(engine, PROJECT, "t1", { seen: "latest" })
+  void mark(engine, PROJECT, "t2", { seen: "u2" })
+  expect(report()).toEqual({
+    mark: "rest",
+    waiting: 0,
+    marks: ["rest", "rest"],
   })
 })
 
@@ -484,7 +484,7 @@ test("what its Person saw of a Thread waking shows at once, forward only", async
   expect(sendingTo(engine).t1).toBeUndefined()
 })
 
-test("a mark on its way shows without the engine's word of where the Task stood (ADR 0169)", () => {
+test("a mark on its way draws the Task ahead of its engine's word (ADR 0169, decision 4)", () => {
   const { engine } = engineIn()
   const stood = thread({ stands: { stand: "turn", calls: "done" } })
   // Nothing sent: the host's list, its word with it.
@@ -492,5 +492,12 @@ test("a mark on its way shows without the engine's word of where the Task stood 
   void mark(engine, PROJECT, "t1", { archived: true })
   const shown = shownOf(engine, list(1, stood))
   expect(shown).toHaveProperty("archived")
-  expect(shown).not.toHaveProperty("stands")
+  expect(shown.stands).toEqual({ stand: "archived" })
+  // Marked unread, it waits for the engine to say it calls again.
+  const seen = thread({ seen: "u1", stands: { stand: "open" } })
+  void mark(engine, PROJECT, "t1", { archived: false })
+  void mark(engine, PROJECT, "t1", { seen: null })
+  const unread = shownOf(engine, list(1, seen))
+  expect(unread).not.toHaveProperty("seen")
+  expect(unread.stands).toEqual({ stand: "open" })
 })

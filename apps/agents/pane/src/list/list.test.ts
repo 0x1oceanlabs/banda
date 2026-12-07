@@ -753,25 +753,51 @@ test("a list read says the Tasks that left before it, as the engine kept them, f
   )
 })
 
-test("the list keeps where the engine says a Task stands, until its Person marks it (ADR 0169)", () => {
+test("the list keeps where the engine says a Task stands, and a mark of its Person's draws it ahead (ADR 0169)", () => {
   const about = (kind: string, payload: object = {}) =>
     event(kind, { thread: "t1", ...payload }, { author: person, subject: "t1" })
+  const latest = { turn: "u1", state: "done", began: 1 } as const
+  const ended = {
+    ...two,
+    tasks: two.tasks.map((t) => (t.id === "t1" ? { ...t, latest } : t)),
+  }
   const stands = { stand: "turn", calls: "done" }
-  const said = applyThreads(two, about("thread.stands", { stands }))
+  const said = applyThreads(ended, about("thread.stands", { stands }))
   expect(said.tasks.map((t) => t.id)).toEqual(["t2", "t1"])
   expect(said.tasks[1]).toMatchObject({ stands, updated_at: 1 })
-  // A mark of the Person's makes that old: the window works it out, so
-  // the row does not go back until the engine says.
-  for (const [kind, payload] of [
-    ["thread.seen", { turn: "u1" }],
-    ["thread.archived", {}],
-    ["thread.later", { until: 9, someday: false }],
+  // A mark of the Person's that alone says where the Task goes moves the
+  // row at once (decision 4), and the engine's word wins a moment on.
+  for (const [kind, payload, stand] of [
+    ["thread.seen", { turn: "u1" }, "open"],
+    ["thread.archived", {}, "archived"],
+    ["thread.later", { until: 9, someday: false }, "later"],
   ] as const) {
     const marked = applyThreads(said, about(kind, payload))
-    expect(marked.tasks[1], kind).not.toHaveProperty("stands")
-    const again = { stand: "open" }
+    expect(marked.tasks[1].stands, kind).toEqual({ stand })
+    const again = { stand: "turn", calls: "held" }
     const told = applyThreads(marked, about("thread.stands", { stands: again }))
     expect(told.tasks[1].stands, kind).toEqual(again)
+  }
+  // Back out of the archive it is open; seen of another turn than the
+  // one that called, or marked unread, it waits for the engine's word.
+  const archived = applyThreads(said, about("thread.archived"))
+  const back = applyThreads(archived, about("thread.unarchived"))
+  expect(back.tasks[1].stands).toEqual({ stand: "open" })
+  const other = applyThreads(said, about("thread.seen", { turn: "u0" }))
+  expect(other.tasks[1].stands).toEqual(stands)
+  const open = applyThreads(said, about("thread.seen", { turn: "u1" }))
+  const unread = applyThreads(open, about("thread.unseen"))
+  expect(unread.tasks[1].stands).toEqual({ stand: "open" })
+  // The archive holds nothing that works, asks or is put off: the engine
+  // says such a Task again only when it moves, so the row stays.
+  for (const held of [
+    { stand: "working" },
+    { stand: "turn", calls: "asking" },
+    { stand: "later" },
+  ]) {
+    const at = applyThreads(ended, about("thread.stands", { stands: held }))
+    const kept = applyThreads(at, about("thread.archived"))
+    expect(kept.tasks[1].stands, held.stand).toEqual(held)
   }
   // What its Agent does leaves it: the engine says the move a moment on.
   const renamed = about("thread.renamed", { title: "One, again", was: "One" })

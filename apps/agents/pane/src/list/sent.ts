@@ -43,7 +43,7 @@ import { toast } from "@banda/ui/components/sonner"
 import { Store, useStore } from "@banda/core/react"
 import { problem } from "@banda/ui/lib/words"
 import { useCallback } from "react"
-import { archiveHolds, marked, without } from "./list"
+import { ahead, archiveHolds, without } from "./list"
 
 /**
  * A mark the Person gives a Thread, not Banda's Mark that shows what it
@@ -224,21 +224,22 @@ export function shown(
 
 function markedBy(thread: ListedThread, sending: Sending): ListedThread {
   let now = thread
+  // Each drawn ahead of where the engine will say it stands (`ahead`).
   const seen = sending.seen && seenOf(thread, sending.seen.to)
   if (seen === null) now = without(now, "seen")
-  else if (seen !== undefined && now.seen !== seen) now = { ...now, seen }
-  if (sending.archived?.to === false) now = without(now, "archived")
+  else if (seen !== undefined && now.seen !== seen)
+    now = ahead({ ...now, seen }, "seen")
+  if (sending.archived?.to === false)
+    now = ahead(without(now, "archived"), "unarchived")
   else if (sending.archived && !archiveHolds(now))
-    now = { ...now, archived: { at: now.updated_at } }
+    now = ahead({ ...now, archived: { at: now.updated_at } }, "archived")
   // What it saw of its waking moves forward only, as its host keeps it.
   const woke = sending.woke?.to
   const { later } = now
   const was = later?.woke_seen
   if (woke && later && was !== "dismissed" && was !== woke)
     now = { ...now, later: { ...later, woke_seen: woke } }
-  // Where the engine said it stands was before this mark: the window
-  // works it out until the engine says (ADR 0169, decision 4).
-  return now === thread ? thread : marked(now)
+  return now
 }
 
 /** The seen `to` gives `thread` as its list holds it: the turn it names,

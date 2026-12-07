@@ -248,8 +248,8 @@ function applied(state: ThreadList, event: Event): ThreadList {
       return change(state, event, (thread) => ({ ...thread, plan }))
     }
     case "thread.stands": {
-      // Where the engine says it stands (ADR 0169): `standOf` reads it
-      // of a Task at rest.
+      // Where the engine says it stands (ADR 0169): its mark is made of
+      // it, and `standOf` reads it.
       const { stands } = fact.payload
       return change(state, event, (thread) => ({ ...thread, stands }))
     }
@@ -290,21 +290,21 @@ function applied(state: ThreadList, event: Event): ThreadList {
         until: fact.payload.until,
         someday: fact.payload.someday,
       }
-      return change(state, event, (thread) => marked({ ...thread, later }))
+      return change(state, event, (thread) =>
+        ahead({ ...thread, later }, "later")
+      )
     }
     case "thread.woke": {
       const woke = { at: fact.payload.at ?? event.at, by: fact.payload.by }
       return change(state, event, (thread) =>
-        thread.later
-          ? marked({ ...thread, later: { ...thread.later, woke } })
-          : thread
+        thread.later ? { ...thread, later: { ...thread.later, woke } } : thread
       )
     }
     case "thread.woke_seen": {
       const { seen } = fact.payload
       return change(state, event, (thread) =>
         thread.later
-          ? marked({ ...thread, later: { ...thread.later, woke_seen: seen } })
+          ? { ...thread, later: { ...thread.later, woke_seen: seen } }
           : thread
       )
     }
@@ -315,18 +315,22 @@ function applied(state: ThreadList, event: Event): ThreadList {
     }
     case "thread.seen": {
       const { turn } = fact.payload
-      return change(state, event, (thread) => marked({ ...thread, seen: turn }))
+      return change(state, event, (thread) =>
+        ahead({ ...thread, seen: turn }, "seen")
+      )
     }
     case "thread.unseen":
-      return change(state, event, (thread) => marked(without(thread, "seen")))
+      return change(state, event, (thread) => without(thread, "seen"))
     case "thread.archived": {
       // In the host's time, the event's own, as its `updated_at` is.
       const archived = { at: event.at }
-      return change(state, event, (thread) => marked({ ...thread, archived }))
+      return change(state, event, (thread) =>
+        ahead({ ...thread, archived }, "archived")
+      )
     }
     case "thread.unarchived":
       return change(state, event, (thread) =>
-        marked(without(thread, "archived"))
+        ahead(without(thread, "archived"), "unarchived")
       )
     // Deleted, or moved to another Project, whose list has it now.
     case "thread.deleted":
@@ -375,13 +379,7 @@ export function subagentsKept(
  * sub-agents: the same Thread when it had none. */
 export function without(
   thread: ListedThread,
-  mark:
-    | "seen"
-    | "archived"
-    | "changed_lines"
-    | "subagents"
-    | "crew_ended"
-    | "stands"
+  mark: "seen" | "archived" | "changed_lines" | "subagents" | "crew_ended"
 ): ListedThread {
   if (thread[mark] === undefined) return thread
   const unmarked = { ...thread }
@@ -390,15 +388,43 @@ export function without(
 }
 
 /**
- * `thread` as a mark of its Person's leaves it (seen, archived, put off,
- * woken): where the engine said it stands is old then, so the window
- * works it out, as it did while the mark was on its way (`sent.ts`),
- * until `thread.stands` says it again (ADR 0169, decision 4). So the row
- * does not go back for the moment between the mark's fact and the
- * engine's word.
+ * `thread` drawn ahead of its engine's word, as a mark of its Person's
+ * moves it (ADR 0169, decision 4): the row moves under the click, on the
+ * mark's way (`sent.ts`) and as its fact is heard, and the engine's
+ * `thread.stands` wins a moment later. Only where the mark alone says
+ * where it goes, as the engine says a Task only when it moves, so one
+ * drawn where it does not go would stay there:
+ * - `later`: there, as a Later outranks the rest;
+ * - `archived`: there, unless it is put off, works or asks, which the
+ *   archive does not hold;
+ * - `unarchived`: open;
+ * - `seen`: open, when the turn that called is the one seen. Held by its
+ *   Plan or waiting on a fact, its engine says so next.
+ *
+ * Any other mark waits for the engine's word.
  */
-export function marked(thread: ListedThread): ListedThread {
-  return without(thread, "stands")
+export function ahead(
+  thread: ListedThread,
+  mark: "archived" | "later" | "unarchived" | "seen"
+): ListedThread {
+  const { stands } = thread
+  if (!stands) return thread
+  const stand =
+    mark === "later"
+      ? mark
+      : mark === "archived"
+        ? stands.stand !== "later" &&
+          stands.stand !== "working" &&
+          stands.calls !== "asking" &&
+          mark
+        : mark === "unarchived"
+          ? stands.stand === "archived" && "open"
+          : (stands.calls === "done" || stands.calls === "failed") &&
+            thread.seen === thread.latest?.turn &&
+            "open"
+  return stand && stand !== stands.stand
+    ? { ...thread, stands: { stand } }
+    : thread
 }
 
 /**

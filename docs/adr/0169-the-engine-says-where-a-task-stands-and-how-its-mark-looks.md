@@ -119,7 +119,9 @@ Mark's look, said by a fact at each change, and agreed to decisions 3,
 5. **The look**: what the Mark shows and what the Agent does, stuck and
    limit with them, said by the engine and drawn by the window.
 6. **The window's rule goes**, with `counted.json`, once every machine of
-   Roma's runs an engine of step 5.
+   Roma's runs an engine of step 5. Built: the cases stay as the engine's
+   own test table (`apps/agents/engine/src/counted.json`), and a Task of
+   an engine that says nothing rests, open.
 
 ## Not tried
 

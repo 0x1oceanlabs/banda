@@ -1,9 +1,9 @@
 //! Where a Task stands for its Person, and what of it calls them, said
 //! once (ADR 0169, decision 1): its turn, open, at work, waiting on a
 //! fact (ADR 0168), put off until Later, or archived. The bar's counts
-//! read it (`counts.rs`); the window reads it of a Task at rest and works
-//! out the rest by its own rule (`standOf` in its `status.ts`), which
-//! `apps/agents/counted.json` holds equal to this one until it goes.
+//! read it (`counts.rs`), and the window makes a Task's mark of it and
+//! reads where it stands (`markSaid` and `standOf` in its `status.ts`):
+//! it keeps no rule of its own for a Task.
 //! [`stands`] is pure: the caller brings the Task as listed, the time and
 //! the setting.
 //!

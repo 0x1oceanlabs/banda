@@ -17,7 +17,7 @@ import type {
   Later,
   Subagents,
 } from "@banda/contract/agents"
-import { mayArchive, saidOf } from "@banda/ui/status"
+import { markSaid, mayArchive } from "@banda/ui/status"
 import {
   type Answering,
   type Listed,
@@ -28,7 +28,6 @@ import {
   type PaneState,
 } from "@banda/ui/pane"
 import { archiveHolds } from "./list"
-import { markOf } from "./marks"
 import { headline } from "../asking/asking"
 import { threadPane } from "../ThreadPane"
 import { workWords } from "../thread/subagents"
@@ -90,27 +89,20 @@ function choicesOf(choices: readonly Choice[]): Choice[] {
 export function listedOf(
   thread: ListedThread,
   harness: string,
-  project?: ProjectId,
-  /** `agents.toml` keeps a Task whose Plan waits for its Person in Your
-   * turn (ADR 0163, decision 6). */
-  holds = false
+  project?: ProjectId
 ): Listed {
-  const mark = markOf(thread)
-  const { latest } = thread
+  // Its mark is its engine's word (ADR 0169): at work, or what calls.
+  const { stands, latest } = thread
+  const mark = markSaid(stands)
   const planned = progress(thread.plan)
-  // What it waits on, all of it: `standOf` says whether it stands
+  // What it waits on, all of it: its engine says whether it stands
   // Waits on (ADR 0168, decision 1).
   const waits = thread.waits?.length
     ? thread.waits.map(({ label, since }) => ({ label, since }))
     : undefined
-  // Held by a step that waits, as this window works it out: `standOf`
-  // reads the engine's word before it, where the Task carries one (ADR
-  // 0169). Its row says what the step needs wherever the engine keeps it
-  // its Person's, whatever else calls them, by that word where it is read.
-  const { stands } = thread
-  const held = holds && planned?.waits
-  const word = saidOf({ stands, mark })
-  const needs = planned?.waits && (word ? word.stand === "turn" : held)
+  // Its row says what a step that waits needs wherever its engine keeps
+  // it its Person's and nothing calls them aloud: held, or woken.
+  const needs = planned?.waits && stands?.stand === "turn"
   const calls =
     mark === "asking"
       ? thread.asking[0] && headline(thread.asking[0].title)
@@ -131,13 +123,17 @@ export function listedOf(
   // A Thread is titled by its first message: that says nothing new.
   const line = thread.message?.split("\n", 1)[0].trim()
   const said = line && line !== thread.title ? line : undefined
-  // A finished turn that calls when unseen: "Mark as unread" makes it call
-  // again (ADR 0077, decision 6).
-  const unseen = markOf({ ...thread, asking: [], seen: undefined })
-  const seenNow =
-    latest && (unseen === "done" || unseen === "failed")
-      ? thread.seen === latest.turn
-      : undefined
+  // A turn that ended and tells its Person something, seen or not: "Mark
+  // as unread" makes it call again (ADR 0077, decision 6). One they
+  // stopped tells nothing, and neither does one that went into a wait
+  // with no step of its Plan waiting for them (ADR 0168, decision 1).
+  const tells =
+    latest &&
+    stands?.stand !== "working" &&
+    (latest.state === "failed" ||
+      latest.state === "interrupted" ||
+      (latest.state === "done" && !(latest.into_wait && !planned?.waits)))
+  const seenNow = tells ? thread.seen === latest.turn : undefined
   // Archived while it may be and nothing happened in it since, both by
   // its host's times (ADR 0096, decision 4); the Archive counts from it.
   const archivedAt =
@@ -160,7 +156,6 @@ export function listedOf(
     ...(thread.shows ? { shows: thread.shows } : {}),
     ...(thread.changed_lines ? { changedLines: thread.changed_lines } : {}),
     ...(planned ? { plan: planned } : {}),
-    ...(held ? { held: true as const } : {}),
     ...(waits ? { waitsOn: waits } : {}),
     ...(waitNote ? { waitNote } : {}),
     ...(stands ? { stands } : {}),
