@@ -3,7 +3,9 @@
 use banda_harnesses::accounts::{AccountStore, ConnectedAccount, Login, StartRole, UpdateAccount};
 use banda_kernel::Refusal;
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+#[cfg(unix)]
+use std::path::Path;
+use std::path::PathBuf;
 use toml_edit::{DocumentMut, InlineTable, Item, Value};
 
 /// What sharing the machine's `harnesses.toml` did (ADR 0158, decision 4).
