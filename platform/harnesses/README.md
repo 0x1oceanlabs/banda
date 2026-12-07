@@ -52,7 +52,8 @@ PR.
 - **`banda account`, `banda secret` and `banda harness` are filters** (ADR
   0108, decision 3): the result alone on stdout, a list one JSON object a line narrowed
   by flags, IDs on stdin for `-`, a refusal as JSON on stderr
-  (`engine/src/account.rs`).
+  (`engine/src/account.rs`). An Agent reads how to use them in the Banda
+  skill's topic `accounts`, `skill/accounts.md` here.
 - **A Harness is set up in steps the engine runs** (ADR 0140): `setup
   {harness}` says its steps, Git, install, then sign in, each done, waiting,
   running, asking or failed; `setup_start` runs what is not done, in

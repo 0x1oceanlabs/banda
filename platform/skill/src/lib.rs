@@ -249,6 +249,14 @@ mod tests {
         assert!(core(Reach::Files).contains("(references/sidebar.md)"));
         assert!(core(Reach::Tool).contains("the `skill` tool"));
         assert_eq!(read(None, Reach::Tool), Ok(core(Reach::Tool)));
+        // An Agent pays for the core each time it reads it (ADR 0173,
+        // decision 5): what few Tasks need is a topic. The number only
+        // falls.
+        let size = core(Reach::Tool).len();
+        assert!(
+            size <= 21_000,
+            "the core is {size} bytes: move a section to a topic"
+        );
         assert_eq!(
             read(Some("look"), Reach::Command),
             Ok(topic("look").unwrap().body.into())
