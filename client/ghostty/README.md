@@ -83,7 +83,9 @@ Import paths, so the files find each other here, and the tests import
   `src/ahead.ts` puts them into a frame's snapshot as cells after the
   cursor, underlined, so the renderer draws them as any others and the
   terminal's own state never has them; the renderer draws their
-  underline fainter (`GhosttySnapshot.ahead`).
+  underline fainter (`GhosttySnapshot.ahead`);
+- the surface sends a text the host gives as a paste (`paste`), bracketed
+  where the program asked, as a dropped file's path.
 
 T3's tests of its own terminal drawer are not brought: they test T3's
 transport, not the adapter. `tools/pixel-fuzz/run.mjs` fuzzes the

@@ -40,6 +40,8 @@ import {
 } from "@banda/ui/components/context-menu"
 import { FindBar, round } from "@banda/ui/components/find-bar"
 import { MODS } from "@banda/ui/lib/keys"
+import { bringsFiles } from "@banda/ui/lib/file-drag"
+import { toast } from "@banda/ui/components/sonner"
 import { linkHint, outsideClick, outsideHint } from "@banda/ui/lib/links"
 import { problem as words } from "@banda/ui/lib/words"
 import {
@@ -58,6 +60,7 @@ import {
 import { Ahead, LOST } from "./ahead"
 import { labelOf, looking, sayLabel, useCalling } from "./calling"
 import { forgetRuns, heardRuns, idle } from "./idle"
+import { type Dropped, droppedOn, typedOf } from "./dropped"
 import { Input } from "./input"
 import { outsideOf, type Target, targetOf } from "./links"
 import { type MenuAt, TerminalMenu } from "./TerminalMenu"
@@ -212,6 +215,8 @@ function TerminalPane({
   label,
   run,
   runs,
+  device,
+  file,
 }: PaneProps<TerminalArgs>) {
   // One an Agent opened has its line alone: the rest is a new shell's.
   const args: TerminalArgs = { ...NEW_TERMINAL, ...given }
@@ -309,6 +314,7 @@ function TerminalPane({
         hinted={hinted}
         files={can("file.open", { file: "", project })}
         paste={can("edit.paste") ? () => run?.("edit.paste") : undefined}
+        dropped={(data) => droppedOn(data, project, { device, file })}
         fresh={fresh}
         line={fresh ? (args.typed ?? null) : null}
         offered={fresh ? (args.line ?? null) : null}
@@ -395,6 +401,7 @@ function Screen({
   hinted,
   files,
   paste,
+  dropped,
   fresh,
   line,
   offered,
@@ -423,6 +430,8 @@ function Screen({
   files: boolean
   /** Pastes into what has the focus; none where no window does. */
   paste?: () => void
+  /** What files dropped on it type (`dropped.ts`). */
+  dropped: (data: DataTransfer) => Dropped | null
   /** This Pane picked its shell's ID as it opened: no shell has it yet. */
   fresh: boolean
   /** A line to type into the shell the first open starts; `lineTyped`
@@ -938,6 +947,24 @@ function Screen({
           if (types) setByAgent(false)
         }}
         onPasteCapture={() => setByAgent(false)}
+        // Files dropped type their paths, as a paste (`dropped.ts`).
+        onDragOver={(event) => {
+          if (!bringsFiles(event.dataTransfer)) return
+          event.preventDefault()
+          event.dataTransfer.dropEffect = "copy"
+        }}
+        onDrop={(event) => {
+          const drop = dropped(event.dataTransfer)
+          if (!drop) return
+          event.preventDefault()
+          if ("why" in drop) {
+            toast.warning(drop.why, { id: `drop ${drop.why}` })
+            return
+          }
+          setByAgent(false)
+          surface.current?.focus()
+          surface.current?.paste(typedOf(drop.paths))
+        }}
       >
         <ContextMenu>
           <ContextMenuTrigger

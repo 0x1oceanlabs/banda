@@ -39,6 +39,7 @@ function filesOn(local: boolean, answer: Located[] = []) {
   const device: PaneDevice = {
     has: () => true,
     local: (file) => (local ? deviceFile(file.path) : undefined),
+    pathOf: () => undefined,
     across: () => undefined,
     machineOf: () => ({ engine: { call } as never, name: "arc" }),
   }

@@ -70,6 +70,12 @@ the same PR.
   front even when it was opened by name. Once a command has run a
   second, it says since when (`runs`), till it ends or a prompt comes:
   one as short as `ls` moves nothing in a window.
+- **A file dropped on it types its path** (#1833), quoted for a shell,
+  as a paste does (`pane/src/dropped.ts`): a row of Files of the
+  terminal's machine, and a file from another app while the terminal
+  runs on this computer, its path as the desktop reads it
+  (`PaneDevice.pathOf`, Electron's `webUtils.getPathForFile`). A file of
+  another machine types nothing and says where it is.
 - **A new shell here starts where the last one was** (#1479): reopened
   once its program ended, a terminal starts in the folder its shell's
   last look saw, while that is still there.

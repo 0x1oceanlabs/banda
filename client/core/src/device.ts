@@ -218,6 +218,10 @@ type Stop = (() => void) | undefined
 export interface Device extends Pick<PaneDevice, "has"> {
   /** Where this machine's engine listens now (ADR 0124, decision 5). */
   engine: () => Promise<Address>
+  /** Where a file another app dropped is on this computer's disk, as the
+   * desktop reads it; none in a browser, which never says. A Pane holds
+   * it stamped (`PaneDevice.pathOf`). */
+  pathOf: (file: File) => string | undefined
   /** The other machines: what the hosts store reads (`HostsDevice`), and
    * what Settings → Machines does to `hosts.toml` and at an address. */
   hosts: HostsDevice & {
