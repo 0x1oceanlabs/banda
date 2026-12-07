@@ -539,7 +539,11 @@ pub const FILES: [SettingsFile; 3] = [
         || keys::TEMPLATE.to_owned(),
         |path, text| checked(|problems| keys::read_keys(path, text, problems)),
     )
-    .class(Class::Shared, &[("mod", Class::Device)]),
+    .class(Class::Shared, &[("mod", Class::Device)])
+    // A key is bound with `banda keys bind`, which checks what it binds.
+    .only_the_person(|_, _| {
+        Some("A key is bound with banda keys bind, which says which keys only your Person binds.")
+    }),
 ];
 
 /// The problems `read` finds.

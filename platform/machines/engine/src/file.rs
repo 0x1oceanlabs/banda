@@ -21,9 +21,17 @@ use ts_rs::TS;
 pub const NAME: &str = "machine.toml";
 
 /// `machine.toml` as the settings know it: a machine's name, icon and when
-/// it stays awake are its own (ADR 0101, decision 3).
-pub const FILE: SettingsFile =
-    SettingsFile::of::<MachineFile>().class(banda_look::Class::Machine, &[]);
+/// it stays awake are its own (ADR 0101, decision 3), and only the Person
+/// changes them (ADR 0083).
+pub const FILE: SettingsFile = SettingsFile::of::<MachineFile>()
+    .class(banda_look::Class::Machine, &[])
+    .only_the_person(|_, _| {
+        Some(
+            "Only your Person names this machine, which every window shows, and says \
+             whether Banda starts at login on it and when it stays awake. Give them the \
+             line, to set it themselves.",
+        )
+    });
 
 /// This machine's name and icon, as every window shows it beside its
 /// Projects and Tasks, whether Banda starts at login here, and when it
