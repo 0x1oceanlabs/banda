@@ -427,7 +427,7 @@ impl Places {
     pub fn running(&self) -> Result<Running, Failure> {
         let path = self.state.join(RUNNING);
         let bytes = std::fs::read(&path).map_err(|_| {
-            Failure::broken("Banda's engine is not running. Start it with: banda serve")
+            Failure::Away("Banda's engine is not running. Start it with: banda serve".to_owned())
         })?;
         serde_json::from_slice(&bytes)
             .map_err(|e| Failure::broken(format!("{} does not parse: {e}", path.display())))

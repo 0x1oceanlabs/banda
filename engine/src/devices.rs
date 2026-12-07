@@ -110,7 +110,7 @@ pub async fn devices(places: &Places, what: DevicesCommand) -> Result<(), Failur
         }
         DevicesCommand::Invite => ask(&mut client, "devices.invite", json!({})).await?,
     };
-    println!("{}", json!({ "ok": answer }));
+    crate::say!("{}", json!({ "ok": answer }));
     Ok(())
 }
 

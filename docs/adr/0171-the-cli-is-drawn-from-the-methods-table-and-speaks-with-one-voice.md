@@ -73,6 +73,15 @@ words: that stays.
    it is the raw door, and prints the engine's answer as it came. One
    module of the CLI prints a result and a refusal; nothing else does.
 
+   _As step 2 was built:_ `banda start`, `status`, `stop` and `devices`
+   keep their refusal on stdout, with exit 1, and 2 for no engine. Another
+   machine's window, and its `banda pair`, run them over ssh and read the
+   line and the code, and may be of an older build: they are a wire
+   between machines, and change only with what reads them. So does the
+   `{"ok": …}` of `devices add` and `devices list`. 69 is for an engine
+   that does not run or answer here; one that could not be started, and
+   another machine out of reach, stay 2.
+
 6. **The exit code says why.**
 
    | Code | When |

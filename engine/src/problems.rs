@@ -18,7 +18,7 @@ pub async fn list(places: &Places) -> Result<(), Failure> {
     let mut client = Client::connect(places).await?;
     let listed: Listed = ask(&mut client, "problems.list", json!({})).await?;
     for problem in listed.problems {
-        println!("{}", json!(problem));
+        crate::say!("{}", json!(problem));
     }
     Ok(())
 }
@@ -42,7 +42,7 @@ pub async fn report(places: &Places, start: &str) -> Result<(), Failure> {
         Err(Failure::Refused(refusal)) if refusal.code == Code::Forbidden => None,
         Err(failure) => return Err(failure),
     };
-    print!("{}", text(&report, workspaces.as_ref()));
+    crate::said::text(text(&report, workspaces.as_ref()));
     Ok(())
 }
 

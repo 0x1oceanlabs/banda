@@ -282,7 +282,7 @@ fn a_script_drives_an_agent_through_the_engine_a_window_started() {
     // 0171, decision 4).
     let mistyped = places.call("agents.tasks", Some(project), json!({ "scpe": "person" }));
     assert_eq!(refusal(&mistyped), "invalid");
-    assert!(String::from_utf8_lossy(&mistyped.stdout).contains("takes no `scpe`"));
+    assert!(String::from_utf8_lossy(&mistyped.stderr).contains("takes no `scpe`"));
     let extra = places.call("projects.list", None, json!({ "extra": 1 }));
     assert_eq!(refusal(&extra), "invalid");
 
@@ -302,14 +302,39 @@ fn a_script_drives_an_agent_through_the_engine_a_window_started() {
     assert!(engine.wait().unwrap().success());
     assert!(!places.state.join("engine.json").exists());
     let gone = places.call("projects.list", None, json!({}));
-    assert_eq!(gone.status.code(), Some(2), "{gone:?}");
+    // No engine answers: 69, apart from a wrong command line's 2.
+    assert_eq!(gone.status.code(), Some(69), "{gone:?}");
 }
 
-/// The code of a refusal the CLI printed, which exits 1.
-fn refusal(output: &Output) -> String {
+/// What `start`, `status` or `stop` said as it was refused: on stdout, with
+/// exit 1, as another machine's window reads it (ADR 0171, decision 5).
+fn on_the_wire(output: &Output) -> Value {
     assert_eq!(output.status.code(), Some(1), "{output:?}");
-    let answer: Value = serde_json::from_slice(&output.stdout).unwrap();
-    text(&answer["error"]["code"]).to_owned()
+    serde_json::from_slice(&output.stdout).unwrap()
+}
+
+/// What a command that was refused said: its one line of JSON on stderr.
+fn refused(output: &Output) -> Value {
+    let said = String::from_utf8_lossy(&output.stderr);
+    let line = said.lines().rev().find(|line| line.starts_with('{'));
+    serde_json::from_str(line.unwrap_or_else(|| panic!("{output:?}"))).unwrap()
+}
+
+/// The code of a refusal: on stderr, stdout left empty, and the exit code
+/// its own (ADR 0171, decisions 5 and 6).
+fn refusal(output: &Output) -> String {
+    assert!(output.stdout.is_empty(), "{output:?}");
+    let answer = refused(output);
+    let code = text(&answer["error"]["code"]).to_owned();
+    let exit = match code.as_str() {
+        "not_found" => 4,
+        "forbidden" => 5,
+        "conflict" => 6,
+        "may_have_run" => 7,
+        _ => 1,
+    };
+    assert_eq!(output.status.code(), Some(exit), "{output:?}");
+    code
 }
 
 #[test]
@@ -1494,7 +1519,7 @@ fn an_agents_banda_acts_under_its_pass() {
     let stranger = json!({ "BANDA_TOKEN": "0".repeat(64), "BANDA_ENGINE": engine_url });
     let refused = places.as_agent(&stranger, &["call", "projects.list"]);
     assert_eq!(refusal(&refused), "forbidden");
-    let said: Value = serde_json::from_slice(&refused.stdout).unwrap();
+    let said = self::refused(&refused);
     assert!(
         text(&said["error"]["message"]).contains("does not know the pass in BANDA_TOKEN"),
         "{said}"
@@ -1506,7 +1531,7 @@ fn an_agents_banda_acts_under_its_pass() {
         .output()
         .unwrap();
     assert_eq!(refusal(&bare), "forbidden");
-    let said: Value = serde_json::from_slice(&bare.stdout).unwrap();
+    let said = self::refused(&bare);
     assert!(
         text(&said["error"]["message"]).contains("BANDA_TOKEN holds no pass"),
         "{said}"
@@ -1528,7 +1553,7 @@ fn an_agents_banda_acts_under_its_pass() {
         .env_remove("BANDA_STATE")
         .output()
         .unwrap();
-    assert_eq!(nowhere.status.code(), Some(2), "{nowhere:?}");
+    assert_eq!(nowhere.status.code(), Some(69), "{nowhere:?}");
     assert!(String::from_utf8_lossy(&nowhere.stderr).contains("where BANDA_ENGINE says"));
 
     // A change to Banda's settings under the pass goes to its engine, which
@@ -1820,7 +1845,7 @@ fn an_agents_banda_files_opens_files_in_its_threads_group_and_the_persons_from_t
     // A folder outside its Project is refused, and nothing opens.
     let outside = files(Some(&shells["session"]), &[theirs.to_str().unwrap()]);
     assert_eq!(refusal(&outside), "forbidden");
-    let said = String::from_utf8_lossy(&outside.stdout).into_owned();
+    let said = String::from_utf8_lossy(&outside.stderr).into_owned();
     assert!(said.contains("outside"), "{said}");
     assert_eq!(shown().len(), before + 1);
 
@@ -2273,8 +2298,9 @@ fn banda_status_says_whether_the_engine_runs_and_banda_stop_quits_it() {
     };
     wait_for(Duration::from_secs(30), working).expect("the Agent works");
     let asked = places.banda(&["stop"]).output().unwrap();
-    assert_eq!(refusal(&asked), "conflict");
-    let said: Value = serde_json::from_slice(&asked.stdout).unwrap();
+    // `stop` is read by another machine's window: it says as it always did.
+    let said = on_the_wire(&asked);
+    assert_eq!(said["error"]["code"], "conflict");
     // In the words Quit says everywhere (ADR 0086, decision 3).
     let here = if cfg!(target_os = "macos") {
         "this Mac"
@@ -2294,7 +2320,7 @@ fn banda_status_says_whether_the_engine_runs_and_banda_stop_quits_it() {
         .env("BANDA_TOKEN", "0".repeat(64))
         .output()
         .unwrap();
-    assert_eq!(refusal(&by_agent), "forbidden");
+    assert_eq!(on_the_wire(&by_agent)["error"]["code"], "forbidden");
 
     let stopped = places.banda(&["stop", "--force"]).output().unwrap();
     // banda stop comes to Windows with ADR 0090's step 10.

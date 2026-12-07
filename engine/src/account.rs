@@ -1,7 +1,7 @@
 //! `banda account` and `banda secret`: filters over the machine's Accounts
 //! (ADR 0108, decision 3). stdout holds only the result, one JSON value a
-//! line; a refusal goes to stderr as `{"error": …}`, with the exit codes as
-//! they are. A list is a stream narrowed by flags, and a command that takes
+//! line; a refusal goes to stderr as `{"error": …}`, as `said.rs` says every
+//! one. A list is a stream narrowed by flags, and a command that takes
 //! an ID takes `-` for the IDs on stdin, one a line, as bare IDs or as the
 //! list's own lines. A key travels only on a pipe: in on stdin, out only
 //! from `secret get`. `banda harness setup` is the same kind: a Harness's
@@ -168,7 +168,7 @@ pub async fn secret(places: &Places, what: SecretCommand) -> Result<(), Failure>
     let answer = one(&mut client, method, params).await?;
     match answer.as_str() {
         // The key alone, for the Harness that asked.
-        Some(key) => println!("{key}"),
+        Some(key) => crate::say!("{key}"),
         None => print(&answer),
     }
     Ok(())
@@ -191,15 +191,15 @@ pub async fn account(places: &Places, what: AccountCommand) -> Result<(), Failur
                     line["role"] = json!(role.name());
                 }
                 match &field {
-                    Some(field) => println!("{}", plain(&line[field])),
-                    None => println!("{line}"),
+                    Some(field) => crate::say!("{}", plain(&line[field])),
+                    None => crate::say!("{line}"),
                 }
             }
         }
         Plan::Lines(method) => {
             let found = one(&mut client, method, json!({})).await?;
             for line in found.as_array().into_iter().flatten() {
-                println!("{line}");
+                crate::say!("{line}");
             }
         }
         Plan::One(method, params) => print(&one(&mut client, method, params).await?),
@@ -221,7 +221,7 @@ pub async fn account(places: &Places, what: AccountCommand) -> Result<(), Failur
                     Ok(answer) => print(&answer),
                     Err(Failure::Refused(refusal)) => {
                         if let Some(earlier) = refused.replace(refusal) {
-                            eprintln!("{}", Failure::said(&earlier));
+                            crate::said::refused(&earlier);
                         }
                     }
                     Err(broken) => return Err(broken),
@@ -408,11 +408,11 @@ async fn setup(
                     "ready": data["ready"],
                 });
                 if now != steps {
-                    println!("{now}");
+                    crate::say!("{now}");
                     steps = now;
                 }
                 if !new.is_empty() {
-                    println!("{}", json!({ "output": new }));
+                    crate::say!("{}", json!({ "output": new }));
                 }
                 login.send_if_modified(|waits| {
                     let asks = data["login"].as_str().map(str::to_owned);
@@ -443,7 +443,7 @@ async fn setup(
 /// decisions 3 and 5).
 async fn login(places: &Places, mut client: Client, status: Value) -> Result<(), Failure> {
     let login = plain(&status["login"]);
-    println!(
+    crate::say!(
         "{}",
         json!({ "login": login, "harness": status["harness"] })
     );
@@ -452,7 +452,7 @@ async fn login(places: &Places, mut client: Client, status: Value) -> Result<(),
     let watched = watch(&mut client, &login).await;
     typing.abort();
     let signed_in = watched?;
-    println!("{}", json!({ "done": true, "succeeded": signed_in }));
+    crate::say!("{}", json!({ "done": true, "succeeded": signed_in }));
     match signed_in {
         true => Ok(()),
         false => Err(Failure::Refused(Refusal::conflict(
@@ -476,7 +476,7 @@ async fn type_into(places: Places, login: tokio::sync::watch::Receiver<Option<St
             Some(client) => client,
             None => match Client::connect(&places).await {
                 Ok(client) => input.insert(client),
-                Err(failure) => return eprintln!("banda: {}", failure.words()),
+                Err(failure) => return crate::said::aside(failure.words()),
             },
         };
         let text = format!("{line}\n");
@@ -486,7 +486,7 @@ async fn type_into(places: Places, login: tokio::sync::watch::Receiver<Option<St
             json!({ "login": login, "text": text }),
         );
         if let Err(Failure::Refused(refusal)) = sent.await {
-            eprintln!("{}", Failure::said(&refusal));
+            crate::said::refused(&refusal);
         }
     }
 }
@@ -507,7 +507,7 @@ async fn watch(client: &mut Client, login: &str) -> Result<bool, Failure> {
                 let unseen = usize::try_from(written - seen).unwrap_or(usize::MAX);
                 let new = &output[output.len().saturating_sub(unseen)..];
                 if !new.is_empty() {
-                    println!("{}", json!({ "output": new }));
+                    crate::say!("{}", json!({ "output": new }));
                 }
                 seen = written;
                 if data["done"] == true {
@@ -619,7 +619,7 @@ async fn one(client: &mut Client, method: &str, params: Value) -> Result<Value, 
 /// An answer on its own line; nothing for one that says nothing.
 fn print(answer: &Value) {
     if !answer.is_null() {
-        println!("{answer}");
+        crate::say!("{answer}");
     }
 }
 

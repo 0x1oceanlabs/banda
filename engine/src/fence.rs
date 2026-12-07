@@ -23,7 +23,7 @@ pub fn run(
         let found = probed(spec_fd, build.as_deref());
         return match serde_json::to_string(&found) {
             Ok(line) => {
-                println!("{line}");
+                crate::say!("{line}");
                 ExitCode::SUCCESS
             }
             Err(error) => {

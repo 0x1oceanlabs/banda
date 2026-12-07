@@ -141,7 +141,7 @@ impl Client {
     /// answers there.
     pub(crate) async fn hello(url: &str, token: String, nowhere: &str) -> Result<Client, Failure> {
         use tokio_tungstenite::tungstenite::client::IntoClientRequest;
-        let nowhere = || Failure::broken(nowhere);
+        let nowhere = || Failure::Away(nowhere.to_owned());
         let request = url.into_client_request().map_err(|_| nowhere())?;
         let at = request.uri().authority().ok_or_else(nowhere)?.as_str();
         let pipe = tokio::net::TcpStream::connect(at)
@@ -221,7 +221,7 @@ impl Client {
         // The door answers no one's name: any Host serves.
         let (socket, _) = tokio_tungstenite::client_async("ws://door/ws", pipe)
             .await
-            .map_err(|_| Failure::broken(nowhere))?;
+            .map_err(|_| Failure::Away(nowhere.to_owned()))?;
         let mut client = Client::over(socket);
         let challenge: DoorFrame = client.read().await?;
         let DoorFrame::Challenge {
