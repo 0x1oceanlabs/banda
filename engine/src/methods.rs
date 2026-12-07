@@ -77,14 +77,34 @@ fn in_short(about: &str) -> String {
     first.trim_end_matches('.').replace('\t', " ")
 }
 
+/// The schema of a field, in the schema `whole`: one named elsewhere in
+/// it is looked up.
+pub fn resolved<'a>(mut field: &'a Value, whole: &'a Value) -> &'a Value {
+    let named = |field: &'a Value| field["$ref"].as_str()?.rsplit('/').next();
+    while let Some(named) = named(field) {
+        field = &whole["$defs"][named];
+    }
+    field
+}
+
+/// The names of `others` near `name`, the closest first, five at most: a
+/// letter or two mistyped, and in a short name one.
+pub fn nearest<'a>(name: &str, others: impl Iterator<Item = &'a str>) -> Vec<&'a str> {
+    let most = if name.len() > 6 { NEAR } else { 1 };
+    let mut near: Vec<(usize, &str)> = others
+        .map(|other| (strsim::damerau_levenshtein(name, other), other))
+        .filter(|(far, _)| name.len() > 2 && *far <= most)
+        .collect();
+    near.sort();
+    near.dedup();
+    near.into_iter().map(|(_, other)| other).take(5).collect()
+}
+
 /// A value to start from for a field of this schema, in the schema
 /// `whole`: a type named elsewhere in it is looked up, and of several
 /// the first is taken.
 fn placeholder(name: &str, field: &Value, whole: &Value) -> Value {
-    let named = field["$ref"].as_str();
-    if let Some(named) = named.and_then(|named| named.rsplit('/').next()) {
-        return placeholder(name, &whole["$defs"][named], whole);
-    }
+    let field = resolved(field, whole);
     if let Some(said) = field.get("const") {
         return said.clone();
     }
@@ -249,7 +269,7 @@ fn none(name: &str, known: &[Known]) -> Refusal {
 }
 
 /// How many letters mistyped still leave a name near another.
-pub const NEAR: usize = 2;
+const NEAR: usize = 2;
 
 /// What to do next about `name`, which is no method, as words after a
 /// refusal's: the methods near it, or where its module's are listed, then

@@ -11,12 +11,11 @@
 use crate::client::{Client, Pass};
 use crate::methods::{self, Known};
 use crate::{Failure, Places};
-use banda_kernel::{Code, CommandId, ProjectId};
+use banda_kernel::{CommandId, ProjectId};
 use serde_json::{Map, Value, json};
 use std::fmt::Write as _;
 
 /// What a flag's value is read as.
-#[derive(Clone, Debug, PartialEq)]
 enum Reads {
     /// Words, as they are given.
     Words,
@@ -34,10 +33,7 @@ enum Reads {
 /// How a flag of this schema is read, in the schema `whole`: a type named
 /// elsewhere in it is looked up, and one that may be null is its other.
 fn reads(field: &Value, whole: &Value) -> Reads {
-    let named = field["$ref"].as_str();
-    if let Some(named) = named.and_then(|named| named.rsplit('/').next()) {
-        return reads(&whole["$defs"][named], whole);
-    }
+    let field = methods::resolved(field, whole);
     if field.get("enum").is_some() || field.get("const").is_some() {
         return Reads::Words;
     }
@@ -67,10 +63,7 @@ fn reads(field: &Value, whole: &Value) -> Reads {
 
 /// The words a field takes, where it takes one of a few.
 fn words<'a>(field: &'a Value, whole: &'a Value) -> Vec<&'a str> {
-    let named = field["$ref"].as_str();
-    if let Some(named) = named.and_then(|named| named.rsplit('/').next()) {
-        return words(&whole["$defs"][named], whole);
-    }
+    let field = methods::resolved(field, whole);
     let several = ["anyOf", "oneOf", "enum"].iter();
     let several = several.filter_map(|key| field[*key].as_array()).flatten();
     let own = field.get("const").and_then(Value::as_str);
@@ -105,7 +98,7 @@ fn value(flag: &str, reads: &Reads, given: &str) -> Result<Value, Failure> {
 }
 
 /// What a tool's command line asks.
-#[derive(Debug, Default, PartialEq)]
+#[derive(Default)]
 struct Asked {
     params: Map<String, Value>,
     /// `--project`, where the tool has no such field: the call's Project.
@@ -116,9 +109,24 @@ struct Asked {
 }
 
 /// The flags of every tool's command, where the tool has no field of the
-/// name: the call's Project, the ID a command is repeated under, and
-/// fields as one JSON object, for one no flag gives.
-const OWN: [&str; 3] = ["project", "command", "params"];
+/// name, each with what it takes and what it is for.
+const OWN: [(&str, &str, &str); 3] = [
+    (
+        "project",
+        "<project>",
+        "The Project it is asked in: an Agent's own when left out, and a Person names it.",
+    ),
+    (
+        "command",
+        "<id>",
+        "Repeats an earlier command safely: it runs once per ID.",
+    ),
+    (
+        "params",
+        "<json>",
+        "Fields as one JSON object, for one no flag gives.",
+    ),
+];
 
 /// Reads `args`, a tool's command line after its name, by the tool's
 /// `schema`.
@@ -144,17 +152,13 @@ fn asked(tool: &str, schema: &Value, args: &[String]) -> Result<Asked, Failure> 
             None => (flag, None),
         };
         let name = flag.replace('-', "_");
-        let (name, reads) = match field(&name).or_else(|| field(flag)) {
-            Some((name, field)) => (name.as_str(), reads(field, schema)),
-            None => match OWN.iter().find(|own| **own == name) {
-                Some(own) => (*own, Reads::Words),
-                None => {
-                    return Err(Failure::Broken(format!(
-                        "banda {tool} takes no --{flag}: `banda {tool} --help` lists its flags."
-                    )));
-                }
-            },
-        };
+        let field = field(&name).or_else(|| field(flag));
+        if field.is_none() && !OWN.iter().any(|(own, ..)| *own == name) {
+            return Err(Failure::Broken(format!(
+                "banda {tool} takes no --{flag}: `banda {tool} --help` lists its flags."
+            )));
+        }
+        let reads = field.map_or(Reads::Words, |(_, field)| reads(field, schema));
         let given = match (given, &reads) {
             (Some(given), _) => given,
             (None, Reads::Flag) => "true",
@@ -162,8 +166,9 @@ fn asked(tool: &str, schema: &Value, args: &[String]) -> Result<Asked, Failure> 
                 .ok_or_else(|| Failure::Broken(format!("--{flag} takes a value after it.")))?,
         };
         let twice = || Failure::Broken(format!("--{flag} is given twice, and takes one value."));
-        if field(name).is_none() {
-            let own = match name {
+        // One of every tool's own.
+        let Some((name, _)) = field else {
+            let own = match name.as_str() {
                 "project" => &mut asked.project,
                 "command" => &mut asked.command,
                 _ => {
@@ -178,16 +183,16 @@ fn asked(tool: &str, schema: &Value, args: &[String]) -> Result<Asked, Failure> 
                 return Err(twice());
             }
             continue;
-        }
+        };
         if let Reads::Many(item) = &reads {
-            let many = asked.params.entry(name).or_insert_with(|| json!([]));
-            let Some(many) = many.as_array_mut() else {
-                continue;
-            };
             // A JSON list is the whole of it, an empty one too.
-            match serde_json::from_str::<Vec<Value>>(given) {
-                Ok(whole) => many.extend(whole),
-                Err(_) => many.push(value(flag, item, given)?),
+            let items = match serde_json::from_str::<Vec<Value>>(given) {
+                Ok(whole) => whole,
+                Err(_) => vec![value(flag, item, given)?],
+            };
+            let many = asked.params.entry(name).or_insert_with(|| json!([]));
+            if let Value::Array(many) = many {
+                many.extend(items);
             }
         } else if (asked.params)
             .insert(name.to_owned(), value(flag, &reads, given)?)
@@ -232,24 +237,7 @@ fn help(tool: &str, known: &Known, schema: &Value) -> String {
             writeln!(help, "      {about}").ok();
         }
     }
-    let own = [
-        (
-            "project",
-            "<project>",
-            "The Project it is asked in: an Agent's own when left out, and a Person names it.",
-        ),
-        (
-            "command",
-            "<id>",
-            "Repeats an earlier command safely: it runs once per ID.",
-        ),
-        (
-            "params",
-            "<json>",
-            "Fields as one JSON object, for one no flag gives.",
-        ),
-    ];
-    for (name, takes, about) in own {
+    for (name, takes, about) in OWN {
         if schema["properties"].get(name).is_none() {
             write!(help, "\n  --{name} {takes}\n      {about}\n").ok();
         }
@@ -267,13 +255,7 @@ fn help(tool: &str, known: &Known, schema: &Value) -> String {
 /// this program's own.
 fn near(name: &str, known: &[Known], others: &[String]) -> String {
     let tools = known.iter().filter_map(|known| known.line.tool);
-    let mut near: Vec<(usize, &str)> = (tools.chain(others.iter().map(String::as_str)))
-        .map(|other| (strsim::damerau_levenshtein(name, other), other))
-        .filter(|(far, other)| *far <= methods::NEAR.min(other.len() / 3))
-        .collect();
-    near.sort();
-    near.dedup();
-    let near: Vec<&str> = near.into_iter().map(|(_, other)| other).take(5).collect();
+    let near = methods::nearest(name, tools.chain(others.iter().map(String::as_str)));
     match near.is_empty() {
         true => String::new(),
         false => format!(" Near it: {}.", near.join(", ")),
@@ -288,10 +270,13 @@ pub async fn run(places: &Places, args: Vec<String>, others: &[String]) -> Resul
         .split_first()
         .ok_or_else(|| Failure::broken("No command."))?;
     let known = methods::known(Some(&places.installed()));
-    // A tool's name is written with `_`, and read with `-` too.
+    // A tool's name is written with `_`, and read with `-` too; the tool
+    // that has the name now comes before one that had it (ADR 0138,
+    // decision 5).
     let name = tool.replace('-', "_");
-    let of = |name: &str| known.iter().find(|known| methods::answers_to(known, name));
-    let Some(known) = of(tool).or_else(|| of(&name)) else {
+    let now = known.iter().find(|known| known.line.tool == Some(&name));
+    let had = || known.iter().find(|known| methods::answers_to(known, &name));
+    let Some(known) = now.or_else(had) else {
         let near = match WAS.iter().find(|(was, _)| was == tool) {
             Some((_, now)) => format!(" It is {now} now."),
             None => near(tool, &known, others),
@@ -333,18 +318,7 @@ pub async fn run(places: &Places, args: Vec<String>, others: &[String]) -> Resul
     };
     let mut client = Client::connect(places).await?;
     let params = Value::Object(asked.params);
-    let answer = client.call(&known.method, project, command, params).await;
-    let answer = answer.map_err(|failure| match failure {
-        // A Person's terminal names no Project for them: a machine's tool
-        // takes none.
-        Failure::Refused(mut refusal)
-            if person && project.is_none() && refusal.code == Code::Invalid =>
-        {
-            (refusal.message).push_str(" If it needs a Project, name it: --project <id>.");
-            Failure::Refused(refusal)
-        }
-        failure => failure,
-    })?;
+    let answer = client.call(&known.method, project, command, params).await?;
     crate::say!("{answer}");
     Ok(())
 }
