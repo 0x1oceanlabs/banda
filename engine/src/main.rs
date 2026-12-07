@@ -1211,7 +1211,11 @@ async fn to_task(
     let agent = client::Pass::from_env()?.is_some();
     let named = project.filter(|_| !agent);
     let here = named.or_else(banda_kernel::project_from_env);
-    let params = json!({ "task": task, "project": project, "text": text });
+    let mut params = json!({ "task": task, "project": project });
+    // `wait` carries no words, and takes none (ADR 0171, decision 4).
+    if let Some(text) = text {
+        params["text"] = json!(text);
+    }
     print_call(places, method, here, CommandId::new(), params).await
 }
 

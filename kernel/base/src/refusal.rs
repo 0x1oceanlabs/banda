@@ -127,6 +127,131 @@ impl Refusal {
 /// Reads a method's parameters. Unknown fields are ignored, so an older
 /// engine accepts a newer window's call (ADR 0002, decision 8).
 pub fn decode<T: serde::de::DeserializeOwned>(params: serde_json::Value) -> Result<T, Refusal> {
-    serde_json::from_value(params)
-        .map_err(|e| Refusal::invalid(format!("The call's parameters do not fit: {e}.")))
+    serde_json::from_value(params).map_err(unfit)
+}
+
+/// Reads a method's parameters for a caller a hand wrote, the CLI or an
+/// Agent's tool, which asks so (ADR 0171, decision 4): a field the method
+/// does not take is refused by its name, where [`decode`] would pass a
+/// mistyped one over. A method that takes nothing still reads `null` and
+/// `{}`.
+pub fn decode_strictly<T: serde::de::DeserializeOwned>(
+    params: serde_json::Value,
+) -> Result<T, Refusal> {
+    let nothing = match &params {
+        serde_json::Value::Null => true,
+        serde_json::Value::Object(fields) => fields.is_empty(),
+        _ => false,
+    };
+    let mut unknown = Vec::new();
+    let read = serde_ignored::deserialize(params, |path| unknown.push(named(&path)));
+    // The whole value passed over is a method that takes nothing.
+    unknown.retain(|name| !(nothing && name.is_none()));
+    let error = match read {
+        Ok(read) if unknown.is_empty() => return Ok(read),
+        Ok(_) => None,
+        Err(error) if unknown.is_empty() => return Err(unfit(error)),
+        // A mistyped field that must be there reads as a missing one: both
+        // are said.
+        Err(error) => Some(format!("{error}; ")),
+    };
+    let names: Vec<String> = unknown.into_iter().flatten().collect();
+    let takes = match names.is_empty() {
+        true => "none".to_owned(),
+        false => format!("no `{}`", names.join("`, `")),
+    };
+    let error = error.unwrap_or_default();
+    Err(unfit(format!("{error}the method takes {takes}")))
+}
+
+/// A field passed over, by its names from the top, as `inner.more`; `None`
+/// for the whole value.
+fn named(path: &serde_ignored::Path<'_>) -> Option<String> {
+    use serde_ignored::Path;
+    let (parent, name) = match path {
+        Path::Root => return None,
+        Path::Seq { parent, index } => (parent, index.to_string()),
+        Path::Map { parent, key } => (parent, key.clone()),
+        // A field that may be left out, and a type around one, add no name.
+        Path::Some { parent }
+        | Path::NewtypeStruct { parent }
+        | Path::NewtypeVariant { parent } => return named(parent),
+    };
+    Some(match named(parent) {
+        Some(above) => format!("{above}.{name}"),
+        None => name,
+    })
+}
+
+fn unfit(why: impl std::fmt::Display) -> Refusal {
+    Refusal::invalid(format!("The call's parameters do not fit: {why}."))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde::Deserialize;
+    use serde_json::json;
+
+    #[derive(Debug, Deserialize)]
+    struct Listing {
+        #[serde(default)]
+        scope: Option<String>,
+        #[serde(default)]
+        inner: Option<Inner>,
+    }
+
+    #[derive(Debug, Deserialize)]
+    struct Inner {
+        #[allow(dead_code)]
+        id: u32,
+    }
+
+    #[test]
+    fn a_mistyped_field_passes_a_window_and_is_refused_by_name_when_asked_strictly() {
+        let params = json!({ "scpe": "person" });
+        let read: Listing = decode(params.clone()).unwrap();
+        assert_eq!(read.scope, None);
+        let refused = decode_strictly::<Listing>(params).unwrap_err();
+        assert_eq!(refused.code, Code::Invalid);
+        assert!(refused.message.contains("takes no `scpe`"), "{refused}");
+    }
+
+    #[test]
+    fn a_strict_read_names_a_field_inside_another_and_passes_what_fits() {
+        let params = json!({ "scope": "person", "inner": { "id": 1, "more": 2 } });
+        let refused = decode_strictly::<Listing>(params).unwrap_err();
+        assert!(refused.message.contains("`inner.more`"), "{refused}");
+        let read: Listing = decode_strictly(json!({ "scope": "person" })).unwrap();
+        assert_eq!(read.scope.as_deref(), Some("person"));
+        assert!(read.inner.is_none());
+    }
+
+    #[test]
+    fn a_mistyped_field_that_must_be_there_is_named_beside_the_missing_one() {
+        #[derive(Debug, Deserialize)]
+        struct Read {
+            #[allow(dead_code)]
+            task: String,
+        }
+        let refused = decode_strictly::<Read>(json!({ "tsak": "x" })).unwrap_err();
+        assert!(
+            refused.message.contains("missing field `task`"),
+            "{refused}"
+        );
+        assert!(refused.message.contains("takes no `tsak`"), "{refused}");
+        // A key that is a `?` or empty is a name as any other.
+        let refused = decode_strictly::<Listing>(json!({ "?": 1 })).unwrap_err();
+        assert!(refused.message.contains("takes no `?`"), "{refused}");
+    }
+
+    #[test]
+    fn a_method_that_takes_nothing_reads_null_and_an_empty_object_only() {
+        use serde::de::IgnoredAny;
+        assert!(decode_strictly::<IgnoredAny>(json!(null)).is_ok());
+        assert!(decode_strictly::<IgnoredAny>(json!({})).is_ok());
+        let refused = decode_strictly::<IgnoredAny>(json!({ "extra": 1 })).unwrap_err();
+        assert!(refused.message.contains("takes none"), "{refused}");
+        assert!(decode_strictly::<IgnoredAny>(json!("x")).is_err());
+    }
 }

@@ -277,6 +277,15 @@ fn a_script_drives_an_agent_through_the_engine_a_window_started() {
     let last = view["items"].as_array().unwrap().last().unwrap();
     assert_eq!(last["body"]["text"], "You said: hello");
 
+    // The CLI asks strictly: a mistyped field is refused by its name, for
+    // a module's method and for the kernel's own, which takes none (ADR
+    // 0171, decision 4).
+    let mistyped = places.call("agents.tasks", Some(project), json!({ "scpe": "person" }));
+    assert_eq!(refusal(&mistyped), "invalid");
+    assert!(String::from_utf8_lossy(&mistyped.stdout).contains("takes no `scpe`"));
+    let extra = places.call("projects.list", None, json!({ "extra": 1 }));
+    assert_eq!(refusal(&extra), "invalid");
+
     let file = places.state.join("engine.json");
     let real = std::fs::read_to_string(&file).unwrap();
     std::fs::write(
@@ -1255,6 +1264,10 @@ fn an_agent_reaches_banda_through_banda_mcp() {
     );
     let (error, said) = mcp.call(7, "read", json!({ "task": "nope" }));
     assert!(error && said.contains("do not fit"), "{said}");
+    // A tool's mistyped field is refused by its name, not passed over
+    // (ADR 0171, decision 4).
+    let (error, said) = mcp.call(70, "tasks", json!({ "scpe": "person" }));
+    assert!(error && said.contains("takes no `scpe`"), "{said}");
     let (error, said) = mcp.call(8, "send", json!({ "task": thread, "text": "hi" }));
     assert!(error && said.contains("your own Task"), "{said}");
     let new_thread = json!({ "harness": "fake", "text": "hi" });

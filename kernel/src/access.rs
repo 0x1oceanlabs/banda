@@ -94,6 +94,10 @@ pub struct Caller {
     ///
     /// [`Module::guests_reach`]: crate::Module::guests_reach
     pub guest: bool,
+    /// The session asked that its calls' parameters be read strictly (ADR
+    /// 0171, decision 4): a caller a hand wrote, the CLI or an Agent's
+    /// tools. The window's does not.
+    pub strict: bool,
 }
 
 impl Caller {
@@ -108,7 +112,13 @@ impl Caller {
             device: None,
             copy: None,
             guest: false,
+            strict: false,
         }
+    }
+
+    /// This caller, in a session that asked for strict parameters or not.
+    pub fn strictly(self, strict: bool) -> Caller {
+        Caller { strict, ..self }
     }
 
     /// This caller, in a session `device`'s key opened at the door.
@@ -164,6 +174,7 @@ impl From<Participant> for Caller {
             device: None,
             copy: None,
             guest: false,
+            strict: false,
         }
     }
 }

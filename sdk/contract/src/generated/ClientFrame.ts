@@ -4,7 +4,13 @@ import type { EventFilter } from "./EventFilter";
 import type { ProjectId } from "./ProjectId";
 import type { JsonValue } from "./serde_json/JsonValue";
 
-export type ClientFrame = { "type": "hello", protocol: number, token: string, } | { "type": "call", id: number, method: string, project?: ProjectId, 
+export type ClientFrame = { "type": "hello", protocol: number, token: string, 
+/**
+ * Asks that this session's calls be read strictly: a parameter a
+ * method does not take is refused (ADR 0171, decision 4). The
+ * CLI and an Agent's tools say so; the window does not.
+ */
+strict?: boolean, } | { "type": "call", id: number, method: string, project?: ProjectId, 
 /**
  * A Copy of that Project, by its name (ADR 0145, decision 7):
  * the call acts in the Copy's folder. A method of the kernel's

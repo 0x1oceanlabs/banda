@@ -80,6 +80,10 @@ struct State {
 #[derive(Default)]
 pub(crate) struct Window(Mutex<State>);
 
+/// The window, which calls its own methods, never asks strictly (ADR
+/// 0171, decision 4).
+impl crate::methods::Reads for Participant {}
+
 crate::methods! {
     Window(Participant) as "WindowMethods" in "./" {
         /// What modules ask the window, one request a piece, for the

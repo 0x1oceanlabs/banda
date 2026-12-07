@@ -156,6 +156,8 @@ impl Client {
             .send(&ClientFrame::Hello {
                 protocol: PROTOCOL,
                 token,
+                // A hand wrote what this sends (ADR 0171, decision 4).
+                strict: true,
             })
             .await?;
         client.welcomed().await.map(|_| client)
