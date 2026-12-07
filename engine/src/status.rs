@@ -866,7 +866,8 @@ mod tests {
         assert_eq!(
             said["agents"],
             json!({
-                "working": 0, "waiting": 0, "asking": 0, "failed": 0, "done": 0, "threads": [],
+                "working": 0, "waiting": 0, "asking": 0, "failed": 0, "done": 0, "waits_on": 0,
+                "threads": [],
             })
         );
         // What a reader of the contract's type decodes is the same.

@@ -422,6 +422,23 @@ PR.
   runs; its prompt is the line and whose words they are. News that comes
   while that turn waits joins it as a notice, and after ten such turns in
   a row, with no message of the Person's between, the news is only shown.
+- **A Task that only waits stands Waits on, and calls no one** (ADR
+  0168). While no turn of it runs, nothing calls its Person and it waits
+  on a fact, `counted` says `CountedAs::WaitsOn`: no notice, no push, and
+  `banda status` counts it apart (`waits_on`). A turn that ended Done is
+  silent only when it went into the wait (`LatestTurn.into_wait`,
+  `waits::into_wait`): a turn the Person did not open, or one a wait was
+  set after it began, while the Task waits still or the news that ends
+  the wait is in its queue. A turn the Person opened in a Task that
+  waited already, or wrote into, calls as Done, and once seen the Task
+  stands Waits on again; so does the tenth turn in a row Banda opened.
+  Where it stands is said in `standing.rs` (ADR 0169), which `counted`
+  reads.
+  The App that asks for a wait may give its `label` ("#2365"); a wait on
+  a Task says that Task's title. The list entry carries them
+  (`ListedThread.waits`), and the window reads its list again on
+  `wait.set` and `wait.ended`; `counted.json` holds the rule's cases for
+  the engine and the window.
 - **A Thread has settings: a mode, Plan, and the Harness's options.** The
   modes are Supervised, Auto-accept edits, Auto and Full access. Only a Person changes them, under the message box
   (`agents.configure`, which needs the Decide right): how freely an Agent

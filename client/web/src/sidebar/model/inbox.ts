@@ -199,6 +199,9 @@ export function atOf({
       return Math.max(listed.changed, woke ?? -Infinity)
     case "working":
       return listed.began ?? listed.changed
+    case "waits":
+      // Since it began to wait.
+      return listed.waitsOn?.[0]?.since ?? listed.changed
     case "open":
       // One its Person woke by hand changed as it woke.
       return Math.max(listed.changed, listed.later?.woke?.at ?? -Infinity)
@@ -231,6 +234,7 @@ export function inboxOf(
     turn: [],
     open: [],
     working: [],
+    waits: [],
     later: [],
     archived: [],
   }
@@ -250,7 +254,10 @@ export function inboxOf(
       .sort(order)
   const calling = entries("turn", oldest)
   const open = entries("open", newest)
-  const working = entries("working", oldest)
+  // What waits on a fact goes after what works, on the same shelf and
+  // the same tab (ADR 0168): its Agent's work goes on without its Person.
+  const works = entries("working", oldest)
+  const working = [...works, ...entries("waits", oldest)]
   const turn = view.order === "newest" ? [...calling].reverse() : calling
   const shown = view.open === false ? [] : open
   const asks = heard.calls ?? []
@@ -263,7 +270,7 @@ export function inboxOf(
   const archived = view.tab === "archive" ? entries("archived", newest) : []
   const zero = zeroed
     ? {
-        ...zeroOf(working.length, later, view, now),
+        ...zeroOf(works.length, later, view, now),
         ...(heard.none && rows.length === 0 ? { first: true as const } : {}),
       }
     : undefined
@@ -309,7 +316,7 @@ export function inboxOf(
   return {
     tabs: {
       inbox: { count: yours + shown.length, calls: yours > 0 },
-      working: { count: working.length, calls: false },
+      working: { count: works.length, calls: false },
       later: { count: by.later.length, calls: false },
       archive: { count: by.archived.length, calls: false },
     },
@@ -363,17 +370,28 @@ function inbox(
   const shelf = whole ? families : families.slice(0, SHELF)
   const shown = shelf.reduce((n, { children }) => n + 1 + children.length, 0)
   const yours = turn.length + asks.length
+  // The shelf counts what works; what waits on a fact follows it, and
+  // heads the shelf by its own word where nothing works (ADR 0168).
+  const works = atWork(working)
   return [
     ...(yours > 0 ? [head("turn", STAND_WORDS.turn, yours)] : []),
     ...partsOf({ turn, open: parts.open }, "", unfolded, asks),
     ...(working.length > 0
       ? [
-          head("working", STAND_WORDS.working, working.length),
+          works > 0
+            ? head("working", STAND_WORDS.working, works)
+            : head("working", STAND_WORDS.waits, working.length),
           ...workingOf("working", shelf, unfolded),
         ]
       : []),
     ...more("working", working.length - shown),
   ]
+}
+
+/** How many of the Working shelf's `entries` work: the rest wait on a
+ * fact (ADR 0168). */
+function atWork(entries: readonly Entry[]): number {
+  return entries.filter(({ row }) => row.stand === "working").length
 }
 
 /** The key of `row`'s parent's card, when another Agent started it. */
@@ -498,7 +516,7 @@ function grouped(
           folded: shut,
           mark: loudest(looks),
           waiting: looks.length,
-          working: working.length,
+          working: atWork(working),
         },
         ...(shut ? [] : partsOf(group.parts, `${key}:`, folded, group.asks)),
       ]

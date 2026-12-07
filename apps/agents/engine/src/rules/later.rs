@@ -141,6 +141,7 @@ mod tests {
             failure: None,
             note: None,
             changed_lines: None,
+            into_wait: false,
         }
     }
 
