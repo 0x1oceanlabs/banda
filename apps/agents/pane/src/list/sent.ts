@@ -43,7 +43,7 @@ import { toast } from "@banda/ui/components/sonner"
 import { Store, useStore } from "@banda/core/react"
 import { problem } from "@banda/ui/lib/words"
 import { useCallback } from "react"
-import { archiveHolds, without } from "./list"
+import { archiveHolds, marked, without } from "./list"
 
 /**
  * A mark the Person gives a Thread, not Banda's Mark that shows what it
@@ -236,7 +236,9 @@ function markedBy(thread: ListedThread, sending: Sending): ListedThread {
   const was = later?.woke_seen
   if (woke && later && was !== "dismissed" && was !== woke)
     now = { ...now, later: { ...later, woke_seen: woke } }
-  return now
+  // Where the engine said it stands was before this mark: the window
+  // works it out until the engine says (ADR 0169, decision 4).
+  return now === thread ? thread : marked(now)
 }
 
 /** The seen `to` gives `thread` as its list holds it: the turn it names,

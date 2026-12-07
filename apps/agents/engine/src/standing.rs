@@ -17,6 +17,7 @@ use crate::model::{Fact, ListedThread, ThreadId, TurnState};
 use crate::rules::later::{asleep, woke_by_itself};
 use crate::{counts, plans, sending, store, write_fact};
 use banda_kernel::{AgentId, Error, EventFilter, Listener, Participant, Tx, now_ms};
+use banda_look::OneFile as _;
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -198,9 +199,47 @@ pub fn moves() -> EventFilter {
     }
 }
 
-/// How long the engine waits at most before it reads `agents.toml` again:
-/// no fact says that it changed.
-const LOOK: Duration = Duration::from_secs(60);
+/// How long the engine waits at most before it looks at `agents.toml`
+/// again: no fact says that it changed. It looks at when the file was
+/// written, and reads it only when that changed.
+const LOOK: Duration = Duration::from_secs(5);
+
+/// `agents.toml`'s `waits-in-inbox` in a folder of settings, read again
+/// only as the file changes. With no folder, an engine that keeps no
+/// settings, a Plan that waits holds.
+struct Holds {
+    file: Option<PathBuf>,
+    written: Option<std::time::SystemTime>,
+    holds: Option<bool>,
+}
+
+impl Holds {
+    fn of(config: Option<PathBuf>) -> Holds {
+        Holds {
+            file: config,
+            written: None,
+            holds: None,
+        }
+    }
+
+    /// What the file says now, and whether that is other than it said
+    /// when last asked: the first time it is.
+    fn now(&mut self) -> (bool, bool) {
+        let Some(config) = self.file.as_deref() else {
+            return (true, self.holds.replace(true).is_none());
+        };
+        let file = config.join(sending::AgentsSettings::NAME);
+        let written = std::fs::metadata(file)
+            .and_then(|file| file.modified())
+            .ok();
+        if self.holds.is_some() && written == self.written {
+            return (self.holds.unwrap_or(true), false);
+        }
+        self.written = written;
+        let holds = sending::waits_in_inbox(config);
+        (holds, self.holds.replace(holds) != Some(holds))
+    }
+}
 
 /// Which Tasks to look at again.
 #[derive(Clone, PartialEq)]
@@ -214,41 +253,42 @@ enum Which {
 /// where the Tasks that change was about stand, and says those that moved
 /// since it last said: a change of several facts says the Task once, as
 /// it stands after it. As it starts, and when `agents.toml` in `config`
-/// changes what holds a Task, which it reads at least once a minute, it
-/// looks at them all. With no `config`, an engine that keeps no settings,
-/// a Plan that waits holds. It stops with its Project.
+/// changes what holds a Task, which it looks at every few seconds
+/// ([`LOOK`]), it looks at them all. It stops with its Project.
 pub async fn watch(mut heard: Listener, config: Option<PathBuf>) {
-    let mut held: Option<bool> = None;
+    let mut file = Holds::of(config);
     let mut which = Which::All;
     let mut through: Option<i64> = None;
     loop {
         let Some(project) = heard.project() else {
             return;
         };
-        let holds = (config.as_deref()).is_none_or(sending::waits_in_inbox);
-        if held.replace(holds) != Some(holds) {
+        let (holds, changed) = file.now();
+        if changed {
             which = Which::All;
         }
-        let now = now_ms();
         // Read first: most changes move no Task, and then nothing is
-        // written.
-        let look = which.clone();
-        let moved = project.read(move |sql| moved(sql, &look, now, holds)).await;
-        let said = match moved {
-            Ok(moved) if moved.is_empty() => Ok(()),
-            Ok(_) => project.write(move |tx| say(tx, &which, holds)).await,
-            Err(error) => Err(error),
-        };
-        drop(project);
-        if let Err(error) = said {
-            tracing::warn!(%error, "where the Tasks stand was not said");
+        // written; and with no Task to look at, nothing is read.
+        if which != Which::Some(Vec::new()) {
+            let (now, look) = (now_ms(), which.clone());
+            let moved = project.read(move |sql| moved(sql, &look, now, holds)).await;
+            let said = match moved {
+                Ok(moved) if moved.is_empty() => Ok(()),
+                Ok(_) => project.write(move |tx| say(tx, &which, holds)).await,
+                Err(error) => Err(error),
+            };
+            if let Err(error) = said {
+                tracing::warn!(%error, "where the Tasks stand was not said");
+            }
         }
+        drop(project);
         if let Some(seq) = through.take()
             && let Err(error) = heard.ack_through(seq).await
         {
             tracing::warn!(%error, "the place in the log of where Tasks stand was not kept");
         }
-        // Until the next change, and all that came with it, or a minute.
+        // Until the next change, and all that came with it, or a look at
+        // the file.
         let mut about = Vec::new();
         let mut next = tokio::time::timeout(LOOK, heard.next()).await;
         loop {
@@ -323,4 +363,28 @@ fn said(sql: &Connection, thread: ThreadId) -> Result<Option<Stands>, Error> {
         |row| row.get(0),
     )?;
     Ok(text.and_then(|text| serde_json::from_str(&text).ok()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The setting is read as the engine starts and as its file changes,
+    /// and each change is said once.
+    #[test]
+    fn agents_toml_is_read_again_only_as_it_changes() {
+        let config = tempfile::tempdir().unwrap();
+        let file = config.path().join(sending::AgentsSettings::NAME);
+        let mut holds = Holds::of(Some(config.path().to_owned()));
+        // No file: it holds, as by default, and the first word is news.
+        assert_eq!(holds.now(), (true, true));
+        assert_eq!(holds.now(), (true, false));
+        std::fs::write(&file, "waits-in-inbox = false\n").unwrap();
+        assert_eq!(holds.now(), (false, true));
+        assert_eq!(holds.now(), (false, false));
+        // An engine that keeps no settings: it holds.
+        let mut none = Holds::of(None);
+        assert_eq!(none.now(), (true, true));
+        assert_eq!(none.now(), (true, false));
+    }
 }

@@ -313,3 +313,21 @@ test("the turn Claude went on with after a Crew calls with the Crew's end, and n
   expect(listed.calls).toBe("Crew audit-routes finished · 2 failed")
   expect(listedOf(thread({ latest }), "Claude").calls).toBe("Hi")
 })
+
+test("a row carries where its engine says the Task stands, and is held as that says (ADR 0169)", () => {
+  const planned = thread({
+    plan: [{ text: "Amend it", state: "waits", needs: "Read #1" }],
+  })
+  // The engine's word, not `agents.toml` as this window reads it.
+  const open = { ...planned, stands: { stand: "open" as const } }
+  const row = listedOf(open, "Claude", undefined, true)
+  expect([row.stands, row.held]).toEqual([{ stand: "open" }, undefined])
+  const held = {
+    ...planned,
+    stands: { stand: "turn" as const, calls: "held" as const },
+  }
+  const kept = listedOf(held, "Claude")
+  expect([kept.held, kept.calls]).toEqual([true, "Read #1"])
+  // An engine that says none: as this window works it out.
+  expect(listedOf(planned, "Claude")).not.toHaveProperty("stands")
+})

@@ -534,9 +534,9 @@ PR.
   the Tasks it was about that stand elsewhere than the row's `stands`,
   what it said last. After the change and not in it, so a command's own
   facts stay its last, as a window that sent a mark waits for them; a
-  change of several facts says the Task once. It reads `agents.toml`
-  again at least once a minute, and looks at every Task as it starts
-  and as that setting changes. A Task none was ever said of is open; a
+  change of several facts says the Task once. It looks at when `agents.toml`
+  was written every few seconds, reads it as that changes, and looks
+  at every Task as it starts and as that setting changes. A Task none was ever said of is open; a
   moved Task carries no `stands`, and is said again where it comes. The
   window keeps the answer in its list and does not read it yet: its own
   rule (`markOf`, `standOf` in `client/ui/src/status.ts`) stands until

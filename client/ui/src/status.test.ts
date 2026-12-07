@@ -420,3 +420,20 @@ test("a put-off Thread calls no one while it sleeps, and calls as it wakes", () 
   expect(at({ at: 0 }, 1e12), "until done, it sleeps on").toBe(0)
   expect(at({ at: 0, woke: { at: 10, by: "done" } }, 50), "woke early").toBe(1)
 })
+
+// Where its engine says a Task stands is where it stands (ADR 0169): what
+// the window would work out of its mark, its Later and its archive is for
+// an engine that says none, and for a mark the Person just made.
+test("a Task stands where its engine says, whatever the window would work out", () => {
+  const done = thing({ mark: "done" })
+  expect(standOf(done, 0)).toBe("turn")
+  expect(standOf({ ...done, stands: { stand: "open" } }, 0)).toBe("open")
+  const archived = thing({ archived: true, stands: { stand: "later" } })
+  expect(standOf(archived, 0)).toBe("later")
+  // Held by a step of its Plan as the engine says: it asks, and what its
+  // list worked out for an older engine no longer counts.
+  const held = thing({ stands: { stand: "turn", calls: "held" } })
+  expect(lookOf(held, 0).look).toBe("asking")
+  const free = thing({ held: true, stands: { stand: "turn", calls: "woke" } })
+  expect(lookOf(free, 0).look).not.toBe("asking")
+})

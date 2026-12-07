@@ -10,7 +10,7 @@
 import type { ComponentType, ReactNode } from "react"
 import type { LucideIcon } from "lucide-react"
 import type { Engine, JsonValue, ProjectId } from "@banda/contract"
-import type { ChangedLines, Doing } from "@banda/contract/agents"
+import type { ChangedLines, Doing, Stands } from "@banda/contract/agents"
 import type { Pull } from "@banda/contract/pulls"
 import {
   type PaneDevice,
@@ -394,6 +394,11 @@ export type Listed = {
    * since when. None for one that waits on nothing, or that a step of
    * its Plan or a failed turn keeps its Person's. */
   waitsOn?: readonly { label: string; since: number }[]
+  /** Where its engine says it stands, and why when it is its Person's
+   * turn (ADR 0169): `standOf` reads it. None from an engine that does
+   * not say it, and while a mark of its Person's is on its way or was
+   * just heard: then `standOf` works it out, until the engine says. */
+  stands?: Stands
   /** The pull requests it links, the most urgent first, as the pulls App
    * lists them (ADR 0076): its card shows them on line 2's right (ADR
    * 0098, decision 8). The App's item on a Thread carries them, and the

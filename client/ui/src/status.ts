@@ -74,6 +74,9 @@ export function wokeAt(listed: Listed, now: number): number | undefined {
  * calls no one while it sleeps (ADR 0074); then work; then the archive,
  * which holds only what neither works nor asks. */
 export function standOf(listed: Listed, now: number): Stand {
+  // The engine's word, where it says it (ADR 0169): what follows is for
+  // an engine that does not, and for a mark the Person just made.
+  if (listed.stands) return listed.stands.stand
   if (asleep(listed, now)) return "later"
   if (works(listed.mark)) return "working"
   if (listed.archived) return "archived"
@@ -216,6 +219,12 @@ export function heldDoing<T = MarkDoing | undefined>(
   return { doing: next, since: now }
 }
 
+/** Whether a step of `listed`'s Plan holds it in Your turn: as its
+ * engine says, or as its list worked out for one that does not. */
+function heldOf(listed: Listed): boolean {
+  return listed.stands ? listed.stands.calls === "held" : listed.held === true
+}
+
 function lookIn(listed: Listed, stand: Stand, now: number): MarkState {
   // What waits on a fact sleeps as one put off does: Banda wakes its
   // Agent (ADR 0168).
@@ -225,7 +234,7 @@ function lookIn(listed: Listed, stand: Stand, now: number): MarkState {
   if (stand === "open" && listed.mark === "rest") return "idle"
   // Held in Your turn by a step that waits, seen and at rest, it asks:
   // the look of a Question, with no call of one.
-  if (stand === "turn" && listed.held && !calls(listed.mark)) return "asking"
+  if (stand === "turn" && heldOf(listed) && !calls(listed.mark)) return "asking"
   // At work on a machine out of reach, it is not known to work: it sleeps
   // and snores, as the logo does while no engine answers (ADR 0098,
   // decision 18). It still stands in Working, where it was.

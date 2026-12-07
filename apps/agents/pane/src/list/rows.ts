@@ -98,8 +98,12 @@ export function listedOf(
   const mark = markOf(thread)
   const { latest } = thread
   const planned = progress(thread.plan)
-  const held = holds && planned?.waits
   const waits = waitsOn(thread)?.map(({ label, since }) => ({ label, since }))
+  // Held by a step that waits: as the engine says where it says where
+  // the Task stands (ADR 0169), or by `agents.toml` as this window reads
+  // it for one that does not.
+  const { stands } = thread
+  const held = stands ? stands.calls === "held" : holds && planned?.waits
   const calls =
     mark === "asking"
       ? thread.asking[0] && headline(thread.asking[0].title)
@@ -147,6 +151,7 @@ export function listedOf(
     ...(planned ? { plan: planned } : {}),
     ...(held ? { held: true as const } : {}),
     ...(waits ? { waitsOn: waits } : {}),
+    ...(stands ? { stands } : {}),
     ...(thread.subagents || thread.crew
       ? { subagents: subagentsOf(thread.subagents, thread.crew) }
       : {}),
