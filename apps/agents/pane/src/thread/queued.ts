@@ -1,0 +1,89 @@
+/**
+ * A Thread's queue as its Pane has it (ADR 0170, decision 5): the
+ * messages that wait, whether one sent now reaches the Agent, and what a
+ * Person does with one that waits. The engine decides each, by what it
+ * says (`can`, `now`); this module reads that and sends its commands, and
+ * the composer and the Queue ask it.
+ */
+import type { Engine, ProjectId } from "@banda/contract"
+import type { Item, ItemId, ThreadId, TurnView } from "@banda/contract/agents"
+import type { ThreadState } from "./state"
+
+/** A message that waits for its turn: shown after the Thread, where a
+ * Person can change it, take it back or send it now. */
+export type Waiting = { item: Item; turn: TurnView }
+
+/** The messages that wait, in the order they will go: those a Person can
+ * still change (`Can.edit`). A message tried again stays where it was,
+ * since an earlier turn ran it. */
+export function waiting(state: ThreadState): Waiting[] {
+  const items = new Map(state.items.map((item) => [item.id, item]))
+  return state.turns.flatMap((turn): Waiting[] => {
+    const item = items.get(turn.message)
+    // What Banda told the Agent waits as its line in the Task, not as
+    // a message to edit (ADR 0159).
+    const message = item?.body.kind === "message"
+    return turn.can.edit && item && message ? [{ item, turn }] : []
+  })
+}
+
+/** Whether a message sent now reaches the Agent as it works: as the
+ * engine's `now` says, or `Can.steer` for an engine from before it. */
+export function steerable(state: ThreadState): boolean {
+  if (state.now !== undefined)
+    return state.now === "joins" || state.now === "takes_over"
+  const running = state.turns.findLast((turn) => turn.state === "running")
+  return running?.can.steer ?? false
+}
+
+/** What a Person does with a message that waits, as T3 Code offers it. */
+export type QueueActions = {
+  /** Sends it into the turn that runs. */
+  onSendNow: (waiting: Waiting) => void
+  onEdit: (waiting: Waiting, text: string) => Promise<boolean>
+  onRemove: (waiting: Waiting) => void
+  /** Lets a held queue go on. */
+  onContinue: () => void
+  /** The waiting message being edited, if one is. */
+  editing?: ItemId
+  /** Opens one to edit, or closes the one open. */
+  onEditing: (item?: ItemId) => void
+}
+
+/** Runs an act named as its button says it; `undefined` when it did not
+ * go (`named` and `useAct` in the session). */
+export type Act = <T>(
+  what: string,
+  run: () => Promise<T>
+) => Promise<T | undefined>
+
+/** The queue's commands for `thread`, each one the engine's. */
+export function queueActions(
+  engine: Engine,
+  project: ProjectId,
+  thread: ThreadId | null,
+  act: Act,
+  editing: Pick<QueueActions, "editing" | "onEditing">
+): QueueActions {
+  return {
+    onSendNow: ({ turn }) =>
+      void act("Send now", () =>
+        engine.command("agents.steer", { turn: turn.id }, project)
+      ),
+    onEdit: async ({ turn }, text) =>
+      (await act("your edit", () =>
+        engine.command("agents.edit", { turn: turn.id, text }, project)
+      )) !== undefined,
+    onRemove: ({ turn }) =>
+      void act("Remove", () =>
+        engine.command("agents.withdraw", { turn: turn.id }, project)
+      ),
+    onContinue: () => {
+      if (thread === null) return
+      void act("Continue", () =>
+        engine.command("agents.resume", { thread }, project)
+      )
+    },
+    ...editing,
+  }
+}

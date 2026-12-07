@@ -22,14 +22,13 @@ import {
   chosen,
   rows,
   running,
-  steerable,
   type ThreadState,
-  waiting,
   working,
   threadOf,
   writerOf,
   writing,
 } from "./state"
+import { steerable, waiting } from "./queued"
 import { timeline } from "./timeline"
 
 /** `turn` as `state` has it now. */

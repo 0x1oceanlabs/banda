@@ -21,13 +21,8 @@ import {
 } from "@banda/ui/components/trace"
 import { cn } from "@banda/ui/lib/utils"
 import { ArrowDownIcon } from "lucide-react"
-import {
-  type Listing,
-  steerable,
-  threadOf,
-  type Waiting,
-  working,
-} from "./state"
+import { type Listing, threadOf, working } from "./state"
+import { type QueueActions, steerable, type Waiting } from "./queued"
 import type { Asker } from "../entries/parts/Brief"
 import { Writer } from "../entries/parts/Messages"
 import { namesSubagent } from "../entries/parts/messageText"
@@ -40,7 +35,7 @@ import { laneTimeline, timeline } from "./timeline"
 import { factsOf, knownOf } from "./entry-facts"
 import { key, LineOf } from "../lines"
 import type { LineFacts } from "../lines/types"
-import { Queue, type QueueActions } from "./Queue"
+import { Queue } from "./Queue"
 import { PEEK, ScrollPlace } from "./ScrollPlace"
 import { Minimap } from "./Minimap"
 import { useThreadAround } from "./context"

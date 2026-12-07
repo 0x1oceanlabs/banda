@@ -26,6 +26,7 @@ import {
   type Usage,
 } from "@banda/contract/agents"
 import { settledTurn } from "../list/marks"
+import { waiting } from "./queued"
 import {
   askedByLane,
   atWork,
@@ -764,14 +765,6 @@ export function running(state: ThreadState): TurnView | undefined {
   return state.turns.findLast((turn) => turn.state === "running")
 }
 
-/** Whether a message sent now reaches the Agent as it works: as the
- * engine's `now` says, or `Can.steer` for an engine from before it. */
-export function steerable(state: ThreadState): boolean {
-  if (state.now !== undefined)
-    return state.now === "joins" || state.now === "takes_over"
-  return running(state)?.can.steer ?? false
-}
-
 /** The turn the Agent works on, or the next one it will, unless a Person
  * holds the queue. */
 export function working(state: ThreadState): TurnView | undefined {
@@ -779,24 +772,6 @@ export function working(state: ThreadState): TurnView | undefined {
     running(state) ??
     (state.held ? undefined : state.turns.find((t) => t.state === "queued"))
   )
-}
-
-/** A message that waits for its turn: shown after the Thread, where a
- * Person can change it, take it back or send it now. */
-export type Waiting = { item: Item; turn: TurnView }
-
-/** The messages that wait, in the order they will go: those a Person can
- * still change (`Can.edit`). A message tried again stays where it was,
- * since an earlier turn ran it. */
-export function waiting(state: ThreadState): Waiting[] {
-  const items = new Map(state.items.map((item) => [item.id, item]))
-  return state.turns.flatMap((turn): Waiting[] => {
-    const item = items.get(turn.message)
-    // What Banda told the Agent waits as its line in the Task, not as
-    // a message to edit (ADR 0159).
-    const message = item?.body.kind === "message"
-    return turn.can.edit && item && message ? [{ item, turn }] : []
-  })
 }
 
 /** What the Person sent the Thread, oldest first, for ↑ and ↓ in the

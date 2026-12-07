@@ -12,23 +12,10 @@ import {
 } from "@banda/ui/components/trace"
 import { PauseIcon, PlayIcon } from "lucide-react"
 import { type ImageReader, MessageImages } from "../entries/parts/MessageImages"
-import type { ItemId, ListedThread } from "@banda/contract/agents"
-import { type Waiting, writerOf } from "./state"
+import type { ListedThread } from "@banda/contract/agents"
+import type { QueueActions, Waiting } from "./queued"
+import { writerOf } from "./state"
 import { THREAD_ZOOM, Writer, type Writers } from "../entries/parts/Messages"
-
-/** What a Person does with a message that waits, as T3 Code offers it. */
-export type QueueActions = {
-  /** Sends it into the turn that runs. */
-  onSendNow: (waiting: Waiting) => void
-  onEdit: (waiting: Waiting, text: string) => Promise<boolean>
-  onRemove: (waiting: Waiting) => void
-  /** Lets a held queue go on. */
-  onContinue: () => void
-  /** The waiting message being edited, if one is. */
-  editing?: ItemId
-  /** Opens one to edit, or closes the one open. */
-  onEditing: (item?: ItemId) => void
-}
 
 /**
  * The messages that wait for their turn, after the Thread, each the
