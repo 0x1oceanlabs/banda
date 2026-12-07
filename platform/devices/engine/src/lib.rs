@@ -315,6 +315,9 @@ struct Kept {
     serving: watch::Sender<served::Serving>,
     /// What this Banda served on the tailnet, as `served::keep` keeps it.
     served_file: PathBuf,
+    /// Where the door is served beyond loopback, as Tailscale last said;
+    /// none before it answered.
+    doors: Mutex<Option<Vec<String>>>,
 }
 
 /// This machine's host key and the devices it paired, as the engine holds
@@ -371,6 +374,7 @@ impl Paired {
             front: watch::channel(Vec::new()).0,
             serving: watch::channel(served::Serving::default()).0,
             served_file: state.join(SERVED),
+            doors: Mutex::new(None),
         })))
     }
 
@@ -383,6 +387,66 @@ impl Paired {
         };
         let (file, told) = (self.0.served_file.clone(), self.0.serving.clone());
         tokio::spawn(served::keep(door, file, wanted, https, told));
+        tokio::spawn(self.clone().say_where(door));
+    }
+
+    /// Keeps the network's log saying where this machine's door, on
+    /// loopback `door`, is served (ADR 0164, decision 8): asked of
+    /// Tailscale as the door's serving settles ([`served::keep`]), and said
+    /// again where the log says otherwise, as after this machine joined a
+    /// network. What Tailscale does not answer changes nothing said.
+    async fn say_where(self, door: u16) {
+        let mut serving = self.0.serving.subscribe();
+        let mut kept = self.0.kept.subscribe();
+        let mut asks = true;
+        loop {
+            let settled = !serving.borrow_and_update().pending;
+            if asks && settled {
+                if let Some(doors) = served::doors_known(door).await {
+                    self.served_at(doors);
+                }
+                asks = false;
+            }
+            kept.borrow_and_update();
+            let saying = self.clone();
+            if let Err(refusal) = written(move || saying.say_doors()).await {
+                tracing::warn!(why = %refusal.message, "this machine's doors are not in its log");
+            }
+            tokio::select! {
+                changed = serving.changed() => match changed {
+                    Ok(()) => asks = true,
+                    Err(_) => return,
+                },
+                changed = kept.changed() => if changed.is_err() { return },
+            }
+        }
+    }
+
+    /// Notes where this machine's door is served now, for
+    /// [`Paired::say_doors`] to say.
+    fn served_at(&self, mut doors: Vec<String>) {
+        doors.sort();
+        *self.0.doors.lock().unwrap() = Some(log::doors_said(doors));
+    }
+
+    /// Says this machine's doors in the network's log, where the log says
+    /// others, or none yet; nothing before Tailscale said where they are.
+    fn say_doors(&self) -> Result<(), Refusal> {
+        let Some(doors) = self.0.doors.lock().unwrap().clone() else {
+            return Ok(());
+        };
+        let _changing = self.0.changing.lock().unwrap();
+        let host_key = self.host_key_text();
+        let said = {
+            let log = self.0.log.lock().unwrap();
+            (log.read().signing())
+                .find(|one| one.key == host_key)
+                .map(|one| one.doors == doors)
+        };
+        match said {
+            Some(false) => self.record(None, log::Does::Doors { doors }),
+            _ => Ok(()),
+        }
     }
 
     /// Says which loopback port the door listens on, so the machine can
@@ -534,17 +598,25 @@ impl Paired {
             .unwrap_or_default()
     }
 
-    /// The doors of the other machines this machine's devices were handed,
-    /// each once, as `name` or `name:port`: where a page this machine
-    /// serves may connect besides its own door.
-    pub fn handed_doors(&self) -> Vec<String> {
-        let known = self.0.known.lock().unwrap();
-        let mut doors: Vec<String> = (known.iter())
-            .filter(|one| one.removed_at.is_none())
-            .flat_map(|one| &one.machines)
-            .filter_map(|machine| door_host(&machine.door))
+    /// The doors of the other machines of this machine's network, as
+    /// each says them, and of those its devices were handed, each once,
+    /// as `name` or `name:port`: where a page this machine serves may
+    /// connect besides its own door.
+    pub fn other_doors(&self) -> Vec<String> {
+        let mut doors: Vec<String> = (self.machines().iter())
+            .filter(|one| !one.here)
+            .flat_map(|one| &one.doors)
+            .filter_map(|door| door_host(door))
             .map(str::to_owned)
             .collect();
+        let known = self.0.known.lock().unwrap();
+        doors.extend(
+            (known.iter())
+                .filter(|one| one.removed_at.is_none())
+                .flat_map(|one| &one.machines)
+                .filter_map(|machine| door_host(&machine.door))
+                .map(str::to_owned),
+        );
         doors.sort();
         doors.dedup();
         doors
@@ -899,6 +971,7 @@ impl Paired {
                 host_key: one.key.clone(),
                 name: one.name.clone(),
                 added_at: one.added_at,
+                doors: one.doors.clone(),
             })
             .collect()
     }
@@ -1514,6 +1587,11 @@ banda_kernel::methods! {
         /// as this machine's devices change: where it reaches each, and
         /// as which device. None for a program on the machine.
         stream machines(Nothing) -> Vec<Machine>, Manage, read;
+        /// The machines of this machine's network (ADR 0164), now and as
+        /// the network changes: each by its host key, with the name it was
+        /// admitted by and where it says its door is served, the first
+        /// first, and this machine marked `here`.
+        stream members(Nothing) -> Vec<Member>, Read;
         /// Expects another of the Person's machines, by its host key, to
         /// bring one Task into this Project (ADR 0125, decision 4): it
         /// comes in at this machine's door as a guest, calls only what a
@@ -1680,6 +1758,11 @@ pub struct Member {
     /// When it began the network or was admitted, in ms since the epoch.
     #[ts(type = "number")]
     pub added_at: i64,
+    /// Where its door is served beyond its loopback, as it last said in
+    /// the network's log: each as `https://name[:port]`; none before it
+    /// said, as for a machine with no door served.
+    #[serde(default)]
+    pub doors: Vec<String>,
 }
 
 /// The machine `devices.admit` lets into the network.
@@ -1876,6 +1959,13 @@ impl DevicesModule {
         let (paired, device) = (self.paired.clone(), call.device());
         Ok(watching_as(self.paired.0.kept.subscribe(), move |_| {
             serde_json::to_value(paired.handed(device)).ok()
+        }))
+    }
+
+    async fn members(&self, _: Call, _: Nothing) -> Result<Stream, Refusal> {
+        let paired = self.paired.clone();
+        Ok(watching_as(self.paired.0.kept.subscribe(), move |_| {
+            serde_json::to_value(paired.machines()).ok()
         }))
     }
 
@@ -2570,6 +2660,65 @@ mod tests {
     }
 
     #[test]
+    fn a_machine_says_where_its_door_is_served_in_the_log_once_and_again_in_a_network_it_joins() {
+        let (at_arc, at_mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let arc = Paired::open(at_arc.path(), PersonId::new()).unwrap();
+        let mac = Paired::open(at_mac.path(), PersonId::new()).unwrap();
+        // Before Tailscale said where, nothing is said.
+        let had = arc.entries().len();
+        arc.say_doors().unwrap();
+        assert_eq!(arc.entries().len(), had);
+        // No door served is what the log says already.
+        arc.served_at(Vec::new());
+        arc.say_doors().unwrap();
+        assert_eq!(arc.entries().len(), had);
+
+        let door = |name: &str| format!("https://{name}.example.ts.net");
+        arc.served_at(vec![door("b"), door("arc")]);
+        arc.say_doors().unwrap();
+        arc.say_doors().unwrap();
+        assert_eq!(arc.entries().len(), had + 1, "said once");
+        assert_eq!(arc.machines()[0].doors, [door("arc"), door("b")]);
+        assert!(arc.other_doors().is_empty(), "its own door is no other's");
+
+        // The Mac joins arc's network: what it said in its own log is not
+        // in this one, so it says its doors again there.
+        mac.served_at(vec![door("m1pro")]);
+        mac.say_doors().unwrap();
+        let admit = Admit {
+            host_key: mac.host_key_text(),
+            name: "m1pro".to_owned(),
+        };
+        let joining = mac.join(arc.admit(admit, None).unwrap(), None).unwrap();
+        assert!(mac.machines()[1].doors.is_empty());
+        mac.say_doors().unwrap();
+        assert_eq!(mac.machines()[1].doors, [door("m1pro")]);
+        assert_eq!(
+            mac.other_doors(),
+            ["arc.example.ts.net", "b.example.ts.net"]
+        );
+        arc.take(joining.entries).unwrap();
+        arc.take(mac.entries()).unwrap();
+        assert_eq!(arc.other_doors(), ["m1pro.example.ts.net"]);
+        let members = arc.machines();
+        assert!(members[0].here && !members[1].here);
+        assert_eq!(members[1].doors, [door("m1pro")]);
+
+        // Served no more: said, and the page connects there no more.
+        mac.served_at(Vec::new());
+        mac.say_doors().unwrap();
+        arc.take(mac.entries()).unwrap();
+        assert!(arc.other_doors().is_empty());
+        // A machine removed is no member, and its doors go with it.
+        mac.served_at(vec![door("m1pro")]);
+        mac.say_doors().unwrap();
+        arc.take(mac.entries()).unwrap();
+        arc.remove_machine(&mac.host_key_text(), None).unwrap();
+        assert!(arc.other_doors().is_empty());
+        assert_eq!(arc.machines().len(), 1);
+    }
+
+    #[test]
     fn a_device_is_handed_the_other_machines_and_the_page_may_connect_to_their_doors() {
         let state = tempfile::tempdir().unwrap();
         let paired = Paired::open(state.path(), PersonId::new()).unwrap();
@@ -2592,7 +2741,7 @@ mod tests {
         assert!(paired.handed(None).is_empty());
         assert!(paired.handed(Some(DeviceId::new())).is_empty());
         assert_eq!(
-            paired.handed_doors(),
+            paired.other_doors(),
             ["devbox.example.ts.net", "m1pro.example.ts.net:8443"]
         );
         // Kept: an engine that starts again reads them.
@@ -2603,7 +2752,7 @@ mod tests {
         let moved = machine("devbox", "https://devbox.example.ts.net:8443");
         paired.hand(phone.id, vec![moved]).unwrap();
         assert_eq!(
-            paired.handed_doors(),
+            paired.other_doors(),
             ["devbox.example.ts.net:8443", "m1pro.example.ts.net:8443"]
         );
         // Past the most, the oldest go.
@@ -2631,7 +2780,7 @@ mod tests {
         // A device removed hands nothing on, and is handed nothing.
         paired.remove(phone.id, None).unwrap();
         assert!(paired.handed(Some(phone.id)).is_empty());
-        assert!(paired.handed_doors().is_empty());
+        assert!(paired.other_doors().is_empty());
         assert!(paired.hand(phone.id, Vec::new()).is_err());
     }
 }

@@ -53,6 +53,7 @@ function machine(name: string, devices: string[], door?: string) {
         host_key,
         name: host_key,
         here: host_key === name,
+        doors: [],
         added_at: 1,
       })),
       devices: state.of.devices.map(

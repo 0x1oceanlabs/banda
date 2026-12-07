@@ -167,6 +167,13 @@ proposed them.
   the window reaches, the removed one too. One that did not answer is
   named, and trusts the removed machine until an entry reaches it.
 
+- _2026-12-07 (#2313, step 3, the engine's members):_ a machine says
+  its doors in the log, an entry `doors` that names all of them and
+  that only its signer's doors are read from, eight at most; an engine
+  from before it keeps the entry and reads nothing of it. The members
+  are a stream, `devices.members`, with `Read` (decision 11). The handed
+  lists and `devices.machines` stay until the window reads the members.
+
 ## Not decided here
 
 - How a machine that joins a network keeps what its own store recorded

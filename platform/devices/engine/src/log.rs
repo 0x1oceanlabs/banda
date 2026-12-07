@@ -59,6 +59,25 @@ pub(crate) enum Does {
     /// The device of `key` is the signer's own window: one the network
     /// had before this machine joined it says so by no `add` of its own.
     Window { key: String },
+    /// Where the signer's door is served beyond its loopback now (decision
+    /// 8), each as `https://name[:port]`: all of them, so what it said
+    /// before holds no more.
+    Doors { doors: Vec<String> },
+}
+
+/// The most doors a machine says: more are not read.
+pub(crate) const DOORS_MOST: usize = 8;
+
+/// The doors of `doors` a machine may say, each once, in their order: an
+/// https address with no path, and [`DOORS_MOST`] at most.
+pub(crate) fn doors_said(doors: Vec<String>) -> Vec<String> {
+    let mut said: Vec<String> = Vec::new();
+    for door in doors {
+        if said.len() < DOORS_MOST && crate::door_host(&door).is_some() && !said.contains(&door) {
+            said.push(door);
+        }
+    }
+    said
 }
 
 /// A machine as the entry that admits it says it.
@@ -112,6 +131,8 @@ pub(crate) struct Host {
     pub added_at: i64,
     /// When a machine removed it; none while it signs.
     pub removed_at: Option<i64>,
+    /// Where its door is served, as it last said; none before it said.
+    pub doors: Vec<String>,
 }
 
 /// The log read through.
@@ -483,6 +504,7 @@ fn read_but<'a>(
                     name: None,
                     added_at: body.at,
                     removed_at: None,
+                    doors: Vec::new(),
                 });
             }
             continue;
@@ -518,6 +540,7 @@ fn read_but<'a>(
                         name: Some(machine.name),
                         added_at: body.at,
                         removed_at: None,
+                        doors: Vec::new(),
                     });
                 }
             }
@@ -560,6 +583,12 @@ fn read_but<'a>(
             Does::Window { key } => {
                 if let Some(one) = live(&mut read.devices, &key) {
                     one.device.window_of = Some(body.signer.clone());
+                }
+            }
+            // A machine says its own doors, and no other's.
+            Does::Doors { doors } => {
+                if let Some(one) = (read.machines.iter_mut()).find(|one| one.key == body.signer) {
+                    one.doors = doors_said(doors);
                 }
             }
         }
@@ -731,14 +760,59 @@ mod tests {
             let last = entries.last_mut().unwrap();
             last.body = last.body.replace(
                 r#"{"does":"remove","key":"k"}"#,
-                r#"{"does":"doors","doors":[]}"#,
+                r#"{"does":"rename","name":"n"}"#,
             );
             last.signature = URL_SAFE_NO_PAD.encode(host.sign(&signed(&last.body)));
         });
-        assert!(log.entries[1].body.contains("doors"));
+        assert!(log.entries[1].body.contains("rename"));
         log.write(&host, 3, None, add(&joined(1))).unwrap();
         assert!(log.entries[2].body.contains(&log.entries[1].hash()));
         assert_eq!(log.read().devices.len(), 1);
+    }
+
+    #[test]
+    fn a_machine_says_its_own_doors_and_what_it_says_last_holds() {
+        let state = tempfile::tempdir().unwrap();
+        let (arc, mac, stranger) = (key(), key(), key());
+        let mut log = Log::begin(state.path(), &arc, PersonId::new(), 1);
+        let machine = Admitted {
+            key: text(&mac),
+            name: "m1pro".to_owned(),
+        };
+        log.write(&arc, 2, None, Does::Admit { machine }).unwrap();
+        let doors = |doors: &[&str]| Does::Doors {
+            doors: doors.iter().map(|door| (*door).to_owned()).collect(),
+        };
+        log.write(&arc, 3, None, doors(&["https://arc.example.ts.net"]))
+            .unwrap();
+        // Only a plain https address is a door, each once.
+        let said = [
+            "https://m1pro.example.ts.net:8443",
+            "http://m1pro.example.ts.net",
+            "https://m1pro.example.ts.net/ws",
+            "https://m1pro.example.ts.net:8443",
+        ];
+        log.write(&mac, 4, None, doors(&said)).unwrap();
+        // One that is no machine of the network says nothing.
+        log.write(&stranger, 5, None, doors(&["https://evil.example"]))
+            .unwrap();
+        let machines = &log.read().machines;
+        assert_eq!(machines[0].doors, ["https://arc.example.ts.net"]);
+        assert_eq!(machines[1].doors, ["https://m1pro.example.ts.net:8443"]);
+
+        // Said again, all of them: what it said before holds no more.
+        log.write(&arc, 6, None, doors(&[])).unwrap();
+        assert!(log.read().machines[0].doors.is_empty());
+        let many: Vec<String> = (0..DOORS_MOST + 3)
+            .map(|at| format!("https://m{at}.example.ts.net"))
+            .collect();
+        log.write(&mac, 7, None, Does::Doors { doors: many })
+            .unwrap();
+        assert_eq!(log.read().machines[1].doors.len(), DOORS_MOST);
+
+        // Kept as written: a log opened again reads the same.
+        let again = Log::open(state.path(), &text(&arc)).unwrap().unwrap();
+        assert_eq!(again.read().machines[1].doors.len(), DOORS_MOST);
     }
 
     #[test]

@@ -68,6 +68,13 @@ or goes to its door already, and it takes down only what it served, as
 `served-door.json` in the state says. `devices.serving` streams how it
 stands: wanted, asking, where, or why not (`engine/src/served.rs`).
 
+A machine says where its door is served in the network's log, an entry
+`doors` it signs (ADR 0164, decision 8): asked of Tailscale as the
+serving settles, written only where the log says otherwise, and said
+again in a network it joins. `devices.members` streams the network's
+machines, each with its host key, name and doors, to whoever may read
+this machine; the page this machine serves may connect to those doors.
+
 `devices.nearby` lists the other computers of the tailnet whose door, on
 that same port, answers with a Banda engine's line: each one's name, door
 and host key, a suggestion and never a trust (ADR 0152, decision 5;

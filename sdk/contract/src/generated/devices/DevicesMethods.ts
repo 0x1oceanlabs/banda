@@ -16,6 +16,7 @@ import type { Invitation } from "./Invitation";
 import type { Joining } from "./Joining";
 import type { Listed } from "./Listed";
 import type { Machine } from "./Machine";
+import type { Member } from "./Member";
 import type { Near } from "./Near";
 import type { PairedDevice } from "./PairedDevice";
 import type { PushTo } from "./PushTo";
@@ -136,6 +137,13 @@ hand: CommandMethod<Hand, PairedDevice>,
  * as which device. None for a program on the machine.
  */
 machines: StreamMethod<Nothing, Array<Machine>>, 
+/**
+ * The machines of this machine's network (ADR 0164), now and as
+ * the network changes: each by its host key, with the name it was
+ * admitted by and where it says its door is served, the first
+ * first, and this machine marked `here`.
+ */
+members: StreamMethod<Nothing, Array<Member>>, 
 /**
  * Expects another of the Person's machines, by its host key, to
  * bring one Task into this Project (ADR 0125, decision 4): it
