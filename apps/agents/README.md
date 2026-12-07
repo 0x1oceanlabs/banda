@@ -737,7 +737,10 @@ PR.
   line), the latest 50, those archived left out: each Project makes its
   own (`agents.cards`), read there at once. An Agent of a Project its
   Person has not trusted gets no cards, as it is told of no turn of
-  theirs: it writes to a Task whose ID its Person gave it.
+  theirs: it writes to a Task whose ID its Person gave it. With `short`,
+  `tasks` says this Project's Tasks as the same cards, in `cards`, and
+  none whole; with `limit`, at most so many in each list, read no
+  further than those.
 - **`tell`: a message with no reply asked** (ADR 0166, decision 5), to a
   Task of this Project or of another, by the same roads as `send`. Its
   turn's opener is `tell`: nothing goes back as it ends, the Task that

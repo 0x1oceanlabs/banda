@@ -1384,19 +1384,34 @@ pub struct Listing {
     #[ts(optional, as = "Option<Scope>")]
     #[serde(default)]
     pub scope: Scope,
+    /// At most so many in each list, the latest.
+    #[ts(optional)]
+    #[serde(default)]
+    pub limit: Option<u16>,
+    /// As short cards in `cards`, none archived: a few words each.
+    #[ts(optional, as = "Option<bool>")]
+    #[serde(default)]
+    pub short: bool,
 }
 
 /// Read from `null` too, as the CLI sends a call with no parameters.
 impl<'de> Deserialize<'de> for Listing {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        #[derive(Deserialize)]
+        #[derive(Default, Deserialize)]
         struct Given {
             #[serde(default)]
             scope: Option<Scope>,
+            #[serde(default)]
+            limit: Option<u16>,
+            #[serde(default)]
+            short: Option<bool>,
         }
-        let given = Option::<Given>::deserialize(deserializer)?;
-        let scope = given.and_then(|given| given.scope).unwrap_or_default();
-        Ok(Listing { scope })
+        let given = Option::<Given>::deserialize(deserializer)?.unwrap_or_default();
+        Ok(Listing {
+            scope: given.scope.unwrap_or_default(),
+            limit: given.limit,
+            short: given.short.unwrap_or_default(),
+        })
     }
 }
 
@@ -1443,6 +1458,11 @@ pub struct ThreadList {
     #[ts(as = "Option<Vec<Went>>", optional)]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub went: Vec<Went>,
+    /// With `short`: this Project's Tasks as cards, the latest first, at
+    /// most 50, those archived left out.
+    #[ts(as = "Option<Vec<TaskCard>>", optional)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cards: Vec<TaskCard>,
     /// With `scope: person`: the Tasks of your Person's other Projects of
     /// this machine, as cards, the latest first, at most 50, those archived left
     /// out (ADR 0166, decision 4). A card names no machine until `tasks`

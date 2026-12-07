@@ -332,11 +332,11 @@ fn moved(
 ) -> Result<Vec<(ThreadId, AgentId, Stands)>, Error> {
     let none = AtWork::new();
     let listed = match which {
-        Which::All => store::listed(sql, &none, None)?,
+        Which::All => store::listed(sql, &none, None, None)?,
         Which::Some(tasks) => {
             let mut listed = Vec::new();
             for task in tasks {
-                listed.extend(store::listed(sql, &none, Some(*task))?);
+                listed.extend(store::listed(sql, &none, Some(*task), None)?);
             }
             listed
         }

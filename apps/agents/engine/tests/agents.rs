@@ -6859,7 +6859,23 @@ async fn threads_one_thread_send_show_visual_and_preview_visual_are_an_agents_to
                     you get no cards: ask them for a Task's ID, or to trust the Project.",
                 "schema": {
                     "type": "object",
-                    "properties": { "scope": { "$ref": "#/$defs/Scope", "default": "project" } },
+                    "properties": {
+                        "scope": { "$ref": "#/$defs/Scope", "default": "project" },
+                        "limit": {
+                            "type": ["integer", "null"],
+                            "format": "uint16",
+                            "minimum": 0,
+                            "maximum": 65535,
+                            "description": "At most so many in each list, the latest.",
+                            "default": null
+                        },
+                        "short": {
+                            "type": "boolean",
+                            "description": "As short cards in `cards`, none archived: a few words \
+                                each.",
+                            "default": false
+                        }
+                    },
                     "description": "What `tasks` takes. None at all lists this Project's.",
                     "$defs": { "Scope": {
                         "oneOf": [
@@ -7518,6 +7534,16 @@ async fn an_agent_finds_the_tasks_of_its_persons_other_projects() {
         assert_eq!(listed["tasks"][0]["id"], a);
         assert!(listed.get("elsewhere").is_none(), "{listed}");
     }
+    // In few words: this Project's as cards, and no more than asked.
+    let short = json!({ "short": true });
+    let listed = work.call(agent_a, "agents.tasks", short).await.unwrap();
+    assert_eq!(listed["tasks"], json!([]), "{listed}");
+    assert_eq!(listed["cards"][0]["task"], a);
+    assert_eq!(listed["cards"][0]["project"], json!(work.project));
+    let none = json!({ "limit": 0, "scope": "person" });
+    let listed = work.call(agent_a, "agents.tasks", none).await.unwrap();
+    assert_eq!(listed["tasks"], json!([]), "{listed}");
+    assert!(listed.get("elsewhere").is_none(), "{listed}");
     // The Person's: Home's Task as a card, and not this Project's again.
     let scope = json!({ "scope": "person" });
     let listed = work.call(agent_a, "agents.tasks", scope).await.unwrap();
