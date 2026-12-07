@@ -18,7 +18,8 @@ import {
 import { DetailsRow } from "@banda/ui/components/thread-details"
 import { Spinner } from "@banda/ui/components/spinner"
 import { useRead } from "@banda/ui/hooks/use-read"
-import { fullDate, wakes } from "@banda/ui/lib/words"
+import { clock } from "@banda/core/react"
+import { fullDate } from "@banda/ui/lib/words"
 import { ChevronDownIcon, ChevronUpIcon, FileTextIcon } from "lucide-react"
 
 const TITLE = "Read as it started"
@@ -78,7 +79,7 @@ export function Told({
             className="px-2 pt-0.5 text-meta text-muted-foreground"
             title={fullDate(told.at)}
           >
-            {how}, at {wakes(told.at)}
+            {how}, {clock(told.at, Date.now(), { hours: 24 })}
           </p>
         </div>
       )}

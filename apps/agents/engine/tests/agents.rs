@@ -1372,6 +1372,9 @@ async fn a_harness_that_takes_no_system_prompt_gets_the_brief_from_banda_mcp() {
         .await
         .unwrap();
     assert_eq!(whole, json!(format!("# Banda\n\n{told}")));
+    let none = json!({ "thread": banda_agents::model::ThreadId::new() });
+    let refused = world.call(world.person(), "agents.told", none).await;
+    assert_eq!(refused.unwrap_err().code, Code::NotFound);
     // And how its Agent signs what it publishes, until the file says not.
     assert!(told.contains("Made in [Banda](https://banda.so)"), "{told}");
     assert!(told.contains("Co-Authored-By: Banda"), "{told}");

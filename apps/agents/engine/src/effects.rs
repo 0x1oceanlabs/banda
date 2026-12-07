@@ -693,6 +693,18 @@ async fn work(
             banda,
         )
         .await?;
+    // Kept as it opened, before anything of the turn may fail: the next
+    // turn goes on in the session and tells it nothing again.
+    if let Some((told, text)) = kept {
+        let agent = Participant::Agent(turn.agent);
+        project
+            .write(move |tx| {
+                store::set_told(tx.sql(), thread, &told, &text)?;
+                emit(tx, agent, thread, &Fact::ThreadTold { thread, told })
+            })
+            .await
+            .map_err(|e| unplanned(plain(e)))?;
+    }
     if let Opened::New {
         evidence,
         lost,
@@ -745,10 +757,6 @@ async fn work(
     let usage = session.usage();
     project
         .write(move |tx| {
-            if let Some((told, text)) = kept {
-                store::set_told(tx.sql(), thread, &told, &text)?;
-                emit(tx, agent, thread, &Fact::ThreadTold { thread, told })?;
-            }
             if let Some(mut arrived) = arrived {
                 if !arrived.shown {
                     let (from, to, how) = arrived.divider.clone();
