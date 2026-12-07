@@ -13,70 +13,19 @@
 use crate::model::{ListedThread, ThreadId};
 use crate::rules::later::asleep;
 use crate::rules::title::{one_line, start};
-use crate::standing::{Calls, Stand, Stands, stands, woke_at};
+pub use crate::standing::{Calls, Stand, Stands};
+use crate::standing::{stands, woke_at};
 use banda_kernel::ProjectId;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-/// What a Thread counts as: at work, or waiting for its Person, and for
-/// what. The words are the Mark's, but `working`, as the bar counts its
-/// `running`, and `woke`, which has no Mark of its own.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "snake_case")]
-#[ts(export, export_to = "agents/")]
-pub enum CountedAs {
-    /// A turn runs.
-    Working,
-    /// A Question waits for its answer.
-    Asking,
-    /// Its latest turn failed, or Banda stopped while it ran, and its
-    /// Person has not seen it.
-    Failed,
-    /// Its latest turn ended well, and its Person has not seen it.
-    Done,
-    /// It woke from Later by itself, its Person has not seen it wake, and
-    /// nothing else calls them: it only waits.
-    Woke,
-    /// A step of its Plan waits for its Person, who saw it, and
-    /// `agents.toml` keeps such a Task theirs (ADR 0163, decision 6): it
-    /// stays in Your turn, and calls no one.
-    Held,
-    /// Its Agent waits on a fact Banda watches for it, a pull request or
-    /// another Task's turn, and nothing calls its Person (ADR 0168): it
-    /// is in no count, and calls no one.
-    WaitsOn,
-}
-
-impl CountedAs {
-    /// Whether it waits for its Person: all but work, and what waits on
-    /// a fact and not on them.
-    pub fn waits(self) -> bool {
-        !matches!(self, CountedAs::Working | CountedAs::WaitsOn)
-    }
-}
-
-/// What `thread` counts as at `now`, or nothing: it rests, or its Person
-/// put it away, asleep under a Later or archived, which the bar leaves out.
-/// What it asks, its work and its latest turn come before a wake, as the
-/// window's `standOf` has them: where it stands is said in `standing.rs`.
-pub fn counted(thread: &ListedThread, now: i64, holds: bool) -> Option<CountedAs> {
-    match stands(thread, now, holds) {
-        Stands {
-            stand: Stand::Working,
-            ..
-        } => Some(CountedAs::Working),
-        Stands {
-            stand: Stand::WaitsOn,
-            ..
-        } => Some(CountedAs::WaitsOn),
-        Stands { calls, .. } => calls.map(|calls| match calls {
-            Calls::Asking => CountedAs::Asking,
-            Calls::Failed => CountedAs::Failed,
-            Calls::Done => CountedAs::Done,
-            Calls::Woke => CountedAs::Woke,
-            Calls::Held => CountedAs::Held,
-        }),
-    }
+/// Where `thread` stands at `now`, as `standing.rs` says it, where the bar
+/// counts it: its Person's turn, at work, or waiting on a fact. None where
+/// it is open, or its Person put it away, asleep under a Later or
+/// archived, which the bar leaves out.
+pub fn counted(thread: &ListedThread, now: i64, holds: bool) -> Option<Stands> {
+    let stands = stands(thread, now, holds);
+    matches!(stands.stand, Stand::Turn | Stand::Working | Stand::WaitsOn).then_some(stands)
 }
 
 /// What a Task with no title yet is called.
@@ -111,7 +60,8 @@ pub struct CountedThread {
     /// Its Project's name, as the sidebar shows it: "No Project" for one
     /// Thread's own (ADR 0046).
     pub project_name: String,
-    pub state: CountedAs,
+    /// Where it stands, and why when it is its Person's turn.
+    pub stands: Stands,
     /// What it tells its Person as it calls them: the Question it asks,
     /// or why it failed, on one line and no longer than a notice shows.
     #[ts(optional)]
@@ -172,14 +122,14 @@ impl AgentCounts {
         } in projects
         {
             for thread in threads {
-                let Some(state) = counted(thread, now, holds) else {
+                let Some(stands) = counted(thread, now, holds) else {
                     continue;
                 };
                 // One that woke changed as it woke, as the sidebar has it.
                 let changed = thread.thread.updated_at;
-                let since = match (state, &thread.latest) {
-                    (CountedAs::Working, Some(latest)) => latest.began,
-                    (CountedAs::WaitsOn, _) => thread.waits.first().map_or(changed, |on| on.since),
+                let since = match (stands.stand, &thread.latest) {
+                    (Stand::Working, Some(latest)) => latest.began,
+                    (Stand::WaitsOn, _) => thread.waits.first().map_or(changed, |on| on.since),
                     _ => woke_at(thread, now).map_or(changed, |woke| woke.max(changed)),
                 };
                 let row = CountedThread {
@@ -187,28 +137,28 @@ impl AgentCounts {
                     title: shown_title(thread).to_owned(),
                     project,
                     project_name: name.to_owned(),
-                    state,
-                    calls: match state {
+                    stands,
+                    calls: match (stands.stand, stands.calls) {
                         // Its first line with words: an Agent may ask in
                         // more, with a picture under them. Markdown's
                         // marks stay: the Pane's `headline` takes them out.
-                        CountedAs::Asking => thread.asking.first().and_then(|asks| {
+                        (_, Some(Calls::Asking)) => thread.asking.first().and_then(|asks| {
                             asks.title.lines().find(|line| !line.trim().is_empty())
                         }),
-                        CountedAs::Failed => {
+                        (_, Some(Calls::Failed)) => {
                             (thread.latest.as_ref()).and_then(|latest| latest.reason.as_deref())
                         }
-                        CountedAs::Held => waits(thread),
+                        (_, Some(Calls::Held)) => waits(thread),
                         // What it waits on, as its row says it.
-                        CountedAs::WaitsOn => thread.waits.first().map(|on| on.label.as_str()),
+                        (Stand::WaitsOn, _) => thread.waits.first().map(|on| on.label.as_str()),
                         _ => None,
                     }
                     .map(|words| start(&one_line(words), CALLS))
                     .filter(|words| !words.is_empty()),
                 };
-                let place = match state {
-                    CountedAs::Working => 1,
-                    CountedAs::WaitsOn => 2,
+                let place = match stands.stand {
+                    Stand::Working => 1,
+                    Stand::WaitsOn => 2,
                     _ => 0,
                 };
                 rows.push((place, since, row));
@@ -223,13 +173,15 @@ impl AgentCounts {
         });
         let mut counts = AgentCounts::default();
         for (_, _, row) in rows {
-            let one = |state| u32::from(row.state == state);
-            counts.working += one(CountedAs::Working);
-            counts.waiting += u32::from(row.state.waits());
-            counts.asking += one(CountedAs::Asking) + one(CountedAs::Failed);
-            counts.failed += one(CountedAs::Failed);
-            counts.done += one(CountedAs::Done);
-            counts.waits_on += one(CountedAs::WaitsOn);
+            let Stands { stand, calls } = row.stands;
+            let at = |place| u32::from(stand == place);
+            let one = |why| u32::from(calls == Some(why));
+            counts.working += at(Stand::Working);
+            counts.waiting += at(Stand::Turn);
+            counts.asking += one(Calls::Asking) + one(Calls::Failed);
+            counts.failed += one(Calls::Failed);
+            counts.done += one(Calls::Done);
+            counts.waits_on += at(Stand::WaitsOn);
             counts.threads.push(row);
         }
         counts
@@ -302,7 +254,7 @@ mod tests {
     struct Case {
         case: String,
         thread: ListedThread,
-        counted: Option<CountedAs>,
+        counted: Option<Stands>,
     }
 
     #[test]
@@ -319,6 +271,24 @@ mod tests {
             assert_eq!(counted(&thread, now, true), expected, "{case}");
         }
     }
+
+    /// Its Person's turn, for `why`.
+    fn calls(why: Calls) -> Stands {
+        Stands {
+            stand: Stand::Turn,
+            calls: Some(why),
+        }
+    }
+
+    const WORKING: Stands = Stands {
+        stand: Stand::Working,
+        calls: None,
+    };
+
+    const WAITS_ON: Stands = Stands {
+        stand: Stand::WaitsOn,
+        calls: None,
+    };
 
     fn thread(title: &str, updated_at: i64) -> ListedThread {
         ListedThread {
@@ -400,15 +370,15 @@ mod tests {
             true,
         );
         let rows: Vec<_> = (counts.threads.iter())
-            .map(|row| (row.title.as_str(), row.project_name.as_str(), row.state))
+            .map(|row| (row.title.as_str(), row.project_name.as_str(), row.stands))
             .collect();
         assert_eq!(
             rows,
             [
-                ("New Task", "banda", CountedAs::Failed),
-                ("Fix the bar", "banda", CountedAs::Done),
-                ("Earlier work", "No Project", CountedAs::Working),
-                ("Port the menu", "banda", CountedAs::Working),
+                ("New Task", "banda", calls(Calls::Failed)),
+                ("Fix the bar", "banda", calls(Calls::Done)),
+                ("Earlier work", "No Project", WORKING),
+                ("Port the menu", "banda", WORKING),
             ]
         );
         assert_eq!(
@@ -442,7 +412,7 @@ mod tests {
                 title: "Fix the bar".into(),
                 project,
                 project_name: "banda".into(),
-                state: CountedAs::Asking,
+                stands: calls(Calls::Asking),
                 calls: None,
             }],
         };
@@ -452,7 +422,7 @@ mod tests {
                 "working": 0, "waiting": 1, "asking": 1, "failed": 0, "done": 0, "waits_on": 0,
                 "threads": [{
                     "thread": thread, "title": "Fix the bar", "project": project,
-                    "project_name": "banda", "state": "asking",
+                    "project_name": "banda", "stands": { "stand": "turn", "calls": "asking" },
                 }],
             })
         );
@@ -490,15 +460,15 @@ mod tests {
             (1, 1, 1, 2)
         );
         let rows: Vec<_> = (counts.threads.iter())
-            .map(|row| (row.title.as_str(), row.state, row.calls.as_deref()))
+            .map(|row| (row.title.as_str(), row.stands, row.calls.as_deref()))
             .collect();
         assert_eq!(
             rows,
             [
-                ("Done", CountedAs::Done, None),
-                ("At work", CountedAs::Working, None),
-                ("Earlier wait", CountedAs::WaitsOn, Some("#7")),
-                ("Later wait", CountedAs::WaitsOn, Some("#7")),
+                ("Done", calls(Calls::Done), None),
+                ("At work", WORKING, None),
+                ("Earlier wait", WAITS_ON, Some("#7")),
+                ("Later wait", WAITS_ON, Some("#7")),
             ]
         );
     }
@@ -516,15 +486,15 @@ mod tests {
         let mut planned = turn(thread("Planned", 10), TurnState::Done, 5);
         planned.thread.plan = vec![waits];
         // Unseen, its turn's end says it; at work, its work.
-        assert_eq!(counted(&planned, 20, true), Some(CountedAs::Done));
+        assert_eq!(counted(&planned, 20, true), Some(calls(Calls::Done)));
         let working = turn(planned.clone(), TurnState::Running, 15);
-        assert_eq!(counted(&working, 20, true), Some(CountedAs::Working));
+        assert_eq!(counted(&working, 20, true), Some(WORKING));
         // Seen, it is held, or rests where the file says not to hold it.
         let seen = ListedThread {
             seen: planned.latest.as_ref().map(|latest| latest.turn),
             ..planned
         };
-        assert_eq!(counted(&seen, 20, true), Some(CountedAs::Held));
+        assert_eq!(counted(&seen, 20, true), Some(calls(Calls::Held)));
         assert_eq!(counted(&seen, 20, false), None);
         // Not held, it waits on what it waits on (ADR 0168, decision 1).
         let mut waiting = seen.clone();
@@ -534,8 +504,8 @@ mod tests {
             label: "#7".into(),
             since: 15,
         }];
-        assert_eq!(counted(&waiting, 20, false), Some(CountedAs::WaitsOn));
-        assert_eq!(counted(&waiting, 20, true), Some(CountedAs::Held));
+        assert_eq!(counted(&waiting, 20, false), Some(WAITS_ON));
+        assert_eq!(counted(&waiting, 20, true), Some(calls(Calls::Held)));
         let project = ProjectId::new();
         let projects = [ProjectThreads {
             project,
@@ -579,18 +549,18 @@ mod tests {
         let woken = put_off(thread("Woken", 100), later(2_000, Some(by_hand), None));
         let sleeps = put_off(thread("Sleeps", 100), later(2_000, None, None));
         let done = turn(thread("Done", 500), TurnState::Done, 400);
-        assert_eq!(counted(&woke, 1_000, true), Some(CountedAs::Woke));
+        assert_eq!(counted(&woke, 1_000, true), Some(calls(Calls::Woke)));
         assert_eq!(counted(&woke, 899, true), None, "asleep still");
         assert_eq!(counted(&seen, 1_000, true), None, "its Person saw it wake");
         assert_eq!(counted(&woken, 1_000, true), None, "its Person woke it");
         assert_eq!(counted(&sleeps, 1_000, true), None);
         assert_eq!(
             counted(&sleeps, 2_000, true),
-            Some(CountedAs::Woke),
+            Some(calls(Calls::Woke)),
             "its time came"
         );
         let running = turn(woke.clone(), TurnState::Running, 950);
-        assert_eq!(counted(&running, 1_000, true), Some(CountedAs::Working));
+        assert_eq!(counted(&running, 1_000, true), Some(WORKING));
 
         let threads = [woke, seen, woken, sleeps, done];
         let projects = [ProjectThreads {
@@ -600,11 +570,11 @@ mod tests {
         }];
         let counts = AgentCounts::of(projects, 1_000, true);
         let rows: Vec<_> = (counts.threads.iter())
-            .map(|row| (row.title.as_str(), row.state))
+            .map(|row| (row.title.as_str(), row.stands))
             .collect();
         assert_eq!(
             rows,
-            [("Done", CountedAs::Done), ("Woke", CountedAs::Woke)],
+            [("Done", calls(Calls::Done)), ("Woke", calls(Calls::Woke))],
             "it waited from 900, when it woke, not from 100"
         );
         let AgentCounts {
@@ -620,7 +590,10 @@ mod tests {
             [0, 2, 0, 0, 1],
             "in waiting alone"
         );
-        assert_eq!(json!(CountedAs::Woke), json!("woke"));
+        assert_eq!(
+            json!(calls(Calls::Woke)),
+            json!({ "stand": "turn", "calls": "woke" })
+        );
     }
 
     #[test]

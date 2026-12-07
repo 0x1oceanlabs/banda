@@ -93,7 +93,7 @@ pub fn cards_of(
             project,
             project_name: name.to_owned(),
             harness: task.thread.harness.clone(),
-            state: counts::counted(task, now, holds),
+            stands: counts::counted(task, now, holds),
             plan: plan.map(|step| step.text.clone()),
             updated_at: task.thread.updated_at,
         }

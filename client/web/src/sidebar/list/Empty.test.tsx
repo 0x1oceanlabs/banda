@@ -107,7 +107,7 @@ const IN: Readonly<Record<Row["stand"], Partial<Listed>>> = {
   turn: { mark: "asking", calls: "Which port?" },
   open: { mark: "rest" },
   working: { mark: "working", began: NOW - 60_000 },
-  waits: { mark: "rest", waitsOn: [{ label: "#7", since: NOW - 60_000 }] },
+  waits_on: { mark: "rest", waitsOn: [{ label: "#7", since: NOW - 60_000 }] },
   later: { mark: "rest", later: { at: NOW - 60_000, until: AT_1830 } },
   archived: { mark: "rest", archived: true },
 }

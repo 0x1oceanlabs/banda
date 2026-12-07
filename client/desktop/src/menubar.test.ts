@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import type { EngineStatus } from "@banda/contract"
-import type { CountedAs, CountedThread } from "@banda/contract/agents"
+import type { Calls, CountedThread, Stands } from "@banda/contract/agents"
 import { describe, expect, it } from "vitest"
 import { CHANNELS, ownFolder } from "./channel"
 import {
@@ -15,23 +15,33 @@ import {
   statusOf,
 } from "./menubar"
 
+/** Where a row stands, by the word its mark goes by: why it calls its
+ * Person, else at work or waiting on a fact. */
+type Word = Calls | "working" | "waits_on"
+
+const standsOf = (word: Word): Stands =>
+  word === "working" || word === "waits_on"
+    ? { stand: word }
+    : { stand: "turn", calls: word }
+
 /** A Thread as `banda status` lists it. */
 const thread = (
   title: string,
   project_name: string,
-  state: CountedAs
+  word: Word
 ): CountedThread => ({
   thread: `t-${title}`,
   title,
   project: `p-${project_name}`,
   project_name,
-  state,
+  stands: standsOf(word),
 })
 
 /** A running engine's line with `threads`, counted as the bar counts. */
 const running = (...threads: CountedThread[]): EngineStatus => {
-  const of = (state: CountedAs) =>
-    threads.filter((one) => one.state === state).length
+  const of = (word: Word) =>
+    threads.filter(({ stands }) => (stands.calls ?? stands.stand) === word)
+      .length
   const asking = of("asking") + of("failed")
   return {
     running: true,
@@ -132,9 +142,9 @@ describe("the menu bar icon (ADR 0086, decision 4)", () => {
       file: "asking-dark.png",
       template: false,
     })
-    expect(rowIconOf("working", "darwin")?.template).toBe(true)
+    expect(rowIconOf(standsOf("working"), "darwin")?.template).toBe(true)
     for (const state of ["asking", "failed", "done"] as const)
-      expect(rowIconOf(state, "darwin")).toEqual({
+      expect(rowIconOf(standsOf(state), "darwin")).toEqual({
         file: `row-${state}.png`,
         template: false,
       })
@@ -142,7 +152,7 @@ describe("the menu bar icon (ADR 0086, decision 4)", () => {
 
   it("has every icon it names drawn, at 1x and 2x (icons/menu-bar/draw.mjs)", () => {
     const signs: Sign[] = ["rest", "working", "asking", "done", "asleep"]
-    const states: CountedAs[] = [
+    const states: Word[] = [
       "working",
       "asking",
       "failed",
@@ -155,7 +165,7 @@ describe("the menu bar icon (ADR 0086, decision 4)", () => {
         iconOf(sign, false, "darwin"),
         iconOf(sign, true, "darwin"),
       ]),
-      ...states.map((state) => rowIconOf(state, "darwin")),
+      ...states.map((state) => rowIconOf(standsOf(state), "darwin")),
     ].map((icon) => icon?.file ?? "")
     const drawn = join(import.meta.dirname, "../icons/menu-bar")
     for (const file of new Set(files))
@@ -270,7 +280,7 @@ describe("its menu", () => {
       project: "p-bandaso-site",
       thread: "t-Pricing page copy",
       title: "Pricing page copy",
-      state: "asking",
+      stands: { stand: "turn", calls: "asking" },
     })
   })
 
@@ -431,7 +441,7 @@ describe("on Linux and Windows (ADR 0136, proposed in #1871)", () => {
   })
 
   it("has every icon it names there drawn (icons/menu-bar/draw.mjs)", () => {
-    const states: CountedAs[] = ["working", "asking", "failed", "done", "woke"]
+    const states: Word[] = ["working", "asking", "failed", "done", "woke"]
     const drawn = join(import.meta.dirname, "../icons/menu-bar")
     for (const platform of ["linux", "win32"] as const) {
       const files = [
@@ -439,7 +449,7 @@ describe("on Linux and Windows (ADR 0136, proposed in #1871)", () => {
           iconOf(sign, false, platform),
           iconOf(sign, true, platform),
         ]),
-        ...states.map((state) => rowIconOf(state, platform)),
+        ...states.map((state) => rowIconOf(standsOf(state), platform)),
       ].flatMap((icon) => (icon ? [icon.file] : []))
       for (const file of files)
         expect(existsSync(join(drawn, file)), file).toBe(true)
@@ -448,9 +458,9 @@ describe("on Linux and Windows (ADR 0136, proposed in #1871)", () => {
 
   it("a row that works has no mark, as nothing there colours one as the menu is; the rest keep theirs", () => {
     for (const platform of ["linux", "win32"] as const) {
-      expect(rowIconOf("working", platform)).toBeNull()
+      expect(rowIconOf(standsOf("working"), platform)).toBeNull()
       for (const state of ["asking", "failed", "done", "woke"] as const)
-        expect(rowIconOf(state, platform)).toEqual({
+        expect(rowIconOf(standsOf(state), platform)).toEqual({
           file: `row-${state}.png`,
           template: false,
         })

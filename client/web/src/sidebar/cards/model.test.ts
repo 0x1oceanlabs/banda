@@ -106,12 +106,12 @@ test("a card that waits on a fact says what it waits on", () => {
     { label: "Engine move", since: NOW - 30_000 },
   ]
   const of = (lines: 3 | 1) =>
-    card(row("waits", { mark: "rest", waitsOn }), {
+    card(row("waits_on", { mark: "rest", waitsOn }), {
       view: { group: "none", lines },
     })
   expect(of(1).time).toEqual({ kind: "on", label: "#7", more: 1 })
   expect(timeWords(of(1).time, NOW)).toBe("#7 +1")
-  expect(of(1).quiet).toBe("waits")
+  expect(of(1).quiet).toBe("waits_on")
   const three = of(3)
   expect(three.time.kind).toBe("ago")
   expect(three.lines[1]!.left).toEqual([
@@ -128,7 +128,7 @@ describe("3, 2 or 1 lines (ADR 0098, decisions 8 and 9, as amended again)", () =
       "turn",
       "open",
       "working",
-      "waits",
+      "waits_on",
       "later",
       "archived",
     ]

@@ -199,7 +199,7 @@ export function atOf({
       return Math.max(listed.changed, woke ?? -Infinity)
     case "working":
       return listed.began ?? listed.changed
-    case "waits":
+    case "waits_on":
       // Since it began to wait.
       return listed.waitsOn?.[0]?.since ?? listed.changed
     case "open":
@@ -234,7 +234,7 @@ export function inboxOf(
     turn: [],
     open: [],
     working: [],
-    waits: [],
+    waits_on: [],
     later: [],
     archived: [],
   }
@@ -257,7 +257,7 @@ export function inboxOf(
   // What waits on a fact goes after what works, on the same shelf and
   // the same tab (ADR 0168): its Agent's work goes on without its Person.
   const works = entries("working", oldest)
-  const working = [...works, ...entries("waits", oldest)]
+  const working = [...works, ...entries("waits_on", oldest)]
   const turn = view.order === "newest" ? [...calling].reverse() : calling
   const shown = view.open === false ? [] : open
   const asks = heard.calls ?? []
@@ -380,7 +380,7 @@ function inbox(
       ? [
           works > 0
             ? head("working", STAND_WORDS.working, works)
-            : head("working", STAND_WORDS.waits, working.length),
+            : head("working", STAND_WORDS.waits_on, working.length),
           ...workingOf("working", shelf, unfolded),
         ]
       : []),

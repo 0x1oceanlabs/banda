@@ -6,7 +6,7 @@
  * Later clock, so plain tests cover it.
  */
 import type { ProjectId } from "@banda/contract"
-import type { DoingKind, Shows, Stands } from "@banda/contract/agents"
+import type { DoingKind, Shows, Stand, Stands } from "@banda/contract/agents"
 import type { Count } from "@banda/contract/sidebar"
 import {
   loudest,
@@ -26,21 +26,21 @@ import type { Chime } from "./sound/families"
  *   there, a step of its Plan waiting for them (ADR 0163, decision 6);
  * - `open`: nothing runs in it and nothing calls;
  * - `working`: its Agent is at work;
- * - `waits`: its Agent waits on a fact Banda watches for it, a pull
+ * - `waits_on`: its Agent waits on a fact Banda watches for it, a pull
  *   request or another Task's turn, and nothing calls its Person (ADR
  *   0168): Waits on;
  * - `later`: put off, it sleeps, until a time, until its turn is done or
  *   Someday;
  * - `archived`: the Person put it away (ADR 0096).
  */
-export type Stand = "turn" | "open" | "working" | "waits" | "later" | "archived"
+export type { Stand }
 
 /** Each place's words, as a tab or a heading names it. */
 export const STAND_WORDS: Readonly<Record<Stand, string>> = {
   turn: "Your turn",
   open: "Open",
   working: "Working",
-  waits: "Waits on",
+  waits_on: "Waits on",
   later: "Later",
   archived: "Archive",
 }
@@ -75,15 +75,14 @@ export function wokeAt(listed: Listed, now: number): number | undefined {
  * which holds only what neither works nor asks. */
 export function standOf(listed: Listed, now: number): Stand {
   const said = saidOf(listed)
-  // The engine's word for Waits on is its own (ADR 0168).
-  if (said) return said.stand === "waits_on" ? "waits" : said.stand
+  if (said) return said.stand
   if (asleep(listed, now)) return "later"
   if (works(listed.mark)) return "working"
   if (listed.archived) return "archived"
   if (calls(listed.mark) || wokeAt(listed, now) !== undefined || listed.held)
     return "turn"
   // Nothing calls, and its Agent waits on a fact (ADR 0168).
-  return listed.waitsOn ? "waits" : "open"
+  return listed.waitsOn ? "waits_on" : "open"
 }
 
 /** A Mark's look, and for one at work what its Agent does. */
@@ -269,7 +268,7 @@ function heldOf(listed: Listed): boolean {
 function lookIn(listed: Listed, stand: Stand, now: number): MarkState {
   // What waits on a fact sleeps as one put off does: Banda wakes its
   // Agent (ADR 0168).
-  if (stand === "later" || stand === "archived" || stand === "waits")
+  if (stand === "later" || stand === "archived" || stand === "waits_on")
     return "later"
   if (stand === "turn" && wokeRings(listed, now)) return "woke"
   if (stand === "open" && listed.mark === "rest") return "idle"

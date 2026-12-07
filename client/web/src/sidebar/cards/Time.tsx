@@ -23,7 +23,7 @@ export const TONES: Readonly<Record<Tone, string>> = {
  * than Later, whose time says when it wakes. */
 const QUIET: Readonly<Record<Quiet, string>> = {
   working: "text-muted-foreground/60",
-  waits: "text-muted-foreground/70",
+  waits_on: "text-muted-foreground/70",
   later: "text-muted-foreground/70",
   archived: "text-muted-foreground/60",
 }
