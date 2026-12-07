@@ -1,0 +1,320 @@
+//! `banda methods`: what Banda can be asked, from the `methods!` tables
+//! (ADR 0171, decisions 1 and 2). With no name, a line a method; with a
+//! module's name, that module's; with a method's or a tool's, what it is
+//! about, what it takes and a call of it to start from. No engine: the
+//! tables are built into the program, and an installed App's are read
+//! from its folder.
+//!
+//! What a method takes is kept for the lines marked `tool` alone, until
+//! the table keeps a schema for every line (#2412, step 3b).
+
+use crate::Failure;
+use crate::modules;
+use banda_kernel::methods::Tool;
+use banda_kernel::{Method, Refusal};
+use serde_json::{Map, Value, json};
+use std::path::Path;
+
+/// One method, as `banda methods` knows it.
+struct Known {
+    /// `<module>.<method>`, as `banda call` takes it.
+    method: String,
+    line: Method,
+    /// Its tool, with the schema of what it takes.
+    tool: Option<Tool>,
+}
+
+/// Every method of the kernel's own, of Banda's parts, then of the Apps
+/// installed in `installed`.
+fn known(installed: Option<&Path>) -> Vec<Known> {
+    // The kernel's own tables have no tool.
+    let own = (banda_kernel::methods::own().into_iter())
+        .map(|(module, _, lines)| (module.to_owned(), lines, Vec::new()));
+    let parts = modules::tables();
+    let apps = installed.map(modules::installed_tables).unwrap_or_default();
+    let all = own.chain(parts).chain(apps);
+    all.flat_map(|(module, lines, tools)| {
+        lines.into_iter().map(move |line| {
+            let method = format!("{module}.{}", line.name);
+            let tool = tools.iter().find(|tool| tool.method == method).cloned();
+            Known { method, line, tool }
+        })
+    })
+    .collect()
+}
+
+/// A word of the contract as it is written in JSON: `command`, `read`.
+fn word(of: impl serde::Serialize) -> String {
+    let said = serde_json::to_value(of).unwrap_or_default();
+    match said.as_str() {
+        Some(word) => word.to_owned(),
+        None => said.to_string(),
+    }
+}
+
+/// The first sentence of what a method is about, on one line with no tab:
+/// an App's may be written in many.
+fn in_short(about: &str) -> String {
+    let line = about.trim().lines().next().unwrap_or_default();
+    let first = line.split_once(". ").map_or(line, |(first, _)| first);
+    first.trim_end_matches('.').replace('\t', " ")
+}
+
+/// A value to start from for a field of this schema, in the schema
+/// `whole`: a type named elsewhere in it is looked up, and of several
+/// the first is taken.
+fn placeholder(name: &str, field: &Value, whole: &Value) -> Value {
+    let named = field["$ref"].as_str();
+    if let Some(named) = named.and_then(|named| named.rsplit('/').next()) {
+        return placeholder(name, &whole["$defs"][named], whole);
+    }
+    if let Some(said) = field.get("const") {
+        return said.clone();
+    }
+    if let Some(first) = field["enum"].as_array().and_then(|said| said.first()) {
+        return first.clone();
+    }
+    let several = (["anyOf", "oneOf"].iter()).find_map(|key| field[*key].as_array());
+    let first = several.and_then(|of| of.iter().find(|one| one["type"] != "null"));
+    if let Some(first) = first {
+        return placeholder(name, first, whole);
+    }
+    let kind = match &field["type"] {
+        Value::Array(kinds) => kinds.iter().find(|kind| *kind != "null").cloned(),
+        kind => Some(kind.clone()),
+    };
+    match kind.as_ref().and_then(Value::as_str) {
+        Some("integer" | "number") => json!(0),
+        Some("boolean") => json!(false),
+        Some("array") => json!([]),
+        Some("object") => Value::Object(fields(field, whole)),
+        _ => json!(format!("<{name}>")),
+    }
+}
+
+/// The fields `schema` must have, each with a value to start from; where
+/// it must have none, those it takes that are never null.
+fn fields(schema: &Value, whole: &Value) -> Map<String, Value> {
+    let properties = schema["properties"].as_object();
+    let required: Vec<&str> = (schema["required"].as_array().into_iter().flatten())
+        .filter_map(Value::as_str)
+        .collect();
+    let names: Vec<&str> = match required.is_empty() {
+        false => required,
+        true => (properties.into_iter().flatten())
+            .filter(|(_, field)| field["type"].is_string())
+            .map(|(name, _)| name.as_str())
+            .collect(),
+    };
+    (names.into_iter())
+        .map(|name| {
+            let start = placeholder(name, &schema["properties"][name], whole);
+            (name.to_owned(), start)
+        })
+        .collect()
+}
+
+/// A call of `method` to start from, with a value in each field to put
+/// its own in place of.
+fn example(method: &str, schema: &Value) -> String {
+    let fields = fields(schema, schema);
+    match fields.is_empty() {
+        true => format!("banda call {method}"),
+        false => format!("banda call {method} '{}'", Value::Object(fields)),
+    }
+}
+
+/// One method whole, as a JSON object.
+fn whole(known: &Known) -> Value {
+    let mut said = json!({
+        "method": known.method,
+        "kind": word(known.line.kind),
+        "does": word(known.line.does),
+        "right": word(known.line.right),
+        "about": known.line.about,
+    });
+    if let Some(tool) = &known.tool {
+        said["tool"] = json!(tool.name);
+        said["takes"] = tool.schema.clone();
+        said["example"] = json!(example(&known.method, &tool.schema));
+    }
+    said
+}
+
+/// Whether `name` is the method's tool, by its name now or one it had.
+fn answers_to(known: &Known, name: &str) -> bool {
+    let tool = known.tool.as_ref();
+    tool.is_some_and(|tool| tool.name == name || tool.was.iter().any(|was| was == name))
+}
+
+/// What `name` names: one method by its whole name, else a module's
+/// methods, else one method by its tool's name. A tool may be named as a
+/// module is, as `problems`: the module comes first.
+fn named<'a>(known: &'a [Known], name: &str) -> Vec<&'a Known> {
+    if let Some(one) = known.iter().find(|known| known.method == name) {
+        return vec![one];
+    }
+    let module = format!("{name}.");
+    let of: Vec<&Known> = (known.iter())
+        .filter(|known| known.method.starts_with(&module))
+        .collect();
+    match of.is_empty() {
+        false => of,
+        true => (known.iter().find(|known| answers_to(known, name)))
+            .into_iter()
+            .collect(),
+    }
+}
+
+/// `banda methods [NAME]`.
+pub fn methods(name: Option<String>, json: bool, installed: Option<&Path>) -> Result<(), Failure> {
+    let known = known(installed);
+    let listed: Vec<&Known> = match &name {
+        None => known.iter().collect(),
+        Some(name) => named(&known, name),
+    };
+    match (listed.as_slice(), &name) {
+        ([], Some(name)) => return Err(Failure::Refused(none(name, &known))),
+        // One method, named by itself or by its tool: whole.
+        ([only], Some(name)) if only.method == *name || answers_to(only, name) => {
+            crate::say!("{}", whole(only));
+            return Ok(());
+        }
+        _ => {}
+    }
+    for known in listed {
+        let (line, about) = (&known.line, in_short(&known.line.about));
+        match json {
+            true => crate::say!(
+                "{}",
+                json!({
+                    "method": known.method, "kind": word(line.kind), "does": word(line.does),
+                    "tool": line.tool, "about": about,
+                })
+            ),
+            false => crate::say!(
+                "{}\t{}\t{}\t{}\t{about}",
+                known.method,
+                word(line.kind),
+                word(line.does),
+                line.tool.unwrap_or("-"),
+            ),
+        }
+    }
+    Ok(())
+}
+
+/// The refusal for a name that is no method, tool or module, with the
+/// methods near it.
+fn none(name: &str, known: &[Known]) -> Refusal {
+    let bare = name.rsplit('.').next().unwrap_or(name);
+    let near_it = |known: &&Known| {
+        let tool = known.line.tool.is_some_and(|tool| tool.contains(bare));
+        !bare.is_empty() && (known.method.contains(bare) || tool)
+    };
+    let near: Vec<&str> = (known.iter().filter(near_it))
+        .map(|known| known.method.as_str())
+        .take(5)
+        .collect();
+    // A module that is there, with a method that is not: its own list.
+    let module = name.split_once('.').map(|(module, _)| module);
+    let module = module.filter(|module| {
+        let of = format!("{module}.");
+        known.iter().any(|known| known.method.starts_with(&of))
+    });
+    let near = match (near.is_empty(), module) {
+        (false, _) => format!(" Near it: {}.", near.join(", ")),
+        (true, Some(module)) => format!(" `banda methods {module}` lists that module's."),
+        (true, None) => String::new(),
+    };
+    Refusal::not_found(format!(
+        "There is no method, tool or module \"{name}\".{near} `banda methods` lists them all."
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_tool_of_bandas_says_what_it_takes_and_a_call_to_start_from() {
+        let known = known(None);
+        let tools: Vec<&Known> = (known.iter())
+            .filter(|known| known.line.tool.is_some())
+            .collect();
+        assert!(tools.len() > 40, "{}", tools.len());
+        for known in tools {
+            let said = whole(known);
+            assert!(said["takes"].is_object(), "{}", known.method);
+            let example = said["example"].as_str().unwrap();
+            assert!(example.starts_with(&format!("banda call {}", known.method)));
+        }
+    }
+
+    #[test]
+    fn a_call_to_start_from_holds_the_fields_a_method_must_have() {
+        let schema = json!({
+            "type": "object",
+            "properties": {
+                "task": { "type": "string" },
+                "limit": { "type": ["integer", "null"] },
+                "text": { "type": "string" },
+            },
+            "required": ["task", "limit"],
+        });
+        assert_eq!(
+            example("agents.read", &schema),
+            r#"banda call agents.read '{"task":"<task>","limit":0}'"#
+        );
+        assert_eq!(
+            example("projects.list", &json!({})),
+            "banda call projects.list"
+        );
+        // A type named elsewhere in the schema is looked up, and a field
+        // that is never null stands in where none must be there.
+        let named = json!({
+            "properties": { "how": { "$ref": "#/$defs/How" }, "text": { "type": "string" } },
+            "required": ["how"],
+            "$defs": { "How": { "enum": ["now", "later"] } },
+        });
+        assert_eq!(example("a.b", &named), r#"banda call a.b '{"how":"now"}'"#);
+        let free = json!({ "properties": {
+            "text": { "type": "string" }, "task": { "type": ["string", "null"] },
+        } });
+        assert_eq!(
+            example("a.b", &free),
+            r#"banda call a.b '{"text":"<text>"}'"#
+        );
+    }
+
+    #[test]
+    fn a_name_is_a_method_then_a_module_then_a_tool_by_any_name_it_had() {
+        let known = known(None);
+        let methods = |name: &str| -> Vec<&str> {
+            let named = named(&known, name);
+            named.iter().map(|known| known.method.as_str()).collect()
+        };
+        assert_eq!(methods("agents.send"), ["agents.send"]);
+        // `problems` is a module, and the tool of its `list`.
+        assert!(methods("problems").len() > 1);
+        assert_eq!(methods("send"), ["agents.send"]);
+        // `tasks` was `threads`.
+        assert_eq!(methods("threads"), ["agents.tasks"]);
+        assert!(methods("nothing").is_empty());
+    }
+
+    #[test]
+    fn a_name_that_is_nothing_is_refused_with_the_methods_near_it() {
+        let known = known(None);
+        let refused = none("agents.sned", &known);
+        assert_eq!(refused.code, banda_kernel::Code::NotFound);
+        assert!(
+            refused.message.contains("`banda methods agents`"),
+            "{refused}"
+        );
+        let refused = none("task", &known);
+        assert!(refused.message.contains("agents.task"), "{refused}");
+        assert_eq!(in_short("Reads a Task. Then more."), "Reads a Task");
+        assert_eq!(in_short("Search\tnotes.\nArgs:\n  query"), "Search notes");
+    }
+}

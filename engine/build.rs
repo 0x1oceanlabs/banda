@@ -205,13 +205,18 @@ fn apps() {
             Some(_) => format!("Some(table_of(build::{}))", part.id),
             None => "None".to_owned(),
         };
+        let tools = match &part.engine {
+            Some(_) => format!("Some(tools_of(build::{}))", part.id),
+            None => "None".to_owned(),
+        };
         writeln!(
             out,
             "    Part {{\n        \
                  id: {id:?},\n        \
                  manifest: include_str!({manifest}),\n        \
                  window: {window},\n        \
-                 methods: {methods},\n    \
+                 methods: {methods},\n        \
+                 tools: {tools},\n    \
              }},",
             id = part.id,
             manifest = literal(&part.manifest),
@@ -230,7 +235,8 @@ fn apps() {
              id: {WINDOW:?},\n    \
              manifest: include_str!({}),\n    \
              window: Some(include_str!({})),\n    \
-             methods: None,\n\
+             methods: None,\n    \
+             tools: None,\n\
          }};\n\n\
          /// Builds every engine part into the kernel, in the list's order.\n\
          pub fn serve(kernel: KernelBuilder, host: &HostContext<'_>) -> KernelBuilder {{\n    \
