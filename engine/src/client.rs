@@ -442,7 +442,11 @@ impl Client {
     /// The Copy a call of `method` names: the one asked for, else the
     /// one this program runs in, for a method that acts in a folder.
     fn copy_for(&self, method: &str) -> Option<String> {
-        (self.copy.clone()).or_else(|| self.here.clone().filter(|_| placed(method)))
+        (self.copy.clone()).or_else(|| {
+            self.here
+                .clone()
+                .filter(|_| banda_kernel::takes_copy(method))
+        })
     }
 
     /// Follows `project`'s events after `after`, beside what else this
@@ -630,33 +634,10 @@ fn seconds(said: &str) -> Result<std::time::Duration, String> {
         .ok_or_else(|| format!("{said:?} is no count of seconds, as 2 or 0.5"))
 }
 
-/// Whether `method` acts in a Project's folder, so that a Copy may be
-/// named for it: the kernel's own `projects.*` and `spaces.*`, and the
-/// window's, take none, as the window's `Engine.in` names none for them.
-fn placed(method: &str) -> bool {
-    !["projects.", "spaces.", "window."]
-        .iter()
-        .any(|prefix| method.starts_with(prefix))
-}
-
 /// The Copy of its Project this program runs in, under a pass that
 /// says which Project (`BANDA_PROJECT`, as a Harness's shells have).
 fn here(places: &Places) -> Option<String> {
     let project = std::env::var(banda_kernel::PROJECT_VARIABLE).ok()?;
     let folder = std::env::current_dir().ok()?;
     banda_kernel::copy_at(&places.root, project.parse().ok()?, &folder)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_kernels_own_methods_and_the_windows_take_no_copy() {
-        assert!(placed("git.status"));
-        assert!(placed("workspaces.open_pane"));
-        assert!(!placed("projects.list"));
-        assert!(!placed("spaces.list"));
-        assert!(!placed("window.panes"));
-    }
 }

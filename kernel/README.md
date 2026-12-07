@@ -286,7 +286,9 @@ The kernel holds only what every module needs, and it names no module.
   as a checkout may take minutes; each Project does one at a time. A
   Project that has Copies is not removed, as only its manifest names
   their folders: `projects.remove` says to remove them first. A method
-  of the kernel's own or of the window's takes no Copy. A session's pass
+  of the kernel's own or of the window's takes no Copy: one list,
+  `NO_COPY` (`router.rs`), refuses a Copy named for one, and the CLI,
+  for the Copy of its folder, and the window's `Engine.in` read it. A session's pass
   asked of a Project seen in a Copy (`in_copy(name)?.pass(…)`) names
   that Copy (`router.rs`, `seen`): a call under it that names none acts
   there, so a session's tools need no word of it, and it names no other
