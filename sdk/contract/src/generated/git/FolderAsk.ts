@@ -8,4 +8,4 @@ export type FolderAsk = { commits: Array<string>,
 /**
  * The Thread works in a Copy where it leaves (ADR 0145).
  */
-copied: boolean, };
+copied?: boolean, };
