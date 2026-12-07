@@ -1662,28 +1662,31 @@ impl Agents {
         let (at, found) = call
             .project()
             .view(move |sql| {
-                if store::thread(sql, thread)?.is_none() {
+                let Some(summary) = store::thread(sql, thread)? else {
                     return Ok(None);
-                }
+                };
                 let items = store::items(sql, thread)?;
                 let edits = store::edits(sql, thread)?;
                 let turns = store::turns(sql, thread)?;
-                Ok(Some(changes::changes(&items, &edits, &turns, turn)))
+                let changed = changes::changes(&items, &edits, &turns, turn);
+                Ok(Some((summary.copy, changed)))
             })
             .await?;
-        let (turns, mut files) =
+        let (copy, (turns, mut files)) =
             found.ok_or_else(|| Refusal::not_found("There is no such Task."))?;
-        // A file in the Project's folder is named from there, as git names
-        // it; one in a Copy of it, from the Copy's (ADR 0145).
+        // A file in the folder the Task works in is named from there, as
+        // git names it: its Copy's (ADR 0145), else its Project's, whatever
+        // Copy the caller works in. One elsewhere, as the Project's own
+        // beside a Copy, or in a Copy removed since, keeps its whole path,
+        // which no other folder's name could be mistaken for.
         let project = call.project();
-        let mut folders = vec![project.folder()];
-        folders.extend(project.copies().into_iter().map(|copy| copy.folder));
+        let folder = match &copy {
+            Some(copy) => project.in_copy(copy).ok().map(|there| there.folder()),
+            None => Some(project.own_folder()),
+        };
         for file in &mut files {
             let path = std::path::Path::new(&file.path);
-            if let Some(inside) = folders
-                .iter()
-                .find_map(|folder| path.strip_prefix(folder).ok())
-            {
+            if let Some(inside) = folder.as_ref().and_then(|it| path.strip_prefix(it).ok()) {
                 file.path = inside.to_string_lossy().replace('\\', "/");
             }
         }
