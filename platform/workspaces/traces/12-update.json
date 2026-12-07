@@ -984,7 +984,7 @@
         },
         "pane": "3df369cc-c714-5ffb-a96b-68d3632d0209"
       },
-      "refused": "invalid",
+      "answer": {},
       "after": [
         {
           "id": "e059b3de-e833-54f8-96d6-4759445c56c0",
@@ -998,10 +998,6 @@
                   "kind": "a.a",
                   "args": {
                     "n": 9
-                  },
-                  "named": {
-                    "title": "zsh",
-                    "detail": null
                   }
                 }
               ],

@@ -1224,11 +1224,12 @@ fn update() -> Tracing {
         "name_pane",
         json!({ "pane": two, "named": { "title": "zsh", "detail": null } }),
     );
-    t.refused(
+    // A title of no words says none: its kind names it.
+    t.ok(
         "name_pane",
         json!({ "pane": two, "named": { "title": " ", "detail": null } }),
-        Code::Invalid,
     );
+    assert_eq!(model::named_of(t.list(), two.parse().unwrap()), None);
     // A word longer than a line of a list is kept as long as one.
     let long = json!({ "title": "x".repeat(201), "detail": "y".repeat(201) });
     t.ok("name_pane", json!({ "pane": two, "named": long }));
