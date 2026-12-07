@@ -430,6 +430,7 @@ test("a Task at rest stands where its engine says; a mark that works or calls sa
     thing({ stands, ...more })
   expect(standOf(rest({ stand: "later" }), 0)).toBe("later")
   expect(standOf(rest({ stand: "archived" }), 0)).toBe("archived")
+  expect(standOf(rest({ stand: "waits_on" }), 0)).toBe("waits")
   expect(standOf(rest({ stand: "turn", calls: "woke" }), 0)).toBe("turn")
   // Held as the engine of its machine says, whatever this window read of
   // `agents.toml`: it asks, or is open.
