@@ -27,7 +27,7 @@ pub(crate) const ISSUES: &str = "https://github.com/0x1oceanlabs/banda/issues";
 /// An issue as the Person sends it: about a Problem, or about none, with
 /// an empty fingerprint. It is also the fact `issue.handed`, which the
 /// `sharing` module hears (ADR 0172).
-#[derive(Clone, Debug, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export_to = "problems/")]
 pub struct Issue {
     /// The Problem's fingerprint, whole, as `problems` lists it; empty,

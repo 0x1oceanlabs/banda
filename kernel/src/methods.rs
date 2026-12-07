@@ -132,16 +132,13 @@ pub struct Tool {
 
 impl Tool {
     /// A tool from a `methods!` line, its doc lines joined into words.
-    pub fn new(name: &str, method: String, kind: Kind, doc: &[&str], mut schema: Schema) -> Tool {
-        // What a reader of the schema needs, without the generator's notes.
-        schema.remove("$schema");
-        schema.remove("title");
+    pub fn new(name: &str, method: String, kind: Kind, doc: &[&str], schema: Schema) -> Tool {
         Tool {
             name: name.to_owned(),
             method,
             kind,
             description: words(doc),
-            schema: schema.to_value(),
+            schema: taken(schema),
             was: Vec::new(),
         }
     }
@@ -248,6 +245,24 @@ pub trait MethodTable {
     /// `module`'s: what `banda methods` says a method takes (ADR 0171,
     /// decision 2).
     fn tool_list(module: &str) -> Vec<Tool>;
+
+    /// What each line takes, by its name: the JSON Schema of its
+    /// parameters (ADR 0171, decision 2). A line whose parameters have no
+    /// schema does not compile.
+    fn takes_list() -> Takes;
+}
+
+/// What a method takes: the JSON Schema of its parameters.
+pub type Taken = serde_json::Value;
+
+/// What each line of a table takes, by the line's name.
+pub type Takes = Vec<(&'static str, Taken)>;
+
+/// A schema as a reader needs it, without the generator's notes.
+pub fn taken(mut schema: Schema) -> Taken {
+    schema.remove("$schema");
+    schema.remove("title");
+    schema.to_value()
 }
 
 /// One of the kernel's own tables: the prefix a client calls its methods
@@ -265,6 +280,16 @@ pub fn own() -> Vec<OwnTable> {
         table::<crate::Kernel>("projects"),
         table::<crate::window::Window>("window"),
     ]
+}
+
+/// What each of the kernel's own methods takes, by its whole name.
+pub fn own_takes() -> Vec<(String, Taken)> {
+    fn of<T: MethodTable>(prefix: &str) -> impl Iterator<Item = (String, Taken)> + '_ {
+        (T::takes_list().into_iter()).map(move |(name, takes)| (format!("{prefix}.{name}"), takes))
+    }
+    of::<crate::Kernel>("projects")
+        .chain(of::<crate::window::Window>("window"))
+        .collect()
 }
 
 /// How the window types one kind of method: its params, its answer, and
@@ -337,8 +362,8 @@ pub fn answer(answer: impl serde::Serialize) -> Result<serde_json::Value, Refusa
 /// - `async fn dispatch_stream(&self, ask, name, params) -> Result<Stream, Refusal>`,
 ///   for [`Module::stream`](crate::Module::stream);
 /// - `fn method_tools(module) -> Vec<Tool>`, the lines marked `tool`, for
-///   [`Module::tools`](crate::Module::tools); a tool's params implement
-///   `schemars::JsonSchema`;
+///   [`Module::tools`](crate::Module::tools); every line's params implement
+///   `schemars::JsonSchema`, a tool's or not, for [`MethodTable::takes_list`];
 /// - `fn method_passes(name) -> bool`, whether the line is marked `pass`,
 ///   for [`Module::passes_reach`](crate::Module::passes_reach);
 /// - `fn method_guests(name) -> bool`, whether the line is marked `guest`,
@@ -445,6 +470,15 @@ macro_rules! methods {
 
             fn tool_list(module: &str) -> Vec<$crate::methods::Tool> {
                 Self::method_tools(module)
+            }
+
+            fn takes_list() -> $crate::methods::Takes {
+                vec![$(
+                    (
+                        $crate::methods::bare(stringify!($name)),
+                        $crate::methods::taken($crate::schemars::schema_for!($params)),
+                    ),
+                )*]
             }
         }
 

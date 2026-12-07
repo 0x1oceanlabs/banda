@@ -958,14 +958,14 @@ banda_kernel::methods! {
     }
 }
 
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
 struct OneHarness {
     harness: String,
 }
 
 /// What `agents.accounts` is asked: from when its turns count.
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
 struct Since {
     /// In milliseconds since the epoch: the start of the Person's week.
@@ -975,7 +975,7 @@ struct Since {
 
 /// What `agents.write` is asked: who writes, a Thread or a Harness, one
 /// of them, and the prompt.
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, JsonSchema)]
 #[ts(export, export_to = "agents/")]
 struct WriteAsk {
     /// The Thread whose Harness and model write.
@@ -1022,14 +1022,14 @@ struct OneThread {
     thread: ThreadId,
 }
 
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
 struct OneSubagent {
     /// The sub-agent's ID, as its Thread's `subagents` lists it.
     subagent: SubagentId,
 }
 
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
 struct OneCrew {
     /// The Crew's ID, as its Thread's `crews` lists it.
@@ -1133,7 +1133,7 @@ struct Send {
 }
 
 /// A waiting message's new text, by the turn it waits for.
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
 struct Edit {
     turn: TurnId,
@@ -1142,7 +1142,7 @@ struct Edit {
 
 /// An image a message will carry: its kind, its bytes in base64, and the
 /// name of its file.
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
 struct Attach {
     mime: String,
@@ -1154,7 +1154,7 @@ struct Attach {
 
 /// A file for a message to point at: the name it came with, and its bytes
 /// in base64.
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
 struct Keep {
     name: String,
@@ -1261,7 +1261,7 @@ const LAYING_OUT: Duration = Duration::from_secs(20);
 /// How long a show waits for its page's heights.
 const FITTING: Duration = Duration::from_secs(5);
 
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
 struct OneVisual {
     visual: VisualId,
@@ -1299,7 +1299,7 @@ impl std::fmt::Debug for VisualLink {
 const SHOWN: &str = "Shown to your Person above your reply. Don't mention or describe \
     it; reply with only what it doesn't already say.";
 
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
 struct OneImage {
     image: ImageId,
@@ -1315,7 +1315,7 @@ pub struct ImageData {
 
 /// What `agents.rename` is asked: a Thread, and its new title; none, or a
 /// blank one, gives back its first message's title.
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
 struct Rename {
     thread: ThreadId,
@@ -1326,7 +1326,7 @@ struct Rename {
 
 /// What `agents.switch` is asked: a Thread, and the Harness entry, the
 /// account, it runs on from its next turn.
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
 struct Switch {
     thread: ThreadId,
@@ -1335,14 +1335,14 @@ struct Switch {
 
 /// What `agents.go_on` is asked: the stopped turn, and the account it
 /// goes on with.
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
 struct GoOn {
     turn: TurnId,
     harness: String,
 }
 
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
 struct Configure {
     thread: ThreadId,
@@ -1400,13 +1400,13 @@ pub struct Forked {
     pub title: String,
 }
 
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
 struct OneTurn {
     turn: TurnId,
 }
 
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
 struct Answer {
     item: ItemId,

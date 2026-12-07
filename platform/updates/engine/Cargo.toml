@@ -12,6 +12,7 @@ name = "banda-update"
 path = "src/bin/banda-update.rs"
 
 [dependencies]
+schemars.workspace = true
 async-trait.workspace = true
 banda-kernel = { path = "../../../kernel" }
 banda-machines = { path = "../../machines/engine" }

@@ -19,7 +19,7 @@ use banda_files::Files;
 use banda_git::Git;
 use banda_harnesses::{Harnesses, HarnessesModule};
 use banda_kernel::methods::MethodTable;
-use banda_kernel::methods::Tool;
+use banda_kernel::methods::{Takes, Tool};
 use banda_kernel::{Hands, KernelBuilder, Method, Working};
 use banda_keys::KeysModule;
 use banda_look::module::LookModule;
@@ -55,6 +55,9 @@ pub struct Part {
     /// Its table's tools, each with the schema of what it takes, by the
     /// module's name; none when it has no engine part.
     pub tools: Option<fn(&str) -> Vec<Tool>>,
+    /// What each line of its table takes, by the line's name; none when
+    /// it has no engine part.
+    pub takes: Option<fn() -> Takes>,
 }
 
 /// What this engine builds the engine parts from: this host's places and
@@ -146,6 +149,11 @@ const fn table_of<M: MethodTable>(_build: fn(&HostContext<'_>) -> M) -> fn() -> 
 /// The tools of the `methods!` table of the part `build` makes.
 const fn tools_of<M: MethodTable>(_build: fn(&HostContext<'_>) -> M) -> fn(&str) -> Vec<Tool> {
     M::tool_list
+}
+
+/// What each line of the `methods!` table of the part `build` makes takes.
+const fn takes_of<M: MethodTable>(_build: fn(&HostContext<'_>) -> M) -> fn() -> Takes {
+    M::takes_list
 }
 
 /// The TypeScript type the `methods!` table of the part `build` makes

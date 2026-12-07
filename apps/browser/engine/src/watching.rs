@@ -25,7 +25,7 @@ use ts_rs::TS;
 /// Which tab a Pane watches, and what the Pane is: the page is laid out
 /// for the Pane that began to watch last of those that still watch, and
 /// stays as it is when the last one goes.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "browser/")]
 pub struct Watch {
     /// A machine's tab, as `browser.tabs` lists it.
@@ -47,7 +47,7 @@ pub struct Watch {
 }
 
 /// A frame a watcher drew, which lets its next one come.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "browser/")]
 pub struct Seen {
     pub tab: u32,

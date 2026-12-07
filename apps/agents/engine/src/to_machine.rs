@@ -128,7 +128,9 @@ pub struct Ran {
 /// Which of a move's files a piece is of: the Thread's artefact, or the
 /// bundle of its folder's work, which the Git App writes beside it and
 /// reads there (ADR 0116, decision 8).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 #[ts(export, export_to = "agents/")]
 pub enum Part {
@@ -148,7 +150,7 @@ impl Part {
 
 /// What `agents.packed` and `agents.take_piece` name: one of a move's
 /// files from byte `at`.
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, schemars::JsonSchema)]
 #[ts(export_to = "agents/")]
 pub struct PieceAsk {
     #[serde(rename = "move")]
@@ -169,7 +171,7 @@ pub struct Piece {
 }
 
 /// What `agents.take_piece` is given: a piece for byte `at`.
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, schemars::JsonSchema)]
 #[ts(export_to = "agents/")]
 pub struct TakePiece {
     #[serde(rename = "move")]
@@ -184,7 +186,7 @@ pub struct TakePiece {
 
 /// What `agents.unpack_task` is asked: the move, and the SHA-256 its
 /// artefact was packed with.
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, schemars::JsonSchema)]
 #[ts(export_to = "agents/")]
 pub struct Unpack {
     #[serde(rename = "move")]
@@ -218,7 +220,7 @@ pub struct Unpack {
 
 /// A server that listened where a Thread comes from: its port, and its
 /// program in a few words, `pnpm dev`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "agents/")]
 pub struct Listening {
     pub port: u16,
@@ -234,7 +236,7 @@ pub struct Unpacked {
 
 /// What `agents.leave_task` is asked: the move, and the Project the
 /// Thread went to, as its machine names it.
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, schemars::JsonSchema)]
 #[ts(export_to = "agents/")]
 pub struct Leave {
     #[serde(rename = "move")]
@@ -253,7 +255,7 @@ pub struct Leave {
 }
 
 /// What `agents.give_back` is asked: the move whose copy goes.
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, schemars::JsonSchema)]
 #[ts(export_to = "agents/")]
 pub struct OneMove {
     #[serde(rename = "move")]
@@ -273,7 +275,7 @@ pub struct Keeps {
 
 /// What `agents.moved_on` is asked: the move that brought the Task, and
 /// the Person's words for its Agent, if they wrote any.
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, schemars::JsonSchema)]
 #[ts(export_to = "agents/")]
 pub struct MovedOn {
     #[serde(rename = "move")]

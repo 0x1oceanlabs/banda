@@ -17,7 +17,7 @@ use tokio::sync::{mpsc, watch};
 use ts_rs::TS;
 
 /// A settings file of this machine's to read.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "keys/")]
 pub struct ReadSetting {
     /// The file's name, as `harnesses.toml`.

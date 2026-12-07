@@ -25,7 +25,7 @@ use ts_rs::TS;
 
 /// What `agents.search` is asked: the words the Person typed, without the
 /// filters the window reads itself, and how many Threads at most.
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "agents/")]
 pub struct SearchAsk {
     pub words: String,

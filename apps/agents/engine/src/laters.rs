@@ -47,7 +47,7 @@ pub struct LaterAsk {
 
 /// What `agents.see_woke` is asked: a Thread, and whether its Person
 /// dismissed that it woke, or only saw it.
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
 pub struct SeeWokeAsk {
     /// The Thread's ID, as `threads` lists it.

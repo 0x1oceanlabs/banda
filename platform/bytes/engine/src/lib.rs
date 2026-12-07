@@ -54,7 +54,7 @@ pub const HOUR: i64 = 60 * 60 * 1000;
 const MOST: usize = 65_536;
 
 /// What `bytes.issue` asks.
-#[derive(Clone, Debug, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "bytes/")]
 pub struct Issue {
     /// The file: relative to the Project's folder, or whole.

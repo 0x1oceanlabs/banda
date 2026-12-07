@@ -49,6 +49,9 @@ words: that stays.
    lists the methods, a line each; `banda methods <name>` prints what one
    is about, its schema and an example. A method with no schema does not
    compile.
+   _As step 3b was built:_ the schema is of the type the method reads,
+   by `schemars`, so it says the fields and their kinds, not every rule
+   a handler holds; an App from a folder has one for its tools alone.
 
 3. **A named command is a tool's.** `banda <tool>` is made from the tool's
    line of the table, its flags from the schema. No command builds a

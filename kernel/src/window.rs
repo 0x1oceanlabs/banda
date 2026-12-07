@@ -46,7 +46,7 @@ pub struct WindowRequest {
 }
 
 /// The window's answer to one request: what it gives, or why not.
-#[derive(Clone, Debug, Deserialize, Serialize, TS)]
+#[derive(Clone, Debug, Deserialize, Serialize, TS, schemars::JsonSchema)]
 #[ts(export)]
 pub struct WindowAnswer {
     #[ts(type = "number")]

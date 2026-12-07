@@ -116,7 +116,9 @@ pub enum OptionValue {
 
 /// What a Thread runs with. A Person chooses it; the Harness gets it when
 /// a turn starts.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema,
+)]
 #[ts(export, export_to = "agents/")]
 pub struct Settings {
     #[serde(default)]
@@ -565,7 +567,7 @@ pub enum Input {
 }
 
 /// What a Person filled in one field.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(untagged)]
 #[ts(export, export_to = "agents/")]
 pub enum FieldValue {
@@ -911,7 +913,7 @@ pub struct Handed {
 }
 
 /// Where an issue the Agent drafted stands.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 #[ts(export, export_to = "agents/")]
 pub enum IssueState {
@@ -1685,7 +1687,19 @@ impl Until {
 
 /// What a Person has seen of a Thread that woke by itself. It moves
 /// forward only: `seen`, then `dismissed`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Serialize,
+    Deserialize,
+    TS,
+    schemars::JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 #[ts(export, export_to = "agents/")]
 pub enum WokeSeen {

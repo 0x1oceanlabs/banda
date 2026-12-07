@@ -215,7 +215,7 @@ struct AskLimits {
 }
 
 /// A half-open interval of at most 90 days. Defaults to the past 24 hours.
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "harnesses/")]
 struct AskUsage {
     #[serde(default)]
@@ -245,7 +245,7 @@ pub struct LimitsNow {
     pub look: LimitsLook,
 }
 
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "harnesses/")]
 struct SignIn {
     harness: String,
