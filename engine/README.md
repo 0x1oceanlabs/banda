@@ -271,6 +271,11 @@ same PR.
   A call its client cancels (`notifications/cancelled`) is let go and
   gets no answer; what the engine began is not undone (ADR 0173,
   decision 3).
+  What is no request is answered so (`-32600`): a request with no
+  `method`, and each request of a batch, which MCP has not had since
+  2025-06-18. A call that names no tool is its client's error
+  (`-32602`); one whose `arguments` are no object is the tool's answer,
+  marked as an error. None of these reaches the engine.
   Its tools are `projects.tools`, read once as it connects: the module
   methods marked `tool` in their `methods!` tables. A call by a name a
   tool had (`was`) runs that tool, unless another has the name now (ADR
