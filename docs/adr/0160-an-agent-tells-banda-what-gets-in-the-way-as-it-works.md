@@ -76,6 +76,12 @@ lacks, or a fault that left none. But:
    in their Tasks: no second store. Where it is drawn, and how, is its
    own step, shown to Roma first.
 
+   _Withdrawn on 2026-12-07._ Shown the mock of the list (a Pane, a
+   section of the Inbox, or Settings → Problems), Roma said it is not
+   needed. A draft stays a card in its Task, where the Agent met what got
+   in its way, and an issue filed already gets a comment there, as
+   decision 2 says.
+
 ## Consequences
 
 - More issues reach Banda's repository, each read by the Person first.
@@ -96,6 +102,5 @@ lacks, or a fault that left none. But:
 
 1. **The words and the search**: `find_issues`, the brief's section,
    the skill's topic, `draft_issue`'s description.
-2. **The list**: a mock for Roma, then the list (decision 4).
-3. **One issue met in many Tasks**: the drafts of one issue as one, with
-   their count, and the count in the comment that goes.
+2. ~~**The list**~~ and 3. ~~**One issue met in many Tasks**~~: not
+   built, as decision 4 is withdrawn.
