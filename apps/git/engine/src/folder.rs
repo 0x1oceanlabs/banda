@@ -21,7 +21,7 @@
 
 use crate::checkpoint;
 use crate::model::{FolderAsk, FolderFor, PackFolder, PackedFolder, UnpackFolder, UnpackedFolder};
-use crate::repo::Repo;
+use crate::repo::{Repo, in_way};
 use crate::run::Opts;
 use banda_kernel::{Call, Error, ModuleProject, Refusal};
 use sha2::{Digest, Sha256};
@@ -194,7 +194,7 @@ pub async fn unpack(project: &ModuleProject, ask: UnpackFolder) -> Result<Unpack
         let branch = unpack_into(project, None, ask).await?;
         return Ok(UnpackedFolder { copy: None, branch });
     };
-    let name = free_name(project, &wanted)?;
+    let name = free_name(project, &wanted).await?;
     project.make_copy(&name).await?;
     let unpacked = match project.in_copy(&name) {
         Ok(copy) => unpack_into(&copy, Some(&name), ask).await,
@@ -214,16 +214,21 @@ pub async fn unpack(project: &ModuleProject, ask: UnpackFolder) -> Result<Unpack
     }
 }
 
-/// The name `wanted` as this Project has no Copy yet: itself, or with a
+/// The name `wanted` as this Project has no Copy yet, and no branch in the
+/// way of its own, as a Task that moved away leaves: itself, or with a
 /// number after it.
-fn free_name(project: &ModuleProject, wanted: &str) -> Result<String, Refusal> {
+async fn free_name(project: &ModuleProject, wanted: &str) -> Result<String, Refusal> {
     let taken = project.copies();
-    let free = |name: &str| !taken.iter().any(|copy| copy.name == name);
+    let branches = Repo::open(project).await?.branches().await?;
+    let free = |name: &str| {
+        !taken.iter().any(|copy| copy.name == name)
+            && in_way(&branches, &crate::copy::branch_of(name)).is_none()
+    };
     let mut names =
         std::iter::once(wanted.to_owned()).chain((2..10).map(|n| format!("{wanted}-{n}")));
     names.find(|name| free(name)).ok_or_else(|| {
         Refusal::conflict(format!(
-            "This Project has Copies named {wanted} already: remove one, then move the Task."
+            "This Project has Copies or branches named {wanted} already: remove one, then move the Task."
         ))
     })
 }

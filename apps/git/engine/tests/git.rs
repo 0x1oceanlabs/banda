@@ -2399,6 +2399,51 @@ async fn a_branch_that_went_another_way_there_takes_no_folders_work() {
     assert!(home_folder.join("theirs.txt").is_file());
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn a_task_that_comes_back_in_a_copy_leaves_the_branch_it_left_behind() {
+    let world = World::committed().await;
+    let (home, home_folder) = world.project("Home").await;
+    let from = world.folder.display().to_string();
+    run_git(&home_folder, &["pull", "--quiet", &from, "main"]);
+    // What its Copy here left as the Task moved away: its branch, with a
+    // commit only there.
+    run_git(
+        &home_folder,
+        &["checkout", "--quiet", "-b", "banda/work-1a2b"],
+    );
+    std::fs::write(home_folder.join("left.txt"), "left\n").unwrap();
+    run_git(&home_folder, &["add", "--all"]);
+    run_git(&home_folder, &["commit", "--quiet", "-m", "left"]);
+    let left = run_git(&home_folder, &["rev-parse", "HEAD"]);
+    run_git(&home_folder, &["checkout", "--quiet", "main"]);
+    let head = world.git(&["rev-parse", "HEAD"]);
+
+    let id = "01234567-89ab-cdef-0123-456789abcdef";
+    let pack = json!({ "move": id, "thread": "t-1" });
+    let packed = world.call("git.pack_folder", pack).await.unwrap();
+    let data = async |project| {
+        let opened = world.kernel.project(project).await.unwrap();
+        opened.data().join("moves")
+    };
+    let (out, into) = (data(world.project).await, data(home).await);
+    std::fs::create_dir_all(&into).unwrap();
+    let part = into.join(format!("{id}.bundle.part"));
+    std::fs::copy(out.join(format!("{id}.bundle")), part).unwrap();
+    let unpack = json!({
+        "move": id, "thread": "t-1", "branch": "main", "head": head,
+        "sha256": packed["sha256"], "copy": "work-1a2b",
+    });
+    let person = Participant::Person(world.owner);
+    let unpacked = (world.kernel)
+        .call(person, "git.unpack_folder", Some(home), None, unpack)
+        .await
+        .unwrap();
+    assert_eq!(unpacked["copy"], json!("work-1a2b-2"), "{unpacked}");
+    let kept = run_git(&home_folder, &["rev-parse", "banda/work-1a2b"]);
+    assert_eq!(kept, left, "the branch it left keeps its work");
+}
+
 /// A Copy of the world's Project named `name`, and its folder.
 async fn copy_of(world: &World, name: &str) -> PathBuf {
     let made = (world.kernel)
