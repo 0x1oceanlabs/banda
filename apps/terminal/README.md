@@ -76,6 +76,14 @@ the same PR.
   runs on this computer, its path as the desktop reads it
   (`PaneDevice.pathOf`, Electron's `webUtils.getPathForFile`). A file of
   another machine types nothing and says where it is.
+- **A program may write the clipboard, never read it** (OSC 52, #1833):
+  nvim or tmux, here or over ssh, puts text on the clipboard of the
+  device whose window draws it, from the Pane the Person types in alone.
+  The Pane finds the sequence in the output it is sent
+  (`pane/src/clipboard.ts`), cut between pieces or not, up to about 1
+  MB, and drops one that another sequence, CAN or SUB ends; what a
+  screen draws again whole, after a restart, writes nothing. A read
+  (`?`) is answered with nothing.
 - **A new shell here starts where the last one was** (#1479): reopened
   once its program ended, a terminal starts in the folder its shell's
   last look saw, while that is still there.

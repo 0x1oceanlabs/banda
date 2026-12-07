@@ -50,6 +50,7 @@ import {
   type PaneProps,
   PROGRAM_KEYS,
 } from "@banda/ui/pane"
+import { copyText } from "@banda/ui/lib/clipboard"
 import {
   BotIcon,
   KeyboardOffIcon,
@@ -59,6 +60,7 @@ import {
 } from "lucide-react"
 import { Ahead, LOST } from "./ahead"
 import { labelOf, looking, sayLabel, useCalling } from "./calling"
+import { ClipboardWrites } from "./clipboard"
 import { forgetRuns, heardRuns, idle } from "./idle"
 import { type Dropped, droppedOn, typedOf } from "./dropped"
 import { Input } from "./input"
@@ -586,6 +588,14 @@ function Screen({
       ahead.over()
       showAhead()
     }
+    // What a program puts on the clipboard (OSC 52), as it prints it: not
+    // what a screen drawn again printed before. Only the Pane the Person
+    // types in writes it, so a program behind another never does.
+    const clipboard = new ClipboardWrites()
+    const copied = (output: string) => {
+      for (const text of clipboard.read(output))
+        if (element.contains(document.activeElement)) void copyText(text)
+    }
     reecho.current = startOver
     typed.current = (data) => {
       if (running && writingNow.current.echo === "auto") {
@@ -634,6 +644,7 @@ function Screen({
           // The link dropped, or the screen is new: nothing waits.
           startOver()
           if (piece.kind === "snapshot") {
+            clipboard.over()
             drawn.resetAndWrite(piece.history)
             seen = piece.drawn
           } else {
@@ -642,6 +653,7 @@ function Screen({
             old = true
             try {
               drawn.write(piece.missed)
+              copied(piece.missed)
             } finally {
               old = false
             }
@@ -667,6 +679,7 @@ function Screen({
         case "output":
           ahead.heard(piece.text, performance.now())
           drawn.write(piece.text)
+          copied(piece.text)
           showAhead()
           if (seen && piece.at !== undefined) seen = { ...seen, at: piece.at }
           break
