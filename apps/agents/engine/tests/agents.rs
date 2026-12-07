@@ -6839,6 +6839,7 @@ async fn threads_one_thread_send_show_visual_and_preview_visual_are_an_agents_to
                 "name": "tasks",
                 "method": "agents.tasks",
                 "kind": "call",
+                "does": "read",
                 "description": "The Tasks of this Project, the latest first: each one's ID, \
                     title and Harness, what it was last asked, how its latest turn stands, and \
                     the Questions it waits on. With `scope: person`, those of your Person's \
@@ -6868,6 +6869,7 @@ async fn threads_one_thread_send_show_visual_and_preview_visual_are_an_agents_to
                 "name": "read",
                 "method": "agents.entries",
                 "kind": "call",
+                "does": "read",
                 "description": "One Task of this Project, in few words: its latest messages \
                     and replies whole, each call by its title and how it stands, and how its \
                     turns stand. `earlier` in the answer says more came before: pass it as \
