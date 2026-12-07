@@ -7,7 +7,13 @@
  */
 import { useState } from "react"
 import type { Engine, ProjectId } from "@banda/contract"
-import type { Item, ItemId, ThreadId, TurnView } from "@banda/contract/agents"
+import type {
+  Item,
+  ItemId,
+  Now,
+  ThreadId,
+  TurnView,
+} from "@banda/contract/agents"
 import { running, type ThreadState } from "./state"
 
 /** A message that waits for its turn: shown after the Thread, where a
@@ -34,6 +40,27 @@ export function steerable(state: ThreadState): boolean {
   if (state.now !== undefined)
     return state.now === "joins" || state.now === "takes_over"
   return running(state)?.can.steer ?? false
+}
+
+/** Why a message that waits cannot go now, when more than its place in
+ * the queue keeps it (ADR 0170, decision 1): the Agent asks something
+ * first, or its turn is stopping. A held queue says its own, with
+ * Continue; with none of these, it is only Queued. */
+export function whyWaits(
+  now: Now | undefined,
+  name: string
+): { word: string; title: string } | undefined {
+  if (now === "asks")
+    return {
+      word: "Waits for your answer",
+      title: `${name} asks you something first: it goes once you answer.`,
+    }
+  if (now === "stopping")
+    return {
+      word: "Waits for the stop",
+      title: `${name} is stopping: it goes once it has stopped.`,
+    }
+  return undefined
 }
 
 /** What a Person does with a message that waits, as T3 Code offers it. */
@@ -94,6 +121,9 @@ export function useThreadQueue(
     waits,
     /** Whether a message sent now goes into the turn that runs. */
     steering: state !== undefined && steerable(state),
+    /** Whether a message takes over what the Agent does by itself, sent
+     * now or queued alike. */
+    takesOver: state?.now === "takes_over",
     queue,
     /** Opens the last waiting message to edit, from ↑ in the composer. */
     editLast: last && (() => setEditing(last.item.id)),

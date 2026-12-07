@@ -144,6 +144,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     draft,
     history,
     steering,
+    takesOver,
     images,
     findFiles,
     keep,
@@ -859,6 +860,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
           busy={sending}
           working={turn}
           steering={steering}
+          takesOver={takesOver}
           usage={state?.usage}
           commands={suggested(offer)}
           skills={offer.skills}

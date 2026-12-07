@@ -275,6 +275,7 @@ export function Transcript({
                   waiting={waits}
                   held={state.held}
                   steerable={steerable(state)}
+                  now={state.now}
                   name={name}
                   busy={answering}
                   reader={reader}
