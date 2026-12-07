@@ -3,7 +3,7 @@
 
 use crate::changes::ChangedLines;
 use crate::doing::AtWork;
-use crate::elsewhere::{Asker, Place};
+use crate::elsewhere::{Asker, Held, Place};
 use crate::full_access::Chosen;
 use crate::model::{
     AccountUse, Archived, Asking, Body, Crew, CrewBrief, CrewEnded, CrewId, CrewState, Failure,
@@ -415,6 +415,17 @@ CREATE TABLE agents_watchers (
     project TEXT NOT NULL,
     watcher TEXT NOT NULL,
     PRIMARY KEY (thread, project, watcher)
+);
+"#,
+    r#"
+-- The messages of other Projects' Agents that wait for the Person's yes
+-- (ADR 0166, decision 3; `elsewhere.rs`): each by the Question that
+-- asks for it, with who wrote it, as JSON, until it is answered.
+CREATE TABLE agents_held (
+    item TEXT PRIMARY KEY,
+    thread TEXT NOT NULL,
+    held TEXT NOT NULL,
+    at INTEGER NOT NULL
 );
 "#,
 ];
@@ -3206,6 +3217,41 @@ pub fn waiting(sql: &Connection, source: &str, subject: &str) -> Result<Vec<Thre
     Ok(threads.collect::<Result<_, _>>()?)
 }
 
+/// Keeps `held`, a message for `thread` that waits for its Person's yes,
+/// by the Question `item` that asks for it.
+pub fn keep_held(
+    sql: &Connection,
+    item: ItemId,
+    thread: ThreadId,
+    held: &Held,
+    now: i64,
+) -> Result<(), Error> {
+    sql.execute(
+        "INSERT INTO agents_held (item, thread, held, at) VALUES (?1, ?2, ?3, ?4)",
+        params![item, thread, json(held)?, now],
+    )?;
+    Ok(())
+}
+
+/// The message the Question `item` asks for, and its Task, kept no longer.
+pub fn take_held(sql: &Connection, item: ItemId) -> Result<Option<(ThreadId, Held)>, Error> {
+    Ok(sql
+        .query_row(
+            "DELETE FROM agents_held WHERE item = ?1 RETURNING thread, held",
+            params![item],
+            |row| Ok((row.get(0)?, column(row, 1)?)),
+        )
+        .optional()?)
+}
+
+/// The messages held for `thread`, each with its Question, kept no longer.
+pub fn take_held_of(sql: &Connection, thread: ThreadId) -> Result<Vec<(ItemId, Held)>, Error> {
+    let mut statement =
+        sql.prepare_cached("DELETE FROM agents_held WHERE thread = ?1 RETURNING item, held")?;
+    let held = statement.query_map(params![thread], |row| Ok((row.get(0)?, column(row, 1)?)))?;
+    Ok(held.collect::<Result<_, _>>()?)
+}
+
 /// Keeps that `watcher`, a Task of another Project, waits for a turn of
 /// `thread` to end.
 pub fn keep_watcher(sql: &Connection, thread: ThreadId, watcher: Place) -> Result<(), Error> {
@@ -5408,13 +5454,16 @@ mod tests {
         // a Task another Project's Task waits on does not move.
         // And who of another Project waits for a turn of it to end: let
         // go as it leaves (`waits::task_gone`).
-        const APART: [&str; 6] = [
+        // And the messages held for it: refused as it leaves
+        // (`elsewhere::left`).
+        const APART: [&str; 7] = [
             "agents_images",
             "agents_backfill",
             "agents_copies",
             "agents_left",
             "agents_askers",
             "agents_watchers",
+            "agents_held",
         ];
         let sql = migrated();
         let mut statement = sql

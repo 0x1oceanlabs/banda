@@ -11,4 +11,10 @@ export type Sent = {
 /**
  * The Task it went into; `thread` in what was kept before ADR 0138.
  */
-task: ThreadId, turn: TurnId, item: ItemId, };
+task: ThreadId, turn: TurnId, item: ItemId, 
+/**
+ * It waits for the Person of that Task to let it in (ADR 0166,
+ * decision 3): `item` is the Question that asks them, in `turn`.
+ * Banda tells you if they refuse it.
+ */
+held?: boolean, };
