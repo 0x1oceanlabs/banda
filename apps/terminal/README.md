@@ -123,6 +123,18 @@ the same PR.
     open.
   - It sends what the Person types one call after another, as the engine
     runs calls side by side.
+  - Its Watch (`TerminalWatch.tsx`) follows `terminal.calls` in each
+    Project and lists a terminal that calls as an item that is no Task
+    (`Listed.task: false`; ADR 0161, decision 1), which its Pane shows
+    (`PaneKind.shows`). So the Window tells of it as of a Task's call:
+    its sound, a toast or a notice whose button goes to the terminal, the
+    bar's Mark, and nothing while the Person looks at it. No list of
+    Tasks and no count takes it. The Pane in focus in a window in front
+    says `terminal.seen`, which takes the call back, in a window of its
+    own too: the Watch and each Pane follow a Project's calls on one
+    stream (`calling.ts`). What a terminal calls for while that Pane is
+    looked at, the Watch lists nowhere, so a bell rung under the Person's
+    eyes moves nothing in the Window.
   - Closing the Pane closes its terminal. Moving it to another column or
     workspace draws it again and does not.
 

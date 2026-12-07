@@ -109,11 +109,14 @@ function engine(open: () => Promise<null>) {
     },
     stream: (
       _project: unknown,
-      _method: string,
+      method: string,
       params: unknown,
       hear: (piece: unknown) => void,
       end: (refusal?: { code: string; message: string }) => void
     ) => {
+      // What the terminal calls for is another stream, which says
+      // nothing here: `streams` are those of its screen.
+      if (method === "terminal.calls") return () => {}
       streams.push({
         params: () => (typeof params === "function" ? params() : params),
         hear,

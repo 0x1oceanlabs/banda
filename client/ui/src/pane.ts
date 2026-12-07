@@ -357,6 +357,12 @@ export const NO_REASON = "The turn failed"
 export type Listed = {
   id: string
   title: string
+  /** It is no Task: an open Pane that calls its Person, as a terminal
+   * whose command ended (ADR 0161, decision 1), by the ID its Pane shows
+   * (`PaneKind.shows`). The Window tells of its call and shows its Mark
+   * as a Task's, and keeps it out of what lists Tasks: it has no card,
+   * and no count takes it. */
+  task?: false
   /** The Copy of its Project's folder it works in, by its name (ADR
    * 0145); none for what works in the folder. Deleting it asks about
    * what is only there. */

@@ -1,12 +1,16 @@
 /**
  * The terminal module's words for TypeScript: what `terminal.open` starts
  * and what `terminal.watch` says, the servers `terminal.ports` finds, how
- * many terminals `terminal.running` counts, and its `terminal.toml` as the
+ * many terminals `terminal.running` counts, what `terminal.calls` says
+ * calls the Person, and its `terminal.toml` as the
  * look resolves it (ADR 0047).
  */
 import type { ModuleFile } from "./look"
 import type { Writing } from "./generated/terminal/Writing"
 
+export type { Called } from "./generated/terminal/Called"
+export type { Calling } from "./generated/terminal/Calling"
+export type { Calls } from "./generated/terminal/Calls"
 export type { Drawn } from "./generated/terminal/Drawn"
 export type { Ended } from "./generated/terminal/Ended"
 export type { Open } from "./generated/terminal/Open"

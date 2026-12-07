@@ -2,6 +2,7 @@ import type { ProjectId } from "@banda/contract"
 import type { Listed, Lists } from "@banda/ui/pane"
 import { emptyIn, type HostState, shownOf } from "@banda/core"
 import { afterEach, expect, test, vi } from "vitest"
+import { turnsOn } from "./battery"
 import { wokeTold } from "./woke"
 import {
   dropHost,
@@ -357,5 +358,44 @@ test("what a host lists and calls for, as Alt+U, a toast, the woke notice and th
   expect(wokeTold(r, there!)).toMatchObject({
     buttons: [{ args: { project: r, pane: { args: { thread: "b" } } } }],
   })
+  stop()
+})
+
+test("a Pane that calls and is no Task calls as one, shows on the bar's Mark, and no list of Tasks nor count takes it (ADR 0161, decisions 1 and 6)", () => {
+  const stores = newStores(0)
+  const stop = followCalls(stores)
+  const terminal = thread("t1", {
+    task: false,
+    title: "cargo test",
+    mark: "failed",
+    calls: "exit 101 · ran 2m 14s",
+    pane: { kind: "terminal.terminal", args: { terminal: "t1" } },
+  })
+  takeLists(stores, { [p]: [thread("a", { mark: "done" }), terminal] })
+  // The items hold the Tasks alone, as every reader of them expects.
+  expect(stores.items.get()[p]!.map((one) => one.id)).toEqual(["a"])
+  expect(stores.panes.get()[p]!.map((one) => one.id)).toEqual(["t1"])
+  expect(workingHere(stores)).toBe(0)
+  const { attention, list } = stores.calls.get()
+  expect(attention).toEqual({ mark: "failed", waiting: 1 })
+  expect(list.map((call) => [call.about, call.title, call.detail])).toEqual([
+    ["a", "a", undefined],
+    ["t1", "cargo test", "exit 101 · ran 2m 14s"],
+  ])
+  // Seen, its engine lists it no more: the Task's call stays.
+  takeLists(stores, { [p]: [thread("a", { mark: "done" })] })
+  expect(stores.panes.get()).toEqual({})
+  expect(stores.calls.get().attention).toEqual({ mark: "done", waiting: 1 })
+  // Alone in its Project, it leaves that Project's list empty, not gone.
+  takeLists(stores, { [q]: [{ ...terminal, mark: "asking" }] }, "arc")
+  expect(stores.items.get()[q]).toEqual([])
+  expect(stores.panes.get()[q]![0]).toMatchObject({ host: "arc", id: "t1" })
+  expect(stores.calls.get().attention).toEqual({ mark: "asking", waiting: 1 })
+  // It is no Agent's Turn on that machine, and with the machine out of
+  // reach it calls no one: no look could take its call back.
+  expect(turnsOn(stores, "arc")).toBe(0)
+  markAway(stores, ["arc"])
+  expect(stores.panes.get()[q]).toBeUndefined()
+  expect(stores.calls.get().attention).toEqual({ mark: "done", waiting: 1 })
   stop()
 })

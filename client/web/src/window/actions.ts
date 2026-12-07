@@ -133,6 +133,7 @@ export function windowApiOf(shell: Shell): WindowApi {
     here: shell.here,
     beside: shell.beside,
     items: shell.items,
+    calls: shell.calls,
     run: shell.run,
     sessionOf: shell.sessionOf,
     waiting: shell.waiting,

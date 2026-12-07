@@ -13,8 +13,9 @@ import type { Item } from "./flat"
 import { rowKey } from "./rows"
 
 /** An open Pane as its source gives it: its id on the workspaces, its
- * Project, what it is, and the one thing it shows, as an Item's id; none
- * for a terminal. */
+ * Project, what it is, and the one thing it shows, as an Item's id: a
+ * Task, or what is none, as a terminal's own; none for a Pane of no one
+ * thing. */
 export type Open = {
   id: string
   project: ProjectId

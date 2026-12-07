@@ -11,7 +11,7 @@ import type { Key } from "./lib/keys"
 import { ZOOM_KEYS, zoomId } from "./lib/zoom"
 import type { Notify } from "@banda/contract/look"
 import type { Named } from "@banda/contract/machines"
-import type { Listed, Lists, PaneKind, PaneState, Watch } from "./pane"
+import type { Call, Listed, Lists, PaneKind, PaneState, Watch } from "./pane"
 import type { SoundSettings } from "./sound/settings"
 import type { Section } from "./settings"
 import type { Filler } from "./slots"
@@ -121,6 +121,11 @@ export type WindowApi = {
    * React. Its listeners hear each change, and a put-off Thread waking,
    * which changes what calls (ADR 0074). */
   items: Readable<Lists>
+  /** What calls the Person now, as the Window works it out once: the
+   * Tasks that call, and the Panes that call and are no Task, as a
+   * terminal whose command ended (ADR 0161, decision 1). Its listeners
+   * hear after each change of the items, with both new. */
+  calls: Readable<readonly Call[]>
   /** Runs an action by its id, a module's or the window's, as its key
    * would: how one module asks another for what it does, and how it goes
    * to a Pane, by the Window's `pane.pick` (ADR 0087, decision 7). */

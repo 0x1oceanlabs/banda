@@ -213,11 +213,18 @@ PR.
   thing it shows, so the window knows when the Person looks at it (its
   Pane has the focus and the window is in front), sees it on screen, or
   is elsewhere.
+  - A Pane that calls and is no Task, as a terminal whose command ended
+    (ADR 0161, decision 1), is listed with `task: false`. The stores keep
+    it apart from the Tasks (`panes`, beside `items`), so no list of
+    Tasks and no count takes it: it calls, shows on the bar's Mark, and
+    `Alt+U` reaches it after what the sidebar lists. One on a machine
+    out of reach calls no one, as no look reaches it.
   - The `notifications` module tells of it (`platform/notifications/pane`),
     from its `start`, asking the window only what it knows (`WindowApi`:
-    `items`, `here`, `sight`, `look`, `projects`, `run`). It compares each
-    list with the one before: what starts calling is news, what stops is
-    taken back, and a Project's first list is what already was. A toast's
+    `items`, `calls`, `here`, `sight`, `look`, `projects`, `run`). It
+    compares what calls with what called before: what starts calling is news,
+    what stops is taken back, even before it was told, and a Project's
+    first list is what already was. A toast's
     button goes to its Thread by the Window's `pane.pick`, the one way to
     go to an Agent, which a sidebar row, the small inbox and `Alt+U` run
     too (ADR 0087, decision 7).
