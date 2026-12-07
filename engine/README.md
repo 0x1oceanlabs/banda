@@ -335,8 +335,9 @@ same PR.
   program and the installed Apps' folders, and needs no engine: where
   Banda's data is out of reach, as behind the fence, it lists no
   installed App's. A name is taken as a whole method's, then a module's,
-  then a tool's, by any name the tool had. What a method takes is kept
-  for a tool alone yet (#2412, step 3b).
+  then a tool's, by any name the tool had. Every method of Banda's own
+  says what it takes, as its table keeps a schema for each line; an App
+  from a folder says it for its tools.
 - **`banda call --copy <name>`** names a Copy of the call's Project
   (ADR 0145): the method acts in the Copy's folder, as `banda call
   git.status --project <id> --copy <name>` reads the Copy's changes.

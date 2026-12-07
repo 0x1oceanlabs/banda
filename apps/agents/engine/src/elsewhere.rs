@@ -106,7 +106,7 @@ pub fn cards_of(
 pub const ANSWER: &str = "answer-elsewhere";
 
 /// A Task of this machine, by its Project.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
 pub struct Place {
     pub project: ProjectId,
@@ -116,7 +116,7 @@ pub struct Place {
 /// The Task of another Project that wrote a turn's message: the one that
 /// asked, or the one that answers; their titles as they were; and, for
 /// one that asked, the Tasks that wait for it.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
 pub struct Asker {
     pub place: Place,
@@ -133,7 +133,7 @@ pub struct Asker {
 
 /// What `asked` takes: the message for `thread`, from `asker`, and
 /// whether the Person trusts the Project it comes from.
-#[derive(Clone, Deserialize, Serialize, TS)]
+#[derive(Clone, Deserialize, Serialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
 pub struct Asked {
     thread: ThreadId,
@@ -147,7 +147,7 @@ pub struct Asked {
 }
 
 /// What `answered` takes: the answer for `thread`, from `answerer`.
-#[derive(Deserialize, Serialize, TS)]
+#[derive(Deserialize, Serialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
 pub struct Answered {
     thread: ThreadId,
@@ -525,7 +525,7 @@ pub fn left(tx: &mut Tx<'_>, thread: ThreadId, gone: bool) -> Result<(), Error> 
 pub const SAID: &str = "said-elsewhere";
 
 /// What `said` takes: Banda's word `says`, for `thread`'s Agent.
-#[derive(Deserialize, Serialize, TS)]
+#[derive(Deserialize, Serialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
 pub struct Noticed {
     thread: ThreadId,
@@ -785,7 +785,7 @@ pub const ENDED: &str = "ended-elsewhere";
 
 /// What `watched` takes: `watcher` waits for a turn of `thread` to end,
 /// and whether the Person trusts the Project it is of.
-#[derive(Deserialize, Serialize, TS)]
+#[derive(Deserialize, Serialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
 pub struct Watched {
     thread: ThreadId,
@@ -795,7 +795,7 @@ pub struct Watched {
 
 /// What `ended` takes: a turn of `on`, which `thread` waits for, ended,
 /// as `news` says; with none, the wait only ends.
-#[derive(Deserialize, Serialize, TS)]
+#[derive(Deserialize, Serialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
 pub struct Ended {
     thread: ThreadId,

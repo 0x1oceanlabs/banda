@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 /// What the Person did in a tab they watch, for `browser.input`.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "browser/")]
 pub struct Acts {
     /// A machine's tab, as `browser.tabs` lists it.
@@ -25,7 +25,7 @@ pub struct Acts {
 }
 
 /// One thing the Person did in a page.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 #[ts(export, export_to = "browser/")]
 pub enum Input {
@@ -71,7 +71,7 @@ pub enum Input {
 }
 
 /// What a pointer did.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 #[ts(export, export_to = "browser/")]
 pub enum PointerDid {
@@ -81,7 +81,7 @@ pub enum PointerDid {
 }
 
 /// A pointer's button.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 #[ts(export, export_to = "browser/")]
 pub enum Button {
@@ -92,7 +92,7 @@ pub enum Button {
 }
 
 /// What a key did.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 #[ts(export, export_to = "browser/")]
 pub enum KeyDid {
@@ -101,7 +101,7 @@ pub enum KeyDid {
 }
 
 /// What fingers did.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 #[ts(export, export_to = "browser/")]
 pub enum TouchDid {
@@ -112,7 +112,7 @@ pub enum TouchDid {
 }
 
 /// A finger on a page: `id` is its own while it stays down.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "browser/")]
 pub struct TouchPoint {
     pub id: u32,

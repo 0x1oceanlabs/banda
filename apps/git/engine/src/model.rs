@@ -111,7 +111,7 @@ pub enum Change {
 }
 
 /// What a diff compares (ADR 0034, decision 2).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 #[ts(export, export_to = "git/")]
 pub enum Scope {
@@ -154,7 +154,7 @@ pub enum Scope {
 }
 
 /// What `git.diff` is asked.
-#[derive(Clone, Debug, Deserialize, TS)]
+#[derive(Clone, Debug, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "git/")]
 pub struct DiffAsk {
     pub scope: Scope,
@@ -220,7 +220,7 @@ pub struct FileDiff {
 }
 
 /// What `git.refs` is asked.
-#[derive(Clone, Debug, Default, Deserialize, TS)]
+#[derive(Clone, Debug, Default, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "git/")]
 pub struct RefsAsk {
     /// Only the branches whose name holds it, in any case.
@@ -243,7 +243,7 @@ pub struct Ref {
 }
 
 /// What `git.commits` is asked.
-#[derive(Clone, Debug, Default, Deserialize, TS)]
+#[derive(Clone, Debug, Default, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "git/")]
 pub struct CommitsAsk {
     /// The ref the branch left; the default branch when none is given.
@@ -268,7 +268,7 @@ pub struct Commit {
 }
 
 /// What `git.contents` is asked: a file of a diff.
-#[derive(Clone, Debug, Deserialize, TS)]
+#[derive(Clone, Debug, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "git/")]
 pub struct ContentsAsk {
     pub scope: Scope,
@@ -299,7 +299,7 @@ pub struct Contents {
 /// or the lines of one hunk of one file. Stage and revert take the work
 /// tree against the index (Unstaged); unstage the index against `HEAD`
 /// (Staged).
-#[derive(Clone, Debug, Deserialize, TS)]
+#[derive(Clone, Debug, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "git/")]
 pub struct ChangeAsk {
     /// The files, by their path from the top; a renamed one by where it
@@ -320,7 +320,7 @@ pub struct ChangeAsk {
 /// A file's objects from its patch's `index` line, as short as the patch
 /// has them: the index's (`old_id`) and the work tree's (`new_id`), all
 /// zeros where it is not.
-#[derive(Clone, Debug, Deserialize, TS)]
+#[derive(Clone, Debug, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "git/")]
 pub struct Objects {
     pub old_id: String,
@@ -331,7 +331,7 @@ pub struct Objects {
 /// the file's objects from the patch's `index` line, so that nothing is
 /// changed when the file has changed since. What changed in these lines
 /// is taken, whitespace too, though the Diff hid it.
-#[derive(Clone, Debug, Deserialize, TS)]
+#[derive(Clone, Debug, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "git/")]
 pub struct HunkAsk {
     pub old_start: u32,
@@ -345,7 +345,7 @@ pub struct HunkAsk {
 
 /// What `git.act` does at once, as T3 Code's git button: each step after
 /// the one before it succeeded.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 #[ts(export, export_to = "git/")]
 pub enum Action {
@@ -356,7 +356,7 @@ pub enum Action {
 }
 
 /// What `git.act` is asked.
-#[derive(Clone, Debug, Deserialize, TS)]
+#[derive(Clone, Debug, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "git/")]
 pub struct ActAsk {
     pub action: Action,
@@ -437,7 +437,7 @@ pub struct Done {
 
 /// What `git.folder_for` is asked: commits of the folder a Thread moves
 /// from, each named whole.
-#[derive(Clone, Debug, Deserialize, TS)]
+#[derive(Clone, Debug, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "git/")]
 pub struct FolderAsk {
     #[serde(default)]
@@ -468,7 +468,7 @@ pub struct FolderFor {
 
 /// What `git.pack_folder` is asked: the move, the Thread whose snapshot
 /// it keeps, and the commits the other machine has.
-#[derive(Clone, Debug, Deserialize, TS)]
+#[derive(Clone, Debug, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "git/")]
 pub struct PackFolder {
     #[serde(rename = "move")]
@@ -495,7 +495,7 @@ pub struct PackedFolder {
 
 /// What `git.unpack_folder` is asked: the move, its Thread, and the
 /// folder as `pack_folder` answered it.
-#[derive(Clone, Debug, Deserialize, TS)]
+#[derive(Clone, Debug, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "git/")]
 pub struct UnpackFolder {
     #[serde(rename = "move")]
@@ -532,7 +532,7 @@ pub struct UnpackedFolder {
 
 /// What `git.switch` is asked: a branch here, or a remote's, which a
 /// branch of its own then follows.
-#[derive(Clone, Debug, Deserialize, TS)]
+#[derive(Clone, Debug, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "git/")]
 pub struct SwitchAsk {
     /// As `main`, or `origin/main`.
@@ -544,7 +544,7 @@ pub struct SwitchAsk {
 }
 
 /// What `git.branch` is asked: a new branch, switched to.
-#[derive(Clone, Debug, Deserialize, TS)]
+#[derive(Clone, Debug, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "git/")]
 pub struct BranchAsk {
     pub name: String,
@@ -560,7 +560,7 @@ pub struct BranchAsk {
 }
 
 /// What `git.prompt` is asked: the commit a message is written for.
-#[derive(Clone, Debug, Default, Deserialize, TS)]
+#[derive(Clone, Debug, Default, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "git/")]
 pub struct PromptAsk {
     /// Only these files, as `git.act` takes them; every change when none
@@ -582,7 +582,7 @@ pub struct Prompted {
 }
 
 /// What `git.written` is asked: a Harness's reply to `git.prompt`.
-#[derive(Clone, Debug, Deserialize, TS)]
+#[derive(Clone, Debug, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "git/")]
 pub struct WrittenAsk {
     pub reply: String,
@@ -605,7 +605,7 @@ pub struct Message {
 
 /// What `git.rewindable` and `git.rewind` are asked: a turn of a Thread
 /// that works in the Copy the call is in (ADR 0153).
-#[derive(Clone, Debug, Deserialize, TS)]
+#[derive(Clone, Debug, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "git/")]
 pub struct TurnAsk {
     pub thread: String,

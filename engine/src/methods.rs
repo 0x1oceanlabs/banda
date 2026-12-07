@@ -4,9 +4,6 @@
 //! about, what it takes and a call of it to start from. No engine: the
 //! tables are built into the program, and an installed App's are read
 //! from its folder.
-//!
-//! What a method takes is kept for the lines marked `tool` alone, until
-//! the table keeps a schema for every line (#2412, step 3b).
 
 use crate::Failure;
 use crate::modules;
@@ -20,8 +17,10 @@ struct Known {
     /// `<module>.<method>`, as `banda call` takes it.
     method: String,
     line: Method,
-    /// Its tool, with the schema of what it takes.
     tool: Option<Tool>,
+    /// The schema of what it takes: every line of Banda's own tables has
+    /// one, and of an installed App's, a tool's.
+    takes: Option<Value>,
 }
 
 /// Every method of the kernel's own, of Banda's parts, then of the Apps
@@ -33,14 +32,23 @@ fn known(installed: Option<&Path>) -> Vec<Known> {
     let parts = modules::tables();
     let apps = installed.map(modules::installed_tables).unwrap_or_default();
     let all = own.chain(parts).chain(apps);
-    all.flat_map(|(module, lines, tools)| {
-        lines.into_iter().map(move |line| {
+    let mut takes = modules::takes();
+    let mut known = Vec::new();
+    for (module, lines, tools) in all {
+        for line in lines {
             let method = format!("{module}.{}", line.name);
             let tool = tools.iter().find(|tool| tool.method == method).cloned();
-            Known { method, line, tool }
-        })
-    })
-    .collect()
+            let of_tool = tool.as_ref().map(|tool| tool.schema.clone());
+            let takes = takes.remove(&method).or(of_tool);
+            known.push(Known {
+                method,
+                line,
+                tool,
+                takes,
+            });
+        }
+    }
+    known
 }
 
 /// A word of the contract as it is written in JSON: `command`, `read`.
@@ -135,8 +143,10 @@ fn whole(known: &Known) -> Value {
     });
     if let Some(tool) = &known.tool {
         said["tool"] = json!(tool.name);
-        said["takes"] = tool.schema.clone();
-        said["example"] = json!(example(&known.method, &tool.schema));
+    }
+    if let Some(takes) = &known.takes {
+        said["takes"] = takes.clone();
+        said["example"] = json!(example(&known.method, takes));
     }
     said
 }
@@ -237,13 +247,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_tool_of_bandas_says_what_it_takes_and_a_call_to_start_from() {
+    fn every_method_of_bandas_says_what_it_takes_and_a_call_to_start_from() {
         let known = known(None);
-        let tools: Vec<&Known> = (known.iter())
-            .filter(|known| known.line.tool.is_some())
-            .collect();
-        assert!(tools.len() > 40, "{}", tools.len());
-        for known in tools {
+        assert!(known.len() > 250, "{}", known.len());
+        for known in &known {
             let said = whole(known);
             assert!(said["takes"].is_object(), "{}", known.method);
             let example = said["example"].as_str().unwrap();

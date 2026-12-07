@@ -138,7 +138,7 @@ impl Seed {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS, JsonSchema)]
 #[ts(export_to = "workspaces/")]
 pub struct Workspace {
     pub id: WorkspaceId,
@@ -157,7 +157,7 @@ pub struct Workspace {
     pub project: Option<ProjectId>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS, JsonSchema)]
 #[ts(export_to = "workspaces/")]
 pub struct Column {
     pub id: ColumnId,
@@ -184,7 +184,7 @@ pub struct Column {
 
 /// One Pane: what it shows, the Project it belongs to, and the Agent that
 /// opened it, if one did.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS, JsonSchema)]
 #[ts(export_to = "workspaces/")]
 pub struct Pane {
     pub id: PaneId,
@@ -206,7 +206,7 @@ pub struct Pane {
 
 /// What a Pane shows: two Panes are the same when this is, but for a
 /// Thread's Pane an Agent asks for (`showing_asked`).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS, JsonSchema)]
 #[ts(export_to = "workspaces/")]
 pub struct Shown {
     /// Kept as `space` before ADR 0069 (for good).
@@ -235,7 +235,7 @@ impl Shown {
 }
 
 /// Where a Pane goes.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS, JsonSchema)]
 #[serde(tag = "to", rename_all = "lowercase")]
 #[ts(export_to = "workspaces/")]
 pub enum Place {

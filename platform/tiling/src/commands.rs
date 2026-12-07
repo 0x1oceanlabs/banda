@@ -59,7 +59,7 @@ pub const METHODS: &[&str] = &[
     "follow",
 ];
 
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "workspaces/")]
 pub struct Open {
     #[serde(flatten)]
@@ -142,14 +142,14 @@ pub struct OnePane {
     pub pane: PaneId,
 }
 
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "workspaces/")]
 pub struct Update {
     pub pane: PaneId,
     pub args: Value,
 }
 
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "workspaces/")]
 pub struct MovePane {
     pub pane: PaneId,
@@ -162,7 +162,7 @@ pub struct MovePane {
     pub grouped: Option<bool>,
 }
 
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "workspaces/")]
 pub struct MoveColumn {
     pub column: ColumnId,
@@ -172,7 +172,7 @@ pub struct MoveColumn {
     pub index: usize,
 }
 
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "workspaces/")]
 pub struct MoveWorkspace {
     pub workspace: WorkspaceId,
@@ -181,7 +181,7 @@ pub struct MoveWorkspace {
     pub index: usize,
 }
 
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "workspaces/")]
 pub struct Size {
     pub column: ColumnId,
@@ -191,7 +191,7 @@ pub struct Size {
     pub width: Option<String>,
 }
 
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "workspaces/")]
 pub struct Height {
     pub pane: PaneId,
@@ -201,20 +201,20 @@ pub struct Height {
     pub height: Option<String>,
 }
 
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "workspaces/")]
 pub struct OneColumn {
     pub column: ColumnId,
 }
 
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "workspaces/")]
 pub struct Maximize {
     pub column: ColumnId,
     pub full: bool,
 }
 
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "workspaces/")]
 pub struct ShowAs {
     pub column: ColumnId,
@@ -224,21 +224,21 @@ pub struct ShowAs {
     pub display: Option<Display>,
 }
 
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "workspaces/")]
 pub struct Regroup {
     pub column: ColumnId,
     pub toward: Toward,
 }
 
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "workspaces/")]
 pub struct Fill {
     pub column: ColumnId,
     pub fill: bool,
 }
 
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "workspaces/")]
 pub struct Tidy {
     /// The workspace the Person looks at, which stays even empty.
@@ -252,7 +252,7 @@ pub struct Tidy {
     pub projects: Vec<ProjectId>,
 }
 
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "workspaces/")]
 pub struct Arrange {
     /// The Projects that have a workspace of their own; any other's Panes,
@@ -276,7 +276,7 @@ pub struct Arrange {
 
 /// A Thread moved to another Project, and the Panes beside it follow
 /// (ADR 0150, decisions 6 to 8).
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "workspaces/")]
 pub struct Follow {
     /// The Thread, as its Pane's args name it.
@@ -309,7 +309,7 @@ pub struct Follow {
 
 /// A Pane beside a Thread that moved: what it shows where the Thread is
 /// now.
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "workspaces/")]
 pub struct Followed {
     pub pane: PaneId,
@@ -362,7 +362,7 @@ pub fn follow(
     )
 }
 
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "workspaces/")]
 pub struct Take {
     pub workspaces: Arrangement,

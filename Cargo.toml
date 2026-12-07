@@ -81,7 +81,7 @@ process-wrap = { version = "10.0.1", default-features = false, features = ["toki
 # shows, as a browser takes a site to be (ADR 0132; ADR 0029, decision 7).
 psl = "2.1.265"
 pty-process = { version = "0.5.4", features = ["async"] }
-schemars = "1.2.3"
+schemars = { version = "1.2.3", features = ["uuid1"] }
 rusqlite = { version = "0.41.1", features = ["bundled"] }
 # The few requests the engine makes itself, from its host: Claude Code's
 # limits and what sharing sends (ADR 0043, ADR 0039, ADR 0062 decision 3).

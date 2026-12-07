@@ -113,7 +113,7 @@ impl crate::methods::Reads for Own<'_> {
     }
 }
 
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, schemars::JsonSchema)]
 struct CreateProject {
     /// The Project's name, and its folder's. None for a scratch Project.
     #[serde(default)]
@@ -130,7 +130,7 @@ struct CreateProject {
     trusted: Option<bool>,
 }
 
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, schemars::JsonSchema)]
 struct AddProject {
     /// Absolute, or from the home folder: `~/code/app`.
     folder: String,
@@ -150,7 +150,7 @@ struct AddProject {
     trusted: Option<bool>,
 }
 
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, schemars::JsonSchema)]
 struct Browse {
     /// The path as typed: absolute, or from the home folder. One that ends
     /// in `/` lists that folder; another lists the folders beside it whose
@@ -178,7 +178,7 @@ pub struct BrowsedFolder {
     pub path: String,
 }
 
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, schemars::JsonSchema)]
 struct UpdateProject {
     project: ProjectId,
     #[serde(default)]
@@ -222,20 +222,20 @@ struct UpdateProject {
 /// decision 5).
 pub const WORDS_MOST: usize = 16_000;
 
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, schemars::JsonSchema)]
 struct LocateProject {
     project: ProjectId,
     /// Where its folder is now: absolute, or from the home folder.
     folder: String,
 }
 
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, schemars::JsonSchema)]
 struct OneProject {
     project: ProjectId,
 }
 
 /// A Project's Copy, by its name.
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, schemars::JsonSchema)]
 struct OneCopy {
     project: ProjectId,
     /// Lower letters, digits and hyphens: `quiet-sounds-3f2a`.
@@ -252,7 +252,7 @@ pub struct MayCopy {
     why: Option<String>,
 }
 
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, schemars::JsonSchema)]
 struct RemoveCopy {
     project: ProjectId,
     name: String,
@@ -263,13 +263,13 @@ struct RemoveCopy {
     all: bool,
 }
 
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, schemars::JsonSchema)]
 struct OneFolder {
     /// Absolute, or from the home folder.
     folder: String,
 }
 
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, schemars::JsonSchema)]
 struct TrustProject {
     project: ProjectId,
     trusted: bool,

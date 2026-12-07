@@ -17,7 +17,7 @@ use ts_rs::TS;
 
 /// What `agents.read` is asked: the Thread, and the turn of it its Person
 /// saw settled.
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, schemars::JsonSchema)]
 #[ts(export_to = "agents/")]
 pub struct ReadAsk {
     /// The Thread's ID, as `threads` lists it.
@@ -32,7 +32,7 @@ pub struct ReadAsk {
 /// Project's Threads before their host kept them, by ID only (ADR 0096,
 /// decision 9). A field this host does not know is refused, so a newer
 /// window's marks are never dropped unread (decision 8).
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[ts(export_to = "agents/")]
 pub struct ImportMarks {

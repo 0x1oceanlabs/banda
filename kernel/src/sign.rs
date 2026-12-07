@@ -24,7 +24,7 @@ const KEPT: &str = "sign";
 
 /// A colour a sign's letters or icon take, from a quiet palette that leaves
 /// out what an Agent's state says (ADR 0070, decision 4). None is neutral.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
 #[ts(export)]
 pub enum SignColor {
@@ -60,7 +60,7 @@ pub(crate) enum Picked {
 
 /// What the Person picks, as `projects.update` takes it: a picture comes
 /// as its bytes.
-#[derive(Clone, Debug, Deserialize, TS)]
+#[derive(Clone, Debug, Deserialize, TS, schemars::JsonSchema)]
 #[serde(untagged)]
 #[ts(export)]
 pub enum SignPick {
@@ -90,7 +90,19 @@ pub enum SignPick {
 
 /// A picture's kind, by its extension; in this order a place's are
 /// looked at.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Serialize,
+    Deserialize,
+    TS,
+    schemars::JsonSchema,
+)]
 #[serde(rename_all = "lowercase")]
 #[ts(export)]
 pub enum PictureKind {

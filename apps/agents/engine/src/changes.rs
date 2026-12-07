@@ -11,7 +11,7 @@ use ts_rs::TS;
 use crate::model::{Body, Item, ThreadId, ToolContent, ToolStatus, TurnId, TurnView};
 
 /// What `agents.changes` is asked.
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "agents/")]
 pub struct ChangesAsk {
     pub thread: ThreadId,

@@ -59,7 +59,7 @@ use ts_rs::TS;
 
 /// What `agents.move_task` is asked: the Thread, and the Project it
 /// moves to.
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, schemars::JsonSchema)]
 #[ts(export_to = "agents/")]
 pub struct MoveThread {
     /// The Thread's ID, as `threads` lists it.

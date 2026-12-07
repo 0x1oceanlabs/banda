@@ -3,7 +3,9 @@ use ts_rs::TS;
 
 /// What a caller is told when a call is not done: a stable code to act on
 /// and plain words to show. Callers read `code`, never `message`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, thiserror::Error)]
+#[derive(
+    Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, thiserror::Error, schemars::JsonSchema,
+)]
 #[error("{code}: {message}")]
 #[ts(export)]
 pub struct Refusal {
@@ -12,7 +14,7 @@ pub struct Refusal {
 }
 
 /// Why a call was not done. A caller decides what to do by this alone.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 #[ts(export)]
 pub enum Code {

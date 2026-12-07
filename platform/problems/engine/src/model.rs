@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 /// Where in Banda it broke.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 #[ts(export_to = "problems/")]
 pub enum Source {
@@ -20,7 +20,7 @@ pub enum Source {
 }
 
 /// One place on the way to it, nearest first.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
 #[ts(export_to = "problems/")]
 pub struct Frame {
     /// The file, as the code names it: `browser/BrowserPane.tsx`.
@@ -44,7 +44,7 @@ impl Frame {
 }
 
 /// What broke, as the part of Banda it broke in says it.
-#[derive(Clone, Debug, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, Serialize, Deserialize, TS, JsonSchema)]
 #[ts(export_to = "problems/")]
 pub struct Record {
     pub source: Source,

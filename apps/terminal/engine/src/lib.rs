@@ -227,20 +227,20 @@ banda_kernel::methods! {
     }
 }
 
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, schemars::JsonSchema)]
 #[ts(export_to = "terminal/")]
 struct One {
     terminal: TerminalId,
 }
 
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, schemars::JsonSchema)]
 #[ts(export_to = "terminal/")]
 struct Write {
     terminal: TerminalId,
     data: String,
 }
 
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, schemars::JsonSchema)]
 #[ts(export_to = "terminal/")]
 // Windows refuses it unread (ADR 0090, step 8).
 #[cfg_attr(not(unix), allow(dead_code))]
@@ -249,7 +249,7 @@ struct StopServer {
     process: u32,
 }
 
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, schemars::JsonSchema)]
 #[ts(export_to = "terminal/")]
 struct Resize {
     terminal: TerminalId,

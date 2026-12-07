@@ -18,7 +18,7 @@ pub enum Kind {
 /// What `files.list` asks: one folder, from the Project's folder when it is
 /// relative. The Person may name any folder; an Agent, only one inside the
 /// Project's.
-#[derive(Clone, Debug, Default, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "files/")]
 pub struct ListAsk {
     /// `""` is the Project's folder.
@@ -68,7 +68,7 @@ pub struct Entry {
 }
 
 /// What `files.stat` asks: paths, each as `files.list` reads its `dir`.
-#[derive(Clone, Debug, Default, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "files/")]
 pub struct StatAsk {
     pub paths: Vec<String>,
@@ -97,7 +97,7 @@ pub struct Stat {
 }
 
 /// What `files.read` asks.
-#[derive(Clone, Debug, Default, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "files/")]
 pub struct ReadAsk {
     pub path: String,
@@ -154,7 +154,7 @@ pub enum Locked {
 
 /// What `files.write` asks: a file's new text, saved only over the text
 /// it was made from.
-#[derive(Clone, Debug, Default, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "files/")]
 pub struct WriteAsk {
     /// As `files.list` reads its `dir`.
@@ -186,7 +186,7 @@ pub enum Written {
 }
 
 /// What `files.find` asks.
-#[derive(Clone, Debug, Default, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "files/")]
 pub struct FindAsk {
     /// The folder to look under; the Project's when none.
@@ -217,7 +217,7 @@ pub struct Found {
 
 /// What `files.locate` asks: the paths a reply or a terminal names, each
 /// as it was written, and where the Thread's tools worked.
-#[derive(Clone, Debug, Default, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "files/")]
 pub struct LocateAsk {
     /// Paths as written: from the root, from home (`~/`), or relative.
@@ -246,7 +246,7 @@ pub struct Located {
 }
 
 /// What `files.watch` asks: the folders a Pane shows.
-#[derive(Clone, Debug, Default, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "files/")]
 pub struct WatchAsk {
     pub dirs: Vec<String>,
@@ -286,14 +286,14 @@ pub struct Places {
 
 /// What `files.opened` asks: a file the Person opened, as `files.list`
 /// reads its `dir`.
-#[derive(Clone, Debug, Default, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "files/")]
 pub struct OpenedAsk {
     pub path: String,
 }
 
 /// What `files.recent` asks.
-#[derive(Clone, Debug, Default, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "files/")]
 pub struct RecentAsk {
     /// The most files: 20 unless said, 100 at most.
@@ -317,7 +317,7 @@ pub struct Opened {
 
 /// What `files.archive` asks: a zip, a tar, a gzipped tar or a 7z, as
 /// `files.list` reads its `dir`.
-#[derive(Clone, Debug, Default, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "files/")]
 pub struct ArchiveAsk {
     pub path: String,
@@ -377,7 +377,7 @@ pub struct Packed {
 
 /// What `files.sheet` asks: a workbook (xlsx, xlsm, xlsb, xls, ods), and
 /// which of its sheets; the first unless said.
-#[derive(Clone, Debug, Default, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "files/")]
 pub struct SheetAsk {
     pub path: String,
@@ -406,7 +406,7 @@ pub struct Sheet {
 
 /// What `files.make` asks: a new empty file or folder, by its name in a
 /// folder, as `files.list` reads its `dir`.
-#[derive(Clone, Debug, Default, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "files/")]
 pub struct MakeAsk {
     pub dir: String,
@@ -415,7 +415,9 @@ pub struct MakeAsk {
 }
 
 /// What `files.make` makes.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 #[ts(export, export_to = "files/")]
 pub enum Making {
@@ -426,7 +428,9 @@ pub enum Making {
 
 /// What `files.rename` asks: a new name for what is at `path`, in the
 /// same folder. A link is renamed, not what it leads to.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema,
+)]
 #[ts(export, export_to = "files/")]
 pub struct RenameAsk {
     pub path: String,
@@ -434,7 +438,9 @@ pub struct RenameAsk {
 }
 
 /// What `files.move` and `files.copy` ask: these paths into a folder.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema,
+)]
 #[ts(export, export_to = "files/")]
 pub struct MoveAsk {
     pub paths: Vec<String>,
@@ -454,7 +460,9 @@ pub struct MoveAsk {
 }
 
 /// What to do with a path whose name is taken in the folder it goes to.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema,
+)]
 #[serde(rename_all = "kebab-case")]
 #[ts(export, export_to = "files/")]
 pub enum Clash {
@@ -540,7 +548,7 @@ pub enum Step {
 }
 
 /// What `files.cancel` asks: the job to stop.
-#[derive(Clone, Debug, Default, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "files/")]
 pub struct CancelAsk {
     pub job: String,
@@ -548,7 +556,7 @@ pub struct CancelAsk {
 
 /// What `files.take_piece` asks: a piece of a file that comes from
 /// another machine, as copy `job`.
-#[derive(Clone, Debug, Default, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "files/")]
 pub struct PieceAsk {
     /// The copy's name, a window's: letters, digits and `-`.
@@ -561,7 +569,7 @@ pub struct PieceAsk {
 }
 
 /// What `files.place` asks: the file copy `job` carried, into a folder.
-#[derive(Clone, Debug, Default, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "files/")]
 pub struct PlaceAsk {
     pub job: String,
@@ -579,7 +587,7 @@ pub struct PlaceAsk {
 
 /// What `files.trash` asks: paths, each moved to the system's Trash. A
 /// link goes there, not what it leads to.
-#[derive(Clone, Debug, Default, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "files/")]
 pub struct TrashAsk {
     pub paths: Vec<String>,
@@ -587,7 +595,7 @@ pub struct TrashAsk {
 
 /// What `files.restore` and `files.delete` ask: items of the system's
 /// Trash, by their ids, as `files.trashed` lists them.
-#[derive(Clone, Debug, Default, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "files/")]
 pub struct ItemsAsk {
     pub items: Vec<String>,
@@ -623,7 +631,7 @@ pub struct Trashed {
 
 /// What `files.search` asks: words, or a pattern, in the files under a
 /// folder.
-#[derive(Clone, Debug, Default, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "files/")]
 pub struct SearchAsk {
     /// The folder to look under; the Project's when none.
@@ -681,7 +689,7 @@ pub struct Matched {
 
 /// What `files.thumb` asks: a file, and how big its picture is drawn, its
 /// longest side in px.
-#[derive(Clone, Debug, Default, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "files/")]
 pub struct ThumbAsk {
     pub path: String,
@@ -702,7 +710,7 @@ pub struct Thumb {
 }
 
 /// What `files.info` asks: a path, as `files.list` reads its `dir`.
-#[derive(Clone, Debug, Default, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "files/")]
 pub struct InfoAsk {
     pub path: String,
@@ -822,7 +830,7 @@ pub struct Commit {
 }
 
 /// What `files.size` asks: a folder whose size is counted.
-#[derive(Clone, Debug, Default, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "files/")]
 pub struct SizeAsk {
     pub path: String,

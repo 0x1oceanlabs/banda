@@ -47,7 +47,7 @@ const KEPT: i64 = 24 * 60 * 60 * 1000;
 
 /// The other machine a Task moves to, as the device that asks learned it
 /// from that machine's `devices.expect`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "agents/")]
 pub struct There {
     /// What the Person reads that machine by: "devbox".
@@ -75,7 +75,7 @@ pub struct There {
 }
 
 /// What `agents.move_to` is asked.
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, schemars::JsonSchema)]
 #[ts(export_to = "agents/")]
 pub struct MoveTo {
     pub thread: ThreadId,

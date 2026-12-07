@@ -172,7 +172,7 @@ pub enum TabPlace {
 }
 
 /// What became of a tab the Person lent a Thread (ADR 0083, decision 4).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 #[ts(export, export_to = "browser/")]
 pub enum Lending {
@@ -188,7 +188,7 @@ pub enum Lending {
 
 /// What `browser.lent` is told: the Thread, the title of the tab's page,
 /// and what became of its lend.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
 #[ts(export, export_to = "browser/")]
 pub struct LentAsk {
     pub thread: String,

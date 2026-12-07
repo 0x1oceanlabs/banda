@@ -16,7 +16,7 @@
 //! decision 2).
 
 use crate::apps::{APPS, MANIFEST, Part, WINDOW};
-use banda_kernel::methods::Tool;
+use banda_kernel::methods::{Taken, Tool};
 use banda_kernel::{App, AppMethods, Method};
 use banda_look::keys::{Action, Scope};
 use serde::{Deserialize, Serialize};
@@ -200,6 +200,18 @@ pub fn tables() -> Vec<(String, Vec<Method>, Vec<Tool>)> {
         Some((part.id.to_owned(), (part.methods?)(), tools))
     };
     APPS.iter().filter_map(table).collect()
+}
+
+/// What every method of Banda's own takes, by its whole name: the
+/// kernel's, then each part's.
+pub fn takes() -> std::collections::HashMap<String, Taken> {
+    let mut all: std::collections::HashMap<String, Taken> =
+        banda_kernel::methods::own_takes().into_iter().collect();
+    for part in APPS {
+        let takes = part.takes.map(|takes| takes()).unwrap_or_default();
+        all.extend((takes.into_iter()).map(|(name, takes)| (format!("{}.{name}", part.id), takes)));
+    }
+    all
 }
 
 /// The same, of the Apps installed from a folder in `apps`.
@@ -633,6 +645,7 @@ mod tests {
             window: Some(window),
             methods: None,
             tools: None,
+            takes: None,
         };
         let parts = [
             part("broken", "{"),

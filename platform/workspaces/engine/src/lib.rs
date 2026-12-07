@@ -657,7 +657,7 @@ pub struct AskedBeside {
     pub side: Side,
 }
 
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "workspaces/")]
 pub struct PlaceAsked {
     /// The machine whose log said it, by its ID.

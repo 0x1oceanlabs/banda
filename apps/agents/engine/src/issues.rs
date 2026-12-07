@@ -43,7 +43,7 @@ pub struct DraftIssue {
 
 /// How the Person answered a drafted issue: sent as they last wrote it,
 /// to `url`, or not.
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
 pub struct AnswerIssue {
     pub item: ItemId,

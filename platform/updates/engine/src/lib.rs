@@ -151,7 +151,9 @@ pub struct UpdateState {
 }
 
 /// What an app does with its own update.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema,
+)]
 #[serde(rename_all = "lowercase")]
 #[ts(export, export_to = "updates/")]
 pub enum AppPhase {
@@ -176,7 +178,7 @@ pub enum AppPhase {
 
 /// What the app on a machine does with its own update, as its window's
 /// main says it with `updates.app` (ADR 0137, decision 2).
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "updates/")]
 pub struct AppUpdate {
     /// Its name, `Banda Dev`.
@@ -932,7 +934,7 @@ banda_kernel::methods! {
 }
 
 /// What Restart now asks.
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, schemars::JsonSchema)]
 #[ts(export_to = "updates/")]
 struct RestartNow {
     /// Moves while Turns run, which it ends.
@@ -952,7 +954,7 @@ struct RestartNow {
 }
 
 /// What `take` asks.
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, schemars::JsonSchema)]
 #[ts(export_to = "updates/")]
 struct TakeVersion {
     /// A version of this machine's channel, or `newest`.

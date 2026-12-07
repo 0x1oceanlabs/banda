@@ -20,7 +20,7 @@ banda_kernel::id!(
 );
 
 /// A terminal's size, in cells.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "terminal/")]
 pub struct Size {
     pub cols: u16,
@@ -50,7 +50,7 @@ impl Size {
 /// What `terminal.open` starts: a program with its arguments, never a
 /// shell line, or the Person's shell when it names none. It runs in the
 /// Project's folder, with the engine's environment and `env` on top.
-#[derive(Clone, Debug, Deserialize, Serialize, TS)]
+#[derive(Clone, Debug, Deserialize, Serialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "terminal/")]
 pub struct Open {
     pub terminal: TerminalId,
@@ -95,7 +95,7 @@ pub struct Ended {
 }
 
 /// The terminal to watch, and what its window drew of it already.
-#[derive(Deserialize, TS)]
+#[derive(Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "terminal/")]
 pub struct Watch {
     pub terminal: TerminalId,
@@ -108,7 +108,7 @@ pub struct Watch {
 }
 
 /// How much of a terminal's output a window has drawn.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "terminal/")]
 pub struct Drawn {
     /// Which run of the terminal.
