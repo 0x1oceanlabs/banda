@@ -160,6 +160,13 @@ proposed them.
   there. A machine removed in Settings stays in the network still: that
   is the next step.
 
+- _2026-12-07 (#2313, step 2, Remove):_ Remove in a machine's row asks
+  how far, the window alone by default: "From this window" leaves it in
+  the network, and "From your network, for good" removes it there, on
+  the machine the window is on, and hands the removal to the machines
+  the window reaches, the removed one too. One that did not answer is
+  named, and trusts the removed machine until an entry reaches it.
+
 ## Not decided here
 
 - How a machine that joins a network keeps what its own store recorded
