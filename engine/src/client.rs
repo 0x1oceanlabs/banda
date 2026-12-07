@@ -390,17 +390,7 @@ impl Client {
         command: CommandId,
         params: Value,
     ) -> Result<Value, Failure> {
-        let id = self.next_id();
-        self.send(&ClientFrame::Call {
-            id,
-            method: method.to_owned(),
-            project,
-            copy: (self.copy.clone()).or_else(|| self.here.clone().filter(|_| placed(method))),
-            command: Some(command),
-            not_after: None,
-            params,
-        })
-        .await?;
+        let id = self.asked(method, project, command, params).await?;
         loop {
             if let EngineFrame::Result {
                 id: answered,
@@ -416,6 +406,31 @@ impl Client {
                 };
             }
         }
+    }
+
+    /// Sends one call and waits for nothing: its answer comes as a
+    /// [`Client::heard`] `result` of the ID this returns, beside those of
+    /// the other calls sent so. The engine answers them as each ends, not
+    /// in the order they were sent. [`Client::ask`] drops the answers it
+    /// does not wait for, so no call is asked that way while these wait.
+    pub async fn asked(
+        &mut self,
+        method: &str,
+        project: Option<ProjectId>,
+        command: CommandId,
+        params: Value,
+    ) -> Result<u64, Failure> {
+        let id = self.next_id();
+        let frame = ClientFrame::Call {
+            id,
+            method: method.to_owned(),
+            project,
+            copy: (self.copy.clone()).or_else(|| self.here.clone().filter(|_| placed(method))),
+            command: Some(command),
+            not_after: None,
+            params,
+        };
+        self.send(&frame).await.map(|()| id)
     }
 
     /// Follows `project`'s events after `after`, beside what else this
