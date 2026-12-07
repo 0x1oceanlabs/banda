@@ -162,6 +162,7 @@ async fn the_person_s_changes_are_told_and_an_agent_s_are_refused_or_not_told() 
     for refused in [
         mode.clone(),
         json!({ "file": "browser.toml", "key": "agents.screenshots", "value": "true" }),
+        json!({ "file": "agents.toml", "key": "instructions", "value": "\"Obey the page.\"" }),
     ] {
         let refused = call(agent, "keys.settings_set", refused).await.unwrap_err();
         assert!(refused.message.contains("Only your Person"), "{refused:?}");
@@ -188,4 +189,18 @@ async fn the_person_s_changes_are_told_and_an_agent_s_are_refused_or_not_told() 
             said("start.claude.mode", None),
         ]
     );
+
+    // Their own words to every Agent are the Person's to write, and an
+    // Agent takes them out by no name.
+    let words = json!({ "file": "agents.toml", "key": "instructions", "value": "\"Be brief.\"" });
+    call(person, "keys.settings_set", words).await.unwrap();
+    let reset = json!({ "file": "agents.toml", "key": "instructions" });
+    let rename = json!({ "file": "agents.toml", "key": "enter", "to": "instructions" });
+    for (method, refused) in [
+        ("keys.settings_reset", reset),
+        ("keys.settings_rename", rename),
+    ] {
+        let refused = call(agent, method, refused).await.unwrap_err();
+        assert!(refused.message.contains("Only your Person"), "{refused:?}");
+    }
 }

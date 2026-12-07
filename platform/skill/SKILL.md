@@ -49,7 +49,8 @@ Banda is changed through text files, the same way the Person changes it.
    what only they change: which Harnesses there are and what each runs
    (a `harness.<id>` entry whole, and its `id`, `command`, `args`, `env`,
    `cli`, `of`, `carried` and `record`), the `mode` a new Task starts
-   in, what Agents may do in the browser (browser.toml's `[agents]`),
+   in, their own words to every Agent (agents.toml's `instructions`),
+   what Agents may do in the browser (browser.toml's `[agents]`),
    what Banda sends (sharing.toml), and this machine's name and icon
    (machine.toml). A key is bound with `banda keys bind`, as the topic
    `keys` says. A new file of the Person's own that no command writes, a

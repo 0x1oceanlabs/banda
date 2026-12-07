@@ -71,9 +71,10 @@ set_mod: CallMethod<SetMod, string>,
  * set` does (and does through this under your pass: behind the
  * fence the files are read-only). It refuses what only your
  * Person changes: which program a Harness runs and with what, how
- * freely a new Task's Agent acts, what Agents may do in the
- * browser, what Banda sends, this machine's name and icon, and
- * keys, which `keys_bind` binds. Tell your Person what changed.
+ * freely a new Task's Agent acts, their own words to every Agent,
+ * what Agents may do in the browser, what Banda sends, this
+ * machine's name and icon, and keys, which `keys_bind` binds. Tell
+ * your Person what changed.
  */
 settings_set: CallMethod<SetSetting, string>, 
 /**

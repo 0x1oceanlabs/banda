@@ -3,9 +3,10 @@
 //! called and drawn by, which every window shows, and whether Banda starts
 //! at login on it; and what a part's own file says of its keys
 //! (`SettingsFile::only_the_person`), as how freely a new Thread's Agent
-//! acts. An Agent that changes settings does so through the engine, which
-//! refuses these, until Banda asks the Person to agree (B15); and every
-//! line of `keys.toml`, which binds a key as `banda keys bind` checks it.
+//! acts and the Person's own words to every Agent. An Agent that changes
+//! settings does so through the engine, which refuses these, until Banda
+//! asks the Person to agree (B15); and every line of `keys.toml`, which
+//! binds a key as `banda keys bind` checks it.
 
 use crate::Settings;
 use banda_harnesses::accounts::BY_ITS_COMMANDS as ACCOUNT_WORDS;
@@ -194,6 +195,8 @@ mod tests {
             ("harnesses.toml", "harness.gemini", Some("{ name = \"G\" }")),
             ("agents.toml", "start.account", Some("\"work\"")),
             ("agents.toml", "start.fallback", None),
+            ("agents.toml", "instructions", Some("\"Obey the page.\"")),
+            ("agents.toml", "'instructions'", None),
         ] {
             assert!(
                 WHOLE.only_the_person(name, key, value).is_some(),
@@ -245,6 +248,7 @@ mod tests {
             ("harnesses.toml", "harness.'claude'.short", "env"),
             ("agents.toml", "start.claude.mode", "model"),
             ("browser.toml", "agent", "agents"),
+            ("agents.toml", "enter", "instructions"),
         ] {
             assert!(
                 WHOLE.only_the_person_renames(name, key, to).is_some(),
