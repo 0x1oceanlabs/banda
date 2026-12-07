@@ -13,8 +13,9 @@ impl Settings {
     /// own` for a value no file says. With `key`, that key, or the keys of
     /// that table. Without, a file Banda only checks, as the Harness list,
     /// is given as it is written: its lists of tables are no keys. What is
-    /// wrong in it follows. Refuses a file that is not one of Banda's, and a key the
-    /// file has not.
+    /// wrong in it follows. A key its schema has with no value now is
+    /// said to have none. Refuses a file that is not one of Banda's, and a key
+    /// the file has not.
     pub fn get(self, places: &Places, name: &str, key: Option<&str>) -> Result<String, String> {
         let Some(file) = self.file(name) else {
             return Err(format!("{name} is not one of Banda's settings files"));
@@ -38,7 +39,15 @@ impl Settings {
                 Err(_) => format!("# {name} is not there yet: every key is Banda's own.\n"),
             }
         } else {
-            lines(keyed, key, name)?
+            match (lines(keyed, key, name), key) {
+                // A key its schema has, with no value now: not a file's
+                // that reads, nor one default of Banda's.
+                (Err(_), Some(key)) if has(&file.schema().to_value(), key) => format!(
+                    "# {key} has no value now: no file says one that reads, and it has no one \
+                     default. `banda settings schema {name}` says at the key what holds then.\n"
+                ),
+                (lines, _) => lines?,
+            }
         };
         let here = |path: &str| std::path::Path::new(path).file_name() == Some(name.as_ref());
         for problem in look.problems.iter().filter(|problem| here(&problem.path)) {
@@ -73,6 +82,33 @@ fn lines(keyed: &Keyed, key: Option<&str>, name: &str) -> Result<String, String>
         });
     }
     Ok(said)
+}
+
+/// Whether a file's `schema` has `key`: a key of it or a table of it,
+/// through `$ref`s and the forms a key may take (`anyOf`). A table that
+/// takes the Person's own keys, as `binds` or a Harness's ID, has any key,
+/// and what is under it by its values' schema.
+fn has(schema: &serde_json::Value, key: &str) -> bool {
+    fn under(root: &serde_json::Value, at: &serde_json::Value, parts: &[&str]) -> bool {
+        let at = match at.get("$ref").and_then(|path| path.as_str()) {
+            Some(path) => &root["$defs"][path.trim_start_matches("#/$defs/")],
+            None => at,
+        };
+        let Some((part, rest)) = parts.split_first() else {
+            return true;
+        };
+        let named = at.get("properties").and_then(|keys| keys.get(*part));
+        let any = || at.get("additionalProperties").filter(|any| any.is_object());
+        if let Some(next) = named.or_else(any) {
+            return under(root, next, rest);
+        }
+        let forms = ["anyOf", "oneOf"]
+            .into_iter()
+            .filter_map(|of| at.get(of)?.as_array());
+        forms.flatten().any(|form| under(root, form, parts))
+    }
+    let parts: Vec<_> = key.split('.').collect();
+    !parts.contains(&"") && under(schema, schema, &parts)
 }
 
 /// Where a value comes from, in words: the Person's file and its line,
@@ -143,6 +179,51 @@ mod tests {
             .get(&places, "look.toml", Some("sound.room"))
             .unwrap();
         assert_eq!(room, "sound.room = true  # Banda's own");
+    }
+
+    #[test]
+    fn a_key_the_schema_has_with_no_value_now_says_so_and_is_no_refusal() {
+        let dir = tempfile::tempdir().unwrap();
+        // One key the file says wrongly: it has no value either.
+        std::fs::write(dir.path().join("agents.toml"), "[start]\naccount = 3\n").unwrap();
+        let places = Places::at(dir.path());
+        let get = |file: &str, key: &str| settings().get(&places, file, Some(key));
+        // A table that takes the Person's own keys, as a Harness's ID,
+        // has any key, and under it what its values have.
+        let none = [
+            ("agents.toml", "start"),
+            ("agents.toml", "start.fallback"),
+            ("agents.toml", "start.claude"),
+            ("agents.toml", "start.claude.mode"),
+            ("agents.toml", "models.claude"),
+            ("look.toml", "theme"),
+            ("look.toml", "theme.light"),
+        ];
+        for (file, key) in none {
+            let said = get(file, key).unwrap();
+            assert!(
+                said.starts_with(&format!("# {key} has no value now: ")),
+                "{said}"
+            );
+        }
+        let wrong = get("agents.toml", "start.account").unwrap();
+        assert!(
+            wrong.starts_with("# start.account has no value now: "),
+            "{wrong}"
+        );
+        assert!(wrong.contains("\n# wrong: "), "{wrong}");
+        let no_keys = [
+            ("agents.toml", "nope"),
+            ("agents.toml", "instructions.more"),
+            ("agents.toml", "models.claude.more"),
+            ("agents.toml", "start.claude.mode.more"),
+            ("agents.toml", "start."),
+            ("look.toml", "theme.dusk"),
+        ];
+        for (file, key) in no_keys {
+            let refused = get(file, key).unwrap_err();
+            assert!(refused.contains(&format!("has no key {key}")), "{refused}");
+        }
     }
 
     #[test]
