@@ -98,11 +98,18 @@ pub(crate) struct Own<'a> {
     pub(crate) method: &'a str,
     pub(crate) only: Option<ProjectId>,
     pub(crate) command: Option<CommandId>,
+    pub(crate) strict: bool,
 }
 
 impl Asks for Own<'_> {
     fn command_id(&self) -> Result<CommandId, Refusal> {
         self.command.ok_or_else(|| needs_command_id(self.method))
+    }
+}
+
+impl crate::methods::Reads for Own<'_> {
+    fn strict(&self) -> bool {
+        self.strict
     }
 }
 

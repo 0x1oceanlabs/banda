@@ -90,7 +90,7 @@ mod working;
 
 pub use access::{Caller, Right};
 pub use apps::{App, AppMethods};
-pub use banda_base::{decode, id};
+pub use banda_base::{decode, decode_strictly, id};
 pub use copies::{Copier, Lost, Made, ProjectCopy, copy_at, named as copy_named};
 pub use cursors::{Ack, Listener};
 pub use environment::{Environment, Holes, Input, Program, SSH_AGENT, Whose};

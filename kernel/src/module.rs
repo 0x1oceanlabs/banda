@@ -292,6 +292,9 @@ pub struct Call {
     /// The Project of this machine a delivered command came from
     /// ([`ModuleProject::deliver`]); none for any other call.
     from: Option<ProjectId>,
+    /// Whether its caller asked for strict parameters (ADR 0171, decision
+    /// 4).
+    strict: bool,
 }
 
 /// Another Project, as the module of a call that reaches it sees it
@@ -333,7 +336,13 @@ impl Call {
             works_in: None,
             projects: None,
             from: None,
+            strict: false,
         }
+    }
+
+    /// The call, its parameters read strictly when its caller asked so.
+    pub(crate) fn strictly(self, strict: bool) -> Self {
+        Self { strict, ..self }
     }
 
     /// The call, a command or a read carried from `from`, another Project
@@ -518,5 +527,11 @@ impl Call {
 impl crate::methods::Asks for Call {
     fn command_id(&self) -> Result<CommandId, Refusal> {
         Call::command_id(self)
+    }
+}
+
+impl crate::methods::Reads for Call {
+    fn strict(&self) -> bool {
+        self.strict
     }
 }

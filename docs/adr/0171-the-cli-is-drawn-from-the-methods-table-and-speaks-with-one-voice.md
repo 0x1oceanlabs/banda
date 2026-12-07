@@ -62,6 +62,9 @@ words: that stays.
    parameter the method does not take, naming it and the ones it takes.
    The window does not say so, and is read as before: an older engine
    still takes a newer window's call (ADR 0002, decision 8).
+   _As step 1 was built:_ they say it once, as `strict` in their
+   session's hello, and the refusal names the parameter; the ones the
+   method takes are said once the table keeps its schema (decision 2).
 
 5. **Every command is a filter** (ADR 0108, decision 3, for all of
    `banda`). stdout holds only the result; a refusal goes to stderr, as

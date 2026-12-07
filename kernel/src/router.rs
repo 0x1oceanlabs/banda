@@ -316,6 +316,7 @@ impl Kernel {
             device,
             copy: own_copy,
             guest,
+            strict,
         } = caller.into();
         // The window's methods and the kernel's own are no Project's
         // module: a Copy named for one is a mistake, said so.
@@ -346,6 +347,7 @@ impl Kernel {
                 method,
                 only,
                 command,
+                strict,
             };
             return self.own_call(ask, own, params).await.map(plain);
         }
@@ -385,6 +387,7 @@ impl Kernel {
                 runs,
             )
             .on(device)
+            .strictly(strict)
             .working_in(self.works_in(&project, wall.as_ref(), copy, own_copy).await);
             let call = call.reaching(self.projects.clone());
             return module.call(call, rest, params).await.map(plain);
@@ -406,6 +409,7 @@ impl Kernel {
                 runs,
             )
             .on(device)
+            .strictly(strict)
             .working_in(self.works_in(&project, wall.as_ref(), copy, own_copy).await);
             let call = call.reaching(self.projects.clone());
             module.call(call, rest, params).await
@@ -495,6 +499,7 @@ impl Kernel {
             device,
             copy: own_copy,
             guest,
+            strict,
         } = caller.into();
         guest_only(guest, false, method)?;
         if let Some(own) = method.strip_prefix("window.")
@@ -544,6 +549,7 @@ impl Kernel {
             runs,
         )
         .on(device)
+        .strictly(strict)
         .working_in(self.works_in(&project, wall.as_ref(), copy, own_copy).await);
         module.stream(call, rest, params).await
     }

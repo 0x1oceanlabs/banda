@@ -47,8 +47,31 @@ pub trait Asks {
     fn command_id(&self) -> Result<CommandId, Refusal>;
 }
 
-/// The params of a method that takes none. Any JSON reads as it, so the
-/// CLI may send `null` and a window `{}`.
+/// How who asks has its parameters read.
+pub trait Reads {
+    /// Whether the caller asked that a parameter the method does not take
+    /// be refused (ADR 0171, decision 4): the CLI and an Agent's tools do,
+    /// the window does not.
+    fn strict(&self) -> bool {
+        false
+    }
+}
+
+/// Reads a method's parameters as `ask` asked: strictly, or passing over
+/// what it does not know.
+pub fn read<T: serde::de::DeserializeOwned>(
+    ask: &impl Reads,
+    params: serde_json::Value,
+) -> Result<T, Refusal> {
+    match ask.strict() {
+        true => crate::decode_strictly(params),
+        false => crate::decode(params),
+    }
+}
+
+/// The params of a method that takes none. Any JSON reads as it, so a
+/// window may send `{}` or more; a caller that asks strictly, as the CLI,
+/// sends `null` or `{}`, and anything else is refused ([`read`]).
 #[derive(Debug, Clone, Copy, Default, TS)]
 #[ts(export)]
 pub struct Nothing {}
@@ -498,7 +521,7 @@ macro_rules! methods {
         // The kernel refuses a module's command with no ID before it runs;
         // this guards its own `projects.*`, which keep no receipt yet.
         $crate::methods!(@check $kind $ask);
-        let params: $p = $crate::decode($params)?;
+        let params: $p = $crate::methods::read(&$ask, $params)?;
         let answer: $a = $self.$name($ask, params).await?;
         $crate::methods::answer(answer)
     }};
@@ -507,7 +530,7 @@ macro_rules! methods {
     };
     (@check call $ask:ident) => {};
     (@stream stream $self:ident $ask:ident $params:ident $name:ident $p:ty) => {{
-        let params: $p = $crate::decode($params)?;
+        let params: $p = $crate::methods::read(&$ask, $params)?;
         $self.$name($ask, params).await
     }};
     (@stream $kind:ident $self:ident $ask:ident $params:ident $name:ident $p:ty) => {

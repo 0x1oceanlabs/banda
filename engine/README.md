@@ -339,6 +339,12 @@ same PR.
 - **`banda call <method> ['<params>']`** takes the method's parameters
   as a JSON object after its name, `banda call agents.task
   '{"task": "<id>"}'`, or by name, `--params '<params>'`; none is `{}`.
+  A parameter the method does not take is refused by its name, for the
+  CLI and for an Agent's tools: their session asks the engine to read
+  strictly, with `strict` in its `hello`, and the window's does not (ADR
+  0171, decision 4). Not yet strict: `banda --host`, the window's own
+  `window.*`, an App from a folder, whose schema decides, and a field
+  beside a flattened one (`workspaces.open`'s `place`).
 - **The CLI prints JSON.** `banda call <method>` prints `{"ok": …}`, as
   `banda project add <path>` does with the Project it added.
   `banda follow` prints events, one per line. When the engine refuses

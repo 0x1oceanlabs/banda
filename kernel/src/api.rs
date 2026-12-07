@@ -62,6 +62,9 @@
 //!    `invalid`, which says as much that it answers.
 //!
 //! Unknown fields are ignored on both sides, so either side can be newer.
+//! A `hello` with `strict` asks otherwise of its own calls' parameters: one
+//! a method does not take is refused by its name, as the CLI and an
+//! Agent's tools ask (ADR 0171, decision 4). The window does not ask it.
 
 use crate::access::Caller;
 use crate::cursors::Heard;
@@ -108,6 +111,12 @@ pub enum ClientFrame {
     Hello {
         protocol: u32,
         token: String,
+        /// Asks that this session's calls be read strictly: a parameter a
+        /// method does not take is refused (ADR 0171, decision 4). The
+        /// CLI and an Agent's tools say so; the window does not.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        #[ts(optional, as = "Option<bool>")]
+        strict: bool,
     },
     Call {
         #[ts(type = "number")]
@@ -578,9 +587,11 @@ async fn serve(api: Arc<Api>, socket: WebSocket) {
                 "This engine speaks protocol {PROTOCOL}, the window speaks {protocol}. Update Banda."
             ),
         )),
-        Some(ClientFrame::Hello { token, .. }) => identify(&api, &token).ok_or_else(|| {
-            Refusal::forbidden("The first frame must be hello with a token this engine knows.")
-        }),
+        Some(ClientFrame::Hello { token, strict, .. }) => identify(&api, &token)
+            .map(|caller| caller.strictly(strict))
+            .ok_or_else(|| {
+                Refusal::forbidden("The first frame must be hello with a token this engine knows.")
+            }),
         _ => Err(Refusal::forbidden(
             "The first frame must be hello with a token this engine knows.",
         )),

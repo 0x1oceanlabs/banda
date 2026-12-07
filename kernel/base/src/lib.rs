@@ -12,7 +12,7 @@ mod ids;
 mod refusal;
 
 pub use ids::{AgentId, CommandId, DeviceId, EventId, PersonId, ProjectId};
-pub use refusal::{Code, Refusal, decode};
+pub use refusal::{Code, Refusal, decode, decode_strictly};
 
 // The `id!` macro names these by this crate, so a crate that defines an ID
 // need not depend on them itself.
