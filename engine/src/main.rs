@@ -1453,15 +1453,7 @@ fn look(what: Option<LookCommand>, follow: bool) -> ExitCode {
         None => {
             let hyprland = Hyprland::from_env();
             let windows = || hyprland.as_ref().and_then(|h| h.windows().ok());
-            print(json!(
-                banda_look::resolve(
-                    &places,
-                    &windows,
-                    &apps::SETTINGS.also(),
-                    &apps::SETTINGS.manifests(),
-                )
-                .look
-            ));
+            print(json!(apps::SETTINGS.look_with(&places, &windows).look));
             ExitCode::SUCCESS
         }
         Some(LookCommand::Themes) => {

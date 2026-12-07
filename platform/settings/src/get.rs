@@ -21,7 +21,7 @@ impl Settings {
             return Err(format!("{name} is not one of Banda's settings files"));
         };
         // The look as the window has it, every file's keys with it.
-        let look = banda_look::resolve(places, &|| None, &self.also(), &self.manifests()).look;
+        let look = self.look(places).look;
         // A module's file the look only checks, as the Harness list, has
         // lists of tables that are no keys: whole, or for a key in one of
         // them, it is given as written.
