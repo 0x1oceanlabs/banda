@@ -16,6 +16,18 @@
 //! Apps change (`machine.apps`), reads the tools again, and tells its
 //! client `notifications/tools/list_changed`.
 //!
+//! Calls are answered as they come (ADR 0173, decision 3). Every call of a
+//! session goes over one connection, in the order it came, since the
+//! engine keeps the order of those it must by connection; each answer is
+//! said as the engine ends it. So calls sent together are answered as each
+//! ends, `initialize` and `ping` at once, and a slow tool, as one that
+//! waits for a page, holds no other. The tools are read again on that
+//! connection as they change, so no call leaves it for another. A call its
+//! client cancels (`notifications/cancelled`) is let go: it gets no
+//! answer and is not sent again, and what the engine began is not undone.
+//! So is what waits as its client says `initialize` again. Once stdin
+//! closes, the calls begun are still answered.
+//!
 //! Each tool call carries a command ID that comes from this session of
 //! `banda mcp` and the request's ID (ADR 0082, decision 4). A tool whose
 //! method is a command keeps a receipt under it: a request sent again, by
@@ -23,12 +35,14 @@
 //! broke off, gets the first answer and runs nothing again. It is sent with
 //! the same arguments, and the receipt keeps their hash: the same request
 //! ID with other arguments or for another tool, which MCP forbids, is
-//! refused as `conflict` and runs nothing. Any other tool, a `call`, keeps
-//! no receipt, so `banda mcp` never sends it again: one the engine broke
-//! off on is answered that it may have run. Each tool's kind comes with the
-//! engine's tools, from its line in `methods!`. A session ends as `banda
-//! mcp` does, or as its client says `initialize` again: the next numbers
-//! its requests from one again, and they get other IDs.
+//! refused as `conflict` and runs nothing. The commands that waited as
+//! the engine broke off go first on the next connection, in the order they
+//! were sent. Any other tool, a `call`, keeps no receipt, so `banda mcp`
+//! never sends it again: one the engine broke off on is answered that it
+//! may have run. Each tool's kind comes with the engine's tools, from its
+//! line in `methods!`. A session ends as `banda mcp` does, or as its
+//! client says `initialize` again: the next numbers its requests from one
+//! again, and they get other IDs.
 //!
 //! A resend comes within seven days of the first send. Today that is a
 //! convention of Banda's clients, which `banda mcp` keeps by sending again
@@ -43,12 +57,15 @@
 use crate::Failure;
 use crate::client::{Client, Pass};
 use banda_agents::TOLD_VARIABLE;
+use banda_kernel::api::EngineFrame;
 use banda_kernel::{
     Code, CommandId, ENGINE_VARIABLE, Kind, Picture, Refusal, TOKEN_VARIABLE, Tool,
 };
 use banda_skill::Reach;
 use serde_json::{Value, json};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::sync::mpsc;
 
 /// The MCP versions it speaks, the newest first. Their messages are the
 /// same for what it does.
@@ -64,7 +81,13 @@ const INTERNAL: i64 = -32603;
 type Error = (i64, String);
 
 struct Mcp {
-    pass: Pass,
+    /// Where the engine is asked ([`carry`]).
+    asks: mpsc::UnboundedSender<Ask>,
+    /// The requests that wait for the engine, each under a number of its
+    /// own, with the ID its client gave it.
+    waits: HashMap<u64, Value>,
+    /// How many requests waited for the engine so far.
+    asked: u64,
     /// Whether its client said `initialize`: none is told anything before.
     initialized: bool,
     /// What it says as its `instructions` ([`instructions`]).
@@ -73,13 +96,260 @@ struct Mcp {
     /// client says `initialize`: what its tool calls' command IDs are
     /// derived from.
     session: String,
-    connected: Option<Connected>,
 }
 
-/// The engine, and the tools it had as `banda mcp` connected.
-struct Connected {
+/// What a request asks of the engine. Its answer comes as a
+/// [`Said::Answer`] of the number it waits under.
+enum Ask {
+    /// `tools/list`.
+    Tools(u64),
+    /// `tools/call`.
+    Call(u64, Call),
+    /// Its client waits no more for the request of this number.
+    Cancelled(u64),
+}
+
+/// One tool call, as its Agent made it.
+struct Call {
+    /// The name its Agent called the tool by.
+    name: String,
+    command: CommandId,
+    arguments: Value,
+}
+
+/// What [`carry`] says of the engine.
+enum Said {
+    /// The answer to the request that waits under this number.
+    Answer(u64, Result<Value, Error>),
+    /// The engine's tools changed, and were read again.
+    Changed,
+}
+
+/// The engine, as every call of this `banda mcp` reaches it: over one
+/// connection, made as it is first asked and again once it broke off.
+struct Engine {
+    pass: Pass,
+    said: mpsc::UnboundedSender<Said>,
+    link: Option<Link>,
+    /// The calls sent and not answered, by the ID each went under, so in
+    /// the order they were sent, each with its tool's kind.
+    waiting: BTreeMap<u64, (Kind, Sent)>,
+    /// The calls to send again on a new connection, before any other, in
+    /// the order they were first sent.
+    again: VecDeque<Sent>,
+    /// The ID under which the tools are read again, while they are.
+    reading: Option<u64>,
+}
+
+/// One connection, and the engine's tools as they were last read on it.
+struct Link {
     client: Client,
     tools: Vec<Tool>,
+}
+
+/// A tool call on its way to the engine.
+struct Sent {
+    /// The number its request waits under.
+    request: u64,
+    call: Call,
+    /// How the connection broke off on it, once one did: it is sent again
+    /// once only.
+    broke: Option<String>,
+}
+
+/// Carries a session's calls to the engine, one after another as they
+/// were asked, and says each answer as the engine ends it, in whatever
+/// order it does. It alone holds the connection, so the order the engine
+/// keeps by connection is the order the calls came in: after a
+/// connection broke off, what waited goes first on the next, as it was
+/// sent. It ends as nothing asks any more.
+async fn carry(
+    pass: Pass,
+    mut asks: mpsc::UnboundedReceiver<Ask>,
+    mut changed: mpsc::UnboundedReceiver<()>,
+    said: mpsc::UnboundedSender<Said>,
+) {
+    let mut engine = Engine {
+        pass,
+        said,
+        link: None,
+        waiting: BTreeMap::new(),
+        again: VecDeque::new(),
+        reading: None,
+    };
+    loop {
+        if let Some(sent) = engine.again.pop_front() {
+            engine.send(sent).await;
+            continue;
+        }
+        tokio::select! {
+            ask = asks.recv() => match ask {
+                Some(Ask::Tools(request)) => engine.list(request).await,
+                Some(Ask::Call(request, call)) => {
+                    let broke = None;
+                    engine.send(Sent { request, call, broke }).await;
+                }
+                // What the engine began is not undone, but nothing sends
+                // it again, and its answer goes to no one.
+                Some(Ask::Cancelled(request)) => {
+                    engine.waiting.retain(|_, (_, sent)| sent.request != request);
+                }
+                None => return,
+            },
+            Some(()) = changed.recv() => engine.changed().await,
+            frame = engine.heard() => engine.hear(frame),
+        }
+    }
+}
+
+impl Engine {
+    /// The connection, made now if there is none: the tools are read as
+    /// it is made.
+    async fn link(&mut self) -> Result<&mut Link, Failure> {
+        match &mut self.link {
+            Some(link) => Ok(link),
+            none => {
+                let mut client = Client::connect_as(&self.pass).await?;
+                let tools = client
+                    .ask("projects.tools", None, CommandId::new(), Value::Null)
+                    .await?;
+                let tools = serde_json::from_value(tools).map_err(Failure::broken)?;
+                Ok(none.insert(Link { client, tools }))
+            }
+        }
+    }
+
+    fn answer(&self, request: u64, answer: Result<Value, Error>) {
+        let _ = self.said.send(Said::Answer(request, answer));
+    }
+
+    /// The engine's tools and `skill`, as MCP lists them.
+    async fn list(&mut self, request: u64) {
+        let listed = self.link().await.map(|link| {
+            let listed = link.tools.iter().map(|tool| {
+                json!({ "name": tool.name, "description": tool.description, "inputSchema": tool.schema })
+            });
+            json!({ "tools": listed.chain([skill_tool()]).collect::<Vec<_>>() })
+        });
+        self.answer(request, listed.map_err(|broke| (INTERNAL, broke.words())));
+    }
+
+    /// Sends one tool call in the Project of the pass, to wait for its
+    /// answer: to the tool of its name as the connection it goes on lists
+    /// it. A tool Banda has not is answered at once. One sent again, that
+    /// no engine answers or that has its tool no more, is told how the
+    /// connection broke off on it first.
+    async fn send(&mut self, mut sent: Sent) {
+        let link = match self.link().await {
+            Ok(link) => link,
+            Err(broke) => {
+                let words = sent.broke.unwrap_or_else(|| broke.words());
+                return self.answer(sent.request, Err((INTERNAL, words)));
+            }
+        };
+        let Some(tool) = named(&link.tools, &sent.call.name) else {
+            let answer = match sent.broke {
+                Some(first) => Err((INTERNAL, first)),
+                None => {
+                    let name = &sent.call.name;
+                    let text = format!("Banda has no tool \"{name}\". Nothing was done.");
+                    Ok(said(text, true))
+                }
+            };
+            return self.answer(sent.request, answer);
+        };
+        let kind = tool.kind;
+        // Only a command may go again, so only it keeps what it carried.
+        let arguments = match kind {
+            Kind::Command => sent.call.arguments.clone(),
+            _ => sent.call.arguments.take(),
+        };
+        let went = (link.client).asked(&tool.method, None, sent.call.command, arguments);
+        match went.await {
+            Ok(id) => {
+                self.waiting.insert(id, (kind, sent));
+            }
+            // A write that failed may still have reached the engine.
+            Err(broke) => self.broke(&broke.words(), Some((kind, sent))),
+        }
+    }
+
+    /// The connection broke off. A call that waited whose method is a
+    /// command is sent again on the next, under the same ID: its receipt
+    /// makes what ran before run nothing again. Any other keeps no
+    /// receipt, so it is not sent again: its Agent is told that it may
+    /// have run, and decides. So with `last`, the call it broke off under.
+    /// A command sent again already is told how the connection broke off
+    /// on it first.
+    fn broke(&mut self, words: &str, last: Option<(Kind, Sent)>) {
+        self.link = None;
+        if self.reading.take().is_some() {
+            let _ = self.said.send(Said::Changed);
+        }
+        let waited = std::mem::take(&mut self.waiting).into_values();
+        for (kind, mut sent) in waited.chain(last) {
+            if kind != Kind::Command {
+                self.answer(sent.request, Ok(cut_short(&sent.call.name, words)));
+            } else if let Some(first) = sent.broke.take() {
+                self.answer(sent.request, Err((INTERNAL, first)));
+            } else {
+                sent.broke = Some(words.to_owned());
+                self.again.push_back(sent);
+            }
+        }
+    }
+
+    /// The Apps the engine runs changed, so its tools did: they are read
+    /// again on the connection there is, beside its calls, and with none
+    /// as the next is made.
+    async fn changed(&mut self) {
+        let Some(link) = &mut self.link else {
+            let _ = self.said.send(Said::Changed);
+            return;
+        };
+        let read = (link.client).asked("projects.tools", None, CommandId::new(), Value::Null);
+        match read.await {
+            Ok(id) => self.reading = Some(id),
+            Err(broke) => {
+                self.reading = None;
+                self.broke(&broke.words(), None);
+                let _ = self.said.send(Said::Changed);
+            }
+        }
+    }
+
+    /// The engine's next frame. With no connection, none comes.
+    async fn heard(&mut self) -> Result<EngineFrame, Failure> {
+        match &mut self.link {
+            Some(link) => link.client.heard().await,
+            None => std::future::pending().await,
+        }
+    }
+
+    /// Gives an answer to the call it is of, a refusal among them, as MCP
+    /// says it.
+    fn hear(&mut self, frame: Result<EngineFrame, Failure>) {
+        let (id, ok, error) = match frame {
+            Ok(EngineFrame::Result { id, ok, error, .. }) => (id, ok, error),
+            Ok(_) => return,
+            Err(broke) => return self.broke(&broke.words(), None),
+        };
+        if self.reading == Some(id) {
+            self.reading = None;
+            // A read the engine refuses leaves the tools as they were.
+            let tools = ok.and_then(|tools| serde_json::from_value(tools).ok());
+            if let (Some(link), Some(tools)) = (&mut self.link, tools) {
+                link.tools = tools;
+            }
+            let _ = self.said.send(Said::Changed);
+        } else if let Some((_, sent)) = self.waiting.remove(&id) {
+            let answer = match error {
+                Some(refusal) => refused(&refusal),
+                None => answered(ok.unwrap_or(Value::Null)),
+            };
+            self.answer(sent.request, Ok(answer));
+        }
+    }
 }
 
 /// Answers MCP on stdin and stdout until stdin closes.
@@ -89,52 +359,68 @@ pub async fn serve(prompted: bool) -> Result<(), Failure> {
             "banda mcp needs {TOKEN_VARIABLE} and {ENGINE_VARIABLE}: the agents module sets them for a Task's session."
         ))
     })?;
-    let mut changed = changes(Pass {
+    let changed = changes(Pass {
         engine: pass.engine.clone(),
         token: pass.token.clone(),
     });
-    let mut mcp = Mcp {
-        pass,
-        initialized: false,
-        instructions: instructions(prompted, std::env::var(TOLD_VARIABLE).ok()),
-        session: new_session(),
-        connected: None,
-    };
-    let mut lines = BufReader::new(tokio::io::stdin()).lines();
-    let mut out = tokio::io::stdout();
-    loop {
-        let line = tokio::select! {
-            line = lines.next_line() => line.map_err(Failure::broken)?,
-            Some(()) = changed.recv() => {
-                // The tools are read again as they are next asked for, on
-                // a connection made then.
-                mcp.connected = None;
-                if mcp.initialized {
-                    let told = json!({ "jsonrpc": "2.0", "method": "notifications/tools/list_changed" });
-                    out.write_all(format!("{told}\n").as_bytes())
-                        .await
-                        .map_err(Failure::broken)?;
-                    out.flush().await.map_err(Failure::broken)?;
+    let instructions = instructions(prompted, std::env::var(TOLD_VARIABLE).ok());
+    let (mcp, said) = Mcp::new(pass, changed, instructions);
+    let lines = BufReader::new(tokio::io::stdin());
+    speak(mcp, said, lines, tokio::io::stdout()).await
+}
+
+/// Speaks MCP on `lines` and `out` until `lines` ends and every call
+/// begun is answered. A request that asks the engine waits for `said`,
+/// so the next message is read meanwhile: calls sent together are
+/// answered as each ends, and `ping` at once.
+async fn speak(
+    mut mcp: Mcp,
+    mut said: mpsc::UnboundedReceiver<Said>,
+    lines: impl tokio::io::AsyncBufRead + Unpin,
+    mut out: impl tokio::io::AsyncWrite + Unpin,
+) -> Result<(), Failure> {
+    let mut lines = lines.lines();
+    let mut open = true;
+    while open || !mcp.waits.is_empty() {
+        let told = tokio::select! {
+            line = lines.next_line(), if open => match line.map_err(Failure::broken)? {
+                None => {
+                    open = false;
+                    None
                 }
-                continue;
-            }
+                Some(line) if line.trim().is_empty() => None,
+                Some(line) => match serde_json::from_str::<Value>(&line) {
+                    Ok(message) => mcp.hear(message),
+                    Err(error) => Some(reply(Value::Null, Err((PARSE_ERROR, error.to_string())))),
+                },
+            },
+            said = said.recv() => match said {
+                // One let go meanwhile waits no more, and is not answered.
+                Some(Said::Answer(request, answer)) => {
+                    mcp.waits.remove(&request).map(|id| reply(id, answer))
+                }
+                Some(Said::Changed) => mcp.initialized.then(|| {
+                    json!({ "jsonrpc": "2.0", "method": "notifications/tools/list_changed" })
+                }),
+                None => return Err(Failure::broken("banda mcp stopped carrying calls.")),
+            },
         };
-        let Some(line) = line else { break };
-        if line.trim().is_empty() {
-            continue;
-        }
-        let answer = match serde_json::from_str::<Value>(&line) {
-            Ok(message) => mcp.answer(message).await,
-            Err(error) => Some(reply(Value::Null, Err((PARSE_ERROR, error.to_string())))),
-        };
-        if let Some(answer) = answer {
-            out.write_all(format!("{answer}\n").as_bytes())
-                .await
-                .map_err(Failure::broken)?;
-            out.flush().await.map_err(Failure::broken)?;
+        if let Some(told) = told {
+            say(&mut out, &told).await?;
         }
     }
     Ok(())
+}
+
+/// Writes one message, a line.
+async fn say(
+    out: &mut (impl tokio::io::AsyncWrite + Unpin),
+    message: &Value,
+) -> Result<(), Failure> {
+    out.write_all(format!("{message}\n").as_bytes())
+        .await
+        .map_err(Failure::broken)?;
+    out.flush().await.map_err(Failure::broken)
 }
 
 /// Says once each time the Apps the engine runs changed, so its tools did:
@@ -142,10 +428,9 @@ pub async fn serve(prompted: bool) -> Result<(), Failure> {
 /// engine heard again after it broke off counts as changed, as it may be
 /// another build. One with no `machine.apps`, an older engine, says
 /// nothing, and the tools stay as they were read.
-fn changes(pass: Pass) -> tokio::sync::mpsc::UnboundedReceiver<()> {
-    use banda_kernel::api::EngineFrame;
+fn changes(pass: Pass) -> mpsc::UnboundedReceiver<()> {
     const AGAIN_AFTER: std::time::Duration = std::time::Duration::from_secs(2);
-    let (say, hears) = tokio::sync::mpsc::unbounded_channel();
+    let (say, hears) = mpsc::unbounded_channel();
     tokio::spawn(async move {
         let mut heard_before = false;
         loop {
@@ -197,108 +482,91 @@ fn reply(id: Value, answer: Result<Value, Error>) -> Value {
     }
 }
 
-/// An engine that does not answer, as JSON-RPC says it.
-fn lost(failure: Failure) -> Error {
-    (INTERNAL, failure.words())
-}
-
 impl Mcp {
-    /// The answer to one message; none to a notification, nor to an
-    /// answer, since it asks the client nothing.
-    async fn answer(&mut self, message: Value) -> Option<Value> {
-        let method = message.get("method")?.as_str()?.to_owned();
-        let id = message.get("id")?.clone();
-        let params = message.get("params").cloned().unwrap_or(Value::Null);
-        let answer = match method.as_str() {
+    /// A `banda mcp` that reaches the engine with `pass` and hears its
+    /// Apps change on `changed`, and what the engine says to it.
+    fn new(
+        pass: Pass,
+        changed: mpsc::UnboundedReceiver<()>,
+        instructions: String,
+    ) -> (Mcp, mpsc::UnboundedReceiver<Said>) {
+        let (asks, asked) = mpsc::unbounded_channel();
+        let (says, said) = mpsc::unbounded_channel();
+        tokio::spawn(carry(pass, asked, changed, says));
+        let mcp = Mcp {
+            asks,
+            waits: HashMap::new(),
+            asked: 0,
+            initialized: false,
+            instructions,
+            session: new_session(),
+        };
+        (mcp, said)
+    }
+
+    /// What one message is answered at once: nothing for a notification,
+    /// or an answer, since it asks its client nothing, and nothing yet
+    /// for a request that waits for the engine. A request its client
+    /// waits no more for (`notifications/cancelled`) is let go and gets
+    /// no answer: what the engine began is not undone.
+    fn hear(&mut self, mut message: Value) -> Option<Value> {
+        let mut params = message.get_mut("params").map_or(Value::Null, Value::take);
+        let method = message.get("method").and_then(Value::as_str)?;
+        if method == "notifications/cancelled" {
+            let request = params.get("requestId")?;
+            self.let_go(|id| id == request);
+            return None;
+        }
+        let id = message.get("id").cloned()?;
+        let answer = match method {
             "initialize" => {
+                // The session before asked what still waits: not this one.
+                self.let_go(|_| true);
                 self.session = new_session();
                 self.initialized = true;
                 Ok(initialize(&params, &self.instructions))
             }
             "ping" => Ok(json!({})),
-            "tools/list" => self.tools().await.map(|tools| json!({ "tools": tools })),
-            "tools/call" => self.call(&id, &params).await,
+            "tools/list" => return self.ask(id, Ask::Tools),
+            "tools/call" => {
+                let name = params["name"].as_str().unwrap_or_default().to_owned();
+                let arguments = params.get_mut("arguments").map_or(json!({}), Value::take);
+                if name != "skill" {
+                    // The command request `id` of this session makes.
+                    let command = command_id(&self.session, &id);
+                    let call = Call {
+                        name,
+                        command,
+                        arguments,
+                    };
+                    return self.ask(id, |request| Ask::Call(request, call));
+                }
+                Ok(skill(&arguments))
+            }
             _ => Err((NO_METHOD, format!("banda mcp has no method {method}."))),
         };
         Some(reply(id, answer))
     }
 
-    /// The engine, connected now if it was not, with its tools.
-    async fn connected(&mut self) -> Result<&mut Connected, Failure> {
-        let connected = match self.connected.take() {
-            Some(connected) => connected,
-            None => {
-                let mut client = Client::connect_as(&self.pass).await?;
-                let tools = client
-                    .ask("projects.tools", None, CommandId::new(), Value::Null)
-                    .await?;
-                let tools = serde_json::from_value(tools).map_err(Failure::broken)?;
-                Connected { client, tools }
+    /// Lets go the requests that wait whose ID is one of `these`: none
+    /// is answered, and the engine is sent none of them again.
+    fn let_go(&mut self, these: impl Fn(&Value) -> bool) {
+        let asks = &self.asks;
+        self.waits.retain(|request, id| {
+            let gone = these(id);
+            if gone {
+                let _ = asks.send(Ask::Cancelled(*request));
             }
-        };
-        Ok(self.connected.insert(connected))
-    }
-
-    /// The engine's tools and `skill`, as MCP lists them.
-    async fn tools(&mut self) -> Result<Vec<Value>, Error> {
-        let tools = &self.connected().await.map_err(lost)?.tools;
-        let listed = tools.iter().map(|tool| {
-            json!({ "name": tool.name, "description": tool.description, "inputSchema": tool.schema })
+            !gone
         });
-        Ok(listed.chain([skill_tool()]).collect())
     }
 
-    /// Runs one tool in the Project of the pass, as the command request
-    /// `id` of this session makes. After the engine broke off, a tool whose
-    /// method is a command is asked again, once, under the same ID, on a
-    /// new connection: its receipt makes what ran before it broke off run
-    /// nothing again. If the engine does not answer then either, how it
-    /// broke off first is what is said. Any other tool keeps no receipt, so
-    /// it is not sent again: its Agent is told that it may have run, and
-    /// decides.
-    async fn call(&mut self, id: &Value, params: &Value) -> Result<Value, Error> {
-        let name = params["name"].as_str().unwrap_or_default();
-        let arguments = params.get("arguments").cloned().unwrap_or(json!({}));
-        if name == "skill" {
-            return Ok(skill(&arguments));
-        }
-        let tools = &self.connected().await.map_err(lost)?.tools;
-        let Some(tool) = named(tools, name).cloned() else {
-            let text = format!("Banda has no tool \"{name}\". Nothing was done.");
-            return Ok(said(text, true));
-        };
-        let command = command_id(&self.session, id);
-        let first = match self.ask(&tool.method, command, &arguments).await {
-            Ok(answer) => return Ok(answer),
-            Err(broke) => broke,
-        };
-        if tool.kind != Kind::Command {
-            return Ok(cut_short(name, first));
-        }
-        (self.ask(&tool.method, command, &arguments).await).map_err(|_| lost(first))
-    }
-
-    /// Asks the engine once to run `method` as `command`: the tool's
-    /// answer, a refusal among them, or how the engine did not answer,
-    /// after which the next ask connects again.
-    async fn ask(
-        &mut self,
-        method: &str,
-        command: CommandId,
-        arguments: &Value,
-    ) -> Result<Value, Failure> {
-        let connected = self.connected().await?;
-        let asked = (connected.client)
-            .ask(method, None, command, arguments.clone())
-            .await;
-        match asked {
-            Ok(answer) => Ok(answered(answer)),
-            Err(Failure::Refused(refusal)) => Ok(refused(&refusal)),
-            Err(broken) => {
-                self.connected = None;
-                Err(broken)
-            }
-        }
+    /// Asks the engine for the request `id`, which waits for its answer.
+    fn ask(&mut self, id: Value, ask: impl FnOnce(u64) -> Ask) -> Option<Value> {
+        self.asked += 1;
+        self.waits.insert(self.asked, id);
+        let _ = self.asks.send(ask(self.asked));
+        None
     }
 }
 
@@ -395,13 +663,12 @@ fn named<'a>(tools: &'a [Tool], name: &str) -> Option<&'a Tool> {
 /// The answer to a tool call the engine broke off on, when its method is
 /// not a command: with no receipt to answer a resend from, it was not sent
 /// again, and its Agent looks before it asks again.
-fn cut_short(name: &str, broke: Failure) -> Value {
+fn cut_short(name: &str, broke: &str) -> Value {
     let text = format!(
         "{name} may have run: the connection to Banda broke before it \
          answered, and it was not sent again, as it keeps no receipt and a \
          second send could run it twice. Look before you call it again. \
-         How it broke: {}",
-        broke.words()
+         How it broke: {broke}"
     );
     said(text, true)
 }
@@ -430,6 +697,9 @@ fn skill(arguments: &Value) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use banda_kernel::api::ClientFrame;
+    use futures::{SinkExt, StreamExt};
+    use tokio_tungstenite::tungstenite::Message;
 
     #[test]
     fn a_tool_answers_to_the_name_it_had_unless_another_has_it_now() {
@@ -492,40 +762,15 @@ mod tests {
     async fn engine(
         answers: Vec<Option<Value>>,
     ) -> (Pass, tokio::task::JoinHandle<Vec<CommandId>>) {
-        use banda_kernel::PROTOCOL;
-        use banda_kernel::api::{ClientFrame, EngineFrame};
-        use futures::{SinkExt, StreamExt};
-        use tokio_tungstenite::tungstenite::Message;
-
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let engine = format!("ws://{}", listener.local_addr().unwrap());
+        let (listener, pass) = listening().await;
         let served = tokio::spawn(async move {
             let (mut listener, last) = (Some(listener), answers.len());
             let mut commands = vec![];
             for (n, answer) in answers.into_iter().enumerate() {
-                let (stream, _) = listener.as_ref().unwrap().accept().await.unwrap();
+                let mut socket = accepted(listener.as_ref().unwrap()).await;
                 if n + 1 == last {
                     listener = None;
                 }
-                let mut socket = tokio_tungstenite::accept_async(stream).await.unwrap();
-                let say =
-                    |frame: EngineFrame| Message::text(serde_json::to_string(&frame).unwrap());
-                socket.next().await.unwrap().unwrap();
-                let welcome = EngineFrame::Welcome {
-                    protocol: PROTOCOL,
-                    engine: "fake".into(),
-                    modules: vec![],
-                    machine: None,
-                    boot: "a boot".into(),
-                    fence: None,
-                    named: None,
-                    version: None,
-                    build: None,
-                    channel: None,
-                    apps: vec![],
-                    door: None,
-                };
-                socket.send(say(welcome)).await.unwrap();
                 while let Some(Ok(Message::Text(text))) = socket.next().await {
                     let Ok(ClientFrame::Call {
                         id,
@@ -537,60 +782,372 @@ mod tests {
                         continue;
                     };
                     if method == "projects.tools" {
-                        let tools = json!([
-                            { "name": "send", "method": "agents.send", "kind": "command", "description": "", "schema": {} },
-                            { "name": "act", "method": "browser.act", "kind": "call", "description": "", "schema": {} },
-                            { "name": "old", "method": "browser.old", "description": "", "schema": {} },
-                        ]);
-                        let listed = EngineFrame::Result {
-                            id,
-                            ok: Some(tools),
-                            error: None,
-                            at: None,
-                            as_of: None,
-                        };
-                        socket.send(say(listed)).await.unwrap();
+                        socket.send(result(id, listed())).await.unwrap();
                         continue;
                     }
                     commands.push(command.unwrap());
                     if let Some(ok) = answer {
-                        let answered = EngineFrame::Result {
-                            id,
-                            ok: Some(ok),
-                            error: None,
-                            at: Some(1),
-                            as_of: None,
-                        };
-                        socket.send(say(answered)).await.unwrap();
+                        socket.send(result(id, ok)).await.unwrap();
                     }
                     break;
                 }
             }
             commands
         });
-        let pass = Pass {
-            engine,
-            token: "a pass".into(),
-        };
         (pass, served)
     }
 
-    fn mcp(pass: Pass) -> Mcp {
-        Mcp {
-            pass,
-            initialized: false,
-            instructions: String::new(),
-            session: new_session(),
-            connected: None,
+    type Socket = tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>;
+
+    /// Where a fake engine listens, and the pass that reaches it.
+    async fn listening() -> (tokio::net::TcpListener, Pass) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let engine = format!("ws://{}", listener.local_addr().unwrap());
+        let token = "a pass".into();
+        (listener, Pass { engine, token })
+    }
+
+    /// The next connection to a fake engine, after its hello.
+    async fn accepted(listener: &tokio::net::TcpListener) -> Socket {
+        let (stream, _) = listener.accept().await.unwrap();
+        let mut socket = tokio_tungstenite::accept_async(stream).await.unwrap();
+        socket.next().await.unwrap().unwrap();
+        socket.send(framed(&welcome())).await.unwrap();
+        socket
+    }
+
+    fn framed(frame: &EngineFrame) -> Message {
+        Message::text(serde_json::to_string(frame).unwrap())
+    }
+
+    /// A fake engine's answer to the call `id`.
+    fn result(id: u64, ok: Value) -> Message {
+        framed(&EngineFrame::Result {
+            id,
+            ok: Some(ok),
+            error: None,
+            at: Some(1),
+            as_of: None,
+        })
+    }
+
+    /// A `banda mcp` whose engine `pass` names, with no App to change,
+    /// and what the engine says to it.
+    fn mcp(pass: Pass) -> (Mcp, mpsc::UnboundedReceiver<Said>) {
+        let (_, changed) = mpsc::unbounded_channel();
+        Mcp::new(pass, changed, String::new())
+    }
+
+    /// The next answer of the engine's, and the number it waited under.
+    async fn next(said: &mut mpsc::UnboundedReceiver<Said>) -> (u64, Result<Value, Error>) {
+        match soon(said.recv()).await {
+            Some(Said::Answer(request, answer)) => (request, answer),
+            _ => panic!("an answer"),
         }
+    }
+
+    /// One tool call, from its request to its answer.
+    async fn called(pass: Pass, id: u64, params: Value) -> (Mcp, Result<Value, Error>) {
+        let (mut mcp, mut said) = mcp(pass);
+        assert_eq!(mcp.hear(asks(id, "tools/call", params)), None);
+        let (_, answer) = next(&mut said).await;
+        (mcp, answer)
+    }
+
+    /// What the fake engines say as a client says hello.
+    fn welcome() -> EngineFrame {
+        EngineFrame::Welcome {
+            protocol: banda_kernel::PROTOCOL,
+            engine: "fake".into(),
+            modules: vec![],
+            machine: None,
+            boot: "a boot".into(),
+            fence: None,
+            named: None,
+            version: None,
+            build: None,
+            channel: None,
+            apps: vec![],
+            door: None,
+        }
+    }
+
+    /// The tools the fake engines list: `send`, a command; `act`, a
+    /// `call`; and `old`, with no kind, as an older engine lists one.
+    fn listed() -> Value {
+        json!([
+            { "name": "send", "method": "agents.send", "kind": "command", "description": "", "schema": {} },
+            { "name": "act", "method": "browser.act", "kind": "call", "description": "", "schema": {} },
+            { "name": "old", "method": "browser.old", "description": "", "schema": {} },
+        ])
+    }
+
+    /// What a [`holding`] engine is told that ends its connection.
+    const BREAK: &str = "(break)";
+
+    /// An engine that holds every call it is sent and answers the one
+    /// whose `text` it is told, with that text, whenever it is told:
+    /// before the call came, or long after. Told [`BREAK`], it ends its
+    /// connection with what it holds and takes the next. It says what
+    /// reached it, in order: the connection's number, and a call's `text`
+    /// or `tools` as the tools are read.
+    async fn holding() -> (
+        Pass,
+        mpsc::UnboundedSender<&'static str>,
+        mpsc::UnboundedReceiver<(usize, String)>,
+    ) {
+        let (listener, pass) = listening().await;
+        let (release, mut released) = mpsc::unbounded_channel::<&'static str>();
+        let (reached, reaches) = mpsc::unbounded_channel();
+        tokio::spawn(async move {
+            for connection in 1.. {
+                let mut socket = accepted(&listener).await;
+                let (mut held, mut free) = (HashMap::new(), Vec::new());
+                'held: loop {
+                    tokio::select! {
+                        text = released.recv() => match text {
+                            Some(BREAK) => break 'held,
+                            Some(text) => free.push(text),
+                            None => return,
+                        },
+                        frame = socket.next() => {
+                            let Some(Ok(Message::Text(frame))) = frame else { break 'held };
+                            let Ok(ClientFrame::Call { id, method, params, .. }) =
+                                serde_json::from_str(&frame)
+                            else {
+                                continue;
+                            };
+                            if method == "projects.tools" {
+                                let _ = reached.send((connection, "tools".to_owned()));
+                                socket.send(result(id, listed())).await.unwrap();
+                                continue;
+                            }
+                            let text = params["text"].as_str().unwrap().to_owned();
+                            let _ = reached.send((connection, text.clone()));
+                            held.insert(text, id);
+                        }
+                    }
+                    for text in std::mem::take(&mut free) {
+                        match held.remove(text) {
+                            Some(id) => socket.send(result(id, json!(text))).await.unwrap(),
+                            None => free.push(text),
+                        }
+                    }
+                }
+            }
+        });
+        (pass, release, reaches)
+    }
+
+    /// Waits for `what` no longer than a test may.
+    async fn soon<T>(what: impl Future<Output = T>) -> T {
+        let most = std::time::Duration::from_secs(10);
+        tokio::time::timeout(most, what).await.expect("in time")
+    }
+
+    /// What reaches a [`holding`] engine next is `these`, in this order,
+    /// on its connection of this number.
+    async fn reached(
+        reaches: &mut mpsc::UnboundedReceiver<(usize, String)>,
+        connection: usize,
+        these: &[&str],
+    ) {
+        for what in these {
+            let next = soon(reaches.recv()).await.unwrap();
+            assert_eq!(next, (connection, (*what).to_owned()));
+        }
+    }
+
+    /// A call of `tool` with `text`, as a [`holding`] engine knows it.
+    fn texted(tool: &str, text: &str) -> Value {
+        json!({ "name": tool, "arguments": { "text": text } })
+    }
+
+    #[tokio::test]
+    async fn calls_sent_together_are_answered_as_each_ends() {
+        let (pass, release, _reaches) = holding().await;
+        let (mut mcp, mut said) = mcp(pass);
+        assert_eq!(
+            mcp.hear(asks(1, "tools/call", texted("send", "first"))),
+            None
+        );
+        assert_eq!(
+            mcp.hear(asks(2, "tools/call", texted("send", "second"))),
+            None
+        );
+        // The second ends while the first still waits.
+        release.send("second").unwrap();
+        let ended = next(&mut said).await;
+        assert_eq!(ended, (2, Ok(super::said("second".into(), false))));
+        release.send("first").unwrap();
+        let ended = next(&mut said).await;
+        assert_eq!(ended, (1, Ok(super::said("first".into(), false))));
+    }
+
+    #[tokio::test]
+    async fn what_waited_as_the_engine_broke_off_goes_again_in_the_order_it_was_sent() {
+        let (pass, release, mut reaches) = holding().await;
+        let (mut mcp, mut said) = mcp(pass);
+        // Three commands, and among them a call that keeps no receipt.
+        let calls = [
+            (1, "send", "a"),
+            (2, "act", "b"),
+            (3, "send", "c"),
+            (4, "send", "d"),
+        ];
+        for (id, tool, text) in calls {
+            assert_eq!(mcp.hear(asks(id, "tools/call", texted(tool, text))), None);
+        }
+        reached(&mut reaches, 1, &["tools", "a", "b", "c", "d"]).await;
+        // Its client waits no more for the last: it is let go, as the
+        // engine's answer to what was asked after it shows.
+        let cancelled =
+            json!({ "method": "notifications/cancelled", "params": { "requestId": 4 } });
+        assert_eq!(mcp.hear(cancelled), None);
+        assert_eq!(mcp.hear(asks(5, "tools/list", Value::Null)), None);
+        assert_eq!(next(&mut said).await.0, 5);
+        release.send(BREAK).unwrap();
+        // The call is not sent again: it may have run.
+        let (request, answer) = next(&mut said).await;
+        let answer = answer.unwrap();
+        let text = answer["content"][0]["text"].as_str().unwrap();
+        assert!(
+            request == 2 && text.starts_with("act may have run"),
+            "{answer}"
+        );
+        // The commands still waited for are, the first one first, on one
+        // new connection.
+        reached(&mut reaches, 2, &["tools", "a", "c"]).await;
+        release.send("c").unwrap();
+        release.send("a").unwrap();
+        assert_eq!(next(&mut said).await.0, 3);
+        assert_eq!(next(&mut said).await.0, 1);
+    }
+
+    #[tokio::test]
+    async fn a_session_begun_again_lets_go_what_the_one_before_asked() {
+        let (pass, release, mut reaches) = holding().await;
+        let (mut to, mut from, ended, _changes) = spoken(pass);
+        write(&mut to, asks(1, "tools/call", texted("send", "before"))).await;
+        reached(&mut reaches, 1, &["tools", "before"]).await;
+        write(&mut to, asks(1, "initialize", json!({}))).await;
+        assert!(answer(&mut from).await["result"]["serverInfo"].is_object());
+        // The same ID in the new session is another request, and the only
+        // one answered.
+        write(&mut to, asks(1, "tools/call", texted("send", "after"))).await;
+        reached(&mut reaches, 1, &["after"]).await;
+        release.send("before").unwrap();
+        release.send("after").unwrap();
+        let answer = answer(&mut from).await;
+        assert_eq!(answer["result"], said("after".into(), false));
+        drop(to);
+        assert!(soon(ended).await.unwrap());
+        assert_eq!(soon(from.next_line()).await.unwrap(), None);
+    }
+
+    /// `banda mcp` spoken to over pipes, with the engine `pass` names:
+    /// where a client writes its lines, where it reads the answers, how
+    /// `speak` ended, and what says that the engine's Apps changed.
+    fn spoken(
+        pass: Pass,
+    ) -> (
+        tokio::io::DuplexStream,
+        tokio::io::Lines<BufReader<tokio::io::DuplexStream>>,
+        tokio::task::JoinHandle<bool>,
+        mpsc::UnboundedSender<()>,
+    ) {
+        let (to, input) = tokio::io::duplex(1 << 16);
+        let (output, from) = tokio::io::duplex(1 << 16);
+        let (changes, changed) = mpsc::unbounded_channel();
+        let (mcp, said) = Mcp::new(pass, changed, String::new());
+        let ended = tokio::spawn(async move {
+            let spoke = speak(mcp, said, BufReader::new(input), output);
+            spoke.await.is_ok()
+        });
+        (to, BufReader::new(from).lines(), ended, changes)
+    }
+
+    async fn write(to: &mut tokio::io::DuplexStream, message: Value) {
+        to.write_all(format!("{message}\n").as_bytes())
+            .await
+            .unwrap();
+    }
+
+    /// The next message `banda mcp` wrote.
+    async fn answer(from: &mut tokio::io::Lines<BufReader<tokio::io::DuplexStream>>) -> Value {
+        let line = soon(from.next_line()).await.unwrap().unwrap();
+        serde_json::from_str(&line).unwrap()
+    }
+
+    /// A `ping`'s answer.
+    fn ponged(id: u64) -> Value {
+        json!({ "jsonrpc": "2.0", "id": id, "result": {} })
+    }
+
+    fn asks(id: u64, method: &str, params: Value) -> Value {
+        json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params })
+    }
+
+    #[tokio::test]
+    async fn a_ping_is_answered_while_a_call_waits_and_a_cancelled_call_gets_no_answer() {
+        let (pass, release, _reaches) = holding().await;
+        let (mut to, mut from, ended, _changes) = spoken(pass);
+        write(&mut to, asks(1, "tools/call", texted("send", "slow"))).await;
+        write(&mut to, asks(2, "ping", Value::Null)).await;
+        assert_eq!(answer(&mut from).await, ponged(2));
+
+        let cancelled = json!({ "requestId": 1, "reason": "the turn was stopped" });
+        let cancelled =
+            json!({ "jsonrpc": "2.0", "method": "notifications/cancelled", "params": cancelled });
+        write(&mut to, cancelled).await;
+        write(&mut to, asks(3, "ping", Value::Null)).await;
+        assert_eq!(answer(&mut from).await, ponged(3));
+
+        // The engine's late answer goes to no one, and stdin's end waits
+        // for nothing.
+        release.send("slow").unwrap();
+        drop(to);
+        assert!(soon(ended).await.unwrap());
+        assert_eq!(soon(from.next_line()).await.unwrap(), None);
+    }
+
+    #[tokio::test]
+    async fn a_call_that_waits_as_stdin_closes_is_still_answered() {
+        let (pass, release, _reaches) = holding().await;
+        let (mut to, mut from, ended, _changes) = spoken(pass);
+        write(&mut to, asks(1, "tools/call", texted("send", "late"))).await;
+        drop(to);
+        release.send("late").unwrap();
+        let answer = answer(&mut from).await;
+        assert_eq!(answer["id"], 1);
+        assert_eq!(answer["result"], said("late".into(), false));
+        assert!(soon(ended).await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn changed_tools_are_read_on_the_connection_the_calls_are_on() {
+        let (pass, release, mut reaches) = holding().await;
+        let (mut to, mut from, _ended, changes) = spoken(pass);
+        write(&mut to, asks(1, "initialize", json!({}))).await;
+        assert_eq!(answer(&mut from).await["id"], 1);
+        write(&mut to, asks(2, "tools/call", texted("send", "slow"))).await;
+        reached(&mut reaches, 1, &["tools", "slow"]).await;
+        // An App came or went: its client is told once the tools are read.
+        changes.send(()).unwrap();
+        reached(&mut reaches, 1, &["tools"]).await;
+        let told = answer(&mut from).await;
+        assert_eq!(told["method"], "notifications/tools/list_changed");
+        // The next call follows the one that waits, on its connection.
+        write(&mut to, asks(3, "tools/call", texted("send", "next"))).await;
+        reached(&mut reaches, 1, &["next"]).await;
+        release.send("slow").unwrap();
+        assert_eq!(answer(&mut from).await["id"], 2);
     }
 
     #[tokio::test]
     async fn a_command_the_engine_broke_off_is_asked_again_once_under_the_same_id() {
         let (pass, served) = engine(vec![None, Some(json!("sent"))]).await;
-        let mut mcp = mcp(pass);
-        let call = json!({ "name": "send", "arguments": { "text": "hi" } });
-        let answer = mcp.call(&json!(7), &call).await;
+        let (mcp, answer) = called(pass, 7, texted("send", "hi")).await;
         assert_eq!(answer, Ok(said("sent".into(), false)));
         let command = command_id(&mcp.session, &json!(7));
         assert_eq!(served.await.unwrap(), [command, command]);
@@ -599,9 +1156,8 @@ mod tests {
     #[tokio::test]
     async fn an_engine_that_does_not_answer_again_is_told_by_how_it_broke_off() {
         let (pass, served) = engine(vec![None]).await;
-        let mut mcp = mcp(pass);
-        let call = json!({ "name": "send", "arguments": {} });
-        let (code, words) = mcp.call(&json!(7), &call).await.unwrap_err();
+        let (_mcp, answer) = called(pass, 7, json!({ "name": "send", "arguments": {} })).await;
+        let (code, words) = answer.unwrap_err();
         assert_eq!(code, INTERNAL);
         // Not that nothing listens now: the call may have run.
         assert!(!words.contains("does not answer"), "{words}");
@@ -613,9 +1169,9 @@ mod tests {
         // A `call` keeps no receipt, and a tool with no kind counts as one.
         for name in ["act", "old"] {
             let (pass, served) = engine(vec![None]).await;
-            let mut mcp = mcp(pass);
             let call = json!({ "name": name, "arguments": { "click": "Buy" } });
-            let answer = mcp.call(&json!(7), &call).await.unwrap();
+            let (_mcp, answer) = called(pass, 7, call).await;
+            let answer = answer.unwrap();
             assert_eq!(answer["isError"], true, "{answer}");
             let text = answer["content"][0]["text"].as_str().unwrap();
             assert!(text.starts_with(&format!("{name} may have run")), "{text}");

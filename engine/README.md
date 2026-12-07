@@ -264,6 +264,13 @@ same PR.
   `BANDA_ENGINE`, where the API listens. It is a pipe: MCP on stdio, one
   JSON-RPC message per line, written on `serde_json`, and the engine's API
   on the other side. Its calls name no Project, so they run in the pass's.
+  They go over one connection, in the order they came, and each is
+  answered as the engine ends it: calls sent together do not wait for
+  each other, and `ping` is answered at once. What waited as the engine
+  broke off goes first on the next connection, in the order it was sent.
+  A call its client cancels (`notifications/cancelled`) is let go and
+  gets no answer; what the engine began is not undone (ADR 0173,
+  decision 3).
   Its tools are `projects.tools`, read once as it connects: the module
   methods marked `tool` in their `methods!` tables. A call by a name a
   tool had (`was`) runs that tool, unless another has the name now (ADR
