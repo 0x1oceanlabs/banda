@@ -3008,6 +3008,8 @@ fn rewind(tx: &mut Tx<'_>, author: Participant, turn: TurnId) -> Result<(), Erro
         store::set_evidence(tx.sql(), thread, &back)?;
     }
     store::rewind(tx.sql(), thread, turn, tx.now())?;
+    // A held message whose Question went with those entries is refused.
+    elsewhere::left(tx, thread, true)?;
     emit(tx, author, thread, &Fact::ThreadRewound { thread, turn })?;
     Ok(())
 }

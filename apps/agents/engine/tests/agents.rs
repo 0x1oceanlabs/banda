@@ -7395,6 +7395,9 @@ async fn a_message_from_a_project_not_trusted_waits_for_the_persons_yes() {
         "{title}"
     );
     assert_eq!(note.as_deref(), Some("count"));
+    // One of each Task that writes: the next is refused at once.
+    let more = work.call(agent_a, "agents.send", ask.clone()).await;
+    assert_eq!(more.unwrap_err().code, Code::Conflict);
     let ids: Vec<_> = choices.iter().map(|choice| choice.id.as_str()).collect();
     assert_eq!(ids, ["in", "refuse"]);
 

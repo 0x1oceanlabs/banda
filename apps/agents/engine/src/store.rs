@@ -2565,11 +2565,14 @@ pub fn latest_plan(sql: &Connection, thread: ThreadId) -> Result<Vec<PlanStep>, 
 }
 
 /// Whether the Thread's Agent waits for its Person to answer a Question.
+/// One that asks for a held message (`agents_held`) is Banda's, not its
+/// Agent's.
 pub fn asks(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
     Ok(sql.query_row(
         &format!(
             "SELECT EXISTS (SELECT 1 FROM agents_items
-             WHERE thread = ?1 AND {OPEN_QUESTION} LIMIT 1)"
+             WHERE thread = ?1 AND {OPEN_QUESTION}
+               AND id NOT IN (SELECT item FROM agents_held WHERE thread = ?1) LIMIT 1)"
         ),
         params![thread, open_word()?],
         |row| row.get(0),
@@ -3244,11 +3247,22 @@ pub fn take_held(sql: &Connection, item: ItemId) -> Result<Option<(ThreadId, Hel
         .optional()?)
 }
 
-/// The messages held for `thread`, each with its Question, kept no longer.
-pub fn take_held_of(sql: &Connection, thread: ThreadId) -> Result<Vec<(ItemId, Held)>, Error> {
-    let mut statement =
-        sql.prepare_cached("DELETE FROM agents_held WHERE thread = ?1 RETURNING item, held")?;
-    let held = statement.query_map(params![thread], |row| Ok((row.get(0)?, column(row, 1)?)))?;
+/// The messages held for `thread`, kept no longer: all of them, or with
+/// `gone` only those whose Question is no entry of it any more.
+pub fn take_held_of(sql: &Connection, thread: ThreadId, gone: bool) -> Result<Vec<Held>, Error> {
+    let mut statement = sql.prepare_cached(
+        "DELETE FROM agents_held
+         WHERE thread = ?1 AND (NOT ?2 OR item NOT IN (SELECT id FROM agents_items))
+         RETURNING held",
+    )?;
+    let held = statement.query_map(params![thread, gone], |row| column(row, 0))?;
+    Ok(held.collect::<Result<_, _>>()?)
+}
+
+/// The messages held for `thread`.
+pub fn held_of(sql: &Connection, thread: ThreadId) -> Result<Vec<Held>, Error> {
+    let mut statement = sql.prepare_cached("SELECT held FROM agents_held WHERE thread = ?1")?;
+    let held = statement.query_map(params![thread], |row| column(row, 0))?;
     Ok(held.collect::<Result<_, _>>()?)
 }
 
