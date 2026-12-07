@@ -449,18 +449,16 @@ impl Paired {
         };
         let _changing = self.0.changing.lock().unwrap();
         let host_key = self.host_key_text();
-        let said = {
+        let says = {
             let log = self.0.log.lock().unwrap();
             // The Person's gestures keep the log's other half: a machine
             // whose doors change over and over fills none of it.
-            let room = log.entries().len() < log::DOORS_UNTIL;
-            (log.read().signing())
-                .find(|one| one.key == host_key)
-                .map(|one| one.doors == doors || !room)
+            log.entries().len() < log::DOORS_UNTIL
+                && (log.read().signing()).any(|one| one.key == host_key && one.doors != doors)
         };
-        match said {
-            Some(false) => self.record(None, log::Does::Doors { doors }),
-            _ => Ok(()),
+        match says {
+            true => self.record(None, log::Does::Doors { doors }),
+            false => Ok(()),
         }
     }
 

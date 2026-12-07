@@ -108,9 +108,7 @@ fn on_port(said: &str, https: u16, doors: &[u16]) -> On {
 /// Where the door on loopback `port` is served now; none where Tailscale
 /// is not installed, does not answer in time, or serves no door.
 pub async fn doors(port: u16) -> Vec<String> {
-    (status().await.ok())
-        .map(|said| doors_in(&said, port))
-        .unwrap_or_default()
+    doors_known(port).await.unwrap_or_default()
 }
 
 /// Where the door on loopback `port` is served now, as Tailscale says;
