@@ -46,7 +46,11 @@ the same PR.
   marks as the shell prints them (`marks.rs`): where its prompt stands,
   so a line an Agent wrote is typed there and not before (ADR 0151), and
   when a command ran and ended, with its status (not on macOS's bash
-  3.2, which has no PS0: there only prompts). `shell-integration =
+  3.2, which has no PS0: there only prompts). Under a ble.sh the
+  Person's bashrc attached, as Omarchy's, the marks are added in its
+  hook (`blehook PRECMD`): ble.sh keeps the prompt command it found as
+  it attached and puts it back at each prompt, over what is set after.
+  `shell-integration =
   false` in `terminal.toml` turns it off at the next shell.
 - **It says what calls its Person** (ADR 0161, `terminal.calls`), and
   again as that changes; the window tells them as it does an Agent's
