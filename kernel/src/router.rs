@@ -115,10 +115,6 @@ fn held(own: &str) -> Refusal {
     ))
 }
 
-fn no_method(method: &str) -> Refusal {
-    Refusal::invalid(format!("There is no method \"{method}\"."))
-}
-
 /// The module of `method` as `project` runs it now, and the right its
 /// method `rest` needs there. One the engine runs may be another in a
 /// Project, put in its place while the engine runs and not taken there
@@ -136,9 +132,11 @@ fn served(
     let Some(here) = project.serving(module.name()) else {
         access::decide(participant, right, project.owner(), trusted)?;
         project.available(module.name())?;
-        return Err(no_method(method));
+        return Err(crate::methods::none(method));
     };
-    let right = here.right(rest).ok_or_else(|| no_method(method))?;
+    let right = here
+        .right(rest)
+        .ok_or_else(|| crate::methods::none(method))?;
     Ok((here, right))
 }
 
@@ -373,7 +371,9 @@ impl Kernel {
         )?;
         // As the Project runs it now, which may be another module.
         guest_only(guest, module.guests_reach(rest), method)?;
-        let kind = module.kind(rest).ok_or_else(|| no_method(method))?;
+        let kind = module
+            .kind(rest)
+            .ok_or_else(|| crate::methods::none(method))?;
         let scope = seen(&project, &*module, copy, own_copy.as_deref())?;
         if kind != Kind::Command {
             access::decide(&participant, right, project.owner(), trusted)?;
@@ -558,12 +558,16 @@ impl Kernel {
     /// 0085, decision 12), the method without its prefix, and the right
     /// it needs.
     fn method<'a>(&self, method: &'a str) -> Result<(Arc<dyn Module>, &'a str, Right), Refusal> {
-        let (prefix, rest) = method.split_once('.').ok_or_else(|| no_method(method))?;
+        let (prefix, rest) = method
+            .split_once('.')
+            .ok_or_else(|| crate::methods::none(method))?;
         let runs = self.runs();
         let module = (runs.modules.iter())
             .find(|m| m.name() == prefix || m.was().contains(&prefix))
-            .ok_or_else(|| no_method(method))?;
-        let right = module.right(rest).ok_or_else(|| no_method(method))?;
+            .ok_or_else(|| crate::methods::none(method))?;
+        let right = module
+            .right(rest)
+            .ok_or_else(|| crate::methods::none(method))?;
         Ok((module.clone(), rest, right))
     }
 

@@ -55,19 +55,64 @@ pub trait Reads {
     fn strict(&self) -> bool {
         false
     }
+
+    /// The method asked for, by its whole name, for the words of a
+    /// refusal; empty where it is not known.
+    fn method(&self) -> &str {
+        ""
+    }
 }
 
 /// Reads a method's parameters as `ask` asked: strictly, or passing over
-/// what it does not know.
-pub fn read<T: serde::de::DeserializeOwned>(
+/// what it does not know. A strict read that does not fit says the next
+/// step too: what the method takes (ADR 0171, decision 7).
+pub fn read<T: serde::de::DeserializeOwned + JsonSchema>(
     ask: &impl Reads,
     params: serde_json::Value,
 ) -> Result<T, Refusal> {
-    match ask.strict() {
-        true => crate::decode_strictly(params),
-        false => crate::decode(params),
+    if !ask.strict() {
+        return crate::decode(params);
+    }
+    crate::decode_strictly(params).map_err(|mut refusal| {
+        refusal.message.push_str(&takes::<T>(ask.method()));
+        refusal
+    })
+}
+
+/// What `method` takes, as words after a refusal's: the fields of its
+/// parameters `T`, and where the whole is said.
+fn takes<T: JsonSchema>(method: &str) -> String {
+    let schema = taken(schemars::schema_for!(T));
+    let fields = schema["properties"].as_object();
+    let fields = fields.map(|fields| fields.keys().map(String::as_str).collect::<Vec<_>>());
+    let whole = match method.is_empty() {
+        true => "`banda methods`".to_owned(),
+        false => format!("`banda methods {method}`"),
+    };
+    match fields.as_deref() {
+        Some([]) => " It takes nothing.".to_owned(),
+        Some(fields) => format!(
+            " It takes `{}`: {whole} says the whole.",
+            fields.join("`, `")
+        ),
+        // One of several shapes, which no list of fields says.
+        None => format!(" {whole} says what it takes."),
     }
 }
+
+/// The refusal for a name that is no method.
+pub fn none(method: &str) -> Refusal {
+    Refusal::invalid(format!("{NONE}{method}\"."))
+}
+
+/// Whether `refusal` is [`none`]'s, for the CLI, which says the methods
+/// near the name after it. The words are this file's alone: an engine of
+/// another build that says them otherwise is not known by them.
+pub fn is_none(refusal: &Refusal) -> bool {
+    refusal.code == crate::Code::Invalid && refusal.message.starts_with(NONE)
+}
+
+const NONE: &str = "There is no method \"";
 
 /// The params of a method that takes none. Any JSON reads as it, so a
 /// window may send `{}` or more; a caller that asks strictly, as the CLI,
@@ -401,7 +446,7 @@ macro_rules! methods {
                 $( if name == $crate::methods::bare(stringify!($name)) {
                     return $crate::methods!(@call $kind self ask params $name $params, $answer);
                 } )*
-                Err($crate::Refusal::invalid(format!("There is no method \"{name}\".")))
+                Err($crate::methods::none(name))
             }
 
             #[allow(dead_code, unused_variables)]

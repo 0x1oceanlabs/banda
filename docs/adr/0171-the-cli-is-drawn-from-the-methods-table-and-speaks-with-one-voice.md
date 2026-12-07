@@ -104,10 +104,10 @@ words: that stays.
 7. **A refusal names the next step.** An unknown method says the nearest
    names and `banda methods`; parameters that do not fit say `banda
    methods <name>`.
-   _As step 4 was built:_ `banda call` adds it to the engine's words for
-   any `invalid` refusal, by the code alone, with the fields the method
-   takes: the next step is a command of the CLI's, so the CLI says it,
-   and the window hears the kernel's words as they were.
+   _As step 4 was built:_ the kernel's strict read says the fields the
+   method takes with `banda methods <name>`, so only a caller that asked
+   strictly hears it; the nearest names are `banda call`'s, which has
+   the tables, added to the kernel's words that a name is no method.
 
 ## What it costs
 

@@ -534,4 +534,8 @@ impl crate::methods::Reads for Call {
     fn strict(&self) -> bool {
         self.strict
     }
+
+    fn method(&self) -> &str {
+        &self.method
+    }
 }

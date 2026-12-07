@@ -111,6 +111,10 @@ impl crate::methods::Reads for Own<'_> {
     fn strict(&self) -> bool {
         self.strict
     }
+
+    fn method(&self) -> &str {
+        self.method
+    }
 }
 
 #[derive(Deserialize, TS, schemars::JsonSchema)]

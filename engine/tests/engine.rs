@@ -293,7 +293,8 @@ fn a_script_drives_an_agent_through_the_engine_a_window_started() {
     let unknown = places.call("agents.taks", Some(project), json!({}));
     assert_eq!(refusal(&unknown), "invalid");
     let said = String::from_utf8_lossy(&unknown.stderr).into_owned();
-    assert!(said.contains("agents.task"), "{said}");
+    assert!(said.contains("Near it: agents.task"), "{said}");
+    assert!(said.contains("`banda methods` lists them all."), "{said}");
 
     let file = places.state.join("engine.json");
     let real = std::fs::read_to_string(&file).unwrap();
