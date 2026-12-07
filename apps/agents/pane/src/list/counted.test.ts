@@ -38,6 +38,7 @@ const ADDS: Record<CountedAs, Count[]> = {
   done: ["done", "waiting"],
   woke: ["waiting"],
   held: ["waiting"],
+  waits_on: [],
 }
 
 test("the shared cases are there", () => {

@@ -218,6 +218,7 @@ fn end(
         failure,
         note: store::note(tx.sql(), turn.id)?,
         changed_lines,
+        into_wait: crate::waits::into_wait(tx.sql(), turn.id)?,
     };
     emit(tx, author, turn.thread, &ended)?;
     if state == TurnState::Done {

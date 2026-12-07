@@ -13,6 +13,7 @@ import type { Subagents } from "./Subagents";
 import type { TaskStep } from "./TaskStep";
 import type { ThreadId } from "./ThreadId";
 import type { TurnId } from "./TurnId";
+import type { WaitsOn } from "./WaitsOn";
 
 /**
  * A Thread as a list shows it: what it is, and where its work stands. A
@@ -43,6 +44,12 @@ asking: Array<Asking>,
  * to do. A list shows its first line.
  */
 message?: string, 
+/**
+ * What it waits on (ADR 0159), the first set first: news of each is
+ * told its Agent. With nothing that calls its Person, it stands
+ * Waits on (ADR 0168).
+ */
+waits?: Array<WaitsOn>, 
 /**
  * Its latest Later (ADR 0074), asleep or woken.
  */

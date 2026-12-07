@@ -2367,7 +2367,8 @@ fn banda_status_follow_says_who_works_and_who_waits_until_stdin_closes() {
     assert_eq!(line["build"], running["build"], "{line}");
     assert_eq!(line["channel"], "local", "a checkout's: {line}");
     let calm = json!({
-        "working": 0, "waiting": 0, "asking": 0, "failed": 0, "done": 0, "threads": [],
+        "working": 0, "waiting": 0, "asking": 0, "failed": 0, "done": 0, "waits_on": 0,
+        "threads": [],
     });
     assert_eq!(line["agents"], calm, "{line}");
 

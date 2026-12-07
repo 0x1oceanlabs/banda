@@ -14,7 +14,13 @@
 //!   `wait.ended`. A Task its Agent put off, which waits on nothing
 //!   else, comes back to its Person ([`crate::laters::waited`]).
 //!
-//! It names no other field of the App's, and no kind of its facts.
+//! With a wait the App may give a `label`, what the wait is called where
+//! a Task shows it, as "#595" (ADR 0168, decision 5); a wait on a Task
+//! is called by that Task's title. It names no other field of the App's,
+//! and no kind of its facts.
+//!
+//! A Task that waits on something, and that nothing calls its Person
+//! for, stands Waits on (ADR 0168): [`crate::counts::counted`] says when.
 //!
 //! A Task waits on another Task of its Project the same way, with no fact
 //! between (ADR 0166, decision 5): its Agent asks with `wait`
@@ -38,6 +44,7 @@ use crate::rules::title::{one_line, start};
 use crate::rules::to_thread::IN_A_ROW;
 use crate::{elsewhere, emit, laters, store, writer};
 use banda_kernel::{Error, Participant, Refusal, Tx};
+use rusqlite::Connection;
 
 /// How long news the Agent is told may be, in characters: a notice's
 /// length, less the words that say one stays with the Person.
@@ -54,6 +61,10 @@ const AFTER: &str = "This is Banda's message, not your Person's: Banda watches t
 /// The source of a wait on a Task of this Project: its subject is that
 /// Task's ID.
 pub const TASK: &str = "agents";
+
+/// What a wait on a Task of another Project is called where it shows:
+/// its title is that Project's to say.
+pub const ELSEWHERE: &str = "a Task of another Project";
 
 /// How much of a Task's title its news says, in characters, so what it
 /// replied fits after it.
@@ -73,7 +84,7 @@ pub fn on_task(
     if store::thread(tx.sql(), on)?.is_none() {
         return Err(Refusal::not_found("There is no such Task in this Project.").into());
     }
-    wait(tx, by, thread, TASK, &on.to_string(), true)?;
+    wait(tx, by, thread, (TASK, &on.to_string(), None), true)?;
     store::goes_on(tx.sql(), on)
 }
 
@@ -85,7 +96,7 @@ pub fn on_task_elsewhere(
     thread: ThreadId,
     on: ThreadId,
 ) -> Result<(), Error> {
-    wait(tx, by, thread, TASK, &on.to_string(), true)
+    wait(tx, by, thread, (TASK, &on.to_string(), None), true)
 }
 
 /// A turn of `on`, a Task of another Project, ended, as `news` says, or
@@ -107,7 +118,7 @@ pub fn ended_elsewhere(
     if let Some(news) = news {
         tell(tx, thread, news)?;
     }
-    wait(tx, by, thread, TASK, &subject, false)
+    wait(tx, by, thread, (TASK, &subject, None), false)
 }
 
 /// `turn`, which ran, ended in `state`, for `reason`: each Task that
@@ -141,7 +152,7 @@ pub fn turn_ended(
         if turn.answers() != Some(waiter) {
             tell(tx, waiter, &news)?;
         }
-        wait(tx, by, waiter, TASK, &subject, false)?;
+        wait(tx, by, waiter, (TASK, &subject, None), false)?;
     }
     let asked = match turn.opener {
         Opener::Asked if !watching.is_empty() => {
@@ -162,7 +173,7 @@ pub fn turn_ended(
 pub fn task_gone(tx: &mut Tx<'_>, by: Participant, thread: ThreadId) -> Result<(), Error> {
     let subject = thread.to_string();
     for waiter in store::waiting(tx.sql(), TASK, &subject)? {
-        wait(tx, by, waiter, TASK, &subject, false)?;
+        wait(tx, by, waiter, (TASK, &subject, None), false)?;
     }
     // And the messages held for it are refused.
     elsewhere::left(tx, thread, false)?;
@@ -191,7 +202,10 @@ pub fn heard(tx: &mut Tx<'_>, event: &banda_kernel::Event) -> Result<(), Error> 
         .and_then(|t| t.parse().ok());
     let waits = event.payload["waits"].as_bool();
     match (thread, waits, event.payload["notice"].as_str()) {
-        (Some(thread), Some(waits), _) => wait(tx, by, thread, source, subject, waits),
+        (Some(thread), Some(waits), _) => {
+            let label = event.payload["label"].as_str();
+            wait(tx, by, thread, (source, subject, label), waits)
+        }
         (_, None, Some(news)) => {
             for thread in store::waiting(tx.sql(), source, subject)? {
                 tell(tx, thread, news)?;
@@ -202,34 +216,38 @@ pub fn heard(tx: &mut Tx<'_>, event: &banda_kernel::Event) -> Result<(), Error> 
     }
 }
 
-/// Keeps that `thread` waits on `subject` of `source`'s facts, or `waits`
-/// no longer, and says so: a wait each time it is asked for, so the App
-/// that asked has it as it is kept, and its end once. Nothing in a Task
-/// that is not there.
+/// Keeps that `thread` waits on `subject` of `source`'s facts, called
+/// `label`, or `waits` no longer, and says so: a wait each time it is
+/// asked for, so the App that asked has it as it is kept, and its end
+/// once. Nothing in a Task that is not there.
 fn wait(
     tx: &mut Tx<'_>,
     by: Participant,
     thread: ThreadId,
-    source: &str,
-    subject: &str,
+    (source, subject, label): (&str, &str, Option<&str>),
     waits: bool,
 ) -> Result<(), Error> {
     if store::thread(tx.sql(), thread)?.is_none() {
         return Ok(());
     }
     let now = tx.now();
-    if !store::keep_wait(tx.sql(), thread, source, subject, waits, now)? && !waits {
+    if !store::keep_wait(tx.sql(), thread, (source, subject, label), waits, now)? && !waits {
         return Ok(());
     }
     let (source, subject) = (source.to_owned(), subject.to_owned());
+    let label = label.map(str::to_owned);
     let fact = match waits {
-        true => Fact::WaitSet { source, subject },
+        true => Fact::WaitSet {
+            source,
+            subject,
+            label,
+        },
         false => Fact::WaitEnded { source, subject },
     };
     emit(tx, by, thread, &fact)?;
     // The last it waited on ended: put off by its Agent, it is its
     // Person's again.
-    if !waits && !store::waits(tx.sql(), thread)? {
+    if !waits && store::waits(tx.sql(), thread)?.is_empty() {
         laters::waited(tx, by, thread)?;
     }
     Ok(())
@@ -255,10 +273,7 @@ pub(crate) fn tell(tx: &mut Tx<'_>, thread: ThreadId, says: &str) -> Result<(), 
     let waits = openers
         .iter()
         .any(|&(opener, state)| opener == Opener::Told && state == TurnState::Queued);
-    let in_a_row = openers
-        .iter()
-        .take_while(|&&(opener, _)| opener == Opener::Told)
-        .count();
+    let in_a_row = told_in_a_row(&openers);
     if waits {
         return post(tx, by, thread, says);
     }
@@ -297,6 +312,38 @@ pub(crate) fn tell(tx: &mut Tx<'_>, thread: ThreadId, says: &str) -> Result<(), 
     emit(tx, by, thread, &posted)?;
     writer::make(tx, by, &turn, Event::Queue, None)?;
     Ok(())
+}
+
+/// How many of a Task's `latest` turns, the newest first, Banda opened
+/// in a row by telling its Agent news.
+fn told_in_a_row(latest: &[(Opener, TurnState)]) -> usize {
+    let told = latest
+        .iter()
+        .take_while(|&&(opener, _)| opener == Opener::Told);
+    told.count()
+}
+
+/// Whether `turn` went into a wait, and so calls no one as it ends (ADR
+/// 0168, decision 1). It did when its Person did not open it, or what its
+/// Task waits on was set since it began, and the wait goes on: its Task
+/// waits still, or a turn that is not its Person's waits behind it, as
+/// the news that ends a wait does. It did not when its Person wrote into
+/// it, or when it is the last of the [`IN_A_ROW`] turns Banda tells
+/// without them: that one comes back to its Person.
+/// The list says it of a Task's latest turn, and a turn's end says it.
+pub fn into_wait(sql: &Connection, turn: TurnId) -> Result<bool, Error> {
+    let (thread, opener, waited, waits) = store::turn_waits(sql, turn)?;
+    if opener.by_person() && !waited {
+        return Ok(false);
+    }
+    let latest = store::latest_openers(sql, thread, IN_A_ROW)?;
+    let behind = latest
+        .iter()
+        .any(|&(opener, state)| state == TurnState::Queued && !opener.by_person());
+    if !(waits || behind) || told_in_a_row(&latest) >= IN_A_ROW {
+        return Ok(false);
+    }
+    Ok(!store::person_joined(sql, thread, turn)?)
 }
 
 /// `says` as one line of [`NEWS`] characters at most, cut with "…": news

@@ -49,6 +49,17 @@ _decided_.
    and the Agent ends its turn with nothing more to wait on, that turn is
    Done as any other, and calls.
 
+   A turn that ended is silent only when it went into the wait: a turn
+   the Person did not open (Banda's news, another Agent's message, the
+   Task by itself), or one during which a wait was set. A turn the Person
+   opened in a Task that waited already, or wrote into while it ran, is
+   their own exchange: it calls as Done, and once they have seen it the
+   Task stands Waits on again. Until decision 6 is built, the last of
+   ADR 0159's ten turns in a row that Banda opened calls as Done too, so
+   a chain that does not end still reaches the Person (_added as step 2
+   was built_: the engine says it of a turn, as `latest.into_wait` on the
+   list entry and on the turn's end).
+
 2. **The word is "Waits on"** (_decided_), always with what it waits on:
    "Waits on #2365", "Waits on Accounts, step 1". "Waiting" keeps its one
    meaning, Your turn (ADR 0098, decision 26): the bar's count of what
@@ -124,11 +135,15 @@ _decided_.
 ## Steps
 
 1. **This ADR.**
-2. **The engine**: the label and the deadline on a wait, the waits on the
+2. **The engine** (_built_): the label on a wait, the waits on the
    Task's list entry, Waits on in `counted` and `banda status`, its cases
    in `counted.json`; the watch's turn no longer calls. `wait(task)` is
    built on this road by ADR 0166's work.
-3. **A mock** of the sidebar's Waits on: where it stands, its Mark, its
-   words; then **the window** after Roma's choice.
-4. **The end of a wait**: the deadline, the "Woke" line and why; the
-   skill's and the news' words of decision 7.
+3. **A mock** of the sidebar's Waits on, then **the window** (_built_).
+   Roma's choice, 2026-12-06: it stands on the Working shelf, after what
+   works, with Later's sleeping Mark; where the card's time is, it says
+   what it waits on, and a card of more lines says "Waits on #2365" on
+   its second. The shelf's count is of what works; with nothing at work
+   its heading is "Waits on".
+4. **The end of a wait**: the deadline of decision 6, the "Woke" line and
+   why; the skill's and the news' words of decision 7.

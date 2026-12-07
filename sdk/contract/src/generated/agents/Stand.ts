@@ -3,4 +3,4 @@
 /**
  * Where a Task stands.
  */
-export type Stand = "turn" | "open" | "working" | "later" | "archived";
+export type Stand = "turn" | "open" | "working" | "waits_on" | "later" | "archived";

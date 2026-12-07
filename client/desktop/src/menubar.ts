@@ -108,6 +108,8 @@ export function rowIconOf(
   state: CountedAs,
   platform: NodeJS.Platform
 ): Icon | null {
+  // What waits on a fact calls no one: no mark in colour.
+  if (state === "waits_on") return null
   if (state !== "working") return { file: `row-${state}.png`, template: false }
   return platform === "darwin"
     ? { file: "row-workingTemplate.png", template: true }
@@ -140,6 +142,7 @@ const STATE_WORDS: Record<CountedAs, string> = {
   done: "Done",
   woke: "Woke",
   held: "Waits for you",
+  waits_on: "Waits on",
 }
 
 /** The longest title a row shows whole. */
@@ -176,9 +179,15 @@ export function menuOf(
   } else if (agents) {
     let heading: string | undefined
     for (const one of agents.threads) {
-      const now = one.state === "working" ? "Working" : "Your turn"
+      // What waits on a fact, and not on its Person, goes last, under a
+      // heading of its own (ADR 0168).
+      const [now, count] =
+        one.state === "working"
+          ? ["Working", agents.working]
+          : one.state === "waits_on"
+            ? [STATE_WORDS.waits_on, agents.waits_on]
+            : ["Your turn", agents.waiting]
       if (now !== heading) {
-        const count = now === "Working" ? agents.working : agents.waiting
         items.push(
           mac
             ? { kind: "heading", label: now }
@@ -186,7 +195,11 @@ export function menuOf(
         )
       }
       heading = now
-      const state = STATE_WORDS[one.state]
+      // What it waits on, as its row in the sidebar says it: "#595".
+      const state =
+        one.state === "waits_on" && one.calls
+          ? `${STATE_WORDS.waits_on} ${cut(one.calls)}`
+          : STATE_WORDS[one.state]
       items.push({
         kind: "thread",
         ...(mac
