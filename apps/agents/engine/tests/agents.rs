@@ -1700,6 +1700,29 @@ async fn a_listed_task_says_what_it_waits_on_and_whether_its_turn_went_into_the_
     );
 }
 
+/// A wait lasts its time with no news (ADR 0168, decision 6): then it
+/// ends, and its Agent is told so in a turn Banda opens, to report to its
+/// Person, for the Task waits on nothing more. The fake agent goes on
+/// waiting at these words, so the turn is only seen to begin.
+#[tokio::test]
+async fn a_wait_that_lasted_its_time_with_no_news_ends_and_its_agent_reports() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (thread, _) = world.finish(None, "hello").await;
+    let pull = "https://github.com/acme/app/pull/7";
+    let wait = json!({
+        "subject": pull, "thread": thread, "waits": true, "label": "#7", "lasts": 300,
+    });
+    world.call(world.person(), "pulls.say", wait).await.unwrap();
+    world.until(&thread, |v| v.turns.len() == 2).await;
+    let told = world.events_of(&thread, "notice.posted").await;
+    let said = told[0]["text"].as_str().unwrap();
+    assert!(said.starts_with("No news of #7 for"), "{said}");
+    assert!(said.contains("waits on nothing more"), "{said}");
+    assert_eq!(world.events_of(&thread, "wait.ended").await.len(), 1);
+    assert!(world.listed(&thread).await.waits.is_empty());
+}
+
 /// A Task its Agent put off while it waits (ADR 0159): news still opens
 /// its Agent's turn, and it sleeps on; as the last thing it waits on
 /// ends, it comes back to its Person. One its Person put off sleeps on.

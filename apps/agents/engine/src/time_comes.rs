@@ -4,10 +4,13 @@
 //! the same waking, and one put off to go on by itself (decision 8) sends
 //! its failed turn again. A time that passed while the engine was off
 //! comes as it starts, with the moment it was due.
+//!
+//! The same clock ends a wait that lasted its time with no news (ADR
+//! 0168, decision 6; `waits::overdue`).
 
 use crate::model::{ThreadId, Wake, Woke};
 use crate::rules::later::asleep;
-use crate::store;
+use crate::{store, waits};
 use banda_kernel::{Error, EventFilter, Listener, Tx, now_ms};
 use std::time::Duration;
 
@@ -16,13 +19,18 @@ use std::time::Duration;
 /// in the log holds.
 pub const LISTENER: &str = "laters";
 
-/// The facts that may bring a nearer time: a new Later, and a Thread
-/// that came with its Later from another Project (ADR 0098, decision 14).
+/// The facts that may bring a nearer time: a new Later, a Thread that
+/// came with its Later from another Project (ADR 0098, decision 14), and
+/// a new wait.
 pub fn put_off() -> EventFilter {
     EventFilter {
         module: Some("agents".into()),
         subject: None,
-        kinds: Some(vec!["thread.later".into(), "thread.arrived".into()]),
+        kinds: Some(vec![
+            "thread.later".into(),
+            "thread.arrived".into(),
+            "wait.set".into(),
+        ]),
     }
 }
 
@@ -48,6 +56,23 @@ pub async fn watch(mut heard: Listener) {
                 tracing::warn!(%error, "a put-off Task did not wake at its time");
             }
         }
+        // And each wait that lasted its time with no news ends (ADR
+        // 0168, decision 6), on the same clock.
+        let ends = project
+            .read(store::wait_ends)
+            .await
+            .unwrap_or_else(|error| {
+                tracing::warn!(%error, "when the waits end was not read");
+                Vec::new()
+            });
+        for &(thread, at) in &ends {
+            if at > now {
+                continue;
+            }
+            if let Err(error) = project.write(move |tx| waits::overdue(tx, thread)).await {
+                tracing::warn!(%error, "a wait that lasted its time did not end");
+            }
+        }
         drop(project);
         if let Some(seq) = woken.take()
             && let Err(error) = heard.ack_through(seq).await
@@ -56,7 +81,8 @@ pub async fn watch(mut heard: Listener) {
         }
         // Until the next one's time, a new Later, or a minute: a timer
         // stops while the machine sleeps, and the wall clock does not.
-        let next = waiting.iter().map(|&(_, at)| at - now).min();
+        let later = waiting.iter().chain(&ends).map(|&(_, at)| at - now);
+        let next = later.filter(|&ms| ms > 0).min();
         let wait = next.map_or(LOOK, |ms| LOOK.min(Duration::from_millis(ms as u64)));
         match tokio::time::timeout(wait, heard.next()).await {
             Ok(Ok(Some(event))) => woken = Some(event.seq),
