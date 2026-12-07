@@ -25,6 +25,7 @@ ts-rs.workspace = true
 
 [dev-dependencies]
 banda-environments = { path = "../../../platform/environments" }
+tracing-subscriber.workspace = true
 
 [lints]
 workspace = true
