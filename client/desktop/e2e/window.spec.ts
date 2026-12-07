@@ -2665,9 +2665,11 @@ test("what the Agent does by itself shows in a turn of its own", async () => {
   await expect(thread.getByText("The task finished.")).toBeVisible()
   await expect(thread.getByText(/^Working for \d+s$/)).toBeVisible()
   await composer.fill("and this")
-  // A message sent now reaches the Agent in its own turn too: it takes
-  // none, so one goes as a turn of its own, which takes it over.
-  await expect(thread.getByRole("button", { name: "Steer" })).toBeVisible()
+  // A message reaches the Agent in its own turn too: it takes none, so
+  // one goes as a turn of its own, which takes it over, sent now or
+  // queued, and Send says so (ADR 0170).
+  const send = thread.getByRole("button", { name: "Send", exact: true })
+  await expect(send).toHaveAttribute("title", /takes over at once/)
   await page.screenshot({ path: "test-results/18-by-itself.png" })
   await composer.press("Enter")
   await expect(thread.getByText("You said: and this")).toBeVisible()
