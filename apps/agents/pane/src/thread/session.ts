@@ -736,12 +736,9 @@ export function useThreadSession({
     draft,
     /** What the Person sent, for ↑ in the composer. */
     history: () => (state ? sent(state) : []),
-    /** Whether a message sent now goes into the turn that runs. */
-    steering: inQueue.steering,
     images,
     findFiles,
     keep,
-    waits: inQueue.waits,
     asking,
     planned,
     send: async (text: string, images: Image[], steer: boolean) =>
@@ -807,9 +804,7 @@ export function useThreadSession({
                 { project, once: true }
               )
               .then((answer) => answer.files ?? null),
-    queue: inQueue.actions,
-    /** Opens the last waiting message to edit, from ↑ in the composer. */
-    editLast: inQueue.editLast,
+    ...inQueue,
   }
 }
 
