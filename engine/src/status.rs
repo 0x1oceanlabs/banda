@@ -159,7 +159,7 @@ pub async fn status(places: &Places, follow: bool, with_parent: bool) -> Result<
     if follow {
         return follow_status(places, with_parent).await;
     }
-    println!("{}", status_line(places, pass).await?);
+    crate::say!("{}", status_line(places, pass).await?);
     Ok(())
 }
 

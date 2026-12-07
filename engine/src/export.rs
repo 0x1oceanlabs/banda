@@ -127,7 +127,7 @@ impl Out {
                 if let Some((_, mut last)) = open {
                     last.flush()?;
                 }
-                println!("{}", json!({ "folder": folder, "done": done }));
+                crate::say!("{}", json!({ "folder": folder, "done": done }));
                 Ok(())
             }
         }

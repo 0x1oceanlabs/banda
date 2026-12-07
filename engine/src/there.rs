@@ -307,7 +307,7 @@ pub async fn pair(places: &Places, name: &str) -> Result<(), Failure> {
     let bytes = serde_json::to_vec_pretty(&all).map_err(Failure::broken)?;
     banda_kernel::host::write_private(&places.state.join("cli-hosts.json"), &bytes)
         .map_err(Failure::broken)?;
-    println!(
+    crate::say!(
         "{}",
         json!({ "ok": { "machine": name, "device": now.device, "host_key": now.host_key } })
     );

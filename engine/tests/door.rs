@@ -91,9 +91,13 @@ impl Engine {
     /// printed, as JSON.
     fn refused(&self, args: &[&str]) -> Value {
         let output = banda(&self.dir, args).output().unwrap();
-        let said = String::from_utf8_lossy(&output.stdout);
-        assert!(!output.status.success(), "banda {args:?}: {said}");
-        serde_json::from_str(said.trim()).unwrap()
+        assert!(!output.status.success(), "banda {args:?}: {output:?}");
+        // `devices` says its refusal on stdout, as another machine's
+        // `banda pair` reads it; any other command on stderr.
+        match serde_json::from_slice(&output.stdout) {
+            Ok(said) => said,
+            Err(_) => refusal(&output.stderr),
+        }
     }
 
     fn door(&self) -> u64 {
@@ -212,6 +216,15 @@ fn get(port: u64, path: &str, headers: &str) -> (String, String) {
         head.lines().next().unwrap_or_default().to_owned(),
         body.to_owned(),
     )
+}
+
+/// The refusal a command said on stderr, its one line of JSON (ADR 0171,
+/// decision 5), or null when it said none.
+fn refusal(stderr: &[u8]) -> Value {
+    let said = String::from_utf8_lossy(stderr);
+    let line = said.lines().rev().find(|line| line.starts_with('{'));
+    line.and_then(|line| serde_json::from_str(line).ok())
+        .unwrap_or(Value::Null)
 }
 
 #[test]
@@ -681,7 +694,12 @@ fn the_cli_pairs_by_its_ssh_login_and_acts_on_another_machine_as_a_device_of_its
         let output = banda(&here, args).env("PATH", &path).output().unwrap();
         let said = String::from_utf8_lossy(&output.stdout).trim().to_owned();
         let erred = String::from_utf8_lossy(&output.stderr).into_owned();
-        let value: Value = serde_json::from_str(&said).unwrap_or(Value::Null);
+        // `status` says its refusal on stdout, as another machine's window
+        // reads it; any other command on stderr.
+        let value: Value = match serde_json::from_str(&said) {
+            Ok(value) => value,
+            Err(_) => refusal(&output.stderr),
+        };
         (output.status.success(), value, erred)
     };
 

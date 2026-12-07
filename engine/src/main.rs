@@ -19,8 +19,8 @@
 //!   no engine: the look is this machine's.
 //! - `banda account` discovers, connects and manages Accounts through the
 //!   engine, with the caller's pass (ADR 0104), as filters: the result
-//!   alone on stdout, a list one JSON object a line, IDs on stdin for `-`,
-//!   a refusal on stderr (ADR 0108, decision 3).
+//!   alone on stdout, a list one JSON object a line, IDs on stdin for `-`
+//!   (ADR 0108, decision 3).
 //! - `banda machine` prints what this machine is called and drawn by, its
 //!   name and icon, as its engine says them to every window.
 //! - `banda --version` prints which Banda this is, its app's name, then
@@ -46,10 +46,11 @@
 //! - `banda mcp` speaks MCP on stdio for an Agent in a Thread: the agents
 //!   module hands it to each session, with the Agent's pass (ADR 0019).
 //!
-//! When the engine refuses (the call, the hello or the follow), the CLI
-//! prints `{"error": {"code", "message"}}` and exits 1. When no engine
-//! answers, or the program cannot do its part, it says so on stderr and
-//! exits 2. `banda start --with-parent` run over ssh for another machine's
+//! What a command prints and how it ends is `said.rs`'s (ADR 0171,
+//! decisions 5 and 6): the result alone on stdout; a refusal of the engine
+//! (the call, the hello or the follow) on stderr as `{"error": {"code",
+//! "message"}}`, with the exit code of its code; 2 when the program cannot
+//! do its part, and 69 when no engine answers. `banda start --with-parent` run over ssh for another machine's
 //! window exits 75 while no engine runs where it starts none: a Mac with
 //! nobody logged in at its screen, or where the engine would be that
 //! window's child off Linux; or once the Mac's job stops as the Person
@@ -72,6 +73,7 @@ mod devices;
 mod export;
 mod fence;
 mod files;
+mod log;
 mod mcp;
 mod modules;
 mod moving;
@@ -82,6 +84,7 @@ mod problems;
 mod quit;
 mod reach;
 mod run;
+mod said;
 mod serve;
 mod service;
 mod status;
@@ -93,9 +96,9 @@ use banda_kernel::{CommandId, EventFilter, ProjectId, Refusal};
 use clap::{Parser, Subcommand};
 use client::Client;
 use places::Places;
+pub use said::Failure;
 use serde_json::{Value, json};
 use std::ffi::OsString;
-use std::fmt::Display;
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -389,7 +392,8 @@ enum Command {
     /// does: `banda act overview.toggle` shows the Overview. `banda keys`
     /// lists every action, what it takes and the scope it works in: an
     /// action of a scope runs for the Pane in focus. It prints what the
-    /// engine said as one JSON line, and exits 1, saying why, for an
+    /// engine said as one JSON line, and says why on stderr, with the exit
+    /// code of the refusal, for an
     /// action Banda has not, args it does not take, and a window that is
     /// not open or does not run it.
     Act {
@@ -473,6 +477,21 @@ enum Command {
         #[arg(last = true)]
         program: Vec<OsString>,
     },
+}
+
+impl Command {
+    /// What another machine's window, or its `banda pair`, runs here over
+    /// ssh, and reads: it ends as it always did
+    /// ([`Failure::exit_on_the_wire`]).
+    fn on_the_wire(&self) -> bool {
+        matches!(
+            self,
+            Command::Start { .. }
+                | Command::Status { .. }
+                | Command::Stop { .. }
+                | Command::Devices { .. }
+        )
+    }
 }
 
 #[derive(Subcommand)]
@@ -674,90 +693,8 @@ async fn browser_setup(places: &Places) -> Result<(), Failure> {
     }
     let chromium = banda_browser::chromium::Chromium::of(&places.data);
     let program = (chromium.setup(|line| eprintln!("{line}")).await).map_err(Failure::Broken)?;
-    println!("Banda's browser for Agents is ready: {}", program.display());
+    crate::say!("Banda's browser for Agents is ready: {}", program.display());
     Ok(())
-}
-
-/// Why the program did not do its job, and how it exits.
-pub enum Failure {
-    /// The engine, or the CLI before it, refused: JSON on stdout, exit 1;
-    /// on stderr for a filter, whose stdout holds only its result (ADR
-    /// 0108, decision 3).
-    Refused(Refusal),
-    /// No engine answers, or this program could not do its part: plain
-    /// words on stderr, exit 2.
-    Broken(String),
-    /// Nothing to do yet, for a caller that tries again later: plain words
-    /// on stderr, exit 75, sysexits' `EX_TEMPFAIL`. Only `banda start
-    /// --with-parent` over ssh says it, while no engine runs where it
-    /// starts none, as on a Mac with nobody logged in at its screen, or
-    /// once the Mac's job stops as the Person logs out at its screen.
-    Later(String),
-    /// The engine stopped as it was asked to, but not by Quit Banda: plain
-    /// words on stderr, exit 3. Only `banda start --with-parent` for a
-    /// window here says it: that window stays, says the engine is stopped,
-    /// and starts it again when the Person says (ADR 0124, decision 9).
-    Stopped(String),
-}
-
-impl Failure {
-    pub fn broken(error: impl Display) -> Failure {
-        Failure::Broken(error.to_string())
-    }
-
-    /// What went wrong, in plain words.
-    pub fn words(self) -> String {
-        match self {
-            Failure::Refused(refusal) => refusal.message,
-            Failure::Broken(words) | Failure::Later(words) | Failure::Stopped(words) => words,
-        }
-    }
-
-    /// A command that broke off may have run: say how to repeat it safely.
-    fn cut_short(self, command: CommandId) -> Failure {
-        match self {
-            Failure::Broken(words) => Failure::Broken(format!(
-                "{words} The call may have run: repeat it safely with --command {command}"
-            )),
-            refused => refused,
-        }
-    }
-
-    /// A refusal as the CLI prints it.
-    pub fn said(refusal: &Refusal) -> Value {
-        json!({ "error": refusal })
-    }
-
-    /// Ends the program.
-    fn exit(self) -> ExitCode {
-        self.end(false)
-    }
-
-    /// Ends the program; a `filter`'s refusal goes to stderr.
-    fn end(self, filter: bool) -> ExitCode {
-        match self {
-            Failure::Refused(refusal) if filter => {
-                eprintln!("{}", Failure::said(&refusal));
-                ExitCode::FAILURE
-            }
-            Failure::Refused(refusal) => {
-                println!("{}", Failure::said(&refusal));
-                ExitCode::FAILURE
-            }
-            Failure::Broken(words) => {
-                eprintln!("banda: {words}");
-                ExitCode::from(2)
-            }
-            Failure::Later(words) => {
-                eprintln!("banda: {words}");
-                ExitCode::from(75)
-            }
-            Failure::Stopped(words) => {
-                eprintln!("banda: {words}");
-                ExitCode::from(3)
-            }
-        }
-    }
 }
 
 fn main() -> ExitCode {
@@ -779,7 +716,7 @@ fn main() -> ExitCode {
             let refusal = Refusal::invalid(
                 "banda --host does status, call and follow on another machine; nothing was done.",
             );
-            return Failure::Refused(refusal).end(false);
+            return Failure::Refused(refusal).exit();
         }
         there::set(machine);
     }
@@ -807,6 +744,7 @@ fn main() -> ExitCode {
         Command::Modules { unstable } => return print_modules(unstable),
         _ => {}
     }
+    let wire = cli.command.on_the_wire();
     // How this Banda runs its engine, for `banda start`.
     let way = match cli.command {
         Command::Start { .. } => Some(service::way_here()),
@@ -832,12 +770,11 @@ fn main() -> ExitCode {
     // launchd's job logs to its file alone: its stderr is a file of
     // launchd's that never starts again.
     let job = matches!(cli.command, Command::Serve { job: true, .. });
-    logging(serving.map(|places| places.logs().join("engine.log")), !job);
+    log::start(serving.map(|places| places.logs().join("engine.log")), !job);
     let runtime = || tokio::runtime::Runtime::new().map_err(Failure::broken);
-    // `banda account`, `banda secret` and `banda harness` keep stdout for
-    // results alone; the rest of `banda` follows as its own change (ADR
-    // 0108, decision 3).
-    let filter = matches!(
+    // `banda account`, `banda secret` and `banda harness` may follow a
+    // sign-in, which reads stdin.
+    let reads_stdin = matches!(
         cli.command,
         Command::Account { .. } | Command::Secret { .. } | Command::Harness { .. }
     );
@@ -857,7 +794,7 @@ fn main() -> ExitCode {
             // A filter that follows a sign-in reads stdin for its codes:
             // that read, which no line may ever end, holds back no filter
             // that is done.
-            if filter {
+            if reads_stdin {
                 runtime.shutdown_background();
             }
             done
@@ -872,7 +809,8 @@ fn main() -> ExitCode {
     };
     match done {
         Ok(()) => ExitCode::SUCCESS,
-        Err(failure) => failure.end(filter),
+        Err(failure) if wire => failure.exit_on_the_wire(),
+        Err(failure) => failure.exit(),
     }
 }
 
@@ -928,78 +866,6 @@ fn parse() -> Cli {
     Cli::from_arg_matches(&matches).unwrap_or_else(|error| error.exit())
 }
 
-/// The log, on stderr unless not `to_stderr`, and for the engine in `file`
-/// too, which starts again past [`LOG_MOST`], the one before kept beside
-/// it.
-fn logging(file: Option<PathBuf>, to_stderr: bool) {
-    use tracing_subscriber::layer::SubscriberExt;
-    use tracing_subscriber::util::SubscriberInitExt;
-    use tracing_subscriber::{EnvFilter, fmt};
-    let filter = EnvFilter::try_from_env("BANDA_LOG").unwrap_or_else(|_| "info".into());
-    let kept = file.and_then(|path| match Rolling::open(path.clone()) {
-        Ok(log) => Some(
-            fmt::layer()
-                .with_ansi(false)
-                .with_writer(std::sync::Mutex::new(log)),
-        ),
-        Err(error) => {
-            eprintln!("banda: {}: {error}", path.display());
-            None
-        }
-    });
-    let stderr = to_stderr.then(|| fmt::layer().with_writer(std::io::stderr));
-    tracing_subscriber::registry()
-        .with(filter)
-        .with(stderr)
-        .with(kept)
-        .init();
-}
-
-/// The most a log grows to before it starts again.
-const LOG_MOST: u64 = 4 << 20;
-
-/// A log file for this user alone that, past [`LOG_MOST`], is kept as
-/// `<name>.1.log` and starts again, as it opens and while it runs.
-struct Rolling {
-    path: PathBuf,
-    file: std::fs::File,
-    size: u64,
-}
-
-impl Rolling {
-    fn open(path: PathBuf) -> std::io::Result<Rolling> {
-        let file = banda_problems::append_private(&path)?;
-        let size = file.metadata()?.len();
-        let mut log = Rolling { path, file, size };
-        if log.size > LOG_MOST {
-            log.roll()?;
-        }
-        Ok(log)
-    }
-
-    fn roll(&mut self) -> std::io::Result<()> {
-        banda_kernel::host::rename(&self.path, &self.path.with_extension("1.log"))?;
-        self.file = banda_problems::append_private(&self.path)?;
-        self.size = 0;
-        Ok(())
-    }
-}
-
-impl std::io::Write for Rolling {
-    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        if self.size > LOG_MOST {
-            self.roll()?;
-        }
-        let written = self.file.write(bytes)?;
-        self.size += written as u64;
-        Ok(written)
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        self.file.flush()
-    }
-}
-
 async fn run(command: Command, places: Places) -> Result<(), Failure> {
     match command {
         Command::Serve {
@@ -1040,7 +906,7 @@ async fn run(command: Command, places: Places) -> Result<(), Failure> {
             let mut client = Client::connect(&places).await?.in_copy(copy);
             let command = command.unwrap_or_default();
             let answer = client.call(&method, project, command, params).await?;
-            println!("{}", json!({ "ok": answer }));
+            crate::say!("{}", json!({ "ok": answer }));
             Ok(())
         }
         Command::Project {
@@ -1175,7 +1041,9 @@ async fn run(command: Command, places: Places) -> Result<(), Failure> {
                 })?,
             };
             client
-                .follow(project, after, filter, |event| println!("{}", json!(event)))
+                .follow(project, after, filter, |event| {
+                    crate::say!("{}", json!(event))
+                })
                 .await
         }
     }
@@ -1192,7 +1060,7 @@ async fn print_call(
         .await?
         .call(method, project, command, params)
         .await?;
-    println!("{}", json!({ "ok": answer }));
+    crate::say!("{}", json!({ "ok": answer }));
     Ok(())
 }
 
@@ -1242,7 +1110,7 @@ async fn update(places: &Places, asked: Update) -> Result<(), Failure> {
         let found = client
             .call("updates.check", None, CommandId::new(), json!({}))
             .await?;
-        println!("{found}");
+        crate::say!("{found}");
     }
     if let Some(version) = &asked.version {
         let taken = client
@@ -1253,13 +1121,13 @@ async fn update(places: &Places, asked: Update) -> Result<(), Failure> {
                 json!({ "version": version }),
             )
             .await?;
-        println!("{taken}");
+        crate::say!("{taken}");
     }
     if asked.later {
         let state = client
             .call("updates.later", None, CommandId::new(), json!({}))
             .await?;
-        println!("{state}");
+        crate::say!("{state}");
     }
     if asked.now {
         let mut force = asked.force;
@@ -1291,7 +1159,7 @@ async fn update(places: &Places, asked: Update) -> Result<(), Failure> {
                 json!({ "force": force, "wait": asked.wait }),
             )
             .await?;
-        println!("{moving}");
+        crate::say!("{moving}");
     }
     if acts {
         return Ok(());
@@ -1301,7 +1169,7 @@ async fn update(places: &Places, asked: Update) -> Result<(), Failure> {
     loop {
         match client.heard().await? {
             banda_kernel::api::EngineFrame::Piece { stream: of, data } if of == stream => {
-                println!("{data}");
+                crate::say!("{data}");
                 if !follow {
                     return Ok(());
                 }
@@ -1330,10 +1198,10 @@ async fn machine(places: &Places, json: bool) -> Result<(), Failure> {
     };
     let said = json!(named);
     if json {
-        println!("{said}");
+        crate::say!("{said}");
     } else {
         let icon = said["icon"].as_str().unwrap_or_default();
-        println!("{}\t{icon}", named.name);
+        crate::say!("{}\t{icon}", named.name);
     }
     Ok(())
 }
@@ -1414,7 +1282,7 @@ fn through_the_engine(method: &str, params: Value) -> Option<ExitCode> {
     Some(match done {
         Ok(said) => {
             if let Some(said) = said.as_str() {
-                println!("{said}");
+                crate::say!("{said}");
             }
             ExitCode::SUCCESS
         }
@@ -1460,7 +1328,7 @@ fn settings(what: SettingsCommand) -> ExitCode {
         SettingsCommand::Get { file, key } => {
             match apps::SETTINGS.get(&places, &file, key.as_deref()) {
                 Ok(said) => {
-                    println!("{said}");
+                    crate::say!("{said}");
                     ExitCode::SUCCESS
                 }
                 Err(why) => Failure::Refused(Refusal::invalid(why)).exit(),
@@ -1556,7 +1424,7 @@ fn keys(what: Option<KeysCommand>, json: bool) -> ExitCode {
         }
         KeysCommand::Mod { keys } => banda_keys::set_mod(settings, config, &SetMod { keys }),
     };
-    report_done(done.map(|said| println!("{said}")))
+    report_done(done.map(|said| crate::say!("{said}")))
 }
 
 /// An action as `banda keys` prints it: its id, its keys, mine marked
@@ -1615,7 +1483,7 @@ fn look(what: Option<LookCommand>, follow: bool) -> ExitCode {
             // lines point, as the engine writes them as it starts.
             let schemas = places.config.join("schemas");
             if let Err(error) = apps::SETTINGS.export(&schemas) {
-                eprintln!("banda: {}: {error}", schemas.display());
+                said::aside(format_args!("{}: {error}", schemas.display()));
             }
             // The modules' files come with the look: the window reads the
             // browser's and the agents', and shows what is wrong in each.

@@ -109,7 +109,7 @@ pub async fn app(places: &Places, what: AppCommand) -> Result<(), Failure> {
         AppCommand::New { id } => {
             let folder = std::path::absolute(&id).map_err(Failure::broken)?;
             banda_apps::new::write(&folder, &id).map_err(Failure::Refused)?;
-            println!("{}", json!({ "folder": folder }));
+            crate::say!("{}", json!({ "folder": folder }));
         }
         AppCommand::Check { folder } => {
             let app = banda_apps::folder::Folder::check(&folder).map_err(Failure::Refused)?;
@@ -120,7 +120,7 @@ pub async fn app(places: &Places, what: AppCommand) -> Result<(), Failure> {
                 "tools": tools,
                 "steps": app.migrations.len(),
             });
-            println!("{read}");
+            crate::say!("{read}");
         }
         AppCommand::Install {
             from,
@@ -156,7 +156,7 @@ pub async fn app(places: &Places, what: AppCommand) -> Result<(), Failure> {
                     let _ = std::fs::remove_dir_all(written);
                 }
             }
-            println!("{}", installed?);
+            crate::say!("{}", installed?);
         }
         AppCommand::Set { id, name, value } => {
             let value = match value {
@@ -164,7 +164,7 @@ pub async fn app(places: &Places, what: AppCommand) -> Result<(), Failure> {
                 None => std::io::read_to_string(std::io::stdin()).map_err(Failure::broken)?,
             };
             let set = json!({ "id": id, "name": name, "value": value });
-            println!("{}", call(places, "apps.set", set).await?);
+            crate::say!("{}", call(places, "apps.set", set).await?);
         }
         AppCommand::Update { id, settings } => {
             // The same repository, branch and folder, installed again.
@@ -188,12 +188,12 @@ pub async fn app(places: &Places, what: AppCommand) -> Result<(), Failure> {
                 "settings": given(settings)?,
             });
             let installed = call(places, "apps.install", again).await?;
-            println!("{installed}");
+            crate::say!("{installed}");
         }
         AppCommand::List => {
             let listed = call(places, "apps.installed", json!({})).await?;
             for app in listed.as_array().into_iter().flatten() {
-                println!("{app}");
+                crate::say!("{app}");
             }
         }
         AppCommand::Remove { id } => {

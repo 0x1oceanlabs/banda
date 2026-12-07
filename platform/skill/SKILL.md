@@ -383,7 +383,10 @@ banda account remove codex-work
 
 Each command is a filter: stdout holds only its result, one JSON value a
 line, and nothing for a change that answers nothing. A refusal goes to
-stderr as `{"error": {"code", "message"}}` and exits 1. `list` narrows by
+stderr as `{"error": {"code", "message"}}`, and the exit code says why: 4
+`not_found`, 5 `forbidden`, 6 `conflict`, 7 `may_have_run`, 1 any other;
+so it is for every `banda` command but `start`, `status`, `stop` and
+`devices`, which say it on stdout and exit 1. `list` narrows by
 `--of`, `--kind`, `--enabled`/`--disabled` and `--role default|fallback`;
 `--field` prints one field of each. `status`, `enable`, `disable` and
 `remove` take `-` for IDs on stdin, bare or as `list`'s lines: each is

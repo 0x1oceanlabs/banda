@@ -30,7 +30,7 @@ pub async fn open(
     if Pass::from_env()?.is_some() {
         let params = json!({ "kind": "files.tree", "args": args });
         let opened = (client.call("workspaces.open_pane", None, CommandId::new(), params)).await?;
-        println!("{}", json!({ "ok": opened }));
+        crate::say!("{}", json!({ "ok": opened }));
         return Ok(());
     }
     let project = match project {
@@ -54,7 +54,7 @@ pub async fn open(
         "from": banda_kernel::pane_from_env(), "via": "key",
     });
     let opened = (client.call("workspaces.open", None, CommandId::new(), params)).await?;
-    println!("{}", json!({ "ok": opened }));
+    crate::say!("{}", json!({ "ok": opened }));
     Ok(())
 }
 

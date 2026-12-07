@@ -16,6 +16,6 @@ pub async fn act(places: &Places, id: String, args: Option<Args>) -> Result<(), 
     let mut client = Client::connect(places).await?;
     let params = json!({ "action": id, "args": args });
     let said = (client.call("keys.act", None, CommandId::new(), params)).await?;
-    println!("{}", json!({ "ok": said }));
+    crate::say!("{}", json!({ "ok": said }));
     Ok(())
 }

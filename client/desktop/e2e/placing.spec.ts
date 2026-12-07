@@ -233,15 +233,21 @@ test("a rule of tiling.toml holds from a key, a program and banda: how wide a ki
   expect(textOf(join(dir, "config/tiling.toml"))).toBe(before)
 })
 
-/** What `banda` said as it refused: its JSON on stdout, and exit 1. */
+/** What `banda` said as it refused: its JSON on stderr, and no exit 0
+ * (ADR 0171, decisions 5 and 6). */
 function refusedBy(window: Window, ...args: string[]) {
   try {
     window.banda(...args)
   } catch (error) {
-    const { status, stdout } = error as { status: number; stdout: string }
-    expect(status).toBe(1)
-    return (JSON.parse(stdout) as { error: { code: string; message: string } })
-      .error
+    const { status, stderr } = error as { status: number; stderr: string }
+    expect(status).not.toBe(0)
+    const said = stderr
+      .split("\n")
+      .reverse()
+      .find((line) => line.startsWith("{"))
+    return (
+      JSON.parse(said ?? "") as { error: { code: string; message: string } }
+    ).error
   }
   throw new Error(`banda ${args.join(" ")} was not refused`)
 }

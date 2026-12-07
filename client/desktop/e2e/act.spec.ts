@@ -20,8 +20,13 @@ function refused(...args: string[]): { status: number; message: string } {
   try {
     window.banda("act", ...args)
   } catch (error) {
-    const { status, stdout } = error as { status: number; stdout: string }
-    return { status, message: JSON.parse(stdout).error.message }
+    // A refusal is one line of JSON on stderr (ADR 0171, decision 5).
+    const { status, stderr } = error as { status: number; stderr: string }
+    const said = stderr
+      .split("\n")
+      .reverse()
+      .find((line) => line.startsWith("{"))
+    return { status, message: JSON.parse(said ?? "").error.message }
   }
   throw new Error(`banda act ${args.join(" ")} was not refused`)
 }

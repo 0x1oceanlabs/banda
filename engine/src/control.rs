@@ -158,7 +158,7 @@ pub(crate) async fn answering(places: &Places) -> Result<(Running, Client), Fail
             )))
         }
         Ok(Err(failed)) => Err(failed),
-        Err(_) => Err(Failure::broken(NOWHERE)),
+        Err(_) => Err(Failure::Away(NOWHERE.to_owned())),
     }
 }
 
@@ -202,7 +202,9 @@ pub async fn start(
             Ok(found) => found,
             // The window still gets an engine: its own child, this once;
             // never another machine's window.
-            Err(failed @ Failure::Broken(_)) if with_parent && starts == Starts::AsHere => {
+            Err(failed @ (Failure::Broken(_) | Failure::Away(_)))
+                if with_parent && starts == Starts::AsHere =>
+            {
                 let why = failed.words();
                 tracing::warn!(
                     "{why} The engine runs as the window's child this time, and stops with it; \
@@ -234,7 +236,7 @@ pub async fn start(
         let session = || Launchctl.session();
         return follow(&places, found, starts, way, session).await;
     }
-    println!("{}", crate::status::said(&found.0));
+    crate::say!("{}", crate::status::said(&found.0));
     Ok(())
 }
 
@@ -282,8 +284,7 @@ async fn follow(
     }
     let mut line = serde_json::to_value(&running).map_err(Failure::broken)?;
     line["window"] = places.window().display().to_string().into();
-    println!("{line}");
-    let _ = std::io::stdout().flush();
+    crate::say!("{line}");
     let (gone, mut window_gone) = tokio::sync::oneshot::channel::<()>();
     parent::on_gone(move || {
         let _ = gone.send(());
@@ -441,7 +442,7 @@ async fn stop_unanswering(places: &Places, manager: &dyn Manager) -> Result<(), 
             gone(manager, None, Some(pid)).await
         }
         _ => {
-            eprintln!("banda: Banda's engine is not running.");
+            crate::said::aside("Banda's engine is not running.");
             Ok(())
         }
     }
@@ -719,7 +720,7 @@ mod tests {
         let places = || Places::under(base.path());
         let job = Way::Service(Service::Job);
         let started = start(places(), true, job, Starts::OnlyService).await;
-        let Err(Failure::Broken(words)) = started else {
+        let Err(Failure::Broken(words) | Failure::Away(words)) = started else {
             panic!("it should say the job did not start");
         };
         assert!(words.starts_with("launchd did not start"), "{words}");

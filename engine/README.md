@@ -347,8 +347,23 @@ same PR.
   beside a flattened one (`workspaces.open`'s `place`).
 - **The CLI prints JSON.** `banda call <method>` prints `{"ok": …}`, as
   `banda project add <path>` does with the Project it added.
-  `banda follow` prints events, one per line. When the engine refuses
-  the call, the hello or the follow, the CLI prints
-  `{"error": {"code", "message"}}` and exits 1. When no engine answers,
-  or the CLI cannot do its part, it says so on stderr and exits 2; a call
-  that broke off names the command ID that repeats it safely.
+  `banda follow` prints events, one per line.
+- **The CLI speaks with one voice** (`src/said.rs`; ADR 0171, decisions 5
+  and 6). stdout holds only a command's result. When the engine refuses
+  the call, the hello or the follow, the CLI says
+  `{"error": {"code", "message"}}` on stderr, on a line of its own, and
+  exits by the refusal's code: 4 `not_found`, 5 `forbidden`, 6
+  `conflict`, 7 `may_have_run`, 1 any other. A wrong command line, or a
+  CLI that cannot do its part, says so on stderr and exits 2; no engine
+  that answers, 69. A call that broke off names the command ID that
+  repeats it safely. A reader that went away, as `head`, ends the
+  command quietly. Nothing but `said.rs` prints a result: its test holds
+  it, and lists the few files that write stdout themselves, each with
+  its reason.
+  `banda start`, `status`, `stop` and `devices` end as they always did,
+  the refusal on stdout with exit 1 and 2 for no engine: another
+  machine's window, and its `banda pair`, run them over ssh and read the
+  line and the code (`client/desktop/src/hosts.ts`, `src/there.rs`), and
+  may be of an older build. 69 is for an engine that does not run or
+  answer here; one that could not be started, and another machine out of
+  reach, are 2.
