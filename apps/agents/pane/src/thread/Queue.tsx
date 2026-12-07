@@ -12,8 +12,7 @@ import {
 } from "@banda/ui/components/trace"
 import { PauseIcon, PlayIcon } from "lucide-react"
 import { type ImageReader, MessageImages } from "../entries/parts/MessageImages"
-import type { ListedThread } from "@banda/contract/agents"
-import type { Now } from "@banda/contract/agents"
+import type { ListedThread, Now } from "@banda/contract/agents"
 import { type QueueActions, type Waiting, whyWaits } from "./queued"
 import { writerOf } from "./state"
 import { THREAD_ZOOM, Writer, type Writers } from "../entries/parts/Messages"
@@ -47,7 +46,7 @@ export function Queue({
     busy: boolean
     reader: ImageReader
   }) {
-  const why = whyWaits(now, name)
+  const why = whyWaits(now, held, name)
   const sendNow =
     now === "takes_over"
       ? `Send it now: it takes over what ${name} does by itself.`

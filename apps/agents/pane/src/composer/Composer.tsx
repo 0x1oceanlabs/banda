@@ -357,7 +357,7 @@ export function Composer({
                 value={text}
                 placeholder={
                   placeholder ??
-                  says(name, steering, skills.length > 0, machine)
+                  says(name, steering && !takesOver, skills.length > 0, machine)
                 }
                 known={known}
                 attributes={{
