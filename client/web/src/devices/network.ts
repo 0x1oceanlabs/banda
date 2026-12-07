@@ -49,11 +49,9 @@ export async function share(
       (log) => log && (JSON.stringify(log[0]) === first ? "took" : "apart")
     )
     const had = new Set(entries.map((one) => JSON.stringify(one)))
-    const news = theirs.flatMap((log, i) =>
-      took[i] === "took"
-        ? log!.filter((entry) => !had.has(JSON.stringify(entry)))
-        : []
-    )
+    const news = theirs
+      .flatMap((log, i) => (log && took[i] === "took" ? log : []))
+      .filter((entry) => !had.has(JSON.stringify(entry)))
     if (news.length > 0)
       await from.command("devices.take", { entries: [...entries, ...news] })
   } catch {
@@ -89,28 +87,20 @@ export async function expel(
   const others = machines
     .filter((one) => !one.here && one.host_key !== gone)
     .map((one) => ({ ...one, at: reach(one.host_key) }))
-  const asked = others.filter((one) => one.at)
-  const took = await share(
-    home,
-    asked.map((one) => one.at!.engine)
+  const asked = others.flatMap((one) => (one.at ? [one.at.engine] : []))
+  const took = new Map(
+    (await share(home, asked)).map((did, i) => [asked[i], did])
   )
   const there = reach(gone)
   // Its answer is a log of its own, begun as it took the removal.
   const [left] = there ? await share(home, [there.engine]) : []
   return {
     missed: others
-      .filter((one) => took[asked.indexOf(one)] !== "took")
+      .filter((one) => !one.at || took.get(one.at.engine) !== "took")
       .map((one) => one.at?.name ?? one.name ?? "A machine of your network"),
     heard: left === "apart",
   }
 }
-
-/** Whether the machine of the host key `hostKey` signs for the network
- * `listed`'s machine is in, as another machine than that one. */
-export const signsBeside = (listed: Listed, hostKey: string): boolean =>
-  (listed.machines as Listed["machines"] | undefined)?.some(
-    (one) => one.host_key === hostKey && !one.here
-  ) ?? false
 
 /** The host keys of the machines that sign for the network `listed`'s
  * machine is in; none for a machine from before the network. */
@@ -118,6 +108,11 @@ const members = (listed: Listed): string[] | undefined =>
   (listed.machines as Listed["machines"] | undefined)?.map(
     (one) => one.host_key
   )
+
+/** Whether the machine of the host key `hostKey` signs for the network
+ * `listed`'s machine is in, as another machine than that one. */
+export const signsBeside = (listed: Listed, hostKey: string): boolean =>
+  hostKey !== listed.host_key && (members(listed)?.includes(hostKey) ?? false)
 
 /**
  * Makes the machine `x` and the machine `home` one network, where they
