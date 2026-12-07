@@ -8,6 +8,7 @@ import type { Event } from "./generated/Event"
 import type { EventFilter } from "./generated/EventFilter"
 import type { Fence } from "./generated/Fence"
 import type { Named } from "./generated/Named"
+import { NO_COPY } from "./generated/NO_COPY"
 import type { Refusal } from "./generated/Refusal"
 import type { ProjectId } from "./generated/ProjectId"
 import { PROTOCOL } from "./generated/PROTOCOL"
@@ -729,8 +730,8 @@ export class Engine {
    * every call, command and stream of a Project's names the Copy, so
    * what a module does there, as git's status or a folder's files, is
    * the Copy's with no word of it from the Pane. What is no Project's
-   * goes as it is: the kernel's own `projects.*`, the window's, and a
-   * call that names no Project. With no Copy it is this engine itself,
+   * goes as it is: the methods the kernel's `NO_COPY` lists, its own and
+   * the window's, and a call that names no Project. With no Copy it is this engine itself,
    * and one Copy's view is one object, so what is kept by its engine is
    * kept once.
    */
@@ -738,11 +739,11 @@ export class Engine {
     if (copy === undefined) return this
     const kept = this.#views.get(copy)
     if (kept) return kept
-    // Whether `method`, asked of `project`, acts in a Project's folder.
+    // Whether `method`, asked of `project`, acts in a Project's folder,
+    // as the kernel's one list says (`NO_COPY`).
     const placed = (method: string, project: ProjectId | undefined) =>
       project !== undefined &&
-      !method.startsWith("projects.") &&
-      !method.startsWith("window.")
+      !NO_COPY.some((prefix) => method.startsWith(prefix))
     const named = <T extends object>(
       method: string,
       project: ProjectId | undefined,

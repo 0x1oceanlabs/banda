@@ -31,6 +31,30 @@ pub(crate) enum Queue {
 /// `projects.*` and the window's road (ADR 0029, decision 2).
 pub(crate) const OWN: [&str; 2] = ["projects", "window"];
 
+/// The prefixes of the methods that act in no Project's folder and so
+/// take no Copy (ADR 0145, decision 7): the kernel's own, `spaces.*`
+/// by their name before ADR 0069 (grace), and the window's road. The one
+/// list: a call of one that names a Copy is refused, and the Copy the
+/// CLI finds from its folder, and the window's `Engine.in` its own, are
+/// named for every other method, as [`takes_copy`] says.
+pub const NO_COPY: [&str; 3] = ["projects.", "spaces.", "window."];
+
+/// Whether a call of `method` may name a Copy of its Project: it acts in
+/// the Project's folder.
+pub fn takes_copy(method: &str) -> bool {
+    !NO_COPY.iter().any(|prefix| method.starts_with(prefix))
+}
+
+/// Refuses a Copy named for a method that takes none, a mistake.
+fn no_copy(method: &str, copy: Option<&str>) -> Result<(), Refusal> {
+    match copy {
+        Some(_) if !takes_copy(method) => Err(Refusal::invalid(format!(
+            "{method} acts in no Project's folder: it takes no Copy."
+        ))),
+        _ => Ok(()),
+    }
+}
+
 /// A method of the kernel's own `projects.*` without its prefix, or of
 /// `spaces.*`, their name before ADR 0069 (grace).
 fn own_method(method: &str) -> Option<&str> {
@@ -316,18 +340,10 @@ impl Kernel {
             guest,
             strict,
         } = caller.into();
-        // The window's methods and the kernel's own are no Project's
-        // module: a Copy named for one is a mistake, said so.
-        let no_copy = || match copy {
-            Some(_) => Err(Refusal::invalid(format!(
-                "{method} acts in no Project's folder: it takes no Copy."
-            ))),
-            None => Ok(()),
-        };
         if let Some(own) = method.strip_prefix("window.")
             && let Some(right) = Window::right(own)
         {
-            no_copy()?;
+            no_copy(method, copy)?;
             guest_only(guest, false, method)?;
             access::decide(&participant, right, self.owner, false)?;
             return self.window.call(participant, own, params).await.map(plain);
@@ -335,7 +351,7 @@ impl Kernel {
         if let Some(own) = own_method(method)
             && let Some(right) = Self::own_right(own)
         {
-            no_copy()?;
+            no_copy(method, copy)?;
             guest_only(guest, false, method)?;
             access::within(only, project.or(only))?;
             let trusted = self.trusts(only).await;
@@ -601,5 +617,23 @@ impl Kernel {
         // Reading needs no trust.
         access::decide(&participant, Right::Read, project.owner(), false)?;
         Ok(project)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_kernels_own_methods_and_the_windows_take_no_copy() {
+        assert!(takes_copy("an_app.reads"));
+        assert!(takes_copy("an_app.opens_pane"));
+        assert!(!takes_copy("projects.list"));
+        assert!(!takes_copy("spaces.list"));
+        assert!(!takes_copy("window.panes"));
+        assert!(no_copy("projects.list", None).is_ok());
+        assert!(no_copy("an_app.reads", Some("quiet-3f2a")).is_ok());
+        let refused = no_copy("window.panes", Some("quiet-3f2a")).unwrap_err();
+        assert_eq!(refused.code, crate::Code::Invalid);
     }
 }

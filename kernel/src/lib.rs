@@ -116,6 +116,7 @@ pub use projects::{
 pub use pty::{Pty, PtyControl, PtySize};
 pub use reach::Reach;
 pub use registry::{Registry, TurnedOff};
+pub use router::{NO_COPY, takes_copy};
 /// For `methods!`, which names it from a module's crate.
 pub use schemars;
 pub use scopes::KernelBuilder;
@@ -366,6 +367,18 @@ mod tests {
             "The most characters a Project's words to its Agents hold, as the\n \
              * Person's own (ADR 0165, decisions 4 and 5).",
             super::WORDS_MOST,
+        );
+    }
+
+    #[test]
+    fn export_the_methods_that_take_no_copy() {
+        let prefixes = serde_json::to_string(&super::NO_COPY).unwrap();
+        export(
+            "NO_COPY",
+            "The prefixes of the methods that act in no Project's folder and\n \
+             * so take no Copy (ADR 0145, decision 7): the kernel's own,\n \
+             * `spaces.*` by their name before ADR 0069, and the window's.",
+            format!("{prefixes} as const"),
         );
     }
 
