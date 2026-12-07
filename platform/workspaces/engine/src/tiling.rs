@@ -8,10 +8,6 @@
 //! draws ahead takes the same file from the look, as `files["tiling.toml"]`,
 //! and gives the rule the same.
 //!
-//! The Flow was `agents.toml`'s before, and the widths `look.toml`'s: what
-//! those files still say is read while this one does not say it (ADR 0069
-//! grace).
-//!
 //! The file says how the engine places: free, or the row. Solo is a view
 //! of the row, each device's own, kept with that device's view and
 //! written nowhere here (ADR 0127, decision 3). `flow = "solo"` stays a
@@ -19,7 +15,7 @@
 //! has not chosen.
 
 use banda_look::columns::{Widths, WidthsSettings, no_width};
-use banda_look::keyed::{Moved, Renamed, spans_in};
+use banda_look::keyed::spans_in;
 use banda_look::{OneFile, Problem};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -126,8 +122,7 @@ pub struct TilingSettings {
     /// not chosen: its key and the Flow on the bar turn it on one device.
     #[schemars(extend("x-person" = true))]
     pub flow: Option<Flow>,
-    /// A column's widths and a Pane's heights. `[columns]` in look.toml
-    /// before ADR 0127 (grace).
+    /// A column's widths and a Pane's heights.
     pub columns: Option<WidthsSettings>,
     /// Rules by kind of Pane, each a table named by the kind:
     /// `[rule.terminal.terminal]` is the rule of `terminal.terminal`.
@@ -145,42 +140,9 @@ pub struct Tiling {
     pub rules: BTreeMap<String, Rule>,
 }
 
-/// A key that was `look.toml`'s under the name it has here.
-const fn of_look(key: &'static str) -> Moved {
-    Moved {
-        file: "look.toml",
-        was: key,
-        now: key,
-    }
-}
-
 impl OneFile for TilingSettings {
     const NAME: &'static str = NAME;
     const TEMPLATE: &'static str = TEMPLATE;
-    const RENAMED: &'static [Renamed] = &[
-        Renamed::value("flow", "off", "free"),
-        Renamed::value("flow", "project", "row"),
-        Renamed::value("flow", "space", "row"),
-    ];
-    const MOVED: &'static [Moved] = &[
-        Moved {
-            file: "agents.toml",
-            was: "flow",
-            now: "flow",
-        },
-        // Its name there before ADR 0079.
-        Moved {
-            file: "agents.toml",
-            was: "workspaces",
-            now: "flow",
-        },
-        // The widths were the look's, under the names they keep.
-        of_look("columns.default"),
-        of_look("columns.alone"),
-        of_look("columns.presets"),
-        of_look("columns.heights"),
-        of_look("columns.display"),
-    ];
     type Resolved = Tiling;
 
     fn defaults() -> Self {
@@ -288,12 +250,10 @@ mod tests {
     use banda_look::Places;
     use banda_look::keyed::Keyed;
 
-    fn resolved(tiling: Option<&str>, agents: Option<&str>) -> (Tiling, Keyed, Vec<Problem>) {
+    fn resolved(tiling: Option<&str>) -> (Tiling, Keyed, Vec<Problem>) {
         let folder = tempfile::tempdir().unwrap();
-        for (name, text) in [(NAME, tiling), ("agents.toml", agents)] {
-            if let Some(text) = text {
-                std::fs::write(folder.path().join(name), text).unwrap();
-            }
+        if let Some(text) = tiling {
+            std::fs::write(folder.path().join(NAME), text).unwrap();
         }
         let (mut problems, mut watched) = (Vec::new(), Vec::new());
         let (tiling, keyed) = banda_look::file::resolve::<TilingSettings>(
@@ -307,15 +267,15 @@ mod tests {
 
     #[test]
     fn the_flow_is_the_row_unless_the_file_says_another() {
-        let (tiling, keyed, problems) = resolved(None, None);
+        let (tiling, keyed, problems) = resolved(None);
         assert_eq!(tiling, Tiling::default());
         assert_eq!(tiling.flow, Flow::Row);
         assert_eq!(keyed["flow"].from.layer, "defaults");
         assert!(problems.is_empty());
-        let (tiling, _, problems) = resolved(Some(TEMPLATE), None);
+        let (tiling, _, problems) = resolved(Some(TEMPLATE));
         assert_eq!(tiling, Tiling::default(), "the template says the defaults");
         assert!(problems.is_empty(), "{problems:?}");
-        let (tiling, keyed, _) = resolved(Some("\nflow = \"solo\"\n"), None);
+        let (tiling, keyed, _) = resolved(Some("\nflow = \"solo\"\n"));
         assert_eq!(tiling.flow, Flow::Solo);
         assert_eq!(keyed["flow"].from.line, Some(2));
     }
@@ -327,7 +287,7 @@ mod tests {
             .map(|line| line.strip_prefix("# ").unwrap_or(line).to_owned() + "\n")
             .filter(|line| line.starts_with('[') || line.contains(" = "))
             .collect();
-        let (tiling, _, problems) = resolved(Some(&said), None);
+        let (tiling, _, problems) = resolved(Some(&said));
         assert!(problems.is_empty(), "{problems:?}\n{said}");
         let rule = Rule {
             width: Some("1/3".to_owned()),
@@ -345,78 +305,9 @@ mod tests {
     }
 
     #[test]
-    fn what_agents_toml_still_says_of_the_flow_is_read_while_this_file_does_not_say_it() {
-        let (tiling, keyed, problems) =
-            resolved(None, Some("enter = \"queue\"\nflow = \"free\"\n"));
-        assert_eq!(tiling.flow, Flow::Free);
-        assert!(problems.is_empty(), "{problems:?}");
-        let from = &keyed["flow"].from;
-        assert_eq!((from.layer.as_str(), from.line), ("file", Some(2)));
-        assert!(from.path.as_deref().unwrap().ends_with("agents.toml"));
-        // Under its names from before ADR 0079 too.
-        let (tiling, _, _) = resolved(None, Some("workspaces = \"off\"\n"));
-        assert_eq!(tiling.flow, Flow::Free);
-        // This file's own word wins, and a rule alone leaves the Flow there.
-        let (tiling, keyed, _) = resolved(Some("flow = \"solo\"\n"), Some("flow = \"free\"\n"));
-        assert_eq!(tiling.flow, Flow::Solo);
-        assert!(keyed["flow"].from.path.as_deref().unwrap().ends_with(NAME));
-        let rule = "[rule.git.diff]\nopens = \"below\"\n";
-        let (tiling, _, _) = resolved(Some(rule), Some("flow = \"free\"\n"));
-        assert_eq!(tiling.flow, Flow::Free);
-        assert_eq!(tiling.rules["git.diff"].opens, Some(Opens::Below));
-        // What does not read there says nothing here.
-        let (tiling, _, problems) = resolved(None, Some("flow = \"sideways\"\n"));
-        assert_eq!(tiling.flow, Flow::Row);
-        assert!(problems.is_empty(), "{problems:?}");
-    }
-
-    /// The widths were `look.toml`'s `[columns]` (ADR 0127, decision 4):
-    /// what it still says is read key by key while this file does not say
-    /// that key (ADR 0069 grace).
-    #[test]
-    fn what_look_toml_still_says_of_the_widths_is_read_while_this_file_does_not_say_it() {
-        let resolved = |tiling: Option<&str>, look: &str| {
-            let folder = tempfile::tempdir().unwrap();
-            std::fs::write(folder.path().join("look.toml"), look).unwrap();
-            if let Some(text) = tiling {
-                std::fs::write(folder.path().join(NAME), text).unwrap();
-            }
-            let (mut problems, mut watched) = (Vec::new(), Vec::new());
-            let (tiling, keyed) = banda_look::file::resolve::<TilingSettings>(
-                &Places::at(folder.path()),
-                &mut problems,
-                &mut watched,
-            );
-            assert_eq!(tiling, read(folder.path()), "the engine reads the same");
-            assert!(problems.is_empty(), "{problems:?}");
-            (tiling.columns, keyed)
-        };
-        let look = "radius = 4\n\n[columns]\ndefault = \"1/3\"\npresets = [\"1/4\", \"3/4\"]\n\
-                    display = \"tabs\"\nmin = 20\n";
-        let (columns, keyed) = resolved(None, look);
-        assert_eq!(columns.default, "1/3");
-        assert_eq!(columns.presets, ["1/4", "3/4"]);
-        assert_eq!(columns.display, banda_tiling::columns::Display::Deck);
-        assert_eq!(columns.alone, "1", "what neither says is Banda's");
-        let from = &keyed["columns.default"].from;
-        assert_eq!((from.layer.as_str(), from.line), ("file", Some(4)));
-        assert!(from.path.as_deref().unwrap().ends_with("look.toml"));
-        assert_eq!(keyed["columns.alone"].from.layer, "defaults");
-        // This file's own word wins, key by key.
-        let mine = "[columns]\ndefault = \"2/3\"\nalone = \"1/2\"\n";
-        let (columns, keyed) = resolved(Some(mine), look);
-        assert_eq!(columns.default, "2/3");
-        assert_eq!(columns.alone, "1/2");
-        assert_eq!(columns.presets, ["1/4", "3/4"], "look.toml's still");
-        let from = &keyed["columns.default"].from;
-        assert!(from.path.as_deref().unwrap().ends_with(NAME));
-        assert_eq!(columns.heights, Widths::default().heights);
-    }
-
-    #[test]
     fn a_width_that_is_no_share_is_named() {
         let text = "[columns]\ndefault = \"wide\"\npresets = []\nalone = \"1/2\"\n";
-        let (tiling, _, problems) = resolved(Some(text), None);
+        let (tiling, _, problems) = resolved(Some(text));
         let lines: Vec<_> = problems.iter().map(|problem| problem.line).collect();
         assert_eq!(lines, [None, Some(2)], "{problems:?}");
         assert_eq!(tiling.columns.default, "1/2", "Banda's");
@@ -429,7 +320,7 @@ mod tests {
         let text = "[rule.terminal.terminal]\nwidth = \"1/3\"\n\n\
                     [rule.git.diff]\nopens = \"group\"\nwidth = \" 2/3 \"\n\n\
                     [rule.files.tree]\n";
-        let (tiling, keyed, problems) = resolved(Some(text), None);
+        let (tiling, keyed, problems) = resolved(Some(text));
         assert!(problems.is_empty(), "{problems:?}");
         let kinds: Vec<_> = tiling.rules.keys().map(String::as_str).collect();
         assert_eq!(
@@ -450,7 +341,7 @@ mod tests {
     fn a_wrong_value_is_named_and_left_out_and_the_rest_holds() {
         let text = "[rule.terminal.terminal]\nwidth = \"wide\"\nopens = \"beside\"\n\n\
                     [rule.git.diff]\nopens = \"sideways\"\nwidth = \"1/2\"\n";
-        let (tiling, _, problems) = resolved(Some(text), None);
+        let (tiling, _, problems) = resolved(Some(text));
         let said: Vec<_> = (problems.iter())
             .map(|problem| (problem.key.as_deref(), problem.line))
             .collect();
@@ -469,16 +360,8 @@ mod tests {
         let diff = &tiling.rules["git.diff"];
         assert_eq!((diff.width.as_deref(), diff.opens), (Some("1/2"), None));
         // A key no rule has is named too.
-        let (_, _, problems) = resolved(Some("[rule.git.diff]\nheight = \"1/2\"\n"), None);
+        let (_, _, problems) = resolved(Some("[rule.git.diff]\nheight = \"1/2\"\n"));
         assert_eq!(problems.len(), 1, "{problems:?}");
-    }
-
-    #[test]
-    fn an_old_name_of_a_flow_reads_and_is_told() {
-        let (tiling, _, problems) = resolved(Some("flow = \"project\"\n"), None);
-        assert_eq!(tiling.flow, Flow::Row);
-        assert_eq!(problems.len(), 1, "{problems:?}");
-        assert!(problems[0].message.contains("\"row\""));
     }
 
     #[test]
@@ -487,7 +370,7 @@ mod tests {
                     [[rule.git.diff.when]]\nvia = \"key\"\nfrom = \"group\"\nopens = \"group\"\n\n\
                     [[rule.git.diff.when]]\nopens = \"here\"\n\n\
                     [[rule.files.tree.when]]\nfrom = \"pane\"\nopens = \"project-start\"\n";
-        let (tiling, _, problems) = resolved(Some(text), None);
+        let (tiling, _, problems) = resolved(Some(text));
         assert!(problems.is_empty(), "{problems:?}");
         let diff = &tiling.rules["git.diff"];
         assert_eq!(diff.opens, Some(Opens::BesideGroup));
@@ -519,7 +402,7 @@ mod tests {
                  [[rule.git.diff.when]]\n{bad}\n\
                  [[rule.git.diff.when]]\nopens = \"below\"\n"
             );
-            let (tiling, _, problems) = resolved(Some(&text), None);
+            let (tiling, _, problems) = resolved(Some(&text));
             assert_eq!(problems.len(), 1, "{bad}: {problems:?}");
             assert_eq!(tiling.flow, Flow::Free, "{bad}");
             let rule = &tiling.rules["git.diff"];

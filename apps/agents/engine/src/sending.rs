@@ -12,7 +12,6 @@
 
 use crate::model::{HarnessOption, Mode, Offer, OptionValue, Settings};
 use banda_kernel::WORDS_MOST;
-use banda_look::keyed::Retired;
 use banda_look::{OneFile, Problem};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -35,10 +34,6 @@ pub enum Enter {
 
 /// The file as Banda writes it first, every default named.
 pub const TEMPLATE: &str = include_str!("../agents.toml");
-
-/// What the file is told where it still says the Flow.
-const FLOW_MOVED: &str =
-    "the Flow is `flow` in tiling.toml now: it is read here until that file says it";
 
 /// How messages to an Agent are sent. Every key is optional.
 #[derive(Debug, Default, Deserialize, Serialize, JsonSchema)]
@@ -168,22 +163,6 @@ pub struct Starts {
 impl OneFile for AgentsSettings {
     const NAME: &'static str = "agents.toml";
     const TEMPLATE: &'static str = TEMPLATE;
-    /// The Flow is the Tiling's, in `tiling.toml` (ADR 0127, decision 4),
-    /// which still reads it here while it does not say its own (ADR 0069
-    /// grace).
-    const RETIRED: &'static [Retired] = &[
-        Retired {
-            at: "flow",
-            table: false,
-            says: FLOW_MOVED,
-        },
-        // Its name before ADR 0079.
-        Retired {
-            at: "workspaces",
-            table: false,
-            says: FLOW_MOVED,
-        },
-    ];
     type Resolved = Agents;
 
     fn defaults() -> Self {
@@ -463,23 +442,6 @@ mod tests {
         assert_eq!(agents.seen_after, 1.5);
         let (agents, _, _) = resolved(Some("seen-after = -3.0\n"));
         assert_eq!(agents.seen_after, 0.0, "less than none is none");
-    }
-
-    #[test]
-    fn the_flow_it_still_says_is_told_where_it_went_and_the_rest_reads() {
-        for old in [
-            "flow = \"free\"",
-            "workspaces = \"off\"",
-            "flow = \"sideways\"",
-        ] {
-            let text = format!("{old}\nenter = \"queue\"\n");
-            let (agents, keyed, problems) = resolved(Some(&text));
-            assert_eq!(agents.enter, Enter::Queue, "{old}");
-            assert!(!keyed.contains_key("flow"), "{old}");
-            assert_eq!(problems.len(), 1, "{old}: {problems:?}");
-            assert_eq!(problems[0].line, Some(1));
-            assert!(problems[0].message.contains("tiling.toml"));
-        }
     }
 
     #[test]

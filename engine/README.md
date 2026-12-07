@@ -221,11 +221,8 @@ same PR.
   `flow` says how the engine places, `free` or `row`; Solo is a view of
   the row and each device's own, kept in the window's storage and written
   to no file, and `flow = "solo"` is the Person's default, for a device
-  that has not chosen (ADR 0127, decision 3; `tiling/flow.ts`). The Flow
-  was `agents.toml`'s: what that file still says is read while
-  `tiling.toml` does not say it, and the writer writes it in the
-  Tiling's file under either name (ADR 0069 grace). The widths were
-  `look.toml`'s `[columns]` and moved the same way; `look.toml` keeps
+  that has not chosen (ADR 0127, decision 3; `tiling/flow.ts`). The
+  widths are `tiling.toml`'s `[columns]`; `look.toml`'s `[columns]` keeps
   what is a screen's and a mouse's, `center`, `min` and `snap`, and the
   page draws by the two joined (`columnsOf`, `client/web/src/look.ts`). The settings Pane writes every file through `banda
   settings set` too; nothing else the page asks of Node writes a file. A Pane reads its part of the look

@@ -151,9 +151,8 @@ export function RowFrame({
 }
 
 /** The Person's line a value comes from, as ↶ says it: `look.toml:125`.
- * A key that moved is still their line in the file it left, while that
- * one says it (ADR 0069 grace). The window says no file and no line
- * beside a row (ADR 0149, decision 6). */
+ * The window says no file and no line beside a row (ADR 0149, decision
+ * 6). */
 function lineOf(from: From | undefined, file: string | undefined): string {
   const said = from?.path?.split(/[\\/]/).pop() ?? file ?? "your file"
   return `${said}${from?.line ? `:${from.line}` : ""}`

@@ -8,7 +8,7 @@
 
 use crate::Places;
 use crate::Problem;
-use crate::keyed::{self, Keyed, Layer, Renamed, Retired};
+use crate::keyed::{self, Keyed, Layer, Retired};
 use schemars::JsonSchema;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::path::{Path, PathBuf};
@@ -194,14 +194,14 @@ pub struct SidebarSettings {
     /// Their order in a section.
     #[serde(default)]
     pub sort: SortSettings,
-    /// The Projects in the list. `[spaces]` before ADR 0069 (grace).
-    #[serde(default, alias = "spaces")]
+    /// The Projects in the list.
+    #[serde(default)]
     pub projects: ProjectsSettings,
     /// The counts in the bar's middle: who waits for you, who works.
     #[serde(default)]
     pub bar: BarSettings,
-    /// The Later's presets (ADR 0074). `[snooze]` before ADR 0098 (grace).
-    #[serde(default, alias = "snooze")]
+    /// The Later's presets (ADR 0074).
+    #[serde(default)]
     pub later: LaterSettings,
     /// How machines are named, with another machine in hosts.toml
     /// (ADR 0095).
@@ -353,14 +353,6 @@ pub struct BarCounts {
     pub words: bool,
     pub empty: BarEmpty,
 }
-
-/// What a sidebar file may still say as before ADR 0069 (grace): the
-/// table `[spaces]`; and as before ADR 0098, decision 28: the table
-/// `[snooze]`.
-const RENAMED: &[Renamed] = &[
-    Renamed::key("", "snooze", "later"),
-    Renamed::key("", "spaces", "projects"),
-];
 
 /// What ADR 0098 put out of use: the presets and their sections and rows
 /// (decisions 7 and 9, as amended), the list of Projects
@@ -527,7 +519,6 @@ pub fn read_sidebar(
     text: &str,
     problems: &mut Vec<Problem>,
 ) -> Option<SidebarSettings> {
-    crate::say_renamed(path, text, RENAMED, problems);
     let kept = crate::say_retired(path, text, RETIRED, problems);
     let mut settings: SidebarSettings = crate::read(path, &kept, problems)?;
     if let Some(presets) = &mut settings.later.presets {
@@ -748,20 +739,6 @@ mod tests {
             said.iter().any(|m| m.contains("\"someday\"")),
             "it names the one it cannot read: {said:?}"
         );
-    }
-
-    #[test]
-    fn names_before_adr_0069_read_as_now_and_each_says_its_name_now() {
-        let (sidebar, problems) = with("[spaces]\norder = \"name\" # by name\n");
-        assert_eq!(sidebar.projects.order, ProjectOrder::Name);
-        assert_eq!(said(&problems), [(1, "spaces is called projects now")]);
-    }
-
-    #[test]
-    fn names_before_adr_0098_read_as_now_and_each_says_its_name_now() {
-        let (sidebar, problems) = with("[snooze]\npresets = [\"30m\"]\n");
-        assert_eq!(sidebar.later.presets, ["30m"]);
-        assert_eq!(said(&problems), [(1, "snooze is called later now")]);
     }
 
     #[test]

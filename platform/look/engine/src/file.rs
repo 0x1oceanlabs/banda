@@ -14,7 +14,7 @@
 
 use crate::Places;
 use crate::Problem;
-use crate::keyed::{self, Keyed, Layer, Moved, Retired};
+use crate::keyed::{self, Keyed, Layer};
 use schemars::generate::SchemaSettings;
 use schemars::transform::RecursiveTransform;
 use schemars::{JsonSchema, Schema};
@@ -38,8 +38,6 @@ pub struct SettingsFile {
     class: Class,
     /// Its top-level keys of another class than the file's.
     sections: &'static [(&'static str, Class)],
-    /// Its keys that moved here from other files (ADR 0069 grace).
-    moved: &'static [Moved],
     /// Which of its keys only the Person changes (ADR 0083); none when
     /// an Agent may change them all.
     person: Option<OnlyThePerson>,
@@ -116,7 +114,6 @@ impl SettingsFile {
             resolve: None,
             class: Class::Device,
             sections: &[],
-            moved: &[],
             person: None,
         }
     }
@@ -125,7 +122,6 @@ impl SettingsFile {
     pub const fn of<T: OneFile>() -> SettingsFile {
         SettingsFile {
             resolve: Some(resolve_value::<T>),
-            moved: T::MOVED,
             ..SettingsFile::new::<T>(T::NAME, template_of::<T>, check_of::<T>)
         }
     }
@@ -178,12 +174,6 @@ impl SettingsFile {
         self.sections
     }
 
-    /// Its keys that moved here from other files, which the writer writes
-    /// here whichever name it is given (ADR 0069 grace).
-    pub fn moved(&self) -> &'static [Moved] {
-        self.moved
-    }
-
     /// The file's JSON Schema, titled with its name, saying its class as
     /// `x-class` and each top-level key its own, for the window to know
     /// whose copy the file is, and a row.
@@ -231,12 +221,6 @@ impl SettingsFile {
         let text = std::fs::read_to_string(&path).ok();
         let resolved = self.resolve_text(&path, text.as_deref(), problems);
         watched.push(path);
-        // The files its keys moved from are read with it.
-        for old in self.moved.iter().map(|key| places.config.join(key.file)) {
-            if !watched.contains(&old) {
-                watched.push(old);
-            }
-        }
         resolved
     }
 
@@ -346,14 +330,6 @@ pub trait OneFile: Default + Serialize + DeserializeOwned + JsonSchema {
     const NAME: &'static str;
     /// The file as Banda writes it first, every default named.
     const TEMPLATE: &'static str;
-    /// Names it may still say from before a rename (ADR 0069 grace).
-    const RENAMED: &'static [crate::keyed::Renamed] = &[];
-    /// Keys that moved here from another file, read there while this one
-    /// does not say them (ADR 0069 grace).
-    const MOVED: &'static [Moved] = &[];
-    /// Keys it may still say that it no longer reads, as one that moved to
-    /// another file: each is told where, and the rest still reads.
-    const RETIRED: &'static [Retired] = &[];
     /// What the window gets, every key resolved.
     type Resolved: Serialize;
     /// Banda's own, every key said.
@@ -371,31 +347,9 @@ pub trait OneFile: Default + Serialize + DeserializeOwned + JsonSchema {
 /// file, then checks it: a wrong key is named in `problems` and left
 /// out, and the rest still reads. The engine reads a module's file so too.
 pub fn read<T: OneFile>(path: &Path, text: &str, problems: &mut Vec<Problem>) -> Option<T> {
-    crate::say_renamed(path, text, T::RENAMED, problems);
-    let kept = crate::say_retired(path, text, T::RETIRED, problems);
-    let mut settings: T = crate::read(path, &kept, problems)?;
-    settings.check(path, &kept, problems);
+    let mut settings: T = crate::read(path, text, problems)?;
+    settings.check(path, text, problems);
     Some(settings)
-}
-
-/// What the files beside the one at `path` still say of the keys that
-/// moved into it ([`OneFile::MOVED`]), file by file as it names them: each
-/// as a `T`, with its path and text. What is wrong there is
-/// left out with no word here: the old file says where its key went.
-fn moved_here<T: OneFile>(path: &Path) -> Vec<(T, (PathBuf, String))> {
-    let mut names: Vec<&'static str> = T::MOVED.iter().map(|key| key.file).collect();
-    names.dedup();
-    let folder = path.parent().unwrap_or(Path::new(""));
-    names
-        .into_iter()
-        .filter_map(|name| {
-            let old = folder.join(name);
-            let text = std::fs::read_to_string(&old).ok()?;
-            let said = keyed::moved(&text, name, T::MOVED)?;
-            let read = read::<T>(&old, &said, &mut Vec::new())?;
-            Some((read, (old, text)))
-        })
-        .collect()
 }
 
 /// The file at `path` as a `T`, as the engine reads a module's own file
@@ -413,9 +367,9 @@ pub fn read_at<T: OneFile>(path: &Path) -> Option<T> {
 }
 
 /// The file at `path` as the engine reads a module's own file to act by
-/// it: every key resolved, the file's own over what its keys' old files
-/// still say, over Banda's defaults. A file that is missing says nothing;
-/// what is wrong goes to the log, as [`read_at`] sends it.
+/// it: every key resolved, the file's own over Banda's defaults. A file
+/// that is missing says nothing; what is wrong goes to the log, as
+/// [`read_at`] sends it.
 pub fn resolved_at<T: OneFile>(path: &Path) -> T::Resolved {
     let text = std::fs::read_to_string(path).ok();
     let mut problems = Vec::new();
@@ -451,16 +405,11 @@ fn resolve_from<T: OneFile>(
         .and_then(|(path, text)| read::<T>(path, text, problems))
         .unwrap_or_default();
     let defaults = T::defaults();
-    // What a key's old file still says lies under the file's own, and is
-    // the Person's word as much: `file`, at its path there (ADR 0069
-    // grace).
-    let (before, olds): (Vec<_>, Vec<_>) = moved_here::<T>(path).into_iter().unzip();
-    let mut layers = vec![Layer::new("defaults", &defaults, None)];
-    for (said, old) in before.iter().zip(&olds).rev() {
-        layers.push(Layer::new("file", said, Some(old)));
-    }
-    layers.push(Layer::new("file", &mine, file.as_ref()));
-    let merged = before.into_iter().fold(mine, T::over).over(defaults);
+    let layers = [
+        Layer::new("defaults", &defaults, None),
+        Layer::new("file", &mine, file.as_ref()),
+    ];
+    let merged = mine.over(defaults);
     let keyed = keyed::keyed(&merged, &layers);
     (merged.resolved(), keyed)
 }

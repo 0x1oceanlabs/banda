@@ -338,20 +338,6 @@ impl Problem {
     }
 }
 
-/// Tells `problems`, at each place, where `text` still says a name of
-/// `renamed`: the file reads it as the new one for one stable release
-/// (ADR 0069 grace).
-pub(crate) fn say_renamed(
-    path: &Path,
-    text: &str,
-    renamed: &[keyed::Renamed],
-    problems: &mut Vec<Problem>,
-) {
-    for (start, key, message) in keyed::renamed(text, renamed) {
-        problems.push(Problem::placed(path, text, Some(start), Some(key), message));
-    }
-}
-
 /// Tells `problems`, at each place, where `text` still says a key of
 /// `retired`, which is no longer read; and gives `text` without them, every
 /// other place where it was, so the rest of the file still applies.
@@ -399,12 +385,7 @@ pub fn read<T: serde::de::DeserializeOwned>(
 /// Reads a `look.toml` or a `banda.toml`, and checks what TOML alone does
 /// not: sizes are not negative, colours are colours, as [`read`] reads a
 /// file.
-///
-/// A column's widths, which it held before ADR 0127, are told where they
-/// went and left out: `tiling.toml` reads them here while it does not say
-/// its own (ADR 0069 grace).
 pub fn read_settings(path: &Path, text: &str, problems: &mut Vec<Problem>) -> Option<Settings> {
-    let text = &say_retired(path, text, &columns::RETIRED, problems);
     let settings: Settings = read(path, text, problems)?;
     check_settings(path, text, &settings, problems);
     Some(settings)
