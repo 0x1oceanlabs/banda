@@ -3,9 +3,10 @@
 //! how. What a Thread on one starts with is the agents module's own, in
 //! `agents.toml` (ADR 0040, decision 6).
 
+use crate::accounts::entries;
 use crate::carried::Carried;
 use crate::kinds::{CLAUDE, CODEX, Kind};
-use crate::model::{AccountKind, HarnessView, Icon, LimitsLook};
+use crate::model::{AccountKind, Icon, LimitsLook};
 use crate::shadow;
 use banda_kernel::{Holes, Program, ProjectId, SSH_AGENT, project_env};
 use banda_look::Problem;
@@ -472,14 +473,14 @@ pub(crate) fn at<'a>(
 /// Harness the settings Pane or the Person's editor changed starts its
 /// next process as the file now says.
 #[derive(Clone, Debug, Default)]
-pub struct Harnesses(Arc<Mutex<List>>);
+pub struct Harnesses(pub(crate) Arc<Mutex<List>>);
 
 #[derive(Debug, Default)]
-struct List {
+pub(crate) struct List {
     /// The entries as they start on this host ([`Harness::carried_by`]).
-    harnesses: Arc<[Harness]>,
+    pub(crate) harnesses: Arc<[Harness]>,
     /// The entries as the file, or the list made in code, names them.
-    listed: Vec<Harness>,
+    pub(crate) listed: Vec<Harness>,
     limits: LimitsSettings,
     usage: UsageSettings,
     /// The file the list follows, and its text when last read: none when
@@ -491,48 +492,24 @@ struct List {
     carried: Option<Carried>,
     /// The engine's own Account folders, never supplied by an Agent.
     accounts: Option<PathBuf>,
-    omarchy: Option<crate::accounts::Omarchy>,
-    discover_omarchy: bool,
-    excluded_omarchy: Vec<String>,
+    pub(crate) omarchy: Option<crate::accounts::Omarchy>,
+    pub(crate) discover_omarchy: bool,
+    pub(crate) excluded_omarchy: Vec<String>,
 }
 
 impl List {
     /// Starts each of `listed` as it starts on this host.
     fn list(&mut self, listed: Vec<Harness>) {
         let carried = self.carried.as_ref();
-        let resolved = match &self.omarchy {
-            Some(omarchy) if self.discover_omarchy => omarchy
-                .merge(listed.clone())
-                .into_iter()
-                .filter(|h| {
-                    !self.excluded_omarchy.contains(&h.id)
-                        || listed.iter().any(|own| own.id == h.id)
-                })
-                .collect(),
-            _ => listed.clone(),
-        };
+        let omarchy = (self.omarchy.as_ref()).filter(|_| self.discover_omarchy);
+        let resolved = entries::resolved(&listed, omarchy, &self.excluded_omarchy);
         self.harnesses = resolved
             .into_iter()
             .map(|harness| {
                 let mut harness = harness.carried_by(carried);
-                if let Some(root) = &self.accounts {
-                    let variable = (harness.of.as_deref())
-                        .and_then(Kind::named)
-                        .map(|kind| kind.row().home);
-                    let home = variable
-                        .and_then(|key| harness.env.get(key))
-                        .and_then(|p| dunce::canonicalize(p).ok());
-                    // Exactly this Account's direct child of the engine's
-                    // folder: a symlink elsewhere opens no hole.
-                    if let (Ok(root), Some(home)) = (dunce::canonicalize(root), home)
-                        && home.parent() == Some(root.as_path())
-                        && home
-                            .file_name()
-                            .is_some_and(|name| name == harness.id.as_str())
-                    {
-                        harness.holes.writes.push(home);
-                    }
-                }
+                let own =
+                    (self.accounts.as_deref()).and_then(|root| entries::own_folder(&harness, root));
+                harness.holes.writes.extend(own);
                 harness
             })
             .collect();
@@ -750,10 +727,6 @@ struct HarnessEntry {
     colour: Option<u8>,
 }
 
-/// How many colours the accounts take in turn, after their Harness's own
-/// (ADR 0093, decision 3).
-pub const COLOURS: usize = 4;
-
 impl HarnessEntry {
     /// The entry over its Harness: Banda's own of its ID, or for an
     /// account the Harness it names, from Banda or from `earlier` in the
@@ -776,7 +749,7 @@ impl HarnessEntry {
         }
         let mut base = match &self.of {
             None => known().into_iter().find(|known| known.id == self.id),
-            Some(of) => Some(account_of(of, &self.id, earlier)?),
+            Some(of) => Some(entries::account_of(of, &self.id, earlier)?),
         };
         if let (Some(base), Some(command)) = (&mut base, &self.command)
             && *command != base.command
@@ -812,31 +785,16 @@ impl HarnessEntry {
                 self.id
             ));
         };
-        if let Some(mark) = &self.mark
-            && !(1..=2).contains(&mark.chars().count())
-        {
-            return Err(format!("`mark` is one or two letters, not {mark:?}"));
-        }
-        if let Some(colour) = self.colour
-            && colour > COLOURS as u8
-        {
-            return Err(format!("`colour` is 0 to {COLOURS}, not {colour}"));
-        }
         let kind = self.kind.unwrap_or_default();
-        if self.url.is_some() && (kind != AccountKind::Gateway || !account) {
-            return Err("only a gateway's account, `of` a Harness, takes a `url`".to_owned());
-        }
-        // An account is of a Harness, never of another account.
-        let of = self.of.as_deref().unwrap_or(&self.id);
-        if let Some(icon) = self.icon
-            && let Some(owner) = icon.harness()
-            && owner != of
-        {
-            let icon = serde_json::to_string(&icon).unwrap_or_default();
-            return Err(format!(
-                "`icon` {icon} is {owner}'s: an account of {of} takes its own or a neutral one"
-            ));
-        }
+        entries::checked(entries::Keys {
+            id: &self.id,
+            of: self.of.as_deref(),
+            kind,
+            url: self.url.as_deref(),
+            mark: self.mark.as_deref(),
+            colour: self.colour,
+            icon: self.icon,
+        })?;
         let base = base.map(|b| (b.args, b.env, b.cli, b.carried));
         let (args, base_env, cli, carried) = base.unwrap_or_default();
         let shared_home = shadow::home(&base_env);
@@ -887,112 +845,6 @@ impl HarnessEntry {
         }
         Ok(harness)
     }
-}
-
-/// The Harness `of` that the entry `id` is an account of: one above it in
-/// the file, else Banda's own. It must be a Harness, not an account.
-fn account_of(of: &str, id: &str, earlier: &[Harness]) -> Result<Harness, String> {
-    if of == id {
-        return Err(format!("{id:?} cannot be an account of itself"));
-    }
-    let found = (earlier.iter().find(|h| h.id == of).cloned())
-        .or_else(|| known().into_iter().find(|known| known.id == of));
-    match found {
-        Some(harness) if harness.of.is_some() => Err(format!(
-            "`of` names {of:?}, an account: an account is of a Harness"
-        )),
-        Some(harness) => Ok(harness),
-        None => Err(format!(
-            "`of` names {of:?}: no Harness Banda knows, nor one above in this file"
-        )),
-    }
-}
-
-/// Each entry's mark and colour among the others (ADR 0078, decisions 9
-/// and 10). The mark is the first letter of its name; where another
-/// account of the same Harness starts with that letter too, the first
-/// two; where those match as well, the letter and its count. A Harness's
-/// own entry takes its own colour, 0, and its accounts the four in turn
-/// (ADR 0093, decision 3). What an entry names wins, and is taken from the
-/// turn of those that name none.
-fn looks(list: &[Harness]) -> Vec<(String, u8)> {
-    let letters = |name: &str, n: usize| -> String {
-        let mut chars = name.chars().filter(|c| c.is_alphanumeric());
-        let first: String = chars
-            .next()
-            .into_iter()
-            .flat_map(char::to_uppercase)
-            .collect();
-        let rest: String = chars.take(n - 1).flat_map(char::to_lowercase).collect();
-        first + &rest
-    };
-    // Each entry's mark with one letter, and with two: what it names, else
-    // its name's.
-    let marks = |n| -> Vec<String> {
-        (list.iter())
-            .map(|h| h.mark.clone().unwrap_or_else(|| letters(&h.name, n)))
-            .collect()
-    };
-    let (ones, twos) = (marks(1), marks(2));
-    // Whether another account of the same Harness has the mark `place` has.
-    let shared = |marks: &[String], place: usize| {
-        (list.iter().enumerate()).any(|(at, other)| {
-            at != place && other.harness() == list[place].harness() && marks[at] == marks[place]
-        })
-    };
-    // The colours a Harness's accounts name are theirs: one that names
-    // none takes, in turn, the four the others left, so an account added
-    // before it repaints nothing that names its own. All four named, it
-    // takes them all in turn.
-    let mut named: std::collections::HashMap<&str, Vec<u8>> = Default::default();
-    for one in list.iter().filter(|one| one.of.is_some()) {
-        let colours = named.entry(one.harness()).or_default();
-        colours.extend(
-            one.colour
-                .filter(|colour| (1..=COLOURS as u8).contains(colour)),
-        );
-    }
-    let free: std::collections::HashMap<&str, Vec<u8>> = (list.iter())
-        .map(|one| {
-            let taken = named.get(one.harness()).map_or(&[][..], Vec::as_slice);
-            let left: Vec<u8> = (1..=COLOURS as u8).filter(|c| !taken.contains(c)).collect();
-            let left = if left.is_empty() {
-                (1..=COLOURS as u8).collect()
-            } else {
-                left
-            };
-            (one.harness(), left)
-        })
-        .collect();
-    (list.iter().enumerate())
-        .map(|(place, harness)| {
-            let unnamed_before = (list[..place].iter())
-                .filter(|other| {
-                    other.of.is_some()
-                        && other.colour.is_none()
-                        && other.harness() == harness.harness()
-                })
-                .count();
-            let colour = harness.colour.unwrap_or(match harness.of {
-                None => 0,
-                Some(_) => {
-                    let free = &free[harness.harness()];
-                    free[unnamed_before % free.len()]
-                }
-            });
-            let mark = if harness.mark.is_some() || !shared(&ones, place) {
-                ones[place].clone()
-            } else if !shared(&twos, place) {
-                twos[place].clone()
-            } else {
-                let before = (0..place).filter(|&at| {
-                    list[at].harness() == harness.harness() && twos[at] == twos[place]
-                });
-                format!("{}{}", ones[place], before.count() + 1)
-            };
-            (mark, colour)
-        })
-        .collect()
 }
 
 impl Harnesses {
@@ -1085,7 +937,7 @@ impl Harnesses {
 
     /// The list as its file says now. A file that changed into one that
     /// does not read is logged, and the list before it stays.
-    fn now(&self) -> Arc<[Harness]> {
+    pub(crate) fn now(&self) -> Arc<[Harness]> {
         self.followed().0
     }
 
@@ -1127,28 +979,6 @@ impl Harnesses {
         (harnesses, self.0.lock().unwrap().usage)
     }
 
-    /// Whether removing this entry would reveal an Omarchy entry underneath.
-    /// Built-in primary Accounts retain the normal settings reset behaviour.
-    pub fn from_omarchy(&self, id: &str) -> bool {
-        let list = self.0.lock().unwrap();
-        list.discover_omarchy
-            && list.omarchy.as_ref().is_some_and(|omarchy| {
-                omarchy.merge(known()).iter().any(|h| h.id == id)
-                    && !known().iter().any(|h| h.id == id)
-            })
-    }
-
-    /// An entry supplied by host discovery rather than the settings file.
-    /// The settings writer materializes it before its first explicit edit.
-    pub fn discovered(&self, id: &str) -> Option<Harness> {
-        self.followed();
-        let list = self.0.lock().unwrap();
-        if list.listed.iter().any(|h| h.id == id) {
-            return None;
-        }
-        list.harnesses.iter().find(|h| h.id == id).cloned()
-    }
-
     pub fn find(&self, id: &str) -> Option<Harness> {
         self.now().iter().find(|h| h.id == id).cloned()
     }
@@ -1160,67 +990,6 @@ impl Harnesses {
             Some(harness) => Err(format!("{} is turned off in harnesses.toml.", harness.name)),
             None => Err(format!("This computer has no Harness named \"{id}\".")),
         }
-    }
-
-    /// The entry that is on whose sessions live in `sessions`
-    /// ([`Harness::sessions`]), for a Thread that comes from another
-    /// machine, where its account had another ID (ADR 0116, decision 5):
-    /// the Harness itself before an account of it, then as the file lists
-    /// them.
-    pub fn keeping(&self, sessions: &str) -> Option<Harness> {
-        let list = self.now();
-        let on = |h: &&Harness| h.enabled && h.retired.is_none() && h.sessions() == sessions;
-        (list.iter().filter(on).find(|h| h.of.is_none()))
-            .or_else(|| list.iter().find(on))
-            .cloned()
-    }
-
-    /// Removed Accounts keep their source metadata for old sessions.
-    pub fn retired(&self) -> Vec<Harness> {
-        self.now()
-            .iter()
-            .filter(|h| h.retired.is_some())
-            .cloned()
-            .collect()
-    }
-
-    /// Follow later removals too, refusing a malformed cycle or destination.
-    pub fn replacement(
-        &self,
-        id: &str,
-    ) -> Result<Option<(String, banda_kernel::Participant)>, String> {
-        let mut seen = std::collections::HashSet::new();
-        let mut next = id.to_owned();
-        let mut by = None;
-        loop {
-            if !seen.insert(next.clone()) {
-                return Err("Account removal destinations form a cycle.".into());
-            }
-            let harness = self
-                .find(&next)
-                .ok_or_else(|| format!("Account {next} is missing."))?;
-            if let Some(retired) = harness.retired {
-                by.get_or_insert(retired.by);
-                next = retired.to;
-            } else {
-                return match by {
-                    Some(_) if !harness.enabled => Err(format!(
-                        "Account {next} is turned off; enable it to finish moving Tasks."
-                    )),
-                    Some(by) => Ok(Some((next, by))),
-                    None => Ok(None),
-                };
-            }
-        }
-    }
-
-    pub fn views(&self) -> Vec<HarnessView> {
-        let list = self.now();
-        let looks = looks(&list);
-        (list.iter().zip(looks))
-            .filter(|(harness, _)| harness.retired.is_none())
-            .map(|(harness, (mark, colour))| HarnessView::of(harness, mark, colour))
-            .collect()
     }
 }
 
@@ -1267,7 +1036,7 @@ pub(crate) fn program(id: &str) -> Option<&'static str> {
 /// Each adapter as Banda starts it: from npm, as `npx` downloads it,
 /// without the vendors' CLIs it never runs; or the copy Banda carries,
 /// when the engine found it and a Node on its host (`Harness::start`).
-pub(super) fn known() -> Vec<Harness> {
+pub(crate) fn known() -> Vec<Harness> {
     ADAPTERS
         .iter()
         .map(|adapter| {
@@ -1429,45 +1198,16 @@ fn template() -> String {
     )
 }
 
+/// The entries `text` lists, for a test.
+#[cfg(test)]
+pub(crate) fn listed_in(path: &Path, text: &str) -> Result<Vec<Harness>, Problem> {
+    parse(path, text).map(|read| read.harnesses)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::kinds::CODEX_CONFIG;
-
-    #[test]
-    fn omarchy_accounts_follow_metadata_and_explicit_removal() {
-        let root = tempfile::tempdir().unwrap();
-        let home = root.path().join("home");
-        let state = root.path().join("accounts");
-        std::fs::create_dir_all(home.join(".claude")).unwrap();
-        std::fs::create_dir_all(state.join("claude/c2")).unwrap();
-        let registry = state.join("claude.json");
-        std::fs::write(&registry, r#"{"accounts":[{"id":"c2","label":"C2"}]}"#).unwrap();
-        let list = Harnesses::known();
-        list.0.lock().unwrap().omarchy = Some(crate::accounts::Omarchy::fixture(home, state));
-        let account = list.find("omarchy-claude-c2").unwrap();
-        assert!(list.from_omarchy(&account.id));
-        assert!(list.discovered(&account.id).is_some());
-        list.0
-            .lock()
-            .unwrap()
-            .excluded_omarchy
-            .push(account.id.clone());
-        assert!(list.find(&account.id).is_none());
-        list.0.lock().unwrap().listed.push(account.clone());
-        assert!(
-            list.find(&account.id).is_some(),
-            "an explicit entry overrides exclusion"
-        );
-        list.0.lock().unwrap().listed.pop();
-        list.0.lock().unwrap().excluded_omarchy.clear();
-        list.0.lock().unwrap().discover_omarchy = false;
-        assert!(list.find(&account.id).is_none());
-        list.0.lock().unwrap().discover_omarchy = true;
-        std::fs::write(&registry, r#"{"accounts":[]}"#).unwrap();
-        assert!(list.find(&account.id).is_none());
-        assert!(!root.path().join("harnesses.toml").exists());
-    }
 
     #[test]
     fn omarchy_discovery_can_be_disabled_and_rejects_unknown_options() {
@@ -1485,10 +1225,6 @@ mod tests {
     /// The folder of a test's Project.
     fn work() -> &'static Path {
         Path::new("/work")
-    }
-
-    fn listed_in(path: &Path, text: &str) -> Result<Vec<Harness>, Problem> {
-        parse(path, text).map(|read| read.harnesses)
     }
 
     #[test]
@@ -2125,138 +1861,6 @@ mod tests {
             None,
             "a fork is its own"
         );
-    }
-
-    #[test]
-    fn of_names_a_harness_above_or_banda_s() {
-        let wrong = |text: &str| listed_in(Path::new("h"), text).unwrap_err().message;
-        assert!(wrong("[[harness]]\nid = \"a\"\nof = \"gemini\"\n").contains("no Harness"));
-        assert!(wrong("[[harness]]\nid = \"claude\"\nof = \"claude\"\n").contains("itself"));
-        let chained =
-            "[[harness]]\nid = \"a\"\nof = \"claude\"\n[[harness]]\nid = \"b\"\nof = \"a\"\n";
-        assert!(wrong(chained).contains("an account is of a Harness"));
-        let mine = "[[harness]]\nid = \"gemini\"\nname = \"Gemini\"\ncommand = \"gemini-acp\"\n\
-                    [[harness]]\nid = \"g2\"\nof = \"gemini\"\nname = \"Work\"\n";
-        let mine = listed_in(Path::new("h"), mine).unwrap();
-        assert_eq!(
-            (mine[1].command.as_str(), mine[1].harness()),
-            ("gemini-acp", "gemini")
-        );
-        assert!(
-            wrong("[[harness]]\nid = \"a\"\nof = \"claude\"\nmark = \"ABC\"\n").contains("`mark`")
-        );
-        assert!(
-            wrong("[[harness]]\nid = \"a\"\nof = \"claude\"\ncolour = 5\n").contains("`colour`")
-        );
-        assert!(
-            wrong("[[harness]]\nid = \"a\"\nof = \"claude\"\nkind = \"free\"\n")
-                .contains("`subscription`")
-        );
-    }
-
-    #[test]
-    fn an_account_that_names_its_colour_repaints_none_of_the_others() {
-        let colours = |text: &str| -> Vec<u8> {
-            let list = Harnesses::new(listed_in(Path::new("h"), text).unwrap());
-            (list.views().into_iter()).map(|view| view.colour).collect()
-        };
-        let found = "[[harness]]\nid = \"c2\"\nof = \"claude\"\n\
-                     [[harness]]\nid = \"c3\"\nof = \"claude\"\n";
-        let before = colours(&format!("[[harness]]\nid = \"claude\"\n{found}"));
-        // Added in the window, which names its colour, before the found two.
-        let after = colours(&format!(
-            "[[harness]]\nid = \"claude\"\n\
-             [[harness]]\nid = \"c4\"\nof = \"claude\"\ncolour = 3\n{found}"
-        ));
-        assert_eq!(before, [0, 1, 2]);
-        assert_eq!(after, [0, 3, 1, 2]);
-    }
-
-    #[test]
-    fn marks_are_first_letters_and_accounts_take_the_four_colours_in_turn() {
-        let entry = |id: &str, of: &str, name: &str| {
-            format!("[[harness]]\nid = {id:?}\nof = {of:?}\nname = {name:?}\n")
-        };
-        let text = [
-            "[[harness]]\nid = \"claude\"\n".to_owned(),
-            entry("work", "claude", "Work"),
-            entry("wild", "claude", "wild one"),
-            "[[harness]]\nid = \"codex\"\n".to_owned(),
-            entry("api", "claude", "API"),
-            entry("work-2", "codex", "Work"),
-            entry("again", "claude", "Wild"),
-            entry("fifth", "claude", "Fifth"),
-            "[[harness]]\nid = \"own\"\nof = \"claude\"\nname = \"Ж\"\nmark = \"Я\"\ncolour = 2\n"
-                .to_owned(),
-        ]
-        .concat();
-        let list = Harnesses::new(listed_in(Path::new("h"), &text).unwrap());
-        let looks: Vec<_> = (list.views().into_iter())
-            .map(|view| (view.mark, view.colour))
-            .collect();
-        assert_eq!(
-            looks,
-            [
-                ("C".into(), 0),  // Claude Code's own entry: its own colour
-                ("Wo".into(), 1), // Work and wild one share W
-                ("W1".into(), 3), // wild one and Wild share Wi too; 2 is Я's
-                ("C".into(), 0),  // Codex's own entry
-                ("A".into(), 4),  // Claude's third account, whatever lies between
-                ("W".into(), 1),  // Codex's first account: alone among Codex's
-                ("W2".into(), 1), // the three free colours begin again
-                ("F".into(), 3),
-                ("Я".into(), 2), // what its entry names
-            ]
-        );
-        let views = list.views();
-        assert_eq!(views[1].harness, "claude");
-        assert_eq!(views[0].harness, "claude");
-        assert_eq!(views[5].harness, "codex");
-    }
-
-    #[test]
-    fn an_account_takes_its_kinds_icon_unless_its_entry_names_one() {
-        let text = concat!(
-            "[[harness]]\nid = \"claude\"\n",
-            "[[harness]]\nid = \"api\"\nof = \"claude\"\nkind = \"api\"\n",
-            "[[harness]]\nid = \"router\"\nof = \"codex\"\nkind = \"gateway\"\n",
-            "[[harness]]\nid = \"codex\"\n",
-            "[[harness]]\nid = \"work\"\nof = \"codex\"\nicon = \"chatgpt\"\ncolour = 0\n",
-            "[[harness]]\nid = \"home\"\nof = \"codex\"\nicon = \"personal\"\n",
-            "[[harness]]\nid = \"other\"\nname = \"Other\"\ncommand = \"other-acp\"\n",
-        );
-        let list = Harnesses::new(listed_in(Path::new("h"), text).unwrap());
-        let icons: Vec<_> = (list.views().into_iter())
-            .map(|view| (view.icon, view.colour))
-            .collect();
-        assert_eq!(
-            icons,
-            [
-                (Some(Icon::ClaudeCode), 0),
-                (Some(Icon::Key), 1),
-                (Some(Icon::Gateway), 1), // a gateway's models may be anyone's
-                (Some(Icon::Codex), 0),
-                (Some(Icon::Chatgpt), 0),
-                (Some(Icon::Personal), 2), // the second of Codex's that name no colour
-                (None, 0),                 // no icons for it: its letters
-            ]
-        );
-    }
-
-    #[test]
-    fn an_icon_of_another_harness_or_a_sixth_colour_is_refused() {
-        let wrong = |text: &str| listed_in(Path::new("h"), text).unwrap_err().message;
-        let codex_on_claude = "[[harness]]\nid = \"a\"\nof = \"claude\"\nicon = \"codex\"\n";
-        assert!(wrong(codex_on_claude).contains("`icon` \"codex\" is codex's"));
-        let claude_on_other =
-            "[[harness]]\nid = \"o\"\nname = \"O\"\ncommand = \"o\"\nicon = \"claude\"\n";
-        assert!(wrong(claude_on_other).contains("`icon`"));
-        let pony = wrong("[[harness]]\nid = \"a\"\nof = \"claude\"\nicon = \"pony\"\n");
-        assert!(
-            pony.contains("`pony`, expected one of `claude-code`"),
-            "{pony}"
-        );
-        assert!(wrong("[[harness]]\nid = \"a\"\nof = \"claude\"\ncolour = 5\n").contains("0 to 4"));
     }
 
     #[test]

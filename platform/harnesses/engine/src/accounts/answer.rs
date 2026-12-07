@@ -154,7 +154,7 @@ pub(super) fn fresh(title: &str, theirs: &[&HarnessView]) -> (String, u8) {
         }
         _ => format!("{title} {}", theirs.len() + 1),
     };
-    let colour = (1..=crate::list::COLOURS as u8)
+    let colour = (1..=super::entries::COLOURS as u8)
         .min_by_key(|colour| theirs.iter().filter(|h| h.colour == *colour).count())
         .unwrap_or(1);
     (name, colour)

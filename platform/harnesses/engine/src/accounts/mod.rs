@@ -2,6 +2,7 @@
 //! The machine API delegates here. Settings only persists a prepared
 //! connection; providers keep their credentials and report identity.
 mod answer;
+pub(crate) mod entries;
 mod logins;
 mod model;
 mod omarchy;
