@@ -217,10 +217,10 @@ fn check_name(name: &str) -> Result<(), Refusal> {
 }
 
 fn check_colour(colour: u8) -> Result<(), Refusal> {
-    if colour > crate::list::COLOURS as u8 {
+    if colour > super::entries::COLOURS as u8 {
         return Err(Refusal::invalid(format!(
             "An Account's colour is 0 to {}.",
-            crate::list::COLOURS
+            super::entries::COLOURS
         )));
     }
     Ok(())
