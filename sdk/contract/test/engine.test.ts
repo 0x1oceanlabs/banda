@@ -479,6 +479,8 @@ test("a window calls, follows and sees refusals by their code", async () => {
     "thread.started",
     "message.posted",
     "turn.started",
+    // Its session opened and was told of Banda (ADR 0165).
+    "thread.told",
     "thread.offered",
     "thought.grew",
     "reply.grew",
