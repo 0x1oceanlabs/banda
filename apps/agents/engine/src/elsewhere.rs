@@ -493,17 +493,61 @@ pub fn decided(tx: &mut Tx<'_>, item: ItemId, choice: &str) -> Result<(), Error>
         }
         _ => return refused(tx, thread, &asked.asker, "was refused by its Person"),
     }
-    // A rule that refuses it now is the sender's to hear, not the Person's:
-    // their answer stands.
+    take_in(
+        tx,
+        author,
+        thread,
+        asked,
+        "was let in by its Person, but not taken",
+    )
+}
+
+/// Lets a message that was held into `thread`'s queue. A rule that refuses
+/// it now is the sender's to hear, as `how` it went and why, not the
+/// Person's: their answer stands.
+fn take_in(
+    tx: &mut Tx<'_>,
+    author: Participant,
+    thread: ThreadId,
+    asked: Asked,
+    how: &str,
+) -> Result<(), Error> {
     let sender = asked.asker.clone();
     match let_in(tx, author, asked) {
         Ok(_) => Ok(()),
         Err(Error::Refused(why)) => {
-            let how = format!("was let in by its Person, but not taken: {}", why.message);
+            let how = format!("{how}: {}", why.message);
             refused(tx, thread, &sender, how.trim_end_matches('.'))
         }
         Err(error) => Err(error),
     }
+}
+
+/// How long a message waits for the Person's yes, in milliseconds: a
+/// day (ADR 0166, decision 3; Roma's call). Then it is let go.
+pub const HELD_FOR: i64 = 24 * 60 * 60 * 1000;
+
+/// The Questions whose held message has waited its day by `now`.
+pub fn overdue(sql: &Connection, now: i64) -> Result<Vec<ItemId>, Error> {
+    store::held_before(sql, now - HELD_FOR)
+}
+
+/// The message the Question `item` asks for waited a day with no answer:
+/// it is held no longer and the Question closes, as the Task's own Agent's
+/// act. One whose Project this one accepts by now, as "always" said for
+/// another of its messages, goes in; any other is refused, and its sender
+/// told. One answered meanwhile stays as it is.
+pub fn let_go(tx: &mut Tx<'_>, item: ItemId) -> Result<(), Error> {
+    let Some((thread, Held { asked, author })) = store::take_held(tx.sql(), item)? else {
+        return Ok(());
+    };
+    let closer = store::agent_of(tx.sql(), thread)?.map_or(author, Participant::Agent);
+    crate::questions::withdrawn(tx, closer, item)?;
+    if says(tx.sql(), Some(asked.asker.place.project), false)? == Inbound::Accept {
+        return take_in(tx, author, thread, asked, "was not taken");
+    }
+    let how = "was not let in: its Person did not answer within a day";
+    refused(tx, thread, &asked.asker, how)
 }
 
 /// The messages held for `thread` are refused: all of them, as it leaves
