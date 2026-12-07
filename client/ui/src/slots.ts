@@ -8,8 +8,10 @@
  * header, the Tiling's, which Threads fills with a Thread's Mark and the
  * Window with another machine's name and icon; a spent account in the
  * limits widget, Harnesses', which Threads fills with the Threads that
- * wait on it; and what docks on a Thread's composer, Threads', which the
- * browser fills with a card for each machine's tab of the Task. Code,
+ * wait on it; what docks on a Thread's composer, Threads', which the
+ * browser fills with a card for each machine's tab of the Task; and a
+ * Project's rows in Settings, the Window's, which Threads fills with what
+ * the Project does with other Projects' Agents' messages. Code,
  * until an App's view answers a Tree (V2).
  */
 import type { Engine, ProjectId } from "@banda/contract"
@@ -82,6 +84,14 @@ export type DockedProps = {
   claim: (ask: string) => () => void
 }
 
+/** What a Project's page in Settings gives what fills it: the engine of
+ * the machine whose Project it is, and the Project, by its id. A filler
+ * draws its rows there, each a `RowFrame`, under the Window's own. */
+export type ProjectRowsProps = {
+  engine: Engine
+  project: ProjectId
+}
+
 /** Each Slot by its name, with the props it gives what fills it. */
 export type SlotProps = {
   /** A Thread's details card (ADR 0034, decision 4): Threads'. */
@@ -93,6 +103,8 @@ export type SlotProps = {
   "limits.account": SpentProps
   /** What docks on a Thread's composer, above its Question: Threads'. */
   "thread.docked": DockedProps
+  /** A Project's rows in Settings, after its trust: the Window's. */
+  "project.settings": ProjectRowsProps
 }
 
 export type Slot = keyof SlotProps

@@ -37,6 +37,7 @@ import {
   updateProject,
 } from "@banda/ui/lib/projects"
 import { cn } from "@banda/ui/lib/utils"
+import { useSlot } from "@banda/ui/slots"
 import type { Runs } from "@banda/ui/pane"
 import {
   BadgeCheckIcon,
@@ -84,6 +85,8 @@ function Project({ engine, lit, run, runs }: Props) {
   // Only trust the Person said gives a Project's Agents their ssh-agent,
   // and where the fence holds their GitHub token (ADR 0083).
   const fenced = useFence(engine)?.fence === "holds"
+  // The Apps' rows of a Project, under the Window's own.
+  const rows = useSlot("project.settings")
 
   if (listed.state === "loading") return <Spinner />
   if (listed.state === "refused")
@@ -269,6 +272,9 @@ function Project({ engine, lit, run, runs }: Props) {
             >
               <Switch label={ISOLATED.setting} on={false} disabled />
             </RowFrame>
+            {rows.map(({ id, Fill }) => (
+              <Fill key={id} engine={engine} project={project.id} />
+            ))}
             <RowFrame
               dataKey="instructions"
               title={WORDS}
