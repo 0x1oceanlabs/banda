@@ -738,7 +738,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
         data-chat
         inert={covered}
         className={cn(
-          "mr-auto ml-(--chat-left,auto) flex w-full max-w-3xl flex-col gap-1.5 px-(--chat-gutter) pb-4",
+          "mr-auto ml-(--chat-left,auto) flex min-h-0 w-full max-w-3xl flex-col gap-1.5 px-(--chat-gutter) pb-4",
           covered && "invisible"
         )}
       >
