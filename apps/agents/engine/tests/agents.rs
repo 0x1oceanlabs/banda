@@ -10365,6 +10365,32 @@ async fn a_turn_in_a_copy_names_the_files_it_changed_from_the_copys_folder() {
     assert_eq!(paths, [json!("src/util.ts")], "{changed}");
 }
 
+/// A Task in a Copy goes to no other Project of this machine, as
+/// `agents.may_move_here` says before the move's dialog lets it be asked; one
+/// in the Project's folder may (ADR 0150, decision 4).
+#[tokio::test]
+async fn a_task_in_a_copy_may_not_move_to_another_project_here_and_says_so_before() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (copied, _) = world.finish_in_a_copy("hello there").await;
+    let (plain, _) = world.finish(None, "hello").await;
+    let may = |thread: &Value| {
+        world.call(
+            world.person(),
+            "agents.may_move_here",
+            json!({ "thread": thread }),
+        )
+    };
+    let refused = may(&copied).await.unwrap_err();
+    assert_eq!(refused.code, Code::Conflict, "{refused:?}");
+    assert!(refused.message.contains("Copy"), "{refused:?}");
+    may(&plain).await.unwrap();
+    let gone = may(&json!(banda_kernel::ProjectId::new()))
+        .await
+        .unwrap_err();
+    assert_eq!(gone.code, Code::NotFound);
+}
+
 /// A Project whose settings say so starts a new Task in a Copy when
 /// nobody says where (ADR 0145, decision 1); one that says `copy: false`
 /// works in the folder all the same, and where a Copy cannot be made the

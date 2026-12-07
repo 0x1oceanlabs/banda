@@ -56,6 +56,22 @@ pub fn may_move(stands: Stands) -> Result<(), Refusal> {
     Err(Refusal::conflict(why))
 }
 
+/// Whether a Task that works in `copy` may move to another Project of
+/// its machine: not one in a Copy, as what its Agent changed is in its
+/// Copy, which is of this Project's folder, so it goes with the Task to
+/// another machine, into a Copy there, and to no other Project of this
+/// one (ADR 0150, decisions 2 and 4). `agents.may_move_here` asks it
+/// before a move does.
+pub fn moves_here(copy: Option<&str>) -> Result<(), Refusal> {
+    match copy {
+        Some(_) => Err(Refusal::conflict(
+            "This Task works in a Copy of this Project's folder, which goes to no other \
+             Project of this machine. It moves to another machine with its Copy's work.",
+        )),
+        None => Ok(()),
+    }
+}
+
 /// Whether a Thread may move into a Project: not into one of No Project,
 /// which is one Thread's own (ADR 0046).
 pub fn may_go_to(scratch: bool) -> Result<(), Refusal> {
@@ -189,6 +205,13 @@ fn left_listening(from_machine: &str, listening: &[(u16, String)]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_task_in_a_copy_moves_to_no_other_project_of_its_machine() {
+        assert!(moves_here(None).is_ok());
+        let refused = moves_here(Some("quiet-3f2a")).unwrap_err();
+        assert_eq!(refused.code, banda_kernel::Code::Conflict);
+    }
 
     #[test]
     fn only_a_thread_at_rest_moves_and_the_refusal_says_what_to_do_first() {

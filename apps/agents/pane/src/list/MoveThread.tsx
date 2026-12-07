@@ -11,7 +11,8 @@
  * this Window open or closed, or now, as "Stop and move now" stops the
  * turn.
  */
-import type { Named, ProjectId } from "@banda/contract"
+import { type Named, type ProjectId, Refused } from "@banda/contract"
+import type { ThreadId } from "@banda/contract/agents"
 import { type Machine, useMachines } from "@banda/core/react"
 import { Button } from "@banda/ui/components/button"
 import {
@@ -150,13 +151,40 @@ function MoveThread({
   const said: Said =
     heard && heard.of === to?.project ? heard.said : { kind: "asking" }
 
-  // Its Copy is of its Project's folder: it goes to another machine with
-  // the Thread, and to no other Project of this one (ADR 0150, decision
-  // 4).
-  const held = picked !== undefined && !across && listed.copy !== undefined
+  // Whether it may go to another Project of its machine, as its engine
+  // says (`agents.may_move_here`): one in a Copy goes only to another
+  // machine (ADR 0150, decision 4). Asked once, as the dialog opens. Only
+  // that refusal holds it: an engine that cannot say, as one away or
+  // older, leaves the move to say it.
+  const [here, setHere] = useState<{ why?: string }>()
+  useEffect(() => {
+    let stale = false
+    window
+      .sessionOf(project, listed.pane)
+      .call(
+        "agents.may_move_here",
+        { thread: listed.id as ThreadId },
+        { project, once: true }
+      )
+      .then(
+        () => ({}),
+        (error: unknown) =>
+          error instanceof Refused && error.refusal.code === "conflict"
+            ? { why: error.refusal.message }
+            : {}
+      )
+      .then((said) => {
+        if (!stale) setHere(said)
+      })
+    return () => {
+      stale = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  const held = picked !== undefined && !across ? here?.why : undefined
   const ready =
     picked !== undefined &&
-    !held &&
+    held === undefined &&
     (!across || said.kind === "goes" || said.kind === "stays")
   /** Asks for the move, and for its turn's stop first with `stop`. */
   const go = (stop = false) => {
@@ -289,17 +317,13 @@ function MoveThread({
               ))}
             </div>
           )}
-          {held && (
+          {held !== undefined && (
             <p className="flex gap-2">
               <CircleAlertIcon className="mt-0.5 size-4 shrink-0 text-destructive" />
-              <span>
-                It works in a Copy of this Project's folder, which goes to no
-                other Project of {nameOf(listed.host)}. It moves to another
-                machine with its Copy's work.
-              </span>
+              <span>{held}</span>
             </p>
           )}
-          {picked && !across && !held && (
+          {picked && !across && held === undefined && (
             <p className="text-muted-foreground">
               {who} works in {picked.name} from now on. What it changed here
               stays in this folder.

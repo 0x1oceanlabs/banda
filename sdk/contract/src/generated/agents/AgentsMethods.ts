@@ -613,6 +613,14 @@ give_back: CommandMethod<OneMove, null>,
  */
 move_to: CommandMethod<MoveTo, null>, 
 /**
+ * Whether a Task may move to another Project of this machine by
+ * where it works, the one thing this asks: one that works in a
+ * Copy goes only to another machine (ADR 0150, decision 4).
+ * `move_to` asks it too, and whether the Task is at rest, which
+ * it waits for. Asked as the move's dialog opens.
+ */
+may_move_here: CallMethod<OneThread, null>, 
+/**
  * Cancels a Task's move, while the other machine has not begun
  * to unpack it: the Task stays. Only a Person cancels.
  */

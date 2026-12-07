@@ -97,6 +97,7 @@ export const DOES = {
   "agents.leave_task": "act",
   "agents.give_back": "act",
   "agents.move_to": "act",
+  "agents.may_move_here": "read",
   "agents.cancel_move": "act",
   "agents.moving": "read",
   "agents.keeps": "read",
