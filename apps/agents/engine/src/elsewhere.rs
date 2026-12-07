@@ -34,6 +34,7 @@ use banda_kernel::{
 };
 use futures::future::join_all;
 use rusqlite::Connection;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use ts_rs::TS;
@@ -230,15 +231,112 @@ pub async fn write_to(
     serde_json::from_value(sent).map_err(|_| Refusal::internal())
 }
 
+/// What a Project does with a message from an Agent of a Project its
+/// Person has not trusted (ADR 0166, decision 3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[ts(export_to = "agents/")]
+pub enum Inbound {
+    /// It goes into the Task's queue.
+    Accept,
+    /// It waits in the Task for the Person's yes.
+    Hold,
+    /// Its sender hears at once that it was refused.
+    Refuse,
+}
+
+/// What this Project does with messages from other Projects' Agents, as
+/// `agents.inbound` answers.
+#[derive(Serialize, TS)]
+#[ts(export_to = "agents/")]
+pub struct Inbounds {
+    /// From every such Project it says nothing else of: `hold` unless
+    /// set.
+    pub untrusted: Inbound,
+    /// From the Projects it says something of, as "always from this
+    /// Project" does: that holds whether its Person trusts them or not.
+    pub projects: Vec<InboundFrom>,
+}
+
+/// What a Project does with messages from one other Project.
+#[derive(Serialize, TS)]
+#[ts(export_to = "agents/")]
+pub struct InboundFrom {
+    pub project: ProjectId,
+    /// Its name, when it is open on this machine.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub name: Option<String>,
+    pub says: Inbound,
+}
+
+/// What `agents.set_inbound` takes.
+#[derive(Deserialize, TS, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[ts(export_to = "agents/")]
+pub struct SetInbound {
+    /// The Project whose messages it is about; left out, every Project
+    /// not trusted that nothing else is said of.
+    #[serde(default)]
+    #[ts(optional)]
+    pub project: Option<ProjectId>,
+    /// What to do with them; left out, what was said is forgotten, and
+    /// the Project holds them again.
+    #[serde(default)]
+    #[ts(optional)]
+    pub says: Option<Inbound>,
+}
+
+/// What this Project does with a message from `sender`, a Project its
+/// Person trusts or not: what it says of that one goes first. With
+/// nothing said of it, one they trust is taken, and any other goes by
+/// what is said of them all, and waits for their yes when nothing is
+/// (ADR 0166, decision 3).
+fn says(sql: &Connection, sender: Option<ProjectId>, trusted: bool) -> Result<Inbound, Error> {
+    let of_one = match sender {
+        Some(sender) => store::inbound(sql, Some(sender))?,
+        None => None,
+    };
+    Ok(match of_one {
+        Some(says) => says,
+        None if trusted => Inbound::Accept,
+        None => store::inbound(sql, None)?.unwrap_or(Inbound::Hold),
+    })
+}
+
+/// What this Project does with messages from Projects not trusted.
+pub async fn inbound(call: &Call) -> Result<Inbounds, Refusal> {
+    let here = call.project();
+    let read = |sql: &Connection| Ok((says(sql, None, false)?, store::inbounds(sql)?));
+    let (untrusted, said) = here.read(read).await?;
+    let names: std::collections::HashMap<_, _> = here.neighbours().await.into_iter().collect();
+    let projects = said.into_iter().map(|(project, says)| InboundFrom {
+        project,
+        name: names.get(&project).cloned(),
+        says,
+    });
+    Ok(Inbounds {
+        untrusted,
+        projects: projects.collect(),
+    })
+}
+
 /// Takes what another Project's Agent asks a Task of this one.
 pub async fn asked(call: Call, asked: Asked) -> Result<Sent, Refusal> {
-    let author = from_elsewhere(&call, Some(asked.asker.place.project))?;
-    // One from a Project its Person does not trust waits for their yes
-    // (ADR 0166, decision 3).
-    call.command(move |tx| match asked.trusted {
-        true => let_in(tx, author, asked),
-        false => hold(tx, author, asked),
-    })
+    let sender = asked.asker.place.project;
+    let author = from_elsewhere(&call, Some(sender))?;
+    let here = call.project().clone();
+    call.command(
+        move |tx| match says(tx.sql(), Some(sender), asked.trusted)? {
+            Inbound::Accept => let_in(tx, author, asked),
+            Inbound::Hold => hold(tx, author, asked),
+            Inbound::Refuse => Err(Refusal::forbidden(format!(
+                "The Project \"{}\" takes no message from your Project: its Person said so.",
+                here.name()
+            ))
+            .into()),
+        },
+    )
     .await
 }
 
@@ -279,6 +377,8 @@ const APP: &str = "agents";
 
 /// The answers that Question offers, by their IDs.
 const IN: &str = "in";
+/// And every message of its Project after it (`Inbound::Accept`).
+const ALWAYS: &str = "always";
 const REFUSE: &str = "refuse";
 
 /// How much of the sender's title and of its Project's name the Question
@@ -286,6 +386,10 @@ const REFUSE: &str = "refuse";
 /// and that line fit what an App's Question may be (`asks.rs`).
 const FROM: usize = 60;
 const TEXT: usize = 299;
+
+/// How much of the sender's Project's name the "always" answer says, so
+/// its name fits what an App's answer may be (`asks.rs`).
+const ALWAYS_FROM: usize = 12;
 
 /// How many messages a Task holds at most, and one of each Task that
 /// writes: the rest are refused at once, so no Agent fills a Task with
@@ -337,10 +441,15 @@ fn hold(tx: &mut Tx<'_>, author: Participant, asked: Asked) -> Result<Sent, Erro
         id: id.to_owned(),
         name: name.to_owned(),
         allows,
-        always: false,
+        always: id == ALWAYS,
     };
+    let always = format!(
+        "Let it in, and always from {}",
+        start(&one_line(&from.project_name), ALWAYS_FROM)
+    );
     let choices = vec![
         answer(IN, "Let it in", true),
+        answer(ALWAYS, &always, true),
         answer(REFUSE, "Refuse", false),
     ];
     let item = ItemId::new();
@@ -363,7 +472,8 @@ pub fn decided(tx: &mut Tx<'_>, item: ItemId, choice: &str) -> Result<(), Error>
         // The Question came with a Task that moved or was forked, and its
         // message stayed behind, refused: nothing is there to let in.
         let ours = |body| matches!(body, Body::Question { app: Some(app), .. } if app == APP);
-        if choice == IN && store::item(tx.sql(), item)?.is_some_and(|(_, item)| ours(item.body)) {
+        if choice != REFUSE && store::item(tx.sql(), item)?.is_some_and(|(_, item)| ours(item.body))
+        {
             return Err(Refusal::conflict(
                 "That message is held no longer: its Task moved or was copied since, and its \
                  sender was told it was not let in. Refuse it to close this.",
@@ -372,8 +482,16 @@ pub fn decided(tx: &mut Tx<'_>, item: ItemId, choice: &str) -> Result<(), Error>
         }
         return Ok(());
     };
-    if choice != IN {
-        return refused(tx, thread, &asked.asker, "was refused by its Person");
+    match choice {
+        IN => {}
+        // "Always" lets in what its Project writes from now on, to any
+        // Task of this one: it trusts nothing. What is held of it
+        // already stays for its own answer.
+        ALWAYS => {
+            let from = Some(asked.asker.place.project);
+            store::set_inbound(tx.sql(), from, Some(Inbound::Accept))?;
+        }
+        _ => return refused(tx, thread, &asked.asker, "was refused by its Person"),
     }
     // A rule that refuses it now is the sender's to hear, not the Person's:
     // their answer stands.
