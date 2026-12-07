@@ -2,11 +2,13 @@
   "panes": [
     {
       "kind": "files.tree",
+      "icon": "FolderTree",
       "narrow": true,
       "elsewhere": true
     },
     {
       "kind": "files.file",
+      "icon": "File",
       "elsewhere": true
     }
   ],

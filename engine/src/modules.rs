@@ -133,6 +133,9 @@ struct Window {
 #[serde(deny_unknown_fields)]
 struct PaneKind {
     kind: String,
+    /// Its icon, by the name lucide gives it, as `FileDiff`: what
+    /// every client draws it by, not the page alone (ADR 0143, decision 5).
+    icon: String,
     /// It opens as a Group of its own, as a Thread does (`PaneKind.grouped`;
     /// ADR 0065, decision 7).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -648,11 +651,11 @@ mod tests {
             part("broken", "{"),
             part(
                 "other",
-                r#"{ "panes": [{ "kind": "broken.pane", "grouped": 1 }], "actions": [] }"#,
+                r#"{ "panes": [{ "kind": "broken.pane", "icon": "Bot", "grouped": 1 }], "actions": [] }"#,
             ),
             part(
                 "a",
-                r#"{ "panes": [{ "kind": "a.one", "grouped": true }, { "kind": "a.two" }], "actions": [] }"#,
+                r#"{ "panes": [{ "kind": "a.one", "icon": "Bot", "grouped": true }, { "kind": "a.two", "icon": "Bot" }], "actions": [] }"#,
             ),
         ];
         assert_eq!(grouped_in(&parts), BTreeSet::from(["a.one".to_owned()]));

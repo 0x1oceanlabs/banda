@@ -243,6 +243,9 @@ export type PaneKind<A extends { [key: string]: JsonValue }> = {
   title: (args: A) => string
   /** Quieter words after the title in its header, as a terminal's folder. */
   detail?: (args: A) => string | null
+  /** One of lucide's icons: the window's tests copy its name into its
+   * App's `window.json`, so `banda modules` gives it to a client that is
+   * not the page (ADR 0143, decision 5). */
   icon: LucideIcon
   /** When set, a Person can open the Pane from the menu with these args. */
   start?: A

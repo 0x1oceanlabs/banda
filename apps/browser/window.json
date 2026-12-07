@@ -1,10 +1,12 @@
 {
   "panes": [
     {
-      "kind": "browser.browser"
+      "kind": "browser.browser",
+      "icon": "Globe"
     },
     {
-      "kind": "browser.site"
+      "kind": "browser.site",
+      "icon": "AppWindow"
     }
   ],
   "actions": [

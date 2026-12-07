@@ -2,18 +2,22 @@
   "panes": [
     {
       "kind": "agents.task",
+      "icon": "MessageSquare",
       "grouped": true,
       "home": true,
       "elsewhere": true
     },
     {
-      "kind": "agents.subagent"
+      "kind": "agents.subagent",
+      "icon": "Orbit"
     },
     {
-      "kind": "agents.crew"
+      "kind": "agents.crew",
+      "icon": "Users"
     },
     {
       "kind": "agents.visual",
+      "icon": "ChartLine",
       "elsewhere": true
     }
   ],

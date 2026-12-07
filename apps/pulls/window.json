@@ -2,6 +2,7 @@
   "panes": [
     {
       "kind": "pulls.pull",
+      "icon": "GitPullRequest",
       "elsewhere": true
     }
   ],
