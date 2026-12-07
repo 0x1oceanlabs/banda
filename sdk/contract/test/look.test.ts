@@ -5,6 +5,7 @@ import { join } from "node:path"
 import { expect, test } from "vitest"
 import { AGENTS_FILE } from "../src/agents"
 import { BROWSER_FILE } from "../src/browser"
+import { FILES_FILE } from "../src/files"
 import {
   DEFAULT_BAR,
   DEFAULT_COLUMNS,
@@ -17,7 +18,9 @@ import {
   type Look,
   shown,
 } from "../src/look"
+import { SHARING_FILE } from "../src/sharing"
 import { DEFAULT_SIDEBAR } from "../src/sidebar"
+import { TERMINAL_FILE } from "../src/terminal"
 import { TILING_FILE } from "../src/workspaces"
 import { program } from "./built"
 
@@ -136,4 +139,7 @@ test("the window's own module files are what banda look gives with none", () => 
   expect(files[BROWSER_FILE.name]).toEqual(BROWSER_FILE.before)
   expect(files[AGENTS_FILE.name]).toEqual(AGENTS_FILE.before)
   expect(files[TILING_FILE.name]).toEqual(TILING_FILE.before)
+  expect(files[FILES_FILE.name]).toEqual(FILES_FILE.before)
+  expect(files[TERMINAL_FILE.name]).toEqual(TERMINAL_FILE.before)
+  expect(files[SHARING_FILE.name]).toEqual(SHARING_FILE.before)
 })
