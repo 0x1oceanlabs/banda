@@ -4803,13 +4803,7 @@ mod tests {
         let now = listed();
         assert_eq!(now.subagents, None);
         assert!(!now.works());
-        assert_eq!(
-            counted(&now, 0, true),
-            Some(Stands {
-                stand: Stand::Turn,
-                calls: Some(Calls::Done)
-            })
-        );
+        assert_eq!(counted(&now, 0, true), Some(Stands::turn(Calls::Done)));
 
         // A new turn runs: what failed before it began is not counted, what
         // fails in it is.
