@@ -223,31 +223,17 @@ pub fn methods(name: Option<String>, json: bool, installed: Option<&Path>) -> Re
     Ok(())
 }
 
-/// What `banda call` says after the engine's words for a call that was
-/// malformed, so the caller knows what to do next (ADR 0171, decision 7):
-/// for a method that is in no table, the methods near it; for one that
-/// is, the fields it takes and where each is said. Any other refusal is
-/// left as it is.
+/// What `banda call` says after the engine's words that a name is no
+/// method (ADR 0171, decision 7): the methods near it. Any other refusal
+/// is left as it is, and so is one for a name these tables hold, which
+/// that engine or Project does not serve.
 pub fn next_step(method: &str, mut refusal: Refusal, installed: Option<&Path>) -> Refusal {
-    if refusal.code != banda_kernel::Code::Invalid {
-        return refusal;
-    }
     let known = known(installed);
-    let next = match known.iter().find(|known| known.method == method) {
-        None => format!("{} `banda methods` lists them all.", near(method, &known)),
-        Some(known) => {
-            let takes = known.takes().unwrap_or_default();
-            let fields: Vec<&str> = (takes["properties"].as_object().into_iter().flatten())
-                .map(|(name, _)| name.as_str())
-                .collect();
-            let takes = match fields.is_empty() {
-                true => "It takes nothing".to_owned(),
-                false => format!("It takes `{}`", fields.join("`, `")),
-            };
-            format!(" {takes}: `banda methods {method}` says the whole.")
-        }
-    };
-    refusal.message.push_str(&next);
+    let held = known.iter().any(|known| known.method == method);
+    if banda_kernel::methods::is_none(&refusal) && !held {
+        let near = near(method, &known);
+        (refusal.message).push_str(&format!("{near} `banda methods` lists them all."));
+    }
     refusal
 }
 
@@ -264,19 +250,35 @@ fn none(name: &str, known: &[Known]) -> Refusal {
 /// module's are listed; or nothing.
 fn near(name: &str, known: &[Known]) -> String {
     let bare = name.rsplit('.').next().unwrap_or(name);
-    // How far a method is: by the letters mistyped in its name or its
-    // tool's, or, holding the name whole, as far as any still near.
+    // How far a method is, by the letters mistyped in its whole name, or
+    // in its tool's or its own for a name with no module; one that holds
+    // the name whole is as far as any still near.
     let far = |known: &Known| {
         let tool = known.line.tool.unwrap_or_default();
-        let holds = known.method.contains(bare) || tool.contains(bare);
-        let mistyped = strsim::damerau_levenshtein(name, &known.method)
-            .min(strsim::damerau_levenshtein(bare, tool));
-        mistyped.min(if holds { 2 } else { usize::MAX })
+        let alone = match name.contains('.') {
+            true => usize::MAX,
+            false => [tool, known.line.name]
+                .map(|other| strsim::damerau_levenshtein(name, other))
+                // In a short name two letters are most of it.
+                .map(|far| {
+                    if name.len() < 7 && far > 1 {
+                        usize::MAX
+                    } else {
+                        far
+                    }
+                })
+                .into_iter()
+                .min()
+                .unwrap_or(usize::MAX),
+        };
+        let whole = strsim::damerau_levenshtein(name, &known.method);
+        // A name of a letter or two is in every other method's.
+        let holds = bare.len() > 2 && (known.method.contains(bare) || tool.contains(bare));
+        whole.min(alone).min(if holds { 2 } else { usize::MAX })
     };
-    // A name of a letter or two is in every other method's.
     let mut near: Vec<(usize, &str)> = (known.iter())
         .map(|known| (far(known), known.method.as_str()))
-        .filter(|(far, _)| bare.len() > 2 && *far <= 2)
+        .filter(|(far, _)| *far <= 2)
         .collect();
     near.sort_by_key(|(far, _)| *far);
     let near: Vec<&str> = near.into_iter().map(|(_, method)| method).take(5).collect();
@@ -376,25 +378,30 @@ mod tests {
         let refused = none("task", &known);
         assert!(refused.message.contains("agents.task"), "{refused}");
         assert_eq!(in_short("Reads a Task. Then more."), "Reads a Task");
+        assert_eq!(in_short("Search\tnotes.\nArgs:\n  query"), "Search notes");
     }
 
     #[test]
-    fn a_malformed_call_is_told_what_to_do_next_and_another_refusal_is_left() {
+    fn a_name_the_engine_knows_no_method_by_is_told_the_methods_near_it() {
         let said = |method: &str, refusal: Refusal| next_step(method, refusal, None).message;
-        let unfit = || Refusal::invalid("The call's parameters do not fit.");
-        let fields = said("agents.tasks", unfit());
-        assert!(fields.contains("It takes `scope`"), "{fields}");
-        assert!(fields.contains("`banda methods agents.tasks`"), "{fields}");
-        let nothing = said("projects.list", unfit());
-        assert!(nothing.contains("It takes nothing"), "{nothing}");
-        let unknown = said("agents.sned", Refusal::invalid("There is no method."));
+        let none = banda_kernel::methods::none;
+        let unknown = said("agents.sned", none("agents.sned"));
         assert!(unknown.contains("Near it: agents.send"), "{unknown}");
         assert!(
             unknown.ends_with("`banda methods` lists them all."),
             "{unknown}"
         );
-        let other = said("agents.tasks", Refusal::forbidden("No."));
-        assert_eq!(other, "No.");
-        assert_eq!(in_short("Search\tnotes.\nArgs:\n  query"), "Search notes");
+        // A short last part, a letter off.
+        let short = said("keys.lis", none("keys.lis"));
+        assert!(short.contains("Near it: keys.list"), "{short}");
+        // One these tables hold, which that engine does not serve; and
+        // any other refusal.
+        let held = said("agents.send", none("agents.send"));
+        assert_eq!(held, none("agents.send").message);
+        let rule = said(
+            "agents.sned",
+            Refusal::invalid("A Later lasts a year at most."),
+        );
+        assert_eq!(rule, "A Later lasts a year at most.");
     }
 }
