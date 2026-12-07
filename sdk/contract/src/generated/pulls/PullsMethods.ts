@@ -4,6 +4,9 @@ import type { CommandMethod } from "../CommandMethod";
 import type { Nothing } from "../Nothing";
 import type { StreamMethod } from "../StreamMethod";
 import type { ActAsk } from "./ActAsk";
+import type { IssueActAsk } from "./IssueActAsk";
+import type { IssueAsk } from "./IssueAsk";
+import type { IssuePage } from "./IssuePage";
 import type { LinkAsk } from "./LinkAsk";
 import type { Listed } from "./Listed";
 import type { Page } from "./Page";
@@ -55,4 +58,22 @@ page: CallMethod<PageAsk, Page>,
  * GitHub sign-in: merges it, closes it, comments on it… (ADR
  * 0154, decision 5). The Person's alone: an Agent has no tool for it.
  */
-act: CallMethod<ActAsk, null>, };
+act: CallMethod<ActAsk, null>, 
+/**
+ * An issue as its Pane shows it: its words and its conversation
+ * (ADR 0154, decision 6). By its URL or `#42`, of the Project's
+ * own repository: another's is a page on GitHub.
+ */
+issue: CallMethod<IssueAsk, IssuePage>, 
+/**
+ * The Project's repository on GitHub, as its remote says:
+ * `https://github.com/owner/name`. A link asks it whose issue it
+ * is, with nothing read of GitHub.
+ */
+repository: CallMethod<Nothing, string>, 
+/**
+ * Takes a step on an issue as the Person, with their own GitHub
+ * sign-in: closes it, opens it again, comments on it. The
+ * Person's alone: an Agent has no tool for it.
+ */
+act_issue: CallMethod<IssueActAsk, null>, };

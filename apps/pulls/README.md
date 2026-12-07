@@ -23,6 +23,16 @@ New Task: the Person sends them, and the App names no other. Where
 GitHub lets it merge past a check its branch does not require, `⋯` holds
 "Merge anyway…", whose question names what failed.
 
+An issue of the Project's own repository has a Pane too, `pulls.issue`
+(ADR 0154, decision 6; `engine/src/issues.rs`, `pane/src/IssuePane.tsx`):
+its words, its conversation and the comment field, read whole
+(`pulls.issue`) and never kept. At its foot the Person closes it or opens
+it again (`pulls.act_issue`, theirs alone), and "Start a Task on it" asks
+`draft.message@1` to write the engine's words (`IssuePage.work`) into a
+New Task's composer. A link to one opens it once the engine has read it;
+another repository's issue the engine refuses, and it opens as a page.
+An Agent opens either Pane, which only shows.
+
 As it keeps a read it says what changed since the last, once, as its
 facts (ADR 0159, decision 3; `engine/src/news.rs`): `checks.failed`,
 `checks.passed`, `checks.missing`, `conflict.found`, `comment.added`, `review.added`,

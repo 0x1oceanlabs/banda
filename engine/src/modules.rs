@@ -617,6 +617,8 @@ mod tests {
                 "git.diff",
                 // Shows a pull request (ADR 0154, decision 8).
                 "pulls.pull",
+                // Shows an issue (ADR 0154, decision 8).
+                "pulls.issue",
                 // With a line typed and not run alone (ADR 0151).
                 "terminal.terminal"
             ]

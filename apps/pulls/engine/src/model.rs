@@ -489,3 +489,58 @@ pub struct Said {
     #[ts(type = "number")]
     pub at: i64,
 }
+
+/// What `issue` is asked: an issue of the Project's own repository, by
+/// its URL or `#42`.
+#[derive(Clone, Debug, Deserialize, TS, JsonSchema)]
+#[ts(export, export_to = "pulls/")]
+pub struct IssueAsk {
+    pub issue: String,
+}
+
+/// An issue as its Pane shows it (ADR 0154, decision 6), read while the
+/// Pane is open.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "pulls/")]
+pub struct IssuePage {
+    /// Where it lives: its host, repository and number.
+    pub issue: PullRef,
+    pub url: String,
+    pub title: String,
+    /// Its author's login; empty for a deleted account.
+    pub author: String,
+    /// Its description, in GitHub's Markdown.
+    pub body: String,
+    #[ts(type = "number")]
+    pub created_at: i64,
+    pub open: bool,
+    /// Its conversation's comments, the oldest first, the last 50.
+    pub comments: Vec<Said>,
+    /// What GitHub lets the Person do to it at its foot: close it, or
+    /// open it again.
+    pub steps: Vec<IssueStep>,
+    /// What to ask an Agent that takes it, for "Start a Task on it": the
+    /// Person reads it in a New Task's composer and sends it.
+    pub work: String,
+}
+
+/// A step the Person takes on an issue.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[ts(export, export_to = "pulls/")]
+pub enum IssueStep {
+    Close,
+    Reopen,
+    /// Says `body` in its conversation, as the Person.
+    Comment {
+        body: String,
+    },
+}
+
+/// What `act_issue` is asked: a step on an issue, by its URL or `#42`.
+#[derive(Clone, Debug, Deserialize, TS, JsonSchema)]
+#[ts(export, export_to = "pulls/")]
+pub struct IssueActAsk {
+    pub issue: String,
+    pub step: IssueStep,
+}

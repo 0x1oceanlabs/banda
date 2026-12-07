@@ -192,6 +192,30 @@ const GIVEN: Record<
       "it was marked ready": (pane) => pane.click("Ready for review"),
     },
   },
+  // An issue read through arc's gh, and closed there, as the Person, with
+  // arc's sign-in.
+  "pulls.issue": {
+    modules: ["pulls"],
+    args: { issue: "https://github.com/o/r/issues/7" },
+    answers: (method) =>
+      method === "pulls.issue"
+        ? {
+            issue: { host: "github.com", repo: "o/r", number: 7 },
+            url: "https://github.com/o/r/issues/7",
+            title: "The bar is late",
+            author: "roma",
+            body: "It lags.",
+            created_at: 0,
+            open: true,
+            comments: [{ author: "ann", body: "Seen too.", at: 0 }],
+            steps: [{ kind: "close" }],
+            work: "Take the issue.",
+          }
+        : undefined,
+    gestures: {
+      "it was closed": (pane) => pane.click("Close issue"),
+    },
+  },
   // arc's Usage: its tabs, periods and charts only read what arc counted.
   "harnesses.usage": {
     answers: usageAnswers,

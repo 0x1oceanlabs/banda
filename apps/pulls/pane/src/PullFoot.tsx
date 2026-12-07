@@ -22,7 +22,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@banda/ui/components/dropdown-menu"
-import { Textarea } from "@banda/ui/components/textarea"
 import { copyText } from "@banda/ui/lib/clipboard"
 import { problem } from "@banda/ui/lib/words"
 import { ChevronDownIcon, EllipsisIcon } from "lucide-react"
@@ -76,6 +75,9 @@ const WORK: Record<Work, string> = {
   resolve: "Resolve with the Agent",
   answer: "Answer with the Agent",
 }
+
+/** Banda's verb that writes words into a Task's composer. */
+export const DRAFT = "draft.message@1"
 
 /** Writes `text` into the composer of `task`, or of a New Task: the
  * Person sends it. */
@@ -289,59 +291,5 @@ function Ask({
         </DialogFooter>
       </DialogContent>
     </AlertDialog>
-  )
-}
-
-/** The field that comments on it as the Person: Ctrl+Enter sends. */
-export function CommentField({ act }: { act: Act }) {
-  const [body, setBody] = useState("")
-  const [busy, setBusy] = useState(false)
-  const [refused, setRefused] = useState<string | null>(null)
-  const send = async () => {
-    if (!body.trim() || busy) return
-    setBusy(true)
-    setRefused(null)
-    try {
-      await act({ kind: "comment", body })
-      setBody("")
-    } catch (error) {
-      setRefused(problem(error, "the comment"))
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <div className="grid gap-1.5">
-      <Textarea
-        aria-label="Comment on GitHub"
-        placeholder="Comment on GitHub…"
-        value={body}
-        disabled={busy}
-        onChange={(event) => setBody(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
-            event.preventDefault()
-            void send()
-          }
-        }}
-      />
-      {(body.trim() || refused) && (
-        <div className="flex items-center gap-2">
-          {refused && (
-            <span role="alert" className="text-meta text-destructive">
-              {refused}
-            </span>
-          )}
-          <Button
-            size="sm"
-            className="ml-auto"
-            disabled={busy || !body.trim()}
-            onClick={() => void send()}
-          >
-            Comment
-          </Button>
-        </div>
-      )}
-    </div>
   )
 }
