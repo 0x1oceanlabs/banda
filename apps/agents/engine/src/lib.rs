@@ -1700,7 +1700,9 @@ impl Agents {
             prompt,
         }: WriteAsk,
     ) -> Result<banda_kernel::Stream, Refusal> {
-        let (harness, settings, copy) = match self.target(thread, harness)? {
+        // A Task's run works where its Task does, in a Copy or not: the
+        // Copy it names, or none, as `Some`.
+        let (harness, settings, task) = match self.target(thread, harness)? {
             Target::Thread(thread) => {
                 let found = call
                     .project()
@@ -1709,7 +1711,7 @@ impl Agents {
                             return Ok(None);
                         };
                         let settings = store::settings(sql, thread)?;
-                        Ok(Some((summary.harness, settings, summary.copy)))
+                        Ok(Some((summary.harness, settings, Some(summary.copy))))
                     })
                     .await?;
                 found.ok_or_else(|| Refusal::not_found("There is no such Task."))?
@@ -1729,10 +1731,14 @@ impl Agents {
             return Err(Refusal::conflict("This Task's Harness is gone."));
         }
         let connection = self.running(call.project(), &harness).await?;
-        // Where the Thread works: its Copy's folder, when it has one.
-        let folder = effects::works_in(call.project(), copy.as_deref())
-            .await?
-            .folder();
+        // Where the Task works, its Copy's folder or its Project's; a run
+        // of no Task, where it is asked from, as in the Copy whose commit
+        // the git App writes.
+        let folder = match task {
+            Some(copy) => effects::works_in(call.project(), copy.as_deref()).await?,
+            None => call.project().clone(),
+        }
+        .folder();
         let (say, heard) = tokio::sync::mpsc::channel(1);
         // Let go, the stream stops the run: its turn and its session.
         tokio::spawn(async move {

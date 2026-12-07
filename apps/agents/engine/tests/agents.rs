@@ -8230,6 +8230,46 @@ impl World {
     }
 }
 
+/// A short run of a Task that works in the Project's folder runs there,
+/// asked from a Copy too: where a Task works is its own, not its caller's.
+/// One of no Task runs where it is asked from, as the Copy whose commit
+/// the git App writes.
+#[tokio::test]
+async fn a_short_run_asked_from_a_copy_runs_where_its_task_works() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    world.finish_in_a_copy("hello there").await;
+    let copy = world.copies().await.remove(0);
+    let (plain, _) = world.finish(None, "hello").await;
+    let made = |folder: &Path| folder.join("made.txt");
+    let write_from_copy = async |mut params: Value| {
+        params["prompt"] = json!("on disk");
+        let mut heard = (world.kernel)
+            .stream_in(
+                world.person(),
+                "agents.write",
+                Some(world.project),
+                Some(&copy.name),
+                params,
+            )
+            .await
+            .unwrap();
+        let piece = tokio::time::timeout(Duration::from_secs(30), heard.recv())
+            .await
+            .expect("it writes in time")
+            .expect("it says a piece");
+        assert_eq!(piece["kind"], "reply", "{piece}");
+    };
+    write_from_copy(json!({ "thread": plain })).await;
+    assert!(made(&world.folder().await).is_file());
+    assert!(!made(&copy.folder).exists());
+
+    std::fs::remove_file(made(&world.folder().await)).unwrap();
+    write_from_copy(json!({ "harness": world.harness })).await;
+    assert!(made(&copy.folder).is_file());
+    assert!(!made(&world.folder().await).exists());
+}
+
 #[tokio::test]
 async fn a_short_run_of_its_own_writes_on_the_threads_model_and_the_thread_never_shows_it() {
     let root = tempfile::tempdir().unwrap();

@@ -33,7 +33,8 @@ PR.
   move to another Project or machine yet. A turn whose Copy's folder is
   gone, as one removed by hand, makes it again from its branch first
   (`copy_again`) and works there; with the branch gone too, it fails and
-  says so. A new Task's start says where it will work
+  says so. A Task's short run (`agents.write`) works where the Task does,
+  whatever Copy it is asked from (`effects::works_in`). A new Task's start says where it will work
   in one quiet line under its phrase, which is the button that changes it
   (`composer/WorksIn.tsx`; variant A of the ADR's mocks): "Works in
   banda's folder", or "Works in a copy of its own". Its menu asks the
