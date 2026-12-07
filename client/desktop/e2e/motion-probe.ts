@@ -107,6 +107,11 @@ export type Reading = {
 /** The parts whose drawings the probe counts. */
 export type Drawn = "tiles" | "strips" | "widgets" | "sidebar"
 
+/** look.toml for a window whose widgets' drawings are counted: the bar's
+ * right as Banda's, but the clock, which draws again as each minute
+ * begins whatever a key does, and so once in a phase now and then. */
+export const STILL_BAR = `[bar]\nright = ["workspaces.aside", "terminal.ports", "harnesses.limits", "notifications.recent"]\n`
+
 type Probe = {
   reset: (moving: boolean, texts?: boolean) => void
   read: () => Reading

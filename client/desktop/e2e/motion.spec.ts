@@ -44,7 +44,7 @@ import { writeFileSync } from "node:fs"
 import { join } from "node:path"
 import type { Shown } from "@banda/ui/lib/mark-state"
 import { expect, test } from "@playwright/test"
-import { install, read, reset } from "./motion-probe"
+import { install, read, reset, STILL_BAR } from "./motion-probe"
 import { perSecondOf, report, type Phase } from "./motion-report"
 import { STEPS_AT_LEAST, STEPS_AT_MOST, steppedOf } from "./loops"
 import {
@@ -104,7 +104,11 @@ test("how the Tiling moves, against motion-budget.json", async () => {
 
   // In the Flow free each Pane opens right of the one in front, so the
   // terminals and the browser stand in the order they opened.
-  window = await startWindow({ deviceScaleFactor: scale, files: FREE })
+  window = await startWindow({
+    deviceScaleFactor: scale,
+    files: FREE,
+    look: STILL_BAR,
+  })
   const { app, page } = window
   // The first terminal, printing all the while, as an Agent's would, and
   // keeping what it printed where the test counts it, until the test
