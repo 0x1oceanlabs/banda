@@ -13,6 +13,7 @@ import type { AddGateway } from "./AddGateway";
 import type { AskLimits } from "./AskLimits";
 import type { AskUsage } from "./AskUsage";
 import type { ConnectAccount } from "./ConnectAccount";
+import type { Ending } from "./Ending";
 import type { GatewayAdded } from "./GatewayAdded";
 import type { HarnessView } from "./HarnessView";
 import type { Kept } from "./Kept";
@@ -57,6 +58,13 @@ sign_ins: CallMethod<Nothing, Array<AccountSignIn>>,
  * answer, and another sign-in changes it.
  */
 keep_login: CommandMethod<OneHarness, AccountSignIn>, 
+/**
+ * The Accounts whose sign-in ends within five days, or within a
+ * day, that the Person was not yet told of; kept as told, so the
+ * next asking gives each once (ADR 0158, decision 3). The window
+ * asks, and tells. The Person's alone: no pass answers.
+ */
+word_ahead: CommandMethod<Nothing, Array<Ending>>, 
 /**
  * Profile folders on this machine. A discovered folder is not proof
  * of sign-in; no credentials are returned.

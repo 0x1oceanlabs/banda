@@ -7,6 +7,8 @@
  */
 export type { Account } from "./generated/harnesses/Account"
 export type { AccountList } from "./generated/harnesses/AccountList"
+export type { Ending } from "./generated/harnesses/Ending"
+export type { Word } from "./generated/harnesses/Word"
 export type { AccountKind } from "./generated/harnesses/AccountKind"
 export type { Accounted } from "./generated/harnesses/Accounted"
 export type { Adapter } from "./generated/harnesses/Adapter"

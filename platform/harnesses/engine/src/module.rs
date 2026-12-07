@@ -16,7 +16,7 @@
 use crate::accounts::secrets::{Kept, Secrets};
 use crate::accounts::{
     AccountKey, AccountList, AccountProfile, AccountSignIn, AccountStatus, AccountStore, Accounted,
-    Accounts, AddGateway, ConnectAccount, GatewayAdded, LoginAccount, LoginId, LoginInput,
+    Accounts, AddGateway, ConnectAccount, Ending, GatewayAdded, LoginAccount, LoginId, LoginInput,
     LoginStatus, RemoveAccount, SetModels, SetStart, UpdateAccount,
 };
 use crate::limits::Reader;
@@ -108,6 +108,11 @@ banda_kernel::methods! {
         /// answer, and another sign-in changes it.
         // ADR 0158, decision 1.
         command keep_login(OneHarness) -> AccountSignIn, Write, tool "account_keep_login";
+        /// The Accounts whose sign-in ends within five days, or within a
+        /// day, that the Person was not yet told of; kept as told, so the
+        /// next asking gives each once (ADR 0158, decision 3). The window
+        /// asks, and tells. The Person's alone: no pass answers.
+        command word_ahead(Nothing) -> Vec<Ending>, Write;
         /// Profile folders on this machine. A discovered folder is not proof
         /// of sign-in; no credentials are returned.
         // ADR 0104.
@@ -272,6 +277,7 @@ impl Module for HarnessesModule {
             crate::limits::TABLE,
             crate::usage::TABLES,
             crate::usage::REREAD_CODEX,
+            crate::accounts::ahead::TABLE,
         ]
     }
 
@@ -346,6 +352,14 @@ impl HarnessesModule {
 
     async fn set_start(&self, _: Call, start: SetStart) -> Result<(), Refusal> {
         self.accounts.set_start(start)
+    }
+
+    async fn word_ahead(&self, call: Call, _: Nothing) -> Result<Vec<Ending>, Refusal> {
+        let since = std::time::UNIX_EPOCH.elapsed().unwrap_or_default();
+        let now = since.as_millis() as i64;
+        let due = self.accounts.ending(now).await;
+        call.command(move |tx| Ok(crate::accounts::ahead::told(tx.sql(), due, now)?))
+            .await
     }
 
     async fn set_models(&self, _: Call, set: SetModels) -> Result<(), Refusal> {
