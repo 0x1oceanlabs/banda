@@ -2,7 +2,7 @@
 import type { ThreadId } from "./ThreadId";
 
 /**
- * What `agents.wake` is asked: a Task.
+ * What `wake` is asked: a Task.
  */
 export type WakeAsk = { 
 /**

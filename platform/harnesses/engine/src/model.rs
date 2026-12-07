@@ -47,7 +47,8 @@ pub struct HarnessView {
     pub sessions: String,
 }
 
-/// How an account pays (ADR 0078, decision 1).
+/// How an account pays.
+// ADR 0078, decision 1.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema, TS)]
 #[serde(rename_all = "snake_case")]
 #[ts(export, export_to = "harnesses/")]
@@ -73,9 +74,9 @@ impl AccountKind {
     }
 }
 
-/// The icon of an account's emblem (ADR 0093, decision 2): two of its
-/// Harness's own for Claude Code and Codex, and the neutral ones any
-/// account may take.
+/// The icon of an account's emblem: two of its Harness's own for Claude
+/// Code and Codex, and the neutral ones any account may take.
+// ADR 0093, decision 2.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema, TS)]
 #[serde(rename_all = "kebab-case")]
 #[ts(export, export_to = "harnesses/")]
@@ -108,7 +109,8 @@ pub enum Icon {
     Cloud,
     /// A chip: a local model, such as Ollama or LM Studio.
     Local,
-    /// A box: an environment sign-in (ADR 0084).
+    /// A box: an environment sign-in.
+    // ADR 0084.
     Box,
 }
 

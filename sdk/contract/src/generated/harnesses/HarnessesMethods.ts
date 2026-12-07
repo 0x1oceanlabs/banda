@@ -47,24 +47,24 @@ accounts: CallMethod<Nothing, AccountList>,
 /**
  * Who each Account is signed in as and when its sign-in ends, read
  * from its Harness's own files: no Harness starts, no network is
- * asked and no credential is returned (ADR 0158).
+ * asked and no credential is returned.
  */
 sign_ins: CallMethod<Nothing, Array<AccountSignIn>>, 
 /**
  * Keeps the login an Account's folder holds now as the one it was
- * signed in as, after another login was said there (ADR 0158,
- * decision 1). An Agent keeps it when its Person says so: what it
- * kept is said in the answer, and another sign-in changes it.
+ * signed in as, after another login was said there. An Agent
+ * keeps it when its Person says so: what it kept is said in the
+ * answer, and another sign-in changes it.
  */
 keep_login: CommandMethod<OneHarness, AccountSignIn>, 
 /**
  * Profile folders on this machine. A discovered folder is not proof
- * of sign-in; no credentials are returned (ADR 0104).
+ * of sign-in; no credentials are returned.
  */
 account_profiles: CallMethod<Nothing, Array<AccountProfile>>, 
 /**
  * Connects a profile or creates an empty Account folder, without
- * changing what the registered Harness runs (ADR 0104).
+ * changing what the registered Harness runs.
  */
 connect_account: CommandMethod<ConnectAccount, HarnessView>, 
 /**
@@ -92,7 +92,7 @@ set_models: CommandMethod<SetModels, null>,
 account: CallMethod<OneHarness, Accounted>, 
 /**
  * Who is signed in, as the Harness says. No sign-in program,
- * environment or credentials are returned (ADR 0104).
+ * environment or credentials are returned.
  */
 account_status: CallMethod<OneHarness, AccountStatus>, 
 /**

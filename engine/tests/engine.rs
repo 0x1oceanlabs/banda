@@ -1322,6 +1322,27 @@ fn an_agent_reaches_banda_through_banda_mcp() {
         "skill",
     ];
     assert_eq!(kept, named);
+    // A tool's words are for its Agent, who reads no ADR and calls no
+    // method by its own name (ADR 0173, decision 6): the tool's name says
+    // it.
+    let methods = places.ok("projects.tools", None, json!({}));
+    let methods: Vec<&str> = (methods.as_array().unwrap().iter())
+        .map(|tool| text(&tool["method"]))
+        .collect();
+    let mut inward = Vec::new();
+    for tool in tools.as_array().unwrap() {
+        let words = tool.to_string();
+        if words.contains("ADR ") {
+            inward.push(format!("{}: an ADR", text(&tool["name"])));
+        }
+        for method in methods
+            .iter()
+            .filter(|method| words.contains(&format!("`{method}`")))
+        {
+            inward.push(format!("{}: {method}", text(&tool["name"])));
+        }
+    }
+    assert_eq!(inward, Vec::<String>::new());
 
     // An Agent reads what broke in Banda, to look into it (ADR 0039).
     let (error, listed) = mcp.call(90, "problems", json!({}));

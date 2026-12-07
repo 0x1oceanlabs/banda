@@ -794,11 +794,13 @@ banda_kernel::methods! {
         /// back with the same question, and a new one wakes it early. One
         /// your Person put off to go on by itself cannot be. A Person
         /// puts off any Task, and also Someday, which never wakes by
-        /// itself (ADR 0074; ADR 0098, decisions 11 and 12).
+        /// itself.
+        // ADR 0074; ADR 0098, decisions 11 and 12.
         command later(LaterAsk) -> (), Write, tool "later";
         /// Brings your own put-off Task back to your Person's list now,
         /// as when what you waited on came early. One awake stays so. A
-        /// Person wakes any Task (ADR 0074).
+        /// Person wakes any Task.
+        // ADR 0074.
         command wake(WakeAsk) -> (), Write, tool "wake";
         /// Waits for another Task, of this Project or, with `project`, of
         /// another of your Person's on this machine: when a turn of it
@@ -1122,7 +1124,7 @@ struct Send {
     #[schemars(skip)]
     from: Option<WrittenFrom>,
     /// Whether a new Task works in a Copy of its Project's folder, made
-    /// for it, or in the folder itself (ADR 0145): a git worktree on a
+    /// for it, or in the folder itself: a git worktree on a
     /// branch of its own, in the Person's Banda folder. Chosen as the Task
     /// starts, it stays. Left out, it starts as its Project's settings
     /// say, in the folder where a Copy cannot be made; `true` is refused

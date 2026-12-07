@@ -20,7 +20,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-/// What `agents.entries` is asked: a Task, and which of its entries.
+/// What `read` is asked: a Task, and which of its entries.
 #[derive(Deserialize, TS, JsonSchema)]
 #[ts(export, export_to = "agents/")]
 pub struct EntriesAsk {
