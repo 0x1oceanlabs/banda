@@ -10347,6 +10347,29 @@ async fn a_task_whose_copy_was_removed_by_hand_goes_on_in_it_made_again() {
     assert_eq!(world.copies().await, copies, "the same Copy");
 }
 
+/// The files a turn in a Copy changed are named from the Copy's folder,
+/// the one its Task works in, as git there names them.
+#[tokio::test]
+async fn a_turn_in_a_copy_names_the_files_it_changed_from_the_copys_folder() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let params = json!({ "harness": world.harness, "text": "sub-agents edit", "copy": true });
+    let sent = (world.call(world.person(), "agents.send", params))
+        .await
+        .unwrap();
+    (world.until(&sent["task"], |v| {
+        !ongoing(v, &sent["turn"]) && lanes_ended(v, 1)
+    }))
+    .await;
+    let params = json!({ "thread": sent["task"], "turn": sent["turn"] });
+    let changed = world.call(world.person(), "agents.changes", params).await;
+    let changed = changed.unwrap();
+    let paths: Vec<_> = (changed["files"].as_array().unwrap().iter())
+        .map(|file| file["path"].clone())
+        .collect();
+    assert_eq!(paths, [json!("src/util.ts")], "{changed}");
+}
+
 /// A Project whose settings say so starts a new Task in a Copy when
 /// nobody says where (ADR 0145, decision 1); one that says `copy: false`
 /// works in the folder all the same, and where a Copy cannot be made the
