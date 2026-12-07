@@ -26,6 +26,7 @@ mod reader;
 pub mod shell;
 mod steps;
 mod store;
+mod watch;
 
 use banda_kernel::{
     Call, Error, Kind, Module, ModuleProject, Nothing, Participant, ProjectId, Refusal, Right,
@@ -156,9 +157,9 @@ impl Module for Pulls {
             .await?;
         tokio::spawn(heard::follow_git(pushes, live.clone()));
         let waits = project
-            .listen(heard::WAITS, project.hears(heard::WAITS)?)
+            .listen(watch::WAITS, project.hears(watch::WAITS)?)
             .await?;
-        tokio::spawn(heard::follow_waits(waits, live.clone()));
+        tokio::spawn(watch::follow(waits, live.clone()));
         // A pull request watched for its Task is read with no window open,
         // from the Project's start (ADR 0159, decision 3).
         live.poke(false);

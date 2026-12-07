@@ -31,7 +31,8 @@ PR made (`watch.asked`, with its number as the wait's label, "#595": ADR
 merged or closed (`watch.ended`). What they then say (`wait.set`,
 `wait.ended`) it keeps as `auto_fix`, a copy for two things only: such a
 pull request is read while it is open with no window open too, and what
-it needs is its Agent's turn.
+it needs is its Agent's turn. All of that is one file,
+`engine/src/watch.rs`: the asking, the hearing and the copy.
 
 ## Where things are
 
