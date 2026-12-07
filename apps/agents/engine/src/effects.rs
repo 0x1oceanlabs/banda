@@ -41,7 +41,7 @@ use crate::rules::{self, Ending, Event};
 use crate::transcript::{Transcript, notice, offered, used};
 use crate::{emit, lanes, plain, store, writer};
 use banda_harnesses::{Harness, Harnesses};
-use banda_kernel::{Effect, Error, ModuleProject, Outcome, Participant, Settled, Tx};
+use banda_kernel::{Effect, Error, ModuleProject, Outcome, Participant, Refusal, Settled, Tx};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Duration;
@@ -577,6 +577,29 @@ async fn begun(live: &Live, project: &ModuleProject, turn: &store::Turn) -> Opti
     }
 }
 
+/// The Project as a Thread in `copy` sees it: in its own Copy of the
+/// folder, when it has one (ADR 0145), whose folder, when it was removed
+/// by hand since, is made again from its branch, so the Task goes on.
+pub(crate) async fn works_in(
+    project: &ModuleProject,
+    copy: Option<&str>,
+) -> Result<ModuleProject, Refusal> {
+    let Some(copy) = copy else {
+        return Ok(project.clone());
+    };
+    let there = project.in_copy(copy)?;
+    if !there.folder().is_dir() {
+        project.copy_again(copy).await.map_err(|refused| {
+            Refusal::conflict(format!(
+                "This Task's Copy {copy} is gone: its folder {} is not there. {}",
+                there.folder().display(),
+                refused.message
+            ))
+        })?;
+    }
+    Ok(there)
+}
+
 async fn work(
     live: &Arc<Live>,
     run: TurnRun,
@@ -602,21 +625,8 @@ async fn work(
         .map(|summary| (summary.harness, summary.copy))
         .unwrap_or_default();
     let (harness_id, copy) = harness_id;
-    // The Project as its Thread sees it: in its own Copy of the folder,
-    // when it has one (ADR 0145), which may be gone since.
-    let there = match &copy {
-        Some(copy) => {
-            let there = (project.in_copy(copy)).map_err(|refused| unplanned(refused.message))?;
-            if !there.folder().is_dir() {
-                return Err(unplanned(format!(
-                    "This Task's Copy {copy} is gone: its folder {} is not there.",
-                    there.folder().display()
-                )));
-            }
-            there
-        }
-        None => project.clone(),
-    };
+    let there =
+        (works_in(project, copy.as_deref()).await).map_err(|refused| unplanned(refused.message))?;
     let folder = there.folder();
     let harness = match harness_id.as_str() {
         "" => Err("This Task names no Harness: its Agent's file is gone.".to_owned()),

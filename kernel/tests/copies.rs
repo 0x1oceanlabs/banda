@@ -110,6 +110,17 @@ impl Copier for Folders {
         })
     }
 
+    async fn again(
+        &self,
+        of: &Path,
+        _: Arc<dyn Environment>,
+        copy: &ProjectCopy,
+    ) -> Result<(), Refusal> {
+        std::fs::create_dir_all(&copy.folder).unwrap();
+        std::fs::write(copy.folder.join("of"), of.display().to_string()).unwrap();
+        Ok(())
+    }
+
     async fn lost(&self, copy: &ProjectCopy, _: Arc<dyn Environment>) -> Result<Lost, Refusal> {
         let changed = u32::from(copy.folder.join("work").exists());
         Ok(Lost {
@@ -309,6 +320,24 @@ async fn a_copy_is_removed_only_when_nothing_is_lost_unless_all_is_said() {
     std::fs::remove_dir_all(&gone.folder).unwrap();
     let ask = json!({ "project": world.project, "name": "gone" });
     world.own("projects.uncopy", ask).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_copy_whose_folder_was_removed_by_hand_is_made_again() {
+    let world = World::new().await;
+    let made = world.copy("lost").await.unwrap();
+    std::fs::write(made.folder.join("work"), "mine").unwrap();
+    let project = world.kernel.project(world.project).await.unwrap();
+    // Its folder there, it is as it is.
+    project.copy_again("lost").await.unwrap();
+    assert!(made.folder.join("work").is_file(), "nothing was made over");
+    // Gone, it is made again in the same place, and kept as it was.
+    std::fs::remove_dir_all(made.folder.parent().unwrap()).unwrap();
+    let again = project.copy_again("lost").await.unwrap();
+    assert_eq!(again, made);
+    assert!(made.folder.join("of").is_file(), "made again");
+    let refused = project.copy_again("never").await.unwrap_err();
+    assert_eq!(refused.code, Code::NotFound, "{refused:?}");
 }
 
 /// An Agent's pass keeps it in its own Project: it reads no other's

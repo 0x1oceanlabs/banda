@@ -1730,10 +1730,9 @@ impl Agents {
         }
         let connection = self.running(call.project(), &harness).await?;
         // Where the Thread works: its Copy's folder, when it has one.
-        let folder = match &copy {
-            Some(copy) => call.project().in_copy(copy)?.folder(),
-            None => call.project().folder(),
-        };
+        let folder = effects::works_in(call.project(), copy.as_deref())
+            .await?
+            .folder();
         let (say, heard) = tokio::sync::mpsc::channel(1);
         // Let go, the stream stops the run: its turn and its session.
         tokio::spawn(async move {

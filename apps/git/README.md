@@ -65,6 +65,13 @@ it.
   and with `all` whatever is on it. No other branch is touched: one the
   Copy was switched or renamed to stays. A Copy whose link to its
   repository broke goes only with `all`.
+- **Making one again.** A Copy whose folder was removed by hand is made
+  again in the same place (`Repo::copy_again`), on the branch git last
+  saw checked out there, as one an Agent renamed, else the one it was
+  made with: git forgets the folders that are gone (`worktree prune`)
+  and checks that branch out there, with its ignored files. What was
+  committed comes back; with no such branch, it is refused. When git
+  fails only what it made goes, and a folder put back meanwhile stays.
 - Making and removing run as the Person's own git, hooks and filters and
   all; reading what would be lost is Banda's own bookkeeping.
 - A Project whose folder is no repository's top, or whose repository has

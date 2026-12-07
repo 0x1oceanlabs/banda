@@ -30,8 +30,10 @@ PR.
   its session closed, when no other Thread works there and nothing would
   be lost; with work that is nowhere else the Copy stays, the Project's
   still, unless `agents.delete` says `lose`. A Thread in a Copy does not
-  move to another Project or machine yet, and a turn whose Copy's folder
-  is gone fails and says so. A new Task's start says where it will work
+  move to another Project or machine yet. A turn whose Copy's folder is
+  gone, as one removed by hand, makes it again from its branch first
+  (`copy_again`) and works there; with the branch gone too, it fails and
+  says so. A new Task's start says where it will work
   in one quiet line under its phrase, which is the button that changes it
   (`composer/WorksIn.tsx`; variant A of the ADR's mocks): "Works in
   banda's folder", or "Works in a copy of its own". Its menu asks the

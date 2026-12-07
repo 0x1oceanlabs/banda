@@ -733,6 +733,20 @@ impl Project {
         Ok(copy)
     }
 
+    /// Its Copy `name`, its folder made again from its branch when it is
+    /// gone, as one removed by hand: what was committed there comes back,
+    /// and its Task goes on in it. One whose folder is there is as it is.
+    pub async fn copy_again(&self, name: &str) -> Result<crate::ProjectCopy, Refusal> {
+        let _one = self.copying.lock().await;
+        let copy = self.copy_named(name)?;
+        if copy.folder.is_dir() {
+            return Ok(copy);
+        }
+        let (of, environment) = (self.folder(), self.environment.clone());
+        self.copier()?.again(&of, environment, &copy).await?;
+        Ok(copy)
+    }
+
     /// What removing its Copy `name` would lose.
     pub async fn copy_lost(&self, name: &str) -> Result<crate::Lost, Refusal> {
         let copy = self.copy_named(name)?;
@@ -1044,6 +1058,12 @@ impl ModuleProject {
     /// Makes a Copy of the Project's folder ([`Project::copy`]).
     pub async fn make_copy(&self, name: &str) -> Result<crate::ProjectCopy, Refusal> {
         self.project.copy(name).await
+    }
+
+    /// The Copy `name`, made again when its folder is gone
+    /// ([`Project::copy_again`]).
+    pub async fn copy_again(&self, name: &str) -> Result<crate::ProjectCopy, Refusal> {
+        self.project.copy_again(name).await
     }
 
     /// What removing the Copy `name` would lose.

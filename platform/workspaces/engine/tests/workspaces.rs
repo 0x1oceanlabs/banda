@@ -2853,6 +2853,16 @@ impl Copier for Folders {
         Ok(Made::default())
     }
 
+    async fn again(
+        &self,
+        _: &Path,
+        _: Arc<dyn Environment>,
+        copy: &ProjectCopy,
+    ) -> Result<(), Refusal> {
+        std::fs::create_dir_all(&copy.folder).unwrap();
+        Ok(())
+    }
+
     async fn lost(&self, _: &ProjectCopy, _: Arc<dyn Environment>) -> Result<Lost, Refusal> {
         Ok(Lost::default())
     }

@@ -112,6 +112,16 @@ pub trait Copier: Send + Sync + 'static {
         name: &str,
     ) -> Result<Made, Refusal>;
 
+    /// Makes `copy`'s folder again, which is not there, as one removed by
+    /// hand: its branch checked out in it as it was last committed. It
+    /// refuses when its branch is gone too, saying why in plain words.
+    async fn again(
+        &self,
+        of: &Path,
+        environment: Arc<dyn Environment>,
+        copy: &ProjectCopy,
+    ) -> Result<(), Refusal>;
+
     /// What removing `copy` would lose.
     async fn lost(
         &self,
