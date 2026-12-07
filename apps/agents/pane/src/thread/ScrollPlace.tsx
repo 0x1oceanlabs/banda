@@ -19,7 +19,7 @@ const AT_END = 8
  * line before it shows above. Its Provider takes it too. */
 export const PEEK = 64
 /** How long after a Thread comes back what it holds may still be drawn,
- * in ms: a hidden Tile's commits wait up to a second (`useLive`). */
+ * in ms: a hidden Tile's commits wait up to five seconds (`useLive`). */
 const RETURNING = 1200
 /** How long what came is still drawn once it is, in ms, from when it is
  * found: markdown, code and Mermaid take their room after the text. */

@@ -83,7 +83,7 @@ test.afterEach(async () => {
 
 /** How long use-live.ts holds what the engine says of a Thread whose Tile
  * is hidden before it draws it (`HELD.hidden`). */
-const HELD_HIDDEN_MS = 1000
+const HELD_HIDDEN_MS = 5000
 
 const tracing = process.env.MOTION_TRACE ?? "on"
 const traced = tracing !== "off"
@@ -91,7 +91,7 @@ const keep = tracing === "keep"
 const profiled = process.env.MOTION_PROFILE?.split(",") ?? []
 
 test("how the Tiling moves, against motion-budget.json", async () => {
-  test.setTimeout(360_000)
+  test.setTimeout(440_000)
   const scale = Number(test.info().project.metadata.scale ?? 1)
   site = createServer((_, response) => {
     response.writeHead(200, { "content-type": "text/html" })
@@ -588,20 +588,25 @@ test("how the Tiling moves, against motion-budget.json", async () => {
   await expect(page.locator("[data-news]")).toHaveCount(0)
   await expect(asking.first()).toHaveAttribute("data-loop", "asking")
   // The window settles first: windows a little longer than use-live.ts
-  // holds what the engine says for a hidden Tile (`HELD.hidden`, a second)
+  // holds what the engine says for a hidden Tile (`HELD.hidden`, 5 s)
   // are counted, until one counts no tick. The ticks before it are, we
   // suspect, what the Threads just started said, drawn on a tick once that
   // hold is over, which is no Mark's: not proven.
   await expect
     .poll(
       async () => {
-        await page.evaluate(reset, false)
-        await page.waitForTimeout(HELD_HIDDEN_MS + 200)
-        return (await page.evaluate(read)).callbacks
+        // Two in a row: what came in the first is drawn in the second.
+        let callbacks = 0
+        for (let turn = 0; turn < 2 && callbacks === 0; turn++) {
+          await page.evaluate(reset, false)
+          await page.waitForTimeout(HELD_HIDDEN_MS + 200)
+          callbacks = (await page.evaluate(read)).callbacks
+        }
+        return callbacks
       },
       {
         message: "marks: a window with no animation frame, settling",
-        timeout: 20_000,
+        timeout: 60_000,
         intervals: [0],
       }
     )
@@ -740,13 +745,18 @@ test("how the Tiling moves, against motion-budget.json", async () => {
   await expect
     .poll(
       async () => {
-        await page.evaluate(reset, false)
-        await page.waitForTimeout(HELD_HIDDEN_MS + 200)
-        return (await page.evaluate(read)).callbacks
+        // Two in a row: what came in the first is drawn in the second.
+        let callbacks = 0
+        for (let turn = 0; turn < 2 && callbacks === 0; turn++) {
+          await page.evaluate(reset, false)
+          await page.waitForTimeout(HELD_HIDDEN_MS + 200)
+          callbacks = (await page.evaluate(read)).callbacks
+        }
+        return callbacks
       },
       {
         message: "agents: a window with no animation frame, settling",
-        timeout: 20_000,
+        timeout: 60_000,
         intervals: [0],
       }
     )

@@ -41,11 +41,14 @@ const AGAIN = 500
 
 /** How long what changed waits to be drawn, by its Tile's state (ADR
  * 0088, decision 4): while it shows, the next tick of the clock; while it
- * moves, about a tenth of a second; while it is hidden, a second; each
- * then in the next tick, of which a window away runs none. */
+ * moves, about a tenth of a second; while it is hidden, five seconds;
+ * each then in the next tick, of which a window away runs none. A hidden
+ * Thread at work costs the window a draw of all of it each time: once a
+ * second, eight of them kept it busy as if they showed; held until they
+ * show, a minute's work was drawn in one task of 1.3 s (#2448). */
 const HELD: Record<Exclude<TileState, "shown">, number> = {
   moving: 100,
-  hidden: 1000,
+  hidden: 5000,
 }
 
 /**
