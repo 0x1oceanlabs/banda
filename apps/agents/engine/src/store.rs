@@ -2572,7 +2572,8 @@ pub fn asks(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
         &format!(
             "SELECT EXISTS (SELECT 1 FROM agents_items
              WHERE thread = ?1 AND {OPEN_QUESTION}
-               AND id NOT IN (SELECT item FROM agents_held WHERE thread = ?1) LIMIT 1)"
+               AND NOT EXISTS (SELECT 1 FROM agents_held WHERE item = agents_items.id)
+             LIMIT 1)"
         ),
         params![thread, open_word()?],
         |row| row.get(0),

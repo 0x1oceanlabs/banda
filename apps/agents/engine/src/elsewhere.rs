@@ -629,11 +629,11 @@ async fn arrive(
     // is not taken `once`, as Banda's word, is let go of there: said
     // twice, it would open two turns.
     let unsure = |refused: &Refusal| refused.code == banda_kernel::Code::MayHaveRun;
-    if !once && carried.as_ref().is_err_and(unsure) {
-        tracing::warn!(method, "it may not have arrived in another Project's Task");
-        return Outcome::Done;
-    }
     if carried.as_ref().is_err_and(unsure) {
+        if !once {
+            tracing::warn!(method, "it may not have arrived in another Project's Task");
+            return Outcome::Done;
+        }
         carried = (project.deliver(to, CommandId::new(), method, author, params)).await;
     }
     match carried {
