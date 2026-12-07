@@ -75,6 +75,7 @@ const hostsLayer = (states: SubscriptionRef.SubscriptionRef<HostState[]>) =>
     signed: () => Effect.die("unused"),
     woke: Effect.die("unused"),
     start: () => Effect.die("unused"),
+    pair: () => Effect.die("unused"),
     add: () => Effect.die("unused"),
     set: () => Effect.die("unused"),
     remove: () => Effect.die("unused"),

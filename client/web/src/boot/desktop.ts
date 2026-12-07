@@ -112,6 +112,14 @@ export const device = {
         .catch((error: unknown) => {
           console.error(`banda: ${name || "the engine"} was not started`, error)
         }) ?? Promise.resolve(),
+    /** Pairs this device on host `name` anew: its session there was
+     * ended as revoked while the host is live. */
+    pair: (name: string): Promise<void> =>
+      desktop()
+        ?.hostPair(name)
+        .catch((error: unknown) => {
+          console.error(`banda: ${name} was not paired anew`, error)
+        }) ?? Promise.resolve(),
     /** Stops Banda on host `name`, as the Person asks. */
     stop: (name: string, force: boolean): Promise<"stopped" | "working"> =>
       desktop()?.hostStop(name, force) ?? elsewhere(),

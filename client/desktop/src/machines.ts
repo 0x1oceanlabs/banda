@@ -20,6 +20,7 @@ type Machines = Pick<
   | "hostEngine"
   | "sign"
   | "hostStart"
+  | "hostPair"
   | "hostAdd"
   | "hostSet"
   | "hostRemove"
@@ -65,6 +66,7 @@ export function machinesAnswers(latency: number) {
           ? OwnEngine.use((engine) => engine.start)
           : Hosts.use((hosts) => hosts.start(name)),
     ],
+    hostPair: [text, ([name]) => Hosts.use((hosts) => hosts.pair(name))],
     hostAdd: [
       Schema.Tuple([
         Schema.Struct({

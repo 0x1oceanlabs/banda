@@ -61,6 +61,9 @@ export const BRIDGE = bridge({
   /** Starts host `name` again when its engine is stopped there or it is
    * refused; fails for one not in `hosts.toml`. */
   hostStart: invoke<[name: string]>(),
+  /** Goes to host `name` again while it is live, pairing this device
+   * there anew: the page's session there was ended as revoked. */
+  hostPair: invoke<[name: string]>(),
   /** Adds a machine to `hosts.toml`, its comments and other hosts kept,
    * and reaches it at once: `name` is made from `ssh` when not given, and
    * an empty `banda` is none. The entry written; fails for one Banda

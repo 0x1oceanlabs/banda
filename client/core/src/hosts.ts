@@ -54,6 +54,9 @@ export type HostsDevice = {
    * its key (`HERE`). Settled, where it says so, once the device was
    * told. */
   start: (name: string) => void | Promise<void>
+  /** Pairs this device on host `name` anew, where its session there was
+   * ended as revoked; none on a device that pairs with no machine. */
+  pair?: (name: string) => void | Promise<void>
   /** No one but a host's own connection says whether it answers, as in
    * a browser, with no desktop to say so: one that stays lost is away. */
   alone?: boolean
@@ -341,6 +344,9 @@ export class KeptHosts implements Readable<readonly Shown[]> {
   readonly #names: Names
   readonly #shown = new Store<readonly Shown[]>([])
   readonly #engines = new Map<string, Engine>()
+  /** The hosts whose session ended as revoked, each asked of the desktop
+   * to pair anew, until its engine opens. */
+  readonly #repairing = new Set<string>()
   readonly #relay: (engine: Engine, name: string) => void
   /** Each host's Projects as its engine listed them last. */
   readonly #listed = new Map<string, readonly ProjectSummary[]>()
@@ -763,7 +769,21 @@ export class KeptHosts implements Readable<readonly Shown[]> {
       this.#relay(engine, name)
       this.#names.follow(engine, name, (named) => this.#named(name, named))
       engine.watch((status) => {
+        // Its session ended as revoked while the host is live: this device
+        // is another there now, as after that machine joined a network
+        // (ADR 0164), and the desktop pairs it anew. Asked once until it
+        // opens, so one removed for good is not asked for in a loop.
+        if (
+          status.state === "refused" &&
+          status.refusal.code === "revoked" &&
+          !this.#repairing.has(name) &&
+          this.#told.find((host) => host.name === name)?.state === "live"
+        ) {
+          this.#repairing.add(name)
+          void this.#device.pair?.(name)
+        }
         if (status.state !== "open") return
+        this.#repairing.delete(name)
         const said = {
           build: status.build ?? null,
           version: status.version ?? null,

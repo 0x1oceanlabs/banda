@@ -1259,6 +1259,11 @@ export class Hosts extends Context.Service<
      * or it is refused, and tries one that is away again at once, as the
      * Person asks; it fails for one not in `hosts.toml`. */
     readonly start: (name: string) => Effect.Effect<void, Refused>
+    /** Goes to host `name` again at once while it is live, which pairs
+     * this device there anew: the page's session there was ended as
+     * revoked, as this device is another there now (ADR 0164). One that
+     * is not live stays as it is.  */
+    readonly pair: (name: string) => Effect.Effect<void>
     /** This machine woke from sleep: each host that is away, or in a go
      * begun before the sleep, is tried again at once, its door on the
      * tailnet first. A live, stopped or refused one stays as it is. */
@@ -1714,6 +1719,7 @@ export class Hosts extends Context.Service<
                 ? lock.withPermit(again(name, ["away"]))
                 : Effect.void
             ),
+          pair: (name: string) => lock.withPermit(again(name, ["live"])),
           woke: lock.withPermit(
             Effect.gen(function* () {
               for (const name of [...reached.keys()])
