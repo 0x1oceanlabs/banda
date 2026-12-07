@@ -5,7 +5,9 @@
 //! its meaning. So neither can drift from what goes.
 
 use crate::exception::{self, Banda};
+use crate::issue;
 use crate::usage::{self, Counts};
+use banda_problems::Issue;
 use banda_problems::model::{Frame, Problem, Source};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -23,9 +25,11 @@ pub struct Examples {
     pub exception: Value,
     #[ts(type = "unknown")]
     pub day: Value,
+    #[ts(type = "unknown")]
+    pub issue: Value,
 }
 
-/// The two events as `banda` would send them, `locale` in `day`, and its
+/// The three events as `banda` would send them, `locale` in `day`, and its
 /// Panes of the kinds `panes`, which the engine names from its Apps.
 pub fn examples(banda: &Banda, locale: Option<&str>, panes: &[String]) -> Examples {
     let problem = Problem {
@@ -52,9 +56,16 @@ pub fn examples(banda: &Banda, locale: Option<&str>, panes: &[String]) -> Exampl
     };
     // 2026-11-03.
     let day = 20_760;
+    let handed = Issue {
+        fingerprint: String::new(),
+        title: "banda call takes the params of another method and says nothing".to_owned(),
+        body: "What was wanted: … What I met: … What would help: …\n\nDrafted by an Agent in Banda 0.2.0, linux".to_owned(),
+        comment_on: None,
+    };
     Examples {
         exception: exception::exception(&problem, AN_ID, banda),
         day: usage::day(day, &counts, locale, AN_ID, banda),
+        issue: issue::issue(&handed, "<a random ID of its own>", banda),
     }
 }
 
@@ -138,6 +149,22 @@ const EVENTS: &[Declared] = &[
             ("properties.workspaces", "How many workspaces hold a Pane."),
         ],
     },
+    Declared {
+        name: "issue",
+        when: "When you press **Send** on an issue your Agent drafted and there is no `gh` signed in to file it on GitHub: it goes to Banda's team instead, whatever is on, with a random ID of its own (ADR 0172).",
+        own: &[
+            ("properties.title", "The issue's title, as you sent it."),
+            ("properties.body", "The issue's text, as you sent it."),
+            (
+                "properties.fingerprint",
+                "The Problem it is about, or empty for an issue about none.",
+            ),
+            (
+                "properties.comment_on",
+                "The issue on GitHub it adds to, or `null` for a new one.",
+            ),
+        ],
+    },
 ];
 
 /// `value` with each object's keys in order, as the doc shows it however
@@ -169,11 +196,12 @@ pub fn doc(panes: &[String]) -> String {
         "<!-- Written by `cargo test -p banda-sharing` from platform/sharing/engine/src/events.rs: do not edit. -->\n\n\
          # What Banda sends\n\n\
          Banda sends nothing unless you turn it on, in the first run's question or in Settings → Sharing \
-         (ADR 0039). Then it sends these two events to PostHog in the US, and nothing else. Each is kept on \
-         your computer first, and Settings → Sharing → \"Sent by Banda\" shows its exact JSON. A Banda run \
-         from a checkout, CI and the tests never send, nor a run with `BANDA_SHARING=0`.\n\n\
+         (ADR 0039), or press Send on an issue with no GitHub to file it (ADR 0172). Then it sends these \
+         events to PostHog in the US, and nothing else. Each is kept on your computer first, and Settings → \
+         Sharing → \"Sent by Banda\" shows its exact JSON. A Banda run from a checkout, CI and the tests \
+         never send, nor a run with `BANDA_SHARING=0`.\n\n\
          What never goes: a Task's title or words, prompts, answers, paths, addresses, a Project's name, git, \
-         the time of day, your IP.\n\n\
+         the time of day, your IP; but what an issue says, you read and sent.\n\n\
          ## Every event\n\n| Field | What it is |\n|---|---|\n",
     );
     for (field, meaning) in ALL {
@@ -182,6 +210,7 @@ pub fn doc(panes: &[String]) -> String {
     for Declared { name, when, own } in EVENTS {
         let example = match *name {
             "$exception" => &examples.exception,
+            "issue" => &examples.issue,
             _ => &examples.day,
         };
         text.push_str(&format!(
@@ -238,6 +267,7 @@ mod tests {
         for Declared { name, own, .. } in EVENTS {
             let example = match *name {
                 "$exception" => &examples.exception,
+                "issue" => &examples.issue,
                 _ => &examples.day,
             };
             assert_eq!(example["event"], *name);

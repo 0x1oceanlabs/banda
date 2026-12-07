@@ -2,8 +2,10 @@
 //! (`found.rs`): an issue the Person sends
 //! to Banda on GitHub, as an Agent drafted it (ADR 0039, decisions 1 and
 //! 3). With `gh` signed in, it is filed, or its comment on the issue that
-//! has the fingerprint; without, the window opens GitHub's page that
-//! sends it from the browser, filled in. Where the fence holds, GitHub's
+//! has the fingerprint; without, it goes to Banda's team as the fact
+//! `issue.handed`, which `sharing` sends (ADR 0172); and from a Banda that
+//! never sends, the window opens GitHub's page that sends it from the
+//! browser, filled in. Where the fence holds, GitHub's
 //! API files it with the Person's token, which Banda reads where `gh`
 //! keeps it, and no `gh` runs (ADR 0083).
 
@@ -23,8 +25,9 @@ pub(crate) const REPO: &str = "0x1oceanlabs/banda";
 pub(crate) const ISSUES: &str = "https://github.com/0x1oceanlabs/banda/issues";
 
 /// An issue as the Person sends it: about a Problem, or about none, with
-/// an empty fingerprint.
-#[derive(Deserialize, TS)]
+/// an empty fingerprint. It is also the fact `issue.handed`, which the
+/// `sharing` module hears (ADR 0172).
+#[derive(Clone, Debug, Serialize, Deserialize, TS)]
 #[ts(export_to = "problems/")]
 pub struct Issue {
     /// The Problem's fingerprint, whole, as `problems` lists it; empty,
@@ -35,18 +38,25 @@ pub struct Issue {
     pub title: String,
     pub body: String,
     /// The issue that has the fingerprint already, to comment on instead.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub comment_on: Option<u32>,
 }
 
-/// Where it went: filed by `gh`, or a page for the window to open.
+/// Where it went: filed by `gh`, given to Banda's team, or a page for the
+/// window to open.
 #[derive(Serialize, Deserialize, TS)]
 #[ts(export, export_to = "problems/")]
 pub struct Sent {
     pub url: String,
-    /// `gh` filed it; else `url` sends it from the browser.
+    /// `gh` filed it; else, unless `handed`, `url` sends it from the
+    /// browser.
     pub filed: bool,
+    /// Not filed, it went to Banda's team instead, through `sharing`
+    /// (ADR 0172): the Person has nothing to open.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    pub handed: bool,
 }
 
 /// GitHub's own limits: a title's, and a body's.
@@ -81,12 +91,14 @@ pub async fn send(gh: &Path, issue: &Issue) -> Sent {
         }
         false => filed(gh, issue).await,
     };
-    match filed {
-        Some(url) => Sent { url, filed: true },
-        None => Sent {
-            url: page(issue),
-            filed: false,
-        },
+    let (url, filed) = match filed {
+        Some(url) => (url, true),
+        None => (page(issue), false),
+    };
+    Sent {
+        url,
+        filed,
+        handed: false,
     }
 }
 

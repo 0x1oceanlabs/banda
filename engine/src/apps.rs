@@ -320,7 +320,9 @@ mod build {
     /// What broke in Banda (ADR 0039), and, from a checkout's build, the
     /// checkout an Agent fixes it in.
     pub fn problems(host: &HostContext<'_>) -> Problems {
-        let problems = Problems::new(host.places.problems(), host.places.logs());
+        // What `sharing` never sends, it is not handed (ADR 0172).
+        let problems = Problems::new(host.places.problems(), host.places.logs())
+            .hands(never_shares().is_none());
         if from_checkout() {
             problems.from_checkout()
         } else {
@@ -345,12 +347,9 @@ mod build {
         let sharing = Sharing::new(&places.config, &places.state)
             .channel(channel().word())
             .example_panes(crate::modules::pane_kinds().into_iter().take(2));
-        if from_checkout() {
-            sharing.never(Never::Checkout)
-        } else if std::env::var_os("BANDA_SHARING").is_some_and(|off| off == "0") {
-            sharing.never(Never::Run)
-        } else {
-            sharing
+        match never_shares() {
+            Some(why) => sharing.never(why),
+            None => sharing,
         }
     }
 
@@ -420,6 +419,19 @@ mod build {
             .agent_panes(super::agent_panes())
             .tiling(move || banda_workspaces::tiling::read(&config))
             .own_window(move |device| devices.here(device))
+    }
+}
+
+/// Why this Banda never sends, if it never does: it runs from a
+/// checkout, as in CI and the tests, or `BANDA_SHARING=0` turned it off.
+/// `sharing` sends nothing then, and `problems` hands it no issue.
+fn never_shares() -> Option<Never> {
+    if from_checkout() {
+        Some(Never::Checkout)
+    } else if std::env::var_os("BANDA_SHARING").is_some_and(|off| off == "0") {
+        Some(Never::Run)
+    } else {
+        None
     }
 }
 

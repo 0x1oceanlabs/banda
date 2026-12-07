@@ -2,8 +2,8 @@
 
 `platform/sharing`, a part of the platform. The one part of Banda that sends
 anything anywhere (ADR 0039, decision 4): problem reports and usage counts,
-each only while the Person turned it on, and each kept here first, as it
-goes.
+each only while the Person turned it on, and an issue the Person sent with
+no GitHub to file it (ADR 0172); each kept here first, as it goes.
 
 ## Where things are
 

@@ -24,11 +24,13 @@
 //! once, as it opens; `sharing_heard` counts no more after that.
 
 use crate::exception::{self, Banda};
+use crate::issue;
 use crate::post::Post;
 use crate::settings::{self, Shares};
 use crate::usage::{self, DAY_MS};
 use crate::{Clock, Ids, KEPT_MS, Never};
 use banda_kernel::{Effect, Error, Event, Listener, ModuleProject, Outcome, Retry, Tx};
+use banda_problems::Issue;
 use banda_problems::model::Problem;
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -179,7 +181,8 @@ impl Courier {
     }
 
     /// Keeps `event`'s Problem as `$exception`, while problems are shared,
-    /// in the transaction that acks it, so it is made once.
+    /// or its issue as `issue`, whatever is shared (ADR 0172), in the
+    /// transaction that acks it, so it is made once.
     async fn make(
         &self,
         project: &ModuleProject,
@@ -187,21 +190,28 @@ impl Courier {
         event: &Event,
     ) -> Result<(), Error> {
         let shares = self.shares();
-        let made = match (self.never, shares.problems) {
-            (None, true) => {
-                let problem: Problem = serde_json::from_value(event.payload.clone())?;
-                let id = self.ids.id(shares, false)?.unwrap_or_default();
-                let json = exception::exception(&problem, &id, &self.banda()).to_string();
-                Some((exception::about(&problem), json))
-            }
-            _ => None,
+        let made = if self.never.is_some() {
+            None
+        } else if event.kind == "issue.handed" {
+            let handed = Issue::deserialize(&event.payload)?;
+            // Its own random ID: the Person sent it, sharing or not.
+            let id = uuid::Uuid::new_v4().to_string();
+            let json = issue::issue(&handed, &id, &self.banda()).to_string();
+            Some(("issue", issue::about(&handed), json))
+        } else if shares.problems {
+            let problem = Problem::deserialize(&event.payload)?;
+            let id = self.ids.id(shares, false)?.unwrap_or_default();
+            let json = exception::exception(&problem, &id, &self.banda()).to_string();
+            Some(("$exception", exception::about(&problem), json))
+        } else {
+            None
         };
         let ack = heard.ack(event);
         project
             .write(move |tx| {
                 tx.ack(&ack)?;
-                if let Some((about, json)) = made {
-                    keep(tx, "$exception", &about, &json)?;
+                if let Some((name, about, json)) = made {
+                    keep(tx, name, &about, &json)?;
                 }
                 Ok(())
             })
@@ -221,22 +231,29 @@ impl Courier {
             return Outcome::Retry(format!("This Banda never sends ({never:?})."));
         }
         let shares = self.shares();
-        let (id, waiting) = match (
-            self.ids.id(shares, false),
-            project.read(move |sql| waiting(sql, row)).await,
-        ) {
-            (Ok(id), Ok(waiting)) => (id, waiting),
-            (Err(error), _) | (_, Err(error)) => return Outcome::Retry(error.to_string()),
+        let waiting = match project.read(move |sql| waiting(sql, row)).await {
+            Ok(Some(waiting)) => waiting,
+            Ok(None) => return Outcome::Done,
+            Err(error) => return Outcome::Retry(error.to_string()),
         };
-        let Some(waiting) = waiting else {
-            return Outcome::Done;
-        };
-        let on = match waiting.event.as_str() {
-            "$exception" => shares.problems,
-            _ => shares.usage,
+        // Whether it goes still: an issue as the Person sent it, with its
+        // own ID (ADR 0172); another while its kind is on, made for the ID
+        // sharing keeps.
+        let current = match waiting.event.as_str() {
+            "issue" => true,
+            event => {
+                let on = match event {
+                    "$exception" => shares.problems,
+                    _ => shares.usage,
+                };
+                match self.ids.id(shares, false) {
+                    Ok(id) => on && waiting.id == id,
+                    Err(error) => return Outcome::Retry(error.to_string()),
+                }
+            }
         };
         let since = banda_kernel::now_ms() - KEPT_MS;
-        if waiting.made < since || waiting.id != id || !on {
+        if waiting.made < since || !current {
             return Outcome::done_writing(move |tx| {
                 let drop = "DELETE FROM sharing_sent WHERE id = ?1 AND sent IS NULL";
                 tx.sql().execute(drop, [row])?;

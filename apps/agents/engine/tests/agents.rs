@@ -8464,9 +8464,9 @@ async fn an_agent_drafts_an_issue_that_only_its_person_answers() {
         answer(agent, sent.clone()).await.unwrap_err().code,
         Code::Forbidden
     );
-    let unsent = json!({ "state": "sent" });
+    let unopened = json!({ "state": "opened" });
     assert_eq!(
-        answer(world.person(), unsent).await.unwrap_err().code,
+        answer(world.person(), unopened).await.unwrap_err().code,
         Code::Invalid
     );
     answer(world.person(), sent.clone()).await.unwrap();
@@ -8503,6 +8503,21 @@ async fn an_agent_drafts_an_issue_that_only_its_person_answers() {
         texts(&view).last().unwrap(),
         "issue: Tabs break (Cancelled)"
     );
+
+    // Sent to Banda's team, with no GitHub: sent, with no address (ADR
+    // 0172).
+    draft("Tabs break").await.unwrap();
+    let handed = world.thread(&thread).await.items.last().unwrap().id;
+    let answer = json!({ "item": handed, "state": "sent" });
+    (world.call(world.person(), "agents.answer_issue", answer))
+        .await
+        .unwrap();
+    let view = world.thread(&thread).await;
+    assert_eq!(texts(&view).last().unwrap(), "issue: Tabs break (Sent)");
+    let Body::Issue { url: none, .. } = &view.items.last().unwrap().body else {
+        panic!("an issue")
+    };
+    assert_eq!(*none, None);
 
     // About no Problem, it names no fingerprint, and the Task keeps none.
     let idea = json!({ "title": "Let an Agent add a machine", "body": "## What I asked for" });

@@ -11,12 +11,14 @@
 //! (decision 8). A Banda run from a checkout, as in CI and the tests,
 //! never sends, nor one run with `BANDA_SHARING=0`.
 //!
-//! It sends two events: `$exception`, of each Problem, and `day`, the
-//! usage counts of each day (decision 6).
+//! It sends three events: `$exception`, of each Problem, and `day`, the
+//! usage counts of each day (decision 6); and `issue`, of an issue the
+//! Person sent with no GitHub to file it, whatever is on (ADR 0172).
 
 mod courier;
 pub mod events;
 mod exception;
+mod issue;
 mod post;
 pub mod settings;
 pub mod usage;

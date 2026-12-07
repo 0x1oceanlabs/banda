@@ -11,13 +11,15 @@
 //! newest 200.
 //!
 //! It sends nothing anywhere but an issue the Person sends to Banda on
-//! GitHub (`send_issue`, decision 3), and the words an Agent looks for
+//! GitHub (`send_issue`, decision 3), or hands to `sharing` with no GitHub
+//! to file it (ADR 0172), and the words an Agent looks for
 //! among Banda's issues there (`find_issues`, ADR 0160, decision 2), as
 //! its own `gh search` would: sharing a Problem is the `sharing` module's,
 //! and only when the Person turned it on (decision 4).
 
 mod found;
 mod issue;
+pub use issue::Issue;
 pub mod model;
 mod panics;
 mod report;
@@ -26,7 +28,7 @@ use banda_kernel::{
     Call, Error, Kind, Module, ModuleProject, Nothing, Participant, Refusal, Right, Scope, Tool, Tx,
 };
 use found::{FindIssues, Found};
-use issue::{Issue, Sent};
+use issue::Sent;
 use model::{Fingerprint, Log, Problem, Record, Recorded, Report, word};
 use rusqlite::{OptionalExtension, Row};
 use serde::de::DeserializeOwned;
@@ -59,6 +61,9 @@ pub struct Problems {
     checkout: Option<PathBuf>,
     /// The `gh` that files a Person's issue.
     gh: PathBuf,
+    /// An issue `gh` did not file goes to Banda's team, as `sharing`
+    /// sends it (ADR 0172): not from a Banda that never sends.
+    hands: bool,
 }
 
 impl Problems {
@@ -70,7 +75,15 @@ impl Problems {
             logs: logs.into(),
             checkout: None,
             gh: PathBuf::from("gh"),
+            hands: true,
         }
+    }
+
+    /// Whether an issue `gh` did not file goes to Banda's team: not where
+    /// `sharing` never sends (a checkout, CI, the tests, `BANDA_SHARING=0`),
+    /// where it opens GitHub's page instead.
+    pub fn hands(self, hands: bool) -> Self {
+        Self { hands, ..self }
     }
 
     /// Files a Person's issue with the `gh` at `gh`, not the one on PATH.
@@ -111,8 +124,10 @@ banda_kernel::methods! {
         /// Sends an issue to Banda on GitHub, about a Problem by its
         /// fingerprint or about none with an empty one, as the Person
         /// wrote it, one of the two things this module sends anywhere: `gh`
-        /// files it, or the answer is the page that sends it from the
-        /// browser.
+        /// files it; else it goes to Banda's team as the fact
+        /// `issue.handed`, which `sharing` sends (ADR 0172); or, from a
+        /// Banda that never sends, the answer is the page that sends it
+        /// from the browser.
         command send_issue(Issue) -> Sent, Decide;
     }
 }
@@ -239,7 +254,22 @@ impl Problems {
                 )));
             }
         }
-        Ok(issue::send(&self.gh, &issue).await)
+        let sent = issue::send(&self.gh, &issue).await;
+        if sent.filed || !self.hands {
+            return Ok(sent);
+        }
+        // No GitHub to file it with: it goes to Banda's team, as `sharing`
+        // hears this and sends it (ADR 0172, decision 1).
+        let author = call.participant();
+        let handed = move |tx: &mut Tx<'_>| {
+            tx.emit("issue.handed", VERSION, None, author, &issue)?;
+            Ok(())
+        };
+        call.command(handed).await?;
+        Ok(Sent {
+            handed: true,
+            ..sent
+        })
     }
 
     async fn find_issues(

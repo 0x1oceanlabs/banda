@@ -44,7 +44,9 @@ find_issues: CallMethod<FindIssues, Found>,
  * Sends an issue to Banda on GitHub, about a Problem by its
  * fingerprint or about none with an empty one, as the Person
  * wrote it, one of the two things this module sends anywhere: `gh`
- * files it, or the answer is the page that sends it from the
- * browser.
+ * files it; else it goes to Banda's team as the fact
+ * `issue.handed`, which `sharing` sends (ADR 0172); or, from a
+ * Banda that never sends, the answer is the page that sends it
+ * from the browser.
  */
 send_issue: CommandMethod<Issue, Sent>, };

@@ -118,7 +118,8 @@ async fn sending(root: &Path, owner: PersonId, never: Option<Never>) -> (Arc<Ker
 
 /// A Banda that sends to a stand-in for PostHog, with the problems
 /// module, `says` beside it, and its days told by `clock` when there is
-/// one.
+/// one. It has no GitHub to file an issue: its `gh` fails, and there is
+/// no token, so an issue sent goes to Banda's team (ADR 0172).
 async fn banda(
     root: &Path,
     owner: PersonId,
@@ -138,14 +139,26 @@ async fn banda(
     }
     let mut kernel = Kernel::builder(root.join("projects"), root.join("data"), owner)
         .machine(root.join("state/machine"))
-        .module(banda_problems::Problems::new(
-            root.join("state/problems"),
-            root.join("state/logs"),
-        ));
+        .module(
+            banda_problems::Problems::new(root.join("state/problems"), root.join("state/logs"))
+                .gh(failing_gh(root)),
+        );
     for one in says {
         kernel = kernel.module(one);
     }
     (kernel.module(sharing).open().await.unwrap(), posts)
+}
+
+/// A `gh` that files nothing: it fails, as one signed out does.
+fn failing_gh(root: &Path) -> std::path::PathBuf {
+    let gh = root.join("gh");
+    std::fs::write(&gh, "#!/bin/sh\nexit 1\n").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(&gh, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    gh
 }
 
 async fn record(kernel: &Kernel, owner: PersonId, function: &str) {
@@ -340,6 +353,95 @@ async fn a_banda_that_never_sends_makes_nothing() {
     share(root.path(), "problems = true\nusage = true\n");
     let (kernel, mut posts) = sending(root.path(), owner, Some(Never::Run)).await;
     record(&kernel, owner, "Tabs").await;
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    assert_eq!(state(&kernel, owner).await["sent"], json!([]));
+    assert!(posts.try_recv().is_err(), "nothing posted");
+}
+
+/// An issue the Person sends with no GitHub to file it goes to Banda's
+/// team as `issue`, with nothing shared, and an ID of its own (ADR 0172).
+#[cfg(unix)]
+#[tokio::test]
+async fn an_issue_sent_with_no_github_goes_to_banda_s_team_with_nothing_shared() {
+    let root = tempfile::tempdir().unwrap();
+    let owner = PersonId::new();
+    let (kernel, mut posts) = sending(root.path(), owner, None).await;
+    let issue =
+        json!({ "title": "Add a machine", "body": "## What I asked for", "comment_on": 2082 });
+    let person = Participant::Person(owner);
+    let send = kernel.call(
+        person,
+        "problems.send_issue",
+        None,
+        Some(CommandId::new()),
+        issue,
+    );
+    let sent = send.await.unwrap();
+    assert_eq!(
+        (&sent["filed"], &sent["handed"]),
+        (&json!(false), &json!(true))
+    );
+
+    let posted = posts.recv().await.unwrap();
+    let event = &posted.event;
+    assert_eq!(event["event"], "issue");
+    let said = &event["properties"];
+    assert_eq!(
+        (
+            &said["title"],
+            &said["body"],
+            &said["comment_on"],
+            &said["fingerprint"]
+        ),
+        (
+            &json!("Add a machine"),
+            &json!("## What I asked for"),
+            &json!(2082),
+            &json!("")
+        )
+    );
+    assert_eq!(said["$process_person_profile"], false);
+    // Its own ID: sharing, with nothing on, keeps none.
+    let shared = state(&kernel, owner).await;
+    assert_eq!(shared["id"], Value::Null);
+    assert!(
+        event["distinct_id"]
+            .as_str()
+            .is_some_and(|id| !id.is_empty())
+    );
+    // "Sent by Banda" shows it, and when it went.
+    let sent = kept(&kernel, owner, 1).await;
+    assert_eq!(
+        (&sent[0]["event"], &sent[0]["about"]),
+        (&json!("issue"), &json!("Added to #2082 · Add a machine"))
+    );
+    posted.took();
+    for _ in 0..200 {
+        if state(&kernel, owner).await["sent"][0]["sent"].is_number() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("it was not marked as gone");
+}
+
+/// A Banda that never sends makes no `issue` of what it hears either.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_banda_that_never_sends_makes_no_issue() {
+    let root = tempfile::tempdir().unwrap();
+    let owner = PersonId::new();
+    let (kernel, mut posts) = sending(root.path(), owner, Some(Never::Checkout)).await;
+    let issue = json!({ "title": "Add a machine", "body": "## What I asked for" });
+    let person = Participant::Person(owner);
+    let send = kernel.call(
+        person,
+        "problems.send_issue",
+        None,
+        Some(CommandId::new()),
+        issue,
+    );
+    send.await.unwrap();
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     assert_eq!(state(&kernel, owner).await["sent"], json!([]));
     assert!(posts.try_recv().is_err(), "nothing posted");

@@ -124,10 +124,17 @@ pub fn answer(tx: &mut Tx<'_>, author: Participant, answer: AnswerIssue) -> Resu
         body,
         url,
     } = answer;
-    let went = matches!(state, IssueState::Sent | IssueState::Opened);
-    if state == IssueState::Drafted || went != url.is_some() {
+    // Sent with no address went to Banda's team (ADR 0172).
+    let fits = match state {
+        IssueState::Drafted => false,
+        IssueState::Sent => true,
+        IssueState::Opened => url.is_some(),
+        IssueState::Cancelled => url.is_none(),
+    };
+    if !fits {
         return Err(Refusal::invalid(
-            "An issue is answered sent or opened at its address, or cancelled.",
+            "An issue is answered sent, at its address or to Banda's team with none; opened at \
+             its address; or cancelled.",
         )
         .into());
     }

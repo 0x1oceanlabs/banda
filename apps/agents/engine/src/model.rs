@@ -884,7 +884,9 @@ pub struct Handed {
 pub enum IssueState {
     /// It waits for the Person.
     Drafted,
-    /// `gh` filed it, or its comment.
+    /// `gh` filed it, or its comment, at its address; or, with none, it
+    /// went to Banda's team, which files it (ADR 0172). A new state would
+    /// be one a window of the last Dev could not read.
     Sent,
     /// GitHub opened in the browser with it, for the Person to send there.
     Opened,
