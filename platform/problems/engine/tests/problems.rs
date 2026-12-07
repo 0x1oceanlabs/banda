@@ -127,7 +127,14 @@ async fn a_problem_is_named_by_its_fingerprint_s_start_with_the_logs_last_lines(
     assert_eq!(tail[0], "line 51");
     assert_eq!(tail[99], "line 150");
 
-    assert!(ask("no-such").await.is_err());
+    // One not kept here may be another machine's: the refusal says where
+    // it is read (#2421).
+    let refused = ask("no-such").await.unwrap_err();
+    assert!(
+        refused
+            .message
+            .contains("another machine's is read by a Task there")
+    );
 }
 
 // Its `gh` is a `sh` script.
