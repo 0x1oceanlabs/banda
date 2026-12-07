@@ -1,10 +1,10 @@
 //! A turn's moves (ADR 0018, decision 1): one pure function, [`next`],
 //! says what each event does to a turn, and the writer (`writer.rs`)
 //! writes the [`Step`] it gives. The rules a Person's commands ask (`can`,
-//! `waits`, `may_change`, `retry`, `reaches`) are questions to it.
+//! `waits`, `may_change`, `retry`, `now`) are questions to it.
 
 use super::Ending;
-use crate::model::{Failure, TurnState};
+use crate::model::{Failure, Now, TurnState};
 use banda_kernel::Refusal;
 
 /// What the engine knows of a turn when something happens to it.
@@ -284,12 +284,24 @@ pub fn next(turn: &TurnFacts, event: Event) -> Result<Step, Refusal> {
     }
 }
 
-/// Whether a message a Person sends now reaches the Agent as `turn`
-/// works: into it, as [`next`] takes a steer, or, the Agent's own, in a
-/// turn that starts at once and takes it over, unless the queue is held.
-pub(super) fn reaches(turn: &TurnFacts) -> bool {
-    let taken_over = turn.by_itself && turn.state == TurnState::Running && !turn.held;
-    taken_over || next(turn, Event::Steer).is_ok()
+/// What a message a Person sends now does (ADR 0170, decision 2), with
+/// `running` the turn that runs, if one does, and `asks` whether it has a
+/// Question of its own open. It goes into the turn, as [`next`] takes a
+/// steer; the Agent's own takes it as a turn that starts at once and takes
+/// it over, once its Person has answered what it asks, held queue or not,
+/// since a Person's message lets a held queue go; and any other turn that
+/// is stopping, or whose queue is held, takes none.
+pub fn now(running: Option<&TurnFacts>, asks: bool) -> Now {
+    let Some(turn) = running else {
+        return Now::Starts;
+    };
+    let own = turn.by_itself && turn.state == TurnState::Running && !turn.stopping;
+    match next(turn, Event::Steer) {
+        Ok(_) => Now::Joins,
+        Err(_) if own && asks => Now::Asks,
+        Err(_) if own => Now::TakesOver,
+        Err(_) => Now::Stopping,
+    }
 }
 
 #[cfg(test)]
@@ -439,6 +451,27 @@ mod tests {
         ];
         for (why, turn, event, want) in cases {
             assert_eq!(moved(&turn, event), want, "{why}");
+        }
+    }
+
+    #[test]
+    fn a_message_sent_now_does_what_the_turn_that_runs_can_take() {
+        let held = |turn| TurnFacts { held: true, ..turn };
+        #[rustfmt::skip]
+        let cases = [
+            ("nothing runs",           None,                               false, Now::Starts),
+            ("a Person's turn",        Some(TurnFacts::of(Running)),       false, Now::Joins),
+            ("one Banda opened",       Some(told(Running)),                false, Now::Joins),
+            ("it asks, and takes it",  Some(TurnFacts::of(Running)),       true,  Now::Joins),
+            ("the Agent's own",        Some(own(Running)),                 false, Now::TakesOver),
+            ("the Agent's own asks",   Some(own(Running)),                 true,  Now::Asks),
+            ("a stop asked",           Some(stopping(TurnFacts::of(Running))), false, Now::Stopping),
+            ("a held queue",           Some(held(TurnFacts::of(Running))), false, Now::Stopping),
+            ("its own, a stop asked",  Some(stopping(own(Running))),       true,  Now::Stopping),
+            ("its own, a held queue",  Some(held(own(Running))),           false, Now::TakesOver),
+        ];
+        for (why, running, asks, want) in cases {
+            assert_eq!(now(running.as_ref(), asks), want, "{why}");
         }
     }
 

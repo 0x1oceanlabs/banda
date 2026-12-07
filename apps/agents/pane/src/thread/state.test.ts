@@ -15,6 +15,7 @@ import {
   declined,
   declineOnce,
   fromView,
+  NOTHING,
   planOf,
   proposedPlan,
   choose,
@@ -701,6 +702,40 @@ test("a failed turn can go again past messages that wait or were taken back", ()
   expect(turnIn(again, u1).can.retry).toBe(false)
 })
 
+test("once the engine says what may be done, the Pane works out only fork and rewind", () => {
+  const can = { ...NOTHING, stop: true, steer: true }
+  const said = play(
+    event(
+      "message.posted",
+      { item: "m1", turn: "u1", text: "hello" },
+      { author: person }
+    ),
+    event("thread.can", {
+      thread: "t",
+      now: "starts",
+      turns: [{ turn: "u1", can: { ...NOTHING, stop: true, edit: true } }],
+    }),
+    event("turn.started", { turn: "u1" })
+  )
+  // Its turn runs, and the engine has yet to say what that changed.
+  expect(said.turns[0].can.edit).toBe(true)
+  expect(steerable(said)).toBe(false)
+  const joins = apply(
+    said,
+    event("thread.can", {
+      thread: "t",
+      now: "joins",
+      turns: [{ turn: "u1", can }],
+    })
+  )
+  expect(joins.turns[0].can).toEqual(can)
+  expect(steerable(joins)).toBe(true)
+  // The Agent's own turn that asks takes no message until it is answered.
+  const asks = event("thread.can", { thread: "t", now: "asks", turns: [] })
+  expect(steerable(apply(joins, asks))).toBe(false)
+  expect(apply(joins, asks).turns).toEqual(joins.turns)
+})
+
 test("what the Agent does by itself is a turn its notice starts", () => {
   const goes = play(
     event(
@@ -720,10 +755,7 @@ test("what the Agent does by itself is a turn its notice starts", () => {
   expect(ids(goes)).toEqual(["m1", "r1", "n", "r2"])
   expect(waiting(goes)).toEqual([])
   expect(running(goes)?.id).toBe("u2")
-  // A message sent now reaches it: a turn that takes it over.
-  expect(steerable(goes)).toBe(true)
-  const held = event("thread.held", { thread: "t", held: true })
-  expect(steerable(apply(goes, held))).toBe(false)
+  expect(steerable(goes)).toBe(false)
   const cut = apply(
     goes,
     event("turn.ended", { turn: "u2", state: "interrupted" })

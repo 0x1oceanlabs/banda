@@ -254,8 +254,8 @@ fn a_script_drives_an_agent_through_the_engine_a_window_started() {
     let mut offered = false;
     kinds.retain(|kind| kind != "thread.offered" || !std::mem::replace(&mut offered, true));
     // Where the Task stands is said after each change, as the engine comes
-    // to it (ADR 0169).
-    kinds.retain(|kind| kind != "thread.stands");
+    // to it (ADR 0169), and so is what a Person may do in it (ADR 0170).
+    kinds.retain(|kind| kind != "thread.stands" && kind != "thread.can");
     assert_eq!(
         kinds,
         [

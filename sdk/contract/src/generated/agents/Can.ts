@@ -25,9 +25,10 @@ edit: boolean,
  */
 withdraw: boolean, 
 /**
- * A message sent now reaches the Agent as it works: it runs and the
- * queue is not held (`agents.send` with `steer`, `agents.steer`).
- * The Agent's own turn takes it as a turn that takes it over.
+ * A message sent now reaches the Agent as it works (`agents.send`
+ * with `steer`, `agents.steer`): it runs, and [`Now`] says the
+ * message joins it or takes it over. For a window from before
+ * ADR 0170, which reads no `now`.
  */
 steer: boolean, 
 /**

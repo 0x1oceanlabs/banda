@@ -56,6 +56,7 @@ pub mod offers;
 mod old_agents;
 mod plans;
 mod questions;
+mod queue;
 mod retirements;
 mod rules;
 mod search;
@@ -1411,7 +1412,8 @@ fn plain(error: impl Display) -> String {
 /// if it sleeps and the fact calls its Person (ADR 0074).
 fn emit(tx: &mut Tx<'_>, author: Participant, thread: ThreadId, fact: &Fact) -> Result<(), Error> {
     write_fact(tx, author, Some(thread), fact)?;
-    laters::heard(tx, author, thread, fact)
+    laters::heard(tx, author, thread, fact)?;
+    queue::heard(tx, author, thread, fact)
 }
 
 /// Writes one of the module's facts about the Project's Threads together:
@@ -1518,11 +1520,7 @@ impl Agents {
                     return Ok(None);
                 };
                 let items = store::items(sql, thread)?;
-                let mut turns = store::turns(sql, thread)?;
-                let held = store::held(sql, thread)?;
-                // One read: `can` sees the lanes the view gives.
-                let lanes = store::lanes_at_work(sql, thread)?;
-                rules::can(&mut turns, &store::openers(sql, thread)?, held, lanes);
+                let queue::Answer { turns, now, held } = queue::answer(sql, thread)?;
                 let settings = store::settings(sql, thread)?;
                 let unfenced = settings.mode == model::Mode::FullAccess
                     && store::full_access(sql, thread)? == Some(Chosen::Unfenced);
@@ -1534,6 +1532,7 @@ impl Agents {
                     offer: store::offer(sql, thread)?,
                     usage: store::usage(sql, thread)?,
                     held,
+                    now: Some(now),
                     forked_from: store::forked_from(sql, thread)?,
                     unfenced,
                     subagents: store::subagents(sql, thread)?,

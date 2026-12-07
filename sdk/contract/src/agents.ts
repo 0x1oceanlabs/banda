@@ -22,6 +22,7 @@ export type { ChangedTurn } from "./generated/agents/ChangedTurn"
 export type { TurnChanges } from "./generated/agents/TurnChanges"
 export type { TurnFile } from "./generated/agents/TurnFile"
 export type { Can } from "./generated/agents/Can"
+export type { Now } from "./generated/agents/Now"
 export type { Choice } from "./generated/agents/Choice"
 export type { Cost } from "./generated/agents/Cost"
 export type { Defaults } from "./generated/agents/Defaults"
@@ -132,6 +133,7 @@ const KINDS: ReadonlySet<string> = new Set(
     "message.steered": true,
     "message.edited": true,
     "thread.held": true,
+    "thread.can": true,
     "thread.later": true,
     "thread.woke": true,
     "thread.woke_seen": true,

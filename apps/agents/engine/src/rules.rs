@@ -8,7 +8,7 @@
 //! rules are in `questions.rs`, and what a Thread keeps of what a Harness
 //! says in `transcript/output.rs`.
 
-use crate::model::{Can, Failure, Opener, TurnId, TurnState, TurnView};
+use crate::model::{Can, Failure, Now, Opener, TurnId, TurnState, TurnView};
 use banda_kernel::Refusal;
 use std::collections::HashMap;
 
@@ -20,7 +20,7 @@ pub mod prompt;
 pub mod title;
 pub mod to_project;
 pub mod to_thread;
-pub use moves::{Event, Step, Then, TurnFacts, next};
+pub use moves::{Event, Step, Then, TurnFacts, next, now};
 
 /// Whether a turn has yet to end.
 pub fn ongoing(state: TurnState) -> bool {
@@ -268,9 +268,16 @@ impl Works {
 
 /// What a Person may do with each of a Thread's turns now (ADR 0014,
 /// decision 2), its `lanes` as they are: what [`next`] accepts of a
-/// Person, and whether a message sent now reaches the Agent
-/// ([`moves::reaches`]).
-pub fn can(turns: &mut [TurnView], openers: &HashMap<TurnId, Opener>, held: bool, lanes: Lanes) {
+/// Person, and whether a message sent `now` reaches the Agent as the turn
+/// that runs works ([`now`]).
+pub fn can(
+    turns: &mut [TurnView],
+    openers: &HashMap<TurnId, Opener>,
+    held: bool,
+    lanes: Lanes,
+    now: Now,
+) {
+    let reaches = matches!(now, Now::Joins | Now::TakesOver);
     let can: Vec<Can> = facts(turns, openers, held, lanes)
         .map(|(_, facts)| {
             let takes = |event| next(&facts, event).is_ok();
@@ -279,7 +286,7 @@ pub fn can(turns: &mut [TurnView], openers: &HashMap<TurnId, Opener>, held: bool
                 retry: takes(Event::Retry),
                 edit: takes(Event::Change),
                 withdraw: takes(Event::Withdraw),
-                steer: moves::reaches(&facts),
+                steer: reaches && facts.state == TurnState::Running,
                 fork: takes(Event::Fork),
                 rewind: takes(Event::Rewind),
             }
@@ -320,7 +327,7 @@ mod tests {
             turn(ItemId::new(), TurnState::Running),
         ];
         let own = HashMap::from([(turns[3].id, Opener::ByItself)]);
-        can(&mut turns, &own, false, Lanes::default());
+        can(&mut turns, &own, false, Lanes::default(), Now::TakesOver);
         let [failed, done, retried, by_itself] = [0, 1, 2, 3].map(|i| turns[i].can);
         assert!(!failed.retry, "a turn began after it");
         assert!(!done.stop && !done.retry);
@@ -332,8 +339,8 @@ mod tests {
             by_itself.stop && by_itself.steer && !by_itself.retry,
             "the Agent went on by itself: a message sent now takes it over"
         );
-        can(&mut turns, &own, true, Lanes::default());
-        assert!(!turns[3].can.steer, "its queue is held");
+        can(&mut turns, &own, false, Lanes::default(), Now::Asks);
+        assert!(!turns[3].can.steer, "it asks its Person first");
     }
 
     #[test]
@@ -343,13 +350,13 @@ mod tests {
             turn(ItemId::new(), TurnState::Stopped),
         ];
         let openers = HashMap::new();
-        can(&mut turns, &openers, false, Lanes::default());
+        can(&mut turns, &openers, false, Lanes::default(), Now::Starts);
         assert!(turns.iter().all(|turn| turn.can.fork && turn.can.rewind));
         let at_work = Lanes {
             work: true,
             direct: false,
         };
-        can(&mut turns, &openers, false, at_work);
+        can(&mut turns, &openers, false, at_work, Now::Starts);
         for turn in &turns {
             assert!(!turn.can.fork && !turn.can.rewind, "{:?}", turn.state);
             assert!(!turn.can.stop, "Stop is not this step's");

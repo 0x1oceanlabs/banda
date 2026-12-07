@@ -364,6 +364,38 @@ impl Opener {
     }
 }
 
+/// What a message a Person sends now does in a Task, as its turns stand
+/// (ADR 0170, decision 2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "agents/")]
+#[serde(rename_all = "snake_case")]
+pub enum Now {
+    /// Nothing runs: it starts a turn of its own, and a held queue goes
+    /// on after it.
+    Starts,
+    /// It goes into the turn that runs, which the Agent reads as it
+    /// works.
+    Joins,
+    /// The Agent went on by itself: it starts a turn of its own at once,
+    /// which takes that one over.
+    TakesOver,
+    /// The Agent went on by itself and asks its Person: it waits until
+    /// they answer.
+    Asks,
+    /// The turn that runs is stopping, or its queue is held: it waits
+    /// until the turn has stopped.
+    Stopping,
+}
+
+/// What a Person may do with one turn, as the engine says it by a fact
+/// (ADR 0170, decision 2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "agents/")]
+pub struct TurnCan {
+    pub turn: TurnId,
+    pub can: Can,
+}
+
 /// What a Person may do with a turn now, as the rules its commands ask
 /// say (ADR 0014, decision 2). The window shows only what this allows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -380,9 +412,10 @@ pub struct Can {
     /// Take its message back, or send it now: it waits (`agents.withdraw`,
     /// `agents.steer`).
     pub withdraw: bool,
-    /// A message sent now reaches the Agent as it works: it runs and the
-    /// queue is not held (`agents.send` with `steer`, `agents.steer`).
-    /// The Agent's own turn takes it as a turn that takes it over.
+    /// A message sent now reaches the Agent as it works (`agents.send`
+    /// with `steer`, `agents.steer`): it runs, and [`Now`] says the
+    /// message joins it or takes it over. For a window from before
+    /// ADR 0170, which reads no `now`.
     pub steer: bool,
     /// Fork its Thread at its end: it ran and ended, and no turn of the
     /// Thread runs (`agents.fork`).
@@ -968,6 +1001,11 @@ pub struct ThreadView {
     /// sending or going on lets it go.
     #[serde(default)]
     pub held: bool,
+    /// What a message sent now does (ADR 0170). An engine from before
+    /// says none, and its window works it out.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub now: Option<Now>,
     /// The Thread it was forked from (`agents.fork`), if it was.
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1867,6 +1905,17 @@ pub enum Fact {
     /// The Thread's queue waits for a Person, or goes on.
     #[serde(rename = "thread.held")]
     ThreadHeld { thread: ThreadId, held: bool },
+    /// What a Person may do in the Thread changed (ADR 0170, decision 2):
+    /// what a message sent now does, and what may be done with each of
+    /// the `turns` named, which are those it changed for. Of a turn's
+    /// `can`, its fork and rewind are as they were then and are not said
+    /// again as they change: a window works those two out.
+    #[serde(rename = "thread.can")]
+    ThreadCan {
+        thread: ThreadId,
+        now: Now,
+        turns: Vec<TurnCan>,
+    },
     /// The Thread is put away until `until`, or, without it, until the
     /// turn that runs ends (ADR 0074). Its author put it off.
     // Its name before ADR 0098, as old logs and older engines say it.
