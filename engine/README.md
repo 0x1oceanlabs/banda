@@ -387,6 +387,13 @@ same PR.
 - **The CLI prints JSON.** `banda call <method>` prints `{"ok": …}`, as
   `banda project add <path>` does with the Project it added.
   `banda follow` prints events, one per line.
+- **`banda --help`** lists the commands in groups, a line each, on one
+  screen (`src/help.rs`): what an Agent or a Person asks Banda, the
+  window's, the machine's for its Person, and what Banda runs itself. A
+  line is the first paragraph of the command's own `///`, so that is
+  short; `banda <command> --help` says the whole, and ends with the
+  example its line in `help.rs` has. A command in no group fails that
+  file's test. `--host` is said there once, and in no command's help.
 - **The CLI speaks with one voice** (`src/said.rs`; ADR 0171, decisions 5
   and 6). stdout holds only a command's result. When the engine refuses
   the call, the hello or the follow, the CLI says
