@@ -211,7 +211,7 @@ struct UpdateProject {
     #[serde(default, deserialize_with = "present")]
     #[ts(optional = nullable, as = "Option<SignPick>")]
     sign: Option<Option<SignPick>>,
-    /// Its words to its Agents, up to [`WORDS_MOST`] characters
+    /// Its words to its Agents, up to 16 000 characters ([`WORDS_MOST`])
     /// (ADR 0165, decision 5); blank says none.
     #[serde(default)]
     #[ts(optional)]

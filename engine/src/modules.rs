@@ -193,7 +193,8 @@ pub fn installed(apps: &std::path::Path) -> Vec<Offer> {
 }
 
 /// Each engine part's `methods!` table: its module's name, its lines, and
-/// its tools with what each takes, for `banda methods`.
+/// its tools by their names, for `banda methods`; what each line takes is
+/// in [`takes`].
 pub fn tables() -> Vec<(String, Vec<Method>, Vec<Tool>)> {
     let table = |part: &Part| {
         let tools = part.tools.map(|tools| tools(part.id)).unwrap_or_default();
@@ -205,13 +206,13 @@ pub fn tables() -> Vec<(String, Vec<Method>, Vec<Tool>)> {
 /// What every method of Banda's own takes, by its whole name: the
 /// kernel's, then each part's.
 pub fn takes() -> std::collections::HashMap<String, Taken> {
-    let mut all: std::collections::HashMap<String, Taken> =
-        banda_kernel::methods::own_takes().into_iter().collect();
-    for part in APPS {
-        let takes = part.takes.map(|takes| takes()).unwrap_or_default();
-        all.extend((takes.into_iter()).map(|(name, takes)| (format!("{}.{name}", part.id), takes)));
-    }
-    all
+    let own = (banda_kernel::methods::own().into_iter()).map(|(module, .., takes)| (module, takes));
+    let parts = (APPS.iter()).filter_map(|part| Some((part.id, (part.takes?)())));
+    own.chain(parts)
+        .flat_map(|(module, takes)| {
+            (takes.into_iter()).map(move |(name, takes)| (format!("{module}.{name}"), takes))
+        })
+        .collect()
 }
 
 /// The same, of the Apps installed from a folder in `apps`.

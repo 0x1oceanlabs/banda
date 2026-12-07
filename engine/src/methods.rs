@@ -28,7 +28,7 @@ struct Known {
 fn known(installed: Option<&Path>) -> Vec<Known> {
     // The kernel's own tables have no tool.
     let own = (banda_kernel::methods::own().into_iter())
-        .map(|(module, _, lines)| (module.to_owned(), lines, Vec::new()));
+        .map(|(module, _, lines, _)| (module.to_owned(), lines, Vec::new()));
     let parts = modules::tables();
     let apps = installed.map(modules::installed_tables).unwrap_or_default();
     let all = own.chain(parts).chain(apps);

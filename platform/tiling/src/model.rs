@@ -215,6 +215,7 @@ pub struct Shown {
     /// Its kind, `<module>.<pane>`.
     pub kind: String,
     /// The kind's own: an object.
+    #[schemars(with = "serde_json::Map<String, Value>")]
     pub args: Value,
 }
 

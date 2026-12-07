@@ -337,7 +337,8 @@ same PR.
   installed App's. A name is taken as a whole method's, then a module's,
   then a tool's, by any name the tool had. Every method of Banda's own
   says what it takes, as its table keeps a schema for each line; an App
-  from a folder says it for its tools.
+  from a folder says it for its tools. A tool's schema is an Agent's
+  view: a field the tool hides, as `agents.send`'s `steer`, is not in it.
 - **`banda call --copy <name>`** names a Copy of the call's Project
   (ADR 0145): the method acts in the Copy's folder, as `banda call
   git.status --project <id> --copy <name>` reads the Copy's changes.
