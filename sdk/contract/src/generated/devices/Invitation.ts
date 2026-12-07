@@ -16,6 +16,11 @@ secret: string,
  */
 host_key: string, 
 /**
+ * What `devices.list` tells it by, as it says which device it let
+ * in (`invited`): no secret. None from an engine before it said so.
+ */
+id?: string, 
+/**
  * When its time is out, in ms since the epoch.
  */
 until: number, 

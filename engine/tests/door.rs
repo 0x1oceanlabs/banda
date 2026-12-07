@@ -591,6 +591,10 @@ async fn a_device_with_an_invitation_is_paired_with_no_one_asked_and_no_second_o
     assert_eq!(device["name"], "Roma's phone");
     assert_eq!(device["origin"], BROWSER);
     assert_eq!(device["invited"], true);
+    // The machine says which invitation let it in: so the window that
+    // made one tells its device from one an earlier invitation let in.
+    let used = json!([{ "invitation": invitation["id"], "device": device["id"] }]);
+    assert_eq!(listed["ok"]["invited"], used, "{listed}");
     // The machine's own word, as for a device the Person allowed.
     let said = paired_message(
         challenge["nonce"].as_str().unwrap(),
@@ -623,6 +627,26 @@ async fn a_device_with_an_invitation_is_paired_with_no_one_asked_and_no_second_o
     assert_eq!(next(&mut socket).await["device"], device["id"]);
     let listed = engine.banda(&["devices", "list"]);
     assert_eq!(listed["ok"]["devices"].as_array().unwrap().len(), 1);
+
+    // A second invitation, which the same device opens: it is paired
+    // already and comes in as it is, the machine says it came by this
+    // one too, and no other device comes in by it.
+    let again = engine.banda(&["devices", "invite"])["ok"].clone();
+    assert_ne!(again["id"], invitation["id"]);
+    let secret = again["secret"].as_str().unwrap().to_owned();
+    let known = |nonce: &str| proof(&secret, nonce, &phone);
+    let (mut socket, _, _) = ask_invited(engine.door(), &phone, "Roma's phone", Some(&known)).await;
+    assert_eq!(next(&mut socket).await["device"], device["id"]);
+    let listed = engine.banda(&["devices", "list"]);
+    assert_eq!(listed["ok"]["devices"].as_array().unwrap().len(), 1);
+    let used = json!([
+        { "invitation": invitation["id"], "device": device["id"] },
+        { "invitation": again["id"], "device": device["id"] },
+    ]);
+    assert_eq!(listed["ok"]["invited"], used, "{listed}");
+    let second = |nonce: &str| proof(&secret, nonce, &other);
+    let (_, _, goodbye) = ask_invited(engine.door(), &other, "A second", Some(&second)).await;
+    assert_eq!(goodbye["reason"]["code"], "forbidden", "{goodbye}");
 
     // What a device invited comes in no more once that device is removed.
     let (mut session, _) = come_in_from(engine.door(), &device["id"], &phone, Some(BROWSER)).await;

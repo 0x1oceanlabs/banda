@@ -3,6 +3,7 @@ import type { DeviceId } from "../DeviceId";
 import type { Guest } from "./Guest";
 import type { Member } from "./Member";
 import type { PairedDevice } from "./PairedDevice";
+import type { Used } from "./Used";
 
 /**
  * What `devices.list` answers.
@@ -21,6 +22,12 @@ machines: Array<Member>,
  * The machines it expects now, each to bring a Task (ADR 0125).
  */
 guests: Array<Guest>, 
+/**
+ * The invitations this machine made that let a device in, each
+ * until twice its time is out or this engine stops: the window that
+ * made one reads here which device came by it.
+ */
+invited?: Array<Used>, 
 /**
  * Where this machine's door is served beyond loopback now, as
  * `https://arc.example.ts.net`: none where nothing serves it.
