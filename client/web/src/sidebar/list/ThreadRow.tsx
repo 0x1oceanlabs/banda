@@ -1,7 +1,7 @@
 import { type ComponentProps, type ReactNode, useContext } from "react"
 import type { Engine } from "@banda/contract"
 import type { Machines } from "@banda/contract/sidebar"
-import { HostsContext } from "@banda/core/react"
+import { HostsContext, useShownOf } from "@banda/core/react"
 import { useHarnesses } from "@banda/ui/hooks/use-harnesses"
 import { useNaming } from "@banda/ui/lib/naming"
 import { TitleField } from "../../titles/Title"
@@ -47,6 +47,9 @@ export function ThreadRow({
   const mine = row.host === undefined
   const naming = useNaming(project, row.listed.id, "row")
   const kept = useContext(HostsContext)
+  // Its machine's engine is made anew as the Window reaches it again: the
+  // card, drawn only as what it shows changes, is drawn then too.
+  useShownOf(row.host)
   const harnesses = useHarnesses(
     row.host === undefined ? engine : kept.engine(row.host)
   )
