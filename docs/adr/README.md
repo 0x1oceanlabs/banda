@@ -243,7 +243,7 @@ The browser, the terminal, Files, Git, pull requests, problems, usage.
 | [0168](0168-a-task-whose-agent-waits-on-a-fact-waits-on-it-apart-from-the-persons-turn.md) | A Task whose Agent waits on a fact waits on it apart from the Person's turn | **standing** | amends 0159 (2, 4, 5), 0166 (5), 0098 (26); the place, its label and the sidebar's row built; 6 (the deadline, "Woke" and why) and 7 (the words) not built |
 | [0169](0169-the-engine-says-where-a-task-stands-and-how-its-mark-looks.md) | The engine says where a Task stands and how its Mark looks | **standing** | amends 0005 (8), 0098 (26), 0099 (2), 0163 (6), 0168 (8); step 2 is #2373 |
 | [0154](0154-a-pr-an-issue-or-a-commit-of-the-project-opens-in-banda.md) | A PR, an issue or a commit of the Project opens in Banda | **standing** | builds 0034 decisions 6, 7; takes 0076's `pulls.pull`; not built yet |
-| [0160](0160-an-agent-tells-banda-what-gets-in-the-way-as-it-works.md) | An Agent tells Banda what gets in the way, as it works | **standing** | builds on 0039 decision 3; step 1 built (the brief, `find_issues`, the `problems` topic); the list of drafts and one issue met in many Tasks not yet |
+| [0160](0160-an-agent-tells-banda-what-gets-in-the-way-as-it-works.md) | An Agent tells Banda what gets in the way, as it works | **standing** | builds on 0039 decision 3; built (the brief, `find_issues`, the `problems` topic); decision 4, the list of drafts, withdrawn by Roma on 2026-12-07 |
 
 ### Look
 
