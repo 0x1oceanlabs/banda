@@ -214,6 +214,8 @@ pub enum Reason {
     /// The branch a switch asked for is checked out in another work tree
     /// of the repository's, at `folder`.
     CheckedOut { branch: String, folder: String },
+    /// A branch in the way of a new Copy's own (ADR 0145).
+    BranchThere { branch: String },
     /// Another user owns the repository, and git does not trust it
     /// (`safe.directory`).
     Untrusted,
@@ -339,6 +341,9 @@ impl From<Failure> for Refusal {
             ),
             Reason::CheckedOut { branch, folder } => Refusal::conflict(format!(
                 "{branch} is checked out in another worktree at {folder}."
+            )),
+            Reason::BranchThere { branch } => Refusal::conflict(format!(
+                "The branch {branch} is in this repository already, with what is on it: Banda makes no Copy over it. Rename or delete that branch, then try again."
             )),
             Reason::Untrusted => Refusal::conflict(UNTRUSTED),
             Reason::Other => {

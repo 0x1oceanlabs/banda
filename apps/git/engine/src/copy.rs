@@ -7,7 +7,7 @@
 //! Project's environment: a checkout runs their hooks and filters, as
 //! LFS's. Reading what would be lost is Banda's own bookkeeping.
 
-use crate::repo::Repo;
+use crate::repo::{Repo, in_way};
 use crate::run::{Failure, Opts, Pool, Reason, git};
 use banda_kernel::{Environment, Lost, Refusal};
 use std::path::{Path, PathBuf};
@@ -57,8 +57,14 @@ impl Repo {
     ///
     /// When git fails, nothing of the Copy stays, neither its folder nor
     /// its branch, so the same name can be tried again; but a worktree git
-    /// made whole, whose checkout's hook then failed, is a Copy.
+    /// made whole, whose checkout's hook then failed, is a Copy. A branch
+    /// in the way of its own is refused before git runs, and stays.
     pub async fn copy(&self, folder: &Path, branch: &str) -> Result<Made, Failure> {
+        if let Some(there) = in_way(&self.branches().await?, branch) {
+            return Err(Failure(Reason::BranchThere {
+                branch: there.to_owned(),
+            }));
+        }
         let remote = self.primary_remote().await?;
         let default = self.default_branch(remote.as_deref(), None).await?;
         let tip = default.and_then(|default| default.tip);
@@ -723,6 +729,33 @@ mod tests {
             "no branch stays"
         );
         std::fs::remove_file(&folder).unwrap();
+        at.copy(&folder, "banda/c").await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_copy_whose_branch_is_there_already_is_refused_and_leaves_that_branch() {
+        let (_root, repo, copies) = world();
+        // A branch of its name with a commit only on it, as a Copy whose
+        // folder was removed by hand leaves.
+        sh(&repo, &["checkout", "--quiet", "-b", "banda/c"]);
+        std::fs::write(repo.join("b.txt"), "work\n").unwrap();
+        sh(&repo, &["add", "."]);
+        sh(&repo, &["commit", "--quiet", "-m", "work"]);
+        let work = sh(&repo, &["rev-parse", "banda/c"]);
+        sh(&repo, &["checkout", "--quiet", "main"]);
+        let folder = copies.join("c");
+        let at = Repo::at(repo.clone());
+        let refused = at.copy(&folder, "banda/c").await.unwrap_err();
+        assert_eq!(
+            refused,
+            Failure(Reason::BranchThere {
+                branch: "banda/c".into()
+            })
+        );
+        assert_eq!(sh(&repo, &["rev-parse", "banda/c"]), work, "its work stays");
+        assert!(!folder.exists(), "no folder stays");
+        // That branch gone, the name is free again.
+        sh(&repo, &["branch", "--quiet", "-D", "banda/c"]);
         at.copy(&folder, "banda/c").await.unwrap();
     }
 

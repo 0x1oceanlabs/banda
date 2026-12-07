@@ -40,7 +40,11 @@ it.
   one rule the push follows too). A bare `git push` there stops, as git
   says, where `push.default` is `simple`. When git fails, neither the folder nor
   the branch stays, so the name can be tried again; a worktree made whole
-  whose checkout's hook failed is a Copy.
+  whose checkout's hook failed is a Copy. A branch of its name there
+  already, as one a Copy removed by hand or a Task moved away leaves with
+  its commits, is never the Copy's: the Copy is refused before git runs,
+  and that branch stays. A Task that comes back in a Copy takes a name
+  whose branch is free (`folder.rs`, `free_name`).
 - **Its ignored files.** What git ignores is in no checkout, so a new
   Copy takes from the repository's own folder the files
   `.worktreeinclude` at its top names (ADR 0145, decision 4): the file
