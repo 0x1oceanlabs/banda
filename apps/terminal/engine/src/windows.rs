@@ -4,7 +4,7 @@
 //! then `open`, `ports` and `stop_server` refuse and say so.
 
 use crate::Start;
-use crate::model::{Called, Drawn, Size, Works};
+use crate::model::{Calling, Drawn, Size, TerminalId};
 use banda_kernel::{ModuleProject, ProjectId, Stream};
 use std::convert::Infallible;
 use std::path::PathBuf;
@@ -58,7 +58,7 @@ impl Terminal {
         match self.none {}
     }
 
-    pub fn calling(&self) -> (Option<Called>, Option<Works>) {
+    pub fn calling(&self, _: TerminalId) -> Option<Calling> {
         match self.none {}
     }
 
