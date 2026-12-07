@@ -151,6 +151,18 @@ Phases 1, 2 and 3 run side by side after phase 0: they touch different
 files (the window and the platform; the engine crate; the kernel). Phase
 5 runs under all of them, a step when a phase touches its files.
 
+**The order of the work** (Roma, 2026-12-07). First the lines that run
+now are closed. Then everything that is the architecture as a whole is
+built and refactored together, a slice at a time: the server, several
+people, and the phone's app. So this plan starts on a base with no line
+half done, and a step of refactoring is taken with the slice that needs
+it, not ahead of it. A line is closed when it stands on a slice that
+works, its open PRs are merged or closed, its tail is an issue, and
+`docs/now.md` says so. Two steps need not wait for that: P0-1, which
+checks the lines as they close, and the members ADR, which is words.
+P3-3 is the first step after, as every week adds records that do not
+say where they came from.
+
 Two calls shape the plan, and Roma made both on 2026-12-07 (§9.2):
 
 - **An engine is a wall, and one computer holds many.** On a company's
@@ -1212,7 +1224,7 @@ And six things this plan chooses not to do:
 | **A Project that sleeps misses its hour** | P2-7 closes idle stores; a Later, a watch and a waiting effect each need to wake one | An index of what wakes, in the machine's store; P2-7 comes after P2-5, so it can be seen; it is last in phase 2 for the Person's own server |
 | **Views from the engine swell the facts** | A fact that carries a whole row is larger than a delta | Measure with P4-9's recordings before P4-5; a row is small beside a reply's pieces, which P4-6 removes |
 | **The numbers here are not measurements** | No store, frame or start was timed | P2-1 and P2-5 come first in phase 2 so that P2-7, P4-6 and P4-8 are decided on numbers |
-| **Too much at once** | 87 steps beside three running tracks | Phase 0 and the two shortest ways (§6.1) first; phase 5 only when touched; phase 6 only before the first App from elsewhere |
+| **Too much at once** | 87 steps, once the running lines are closed | Phase 0 and the two shortest ways (§6.1) first; phase 5 only when touched; phase 6 only before the first App from elsewhere |
 | **Roma's decisions are the scarcest input** | Eight questions are still open below | The calls that shape the plan are made (questions 1, 2 and 15 to 18). Phase 0 needs none; phases 2 and 3a need only short ADRs; the members ADR needs questions 3 to 6 and 19 to 21 |
 
 ### 9.2 What Roma decides
@@ -1233,7 +1245,7 @@ Each with the recommendation, and the steps it holds.
 | 10 | **The App API**: accept ADRs 0126, 0147, 0148, or call it unstable? | Mark App API 1 unstable until P6-2 to P6-7, then accept the three together | phase 6 |
 | 11 | **The worker's lease**, built for ADR 0082's A6 and called by nobody | Remove it until a worker asks; git keeps it | P5-6 |
 | 12 | **The git button**: git asks an Agent to write the message, so one App would call another | An intent (ADR 0157): git asks "write words for this", and agents answers it | P1-10 |
-| 13 | **Who holds this plan**: three tracks run now | Phase 1 into tracks 1 and 3, which hold most of it. One new track, "the server", for phases 2 and 2b. The kernel lane (phase 3, with the members ADR) one session at a time. The phone's shell is a track of its own once its ADR is accepted. `docs/now.md` names them | `docs/now.md` |
+| 13 | **Who holds this plan, and when does it start?** | **Answered, 2026-12-07: the running lines are closed first; then the server, several people and the phone are built and refactored together.** One track for the server (phases 2 and 2b), the kernel lane (phase 3, with the members ADR) one session at a time, the phone's shell a track of its own once its ADR is accepted. `docs/now.md` names them | `docs/now.md` |
 | 14 | **A merge queue?** | Not yet. Check every push to `main` (P0-1) and build once (P0-3); a queue when a run is under ten minutes | P0-1 |
 | 15 | **How do many Persons live on a company's computer?** | **Answered, 2026-12-07: an engine for each Person under their own OS user, and one for the team** | phase 2b; P2-10 off the critical path |
 | 16 | **Do people work in one Project together from the first day?** | **Answered, 2026-12-07: yes.** Phase 3b runs beside phase 2, and the members ADR is the first to write | phase 3b |
