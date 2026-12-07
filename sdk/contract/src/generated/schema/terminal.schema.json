@@ -47,6 +47,16 @@
       "x-person": true,
       "x-class": "device"
     },
+    "scrollback": {
+      "title": "Scrollback rows",
+      "description": "How many rows a terminal keeps above what it shows, read as each\nscreen is drawn.",
+      "type": "integer",
+      "format": "int64",
+      "minimum": 1000,
+      "maximum": 100000,
+      "x-person": true,
+      "x-class": "device"
+    },
     "cursor": {
       "description": "The cursor, until a program asks for another.",
       "$ref": "#/$defs/CursorSettings",

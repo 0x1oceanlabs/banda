@@ -27,7 +27,8 @@ export type { CursorStyle } from "./generated/terminal/CursorStyle"
 export type { Echo } from "./generated/terminal/Echo"
 
 /** How the terminal writes, as `banda look` gives it with no
- * `terminal.toml`: the look's font and size, ligatures, a blinking block. */
+ * `terminal.toml`: the look's font and size, ligatures, a blinking block,
+ * 10,000 rows kept above the screen. */
 export const DEFAULT_WRITING: Writing = {
   font: null,
   size: null,
@@ -35,6 +36,7 @@ export const DEFAULT_WRITING: Writing = {
   echo: "auto",
   cursor: "block",
   blink: true,
+  scrollback: 10_000,
 }
 
 /** The terminal's `terminal.toml`. */

@@ -794,6 +794,8 @@ function Screen({
         theme: themeOf(element),
         font: fontNow(),
         cursor: cursorOf(writingNow.current),
+        // Read as each screen is made: a change is a new screen's.
+        scrollback: writingNow.current.scrollback,
         // What the screen answers to output drawn late types nothing.
         onData: (data) => old || typed.current(data),
         onResize: (cols, rows) => {
@@ -891,8 +893,8 @@ function Screen({
   }, [engine, project, terminal, shell, fresh])
 
   // A change to `terminal.toml` reaches a screen already drawn: its font,
-  // and its cursor, over what a program asked for. A new look with the
-  // same file changes nothing.
+  // and its cursor, over what a program asked for; its scrollback only
+  // a new screen takes. A new look with the same file changes nothing.
   useEffect(() => {
     const was = writingNow.current
     writingNow.current = writing

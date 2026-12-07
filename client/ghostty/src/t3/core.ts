@@ -10,6 +10,16 @@ import { GhosttyRuntime, loadGhosttyRuntime } from "./runtime";
 const GHOSTTY_SUCCESS = 0;
 const GHOSTTY_OUT_OF_SPACE = -3;
 const MAX_SCROLLBACK_ROWS = 10_000;
+// Banda: Ghostty bounds its scrollback in bytes, not rows: up to 1 MB it
+// keeps one page, some 600 rows of 120 columns. A row of a column takes
+// about 14 bytes there, and it lets go of a whole page at a time: 16 a
+// cell and 2 MB more leave room, so a screen keeps the rows asked for at
+// the width it was made, or 160 columns if wider (`src/scrollback.test.ts`).
+// No screen takes more than 256 MB of the memory all screens share.
+const SCROLLBACK_BYTES_PER_CELL = 16;
+const SCROLLBACK_PAGE_BYTES = 2_000_000;
+const SCROLLBACK_MIN_COLS = 160;
+const SCROLLBACK_MAX_BYTES = 256_000_000;
 // wasm32 GhosttyTerminalSelectionFormatOptions layout at the pinned libghostty-vt revision.
 const SELECTION_FORMAT_OPTIONS_SIZE = 16;
 const PALETTE_BYTES = 256 * 3;
@@ -326,10 +336,12 @@ export class GhosttyTerminalCore {
     cellHeight: number,
     theme: GhosttyTheme,
     onPtyData: (data: string) => void,
+    // Banda: the rows it keeps above the screen, as `terminal.toml` says.
+    scrollback = MAX_SCROLLBACK_ROWS,
   ): Promise<GhosttyTerminalCore> {
     const core = new GhosttyTerminalCore(await loadGhosttyRuntime());
     try {
-      core.initialize(cols, rows, cellWidth, cellHeight, theme, onPtyData);
+      core.initialize(cols, rows, cellWidth, cellHeight, theme, onPtyData, scrollback);
       return core;
     } catch (error) {
       core.dispose();
@@ -344,12 +356,22 @@ export class GhosttyTerminalCore {
     cellHeight: number,
     theme: GhosttyTheme,
     onPtyData: (data: string) => void,
+    scrollback: number,
   ): void {
     const optionsSize = this.runtime.layout("GhosttyTerminalOptions").size;
     const options = this.runtime.alloc(optionsSize);
     this.runtime.setField(options, "GhosttyTerminalOptions", "cols", cols);
     this.runtime.setField(options, "GhosttyTerminalOptions", "rows", rows);
-    this.runtime.setField(options, "GhosttyTerminalOptions", "max_scrollback", MAX_SCROLLBACK_ROWS);
+    this.runtime.setField(
+      options,
+      "GhosttyTerminalOptions",
+      "max_scrollback",
+      Math.min(
+        scrollback * Math.max(cols, SCROLLBACK_MIN_COLS) * SCROLLBACK_BYTES_PER_CELL +
+          SCROLLBACK_PAGE_BYTES,
+        SCROLLBACK_MAX_BYTES,
+      ),
+    );
     this.terminalSlot = this.runtime.allocOpaque();
     const terminalResult = this.runtime.call("ghostty_terminal_new", 0, this.terminalSlot, options);
     this.runtime.free(options, optionsSize);
