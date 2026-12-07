@@ -422,6 +422,7 @@ fn snapshot(node: &Value, viewer: &str, now: i64) -> Option<Snapshot> {
         counted,
         failed,
         review,
+        checks_due: None,
         asked_of_you,
         conflicts: node["mergeable"].as_str() == Some("CONFLICTING"),
         auto_merge: !node["autoMergeRequest"].is_null(),

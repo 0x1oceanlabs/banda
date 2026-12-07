@@ -32,6 +32,12 @@ review?: Review,
  */
 spoke?: Spoke, 
 /**
+ * When checks of its head are missed, where the head before had
+ * some: 15 minutes after Banda first read the new head (ADR 0159,
+ * decision 3). None once a check came, or it was said.
+ */
+checks_due?: number, 
+/**
  * A review is asked of the Person's account.
  */
 asked_of_you: boolean, 

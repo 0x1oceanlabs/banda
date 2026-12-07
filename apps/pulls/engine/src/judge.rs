@@ -68,6 +68,7 @@ mod tests {
             checks: Some(Checks::Passing),
             counted: Counted::default(),
             review: None,
+            checks_due: None,
             asked_of_you: false,
             conflicts: false,
             auto_merge: false,

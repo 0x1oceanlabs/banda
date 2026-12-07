@@ -158,6 +158,12 @@ pub struct Snapshot {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spoke: Option<Spoke>,
+    /// When checks of its head are missed, where the head before had
+    /// some: 15 minutes after Banda first read the new head (ADR 0159,
+    /// decision 3). None once a check came, or it was said.
+    #[ts(optional, type = "number")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checks_due: Option<i64>,
     /// A review is asked of the Person's account.
     pub asked_of_you: bool,
     /// It conflicts with its base.
