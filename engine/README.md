@@ -325,6 +325,18 @@ same PR.
   `banda` (`places::also_named`), so both names are that Banda there; not
   on Windows yet (#1978). An engine's service drops its starter's
   `BANDA_BIN`, and what any engine starts for a Project is told its own.
+- **`banda methods [<name>]`** says what `banda call` can ask
+  (`src/methods.rs`; ADR 0171, decisions 1 and 2): with no name a line a
+  method, its name, kind, whether it reads or acts, its tool and what it
+  is about, tab-separated, or `--json`; with a module's name that
+  module's; with a method's or a tool's, one JSON object with what it is
+  about, the JSON Schema of what it takes (`takes`) and a call to start
+  from (`example`). It reads the `methods!` tables built into the
+  program and the installed Apps' folders, and needs no engine: where
+  Banda's data is out of reach, as behind the fence, it lists no
+  installed App's. A name is taken as a whole method's, then a module's,
+  then a tool's, by any name the tool had. What a method takes is kept
+  for a tool alone yet (#2412, step 3b).
 - **`banda call --copy <name>`** names a Copy of the call's Project
   (ADR 0145): the method acts in the Copy's folder, as `banda call
   git.status --project <id> --copy <name>` reads the Copy's changes.

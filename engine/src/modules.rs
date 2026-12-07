@@ -16,6 +16,7 @@
 //! decision 2).
 
 use crate::apps::{APPS, MANIFEST, Part, WINDOW};
+use banda_kernel::methods::Tool;
 use banda_kernel::{App, AppMethods, Method};
 use banda_look::keys::{Action, Scope};
 use serde::{Deserialize, Serialize};
@@ -191,6 +192,27 @@ pub fn installed(apps: &std::path::Path) -> Vec<Offer> {
     installed.list().into_iter().map(offer).collect()
 }
 
+/// Each engine part's `methods!` table: its module's name, its lines, and
+/// its tools with what each takes, for `banda methods`.
+pub fn tables() -> Vec<(String, Vec<Method>, Vec<Tool>)> {
+    let table = |part: &Part| {
+        let tools = part.tools.map(|tools| tools(part.id)).unwrap_or_default();
+        Some((part.id.to_owned(), (part.methods?)(), tools))
+    };
+    APPS.iter().filter_map(table).collect()
+}
+
+/// The same, of the Apps installed from a folder in `apps`.
+pub fn installed_tables(apps: &std::path::Path) -> Vec<(String, Vec<Method>, Vec<Tool>)> {
+    let installed = banda_apps::installed::Installed::in_folder(apps);
+    let table = |banda_apps::installed::Install { app, tools, .. }| {
+        let lines = banda_apps::served::described(&app, &tools);
+        let tools = banda_apps::served::tools(&app, &tools);
+        (app.id, lines, tools)
+    };
+    installed.list().into_iter().map(table).collect()
+}
+
 fn offer(part: &Part) -> Offer {
     let id = part.id;
     Offer {
@@ -319,7 +341,10 @@ fn topic(offers: &[Offer]) -> String {
          <!-- Written by banda's tests from each module's {MANIFEST} and code: do not edit. -->\n\n\
          Banda's work is done by modules. `banda modules` prints all of this \
          as JSON, one line per module; `banda modules --unstable` lists the \
-         paths a module takes that are not in the contract yet.\n",
+         paths a module takes that are not in the contract yet. `banda \
+         methods` lists what you can ask with `banda call`, a line a method, \
+         `banda methods <module>` one module's, and `banda methods <method>`, \
+         or a tool's name, says what it takes, with a call to start from.\n",
     );
     for offer in offers {
         let Manifest {
@@ -607,6 +632,7 @@ mod tests {
             manifest: "",
             window: Some(window),
             methods: None,
+            tools: None,
         };
         let parts = [
             part("broken", "{"),

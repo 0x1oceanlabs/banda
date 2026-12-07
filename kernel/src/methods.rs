@@ -243,6 +243,11 @@ pub trait MethodTable {
 
     /// Every line of its table (ADR 0022, decision 1).
     fn method_list() -> Vec<Method>;
+
+    /// The lines marked `tool`, each with the schema of what it takes, as
+    /// `module`'s: what `banda methods` says a method takes (ADR 0171,
+    /// decision 2).
+    fn tool_list(module: &str) -> Vec<Tool>;
 }
 
 /// One of the kernel's own tables: the prefix a client calls its methods
@@ -436,6 +441,10 @@ macro_rules! methods {
                         about: $crate::methods::words(&[$($doc),*]),
                     },
                 )*]
+            }
+
+            fn tool_list(module: &str) -> Vec<$crate::methods::Tool> {
+                Self::method_tools(module)
             }
         }
 

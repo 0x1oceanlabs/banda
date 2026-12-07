@@ -36,6 +36,9 @@
 //!   key does, and prints `{"ok": …}` (ADR 0127, decision 2).
 //! - `banda modules` prints what each module offers, one JSON object per
 //!   line; `--unstable` lists the paths not in the contract yet (ADR 0022).
+//! - `banda methods` lists what `banda call` can ask, a line a method, from
+//!   the `methods!` tables; `banda methods <name>` says what a method or a
+//!   tool takes, with a call to start from (ADR 0171, decisions 1 and 2).
 //! - `banda problems` prints what broke in Banda, one JSON object per
 //!   line; `banda problems report <fingerprint>` prints one Problem's
 //!   report, for an Agent or an issue (ADR 0039).
@@ -75,6 +78,7 @@ mod fence;
 mod files;
 mod log;
 mod mcp;
+mod methods;
 mod modules;
 mod moving;
 mod page;
@@ -442,6 +446,20 @@ enum Command {
         #[arg(long)]
         unstable: bool,
     },
+    /// Lists what Banda can be asked with `banda call`, a line a method:
+    /// its name, its kind, whether it reads or acts, its tool, and what
+    /// it is about. With a module's name, as `agents`, that module's
+    /// methods; with a method's or a tool's, as `agents.send` or `send`,
+    /// what it is about, the JSON Schema of what it takes and a call to
+    /// start from, as one JSON object.
+    Methods {
+        /// A module, a method or a tool.
+        name: Option<String>,
+        /// The list as JSON, one method per line. One method is one JSON
+        /// object either way.
+        #[arg(long)]
+        json: bool,
+    },
     /// Prints what broke in Banda itself, the newest first, one JSON object
     /// per line: each Problem by its fingerprint, how often and how it broke
     /// the last time.
@@ -742,6 +760,13 @@ fn main() -> ExitCode {
         Command::Keys { what, json } => return keys(what, json),
         Command::Menu { route } => return window::menu(route.unwrap_or_default()),
         Command::Modules { unstable } => return print_modules(unstable),
+        Command::Methods { name, json } => {
+            let installed = Places::from_env().ok().map(|places| places.installed());
+            return match methods::methods(name, json, installed.as_deref()) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(failure) => failure.exit(),
+            };
+        }
         _ => {}
     }
     let wire = cli.command.on_the_wire();
@@ -1014,6 +1039,7 @@ async fn run(command: Command, places: Places) -> Result<(), Failure> {
         Command::Modules { .. } => {
             unreachable!("the modules say what they offer without the engine")
         }
+        Command::Methods { .. } => unreachable!("the methods are listed without the engine"),
         Command::Mcp { .. } => unreachable!("banda mcp finds the engine by its variables"),
         Command::Fence { .. } => unreachable!("the fence runs before anything else"),
         Command::Follow {

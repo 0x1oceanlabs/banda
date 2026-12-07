@@ -19,6 +19,7 @@ use banda_files::Files;
 use banda_git::Git;
 use banda_harnesses::{Harnesses, HarnessesModule};
 use banda_kernel::methods::MethodTable;
+use banda_kernel::methods::Tool;
 use banda_kernel::{Hands, KernelBuilder, Method, Working};
 use banda_keys::KeysModule;
 use banda_look::module::LookModule;
@@ -51,6 +52,9 @@ pub struct Part {
     pub window: Option<&'static str>,
     /// Its engine part's `methods!` table; none when it has no engine part.
     pub methods: Option<fn() -> Vec<Method>>,
+    /// Its table's tools, each with the schema of what it takes, by the
+    /// module's name; none when it has no engine part.
+    pub tools: Option<fn(&str) -> Vec<Tool>>,
 }
 
 /// What this engine builds the engine parts from: this host's places and
@@ -137,6 +141,11 @@ pub const MIGRATIONS: &[(&str, usize)] = include!("migrations.in");
 /// The lines of the `methods!` table of the part `build` makes.
 const fn table_of<M: MethodTable>(_build: fn(&HostContext<'_>) -> M) -> fn() -> Vec<Method> {
     M::method_list
+}
+
+/// The tools of the `methods!` table of the part `build` makes.
+const fn tools_of<M: MethodTable>(_build: fn(&HostContext<'_>) -> M) -> fn(&str) -> Vec<Tool> {
+    M::tool_list
 }
 
 /// The TypeScript type the `methods!` table of the part `build` makes
