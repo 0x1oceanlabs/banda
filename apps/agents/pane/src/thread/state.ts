@@ -14,6 +14,7 @@ import {
   type HarnessOption,
   type Item,
   type ListedThread,
+  type Now,
   type Offer,
   type OptionValue,
   type Settings,
@@ -60,6 +61,10 @@ export type ThreadState = {
   usage?: Usage
   /** Its queue waits for a Person: a stop or a restart held it. */
   held: boolean
+  /** What a message sent now does, as the engine says it with what may be
+   * done with each turn (ADR 0170). An engine from before says none, and
+   * the Pane works both out ({@link withCan}). */
+  now?: Now
   /** The Thread it was forked from, by its ID, if it was. */
   forkedFrom?: string
   /** Its sub-agents, nested ones with their parent, in the order they
@@ -124,6 +129,7 @@ export function fromView(view: ThreadView): ThreadState {
     offer,
     usage,
     held,
+    ...(view.now !== undefined && { now: view.now }),
     forkedFrom,
     // An engine from before sub-agents says neither.
     subagents: view.subagents ?? [],
@@ -230,10 +236,15 @@ export function apply(state: ThreadState, event: Event): ThreadState {
 }
 
 /**
- * What a Person may do with each turn, as the engine's rules say
- * (`rules::can`, ADR 0014, decision 2). The engine's view carries it; after
- * a fact the Pane works it out again, and the checkpoints keep the two
- * equal. A turn whose `can` stays the same stays the same object.
+ * What a Person may do with each turn. The engine says it by a fact
+ * (`thread.can`, ADR 0170), but whether a turn forks or is gone back to
+ * (ADR 0027), which turn for every turn at once as the Task's work starts
+ * and ends: the Pane works those two out, as the engine's rules say
+ * (`rules::can`), and the checkpoints keep the two equal. For a Task
+ * whose engine says no `now`, one from before, it works out the rest too
+ * (decision 4), as those engines said, which took no message into a turn
+ * a notice opened. A turn whose `can` stays the same stays the same
+ * object.
  */
 function withCan(state: ThreadState): ThreadState {
   const notices = new Set(
@@ -260,23 +271,24 @@ function withCan(state: ThreadState): ThreadState {
     const byNotice = notices.has(turn.message)
     const waits = turn.state === "queued"
     const fork = !works && !lanes && !waits && turn.state !== "withdrawn"
-    const can: Can = {
-      stop: waits || turn.state === "running",
-      retry:
-        !byNotice &&
-        (turn.state === "failed" || turn.state === "interrupted") &&
-        begun === turn.id &&
-        its.at(-1)?.id === turn.id,
-      edit: waits && its[0]?.id === turn.id,
-      withdraw: waits,
-      steer: turn.state === "running" && !state.held,
-      fork,
-      rewind:
-        fork &&
-        !anyWaits &&
-        persons.has(turn.message) &&
-        its[0]?.id === turn.id,
-    }
+    const rewind =
+      fork && !anyWaits && persons.has(turn.message) && its[0]?.id === turn.id
+    const said = state.now !== undefined
+    const can: Can = said
+      ? { ...turn.can, fork, rewind }
+      : {
+          stop: waits || turn.state === "running",
+          retry:
+            !byNotice &&
+            (turn.state === "failed" || turn.state === "interrupted") &&
+            begun === turn.id &&
+            its.at(-1)?.id === turn.id,
+          edit: waits && its[0]?.id === turn.id,
+          withdraw: waits,
+          steer: turn.state === "running" && !state.held && !byNotice,
+          fork,
+          rewind,
+        }
     const same = (Object.keys(can) as (keyof Can)[]).every(
       (key) => turn.can[key] === can[key]
     )
@@ -408,6 +420,20 @@ function project(state: ThreadState, event: Event): ThreadState {
     }
     case "thread.held":
       return { ...next, held: fact.payload.held }
+    case "thread.can": {
+      const said = new Map(
+        fact.payload.turns.map(({ turn, can }) => [turn, can])
+      )
+      // The same turns when it names none of them.
+      const named = state.turns.some((turn) => said.has(turn.id))
+      const turns = named
+        ? state.turns.map((turn) => {
+            const can = said.get(turn.id)
+            return can ? { ...turn, can } : turn
+          })
+        : state.turns
+      return { ...next, now: fact.payload.now, turns }
+    }
     // A Thread's Later is the list's for now (ADR 0074).
     case "thread.later":
     case "thread.woke":
@@ -738,10 +764,11 @@ export function running(state: ThreadState): TurnView | undefined {
   return state.turns.findLast((turn) => turn.state === "running")
 }
 
-/** Whether a message sent now reaches the Agent as it works, as the
- * engine says (`Can.steer`): a turn runs, whoever opened it, and the
- * queue is not held. */
+/** Whether a message sent now reaches the Agent as it works: as the
+ * engine's `now` says, or `Can.steer` for an engine from before it. */
 export function steerable(state: ThreadState): boolean {
+  if (state.now !== undefined)
+    return state.now === "joins" || state.now === "takes_over"
   return running(state)?.can.steer ?? false
 }
 

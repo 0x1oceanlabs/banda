@@ -136,6 +136,11 @@ fn write(
     was: TurnState,
     step: &Step,
 ) -> Result<(), Error> {
+    // Marked first: what a Person may do is said with the step's facts
+    // (`queue::heard`), and a turn that is stopping takes no message.
+    if step.then == Some(Then::AskStop) {
+        store::set_stopping(tx.sql(), turn.id)?;
+    }
     if step.held {
         hold(tx, author, turn.thread)?;
     }
@@ -162,7 +167,6 @@ fn write(
     match step.then {
         Some(Then::Start) => start_later(tx, turn.thread, turn.id)?,
         Some(Then::AskStop) => {
-            store::set_stopping(tx.sql(), turn.id)?;
             let stop = TurnEffect { turn: turn.id };
             tx.enqueue(STOP, &turn.id.to_string(), &stop)?;
         }

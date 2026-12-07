@@ -468,10 +468,11 @@ test("a window calls, follows and sees refusals by their code", async () => {
   // The Harness says its slash commands as its session opens: in the
   // turn's first offer, or in another as the turn runs, as it is quick.
   // Where the Task stands is said after each change, as the engine comes
-  // to it (ADR 0169).
+  // to it (ADR 0169), and so is what a Person may do in it (ADR 0170).
   const once = kinds.filter(
     (kind, at) =>
       kind !== "thread.stands" &&
+      kind !== "thread.can" &&
       (kind !== "thread.offered" || kinds.indexOf(kind) === at)
   )
   expect(once).toEqual([

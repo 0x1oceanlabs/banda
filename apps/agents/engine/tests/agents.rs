@@ -2,9 +2,10 @@
 //! from `tools/fake-agent` as the Harness: a real process speaking ACP.
 
 use banda_agents::model::{
-    Body, Choice, Crew, CrewState, CrewView, Exit, Failure, Item, ItemId, Mode, Offer, OptionValue,
-    QuestionState, Settings, StepState, Subagent, SubagentId, SubagentState, SubagentView,
-    ThreadList, ThreadView, ToolContent, ToolKind, ToolStatus, TurnId, TurnState, Wake,
+    Body, Choice, Crew, CrewState, CrewView, Exit, Failure, Item, ItemId, Mode, Now, Offer,
+    OptionValue, QuestionState, Settings, StepState, Subagent, SubagentId, SubagentState,
+    SubagentView, ThreadList, ThreadView, ToolContent, ToolKind, ToolStatus, TurnId, TurnState,
+    Wake,
 };
 use banda_agents::{Agents, Pipe, chosen_modes};
 #[cfg(unix)]
@@ -580,11 +581,16 @@ async fn a_message_gets_the_agents_reply() {
         [
             "thread.started",
             "message.posted",
+            // What a Person may do in it, said as each turn moves (ADR
+            // 0170, decision 2).
+            "thread.can",
             "turn.started",
+            "thread.can",
             "thread.offered",
             "thought.grew",
             "reply.grew",
             "turn.ended",
+            "thread.can",
         ]
     );
 }
@@ -1861,6 +1867,48 @@ async fn a_message_sent_now_joins_a_turn_banda_opened() {
     assert_eq!(state(&view, &queued["turn"]), Some(TurnState::Withdrawn));
     assert_eq!(view.turns.len(), 3, "no turn of its own ran it");
     assert_eq!(last_reply(&view), "message: Steered: after it.");
+}
+
+/// The engine says what a Person may do in a Task (ADR 0170, decision 2):
+/// the Task as read carries what a message sent now does, and
+/// `thread.can` says it again as its turns move, naming the turns it
+/// changed for and nothing when nothing changed.
+#[tokio::test]
+async fn the_engine_says_what_a_message_sent_now_does_as_the_turns_move() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (thread, view) = world.finish(None, "hello").await;
+    assert_eq!(view.now, Some(Now::Starts), "nothing runs");
+
+    let wait = world.waiting(Some(&thread)).await;
+    let view = world.until(&thread, |_| true).await;
+    assert_eq!(view.now, Some(Now::Joins), "a turn runs that takes it");
+    let said = world.events_of(&thread, "thread.can").await;
+    let last = said.last().unwrap();
+    assert_eq!(last["now"], "joins");
+    // The turn that began alone: that the one before it no longer forks
+    // is the window's to work out, so the fact does not grow with the Task.
+    let named: Vec<&Value> = last["turns"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|said| &said["turn"])
+        .collect();
+    assert_eq!(named, [&wait["turn"]]);
+    assert_eq!(last["turns"][0]["can"], json!(view.turns[1].can));
+    assert!(!view.turns[0].can.fork, "as read, the Task says it");
+
+    // A message into the turn changes nothing a Person may do: no fact.
+    world.steer(&thread, "also this").await;
+    let view = world.ended(&wait).await;
+    assert_eq!(view.now, Some(Now::Starts));
+    let after = world.events_of(&thread, "thread.can").await;
+    assert_eq!(
+        after.len(),
+        said.len() + 1,
+        "said once more, as the turn ended"
+    );
+    assert_eq!(after.last().unwrap()["now"], "starts");
 }
 
 /// Which machine the Person writes from goes before the message only

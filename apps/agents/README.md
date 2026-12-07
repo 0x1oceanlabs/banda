@@ -189,6 +189,18 @@ PR.
   restart while only the Agent's own turn ran, and a stop Banda made for a
   message, hold nothing (ADR 0018, decision 4; `rules::next` holds the
   table, a test a row).
+- **The engine says what a Person may do in a Task** (ADR 0170,
+  decision 2; `queue.rs`). A Task as read carries what may be done with
+  each turn (`can`) and what a message sent now does (`now`: it starts a
+  turn, joins the one that runs, takes over the Agent's own, or waits for
+  an answer or a stop). After each fact of a turn, the hold, a Question, a
+  sub-agent or a Crew, the engine works both out again and says
+  `thread.can` when they changed, naming the turns it changed for; the
+  Task's row keeps what it last said. The fact is the queue's: whether a
+  turn forks or is gone back to turns for every turn at once, so the Pane
+  works those two out, and the checkpoints hold it to the engine. The
+  Pane applies the fact and works out nothing else, but for a Task whose
+  engine is from before and says none (decision 4).
 - **The Agent can go on by itself between turns**, as Claude Code does when
   a background task it started ends or a wakeup fires. Each session that
   ran a turn has a listener (`between.rs`): what the session says then

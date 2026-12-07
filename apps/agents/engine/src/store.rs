@@ -459,6 +459,11 @@ ALTER TABLE agents_waits ADD COLUMN until INTEGER;
 UPDATE agents_waits SET lasts = 86400000,
     until = CAST(strftime('%s', 'now') AS INTEGER) * 1000 + 86400000;
 "#,
+    r#"
+-- What the engine last said a Person may do in the Thread, by the fact
+-- `thread.can` (ADR 0170, decision 2), so it says only what changed.
+ALTER TABLE agents_threads ADD COLUMN said TEXT;
+"#,
 ];
 
 /// How many Tasks that left a Project it remembers, the newest: a window
@@ -3635,9 +3640,14 @@ impl ThreadRows {
             });
         }
         let found = tables.first().is_some_and(|own| !own.rows.is_empty());
-        // Where it stands is said again where it comes (ADR 0169): what
-        // was said of it here is no row of its own to carry.
-        Ok(found.then(|| ThreadRows(tables).with_own_or_none("stands", None)))
+        // Where it stands, and what a Person may do in it, is said again
+        // where it comes (ADR 0169, ADR 0170): what was said of it here is
+        // no row of its own to carry.
+        Ok(found.then(|| {
+            ThreadRows(tables)
+                .with_own_or_none("stands", None)
+                .with_own_or_none("said", None)
+        }))
     }
 
     /// Writes the rows in another Project's store, in the order they were

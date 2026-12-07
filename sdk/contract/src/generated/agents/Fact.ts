@@ -17,6 +17,7 @@ import type { Image } from "./Image";
 import type { IssueState } from "./IssueState";
 import type { ItemId } from "./ItemId";
 import type { Moved } from "./Moved";
+import type { Now } from "./Now";
 import type { Offer } from "./Offer";
 import type { Phase } from "./Phase";
 import type { PlanStep } from "./PlanStep";
@@ -30,6 +31,7 @@ import type { ThreadId } from "./ThreadId";
 import type { ToolContent } from "./ToolContent";
 import type { ToolKind } from "./ToolKind";
 import type { ToolStatus } from "./ToolStatus";
+import type { TurnCan } from "./TurnCan";
 import type { TurnId } from "./TurnId";
 import type { TurnState } from "./TurnState";
 import type { Usage } from "./Usage";
@@ -93,7 +95,7 @@ changed_lines?: ChangedLines,
  * It went into a wait, as [`LatestTurn::into_wait`] says: while
  * its Task waits on a fact, its end calls no one (ADR 0168).
  */
-into_wait?: boolean, } } | { "kind": "turn.queued", "payload": { turn: TurnId, message: ItemId, } } | { "kind": "thread.held", "payload": { thread: ThreadId, held: boolean, } } | { "kind": "thread.later", "payload": { thread: ThreadId, until?: number, 
+into_wait?: boolean, } } | { "kind": "turn.queued", "payload": { turn: TurnId, message: ItemId, } } | { "kind": "thread.held", "payload": { thread: ThreadId, held: boolean, } } | { "kind": "thread.can", "payload": { thread: ThreadId, now: Now, turns: Array<TurnCan>, } } | { "kind": "thread.later", "payload": { thread: ThreadId, until?: number, 
 /**
  * Someday: no time, and it never wakes by itself.
  */
