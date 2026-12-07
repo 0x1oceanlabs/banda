@@ -218,15 +218,13 @@ impl Problems {
         let problem = match (found.next(), found.next()) {
             (Some(problem), None) => problem,
             (Some(_), Some(_)) => {
-                return Err(Refusal::not_found(format!(
+                return Err(Refusal::invalid(format!(
                     "More than one Problem's fingerprint starts with \"{start}\": give more of it."
                 )));
             }
             (None, _) => {
                 return Err(Refusal::not_found(format!(
-                    "No Problem's fingerprint starts with \"{start}\" on this machine. \
-                     A Problem is kept on the machine it broke on: another machine's is \
-                     read by a Task there."
+                    "No Problem \"{start}\" on this machine: another machine's is read there."
                 )));
             }
         };

@@ -1,6 +1,14 @@
-import { describe, expect, it } from "vitest"
-import type { ProjectId, ProjectSummary } from "@banda/contract"
-import { lookInto } from "./look"
+import { describe, expect, it, vi } from "vitest"
+import {
+  type Engine,
+  type ProjectId,
+  type ProjectSummary,
+  Refused,
+} from "@banda/contract"
+import { lookInto, lookingInto } from "./look"
+
+const said = vi.hoisted(() => vi.fn())
+vi.mock("@banda/ui/components/sonner", () => ({ toast: { error: said } }))
 
 const project = (
   id: string,
@@ -50,5 +58,19 @@ describe("looking into a Problem", () => {
     expect(lookInto("3124", "/home/p/code/banda", gone, machine).project).toBe(
       machine
     )
+  })
+})
+
+describe("looking into a Problem as it is clicked", () => {
+  it("says the engine's refusal, and asks for no Task (#2421)", async () => {
+    const message =
+      'No Problem "703f" on this machine: another machine\'s is read there.'
+    const engine = {
+      call: () => Promise.reject(new Refused({ code: "not_found", message })),
+    } as unknown as Engine
+    const asked = vi.fn()
+    lookingInto(engine, "laptop-machine" as ProjectId, asked)("703f")
+    await vi.waitFor(() => expect(said).toHaveBeenCalledWith(message))
+    expect(asked).not.toHaveBeenCalled()
   })
 })
