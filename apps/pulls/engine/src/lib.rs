@@ -32,7 +32,7 @@ use banda_kernel::{
     Call, Error, Kind, Module, ModuleProject, Nothing, Participant, ProjectId, Refusal, Right,
     Stream,
 };
-use model::{ActAsk, By, LinkAsk, Listed, Page, PageAsk, Pull, PullRef, ThreadAsk};
+use model::{ActAsk, By, LinkAsk, Listed, Page, PageAsk, Pull, PullRef, TellAsk, ThreadAsk};
 use reader::Live;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -105,6 +105,10 @@ banda_kernel::methods! {
         /// its description and its conversation (ADR 0154, decision 4). By
         /// its URL, of any repository, or `#42` in the Project's own.
         call page(PageAsk) -> Page, Read;
+        /// Says whether Banda tells the Agent of the Task that works on a
+        /// pull request its news: the Person's switch in its Pane (ADR
+        /// 0159, decision 4). An Agent lets go of one with `unlink`.
+        command tell(TellAsk) -> (), Write;
         /// Takes a step on a pull request as the Person, with their own
         /// GitHub sign-in: merges it, closes it, comments on it… (ADR
         /// 0154, decision 5). The Person's alone: an Agent has no tool for it.
@@ -234,13 +238,40 @@ impl Pulls {
         let pull = pull_of(call.project(), &ask.pull).await?;
         let now = banda_kernel::now_ms();
         match github::page(&self.gh, &pull, now).await {
-            Ok(Some(page)) => Ok(page),
+            Ok(Some(mut page)) => {
+                let rows = call.project().read(store::links).await?;
+                page.told = watch::told(&rows, &pull);
+                Ok(page)
+            }
             Ok(None) => Err(Refusal::not_found(format!(
                 "GitHub has no pull request #{} in {}.",
                 pull.number, pull.repo
             ))),
             Err(missed) => Err(Refusal::conflict(missed.words())),
         }
+    }
+
+    async fn tell(&self, call: Call, ask: TellAsk) -> Result<(), Refusal> {
+        let pull = pull_of(call.project(), &ask.pull).await?;
+        let author = call.participant();
+        // One merged or closed says nothing more to wait for.
+        let read = pull.clone();
+        let kept = call
+            .project()
+            .read(move |sql| store::read(sql, &read))
+            .await?;
+        if ask.on && kept.is_some_and(|(snapshot, _)| snapshot.state != model::State::Open) {
+            return Err(Refusal::conflict(
+                "It is merged or closed: nothing more comes of it.",
+            ));
+        }
+        let linked = call
+            .command(move |tx| watch::set(tx, author, &pull, ask.on))
+            .await?;
+        if !linked {
+            return Err(Refusal::not_found("No Task links that pull request."));
+        }
+        Ok(())
     }
 
     async fn act(&self, call: Call, ask: ActAsk) -> Result<(), Refusal> {

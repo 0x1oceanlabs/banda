@@ -175,7 +175,7 @@ impl World {
     }
 
     async fn call(&self, by: Participant, method: &str, params: Value) -> Result<Value, Refusal> {
-        let commands = ["pulls.link", "pulls.unlink", "agents.say"];
+        let commands = ["pulls.link", "pulls.unlink", "pulls.tell", "agents.say"];
         let command = commands.contains(&method).then(CommandId::new);
         self.kernel
             .call(by, method, Some(self.project), command, params)
@@ -611,4 +611,41 @@ async fn without_gh_the_list_says_why_and_holds_no_state() {
         )
         .await;
     assert!(refused.is_err());
+}
+
+/// The Person's switch (ADR 0159, decision 4): on, the Task that links
+/// the pull request is asked to wait on it; off, it is asked to wait no
+/// more, before the Tasks answered too; with no Task that links it, it
+/// is refused.
+#[cfg(unix)]
+#[tokio::test]
+async fn the_persons_switch_asks_that_a_task_wait_on_a_pull_request_or_no_more() {
+    let world = World::new(|root| gh(root, &on("aaaaaaa1", "OPEN"))).await;
+    let pull = "https://github.com/o/r/pull/7";
+    let tell = |on: bool| {
+        world.call(
+            world.person(),
+            "pulls.tell",
+            json!({ "pull": pull, "on": on }),
+        )
+    };
+    assert!(tell(true).await.is_err(), "no Task links it yet");
+    world
+        .call(
+            world.person(),
+            "pulls.link",
+            json!({ "pull": pull, "thread": "t1" }),
+        )
+        .await
+        .unwrap();
+    tell(true).await.unwrap();
+    // Off at once, before the Tasks answered: it is asked all the same.
+    tell(false).await.unwrap();
+    assert_eq!(
+        news(&world, pull).await,
+        [
+            ("watch.asked".to_owned(), "t1 true".to_owned()),
+            ("watch.ended".to_owned(), "t1 false".to_owned()),
+        ]
+    );
 }

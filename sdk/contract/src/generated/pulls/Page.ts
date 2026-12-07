@@ -57,4 +57,10 @@ base_oid: string,
 /**
  * How many files it changes.
  */
-files: number, };
+files: number, 
+/**
+ * Whether a Task of the Project waits on it, so Banda tells that
+ * Task's Agent its news (ADR 0159, decision 4); none where no Task
+ * links it, so there is no one to tell.
+ */
+told?: boolean, };

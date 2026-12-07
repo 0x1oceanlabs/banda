@@ -96,6 +96,12 @@ Evidence: [the research](../research/2026-12-06-a-task-that-wakes-on-an-event.md
        which pull request to read with no window open, and whose turn
        its Pane shows. It writes that copy from nothing else.
      - `later(on: …)` (decision 5) keeps its wait in the same place.
+   - _Built on 2026-12-07:_ the Person's switch is in the head of the
+     pull request's Pane, "Agent is told" or "Agent is not told", where
+     a Task links it and while it is open (`pulls.tell`). Off, each Task
+     that waits on it is asked to wait no more; on, the Task that works
+     on it is asked to wait. A row in the Task's details and a setting
+     are not built.
 
 5. **The Agent's door is `later`** (_decided_). `later` takes `on`:
    `later(on: { pull: "#595", until: "checks" | "merged" | "news" })`,
