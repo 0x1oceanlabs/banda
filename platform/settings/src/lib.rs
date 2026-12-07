@@ -100,14 +100,40 @@ impl Settings {
         (self.parts.iter()).filter_map(|part| Some((part.id, part.window?)))
     }
 
-    /// What each window part declares, by its part's id. The files are
-    /// Banda's own, so a wrong one is a bug the tests catch.
-    fn declared(self) -> impl Iterator<Item = (&'static str, Manifests)> {
+    /// Each window part's `window.json`, read, by its part's id. The files
+    /// are Banda's own, so a wrong one is a bug the tests catch.
+    fn parsed(self) -> impl Iterator<Item = (&'static str, serde_json::Value)> {
         self.windows().map(|(id, json)| {
             let window = serde_json::from_str(json)
                 .unwrap_or_else(|error| panic!("{id}'s window.json: {error}"));
             (id, window)
         })
+    }
+
+    /// What each window part declares, by its part's id.
+    fn declared(self) -> impl Iterator<Item = (&'static str, Manifests)> {
+        self.parsed().map(|(id, window)| {
+            let declared = serde_json::from_value(window).unwrap_or_else(|error| {
+                panic!("{id}'s window.json declares no manifests: {error}")
+            });
+            (id, declared)
+        })
+    }
+
+    /// The look on this machine, with every part's files and manifests
+    /// (ADR 0071, decision 4); `windows` asks Hyprland for its window
+    /// settings, as `look.toml` lets it.
+    pub fn look_with(
+        self,
+        places: &Places,
+        windows: &dyn Fn() -> Option<banda_look::Windows>,
+    ) -> banda_look::Resolved {
+        banda_look::resolve(places, windows, &self.also(), &self.manifests())
+    }
+
+    /// [`Settings::look_with`], Hyprland not asked.
+    pub fn look(self, places: &Places) -> banda_look::Resolved {
+        self.look_with(places, &|| None)
     }
 
     /// What the manifests declare (ADR 0071, decision 2): every action
@@ -135,9 +161,7 @@ impl Settings {
     /// `tiling.toml` may name (ADR 0127, decision 4).
     pub fn kinds(self) -> BTreeSet<String> {
         let mut kinds = BTreeSet::new();
-        for (id, json) in self.windows() {
-            let window: serde_json::Value = serde_json::from_str(json)
-                .unwrap_or_else(|error| panic!("{id}'s window.json: {error}"));
+        for (_, window) in self.parsed() {
             let panes = window["panes"].as_array().into_iter().flatten();
             kinds.extend(panes.filter_map(|pane| Some(pane["kind"].as_str()?.to_owned())));
         }
@@ -153,8 +177,7 @@ impl Settings {
                 fontconfig: None,
                 ..places.clone()
             };
-            let look = banda_look::resolve(&places, &|| None, &self.also(), &self.manifests()).look;
-            let mut problems = look.problems;
+            let mut problems = self.look(&places).look.problems;
             // What the look cannot say of the Tiling's file: it knows no kind.
             let path = places.config.join(tiling::NAME);
             if let Ok(text) = std::fs::read_to_string(&path) {
@@ -283,7 +306,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let places = Places::at(folder.path());
         std::fs::write(folder.path().join("agents.toml"), "enter = \"queue\"\n").unwrap();
-        let resolved = banda_look::resolve(&places, &|| None, &WHOLE.also(), &WHOLE.manifests());
+        let resolved = WHOLE.look(&places);
         let look = resolved.look;
         assert_eq!(
             look.files["agents.toml"],
@@ -308,7 +331,7 @@ mod tests {
     fn the_look_carries_the_tiling_s_file_and_the_flow_agents_toml_still_says() {
         let folder = tempfile::tempdir().unwrap();
         let places = Places::at(folder.path());
-        let resolve = || banda_look::resolve(&places, &|| None, &WHOLE.also(), &WHOLE.manifests());
+        let resolve = || WHOLE.look(&places);
         let look = resolve().look;
         assert_eq!(
             look.files["tiling.toml"],
@@ -364,7 +387,7 @@ mod tests {
         let places = Places::at(folder.path());
         let said = "[columns]\ndefault = \"1/3\"\nmin = 20\n";
         std::fs::write(folder.path().join("look.toml"), said).unwrap();
-        let resolved = banda_look::resolve(&places, &|| None, &WHOLE.also(), &WHOLE.manifests());
+        let resolved = WHOLE.look(&places);
         let look = resolved.look;
         assert_eq!(look.files["tiling.toml"]["columns"]["default"], "1/3");
         assert_eq!(look.columns.min, 20.0);
@@ -379,7 +402,7 @@ mod tests {
         // Once the Tiling's file says it, its word holds.
         let mine = "[columns]\ndefault = \"2/3\"\n";
         std::fs::write(folder.path().join("tiling.toml"), mine).unwrap();
-        let look = banda_look::resolve(&places, &|| None, &WHOLE.also(), &WHOLE.manifests()).look;
+        let look = WHOLE.look(&places).look;
         assert_eq!(look.files["tiling.toml"]["columns"]["default"], "2/3");
     }
 
@@ -437,7 +460,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let places = Places::at(folder.path());
         let path = folder.path().join("harnesses.toml");
-        let resolved = banda_look::resolve(&places, &|| None, &WHOLE.also(), &WHOLE.manifests());
+        let resolved = WHOLE.look(&places);
         assert!(resolved.look.problems.is_empty());
         assert!(
             resolved.watched.contains(&path),
@@ -449,9 +472,7 @@ mod tests {
             "[[harness]]\nid = \"claude\"\n\n[[harness]]\nid = \"x\"\n",
         )
         .unwrap();
-        let problems = banda_look::resolve(&places, &|| None, &WHOLE.also(), &WHOLE.manifests())
-            .look
-            .problems;
+        let problems = WHOLE.look(&places).look.problems;
         assert_eq!(problems.len(), 1, "{problems:?}");
         assert_eq!(problems[0].line, Some(4));
         assert!(problems[0].message.contains("needs a name and a command"));
@@ -788,13 +809,7 @@ mod every_key {
     fn every_key_of_a_schema_has_a_value_and_where_it_comes_from() {
         let folder = tempfile::tempdir().unwrap();
         let also = WHOLE.also();
-        let look = banda_look::resolve(
-            &Places::at(folder.path()),
-            &|| None,
-            &also,
-            &WHOLE.manifests(),
-        )
-        .look;
+        let look = WHOLE.look(&Places::at(folder.path())).look;
         let mut named = Vec::new();
         // The look's files and the modules' it resolves; one it only
         // checks, as the Harness list, has lists of tables that are no
