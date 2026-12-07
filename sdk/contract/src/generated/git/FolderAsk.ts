@@ -2,6 +2,10 @@
 
 /**
  * What `git.folder_for` is asked: commits of the folder a Thread moves
- * from, each named whole.
+ * from, each named whole, and whether it works in a Copy there.
  */
-export type FolderAsk = { commits: Array<string>, };
+export type FolderAsk = { commits: Array<string>, 
+/**
+ * The Thread works in a Copy where it leaves (ADR 0145).
+ */
+copied: boolean, };

@@ -98,7 +98,7 @@ test("both folders are asked, and the folder's work goes when they are one repos
   expect(asked[1]).toEqual([
     "devbox",
     "git.folder_for",
-    { commits: ["c2", "c1"] },
+    { commits: ["c2", "c1"], copied: false },
   ])
 })
 
@@ -125,13 +125,15 @@ test("the Thread moves alone where a folder is no repository, or the other has n
   })
 })
 
-test("a folder there with changes of its own, a Project that starts in Copies, and a Thread in a Copy each take the work into a Copy there", async () => {
-  const busy = machines({}, { devbox: { free: false } })
+test("the work goes into a Copy there as the folder there says, told whether the Thread works in one here", async () => {
+  const busy = machines({}, { devbox: { into_copy: "busy" } })
   expect(await look(busy.way)).toEqual({ ...goes, copy: "busy" })
-  const starts = machines({}, { devbox: { in_copy: true } })
-  expect(await look(starts.way)).toEqual({ ...goes, copy: "starts" })
-  // A Thread in a Copy: its Copy's folder is the one asked.
-  const { way, asked } = machines({}, { devbox: { free: false } })
+  // An engine before it said so is read by the rule it kept (grace).
+  const older = machines({}, { devbox: { in_copy: true } })
+  expect(await look(older.way)).toEqual({ ...goes, copy: "starts" })
+  // A Thread in a Copy: its Copy's folder is the one asked, and the
+  // folder there is told so.
+  const { way, asked } = machines({}, { devbox: { into_copy: "had" } })
   const had = { ...way, from: { ...way.from, copy: "feed-3f2a" } }
   expect(await look(had)).toEqual({ ...goes, copy: "had" })
   expect(
@@ -141,6 +143,7 @@ test("a folder there with changes of its own, a Project that starts in Copies, a
     ["devbox", "git.folder_for", undefined],
     ["m1pro", "git.status", "feed-3f2a"],
   ])
+  expect(asked[1][2]).toEqual({ commits: ["c2", "c1"], copied: true })
 })
 
 test("a move to another machine has it expect the Thread's, then asks the Thread's engine with what it answered", async () => {

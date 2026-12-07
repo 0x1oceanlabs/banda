@@ -58,7 +58,7 @@ export type Looked =
       changed: number
       ahead: number
       have: readonly string[]
-      copy?: "had" | "busy" | "starts"
+      copy?: Answer<"git.folder_for">["into_copy"]
     }
   /** The Thread moves alone, and `why` says so. */
   | { kind: "stays"; why: string }
@@ -102,7 +102,10 @@ export async function look({ from, to }: Omit<Way, "thread">): Promise<Looked> {
   if (!ours.git) return stays("This folder is not a git repository")
   let theirs: Answer<"git.folder_for">
   try {
-    theirs = await read(to, "git.folder_for", { commits: ours.tips })
+    theirs = await read(to, "git.folder_for", {
+      commits: ours.tips,
+      copied: from.copy !== undefined,
+    })
   } catch (error) {
     if (lacks(error)) return stays(`Git is off for ${to.name} on ${to.machine}`)
     throw error
@@ -111,14 +114,18 @@ export async function look({ from, to }: Omit<Way, "thread">): Promise<Looked> {
   if (!theirs.git) return stays(`${there} is not a git repository`)
   if (theirs.has.length === 0)
     return stays(`${there} has none of this branch's commits`)
+  // Into a Copy there, and why, as that folder's git says. An engine
+  // before it said so is read by the rule it kept (grace, #2453: drop
+  // once every machine runs a Stable that says it).
   const copy =
-    from.copy !== undefined
+    theirs.into_copy ??
+    (from.copy !== undefined
       ? "had"
       : !theirs.free
         ? "busy"
         : theirs.in_copy
           ? "starts"
-          : undefined
+          : undefined)
   const status = await read(from, "git.status", {})
   return {
     kind: "goes",

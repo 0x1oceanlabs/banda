@@ -242,10 +242,19 @@ struct FolderFor {
     tips: Vec<String>,
     #[serde(default)]
     has: Vec<String>,
+    /// Why the work goes into a Copy there, as git says it.
     #[serde(default)]
+    into_copy: Option<Value>,
+    /// What an engine before `into_copy` says instead (grace, #2453:
+    /// drop once every machine runs a Stable that says it).
+    #[serde(default = "yes")]
     free: bool,
     #[serde(default)]
     in_copy: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 /// What `git.unpack_folder` answers.
@@ -371,15 +380,15 @@ async fn carry(roads: &Reach, moved: &Carried, watch: &dyn Watch) -> Result<(), 
     let looked = roads.here_in(from, ours_in, "git.folder_for", ask).await;
     let ours = folder_of(looked)?;
     // The commits the other folder has, and whether the work goes into
-    // a Copy there: as the Task had one, as that folder has changes of
-    // its own, or as its Project starts its Tasks in Copies (ADR 0150,
-    // decision 1).
+    // a Copy there, as that folder's git says (ADR 0150, decision 1).
     let mut goes = None;
     if let Some(ours) = ours.filter(|ours| ours.git) {
-        let ask = json!({ "commits": ours.tips });
+        let ask = json!({ "commits": ours.tips, "copied": ours_in.is_some() });
         let theirs = folder_of(door.call("git.folder_for", ask).await)?;
         if let Some(theirs) = theirs.filter(|theirs| theirs.git && !theirs.has.is_empty()) {
-            let copy = ours_in.is_some() || !theirs.free || theirs.in_copy;
+            // An older engine says none: its own rule then (grace).
+            let copy =
+                theirs.into_copy.is_some() || ours_in.is_some() || !theirs.free || theirs.in_copy;
             goes = Some((theirs.has, copy.then_some(&packed.copy_as)));
         }
     }

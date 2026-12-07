@@ -2296,6 +2296,12 @@ async fn a_folders_work_goes_to_another_folder_as_a_snapshot_and_the_old_one_is_
         (&json!(true), &json!(true))
     );
     assert_eq!(known["has"], json!([main]));
+    // Into the folder itself, as it is free; into a Copy, as the Task
+    // worked in one where it leaves.
+    assert_eq!(known.get("into_copy"), None);
+    let copied = json!({ "commits": ours["tips"], "copied": true });
+    let copied = there("git.folder_for", copied).await.unwrap();
+    assert_eq!(copied["into_copy"], json!("had"));
 
     let id = "01234567-89ab-cdef-0123-456789abcdef";
     let pack = json!({ "move": id, "thread": "t-1", "have": known["has"] });
