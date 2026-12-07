@@ -1,4 +1,5 @@
-import { rowsOf } from "@banda/contract/settings"
+import { readdirSync } from "node:fs"
+import { rowsOf, SCHEMAS } from "@banda/contract/settings"
 import { expect, test } from "vitest"
 import { modules } from "../modules"
 import { shownLookWords } from "./Appearance"
@@ -132,11 +133,15 @@ test("a search finds the Flow, the widths, the steps and the rules in the Tiling
   }
 })
 
-test("another drawn table stays out of the search", () => {
+test("a key another table draws is found too, and leads to the section that draws it (ADR 0149, decision 2)", () => {
   const drawn = rowsOf("agents.toml").filter(({ key }) => /^start\b/.test(key))
   expect(drawn.length).toBeGreaterThan(0)
   for (const { key } of drawn)
-    expect(search(key).map((found) => found.row.key)).not.toContain(key)
+    expect(
+      search(key)
+        .filter((found) => found.row.key === key)
+        .map((found) => found.section.id)
+    ).toEqual(["agents"])
 })
 
 test("a section switches with Settings for where it shows one machine's part: a file's, or what its engine keeps; Machines shows every machine itself", () => {
@@ -174,7 +179,8 @@ test("Appearance draws the theme, the mode, the glass, the corners and the accen
       .filter(({ section }) => section.id === "appearance")
       .map(({ row }) => row.key)
   expect(found("accent")).toContain("colors.accent")
-  expect(found("corners")).toEqual(["shape.roundness"])
+  // The old radius too, till its grace ends (ADR 0069).
+  expect(found("corners")).toContain("shape.roundness")
   expect(found("glass")).toContain("desk.glass")
 })
 
@@ -209,5 +215,52 @@ test("a section draws only the keys marked for a Person: a key a file gains stay
         expect(row.person, `${section.id}: ${row.key}`).toBe(true)
     for (const row of restOf(section))
       expect(row.person, `${section.id}: ${row.key}`).toBe(false)
+  }
+})
+
+test("every settings file Banda has a schema of is read by the settings: keys.toml alone draws lines, not rows", () => {
+  const folder = new URL(
+    "../../../../sdk/contract/src/generated/schema/",
+    import.meta.url
+  )
+  const files = readdirSync(folder)
+    .map((name) => name.replace(/\.schema\.json$/, ".toml"))
+    .sort()
+  expect(files).toEqual([...Object.keys(SCHEMAS), "keys.toml"].sort())
+})
+
+test("every key of every settings file is reached: drawn as a row, or found by a search (ADR 0149)", () => {
+  const lost = Object.keys(SCHEMAS).flatMap((file) =>
+    rowsOf(file)
+      .filter(
+        ({ key }) =>
+          !search(key, true).some(
+            ({ row }) => row.key === key && row.file === file
+          )
+      )
+      .map(({ key }) => `${file} ${key}`)
+  )
+  expect(lost).toEqual([])
+})
+
+test("a key a section names is a key of its files, drawn by one section alone", () => {
+  const drawer = new Map<string, string>()
+  for (const section of SECTIONS) {
+    // Each key of the section's files, by the file it is in.
+    const files = new Map(
+      (section.files ?? [])
+        .filter(({ name }) => name in SCHEMAS)
+        .flatMap(({ name }) => rowsOf(name).map(({ key }) => [key, name]))
+    )
+    const named = [
+      ...Object.keys(section.custom ?? {}),
+      ...(section.files ?? []).flatMap((file) => file.drawnKeys ?? []),
+    ]
+    for (const key of named) {
+      expect([...files.keys()], `${section.id} names ${key}`).toContain(key)
+      const at = `${files.get(key)} ${key}`
+      expect(drawer.get(at) ?? section.id, at).toBe(section.id)
+      drawer.set(at, section.id)
+    }
   }
 })

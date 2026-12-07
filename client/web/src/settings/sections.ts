@@ -55,10 +55,7 @@ export function appearanceFor(writes: boolean): Section {
   if (!writes) return { ...section, Body: ShownLook }
   return {
     ...section,
-    files: [
-      { name: LOOK, found: FOUND },
-      { name: LOOK, drawnKeys: DRAWN },
-    ],
+    files: [{ name: LOOK, drawnKeys: DRAWN, found: FOUND }],
     Body: Appearance,
   }
 }
@@ -90,7 +87,7 @@ export const SECTIONS: Section[] = [
     // sidebar.toml's [machines] shows here alone, in its Show card, and
     // with another machine in hosts.toml.
     files: [
-      { name: "machine.toml" },
+      { name: "machine.toml", drawn: true },
       {
         name: "sidebar.toml",
         tables: ["machines"],
@@ -167,7 +164,7 @@ export const SECTIONS: Section[] = [
     id: "keys",
     title: "Keys",
     icon: KeyboardIcon,
-    files: [{ name: "keys.toml" }],
+    files: [{ name: "keys.toml", drawn: true }],
     about:
       "Your keys over Banda's own, as Hyprland's binds: each line a key and the action it runs, or none, so the key goes to the Pane.",
     Body: Keys,
@@ -273,33 +270,37 @@ export function entryOf(section: Section): Entry {
   )!
 }
 
-/** Each section's rows, file by file: those it draws in their tables,
- * and the `rest`, which its files hold and it does not draw (ADR 0149,
- * decision 1); the schemas never change, so once. */
+/** Each section's rows, file by file (ADR 0149, decisions 1 and 2): those
+ * it draws in their tables, the `rest`, which its files hold and it does
+ * not draw, and the `body`, which its Body or Foot draws itself: a
+ * `drawn` file's and `drawnKeys`, marked or not. The schemas never
+ * change, so once. */
 const GROUPS = new Map(
   SECTIONS.map((section) => {
-    const files = (section.files ?? [])
-      // A Body draws its first file, and the tables it says it draws.
-      .filter((file, i) => !(section.Body && i === 0) && !file.drawn)
-      .map((file) => {
-        // A key shows only once marked for a Person: one a file gains
-        // stays in the file, and in the search, until it is.
-        const rows = rowsFor(file)
-        return {
-          file,
-          drawn: rows.filter((row) => row.person),
-          rest: rows.filter((row) => !row.person),
-        }
-      })
+    const parts = (section.files ?? []).map((file) => {
+      const own = (row: Row) =>
+        !!file.drawn || !!file.drawnKeys?.includes(row.key)
+      const rows = rowsFor(file)
+      const schema = rows.filter((row) => !own(row))
+      return {
+        file,
+        drawn: schema.filter((row) => row.person),
+        rest: schema.filter((row) => !row.person),
+        body: rows.filter(own),
+      }
+    })
     return [
       section,
       {
-        groups: files.flatMap(({ file, drawn }) =>
+        groups: parts.flatMap(({ file, drawn }) =>
           file.title === undefined
             ? grouped(drawn)
             : [{ title: file.title, rows: drawn }]
         ),
-        rest: files.flatMap(({ rest }) => rest),
+        body: parts.flatMap(({ file, body }) =>
+          body.map((row) => ({ row, others: file.others }))
+        ),
+        rest: parts.flatMap(({ rest }) => rest),
       },
     ] as const
   })
@@ -310,7 +311,6 @@ function rowsFor(file: SectionFile): Row[] {
     .filter((f) => f.name === file.name)
     .flatMap((f) => f.tables ?? [])
   return rowsOf(file.name).filter((row) => {
-    if (file.drawnKeys?.includes(row.key)) return false
     const table = row.key.split(".")[0]!
     return file.tables ? file.tables.includes(table) : !taken.includes(table)
   })
@@ -363,14 +363,21 @@ const INDEX = SECTIONS.flatMap((section) => {
     others,
     words: `${row.title} ${row.key} ${row.about}`.toLowerCase(),
   })
+  // The rows a Body draws in its own words.
+  const found = (section.files ?? []).flatMap((file) =>
+    (file.found ?? []).map((row) => ({ row, others: file.others }))
+  )
+  const words = new Set(found.map(({ row }) => row.key))
   return [
     ...groupsOf(section).flatMap((group) =>
       group.rows.map((row) => entry(row))
     ),
     ...restOf(section).map((row) => entry(row)),
-    ...(section.files ?? []).flatMap((file) =>
-      (file.found ?? []).map((row) => entry(row, file.others))
-    ),
+    ...found.map(({ row, others }) => entry(row, others)),
+    // What a Body draws and says in no words of its own: the schema's.
+    ...(GROUPS.get(section)?.body ?? [])
+      .filter(({ row }) => !words.has(row.key))
+      .map(({ row, others }) => entry(row, others)),
   ]
 })
 
