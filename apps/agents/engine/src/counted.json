@@ -1,5 +1,5 @@
 {
-  "about": "Where each Thread stands at `now` as the bar counts it (ADR 0035, ADR 0169), its stand and why it calls its Person, null when it is not counted: the window's rule (markOf, then where it stands, standOf, which takes a Thread that woke from Later by itself, unseen, as waiting, then the bar's tally, which leaves out what is asleep or archived), which the engine takes as it is (apps/agents/engine/src/counts.rs). The engine's tests read these cases, and the window's too (apps/agents/pane/src/list/counted.test.ts).",
+  "about": "Where each Thread stands at `now` as the bar counts it (ADR 0035, ADR 0169), its stand and why it calls its Person, null when it is not counted: what `standing.rs` says, which the window draws as it is, less what the bar's tally leaves out, asleep or archived. The engine's tests read these cases (counts.rs beside this file).",
   "now": 1000,
   "cases": [
     {

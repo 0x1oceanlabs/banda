@@ -1,13 +1,11 @@
 //! Who works and who waits for their Person on this machine, as the bar
 //! counts them (ADR 0035): worked out here for a bar with no window, the
 //! macOS menu bar and Omarchy's shell plugin, which read it from `banda
-//! status` (ADR 0086, decision 4). It takes the window's rule as it is, a
-//! Thread's mark (`markOf` in the agents Pane), where it stands (`standOf`
-//! in the window's `status.ts`, which counts one that woke from Later by
-//! itself) and the bar's tally, which leaves out what is put away, asleep
-//! or archived (`tally` in the sidebar). `apps/agents/counted.json` holds
-//! the cases both are to give: this module's tests read it, and so does
-//! the window's (`counted.test.ts` in the agents Pane).
+//! status` (ADR 0086, decision 4). Where a Thread stands is `standing.rs`'s
+//! to say (ADR 0169), as it is for the window; this counts those that
+//! work and those that are their Person's turn, and leaves out what is
+//! put away, asleep or archived. `counted.json` beside this file holds the
+//! cases its tests read.
 //! Pure: the caller brings the lists and the time.
 
 use crate::model::{ListedThread, ThreadId};
@@ -242,9 +240,7 @@ mod tests {
     use banda_kernel::AgentId;
     use serde_json::json;
 
-    /// `apps/agents/counted.json`: where each Thread stands as the bar
-    /// counts it, which the
-    /// window's rule gives too.
+    /// `counted.json`: where each Thread stands as the bar counts it.
     #[derive(Deserialize)]
     struct Cases {
         now: i64,
@@ -260,8 +256,7 @@ mod tests {
 
     #[test]
     fn each_thread_counts_as_the_shared_cases_say() {
-        let Cases { now, cases } =
-            serde_json::from_str(include_str!("../../counted.json")).unwrap();
+        let Cases { now, cases } = serde_json::from_str(include_str!("counted.json")).unwrap();
         assert!(cases.len() >= 10, "the cases are there");
         for Case {
             case,

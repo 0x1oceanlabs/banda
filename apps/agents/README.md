@@ -474,8 +474,7 @@ PR.
   The App that asks for a wait may give its `label` ("#2365"); a wait on
   a Task says that Task's title. The list entry carries them
   (`ListedThread.waits`), and the window reads its list again on
-  `wait.set` and `wait.ended`; `counted.json` holds the rule's cases for
-  the engine and the window. A wait lasts a day with no news of its
+  `wait.set` and `wait.ended`. A wait lasts a day with no news of its
   subject (`waits::LASTS`, or the `lasts` its App gives in milliseconds;
   `agents_waits.until`), and news starts the time again. When it is up,
   the clock that wakes a Later ends the wait (`time_comes.rs`,
@@ -552,7 +551,7 @@ PR.
   change, and the Task's view and the list's row carry it. It calls no
   one and wakes nothing, yet a step that waits holds its Task in Your
   turn once seen, where `agents.toml`'s `waits-in-inbox` says so, as by
-  default (`Listed.held`, `Calls::Held`; `counted.json` has the
+  default (`Calls::Held`; `engine/src/counted.json` has the
   cases): of a Plan with steps not done that the last
   turn ended without, the Agent reads a line before the next message it
   gets, once (`plans::reminder`, the row's `plan_turn`). The Pane draws it as the details card's first
@@ -581,15 +580,17 @@ PR.
   file changes, and looks at every Task as it starts and as that
   setting changes. A Task none was ever said of is open; a
   moved Task carries no `stands`, and is said again where it comes. The
-  window keeps the answer in its list and reads it of a Task at rest
-  (`saidOf` in `client/ui/src/status.ts`): held by its Plan, woken, put
-  off, archived or open, by the settings and the clock of the machine
-  the Task is on. A mark that works or calls is newer than the engine's
-  word, which comes a moment after the facts, and says where the Task
-  stands by the window's own rule (`markOf`, `standOf`); so does a mark
-  of the Person's on its way and just heard (`sent.ts`, `marked` in
-  `list.ts`), so the row moves under the click. That rule also serves an
-  engine that says none, with `counted.json` holding the two equal.
+  window keeps the answer in its list, makes the Task's mark of it
+  (`markSaid` in `client/ui/src/status.ts`) and reads where it stands
+  (`standOf`): at work, asking, done, failed, held by its Plan, woken,
+  put off, archived or open, by the settings and the clock of the
+  machine the Task is on. It keeps no rule of its own for a Task. A mark
+  of the Person's that alone says where the Task goes, archived, put
+  off, back out of the archive, or seen of the turn that called, draws
+  the row ahead on its way and as it is heard (`sent.ts`, `ahead` in
+  `list.ts`), so the row moves under the click, and the engine's word
+  wins a moment later (decision 4). A Task its engine says nothing of,
+  as one older than the word, rests and is open.
 - **What a Task at work shows.** A usage limit that holds it, that it
   said nothing for three minutes, that its Harness compacts, or what
   its turn does: the first that holds, said once, in `doing.rs`

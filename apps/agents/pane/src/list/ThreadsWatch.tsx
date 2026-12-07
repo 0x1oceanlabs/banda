@@ -1,7 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
-import { AGENTS_FILE } from "@banda/contract/agents"
 import { useLive } from "@banda/ui/hooks/use-live"
-import { useFile } from "@banda/ui/lib/look"
 import type { Watch, WatchProps } from "@banda/ui/pane"
 import { harnessName, useHarnesses } from "../harnesses"
 import {
@@ -53,8 +51,6 @@ function ThreadsWatch({ engine, project, host, report }: WatchProps) {
   const doings = useDoings(engine, project)
   const harnesses = useHarnesses(engine)
   const sending = useSending(engine)
-  // Whether a step that waits keeps its Task in Your turn (ADR 0163).
-  const holds = useFile(AGENTS_FILE).waits_in_inbox
   const list = live.state === "ready" ? live.view : undefined
   useEffect(() => {
     if (list) settle(engine, list)
@@ -79,11 +75,10 @@ function ThreadsWatch({ engine, project, host, report }: WatchProps) {
         listedOf(
           thread,
           thread.harness && harnessName(harnesses, thread.harness),
-          project,
-          holds
+          project
         )
       ),
-    [threads, harnesses, project, holds]
+    [threads, harnesses, project]
   )
   // It reports once it read its list: what calls then already was.
   const left = list && leftOf(list)

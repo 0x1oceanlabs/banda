@@ -12,6 +12,7 @@ import {
   headerLookOf,
   hostsAway,
   lookOf,
+  markSaid,
   mayArchive,
   nextStuck,
   sameDoes,
@@ -38,18 +39,8 @@ test.each<[string, Partial<Listed>, Stand]>([
   ["done, unseen", { mark: "done" }, "turn"],
   ["woke by its time", { later: { at: 0, until: 10 } }, "turn"],
   ["woke, seen", { later: { at: 0, until: 10, wokeSeen: true } }, "open"],
-  // ADR 0168: nothing calls, and its Agent waits on a fact.
-  ["waits on a fact", { waitsOn: [{ label: "#7", since: 0 }] }, "waits_on"],
-  [
-    "waits on a fact, done unseen",
-    { mark: "done", waitsOn: [{ label: "#7", since: 0 }] },
-    "turn",
-  ],
-  [
-    "waits on a fact, put off",
-    { waitsOn: [{ label: "#7", since: 0 }], later: { at: 0, until: 1e3 } },
-    "later",
-  ],
+  // ADR 0168: Waits on is its engine's word, not what it waits on.
+  ["waits on a fact", { waitsOn: [{ label: "#7", since: 0 }] }, "open"],
   ["woken by hand", { later: { at: 0, woke: { at: 5, by: "woken" } } }, "open"],
   [
     "asks, put off by its Person",
@@ -389,7 +380,7 @@ test("waiting is the Person's turn: what asks, failed, is done, or woke", () => 
 })
 
 test("a step of its Plan that waits holds a Task in Your turn once seen, as one that asks, and calls no one (ADR 0163, decision 6)", () => {
-  const held = thing({ id: "h", held: true })
+  const held = thing({ id: "h", stands: { stand: "turn", calls: "held" } })
   expect(standOf(held, 100)).toBe("turn")
   expect(lookOf(held, 100)).toEqual({ look: "asking" })
   expect(callsOf({ s: [held] }, 100)).toEqual([])
@@ -397,11 +388,6 @@ test("a step of its Plan that waits holds a Task in Your turn once seen, as one 
     mark: "asking",
     waiting: 1,
   })
-  // At work, its work says it; unseen, its turn's end; put off, it sleeps.
-  expect(standOf(thing({ held: true, mark: "working" }), 100)).toBe("working")
-  expect(lookOf(thing({ held: true, mark: "done" }), 100).look).toBe("done")
-  const later = { at: 0, until: 200 }
-  expect(standOf(thing({ held: true, later }), 100)).toBe("later")
 })
 
 test("what asks, failed or finished unseen calls, with what it said", () => {
@@ -443,34 +429,56 @@ test("a put-off Thread calls no one while it sleeps, and calls as it wakes", () 
   expect(at({ at: 0, woke: { at: 10, by: "done" } }, 50), "woke early").toBe(1)
 })
 
-// Where its engine says a Task at rest stands is where it stands (ADR
-// 0169): held, woken, put off, archived or open. A mark that works or
-// calls is newer than that word, and one of work or of a call the mark
-// no longer makes is older: the window's own rule serves there.
-test("a Task at rest stands where its engine says; a mark that works or calls says it itself", () => {
-  const rest = (stands: Listed["stands"], more: Partial<Listed> = {}) =>
-    thing({ stands, ...more })
-  expect(standOf(rest({ stand: "later" }), 0)).toBe("later")
-  expect(standOf(rest({ stand: "archived" }), 0)).toBe("archived")
-  expect(standOf(rest({ stand: "waits_on" }), 0)).toBe("waits_on")
-  expect(standOf(rest({ stand: "turn", calls: "woke" }), 0)).toBe("turn")
-  // Held as the engine of its machine says, whatever this window read of
-  // `agents.toml`: it asks, or is open.
-  const held = rest({ stand: "turn", calls: "held" })
-  expect([standOf(held, 0), lookOf(held, 0).look]).toEqual(["turn", "asking"])
-  const free = rest({ stand: "open" }, { held: true })
-  expect([standOf(free, 0), lookOf(free, 0).look]).toEqual(["open", "idle"])
-
-  // The mark is newer: its Agent works again, or another module's thing
-  // on it asks (`folded`), while the engine's word is still of before.
-  const works = rest({ stand: "turn", calls: "held" }, { mark: "working" })
-  expect([standOf(works, 0), lookOf(works, 0).look]).toEqual([
-    "working",
-    "working",
+// Where its engine says a Task stands is where it stands, and its mark is
+// made of that word (ADR 0169): the window works neither out.
+test("a Task stands where its engine says, and its mark is made of that word", () => {
+  const said = (stands: NonNullable<Listed["stands"]>, more = {}) =>
+    thing({ stands, mark: markSaid(stands), ...more })
+  const at = (stands: NonNullable<Listed["stands"]>, more = {}) => {
+    const listed = said(stands, more)
+    return [listed.mark, standOf(listed, 0), lookOf(listed, 0).look]
+  }
+  expect(at({ stand: "working" })).toEqual(["working", "working", "working"])
+  expect(at({ stand: "turn", calls: "asking" })).toEqual([
+    "asking",
+    "turn",
+    "asking",
   ])
-  const asks = rest({ stand: "working" }, { mark: "asking" })
-  expect(standOf(asks, 0)).toBe("turn")
-  // The word is older: its Person saw the turn that it says is done.
-  expect(standOf(rest({ stand: "turn", calls: "done" }), 0)).toBe("open")
-  expect(standOf(rest({ stand: "working" }), 0)).toBe("open")
+  expect(at({ stand: "turn", calls: "failed" })).toEqual([
+    "failed",
+    "turn",
+    "failed",
+  ])
+  expect(at({ stand: "turn", calls: "done" })).toEqual(["done", "turn", "done"])
+  // Held by its Plan, it asks with no call; woken, it is its Person's.
+  expect(at({ stand: "turn", calls: "held" })).toEqual([
+    "rest",
+    "turn",
+    "asking",
+  ])
+  expect(at({ stand: "turn", calls: "woke" }).slice(0, 2)).toEqual([
+    "rest",
+    "turn",
+  ])
+  expect(at({ stand: "open" })).toEqual(["rest", "open", "idle"])
+  for (const stand of ["later", "archived", "waits_on"] as const)
+    expect(at({ stand }), stand).toEqual(["rest", stand, "later"])
+  // As its engine says, whatever the window's own clock and marks would:
+  // put off here, its engine says its time came.
+  const woke = { stand: "turn", calls: "woke" } as const
+  expect(standOf(said(woke, { later: { at: 0, until: 1e9 } }), 0)).toBe("turn")
+  expect(standOf(said({ stand: "open" }, { archived: 1 }), 0)).toBe("open")
+  // None said, as by an engine older than the word: it rests, open.
+  expect(markSaid(undefined)).toBe("rest")
+
+  // Another App's louder mark on the row is not the engine's (`folded`):
+  // the row stands by that mark.
+  const folded = thing({ stands: { stand: "open" }, mark: "asking" })
+  expect(standOf(folded, 0)).toBe("turn")
+  const away = thing({
+    stands: { stand: "later" },
+    mark: "failed",
+    later: { at: 0, until: 1e9 },
+  })
+  expect(standOf(away, 0)).toBe("later")
 })

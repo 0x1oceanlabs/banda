@@ -70,19 +70,21 @@ export function wokeAt(listed: Listed, now: number): number | undefined {
   return listed.later?.wokeSeen ? undefined : wokeOf(listed.later, now)
 }
 
-/** Where `listed` stands at `now`. A Later outranks the rest: one put off
- * calls no one while it sleeps (ADR 0074); then work; then the archive,
- * which holds only what neither works nor asks. */
+/** Where `listed` stands at `now`. A Task stands where its engine says
+ * (`saidOf`, ADR 0169). What carries no such word, a terminal, a pull
+ * request, whatever else an App lists (decision 8), stands by its mark: a
+ * Later outranks the rest, as one put off calls no one while it sleeps
+ * (ADR 0074); then work; then the archive, which holds only what neither
+ * works nor asks. */
 export function standOf(listed: Listed, now: number): Stand {
   const said = saidOf(listed)
   if (said) return said.stand
   if (asleep(listed, now)) return "later"
   if (works(listed.mark)) return "working"
   if (listed.archived) return "archived"
-  if (calls(listed.mark) || wokeAt(listed, now) !== undefined || listed.held)
-    return "turn"
-  // Nothing calls, and its Agent waits on a fact (ADR 0168).
-  return listed.waitsOn ? "waits_on" : "open"
+  return calls(listed.mark) || wokeAt(listed, now) !== undefined
+    ? "turn"
+    : "open"
 }
 
 /** A Mark's look, and for one at work what its Agent does. */
@@ -234,35 +236,38 @@ export function heldDoing<T = MarkDoing | undefined>(
 }
 
 /**
- * Where `listed`'s engine says it stands (ADR 0169), where that word is
- * to be read: for a thing at rest, and of one at rest. The engine says it
- * a moment after the facts the mark follows, and another module may put a
- * louder mark on the row (`folded`), so:
- * - a mark that works or calls is newer than any word, and says where
- *   the thing stands itself;
- * - a word of work, or of a call the mark no longer makes, is older than
- *   the mark: the thing's own rule serves until the engine says.
- *
- * What is left is what no mark says: held by its Plan, woken, waiting on
- * a fact, put off, archived or open, by the settings and the clock of
- * the machine the thing is on.
+ * The mark of a Task that stands as `stands` says (ADR 0169, decision 1):
+ * at work, or what calls its Person aloud. Held by its Plan, woken, put
+ * off, archived, waiting on a fact or open, its mark rests, and its look
+ * says the rest (`lookOf`). None said, as by an engine older than the
+ * word: it rests.
+ */
+export function markSaid(stands: Stands | undefined): MarkState {
+  if (!stands) return "rest"
+  if (stands.stand === "working") return "working"
+  const { calls } = stands
+  return calls === "asking" || calls === "failed" || calls === "done"
+    ? calls
+    : "rest"
+}
+
+/**
+ * Where `listed`'s engine says it stands (ADR 0169), while that word is
+ * what its mark says: a Task's mark is made of it (`markSaid`). Another
+ * App may put a louder mark of its own on the row (`folded`), which the
+ * engine's word knows nothing of: then the row stands by that mark.
  */
 export function saidOf(
   listed: Pick<Listed, "stands" | "mark">
 ): Stands | undefined {
   const { stands, mark } = listed
-  if (!stands || mark !== "rest" || stands.stand === "working") return
-  const { calls } = stands
-  return calls === undefined || calls === "woke" || calls === "held"
-    ? stands
-    : undefined
+  return stands && markSaid(stands) === mark ? stands : undefined
 }
 
-/** Whether a step of `listed`'s Plan holds it in Your turn: as its
- * engine says, or as its list worked out where that word is not read. */
+/** Whether a step of `listed`'s Plan holds it in Your turn, as its
+ * engine says. */
 function heldOf(listed: Listed): boolean {
-  const said = saidOf(listed)
-  return said ? said.calls === "held" : listed.held === true
+  return saidOf(listed)?.calls === "held"
 }
 
 function lookIn(listed: Listed, stand: Stand, now: number): MarkState {

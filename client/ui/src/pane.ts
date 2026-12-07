@@ -416,24 +416,18 @@ export type Listed = {
   /** How far its Plan is (ADR 0163): its card says it before its time,
    * "2/5". None while it has no Plan. */
   plan?: PlanProgress
-  /** A step of its Plan waits for its Person, and `agents.toml` keeps
-   * such a Task theirs (ADR 0163, decision 6): it stands in Your turn
-   * after they saw it too, and calls no one. */
-  held?: true
   /** What it waits on (ADR 0168): a fact Banda watches for its Agent, by
-   * the label its row says, "#595", and since when. It stands Waits on
-   * only where nothing else places it: not at work, put off, archived
-   * or calling its Person (`standOf` in status.ts). None for one that
-   * waits on nothing. */
+   * the label its row says, "#595", and since when. Whether it stands
+   * Waits on its engine says (`stands`). None for one that waits on
+   * nothing. */
   waitsOn?: readonly { label: string; since: number }[]
   /** What its Agent told its Person (`notify`) as its turn went into the
    * wait (ADR 0168): a card says it after "Waits on". */
   waitNote?: string
   /** Where its engine says it stands, and why when it is its Person's
-   * turn (ADR 0169): `standOf` reads it of a thing at rest. None from an
-   * engine that does not say it, and while a mark of its Person's is on
-   * its way or was just heard: then `standOf` works it out, until the
-   * engine says. */
+   * turn (ADR 0169): `standOf` reads it, and a Task's `mark` is made of
+   * it. A mark of its Person's on its way draws it ahead, and the
+   * engine's word wins. None of what is no Task. */
   stands?: Stands
   /** The pull requests it links, the most urgent first, as the pulls App
    * lists them (ADR 0076): its card shows them on line 2's right (ADR
