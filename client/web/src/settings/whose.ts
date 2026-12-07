@@ -5,10 +5,14 @@
  * "on arc" for a machine's, by the name of the machine Settings shows.
  * The class is the schema's (`x-class`); the words are here alone.
  */
-import { type Class, fileClass, type Row } from "@banda/contract/settings"
+import {
+  type Class,
+  classOf,
+  fileClass,
+  type Row,
+} from "@banda/contract/settings"
 import { THIS_COMPUTER } from "@banda/ui/lib/outside"
 import type { Section } from "@banda/ui/settings"
-import { classOf } from "./machine-settings"
 
 /** Whose copy it is, in the line's words; a machine's by the `machine`'s
  * name, or as this computer until its engine said its name. */

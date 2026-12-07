@@ -9,20 +9,10 @@
 import { useEffect, useState } from "react"
 import type { Engine } from "@banda/contract"
 import type { Problem } from "@banda/contract/look"
-import { type Setting, SCHEMAS } from "@banda/contract/settings"
+import { classOf, type Setting, SCHEMAS } from "@banda/contract/settings"
 import { problem } from "@banda/ui/lib/words"
 import type { SettingsWriter } from "@banda/ui/settings"
 import { device } from "../boot"
-
-/** Whose copy `key` of `file` is (ADR 0101, decision 3): its top-level
- * key's class, else the file's, else the device's, as in doubt. */
-export function classOf(file: string, key: string) {
-  const schema = SCHEMAS[file]
-  const top = key.split(".")[0]!
-  return (
-    schema?.properties?.[top]?.["x-class"] ?? schema?.["x-class"] ?? "device"
-  )
-}
 
 /** Whether `file` has a part of the machine's. */
 export const hasMachinePart = (file: string) =>
@@ -33,9 +23,22 @@ export const hasMachinePart = (file: string) =>
 /** This device's files, written through the desktop (`banda settings`). */
 export const onThisDevice: SettingsWriter = device.settings
 
+/** How a section writes, its rows and its Body alike: a key of the
+ * machine's through `engine`, the machine shown's, as the Person (ADR
+ * 0083, ADR 0106), and the rest to this device's files. */
+export function writerOf(engine: Engine): SettingsWriter {
+  const there = throughEngine(engine)
+  const of = (file: string, key: string) =>
+    classOf(file, key) === "machine" ? there : onThisDevice
+  return {
+    set: (file, key, value) => of(file, key).set(file, key, value),
+    reset: (file, key) => of(file, key).reset(file, key),
+  }
+}
+
 /** A machine's files, written through its engine as the Person (ADR 0108,
  * decision 1): a machine away refuses at once, in its words. */
-export function throughEngine(engine: Engine): SettingsWriter {
+function throughEngine(engine: Engine): SettingsWriter {
   const said = (asked: Promise<unknown>) =>
     asked.then(
       (): string[] => [],
