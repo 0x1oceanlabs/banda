@@ -1,4 +1,4 @@
-import type { Calls, ListedThread, Stands } from "@banda/contract/agents"
+import type { Calls, ListedThread, Stand, Stands } from "@banda/contract/agents"
 import { isAway, standOf, takes } from "@banda/ui/status"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
@@ -31,7 +31,7 @@ const COUNTS = Object.keys({
  * fails is in `asking`, and all of its Person's turn in `waiting`; one
  * that woke from Later, or that a step of its Plan holds, only there. In
  * `COUNTS`' order. */
-const ADDS: Record<Calls | "working" | "waits_on", Count[]> = {
+const ADDS: Record<Calls | Exclude<Stand, "turn">, Count[]> = {
   working: ["working"],
   asking: ["asking", "waiting"],
   failed: ["asking", "waiting"],
@@ -39,6 +39,18 @@ const ADDS: Record<Calls | "working" | "waits_on", Count[]> = {
   woke: ["waiting"],
   held: ["waiting"],
   waits_on: [],
+  // The bar leaves these out: no case counts them.
+  open: [],
+  later: [],
+  archived: [],
+}
+
+/** The counts that take a Thread that stands so: its Person's turn by
+ * why it calls them. */
+function adds({ stand, calls }: Stands): Count[] {
+  if (stand !== "turn") return ADDS[stand]
+  expect(calls, "a Task in its Person's turn says why").toBeDefined()
+  return calls ? ADDS[calls] : []
 }
 
 test("the shared cases are there", () => {
@@ -60,9 +72,7 @@ test.each(cases)(
     expect(
       bar,
       `"${name}": the window's bar and \`banda status\` (counts.rs) count it in different counts`
-    ).toEqual(
-      counted ? ADDS[(counted.calls ?? counted.stand) as keyof typeof ADDS] : []
-    )
+    ).toEqual(counted ? adds(counted) : [])
     // Waits on adds to no count: where it stands says it apart.
     expect(
       stand === "waits_on",

@@ -21,7 +21,7 @@
  * says what the icon and the menu are for a line; tray.ts draws them.
  */
 import type { EngineStatus } from "@banda/contract"
-import type { Calls, Stands } from "@banda/contract/agents"
+import type { Calls, Stand, Stands } from "@banda/contract/agents"
 import { saidOf } from "@banda/contract/version"
 
 /** Whether Banda lives in the menu bar here, or in the tray: on macOS,
@@ -108,7 +108,13 @@ export function rowIconOf(
   { stand, calls }: Stands,
   platform: NodeJS.Platform
 ): Icon | null {
-  if (calls) return { file: `row-${calls}.png`, template: false }
+  // Held by a step that waits, it has a Question's look, as in the
+  // window (`lookIn` in its status.ts).
+  if (calls)
+    return {
+      file: `row-${calls === "held" ? "asking" : calls}.png`,
+      template: false,
+    }
   // What waits on a fact calls no one: no mark in colour.
   return stand === "working" && platform === "darwin"
     ? { file: "row-workingTemplate.png", template: true }
@@ -143,11 +149,21 @@ const CALL_WORDS: Record<Calls, string> = {
   held: "Waits for you",
 }
 
-/** What a row says where it stands: why it calls its Person, else at
- * work or waiting on a fact, which `banda status` lists beside. */
+/** Where a row stands, as its heading names it. `banda status` lists
+ * only its Person's turn, work and a wait on a fact. */
+const STAND_WORDS: Record<Stand, string> = {
+  turn: "Your turn",
+  open: "Open",
+  working: "Working",
+  waits_on: "Waits on",
+  later: "Later",
+  archived: "Archive",
+}
+
+/** What a row says where it stands: why it calls its Person, else where
+ * it stands. */
 function wordOf({ stand, calls }: Stands): string {
-  if (calls) return CALL_WORDS[calls]
-  return stand === "working" ? "Working" : "Waits on"
+  return calls ? CALL_WORDS[calls] : STAND_WORDS[stand]
 }
 
 /** The longest title a row shows whole. */
@@ -183,16 +199,19 @@ export function menuOf(
     items.push({ kind: "line", label: "Nothing runs" })
   } else if (agents) {
     let heading: string | undefined
-    for (const one of agents.threads) {
+    // A row of another build's `banda status` may say where it stands
+    // in words of its own: it is left out.
+    for (const one of agents.threads.filter((row) => row.stands?.stand)) {
       // What waits on a fact, and not on its Person, goes last, under a
       // heading of its own (ADR 0168).
       const { stand } = one.stands
-      const [now, count] =
+      const now = STAND_WORDS[stand]
+      const count =
         stand === "working"
-          ? ["Working", agents.working]
+          ? agents.working
           : stand === "waits_on"
-            ? ["Waits on", agents.waits_on]
-            : ["Your turn", agents.waiting]
+            ? agents.waits_on
+            : agents.waiting
       if (now !== heading) {
         items.push(
           mac
