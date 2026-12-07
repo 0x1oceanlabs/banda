@@ -183,3 +183,27 @@ export function useAccount(
   )
   return useMachineLive(engine, source, round)
 }
+
+/** What the accounts of `harness`, as an entry's `harness` says it, are
+ * grouped under, as their machine says it (ADR 0108, decision 4): `Claude
+ * Code`, never one account's name. Its ID while the machine has not said. */
+export function harnessTitle(
+  answer: Pick<AccountList, "harnesses"> | undefined,
+  harness: string
+): string {
+  return answer?.harnesses.find((one) => one.id === harness)?.title ?? harness
+}
+
+/** `list`'s entries by the Harness they run, each Harness where its first
+ * entry stands: an account found after another Harness joins its own. */
+export function groupedByHarness<T extends { harness: string }>(
+  list: readonly T[]
+): [harness: string, entries: T[]][] {
+  const groups = new Map<string, T[]>()
+  for (const one of list) {
+    const group = groups.get(one.harness)
+    if (group) group.push(one)
+    else groups.set(one.harness, [one])
+  }
+  return [...groups]
+}

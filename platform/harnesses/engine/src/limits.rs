@@ -202,6 +202,9 @@ impl Reader {
         for (limits, harness) in kept.iter_mut().zip(&harnesses) {
             limits.name.clone_from(&harness.name);
             limits.kind = Kind::of(harness).map(|kind| kind.id().to_owned());
+            limits.title = (limits.kind.as_deref())
+                .and_then(crate::list::program)
+                .map(str::to_owned);
             for window in &mut limits.windows {
                 if window.resets_at.is_some_and(|at| at <= now) {
                     window.used = 0.0;

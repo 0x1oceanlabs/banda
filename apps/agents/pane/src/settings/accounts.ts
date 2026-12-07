@@ -19,7 +19,7 @@ import { useInFront } from "@banda/ui/hooks/use-in-front"
 import { useRead } from "@banda/ui/hooks/use-read"
 import { openProjects } from "@banda/ui/lib/projects"
 import { DAY, ago } from "@banda/ui/lib/words"
-import { groupedByHarness, harnessTitle } from "../harnesses"
+import { groupedByHarness, harnessTitle } from "@banda/ui/hooks/use-harnesses"
 
 /** What Banda knows of an account on this machine: its Threads now, when
  * its latest turn began, and its turns this week. */

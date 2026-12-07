@@ -278,6 +278,13 @@ pub struct Limits {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
+    /// What its Harness's accounts are grouped under, `Claude Code`: the
+    /// program's name, as the list of Accounts takes it first (ADR 0167,
+    /// decision 3), never one account's name. None for a Harness Banda
+    /// does not know.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
     /// The account's plan, as the Harness names it: `Max 20x`, `Plus`.
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]

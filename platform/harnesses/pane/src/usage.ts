@@ -4,7 +4,7 @@
  * model, for the accounts the Person left on.
  */
 import type {
-  HarnessView,
+  AccountList,
   UsageRow,
   UsageTokens,
   UsageTotal,
@@ -18,7 +18,8 @@ export type Account = {
   id: string
   /** The entry's name in harnesses.toml: `Work`. */
   name: string
-  /** The Harness it runs, when Banda can tell: `Claude Code`. */
+  /** The Harness it runs, as its machine titles it: `Claude Code`. None
+   * when the machine gives no title. */
   harness?: string
   /** Its emblem's colour, as CSS (ADR 0093, decision 3): the same in the
    * charts as on the chip and in the picker. */
@@ -27,32 +28,24 @@ export type Account = {
   key: string
 }
 
-/** The Harness an entry runs, from its program and its variables, as the
- * engine tells Claude Code's second account by its adapter. */
-export function harnessOf(view: HarnessView): string | undefined {
-  const said = [view.id, ...view.command, ...view.env].join(" ").toLowerCase()
-  if (said.includes("codex")) return "Codex"
-  if (said.includes("claude")) return "Claude Code"
-  return undefined
-}
-
 /**
  * The accounts the Pane shows: each entry the usage or the limits name, in
- * the order of harnesses.toml. An entry the list no longer has comes last,
- * named by its ID.
+ * the order of harnesses.toml, each with its Harness's title as its machine
+ * says it. An entry the list no longer has comes last, named by its ID.
  */
 export function accountsOf(
-  list: readonly HarnessView[],
+  answer: AccountList | undefined,
   named: Iterable<string>
 ): Account[] {
   const wanted = new Set(named)
   const accounts: Account[] = []
+  const list = answer?.accounts ?? []
   list.forEach((view, place) => {
     if (!wanted.delete(view.id)) return
     accounts.push({
       id: view.id,
       name: view.name,
-      harness: harnessOf(view),
+      harness: answer?.harnesses.find((one) => one.id === view.harness)?.title,
       colour: emblemColour(view),
       key: `a${place}`,
     })

@@ -1,4 +1,5 @@
 import type {
+  AccountList,
   HarnessView,
   UsageRow,
   UsageTotal,
@@ -23,28 +24,41 @@ import {
   totalOf,
 } from "./usage"
 
-const view = (id: string, name: string, command: string[]): HarnessView => ({
+const view = (id: string, name: string, harness = id): HarnessView => ({
   id,
   name,
   short: name,
   enabled: true,
-  command,
+  command: [],
   env: [],
-  harness: id,
+  harness,
   kind: "subscription",
   mark: name.slice(0, 1),
   colour: 1,
   sessions: id,
 })
 
-const list = [
-  view("claude", "Claude Code", [
-    "npx",
-    "@agentclientprotocol/claude-agent-acp",
-  ]),
-  view("work", "Work", ["npx", "@agentclientprotocol/claude-agent-acp"]),
-  view("codex", "Codex", ["npx", "@agentclientprotocol/codex-acp"]),
+/** The list as its machine says it, with its Harnesses' titles. */
+const answer = (accounts: HarnessView[]): AccountList => ({
+  at: 0,
+  accounts,
+  harnesses: [
+    ["claude", "Claude Code"],
+    ["codex", "Codex"],
+  ].map(([id, title]) => ({
+    id: id!,
+    title: title!,
+    next: { id: `${id}-2`, name: "", colour: 1 },
+    models: [],
+  })),
+})
+
+const views = [
+  view("claude", "Claude Code"),
+  view("work", "Work", "claude"),
+  view("codex", "Codex"),
 ]
+const list = answer(views)
 
 const total = (cost: number, input: number, cache_read = 0): UsageTotal => ({
   tokens: { input, cache_read, cache_write: 0, output: 10 },
@@ -75,7 +89,7 @@ const rows = [
 
 test("each account keeps its emblem's colour, whatever else is shown", () => {
   const accounts = accountsOf(
-    list.map((one, at) => ({ ...one, colour: at === 0 ? 0 : at + 1 })),
+    answer(views.map((one, at) => ({ ...one, colour: at === 0 ? 0 : at + 1 }))),
     ["codex", "claude", "gone"]
   )
   expect(accounts.map((a) => [a.id, a.harness, a.key])).toEqual([
