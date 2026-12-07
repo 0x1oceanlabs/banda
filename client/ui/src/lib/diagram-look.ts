@@ -100,26 +100,47 @@ function rgbOf(color: string, fallback: Rgb): Rgb {
   return [r, g, b]
 }
 
+/** Who draws from the look now, and the tokens read for them: read once
+ * and again when the root changes, not by each reader at each draw, as
+ * asking the page its style works the style out (#2448). */
+const readers = new Set<{ changed: () => void }>()
+let read: string | undefined
+let watch: MutationObserver | undefined
+
 function subscribe(changed: () => void) {
-  const watch = new MutationObserver(changed)
-  watch.observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ["class", "style"],
-  })
-  return () => watch.disconnect()
+  const reader = { changed }
+  if (readers.size === 0) {
+    // Nothing said a change while no one read.
+    read = undefined
+    watch ??= new MutationObserver(() => {
+      read = undefined
+      for (const each of [...readers]) each.changed()
+    })
+    // Any attribute: the look is the root's class and style, and its
+    // `data-` attributes choose among the theme's rules too.
+    watch.observe(document.documentElement, { attributes: true })
+  }
+  readers.add(reader)
+  return () => {
+    readers.delete(reader)
+    if (readers.size === 0) watch?.disconnect()
+  }
 }
 
 /** The tokens a diagram is drawn from, as one string to compare. */
 function tokens(): string {
+  // With no reader, nothing would say that the look changed.
+  if (read !== undefined && readers.size > 0) return read
   const root = document.documentElement
   const style = getComputedStyle(root)
-  return [
+  read = [
     style.getPropertyValue("--background").trim(),
     style.getPropertyValue("--foreground").trim(),
     getComputedStyle(document.body).fontFamily,
     root.classList.contains("dark") ? "dark" : "light",
     style.getPropertyValue("--ui-size").trim(),
   ].join("|")
+  return read
 }
 
 /** Mermaid's config in the look now, again whenever the look changes,

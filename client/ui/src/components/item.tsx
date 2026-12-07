@@ -80,8 +80,12 @@ function Item({
   })
 }
 
+// Beside a description the media sits at the top. It asks its own next
+// sibling, the content, for one: so it comes right before the content. A
+// rule by what the whole Item has would cost the page a style pass at
+// every element added anywhere (`client/web/src/has.test.ts`).
 const itemMediaVariants = cva(
-  "flex shrink-0 items-center justify-center gap-2 group-has-data-[slot=item-description]/item:translate-y-0.5 group-has-data-[slot=item-description]/item:self-start [&_svg]:pointer-events-none",
+  "flex shrink-0 items-center justify-center gap-2 has-[+[data-slot=item-content]_[data-slot=item-description]]:translate-y-0.5 has-[+[data-slot=item-content]_[data-slot=item-description]]:self-start [&_svg]:pointer-events-none",
   {
     variants: {
       variant: {

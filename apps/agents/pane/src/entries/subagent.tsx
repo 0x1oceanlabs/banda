@@ -63,8 +63,17 @@ export function SubagentEntry({ item, subagentRow }: EntryProps<"subagent">) {
       className="flex min-w-0 flex-col"
     >
       {/* The pointer shows Open beside in its time's place, beside the
-          line that opens it in place, not in it. */}
-      <div className="group/line relative flex min-w-0 flex-col">
+          line that opens it in place, not in it. The line says so itself,
+          in a variable its time reads: a rule that styled the time by
+          what the line has would work the whole page's style out again at
+          every row a Thread gains (#2448). */}
+      <div
+        className={cn(
+          "group/line relative flex min-w-0 flex-col",
+          beside &&
+            "hover:[--time:hidden] has-[[data-beside]:focus-visible]:[--time:hidden]"
+        )}
+      >
         <RowTrigger
           // What takes the focus back as its screen goes.
           data-sub={lane.id}
@@ -116,8 +125,7 @@ export function SubagentEntry({ item, subagentRow }: EntryProps<"subagent">) {
             className={cn(
               "min-w-11 shrink-0 text-right text-meta tabular-nums",
               tone.time,
-              beside &&
-                "group-hover/line:invisible group-has-[[data-beside]:focus-visible]/line:invisible"
+              beside && "[visibility:var(--time,inherit)]"
             )}
           >
             {said.time}
