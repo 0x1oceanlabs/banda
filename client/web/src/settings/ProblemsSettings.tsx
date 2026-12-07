@@ -33,18 +33,12 @@ export function ProblemsSettings({
   run,
 }: SectionProps) {
   const live = useProblems(engine)
-  // A new Task is asked for by its verb, as its key asks. Another
-  // machine's starts on that machine, in its No Project where no Project
-  // is Banda's checkout, so not before its engine named it.
-  const theirs = useMachine(engine)
-  const otherwise = on === undefined ? undefined : theirs
+  // A new Task is asked for by its verb, as its key asks. It starts on
+  // the machine that keeps the Problem, in its No Project where no
+  // Project is Banda's checkout, so not before its engine named it.
+  const machine = useMachine(engine)
   const lookInto =
-    run && (on === undefined || theirs !== undefined)
-      ? (fingerprint: string) =>
-          void lookingInto(engine, fingerprint, otherwise)
-            .then((thread) => run("new.task@1", thread))
-            .catch(() => undefined)
-      : undefined
+    run && machine ? lookingInto(engine, machine, run) : undefined
   // What was new stays marked while the section is open.
   const seenKey = on === undefined ? SEEN : `${SEEN}.${on}`
   const [seen] = useState(() => Number(localStorage.getItem(seenKey)) || 0)

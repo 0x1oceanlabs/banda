@@ -200,10 +200,20 @@ impl Problems {
         let mut found = problems
             .into_iter()
             .filter(|problem| problem.fingerprint.starts_with(&start));
-        let (Some(problem), None) = (found.next(), found.next()) else {
-            return Err(Refusal::not_found(format!(
-                "No one Problem's fingerprint starts with \"{start}\"."
-            )));
+        let problem = match (found.next(), found.next()) {
+            (Some(problem), None) => problem,
+            (Some(_), Some(_)) => {
+                return Err(Refusal::not_found(format!(
+                    "More than one Problem's fingerprint starts with \"{start}\": give more of it."
+                )));
+            }
+            (None, _) => {
+                return Err(Refusal::not_found(format!(
+                    "No Problem's fingerprint starts with \"{start}\" on this machine. \
+                     A Problem is kept on the machine it broke on: another machine's is \
+                     read by a Task there."
+                )));
+            }
         };
         let logs = LOGS
             .iter()

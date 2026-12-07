@@ -172,6 +172,7 @@ export function Shell({
   // The action context (ADR 0088, decision 7), of what the areas hold.
   const parts = useParts({
     engine,
+    machine,
     home,
     projects,
     open,

@@ -43,6 +43,7 @@ import type { useZoom } from "./zoom"
  */
 export function useParts({
   engine,
+  machine,
   home,
   projects,
   open,
@@ -69,6 +70,8 @@ export function useParts({
   setQuitting,
 }: {
   engine: Engine
+  /** This machine's No Project, once its engine named it. */
+  machine: ProjectId | undefined
   home: ProjectId
   projects: ProjectSummary[]
   /** The Projects whose folders are there. */
@@ -200,10 +203,13 @@ export function useParts({
       if (working === 0) device.quit()
       else setQuitting(working)
     },
+    // This machine's Problem is looked into on this machine, never in the
+    // Project in front, which may be another's.
     lookInto: (fingerprint) =>
-      void lookingInto(engine, fingerprint)
-        .then((thread) => runAction(parts, "new.task@1", thread))
-        .catch(() => undefined),
+      machine &&
+      lookingInto(engine, machine, (verb, thread) =>
+        runAction(parts, verb, thread)
+      )(fingerprint),
     run: (action, args, from) => void runAction(parts, action, args, from),
     engine,
     hosts: kept,

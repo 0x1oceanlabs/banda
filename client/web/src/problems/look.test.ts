@@ -25,31 +25,30 @@ describe("looking into a Problem", () => {
     project("banda", "/home/p/code/banda"),
   ]
 
-  it("asks to read it and follow the skill's topic, where a New Thread starts", () => {
-    expect(lookInto("3124d1bf35ad", null, projects)).toEqual({
+  const machine = "laptop-machine" as ProjectId
+
+  it("asks to read it and follow the skill's topic, in the No Project of the machine that keeps it", () => {
+    expect(lookInto("3124d1bf35ad", null, projects, machine)).toEqual({
+      project: machine,
       ask: "Look into Banda's Problem 3124d1bf35ad: read it with the `problem` tool, and follow the Banda skill's `problems` topic.",
     })
   })
 
   it("opens in the Project of the checkout Banda runs from", () => {
-    expect(lookInto("3124", "/home/p/code/banda", projects).project).toBe(
-      "banda"
-    )
-  })
-
-  it("opens where a New Thread starts when no Project is the checkout's, or its folder is gone", () => {
     expect(
-      lookInto("3124", "/home/p/code/other", projects).project
-    ).toBeUndefined()
-    const gone = [project("banda", "/home/p/code/banda", true)]
-    expect(lookInto("3124", "/home/p/code/banda", gone).project).toBeUndefined()
-  })
-
-  it("starts another machine's in the Project of its checkout, else in that machine's No Project", () => {
-    const theirs = "arc-machine" as ProjectId
-    expect(
-      lookInto("3124", "/home/p/code/banda", projects, theirs).project
+      lookInto("3124", "/home/p/code/banda", projects, machine).project
     ).toBe("banda")
-    expect(lookInto("3124", null, projects, theirs).project).toBe(theirs)
+  })
+
+  // Never where a New Thread starts: the Project in front may be another
+  // machine's, whose `problem` tool has not this one (#2421).
+  it("opens in that machine's No Project when no Project is the checkout's, or its folder is gone", () => {
+    expect(
+      lookInto("3124", "/home/p/code/other", projects, machine).project
+    ).toBe(machine)
+    const gone = [project("banda", "/home/p/code/banda", true)]
+    expect(lookInto("3124", "/home/p/code/banda", gone, machine).project).toBe(
+      machine
+    )
   })
 })
