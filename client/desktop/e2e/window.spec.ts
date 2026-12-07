@@ -5210,7 +5210,7 @@ test("the system's glass is its material, with Banda's grain over it", async () 
   expect(drawn.grain).toBe("0.04")
 
   // The grain adds texture without painting coloured speckles on the desk.
-  const neutral = await page.evaluate(async () => {
+  const grain = await page.evaluate(async () => {
     const { backgroundImage } = getComputedStyle(document.body, "::before")
     const tile = new Image()
     tile.src = JSON.parse(backgroundImage.slice(4, -1))
@@ -5219,14 +5219,20 @@ test("the system's glass is its material, with Banda's grain over it", async () 
     canvas.width = tile.naturalWidth
     canvas.height = tile.naturalHeight
     const ctx = canvas.getContext("2d")!
+    ctx.fillStyle = "gray"
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
     ctx.drawImage(tile, 0, 0)
     const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height)
+    const shades = new Set<number>()
+    let neutral = true
     for (let i = 0; i < data.length; i += 4) {
-      if (data[i] !== data[i + 1] || data[i] !== data[i + 2]) return false
+      shades.add(data[i])
+      if (data[i] !== data[i + 1] || data[i] !== data[i + 2]) neutral = false
     }
-    return true
+    return { neutral, shades: shades.size }
   })
-  expect(neutral).toBe(true)
+  expect(grain.neutral).toBe(true)
+  expect(grain.shades).toBeGreaterThan(1)
 })
 
 test("the window takes its look from look.toml, and again on each save", async () => {
