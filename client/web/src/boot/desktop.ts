@@ -369,6 +369,10 @@ export const device = {
    * desktop all of the list; a page of its own what a browser does, the
    * clipboard, telling and sounds. */
   has: (cap: Cap): boolean => desktop() !== undefined || IN_A_BROWSER.has(cap),
+  /** Where a file another app dropped is on this computer's disk, as the
+   * desktop reads it; none in a browser, which never says. */
+  pathOf: (file: File): string | undefined =>
+    desktop()?.pathOf(file) || undefined,
 } satisfies Device
 
 /** What a page of its own can do, with no desktop. */

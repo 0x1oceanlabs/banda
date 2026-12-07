@@ -4,7 +4,12 @@
  * written here: electron-chrome-extensions answers them on channels of
  * their own.
  */
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron"
+import {
+  contextBridge,
+  ipcRenderer,
+  type IpcRendererEvent,
+  webUtils,
+} from "electron"
 import { PARTITION } from "@banda/browser-pane/desktop"
 import { type HostOf, type Leaf, mapTable } from "@banda/contract/bridge"
 import { BRIDGE, type Host } from "./bridge"
@@ -36,6 +41,7 @@ const { browser } = banda
 
 const host: Host = {
   ...banda,
+  pathOf: (file) => webUtils.getPathForFile(file),
   browser: {
     ...browser,
     actions: {

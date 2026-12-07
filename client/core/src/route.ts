@@ -237,6 +237,9 @@ export function routeAct(
 export type PaneDevice = {
   has: (cap: Cap) => boolean
   local: (file: ProjectFile) => DeviceFile | undefined
+  /** Where a file another app dropped is on this computer's disk; none
+   * where no desktop says, as in a browser. */
+  pathOf: (file: File) => DeviceFile | undefined
   /**
    * Why `file`, held over a Pane of `to`'s Project, cannot go there, in
    * the Person's words, where the file is (ADR 0106, decision 3); none
@@ -268,10 +271,15 @@ const fileIsOn = (its: string, held: string) =>
 export function deviceFor(
   hosts: Hosts,
   has: (cap: Cap) => boolean,
-  device = "this machine"
+  device = "this machine",
+  pathOf: (file: File) => string | undefined = () => undefined
 ): PaneDevice {
   return {
     has,
+    pathOf: (file) => {
+      const path = pathOf(file)
+      return path ? deviceFile(path) : undefined
+    },
     local: (file) => {
       const where = whereOf(hosts, { project: file.project })
       return where && "here" in where ? deviceFile(file.path) : undefined

@@ -1077,6 +1077,17 @@ export class GhosttyTerminalSurface {
     this.input.focus({ preventScroll: true });
   }
 
+  /** Banda: sends `text` as a paste does, bracketed where the program
+   * asked, as a dropped file's path. */
+  paste(text: string): void {
+    if (this.disposed) return;
+    const data = this.core.encodePaste(text);
+    if (data.length === 0) return;
+    // A clipboard read still on its way comes after it no more.
+    this.pasteShortcutToken += 1;
+    this.options.onData(data);
+  }
+
   /** Claims before reading; later shortcut or native pastes supersede the pending read. */
   async pasteFromClipboard(
     readText: () => Promise<string>,

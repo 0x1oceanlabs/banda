@@ -265,10 +265,14 @@ export const BRIDGE = bridge({
   },
 })
 
-/** What the desktop gives the page: the table's channels, and the
- * browser's buttons beside them. */
+/** What the desktop gives the page: the table's channels, the
+ * browser's buttons beside them, and the path of a file another app
+ * dropped, which only the preload reads. */
 export type Host = Omit<HostOf<typeof BRIDGE>, "browser"> & {
   browser: BrowserHost
+  /** Where `file`, dropped from another app, is on this computer's disk;
+   * "" for a file that is none, as one a page made. */
+  pathOf: (file: File) => string
 }
 
 declare global {

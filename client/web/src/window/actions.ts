@@ -907,6 +907,7 @@ export const ROUTING: Routing = {
     )
   },
   has: device.has,
+  pathOf: device.pathOf,
 }
 
 /** Where the Person is, as an act asked by a key or a menu is from: the

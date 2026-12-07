@@ -25,6 +25,7 @@ import {
   type Hosts,
   type KeptHosts,
   type Owner,
+  type Device,
   type Refused,
   projectFile,
   type Route,
@@ -85,11 +86,13 @@ export type Weighed = Act & { takes: (name: string) => boolean }
 export type Routing = {
   act: (id: string) => Weighed | undefined
   has: (cap: Cap) => boolean
+  pathOf?: Device["pathOf"]
 }
 
 export const RoutingContext = createContext<Routing>({
   act: () => undefined,
   has: () => false,
+  pathOf: () => undefined,
 })
 
 /** `routing` for a Pane that may run act `id` of the window's and no
@@ -199,7 +202,7 @@ export function handlesOf(
   return {
     run: routed,
     runs,
-    device: deviceFor(hosts, routing.has, THIS_COMPUTER),
+    device: deviceFor(hosts, routing.has, THIS_COMPUTER, routing.pathOf),
     ...stamp,
   }
 }
