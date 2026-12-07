@@ -334,30 +334,29 @@ test("a device asks at the door, the Person allows it by its code from a session
   await expect.poll(() => asks.at(-1)).toEqual([])
 
   // A browser the machine does not know, with a key of its own.
-  const made = (await crypto.subtle.generateKey("Ed25519", false, [
-    "sign",
-    "verify",
-  ])) as CryptoKeyPair
-  const key = base64url(
-    new Uint8Array(await crypto.subtle.exportKey("raw", made.publicKey))
-  )
-  const sign = async (message: string) =>
-    base64url(
-      new Uint8Array(
-        await crypto.subtle.sign(
-          "Ed25519",
-          made.privateKey,
-          new TextEncoder().encode(message)
+  const browser = async (name: string) => {
+    const made = (await crypto.subtle.generateKey("Ed25519", false, [
+      "sign",
+      "verify",
+    ])) as CryptoKeyPair
+    const key = base64url(
+      new Uint8Array(await crypto.subtle.exportKey("raw", made.publicKey))
+    )
+    const sign = async (message: string) =>
+      base64url(
+        new Uint8Array(
+          await crypto.subtle.sign(
+            "Ed25519",
+            made.privateKey,
+            new TextEncoder().encode(message)
+          )
         )
       )
-    )
+    return { key, sign, name, kind: "browser" } as const
+  }
   const heard: Asking[] = []
-  const asker = {
-    key,
-    sign,
-    name: "Safari on a test",
-    kind: "browser",
-  } as const
+  const asker = await browser("Safari on a test")
+  const { sign } = asker
   askAtDoor(url, asker, (asking) => heard.push(asking))
   // It is told a code, and the Person's session hears the same one.
   await expect.poll(() => heard.at(-1)?.state).toBe("asked")
@@ -390,15 +389,21 @@ test("a device asks at the door, the Person allows it by its code from a session
     { id: device.id, kind: "browser", name: "Safari on a test" },
   ])
 
+  // Asking again, it is told at once who it is: the network knows its
+  // key (ADR 0164, decision 7).
+  const known: Asking[] = []
+  askAtDoor(url, asker, (asking) => known.push(asking))
+  await expect.poll(() => known.at(-1)?.state).toBe("paired")
+  expect(known.at(-1)).toMatchObject({ device: device.id })
+
   // Another asks and is refused, and one stops asking: neither is paired.
+  const another = await browser("Another")
   const refused: Asking[] = []
-  askAtDoor(url, { ...asker, name: "Another" }, (asking) =>
-    refused.push(asking)
-  )
+  askAtDoor(url, another, (asking) => refused.push(asking))
   await expect.poll(() => refused.at(-1)?.state).toBe("asked")
   // The same key asks again from a second page: its older asking ends.
   const again: Asking[] = []
-  const stop = askAtDoor(url, { ...asker, name: "Again" }, (asking) =>
+  const stop = askAtDoor(url, { ...another, name: "Again" }, (asking) =>
     again.push(asking)
   )
   await expect.poll(() => again.at(-1)?.state).toBe("asked")

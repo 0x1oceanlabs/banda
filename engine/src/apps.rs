@@ -949,6 +949,10 @@ mod tests {
                 "it lists the devices, which only the Person may see",
             ),
             (
+                "devices.log",
+                "it reads the network's log, for the Person alone to hand to another machine",
+            ),
+            (
                 "devices.asking",
                 "it says which devices ask to be paired, for the Person alone",
             ),
