@@ -943,6 +943,10 @@ mod tests {
             ("projects.foreign", "it looks at a folder for Add Project"),
             ("window.requests", "it listens for what to ask the window"),
             ("terminal.watch", "it says what a terminal shows"),
+            (
+                "terminal.calls",
+                "it says what a Project's terminals call for, in their programs' words",
+            ),
             ("apps.export", "it reads what an App keeps in a Project"),
             (
                 "devices.list",

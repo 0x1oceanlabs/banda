@@ -56,7 +56,8 @@ the same PR.
   sequence cut between reads whole, one over 4 KB dropped, a stranger's
   words made one plain line. `calls.rs` makes that a call: a command
   that ran longer than `notify-after` in `terminal.toml` (10 seconds; 0
-  for never) calls `done` or `failed` as it ends, but for 130 and 141;
+  for never) calls `done` or `failed` as it ends, but for 130 and 141,
+  and never in a bash before 4.4, which marks no command's start;
   the bell and a notice call `asking`; OSC 7501 calls, or says the
   program works and how far, and a new prompt or the program's end takes
   back `working` and `blocked`. A call is named by the command that

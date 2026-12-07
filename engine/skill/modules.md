@@ -198,7 +198,7 @@ Its widgets on the bar, which `[bar]` in look.toml places by id:
 
 - `terminal.ports`: The servers started in Banda: the first one's port and how many more; a click lists them.
 
-Its methods, `banda call terminal.<method>`: `open`, `write`, `resize`, `close`, `watch`, `ports`, `servers`, `stop_server`, `running`.
+Its methods, `banda call terminal.<method>`: `open`, `write`, `resize`, `close`, `watch`, `ports`, `servers`, `stop_server`, `running`, `calls`, `seen`.
 
 ## Apps (`apps`)
 
