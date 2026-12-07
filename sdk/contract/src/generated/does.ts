@@ -206,6 +206,7 @@ export const DOES = {
   "devices.admit": "act",
   "devices.join": "act",
   "devices.take": "act",
+  "devices.meet": "act",
   "devices.remove_machine": "act",
   "devices.asking": "read",
   "devices.allow": "act",

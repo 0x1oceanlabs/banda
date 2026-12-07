@@ -97,34 +97,73 @@ fn host_of(door: &str) -> Option<(&str, u16)> {
 
 /// A TLS connection to `name`, by the system's certificates.
 async fn tls(name: &str, port: u16) -> std::io::Result<Box<dyn Pipe>> {
-    let mut roots = rustls::RootCertStore::empty();
-    for certificate in rustls_native_certs::load_native_certs().certs {
-        // One the system keeps that does not read is no reason to trust none.
-        let _ = roots.add(certificate);
-    }
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let config = rustls::ClientConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()
-        .map_err(std::io::Error::other)?
-        .with_root_certificates(roots)
-        .with_no_client_auth();
+    // Read once: the machines of a network meet over and over.
+    static CONFIG: std::sync::OnceLock<Arc<rustls::ClientConfig>> = std::sync::OnceLock::new();
+    let config = match CONFIG.get() {
+        Some(config) => config.clone(),
+        None => {
+            let mut roots = rustls::RootCertStore::empty();
+            for certificate in rustls_native_certs::load_native_certs().certs {
+                // One the system keeps that does not read is no reason to trust none.
+                let _ = roots.add(certificate);
+            }
+            let provider = Arc::new(rustls::crypto::ring::default_provider());
+            let config = rustls::ClientConfig::builder_with_provider(provider)
+                .with_safe_default_protocol_versions()
+                .map_err(std::io::Error::other)?
+                .with_root_certificates(roots)
+                .with_no_client_auth();
+            CONFIG.get_or_init(|| Arc::new(config)).clone()
+        }
+    };
     let server =
         rustls::pki_types::ServerName::try_from(name.to_owned()).map_err(std::io::Error::other)?;
     let socket = tokio::net::TcpStream::connect((name, port)).await?;
-    let connector = tokio_rustls::TlsConnector::from(Arc::new(config));
+    let connector = tokio_rustls::TlsConnector::from(config);
     Ok(Box::new(connector.connect(server, socket).await?))
+}
+
+/// Says hello at the door `pipe` carries, by this machine's host key, as
+/// the device `kept` names.
+async fn hello(paired: &Paired, pipe: Box<dyn Pipe>, kept: &Kept) -> Result<Client, Failure> {
+    let sign = |said: &[u8]| paired.sign(said).to_vec();
+    Client::at_door(pipe, kept, &sign, "No door answers there.").await
+}
+
+/// A session at the first of `doors`, on the tailnet, that lets this
+/// machine in as the device `kept` names. Else what the last door that
+/// answered refused it with, the machine's own word or another
+/// machine's that has its name; or none where no door answered.
+pub(crate) async fn at_doors(
+    paired: &Paired,
+    doors: &[String],
+    kept: &Kept,
+) -> Result<Client, Option<Refusal>> {
+    let mut refused = None;
+    for (name, port) in doors.iter().filter_map(|door| host_of(door)) {
+        let came = async { Some(hello(paired, tls(name, port).await.ok()?, kept).await) };
+        match tokio::time::timeout(CONNECTING, came).await {
+            Ok(Some(Ok(client))) => return Ok(client),
+            Ok(Some(Err(Failure::Refused(refusal)))) => refused = Some(refusal),
+            Ok(Some(Err(_)) | None) | Err(_) => {}
+        }
+    }
+    Err(refused)
+}
+
+/// What this machine keeps of the machine `to` names, to come to its door.
+fn kept(to: &There) -> Kept {
+    Kept {
+        host_key: to.host_key.clone(),
+        device: to.device,
+        door: to.port.unwrap_or_default(),
+    }
 }
 
 impl Reach {
     /// Says hello at the door `pipe` carries, as the guest `to` names.
     async fn hello(&self, pipe: Box<dyn Pipe>, to: &There) -> Result<Client, Failure> {
-        let kept = Kept {
-            host_key: to.host_key.clone(),
-            device: to.device,
-            door: to.port.unwrap_or_default(),
-        };
-        let sign = |said: &[u8]| self.paired.sign(said).to_vec();
-        Client::at_door(pipe, &kept, &sign, "No door answers there.").await
+        hello(&self.paired, pipe, &kept(to)).await
     }
 }
 
@@ -163,20 +202,15 @@ impl Reach {
             client,
             project: to.project,
         };
-        let mut tried = Vec::new();
-        for (name, port) in to.doors.iter().filter_map(|door| host_of(door)) {
-            let pipe = tokio::time::timeout(CONNECTING, tls(name, port)).await;
-            let Ok(Ok(pipe)) = pipe else {
-                tried.push(format!("its door at {name} does not answer"));
-                continue;
-            };
-            match self.hello(pipe, to).await {
-                Ok(client) => return Ok(guest(client)),
-                // The machine's own word, or another machine's door.
-                Err(Failure::Refused(refusal)) => return Err(Unreached::Refused(refusal)),
-                Err(_) => tried.push(format!("its door at {name} does not answer")),
-            }
+        match at_doors(&self.paired, &to.doors, &kept(to)).await {
+            Ok(client) => return Ok(guest(client)),
+            // The machine's own word, or another machine's door.
+            Err(Some(refusal)) => return Err(Unreached::Refused(refusal)),
+            Err(None) => {}
         }
+        let mut tried: Vec<String> = (to.doors.iter().filter_map(|door| host_of(door)))
+            .map(|(name, _)| format!("its door at {name} does not answer"))
+            .collect();
         // Then this machine's own ssh to it, where hosts.toml names it: by
         // the name the device that asked has it under, then by its own.
         let mut named = false;

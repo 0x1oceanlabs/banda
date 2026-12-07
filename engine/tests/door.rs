@@ -993,3 +993,100 @@ async fn a_machine_admitted_to_a_network_lets_its_devices_in_and_a_removal_holds
         1
     );
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_machine_of_the_network_comes_in_by_its_host_key_to_share_the_log_and_for_nothing_else() {
+    let arc = Engine::start();
+    let call =
+        |method: &str, params: Value| arc.banda(&["call", method, "--params", &params.to_string()]);
+    let command = banda_kernel::CommandId::new;
+    let meet = |id: u64, entries: &Value| {
+        json!({
+            "type": "call", "id": id, "method": "devices.meet",
+            "params": { "entries": entries },
+        })
+    };
+    // The device a machine is at another's door comes of its host key.
+    let mac = key();
+    let at_door = json!(banda_kernel::DeviceId::of_machine(&public(&mac)));
+
+    // A machine arc does not know gets no session by that.
+    let (_, unknown) = come_in_from(arc.door(), &at_door, &mac, None).await;
+    assert_eq!(unknown["reason"]["code"], "forbidden", "{unknown}");
+
+    // Admitted to the network, it comes in by its host key, from no
+    // page: it says the log it has, and is answered arc's.
+    let log = call(
+        "devices.admit",
+        json!({ "host_key": public(&mac), "name": "m1pro" }),
+    );
+    let (mut socket, welcome) = come_in_from(arc.door(), &at_door, &mac, None).await;
+    assert_eq!(welcome["type"], "welcome", "{welcome}");
+    assert_eq!(welcome["door"]["host_key"], arc.host_key());
+    let met = called(&mut socket, meet(1, &log["ok"])).await;
+    assert_eq!(met["ok"], log["ok"], "{met}");
+    // Another key gets nothing by its ID.
+    let (_, posing) = come_in_from(arc.door(), &at_door, &key(), None).await;
+    assert_eq!(posing["reason"]["code"], "forbidden", "{posing}");
+
+    // Nothing else reaches it, though the Person may: it lists no
+    // device, admits no machine, reads no Project and hears no log.
+    for (method, params) in [
+        ("devices.list", json!({})),
+        ("devices.log", json!({})),
+        ("devices.take", json!({ "entries": log["ok"] })),
+        (
+            "devices.admit",
+            json!({ "host_key": public(&key()), "name": "other" }),
+        ),
+        ("projects.list", json!({})),
+        ("agents.send", json!({ "text": "hello" })),
+    ] {
+        let frame = json!({
+            "type": "call", "id": 2, "method": method, "command": command(), "params": params,
+        });
+        let refused = called(&mut socket, frame).await;
+        assert_eq!(refused["error"]["code"], "forbidden", "{method}: {refused}");
+    }
+    // It is no machine arc expects for a move.
+    let leave = json!({
+        "type": "call", "id": 3, "method": "devices.leave", "command": command(),
+    });
+    let refused = called(&mut socket, leave).await;
+    assert_eq!(refused["error"]["code"], "invalid", "{refused}");
+
+    // A machine arc expects for a move shares no log: it does not sign
+    // for the network.
+    let made = call("projects.create", json!({ "name": "Work" }));
+    let other = key();
+    let expect = json!({ "key": public(&other), "name": "box", "project": made["ok"]["id"] });
+    let guest = call("devices.expect", expect)["ok"]["guest"]["id"].clone();
+    let (mut moving, welcome) = come_in_from(arc.door(), &guest, &other, None).await;
+    assert_eq!(welcome["type"], "welcome", "{welcome}");
+    let refused = called(&mut moving, meet(1, &log["ok"])).await;
+    assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
+    // Nor does a device, which carries the log by `devices.take`.
+    let phone = key();
+    let added = arc.banda(&[
+        "devices",
+        "add",
+        "--key",
+        &public(&phone),
+        "--name",
+        "Phone",
+        "--kind",
+        "phone",
+    ]);
+    let (mut paired, welcome) = come_in_from(arc.door(), &added["ok"]["id"], &phone, None).await;
+    assert_eq!(welcome["type"], "welcome", "{welcome}");
+    let refused = called(&mut paired, meet(1, &log["ok"])).await;
+    assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
+
+    // Removed from the network, it comes in no more.
+    call(
+        "devices.remove_machine",
+        json!({ "host_key": public(&mac) }),
+    );
+    let (_, after) = come_in_from(arc.door(), &at_door, &mac, None).await;
+    assert_eq!(after["reason"]["code"], "forbidden", "{after}");
+}

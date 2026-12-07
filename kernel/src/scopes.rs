@@ -336,7 +336,9 @@ impl Kernel {
     /// reaches the machine only through its tools, and what the module
     /// says passes reach ([`Module::passes_reach`]), which are handed the
     /// wall they see behind (ADR 0032). A `guest` reaches there what the
-    /// module says guests do ([`Module::guests_reach`]).
+    /// module says guests do ([`Module::guests_reach`]), in a Project
+    /// that is none here too: the devices port lets one in so for what
+    /// needs no Project.
     pub(crate) async fn place(
         &self,
         module: &dyn Module,
@@ -373,7 +375,13 @@ impl Kernel {
                     || self.runs().tools.iter().any(|tool| tool.method == method)
                     || module.passes_reach(rest) =>
             {
-                let sees_others = self.project(project).await?.sees_others();
+                let sees_others = match self.project(project).await {
+                    Ok(project) => project.sees_others(),
+                    // A guest in a Project that is none here sees no
+                    // Project at all.
+                    Err(_) if guest && !self.projects.read().await.contains_key(&project) => false,
+                    Err(refusal) => return Err(refusal),
+                };
                 Some(Wall {
                     project,
                     sees_others,

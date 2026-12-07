@@ -82,6 +82,7 @@ mod files;
 mod help;
 mod log;
 mod mcp;
+mod meet;
 mod methods;
 mod modules;
 mod moving;
