@@ -17,6 +17,12 @@ removal wins over an `add` of its key that does not follow it, as one
 written on a machine apart; paired again after it, the device is
 another.
 
+The window carries the network between the machines it reaches
+(`client/web/src/devices/network.ts`): a machine it adds and the one it
+is on become one network (`unite`), and a device it lets in or removes
+on one is handed to the others by the log (`share`). A machine from
+before the network is paired by key as before.
+
 Another of the Person's machines joins the network in two calls, which a
 device that reaches both carries: `devices.admit` here, by its host key,
 then `devices.join` there, with the log `admit` answered. The machine

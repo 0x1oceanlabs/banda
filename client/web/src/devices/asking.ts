@@ -15,6 +15,7 @@ import type {
   PairedDevice,
 } from "@banda/contract/devices"
 import { problem, short } from "@banda/ui/lib/words"
+import { share, unite } from "./network"
 
 /** A machine a window reaches: its engine, and what the window calls
  * it, "arc" or "this Mac". */
@@ -55,13 +56,19 @@ export async function allow(
  * the key it proved there, and hands it, on each machine it joined, the
  * others it joined (`hand`), as Allow does and as an invitation's join
  * does (ADR 0152, decision 6). Says the machines of `others` that did
- * not pair it: it asks at each of those again.
+ * not pair it: it asks at each of those again. The machines of its
+ * network have it by the log first (`share`), as the device that one
+ * says, and pairing it there again changes nothing.
  */
 export async function spread(
   at: Reached,
   device: PairedDevice,
   others: readonly Reached[]
 ): Promise<string[]> {
+  await share(
+    at.engine,
+    others.map(({ engine }) => engine)
+  )
   const { refused } = await pairOn([{ machine: at, device }], others)
   return refused.map(({ machine }) => machine.name)
 }
@@ -151,11 +158,18 @@ async function hand(
     joined.map(({ machine, device }) =>
       machine.engine.command("devices.hand", {
         device: device.id,
-        machines: known.filter((one) => one.device !== device.id),
+        // The others: in one network it is the same device on each.
+        machines: known.filter(
+          (one) => one.host_key !== where.get(machine)?.host_key
+        ),
       })
     )
   )
 }
+
+/** How long after a machine joined a network its sessions are back, for
+ * what is asked of it then. */
+const REJOINS_AFTER = 1500
 
 /** What `bringIn` did: the devices it let in on the machine joined, by
  * name; that machine's own window let in on the others, by its name
@@ -170,8 +184,12 @@ export type Brought = {
 
 /**
  * Lets the Person's devices in on the machine `x` this window joined, and
- * x's own window on the others (ADR 0152, decision 6), as Allow on every
- * machine does for one device:
+ * x's on the others. x and the first of `others`, this machine, become
+ * one network (`unite`; ADR 0164): each has every device of the other
+ * from then on, one someone else paired on x too, and the rest of that
+ * network is handed its log. What follows is for a machine from before
+ * the network, or two that stay two (ADR 0152, decision 6), as Allow on
+ * every machine does for one device:
  *
  * - each paired on one of `others` and not on x, as a phone, a browser
  *   or another machine's window, is paired on x by the key it proved;
@@ -190,10 +208,37 @@ export async function bringIn(
   others: readonly Reached[]
 ): Promise<Brought> {
   const all = [x, ...others]
-  const listed = await Promise.allSettled(
-    all.map(({ engine }) => engine.call("devices.list", {}))
-  )
   const done: Brought = { brought: [], sent: [], missed: [], refused: [] }
+  const list = () =>
+    Promise.allSettled(all.map(({ engine }) => engine.call("devices.list", {})))
+  let listed = await list()
+  // One network first: what each had before says what it gained.
+  const [ofX, ofHome] = listed
+  const home = others[0]
+  let united = false
+  const keys = (of: PromiseSettledResult<Listed> | undefined) =>
+    of?.status === "fulfilled" ? of.value.devices.map((one) => one.key) : []
+  const [hadX, hadHome] = [new Set(keys(ofX)), new Set(keys(ofHome))]
+  if (home && ofX?.status === "fulfilled" && ofHome?.status === "fulfilled") {
+    const made = await unite(
+      { ...x, listed: ofX.value },
+      { ...home, listed: ofHome.value }
+    )
+    united = made.united
+    if (made.why) done.refused.push(made.why)
+    if (united)
+      await share(
+        home.engine,
+        others.slice(1).map(({ engine }) => engine)
+      )
+    // Each may be another device there now, and the machine that joined
+    // ends the sessions it had: asked again, once more after a moment.
+    if (united || made.why) listed = await list()
+    if (united && listed.some((one) => one.status === "rejected")) {
+      await new Promise((done) => setTimeout(done, REJOINS_AFTER))
+      listed = await list()
+    }
+  }
   // Where each machine that answered is reached, and each device by its
   // key with where it is paired.
   const doors = new Map<Reached, DoorOf | undefined>()
@@ -208,6 +253,18 @@ export async function bringIn(
     for (const device of one.value.devices)
       by.set(device.key, [...(by.get(device.key) ?? []), { machine, device }])
   }
+  // One network: every device on both is handed the doors anew, as the
+  // device the network says it is, and what each side gained is said.
+  const both = [...by.entries()].filter(
+    ([, on]) =>
+      united &&
+      on.some((one) => one.machine === x) &&
+      on.some((one) => one.machine === home)
+  )
+  await Promise.all(both.map(([, on]) => hand(on, doors)))
+  for (const [key, on] of both)
+    if (hadX.has(key) !== hadHome.has(key))
+      (hadX.has(key) ? done.sent : done.brought).push(on[0]!.device.name)
   const moves = [...by.values()].flatMap((on) => {
     const onX = on.find((one) => one.machine === x)
     if (onX && !onX.device.here) return []
@@ -225,8 +282,9 @@ export async function bringIn(
     const { added, refused } = made[i]!
     for (const { machine, why } of refused)
       done.refused.push(`${machine.name}: ${why}`)
-    if (added.length > 0)
-      (out ? done.sent : done.brought).push(on[0]!.device.name)
+    const said = out ? done.sent : done.brought
+    if (added.length > 0 && !said.includes(on[0]!.device.name))
+      said.push(on[0]!.device.name)
   }
   return done
 }

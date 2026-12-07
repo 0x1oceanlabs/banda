@@ -8,11 +8,14 @@ import type { Engine } from "@banda/contract"
 import type { PairedDevice } from "@banda/contract/devices"
 import { short } from "@banda/ui/lib/words"
 import { addressOf, KINDS, type Reached } from "./asking"
+import { share } from "./network"
 
 /**
  * Removes `device` from the machine of `at`, then from each of `others`
- * that paired its key. Says the machines of `others` that did not answer:
- * it still reaches those.
+ * that paired its key: the machines of its network take the removal by
+ * the log (`share`; ADR 0164), and one of another, or from before it,
+ * removes it by that key. Says the machines of `others` that did not
+ * answer: it still reaches those.
  */
 export async function remove(
   at: Engine,
@@ -20,6 +23,10 @@ export async function remove(
   others: readonly Reached[] = []
 ): Promise<{ missed: string[] }> {
   await at.command("devices.remove", { device: device.id })
+  await share(
+    at,
+    others.map(({ engine }) => engine)
+  )
   const removed = await Promise.allSettled(
     others.map(async ({ engine }) => {
       const { devices } = await engine.call("devices.list", {})
