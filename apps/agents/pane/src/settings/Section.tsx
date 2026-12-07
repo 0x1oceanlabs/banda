@@ -58,7 +58,7 @@ export const agentsSection: Section = {
   icon: BotIcon,
   work: true,
   files: [
-    { name: "harnesses.toml" },
+    { name: "harnesses.toml", drawn: true },
     // The Harnesses are the cards; how limits and usage are read, and
     // Omarchy's menu, are the file's (ADR 0149).
     { name: "harnesses.toml", tables: ["limits", "usage", "omarchy"] },
