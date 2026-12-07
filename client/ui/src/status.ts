@@ -75,7 +75,8 @@ export function wokeAt(listed: Listed, now: number): number | undefined {
  * which holds only what neither works nor asks. */
 export function standOf(listed: Listed, now: number): Stand {
   const said = saidOf(listed)
-  if (said) return said.stand
+  // The engine's word for Waits on is its own (ADR 0168).
+  if (said) return said.stand === "waits_on" ? "waits" : said.stand
   if (asleep(listed, now)) return "later"
   if (works(listed.mark)) return "working"
   if (listed.archived) return "archived"
@@ -228,9 +229,9 @@ export function heldDoing<T = MarkDoing | undefined>(
  * - a word of work, or of a call the mark no longer makes, is older than
  *   the mark: the thing's own rule serves until the engine says.
  *
- * What is left is what no mark says: held by its Plan, woken, put off,
- * archived or open, by the settings and the clock of the machine the
- * thing is on.
+ * What is left is what no mark says: held by its Plan, woken, waiting on
+ * a fact, put off, archived or open, by the settings and the clock of
+ * the machine the thing is on.
  */
 export function saidOf(
   listed: Pick<Listed, "stands" | "mark">
