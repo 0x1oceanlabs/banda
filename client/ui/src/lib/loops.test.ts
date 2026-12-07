@@ -42,7 +42,7 @@ class Loop {
     else this.#start = performance.now() - time
   }
   get startTime(): number | null {
-    return this.playState === "paused" ? null : this.#start
+    return this.playState === "running" ? this.#start : null
   }
   set startTime(at: number) {
     // As the Web Animations API has it: a start plays it.
