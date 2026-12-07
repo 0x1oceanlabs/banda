@@ -325,7 +325,12 @@ only its top folder there.
   stylesheets too, with `look` (`@banda/ui/testing/look`): a colour, corner,
   type size, shadow, layer or length off Banda UI is refused, but for the
   cases its list holds by group, each with its rule and its reason, a list
-  that only falls (ADR 0113). Of ADR 0087's checks, three ratchets that only
+  that only falls (ADR 0113). The `:has` check
+  (`client/web/src/has.test.ts`) reads them too: a rule with `:has` styles
+  the element that has and no other, as a rule that styles another by it
+  (`group-has-*`, `has-[…]:[&>…]`) makes the page work every element's
+  style out again at each element added anywhere, 40 ms a row of a Thread
+  (#2448); its page says what to write instead. Of ADR 0087's checks, three ratchets that only
   fall hold what the Tiling imports of the Window, the App strings in the
   Window, the Tiling and the sidebar list, and a line ceiling on the
   Window's root (decisions 1 and 5); what the sidebar list's components

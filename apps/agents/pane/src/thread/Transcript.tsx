@@ -200,6 +200,13 @@ export function Transcript({
       ? [{ id: line.item.id, text: line.item.body.text }]
       : []
   )
+  // Rows come after the lines: the last line is then not the last row.
+  // Said here, not asked of the page with `:has`: every row was asked
+  // again at each row a Thread gained (#2448).
+  const lastRow =
+    turn?.state === "queued" || waits.length > 0 || Boolean(whenBack)
+      ? undefined
+      : lines.at(-1)
   return (
     <MessageScrollerProvider
       autoScroll
@@ -249,7 +256,7 @@ export function Transcript({
                   MARKED,
                   line.kind === "item" &&
                     line.item.body.kind === "message" &&
-                    "-mb-6 pb-6 [&:not(:has(~[data-slot=message-scroller-item]))]:mb-0"
+                    cn("pb-6", line !== lastRow && "-mb-6")
                 )}
               >
                 <LineOf line={line} facts={facts} />

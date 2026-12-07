@@ -228,7 +228,7 @@ allows only falls.
 | The fence makes real namespaces | the fence's tests, CI's `fence` part | [`kernel/README.md`](../kernel/README.md#checks) |
 | A Pane imports only the API, `@banda/ui`, React and its icons | each `apps/*/pane/src/architecture.test.ts` | [`kernel/README.md`](../kernel/README.md#checks) |
 | Only `modules.ts` and the bridge's table name a module's package; nothing more animates a size or a place; ADR 0087's ratchets; who reads `window.banda`; what the core imports; the sidebar's border | `client/web/src/architecture.test.ts`, `client/web/src/sidebar/border.test.ts` | [`client/web/README.md`](../client/web/README.md#checks), [the sidebar's](../client/web/src/sidebar/README.md#checks) |
-| A colour, corner, type size, shadow, layer or length off Banda UI is refused | `client/web/src/look.test.ts` | [`client/web/README.md`](../client/web/README.md#checks) |
+| A colour, corner, type size, shadow, layer or length off Banda UI is refused; a rule with `:has` styles the element that has, no other | `client/web/src/look.test.ts`, `has.test.ts` | [`client/web/README.md`](../client/web/README.md#checks) |
 | Main runs an effect only in `main.ts` and two listed places | `client/desktop/src/architecture.test.ts` | [`client/desktop/README.md`](../client/desktop/README.md#checks) |
 | The adapter says to a Harness what the recordings say | the agents engine's replays | [`apps/agents/README.md`](../apps/agents/README.md#checks) |
 | The Apps of the apps module's tests are App API 1's goldens: none changes unsaid (ADR 0147) | `platform/apps/engine/tests/goldens.rs` | [`platform/apps/README.md`](../platform/apps/README.md) |

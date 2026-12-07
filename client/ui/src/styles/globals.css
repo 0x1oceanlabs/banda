@@ -635,24 +635,26 @@ html[data-sidebar="desk"] [data-sidebar-shown] {
   opacity: 1;
   transition-duration: 0s;
 }
+/* The header says it in two variables its acts and its rollup read. Not
+   a rule that styles them by what the header has: that one made the page
+   work every element's style out again at each row a Thread gains
+   (#2448). */
 [data-head-acts] {
-  opacity: 0;
+  opacity: var(--head-acts, 0);
 }
-[data-head]:is(:hover, :has(:focus-visible)):not([data-clicked]),
+[data-head-rollup] {
+  visibility: var(--head-rollup, inherit);
+}
+[data-head]:hover:not([data-clicked]),
+[data-head]:has(:focus-visible):not([data-clicked]),
 [role="listbox"][data-keyed]:focus [data-head]:has([data-picked]) {
-  & [data-head-acts] {
-    opacity: 1;
-  }
-  & [data-head-rollup] {
-    visibility: hidden;
-  }
+  --head-acts: 1;
+  --head-rollup: hidden;
 }
 @media (pointer: coarse) {
-  [data-head-acts] {
-    opacity: 1;
-  }
-  [data-head-rollup] {
-    visibility: hidden;
+  [data-head] {
+    --head-acts: 1;
+    --head-rollup: hidden;
   }
 }
 /* The sidebar's pick (ADR 0098, decision 13; spec §2.7): a ring while
@@ -1081,15 +1083,21 @@ a[data-file][data-kind="text"] {
   font-size: inherit;
   line-height: inherit;
 }
-/* The actions: their wrapper is placed by Streamdown, so by its child. */
+/* The actions: their wrapper is placed by Streamdown, and found by the
+   classes it gives it. Not by its child with `:has`: any element there
+   could be the one that has, so the page asked every one of them at
+   each row a Thread gains (#2448). */
 :is([data-streamdown="code-block"], [data-streamdown="mermaid-block"])
-  > :has(> [data-streamdown$="-actions"]) {
+  > .pointer-events-none.absolute {
   top: 0.25rem;
   right: 0.375rem;
 }
+/* A table's actions have no name of their own: they are the wrapper's
+   first child, with the class Streamdown gives them. Not "the child that
+   has no table", for what the code block's wrapper says above. */
 [data-streamdown="code-block-actions"],
 [data-streamdown="mermaid-block-actions"],
-[data-streamdown="table-wrapper"]:not([role]) > :first-child:not(:has(table)) {
+[data-streamdown="table-wrapper"]:not([role]) > .justify-end:first-child {
   gap: 0.125rem;
   padding: 0;
   border: 0;
@@ -1098,7 +1106,7 @@ a[data-file][data-kind="text"] {
   opacity: 0.55;
   transition: opacity 150ms;
 }
-[data-streamdown="table-wrapper"]:not([role]) > :first-child:not(:has(table)) {
+[data-streamdown="table-wrapper"]:not([role]) > .justify-end:first-child {
   position: absolute;
   top: 0.25rem;
   right: 0.375rem;
@@ -1112,14 +1120,14 @@ a[data-file][data-kind="text"] {
   ):is(:hover, :focus-within)
   :is(
     [data-streamdown$="-actions"],
-    [data-streamdown="table-wrapper"] > :first-child:not(:has(table))
+    [data-streamdown="table-wrapper"] > .justify-end:first-child
   ) {
   opacity: 1;
 }
 /* Light, so one action's own rule wins over it. */
 :where(
     [data-streamdown$="-actions"],
-    [data-streamdown="table-wrapper"] > :first-child:not(:has(table))
+    [data-streamdown="table-wrapper"] > .justify-end:first-child
   )
   button {
   display: grid;
@@ -1132,7 +1140,7 @@ a[data-file][data-kind="text"] {
 }
 :where(
     [data-streamdown$="-actions"],
-    [data-streamdown="table-wrapper"] > :first-child:not(:has(table))
+    [data-streamdown="table-wrapper"] > .justify-end:first-child
   )
   button:hover {
   background: var(--raised);
@@ -1165,8 +1173,9 @@ a[data-file][data-kind="text"] {
   text-indent: -2.5rem;
 }
 
-/* A table: its head on the block, its rows on the ground. */
-[data-streamdown="table-wrapper"]:not([role]) > :has(> table) {
+/* A table: its head on the block, its rows on the ground. Its box is
+   found by Streamdown's class, as its actions are. */
+[data-streamdown="table-wrapper"]:not([role]) > .overflow-x-auto {
   border: 0;
   border-radius: 0;
   background: var(--background);
