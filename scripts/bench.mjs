@@ -13,15 +13,14 @@
 // a call, written anew each run. Then one turn more works in each, its
 // events 50 ms apart, for the second measure, and is stopped after it.
 // OTHERS more Tasks of one short turn stand in the list beside them, as a
-// Person's hundred do: what the list costs shows with them. A trial keeps
-// its Tasks between runs, so start each run to compare from
-// `scripts/try.sh --fresh`.
+// Person's hundred do: what the list costs shows with them. A run takes
+// its Project and Tasks out of the trial as it ends, so runs compare.
 // Between the two it says what one row more costs a Thread: the style the
 // page works out again when a row is added to the first Task's, and when
 // it is taken out.
 
 import { execFileSync } from "node:child_process"
-import { mkdtempSync, readFileSync } from "node:fs"
+import { mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { basename, dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -178,3 +177,9 @@ console.log("The same Tasks while each one's Agent works.")
 console.log(drive("profile", options.seconds))
 for (const turn of turnsLeft(project, tasks))
   call("agents.stop", { turn: turn.id }, project)
+// The run's Project goes with its Tasks and its folder, so the next run
+// measures the trial as this one found it: the list costs by what stands
+// in it.
+while (turnsLeft(project, tasks).length > 0) await pause(500)
+call("projects.remove", { project })
+rmSync(folder, { recursive: true, force: true })
