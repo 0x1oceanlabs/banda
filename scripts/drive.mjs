@@ -27,6 +27,11 @@
 //   eval JS             runs JS in the page; prints what it gives, as JSON
 //   size WIDTH HEIGHT   resizes the window (a window on the screen is the
 //                       compositor's to size: use a --hidden trial)
+//   profile [SECONDS]   measures the page for SECONDS (10) while it works: the
+//                       time between frames, how long the main thread was
+//                       blocked, the script, style and layout time, the
+//                       nodes and the heap, and where the busy time went, by
+//                       source; keeps the CPU profile and prints where
 //   close               closes the window as the Person does
 //
 // SLUG is the trial's, as try.sh names it: by default this tree's.
@@ -34,8 +39,8 @@
 // A hidden window's picture may draw a tab out of its place: --tab takes
 // the tab's own.
 import { execFileSync } from "node:child_process"
-import { readFileSync, readlinkSync, mkdirSync } from "node:fs"
-import { createRequire } from "node:module"
+import { readFileSync, readlinkSync, mkdirSync, writeFileSync } from "node:fs"
+import { createRequire, SourceMap } from "node:module"
 import { basename, dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { parseArgs } from "node:util"
@@ -283,6 +288,124 @@ switch (command) {
       { polling: 250 }
     )
     console.log(`The window is ${width}×${height}.`)
+    break
+  }
+  case "profile": {
+    const seconds = Number(rest[0] ?? 10)
+    if (!(seconds > 0)) fail("profile wants SECONDS")
+    const cdp = await page.context().newCDPSession(page)
+    const metrics = async () =>
+      Object.fromEntries(
+        (await cdp.send("Performance.getMetrics")).metrics.map((one) => [
+          one.name,
+          one.value,
+        ])
+      )
+    await cdp.send("Performance.enable")
+    await cdp.send("Profiler.enable")
+    await cdp.send("Profiler.setSamplingInterval", { interval: 200 })
+    // The probes: the time between frames, and between the beats of a
+    // task that asks for its next one 4 ms on, which is how long a click
+    // would have waited for the main thread.
+    await page.evaluate(() => {
+      const probe = { frames: [], beats: [], on: true }
+      window.__bandaProbe = probe
+      let frame = performance.now()
+      const drawn = () => {
+        const now = performance.now()
+        probe.frames.push(now - frame)
+        frame = now
+        if (probe.on) requestAnimationFrame(drawn)
+      }
+      requestAnimationFrame(drawn)
+      let beat = performance.now()
+      const channel = new MessageChannel()
+      channel.port1.onmessage = () => {
+        const now = performance.now()
+        probe.beats.push(now - beat - 4)
+        beat = now
+        if (probe.on) setTimeout(() => channel.port2.postMessage(0), 4)
+      }
+      channel.port2.postMessage(0)
+    })
+    const before = await metrics()
+    await cdp.send("Profiler.start")
+    await pause(seconds * 1000)
+    const { profile: cpu } = await cdp.send("Profiler.stop")
+    const after = await metrics()
+    const probe = await page.evaluate(() => {
+      const probe = window.__bandaProbe
+      probe.on = false
+      delete window.__bandaProbe
+      return { frames: probe.frames, beats: probe.beats }
+    })
+    const spent = (name) => (after[name] - before[name]).toFixed(2)
+    const spread = (times) => {
+      const sorted = times.toSorted((a, b) => a - b)
+      const at = (part) =>
+        Math.max(0, Math.round(sorted[Math.floor(sorted.length * part)] ?? 0))
+      return `${at(0.5)} ms at p50, ${at(0.9)} at p90, ${at(0.99)} at p99, ${Math.max(0, Math.round(sorted.at(-1) ?? 0))} at worst`
+    }
+    console.log(`Over ${seconds} s:`)
+    console.log(`  a frame every   ${spread(probe.frames)}`)
+    console.log(`  thread blocked  ${spread(probe.beats)}`)
+    console.log(
+      `  script ${spent("ScriptDuration")} s, style ${spent("RecalcStyleDuration")} s in ${after.RecalcStyleCount - before.RecalcStyleCount} passes, layout ${spent("LayoutDuration")} s, all tasks ${spent("TaskDuration")} s`
+    )
+    console.log(
+      `  ${after.Nodes} nodes, ${Math.round(after.JSHeapUsedSize / 1e6)} MB of heap`
+    )
+
+    // Where the busy time went: each sample's own function, by its place
+    // in the source where the page's build kept a map.
+    const assets = join(tree, "client/web/dist/assets")
+    const maps = new Map()
+    const placeOf = ({ functionName, url, lineNumber, columnNumber }) => {
+      const file = basename(url)
+      if (!file) return functionName || "(the browser)"
+      if (!maps.has(file)) {
+        let map = null
+        try {
+          map = new SourceMap(
+            JSON.parse(readFileSync(join(assets, `${file}.map`), "utf8"))
+          )
+        } catch {
+          // A file with no map says its own name.
+        }
+        maps.set(file, map)
+      }
+      const found = maps.get(file)?.findEntry(lineNumber, columnNumber)
+      if (!found?.originalSource)
+        return `${functionName || "(anonymous)"} ${file}`
+      const source = found.originalSource
+        .replace(/^.*node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?/, "~/")
+        .replace(/^(?:\.\.\/)+/, "")
+      return `${found.name ?? (functionName || "(anonymous)")} ${source}:${found.originalLine + 1}`
+    }
+    const places = new Map(
+      cpu.nodes.map((node) => [node.id, placeOf(node.callFrame)])
+    )
+    const own = new Map()
+    let busy = 0
+    for (const [at, id] of cpu.samples.entries()) {
+      const place = places.get(id)
+      if (place === "(idle)") continue
+      const took = cpu.timeDeltas[at] ?? 0
+      busy += took
+      own.set(place, (own.get(place) ?? 0) + took)
+    }
+    console.log(`Busy ${(busy / 1e6).toFixed(2)} s; the most of it in:`)
+    for (const [place, took] of [...own]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 25))
+      console.log(
+        `  ${String(Math.round((100 * took) / busy)).padStart(3)} %  ${String(Math.round(took / 1000)).padStart(6)} ms  ${place}`
+      )
+    const stamp = new Date().toISOString().replace(/\D/g, "").slice(8, 14)
+    const file = join(trial, "profiles", `${stamp}.cpuprofile`)
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, JSON.stringify(cpu))
+    console.log(file)
     break
   }
   default:

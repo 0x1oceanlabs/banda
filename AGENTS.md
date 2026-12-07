@@ -243,6 +243,11 @@ opens there to be clicked through, and is driven the same way.
 `scripts/drive.mjs --help` has the rest: `--tab` for the browser's tabs,
 `drag`, `fill`, `wait`, `eval`, `size`.
 
+A change to the window's speed says its numbers: `scripts/bench.mjs`
+writes long Tasks in the trial, sets their Agents to work and measures
+the page, before the change and after (#2448); `scripts/drive.mjs
+profile` measures whatever the window does now.
+
 A checkout's window starts only through `scripts/local.sh`: `try.sh`,
 the end-to-end tests and `pnpm --filter @banda/desktop start` go through
 it. On Linux it runs the window in a systemd user unit of its own (the
