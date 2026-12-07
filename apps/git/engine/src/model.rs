@@ -444,6 +444,7 @@ pub struct FolderAsk {
     pub commits: Vec<String>,
     /// The Thread works in a Copy where it leaves (ADR 0145).
     #[serde(default)]
+    #[ts(as = "Option<bool>", optional)]
     pub copied: bool,
 }
 
