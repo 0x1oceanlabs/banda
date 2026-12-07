@@ -126,8 +126,10 @@ same PR.
   counts`): `asking` is what asks its Person or failed, `failed` is how
   many of those failed, which turns it red, and `waiting` is `asking`,
   `done`, and what woke from Later by itself while its Person has not
-  seen it wake, which has its own row `state`, `woke`, and no count of
-  its own. `threads` are the rows of the panel, what waits first, the one
+  seen it wake, which has its own row's `calls`, `woke`, and no count
+  of its own. A row's `stands` is where its Task stands, as the agents
+  module says it (`Stands`, ADR 0169): `stand` its Person's `turn`,
+  `working` or `waits_on` (ADR 0168), and `calls`, in their turn, why. `threads` are the rows of the panel, what waits first, the one
   that waited longest first, then what works by when it began. Where it
   cannot read what the engine lists, as from an engine of another build,
   it leaves `agents` out rather than say nobody works. It starts no
@@ -149,9 +151,9 @@ same PR.
    "fence":{"fence":"holds","layers":["namespaces","landlock"]},
    "system":"Omarchy 4.5.0","named":{"name":"arc","icon":"laptop"},
    "agents":{"working":1,"waiting":2,"asking":1,"failed":0,"done":1,"threads":[
-     {"thread":"01a1c29c-…","title":"Run the tests?","project":"01a1c29c-…","project_name":"banda","state":"asking"},
-     {"thread":"01a1c29c-…","title":"Tidy the docs","project":"01a1c29c-…","project_name":"No Project","state":"done"},
-     {"thread":"01a1c29c-…","title":"Port the menu","project":"01a1c29c-…","project_name":"banda","state":"working"}]}}
+     {"thread":"01a1c29c-…","title":"Run the tests?","project":"01a1c29c-…","project_name":"banda","stands":{"stand":"turn","calls":"asking"}},
+     {"thread":"01a1c29c-…","title":"Tidy the docs","project":"01a1c29c-…","project_name":"No Project","stands":{"stand":"turn","calls":"done"}},
+     {"thread":"01a1c29c-…","title":"Port the menu","project":"01a1c29c-…","project_name":"banda","stands":{"stand":"working"}}]}}
   ```
 
 - **It keeps its machine from idle sleep while its Agents work**
