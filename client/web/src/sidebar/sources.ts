@@ -14,14 +14,21 @@
  * and, for the list at the Window's left alone (`useOpenPanes`), the open
  * Panes of this device's arrangement, in the order of the workspaces and
  * of each Strip: a Pane's row is the Tiling's, and what it is called the
- * Window's to say (`Naming`).
+ * Window's to say (`Naming`), and its menu the header's own
+ * (`usePaneMenus`).
  *
  * A new kind of row comes in here (`border.test.ts`).
  */
 import { sameData, sameEach } from "@banda/core"
 import { useCallback, useContext, useDeferredValue, useMemo } from "react"
 import { useLaterClock, useLists } from "../calls/stores"
-import { type Named, NamingContext, useTiled } from "../tiling/kept"
+import {
+  type Named,
+  NamingContext,
+  type PaneMenus,
+  PaneMenusContext,
+  useTiled,
+} from "../tiling/kept"
 import { type Column, focused, type Workspaces } from "../tiling/model"
 import { useNotNow } from "../trust/not-now"
 import { useElsewhere } from "./model/order"
@@ -127,4 +134,10 @@ export function useInFocus(id: string): boolean {
       )
     )
   )
+}
+
+/** The Pane menu of an open Pane by its id: its header's own rows, which
+ * the Window gives (`PaneMenus`). */
+export function usePaneMenus(): PaneMenus {
+  return useContext(PaneMenusContext)
 }

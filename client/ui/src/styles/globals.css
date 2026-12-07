@@ -611,7 +611,7 @@ html[data-sidebar="desk"] [data-sidebar-shown] {
 [data-acts-time] {
   transition: opacity var(--dur-fast) var(--ease);
 }
-[data-sidebar-list]:not([data-calm]) [data-row]:hover {
+[data-sidebar-list]:not([data-calm]) :is([data-row], [data-pane-row]):hover {
   & [data-acts] {
     opacity: 1;
     visibility: visible;

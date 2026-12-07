@@ -12,7 +12,7 @@
 import type { Aside, Flow } from "@banda/contract/workspaces"
 import { type Readable, useStore } from "@banda/core/react"
 import type { LucideIcon } from "lucide-react"
-import { createContext, useContext } from "react"
+import { createContext, type ReactNode, useContext } from "react"
 import type { PaneState } from "@banda/ui/pane"
 import type { Column, Entry, Workspaces } from "./model"
 import { WAITING } from "./unheard"
@@ -28,6 +28,15 @@ export type Tiled = {
    * the device's own Solo. */
   flow: Flow
 }
+
+/** The Pane menu of a Pane by its id, where a list shows the Pane, as
+ * the sidebar's row (ADR 0143, decision 3): its header's own rows,
+ * worked out as it opens. */
+export type PaneMenus = (entry: string) => ReactNode
+
+/** The Pane menu where a list shows a Pane: none where no Window gives
+ * it. */
+export const PaneMenusContext = createContext<PaneMenus>(() => null)
 
 /** The workspaces as the Tiling draws them. Where no Window gives them,
  * as in a test, those it draws while it reads the arrangement. */

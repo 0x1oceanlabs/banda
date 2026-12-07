@@ -1,9 +1,17 @@
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuTrigger,
+} from "@banda/ui/components/context-menu"
+import { Button } from "@banda/ui/components/button"
 import { FadeText } from "@banda/ui/components/fade-text"
 import { ProjectSign } from "@banda/ui/components/project-sign"
 import { projectLabel } from "@banda/ui/lib/projects"
 import { cn } from "@banda/ui/lib/utils"
 import type { PaneRow as Row } from "../model/panes"
-import { useInFocus, usePaneNamed } from "../sources"
+import { XIcon } from "lucide-react"
+import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
+import { useInFocus, usePaneMenus, usePaneNamed } from "../sources"
 import { useOpen } from "./open"
 import { pickProps } from "./usePick"
 
@@ -11,7 +19,10 @@ import { pickProps } from "./usePick"
  * An open Pane's row in the section "Panes" (ADR 0143, decision 3): its
  * kind's icon, what it is called now, its quieter detail and its
  * Project's Sign. A click, or Enter on the pick, goes to the Pane where
- * it stands (`pane.pick`, by its id); the sidebar does nothing itself.
+ * it stands (`pane.pick`, by its id). Under the pointer a × in the Sign's
+ * place closes it (`pane.close`, by its id); a right click, Shift+F10 or
+ * the Menu key opens its header's own menu there (`usePaneMenus`). The
+ * sidebar does nothing itself.
  */
 export function PaneRow({
   pane,
@@ -31,35 +42,69 @@ export function PaneRow({
   const current = useInFocus(pane.id)
   const { Icon, title, detail } = usePaneNamed(pane)
   const { summary } = pane
+  const menus = usePaneMenus()
+  const close = useKeyLabel()("pane.close", "Close")
   return (
-    <button
-      type="button"
-      {...pickProps(stop, picked)}
-      data-pane={pane.id}
-      data-current={current || undefined}
-      tabIndex={-1}
-      className={cn(
-        "flex w-full min-w-0 items-center gap-2 rounded-control px-2 py-1 text-left text-ui text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground",
-        under && "pl-7",
-        current && "bg-foreground/8 text-foreground"
-      )}
-      onMouseDown={(event) => event.preventDefault()}
-      onClick={() => open("pane.pick", { entry: pane.id })}
-    >
-      {Icon && <Icon className="size-3.5 shrink-0" />}
-      <FadeText tip={title} className="min-w-0 flex-1">
-        {title}
-      </FadeText>
-      {detail && (
-        <span className="max-w-[40%] shrink-0 truncate text-meta text-muted-foreground">
-          {detail}
+    <ContextMenu>
+      <ContextMenuTrigger
+        render={<div className="group/pane relative" data-pane-row="" />}
+      >
+        <button
+          type="button"
+          {...pickProps(stop, picked)}
+          data-pane={pane.id}
+          data-current={current || undefined}
+          tabIndex={-1}
+          className={cn(
+            "flex w-full min-w-0 items-center gap-2 rounded-control px-2 py-1 text-left text-ui text-muted-foreground outline-none group-hover/pane:bg-foreground/5 hover:bg-foreground/5 hover:text-foreground",
+            under && "pl-7",
+            current && "bg-foreground/8 text-foreground"
+          )}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => open("pane.pick", { entry: pane.id })}
+        >
+          {Icon && <Icon className="size-3.5 shrink-0" />}
+          <FadeText tip={title} className="min-w-0 flex-1">
+            {title}
+          </FadeText>
+          {/* The × takes their place under the pointer, as a card's acts
+              take its time's. */}
+          <span data-acts-time="" className="flex shrink-0 items-center gap-2">
+            {detail && (
+              <span className="max-w-24 truncate text-meta text-muted-foreground">
+                {detail}
+              </span>
+            )}
+            {summary && !under && (
+              <span title={projectLabel(summary)}>
+                <ProjectSign project={summary} size={14} />
+              </span>
+            )}
+          </span>
+        </button>
+        {/* Over the row's right, as a card's acts: hidden from the keys,
+            which have Alt+W and the menu's Close. */}
+        <span
+          data-acts=""
+          className="absolute top-1/2 right-1 -translate-y-1/2"
+        >
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            tabIndex={-1}
+            aria-label={`Close ${title}`}
+            title={close}
+            data-pane-close=""
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => open("pane.close", { entry: pane.id })}
+          >
+            <XIcon />
+          </Button>
         </span>
-      )}
-      {summary && !under && (
-        <span className="shrink-0" title={projectLabel(summary)}>
-          <ProjectSign project={summary} size={14} />
-        </span>
-      )}
-    </button>
+      </ContextMenuTrigger>
+      <ContextMenuContent aria-label="Pane menu" className="w-72">
+        {menus(pane.id)}
+      </ContextMenuContent>
+    </ContextMenu>
   )
 }

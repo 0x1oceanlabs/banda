@@ -690,8 +690,12 @@ export const TILING_ACTIONS: readonly Action<Tiling>[] = [
     section: "Panes",
     title: "Close the Pane",
     keys: [{ code: "KeyW", mod: true }],
-    // What lies over the Panes, while it shows; else the focused Pane.
-    run: (tiling) => {
+    // A Pane by its own id (`entry`), as the sidebar's row names it (ADR
+    // 0143, decision 3); else what lies over the Panes, while it shows,
+    // else the focused Pane.
+    run: (tiling, args) => {
+      const entry = args?.entry
+      if (typeof entry === "string") return tiling.change(() => closing(entry))
       if (tiling.uncover()) return
       tiling.change((w) => {
         const entry = focused(w)

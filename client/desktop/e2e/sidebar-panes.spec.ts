@@ -121,3 +121,52 @@ test("a Group's Panes stand with its Task: rows under its card while it is in fo
   await row.click()
   await expect(focused).toHaveAttribute("data-tile", terminal)
 })
+
+test("a Pane's row closes it by its ×, and a right click or Shift+F10 opens its header's own menu (ADR 0143, decision 3)", async () => {
+  window = await startWindow()
+  const { page } = window
+  await firstThread(page)
+  const sidebar = sidebarOf(page)
+  const panes = sidebar.locator("[data-pane]")
+  await openTerminal(page)
+  await openNew(page, "Files")
+  await expect(panes).toHaveCount(3)
+  const files = panes.nth(2)
+  const gone = await files.getAttribute("data-pane")
+
+  // A right click opens the menu its header's button opens, with its rows.
+  await files.click({ button: "right" })
+  const menu = page.getByRole("menu", { name: "Pane menu" })
+  await expect(menu).toBeVisible()
+  await expect(menu.getByRole("menuitem", { name: /^Close/ })).toBeVisible()
+  await expect(menu.getByRole("menuitem", { name: /^Zoom/ })).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(menu).toHaveCount(0)
+
+  // Its Close closes that Pane, wherever the focus is.
+  const terminal = await panes.nth(1).getAttribute("data-pane")
+  await panes.nth(1).click({ button: "right" })
+  await menu.getByRole("menuitem", { name: /^Close/ }).click()
+  await expect(page.locator(`section[data-tile="${terminal}"]`)).toHaveCount(0)
+  await expect(panes).toHaveCount(2)
+
+  // The × shows under the pointer alone, and closes its row's Pane.
+  const close = sidebar.locator("[data-pane-close]")
+  await expect(close.first()).toBeHidden()
+  await sidebar.locator("[data-pane-row]").nth(1).hover()
+  await expect(close.nth(1)).toBeVisible()
+  await close.nth(1).click()
+  await expect(page.locator(`section[data-tile="${gone}"]`)).toHaveCount(0)
+  await expect(panes).toHaveCount(1)
+
+  // Shift+F10 on the row picked opens the same menu.
+  await sidebar.getByRole("tab", { name: /^Inbox/ }).focus()
+  await page.keyboard.press("Tab")
+  await expect(sidebar.getByRole("listbox")).toBeFocused()
+  await page.keyboard.press("End")
+  await expect(panes.first()).toHaveAttribute("aria-selected", "true")
+  await page.keyboard.press("Shift+F10")
+  await expect(menu).toBeVisible()
+  await page.keyboard.press("Escape")
+  await leaveSidebar(page)
+})
