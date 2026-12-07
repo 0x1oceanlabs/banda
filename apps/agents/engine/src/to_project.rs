@@ -44,7 +44,7 @@ use crate::kept;
 use crate::live::{Hold, Live};
 use crate::model::{Fact, ImageId, ThreadId, VisualId};
 use crate::notices::{self, NOTICE};
-use crate::rules::to_project::{Stands, may_go_to, may_move, notice};
+use crate::rules::to_project::{Stands, may_go_to, may_move, moves_here, notice};
 use crate::search;
 use crate::store::{self, ImageRow, ThreadRows};
 use crate::visuals::Visuals;
@@ -177,16 +177,8 @@ pub(crate) fn leaving(sql: &Connection, thread: ThreadId, across: bool) -> Resul
     let rows = ThreadRows::read(sql, thread)?
         .ok_or_else(|| Refusal::not_found("There is no such Task."))?;
     may_move(stands(sql, thread)?)?;
-    // What its Agent changed is in its Copy, which is of this Project's
-    // folder: it goes with the Task to another machine, into a Copy
-    // there, and to no other Project of this one (ADR 0150, decisions 2
-    // and 4).
-    if !across && rows.own("copy").is_some() {
-        return Err(Refusal::conflict(
-            "This Task works in a Copy of this Project's folder, which goes to no other \
-             Project of this machine. It moves to another machine with its Copy's work.",
-        )
-        .into());
+    if !across {
+        moves_here(rows.own("copy"))?;
     }
     let images = store::thread_images(sql, thread)?;
     let now = store::evidence::<Evidence>(sql, thread)?;

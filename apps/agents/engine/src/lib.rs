@@ -948,6 +948,12 @@ banda_kernel::methods! {
         /// sent to its Agent once it arrived. A job that cannot go on
         /// says why in the Task. Only a Person asks.
         command move_to(MoveTo) -> (), Write;
+        /// Whether a Task may move to another Project of this machine by
+        /// where it works, the one thing this asks: one that works in a
+        /// Copy goes only to another machine (ADR 0150, decision 4).
+        /// `move_to` asks it too, and whether the Task is at rest, which
+        /// it waits for. Asked as the move's dialog opens.
+        call may_move_here(OneThread) -> (), Read;
         /// Cancels a Task's move, while the other machine has not begun
         /// to unpack it: the Task stays. Only a Person cancels.
         command cancel_move(OneThread) -> (), Write;
@@ -2299,6 +2305,18 @@ impl Agents {
 
     async fn move_to(&self, call: Call, ask: MoveTo) -> Result<(), Refusal> {
         moving::ask(&self.moves, &call, ask).await
+    }
+
+    async fn may_move_here(
+        &self,
+        call: Call,
+        OneThread { thread }: OneThread,
+    ) -> Result<(), Refusal> {
+        let found = call.project().read(move |sql| store::thread(sql, thread));
+        let found = found
+            .await?
+            .ok_or_else(|| Refusal::not_found("There is no such Task."))?;
+        rules::to_project::moves_here(found.copy.as_deref())
     }
 
     async fn cancel_move(

@@ -35,8 +35,10 @@ PR.
   works where its source does. Deleting a Thread removes its Copy once
   its session closed, when no other Thread works there and nothing would
   be lost; with work that is nowhere else the Copy stays, the Project's
-  still, unless `agents.delete` says `lose`. A Thread in a Copy does not
-  move to another Project or machine yet. A turn whose Copy's folder is
+  still, unless `agents.delete` says `lose`. A Thread in a Copy moves to
+  another machine, into a Copy there, and to no other Project of this
+  one (`rules::to_project::moves_here`), which the move's dialog asks
+  before (`agents.may_move_here`). A turn whose Copy's folder is
   gone, as one removed by hand, makes it again from its branch first
   (`copy_again`) and works there; with the branch gone too, it fails and
   says so. A Task's short run (`agents.write`) works where the Task does,
