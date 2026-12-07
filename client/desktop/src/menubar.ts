@@ -21,8 +21,9 @@
  * says what the icon and the menu are for a line; tray.ts draws them.
  */
 import type { EngineStatus } from "@banda/contract"
-import type { Calls, Stand, Stands } from "@banda/contract/agents"
+import type { Calls, Stands } from "@banda/contract/agents"
 import { saidOf } from "@banda/contract/version"
+import { STAND_WORDS } from "@banda/ui/status"
 
 /** Whether Banda lives in the menu bar here, or in the tray: on macOS,
  * Linux and Windows. Not on a Linux window that is `headless`, with no
@@ -149,19 +150,9 @@ const CALL_WORDS: Record<Calls, string> = {
   held: "Waits for you",
 }
 
-/** Where a row stands, as its heading names it. `banda status` lists
- * only its Person's turn, work and a wait on a fact. */
-const STAND_WORDS: Record<Stand, string> = {
-  turn: "Your turn",
-  open: "Open",
-  working: "Working",
-  waits_on: "Waits on",
-  later: "Later",
-  archived: "Archive",
-}
-
 /** What a row says where it stands: why it calls its Person, else where
- * it stands. */
+ * it stands, as the window's headings name it. `banda status` lists only
+ * its Person's turn, work and a wait on a fact. */
 function wordOf({ stand, calls }: Stands): string {
   return calls ? CALL_WORDS[calls] : STAND_WORDS[stand]
 }
@@ -199,9 +190,10 @@ export function menuOf(
     items.push({ kind: "line", label: "Nothing runs" })
   } else if (agents) {
     let heading: string | undefined
-    // A row of another build's `banda status` may say where it stands
-    // in words of its own: it is left out.
-    for (const one of agents.threads.filter((row) => row.stands?.stand)) {
+    for (const one of agents.threads) {
+      // A row of another build's `banda status` may say where it stands
+      // in words of its own: it is left out.
+      if (!one.stands?.stand) continue
       // What waits on a fact, and not on its Person, goes last, under a
       // heading of its own (ADR 0168).
       const { stand } = one.stands
@@ -221,10 +213,9 @@ export function menuOf(
       }
       heading = now
       // What it waits on, as its row in the sidebar says it: "#595".
+      const word = wordOf(one.stands)
       const state =
-        stand === "waits_on" && one.calls
-          ? `${wordOf(one.stands)} ${cut(one.calls)}`
-          : wordOf(one.stands)
+        stand === "waits_on" && one.calls ? `${word} ${cut(one.calls)}` : word
       items.push({
         kind: "thread",
         ...(mac

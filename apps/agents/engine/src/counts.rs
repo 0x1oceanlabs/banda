@@ -242,7 +242,8 @@ mod tests {
     use banda_kernel::AgentId;
     use serde_json::json;
 
-    /// `apps/agents/counted.json`: what each Thread counts as, which the
+    /// `apps/agents/counted.json`: where each Thread stands as the bar
+    /// counts it, which the
     /// window's rule gives too.
     #[derive(Deserialize)]
     struct Cases {
@@ -272,23 +273,8 @@ mod tests {
         }
     }
 
-    /// Its Person's turn, for `why`.
-    fn calls(why: Calls) -> Stands {
-        Stands {
-            stand: Stand::Turn,
-            calls: Some(why),
-        }
-    }
-
-    const WORKING: Stands = Stands {
-        stand: Stand::Working,
-        calls: None,
-    };
-
-    const WAITS_ON: Stands = Stands {
-        stand: Stand::WaitsOn,
-        calls: None,
-    };
+    const WORKING: Stands = Stands::at(Stand::Working);
+    const WAITS_ON: Stands = Stands::at(Stand::WaitsOn);
 
     fn thread(title: &str, updated_at: i64) -> ListedThread {
         ListedThread {
@@ -375,8 +361,8 @@ mod tests {
         assert_eq!(
             rows,
             [
-                ("New Task", "banda", calls(Calls::Failed)),
-                ("Fix the bar", "banda", calls(Calls::Done)),
+                ("New Task", "banda", Stands::turn(Calls::Failed)),
+                ("Fix the bar", "banda", Stands::turn(Calls::Done)),
                 ("Earlier work", "No Project", WORKING),
                 ("Port the menu", "banda", WORKING),
             ]
@@ -412,7 +398,7 @@ mod tests {
                 title: "Fix the bar".into(),
                 project,
                 project_name: "banda".into(),
-                stands: calls(Calls::Asking),
+                stands: Stands::turn(Calls::Asking),
                 calls: None,
             }],
         };
@@ -465,7 +451,7 @@ mod tests {
         assert_eq!(
             rows,
             [
-                ("Done", calls(Calls::Done), None),
+                ("Done", Stands::turn(Calls::Done), None),
                 ("At work", WORKING, None),
                 ("Earlier wait", WAITS_ON, Some("#7")),
                 ("Later wait", WAITS_ON, Some("#7")),
@@ -486,7 +472,7 @@ mod tests {
         let mut planned = turn(thread("Planned", 10), TurnState::Done, 5);
         planned.thread.plan = vec![waits];
         // Unseen, its turn's end says it; at work, its work.
-        assert_eq!(counted(&planned, 20, true), Some(calls(Calls::Done)));
+        assert_eq!(counted(&planned, 20, true), Some(Stands::turn(Calls::Done)));
         let working = turn(planned.clone(), TurnState::Running, 15);
         assert_eq!(counted(&working, 20, true), Some(WORKING));
         // Seen, it is held, or rests where the file says not to hold it.
@@ -494,7 +480,7 @@ mod tests {
             seen: planned.latest.as_ref().map(|latest| latest.turn),
             ..planned
         };
-        assert_eq!(counted(&seen, 20, true), Some(calls(Calls::Held)));
+        assert_eq!(counted(&seen, 20, true), Some(Stands::turn(Calls::Held)));
         assert_eq!(counted(&seen, 20, false), None);
         // Not held, it waits on what it waits on (ADR 0168, decision 1).
         let mut waiting = seen.clone();
@@ -505,7 +491,7 @@ mod tests {
             since: 15,
         }];
         assert_eq!(counted(&waiting, 20, false), Some(WAITS_ON));
-        assert_eq!(counted(&waiting, 20, true), Some(calls(Calls::Held)));
+        assert_eq!(counted(&waiting, 20, true), Some(Stands::turn(Calls::Held)));
         let project = ProjectId::new();
         let projects = [ProjectThreads {
             project,
@@ -549,14 +535,14 @@ mod tests {
         let woken = put_off(thread("Woken", 100), later(2_000, Some(by_hand), None));
         let sleeps = put_off(thread("Sleeps", 100), later(2_000, None, None));
         let done = turn(thread("Done", 500), TurnState::Done, 400);
-        assert_eq!(counted(&woke, 1_000, true), Some(calls(Calls::Woke)));
+        assert_eq!(counted(&woke, 1_000, true), Some(Stands::turn(Calls::Woke)));
         assert_eq!(counted(&woke, 899, true), None, "asleep still");
         assert_eq!(counted(&seen, 1_000, true), None, "its Person saw it wake");
         assert_eq!(counted(&woken, 1_000, true), None, "its Person woke it");
         assert_eq!(counted(&sleeps, 1_000, true), None);
         assert_eq!(
             counted(&sleeps, 2_000, true),
-            Some(calls(Calls::Woke)),
+            Some(Stands::turn(Calls::Woke)),
             "its time came"
         );
         let running = turn(woke.clone(), TurnState::Running, 950);
@@ -574,7 +560,10 @@ mod tests {
             .collect();
         assert_eq!(
             rows,
-            [("Done", calls(Calls::Done)), ("Woke", calls(Calls::Woke))],
+            [
+                ("Done", Stands::turn(Calls::Done)),
+                ("Woke", Stands::turn(Calls::Woke))
+            ],
             "it waited from 900, when it woke, not from 100"
         );
         let AgentCounts {
@@ -591,7 +580,7 @@ mod tests {
             "in waiting alone"
         );
         assert_eq!(
-            json!(calls(Calls::Woke)),
+            json!(Stands::turn(Calls::Woke)),
             json!({ "stand": "turn", "calls": "woke" })
         );
     }

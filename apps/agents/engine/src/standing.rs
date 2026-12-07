@@ -77,6 +77,21 @@ pub struct Stands {
     pub calls: Option<Calls>,
 }
 
+impl Stands {
+    /// Its Person's turn, for `calls`.
+    pub const fn turn(calls: Calls) -> Stands {
+        Stands {
+            stand: Stand::Turn,
+            calls: Some(calls),
+        }
+    }
+
+    /// At `stand`, where nothing calls its Person.
+    pub const fn at(stand: Stand) -> Stands {
+        Stands { stand, calls: None }
+    }
+}
+
 /// Where a Task none was said of stands.
 const OPEN: Stands = Stands {
     stand: Stand::Open,
@@ -91,20 +106,19 @@ const OPEN: Stands = Stands {
 /// of these, it waits on what it waits on, if anything (ADR 0168,
 /// decision 1).
 pub fn stands(thread: &ListedThread, now: i64, holds: bool) -> Stands {
-    let at = |stand| Stands { stand, calls: None };
     if (thread.later.as_ref()).is_some_and(|later| asleep(later, now)) {
-        return at(Stand::Later);
+        return Stands::at(Stand::Later);
     }
     if thread.is_archived() {
-        return at(Stand::Archived);
+        return Stands::at(Stand::Archived);
     }
     if !thread.asking.is_empty() {
-        return turn(Calls::Asking);
+        return Stands::turn(Calls::Asking);
     }
     // A sub-agent at work after its turn ended keeps the Task at work
     // (ADR 0103, decision 19).
     if thread.works() {
-        return at(Stand::Working);
+        return Stands::at(Stand::Working);
     }
     let quiet = match thread.waits.is_empty() {
         true => Stand::Open,
@@ -112,14 +126,7 @@ pub fn stands(thread: &ListedThread, now: i64, holds: bool) -> Stands {
     };
     (ended(thread).or_else(|| woke_at(thread, now).map(|_| Calls::Woke)))
         .or_else(|| (holds && plans::waits(&thread.thread.plan).is_some()).then_some(Calls::Held))
-        .map_or(at(quiet), turn)
-}
-
-fn turn(calls: Calls) -> Stands {
-    Stands {
-        stand: Stand::Turn,
-        calls: Some(calls),
-    }
+        .map_or(Stands::at(quiet), Stands::turn)
 }
 
 /// What `thread`'s latest turn that ended calls its Person for, while

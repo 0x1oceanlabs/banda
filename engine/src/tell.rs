@@ -134,18 +134,7 @@ mod tests {
     use banda_agents::counts::Stand;
     use banda_kernel::ProjectId;
 
-    /// Its Person's turn, for `why`.
-    fn turn(why: Calls) -> Stands {
-        Stands {
-            stand: Stand::Turn,
-            calls: Some(why),
-        }
-    }
-
-    const WORKING: Stands = Stands {
-        stand: Stand::Working,
-        calls: None,
-    };
+    const WORKING: Stands = Stands::at(Stand::Working);
 
     fn thread(stands: Stands, calls: Option<&str>) -> CountedThread {
         CountedThread {
@@ -161,7 +150,7 @@ mod tests {
     #[test]
     fn a_push_says_the_thread_what_happened_and_where() {
         let asks = thread(
-            turn(Calls::Asking),
+            Stands::turn(Calls::Asking),
             Some("Keep the old rows, or drop them?"),
         );
         let said = pushed(&asks, Some("arc")).unwrap();
@@ -178,20 +167,24 @@ mod tests {
         assert_eq!(went["pane"]["args"]["thread"], asks.thread.to_string());
         assert_eq!(went["pane"]["args"]["title"], "Deploy docs");
 
-        let done = pushed(&thread(turn(Calls::Done), None), Some("devbox")).unwrap();
+        let done = pushed(&thread(Stands::turn(Calls::Done), None), Some("devbox")).unwrap();
         assert_eq!(done.body, "Done on devbox");
         // A machine with no name of its own says none.
-        let failed = pushed(&thread(turn(Calls::Failed), Some("Out of credit")), None).unwrap();
+        let failed = pushed(
+            &thread(Stands::turn(Calls::Failed), Some("Out of credit")),
+            None,
+        )
+        .unwrap();
         assert_eq!(failed.body, "Failed: Out of credit");
 
         assert!(pushed(&thread(WORKING, None), None).is_none());
-        assert!(pushed(&thread(turn(Calls::Woke), None), None).is_none());
+        assert!(pushed(&thread(Stands::turn(Calls::Woke), None), None).is_none());
     }
 
     #[test]
     fn a_thread_is_told_of_as_it_begins_to_call_and_not_while_it_goes_on() {
         let mut working = thread(WORKING, None);
-        let asking = thread(turn(Calls::Asking), Some("Yes?"));
+        let asking = thread(Stands::turn(Calls::Asking), Some("Yes?"));
         let known: HashMap<_, _> = [&working, &asking]
             .map(|thread| (thread.thread, thread.stands))
             .into();
@@ -200,8 +193,8 @@ mod tests {
         assert_eq!(began(&known, &same).count(), 0);
         // The one at work is done, and a new one fails; the one that
         // asked goes on asking.
-        working.stands = turn(Calls::Done);
-        let failed = thread(turn(Calls::Failed), None);
+        working.stands = Stands::turn(Calls::Done);
+        let failed = thread(Stands::turn(Calls::Failed), None);
         let now = [working.clone(), asking, failed.clone()];
         let told: Vec<_> = began(&known, &now).map(|thread| thread.thread).collect();
         assert_eq!(told, [working.thread, failed.thread]);
