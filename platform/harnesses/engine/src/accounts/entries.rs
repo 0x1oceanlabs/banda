@@ -193,6 +193,12 @@ pub(crate) fn own_folder(harness: &Harness, root: &Path) -> Option<PathBuf> {
     own.then_some(home)
 }
 
+/// The vendor's ID of the login `harness` was signed in as, where Banda
+/// kept it.
+fn holds(harness: &Harness) -> Option<&str> {
+    harness.login.as_ref().map(|kept| kept.id.as_str())
+}
+
 impl Harnesses {
     /// Whether removing this entry would reveal an Omarchy entry underneath.
     /// Built-in primary Accounts retain the normal settings reset behaviour.
@@ -226,6 +232,34 @@ impl Harnesses {
         let on = |h: &&Harness| h.enabled && h.retired.is_none() && h.sessions() == sessions;
         (list.iter().filter(on).find(|h| h.of.is_none()))
             .or_else(|| list.iter().find(on))
+            .cloned()
+    }
+
+    /// The entry that is on a Thread that ran on entry `id`, signed in as
+    /// `login`, on another machine goes on with here (ADR 0167, decision
+    /// 4): the one of its Harness signed in as the same login; else one of
+    /// its Harness, the entry of the same ID first, then the Harness
+    /// itself, then as the file lists them, one known to hold another
+    /// login last. Never one of another Harness.
+    pub fn matching(
+        &self,
+        sessions: &str,
+        id: &str,
+        login: Option<&super::Login>,
+    ) -> Option<Harness> {
+        let list = self.now();
+        let on: Vec<&Harness> = (list.iter())
+            .filter(|h| h.enabled && h.retired.is_none() && h.sessions() == sessions)
+            .collect();
+        if let Some(login) = login
+            && let Some(same) = on.iter().find(|h| holds(h) == Some(login.id.as_str()))
+        {
+            return Some((*same).clone());
+        }
+        let another =
+            |h: &Harness| login.is_some_and(|login| holds(h).is_some_and(|kept| kept != login.id));
+        (on.into_iter())
+            .min_by_key(|h| (another(h), h.id != id, h.of.is_some()))
             .cloned()
     }
 
@@ -285,6 +319,40 @@ mod tests {
 
     /// The border ADR 0167 draws: `list.rs` is what a Harness is and how it
     /// starts, and asks this module for what is an Account's.
+    #[test]
+    fn a_task_from_another_machine_goes_on_with_its_login_else_its_harness() {
+        let login = |id: &str| format!("login = {{ id = {id:?} }}\n");
+        let text = [
+            "[[harness]]\nid = \"claude\"\n".to_owned(),
+            format!(
+                "[[harness]]\nid = \"c2\"\nof = \"claude\"\n{}",
+                login("roma")
+            ),
+            format!(
+                "[[harness]]\nid = \"c3\"\nof = \"claude\"\n{}",
+                login("close")
+            ),
+            "[[harness]]\nid = \"codex\"\n".to_owned(),
+        ]
+        .concat();
+        let list = Harnesses::new(listed_in(Path::new("h"), &text).unwrap());
+        let said = |id: &str, login: Option<&str>| {
+            let login = login.map(|id| super::super::Login {
+                id: id.into(),
+                email: None,
+            });
+            (list.matching("claude", id, login.as_ref())).map(|h| h.id)
+        };
+        // Its login here under another ID, not the entry of its own ID.
+        assert_eq!(said("c2", Some("close")).as_deref(), Some("c3"));
+        // No entry holds its login: its own ID, unless that holds another.
+        assert_eq!(said("c3", Some("other")).as_deref(), Some("claude"));
+        assert_eq!(said("c2", None).as_deref(), Some("c2"));
+        // An ID this machine has not: the Harness itself.
+        assert_eq!(said("c9", None).as_deref(), Some("claude"));
+        assert_eq!(list.matching("gemini", "g", None), None);
+    }
+
     #[test]
     fn the_list_works_out_nothing_of_an_account_itself() {
         let list = include_str!("../list.rs");

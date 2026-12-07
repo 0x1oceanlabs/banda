@@ -65,13 +65,10 @@ fn session_of(rows: &ThreadRows) -> Option<String> {
 }
 
 /// The account a Thread that ran on `ran` on another machine goes on
-/// with here: the one of the same ID and Harness, else one of that
-/// Harness that is on.
+/// with here: the one signed in as its login, else one of its Harness
+/// ([`Harnesses::matching`], ADR 0167, decision 4).
 fn entry_here(harnesses: &Harnesses, ran: &Ran) -> Option<banda_harnesses::Harness> {
-    match harnesses.get(&ran.entry) {
-        Ok(same) if same.sessions() == ran.sessions => Some(same),
-        _ => harnesses.keeping(&ran.sessions),
-    }
+    harnesses.matching(&ran.sessions, &ran.entry, ran.login.as_ref())
 }
 
 /// How a move is carried and what its steps are asked: two machines
@@ -123,6 +120,12 @@ pub struct Ran {
     pub entry: String,
     pub sessions: String,
     pub name: String,
+    /// The login the entry was signed in as, where Banda kept it (ADR
+    /// 0158, decision 1): the machine it goes to takes its entry of the
+    /// same login. None from a Banda before.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub login: Option<banda_harnesses::accounts::Login>,
 }
 
 /// Which of a move's files a piece is of: the Thread's artefact, or the
@@ -388,6 +391,7 @@ fn ran(harnesses: &Harnesses, id: &str) -> Ran {
             entry: id.to_owned(),
             sessions: id.to_owned(),
             name: id.to_owned(),
+            login: None,
         };
     };
     let of = (entry.of.as_deref()).and_then(|of| harnesses.find(of));
@@ -395,6 +399,7 @@ fn ran(harnesses: &Harnesses, id: &str) -> Ran {
         entry: entry.id.clone(),
         sessions: entry.sessions().to_owned(),
         name: of.map_or_else(|| entry.name.clone(), |of| of.name),
+        login: entry.login.clone(),
     }
 }
 
