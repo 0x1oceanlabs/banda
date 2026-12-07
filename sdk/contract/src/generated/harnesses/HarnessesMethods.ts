@@ -53,7 +53,8 @@ sign_ins: CallMethod<Nothing, Array<AccountSignIn>>,
 /**
  * Keeps the login an Account's folder holds now as the one it was
  * signed in as, after another login was said there (ADR 0158,
- * decision 1). The Person's choice: no Agent's tool.
+ * decision 1). An Agent keeps it when its Person says so: what it
+ * kept is said in the answer, and another sign-in changes it.
  */
 keep_login: CommandMethod<OneHarness, AccountSignIn>, 
 /**

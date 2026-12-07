@@ -103,8 +103,9 @@ banda_kernel::methods! {
         call sign_ins(Nothing) -> Vec<AccountSignIn>, Read, tool "account_sign_ins";
         /// Keeps the login an Account's folder holds now as the one it was
         /// signed in as, after another login was said there (ADR 0158,
-        /// decision 1). The Person's choice: no Agent's tool.
-        command keep_login(OneHarness) -> AccountSignIn, Write;
+        /// decision 1). An Agent keeps it when its Person says so: what it
+        /// kept is said in the answer, and another sign-in changes it.
+        command keep_login(OneHarness) -> AccountSignIn, Write, tool "account_keep_login";
         /// Profile folders on this machine. A discovered folder is not proof
         /// of sign-in; no credentials are returned (ADR 0104).
         call account_profiles(Nothing) -> Vec<AccountProfile>, Read, tool "account_profiles";

@@ -1187,6 +1187,7 @@ fn an_agent_reaches_banda_through_banda_mcp() {
                 "list_task_pull_requests",
                 "accounts",
                 "account_sign_ins",
+                "account_keep_login",
                 "account_profiles",
                 "connect_account",
                 "account_status",
