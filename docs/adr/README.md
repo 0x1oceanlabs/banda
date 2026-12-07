@@ -60,8 +60,9 @@ The engine, its store, the contract, and where data lives.
 | ADR | It says | State | Note |
 | --- | --- | --- | --- |
 | [0001](0001-one-engine-a-small-kernel-and-modules.md) | One engine owns the work; a small kernel and modules; windows only show | **standing** | changed by 0005, 0026 (5), 0003 (7), 0082 (3, 8), 0062 (modules become Apps) |
-| [0002](0002-how-the-engine-writes-and-keeps-the-work.md) | How the engine writes and keeps the work | **standing** | decision 10 replaced by 0003; changed by 0082 (2), 0085 (6), 0003 (9), 0083 (1) |
+| [0002](0002-how-the-engine-writes-and-keeps-the-work.md) | How the engine writes and keeps the work | **standing** | decision 10 replaced by 0003; changed by 0082 (2), 0085 (6), 0003 (9), 0083 (1); 8 added to by 0171 (4) |
 | [0014](0014-the-contract-is-written-once-in-rust.md) | The contract is written once, in Rust | **standing** | changed by 0082 (1, call renamed query), 0062 (3), 0170 (3) |
+| [0171](0171-the-cli-is-drawn-from-the-methods-table-and-speaks-with-one-voice.md) | The CLI is drawn from the methods table, and speaks with one voice | **standing** | widens 0108 (3) to all of `banda`; adds to 0002 (8), 0014; plan #2412; nothing built |
 | [0026](0026-a-space-is-added-from-any-folder-as-a-project-is-in-t3-code.md) | A Space is added from any folder, as a project is in T3 Code | **standing** | Space renamed Project by 0069; lists follow kernel facts by 0127; Git URL (7) not built |
 | [0046](0046-a-thread-starts-in-no-space-and-may-become-one.md) | A Thread starts in No Space, and may become a Space | **standing** | decision 2's grouping replaced by 0053; named No Project since 0069 |
 | [0069](0069-a-space-is-called-a-project-and-the-person-archives-a-thread.md) | A Space is called a Project, and the Person archives a Thread | **standing** | decision 5 changed by 0096; Archive is a tab, not a shelf, by 0098 |
@@ -151,7 +152,7 @@ Threads, turns, Harnesses, accounts, and what an Agent may do.
 | [0103](0103-a-harness-s-sub-agents-work-in-their-thread-and-a-crew-shows-beside-it.md) | A Harness's sub-agents work in their Thread, and a Crew shows beside it | **standing** | built; Banda only shows sub-agents and Crews, stops none (amended inside) |
 | [0104](0104-agents-manage-accounts-through-the-engines-account-contract.md) | Agents manage Accounts through the engine's Account contract | **standing** | decision 4 and Delivery amended by 0108; discovery extended by 0105 (Omarchy) |
 | [0105](0105-omarchy-s-installed-harnesses-and-accounts-are-discovered.md) | Omarchy's installed Harnesses and Accounts are discovered | **standing** | decisions 1, 2, 5 amended by 0158 (not used in place); built; account IDs and the [omarchy] settings keys are kept on disk |
-| [0108](0108-an-account-has-one-door-on-its-own-machine.md) | An Account has one door, on its own machine | **standing** | amends 0104 decision 4; built as accounts/ in harnesses |
+| [0108](0108-an-account-has-one-door-on-its-own-machine.md) | An Account has one door, on its own machine | **standing** | amends 0104 decision 4; built as accounts/ in harnesses; 3 widened by 0171 |
 | [0109](0109-banda-sets-no-limits-on-agents-and-a-person-s-stop-always-ends.md) | Banda sets no limits on Agents, and a Person's Stop always ends | **standing** | decision 4, the Stop that ends after a minute, not built yet |
 | [0118](0118-a-new-thread-is-named-once-after-its-first-turn.md) | A new Thread is named once, after its first turn | done | amends 0077 decision 2 |
 | [0122](0122-an-agent-knows-which-machine-its-person-writes-from.md) | An Agent knows which machine its Person writes from | **standing** |  |
