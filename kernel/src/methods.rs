@@ -251,14 +251,12 @@ pub trait MethodTable {
     fn takes_list() -> Takes;
 }
 
-/// What a method takes: the JSON Schema of its parameters.
-pub type Taken = serde_json::Value;
-
-/// What each line of a table takes, by the line's name.
-pub type Takes = Vec<(&'static str, Taken)>;
+/// What each line of a table takes, by the line's name: the JSON Schema
+/// of its parameters.
+pub type Takes = Vec<(&'static str, serde_json::Value)>;
 
 /// A schema as a reader needs it, without the generator's notes.
-pub fn taken(mut schema: Schema) -> Taken {
+pub fn taken(mut schema: Schema) -> serde_json::Value {
     schema.remove("$schema");
     schema.remove("title");
     schema.to_value()
@@ -266,19 +264,19 @@ pub fn taken(mut schema: Schema) -> Taken {
 
 /// One of the kernel's own tables: the prefix a client calls its methods
 /// by, the TypeScript type it writes and its folder (`MethodTable`), its
-/// lines, and what each takes.
+/// lines, and what each takes, made when asked.
 pub type OwnTable = (
     &'static str,
     (&'static str, &'static str),
     Vec<Method>,
-    Takes,
+    fn() -> Takes,
 );
 
 /// The kernel's own tables, as the contract's list of methods has them
 /// first.
 pub fn own() -> Vec<OwnTable> {
     fn table<T: MethodTable>(prefix: &'static str) -> OwnTable {
-        (prefix, (T::TS, T::DIR), T::method_list(), T::takes_list())
+        (prefix, (T::TS, T::DIR), T::method_list(), T::takes_list)
     }
     vec![
         table::<crate::Kernel>("projects"),

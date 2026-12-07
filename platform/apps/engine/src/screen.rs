@@ -57,10 +57,7 @@ pub fn about(app: &Folder) -> String {
 
 /// The JSON Schema of [`Ask`], with the App's views named.
 pub fn schema(app: &Folder) -> Value {
-    let mut schema = schemars::schema_for!(Ask);
-    schema.remove("$schema");
-    schema.remove("title");
-    let mut schema = schema.to_value();
+    let mut schema = banda_kernel::methods::taken(schemars::schema_for!(Ask));
     let views: Vec<&str> = views(app).collect();
     schema["properties"]["view"]["enum"] = json!(views);
     schema

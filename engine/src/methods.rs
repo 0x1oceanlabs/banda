@@ -7,7 +7,7 @@
 
 use crate::Failure;
 use crate::modules;
-use banda_kernel::methods::Tool;
+use banda_kernel::methods::{Takes, Tool};
 use banda_kernel::{Method, Refusal};
 use serde_json::{Map, Value, json};
 use std::path::Path;
@@ -17,10 +17,23 @@ struct Known {
     /// `<module>.<method>`, as `banda call` takes it.
     method: String,
     line: Method,
+    /// Its tool, which an installed App's method takes its schema from.
     tool: Option<Tool>,
+    /// What each line of its table takes, made when asked: Banda's own
+    /// tables keep it.
+    takes: Option<fn() -> Takes>,
+}
+
+impl Known {
     /// The schema of what it takes: every line of Banda's own tables has
     /// one, and of an installed App's, a tool's.
-    takes: Option<Value>,
+    fn takes(&self) -> Option<Value> {
+        let Some(takes) = self.takes else {
+            return self.tool.as_ref().map(|tool| tool.schema.clone());
+        };
+        let mut takes = takes().into_iter();
+        takes.find_map(|(name, takes)| (name == self.line.name).then_some(takes))
+    }
 }
 
 /// Every method of the kernel's own, of Banda's parts, then of the Apps
@@ -28,27 +41,23 @@ struct Known {
 fn known(installed: Option<&Path>) -> Vec<Known> {
     // The kernel's own tables have no tool.
     let own = (banda_kernel::methods::own().into_iter())
-        .map(|(module, _, lines, _)| (module.to_owned(), lines, Vec::new()));
+        .map(|(module, _, lines, takes)| (module.to_owned(), lines, Vec::new(), Some(takes)));
     let parts = modules::tables();
     let apps = installed.map(modules::installed_tables).unwrap_or_default();
     let all = own.chain(parts).chain(apps);
-    let mut takes = modules::takes();
-    let mut known = Vec::new();
-    for (module, lines, tools) in all {
-        for line in lines {
+    all.flat_map(|(module, lines, tools, takes)| {
+        lines.into_iter().map(move |line| {
             let method = format!("{module}.{}", line.name);
             let tool = tools.iter().find(|tool| tool.method == method).cloned();
-            let of_tool = tool.as_ref().map(|tool| tool.schema.clone());
-            let takes = takes.remove(&method).or(of_tool);
-            known.push(Known {
+            Known {
                 method,
                 line,
                 tool,
                 takes,
-            });
-        }
-    }
-    known
+            }
+        })
+    })
+    .collect()
 }
 
 /// A word of the contract as it is written in JSON: `command`, `read`.
@@ -144,9 +153,9 @@ fn whole(known: &Known) -> Value {
     if let Some(tool) = &known.tool {
         said["tool"] = json!(tool.name);
     }
-    if let Some(takes) = &known.takes {
-        said["takes"] = takes.clone();
-        said["example"] = json!(example(&known.method, takes));
+    if let Some(takes) = known.takes() {
+        said["example"] = json!(example(&known.method, &takes));
+        said["takes"] = takes;
     }
     said
 }

@@ -16,7 +16,7 @@
 //! decision 2).
 
 use crate::apps::{APPS, MANIFEST, Part, WINDOW};
-use banda_kernel::methods::{Taken, Tool};
+use banda_kernel::methods::{Takes, Tool};
 use banda_kernel::{App, AppMethods, Method};
 use banda_look::keys::{Action, Scope};
 use serde::{Deserialize, Serialize};
@@ -192,36 +192,30 @@ pub fn installed(apps: &std::path::Path) -> Vec<Offer> {
     installed.list().into_iter().map(offer).collect()
 }
 
+/// One module's `methods!` table, as `banda methods` reads it: its name,
+/// its lines, its tools, and what each line takes, where the table keeps
+/// it.
+pub type Table = (String, Vec<Method>, Vec<Tool>, Option<fn() -> Takes>);
+
 /// Each engine part's `methods!` table: its module's name, its lines, and
-/// its tools by their names, for `banda methods`; what each line takes is
-/// in [`takes`].
-pub fn tables() -> Vec<(String, Vec<Method>, Vec<Tool>)> {
+/// its tools, and what each line takes, made when asked, for `banda
+/// methods`.
+pub fn tables() -> Vec<Table> {
     let table = |part: &Part| {
         let tools = part.tools.map(|tools| tools(part.id)).unwrap_or_default();
-        Some((part.id.to_owned(), (part.methods?)(), tools))
+        Some((part.id.to_owned(), (part.methods?)(), tools, part.takes))
     };
     APPS.iter().filter_map(table).collect()
 }
 
-/// What every method of Banda's own takes, by its whole name: the
-/// kernel's, then each part's.
-pub fn takes() -> std::collections::HashMap<String, Taken> {
-    let own = (banda_kernel::methods::own().into_iter()).map(|(module, .., takes)| (module, takes));
-    let parts = (APPS.iter()).filter_map(|part| Some((part.id, (part.takes?)())));
-    own.chain(parts)
-        .flat_map(|(module, takes)| {
-            (takes.into_iter()).map(move |(name, takes)| (format!("{module}.{name}"), takes))
-        })
-        .collect()
-}
-
 /// The same, of the Apps installed from a folder in `apps`.
-pub fn installed_tables(apps: &std::path::Path) -> Vec<(String, Vec<Method>, Vec<Tool>)> {
+pub fn installed_tables(apps: &std::path::Path) -> Vec<Table> {
     let installed = banda_apps::installed::Installed::in_folder(apps);
     let table = |banda_apps::installed::Install { app, tools, .. }| {
         let lines = banda_apps::served::described(&app, &tools);
         let tools = banda_apps::served::tools(&app, &tools);
-        (app.id, lines, tools)
+        // An App from a folder says what a tool of its takes alone.
+        (app.id, lines, tools, None)
     };
     installed.list().into_iter().map(table).collect()
 }
