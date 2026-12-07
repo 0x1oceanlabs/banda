@@ -191,13 +191,13 @@ pub async fn pack(
 /// and puts that so: a Copy that got none of the work is removed again.
 pub async fn unpack(project: &ModuleProject, ask: UnpackFolder) -> Result<UnpackedFolder, Refusal> {
     let Some(wanted) = ask.copy.clone() else {
-        let branch = unpack_into(project, None, ask).await?;
+        let branch = unpack_into(project, ask).await?;
         return Ok(UnpackedFolder { copy: None, branch });
     };
     let name = free_name(project, &wanted).await?;
     project.make_copy(&name).await?;
     let unpacked = match project.in_copy(&name) {
-        Ok(copy) => unpack_into(&copy, Some(&name), ask).await,
+        Ok(copy) => unpack_into(&copy, ask).await,
         Err(refusal) => Err(refusal),
     };
     match unpacked {
@@ -233,11 +233,10 @@ async fn free_name(project: &ModuleProject, wanted: &str) -> Result<String, Refu
     })
 }
 
-/// Puts `project`'s folder, its Copy `copy`'s when it is seen in one, as
-/// the folder the bundle comes from was, and answers the branch it is on.
+/// Puts `project`'s folder, its Copy's when it is seen in one, as the
+/// folder the bundle comes from was, and answers the branch it is on.
 async fn unpack_into(
     project: &ModuleProject,
-    copy: Option<&str>,
     UnpackFolder {
         id,
         thread,
@@ -293,18 +292,15 @@ async fn unpack_into(
     // this one's to take: it keeps the branch made with it, at the same
     // commit (ADR 0150, decision 1). That branch was made a moment ago,
     // from this folder's own base: it has no way of its own to keep.
-    let own = copy.map(crate::copy::branch_of);
+    let own = project.copy().and_then(|copy| copy.branch.as_deref());
     let mut branch = branch;
-    if let (Some(asked), Some(own)) = (&branch, &own)
+    if let (Some(asked), Some(own)) = (&branch, own)
         && asked != own
         && checked_out(&repo, asked).await?
     {
-        branch = Some(own.clone());
+        branch = Some(own.to_owned());
     }
-    if let Some(branch) = branch
-        .as_ref()
-        .filter(|branch| Some(*branch) != own.as_ref())
-    {
+    if let Some(branch) = branch.as_deref().filter(|branch| Some(*branch) != own) {
         went_another_way(&repo, branch, &head).await?;
     }
     let checkout = match &branch {
