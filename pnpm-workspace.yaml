@@ -43,7 +43,9 @@ ignoredOptionalDependencies:
 # "getting ready" row stayed below the screen, and a reply that took its
 # draft's place threw the Thread back to its first message (#713, #742).
 # A new anchor is now one it has not seen, wherever it lands. It goes once
-# @shadcn/react's message-scroller does the same.
+# @shadcn/react's message-scroller does the same. And it found the list's
+# end by reading every row's box at each change of the list: it reads the
+# last three, as a row reaches past the next by its margin at most (#2448).
 patchedDependencies:
   "@agentclientprotocol/codex-acp@2.5.0": platform/harnesses/adapters/patches/@agentclientprotocol__codex-acp@2.5.0.patch
   "@shadcn/react@0.3.1": client/ui/patches/@shadcn__react@0.3.1.patch
