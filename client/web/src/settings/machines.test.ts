@@ -509,7 +509,7 @@ test("a machine added says the devices it let in there, its window let in on the
     "Your 3 other devices reach harbor now: Roma's iPhone, arc and Safari."
   )
   expect(broughtWords("harbor", { ...none, sent: ["harbor"] })).toBe(
-    "harbor's window reaches your other machines now, as harbor."
+    "What was paired on harbor reaches your other machines now: harbor."
   )
   expect(
     broughtWords("harbor", {

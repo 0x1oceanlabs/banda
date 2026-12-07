@@ -152,6 +152,14 @@ proposed them.
   not yet reach each other's doors themselves: a device carries the
   entries.
 
+- _2026-12-07 (#2313, step 2, the window):_ the window is the device
+  that carries: a machine added in Settings and the machine the window
+  is on become one network, the one alone in its network joining the
+  other's, and a device allowed, invited or removed on one machine is
+  handed to the others of its network by the log, which fixes #2310
+  there. A machine removed in Settings stays in the network still: that
+  is the next step.
+
 ## Not decided here
 
 - How a machine that joins a network keeps what its own store recorded

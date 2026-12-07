@@ -3019,6 +3019,35 @@ test("Settings → Machines: this machine names itself, arc is renamed on arc, t
       .getByRole("group", { name: "Cloud 2", exact: true })
       .getByText("Bench window tests")
   ).toBeVisible()
+  // The two are one network now (ADR 0164): each has both machines and
+  // the same devices, and the window reaches arc still, as the device
+  // the network says it is.
+  const networkOf = (banda: (...args: string[]) => string) => {
+    const { machines, devices } = JSON.parse(banda("devices", "list")).ok as {
+      machines: { host_key: string }[]
+      devices: { id: string }[]
+    }
+    return {
+      machines: machines.map((one) => one.host_key),
+      devices: devices.map((one) => one.id).sort(),
+    }
+  }
+  const [onArc, onThis] = [arc.banda, window.banda]
+  await expect
+    .poll(() => {
+      const [there, here] = [networkOf(onArc), networkOf(onThis)]
+      return (
+        there.machines.length === 2 &&
+        JSON.stringify(there) === JSON.stringify(here)
+      )
+    })
+    .toBe(true)
+  await expect(header).toContainText("Cloud 2")
+  await expect(
+    sidebarOf(page)
+      .getByRole("group", { name: "Cloud 2", exact: true })
+      .getByText("Bench window tests")
+  ).toBeVisible()
 
   // Two acts at once in its row: a Test main holds, and an address
   // refused meanwhile. The refusal ends first and the Test runs on, so

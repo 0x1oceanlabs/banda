@@ -166,7 +166,7 @@ export function broughtWords(
     brought.length > 1 &&
       `Your ${brought.length} other devices reach ${name} now: ${named(brought)}.`,
     sent.length > 0 &&
-      `${name}'s window reaches your other machines now, as ${named(sent)}.`,
+      `What was paired on ${name} reaches your other machines now: ${named(sent)}.`,
     missed.length > 0 &&
       `${named(missed)} did not answer: ${name} and your devices there are not let in on each other.`,
     ...refused.map((one) => `Refused on ${one}`),
