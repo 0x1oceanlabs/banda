@@ -5,7 +5,8 @@
 # prompt and command (OSC 133): A as the prompt starts, B where what is
 # typed starts, C as a command runs (bash 4.4 and later: macOS's 3.2 has
 # no PS0, so there only prompts are marked), D with its status as it
-# ended.
+# ended. They go by the prompt command, the prompt and PS0, which ble.sh
+# runs and draws too.
 for _banda_rc in /etc/bash.bashrc /etc/bash/bashrc /etc/bashrc; do
   if [[ -r $_banda_rc ]]; then
     builtin source "$_banda_rc"
@@ -29,9 +30,25 @@ _banda_marks() {
   [[ ${PS0-} == *$'\e]133;C\a'* ]] || PS0=$'\e]133;C\a'"${PS0-}"
   return $status
 }
-if [[ $(builtin declare -p PROMPT_COMMAND 2>/dev/null) == "declare -a"* ]]; then
-  PROMPT_COMMAND=(_banda_status ${PROMPT_COMMAND[@]+"${PROMPT_COMMAND[@]}"} _banda_marks)
+# Adds the marks to the prompt command, where they are not there yet.
+_banda_add() {
+  [[ ${PROMPT_COMMAND[*]-} == *_banda_status* ]] && return
+  if [[ $(builtin declare -p PROMPT_COMMAND 2>/dev/null) == "declare -a"* ]]; then
+    PROMPT_COMMAND=(_banda_status ${PROMPT_COMMAND[@]+"${PROMPT_COMMAND[@]}"} _banda_marks)
+  else
+    # A line each: the Person's may end in `;` already.
+    PROMPT_COMMAND=_banda_status$'\n'"${PROMPT_COMMAND-}"$'\n'_banda_marks
+  fi
+}
+if [[ ${BLE_ATTACHED-} ]] && builtin type -t blehook >/dev/null; then
+  # ble.sh, attached as the Person's bashrc ended, keeps their prompt
+  # command and puts it back as each prompt comes, over what is set here.
+  # Its hook runs where theirs is back, before it runs.
+  blehook PRECMD+=_banda_add
+  # Its first prompt is drawn already: it draws it again, marked.
+  if builtin type -t ble/prompt/clear >/dev/null; then
+    ble/prompt/clear
+  fi
 else
-  # A line each: the Person's may end in `;` already.
-  PROMPT_COMMAND=_banda_status$'\n'"${PROMPT_COMMAND-}"$'\n'_banda_marks
+  _banda_add
 fi
