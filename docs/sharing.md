@@ -2,9 +2,9 @@
 
 # What Banda sends
 
-Banda sends nothing unless you turn it on, in the first run's question or in Settings → Sharing (ADR 0039). Then it sends these two events to PostHog in the US, and nothing else. Each is kept on your computer first, and Settings → Sharing → "Sent by Banda" shows its exact JSON. A Banda run from a checkout, CI and the tests never send, nor a run with `BANDA_SHARING=0`.
+Banda sends nothing unless you turn it on, in the first run's question or in Settings → Sharing (ADR 0039), or press Send on an issue with no GitHub to file it (ADR 0172). Then it sends these events to PostHog in the US, and nothing else. Each is kept on your computer first, and Settings → Sharing → "Sent by Banda" shows its exact JSON. A Banda run from a checkout, CI and the tests never send, nor a run with `BANDA_SHARING=0`.
 
-What never goes: a Task's title or words, prompts, answers, paths, addresses, a Project's name, git, the time of day, your IP.
+What never goes: a Task's title or words, prompts, answers, paths, addresses, a Project's name, git, the time of day, your IP; but what an issue says, you read and sent.
 
 ## Every event
 
@@ -121,5 +121,39 @@ An example:
     "workspaces": 3
   },
   "timestamp": "2026-11-03T00:00:00Z"
+}
+```
+
+## `issue`
+
+When you press **Send** on an issue your Agent drafted and there is no `gh` signed in to file it on GitHub: it goes to Banda's team instead, whatever is on, with a random ID of its own (ADR 0172).
+
+| Field | What it is |
+|---|---|
+| `properties.title` | The issue's title, as you sent it. |
+| `properties.body` | The issue's text, as you sent it. |
+| `properties.fingerprint` | The Problem it is about, or empty for an issue about none. |
+| `properties.comment_on` | The issue on GitHub it adds to, or `null` for a new one. |
+
+An example:
+
+```json
+{
+  "api_key": "phc_tf7tVXvPn4DyjtNhwGFYggUcKiyfS4ZWYbhgeBuCem7e",
+  "distinct_id": "<a random ID of its own>",
+  "event": "issue",
+  "properties": {
+    "$geoip_disable": true,
+    "$process_person_profile": false,
+    "body": "What was wanted: … What I met: … What would help: …\n\nDrafted by an Agent in Banda 0.2.0, linux",
+    "channel": "stable",
+    "comment_on": null,
+    "commit": "4f1c2d3e5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d",
+    "date": "2026-11-03",
+    "fingerprint": "",
+    "os": "linux",
+    "title": "banda call takes the params of another method and says nothing",
+    "version": "0.2.0"
+  }
 }
 ```

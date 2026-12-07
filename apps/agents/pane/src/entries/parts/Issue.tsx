@@ -72,9 +72,13 @@ function Draft({ engine, project, item, issue, openLink }: Props) {
         body,
         ...(comment_on !== undefined && { comment_on }),
       })
-      if (!sent.filed) await openToPaste(sent.url, body, comment_on, openLink)
-      const state = sent.filed ? "sent" : "opened"
-      const answer = { item, state, title, body, url: sent.url } as const
+      // With no GitHub, it went to Banda's team: sent, with nothing to
+      // open and no address (ADR 0172).
+      const state = sent.filed || sent.handed ? "sent" : "opened"
+      if (state === "opened")
+        await openToPaste(sent.url, body, comment_on, openLink)
+      const url = sent.handed ? undefined : sent.url
+      const answer = { item, state, title, body, ...(url && { url }) } as const
       await engine.command("agents.answer_issue", answer, project)
     })
   const cancel = () =>
@@ -173,6 +177,7 @@ export function asks(issue: Pick<IssueBody, "fingerprint" | "comment_on">) {
 function said(issue: IssueBody): string {
   switch (issue.state) {
     case "sent": {
+      if (!issue.url) return "Sent to Banda's team"
       if (issue.comment_on !== undefined)
         return `Added to issue #${issue.comment_on}`
       const number = issue.url && /\/issues\/(\d+)/.exec(issue.url)?.[1]
@@ -190,7 +195,9 @@ function Answered({ issue }: { issue: IssueBody }) {
   return (
     <Trace>
       <TraceLine>
-        <TraceIcon>{issue.url ? <CheckIcon /> : <XIcon />}</TraceIcon>
+        <TraceIcon>
+          {issue.state === "cancelled" ? <XIcon /> : <CheckIcon />}
+        </TraceIcon>
         <TraceTitle>
           {issue.url ? (
             <a

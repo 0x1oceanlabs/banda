@@ -237,3 +237,56 @@ async fn a_problem_that_breaks_again_on_another_day_says_so_once() {
     assert_eq!(kinds, ["recorded", "again"]);
     assert_eq!(events[1].payload["times"], 3);
 }
+
+/// With no GitHub to file it, an issue goes to Banda's team as a fact the
+/// `sharing` module hears (its own tests send it); a Banda that never
+/// sends answers GitHub's page instead (ADR 0172).
+#[cfg(unix)]
+#[tokio::test]
+async fn with_no_github_an_issue_is_handed_unless_this_banda_never_sends() {
+    use std::os::unix::fs::PermissionsExt as _;
+    for hands in [true, false] {
+        let root = tempfile::tempdir().unwrap();
+        let gh = root.path().join("gh");
+        std::fs::write(&gh, "#!/bin/sh\nexit 1\n").unwrap();
+        std::fs::set_permissions(&gh, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let owner = PersonId::new();
+        let problems = Problems::new(
+            root.path().join("state/problems"),
+            root.path().join("state/logs"),
+        )
+        .gh(gh)
+        .hands(hands);
+        let kernel = Kernel::builder(
+            root.path().join("projects"),
+            root.path().join("data"),
+            owner,
+        )
+        .machine(root.path().join("state/machine"))
+        .module(problems)
+        .open()
+        .await
+        .unwrap();
+        let issue = json!({ "title": "Add a machine", "body": "## What I asked for" });
+        let person = Participant::Person(owner);
+        let sent = kernel
+            .call(
+                person,
+                "problems.send_issue",
+                None,
+                Some(CommandId::new()),
+                issue,
+            )
+            .await
+            .unwrap();
+        assert_eq!(sent["filed"], false);
+        assert_eq!(sent["handed"].as_bool().unwrap_or(false), hands);
+        assert!(
+            sent["url"]
+                .as_str()
+                .unwrap()
+                .contains("/issues/new?template=idea.yml"),
+            "{sent}"
+        );
+    }
+}

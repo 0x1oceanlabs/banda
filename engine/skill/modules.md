@@ -318,7 +318,7 @@ What an Agent in a Task may call as a tool of `banda mcp`:
 
 ## Sharing (`sharing`)
 
-The one part of Banda that sends anything anywhere (ADR 0039, decision 4): problem reports and usage counts, each only while the Person turned it on, and each kept here first, as it goes.
+The one part of Banda that sends anything anywhere (ADR 0039, decision 4): problem reports and usage counts, each only while the Person turned it on, and an issue the Person sent with no GitHub to file it (ADR 0172); each kept here first, as it goes.
 
 Its settings: `sharing.toml`.
 

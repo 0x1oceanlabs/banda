@@ -23,6 +23,24 @@ pub struct Banda {
 }
 
 impl Banda {
+    /// The event `name` sent with the random `id`: what every event
+    /// carries (`events.rs`'s `ALL`), with `own`'s properties beside it.
+    pub fn event(&self, name: &str, id: &str, own: Value) -> Value {
+        let mut properties = json!({
+            "$process_person_profile": false,
+            "$geoip_disable": true,
+            "version": self.version,
+            "commit": self.built.map(|(commit, _)| commit),
+            "date": self.built.map(|(_, date)| date),
+            "channel": self.channel,
+            "os": self.os,
+        });
+        if let (Some(all), Value::Object(own)) = (properties.as_object_mut(), own) {
+            all.extend(own);
+        }
+        json!({ "api_key": TOKEN, "event": name, "distinct_id": id, "properties": properties })
+    }
+
     /// This Banda, of `channel`.
     pub fn this(channel: &'static str) -> Self {
         Self {
@@ -37,28 +55,17 @@ impl Banda {
 /// `problem` as `$exception`, sent with the random `id`.
 pub fn exception(problem: &Problem, id: &str, banda: &Banda) -> Value {
     let frames: Vec<Value> = problem.frames.iter().map(frame).collect();
-    json!({
-        "api_key": TOKEN,
-        "event": "$exception",
-        "distinct_id": id,
-        "properties": {
-            "$process_person_profile": false,
-            "$geoip_disable": true,
-            "$exception_fingerprint": problem.fingerprint,
-            "$exception_list": [{
-                "type": problem.kind,
-                "value": problem.message,
-                "mechanism": { "handled": false, "synthetic": false },
-                "stacktrace": { "type": "raw", "frames": frames },
-            }],
-            "source": problem.source,
-            "version": banda.version,
-            "commit": banda.built.map(|(commit, _)| commit),
-            "date": banda.built.map(|(_, date)| date),
-            "channel": banda.channel,
-            "os": banda.os,
-        },
-    })
+    let own = json!({
+        "$exception_fingerprint": problem.fingerprint,
+        "$exception_list": [{
+            "type": problem.kind,
+            "value": problem.message,
+            "mechanism": { "handled": false, "synthetic": false },
+            "stacktrace": { "type": "raw", "frames": frames },
+        }],
+        "source": problem.source,
+    });
+    banda.event("$exception", id, own)
 }
 
 /// What `$exception` is about, in a few words, for "Sent by Banda".

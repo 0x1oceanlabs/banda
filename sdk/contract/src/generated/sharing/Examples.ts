@@ -3,4 +3,4 @@
 /**
  * An example of each event, exactly as it goes.
  */
-export type Examples = { exception: unknown, day: unknown, };
+export type Examples = { exception: unknown, day: unknown, issue: unknown, };

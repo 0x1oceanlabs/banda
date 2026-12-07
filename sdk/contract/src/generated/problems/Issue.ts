@@ -2,7 +2,8 @@
 
 /**
  * An issue as the Person sends it: about a Problem, or about none, with
- * an empty fingerprint.
+ * an empty fingerprint. It is also the fact `issue.handed`, which the
+ * `sharing` module hears (ADR 0172).
  */
 export type Issue = { 
 /**

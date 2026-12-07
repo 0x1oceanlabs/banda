@@ -11,7 +11,7 @@
 //! on for the whole of is counted, and one in which nothing was counted
 //! makes no event.
 
-use crate::exception::{Banda, TOKEN};
+use crate::exception::Banda;
 use banda_kernel::{DeviceId, Error, Event, EventFilter, ModuleProject, Refusal, Tally};
 use banda_workspaces::model::{Arrangement, PaneId, panes};
 use serde::Deserialize;
@@ -230,30 +230,20 @@ pub fn day(day: i64, counts: &Counts, locale: Option<&str>, id: &str, banda: &Ba
     let country = locale
         .and_then(|l| l.split_once('_'))
         .map(|(_, country)| country);
-    json!({
-        "api_key": TOKEN,
-        "event": "day",
-        "distinct_id": id,
-        // Its day's midnight: when it went says nothing.
-        "timestamp": format!("{date}T00:00:00Z"),
-        "properties": {
-            "$process_person_profile": false,
-            "$geoip_disable": true,
-            "day": date,
-            "version": banda.version,
-            "commit": banda.built.map(|(commit, _)| commit),
-            "date": banda.built.map(|(_, date)| date),
-            "channel": banda.channel,
-            "os": banda.os,
-            "locale": locale,
-            "country": country,
-            "threads": counts.threads,
-            "turns": counts.turns,
-            "panes": counts.panes,
-            "projects": counts.projects,
-            "workspaces": counts.workspaces,
-        },
-    })
+    let own = json!({
+        "day": date,
+        "locale": locale,
+        "country": country,
+        "threads": counts.threads,
+        "turns": counts.turns,
+        "panes": counts.panes,
+        "projects": counts.projects,
+        "workspaces": counts.workspaces,
+    });
+    let mut day = banda.event("day", id, own);
+    // Its day's midnight: when it went says nothing.
+    day["timestamp"] = json!(format!("{date}T00:00:00Z"));
+    day
 }
 
 /// What `day` is about, in a few words, for "Sent by Banda".
