@@ -18,6 +18,12 @@ PR.
   one menu of accounts (`WhoMenu`) serves the Message box and the phrase.
   Its "how", `useHow`, is the account page's Starts with too.
 
+- **Another App writes into a Task's composer by Banda's verb**
+  `draft.message@1` (ADR 0157), which `agents.task.draft` answers: the
+  words go before the draft kept for the Task (`composer/drafts.ts`), or
+  of a New Task, and its Pane opens. Nothing is sent: the Person reads and
+  sends, as for pulls' "Fix with the Agent" (ADR 0154, decision 5).
+
 - **A Thread works in its Project's folder, or in a Copy of its own**
   (ADR 0145). `agents.send` with `copy: true` starts a new Task in a Copy
   the engine makes for it first (`ModuleProject::make_copy`), named by the

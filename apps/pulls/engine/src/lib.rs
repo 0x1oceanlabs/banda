@@ -234,6 +234,17 @@ impl Pulls {
         let pull = pull_of(call.project(), &ask.pull).await?;
         let now = banda_kernel::now_ms();
         match github::page(&self.gh, &pull, now).await {
+            Ok(Some(page)) if page.next.agent.is_some() => {
+                // Where an Agent's work goes; the page reads without it.
+                let linked = pull.clone();
+                let task = call
+                    .project()
+                    .read(move |sql| Ok(reader::task_of(&store::links(sql)?, &linked)))
+                    .await
+                    .ok()
+                    .flatten();
+                Ok(Page { task, ..page })
+            }
             Ok(Some(page)) => Ok(page),
             Ok(None) => Err(Refusal::not_found(format!(
                 "GitHub has no pull request #{} in {}.",

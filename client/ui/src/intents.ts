@@ -30,6 +30,14 @@ export const INTENTS = {
       place: "drawer: it opens in the drawer, in place of what the drawer held",
     }),
   },
+  "draft.message@1": {
+    asks: "Words in a Task's composer, for the Person to read and send",
+    args: takes({
+      project: "the Project of the Task",
+      task: "the Task they are written to; none for a New Task",
+      text: "the words, put before what its composer holds",
+    }),
+  },
 } satisfies { [verb: string]: Intent }
 
 /** A verb of Banda's, by its name. */

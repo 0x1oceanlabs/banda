@@ -21,6 +21,9 @@ export const threadPane = definePane<ThreadArgs>({
   // The Copy it works in, after its title (ADR 0145, decision 10).
   detail: (args) => args.worksIn ?? null,
   shows: (args) => args.thread,
+  // A started Task is the same Pane whatever its header says now, as a
+  // Show or an App's draft finds it; a new one is its args.
+  identity: (args) => args.thread ?? args,
   // What opens beside it by a gesture is in its Copy (ADR 0145).
   copy: (args) => args.worksIn ?? null,
   icon: MessageSquareIcon,

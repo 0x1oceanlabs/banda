@@ -20,6 +20,18 @@ export const textOf = (args: Args | undefined, key: string) => {
   return typeof value === "string" ? value : undefined
 }
 
+/** Shows Task `thread` of `project`: its Pane where one is, else a new
+ * one, on the machine its Project is on, as the directory places it. */
+export function showTask(
+  window: WindowApi,
+  project: string,
+  thread: string,
+  harness = ""
+): void {
+  const pane = paneOf(threadPane, { thread, harness, title: "" })
+  window.open(pane, project as ProjectId, { again: false })
+}
+
 /**
  * Sends `what`, by `send`, to the machine whose Thread in `project` it is
  * about. A machine the Window does not reach now refuses it at once, and
@@ -83,14 +95,7 @@ export const answering: Action[] = [
       const [project, thread, harness] = ["project", "thread", "harness"].map(
         (key) => textOf(args, key)
       )
-      if (!project || !thread) return
-      const pane = paneOf(threadPane, {
-        thread,
-        harness: harness ?? "",
-        title: "",
-      })
-      // On the machine its Project is on, as the directory places it.
-      window.open(pane, project as ProjectId, { again: false })
+      if (project && thread) showTask(window, project, thread, harness)
     },
   },
 ]

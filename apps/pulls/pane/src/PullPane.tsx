@@ -19,7 +19,7 @@ import { useRead } from "@banda/ui/hooks/use-read"
 import { useNow } from "@banda/ui/hooks/use-now"
 import { MINUTE, short } from "@banda/ui/lib/words"
 import { definePane, paneOf, type PaneProps } from "@banda/ui/pane"
-import { CommentField, PullFoot, type Act } from "./PullFoot"
+import { type AskAgent, CommentField, PullFoot, type Act } from "./PullFoot"
 import { PullChecks } from "./PullChecks"
 import { readPull } from "./reads"
 import type { ProjectId } from "@banda/contract"
@@ -44,6 +44,9 @@ export function numberOf(address: string): string {
   const number = /\/pull\/(\d+)/.exec(address)?.[1]
   return number ? `#${number}` : address
 }
+
+/** Banda's verb that writes words into a Task's composer. */
+const DRAFT = "draft.message@1"
 
 /** A pull request's page on GitHub, or one of its tabs. */
 const PULL = /^\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)(\/|$)/
@@ -141,6 +144,13 @@ function PullPane({
     },
     [engine, project, args.pull]
   )
+  // An Agent's work goes to a Task's composer by Banda's verb, naming no
+  // App (ADR 0157); where nothing answers it, the foot offers none.
+  const ask: AskAgent | undefined =
+    run && (runs?.(DRAFT).runs ?? true)
+      ? (text, task) =>
+          run(DRAFT, { project, text, ...(task !== undefined && { task }) })
+      : undefined
   const title = page.state === "ready" ? page.value.snapshot.title : null
   // The header says its title once it is read.
   useEffect(() => {
@@ -165,6 +175,7 @@ function PullPane({
         now={minute}
         open={open}
         act={act}
+        ask={ask}
         tab={tab}
         setTab={setTab}
       />
@@ -180,6 +191,7 @@ function Shown({
   now,
   open,
   act,
+  ask,
   tab,
   setTab,
 }: {
@@ -187,6 +199,7 @@ function Shown({
   now: number
   open: (address: string, outside: boolean) => void
   act: Act
+  ask?: AskAgent
   tab: Tab
   setTab: (tab: Tab) => void
 }) {
@@ -288,7 +301,7 @@ function Shown({
           <PullChecks checks={page.checks ?? []} now={now} open={open} />
         </TabsContent>
       </Tabs>
-      <PullFoot page={page} act={act} open={open} />
+      <PullFoot page={page} act={act} open={open} ask={ask} />
     </div>
   )
 }

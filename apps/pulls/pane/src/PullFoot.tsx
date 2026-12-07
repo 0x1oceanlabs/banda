@@ -5,7 +5,7 @@
  * Person's alone, with their own GitHub sign-in: an Agent has no tool for
  * any. A merge and a close ask once more; then the Pane reads it again.
  */
-import type { Page, Step, Way } from "@banda/contract/pulls"
+import type { Page, Step, Way, Work } from "@banda/contract/pulls"
 import { Button } from "@banda/ui/components/button"
 import {
   AlertDialog,
@@ -70,6 +70,17 @@ const LANDS: Record<Way, (page: Page) => string> = {
   merge: () => "with a merge commit.",
 }
 
+/** What an Agent is asked for, as its button says it. */
+const WORK: Record<Work, string> = {
+  fix: "Fix with the Agent",
+  resolve: "Resolve with the Agent",
+  answer: "Answer with the Agent",
+}
+
+/** Writes `text` into the composer of `task`, or of a New Task: the
+ * Person sends it. */
+export type AskAgent = (text: string, task?: string) => void
+
 /** The steps that ask once more before they are taken. */
 const asks = (step: Step) => step.kind === "merge" || step.kind === "close"
 
@@ -77,10 +88,13 @@ export function PullFoot({
   page,
   act,
   open,
+  ask,
 }: {
   page: Page
   act: Act
   open: (address: string, outside: boolean) => void
+  /** None where nothing in the window writes to a Task. */
+  ask?: AskAgent
 }) {
   const [busy, setBusy] = useState(false)
   // A refusal says itself until the page is read again.
@@ -112,6 +126,8 @@ export function PullFoot({
       ? page.ways.map((way) => ({ way, step: { ...next, way } }))
       : []
   const more = page.more ?? []
+  // An older engine, as another machine's, says no Agent's work.
+  const work = ask && page.next.agent
   return (
     <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t px-3 py-2.5">
       <span
@@ -121,6 +137,15 @@ export function PullFoot({
         {refused ?? page.next.why}
       </span>
       <span className="ml-auto flex items-center gap-1">
+        {work && (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => ask(work.words, page.task)}
+          >
+            {WORK[work.kind]}
+          </Button>
+        )}
         {next && (
           <span className="flex items-center gap-px">
             <Button

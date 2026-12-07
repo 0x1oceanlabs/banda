@@ -55,6 +55,32 @@
       ]
     },
     {
+      "id": "agents.task.draft",
+      "title": "Write a message in a Task",
+      "section": "Tasks",
+      "keys": [],
+      "unlisted": true,
+      "args": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "the Project of the Task"
+          },
+          "task": {
+            "type": "string",
+            "description": "the Task they are written to; none for a New Task"
+          },
+          "text": {
+            "type": "string",
+            "description": "the words, put before what its composer holds"
+          }
+        },
+        "additionalProperties": false
+      },
+      "runsAsPerson": true
+    },
+    {
       "id": "agents.answer",
       "title": "Answer a Question",
       "section": "Tasks",
