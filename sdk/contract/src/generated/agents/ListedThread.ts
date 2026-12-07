@@ -8,10 +8,12 @@ import type { CrewEnded } from "./CrewEnded";
 import type { Doing } from "./Doing";
 import type { Later } from "./Later";
 import type { LatestTurn } from "./LatestTurn";
+import type { Stands } from "./Stands";
 import type { Subagents } from "./Subagents";
 import type { TaskStep } from "./TaskStep";
 import type { ThreadId } from "./ThreadId";
 import type { TurnId } from "./TurnId";
+import type { WaitsOn } from "./WaitsOn";
 
 /**
  * A Thread as a list shows it: what it is, and where its work stands. A
@@ -42,6 +44,12 @@ asking: Array<Asking>,
  * to do. A list shows its first line.
  */
 message?: string, 
+/**
+ * What it waits on (ADR 0159), the first set first: news of each is
+ * told its Agent. With nothing that calls its Person, it stands
+ * Waits on (ADR 0168).
+ */
+waits?: Array<WaitsOn>, 
 /**
  * Its latest Later (ADR 0074), asleep or woken.
  */
@@ -82,7 +90,13 @@ crew?: CrewBrief,
  * decision 33): what its call says, "Crew audit-routes finished · 2
  * failed". None for a turn that went on from none.
  */
-crew_ended?: CrewEnded, id: ThreadId, 
+crew_ended?: CrewEnded, 
+/**
+ * Where it stands for its Person and what of it calls them, as the
+ * engine says it at the time it was listed (ADR 0169): `thread.stands`
+ * says each change after. None from an engine that does not say it.
+ */
+stands?: Stands, id: ThreadId, 
 /**
  * The Harness it runs on, by its ID in the Harness list; chosen when
  * it starts, it stays (ADR 0006). Empty for a Thread from before

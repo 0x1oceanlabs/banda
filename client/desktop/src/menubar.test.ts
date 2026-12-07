@@ -42,6 +42,7 @@ const running = (...threads: CountedThread[]): EngineStatus => {
       failed: of("failed"),
       done: of("done"),
       waiting: asking + of("done") + of("woke"),
+      waits_on: of("waits_on"),
       threads,
     },
   }
@@ -141,7 +142,14 @@ describe("the menu bar icon (ADR 0086, decision 4)", () => {
 
   it("has every icon it names drawn, at 1x and 2x (icons/menu-bar/draw.mjs)", () => {
     const signs: Sign[] = ["rest", "working", "asking", "done", "asleep"]
-    const states: CountedAs[] = ["working", "asking", "failed", "done", "woke"]
+    const states: CountedAs[] = [
+      "working",
+      "asking",
+      "failed",
+      "done",
+      "woke",
+      "waits_on",
+    ]
     const files = [
       ...signs.flatMap((sign) => [
         iconOf(sign, false, "darwin"),

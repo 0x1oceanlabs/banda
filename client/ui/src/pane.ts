@@ -389,6 +389,11 @@ export type Listed = {
    * such a Task theirs (ADR 0163, decision 6): it stands in Your turn
    * after they saw it too, and calls no one. */
   held?: true
+  /** What it waits on, when it may stand Waits on (ADR 0168): a fact
+   * Banda watches for its Agent, by the label its row says, "#595", and
+   * since when. None for one that waits on nothing, or that a step of
+   * its Plan or a failed turn keeps its Person's. */
+  waitsOn?: readonly { label: string; since: number }[]
   /** The pull requests it links, the most urgent first, as the pulls App
    * lists them (ADR 0076): its card shows them on line 2's right (ADR
    * 0098, decision 8). The App's item on a Thread carries them, and the

@@ -422,6 +422,23 @@ PR.
   runs; its prompt is the line and whose words they are. News that comes
   while that turn waits joins it as a notice, and after ten such turns in
   a row, with no message of the Person's between, the news is only shown.
+- **A Task that only waits stands Waits on, and calls no one** (ADR
+  0168). While no turn of it runs, nothing calls its Person and it waits
+  on a fact, `counted` says `CountedAs::WaitsOn`: no notice, no push, and
+  `banda status` counts it apart (`waits_on`). A turn that ended Done is
+  silent only when it went into the wait (`LatestTurn.into_wait`,
+  `waits::into_wait`): a turn the Person did not open, or one a wait was
+  set after it began, while the Task waits still or the news that ends
+  the wait is in its queue. A turn the Person opened in a Task that
+  waited already, or wrote into, calls as Done, and once seen the Task
+  stands Waits on again; so does the tenth turn in a row Banda opened.
+  Where it stands is said in `standing.rs` (ADR 0169), which `counted`
+  reads.
+  The App that asks for a wait may give its `label` ("#2365"); a wait on
+  a Task says that Task's title. The list entry carries them
+  (`ListedThread.waits`), and the window reads its list again on
+  `wait.set` and `wait.ended`; `counted.json` holds the rule's cases for
+  the engine and the window.
 - **A Thread has settings: a mode, Plan, and the Harness's options.** The
   modes are Supervised, Auto-accept edits, Auto and Full access. Only a Person changes them, under the message box
   (`agents.configure`, which needs the Decide right): how freely an Agent
@@ -506,6 +523,24 @@ PR.
   wide: narrower than one that keeps them centred, they move left for
   it and keep their width (`DETAILS_BESIDE`, `--chat-left`). A Harness's own list of
   one turn is Steps, below.
+- **Where a Task stands.** Its Person's turn, open, at work, put off
+  until Later or archived, and why when it is their turn: it asks, it
+  failed, it is done, it woke, a step of its Plan waits (ADR 0169). One
+  module says it, `standing.rs`: `stands` is pure, the Task as listed,
+  the time and `agents.toml`'s `waits-in-inbox` in. The bar's counts
+  read it (`counts.rs`), a listed Task carries it (`stands`), and the
+  engine says each change by `thread.stands`: a listener (`watch`) hears
+  the facts that may move a Task and, once that change is kept, says
+  the Tasks it was about that stand elsewhere than the row's `stands`,
+  what it said last. After the change and not in it, so a command's own
+  facts stay its last, as a window that sent a mark waits for them; a
+  change of several facts says the Task once. It reads `agents.toml`
+  again at least once a minute, and looks at every Task as it starts
+  and as that setting changes. A Task none was ever said of is open; a
+  moved Task carries no `stands`, and is said again where it comes. The
+  window keeps the answer in its list and does not read it yet: its own
+  rule (`markOf`, `standOf` in `client/ui/src/status.ts`) stands until
+  step 4, with `counted.json` holding the two equal.
 - **An Agent's Steps** for its turn are one entry whose steps follow the
   Harness: each plan it sends replaces the steps, and an empty one clears
   them. A new turn's plan is a new entry. Codex in plan mode writes its

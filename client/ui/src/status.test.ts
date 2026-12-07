@@ -38,6 +38,18 @@ test.each<[string, Partial<Listed>, Stand]>([
   ["done, unseen", { mark: "done" }, "turn"],
   ["woke by its time", { later: { at: 0, until: 10 } }, "turn"],
   ["woke, seen", { later: { at: 0, until: 10, wokeSeen: true } }, "open"],
+  // ADR 0168: nothing calls, and its Agent waits on a fact.
+  ["waits on a fact", { waitsOn: [{ label: "#7", since: 0 }] }, "waits"],
+  [
+    "waits on a fact, done unseen",
+    { mark: "done", waitsOn: [{ label: "#7", since: 0 }] },
+    "turn",
+  ],
+  [
+    "waits on a fact, put off",
+    { waitsOn: [{ label: "#7", since: 0 }], later: { at: 0, until: 1e3 } },
+    "later",
+  ],
   ["woken by hand", { later: { at: 0, woke: { at: 5, by: "woken" } } }, "open"],
   [
     "asks, put off by its Person",

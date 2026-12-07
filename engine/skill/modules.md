@@ -216,7 +216,7 @@ Its methods, `banda call bytes.<method>`: `issue`.
 
 The devices this machine lets in at its door, and the host key it proves itself to them by (ADR 0124): a desktop's window, a browser, a phone or a CLI on another machine, each by a key of its own that never leaves it. Only the Person pairs or removes one, and a device removed loses its sessions at once.
 
-Its methods, `banda call devices.<method>`: `list`, `add`, `remove`, `asking`, `allow`, `refuse`, `serving`, `nearby`, `invite`, `hand`, `machines`, `expect`, `leave`, `push_to`, `push_try`, `front`, `elsewhere`.
+Its methods, `banda call devices.<method>`: `list`, `add`, `remove`, `log`, `admit`, `join`, `take`, `remove_machine`, `asking`, `allow`, `refuse`, `serving`, `nearby`, `invite`, `hand`, `machines`, `expect`, `leave`, `push_to`, `push_try`, `front`, `elsewhere`.
 
 ## Harnesses (`harnesses`)
 
@@ -238,6 +238,7 @@ What an Agent in a Task may call as a tool of `banda mcp`:
 
 - `accounts`: The Harnesses this computer can start.
 - `account_sign_ins`: Who each Account is signed in as and when its sign-in ends, read from its Harness's own files: no Harness starts, no network is asked and no credential is returned (ADR 0158).
+- `account_keep_login`: Keeps the login an Account's folder holds now as the one it was signed in as, after another login was said there (ADR 0158, decision 1). An Agent keeps it when its Person says so: what it kept is said in the answer, and another sign-in changes it.
 - `account_profiles`: Profile folders on this machine. A discovered folder is not proof of sign-in; no credentials are returned (ADR 0104).
 - `connect_account`: Connects a profile or creates an empty Account folder, without changing what the registered Harness runs (ADR 0104).
 - `account_status`: Who is signed in, as the Harness says. No sign-in program, environment or credentials are returned (ADR 0104).

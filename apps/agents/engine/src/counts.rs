@@ -41,12 +41,17 @@ pub enum CountedAs {
     /// `agents.toml` keeps such a Task theirs (ADR 0163, decision 6): it
     /// stays in Your turn, and calls no one.
     Held,
+    /// Its Agent waits on a fact Banda watches for it, a pull request or
+    /// another Task's turn, and nothing calls its Person (ADR 0168): it
+    /// is in no count, and calls no one.
+    WaitsOn,
 }
 
 impl CountedAs {
-    /// Whether it waits for its Person: all but work.
+    /// Whether it waits for its Person: all but work, and what waits on
+    /// a fact and not on them.
     pub fn waits(self) -> bool {
-        self != CountedAs::Working
+        !matches!(self, CountedAs::Working | CountedAs::WaitsOn)
     }
 }
 
@@ -60,6 +65,10 @@ pub fn counted(thread: &ListedThread, now: i64, holds: bool) -> Option<CountedAs
             stand: Stand::Working,
             ..
         } => Some(CountedAs::Working),
+        Stands {
+            stand: Stand::WaitsOn,
+            ..
+        } => Some(CountedAs::WaitsOn),
         Stands { calls, .. } => calls.map(|calls| match calls {
             Calls::Asking => CountedAs::Asking,
             Calls::Failed => CountedAs::Failed,
@@ -70,10 +79,13 @@ pub fn counted(thread: &ListedThread, now: i64, holds: bool) -> Option<CountedAs
     }
 }
 
+/// What a Task with no title yet is called.
+pub const UNTITLED: &str = "New Task";
+
 /// `thread`'s title as the sidebar shows it: "New Task" while it has none.
 pub fn shown_title(thread: &ListedThread) -> &str {
     match thread.thread.title.as_str() {
-        "" => "New Task",
+        "" => UNTITLED,
         title => title,
     }
 }
@@ -126,9 +138,14 @@ pub struct AgentCounts {
     pub failed: u32,
     /// Threads that finished, and their Person has not seen.
     pub done: u32,
+    /// Threads whose Agents wait on a fact, and not on their Person (ADR
+    /// 0168): in no other count.
+    #[serde(default)]
+    pub waits_on: u32,
     /// What waits, the one that waited longest first, as the Inbox's
     /// Your turn goes; then what works, by when it began, so rows do not
-    /// move while Agents write (ADR 0098, decision 3).
+    /// move while Agents write (ADR 0098, decision 3); then what waits
+    /// on a fact, by when it began to wait.
     pub threads: Vec<CountedThread>,
 }
 
@@ -162,6 +179,7 @@ impl AgentCounts {
                 let changed = thread.thread.updated_at;
                 let since = match (state, &thread.latest) {
                     (CountedAs::Working, Some(latest)) => latest.began,
+                    (CountedAs::WaitsOn, _) => thread.waits.first().map_or(changed, |on| on.since),
                     _ => woke_at(thread, now).map_or(changed, |woke| woke.max(changed)),
                 };
                 let row = CountedThread {
@@ -181,17 +199,25 @@ impl AgentCounts {
                             (thread.latest.as_ref()).and_then(|latest| latest.reason.as_deref())
                         }
                         CountedAs::Held => waits(thread),
+                        // What it waits on, as its row says it.
+                        CountedAs::WaitsOn => thread.waits.first().map(|on| on.label.as_str()),
                         _ => None,
                     }
                     .map(|words| start(&one_line(words), CALLS))
                     .filter(|words| !words.is_empty()),
                 };
-                rows.push((state.waits(), since, row));
+                let place = match state {
+                    CountedAs::Working => 1,
+                    CountedAs::WaitsOn => 2,
+                    _ => 0,
+                };
+                rows.push((place, since, row));
             }
         }
-        // Waiting before working; each the earliest first.
+        // Waiting, then working, then what waits on a fact; each the
+        // earliest first.
         rows.sort_by(|a, b| {
-            (b.0.cmp(&a.0))
+            (a.0.cmp(&b.0))
                 .then(a.1.cmp(&b.1))
                 .then(a.2.thread.cmp(&b.2.thread))
         });
@@ -203,6 +229,7 @@ impl AgentCounts {
             counts.asking += one(CountedAs::Asking) + one(CountedAs::Failed);
             counts.failed += one(CountedAs::Failed);
             counts.done += one(CountedAs::Done);
+            counts.waits_on += one(CountedAs::WaitsOn);
             counts.threads.push(row);
         }
         counts
@@ -224,7 +251,7 @@ pub fn wakes_next<'a>(
 
 /// The facts after which a Thread may count as something else, or its row
 /// say something else: a follower reads its Project's list again on them.
-pub const KINDS: [&str; 21] = [
+pub const KINDS: [&str; 24] = [
     "thread.started",
     "message.posted",
     "turn.started",
@@ -233,6 +260,9 @@ pub const KINDS: [&str; 21] = [
     "thread.deleted",
     "thread.renamed",
     "thread.planned",
+    // Where it stands, said after what moved it (ADR 0169): a sub-agent
+    // that ends moves a Task with no other fact here.
+    "thread.stands",
     "question.asked",
     "question.answered",
     "question.closed",
@@ -246,6 +276,8 @@ pub const KINDS: [&str; 21] = [
     "marks.moved",
     "thread.left",
     "thread.arrived",
+    "wait.set",
+    "wait.ended",
 ];
 
 #[cfg(test)]
@@ -304,6 +336,7 @@ mod tests {
             latest: None,
             asking: Vec::new(),
             message: None,
+            waits: Vec::new(),
             later: None,
             seen: None,
             archived: None,
@@ -312,6 +345,7 @@ mod tests {
             subagents: None,
             crew: None,
             crew_ended: None,
+            stands: None,
         }
     }
 
@@ -323,6 +357,7 @@ mod tests {
             reason: None,
             note: None,
             failure: None,
+            into_wait: false,
         };
         ListedThread {
             latest: Some(latest),
@@ -401,6 +436,7 @@ mod tests {
             asking: 1,
             failed: 0,
             done: 0,
+            waits_on: 0,
             threads: vec![CountedThread {
                 thread,
                 title: "Fix the bar".into(),
@@ -413,12 +449,57 @@ mod tests {
         assert_eq!(
             json!(counts),
             json!({
-                "working": 0, "waiting": 1, "asking": 1, "failed": 0, "done": 0,
+                "working": 0, "waiting": 1, "asking": 1, "failed": 0, "done": 0, "waits_on": 0,
                 "threads": [{
                     "thread": thread, "title": "Fix the bar", "project": project,
                     "project_name": "banda", "state": "asking",
                 }],
             })
+        );
+    }
+
+    /// What waits on a fact is in no count, and goes last, by when it
+    /// began to wait (ADR 0168).
+    #[test]
+    fn what_waits_on_a_fact_is_counted_apart_and_listed_last() {
+        let waits_on = |title: &str, since| {
+            let mut thread = turn(thread(title, 10), TurnState::Done, 5);
+            thread.latest.as_mut().unwrap().into_wait = true;
+            thread.waits = vec![crate::model::WaitsOn {
+                source: "pulls".into(),
+                subject: "https://github.com/o/r/pull/7".into(),
+                label: "#7".into(),
+                since,
+            }];
+            thread
+        };
+        let threads = [
+            waits_on("Later wait", 40),
+            turn(thread("At work", 30), TurnState::Running, 20),
+            waits_on("Earlier wait", 15),
+            turn(thread("Done", 50), TurnState::Done, 45),
+        ];
+        let project = ProjectThreads {
+            project: ProjectId::new(),
+            name: "banda",
+            threads: &threads,
+        };
+        let counts = AgentCounts::of([project], 100, true);
+        assert_eq!(
+            (counts.working, counts.waiting, counts.done, counts.waits_on),
+            (1, 1, 1, 2)
+        );
+        let rows: Vec<_> = (counts.threads.iter())
+            .map(|row| (row.title.as_str(), row.state, row.calls.as_deref()))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                ("Done", CountedAs::Done, None),
+                ("At work", CountedAs::Working, None),
+                ("Earlier wait", CountedAs::WaitsOn, Some("#7")),
+                ("Later wait", CountedAs::WaitsOn, Some("#7")),
+            ]
         );
     }
 

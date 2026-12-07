@@ -28,7 +28,7 @@ import {
   type PaneState,
 } from "@banda/ui/pane"
 import { archiveHolds } from "./list"
-import { markOf } from "./marks"
+import { markOf, waitsOn } from "./marks"
 import { headline } from "../asking/asking"
 import { threadPane } from "../ThreadPane"
 import { workWords } from "../thread/subagents"
@@ -99,6 +99,7 @@ export function listedOf(
   const { latest } = thread
   const planned = progress(thread.plan)
   const held = holds && planned?.waits
+  const waits = waitsOn(thread)?.map(({ label, since }) => ({ label, since }))
   const calls =
     mark === "asking"
       ? thread.asking[0] && headline(thread.asking[0].title)
@@ -145,6 +146,7 @@ export function listedOf(
     ...(thread.changed_lines ? { changedLines: thread.changed_lines } : {}),
     ...(planned ? { plan: planned } : {}),
     ...(held ? { held: true as const } : {}),
+    ...(waits ? { waitsOn: waits } : {}),
     ...(thread.subagents || thread.crew
       ? { subagents: subagentsOf(thread.subagents, thread.crew) }
       : {}),

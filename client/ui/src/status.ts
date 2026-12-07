@@ -26,17 +26,21 @@ import type { Chime } from "./sound/families"
  *   there, a step of its Plan waiting for them (ADR 0163, decision 6);
  * - `open`: nothing runs in it and nothing calls;
  * - `working`: its Agent is at work;
+ * - `waits`: its Agent waits on a fact Banda watches for it, a pull
+ *   request or another Task's turn, and nothing calls its Person (ADR
+ *   0168): Waits on;
  * - `later`: put off, it sleeps, until a time, until its turn is done or
  *   Someday;
  * - `archived`: the Person put it away (ADR 0096).
  */
-export type Stand = "turn" | "open" | "working" | "later" | "archived"
+export type Stand = "turn" | "open" | "working" | "waits" | "later" | "archived"
 
 /** Each place's words, as a tab or a heading names it. */
 export const STAND_WORDS: Readonly<Record<Stand, string>> = {
   turn: "Your turn",
   open: "Open",
   working: "Working",
+  waits: "Waits on",
   later: "Later",
   archived: "Archive",
 }
@@ -73,9 +77,10 @@ export function standOf(listed: Listed, now: number): Stand {
   if (asleep(listed, now)) return "later"
   if (works(listed.mark)) return "working"
   if (listed.archived) return "archived"
-  return calls(listed.mark) || wokeAt(listed, now) !== undefined || listed.held
-    ? "turn"
-    : "open"
+  if (calls(listed.mark) || wokeAt(listed, now) !== undefined || listed.held)
+    return "turn"
+  // Nothing calls, and its Agent waits on a fact (ADR 0168).
+  return listed.waitsOn ? "waits" : "open"
 }
 
 /** A Mark's look, and for one at work what its Agent does. */
@@ -212,7 +217,10 @@ export function heldDoing<T = MarkDoing | undefined>(
 }
 
 function lookIn(listed: Listed, stand: Stand, now: number): MarkState {
-  if (stand === "later" || stand === "archived") return "later"
+  // What waits on a fact sleeps as one put off does: Banda wakes its
+  // Agent (ADR 0168).
+  if (stand === "later" || stand === "archived" || stand === "waits")
+    return "later"
   if (stand === "turn" && wokeRings(listed, now)) return "woke"
   if (stand === "open" && listed.mark === "rest") return "idle"
   // Held in Your turn by a step that waits, seen and at rest, it asks:

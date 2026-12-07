@@ -46,6 +46,7 @@ export const THREADS_FILTER = {
     "thread.deleted",
     "thread.renamed",
     "thread.planned",
+    "thread.stands",
     "question.asked",
     "question.answered",
     "question.closed",
@@ -66,6 +67,8 @@ export const THREADS_FILTER = {
     "crew.started",
     "crew.progressed",
     "crew.ended",
+    "wait.set",
+    "wait.ended",
   ] satisfies Fact["kind"][],
 } satisfies EventFilter
 
@@ -97,14 +100,26 @@ export function threadsSource(
  *   a turn taken out names none (ADR 0096, decision 2);
  * - a window moved its marks to the host, all in one fact (ADR 0096,
  *   decision 9);
- * - a Thread came, whole, from another Project (ADR 0098, decision 14).
+ * - a Thread came, whole, from another Project (ADR 0098, decision 14);
+ * - what a Thread waits on changed (ADR 0168), or a Task one of them
+ *   waits on took another title: only the engine keeps its waits, their
+ *   labels and whether its latest turn went into one.
  */
 export function readsAgain(state: ThreadList, event: Event): boolean {
   const fact = decodeFact(event)
   if (fact?.kind === "marks.moved" || fact?.kind === "thread.arrived")
     return true
-  if (fact && movesSubagents(fact))
+  if (
+    fact &&
+    (movesSubagents(fact) ||
+      fact.kind === "wait.set" ||
+      fact.kind === "wait.ended")
+  )
     return state.tasks.some((thread) => thread.id === event.subject)
+  if (fact?.kind === "thread.renamed")
+    return state.tasks.some((thread) =>
+      thread.waits?.some((wait) => wait.subject === event.subject)
+    )
   return (
     fact?.kind === "thread.rewound" &&
     state.tasks.some((thread) => thread.id === fact.payload.thread)
@@ -175,6 +190,9 @@ function applied(state: ThreadList, event: Event): ThreadList {
         ...(parent ? { parent } : {}),
         updated_at: at,
         asking: [],
+        // One none was said of is open (ADR 0169): `thread.stands` says
+        // each move after.
+        stands: { stand: "open" as const },
       }
       return { ...state, tasks: [started, ...state.tasks] }
     }
@@ -193,7 +211,7 @@ function applied(state: ThreadList, event: Event): ThreadList {
     }
     case "turn.ended": {
       const { turn, state: ended, reason, note, failure } = fact.payload
-      const { changed_lines } = fact.payload
+      const { changed_lines, into_wait } = fact.payload
       // A turn a Person took back never began, so it is no one's latest.
       if (ended === "withdrawn") return state
       return change(
@@ -210,6 +228,9 @@ function applied(state: ThreadList, event: Event): ThreadList {
             ...(reason ? { reason } : {}),
             ...(note ? { note } : {}),
             ...(failure ? { failure } : {}),
+            // While its Thread waits on a fact, its end calls no one
+            // (ADR 0168).
+            ...(into_wait ? { into_wait } : {}),
           },
           ...(changed_lines ? { changed_lines } : {}),
         }),
@@ -225,6 +246,12 @@ function applied(state: ThreadList, event: Event): ThreadList {
       // Its Plan moves nothing either: the row only says how far it is.
       const plan = fact.payload.steps
       return change(state, event, (thread) => ({ ...thread, plan }))
+    }
+    case "thread.stands": {
+      // Where the engine says it stands (ADR 0169): kept, and not read
+      // yet, as the window still works it out itself.
+      const { stands } = fact.payload
+      return change(state, event, (thread) => ({ ...thread, stands }))
     }
     case "question.asked": {
       const { item, title, choices, form, plan, asker } = fact.payload

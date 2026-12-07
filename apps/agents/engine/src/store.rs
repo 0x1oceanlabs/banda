@@ -10,7 +10,7 @@ use crate::model::{
     Image, ImageId, Item, ItemId, LISTED_MESSAGE, Later, LatestTurn, ListedThread, Offer, Opener,
     PlanStep, QuestionState, Settings, Subagent, SubagentId, SubagentState, Subagents, TaskStep,
     ThreadId, ThreadSummary, ToolContent, ToolStatus, TurnId, TurnState, TurnView, Usage, VisualId,
-    Went, WrittenFrom,
+    WaitsOn, Went, WrittenFrom,
 };
 use crate::rules::Lanes;
 use crate::search;
@@ -427,6 +427,17 @@ CREATE TABLE agents_held (
     held TEXT NOT NULL,
     at INTEGER NOT NULL
 );
+"#,
+    r#"
+-- Where a Thread stands for its Person, as the engine last said it by
+-- `thread.stands` (ADR 0169), as JSON: a change is said once. NULL until
+-- it was said of.
+ALTER TABLE agents_threads ADD COLUMN stands TEXT;
+"#,
+    r#"
+-- What a wait is called where it shows, in its App's words, as a pull request's number
+-- (ADR 0168, decision 5). NULL for one kept before this was.
+ALTER TABLE agents_waits ADD COLUMN label TEXT;
 "#,
 ];
 
@@ -1060,13 +1071,23 @@ pub fn idle_on(sql: &Connection, harness: &str) -> Result<Vec<ThreadId>, Error> 
 /// read before them. A Thread takes what its latest turn does while that
 /// runs, so one whose turn ended or was handed over meanwhile takes none.
 pub fn threads(sql: &Connection, doing: &AtWork) -> Result<Vec<ListedThread>, Error> {
+    listed(sql, doing, None)
+}
+
+/// The Project's Threads as [`threads`] lists them, or `only` that one.
+pub fn listed(
+    sql: &Connection,
+    doing: &AtWork,
+    only: Option<ThreadId>,
+) -> Result<Vec<ListedThread>, Error> {
     // The Person's marks come with each row, not by a query of their own.
     let mut statement = sql.prepare(
         "SELECT id, COALESCE(harness, ''), title, updated_at, was_title, agent, later,
                 seen, archived, parent, copy, plan
-         FROM agents_threads ORDER BY updated_at DESC, id DESC",
+         FROM agents_threads WHERE ?1 IS NULL OR id = ?1
+         ORDER BY updated_at DESC, id DESC",
     )?;
-    let rows = statement.query_map([], |row| {
+    let rows = statement.query_map(params![only], |row| {
         let marks = (maybe_column(row, 6)?, row.get(7)?, maybe_column(row, 8)?);
         Ok((read_thread(row)?, (row.get(5)?, row.get(9)?), marks))
     })?;
@@ -1074,7 +1095,10 @@ pub fn threads(sql: &Connection, doing: &AtWork) -> Result<Vec<ListedThread>, Er
     summaries
         .into_iter()
         .map(|(thread, (agent, parent), (later, seen, archived))| {
-            let latest = last_begun(sql, thread.id)?;
+            let mut latest = last_begun(sql, thread.id)?;
+            if let Some(latest) = latest.as_mut() {
+                latest.into_wait = crate::waits::into_wait(sql, latest.turn)?;
+            }
             let now = latest.as_ref().and_then(|latest| {
                 let (turn, now) = doing.get(&thread.id)?;
                 let runs = latest.turn == *turn && latest.state == TurnState::Running;
@@ -1086,9 +1110,11 @@ pub fn threads(sql: &Connection, doing: &AtWork) -> Result<Vec<ListedThread>, Er
                 subagents: listed_subagents(sql, thread.id, latest.as_ref())?,
                 crew: listed_crew(sql, thread.id)?,
                 crew_ended: crew_went_on(sql, thread.id, latest.as_ref())?,
+                stands: None,
                 latest,
                 asking: asking(sql, thread.id)?,
                 message: latest_message(sql, thread.id)?,
+                waits: waits(sql, thread.id)?,
                 later,
                 seen,
                 archived,
@@ -1343,29 +1369,59 @@ fn last_changed_lines(sql: &Connection, thread: ThreadId) -> Result<Option<Chang
 }
 
 /// The Thread's latest turn that began, and where it stands: one that
-/// waits, or that a Person took back, never did.
+/// waits, or that a Person took back, never did. Whether it went into a
+/// wait the list says (`threads`).
 pub fn last_begun(sql: &Connection, thread: ThreadId) -> Result<Option<LatestTurn>, Error> {
-    Ok(sql
-        .query_row(
-            "SELECT id, state, COALESCE(started_at, created_at), reason, note, failure
+    sql.query_row(
+        "SELECT id, state, COALESCE(started_at, created_at), reason, note, failure
              FROM agents_turns
              WHERE thread = ?1 AND state NOT IN (?2, ?3)
              ORDER BY created_at DESC, id DESC LIMIT 1",
-            params![thread, word(TurnState::Queued), word(TurnState::Withdrawn)],
-            |row| {
-                Ok(LatestTurn {
-                    turn: row.get(0)?,
-                    state: word_of(row, 1)?,
-                    began: row.get(2)?,
-                    reason: row.get(3)?,
-                    note: row.get(4)?,
-                    failure: row
-                        .get::<_, Option<String>>(5)?
-                        .and_then(|said| serde_json::from_str(&said).ok()),
-                })
-            },
-        )
-        .optional()?)
+        params![thread, word(TurnState::Queued), word(TurnState::Withdrawn)],
+        |row| {
+            Ok(LatestTurn {
+                turn: row.get(0)?,
+                state: word_of(row, 1)?,
+                began: row.get(2)?,
+                reason: row.get(3)?,
+                note: row.get(4)?,
+                failure: row
+                    .get::<_, Option<String>>(5)?
+                    .and_then(|said| serde_json::from_str(&said).ok()),
+                into_wait: false,
+            })
+        },
+    )
+    .optional()
+    .map_err(Error::from)
+}
+
+/// What `waits::into_wait` reads of `turn`: its Task, who opened it,
+/// whether what its Task waits on was set since it began, and whether
+/// its Task waits on anything.
+pub fn turn_waits(sql: &Connection, turn: TurnId) -> Result<(ThreadId, Opener, bool, bool), Error> {
+    Ok(sql.query_row(
+        "SELECT t.thread, t.opener,
+            EXISTS(SELECT 1 FROM agents_waits w WHERE w.thread = t.thread
+                AND w.set_at > COALESCE(t.started_at, t.created_at)),
+            EXISTS(SELECT 1 FROM agents_waits w WHERE w.thread = t.thread)
+         FROM agents_turns t WHERE t.id = ?1",
+        params![turn],
+        |row| Ok((row.get(0)?, word_of(row, 1)?, row.get(2)?, row.get(3)?)),
+    )?)
+}
+
+/// Whether a Person wrote into `turn` of `thread` after the message that
+/// opened it.
+pub fn person_joined(sql: &Connection, thread: ThreadId, turn: TurnId) -> Result<bool, Error> {
+    Ok(sql.query_row(
+        "SELECT EXISTS(SELECT 1 FROM agents_items i, agents_turns t
+            WHERE t.id = ?2 AND i.thread = ?1 AND i.turn = t.id AND i.id != t.message
+                AND json_extract(i.author, '$.kind') = 'person'
+                AND json_extract(i.body, '$.kind') = 'message')",
+        params![thread, turn],
+        |row| row.get(0),
+    )?)
 }
 
 /// Keeps what `turn`'s Agent tells its Person when it ends, in place of
@@ -3167,21 +3223,24 @@ pub fn thread_visuals(sql: &Connection, thread: ThreadId) -> Result<Vec<VisualId
     Ok(ids.collect::<Result<_, _>>()?)
 }
 
-/// Keeps that `thread` waits on `subject` of `source`'s facts, or that it
-/// no longer does. Says whether that changed.
+/// Keeps that `thread` waits on `subject` of `source`'s facts, called
+/// `label` where it shows, or that it no longer does. Says whether that
+/// changed. A wait asked for again keeps when it was set, and takes the
+/// label given now.
 pub fn keep_wait(
     sql: &Connection,
     thread: ThreadId,
-    source: &str,
-    subject: &str,
+    (source, subject, label): (&str, &str, Option<&str>),
     waits: bool,
     now: i64,
 ) -> Result<bool, Error> {
     let changed = if waits {
         sql.execute(
-            "INSERT OR IGNORE INTO agents_waits (thread, source, subject, set_at)
-             VALUES (?1, ?2, ?3, ?4)",
-            params![thread, source, subject, now],
+            "INSERT INTO agents_waits (thread, source, subject, set_at, label)
+             VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT (thread, source, subject)
+             DO UPDATE SET label = COALESCE(excluded.label, label)",
+            params![thread, source, subject, now, label],
         )?
     } else {
         sql.execute(
@@ -3202,13 +3261,32 @@ pub fn goes_on(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
     )?)
 }
 
-/// Whether `thread` waits on anything.
-pub fn waits(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
-    Ok(sql.query_row(
-        "SELECT EXISTS(SELECT 1 FROM agents_waits WHERE thread = ?1)",
-        params![thread],
-        |row| row.get(0),
-    )?)
+/// What `thread` waits on, the first set first: each by its label, a
+/// Task of this Project by its title, or by its subject where it has
+/// neither.
+pub fn waits(sql: &Connection, thread: ThreadId) -> Result<Vec<WaitsOn>, Error> {
+    let mut statement = sql.prepare_cached(
+        "SELECT w.source, w.subject,
+            COALESCE(w.label, NULLIF(t.title, ''),
+                CASE WHEN t.id IS NOT NULL THEN ?3 WHEN w.source = ?2 THEN ?4 ELSE w.subject END),
+            w.set_at
+         FROM agents_waits w
+         LEFT JOIN agents_threads t ON w.source = ?2 AND t.id = w.subject
+         WHERE w.thread = ?1 ORDER BY w.set_at, w.rowid",
+    )?;
+    let (task, elsewhere) = (crate::waits::TASK, crate::waits::ELSEWHERE);
+    let waits = statement.query_map(
+        params![thread, task, crate::counts::UNTITLED, elsewhere],
+        |row| {
+            Ok(WaitsOn {
+                source: row.get(0)?,
+                subject: row.get(1)?,
+                label: row.get(2)?,
+                since: row.get(3)?,
+            })
+        },
+    )?;
+    Ok(waits.collect::<Result<_, _>>()?)
 }
 
 /// The Tasks that wait on `subject` of `source`'s facts, the first to
@@ -3453,7 +3531,9 @@ impl ThreadRows {
             });
         }
         let found = tables.first().is_some_and(|own| !own.rows.is_empty());
-        Ok(found.then_some(ThreadRows(tables)))
+        // Where it stands is said again where it comes (ADR 0169): what
+        // was said of it here is no row of its own to carry.
+        Ok(found.then(|| ThreadRows(tables).with_own_or_none("stands", None)))
     }
 
     /// Writes the rows in another Project's store, in the order they were
@@ -3986,6 +4066,7 @@ mod tests {
             reason: None,
             note: None,
             failure: None,
+            into_wait: false,
         });
         assert_eq!(listed().latest, running, "a turn that waits never began");
         set_turn(&sql, ran, TurnState::Running, None, None, 7).unwrap();
@@ -4002,6 +4083,7 @@ mod tests {
                 reason: Some("It broke.".to_owned()),
                 note: Some("Tried twice.".to_owned()),
                 failure: None,
+                into_wait: false,
             }),
             "nor one a Person took back"
         );

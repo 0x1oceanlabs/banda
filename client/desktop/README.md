@@ -78,7 +78,7 @@ page is one part of. A change to main changes this page in the same PR.
   for the Person, else how many work. Its menu, a plain macOS menu built
   again as its items change, never while it is open, lists this Mac's
   Threads, what waits first, then
-  what works, each row opening its Thread in the window (the page's
+  what works, then what waits on a fact (ADR 0168), each row opening its Thread in the window (the page's
   `pane.pick`); then Open Banda, the version, and Quit Banda (⌘Q while
   it is open). All of it comes from one child of main, `banda status
   --follow --with-parent`, started again when it dies (`status.ts`,
@@ -114,10 +114,12 @@ page is one part of. A change to main changes this page in the same PR.
   - **The sign alone,** with no number beside it: only macOS writes one.
     The number is in the tooltip ("Banda Dev: 2 your turn") and in the
     menu's headings, which are lines that cannot be picked ("Your
-    turn · 2", "Working · 1").
+    turn · 2", "Working · 1", "Waits on · 1").
   - **A Thread's row is one line,** "title · state", with no Project. A
     row that waits has its mark in colour; one that works has none, as
-    nothing there colours a mark as the menu is.
+    nothing there colours a mark as the menu is, and neither has one
+    that waits on a fact, whose row says on what: "Waits on #595" (ADR
+    0168).
   - **The ink** is a picture's, not a template's: `tray/<sign>-dark` on
     a dark bar, `-light` on a light one, the asking hat in orange in
     both. Windows' taskbar says its own mode, apart from its apps'

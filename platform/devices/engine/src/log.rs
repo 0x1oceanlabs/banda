@@ -4,17 +4,24 @@
 //! through ([`Log::read`]); nothing else says who is paired.
 //!
 //! Each entry names the entries it follows by their hashes, so the log is
-//! a small graph that two machines writing while apart join again; it is
-//! read in that order, the earlier first where two follow the same. The
-//! first entry begins the network and names it by its Person; its signer
-//! is the network's first machine. An entry counts only where a machine
-//! of the network signed it. A removal wins over an `add` of its key
-//! written beside it, as on another machine apart; an `add` that follows
-//! the removal, as the Person pairs the device again, lets it in anew.
+//! a small graph that two machines writing while apart join again
+//! ([`Log::take`]); it is read in that order, the earlier first where two
+//! follow the same. The first entry in the file begins the network and
+//! names it by its Person; its signer is the network's first machine, and
+//! an `admit` lets another in, which signs from then on. An entry counts
+//! only where a machine of the network signed it.
+//!
+//! A removal wins over an `add` of its key written beside it, as on
+//! another machine apart; an `add` that follows the removal, as the Person
+//! pairs the device again, lets it in anew. A machine removed signs
+//! nothing the removal did not see, and its key is admitted no more
+//! (decision 5); the last machine is not removed, and of two that remove
+//! each other while apart, the one longer in the network stays.
 //!
 //! An entry's body is kept as the very text that was signed, so an entry
 //! this Banda cannot read, as a later one's, is kept, ordered and skipped.
-//! Each signature is checked once, as the log is opened.
+//! Each signature is checked as the log is opened, and as it takes in
+//! what another machine hands it.
 
 use crate::DeviceKind;
 use banda_kernel::{DeviceId, PersonId};
@@ -22,10 +29,12 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use ring::digest;
 use ring::signature::{ED25519, Ed25519KeyPair, KeyPair, UnparsedPublicKey};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use ts_rs::TS;
 
 /// The log's file in the engine's state.
 pub(crate) const FILE: &str = "network.json";
@@ -43,8 +52,22 @@ pub(crate) enum Does {
     Begin { network: PersonId },
     /// A device joins.
     Add { device: Joined },
-    /// The member of `key` is let in no more.
+    /// Another machine joins, and signs for the network from here on.
+    Admit { machine: Admitted },
+    /// The member of `key`, a device or a machine, is let in no more.
     Remove { key: String },
+    /// The device of `key` is the signer's own window: one the network
+    /// had before this machine joined it says so by no `add` of its own.
+    Window { key: String },
+}
+
+/// A machine as the entry that admits it says it.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub(crate) struct Admitted {
+    /// Its host key, public: Ed25519, as base64url.
+    pub key: String,
+    /// What the Person reads it by.
+    pub name: String,
 }
 
 /// A device as the entry that adds it says it.
@@ -78,14 +101,40 @@ pub(crate) struct Member {
     pub removed_at: Option<i64>,
 }
 
+/// A machine of the network, as the log reads.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Host {
+    /// Its host key, public: Ed25519, as base64url.
+    pub key: String,
+    /// What the entry that admitted it calls it; none for the first.
+    pub name: Option<String>,
+    /// When it began the network or was admitted, in ms since the epoch.
+    pub added_at: i64,
+    /// When a machine removed it; none while it signs.
+    pub removed_at: Option<i64>,
+}
+
 /// The log read through.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Read {
-    /// The Person the network is, and its first machine, by its host key;
-    /// none before it began.
-    pub begun: Option<(PersonId, String)>,
+    /// The Person the network is; none before it began.
+    pub begun: Option<PersonId>,
+    /// Its machines, the first first.
+    pub machines: Vec<Host>,
     /// The devices it added, the oldest first.
     pub devices: Vec<Member>,
+}
+
+impl Read {
+    /// The machines that sign for the network, the first first.
+    pub fn signing(&self) -> impl Iterator<Item = &Host> {
+        self.machines.iter().filter(|one| one.removed_at.is_none())
+    }
+
+    /// Whether the machine of `host_key` signs for the network.
+    pub fn signs(&self, host_key: &str) -> bool {
+        self.signing().any(|one| one.key == host_key)
+    }
 }
 
 /// An entry's body: what its signature is made over. Read, what it does
@@ -106,16 +155,47 @@ struct Body<D = Does> {
     does: D,
 }
 
-/// An entry as the file keeps it.
-#[derive(Clone, Debug, Deserialize, Serialize)]
-struct Signed {
-    /// The body, as the text that was signed.
-    body: String,
+/// An entry of the network's log (ADR 0164, decision 3), as the file
+/// keeps it and as one machine hands it to another: the text a machine
+/// signed, and its signature.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize, JsonSchema, TS)]
+#[ts(export, export_to = "devices/")]
+pub struct Entry {
+    /// The body, as the text that was signed: JSON that names the entries
+    /// it follows, its signer and what it does.
+    pub body: String,
     /// Its signature, by the signer's host key, as base64url.
-    signature: String,
+    pub signature: String,
 }
 
-impl Signed {
+/// The most an entry's body holds.
+const BODY_MOST: usize = 4096;
+
+/// The most entries a log holds: more are not taken.
+const ENTRIES_MOST: usize = 4096;
+
+/// The most passes a log is read in ([`read`]).
+const PASSES_MOST: usize = 16;
+
+fn refused(why: &str) -> std::io::Error {
+    std::io::Error::new(std::io::ErrorKind::InvalidInput, why)
+}
+
+/// Refuses `entries` handed that are more than a log holds, before any
+/// is checked.
+fn short(entries: &[Entry]) -> std::io::Result<()> {
+    match entries.len() > ENTRIES_MOST {
+        true => Err(refused("the log handed is longer than a log may be")),
+        false => Ok(()),
+    }
+}
+
+/// The device of `key` among `devices` that is paired now.
+fn live<'a>(devices: &'a mut [Member], key: &str) -> Option<&'a mut Member> {
+    (devices.iter_mut()).find(|one| one.device.key == key && one.removed_at.is_none())
+}
+
+impl Entry {
     /// What names it in the entries that follow it.
     fn hash(&self) -> String {
         URL_SAFE_NO_PAD.encode(digest::digest(&digest::SHA256, self.body.as_bytes()))
@@ -123,6 +203,9 @@ impl Signed {
 
     /// Its body, where it reads and its signer signed it.
     fn checked(&self) -> Option<Body<Value>> {
+        if self.body.len() > BODY_MOST {
+            return None;
+        }
         let body: Body<Value> = serde_json::from_str(&self.body).ok()?;
         let signer = URL_SAFE_NO_PAD.decode(&body.signer).ok()?;
         let signature = URL_SAFE_NO_PAD.decode(&self.signature).ok()?;
@@ -141,7 +224,7 @@ fn signed(body: &str) -> Vec<u8> {
 pub(crate) struct Log {
     file: PathBuf,
     /// As the file has them.
-    entries: Vec<Signed>,
+    entries: Vec<Entry>,
     /// Those that read and are signed, each with its hash, after those it
     /// follows.
     ordered: Vec<(String, Body<Value>)>,
@@ -149,9 +232,9 @@ pub(crate) struct Log {
 }
 
 impl Log {
-    /// The log kept in `state` where this machine, of `host_key`, began
-    /// it; none where no network began here yet. A log that does not read,
-    /// or that another machine began, as where this one's host key was
+    /// The log kept in `state` where this machine, of `host_key`, signs
+    /// for it; none where no network began here yet. A log that does not
+    /// read, or that this machine signs none of, as where its host key was
     /// made again, is put aside: a network begins anew, and its devices
     /// join again.
     pub fn open(state: &Path, host_key: &str) -> std::io::Result<Option<Log>> {
@@ -162,17 +245,13 @@ impl Log {
             Err(error) => return Err(error),
         };
         match serde_json::from_slice(&bytes) {
-            Ok(entries) => {
-                let log = Log::of(file.clone(), entries);
-                if log
-                    .read
-                    .begun
-                    .as_ref()
-                    .is_some_and(|(_, by)| by == host_key)
-                {
+            Ok::<Vec<Entry>, _>(entries) => {
+                let all = entries.len();
+                let log = Log::of(file.clone(), entries, all);
+                if log.read.signs(host_key) {
                     return Ok(Some(log));
                 }
-                tracing::warn!("another machine began this network's log: it is put aside");
+                tracing::warn!("this machine signs none of its network's log: it is put aside");
             }
             Err(error) => {
                 tracing::warn!(%error, "the network's log does not read: it is put aside")
@@ -185,14 +264,61 @@ impl Log {
     /// A network that begins here, as the Person `network` is, with this
     /// machine, which `host` is, its first; not kept until [`Log::keep`].
     pub fn begin(state: &Path, host: &Ed25519KeyPair, network: PersonId, at: i64) -> Log {
-        let mut log = Log::of(state.join(FILE), Vec::new());
-        log.append(host, at, None, Does::Begin { network });
+        let mut log = Log::of(state.join(FILE), Vec::new(), 0);
+        (log.append(host, at, None, Does::Begin { network })).expect("a beginning is short");
         log
     }
 
-    /// The log of `entries`, each checked and ordered once.
-    fn of(file: PathBuf, entries: Vec<Signed>) -> Log {
+    /// Another network's log, as one of its machines handed its
+    /// `entries`, for this machine to keep in `state` as its own; not kept
+    /// until [`Log::keep`]. Only what follows its first entry, signed, is
+    /// kept; more than a log holds is refused.
+    pub fn joined(state: &Path, entries: Vec<Entry>) -> std::io::Result<Log> {
+        short(&entries)?;
+        Ok(Log::of(state.join(FILE), entries, 0))
+    }
+
+    /// The entries, as the file has them.
+    pub fn entries(&self) -> &[Entry] {
+        &self.entries
+    }
+
+    /// Takes in those of `entries` this log lacks, as another machine of
+    /// the network hands them, and keeps the log; whether it took any.
+    /// Only what follows this log's first entry, signed, is taken, so
+    /// another network's entries are not; more than a log holds is
+    /// refused, and the log stays as it was.
+    pub fn take(&mut self, entries: Vec<Entry>) -> std::io::Result<bool> {
+        short(&entries)?;
+        let had = self.entries.len();
+        let mut have: HashSet<String> = self.entries.iter().map(Entry::hash).collect();
+        let new: Vec<Entry> = (entries.into_iter())
+            .filter(|one| have.insert(one.hash()))
+            .collect();
+        if new.is_empty() {
+            return Ok(false);
+        }
+        let all = [self.entries.clone(), new].concat();
+        let log = Log::of(self.file.clone(), all, had);
+        if log.entries.len() == had {
+            return Ok(false);
+        }
+        if log.entries.len() > ENTRIES_MOST {
+            return Err(refused("the network's log is full"));
+        }
+        log.keep()?;
+        *self = log;
+        Ok(true)
+    }
+
+    /// The log of `entries`, each checked and ordered once. Of those from
+    /// `taken` on, as another machine handed them, only the ones that
+    /// have their place in the order are kept.
+    fn of(file: PathBuf, mut entries: Vec<Entry>, taken: usize) -> Log {
         let ordered = ordered(&entries);
+        let placed: HashSet<&str> = ordered.iter().map(|(hash, _)| hash.as_str()).collect();
+        let handed = entries.split_off(taken);
+        entries.extend((handed.into_iter()).filter(|one| placed.contains(one.hash().as_str())));
         let read = read(&ordered);
         Log {
             file,
@@ -208,7 +334,8 @@ impl Log {
     }
 
     /// Writes an entry `does`, at `at`, by the gesture of `by`, and keeps
-    /// the log; a log that was not kept stays as it was.
+    /// the log; a log that was not kept stays as it was, and so does one
+    /// whose entry would be too long to read.
     pub fn write(
         &mut self,
         host: &Ed25519KeyPair,
@@ -216,21 +343,27 @@ impl Log {
         by: Option<DeviceId>,
         does: Does,
     ) -> std::io::Result<()> {
-        let read = self.read.clone();
-        self.append(host, at, by, does);
+        self.append(host, at, by, does)?;
         let kept = self.keep();
         if kept.is_err() {
             self.entries.pop();
             self.ordered.pop();
-            self.read = read;
+            self.read = read(&self.ordered);
         }
         kept
     }
 
     /// Adds an entry `does`, signed by `host`, after the heads of the log:
     /// the entries that are signed and that no other follows. Not kept
-    /// until [`Log::keep`].
-    pub fn append(&mut self, host: &Ed25519KeyPair, at: i64, by: Option<DeviceId>, does: Does) {
+    /// until [`Log::keep`]. One whose body no machine would read, as too
+    /// long, is refused.
+    pub fn append(
+        &mut self,
+        host: &Ed25519KeyPair,
+        at: i64,
+        by: Option<DeviceId>,
+        does: Does,
+    ) -> std::io::Result<()> {
         let followed: HashSet<&String> = (self.ordered.iter())
             .flat_map(|(_, one)| &one.after)
             .collect();
@@ -247,8 +380,11 @@ impl Log {
             does,
         };
         let text = serde_json::to_string(&body).expect("a body is plain JSON");
+        if text.len() > BODY_MOST {
+            return Err(refused("an entry of the network's log is too long"));
+        }
         let signature = URL_SAFE_NO_PAD.encode(host.sign(&signed(&text)));
-        let entry = Signed {
+        let entry = Entry {
             body: text,
             signature,
         };
@@ -263,6 +399,7 @@ impl Log {
         self.ordered.push((entry.hash(), body));
         self.entries.push(entry);
         self.read = read(&self.ordered);
+        Ok(())
     }
 
     /// Writes the log's file, whole.
@@ -273,10 +410,14 @@ impl Log {
 
 /// The entries of `entries` that read and are signed, each with its hash,
 /// after those it follows, the earlier first where two may go next; one
-/// that follows an entry the log lacks waits for it, and is skipped.
-fn ordered(entries: &[Signed]) -> Vec<(String, Body<Value>)> {
+/// that follows an entry the log lacks waits for it, and is skipped. Only
+/// the file's first entry follows none: another that does, as another
+/// network's beginning, is skipped with all that follows it.
+fn ordered(entries: &[Entry]) -> Vec<(String, Body<Value>)> {
+    let first = entries.first().map(Entry::hash);
     let mut left: Vec<(String, Body<Value>)> = (entries.iter())
         .filter_map(|one| Some((one.hash(), one.checked()?)))
+        .filter(|(hash, body)| !body.after.is_empty() || Some(hash) == first.as_ref())
         .collect();
     let mut done = HashSet::new();
     let mut ordered = Vec::with_capacity(left.len());
@@ -299,21 +440,54 @@ fn read(ordered: &[(String, Body<Value>)]) -> Read {
     let parents: HashMap<&str, &[String]> = (ordered.iter())
         .map(|(hash, body)| (hash.as_str(), body.after.as_slice()))
         .collect();
+    // What a machine removed signed that its removal did not see counts
+    // for nothing: read again without it, until a pass finds the same. A
+    // removal that counts no more voids nothing, so each pass finds its
+    // own; a log made so that none settles is read as the last pass has
+    // it, the same on every machine.
+    let mut void: HashSet<&str> = HashSet::new();
+    for _ in 0..PASSES_MOST {
+        let (read, found) = read_but(ordered, &parents, &void);
+        if found == void {
+            return read;
+        }
+        void = found;
+    }
+    read_but(ordered, &parents, &void).0
+}
+
+/// The log read through, but for the entries `void`; and the entries a
+/// machine it removed signed that the removal does not follow.
+fn read_but<'a>(
+    ordered: &'a [(String, Body<Value>)],
+    parents: &HashMap<&str, &[String]>,
+    void: &HashSet<&str>,
+) -> (Read, HashSet<&'a str>) {
     let mut read = Read::default();
-    // The removals of each key, by their entries' hashes.
+    let mut unseen = HashSet::new();
+    // The removals of each device's key, by their entries' hashes.
     let mut removals: HashMap<String, Vec<&str>> = HashMap::new();
     for (hash, body) in ordered {
+        if void.contains(hash.as_str()) {
+            continue;
+        }
         let Ok(does) = Does::deserialize(&body.does) else {
             continue;
         };
-        let Some((_, machine)) = &read.begun else {
+        if read.begun.is_none() {
             // Nothing counts before the network began.
-            if let (Does::Begin { network }, true) = (&does, body.after.is_empty()) {
-                read.begun = Some((*network, body.signer.clone()));
+            if let Does::Begin { network } = &does {
+                read.begun = Some(*network);
+                read.machines.push(Host {
+                    key: body.signer.clone(),
+                    name: None,
+                    added_at: body.at,
+                    removed_at: None,
+                });
             }
             continue;
-        };
-        if *machine != body.signer {
+        }
+        if !read.signs(&body.signer) {
             continue;
         }
         match does {
@@ -324,7 +498,7 @@ fn read(ordered: &[(String, Body<Value>)]) -> Read {
                     (read.devices.iter()).any(|one| one.device.id == device.id || live(one));
                 // A removal wins over an add it does not come before.
                 let removed = (removals.get(&device.key).into_iter().flatten())
-                    .any(|removal| !follows(&parents, &body.after, removal));
+                    .any(|removal| !follows(parents, &body.after, removal));
                 if taken || removed {
                     continue;
                 }
@@ -335,35 +509,82 @@ fn read(ordered: &[(String, Body<Value>)]) -> Read {
                     removed_at: None,
                 });
             }
+            Does::Admit { machine } => {
+                // A machine's key joins once: one removed is admitted no
+                // more.
+                if read.machines.iter().all(|one| one.key != machine.key) {
+                    read.machines.push(Host {
+                        key: machine.key,
+                        name: Some(machine.name),
+                        added_at: body.at,
+                        removed_at: None,
+                    });
+                }
+            }
+            Does::Remove { key } if read.signs(&key) => {
+                // What the removal follows, itself and all before it.
+                let seen = ancestors(parents, &body.after);
+                // Where two machines remove each other while apart, the
+                // one longer in the network stays: its removal is read
+                // when its turn comes, and this one counts for nothing.
+                let place = |key: &str| read.machines.iter().position(|one| one.key == key);
+                let removes_signer = |(other, theirs): &(String, Body<Value>)| {
+                    theirs.signer == key
+                        && !seen.contains(other.as_str())
+                        && matches!(Does::deserialize(&theirs.does),
+                            Ok(Does::Remove { key }) if key == body.signer)
+                };
+                let overruled = place(&key) < place(&body.signer)
+                    && ordered
+                        .iter()
+                        .any(|one| !void.contains(one.0.as_str()) && removes_signer(one));
+                if read.signing().count() == 1 || overruled {
+                    continue;
+                }
+                if let Some(one) = read.machines.iter_mut().find(|one| one.key == key) {
+                    one.removed_at = Some(body.at);
+                }
+                unseen.extend(
+                    (ordered.iter())
+                        .filter(|(other, signed)| signed.signer == key && other != hash)
+                        .map(|(other, _)| other.as_str())
+                        .filter(|other| !seen.contains(other)),
+                );
+            }
             Does::Remove { key } => {
-                let live = (read.devices.iter_mut())
-                    .find(|one| one.device.key == key && one.removed_at.is_none());
-                if let Some(one) = live {
+                if let Some(one) = live(&mut read.devices, &key) {
                     one.removed_at = Some(body.at);
                 }
                 removals.entry(key).or_default().push(hash);
             }
+            Does::Window { key } => {
+                if let Some(one) = live(&mut read.devices, &key) {
+                    one.device.window_of = Some(body.signer.clone());
+                }
+            }
         }
     }
-    read
+    (read, unseen)
 }
 
 /// Whether the entries `after` names, or those they follow, take in the
 /// entry `target`.
 fn follows(parents: &HashMap<&str, &[String]>, after: &[String], target: &str) -> bool {
+    ancestors(parents, after).contains(target)
+}
+
+/// The entries `after` names and all those they follow.
+fn ancestors<'a>(parents: &HashMap<&str, &'a [String]>, after: &'a [String]) -> HashSet<&'a str> {
     let mut seen = HashSet::new();
     let mut next: Vec<&str> = after.iter().map(String::as_str).collect();
     while let Some(hash) = next.pop() {
-        if hash == target {
-            return true;
-        }
         if seen.insert(hash) {
             next.extend(
                 (parents.get(hash).into_iter()).flat_map(|one| one.iter().map(String::as_str)),
             );
         }
     }
-    false
+    seen
 }
 
 #[cfg(test)]
@@ -401,17 +622,23 @@ mod tests {
         }
     }
 
+    /// The log of `entries`, as a file has them.
+    fn of(file: PathBuf, entries: Vec<Entry>) -> Log {
+        let all = entries.len();
+        Log::of(file, entries, all)
+    }
+
     /// The log with its entries as `change` leaves them, read anew.
-    fn changed(log: Log, change: impl FnOnce(&mut Vec<Signed>)) -> Log {
+    fn changed(log: Log, change: impl FnOnce(&mut Vec<Entry>)) -> Log {
         let mut entries = log.entries;
         change(&mut entries);
-        Log::of(log.file, entries)
+        of(log.file, entries)
     }
 
     /// The last entry of `log`, taken out of it.
-    fn taken(log: &mut Log) -> Signed {
+    fn taken(log: &mut Log) -> Entry {
         let mut last = None;
-        let left = std::mem::replace(log, Log::of(PathBuf::new(), Vec::new()));
+        let left = std::mem::replace(log, of(PathBuf::new(), Vec::new()));
         *log = changed(left, |entries| last = entries.pop());
         last.unwrap()
     }
@@ -444,7 +671,8 @@ mod tests {
 
         let log = Log::open(state.path(), &text(&host)).unwrap().unwrap();
         let read = log.read();
-        assert_eq!(read.begun, Some((person, text(&host))));
+        assert_eq!(read.begun, Some(person));
+        assert!(read.signs(&text(&host)));
         assert_eq!(read.devices.len(), 2);
         assert_eq!(read.devices[0].device, phone);
         assert_eq!(
@@ -542,15 +770,201 @@ mod tests {
         let one = taken(&mut log);
         log.write(&host, 3, None, add(&joined(2))).unwrap();
         let other = taken(&mut log);
-        let read = |entries: Vec<Signed>| {
-            let log = Log::of(PathBuf::new(), entries);
+        let read = |entries: Vec<Entry>| {
+            let log = of(PathBuf::new(), entries);
             (log.read().devices.iter())
                 .map(|one| one.device.name.clone())
                 .collect::<Vec<_>>()
         };
         let a = read([head.clone(), vec![one.clone(), other.clone()]].concat());
-        let b = read([vec![other, one], head].concat());
+        let b = read([head, vec![other, one]].concat());
         assert_eq!(a, b, "the same order, whatever the file's");
         assert_eq!(a, ["device 2", "device 1"], "the earlier first");
+    }
+
+    fn admit(host: &Ed25519KeyPair) -> Does {
+        Does::Admit {
+            machine: Admitted {
+                key: text(host),
+                name: "devbox".to_owned(),
+            },
+        }
+    }
+
+    fn remove(key: &str) -> Does {
+        Does::Remove {
+            key: key.to_owned(),
+        }
+    }
+
+    fn names(log: &Log) -> Vec<String> {
+        let live = |one: &&Member| one.removed_at.is_none();
+        (log.read().devices.iter().filter(live))
+            .map(|one| one.device.name.clone())
+            .collect()
+    }
+
+    #[test]
+    fn a_machine_admitted_signs_and_two_logs_written_apart_come_to_the_same() {
+        let (at_arc, at_mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (arc, mac) = (key(), key());
+        let mut on_arc = Log::begin(at_arc.path(), &arc, PersonId::new(), 1);
+        // Before it is admitted, the Mac signs nothing here.
+        on_arc.write(&mac, 2, None, add(&joined(1))).unwrap();
+        on_arc.write(&arc, 3, None, admit(&mac)).unwrap();
+        on_arc.write(&arc, 3, None, admit(&mac)).unwrap();
+        assert_eq!(on_arc.read().machines.len(), 2, "admitted once");
+        assert!(names(&on_arc).is_empty());
+
+        // The Mac keeps that log, and each writes while apart.
+        let mut on_mac = Log::joined(at_mac.path(), on_arc.entries().to_vec()).unwrap();
+        assert!(on_mac.read().signs(&text(&mac)));
+        on_mac.write(&mac, 5, None, add(&joined(2))).unwrap();
+        on_arc.write(&arc, 4, None, add(&joined(3))).unwrap();
+        assert!(on_arc.take(on_mac.entries().to_vec()).unwrap());
+        assert!(on_mac.take(on_arc.entries().to_vec()).unwrap());
+        assert!(
+            !on_mac.take(on_arc.entries().to_vec()).unwrap(),
+            "nothing new"
+        );
+        assert_eq!(names(&on_arc), ["device 3", "device 2"]);
+        assert_eq!(names(&on_arc), names(&on_mac));
+
+        // What follows both is one entry after two.
+        on_arc.write(&arc, 6, None, remove(&joined(2).key)).unwrap();
+        assert!(on_arc.entries().last().unwrap().body.contains(r#"","#));
+        on_mac.take(on_arc.entries().to_vec()).unwrap();
+        assert_eq!(names(&on_mac), ["device 3"], "a removal holds everywhere");
+
+        // Read again from the file, the same.
+        let again = Log::open(at_mac.path(), &text(&mac)).unwrap().unwrap();
+        assert_eq!(names(&again), names(&on_mac));
+    }
+
+    #[test]
+    fn a_machine_removed_signs_nothing_its_removal_did_not_see_and_comes_back_no_more() {
+        let state = tempfile::tempdir().unwrap();
+        let (arc, mac) = (key(), key());
+        let mut on_arc = Log::begin(state.path(), &arc, PersonId::new(), 1);
+        on_arc.write(&arc, 2, None, remove(&text(&arc))).unwrap();
+        assert!(on_arc.read().signs(&text(&arc)), "the last is not removed");
+        on_arc.write(&arc, 3, None, admit(&mac)).unwrap();
+        let mut on_mac = Log::joined(state.path(), on_arc.entries().to_vec()).unwrap();
+        on_mac.append(&mac, 4, None, add(&joined(1))).unwrap();
+        on_arc.take(on_mac.entries().to_vec()).unwrap();
+        assert_eq!(
+            names(&on_arc),
+            ["device 1"],
+            "what it added while it signed"
+        );
+
+        // Apart, the Mac adds a device, earlier by its clock, and arc
+        // removes the Mac: the removal did not see it.
+        on_mac.append(&mac, 5, None, add(&joined(2))).unwrap();
+        on_mac.append(&mac, 5, None, remove(&text(&arc))).unwrap();
+        on_arc.write(&arc, 9, None, remove(&text(&mac))).unwrap();
+        on_arc.take(on_mac.entries().to_vec()).unwrap();
+        assert!(!on_arc.read().signs(&text(&mac)));
+        assert!(
+            on_arc.read().signs(&text(&arc)),
+            "its removal of arc is void"
+        );
+        assert_eq!(names(&on_arc), ["device 1"]);
+        // The Mac reads the same, once it has both.
+        let on_mac = of(PathBuf::new(), on_arc.entries().to_vec());
+        assert!(!on_mac.read().signs(&text(&mac)));
+
+        // Its key is admitted no more.
+        on_arc.write(&arc, 10, None, admit(&mac)).unwrap();
+        assert!(!on_arc.read().signs(&text(&mac)));
+    }
+
+    #[test]
+    fn another_networks_beginning_takes_nothing_over() {
+        let state = tempfile::tempdir().unwrap();
+        let (arc, stranger) = (key(), key());
+        let mut on_arc = Log::begin(state.path(), &arc, PersonId::new(), 5);
+        on_arc.write(&arc, 6, None, add(&joined(1))).unwrap();
+        // An earlier beginning, with a device of its own.
+        let mut theirs = Log::begin(state.path(), &stranger, PersonId::new(), 1);
+        (theirs.append(&stranger, 2, None, add(&joined(2)))).unwrap();
+        // Handed, none of it is kept; in the file by hand, none is read.
+        assert!(!on_arc.take(theirs.entries().to_vec()).unwrap());
+        assert_eq!(on_arc.entries().len(), 2);
+        let both = [on_arc.entries(), theirs.entries()].concat();
+        let on_arc = of(PathBuf::new(), both);
+        assert!(on_arc.read().signs(&text(&arc)));
+        assert!(!on_arc.read().signs(&text(&stranger)));
+        assert_eq!(names(&on_arc), ["device 1"]);
+    }
+
+    #[test]
+    fn a_removal_by_a_machine_that_counts_no_more_voids_nothing() {
+        let state = tempfile::tempdir().unwrap();
+        let (m1, m2, m3, m4) = (key(), key(), key(), key());
+        let mut on_m1 = Log::begin(state.path(), &m1, PersonId::new(), 1);
+        on_m1.write(&m1, 2, None, admit(&m2)).unwrap();
+        on_m1.write(&m1, 3, None, admit(&m4)).unwrap();
+        let base = on_m1.entries().to_vec();
+        // Apart: the second admits a third, which removes the fourth; the
+        // fourth adds a device; and the first removes the second, having
+        // seen none of it.
+        let mut on_m2 = Log::joined(state.path(), base.clone()).unwrap();
+        on_m2.append(&m2, 5, None, admit(&m3)).unwrap();
+        (on_m2.append(&m3, 6, None, remove(&text(&m4)))).unwrap();
+        let mut on_m4 = Log::joined(state.path(), base).unwrap();
+        on_m4.append(&m4, 7, None, add(&joined(1))).unwrap();
+        on_m1.write(&m1, 8, None, remove(&text(&m2))).unwrap();
+        assert!(on_m1.take(on_m2.entries().to_vec()).unwrap());
+        assert!(on_m1.take(on_m4.entries().to_vec()).unwrap());
+        // The third was never admitted, so the fourth stays and signs.
+        let read = on_m1.read();
+        assert!(!read.signs(&text(&m2)) && !read.signs(&text(&m3)));
+        assert!(read.signs(&text(&m4)));
+        assert_eq!(names(&on_m1), ["device 1"]);
+    }
+
+    #[test]
+    fn a_machine_says_which_device_is_its_own_window() {
+        let state = tempfile::tempdir().unwrap();
+        let (arc, mac) = (key(), key());
+        let mut log = Log::begin(state.path(), &arc, PersonId::new(), 1);
+        let desk = joined(1);
+        log.write(&arc, 2, None, add(&desk)).unwrap();
+        log.write(&arc, 3, None, admit(&mac)).unwrap();
+        let window = Does::Window {
+            key: desk.key.clone(),
+        };
+        log.write(&mac, 4, None, window).unwrap();
+        let read = &log.read().devices;
+        assert_eq!(read.len(), 1);
+        assert_eq!(read[0].device.window_of, Some(text(&mac)));
+    }
+
+    #[test]
+    fn an_entry_no_machine_would_read_is_not_written_and_a_log_too_long_is_not_taken() {
+        let state = tempfile::tempdir().unwrap();
+        let host = key();
+        let mut log = Log::begin(state.path(), &host, PersonId::new(), 1);
+        let long = Joined {
+            origin: Some("o".repeat(BODY_MOST)),
+            ..joined(1)
+        };
+        let refused = log.write(&host, 2, None, add(&long)).unwrap_err();
+        assert_eq!(refused.kind(), std::io::ErrorKind::InvalidInput);
+        assert_eq!(log.entries().len(), 1);
+        log.write(&host, 3, None, add(&joined(2))).unwrap();
+        assert_eq!(names(&log), ["device 2"], "what follows is read");
+
+        let many = vec![log.entries()[1].clone(); ENTRIES_MOST + 1];
+        assert!(log.take(many).is_err());
+        assert!(
+            Log::joined(
+                state.path(),
+                vec![log.entries()[0].clone(); ENTRIES_MOST + 1]
+            )
+            .is_err()
+        );
+        assert_eq!(log.entries().len(), 2);
     }
 }

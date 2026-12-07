@@ -253,6 +253,9 @@ fn a_script_drives_an_agent_through_the_engine_a_window_started() {
     // turn's first offer, or in another as the turn runs, as it is quick.
     let mut offered = false;
     kinds.retain(|kind| kind != "thread.offered" || !std::mem::replace(&mut offered, true));
+    // Where the Task stands is said after each change, as the engine comes
+    // to it (ADR 0169).
+    kinds.retain(|kind| kind != "thread.stands");
     assert_eq!(
         kinds,
         [
@@ -1187,6 +1190,7 @@ fn an_agent_reaches_banda_through_banda_mcp() {
                 "list_task_pull_requests",
                 "accounts",
                 "account_sign_ins",
+                "account_keep_login",
                 "account_profiles",
                 "connect_account",
                 "account_status",
@@ -2363,7 +2367,8 @@ fn banda_status_follow_says_who_works_and_who_waits_until_stdin_closes() {
     assert_eq!(line["build"], running["build"], "{line}");
     assert_eq!(line["channel"], "local", "a checkout's: {line}");
     let calm = json!({
-        "working": 0, "waiting": 0, "asking": 0, "failed": 0, "done": 0, "threads": [],
+        "working": 0, "waiting": 0, "asking": 0, "failed": 0, "done": 0, "waits_on": 0,
+        "threads": [],
     });
     assert_eq!(line["agents"], calm, "{line}");
 
