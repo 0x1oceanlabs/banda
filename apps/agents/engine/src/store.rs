@@ -474,6 +474,13 @@ CREATE TABLE agents_told (
     text TEXT NOT NULL
 );
 "#,
+    r#"
+-- A Thread's questions, found without reading its every item: the list of
+-- Tasks asks each Thread for its open ones. The query names the kind in
+-- these words, or the index is not taken.
+CREATE INDEX agents_items_questions ON agents_items (thread)
+    WHERE json_extract(body, '$.kind') = 'question';
+"#,
 ];
 
 /// How many Tasks that left a Project it remembers, the newest: a window
@@ -1142,23 +1149,27 @@ pub fn idle_on(sql: &Connection, harness: &str) -> Result<Vec<ThreadId>, Error> 
 /// read before them. A Thread takes what its latest turn does while that
 /// runs, so one whose turn ended or was handed over meanwhile takes none.
 pub fn threads(sql: &Connection, doing: &AtWork) -> Result<Vec<ListedThread>, Error> {
-    listed(sql, doing, None)
+    listed(sql, doing, None, None)
 }
 
-/// The Project's Threads as [`threads`] lists them, or `only` that one.
+/// The Project's Threads as [`threads`] lists them, or `only` that one;
+/// the latest `limit` of them, reading no more than those.
 pub fn listed(
     sql: &Connection,
     doing: &AtWork,
     only: Option<ThreadId>,
+    limit: Option<u16>,
 ) -> Result<Vec<ListedThread>, Error> {
     // The Person's marks come with each row, not by a query of their own.
     let mut statement = sql.prepare(
         "SELECT id, COALESCE(harness, ''), title, updated_at, was_title, agent, later,
                 seen, archived, parent, copy, plan
          FROM agents_threads WHERE ?1 IS NULL OR id = ?1
-         ORDER BY updated_at DESC, id DESC",
+         ORDER BY updated_at DESC, id DESC LIMIT ?2",
     )?;
-    let rows = statement.query_map(params![only], |row| {
+    // SQLite reads a limit below zero as none.
+    let limit = limit.map_or(-1, i64::from);
+    let rows = statement.query_map(params![only, limit], |row| {
         let marks = (maybe_column(row, 6)?, row.get(7)?, maybe_column(row, 8)?);
         Ok((read_thread(row)?, (row.get(5)?, row.get(9)?), marks))
     })?;
@@ -2473,18 +2484,20 @@ pub fn lane_label(sql: &Connection, sub: SubagentId) -> Result<Option<String>, E
     Ok(Some(crate::lanes::label(&lane, &siblings)))
 }
 
-/// The start of the latest message sent into the Thread: one a turn was
-/// asked for, not an Agent's reply.
+/// The message of the Thread's latest turn. From its turns to their
+/// messages, each by its key: the other way read every item of the
+/// Thread, and a list of Tasks took seconds for it.
+/// Only the one found is read as JSON.
+const LATEST_MESSAGE: &str = "SELECT json_extract(body, '$.text') FROM agents_items WHERE id = (
+         SELECT i.id FROM agents_turns t CROSS JOIN agents_items i ON i.id = t.message
+         WHERE t.thread = ?1 AND i.thread = ?1 AND i.sub IS NULL
+         ORDER BY i.at DESC, i.rowid DESC LIMIT 1)";
+
+/// The start of the latest message sent into the Thread: one a turn of
+/// its was asked for, not an Agent's reply.
 pub fn latest_message(sql: &Connection, thread: ThreadId) -> Result<Option<String>, Error> {
     let text: Option<Option<String>> = sql
-        .query_row(
-            "SELECT json_extract(i.body, '$.text') FROM agents_items i
-             WHERE i.thread = ?1 AND i.sub IS NULL
-             AND EXISTS (SELECT 1 FROM agents_turns t WHERE t.message = i.id)
-             ORDER BY i.at DESC, i.rowid DESC LIMIT 1",
-            params![thread],
-            |row| row.get(0),
-        )
+        .query_row(LATEST_MESSAGE, params![thread], |row| row.get(0))
         .optional()?;
     Ok(text
         .flatten()
@@ -4005,6 +4018,43 @@ pub fn forget_thread(sql: &Connection, thread: ThreadId, now: i64) -> Result<(),
 mod tests {
     use super::*;
     use crate::model::{Choice, Field};
+
+    /// The list of Tasks reads no Thread's every item: a Thread's latest
+    /// message is found from its turns, and its open Questions by the
+    /// index of questions, which the query takes only in the index's words.
+    #[test]
+    fn a_listed_thread_is_read_by_its_indexes() {
+        let sql = migrated();
+        let plan = |query: &str, values: &[&dyn rusqlite::ToSql]| {
+            let mut statement = sql.prepare(&format!("EXPLAIN QUERY PLAN {query}")).unwrap();
+            let rows = statement.query_map(values, |row| row.get::<_, String>(3));
+            rows.unwrap()
+                .map(Result::unwrap)
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        let asked = format!("SELECT id FROM agents_items WHERE thread = ?1 AND {OPEN_QUESTION}");
+        let read = plan(&asked, &[&"t", &"open"]);
+        assert!(read.contains("agents_items_questions"), "{read}");
+        let read = plan(LATEST_MESSAGE, &[&"t"]);
+        assert!(read.contains("agents_turns_by_thread"), "{read}");
+        assert!(read.contains("sqlite_autoindex_agents_items_1"), "{read}");
+        assert!(!read.contains("agents_items_by_thread"), "{read}");
+    }
+
+    /// The list's latest message is the one its latest turn was asked
+    /// with, not a reply; none before any turn.
+    #[test]
+    fn a_listed_threads_message_is_its_latest_turns() {
+        let kept = kept();
+        assert_eq!(latest_message(&kept.sql, kept.thread).unwrap(), None);
+        for text in ["first", "second"] {
+            let (turn, _) = kept.turn(text);
+            kept.put(Some(turn), reply("a reply"), None);
+        }
+        let latest = latest_message(&kept.sql, kept.thread).unwrap();
+        assert_eq!(latest.as_deref(), Some("second"));
+    }
 
     fn migrated() -> Connection {
         let sql = Connection::open_in_memory().unwrap();

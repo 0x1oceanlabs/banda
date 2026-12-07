@@ -4,4 +4,12 @@ import type { Scope } from "./Scope";
 /**
  * What `tasks` takes. None at all lists this Project's.
  */
-export type Listing = { scope?: Scope, };
+export type Listing = { scope?: Scope, 
+/**
+ * At most so many in each list, the latest.
+ */
+limit?: number, 
+/**
+ * As short cards in `cards`, none archived: a few words each.
+ */
+short?: boolean, };

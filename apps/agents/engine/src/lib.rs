@@ -1460,21 +1460,34 @@ fn write_fact(
 impl Agents {
     async fn tasks(&self, call: Call, listing: Listing) -> Result<ThreadList, Refusal> {
         let doing = self.live.doings().now(call.project().id());
-        let listed = move |sql: &_| Ok((store::threads(sql, &doing)?, store::left(sql)?));
+        // The cards leave the archived out first, so they are cut after.
+        let read = listing.limit.filter(|_| !listing.short);
+        let listed =
+            move |sql: &_| Ok((store::listed(sql, &doing, None, read)?, store::left(sql)?));
         let (at, (mut threads, went)) = call.project().view(listed).await?;
-        let now = banda_kernel::now_ms();
-        let holds = (self.config.as_deref()).is_none_or(sending::waits_in_inbox);
-        for thread in &mut threads {
-            thread.stands = Some(standing::stands(thread, now, holds));
+        let mut cards = Vec::new();
+        if listing.short {
+            cards = self.cards_of(&call, &std::mem::take(&mut threads));
+        } else {
+            let now = banda_kernel::now_ms();
+            let holds = (self.config.as_deref()).is_none_or(sending::waits_in_inbox);
+            for thread in &mut threads {
+                thread.stands = Some(standing::stands(thread, now, holds));
+            }
         }
-        let elsewhere = match listing.scope {
+        let mut elsewhere = match listing.scope {
             Scope::Person => elsewhere::cards(&call).await,
             Scope::Project => Vec::new(),
         };
+        if let Some(limit) = listing.limit {
+            cards.truncate(limit.into());
+            elsewhere.truncate(limit.into());
+        }
         Ok(ThreadList {
             at,
             threads,
             went,
+            cards,
             elsewhere,
         })
     }
@@ -1522,10 +1535,15 @@ impl Agents {
         let doing = self.live.doings().now(call.project().id());
         let listed = move |sql: &_| store::threads(sql, &doing);
         let (_, threads) = call.project().view(listed).await?;
+        Ok(self.cards_of(&call, &threads))
+    }
+
+    /// `threads` of the call's Project as its short cards, as they stand now.
+    fn cards_of(&self, call: &Call, threads: &[model::ListedThread]) -> Vec<TaskCard> {
         let (project, name) = (call.project().id(), call.project().name());
         let now = banda_kernel::now_ms();
         let holds = (self.config.as_deref()).is_none_or(sending::waits_in_inbox);
-        Ok(elsewhere::cards_of(project, &name, &threads, now, holds))
+        elsewhere::cards_of(project, &name, threads, now, holds)
     }
 
     async fn task(
