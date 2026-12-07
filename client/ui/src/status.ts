@@ -6,7 +6,7 @@
  * Later clock, so plain tests cover it.
  */
 import type { ProjectId } from "@banda/contract"
-import type { DoingKind, Stands } from "@banda/contract/agents"
+import type { DoingKind, Shows, Stands } from "@banda/contract/agents"
 import type { Count } from "@banda/contract/sidebar"
 import {
   loudest,
@@ -152,20 +152,32 @@ export type Does = {
  * the order its card's line 2 says them (spec §2.6): it waits on a usage
  * limit; it said nothing for `STUCK`, by when its turn last said anything
  * (`stepped`); it compacts the context; else what its turn does now, or,
- * with nothing said yet, the calm series.
+ * with nothing said yet, the calm series. Which of them holds its engine
+ * says, by its own clock (`Listed.shows`, ADR 0169); `showsOf` works it
+ * out for one that does not.
  */
 export function doesOf(listed: Listed, now: number): Does {
   const { limitUntil, stepped, doing } = listed
-  if (limitUntil !== undefined) return { doing: "limit", at: limitUntil }
-  if (stepped !== undefined && now - stepped >= STUCK)
-    return { doing: "stuck", at: stepped }
-  if (listed.compacting) return { doing: "compacting" }
+  const shows = listed.shows ?? showsOf(listed, now)
+  if (shows === "limit") return { doing: "limit", at: limitUntil }
+  if (shows === "stuck") return { doing: "stuck", at: stepped }
+  if (shows === "compacting") return { doing: "compacting" }
   if (!doing) return { doing: "other" }
   return {
     doing: DOES[doing.what],
     kind: doing.what,
     ...(doing.title ? { on: doing.title } : {}),
   }
+}
+
+/** What working `listed` shows at `now`, for an engine that does not
+ * say it: as `shows` in the engine's doing.rs has it. It goes with the
+ * window's rule (ADR 0169, step 6). */
+function showsOf(listed: Listed, now: number): Shows {
+  const { limitUntil, stepped } = listed
+  if (limitUntil !== undefined) return "limit"
+  if (stepped !== undefined && now - stepped >= STUCK) return "stuck"
+  return listed.compacting ? "compacting" : "doing"
 }
 
 /** Whether `a` and `b` say the same: a card's words change only as what
@@ -178,11 +190,14 @@ export function sameDoes(a: Does, b: Does): boolean {
 
 /** When the first Thread of `lists` at work that says nothing gets stuck,
  * after `now`: the moment the clock that reads them moves to next, so one
- * timer serves every Mark (ADR 0099, decision 2). None when none would. */
+ * timer serves every Mark (ADR 0099, decision 2). None when none would,
+ * and one whose engine says what it shows has that engine's clock (ADR
+ * 0169, decision 3). */
 export function nextStuck(lists: Lists, now: number): number | undefined {
   let next: number | undefined
   for (const listed of Object.values(lists).flat()) {
     if (!works(listed.mark) || listed.stepped === undefined) continue
+    if (listed.shows) continue
     const at = listed.stepped + STUCK
     if (at > now) next = Math.min(next ?? at, at)
   }

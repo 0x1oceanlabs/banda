@@ -203,6 +203,9 @@ test("the list's clock wakes once, as the first silent Thread at work gets stuck
   expect(nextStuck(lists, 4 * MIN)).toBe(5 * MIN)
   expect(nextStuck(lists, 5 * MIN)).toBe(8 * MIN)
   expect(nextStuck(lists, 8 * MIN)).toBeUndefined()
+  // One whose engine says what it shows has that engine's clock.
+  const said = thing({ mark: "working", stepped: 9 * MIN, shows: "doing" })
+  expect(nextStuck({ s: [said] }, 9 * MIN)).toBeUndefined()
 })
 
 // A doing holds at least 1.5 s; one replaced sooner is never shown.
@@ -241,6 +244,25 @@ test("what a working Thread does, as its card says it", () => {
   expect(does({ compacting: true })).toEqual({ doing: "compacting" })
   expect(does({ stepped: 0 })).toEqual({ doing: "stuck", at: 0 })
   expect(does({ limitUntil: 9 * MIN, stepped: 0 })).toEqual({
+    doing: "limit",
+    at: 9 * MIN,
+  })
+  // As its engine says, by its clock and not this window's (ADR 0169):
+  // stuck before the window's three minutes, and not stuck after them.
+  expect(does({ stepped: 2 * MIN, shows: "stuck" })).toEqual({
+    doing: "stuck",
+    at: 2 * MIN,
+  })
+  const reads = { what: "read", title: "a.ts", since: 0 } as const
+  expect(does({ stepped: 0, doing: reads, shows: "doing" })).toEqual({
+    doing: "read",
+    kind: "read",
+    on: "a.ts",
+  })
+  expect(does({ stepped: 0, compacting: true, shows: "compacting" })).toEqual({
+    doing: "compacting",
+  })
+  expect(does({ limitUntil: 9 * MIN, shows: "limit" })).toEqual({
     doing: "limit",
     at: 9 * MIN,
   })

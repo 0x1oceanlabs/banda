@@ -10,6 +10,12 @@
 //! `agents.doing` says it to a window: all of a Project's at once, then
 //! each Thread's as it changes, no more than once a second, and
 //! `agents.tasks` lists it with each Thread.
+//!
+//! What of it the Thread's Mark shows is said here, once (ADR 0169,
+//! decision 1): [`shows`] is pure, what the turn does and the time in.
+//! The clock is the engine's (decision 3): a turn that says nothing is
+//! said stuck as its [`STUCK`] comes ([`Doings::tire`]), so a window
+//! keeps no clock for it.
 
 use crate::acp::{Said, ToolPart, unstarted};
 use crate::model::{ThreadId, ToolKind, ToolStatus, TurnId};
@@ -62,6 +68,40 @@ impl From<ToolKind> for DoingKind {
     }
 }
 
+/// How long a turn at work says nothing before its Thread's Mark shows it
+/// stuck (ADR 0099, decision 2), in milliseconds.
+pub const STUCK: i64 = 3 * 60 * 1000;
+
+/// What a Thread at work shows of what it does (ADR 0169, decision 1),
+/// the first that holds, in the order its card says them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export, export_to = "agents/")]
+pub enum Shows {
+    /// It waits on a usage limit, until `limit_until`.
+    Limit,
+    /// It said nothing for [`STUCK`], since `stepped`.
+    Stuck,
+    /// Its Harness compacts the context.
+    Compacting,
+    /// What its turn does now, `doing`; with none said yet, it only works.
+    Doing,
+}
+
+/// What a Thread that does `now` shows at `at`, stuck after `stuck`
+/// milliseconds of nothing said.
+pub fn shows(now: &DoingNow, at: i64, stuck: i64) -> Shows {
+    if now.limit_until.is_some() {
+        Shows::Limit
+    } else if now.stepped.is_some_and(|stepped| at - stepped >= stuck) {
+        Shows::Stuck
+    } else if now.compacting {
+        Shows::Compacting
+    } else {
+        Shows::Doing
+    }
+}
+
 /// What a Thread's running turn does now, and since when.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "agents/")]
@@ -105,6 +145,12 @@ pub struct DoingNow {
     #[ts(optional, type = "number")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit_until: Option<i64>,
+    /// What of all this its Mark shows, by the engine's clock (ADR 0169):
+    /// a window draws it, and works nothing out. None from an engine that
+    /// does not say it, and once its turn ended.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shows: Option<Shows>,
 }
 
 /// One Thread's in `agents.doing`; nothing but its ID once its turn ended,
@@ -523,15 +569,39 @@ pub type AtWork = BTreeMap<ThreadId, (TurnId, DoingNow)>;
 
 /// What every Project's running turns do now, as last said, and who hears
 /// it.
-#[derive(Default)]
 pub struct Doings {
     projects: ByProject<AtWork>,
+    /// How long a turn says nothing before it shows stuck, in
+    /// milliseconds: [`STUCK`], but in a test.
+    stuck: i64,
+}
+
+impl Default for Doings {
+    fn default() -> Doings {
+        Doings::stuck_after(STUCK)
+    }
 }
 
 impl Doings {
+    /// With a turn that says nothing shown stuck after `stuck`
+    /// milliseconds.
+    pub fn stuck_after(stuck: i64) -> Doings {
+        Doings {
+            projects: ByProject::default(),
+            stuck,
+        }
+    }
+
+    /// `now`, with what it shows at `at`.
+    fn shown(&self, mut now: DoingNow, at: i64) -> DoingNow {
+        now.shows = Some(shows(&now, at, self.stuck));
+        now
+    }
+
     /// `turn` of `thread` began: it is what the Thread does now, whatever
     /// turn of it ran before.
     pub fn set(&self, project: ProjectId, thread: ThreadId, turn: TurnId, now: DoingNow) {
+        let now = self.shown(now, banda_kernel::now_ms());
         self.projects.of(project).send_modify(|all| {
             all.insert(thread, (turn, now));
         });
@@ -547,7 +617,7 @@ impl Doings {
             .send_if_modified(|all| match all.get_mut(&thread) {
                 Some((of, was)) if *of == turn => {
                     let stepped = was.stepped.max(now.stepped);
-                    *was = DoingNow { stepped, ..now };
+                    *was = self.shown(DoingNow { stepped, ..now }, banda_kernel::now_ms());
                     true
                 }
                 _ => false,
@@ -566,6 +636,7 @@ impl Doings {
                     if *of == turn && (now.doing.is_some() || now.stepped.is_some()) =>
                 {
                     (now.doing, now.stepped) = (None, None);
+                    now.shows = Some(shows(now, banda_kernel::now_ms(), self.stuck));
                     true
                 }
                 _ => false,
@@ -582,7 +653,34 @@ impl Doings {
             .send_if_modified(|all| match all.get_mut(&thread) {
                 Some((_, now)) if now.stepped.is_none_or(|was| at >= was + EVERY) => {
                     now.stepped = Some(at);
+                    now.shows = Some(shows(now, at, self.stuck));
                     true
+                }
+                _ => false,
+            });
+    }
+
+    /// When `thread`'s silence makes it stuck, in milliseconds since the
+    /// epoch: none once that came, and while nothing of it says when it
+    /// last stepped.
+    pub fn tires(&self, project: ProjectId, thread: ThreadId) -> Option<i64> {
+        let all = self.projects.of(project);
+        let all = all.borrow();
+        let (_, now) = all.get(&thread)?;
+        let at = now.stepped? + self.stuck;
+        (at > banda_kernel::now_ms()).then_some(at)
+    }
+
+    /// The time came: `turn` of `thread` shows what it shows now, stuck
+    /// if it said nothing since ([`Doings::tires`]), and is said so.
+    pub fn tire(&self, project: ProjectId, thread: ThreadId, turn: TurnId) {
+        let at = banda_kernel::now_ms();
+        self.projects
+            .of(project)
+            .send_if_modified(|all| match all.get_mut(&thread) {
+                Some((of, now)) if *of == turn => {
+                    let was = now.shows.replace(shows(now, at, self.stuck));
+                    was != now.shows
                 }
                 _ => false,
             });
@@ -678,16 +776,24 @@ impl Doer {
         self.say_at(at);
     }
 
-    /// When what waits may be said; none while nothing waits.
+    /// When what waits may be said, or its silence makes its Thread
+    /// stuck, whichever is first; none while neither waits.
     pub fn due(&self) -> Option<Instant> {
-        let wait = self.fold.due()? - banda_kernel::now_ms();
+        let tires = self.doings.tires(self.project, self.thread);
+        let at = match (self.fold.due(), tires) {
+            (Some(said), Some(tires)) => said.min(tires),
+            (said, tires) => said.or(tires)?,
+        };
+        let wait = at - banda_kernel::now_ms();
         let wait = Duration::from_millis(u64::try_from(wait).unwrap_or(0));
         Some(Instant::now() + wait)
     }
 
-    /// Says what waits, once its second is up.
+    /// Says what waits, once its second is up, and that its Thread is
+    /// stuck, once it is.
     pub fn say(&mut self) {
         self.say_at(banda_kernel::now_ms());
+        self.doings.tire(self.project, self.thread, self.turn);
     }
 
     fn say_at(&mut self, at: i64) {
@@ -1101,9 +1207,13 @@ mod tests {
             .hear(Step::Thought, banda_kernel::now_ms() - EVERY);
         before.say();
         let now = || doings.now(project).get(&thread).cloned();
-        assert_eq!(now(), Some((next, after.fold.now().clone())));
+        let begun = DoingNow {
+            shows: Some(Shows::Doing),
+            ..after.fold.now().clone()
+        };
+        assert_eq!(now(), Some((next, begun.clone())));
         drop(before);
-        assert_eq!(now(), Some((next, after.fold.now().clone())));
+        assert_eq!(now(), Some((next, begun)));
         drop(after);
         assert!(doings.now(project).is_empty());
     }
@@ -1135,5 +1245,87 @@ mod tests {
         let now = &doings.now(project)[&thread].1;
         assert_eq!(now.stepped, Some(2000));
         assert_eq!(now.doing, doing(DoingKind::Read, Some("a.ts"), 1500));
+    }
+
+    /// What a Thread at work shows is said once, the first that holds
+    /// (ADR 0169, decision 1): a limit, then silence, then a compaction,
+    /// then what its turn does.
+    #[test]
+    fn what_a_thread_at_work_shows_is_the_first_that_holds() {
+        let all = DoingNow {
+            doing: doing(DoingKind::Read, Some("a.ts"), 0),
+            stepped: Some(0),
+            compacting: true,
+            limit_until: Some(9),
+            shows: None,
+        };
+        assert_eq!(shows(&all, STUCK, STUCK), Shows::Limit);
+        let quiet = DoingNow {
+            limit_until: None,
+            ..all
+        };
+        assert_eq!(shows(&quiet, STUCK, STUCK), Shows::Stuck);
+        assert_eq!(shows(&quiet, STUCK - 1, STUCK), Shows::Compacting);
+        let works = DoingNow {
+            compacting: false,
+            ..quiet
+        };
+        assert_eq!(shows(&works, STUCK - 1, STUCK), Shows::Doing);
+        // One that waits on a command in the background last stepped
+        // never: its silence is no Agent stuck.
+        let waits = DoingNow {
+            stepped: None,
+            ..works
+        };
+        assert_eq!(shows(&waits, i64::MAX, STUCK), Shows::Doing);
+        assert_eq!(shows(&DoingNow::default(), 0, STUCK), Shows::Doing);
+    }
+
+    /// The clock is the engine's (ADR 0169, decision 3): a Thread that
+    /// says nothing is said stuck as its time comes, once, and works
+    /// again as it says something.
+    #[test]
+    fn a_thread_that_says_nothing_is_said_stuck_as_its_time_comes() {
+        let doings = Arc::new(Doings::default());
+        let (project, thread, turn) = (ProjectId::new(), ThreadId::new(), TurnId::new());
+        let shown = || doings.now(project)[&thread].1.shows;
+        let mut heard = doings.projects.of(project).subscribe();
+        let at = banda_kernel::now_ms();
+        let begun = |stepped| DoingNow {
+            stepped: Some(stepped),
+            ..DoingNow::default()
+        };
+        doings.set(project, thread, turn, begun(at));
+        assert_eq!(shown(), Some(Shows::Doing));
+        let tires = doings.tires(project, thread).unwrap();
+        assert_eq!(tires, at + STUCK);
+        // Before its time, and of a turn that is not its own: nothing.
+        heard.borrow_and_update();
+        doings.tire(project, thread, turn);
+        doings.tire(project, thread, TurnId::new());
+        assert!(!heard.has_changed().unwrap());
+
+        // It stepped three minutes ago: stuck, said once, with no time
+        // left to wait for.
+        doings.set(project, thread, turn, begun(at - STUCK + 1));
+        assert_eq!(shown(), Some(Shows::Doing));
+        heard.borrow_and_update();
+        std::thread::sleep(Duration::from_millis(5));
+        assert_eq!(doings.tires(project, thread), None);
+        doings.tire(project, thread, turn);
+        assert_eq!(shown(), Some(Shows::Stuck));
+        assert!(heard.has_changed().unwrap());
+        heard.borrow_and_update();
+        doings.tire(project, thread, turn);
+        assert!(!heard.has_changed().unwrap());
+
+        // A sub-agent's word, or its own, and it works again.
+        doings.stepped(project, thread, banda_kernel::now_ms());
+        assert_eq!(shown(), Some(Shows::Doing));
+        assert!(doings.tires(project, thread).is_some());
+        // Waiting on a command in the background, it never tires.
+        doings.waits(project, thread, turn);
+        assert_eq!(doings.tires(project, thread), None);
+        assert_eq!(shown(), Some(Shows::Doing));
     }
 }

@@ -8,6 +8,7 @@ import type { CrewEnded } from "./CrewEnded";
 import type { Doing } from "./Doing";
 import type { Later } from "./Later";
 import type { LatestTurn } from "./LatestTurn";
+import type { Shows } from "./Shows";
 import type { Stands } from "./Stands";
 import type { Subagents } from "./Subagents";
 import type { TaskStep } from "./TaskStep";
@@ -145,4 +146,10 @@ compacting?: boolean,
  * milliseconds since the epoch. Only a turn that runs waits so: one
  * that failed on its limit says it as it ended (`Failure`).
  */
-limit_until?: number, };
+limit_until?: number, 
+/**
+ * What of all this its Mark shows, by the engine's clock (ADR 0169):
+ * a window draws it, and works nothing out. None from an engine that
+ * does not say it, and once its turn ended.
+ */
+shows?: Shows, };

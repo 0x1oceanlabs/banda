@@ -812,10 +812,16 @@ test("a Thread that links pull requests shows them on line 2's right, its glyph 
 
 test("a working card says what its Agent does as its Mark shows it: the command it runs, no events for 3m once it says nothing, and at its usage limit when it goes on, on line 1's right too (ADR 0099, M3b)", async () => {
   test.setTimeout(180_000)
-  window = await startWindow({ look: 'mode = "dark"\n' })
+  // Stuck comes by the engine's clock (ADR 0169, decision 3): here after
+  // 15 s of nothing said.
+  window = await startWindow({
+    look: 'mode = "dark"\n',
+    env: { BANDA_TEST_STUCK: "15000" },
+  })
   const { page } = window
   await firstThread(page)
-  // The page's clock is moved on by hand later, its timers made anew.
+  // The page's clock is moved on by hand later, its timers made anew: a
+  // card says how long ago by it.
   await page.clock.install()
   await page.reload()
   const sidebar = sidebarOf(page)
@@ -847,10 +853,10 @@ test("a working card says what its Agent does as its Mark shows it: the command 
     new RegExp(`^Usage limit · goes on at ${GOES_ON}$`)
   )
   await expect(markOf(limited)).toHaveAttribute("data-doing", "limit")
-  // Three minutes on, the one that says nothing is stuck, on its card and
-  // its Mark alike.
+  // Three minutes on by the page's clock, the one that says nothing is
+  // stuck as its engine says, on its card and its Mark alike.
   await page.clock.fastForward("03:10")
-  await expect(said(silent)).toHaveText("No events for 3m")
+  await expect(said(silent)).toHaveText("No events for 3m", { timeout: 40_000 })
   await expect(markOf(silent)).toHaveAttribute("data-doing", "stuck")
 
   // Away, each goes to Working, of three lines still. At its limit, line
@@ -898,7 +904,12 @@ const AT_WORK = [
 // sidebar-m3b-working-list-<mode>.png.
 test("the Working tab: ten Agents each at something else, one stuck and one at its usage limit, in dark and light (ADR 0099, M3b)", async () => {
   test.setTimeout(240_000)
-  window = await startWindow({ look: 'mode = "dark"\n' })
+  // Stuck comes by the engine's clock (ADR 0169, decision 3): here after
+  // a minute of nothing said.
+  window = await startWindow({
+    look: 'mode = "dark"\n',
+    env: { BANDA_TEST_STUCK: "60000" },
+  })
   const { page } = window
   await firstThread(page)
   await wide(window)
@@ -915,18 +926,20 @@ test("the Working tab: ten Agents each at something else, one stuck and one at i
         call(window, "agents.rename", { thread: idOf(window, text), title })
       )
   }
-  // One says nothing; a minute on, the rest start, and the page's clock
-  // moves two minutes ahead of the engine's: three minutes have passed
-  // for the first alone, while the rest are a minute from it.
+  // One says nothing; 45 s on, the rest start: the first alone is stuck
+  // as its minute comes, while the rest are 45 s from theirs. The page's
+  // clock moves two minutes ahead, for what its card says of how long.
   await start("silent 600", "Keep awake while Agents work")
-  await page.waitForTimeout(65_000)
+  await page.waitForTimeout(45_000)
   for (const [title, text] of AT_WORK) await start(text, title)
   await sidebar.getByRole("tab", { name: /^Working/ }).click()
   const panel = sidebar.getByRole("tabpanel")
   await expect(panel.locator("[data-row]")).toHaveCount(AT_WORK.length + 1)
   await page.clock.fastForward("02:00")
   const stuck = cardOf(panel, "Keep awake while Agents work")
-  await expect(markOf(stuck)).toHaveAttribute("data-doing", "stuck")
+  await expect(markOf(stuck)).toHaveAttribute("data-doing", "stuck", {
+    timeout: 40_000,
+  })
   for (const [title] of AT_WORK)
     await expect(markOf(cardOf(panel, title))).not.toHaveAttribute(
       "data-doing",

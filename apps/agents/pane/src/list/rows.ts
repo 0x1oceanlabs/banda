@@ -150,6 +150,7 @@ export function listedOf(
     ...(thread.limit_until !== undefined
       ? { limitUntil: thread.limit_until }
       : {}),
+    ...(thread.shows ? { shows: thread.shows } : {}),
     ...(thread.changed_lines ? { changedLines: thread.changed_lines } : {}),
     ...(planned ? { plan: planned } : {}),
     ...(held ? { held: true as const } : {}),

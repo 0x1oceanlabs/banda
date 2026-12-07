@@ -164,7 +164,7 @@ mod build {
     use super::*;
 
     pub fn agents(host: &HostContext<'_>) -> Agents {
-        Agents::new(host.harnesses.clone())
+        let agents = Agents::new(host.harnesses.clone())
             .config_in(host.places.config.clone())
             .modes_chosen_in(host.places.modes_chosen())
             .offers_kept_in(host.places.state.join(banda_agents::offers::FILE))
@@ -179,7 +179,17 @@ mod build {
             .carried_by(host.carries.clone())
             // `BANDA_AUTO_TITLE=off` keeps the first message's titles, for
             // the end-to-end tests (ADR 0118).
-            .names_new_threads(std::env::var("BANDA_AUTO_TITLE").map_or(true, |said| said != "off"))
+            .names_new_threads(
+                std::env::var("BANDA_AUTO_TITLE").map_or(true, |said| said != "off"),
+            );
+        // `BANDA_TEST_STUCK=<ms>` shows an Agent that says nothing stuck
+        // that soon, for the end-to-end tests: its clock is the engine's
+        // (ADR 0169, decision 3).
+        let stuck = std::env::var("BANDA_TEST_STUCK").ok();
+        match stuck.and_then(|ms| ms.parse().ok()) {
+            Some(ms) => agents.stuck_after(std::time::Duration::from_millis(ms)),
+            None => agents,
+        }
     }
 
     /// What this engine runs, and the Apps installed from a folder, in

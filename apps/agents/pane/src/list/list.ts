@@ -444,6 +444,7 @@ const DOING = Object.keys({
   stepped: true,
   compacting: true,
   limit_until: true,
+  shows: true,
 } satisfies Record<keyof DoingNow, true>) as (keyof DoingNow)[]
 
 /**
