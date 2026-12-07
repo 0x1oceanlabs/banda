@@ -1,5 +1,6 @@
 import { type Action, defineModule } from "@banda/ui/module"
 import { paneOf } from "@banda/ui/pane"
+import { startWordAhead } from "./ahead"
 import { LimitsWidget } from "./LimitsWidget"
 import { pickLook } from "./look"
 import { usagePane } from "./UsagePane"
@@ -24,6 +25,7 @@ export const harnesses = defineModule({
   engine: true,
   panes: [usagePane],
   actions: [openUsage, pickLook],
+  start: startWordAhead,
   bar: [
     {
       id: "harnesses.limits",

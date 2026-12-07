@@ -1,6 +1,7 @@
 //! One owner for Account discovery, connections and sign-in lifetimes.
 //! The machine API delegates here. Settings only persists a prepared
 //! connection; providers keep their credentials and report identity.
+pub(crate) mod ahead;
 mod answer;
 pub(crate) mod entries;
 mod logins;
@@ -17,6 +18,7 @@ use crate::model::{Account, AccountKind, HarnessView, SignedInAs};
 use crate::{Failed, Harness, Harnesses};
 use agent_client_protocol::Client;
 use agent_client_protocol::schema::v1 as acp;
+pub use ahead::{Ending, Word};
 pub use answer::{AccountList, HarnessOf, NewAccount};
 use banda_kernel::{Call, Environment, EventFilter, ModuleProject, Participant, Refusal, Stream};
 use logins::Logins;
@@ -166,6 +168,18 @@ impl Accounts {
         let (list, _) = self.harnesses.followed();
         let offered: Vec<_> = list.iter().filter(|one| one.retired.is_none()).collect();
         sign_ins::read_all(&offered).await
+    }
+
+    /// The sign-ins of the Accounts offered that are due a word at `now`
+    /// (ADR 0158, decision 3), not yet kept as told.
+    pub async fn ending(&self, now: i64) -> Vec<Ending> {
+        let sign_ins = self.sign_ins().await;
+        let list = self.harnesses.now();
+        let named = |id: &str| {
+            let one = list.iter().find(|one| one.id == id)?;
+            one.enabled.then(|| one.name.clone())
+        };
+        ahead::due(&sign_ins, named, now)
     }
 
     /// Keeps the login `harness`'s folder holds now as the one it was signed

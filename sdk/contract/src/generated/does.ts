@@ -228,6 +228,7 @@ export const DOES = {
   "harnesses.accounts": "read",
   "harnesses.sign_ins": "read",
   "harnesses.keep_login": "act",
+  "harnesses.word_ahead": "act",
   "harnesses.account_profiles": "read",
   "harnesses.connect_account": "act",
   "harnesses.update_account": "act",
