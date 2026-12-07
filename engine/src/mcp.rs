@@ -74,6 +74,8 @@ const VERSIONS: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-0
 const VERSION: &str = "2025-06-18";
 
 const PARSE_ERROR: i64 = -32700;
+const NO_REQUEST: i64 = -32600;
+const NO_PARAMS: i64 = -32602;
 const NO_METHOD: i64 = -32601;
 const INTERNAL: i64 = -32603;
 
@@ -509,8 +511,30 @@ impl Mcp {
     /// waits no more for (`notifications/cancelled`) is let go and gets
     /// no answer: what the engine began is not undone.
     fn hear(&mut self, mut message: Value) -> Option<Value> {
+        // What is no request is told so under its ID, where no answer
+        // would leave its client waiting. A batch is none: MCP has had
+        // none since 2025-06-18, and no client of Banda's sends one. Each
+        // request of it is answered so, as a batch is answered.
+        let no_request = |id: Value, words: &str| reply(id, Err((NO_REQUEST, words.into())));
+        if let Value::Array(batch) = &message {
+            let words = "banda mcp takes one message a line, not a batch of them.";
+            let ids = batch.iter().filter_map(|message| message.get("id"));
+            let told: Vec<_> = ids.map(|id| no_request(id.clone(), words)).collect();
+            return Some(if told.is_empty() {
+                no_request(Value::Null, words)
+            } else {
+                Value::Array(told)
+            });
+        }
         let mut params = message.get_mut("params").map_or(Value::Null, Value::take);
-        let method = message.get("method").and_then(Value::as_str)?;
+        let Some(method) = message.get("method").and_then(Value::as_str) else {
+            // An answer to what it never asked is passed over.
+            if message.get("result").or(message.get("error")).is_some() {
+                return None;
+            }
+            let id = message.get("id").cloned()?;
+            return Some(no_request(id, "A request names its `method`, a string."));
+        };
         if method == "notifications/cancelled" {
             let request = params.get("requestId")?;
             self.let_go(|id| id == request);
@@ -528,8 +552,27 @@ impl Mcp {
             "ping" => Ok(json!({})),
             "tools/list" => return self.ask(id, Ask::Tools),
             "tools/call" => {
-                let name = params["name"].as_str().unwrap_or_default().to_owned();
-                let arguments = params.get_mut("arguments").map_or(json!({}), Value::take);
+                // A tool is named by the client, so a call with no name
+                // is its error. What the Agent wrote wrong is the tool's
+                // answer, which the Agent reads.
+                let named = params["name"]
+                    .as_str()
+                    .filter(|name| !name.trim().is_empty());
+                let Some(name) = named.map(str::to_owned) else {
+                    let words = "tools/call names its tool: `name`, a string.";
+                    return Some(reply(id, Err((NO_PARAMS, words.into()))));
+                };
+                let arguments = match params.get_mut("arguments").map(Value::take) {
+                    None | Some(Value::Null) => json!({}),
+                    Some(arguments) if arguments.is_object() => arguments,
+                    Some(_) => {
+                        let text = format!(
+                            "{name} takes its `arguments` as an object: not as a list, \
+                             nor as an object's JSON in a string. Nothing was done."
+                        );
+                        return Some(reply(id, Ok(said(text, true))));
+                    }
+                };
                 if name != "skill" {
                     // The command request `id` of this session makes.
                     let command = command_id(&self.session, &id);
@@ -1013,6 +1056,77 @@ mod tests {
     /// A call of `tool` with `text`, as a [`holding`] engine knows it.
     fn texted(tool: &str, text: &str) -> Value {
         json!({ "name": tool, "arguments": { "text": text } })
+    }
+
+    #[tokio::test]
+    async fn what_is_no_call_is_told_so_and_asks_the_engine_nothing() {
+        // No engine listens: none of these reaches one.
+        let pass = Pass {
+            engine: "ws://127.0.0.1:1".into(),
+            token: "a pass".into(),
+        };
+        let (mut mcp, _said) = mcp(pass);
+        // A batch is answered as one, each request under its ID; one with
+        // no request in it, under none.
+        let code = |told: &Value| (told["id"].clone(), told["error"]["code"].clone());
+        let cancelled = json!({ "jsonrpc": "2.0", "method": "notifications/cancelled" });
+        let batch = json!([
+            asks(1, "ping", Value::Null),
+            cancelled,
+            asks(2, "tools/list", Value::Null)
+        ]);
+        let told = mcp.hear(batch).unwrap();
+        let told: Vec<_> = told.as_array().unwrap().iter().map(code).collect();
+        assert_eq!(
+            told,
+            [(json!(1), json!(NO_REQUEST)), (json!(2), json!(NO_REQUEST))]
+        );
+        for none in [json!([]), json!([cancelled])] {
+            assert_eq!(
+                code(&mcp.hear(none).unwrap()),
+                (Value::Null, json!(NO_REQUEST))
+            );
+        }
+        // So is a request that names no method; an answer is passed over.
+        let methodless = mcp.hear(json!({ "jsonrpc": "2.0", "id": 5, "method": 7 }));
+        assert_eq!(code(&methodless.unwrap()), (json!(5), json!(NO_REQUEST)));
+        assert_eq!(
+            mcp.hear(json!({ "jsonrpc": "2.0", "id": 5, "result": {} })),
+            None
+        );
+        assert_eq!(mcp.hear(json!("ping")), None);
+
+        // A call that names no tool is its client's error.
+        for nameless in [
+            json!({}),
+            json!({ "name": 7 }),
+            json!({ "name": " " }),
+            Value::Null,
+        ] {
+            let told = mcp.hear(asks(3, "tools/call", nameless)).unwrap();
+            assert_eq!(code(&told), (json!(3), json!(NO_PARAMS)));
+        }
+        // Arguments that are no object are the tool's answer to its Agent.
+        for arguments in [json!(["an id"]), json!("{\"task\": \"an id\"}"), json!(7)] {
+            let call = json!({ "name": "read", "arguments": arguments });
+            let told = mcp.hear(asks(3, "tools/call", call)).unwrap();
+            assert_eq!(told["result"]["isError"], true, "{told}");
+            let text = told["result"]["content"][0]["text"].as_str().unwrap();
+            assert!(
+                text.starts_with("read takes its `arguments` as an object"),
+                "{text}"
+            );
+            assert!(text.ends_with("Nothing was done."), "{text}");
+        }
+        // None at all, or null, is an object with nothing in it.
+        for call in [
+            json!({ "name": "skill" }),
+            json!({ "name": "skill", "arguments": null }),
+        ] {
+            let core = mcp.hear(asks(4, "tools/call", call)).unwrap();
+            assert_eq!(core["result"]["isError"], false);
+        }
+        assert!(mcp.waits.is_empty());
     }
 
     #[tokio::test]
