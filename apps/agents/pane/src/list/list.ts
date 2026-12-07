@@ -248,8 +248,8 @@ function applied(state: ThreadList, event: Event): ThreadList {
       return change(state, event, (thread) => ({ ...thread, plan }))
     }
     case "thread.stands": {
-      // Where the engine says it stands (ADR 0169): kept, and not read
-      // yet, as the window still works it out itself.
+      // Where the engine says it stands (ADR 0169): `standOf` reads it
+      // of a Task at rest.
       const { stands } = fact.payload
       return change(state, event, (thread) => ({ ...thread, stands }))
     }

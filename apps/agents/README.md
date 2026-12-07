@@ -538,9 +538,15 @@ PR.
   was written every few seconds, reads it as that changes, and looks
   at every Task as it starts and as that setting changes. A Task none was ever said of is open; a
   moved Task carries no `stands`, and is said again where it comes. The
-  window keeps the answer in its list and does not read it yet: its own
-  rule (`markOf`, `standOf` in `client/ui/src/status.ts`) stands until
-  step 4, with `counted.json` holding the two equal.
+  window keeps the answer in its list and reads it of a Task at rest
+  (`saidOf` in `client/ui/src/status.ts`): held by its Plan, woken, put
+  off, archived or open, by the settings and the clock of the machine
+  the Task is on. A mark that works or calls is newer than the engine's
+  word, which comes a moment after the facts, and says where the Task
+  stands by the window's own rule (`markOf`, `standOf`); so does a mark
+  of the Person's on its way and just heard (`sent.ts`, `marked` in
+  `list.ts`), so the row moves under the click. That rule also serves an
+  engine that says none, with `counted.json` holding the two equal.
 - **An Agent's Steps** for its turn are one entry whose steps follow the
   Harness: each plan it sends replaces the steps, and an empty one clears
   them. A new turn's plan is a new entry. Codex in plan mode writes its

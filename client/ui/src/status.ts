@@ -6,7 +6,7 @@
  * Later clock, so plain tests cover it.
  */
 import type { ProjectId } from "@banda/contract"
-import type { DoingKind } from "@banda/contract/agents"
+import type { DoingKind, Stands } from "@banda/contract/agents"
 import type { Count } from "@banda/contract/sidebar"
 import {
   loudest,
@@ -74,9 +74,8 @@ export function wokeAt(listed: Listed, now: number): number | undefined {
  * calls no one while it sleeps (ADR 0074); then work; then the archive,
  * which holds only what neither works nor asks. */
 export function standOf(listed: Listed, now: number): Stand {
-  // The engine's word, where it says it (ADR 0169): what follows is for
-  // an engine that does not, and for a mark the Person just made.
-  if (listed.stands) return listed.stands.stand
+  const said = saidOf(listed)
+  if (said) return said.stand
   if (asleep(listed, now)) return "later"
   if (works(listed.mark)) return "working"
   if (listed.archived) return "archived"
@@ -219,10 +218,34 @@ export function heldDoing<T = MarkDoing | undefined>(
   return { doing: next, since: now }
 }
 
+/**
+ * Where `listed`'s engine says it stands (ADR 0169), where that word is
+ * to be read: for a thing at rest, and of one at rest. The engine says it
+ * a moment after the facts the mark follows, and another module may put a
+ * louder mark on the row (`folded`), so:
+ * - a mark that works or calls is newer than any word, and says where
+ *   the thing stands itself;
+ * - a word of work, or of a call the mark no longer makes, is older than
+ *   the mark: the thing's own rule serves until the engine says.
+ *
+ * What is left is what no mark says: held by its Plan, woken, put off,
+ * archived or open, by the settings and the clock of the machine the
+ * thing is on.
+ */
+function saidOf(listed: Listed): Stands | undefined {
+  const { stands, mark } = listed
+  if (!stands || mark !== "rest" || stands.stand === "working") return
+  const { calls } = stands
+  return calls === undefined || calls === "woke" || calls === "held"
+    ? stands
+    : undefined
+}
+
 /** Whether a step of `listed`'s Plan holds it in Your turn: as its
- * engine says, or as its list worked out for one that does not. */
+ * engine says, or as its list worked out where that word is not read. */
 function heldOf(listed: Listed): boolean {
-  return listed.stands ? listed.stands.calls === "held" : listed.held === true
+  const said = saidOf(listed)
+  return said ? said.calls === "held" : listed.held === true
 }
 
 function lookIn(listed: Listed, stand: Stand, now: number): MarkState {
