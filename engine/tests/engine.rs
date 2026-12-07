@@ -1532,6 +1532,15 @@ fn an_agents_banda_acts_under_its_pass() {
     let whole = places.banda(&report).output().unwrap();
     assert!(String::from_utf8_lossy(&whole.stdout).contains("## The workspaces of"));
 
+    // A Person names the Project a tool's command is asked in.
+    let person = places
+        .banda(&["tasks", "--project", &work])
+        .output()
+        .unwrap();
+    assert!(person.status.success(), "{person:?}");
+    let person: Value = serde_json::from_slice(&person.stdout).unwrap();
+    assert_eq!(person["tasks"][0]["id"], sent["task"]);
+
     for (whose, variables) in [("session", session), ("process", process)] {
         // It sees its own Project alone, and a call that names none runs
         // there.
@@ -1549,6 +1558,14 @@ fn an_agents_banda_acts_under_its_pass() {
         assert!(threads.status.success(), "{whose}: {threads:?}");
         let threads: Value = serde_json::from_slice(&threads.stdout).unwrap();
         assert_eq!(threads["ok"]["tasks"][0]["id"], sent["task"], "{whose}");
+        // A tool is a command by its name, its flags the tool's fields,
+        // and answers bare (ADR 0171, decision 3).
+        let tool = places.as_agent(variables, &["tasks", "--scope", "project"]);
+        assert!(tool.status.success(), "{whose}: {tool:?}");
+        let tool: Value = serde_json::from_slice(&tool.stdout).unwrap();
+        assert_eq!(tool["tasks"][0]["id"], sent["task"], "{whose}");
+        let wrong = places.as_agent(variables, &["tasks", "--nope"]);
+        assert_eq!(wrong.status.code(), Some(2), "{whose}: {wrong:?}");
 
         // Another Project is past its wall. Its Person trusts its own, so
         // it makes and adds Projects as they do, which are not trusted
@@ -2049,7 +2066,9 @@ fn a_project_the_person_does_not_trust_loads_only_their_own_settings() {
 }
 
 /// The CLI has the verbs an Agent's tools have for other Tasks (ADR
-/// 0166, decision 8): an Agent's shell runs them as itself.
+/// 0166, decision 8), each a command by the tool's name, its flags the
+/// tool's fields (ADR 0171, decision 3): an Agent's shell runs them as
+/// itself.
 #[test]
 fn an_agent_reaches_other_tasks_from_its_shell_as_with_its_tools() {
     let places = Places::new();
@@ -2074,55 +2093,73 @@ fn an_agent_reaches_other_tasks_from_its_shell_as_with_its_tools() {
     let ok = |args: &[&str]| {
         let ran = places.as_agent(session, args);
         assert!(ran.status.success(), "{args:?}: {ran:?}");
-        serde_json::from_slice::<Value>(&ran.stdout).unwrap()["ok"].clone()
+        serde_json::from_slice::<Value>(&ran.stdout).unwrap()
     };
 
-    // Its Project's Tasks, and with --all every other Project's, as cards.
+    // Its Project's Tasks, and with the Person's scope every other
+    // Project's, as cards.
     let listed = ok(&["tasks"]);
     assert_eq!(listed["tasks"].as_array().unwrap().len(), 2, "{listed}");
     assert_eq!(listed.get("elsewhere"), None, "{listed}");
-    let all = ok(&["tasks", "--all"]);
+    let all = ok(&["tasks", "--scope", "person"]);
     assert_eq!(all["elsewhere"][0]["task"], json!(elsewhere), "{all}");
 
     // It asks, tells and watches a Task of its Project, and of another.
-    assert_eq!(ok(&["ask", &theirs, "count"])["task"], json!(theirs));
-    assert_eq!(
-        ok(&["tell", &theirs, "the build is green"])["task"],
-        json!(theirs)
-    );
-    assert!(ok(&["wait", &theirs])["goes_on"].is_boolean());
+    let (count, green) = (["--text", "count"], ["--text", "the build is green"]);
+    let asked = ok(&[&["send", "--task", &theirs][..], &count].concat());
+    assert_eq!(asked["task"], json!(theirs));
+    let told = ok(&[&["tell", "--task", &theirs][..], &green].concat());
+    assert_eq!(told["task"], json!(theirs));
+    assert!(ok(&["wait", "--task", &theirs])["goes_on"].is_boolean());
     let there = ["--project", &home];
-    let asked = ok(&[&["ask", &elsewhere, "count"][..], &there].concat());
+    let asked = ok(&[&["send", "--task", &elsewhere][..], &count, &there].concat());
     assert_eq!(asked["task"], json!(elsewhere));
-    let told = ok(&[&["tell", &elsewhere, "the build is green"][..], &there].concat());
+    let told = ok(&[&["tell", "--task", &elsewhere][..], &green, &there].concat());
     assert_eq!(told["task"], json!(elsewhere));
-    let watched = ok(&[&["wait", &elsewhere][..], &there].concat());
+    let watched = ok(&[&["wait", "--task", &elsewhere][..], &there].concat());
     assert!(watched["goes_on"].is_boolean());
     // Not its own Task.
-    assert_eq!(
-        refusal(&places.as_agent(session, &["wait", &mine])),
-        "invalid"
-    );
+    let own = places.as_agent(session, &["wait", "--task", &mine]);
+    assert_eq!(refusal(&own), "invalid");
     // As its shell names its Project, the same.
     let shell = |args: &[&str]| {
         let mut ran = places.agent(session, args);
         ran.env("BANDA_PROJECT", &work).output().unwrap()
     };
-    let told = shell(&[&["tell", &elsewhere, "- and tests too"][..], &there].concat());
+    // Words that begin as a flag does go after `=`.
+    let tests = ["tell", "--task", &elsewhere, "--text=- and tests too"];
+    let told = shell(&[&tests[..], &there].concat());
     assert!(told.status.success(), "{told:?}");
-    assert!(shell(&["tasks", "--all"]).status.success());
+    assert!(shell(&["tasks", "--scope", "person"]).status.success());
 
     // The Person's CLI writes in a Task as the Person; telling and
     // waiting are an Agent's.
     let person = |args: &[&str]| places.banda(args).output().unwrap();
-    let asked = person(&["ask", &theirs, "and you?", "--project", &work]);
+    let you = ["--text", "and you?"];
+    let asked = person(
+        &[
+            &["send", "--task", &theirs][..],
+            &you,
+            &["--project", &work],
+        ]
+        .concat(),
+    );
     assert!(asked.status.success(), "{asked:?}");
-    let told = person(&["tell", &theirs, "note", "--project", &work]);
+    let told = [
+        "tell",
+        "--task",
+        &theirs,
+        "--text",
+        "note",
+        "--project",
+        &work,
+    ];
+    let told = person(&told);
     assert_eq!(refusal(&told), "invalid");
     let listed = person(&["tasks", "--project", &home]);
     assert!(listed.status.success(), "{listed:?}");
     // The Project they name wins over their terminal's.
-    let named = ["ask", &elsewhere, "and you?", "--project", &home];
+    let named = [&["send", "--task", &elsewhere][..], &you, &there].concat();
     let named = places.banda(&named).env("BANDA_PROJECT", &work).output();
     assert!(named.as_ref().unwrap().status.success(), "{named:?}");
 
@@ -2170,69 +2207,60 @@ fn an_agent_puts_off_its_own_thread_from_its_shell_and_the_person_any() {
     };
 
     // Its own Thread by default, in its Project, as itself.
-    let ran = places.as_agent(session, &["thread", "later", "--after", "30m"]);
+    let ran = places.as_agent(session, &["later", "--after", "30m"]);
     assert!(ran.status.success(), "{ran:?}");
     let later = later_of(&work, &mine);
     assert_eq!(later["by"]["kind"], json!("agent"), "{later}");
     assert!(later["until"].is_i64(), "{later}");
     // Waking it is its own too: `wake` is its tool, as `later` is, and a
     // pass's scopes are its tools (ADR 0083, decision 2).
-    let woken = places.as_agent(session, &["thread", "wake"]);
+    let woken = places.as_agent(session, &["wake"]);
     assert!(woken.status.success(), "{woken:?}");
     assert!(later_of(&work, &mine)["woke"].is_object());
-    let named = places.as_agent(session, &["thread", "wake", &mine]);
+    let named = places.as_agent(session, &["wake", "--task", &mine]);
     assert!(named.status.success(), "awake, it stays so: {named:?}");
 
     // Another Thread is its Person's, another Project is past its wall,
     // and a pass of no Thread, its Harness's process's, has none of its own.
-    let other = ["thread", "later", &theirs, "--after", "30m"];
+    let other = ["later", "--task", &theirs, "--after", "30m"];
     assert_eq!(refusal(&places.as_agent(session, &other)), "forbidden");
+    let there = ["--project", &home];
     let past = [
-        "thread",
-        "later",
-        &elsewhere,
-        "--project",
-        &home,
-        "--after",
-        "1h",
-    ];
+        &["later", "--task", &elsewhere, "--after", "1h"][..],
+        &there,
+    ]
+    .concat();
     assert_eq!(refusal(&places.as_agent(session, &past)), "forbidden");
-    let named = places
-        .agent(session, &["thread", "wake", &elsewhere])
-        .env("BANDA_PROJECT", &home)
-        .output()
-        .unwrap();
+    let named = [&["wake", "--task", &elsewhere][..], &there].concat();
+    let named = places.as_agent(session, &named);
     assert_eq!(refusal(&named), "forbidden");
-    let bare = ["thread", "later", "--after", "30m"];
+    let bare = ["later", "--after", "30m"];
     assert_eq!(refusal(&places.as_agent(process, &bare)), "forbidden");
     assert_eq!(later_of(&work, &theirs), json!(null));
 
-    // The Person's CLI puts off any Thread it names, in the Project its
-    // terminal names or it is told.
+    // The Person's CLI puts off any Task it names, in the Project it is
+    // told.
     let any = [
-        "thread",
-        "later",
-        &theirs,
-        "--project",
-        &work,
-        "--after",
-        "2h",
-    ];
+        &["later", "--task", &theirs][..],
+        &["--project", &work, "--after", "2h"],
+    ]
+    .concat();
     let any = places.banda(&any).output().unwrap();
     assert!(any.status.success(), "{any:?}");
     assert_eq!(later_of(&work, &theirs)["by"]["kind"], json!("person"));
     let until = (later_of(&work, &mine)["until"].as_i64().unwrap() + 60_000).to_string();
-    let there = places
-        .banda(&["thread", "later", &elsewhere, "--until", &until])
-        .env("BANDA_PROJECT", &home)
-        .output()
-        .unwrap();
+    let until_then = [
+        &["later", "--task", &elsewhere, "--until", &until][..],
+        &there,
+    ]
+    .concat();
+    let there = places.banda(&until_then).output().unwrap();
     assert!(there.status.success(), "{there:?}");
     assert_eq!(
         later_of(&home, &elsewhere)["until"],
         json!(until.parse::<i64>().unwrap())
     );
-    let unnamed = ["thread", "later", "--project", &work, "--after", "1h"];
+    let unnamed = ["later", "--project", &work, "--after", "1h"];
     let unnamed = places.banda(&unnamed).output().unwrap();
     assert_eq!(refusal(&unnamed), "invalid");
 

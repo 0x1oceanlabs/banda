@@ -355,15 +355,23 @@ same PR.
   Project's module names that Copy when it names no other (`client.rs`,
   `here`, by the kernel's `copy_at`). To act in the Project's own folder,
   run it from outside the Copy.
-- **`banda tasks`, `ask`, `tell` and `wait`** are the verbs an Agent's
-  tools have for other Tasks (ADR 0166, decision 8), over the same
-  methods: `agents.tasks` (`--all` is `scope: person`), `agents.send`,
-  `agents.tell`, `agents.wait`. For `ask`, `tell` and `wait`,
-  `--project` names the Task's Project when it is another: under an
-  Agent's pass the call runs in the Agent's own Project and carries it;
-  a Person's runs in it, over the one their terminal names. A Person's
-  `ask` is their message in the Task; `tell` and `wait` are an Agent's,
-  until a named pass gives an Agent outside Banda a name.
+- **`banda <tool> [flags]`** is a command for each line of the
+  `methods!` tables marked `tool`, by the tool's name (`src/command.rs`;
+  ADR 0171, decision 3): `banda tasks --scope person`, `banda send --task
+  <id> --text hello`, `banda later --after 30m`. Its flags are the fields
+  of the tool's schema, `-` for `_` too: one that is true or false takes
+  no value, a list is given once for each item, and what is neither
+  words nor a number is JSON. `banda <tool> --help` lists them. It
+  prints the answer, bare. No line is written for a tool: a new mark
+  gives a command, and a test holds that no file names a method by hand
+  that did not before (`BY_HAND`, whose counts only fall). A command of
+  the CLI's own wins its name over a tool's, as `act` and `problems`.
+  Under an Agent's pass it is asked in the Agent's Project, as its tools
+  are, and a `project` field is the tool's to read; a Person names the
+  Project with `--project`, which is the tool's field too where it has
+  one. A Person's `send` is their message in the Task; `tell` and `wait`
+  are an Agent's, until a named pass gives an Agent outside Banda a
+  name.
 - **`banda call <method> ['<params>']`** takes the method's parameters
   as a JSON object after its name, `banda call agents.task
   '{"task": "<id>"}'`, or by name, `--params '<params>'`; none is `{}`.

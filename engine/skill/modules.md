@@ -7,7 +7,7 @@ description: Banda's modules - what each is, the settings files it owns, its act
 
 <!-- Written by banda's tests from each module's app.toml and code: do not edit. -->
 
-Banda's work is done by modules. `banda modules` prints all of this as JSON, one line per module; `banda modules --unstable` lists the paths a module takes that are not in the contract yet. `banda methods` lists what you can ask with `banda call`, a line a method, `banda methods <module>` one module's, and `banda methods <method>`, or a tool's name, says what it takes, with a call to start from.
+Banda's work is done by modules. `banda modules` prints all of this as JSON, one line per module; `banda modules --unstable` lists the paths a module takes that are not in the contract yet. `banda methods` lists what you can ask with `banda call`, a line a method, `banda methods <module>` one module's, and `banda methods <method>`, or a tool's name, says what it takes, with a call to start from. A tool is a command too, by its name: `banda tasks --scope person`, its flags the tool's fields, which `banda <tool> --help` lists.
 
 ## Agents (`agents`)
 

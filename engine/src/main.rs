@@ -12,6 +12,8 @@
 //!   object per line.
 //! - `banda project add <path>` adds a folder as a Project (ADR 0026) and
 //!   prints it, as `banda call projects.add` does.
+//! - `banda <tool> [flags]` asks what an Agent's tool of that name asks,
+//!   its flags the tool's fields (`command.rs`; ADR 0171, decision 3).
 //! - `banda look` prints the window's look, resolved from Omarchy's
 //!   theme, Hyprland and `~/.config/banda/look.toml`, with the sidebar's
 //!   arrangement from `sidebar.toml` and the browser's from
@@ -71,6 +73,7 @@ mod build_id;
 #[cfg(any(target_os = "macos", all(test, unix)))]
 mod children;
 mod client;
+mod command;
 mod control;
 mod devices;
 mod export;
@@ -97,7 +100,7 @@ mod there;
 mod window;
 
 use banda_kernel::{CommandId, EventFilter, ProjectId, Refusal};
-use clap::{Parser, Subcommand};
+use clap::{CommandFactory, Parser, Subcommand};
 use client::Client;
 use places::Places;
 pub use said::Failure;
@@ -250,46 +253,6 @@ enum Command {
         /// One JSON object instead: {"name", "icon"}.
         #[arg(long)]
         json: bool,
-    },
-    /// Puts a Thread off, or wakes it (ADR 0074): put off, it leaves its
-    /// Person's list until then.
-    Thread {
-        #[command(subcommand)]
-        what: ThreadCommand,
-    },
-    /// Lists the Tasks of a Project, as an Agent's `tasks` tool does (ADR
-    /// 0166, decision 8).
-    Tasks {
-        /// Those of every other Project of this machine too, as cards.
-        #[arg(long)]
-        all: bool,
-        /// The Project; an Agent's own, or `$BANDA_PROJECT`, when left out.
-        #[arg(long)]
-        project: Option<ProjectId>,
-    },
-    /// Asks a Task: its answer comes back to an Agent's Task in a turn of
-    /// its own, as with its `send` tool. A Person's is their message in it.
-    Ask {
-        #[command(flatten)]
-        task: ToTask,
-        /// What to ask it, as one argument.
-        #[arg(allow_hyphen_values = true)]
-        text: String,
-    },
-    /// Tells a Task what asks for no reply, as an Agent's `tell` tool does.
-    Tell {
-        #[command(flatten)]
-        task: ToTask,
-        /// What to tell it, as one argument.
-        #[arg(allow_hyphen_values = true)]
-        text: String,
-    },
-    /// Has Banda tell an Agent's Task as a turn of another ends, once, as
-    /// its `wait` tool does: it returns at once, and says whether a turn
-    /// of that Task goes on now.
-    Wait {
-        #[command(flatten)]
-        task: ToTask,
     },
     /// Prints a Project's events, one JSON object per line; with
     /// `--machine`, those of the machine's modules, as `harnesses`'.
@@ -495,6 +458,12 @@ enum Command {
         #[arg(last = true)]
         program: Vec<OsString>,
     },
+    /// A tool of an Agent's, by its name: `banda send --text hello` asks
+    /// what the `send` tool asks, its flags the tool's fields, and prints
+    /// the answer. `banda <tool> --help` lists the flags, and `banda
+    /// methods` the tools (ADR 0171, decision 3).
+    #[command(external_subcommand)]
+    Tool(Vec<String>),
 }
 
 impl Command {
@@ -552,51 +521,6 @@ enum ProjectCommand {
         /// (`projects.foreign`).
         #[arg(long)]
         trusted: Option<bool>,
-    },
-}
-
-/// The Task `banda ask`, `tell` and `wait` reach.
-#[derive(clap::Args)]
-struct ToTask {
-    /// The Task's ID, as `banda tasks` lists it.
-    task: String,
-    /// Its Project, when it is another than the Agent's own, as its card
-    /// in `banda tasks --all` names it; for a Person, the Task's Project,
-    /// or `$BANDA_PROJECT` when left out.
-    #[arg(long)]
-    project: Option<ProjectId>,
-}
-
-#[derive(Subcommand)]
-enum ThreadCommand {
-    /// Puts a Thread off for a while, until a moment, or Someday; with
-    /// none, a Thread at work until its turn ends. Anything that needs its Person
-    /// wakes it early. In a Thread, an Agent's own is the default.
-    #[command(alias = "snooze")]
-    Later {
-        /// The Thread's ID; an Agent's own Thread when left out.
-        thread: Option<String>,
-        /// Its Project; `$BANDA_PROJECT` when left out, as in a Thread.
-        #[arg(long)]
-        project: Option<ProjectId>,
-        /// How long: 30m, 2h, 1d.
-        #[arg(long, conflicts_with = "until")]
-        after: Option<String>,
-        /// When it comes back, in milliseconds since the epoch.
-        #[arg(long, conflicts_with = "someday")]
-        until: Option<i64>,
-        /// Someday: no time, and it never wakes by itself.
-        #[arg(long, conflicts_with = "after")]
-        someday: bool,
-    },
-    /// Wakes a put-off Thread now; one awake stays so. In a Thread, an
-    /// Agent's own is the default.
-    Wake {
-        /// The Thread's ID; an Agent's own Thread when left out.
-        thread: Option<String>,
-        /// Its Project; `$BANDA_PROJECT` when left out, as in a Thread.
-        #[arg(long)]
-        project: Option<ProjectId>,
     },
 }
 
@@ -1003,37 +927,11 @@ async fn run(command: Command, places: Places) -> Result<(), Failure> {
             };
             self::update(&places, update).await
         }
-        Command::Thread { what } => {
-            let (method, project, params) = match what {
-                ThreadCommand::Later {
-                    thread,
-                    project,
-                    after,
-                    until,
-                    someday,
-                } => {
-                    let params = json!({
-                        "thread": thread, "after": after, "until": until, "someday": someday,
-                    });
-                    ("agents.later", project, params)
-                }
-                ThreadCommand::Wake { thread, project } => {
-                    ("agents.wake", project, json!({ "thread": thread }))
-                }
-            };
-            // In a Thread, the Agent's Project, by either of its names.
-            let project = project.or_else(banda_kernel::project_from_env);
-            print_call(&places, method, project, CommandId::new(), params).await
+        Command::Tool(args) => {
+            let own = Cli::command();
+            let others = own.get_subcommands().map(|own| own.get_name().to_owned());
+            command::run(&places, args, &others.collect::<Vec<_>>()).await
         }
-        Command::Tasks { all, project } => {
-            let project = project.or_else(banda_kernel::project_from_env);
-            let scope = if all { "person" } else { "project" };
-            let params = json!({ "scope": scope });
-            print_call(&places, "agents.tasks", project, CommandId::new(), params).await
-        }
-        Command::Ask { task, text } => to_task(&places, "agents.send", task, Some(text)).await,
-        Command::Tell { task, text } => to_task(&places, "agents.tell", task, Some(text)).await,
-        Command::Wait { task } => to_task(&places, "agents.wait", task, None).await,
         Command::Problems { what: None } => problems::list(&places).await,
         Command::Problems {
             what: Some(ProblemsCommand::Report { fingerprint }),
@@ -1095,29 +993,6 @@ async fn print_call(
         .await?;
     crate::say!("{}", json!({ "ok": answer }));
     Ok(())
-}
-
-/// Calls `method`, an Agent's road to another Task, for `task`, with
-/// `text` when it carries words. An Agent's runs in its own Project,
-/// and the Task's Project goes with it; a Person's runs in the Task's
-/// Project, the one they name or their terminal's.
-async fn to_task(
-    places: &Places,
-    method: &str,
-    ToTask { task, project }: ToTask,
-    text: Option<String>,
-) -> Result<(), Failure> {
-    // An Agent calls in its own Project, which its pass names when its
-    // shell does not; a Person in the one they name.
-    let agent = client::Pass::from_env()?.is_some();
-    let named = project.filter(|_| !agent);
-    let here = named.or_else(banda_kernel::project_from_env);
-    let mut params = json!({ "task": task, "project": project });
-    // `wait` carries no words, and takes none (ADR 0171, decision 4).
-    if let Some(text) = text {
-        params["text"] = json!(text);
-    }
-    print_call(places, method, here, CommandId::new(), params).await
 }
 
 /// What `banda update` is asked.
