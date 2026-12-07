@@ -5208,6 +5208,25 @@ test("the system's glass is its material, with Banda's grain over it", async () 
   }))
   expect(drawn.picture).toBe("none")
   expect(drawn.grain).toBe("0.04")
+
+  // The grain adds texture without painting coloured speckles on the desk.
+  const neutral = await page.evaluate(async () => {
+    const { backgroundImage } = getComputedStyle(document.body, "::before")
+    const tile = new Image()
+    tile.src = JSON.parse(backgroundImage.slice(4, -1))
+    await tile.decode()
+    const canvas = document.createElement("canvas")
+    canvas.width = tile.naturalWidth
+    canvas.height = tile.naturalHeight
+    const ctx = canvas.getContext("2d")!
+    ctx.drawImage(tile, 0, 0)
+    const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height)
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i] !== data[i + 1] || data[i] !== data[i + 2]) return false
+    }
+    return true
+  })
+  expect(neutral).toBe(true)
 })
 
 test("the window takes its look from look.toml, and again on each save", async () => {
