@@ -8,7 +8,7 @@ mod common;
 use banda_kernel::Stream;
 use banda_terminal::Terminals;
 use banda_terminal::model::{Calls, Look, TerminalId};
-use common::World;
+use common::{World, found, marks_commands};
 use serde_json::json;
 use std::time::Duration;
 
@@ -68,11 +68,13 @@ async fn the_bell_and_a_notice_ask_and_the_persons_look_takes_it_back() {
 
 #[tokio::test]
 async fn a_long_command_in_a_marked_shell_calls_as_it_ends_named_as_it_ran() {
-    let Some(bash) =
-        std::env::var_os("PATH").and_then(|path| banda_kernel::host::find("bash", &path))
-    else {
-        return;
-    };
+    // A shell that marks where a command starts, which times it: not a
+    // bash before 4.4, as macOS's 3.2, whose commands end unmarked.
+    let marking = ["bash", "zsh"].into_iter().find_map(|name| {
+        let shell = found(name)?;
+        marks_commands(name, &shell).then_some(shell)
+    });
+    let Some(shell) = marking else { return };
     let config = tempfile::tempdir().unwrap();
     std::fs::write(config.path().join("terminal.toml"), "notify-after = 0.5\n").unwrap();
     let shells = tempfile::tempdir().unwrap();
@@ -83,7 +85,7 @@ async fn a_long_command_in_a_marked_shell_calls_as_it_ends_named_as_it_ran() {
     let home = tempfile::tempdir().unwrap();
     let terminal = TerminalId::new();
     let open = json!({
-        "terminal": terminal, "program": bash,
+        "terminal": terminal, "program": shell,
         "env": { "HOME": home.path() },
         "size": { "cols": 100, "rows": 30 },
     });

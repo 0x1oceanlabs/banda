@@ -7,24 +7,9 @@ mod common;
 
 use banda_terminal::Terminals;
 use banda_terminal::model::{Piece, TerminalId};
-use common::{World, next, until};
+use common::{World, found, marks_commands, next, until};
 use serde_json::json;
-use std::path::{Path, PathBuf};
-
-/// Where `name` is on the PATH, when it is.
-fn found(name: &str) -> Option<PathBuf> {
-    banda_kernel::host::find(name, &std::env::var_os("PATH")?)
-}
-
-/// Whether `shell` marks where a command starts (C): each but a bash
-/// older than 4.4, which has no PS0.
-fn marks_commands(name: &str, shell: &Path) -> bool {
-    name != "bash"
-        || std::process::Command::new(shell)
-            .args(["-c", "((BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] >= 404))"])
-            .status()
-            .is_ok_and(|status| status.success())
-}
+use std::path::Path;
 
 fn write(file: &Path, text: &str) {
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();

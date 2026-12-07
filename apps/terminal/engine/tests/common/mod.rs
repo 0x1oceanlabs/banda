@@ -8,8 +8,24 @@ use banda_kernel::{CommandId, Kernel, Participant, PersonId, ProjectId, Stream};
 use banda_terminal::Terminals;
 use banda_terminal::model::{Drawn, Piece, TerminalId};
 use serde_json::{Value, json};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
+
+/// Where `name` is on the PATH, when it is.
+pub fn found(name: &str) -> Option<PathBuf> {
+    banda_kernel::host::find(name, &std::env::var_os("PATH")?)
+}
+
+/// Whether `shell` marks where a command starts (C): each but a bash
+/// older than 4.4, which has no PS0.
+pub fn marks_commands(name: &str, shell: &Path) -> bool {
+    name != "bash"
+        || std::process::Command::new(shell)
+            .args(["-c", "((BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] >= 404))"])
+            .status()
+            .is_ok_and(|status| status.success())
+}
 
 pub struct World {
     pub kernel: Arc<Kernel>,
