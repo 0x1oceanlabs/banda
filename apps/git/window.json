@@ -2,6 +2,7 @@
   "panes": [
     {
       "kind": "git.diff",
+      "icon": "FileDiff",
       "elsewhere": true
     }
   ],

@@ -105,9 +105,9 @@ contract. It is one folder: an App's in `apps/`, the platform's in
   app.toml     id, kind, name, version, api, from Banda, settings files,
                legacy table prefixes, needs (what it hears), unstable marks
   window.json  its window part as the engine reads it, written by the window's tests:
-               what `banda modules` prints, and the Pane kinds that open as
-               a Group of their own, stand on their Project's workspace,
-               or are lists
+               what `banda modules` prints, as each Pane kind's lucide
+               icon, and the kinds that open as a Group of their own,
+               stand on their Project's workspace, or are lists
 ```
 
 A module declares itself in its code and a short `app.toml`: its engine

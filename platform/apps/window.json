@@ -2,6 +2,7 @@
   "panes": [
     {
       "kind": "apps.view",
+      "icon": "AppWindow",
       "elsewhere": true
     }
   ],

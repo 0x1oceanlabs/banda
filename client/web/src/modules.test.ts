@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
+import type { LucideIcon } from "lucide-react"
 import type { ProjectId } from "@banda/contract"
 import type { Look } from "@banda/contract/look"
 import {
@@ -173,25 +174,38 @@ function actionOf(action: Action<never>) {
  * (ADR 0065, decision 7), which stand on their Project's workspace and
  * which are lists, whose new column is the narrowest, for the workspaces
  * (ADR 0110; ADR 0127, decision 4), and which this build shows for a
- * Project of another machine (ADR 0120, decision 6). */
+ * Project of another machine (ADR 0120, decision 6). A kind's icon is
+ * its lucide icon's name, for a client that is not the page (ADR 0143,
+ * decision 5). */
 function windowOf(module: Module) {
   return {
-    panes: module.panes.map(({ kind, grouped, home, narrow, elsewhere }) => ({
-      kind,
-      grouped,
-      // Said, whatever its Flow: the engine asks it only in the row.
-      ...(home && { home: true }),
-      ...(narrow && { narrow: true }),
-      // Whatever its args: a kind that opens there with some only, as a
-      // browser of that machine's tabs, is not asked for from there.
-      ...(elsewhere === true && { elsewhere: true }),
-    })),
+    panes: module.panes.map(
+      ({ kind, icon, grouped, home, narrow, elsewhere }) => ({
+        kind,
+        icon: iconName(kind, icon),
+        grouped,
+        // Said, whatever its Flow: the engine asks it only in the row.
+        ...(home && { home: true }),
+        ...(narrow && { narrow: true }),
+        // Whatever its args: a kind that opens there with some only, as a
+        // browser of that machine's tabs, is not asked for from there.
+        ...(elsewhere === true && { elsewhere: true }),
+      })
+    ),
     actions: allOf(module).map(actionOf),
     ...(module.scopes.length > 0 && { scopes: module.scopes }),
     sources: module.sources.map(({ id, label }) => ({ id, label })),
     watches: module.watches.length,
     bar: module.bar.map(({ id, about }) => ({ id, about })),
   }
+}
+
+/** The name lucide gives `icon`, as `FileDiff`: a kind's icon is
+ * one of lucide's, so every client draws the same. */
+function iconName(kind: string, icon: LucideIcon): string {
+  const name = icon.displayName
+  if (!name) throw new Error(`${kind}'s icon is none of lucide's`)
+  return name
 }
 
 /** Writes `value` to `file` as JSON when it differs; whether it did. */
