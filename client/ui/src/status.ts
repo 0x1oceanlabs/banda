@@ -2,8 +2,9 @@
  * Where a Thread stands for its Person, said once (ADR 0098, decision 26):
  * the sidebar, the bar's Mark and counts, `Alt+U`, the notifications and
  * the workspaces' dots all read it here, so they never disagree. Its turn,
- * open, at work, put off until Later, or archived. Pure, read against the
- * Later clock, so plain tests cover it.
+ * open, at work, put off until Later, or archived: a Task's as its engine
+ * says (ADR 0169), anything else by its mark and the Later clock. Pure,
+ * so plain tests cover it.
  */
 import type { ProjectId } from "@banda/contract"
 import type { DoingKind, Stand, Stands } from "@banda/contract/agents"
@@ -70,14 +71,13 @@ export function wokeAt(listed: Listed, now: number): number | undefined {
 }
 
 /** Where `listed` stands at `now`. A Task stands where its engine says
- * (`saidOf`, ADR 0169). What carries no such word, a terminal, a pull
+ * (`Listed.stands`, ADR 0169). What carries no such word, a terminal, a pull
  * request, whatever else an App lists (decision 8), stands by its mark: a
  * Later outranks the rest, as one put off calls no one while it sleeps
  * (ADR 0074); then work; then the archive, which holds only what neither
  * works nor asks. */
 export function standOf(listed: Listed, now: number): Stand {
-  const said = saidOf(listed)
-  if (said) return said.stand
+  if (listed.stands) return listed.stands.stand
   if (asleep(listed, now)) return "later"
   if (works(listed.mark)) return "working"
   if (listed.archived) return "archived"
@@ -220,23 +220,10 @@ export function markSaid(stands: Stands | undefined): MarkState {
     : "rest"
 }
 
-/**
- * Where `listed`'s engine says it stands (ADR 0169), while that word is
- * what its mark says: a Task's mark is made of it (`markSaid`). Another
- * App may put a louder mark of its own on the row (`folded`), which the
- * engine's word knows nothing of: then the row stands by that mark.
- */
-export function saidOf(
-  listed: Pick<Listed, "stands" | "mark">
-): Stands | undefined {
-  const { stands, mark } = listed
-  return stands && markSaid(stands) === mark ? stands : undefined
-}
-
 /** Whether a step of `listed`'s Plan holds it in Your turn, as its
  * engine says. */
 function heldOf(listed: Listed): boolean {
-  return saidOf(listed)?.calls === "held"
+  return listed.stands?.calls === "held"
 }
 
 function lookIn(listed: Listed, stand: Stand, now: number): MarkState {

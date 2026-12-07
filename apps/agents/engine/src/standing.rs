@@ -126,10 +126,9 @@ const OPEN: Stands = Stands::at(Stand::Open);
 /// decision 1).
 pub fn stands(thread: &ListedThread, now: i64, holds: bool) -> Stands {
     if (thread.later.as_ref()).is_some_and(|later| asleep(later, now)) {
-        let does = match (thread.asking.is_empty(), thread.works()) {
-            (false, _) => Some(Does::Asking),
-            (true, true) => Some(Does::Working),
-            (true, false) => None,
+        let does = match thread.asking.is_empty() {
+            false => Some(Does::Asking),
+            true => thread.works().then_some(Does::Working),
         };
         return Stands {
             does,
@@ -263,9 +262,9 @@ enum Which {
     Some(Vec<ThreadId>),
 }
 
-/// The marks of its Person's after which a Task is said where it stands
-/// even where it stood: the window draws these ahead of the word (ADR
-/// 0169, decision 4), and the word is what puts its row right.
+/// The marks of its Person's that `thread.stands` always answers, even
+/// where the Task stood (ADR 0169, decision 4): whoever sent one may draw
+/// the Task ahead, as the window does, and take the answer as what holds.
 const ANSWERED: [&str; 4] = [
     "thread.seen",
     "thread.archived",

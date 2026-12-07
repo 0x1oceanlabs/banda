@@ -29,6 +29,13 @@ test("what a module says of another's Thread goes on that Thread's row", () => {
     { ...thread("t1", "a1", "asking"), changed: 5, calls: "Stopped on a tab" },
     thread("t2", "a2", "rest"),
   ])
+  // Its engine's word says nothing of the louder mark: the row drops it,
+  // and stands by the mark (ADR 0169).
+  const said = {
+    ...thread("t1", "a1", "done"),
+    stands: { stand: "open" } as const,
+  }
+  expect(folded([{ ...said }, stopped])[0].stands).toBeUndefined()
   // A quieter word keeps the Thread's own; with none, the list is as it was.
   const quiet = { ...stopped, mark: "rest" as const }
   expect(folded([thread("t1", "a1", "failed"), quiet])).toEqual([

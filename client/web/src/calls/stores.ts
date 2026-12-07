@@ -32,7 +32,7 @@ export type Calls = {
    * Person's turn: the bar's Mark (`attentionOf`). */
   attention: Attention
   /** The clock Laters are read by (ADR 0074): it moves only as the next
-   * one wakes by its time, or a Thread at work gets stuck. */
+   * one wakes by its time. */
   now: number
   /** Every App's Calls, the Inbox, in no order: the sidebar's
    * `sidebarOf` orders them. One put off calls no one while it sleeps. */
@@ -417,8 +417,7 @@ export const barAttention = (calls: Calls) => calls.attention
 export const nowOf = (calls: Calls) => calls.now
 
 /** The Later clock, as where a Thread stands is read by it: it moves
- * only as the next Later wakes by its time, or a Thread at work gets
- * stuck. */
+ * only as the next Later wakes by its time. */
 export function useLaterClock(): number {
   return useCalls(nowOf)
 }
