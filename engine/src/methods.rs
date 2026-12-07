@@ -234,8 +234,7 @@ pub fn next_step(method: &str, mut refusal: Refusal, installed: Option<&Path>) -
     let known = known(installed);
     let held = known.iter().any(|known| known.method == method);
     if !held {
-        let near = near(method, &known);
-        (refusal.message).push_str(&format!("{near} `banda methods` lists them all."));
+        refusal.message.push_str(&near(method, &known));
     }
     refusal
 }
@@ -243,56 +242,58 @@ pub fn next_step(method: &str, mut refusal: Refusal, installed: Option<&Path>) -
 /// The refusal for a name that is no method, tool or module, with the
 /// methods near it.
 fn none(name: &str, known: &[Known]) -> Refusal {
+    let near = near(name, known);
     Refusal::not_found(format!(
-        "There is no method, tool or module \"{name}\".{} `banda methods` lists them all.",
-        near(name, known)
+        "There is no method, tool or module \"{name}\".{near}"
     ))
 }
 
-/// The methods near `name`, as words after a refusal's; or where its
-/// module's are listed; or nothing.
+/// How many letters mistyped still leave a name near another.
+const NEAR: usize = 2;
+
+/// What to do next about `name`, which is no method, as words after a
+/// refusal's: the methods near it, or where its module's are listed, then
+/// where all are.
 fn near(name: &str, known: &[Known]) -> String {
-    let bare = name.rsplit('.').next().unwrap_or(name);
-    // A module named alone: its own list.
-    let of = format!("{name}.");
-    if known.iter().any(|known| known.method.starts_with(&of)) {
-        return format!(" `banda methods {name}` lists that module's.");
+    const ALL: &str = " `banda methods` lists them all.";
+    let (module, bare) = match name.split_once('.') {
+        Some((module, bare)) => (module, Some(bare)),
+        None => (name, None),
+    };
+    let of = format!("{module}.");
+    let lists = (known.iter().any(|known| known.method.starts_with(&of)))
+        .then(|| format!(" `banda methods {module}` lists that module's."));
+    let last = bare.unwrap_or(name);
+    // A module named alone has its own list; a name of a letter or two is
+    // near every other, and in it.
+    if (bare.is_none() && lists.is_some()) || last.len() < 3 {
+        return lists.unwrap_or_default() + ALL;
     }
-    // A name of a letter or two is near every other, and in it.
-    let long = bare.len() > 2;
-    // How far a method is, by the letters mistyped in its whole name, or
-    // in its tool's or its own for a name with no module; one that holds
-    // the name whole is as far as any still near.
-    let far = |known: &Known| {
+    // In a short name two letters are most of it.
+    let most = if name.len() > 6 { NEAR } else { 1 };
+    // How far a method is, if near at all: by the letters mistyped in its
+    // whole name, or, for a name with no module, in its tool's or its
+    // own; one that holds the name whole is as far as any still near.
+    let far = |known: &Known| -> Option<usize> {
         let tool = known.line.tool;
-        let alone = (tool.into_iter().chain([known.line.name]))
-            .filter(|_| long && !name.contains('.'))
-            .map(|other| strsim::damerau_levenshtein(name, other))
-            // In a short name two letters are most of it.
-            .filter(|far| name.len() > 6 || *far < 2)
-            .min()
-            .unwrap_or(usize::MAX);
         let whole = strsim::damerau_levenshtein(name, &known.method);
-        let tool = tool.is_some_and(|tool| tool.contains(bare));
-        let holds = long && (known.method.contains(bare) || tool);
-        whole.min(alone).min(if holds { 2 } else { usize::MAX })
+        let alone = (tool.into_iter().chain([known.line.name]))
+            .filter(|_| bare.is_none())
+            .map(|other| strsim::damerau_levenshtein(name, other))
+            .filter(|far| *far <= most);
+        let holds = known.method.contains(last) || tool.is_some_and(|tool| tool.contains(last));
+        let far = alone.chain([whole]).chain(holds.then_some(NEAR)).min();
+        far.filter(|far| *far <= NEAR)
     };
     let mut near: Vec<(usize, &str)> = (known.iter())
-        .map(|known| (far(known), known.method.as_str()))
-        .filter(|(far, _)| long && *far <= 2)
+        .filter_map(|known| Some((far(known)?, known.method.as_str())))
         .collect();
     near.sort_by_key(|(far, _)| *far);
     let near: Vec<&str> = near.into_iter().map(|(_, method)| method).take(5).collect();
-    // A module that is there, with a method that is not: its own list.
-    let module = name.split_once('.').map(|(module, _)| module);
-    let module = module.filter(|module| {
-        let of = format!("{module}.");
-        known.iter().any(|known| known.method.starts_with(&of))
-    });
-    match (near.is_empty(), module) {
-        (false, _) => format!(" Near it: {}.", near.join(", ")),
-        (true, Some(module)) => format!(" `banda methods {module}` lists that module's."),
-        (true, None) => String::new(),
+    match near.is_empty() {
+        false => format!(" Near it: {}.{ALL}", near.join(", ")),
+        // A module that is there, with a method that is not: its own list.
+        true => lists.unwrap_or_default() + ALL,
     }
 }
 

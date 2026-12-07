@@ -108,6 +108,8 @@ words: that stays.
    method takes with `banda methods <name>`, so only a caller that asked
    strictly hears it; the nearest names are `banda call`'s, which has
    the tables, added to the kernel's words that a name is no method.
+   It knows those words by `methods::is_none`, the kernel's own, as a
+   refusal has no code for it: the one place a caller reads the words.
 
 ## What it costs
 
