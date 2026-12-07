@@ -7,12 +7,23 @@ use crate::model::PullRef;
 /// A pull request's URL, `https://github.com/owner/name/pull/595`, with
 /// anything after its number.
 pub fn parse_url(text: &str) -> Option<PullRef> {
+    parse_at(text, "pull")
+}
+
+/// An issue's URL, `https://github.com/owner/name/issues/595`, with
+/// anything after its number.
+pub fn parse_issue_url(text: &str) -> Option<PullRef> {
+    parse_at(text, "issues")
+}
+
+/// The URL of a numbered thing of a repository, under `kind` in its path.
+fn parse_at(text: &str, kind: &str) -> Option<PullRef> {
     let rest = text.trim().strip_prefix("https://")?;
     let mut parts = rest.split('/');
     let host = parts.next()?;
     let owner = parts.next()?;
     let name = parts.next()?;
-    if parts.next()? != "pull" {
+    if parts.next()? != kind {
         return None;
     }
     let digits: String = parts

@@ -308,7 +308,7 @@ fn method(way: Way) -> &'static str {
 }
 
 /// `text` as a GraphQL string: its escapes are JSON's.
-fn quoted(text: &str) -> String {
+pub(crate) fn quoted(text: &str) -> String {
     serde_json::to_string(text).unwrap_or_else(|_| "\"\"".into())
 }
 

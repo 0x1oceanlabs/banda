@@ -89,8 +89,7 @@ pub async fn page(gh: &Path, pull: &PullRef, now: i64) -> Result<Option<Page>, M
     let Some(query) = page_query(pull) else {
         return Ok(None);
     };
-    let guarded = banda_kernel::host::guarded();
-    let answer = asked(gh, &pull.host, &query, guarded, api).await?;
+    let answer = ask(gh, &pull.host, &query).await?;
     Ok(parse_page(&answer, pull, now))
 }
 
@@ -100,7 +99,7 @@ fn page_query(pull: &PullRef) -> Option<String> {
     let (owner, name) = owner_and_name(&pull.repo)?;
     Some(format!(
         "query {{ viewer {{ login }} repository(owner: \"{owner}\", name: \"{name}\") {{ \
-         pullRequest(number: {}) {{ {FIELDS} {PAGE} {} }} }} }}",
+         pullRequest(number: {}) {{ {FIELDS} {PAGE} {COMMENTS} {} }} }} }}",
         pull.number,
         steps::FIELDS
     ))
@@ -116,22 +115,18 @@ pub async fn act(gh: &Path, pull: &PullRef, step: &Step, seen: Option<&str>) -> 
         ))
     };
     let (owner, name) = owner_and_name(&pull.repo).ok_or_else(gone)?;
-    let guarded = banda_kernel::host::guarded();
-    let ids = asked(
-        gh,
-        &pull.host,
-        &steps::ids_query(owner, name, pull),
-        guarded,
-        api,
-    )
-    .await?;
+    let ids = ask(gh, &pull.host, &steps::ids_query(owner, name, pull)).await?;
     let node = &ids["data"]["repository"]["pullRequest"];
     let id = node["id"].as_str().ok_or_else(gone)?;
     let branch = node["headRef"]["id"].as_str();
     let mutation = steps::mutation(step, id, branch, seen)
         .ok_or_else(|| Missed::Failed("Its branch is gone already.".into()))?;
-    let answer = asked(gh, &pull.host, &mutation, guarded, api).await?;
-    match steps::refused(&answer) {
+    took(&ask(gh, &pull.host, &mutation).await?)
+}
+
+/// Whether GitHub took a mutation, by its `answer`: refused, its words.
+pub(crate) fn took(answer: &Value) -> Result<(), Missed> {
+    match steps::refused(answer) {
         Some(words) => Err(Missed::Failed(words)),
         None => Ok(()),
     }
@@ -140,7 +135,7 @@ pub async fn act(gh: &Path, pull: &PullRef, step: &Step, seen: Option<&str>) -> 
 /// A repository's owner and name, as a query may hold them: none for a
 /// name with a character GitHub's names have not, which would end the
 /// query's string.
-fn owner_and_name(repo: &str) -> Option<(&str, &str)> {
+pub(crate) fn owner_and_name(repo: &str) -> Option<(&str, &str)> {
     let (owner, name) = repo.split_once('/')?;
     let plain = |part: &str| {
         part.chars()
@@ -155,12 +150,6 @@ fn parse_page(answer: &Value, pull: &PullRef, now: i64) -> Option<Page> {
     let node = &data["repository"]["pullRequest"];
     let viewer = data["viewer"]["login"].as_str().unwrap_or_default();
     let snapshot = snapshot(node, viewer, now)?;
-    let login = |node: &Value| {
-        node["author"]["login"]
-            .as_str()
-            .unwrap_or_default()
-            .to_owned()
-    };
     let checks = checks(
         node["commits"]["nodes"][0]["commit"]["statusCheckRollup"]["contexts"]["nodes"]
             .as_array()
@@ -181,10 +170,6 @@ fn parse_page(answer: &Value, pull: &PullRef, now: i64) -> Option<Page> {
     };
     let next = steps::next(&standing);
     let more = steps::more(&standing, &next);
-    let comments = node["comments"]["nodes"]
-        .as_array()
-        .map(Vec::as_slice)
-        .unwrap_or_default();
     Some(Page {
         pull: pull.clone(),
         url,
@@ -201,15 +186,38 @@ fn parse_page(answer: &Value, pull: &PullRef, now: i64) -> Option<Page> {
         files: node["changedFiles"].as_u64().unwrap_or_default() as u32,
         // The Project's links say it, not GitHub.
         task: None,
-        comments: comments
-            .iter()
-            .map(|said| Said {
-                author: login(said),
-                body: said["body"].as_str().unwrap_or_default().to_owned(),
-                at: time(&said["createdAt"]).unwrap_or(now),
-            })
-            .collect(),
+        comments: said(node, now),
     })
+}
+
+/// The comments of `node`'s conversation, a pull request's or an issue's
+/// read with [`COMMENTS`], the oldest first.
+pub(crate) fn said(node: &Value, now: i64) -> Vec<Said> {
+    let comments = node["comments"]["nodes"].as_array();
+    comments
+        .map(Vec::as_slice)
+        .unwrap_or_default()
+        .iter()
+        .map(|said| Said {
+            author: login(said),
+            body: said["body"].as_str().unwrap_or_default().to_owned(),
+            at: time(&said["createdAt"]).unwrap_or(now),
+        })
+        .collect()
+}
+
+/// Asks `host`'s GitHub `query`, as the Person: through their `gh`, or
+/// behind the fence with their token.
+pub(crate) async fn ask(gh: &Path, host: &str, query: &str) -> Result<Value, Missed> {
+    asked(gh, host, query, banda_kernel::host::guarded(), api).await
+}
+
+/// Who wrote `node`, by their login; empty for a deleted account.
+pub(crate) fn login(node: &Value) -> String {
+    node["author"]["login"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned()
 }
 
 /// The address of `host`'s GraphQL API: github.com's own, a GitHub
@@ -326,8 +334,12 @@ fn missed(stderr: &str, stdout: &str) -> Missed {
 }
 
 /// The fields a pull request's Pane reads besides [`FIELDS`].
-const PAGE: &str = "body createdAt author { login } baseRefOid changedFiles \
-comments(last: 50) { nodes { body createdAt author { login } } }";
+const PAGE: &str = "body createdAt author { login } baseRefOid changedFiles";
+
+/// A conversation's comments, the last 50: a pull request's and an
+/// issue's.
+pub(crate) const COMMENTS: &str =
+    "comments(last: 50) { nodes { body createdAt author { login } } }";
 
 /// The fields read of each pull request.
 const FIELDS: &str = "number url title state isDraft headRefName headRefOid baseRefName additions deletions \
@@ -569,7 +581,7 @@ pub fn checks(contexts: &[Value]) -> Vec<Check> {
 }
 
 /// GitHub's `2026-11-06T10:00:00Z`, in ms since the epoch.
-fn time(value: &Value) -> Option<i64> {
+pub(crate) fn time(value: &Value) -> Option<i64> {
     let text = value.as_str()?;
     let (date, clock) = text.trim_end_matches('Z').split_once('T')?;
     let mut date = date.split('-').map(str::parse::<i64>);

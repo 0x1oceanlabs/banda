@@ -19,7 +19,8 @@ import { useRead } from "@banda/ui/hooks/use-read"
 import { useNow } from "@banda/ui/hooks/use-now"
 import { MINUTE, short } from "@banda/ui/lib/words"
 import { definePane, paneOf, type PaneProps } from "@banda/ui/pane"
-import { type AskAgent, CommentField, PullFoot, type Act } from "./PullFoot"
+import { type AskAgent, DRAFT, PullFoot, type Act } from "./PullFoot"
+import { Conversation, Pill } from "./Conversation"
 import { PullChecks } from "./PullChecks"
 import { readPull } from "./reads"
 import type { ProjectId } from "@banda/contract"
@@ -44,9 +45,6 @@ export function numberOf(address: string): string {
   const number = /\/pull\/(\d+)/.exec(address)?.[1]
   return number ? `#${number}` : address
 }
-
-/** Banda's verb that writes words into a Task's composer. */
-const DRAFT = "draft.message@1"
 
 /** A pull request's page on GitHub, or one of its tabs. */
 const PULL = /^\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)(\/|$)/
@@ -270,28 +268,11 @@ function Shown({
             <p className="text-muted-foreground">No description.</p>
           )}
           <Checks page={page} show={() => setTab("checks")} />
-          {page.comments.length > 0 && (
-            <section className="grid gap-2">
-              <h2 className="text-meta font-medium text-muted-foreground">
-                Conversation
-              </h2>
-              {page.comments.map((said, n) => (
-                <article
-                  key={n}
-                  className="grid gap-1 rounded-control px-3 py-2.5 ring-1 ring-border ring-inset"
-                >
-                  <div className="flex gap-2 text-meta text-muted-foreground">
-                    <span className="font-medium text-foreground">
-                      {said.author || "Someone"}
-                    </span>
-                    <span>{short(said.at, now)}</span>
-                  </div>
-                  <Markdown>{said.body}</Markdown>
-                </article>
-              ))}
-            </section>
-          )}
-          <CommentField act={act} />
+          <Conversation
+            comments={page.comments}
+            now={now}
+            say={(body) => act({ kind: "comment", body })}
+          />
         </TabsContent>
         <TabsContent
           value="checks"
@@ -330,12 +311,7 @@ export function State({ page }: { page: Page }) {
         : draft
           ? [GitPullRequestDraftIcon, "Draft", "text-muted-foreground"]
           : [GitPullRequestIcon, "Open", "text-added"]
-  return (
-    <span className="inline-flex h-5 items-center gap-1 rounded-full px-1.5 font-medium text-foreground ring-1 ring-border ring-inset">
-      <Icon className={`size-3 ${tone}`} />
-      {said}
-    </span>
-  )
+  return <Pill Icon={Icon} tone={tone} said={said} />
 }
 
 /** Its checks in short under their heading, which `show` shows one by

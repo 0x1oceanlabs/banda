@@ -138,4 +138,6 @@ other than GitHub, T3 Code's Guide.
 the card, and `pulls.pull` with Summary alone; (2) Checks and Code;
 (3) the button and `⋯`; (4) `pulls.issue`; (5) commits. As built:
 Code and commits came together, after (3), as one road; then "…with
-the Agent" (3b), then (4) (Roma, 2026-12-06).
+the Agent" (3b), then (4) (Roma, 2026-12-06). Step (4) opens an
+issue from its URL, of the Project's own repository; a bare `#N` and a
+short SHA as links (decision 1) are not built yet.

@@ -4,12 +4,24 @@
       "kind": "pulls.pull",
       "icon": "GitPullRequest",
       "elsewhere": true
+    },
+    {
+      "kind": "pulls.issue",
+      "icon": "CircleDot",
+      "elsewhere": true
     }
   ],
   "actions": [
     {
       "id": "pulls.open",
       "title": "Open a pull request",
+      "section": "Panes",
+      "keys": [],
+      "unlisted": true
+    },
+    {
+      "id": "pulls.open-issue",
+      "title": "Open an issue",
       "section": "Panes",
       "keys": [],
       "unlisted": true

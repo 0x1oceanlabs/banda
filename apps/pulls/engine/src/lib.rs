@@ -19,6 +19,7 @@
 
 mod github;
 mod heard;
+mod issues;
 pub mod judge;
 pub mod model;
 mod news;
@@ -32,17 +33,22 @@ use banda_kernel::{
     Call, Error, Kind, Module, ModuleProject, Nothing, Participant, ProjectId, Refusal, Right,
     Stream,
 };
-use model::{ActAsk, By, LinkAsk, Listed, Page, PageAsk, Pull, PullRef, ThreadAsk};
+use model::{
+    ActAsk, By, IssueActAsk, IssueAsk, IssuePage, LinkAsk, Listed, Page, PageAsk, Pull, PullRef,
+    ThreadAsk,
+};
 use reader::Live;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-/// The kinds of Pane of this App an Agent may open: a pull request's,
-/// which only shows it (ADR 0154, decision 8).
-pub const AGENT_PANES: [banda_tiling::agent::AgentPane; 1] =
-    [banda_tiling::agent::AgentPane::shows("pulls.pull")];
+/// The kinds of Pane of this App an Agent may open: a pull request's and
+/// an issue's, which only show (ADR 0154, decision 8).
+pub const AGENT_PANES: [banda_tiling::agent::AgentPane; 2] = [
+    banda_tiling::agent::AgentPane::shows("pulls.pull"),
+    banda_tiling::agent::AgentPane::shows("pulls.issue"),
+];
 
 pub struct Pulls {
     /// The `gh` it reads GitHub with.
@@ -109,6 +115,18 @@ banda_kernel::methods! {
         /// GitHub sign-in: merges it, closes it, comments on it… (ADR
         /// 0154, decision 5). The Person's alone: an Agent has no tool for it.
         call act(ActAsk) -> (), Run;
+        /// An issue as its Pane shows it: its words and its conversation
+        /// (ADR 0154, decision 6). By its URL or `#42`, of the Project's
+        /// own repository: another's is a page on GitHub.
+        call issue(IssueAsk) -> IssuePage, Read;
+        /// The Project's repository on GitHub, as its remote says:
+        /// `https://github.com/owner/name`. A link asks it whose issue it
+        /// is, with nothing read of GitHub.
+        call repository(Nothing) -> String, Read;
+        /// Takes a step on an issue as the Person, with their own GitHub
+        /// sign-in: closes it, opens it again, comments on it. The
+        /// Person's alone: an Agent has no tool for it.
+        call act_issue(IssueActAsk) -> (), Run;
     }
 }
 
@@ -266,6 +284,33 @@ impl Pulls {
         Ok(())
     }
 
+    async fn issue(&self, call: Call, ask: IssueAsk) -> Result<IssuePage, Refusal> {
+        let at = issue_of(call.project(), &ask.issue).await?;
+        match issues::page(&self.gh, &at, banda_kernel::now_ms()).await {
+            Ok(Some(page)) => Ok(page),
+            Ok(None) => Err(Refusal::not_found(format!(
+                "GitHub has no issue #{} in {}.",
+                at.number, at.repo
+            ))),
+            Err(missed) => Err(Refusal::conflict(missed.words())),
+        }
+    }
+
+    async fn repository(&self, call: Call, _: Nothing) -> Result<String, Refusal> {
+        let (host, repo) = remote(call.project()).await?;
+        Ok(format!("https://{host}/{repo}"))
+    }
+
+    async fn act_issue(&self, call: Call, ask: IssueActAsk) -> Result<(), Refusal> {
+        let at = issue_of(call.project(), &ask.issue).await?;
+        if matches!(&ask.step, model::IssueStep::Comment { body } if body.trim().is_empty()) {
+            return Err(Refusal::invalid("A comment has words."));
+        }
+        issues::act(&self.gh, &at, &ask.step)
+            .await
+            .map_err(|missed| Refusal::conflict(missed.words()))
+    }
+
     async fn list_task(&self, call: Call, ask: ThreadAsk) -> Result<Vec<Pull>, Refusal> {
         let thread = thread(&call, ask.thread).await?;
         let listed = self.live(call.project()).list().await?;
@@ -292,6 +337,29 @@ async fn thread(call: &Call, named: Option<String>) -> Result<String, Refusal> {
         .read(move |sql| store::thread_of(sql, &agent))
         .await?
         .ok_or_else(|| Refusal::invalid("Banda does not know this Agent's Task yet: name it."))
+}
+
+/// An issue of the Project's repository on GitHub, by its URL or `#42`.
+/// Another repository's is refused: it stays a page on GitHub (ADR 0154,
+/// decision 1).
+async fn issue_of(project: &ModuleProject, text: &str) -> Result<PullRef, Refusal> {
+    let (host, repo) = remote(project).await.map_err(|_| {
+        Refusal::invalid("The Project's repository is not on GitHub: its issues open there.")
+    })?;
+    if let Some(at) = shell::parse_issue_url(text) {
+        return match at.host == host && at.repo.eq_ignore_ascii_case(&repo) {
+            true => Ok(at),
+            false => Err(Refusal::invalid(
+                "An issue of another repository opens on GitHub.",
+            )),
+        };
+    }
+    let Some(number) = shell::parse_number(text) else {
+        return Err(Refusal::invalid(
+            "An issue is its URL, or #42 in the Project's own repository.",
+        ));
+    };
+    Ok(PullRef { host, repo, number })
 }
 
 /// A pull request by its URL, or by `#42` in the Project's repository on
