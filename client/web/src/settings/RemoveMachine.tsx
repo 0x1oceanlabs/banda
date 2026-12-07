@@ -16,6 +16,7 @@ import { useRead } from "@banda/ui/hooks/use-read"
 import { HostsContext } from "@banda/core/react"
 import { ChoiceCard } from "../devices/ChoiceCard"
 import { expel, signsBeside } from "../devices/network"
+import { reachedBy } from "../devices/reached"
 import { expelledWords } from "./machines"
 
 /**
@@ -69,17 +70,7 @@ export function RemoveMachine({
   const go = () => {
     if (!forGood) return close(onRemove)
     void act(async () => {
-      const did = await expel(engine, hostKey, (key) => {
-        // The entry that is live, of a machine listed twice.
-        const hosts = kept.get().filter((one) => one.state.hostKey === key)
-        const host = hosts.find((one) => one.state.state === "live") ?? hosts[0]
-        return (
-          host && {
-            engine: kept.engine(host.name),
-            name: host.named?.name ?? host.name,
-          }
-        )
-      })
+      const did = await expel(engine, hostKey, (key) => reachedBy(kept, key))
       const description = expelledWords(name, did)
       toast(
         `Removed ${name} from your network`,

@@ -51,6 +51,22 @@ export function reachedNow(hosts: KeptHosts, engine: Engine): Reached[] {
   return reachedOf(hosts, engine, here, hosts.get().map(namedOf))
 }
 
+/** The machine of the host key `hostKey` among those `hosts` has, by the
+ * name the window shows it by: its live entry, where it is listed twice. */
+export function reachedBy(
+  hosts: KeptHosts,
+  hostKey: string
+): Reached | undefined {
+  const its = hosts.get().filter((one) => one.state.hostKey === hostKey)
+  const host = its.find((one) => one.state.state === "live") ?? its[0]
+  return (
+    host && {
+      engine: hosts.engine(host.name),
+      name: host.named?.name ?? host.name,
+    }
+  )
+}
+
 /** This machine, by `engine` and its name `here`, then each host of
  * `named` (`namedOf`). */
 const reachedOf = (
