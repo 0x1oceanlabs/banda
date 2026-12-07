@@ -36,13 +36,11 @@ export type SectionFile = {
   tables?: string[]
   /** One heading over all its rows, instead of one for each table. */
   title?: string
-  /** Its tables are the section's Body's or Foot's to draw, not rows:
-   * `agents.toml`'s `start`, on each Harness's card, or a whole file the
-   * Body draws, as `machine.toml`. */
-  drawn?: boolean
-  /** Individual keys drawn by the section's Body or Foot. Other keys
-   * still get their controls from the schema. */
-  drawnKeys?: string[]
+  /** What of it the section's Body or Foot draws, not rows: `true`, all
+   * it shows (`agents.toml`'s `start`, on each Harness's card, or a whole
+   * file, as `machine.toml`); or the keys it draws, and the rest are rows
+   * from the schema. */
+  drawn?: true | readonly string[]
   /** The rows of a `drawn` file a search finds in the words its Body
    * draws them with, and lands on there. A key the Body draws and no
    * row here names, the search finds in its schema's words. */

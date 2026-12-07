@@ -266,7 +266,9 @@ test("a key a section names is a key of its files, drawn by one section alone", 
     )
     const named = [
       ...Object.keys(section.custom ?? {}),
-      ...(section.files ?? []).flatMap((file) => file.drawnKeys ?? []),
+      ...(section.files ?? []).flatMap((file) =>
+        file.drawn === true ? [] : (file.drawn ?? [])
+      ),
     ]
     for (const key of named) {
       expect([...files.keys()], `${section.id} names ${key}`).toContain(key)
