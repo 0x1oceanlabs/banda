@@ -198,6 +198,37 @@ pub fn from_checkout() -> bool {
     FOLDER == "banda-local"
 }
 
+/// Where the machine's Accounts are ([`Places::accounts`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AccountPlaces {
+    /// The `harnesses.toml` they are listed in.
+    pub list: PathBuf,
+    /// Where Banda makes an Account's folder.
+    pub folders: PathBuf,
+    /// Where this Banda made them before it shared Banda's: they stay
+    /// where they are, and the fence opens them still.
+    pub before: Option<PathBuf>,
+    /// The name of their keys in the keyring, and their folder.
+    pub service: &'static str,
+    pub secrets: PathBuf,
+}
+
+impl AccountPlaces {
+    /// Every folder Banda makes Account folders in.
+    pub fn roots(&self) -> Vec<PathBuf> {
+        std::iter::once(self.folders.clone())
+            .chain(self.before.clone())
+            .collect()
+    }
+}
+
+/// Banda's own place beside `place`, Banda Dev's (`folder`): none for
+/// another Banda, or for a place a variable moved elsewhere.
+fn shared_place(folder: &str, place: &Path) -> Option<PathBuf> {
+    (folder == "banda-dev" && place.file_name()? == "banda-dev")
+        .then(|| place.with_file_name("banda"))
+}
+
 /// Which Banda this is, by the folder build.rs made of `BANDA_CHANNEL`.
 pub fn channel() -> Channel {
     match FOLDER {
@@ -345,6 +376,35 @@ impl Places {
 
     pub fn harnesses(&self) -> PathBuf {
         self.config.join("harnesses.toml")
+    }
+
+    /// Where the machine's Accounts are (ADR 0158, decision 4): Banda's,
+    /// for Banda and Banda Dev both, so the two read one list, make
+    /// folders in one place and keep keys under one name. A build from a
+    /// checkout, a place a variable moved, and Windows yet, keep their own.
+    pub fn accounts(&self) -> AccountPlaces {
+        let own = AccountPlaces {
+            list: self.harnesses(),
+            folders: self.data.join("accounts"),
+            before: None,
+            service: FOLDER,
+            secrets: self.state.join("secrets"),
+        };
+        let shared = |place: &Path| shared_place(FOLDER, place).filter(|_| cfg!(unix));
+        match (
+            shared(&self.config),
+            shared(&self.data),
+            shared(&self.state),
+        ) {
+            (Some(config), Some(data), Some(state)) => AccountPlaces {
+                list: config.join("harnesses.toml"),
+                folders: data.join("accounts"),
+                before: Some(own.folders),
+                service: "banda",
+                secrets: state.join("secrets"),
+            },
+            _ => own,
+        }
     }
 
     /// Where Files keeps files' small pictures (ADR 0073, step F6).
@@ -536,5 +596,26 @@ mod moving_tests {
         .unwrap();
         assert_eq!(places.kept_secret(), None);
         assert!(!places.state.join(MOVING).exists());
+    }
+
+    #[test]
+    fn banda_dev_finds_banda_s_accounts_beside_its_own_places() {
+        let home = Path::new("/home/p/.config/banda-dev");
+        assert_eq!(
+            shared_place("banda-dev", home),
+            Some(PathBuf::from("/home/p/.config/banda"))
+        );
+        assert_eq!(
+            shared_place("banda-dev", Path::new("/tmp/trial/config")),
+            None
+        );
+        assert_eq!(
+            shared_place("banda", Path::new("/home/p/.config/banda")),
+            None
+        );
+        assert_eq!(
+            shared_place("banda-local", Path::new("/home/p/.config/banda-local")),
+            None
+        );
     }
 }

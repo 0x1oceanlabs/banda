@@ -3,8 +3,93 @@
 use banda_harnesses::accounts::{AccountStore, ConnectedAccount, Login, StartRole, UpdateAccount};
 use banda_kernel::Refusal;
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use toml_edit::{DocumentMut, InlineTable, Item, Value};
+
+/// What sharing the machine's `harnesses.toml` did (ADR 0158, decision 4).
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Shared {
+    /// Entries of Banda Dev's own list Banda's now holds too.
+    pub moved: Vec<String>,
+    /// Entries of Banda Dev's own list whose ID Banda's has already: its
+    /// entry is the one both read now.
+    pub had: Vec<String>,
+}
+
+/// Makes `own`, Banda Dev's `harnesses.toml`, a link to `machine`, Banda's,
+/// so the two read and write one list of Accounts (ADR 0158, decision 4).
+/// Once: an entry of Banda Dev's own whose ID Banda's has not goes into
+/// Banda's, as it is; its file stays beside, as `harnesses.toml.before`.
+/// Banda's comes from Banda Dev's, or its template, where it has none.
+#[cfg(unix)]
+pub fn share(own: &Path, machine: &Path) -> std::io::Result<Shared> {
+    use std::io::{Error, ErrorKind};
+    let linked = own
+        .symlink_metadata()
+        .is_ok_and(|m| m.file_type().is_symlink());
+    if linked {
+        return Ok(Shared::default());
+    }
+    let _writing = crate::write::writing(machine);
+    let read = |path: &Path| match std::fs::read_to_string(path) {
+        Ok(text) => Ok(Some(text)),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    };
+    let parsed = |text: &str| {
+        (text.parse::<DocumentMut>()).map_err(|error| Error::new(ErrorKind::InvalidData, error))
+    };
+    let mut shared = Shared::default();
+    match (read(machine)?, read(own)?) {
+        (None, Some(ours)) => {
+            shared.moved = ids(&parsed(&ours)?);
+            crate::write::write(machine, &ours)?;
+        }
+        (None, None) => crate::write::write(machine, &banda_harnesses::FILE.template())?,
+        (Some(theirs), Some(ours)) => {
+            let mut theirs = parsed(&theirs)?;
+            let had = ids(&theirs);
+            let ours = parsed(&ours)?;
+            let entries = ours.get("harness").and_then(Item::as_array_of_tables);
+            for entry in entries.into_iter().flat_map(|list| list.iter()) {
+                let Some(id) = entry.get("id").and_then(Item::as_str) else {
+                    continue;
+                };
+                if had.iter().any(|one| one == id) {
+                    shared.had.push(id.to_owned());
+                    continue;
+                }
+                let list =
+                    (theirs.entry("harness")).or_insert(Item::ArrayOfTables(Default::default()));
+                if let Some(list) = list.as_array_of_tables_mut() {
+                    list.push(entry.clone());
+                    shared.moved.push(id.to_owned());
+                }
+            }
+            if !shared.moved.is_empty() {
+                crate::write::write(machine, &theirs.to_string())?;
+            }
+        }
+        (Some(_), None) => {}
+    }
+    if own.exists() {
+        std::fs::rename(own, own.with_extension("toml.before"))?;
+    }
+    if let Some(folder) = own.parent() {
+        std::fs::create_dir_all(folder)?;
+    }
+    std::os::unix::fs::symlink(machine, own)?;
+    Ok(shared)
+}
+
+/// The IDs of the entries `document` lists.
+#[cfg(unix)]
+fn ids(document: &DocumentMut) -> Vec<String> {
+    let entries = document.get("harness").and_then(Item::as_array_of_tables);
+    (entries.into_iter().flat_map(|list| list.iter()))
+        .filter_map(|entry| Some(entry.get("id")?.as_str()?.to_owned()))
+        .collect()
+}
 
 pub struct Store {
     settings: crate::Settings,
@@ -551,5 +636,70 @@ mod tests {
             accounts.connect(reconnected).is_ok(),
             "a retired folder can be adopted under a new ID"
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn banda_dev_shares_banda_s_list_and_brings_what_banda_s_has_not() {
+        let root = tempfile::tempdir().unwrap();
+        let own = root.path().join("banda-dev").join("harnesses.toml");
+        let machine = root.path().join("banda").join("harnesses.toml");
+        std::fs::create_dir_all(own.parent().unwrap()).unwrap();
+        std::fs::create_dir_all(machine.parent().unwrap()).unwrap();
+        let theirs =
+            "# Banda's own words\n[[harness]]\nid = \"c1\"\nof = \"claude\"\nname = \"C1\"\n";
+        std::fs::write(&machine, theirs).unwrap();
+        let ours = "[[harness]]\nid = \"c1\"\nof = \"claude\"\nname = \"Dev C1\"\n\n\
+                    [[harness]]\nid = \"dev-work\"\nof = \"codex\"\nname = \"Work\"\n";
+        std::fs::write(&own, ours).unwrap();
+
+        let shared = super::share(&own, &machine).unwrap();
+        assert_eq!(shared.moved, ["dev-work"]);
+        assert_eq!(shared.had, ["c1"]);
+        let now = std::fs::read_to_string(&machine).unwrap();
+        assert!(now.starts_with("# Banda's own words"), "{now}");
+        assert!(
+            now.contains("name = \"C1\"") && !now.contains("Dev C1"),
+            "{now}"
+        );
+        assert!(now.contains("id = \"dev-work\""), "{now}");
+        assert_eq!(std::fs::read_link(&own).unwrap(), machine);
+        assert_eq!(
+            std::fs::read_to_string(own.with_extension("toml.before")).unwrap(),
+            ours
+        );
+        let harnesses = banda_harnesses::Harnesses::load(&own).unwrap();
+        assert!(harnesses.find("dev-work").is_some());
+
+        // Once: a list already shared is left as it is.
+        assert_eq!(
+            super::share(&own, &machine).unwrap(),
+            super::Shared::default()
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_banda_with_no_list_takes_banda_dev_s_or_the_template() {
+        let root = tempfile::tempdir().unwrap();
+        let (own, machine) = (root.path().join("dev.toml"), root.path().join("banda.toml"));
+        std::fs::write(&own, "[[harness]]\nid = \"w\"\nof = \"claude\"\n").unwrap();
+        assert_eq!(super::share(&own, &machine).unwrap().moved, ["w"]);
+        assert!(
+            std::fs::read_to_string(&machine)
+                .unwrap()
+                .contains("id = \"w\"")
+        );
+
+        let (own, machine) = (
+            root.path().join("dev2.toml"),
+            root.path().join("banda2.toml"),
+        );
+        super::share(&own, &machine).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&machine).unwrap(),
+            banda_harnesses::FILE.template()
+        );
+        assert!(own.symlink_metadata().unwrap().file_type().is_symlink());
     }
 }

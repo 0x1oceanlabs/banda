@@ -314,10 +314,10 @@ mod build {
     }
 
     pub fn harnesses(host: &HostContext<'_>) -> HarnessesModule {
-        let secrets =
-            banda_harnesses::Secrets::new(crate::places::FOLDER, host.places.state.join("secrets"));
+        let accounts = host.places.accounts();
+        let secrets = banda_harnesses::Secrets::new(accounts.service, accounts.secrets);
         HarnessesModule::new(host.harnesses.clone()).with_accounts(
-            host.places.data.join("accounts"),
+            accounts.folders,
             std::sync::Arc::new(banda_settings::accounts::Store::new(
                 SETTINGS,
                 host.places.config.clone(),
