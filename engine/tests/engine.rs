@@ -262,6 +262,8 @@ fn a_script_drives_an_agent_through_the_engine_a_window_started() {
             "thread.started",
             "message.posted",
             "turn.started",
+            // Its session opened and was told of Banda (ADR 0165).
+            "thread.told",
             "thread.offered",
             "thought.grew",
             "reply.grew",
