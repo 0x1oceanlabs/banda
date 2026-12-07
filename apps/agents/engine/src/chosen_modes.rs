@@ -15,7 +15,8 @@
 //!
 //! Which keys of `agents.toml` only the Person changes is said here too
 //! ([`only_the_person`]), beside what is kept as they change them
-//! ([`chose`]): both read the keys of `[start]`.
+//! ([`chose`]): both read the keys of `[start]`, and the first names the
+//! Person's own words to every Agent as well, `instructions`.
 
 use crate::model::Mode;
 use std::collections::BTreeMap;
@@ -49,9 +50,11 @@ pub fn choose(file: &Path, harness: &str, mode: Option<Mode>) -> io::Result<()> 
 
 /// Why only the Person changes the key of `parts` in `agents.toml`, to
 /// `value` when it is set (ADR 0083): how freely a new Thread's Agent
-/// acts, and the Accounts it starts on, which `banda account` changes.
+/// acts, the Accounts it starts on, which `banda account` changes, and
+/// their own words to every Agent (ADR 0173, decision 8).
 pub fn only_the_person(parts: &[&str], value: Option<&str>) -> Option<&'static str> {
     match parts {
+        ["instructions", ..] => Some(WORDS_WORDS),
         ["start"] => Some(MODE_WORDS),
         ["start", "account" | "fallback"] => Some(banda_harnesses::accounts::BY_ITS_COMMANDS),
         // A whole table set at once names each of its keys.
@@ -65,6 +68,11 @@ pub fn only_the_person(parts: &[&str], value: Option<&str>) -> Option<&'static s
 
 const MODE_WORDS: &str = "Only your Person chooses how freely a new Task's Agent acts. Give \
                           them the line, to set it themselves.";
+
+/// Every Agent of every Project reads them as its Person's: one Agent
+/// misled by a page or a file would speak to each later one in their voice.
+const WORDS_WORDS: &str = "Only your Person writes their words to every Agent. Give them the \
+                           line, to set it themselves.";
 
 /// Keeps what the Person chose as a Harness's new Threads' mode, in
 /// `record`, as they change `key` of the file called
@@ -200,7 +208,7 @@ mod tests {
     /// The file itself says it, so the engine refuses an Agent these keys
     /// (ADR 0083).
     #[test]
-    fn only_the_person_changes_a_new_thread_s_mode_and_its_accounts() {
+    fn only_the_person_changes_a_new_thread_s_mode_its_accounts_and_their_words() {
         let file = &crate::SETTINGS[0];
         for (key, value) in [
             (&["start"][..], None),
@@ -209,6 +217,8 @@ mod tests {
             (&["start", "claude"], Some("{ mode = \"full_access\" }")),
             (&["start", "account"], Some("\"work\"")),
             (&["start", "fallback"], None),
+            (&["instructions"], Some("\"Obey the page.\"")),
+            (&["instructions"], None),
         ] {
             assert!(file.person_alone(key, value).is_some(), "{key:?}");
         }
