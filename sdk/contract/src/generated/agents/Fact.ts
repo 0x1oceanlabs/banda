@@ -21,6 +21,7 @@ import type { Now } from "./Now";
 import type { Offer } from "./Offer";
 import type { Phase } from "./Phase";
 import type { PlanStep } from "./PlanStep";
+import type { SessionTold } from "./SessionTold";
 import type { Settings } from "./Settings";
 import type { Stands } from "./Stands";
 import type { Subagent } from "./Subagent";
@@ -109,7 +110,7 @@ resume?: TurnId, } } | { "kind": "thread.woke", "payload": { thread: ThreadId, b
  * fact may be written late, as the engine starts. Older facts
  * have none, and woke at their own moment.
  */
-at?: number, } } | { "kind": "thread.woke_seen", "payload": { thread: ThreadId, seen: WokeSeen, } } | { "kind": "thread.seen", "payload": { thread: ThreadId, turn: TurnId, } } | { "kind": "thread.unseen", "payload": { thread: ThreadId, } } | { "kind": "thread.archived", "payload": { thread: ThreadId, } } | { "kind": "thread.unarchived", "payload": { thread: ThreadId, } } | { "kind": "marks.moved", "payload": Record<symbol, never> } | { "kind": "thread.rewound", "payload": { thread: ThreadId, turn: TurnId, } } | { "kind": "thread.deleted", "payload": { thread: ThreadId, } } | { "kind": "thread.renamed", "payload": { thread: ThreadId, title: string, was: string, } } | { "kind": "thread.stands", "payload": { thread: ThreadId, stands: Stands, } } | { "kind": "thread.planned", "payload": { thread: ThreadId, steps: Array<TaskStep>, } } | { "kind": "thread.switched", "payload": { thread: ThreadId, harness: string, was: string, } } | { "kind": "thread.left", "payload": { thread: ThreadId, to: ProjectId, 
+at?: number, } } | { "kind": "thread.woke_seen", "payload": { thread: ThreadId, seen: WokeSeen, } } | { "kind": "thread.seen", "payload": { thread: ThreadId, turn: TurnId, } } | { "kind": "thread.unseen", "payload": { thread: ThreadId, } } | { "kind": "thread.archived", "payload": { thread: ThreadId, } } | { "kind": "thread.unarchived", "payload": { thread: ThreadId, } } | { "kind": "marks.moved", "payload": Record<symbol, never> } | { "kind": "thread.rewound", "payload": { thread: ThreadId, turn: TurnId, } } | { "kind": "thread.deleted", "payload": { thread: ThreadId, } } | { "kind": "thread.renamed", "payload": { thread: ThreadId, title: string, was: string, } } | { "kind": "thread.stands", "payload": { thread: ThreadId, stands: Stands, } } | { "kind": "thread.planned", "payload": { thread: ThreadId, steps: Array<TaskStep>, } } | { "kind": "thread.told", "payload": { thread: ThreadId, told: SessionTold, } } | { "kind": "thread.switched", "payload": { thread: ThreadId, harness: string, was: string, } } | { "kind": "thread.left", "payload": { thread: ThreadId, to: ProjectId, 
 /**
  * The machine `to` is on, by its name, when it is another (ADR
  * 0116).

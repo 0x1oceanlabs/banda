@@ -1034,6 +1034,30 @@ pub struct ThreadView {
     #[ts(optional, as = "Option<Vec<Crew>>")]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub crews: Vec<Crew>,
+    /// What its session was told as it last opened (ADR 0165, decision
+    /// 6); none before one opened with Banda.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub told: Option<SessionTold>,
+}
+
+/// What a Task's session was told of Banda as it last opened (ADR 0165,
+/// decision 6), as its details name it: the whole text is `agents.told`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "agents/")]
+pub struct SessionTold {
+    /// When it opened.
+    #[ts(type = "number")]
+    pub at: i64,
+    /// Whether its Harness took it as its system prompt; else its `banda
+    /// mcp` said it after the brief.
+    pub prompted: bool,
+    /// How many characters of its Person's words it read: 0 for none.
+    pub words: usize,
+    /// How many of its Project's: 0 for none, and none in No Project.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<usize>,
 }
 
 /// Where a sub-agent's work stands, in Banda's words (ADR 0103, decision
@@ -2020,6 +2044,10 @@ pub enum Fact {
         thread: ThreadId,
         steps: Vec<TaskStep>,
     },
+    /// The Thread's session opened and was told of Banda (ADR 0165,
+    /// decision 6).
+    #[serde(rename = "thread.told")]
+    ThreadTold { thread: ThreadId, told: SessionTold },
     /// The Person moved the Thread to another account of its Harness (ADR
     /// 0078): `harness` is the entry it runs on from its next turn, `was`
     /// the one before.

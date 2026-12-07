@@ -17,6 +17,7 @@ import {
   type Now,
   type Offer,
   type OptionValue,
+  type SessionTold,
   type Settings,
   type Subagent,
   type TaskStep,
@@ -54,6 +55,9 @@ export type ThreadState = {
   copy?: string
   /** Its Plan, as its Agent keeps it (ADR 0163); empty while it has none. */
   plan: TaskStep[]
+  /** What its session read of Banda as it last opened (ADR 0165), once
+   * one did. */
+  told?: SessionTold
   items: Item[]
   turns: TurnView[]
   settings: Settings
@@ -124,6 +128,7 @@ export function fromView(view: ThreadView): ThreadState {
     harness,
     ...(copy !== undefined && { copy }),
     plan,
+    ...(view.told && { told: view.told }),
     items: items.filter(knownItem),
     turns,
     settings,
@@ -626,6 +631,8 @@ function project(state: ThreadState, event: Event): ThreadState {
       return { ...next, title: fact.payload.title }
     case "thread.planned":
       return { ...next, plan: fact.payload.steps }
+    case "thread.told":
+      return { ...next, told: fact.payload.told }
     case "thread.stands":
       // Where it stands is the list's to keep (ADR 0169).
       return next

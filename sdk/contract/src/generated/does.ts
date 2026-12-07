@@ -35,6 +35,7 @@ export const DOES = {
   "agents.inbound": "read",
   "agents.set_inbound": "act",
   "agents.task": "read",
+  "agents.told": "read",
   "agents.entries": "read",
   "agents.subagent": "read",
   "agents.crew": "read",
