@@ -14,7 +14,6 @@ import {
   lookOf,
   markSaid,
   mayArchive,
-  nextStuck,
   sameDoes,
   type Stand,
   standOf,
@@ -144,22 +143,36 @@ test.each<[string, Partial<Listed>, MarkDoing]>([
   ],
   [
     "compacts its context",
-    { compacting: true, doing: { what: "read", since: 0 } },
+    {
+      compacting: true,
+      shows: "compacting",
+      doing: { what: "read", since: 0 },
+    },
     "compacting",
   ],
   [
-    "said something under 3 minutes ago",
-    { stepped: 1, doing: { what: "execute", since: 0 } },
+    "said something a while ago, and its engine says it works on",
+    { stepped: 0, shows: "doing", doing: { what: "execute", since: 0 } },
     "execute",
   ],
   [
-    "said nothing for 3 minutes",
-    { stepped: 0, compacting: true, doing: { what: "execute", since: 0 } },
+    "said nothing for long",
+    {
+      stepped: 0,
+      compacting: true,
+      shows: "stuck",
+      doing: { what: "execute", since: 0 },
+    },
     "stuck",
   ],
   [
     "waits on its usage limit",
-    { limitUntil: 9 * MIN, stepped: 0, doing: { what: "read", since: 0 } },
+    {
+      limitUntil: 9 * MIN,
+      stepped: 0,
+      shows: "limit",
+      doing: { what: "read", since: 0 },
+    },
     "limit",
   ],
 ])("a working Task that %s shows %s", (_, more, doing) => {
@@ -178,25 +191,6 @@ test("only a Mark at work shows a doing", () => {
   expect(
     lookOf(thing({ mark: "working", later: { at: 0 }, ...reads }), 100)
   ).toEqual({ look: "later" })
-})
-
-test("the list's clock wakes once, as the first silent Thread at work gets stuck", () => {
-  const lists = {
-    s: [
-      thing({ id: "a", mark: "working", stepped: 5 * MIN }),
-      thing({ id: "b", mark: "working", stepped: 2 * MIN }),
-      thing({ id: "c", mark: "working" }),
-      thing({ id: "d", mark: "done", stepped: 0 }),
-    ],
-    t: [thing({ id: "e", mark: "working", stepped: 0 })],
-  }
-  // `e` is stuck already; `b` is next.
-  expect(nextStuck(lists, 4 * MIN)).toBe(5 * MIN)
-  expect(nextStuck(lists, 5 * MIN)).toBe(8 * MIN)
-  expect(nextStuck(lists, 8 * MIN)).toBeUndefined()
-  // One whose engine says what it shows has that engine's clock.
-  const said = thing({ mark: "working", stepped: 9 * MIN, shows: "doing" })
-  expect(nextStuck({ s: [said] }, 9 * MIN)).toBeUndefined()
 })
 
 // A doing holds at least 1.5 s; one replaced sooner is never shown.
@@ -223,7 +217,7 @@ test("a doing holds 1.5 s, and one replaced within it is skipped", () => {
 // when its limit lets it go on and since when it said nothing.
 test("what a working Thread does, as its card says it", () => {
   const does = (more: Partial<Listed>) =>
-    doesOf(thing({ mark: "working", ...more }), 3 * MIN)
+    doesOf(thing({ mark: "working", ...more }))
   expect(does({})).toEqual({ doing: "other" })
   expect(
     does({ doing: { what: "delete", title: "x.ts", since: 0 }, stepped: MIN })
@@ -232,14 +226,11 @@ test("what a working Thread does, as its card says it", () => {
     doing: "think",
     kind: "think",
   })
-  expect(does({ compacting: true })).toEqual({ doing: "compacting" })
-  expect(does({ stepped: 0 })).toEqual({ doing: "stuck", at: 0 })
-  expect(does({ limitUntil: 9 * MIN, stepped: 0 })).toEqual({
-    doing: "limit",
-    at: 9 * MIN,
+  // Which holds is its engine's to say, by its clock (ADR 0169, decision
+  // 3): with nothing said, the window works none out.
+  expect(does({ stepped: 0, limitUntil: 9 * MIN, compacting: true })).toEqual({
+    doing: "other",
   })
-  // As its engine says, by its clock and not this window's (ADR 0169):
-  // stuck before the window's three minutes, and not stuck after them.
   expect(does({ stepped: 2 * MIN, shows: "stuck" })).toEqual({
     doing: "stuck",
     at: 2 * MIN,
@@ -463,6 +454,9 @@ test("a Task stands where its engine says, and its mark is made of that word", (
   expect(at({ stand: "open" })).toEqual(["rest", "open", "idle"])
   for (const stand of ["later", "archived", "waits_on"] as const)
     expect(at({ stand }), stand).toEqual(["rest", stand, "later"])
+  // Put off, it works or asks all the same, and sleeps.
+  for (const does of ["working", "asking"] as const)
+    expect(at({ stand: "later", does }), does).toEqual([does, "later", "later"])
   // As its engine says, whatever the window's own clock and marks would:
   // put off here, its engine says its time came.
   const woke = { stand: "turn", calls: "woke" } as const

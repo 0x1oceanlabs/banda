@@ -349,6 +349,9 @@ test("a row's mark is made of where its engine says the Task stands, whatever it
   expect(mark({ stands: ASKS })).toBe("asking")
   expect(mark({ stands: FAILED })).toBe("failed")
   expect(mark({ stands: DONE })).toBe("done")
+  // Put off while it works or asks, it does so on (`Stands.does`).
+  expect(mark({ stands: { stand: "later", does: "working" } })).toBe("working")
+  expect(mark({ stands: { stand: "later", does: "asking" } })).toBe("asking")
   // The word a moment behind the facts: the row waits for it.
   expect(mark({ latest: running, stands: OPEN })).toBe("rest")
   expect(mark({ latest: ended, stands: WORKS })).toBe("working")

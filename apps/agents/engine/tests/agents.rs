@@ -14998,6 +14998,37 @@ async fn where_a_task_stands_is_said_after_each_change() {
     assert_eq!(said.len(), 5, "{said:?}");
 }
 
+/// A mark of its Person's is answered with where the Task stands, even
+/// where it stood (ADR 0169, decision 4): the window drew the row ahead
+/// of that word, and only the word puts it right.
+#[tokio::test]
+async fn a_mark_of_the_persons_is_answered_where_the_task_stood() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let person = world.person();
+    let (thread, _) = world.finish(None, "hello").await;
+    let later = json!({ "stand": "later" });
+    // Its turn's end said first, so the next word is the Later's.
+    stands_said(&world, &thread).await;
+    let put_off = || async {
+        let said = world.facts("thread.stands").await.len();
+        let off = world.later(person, &thread, Some(in_an_hour()));
+        off.await.unwrap();
+        for _ in 0..500 {
+            if world.facts("thread.stands").await.len() > said {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("the engine said nothing after the Later");
+    };
+    put_off().await;
+    assert_eq!(said_to_stand(&world, &thread).await, later);
+    // Put off again, it stands where it stood, and is said again.
+    put_off().await;
+    assert_eq!(said_to_stand(&world, &thread).await, later);
+}
+
 /// `agents.toml` says whether a Plan that waits holds its Task in Your
 /// turn, and the engine hears the file change (ADR 0169, decision 2): it
 /// says where the Task stands again, with no fact about the Task.

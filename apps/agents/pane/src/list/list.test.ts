@@ -778,6 +778,15 @@ test("the list keeps where the engine says a Task stands, and a mark of its Pers
     const told = applyThreads(marked, about("thread.stands", { stands: again }))
     expect(told.tasks[1].stands, kind).toEqual(again)
   }
+  // Put off while it works or asks, it does so on, asleep.
+  for (const [was, does] of [
+    [{ stand: "working" }, "working"],
+    [{ stand: "turn", calls: "asking" }, "asking"],
+  ] as const) {
+    const at = applyThreads(ended, about("thread.stands", { stands: was }))
+    const off = applyThreads(at, about("thread.later", { someday: true }))
+    expect(off.tasks[1].stands, does).toEqual({ stand: "later", does })
+  }
   // Back out of the archive it is open; seen of another turn than the
   // one that called, or marked unread, it waits for the engine's word.
   const archived = applyThreads(said, about("thread.archived"))

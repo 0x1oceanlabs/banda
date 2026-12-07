@@ -6,7 +6,7 @@
  * Later clock, so plain tests cover it.
  */
 import type { ProjectId } from "@banda/contract"
-import type { DoingKind, Shows, Stand, Stands } from "@banda/contract/agents"
+import type { DoingKind, Stand, Stands } from "@banda/contract/agents"
 import type { Count } from "@banda/contract/sidebar"
 import {
   loudest,
@@ -15,7 +15,6 @@ import {
   works,
 } from "./lib/mark-state"
 import { sleeps, wokeOf } from "./lib/later"
-import { MINUTE } from "./lib/words"
 import type { Attention, Call, Listed, Lists } from "./pane"
 import type { Chime } from "./sound/families"
 
@@ -106,7 +105,7 @@ export type Look = { look: MarkState; doing?: MarkDoing }
  */
 export function lookOf(listed: Listed, now: number): Look {
   const look = lookIn(listed, standOf(listed, now), now)
-  return works(look) ? { look, doing: doesOf(listed, now).doing } : { look }
+  return works(look) ? { look, doing: doesOf(listed).doing } : { look }
 }
 
 /** What `listed`'s Mark shows on its Pane's header at `now`: its look,
@@ -115,10 +114,6 @@ export function headerLookOf(listed: Listed, now: number): Look {
   const shown = lookOf(listed, now)
   return shown.look === "idle" ? { look: "rest" } : shown
 }
-
-/** How long a working Thread says nothing before its Mark shows it stuck
- * (ADR 0099, decision 2), in ms. */
-export const STUCK = 3 * MINUTE
 
 /** How a working Mark draws each kind of what its turn does: a deletion
  * and a move as an edit, as `marks-final.html` draws them. */
@@ -149,17 +144,15 @@ export type Does = {
 }
 
 /**
- * What working `listed`'s Agent does at `now`, the first that holds, in
- * the order its card's line 2 says them (spec §2.6): it waits on a usage
- * limit; it said nothing for `STUCK`, by when its turn last said anything
+ * What working `listed`'s Agent does, the first that holds, in the order
+ * its card's line 2 says them (spec §2.6): it waits on a usage limit; it
+ * said nothing for a while, since its turn last said anything
  * (`stepped`); it compacts the context; else what its turn does now, or,
  * with nothing said yet, the calm series. Which of them holds its engine
- * says, by its own clock (`Listed.shows`, ADR 0169); `showsOf` works it
- * out for one that does not.
+ * says, by its own clock (`Listed.shows`, ADR 0169, decision 3).
  */
-export function doesOf(listed: Listed, now: number): Does {
-  const { limitUntil, stepped, doing } = listed
-  const shows = listed.shows ?? showsOf(listed, now)
+export function doesOf(listed: Listed): Does {
+  const { limitUntil, stepped, doing, shows } = listed
   if (shows === "limit") return { doing: "limit", at: limitUntil }
   if (shows === "stuck") return { doing: "stuck", at: stepped }
   if (shows === "compacting") return { doing: "compacting" }
@@ -171,38 +164,12 @@ export function doesOf(listed: Listed, now: number): Does {
   }
 }
 
-/** What working `listed` shows at `now`, for an engine that does not
- * say it: as `shows` in the engine's doing.rs has it. It goes with the
- * window's rule (ADR 0169, step 6). */
-function showsOf(listed: Listed, now: number): Shows {
-  const { limitUntil, stepped } = listed
-  if (limitUntil !== undefined) return "limit"
-  if (stepped !== undefined && now - stepped >= STUCK) return "stuck"
-  return listed.compacting ? "compacting" : "doing"
-}
-
 /** Whether `a` and `b` say the same: a card's words change only as what
  * its Agent does, or what on, does. */
 export function sameDoes(a: Does, b: Does): boolean {
   return (
     a.doing === b.doing && a.kind === b.kind && a.on === b.on && a.at === b.at
   )
-}
-
-/** When the first Thread of `lists` at work that says nothing gets stuck,
- * after `now`: the moment the clock that reads them moves to next, so one
- * timer serves every Mark (ADR 0099, decision 2). None when none would,
- * and one whose engine says what it shows has that engine's clock (ADR
- * 0169, decision 3). */
-export function nextStuck(lists: Lists, now: number): number | undefined {
-  let next: number | undefined
-  for (const listed of Object.values(lists).flat()) {
-    if (listed.shows || !works(listed.mark) || listed.stepped === undefined)
-      continue
-    const at = listed.stepped + STUCK
-    if (at > now) next = Math.min(next ?? at, at)
-  }
-  return next
 }
 
 /** How long a working Mark shows what its Agent does, at least (ADR 0099,
@@ -245,6 +212,8 @@ export function heldDoing<T = MarkDoing | undefined>(
 export function markSaid(stands: Stands | undefined): MarkState {
   if (!stands) return "rest"
   if (stands.stand === "working") return "working"
+  // Put off, it works or asks all the same (`Stands.does`).
+  if (stands.stand === "later") return stands.does ?? "rest"
   const { calls } = stands
   return calls === "asking" || calls === "failed" || calls === "done"
     ? calls

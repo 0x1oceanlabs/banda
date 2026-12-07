@@ -205,6 +205,7 @@ test("a working card's line 2 says what its Agent does, muted as its time; at th
     rowOf("working", {
       mark: "working",
       limitUntil: new Date(2026, 10, 10, 16, 0).getTime(),
+      shows: "limit",
     })
   )
   expect(limited).toMatch(/data-time=""[^>]*>16:00</)

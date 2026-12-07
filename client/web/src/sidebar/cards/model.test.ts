@@ -486,15 +486,21 @@ describe("a working card's words (decision 8, spec §2.6; ADR 0099, decision 2)"
   })
   const at16 = new Date(2026, 10, 10, 16, 0).getTime()
 
-  test("the first that applies: the limit, then silence, then compacting, then the doing", () => {
+  // Which holds its engine says, by its clock (`shows`, ADR 0169).
+  test("as its engine says: the limit, silence, compacting, or the doing", () => {
     const all = { ...doing("execute", "pnpm test"), compacting: true as const }
-    expect(works({ ...all, limitUntil: at16, stepped: NOW - HOUR })).toBe(
-      "Usage limit · goes on at 16:00"
-    )
-    expect(works({ ...all, stepped: NOW - 6 * MINUTE })).toBe(
+    expect(
+      works({ ...all, limitUntil: at16, stepped: NOW - HOUR, shows: "limit" })
+    ).toBe("Usage limit · goes on at 16:00")
+    expect(works({ ...all, stepped: NOW - 6 * MINUTE, shows: "stuck" })).toBe(
       "No events for 6m"
     )
-    expect(works(all)).toBe("Compacting the context")
+    expect(works({ ...all, shows: "compacting" })).toBe(
+      "Compacting the context"
+    )
+    expect(works({ ...all, stepped: NOW - HOUR, shows: "doing" })).toBe(
+      "pnpm test"
+    )
     expect(works(doing("execute", "pnpm test"))).toBe("pnpm test")
   })
 
@@ -538,7 +544,9 @@ describe("a working card's words (decision 8, spec §2.6; ADR 0099, decision 2)"
   })
 
   test("at the limit, line 1's right says when it goes on, on the clock", () => {
-    const limited = card(row("working", { mark: "working", limitUntil: at16 }))
+    const limited = card(
+      row("working", { mark: "working", limitUntil: at16, shows: "limit" })
+    )
     expect(limited.time).toEqual({ kind: "ago", at: NOW - 14 * MINUTE })
     expect(timeShown(limited)).toEqual({ kind: "goes on", at: at16 })
     expect(spokenOf(limited, NOW)).toEqual({
@@ -548,7 +556,13 @@ describe("a working card's words (decision 8, spec §2.6; ADR 0099, decision 2)"
     const friday = new Date(2026, 10, 13, 9, 0).getTime()
     expect(
       spokenOf(
-        card(row("working", { mark: "working", limitUntil: friday })),
+        card(
+          row("working", {
+            mark: "working",
+            limitUntil: friday,
+            shows: "limit",
+          })
+        ),
         NOW
       ).name
     ).toBe("Fix the form, Working, goes on Friday at 9:00")
@@ -556,7 +570,11 @@ describe("a working card's words (decision 8, spec §2.6; ADR 0099, decision 2)"
 
   test("silence counts on the list's clock, and is said in full", () => {
     const stuck = card(
-      row("working", { mark: "working", stepped: NOW - 6 * MINUTE })
+      row("working", {
+        mark: "working",
+        stepped: NOW - 6 * MINUTE,
+        shows: "stuck",
+      })
     )
     expect(spokenOf(stuck, NOW).description).toBe(
       "No events for 6 minutes. banda. Claude Code"
@@ -840,12 +858,18 @@ describe("a working card's line 2 says its sub-agents at work (ADR 0103, decisio
 
   test("but a usage limit and silence come first: the work does not go on", () => {
     const subagents = { working: 2, failed: 0, said: "2 sub-agents at work" }
-    expect(workSaid(at({ subagents, limitUntil: NOW + HOUR }), NOW)).toMatch(
-      /^Usage limit/
-    )
-    expect(workSaid(at({ subagents, stepped: NOW - 6 * MINUTE }), NOW)).toBe(
-      "No events for 6m"
-    )
+    const limited = {
+      subagents,
+      limitUntil: NOW + HOUR,
+      shows: "limit" as const,
+    }
+    expect(workSaid(at(limited), NOW)).toMatch(/^Usage limit/)
+    const stuck = {
+      subagents,
+      stepped: NOW - 6 * MINUTE,
+      shows: "stuck" as const,
+    }
+    expect(workSaid(at(stuck), NOW)).toBe("No events for 6m")
   })
 
   test("one that failed alone says nothing of its own: the card does not move (decision 29)", () => {
