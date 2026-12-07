@@ -24,7 +24,9 @@ import {
   kindRuns,
   kinds,
   NARROW_KINDS,
+  hearLabels,
   labelOf,
+  nameOf,
   saidNow,
   sayLabel,
   showsOf,
@@ -250,19 +252,38 @@ test("a Pane whose args its kind cannot read is named plainly, and the window go
   expect(labelOf({ kind: "nobody.knows", args: {} }).title).toBe("Unknown Pane")
 })
 
-test("what a Pane says it shows now names it over its kind, till it is taken back", () => {
+test("what a Pane says it shows now names it over its kind and over what the engine keeps, which names it where it says nothing (ADR 0143, decision 5)", () => {
   const pane = {
     kind: "terminal.terminal",
     args: { terminal: "t1", title: "Terminal", shell: true, done: null },
   }
+  const named = { title: "vim", detail: "~" }
+  // A Pane not drawn here says nothing: the engine's name stands.
   sayLabel("e1", { title: "pnpm dev", detail: "~/code/banda" })
-  expect(labelOf(pane, saidNow().get("e1"))).toMatchObject({
+  expect(saidNow().has("e1")).toBe(false)
+  expect(nameOf(pane, saidNow().get("e1"), named).title).toBe("vim")
+  expect(nameOf(pane, saidNow().get("e1"), undefined).title).toBe("Terminal")
+
+  // Drawn, what it says names it at once.
+  const gone = hearLabels("e1")
+  sayLabel("e1", { title: "pnpm dev", detail: "~/code/banda" })
+  expect(nameOf(pane, saidNow().get("e1"), named)).toMatchObject({
     title: "pnpm dev",
     detail: "~/code/banda",
   })
-  expect(labelOf(pane, saidNow().get("e2")).title).toBe("Terminal")
+  // It says it shows none: its kind names it, not what the engine has
+  // yet to forget.
+  sayLabel("e1", null)
+  expect(saidNow().get("e1")).toBeNull()
+  expect(nameOf(pane, saidNow().get("e1"), named).title).toBe("Terminal")
+
+  // Drawn no more, what it said is forgotten, and what it says as it
+  // goes is not kept: the engine's name stands again.
+  sayLabel("e1", { title: "zsh", detail: "~" })
+  gone()
   sayLabel("e1", null)
   expect(saidNow().has("e1")).toBe(false)
+  expect(nameOf(pane, saidNow().get("e1"), named).title).toBe("vim")
 })
 
 test("a terminal that typed its line is the same Pane, so its shell goes on (ADR 0063, decision 6)", () => {

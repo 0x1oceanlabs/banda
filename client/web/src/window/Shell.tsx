@@ -228,7 +228,7 @@ export function Shell({
       <Kept
         stores={stores}
         here={here}
-        tiled={{ store: tiling.store, aside, flow, menus }}
+        tiled={{ store: tiling.store, aside, flow, menus, names: tiling.names }}
         run={parts.run}
       >
         <PhoneForm projects={projects}>

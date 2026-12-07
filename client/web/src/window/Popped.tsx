@@ -3,15 +3,15 @@ import type { Engine } from "@banda/contract"
 import { useMachine, useModules } from "@banda/ui/hooks/use-status"
 import { useProjects } from "@banda/ui/hooks/use-projects"
 import { paneHost, type PaneState } from "@banda/ui/pane"
-import { HostsContext, useNamedOf, useOurs } from "@banda/core/react"
-import { labelOf, previewers, slotsOf } from "../registry"
+import { HostsContext, Store, useNamedOf, useOurs } from "@banda/core/react"
+import { nameOf, previewers, slotsOf, useLabel } from "../registry"
 import { closing } from "../tiling/opening"
 import { ROUTING } from "./actions"
 import { device } from "../boot"
 import { useKeys, usePoppedKeys } from "./keys"
 import { Listed, Machines } from "./machines"
-import type { Workspace as Kept } from "@banda/contract/workspaces"
 import { send } from "../tiling/arrange"
+import { keptPane, Naming } from "../tiling/naming"
 import { useArranged } from "../tiling/useArranged"
 import { type Entry, samePane } from "../tiling/model"
 import { RoutingContext } from "../tiling/mount"
@@ -57,7 +57,9 @@ export function Popped({ engine, pane }: { engine: Engine; pane: string }) {
   useEffect(() => {
     if (gone) back()
   }, [gone, back])
-  const title = entry ? labelOf(entry.pane).title : ""
+  // As its header calls it.
+  const said = useLabel(pane)
+  const title = entry ? nameOf(entry.pane, said, found?.named).title : ""
   // The system's title names another machine, as its header does (ADR
   // 0095, decision 8), and it has no icon there.
   const machine = useNamedOf(entry?.project, entry && paneHost(entry.pane))
@@ -71,6 +73,15 @@ export function Popped({ engine, pane }: { engine: Engine; pane: string }) {
       console.warn("The Pane did not close:", error)
     )
   }, [engine, pane])
+  // What it says it shows is kept by the engine, as in the window: by
+  // the Pane as the engine has it once that name has stood.
+  const [keptNow] = useState(() => new Store(found))
+  useEffect(() => keptNow.set(found), [keptNow, found])
+  const naming = useMemo(
+    () => new Naming(engine, keptNow.get),
+    [engine, keptNow]
+  )
+  useEffect(() => () => naming.stop(), [naming])
   const frame: Frame = useMemo(
     () => ({
       focus: () => undefined,
@@ -91,13 +102,14 @@ export function Popped({ engine, pane }: { engine: Engine; pane: string }) {
           }
         )
       },
+      name: () => naming.said(pane),
       close,
       run: (action, args) =>
         device.popped.ask({ run: { action, ...(args && { args }) } }),
       arrange: () => Promise.resolve(),
       popOut: back,
     }),
-    [engine, pane, close, back]
+    [engine, pane, close, back, naming]
   )
 
   // Of the window's keys, this window takes the two that are its Pane's,
@@ -149,12 +161,4 @@ export function Popped({ engine, pane }: { engine: Engine; pane: string }) {
       </div>
     </KeysInForce.Provider>
   )
-}
-
-/** Pane `id` as the engine keeps it, wherever it is. */
-function keptPane(kept: readonly Kept[], id: string) {
-  for (const workspace of kept)
-    for (const column of workspace.columns)
-      for (const pane of column.panes) if (pane.id === id) return pane
-  return undefined
 }

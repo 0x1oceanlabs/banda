@@ -1,6 +1,7 @@
 import { BandaMark, MARK_WORDS } from "@banda/ui/components/banda-mark"
 import type { Chime } from "@banda/ui/sound"
-import { labelOf, useSaid } from "../registry"
+import { nameOf, useSaid } from "../registry"
+import { useKeptNames } from "./kept"
 import type { Entry } from "./model"
 import { AgentMark, type Frame } from "./PaneFrame"
 
@@ -30,6 +31,7 @@ export function Tabs({
   frame: Frame
 }) {
   const said = useSaid()
+  const names = useKeptNames()
   return (
     <div
       role="tablist"
@@ -38,7 +40,11 @@ export function Tabs({
       className="group/tabs flex h-6 shrink-0 gap-1 text-meta"
     >
       {entries.map((entry, e) => {
-        const { title } = labelOf(entry.pane, said.get(entry.id))
+        const { title } = nameOf(
+          entry.pane,
+          said.get(entry.id),
+          names.get(entry.id)
+        )
         const call = called(entry)
         const shown = e === active
         return (

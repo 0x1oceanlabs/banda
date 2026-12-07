@@ -2,7 +2,6 @@ import {
   memo,
   type ReactNode,
   useCallback,
-  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -41,7 +40,14 @@ import {
   SquareArrowDownLeftIcon,
   SquareArrowOutUpRightIcon,
 } from "lucide-react"
-import { kindOf, labelOf, sayLabel, showsOf, useLabel } from "../registry"
+import {
+  hearLabels,
+  kindOf,
+  nameOf,
+  sayLabel,
+  showsOf,
+  useLabel,
+} from "../registry"
 import {
   type KeptHosts,
   reachWords,
@@ -55,9 +61,10 @@ import { sayComposer } from "../window/attach"
 import { heightAt } from "./layout"
 import type { Change, Plan } from "./arrange"
 import { type Entry, focusEntry } from "./model"
+
 import { type MenuFrame, PaneMenu, type Stand } from "./PaneMenu"
 import { gateOf, PaneMount, usePaneHandles, useWelcome } from "./mount"
-import type { PaneMenus } from "./kept"
+import { type PaneMenus, useKeptName } from "./kept"
 import { PaneSlot } from "./PaneSlot"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { Title } from "../titles/Title"
@@ -73,6 +80,11 @@ export type Frame = {
     place?: Place
   ) => void
   update: (entry: string, pane: PaneState) => void
+  /** The Pane said what it shows, or that it shows none: the engine
+   * keeps it once it has stood, for every client to call the Pane by
+   * (`naming.ts`); none where no arrangement holds the Pane, as the
+   * drawer's. */
+  name?: (entry: string) => void
   close: (entry: string) => void
   /** Runs an action by its id, as a key would; with `from`, as a click in
    * that tile asks it, as a path clicked in a Thread (ADR 0134). */
@@ -153,7 +165,9 @@ export function handleOf(
       frame.open(into, paneOn(into, pane, host), entry, place),
     update: (args) => frame.update(entry, paneOn(project, { kind, args })),
     close: () => frame.close(entry),
-    label: (label) => sayLabel(entry, label),
+    label: (label) => {
+      if (sayLabel(entry, label)) frame.name?.(entry)
+    },
     // Its composer, the same between draws, so the Pane says it once.
     composer: (take) => sayComposer(entry, project, take),
   }
@@ -229,10 +243,9 @@ export const PaneFrame = memo(function PaneFrame({
   const keyFor = useKeyLabel()
   const kind = kindOf(entry.pane.kind)
   const element = useRef<HTMLElement>(null)
-  const { title, detail, edits, mark, Icon } = labelOf(
-    entry.pane,
-    useLabel(entry.id)
-  )
+  const said = useLabel(entry.id)
+  const named = useKeptName(entry.id, said === undefined)
+  const { title, detail, edits, mark, Icon } = nameOf(entry.pane, said, named)
   // A Project of another host's is that host's engine's (ADR 0081): only
   // a kind that opens there does, on it; another says it is not there yet.
   // Its host is the one the directory says, its args' only as an
@@ -315,9 +328,6 @@ export const PaneFrame = memo(function PaneFrame({
     const own = element.current
     return own ? holdTile(own, tile) : undefined
   }, [tile])
-
-  // What the Pane said it shows goes with it.
-  useEffect(() => () => sayLabel(entry.id, null), [entry.id])
 
   // As it is drawn focused, not a frame later: a key pressed meanwhile
   // would go to the tile that had the focus.
@@ -519,6 +529,7 @@ export const PaneFrame = memo(function PaneFrame({
               <Elsewhere machine={machine}>{words}</Elsewhere>
             ) : (
               <TileContext value={tile}>
+                <Said entry={entry.id} />
                 <PaneMount
                   kind={gate.opens}
                   engine={reach.engine}
@@ -552,6 +563,19 @@ export const PaneFrame = memo(function PaneFrame({
     </section>
   )
 })
+
+/**
+ * While a Pane is drawn here, what it says names it (`registry.tsx`);
+ * once it is not, as one out in its own window or one whose machine is
+ * out of reach, it says nothing here, and what the engine keeps of what
+ * it said names it. In a layout effect, so it hears before the Pane's
+ * first effect says, and is gone before its last one does: what a Pane
+ * says as it goes forgets nothing the engine keeps.
+ */
+function Said({ entry }: { entry: string }) {
+  useLayoutEffect(() => hearLabels(entry), [entry])
+  return null
+}
 
 /** Why a Pane on another host shows nothing, under that host's icon: it
  * is not there yet, or that host is not known yet. */

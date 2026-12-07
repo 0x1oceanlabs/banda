@@ -11,7 +11,16 @@
 //! depends on the look or the view stays the window's. A change says the
 //! whole arrangement after it in one event, so a window that follows
 //! draws what the event holds; new args for a Pane, the change made most,
-//! say only those. A command that changes nothing says nothing.
+//! say only those, and so does what a Pane said it shows. A command that
+//! changes nothing says nothing.
+//!
+//! What a Pane is called is its own, beside its kind and args, for every
+//! client to read (ADR 0143, decision 5): a window says what its Pane
+//! says it shows now (`name_pane`), as a terminal its program and folder,
+//! and a list and another window read it there. A Pane that said none is
+//! named by its kind, which each client knows. An Agent's `panes` says no
+//! name: what an Agent sees of a Pane is its kind's to say (`seen`), and
+//! a terminal's name is what its Person runs.
 //!
 //! The arrangement is each device's (ADR 0127, decision 3): a call reads
 //! and writes the one of the device whose session it came in, and a
@@ -70,9 +79,9 @@ use banda_kernel::{
 };
 pub use commands::{
     Arrange, Fill, Follow, Followed, Height, Maximize, MoveColumn, MovePane, MoveWorkspace,
-    OneColumn, OnePane, Open, Regroup, ShowAs, Size, Take, Tidy, Update,
+    NamePane, OneColumn, OnePane, Open, Regroup, ShowAs, Size, Take, Tidy, Update,
 };
-use model::{Arrangement, ColumnId, Opening, PaneId, Place, Seed, Shown, Side, WorkspaceId};
+use model::{Arrangement, ColumnId, Named, Opening, PaneId, Place, Seed, Shown, Side, WorkspaceId};
 use placing::{Asked, By, Facts};
 use rusqlite::OptionalExtension;
 use schemars::JsonSchema;
@@ -274,6 +283,10 @@ banda_kernel::methods! {
         command close(OnePane) -> Done, Write;
         /// Keeps new args for a Pane, which stays where it is.
         command update(Update) -> Done, Write;
+        /// Keeps what a Pane said it shows now, a title and a quieter
+        /// detail, for every client to call it by; with none, forgets
+        /// it, and its kind names it (ADR 0143, decision 5).
+        command name_pane(NamePane) -> Done, Write;
         /// Moves a Pane to a place, counted as if it had left its own. In
         /// the row, never onto another Project's workspace: the window,
         /// an Agent and `banda` are refused alike (ADR 0110, decision 8).
@@ -713,7 +726,8 @@ impl Aside {
 }
 
 /// What the module's events hold: the arrangement after it, or, for
-/// `updated`, a Pane's new args; and the device whose arrangement
+/// `updated`, a Pane's new args, and for `named`, what it said it shows;
+/// and the device whose arrangement
 /// changed, left out for this machine's own window's.
 #[derive(Serialize, TS)]
 #[ts(export, export_to = "workspaces/")]
@@ -742,6 +756,10 @@ pub enum Change {
     Args {
         pane: PaneId,
         args: Value,
+    },
+    Named {
+        pane: PaneId,
+        named: Option<Named>,
     },
 }
 
@@ -947,6 +965,14 @@ impl Workspaces {
             Say::Args(pane),
             move |list, _, _| Ok(model::update(list, pane, args)?),
         )
+        .await
+    }
+
+    async fn name_pane(&self, call: Call, name: NamePane) -> Result<Done, Refusal> {
+        let NamePane { pane, named } = name;
+        self.done(&call, "named", pane, Say::Named(pane), move |list, _, _| {
+            Ok(model::name(list, pane, named)?)
+        })
         .await
     }
 
@@ -1582,6 +1608,8 @@ enum Say {
     Whole,
     /// Only this Pane's new args.
     Args(PaneId),
+    /// Only what this Pane said it shows.
+    Named(PaneId),
     /// The whole arrangement after it, and what is set aside now.
     Aside,
 }
@@ -1703,6 +1731,10 @@ impl Changing {
             Say::Args(pane) => Change::Args {
                 pane,
                 args: model::args_of(&list, pane).cloned().unwrap_or_default(),
+            },
+            Say::Named(pane) => Change::Named {
+                pane,
+                named: model::named_of(&list, pane).cloned(),
             },
             Say::Whole => Change::Whole { workspaces: list },
             Say::Aside => Change::Aside {

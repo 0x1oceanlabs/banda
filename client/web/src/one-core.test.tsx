@@ -59,6 +59,7 @@ const tiled: Tiled = {
   aside: null,
   flow: "row",
   menus: () => null,
+  names: { get: () => new Map(), subscribe: () => () => {} },
 }
 
 test("an App's part reads the run and Here the Window gives, by the path its package takes to them", async () => {

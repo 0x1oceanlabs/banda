@@ -175,10 +175,11 @@ export type PaneProps<A> = {
   close: () => void
   /**
    * Says what the Pane shows now, for its header, tabs and the overview,
-   * over its kind's title and detail; `null` takes them back. Kept while
-   * the window runs, not in its layout: a terminal's title changes as
-   * often as what runs in it. None where nothing names the Pane, as in a
-   * dialog of the settings.
+   * over its kind's title and detail; `null` takes them back. Drawn at
+   * once, and kept by the engine beside the Pane's kind and args once it
+   * has stood a moment, for every client to call the Pane by (ADR 0143,
+   * decision 5): a terminal's title changes as often as what runs in it.
+   * None where nothing names the Pane, as in a dialog of the settings.
    */
   label?: (label: Label | null) => void
   /** Runs an action by its id, as `WindowApi.run` does: "Add Project" from

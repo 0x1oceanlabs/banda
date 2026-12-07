@@ -26,13 +26,16 @@ import { paneRowsOf } from "./items"
 
 /** The Window's `Frame`, the same while what it is made of is. */
 export function useFrame({
-  tiling: { change, update, drawnNow },
+  tiling: { change, update, name, drawnNow },
   parts,
   stores,
   popOut,
   away,
 }: {
-  tiling: Pick<ReturnType<typeof useTiling>, "change" | "update" | "drawnNow">
+  tiling: Pick<
+    ReturnType<typeof useTiling>,
+    "change" | "update" | "name" | "drawnNow"
+  >
   parts: Shell
   stores: Stores
   popOut: (entry: string) => void
@@ -57,6 +60,7 @@ export function useFrame({
               openingFrom(w, project, pane, parts.placing(), ...asked)
             ),
       update,
+      name,
       close: (entry) => change(() => closing(entry)),
       run: parts.run,
       arrange: (plan) => change(() => plan),
@@ -94,6 +98,6 @@ export function useFrame({
         }
       },
     }),
-    [change, update, parts, popOut, stores, drawnNow, away]
+    [change, update, name, parts, popOut, stores, drawnNow, away]
   )
 }

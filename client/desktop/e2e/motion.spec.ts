@@ -74,6 +74,18 @@ import {
 } from "./window"
 
 let window: Window
+
+/** What the engine keeps of what each Pane said it shows. */
+function named(): unknown[] {
+  type Kept = { columns: { panes: { named?: unknown }[] }[] }
+  const listed = JSON.parse(window.banda("call", "workspaces.list")) as {
+    ok: { workspaces: Kept[] }
+  }
+  return listed.ok.workspaces.flatMap((w) =>
+    w.columns.flatMap((c) => c.panes.map((pane) => pane.named ?? null))
+  )
+}
+
 let site: Server | undefined
 
 test.afterEach(async () => {
@@ -346,6 +358,13 @@ test("how the Tiling moves, against motion-budget.json", async () => {
     const before = [lines(), shownLines()]
     await page.waitForTimeout(500)
     expect([lines(), shownLines()]).toEqual(before)
+  }).toPass({ timeout: 15_000 })
+  // What each terminal runs now has stood, and the engine keeps it as
+  // its name (ADR 0143, decision 5): that is the last of their work.
+  await expect(async () => {
+    const before = named()
+    await page.waitForTimeout(1500)
+    expect(named()).toEqual(before)
   }).toPass({ timeout: 15_000 })
   // Nothing has the keyboard, so no cursor blinks: a focused terminal's
   // blink is the working phase's (ADR 0088, decision 1).

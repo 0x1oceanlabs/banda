@@ -24,7 +24,7 @@
 
 use crate::columns::Display;
 use crate::model::{
-    self, Arrangement, ColumnId, Opening, PaneId, Place, Seed, Shown, Toward, WorkspaceId,
+    self, Arrangement, ColumnId, Named, Opening, PaneId, Place, Seed, Shown, Toward, WorkspaceId,
 };
 use crate::placing::{self, Asked, By, Facts, Moved, Refused, Via};
 use banda_base::{ProjectId, Refusal};
@@ -41,6 +41,7 @@ pub const METHODS: &[&str] = &[
     "open",
     "close",
     "update",
+    "name_pane",
     "move_pane",
     "move_column",
     "move_workspace",
@@ -148,6 +149,14 @@ pub struct Update {
     pub pane: PaneId,
     #[schemars(with = "serde_json::Map<String, Value>")]
     pub args: Value,
+}
+
+#[derive(Deserialize, TS, JsonSchema)]
+#[ts(export_to = "workspaces/")]
+pub struct NamePane {
+    pub pane: PaneId,
+    /// What the Pane said it shows now; none, it said none.
+    pub named: Option<Named>,
 }
 
 #[derive(Deserialize, TS, JsonSchema)]
@@ -580,6 +589,10 @@ pub fn apply(
         "update" => {
             let Update { pane, args } = read(list, seed, params)?;
             model::update(list, pane, args)?;
+        }
+        "name_pane" => {
+            let NamePane { pane, named } = read(list, seed, params)?;
+            model::name(list, pane, named)?;
         }
         "move_pane" => {
             let moving = read(list, seed, params)?;

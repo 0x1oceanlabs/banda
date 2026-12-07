@@ -26,6 +26,7 @@ import {
 import type {
   Arranged,
   Changed,
+  Named,
   Pane,
   Place,
   Via,
@@ -189,6 +190,11 @@ function known(state: Workspaces | undefined) {
   return { workspaces, columns, entries: panes }
 }
 
+/** Whether two Panes said they show the same, or both none. */
+export function sameNamed(a: Named | undefined, b: Named | undefined): boolean {
+  return a?.title === b?.title && a?.detail === b?.detail
+}
+
 /** `old` when it holds what `next` does, so it draws as it was. */
 function same<T extends object>(old: T | undefined, next: T): T {
   if (!old) return next
@@ -234,16 +240,17 @@ export function withAsked(
 /** `kept` with the args `argsOf` gives its Panes; what it gives none of
  * stays the same object. */
 function withArgs(kept: Kept[], argsOf: (pane: string) => unknown): Kept[] {
+  return withPanes(kept, (pane) => {
+    const args = argsOf(pane.id)
+    return args === undefined ? pane : { ...pane, args: args as Pane["args"] }
+  })
+}
+
+/** `kept` with each Pane as `change` gives it; what it gives back as it
+ * is stays the same object. */
+function withPanes(kept: Kept[], change: (pane: Pane) => Pane): Kept[] {
   const column = (one: Kept["columns"][number]) => {
-    const panes = sameOr(
-      one.panes,
-      one.panes.map((pane) => {
-        const args = argsOf(pane.id)
-        return args === undefined
-          ? pane
-          : { ...pane, args: args as Pane["args"] }
-      })
-    )
+    const panes = sameOr(one.panes, one.panes.map(change))
     return panes === one.panes ? one : { ...one, panes }
   }
   return sameOr(
@@ -286,6 +293,14 @@ export function applyChange(state: Arranged, event: Event): Arranged {
   const aside = "aside" in changed ? changed.aside : state.aside
   if ("workspaces" in changed) {
     return { ...state, at: event.seq, workspaces: changed.workspaces, aside }
+  }
+  // What a Pane said it shows: none, and it is its kind's again.
+  if ("named" in changed) {
+    const { pane: id, named } = changed
+    const workspaces = withPanes(state.workspaces, (pane) =>
+      pane.id === id ? { ...pane, named: named ?? undefined } : pane
+    )
+    return { ...state, at: event.seq, workspaces, aside }
   }
   const workspaces = withArgs(state.workspaces, (pane) =>
     pane === changed.pane ? changed.args : undefined

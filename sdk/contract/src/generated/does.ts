@@ -288,6 +288,7 @@ export const DOES = {
   "workspaces.open": "act",
   "workspaces.close": "act",
   "workspaces.update": "act",
+  "workspaces.name_pane": "act",
   "workspaces.move_pane": "act",
   "workspaces.move_column": "act",
   "workspaces.move_workspace": "act",

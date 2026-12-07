@@ -202,6 +202,20 @@ pub struct Pane {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub height: Option<String>,
+    /// What it said it shows now, for every client to call it by (ADR
+    /// 0143, decision 5). Left out, it said none: its kind names it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub named: Option<Named>,
+}
+
+/// What a Pane is called where it is listed: its title and a quieter
+/// detail, as a terminal's program and folder.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS, JsonSchema)]
+#[ts(export_to = "workspaces/")]
+pub struct Named {
+    pub title: String,
+    pub detail: Option<String>,
 }
 
 /// What a Pane shows: two Panes are the same when this is, but for a
@@ -469,6 +483,7 @@ pub fn open(list: &mut Arrangement, opening: Opening, seed: &Seed) -> Result<Pan
         shows: shown,
         by,
         height: None,
+        named: None,
     };
     let id = pane.id;
     if let Some(other) = instead {
@@ -651,6 +666,39 @@ pub fn update(list: &mut Arrangement, pane: PaneId, args: Value) -> Result<(), R
 /// The args a Pane shows, if the workspaces show it.
 pub fn args_of(list: &Arrangement, pane: PaneId) -> Option<&Value> {
     panes(list).find(|p| p.id == pane).map(|p| &p.shows.args)
+}
+
+/// The longest a Pane's title or detail is kept: a line of a list.
+const NAME_CHARS: usize = 200;
+
+/// Keeps what a Pane said it shows now, or with none forgets it: its
+/// kind names it then (`kept_name`).
+pub fn name(list: &mut Arrangement, pane: PaneId, named: Option<Named>) -> Result<(), Refusal> {
+    let named = kept_name(named)?;
+    let at = spot(list, pane)?;
+    list[at.workspace].columns[at.column].panes[at.pane].named = named;
+    Ok(())
+}
+
+/// A name as the arrangement keeps it: each word as long as a line of a
+/// list at most. A title of no words names nothing, and is refused.
+fn kept_name(named: Option<Named>) -> Result<Option<Named>, Refusal> {
+    let clip = |word: String| word.chars().take(NAME_CHARS).collect::<String>();
+    let named = named.map(|Named { title, detail }| Named {
+        title: clip(title),
+        detail: detail.map(clip),
+    });
+    if named.as_ref().is_some_and(|n| n.title.trim().is_empty()) {
+        return Err(Refusal::invalid(
+            "A Pane's title is a word or more: with none, it says no name.",
+        ));
+    }
+    Ok(named)
+}
+
+/// What a Pane said it shows now, if it said so.
+pub fn named_of(list: &Arrangement, pane: PaneId) -> Option<&Named> {
+    panes(list).find(|p| p.id == pane)?.named.as_ref()
 }
 
 /// Moves a Pane to `place`, counted as if it had left its own already.
@@ -1251,6 +1299,9 @@ pub fn take(list: &mut Arrangement, taken: Arrangement, seed: &Seed) -> Result<(
                 }
                 !twice
             });
+            for pane in &mut column.panes {
+                pane.named = kept_name(pane.named.take())?;
+            }
         }
     }
     for workspace in &all {
@@ -2536,6 +2587,7 @@ pub(crate) mod tests {
             shows: shown(work, "a.a", n),
             by: None,
             height: None,
+            named: None,
         };
         let column = |panes| Column {
             id: ColumnId::new(),
@@ -2572,6 +2624,22 @@ pub(crate) mod tests {
         ])];
         same[0].columns[1].id = same[0].columns[0].id;
         assert!(take(&mut list, same, &seed()).is_err());
+
+        // A name it brings is kept as `name` keeps one: as long as a line
+        // of a list, and of a word or more.
+        let named = |title: &str| {
+            let mut one = pane(1);
+            one.named = Some(Named {
+                title: title.to_owned(),
+                detail: None,
+            });
+            vec![workspace(vec![column(vec![one])])]
+        };
+        let mut list = start();
+        take(&mut list, named(&"x".repeat(300)), &seed()).unwrap();
+        let kept = panes(&list).next().unwrap().named.as_ref().unwrap();
+        assert_eq!(kept.title.chars().count(), NAME_CHARS);
+        assert!(take(&mut start(), named(" "), &seed()).is_err());
     }
 
     #[test]

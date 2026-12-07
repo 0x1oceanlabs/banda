@@ -13,6 +13,7 @@ import type { MoveColumn } from "./MoveColumn";
 import type { MoveOwn } from "./MoveOwn";
 import type { MovePane } from "./MovePane";
 import type { MoveWorkspace } from "./MoveWorkspace";
+import type { NamePane } from "./NamePane";
 import type { OneColumn } from "./OneColumn";
 import type { OnePane } from "./OnePane";
 import type { Open } from "./Open";
@@ -51,6 +52,12 @@ close: CommandMethod<OnePane, Done>,
  * Keeps new args for a Pane, which stays where it is.
  */
 update: CommandMethod<Update, Done>, 
+/**
+ * Keeps what a Pane said it shows now, a title and a quieter
+ * detail, for every client to call it by; with none, forgets
+ * it, and its kind names it (ADR 0143, decision 5).
+ */
+name_pane: CommandMethod<NamePane, Done>, 
 /**
  * Moves a Pane to a place, counted as if it had left its own. In
  * the row, never onto another Project's workspace: the window,
