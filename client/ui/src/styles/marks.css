@@ -807,19 +807,6 @@
     transform: translate(3.2px, -0.6px);
   }
 }
-@keyframes mark-blink-long {
-  0% {
-    transform: scaleY(1);
-    animation-timing-function: steps(1, end);
-  }
-  4.762% {
-    transform: scaleY(0);
-    animation-timing-function: steps(1, end);
-  }
-  100% {
-    transform: scaleY(0);
-  }
-}
 @keyframes mark-blink-slow {
   0% {
     transform: scaleY(1);
@@ -1831,8 +1818,8 @@
   animation-duration: 9s;
 }
 [data-slot="banda-mark"][data-loop="waits_on"] .mark-lid {
-  animation-name: mark-blink-long;
-  animation-duration: 4.2s;
+  animation-name: mark-blink-slow;
+  animation-duration: 3.4s;
 }
 [data-slot="banda-mark"][data-loop="offline"] .mark-size {
   animation-name: mark-snore;

@@ -227,7 +227,9 @@ export function cardOf(input: CardOf): CardModel {
           ? { kind: "works" }
           : saysOf(
               row,
-              stand === "waits_on" ? "Waits on" : tone && WORDS[tone]
+              stand === "waits_on" ? "Waits on" : tone && WORDS[tone],
+              // The number its right shows: one pull's alone.
+              pulls?.length === 1 ? `#${pulls[0]!.number}` : undefined
             ),
       ],
       right: pulls?.[0]
@@ -383,7 +385,11 @@ const PULL_SAID: Readonly<Record<PullState, string>> = {
  * was last asked. Done's first sentence of the last reply, where no note
  * is, comes with its own PR.
  */
-function saysOf({ listed }: Pick<Row, "listed">, word: Word | undefined): Says {
+function saysOf(
+  { listed }: Pick<Row, "listed">,
+  word: Word | undefined,
+  shown?: string
+): Says {
   const { calls, said, later } = listed
   switch (word) {
     case "Asks":
@@ -405,13 +411,11 @@ function saysOf({ listed }: Pick<Row, "listed">, word: Word | undefined): Says {
           : {}),
         ...(calls ? { text: calls } : {}),
       }
-    // What it waits on (ADR 0168) that line 2's right does not show by
-    // its number already, its one pull request; with all there, its
-    // Agent's own words, so nothing is said twice. A card of one line
-    // says the first in its time's place (`timeOf`).
+    // What it waits on (ADR 0168) that line 2's right does not show
+    // already, `shown`; with all there, its Agent's own words, so nothing
+    // is said twice. A card of one line says the first in its time's
+    // place (`timeOf`).
     case "Waits on": {
-      const [one, ...more] = listed.pulls ?? []
-      const shown = one && more.length === 0 ? `#${one.number}` : undefined
       const text =
         listed.waitsOn
           ?.map((on) => on.label)

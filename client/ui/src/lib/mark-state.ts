@@ -65,9 +65,7 @@ export function loudest(states: Iterable<MarkState>): MarkState {
   for (const state of states) {
     if (MARK_ORDER[state] > MARK_ORDER[best]) best = state
   }
-  return best === "idle" || best === "later" || best === "waits_on"
-    ? "rest"
-    : best
+  return MARK_ORDER[best] <= MARK_ORDER.idle ? "rest" : best
 }
 
 /** A state of an Agent at work. */
