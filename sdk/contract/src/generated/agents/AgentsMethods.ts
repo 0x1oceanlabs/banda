@@ -426,13 +426,13 @@ visual_link: CallMethod<OneVisual, VisualLink>,
  * back with the same question, and a new one wakes it early. One
  * your Person put off to go on by itself cannot be. A Person
  * puts off any Task, and also Someday, which never wakes by
- * itself (ADR 0074; ADR 0098, decisions 11 and 12).
+ * itself.
  */
 later: CommandMethod<LaterAsk, null>, 
 /**
  * Brings your own put-off Task back to your Person's list now,
  * as when what you waited on came early. One awake stays so. A
- * Person wakes any Task (ADR 0074).
+ * Person wakes any Task.
  */
 wake: CommandMethod<WakeAsk, null>, 
 /**

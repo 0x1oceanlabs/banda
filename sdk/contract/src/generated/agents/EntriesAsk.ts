@@ -3,7 +3,7 @@ import type { ItemId } from "./ItemId";
 import type { ThreadId } from "./ThreadId";
 
 /**
- * What `agents.entries` is asked: a Task, and which of its entries.
+ * What `read` is asked: a Task, and which of its entries.
  */
 export type EntriesAsk = { 
 /**

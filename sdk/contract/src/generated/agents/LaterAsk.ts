@@ -2,7 +2,7 @@
 import type { ThreadId } from "./ThreadId";
 
 /**
- * What `agents.later` is asked: a Task, and until when.
+ * What `later` is asked: a Task, and until when.
  */
 export type LaterAsk = { 
 /**

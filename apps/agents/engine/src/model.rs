@@ -615,8 +615,8 @@ pub enum ToolContent {
     Terminal,
 }
 
-/// One step of a Task's Plan (ADR 0163): a line of its work, and where
-/// it stands.
+/// One step of a Task's Plan: a line of its work, and where it stands.
+// ADR 0163.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "agents/")]
 pub struct TaskStep {
@@ -1361,7 +1361,8 @@ pub struct WhySupervised {
     pub fence: banda_kernel::Fence,
 }
 
-/// Whose Tasks `tasks` lists (ADR 0166, decision 4).
+/// Whose Tasks `tasks` lists.
+// ADR 0166, decision 4.
 #[derive(
     Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema,
 )]

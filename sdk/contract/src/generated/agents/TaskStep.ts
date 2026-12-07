@@ -3,8 +3,7 @@ import type { ItemId } from "./ItemId";
 import type { TaskStepState } from "./TaskStepState";
 
 /**
- * One step of a Task's Plan (ADR 0163): a line of its work, and where
- * it stands.
+ * One step of a Task's Plan: a line of its work, and where it stands.
  */
 export type TaskStep = { 
 /**

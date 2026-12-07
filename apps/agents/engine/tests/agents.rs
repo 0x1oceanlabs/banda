@@ -6871,7 +6871,7 @@ async fn threads_one_thread_send_show_visual_and_preview_visual_are_an_agents_to
                                     the others' as\nshort cards, in `elsewhere`."
                             }
                         ],
-                        "description": "Whose Tasks `tasks` lists (ADR 0166, decision 4)."
+                        "description": "Whose Tasks `tasks` lists."
                     } }
                 },
                 "was": ["threads"]
