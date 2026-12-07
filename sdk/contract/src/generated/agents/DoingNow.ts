@@ -32,6 +32,7 @@ limit_until?: number,
 /**
  * What of all this its Mark shows, by the engine's clock (ADR 0169):
  * a window draws it, and works nothing out. None from an engine that
- * does not say it, and once its turn ended.
+ * does not say it, once its turn ended, and while it only waits on a
+ * command in the background.
  */
 shows?: Shows, };
