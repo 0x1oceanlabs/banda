@@ -993,23 +993,23 @@ test("Terminal: terminal.toml's rows write the file, and a terminal open follows
   await page.screenshot({ path: "test-results/terminal-toml.png" })
 })
 
-test("Settings → Tiling shows the Flow, the widths and the rules and writes tiling.toml, and the widths look.toml still says hold (ADR 0127, decision 4)", async () => {
+test("Settings → Tiling shows the Flow, the widths and the rules and writes tiling.toml, and what is the screen's stays look.toml's (ADR 0127, decision 4)", async () => {
   window = await startWindow({
     files: {
       "config/tiling.toml":
-        'flow = "free"\n\n[columns]\nheights = ["1/2"]\n\n' +
+        'flow = "free"\n\n[columns]\nheights = ["1/2"]\nalone = "1/2"\n' +
+        'default = "1/3"\n\n' +
         '[rule.git.diff]\nwidth = "1/3"\nopens = "below"\n\n' +
         '[rule.terminal.terminal]\nwidth = "2/5"\n',
     },
-    // The widths were look.toml's: it still says two of them.
-    look: '[columns]\nalone = "1/2"\ndefault = "1/3"\nmin = 10\n',
+    look: "[columns]\nmin = 10\n",
   })
   const { page, dir } = window
   const tiling = join(dir, "config/tiling.toml")
   const look = join(dir, "config/look.toml")
   const { thread, composer } = await firstThread(page)
   await expect(composer).toBeVisible()
-  // The column alone is half the screen, as look.toml still says.
+  // The column alone is half the screen, as the file says.
   await expect.poll(() => sharesOf(thread)).toEqual([50])
 
   const settings = await openSettings(page)
@@ -1019,14 +1019,14 @@ test("Settings → Tiling shows the Flow, the widths and the rules and writes ti
   // The Flow, as the file says it.
   const flow = settings.getByRole("radiogroup", { name: "Flow" })
   await expect(flow.getByRole("radio", { name: "free" })).toBeChecked()
-  // The widths, each from where it is said: look.toml's line still. A
-  // width is a menu of the Steps.
+  // The widths, each from its line in the file. A width is a menu of the
+  // Steps.
   const width = settings.locator('[data-key="columns.default"]')
   const menu = width.getByRole("combobox", { name: "New column" })
   await expect(menu).toContainText("1/3")
   await expect(width.getByRole("button", { name: /^Reset / })).toHaveAttribute(
     "title",
-    /look\.toml:3$/
+    /tiling\.toml:6$/
   )
   // The Steps and the Heights are chips; the last one is not taken out.
   // They are the file's, so the search brings each (ADR 0149).
@@ -1066,15 +1066,13 @@ test("Settings → Tiling shows the Flow, the widths and the rules and writes ti
   )
   await page.screenshot({ path: "test-results/settings-tiling.png" })
 
-  // A step picked from the menu is written in the Tiling's file, and the
-  // old line goes; what is the screen's stays in look.toml.
+  // A step picked from the menu is written in the Tiling's file; what is
+  // the screen's stays in look.toml.
   const written = () => readFileSync(tiling, "utf8")
   await menu.click()
   await page.getByRole("option", { name: "2/3" }).click()
   await expect.poll(written).toContain('default = "2/3"\n')
-  expect(readFileSync(look, "utf8")).toBe(
-    '[columns]\nalone = "1/2"\nmin = 10\n'
-  )
+  expect(readFileSync(look, "utf8")).toBe("[columns]\nmin = 10\n")
   await expect(width.getByRole("button", { name: /^Reset / })).toHaveAttribute(
     "title",
     /tiling\.toml:\d+$/
@@ -1156,7 +1154,7 @@ test("Settings → Tiling shows the Flow, the widths and the rules and writes ti
     settings
       .locator('[data-key="columns.min"]')
       .getByRole("button", { name: /^Reset / })
-  ).toHaveAttribute("title", /look\.toml:3$/)
+  ).toHaveAttribute("title", /look\.toml:2$/)
   await find(settings, "columns.center")
   await find(settings, "columns.snap")
   await expect(settings.locator('[data-key="columns.default"]')).toHaveCount(0)
@@ -1177,8 +1175,4 @@ test("Settings → Tiling shows the Flow, the widths and the rules and writes ti
   // no longer alone, and both take the new width, two fifths.
   await page.keyboard.press("Alt+Enter")
   await expect.poll(() => sharesOf(thread)).toEqual([40, 40])
-  // The old names are still written to, and land in the Tiling's file.
-  window.banda("settings", "set", "look.toml", "columns.alone", '"1/3"')
-  expect(readFileSync(tiling, "utf8")).toContain('alone = "1/3"')
-  expect(readFileSync(look, "utf8")).toBe("[columns]\nmin = 10\n")
 })

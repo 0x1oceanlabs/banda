@@ -499,8 +499,8 @@ fn columns_and_fonts_come_through_the_layers() {
     assert_eq!(look.vars["--font-family-mono"], "\"Iosevka\", monospace");
     assert_eq!(look.vars["--text-root"], "14px");
 
-    // A width, the Tiling's now, is told where it went, and the rest of
-    // the table still reads (ADR 0127, decision 4).
+    // A width is the Tiling's (ADR 0127, decision 4): here it is a key
+    // look.toml does not have, and the rest of the table still reads.
     machine.look_toml("[columns]\ndefault = \"3/4\"\nmin = \"wide\"\nsnap = 4\n");
     let look = machine.look();
     let said: Vec<_> = (look.problems.iter())
@@ -513,7 +513,7 @@ fn columns_and_fonts_come_through_the_layers() {
             (Some("columns.min"), Some(3), Some(7)),
         ]
     );
-    assert!(look.problems[0].message.contains("tiling.toml"));
+    assert!(look.problems[0].message.contains("unknown field"));
     assert_eq!((look.columns.min, look.columns.snap), (30.0, 4.0));
 }
 

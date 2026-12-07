@@ -15,15 +15,11 @@ use ts_rs::TS;
 #[ts(export, export_to = "workspaces/")]
 pub enum Flow {
     /// Where the window has it: beside the Pane in front, and a pick goes
-    /// to wherever its Pane is. `off` before ADR 0079 (grace).
-    #[serde(alias = "off")]
+    /// to wherever its Pane is.
     Free,
     /// Each Project on its own workspace, its Agents in a row, a pick at
-    /// the left (ADR 0065, ADR 0102). `project` before ADR 0079, `space`
-    /// before ADR 0069 (grace).
+    /// the left (ADR 0065, ADR 0102).
     #[default]
-    #[serde(alias = "project")]
-    #[serde(alias = "space")]
     Row,
     /// The row, and a device that has not chosen starts in Solo: what
     /// has the focus fills the screen (ADR 0102). Each device turns Solo

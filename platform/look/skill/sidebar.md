@@ -40,10 +40,6 @@ that still says one is told so at its line; the key is left out and the
 rest of the file holds. Take the line out, and write `group` or
 `card` instead where one says the same.
 
-Names from before ADR 0069 still read, for one stable release: the
-table `[spaces]`; and from before ADR 0098 the table `[snooze]`. `banda look check` says each one's name now; write
-that one.
-
 ## Machines
 
 With another machine in `hosts.toml` (ADR 0095), the window names it by

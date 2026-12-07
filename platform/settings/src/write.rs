@@ -6,7 +6,6 @@
 use crate::Settings;
 use banda_look::Problem;
 use banda_look::SettingsFile;
-use banda_look::keyed::Moved;
 use std::path::{Path, PathBuf};
 use toml_edit::{DocumentMut, Item, Key, TableLike, Value};
 
@@ -20,9 +19,6 @@ impl Settings {
     /// entry's `id`: `harness.codex.command`. An entry not there is added. An
     /// inline table sets each of its keys, so `harness.gemini = { name = …,
     /// command = … }` adds a whole entry at once.
-    ///
-    /// A key that moved to another file is written there, under either name,
-    /// and the line its old file still has goes (ADR 0069 grace).
     pub fn set(
         self,
         config: &Path,
@@ -30,44 +26,8 @@ impl Settings {
         key: &str,
         value: &str,
     ) -> Result<(), Vec<Problem>> {
-        let (name, key) = now_at(self, name, key);
-        set_in(self, config, name, &key, value)?;
-        forget_old(self, config, name, &key);
-        Ok(())
+        set_in(self, config, name, key, value)
     }
-}
-
-/// Where `key` of the file called `name` is now: the file it moved to and
-/// its key there, or itself.
-fn now_at<'a>(settings: Settings, name: &'a str, key: &str) -> (&'a str, String) {
-    let dotted = dotted(key);
-    (settings.files())
-        .find_map(|file| {
-            let was = |moved: &&Moved| moved.file == name && Some(moved.was) == dotted.as_deref();
-            Some((file.name, file.moved().iter().find(was)?.now.to_owned()))
-        })
-        .unwrap_or((name, key.to_owned()))
-}
-
-/// Takes out what the files `key` of the file called `name` moved from
-/// still say of it: this file says it now, or says nothing, so the old
-/// line would only mislead. One that cannot be taken out stays, unread.
-fn forget_old(settings: Settings, config: &Path, name: &str, key: &str) {
-    let dotted = dotted(key);
-    let moved = settings.file(name).map_or(&[][..], |file| file.moved());
-    for old in moved
-        .iter()
-        .filter(|moved| Some(moved.now) == dotted.as_deref())
-    {
-        let _ = reset_in(settings, config, old.file, old.was);
-    }
-}
-
-/// `key` as its parts joined by dots, however it is quoted or spaced; none
-/// when it does not read as a key.
-fn dotted(key: &str) -> Option<String> {
-    let parts = Key::parse(key).ok()?;
-    Some(parts.iter().map(Key::get).collect::<Vec<_>>().join("."))
 }
 
 fn set_in(
@@ -230,13 +190,9 @@ impl Settings {
 impl Settings {
     /// Takes `key` out of the file called `name`, so the layer under it
     /// shows; an entry of a list of tables, `harness.gemini`, goes whole. A
-    /// key or file not there is already reset. A key that moved to another
-    /// file goes there and where it was, under either name.
+    /// key or file not there is already reset.
     pub fn reset(self, config: &Path, name: &str, key: &str) -> Result<(), Vec<Problem>> {
-        let (name, key) = now_at(self, name, key);
-        reset_in(self, config, name, &key)?;
-        forget_old(self, config, name, &key);
-        Ok(())
+        reset_in(self, config, name, key)
     }
 }
 
@@ -694,60 +650,13 @@ mod tests {
         std::fs::read_to_string(config.path().join(name)).unwrap()
     }
 
-    /// The Flow moved from agents.toml to tiling.toml (ADR 0127, decision
-    /// 4): written under either name it lands in the Tiling's file, and
-    /// the line agents.toml still had goes (ADR 0069 grace).
+    /// The widths are tiling.toml's `[columns]` (ADR 0127, decision 4),
+    /// and what is the screen's stays look.toml's: a width look.toml held
+    /// before is a key it does not have, and is refused there.
     #[test]
-    fn a_key_that_moved_is_written_where_it_is_now_and_its_old_line_goes() {
+    fn a_width_is_written_in_the_tiling_s_file_and_the_screen_s_in_look_toml() {
         let config = tempfile::tempdir().unwrap();
-        let agents = "# Mine.\nenter = \"queue\"\n# how I work\nflow = \"free\"\n";
-        std::fs::write(config.path().join("agents.toml"), agents).unwrap();
-        WHOLE
-            .set(config.path(), "agents.toml", "flow", "solo")
-            .unwrap();
-        let tiling = text_of(&config, "tiling.toml");
-        assert!(tiling.ends_with("\nflow = \"solo\"\n"), "{tiling}");
-        assert!(tiling.starts_with("#:schema ./schemas/tiling.schema.json\n"));
-        let agents = text_of(&config, "agents.toml");
-        assert!(!agents.contains("flow ="), "{agents}");
-        assert!(agents.contains("enter = \"queue\""), "{agents}");
-        assert!(
-            agents.contains("# how I work"),
-            "its comment stays: {agents}"
-        );
-        assert!(
-            WHOLE
-                .check_text(&config.path().join("agents.toml"), &agents)
-                .is_empty()
-        );
-        // Under its name now, the same.
-        WHOLE
-            .set(config.path(), "tiling.toml", "flow", "row")
-            .unwrap();
-        assert!(text_of(&config, "tiling.toml").contains("flow = \"row\""));
-        // A value it does not take is refused, and nothing is written.
-        let refused = WHOLE.set(config.path(), "agents.toml", "flow", "sideways");
-        assert!(refused.is_err());
-        assert!(text_of(&config, "tiling.toml").contains("flow = \"row\""));
-    }
-
-    /// The widths moved from look.toml's `[columns]` to tiling.toml's (ADR
-    /// 0127, decision 4): written under the old name a width lands in the
-    /// Tiling's file, the old line goes, and what is the screen's stays.
-    #[test]
-    fn a_width_is_written_in_the_tiling_s_file_under_look_toml_s_name_too() {
-        let config = tempfile::tempdir().unwrap();
-        let look = "[columns]\ndefault = \"1/3\" # narrow\nmin = 20\n";
-        std::fs::write(config.path().join("look.toml"), look).unwrap();
-        WHOLE
-            .set(config.path(), "look.toml", "columns.default", "2/3")
-            .unwrap();
-        let tiling = text_of(&config, "tiling.toml");
-        assert!(
-            tiling.ends_with("\n[columns]\ndefault = \"2/3\"\n"),
-            "{tiling}"
-        );
-        assert_eq!(text_of(&config, "look.toml"), "[columns]\nmin = 20\n");
+        std::fs::write(config.path().join("look.toml"), "[columns]\nmin = 20\n").unwrap();
         WHOLE
             .set(
                 config.path(),
@@ -757,37 +666,17 @@ mod tests {
             )
             .unwrap();
         assert!(text_of(&config, "tiling.toml").contains("presets = [\"1/4\", \"3/4\"]"));
-        // What is the screen's is still written in look.toml.
         WHOLE
             .set(config.path(), "look.toml", "columns.min", "24")
             .unwrap();
+        assert_eq!(text_of(&config, "look.toml"), "[columns]\nmin = 24\n");
+        let refused = WHOLE.set(config.path(), "look.toml", "columns.default", "2/3");
+        assert!(refused.is_err());
         assert_eq!(text_of(&config, "look.toml"), "[columns]\nmin = 24\n");
         // A width that is no share is refused, and nothing is written.
         let refused = WHOLE.set(config.path(), "tiling.toml", "columns.alone", "wide");
         assert!(refused.is_err());
         assert!(!text_of(&config, "tiling.toml").contains("\nalone ="));
-    }
-
-    #[test]
-    fn a_key_that_moved_resets_in_both_files() {
-        let config = tempfile::tempdir().unwrap();
-        // Only the old file says it, under either of its names there:
-        // reset takes that line out.
-        for old in ["workspaces = \"off\"\n", "flow = \"free\"\n"] {
-            std::fs::write(config.path().join("agents.toml"), old).unwrap();
-            WHOLE.reset(config.path(), "tiling.toml", "flow").unwrap();
-            assert_eq!(text_of(&config, "agents.toml"), "", "{old}");
-        }
-        assert!(
-            !config.path().join("tiling.toml").exists(),
-            "nothing to reset there"
-        );
-        // Both say it: both lines go, by the old name too.
-        std::fs::write(config.path().join("agents.toml"), "flow = \"free\"\n").unwrap();
-        std::fs::write(config.path().join("tiling.toml"), "flow = \"solo\"\n").unwrap();
-        WHOLE.reset(config.path(), "agents.toml", "flow").unwrap();
-        assert_eq!(text_of(&config, "agents.toml"), "");
-        assert_eq!(text_of(&config, "tiling.toml"), "");
     }
 
     #[test]

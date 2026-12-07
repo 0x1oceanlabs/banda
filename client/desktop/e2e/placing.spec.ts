@@ -326,9 +326,8 @@ test("in the row, banda moves no Pane onto another Project's workspace: the engi
   ).toContainText("Work's Panes go to its workspace, a free one or a new one.")
   expect(kept(window)).toEqual(before)
 
-  // In the Flow free every workspace takes any Pane. Written under the
-  // Flow's old file and name, it lands in tiling.toml (ADR 0069 grace).
-  window.banda("settings", "set", "agents.toml", "flow", "free")
+  // In the Flow free every workspace takes any Pane.
+  window.banda("settings", "set", "tiling.toml", "flow", "free")
   expect(textOf(join(dir, "config/tiling.toml"))).toMatch(/^flow = "free"$/m)
   await expect(page.getByRole("button", { name: "Flow: Free" })).toBeVisible()
   window.banda(...call("move_pane", moved))

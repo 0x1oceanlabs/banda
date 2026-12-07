@@ -29,7 +29,7 @@
       "x-class": "shared"
     },
     "projects": {
-      "description": "The Projects in the list. `[spaces]` before ADR 0069 (grace).",
+      "description": "The Projects in the list.",
       "$ref": "#/$defs/ProjectsSettings",
       "x-class": "shared"
     },
@@ -39,7 +39,7 @@
       "x-class": "shared"
     },
     "later": {
-      "description": "The Later's presets (ADR 0074). `[snooze]` before ADR 0098 (grace).",
+      "description": "The Later's presets (ADR 0074).",
       "$ref": "#/$defs/LaterSettings",
       "x-class": "shared"
     },

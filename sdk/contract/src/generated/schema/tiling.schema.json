@@ -11,7 +11,7 @@
       "x-class": "shared"
     },
     "columns": {
-      "description": "A column's widths and a Pane's heights. `[columns]` in look.toml\nbefore ADR 0127 (grace).",
+      "description": "A column's widths and a Pane's heights.",
       "$ref": "#/$defs/WidthsSettings",
       "x-class": "shared"
     },
@@ -34,12 +34,12 @@
       "description": "How an Agent's windows stand, its Flow (ADR 0079): where its Task\nopens, and what a pick of it shows.",
       "oneOf": [
         {
-          "description": "Where the window has it: beside the Pane in front, and a pick goes\nto wherever its Pane is. `off` before ADR 0079 (grace).",
+          "description": "Where the window has it: beside the Pane in front, and a pick goes\nto wherever its Pane is.",
           "type": "string",
           "const": "free"
         },
         {
-          "description": "Each Project on its own workspace, its Agents in a row, a pick at\nthe left (ADR 0065, ADR 0102). `project` before ADR 0079, `space`\nbefore ADR 0069 (grace).",
+          "description": "Each Project on its own workspace, its Agents in a row, a pick at\nthe left (ADR 0065, ADR 0102).",
           "type": "string",
           "const": "row"
         },

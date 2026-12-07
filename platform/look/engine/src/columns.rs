@@ -4,8 +4,7 @@
 //! `tiling.toml`'s `[columns]`, [`WidthsSettings`]: the widths a column
 //! steps through, the width a new one opens at, the heights a Pane steps
 //! through in its column (ADR 0025, decision 4), and how a column shows
-//! its Panes. They were `look.toml`'s before, where they are still read
-//! while `tiling.toml` does not say them (ADR 0069 grace, [`RETIRED`]).
+//! its Panes.
 //!
 //! What is a screen's and a mouse's stays this device's, `look.toml`'s
 //! `[columns]`, [`ColumnsSettings`]: whether the focused column stays
@@ -18,7 +17,6 @@
 //! `snap` is how near, in pixels, a size dragged with the mouse holds at
 //! one of `presets` or `heights` (ADR 0025, decision 5); 0 never holds.
 
-use crate::keyed::Retired;
 pub use banda_tiling::columns::{Display, share};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -72,25 +70,6 @@ pub struct ColumnsSettings {
     /// step of the widths or the heights; 0 never.
     #[schemars(with = "Option<f64>", range(min = 0, max = 64))]
     pub snap: Option<Spanned<f64>>,
-}
-
-/// The widths `look.toml`'s `[columns]` held before ADR 0127, as it is
-/// told where each went: `tiling.toml` reads them here while it does not
-/// say its own (ADR 0069 grace).
-pub const RETIRED: [Retired; 5] = [
-    retired("columns.default"),
-    retired("columns.alone"),
-    retired("columns.presets"),
-    retired("columns.heights"),
-    retired("columns.display"),
-];
-
-const fn retired(at: &'static str) -> Retired {
-    Retired {
-        at,
-        table: false,
-        says: "a column's widths are tiling.toml's [columns] now: this one is read here until that file says it",
-    }
 }
 
 /// Where the Strip scrolls a focused column to.

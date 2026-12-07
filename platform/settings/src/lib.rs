@@ -325,10 +325,9 @@ mod tests {
     }
 
     /// The Tiling's file comes to the window as any module's (ADR 0127,
-    /// decision 4), and the Flow `agents.toml` still says is read into it
-    /// (ADR 0069 grace).
+    /// decision 4).
     #[test]
-    fn the_look_carries_the_tiling_s_file_and_the_flow_agents_toml_still_says() {
+    fn the_look_carries_the_tiling_s_file() {
         let folder = tempfile::tempdir().unwrap();
         let places = Places::at(folder.path());
         let resolve = || WHOLE.look(&places);
@@ -348,21 +347,8 @@ mod tests {
             })
         );
         assert!(look.problems.is_empty(), "{:?}", look.problems);
-
-        std::fs::write(folder.path().join("agents.toml"), "flow = \"solo\"\n").unwrap();
-        let resolved = resolve();
-        let look = resolved.look;
-        assert_eq!(look.files["tiling.toml"]["flow"], "solo");
-        let from = &look.settings["tiling.toml"]["flow"].from;
-        assert_eq!((from.layer.as_str(), from.line), ("file", Some(1)));
-        assert!(from.path.as_deref().unwrap().ends_with("agents.toml"));
-        assert!(!look.settings["agents.toml"].contains_key("flow"));
-        // The old file is told where its key went, and nothing else is.
-        let said: Vec<_> = look.problems.iter().map(|p| p.message.as_str()).collect();
-        assert_eq!(said.len(), 1, "{said:?}");
-        assert!(said[0].contains("tiling.toml"));
         assert!(
-            resolved
+            resolve()
                 .watched
                 .contains(&folder.path().join("tiling.toml"))
         );
@@ -376,56 +362,6 @@ mod tests {
             tiling["rules"],
             serde_json::json!({ "terminal.terminal": { "width": "1/3" } })
         );
-    }
-
-    /// The widths `look.toml`'s `[columns]` still says are read into the
-    /// Tiling's file, each told where it went, and what is the screen's
-    /// stays the look's (ADR 0127, decision 4; ADR 0069 grace).
-    #[test]
-    fn the_widths_look_toml_still_says_are_the_tiling_s_and_the_screen_s_stay() {
-        let folder = tempfile::tempdir().unwrap();
-        let places = Places::at(folder.path());
-        let said = "[columns]\ndefault = \"1/3\"\nmin = 20\n";
-        std::fs::write(folder.path().join("look.toml"), said).unwrap();
-        let resolved = WHOLE.look(&places);
-        let look = resolved.look;
-        assert_eq!(look.files["tiling.toml"]["columns"]["default"], "1/3");
-        assert_eq!(look.columns.min, 20.0);
-        let from = &look.settings["tiling.toml"]["columns.default"].from;
-        assert_eq!((from.layer.as_str(), from.line), ("file", Some(2)));
-        assert!(from.path.as_deref().unwrap().ends_with("look.toml"));
-        assert!(!look.settings["look.toml"].contains_key("columns.default"));
-        assert_eq!(look.settings["look.toml"]["columns.min"].from.line, Some(3));
-        let said: Vec<_> = look.problems.iter().map(|p| p.message.as_str()).collect();
-        assert_eq!(said.len(), 1, "{said:?}");
-        assert!(said[0].contains("tiling.toml"));
-        // Once the Tiling's file says it, its word holds.
-        let mine = "[columns]\ndefault = \"2/3\"\n";
-        std::fs::write(folder.path().join("tiling.toml"), mine).unwrap();
-        let look = WHOLE.look(&places).look;
-        assert_eq!(look.files["tiling.toml"]["columns"]["default"], "2/3");
-    }
-
-    /// A key that moved is retired where it was: its old file reads, and
-    /// says where the key went.
-    #[test]
-    fn each_key_that_moved_is_told_where_it_went_in_its_old_file() {
-        let folder = tempfile::tempdir().unwrap();
-        let mut moved = 0;
-        for now in WHOLE.files() {
-            for key in now.moved() {
-                moved += 1;
-                let old = WHOLE
-                    .file(key.file)
-                    .unwrap_or_else(|| panic!("no {}", key.file));
-                let path = folder.path().join(old.name);
-                let problems = old.check(&path, &format!("{} = \"x\"\n", key.was));
-                assert_eq!(problems.len(), 1, "{}: {problems:?}", key.was);
-                assert_eq!(problems[0].key.as_deref(), Some(key.was));
-                assert!(problems[0].message.contains(now.name), "{problems:?}");
-            }
-        }
-        assert!(moved > 0);
     }
 
     #[test]

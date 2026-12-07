@@ -4783,25 +4783,6 @@ test("in solo, a Group fits a narrow screen after Alt+R, and when the window nar
   await shows(47, 53)
 })
 
-test("agents.toml's workspaces = \"off\", the Flow's old name and file, still keeps a new Thread where the Person is (ADR 0069 grace)", async () => {
-  window = await startWindow({
-    files: { "config/agents.toml": 'workspaces = "off"\n' },
-  })
-  const { page } = window
-  const { thread, composer } = await firstThread(page)
-  await composer.fill("hello")
-  await composer.press("Enter")
-  await expect(thread.getByText("You said: hello")).toBeVisible()
-  const numbers = page.getByRole("navigation", { name: "Workspaces" })
-  await page.getByRole("button", { name: "New workspace" }).click()
-  await page.keyboard.press("Alt+Enter")
-  await expect(numbers.locator("[aria-current]:not([inert])")).toHaveText("2")
-  // Only workspace 2 shows: the new Thread alone.
-  await expect(
-    page.getByRole("textbox", { name: "Message to Fake AI" })
-  ).toHaveCount(1)
-})
-
 /** Work's Thread "hello" on workspace 1, then Play's "play here" on
  * workspace 2, on screen: two Projects, each with a workspace of its
  * own, in the row (ADR 0102). The workspace `n`, as the Strip shows it
