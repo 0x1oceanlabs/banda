@@ -146,6 +146,7 @@ pub struct OnePane {
 #[ts(export_to = "workspaces/")]
 pub struct Update {
     pub pane: PaneId,
+    #[schemars(with = "serde_json::Map<String, Value>")]
     pub args: Value,
 }
 
@@ -289,6 +290,7 @@ pub struct Follow {
     /// out, the args it has.
     #[serde(default)]
     #[ts(optional)]
+    #[schemars(with = "Option<serde_json::Map<String, Value>>")]
     pub args: Option<Value>,
     /// What each Pane beside it shows there, as its App says for its
     /// kind. One left out stays as it is.
@@ -316,6 +318,7 @@ pub struct Followed {
     /// Its args there. Left out, with `close`, it closes.
     #[serde(default)]
     #[ts(optional)]
+    #[schemars(with = "Option<serde_json::Map<String, Value>>")]
     pub args: Option<Value>,
     /// It closes: what it showed is the other Project's alone.
     #[serde(default)]

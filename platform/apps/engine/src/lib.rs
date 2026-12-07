@@ -129,8 +129,8 @@ pub struct Install {
     pub at: Option<String>,
 }
 
-/// Where an App to look at is: as [`Install`] names it, with nothing to
-/// give it.
+/// Where an App to look at is: its folder or its git URL, as an install
+/// names it ([`Install`]), with nothing to give it.
 #[derive(Debug, Deserialize, JsonSchema, TS)]
 #[ts(export, export_to = "apps/")]
 pub struct Look {

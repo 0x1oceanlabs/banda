@@ -869,7 +869,7 @@ mod tests {
     fn contract() -> String {
         let mut parts: Vec<(&str, &str, &str)> = banda_kernel::methods::own()
             .into_iter()
-            .map(|(id, (ts, dir), _)| (id, ts, dir))
+            .map(|(id, (ts, dir), ..)| (id, ts, dir))
             .collect();
         parts.extend(
             scanned::TYPES
@@ -928,7 +928,7 @@ mod tests {
             .filter_map(|part| Some((part.id, (part.methods?)())));
         banda_kernel::methods::own()
             .into_iter()
-            .map(|(prefix, _, methods)| (prefix, methods))
+            .map(|(prefix, _, methods, _)| (prefix, methods))
             .chain(parts)
             .flat_map(|(prefix, methods)| {
                 methods

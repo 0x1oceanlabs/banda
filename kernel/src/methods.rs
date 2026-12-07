@@ -241,9 +241,8 @@ pub trait MethodTable {
     /// Every line of its table (ADR 0022, decision 1).
     fn method_list() -> Vec<Method>;
 
-    /// The lines marked `tool`, each with the schema of what it takes, as
-    /// `module`'s: what `banda methods` says a method takes (ADR 0171,
-    /// decision 2).
+    /// The lines marked `tool`, as `module`'s: each tool's name, the names
+    /// it had, and its schema as an Agent's tool has it.
     fn tool_list(module: &str) -> Vec<Tool>;
 
     /// What each line takes, by its name: the JSON Schema of its
@@ -266,30 +265,25 @@ pub fn taken(mut schema: Schema) -> Taken {
 }
 
 /// One of the kernel's own tables: the prefix a client calls its methods
-/// by, the TypeScript type it writes and its folder (`MethodTable`), and
-/// its lines.
-pub type OwnTable = (&'static str, (&'static str, &'static str), Vec<Method>);
+/// by, the TypeScript type it writes and its folder (`MethodTable`), its
+/// lines, and what each takes.
+pub type OwnTable = (
+    &'static str,
+    (&'static str, &'static str),
+    Vec<Method>,
+    Takes,
+);
 
 /// The kernel's own tables, as the contract's list of methods has them
 /// first.
 pub fn own() -> Vec<OwnTable> {
     fn table<T: MethodTable>(prefix: &'static str) -> OwnTable {
-        (prefix, (T::TS, T::DIR), T::method_list())
+        (prefix, (T::TS, T::DIR), T::method_list(), T::takes_list())
     }
     vec![
         table::<crate::Kernel>("projects"),
         table::<crate::window::Window>("window"),
     ]
-}
-
-/// What each of the kernel's own methods takes, by its whole name.
-pub fn own_takes() -> Vec<(String, Taken)> {
-    fn of<T: MethodTable>(prefix: &str) -> impl Iterator<Item = (String, Taken)> + '_ {
-        (T::takes_list().into_iter()).map(move |(name, takes)| (format!("{prefix}.{name}"), takes))
-    }
-    of::<crate::Kernel>("projects")
-        .chain(of::<crate::window::Window>("window"))
-        .collect()
 }
 
 /// How the window types one kind of method: its params, its answer, and

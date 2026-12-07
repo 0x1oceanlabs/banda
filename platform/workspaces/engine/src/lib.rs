@@ -673,6 +673,7 @@ pub struct PlaceAsked {
     /// The Agent's Project, of that machine.
     pub project: ProjectId,
     pub kind: String,
+    #[schemars(with = "serde_json::Map<String, Value>")]
     pub args: Value,
     /// Its Project is of no Project on that machine: the window says it
     /// of another machine's, as `open` takes it (ADR 0110, decision 6).
