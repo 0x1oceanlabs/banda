@@ -54,7 +54,12 @@ Project's Sign (`list/PaneRow.tsx`).
 
 A click on a row or an icon, or Enter on a row picked, goes to the Pane
 by its id (`pane.pick` with `entry`), as one that shows no one thing, a
-terminal, would open again by its kind and args. What a Pane is called is
+terminal, would open again by its kind and args. Under the pointer a ×
+takes the place of its detail and Sign, as a card's acts take its time's,
+and closes it (`pane.close` with `entry`); a right click, or Shift+F10 on
+a row picked, opens the Pane's own menu, its header's rows, which the
+Window gives (`PaneMenus` in `tiling/kept.ts`) and runs once the Pane has
+the focus on its workspace. What a Pane is called is
 the Window's to say (`Naming` in `tiling/kept.ts`), and its row alone is
 drawn again as it changes. The counts and the small inbox list no Pane.
 Under the pointer no row comes in under a card: a Task that comes into

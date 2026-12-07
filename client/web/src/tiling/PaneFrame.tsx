@@ -65,6 +65,10 @@ import { Title } from "../titles/Title"
 export type Frame = {
   /** Done once the tile has the focus, where the window waits for it. */
   focus: (entry: string) => void | Promise<void>
+  /** Gives the Pane the focus wherever it stands, on another workspace
+   * too, as a list that shows every workspace's Panes asks: done once it
+   * has it. None where Panes stand on no workspace. */
+  reach?: (entry: string) => void | Promise<void>
   open: (
     project: ProjectId,
     pane: PaneState,
@@ -564,18 +568,21 @@ export function Elsewhere({
 }
 
 /** What the Pane menu of `entry` asks: an action runs on the Pane, once
- * it has the focus. */
-const menuOf = (frame: Frame, entry: string): MenuFrame => ({
+ * `focus` has given it the focus. */
+const menuOf = (
+  frame: Frame,
+  entry: string,
+  focus = frame.focus
+): MenuFrame => ({
   run: (action, args) =>
-    void Promise.resolve(frame.focus(entry)).then(() =>
-      frame.run(action, args)
-    ),
+    void Promise.resolve(focus(entry)).then(() => frame.run(action, args)),
   popOut: frame.popOut !== undefined,
 })
 
 /** The Pane menu of `entry` where a list shows it, as the sidebar's row
- * (ADR 0143, decision 3): the header's own rows. Nothing is zoomed while
- * a list shows, as a zoom covers the window. */
+ * (ADR 0143, decision 3): the header's own rows, run once the Pane has
+ * the focus, on whichever workspace it stands. Nothing is zoomed while a
+ * list shows, as a zoom covers the window. */
 export function ListedPaneMenu({
   entry,
   frame,
@@ -583,7 +590,10 @@ export function ListedPaneMenu({
   entry: string
   frame: Frame
 }) {
-  const menu = useMemo(() => menuOf(frame, entry), [frame, entry])
+  const menu = useMemo(
+    () => menuOf(frame, entry, frame.reach ?? frame.focus),
+    [frame, entry]
+  )
   return <Rows entry={entry} frame={frame} menu={menu} zoomed={false} />
 }
 
