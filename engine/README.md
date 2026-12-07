@@ -361,8 +361,11 @@ same PR.
   <id> --text hello`, `banda later --after 30m`. Its flags are the fields
   of the tool's schema, `-` for `_` too: one that is true or false takes
   no value, a list is given once for each item, and what is neither
-  words nor a number is JSON. `banda <tool> --help` lists them. It
-  prints the answer, bare. No line is written for a tool: a new mark
+  words nor a number is JSON, as a list given whole. `banda <tool>
+  --help` lists them, with every tool's own: `--project`, `--command
+  <id>`, which repeats a command safely, and `--params '<json>'`, fields
+  as one object, for one the tool hides from an Agent, as `later`'s
+  `someday`. It prints the answer, bare. No line is written for a tool: a new mark
   gives a command, and a test holds that no file names a method by hand
   that did not before (`BY_HAND`, whose counts only fall). A command of
   the CLI's own wins its name over a tool's, as `act` and `problems`.
