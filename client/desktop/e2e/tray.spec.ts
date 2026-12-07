@@ -109,7 +109,12 @@ test("closing the window hides it to the tray, its page hidden and its Agent at 
   window.banda("menu", "actions")
   await expect.poll(seen).toBe("visible")
   expect(await shown()).toEqual([true])
+  // Escape closes the menu it opened, once it is open: before that it
+  // reaches the Task, and stops its Agent (#2346).
+  const menu = page.getByRole("dialog", { name: "Banda menu" })
+  await expect(menu).toBeVisible()
   await page.keyboard.press("Escape")
+  await expect(menu).toBeHidden()
 
   // So does Banda opened again.
   await close()
