@@ -31,6 +31,12 @@ Import paths, so the files find each other here, and the tests import
   `src/find.ts`), shows a place as the selection, its cells read from the
   row as Ghostty drew it (`showFound`), and lets go of that selection
   alone (`clearFound`);
+- prompt to prompt (ADR 0161, decision 7): the core finds the row a
+  prompt starts on before or after a row, by what Ghostty keeps of the
+  shell's marks (`promptRow`, `ghostty_row_get`'s semantic prompt), and
+  the surface scrolls it to the top, lit for a moment over the screen,
+  not as a selection
+  (`jumpToPrompt`, `src/prompts.test.ts`);
 - the canvas has alpha, and the default background is left clear rather
   than filled, so the Pane's tile shows through it (ADR 0023);
 - a row is whole screen pixels tall and starts on a screen pixel's edge, at

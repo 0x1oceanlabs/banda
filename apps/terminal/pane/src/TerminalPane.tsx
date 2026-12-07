@@ -919,6 +919,11 @@ function Screen({
         findField.current?.select()
         return true
       },
+      // Where it goes nowhere, as in vim's screen, the key is the
+      // program's.
+      "terminal.prompt.before": () =>
+        surface.current?.jumpToPrompt(-1) ?? false,
+      "terminal.prompt.after": () => surface.current?.jumpToPrompt(1) ?? false,
     },
     { tile: true }
   )

@@ -61,6 +61,23 @@ export const terminal = defineModule({
       section: "Terminal",
       keys: [{ code: "KeyF", primary: true, shift: true }],
     }),
+    // From prompt to prompt, as Ghostty's keys (ADR 0161, decision 7):
+    // Ctrl+Shift+PageUp and PageDown, ⌘⇧ on a Mac. By the marks Banda's
+    // shell integration puts round each prompt (OSC 133). Not ⌘↑ as
+    // Ghostty's on a Mac: a key is the same on every system (#2484), and
+    // Super with an arrow moves the focus where Super is the mod.
+    scoped(TERMINAL, {
+      id: "terminal.prompt.before",
+      title: "Go to the prompt before",
+      section: "Terminal",
+      keys: [{ code: "PageUp", primary: true, shift: true }],
+    }),
+    scoped(TERMINAL, {
+      id: "terminal.prompt.after",
+      title: "Go to the prompt after",
+      section: "Terminal",
+      keys: [{ code: "PageDown", primary: true, shift: true }],
+    }),
   ],
   scopes: [{ id: TERMINAL, title: "Terminal" }],
   settings: {

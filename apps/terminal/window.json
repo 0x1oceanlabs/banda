@@ -78,6 +78,32 @@
         }
       ],
       "scope": "terminal"
+    },
+    {
+      "id": "terminal.prompt.before",
+      "title": "Go to the prompt before",
+      "section": "Terminal",
+      "keys": [
+        {
+          "code": "PageUp",
+          "primary": true,
+          "shift": true
+        }
+      ],
+      "scope": "terminal"
+    },
+    {
+      "id": "terminal.prompt.after",
+      "title": "Go to the prompt after",
+      "section": "Terminal",
+      "keys": [
+        {
+          "code": "PageDown",
+          "primary": true,
+          "shift": true
+        }
+      ],
+      "scope": "terminal"
     }
   ],
   "scopes": [
