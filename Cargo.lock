@@ -652,6 +652,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
+ "tracing-subscriber",
  "ts-rs",
 ]
 

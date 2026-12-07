@@ -626,6 +626,9 @@ mod tests {
     /// A repository with one commit on `main`, and a folder beside it for
     /// its Copies.
     fn world() -> (tempfile::TempDir, PathBuf, PathBuf) {
+        // What git said as it failed, in a failed test's output: a Copy
+        // that fails says only `Other`, and git's own words say why.
+        let _ = tracing_subscriber::fmt().with_test_writer().try_init();
         let root = tempfile::tempdir().unwrap();
         let top = dunce::canonicalize(root.path()).unwrap();
         let (repo, copies) = (top.join("repo"), top.join("copies"));
