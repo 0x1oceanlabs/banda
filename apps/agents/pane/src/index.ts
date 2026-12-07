@@ -4,7 +4,7 @@
  * decision 12), what it puts in a Slot: a Thread's Mark in its Pane's
  * header (ADR 0062, decision 17), and its section of Settings (ADR 0016,
  * decision 7). */
-import type { ProjectId } from "@banda/contract"
+import { newId, type ProjectId } from "@banda/contract"
 import {
   type Action,
   defineModule,
@@ -24,13 +24,14 @@ import { crewPane, openCrew } from "./thread/CrewPane"
 import { threadsWatch } from "./list/ThreadsWatch"
 import { askSource } from "./list/sources"
 import { NEW_THREAD } from "./thread/session"
+import { draftKey, holds, putBack } from "./composer/drafts"
 import { hearBack } from "./thread/WhenBack"
 import { threadItems } from "./list/items"
 import { moveThread } from "./list/MoveThread"
 import { threadHeader } from "./list/header"
 import { waitingThreads } from "./list/waiting"
 import { move } from "./list/marks-moved"
-import { answering } from "./list/answering"
+import { answering, showTask, textOf } from "./list/answering"
 import { agentsSection } from "./settings/Section"
 
 /**
@@ -64,6 +65,42 @@ const newThread: Action = {
         ? (project as ProjectId)
         : window.here.get().starts,
       place === "drawer" ? { drawer: true } : undefined
+    )
+  },
+}
+
+/**
+ * Words written into a Task's composer and shown there, never sent: the
+ * Person reads them and sends, as an App's "Fix with the Agent" asks
+ * (ADR 0154, decision 5). With no `task`, into a New Task's.
+ */
+const draftMessage: Action = {
+  id: "agents.task.draft",
+  answers: "draft.message@1",
+  args: INTENTS["draft.message@1"].args,
+  // Words before the Person's own unsent ones are theirs alone to put.
+  runsAsPerson: true,
+  title: "Write a message in a Task",
+  section: "Tasks",
+  unlisted: true,
+  run: (window, args) => {
+    const [project, task, text] = ["project", "task", "text"].map((key) =>
+      textOf(args, key)
+    )
+    if (!text?.trim()) return
+    if (task) {
+      // A Task is found in its own Project only.
+      if (!project) return
+      // Asked again, as by a second click, they are there once.
+      if (!holds(task, text)) putBack(task, text)
+      return showTask(window, project, task)
+    }
+    // A New Task's draft, under the key its Pane's args keep.
+    const draft = newId()
+    putBack(draftKey(null, draft), text)
+    window.open(
+      paneOf(threadPane, { ...NEW_THREAD, draft }),
+      (project as ProjectId | undefined) ?? window.here.get().starts
     )
   },
 }
@@ -115,6 +152,7 @@ export const agents = defineModule({
   watches: [threadsWatch],
   actions: [
     newThread,
+    draftMessage,
     ...answering,
     openBeside,
     openCrew,

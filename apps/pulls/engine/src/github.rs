@@ -168,7 +168,11 @@ fn parse_page(answer: &Value, pull: &PullRef, now: i64) -> Option<Page> {
             .unwrap_or_default(),
     );
     let ways = steps::ways(&node["repository"]);
+    let url = node["url"]
+        .as_str()
+        .map_or_else(|| pull.url(), str::to_owned);
     let standing = steps::Standing {
+        url: &url,
         snapshot: &snapshot,
         checks: &checks,
         merge_state: node["mergeStateStatus"].as_str().unwrap_or_default(),
@@ -183,9 +187,7 @@ fn parse_page(answer: &Value, pull: &PullRef, now: i64) -> Option<Page> {
         .unwrap_or_default();
     Some(Page {
         pull: pull.clone(),
-        url: node["url"]
-            .as_str()
-            .map_or_else(|| pull.url(), str::to_owned),
+        url,
         author: login(node),
         body: node["body"].as_str().unwrap_or_default().to_owned(),
         created_at: time(&node["createdAt"]).unwrap_or(now),
@@ -197,6 +199,8 @@ fn parse_page(answer: &Value, pull: &PullRef, now: i64) -> Option<Page> {
         head_oid: node["headRefOid"].as_str().unwrap_or_default().to_owned(),
         base_oid: node["baseRefOid"].as_str().unwrap_or_default().to_owned(),
         files: node["changedFiles"].as_u64().unwrap_or_default() as u32,
+        // The Project's links say it, not GitHub.
+        task: None,
         comments: comments
             .iter()
             .map(|said| Said {

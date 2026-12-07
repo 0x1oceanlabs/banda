@@ -341,6 +341,13 @@ fn unique(rows: &[Row]) -> Vec<PullRef> {
         .collect()
 }
 
+/// The Task that works on `pull`, of every live link: none where none
+/// links it.
+pub fn task_of(rows: &[Row], pull: &PullRef) -> Option<String> {
+    let linking: Vec<&Row> = rows.iter().filter(|row| row.pull == *pull).collect();
+    owner(&linking).map(|row| row.thread.clone())
+}
+
 /// The Task that works on a pull request, of the rows that link it: the
 /// one that made it, or else the last that linked it.
 fn owner<'a>(linking: &[&'a Row]) -> Option<&'a Row> {
@@ -568,6 +575,9 @@ mod tests {
         // ago.
         assert_eq!(numbers, [2, 1]);
         assert_eq!(listed.pulls[1].owner, "a");
+        assert_eq!(task_of(&rows, &pull(1)).as_deref(), Some("a"));
+        assert_eq!(task_of(&rows, &pull(2)).as_deref(), Some("b"));
+        assert_eq!(task_of(&rows, &pull(9)), None);
         assert_eq!(listed.pulls[1].threads, ["a", "b"]);
         assert_eq!(listed.pulls[1].turn, Some(Turn::Agent));
         assert_eq!(listed.pulls[0].turn, Some(Turn::Person));

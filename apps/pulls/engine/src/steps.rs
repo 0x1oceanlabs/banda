@@ -3,12 +3,16 @@
 //! window, and each step as the GitHub mutation that takes it. A step acts
 //! as the Person, with the Person's `gh`: an Agent has no tool for any.
 
-use crate::model::{Check, Next, PullRef, Ran, Review, Snapshot, State, Step, Way};
+use crate::model::{
+    AgentWork, Check, Next, PullRef, Ran, Review, Snapshot, State, Step, Way, Work,
+};
 use serde_json::Value;
 
 /// What GitHub says of a pull request that the next step turns on, beside
 /// what its snapshot holds.
 pub struct Standing<'a> {
+    /// Its page on GitHub, which an Agent's work names.
+    pub url: &'a str,
     pub snapshot: &'a Snapshot,
     pub checks: &'a [Check],
     /// GitHub's `mergeStateStatus`: `CLEAN`, `BLOCKED`, `BEHIND`…
@@ -63,6 +67,9 @@ pub fn more(standing: &Standing<'_>, next: &Next) -> Vec<Step> {
     if pr.state != State::Open && may.delete_branch {
         steps.push(Step::DeleteBranch);
     }
+    if pr.state == State::Open && pr.auto_merge && may.cancel_auto_merge {
+        steps.push(Step::CancelAutoMerge);
+    }
     steps.retain(|step| Some(step) != next.act.as_ref());
     steps
 }
@@ -70,7 +77,16 @@ pub fn more(standing: &Standing<'_>, next: &Next) -> Vec<Step> {
 /// The one next step, and the words beside it.
 pub fn next(standing: &Standing<'_>) -> Next {
     let pr = standing.snapshot;
-    let say = |act: Option<Step>, why: String| Next { act, why };
+    let say = |act: Option<Step>, why: String| Next {
+        act,
+        why,
+        agent: None,
+    };
+    let work = |kind: Work, why: String, words: String| Next {
+        act: None,
+        why,
+        agent: Some(AgentWork { kind, words }),
+    };
     match pr.state {
         State::Merged if standing.may.delete_branch => {
             return say(Some(Step::DeleteBranch), "Merged.".into());
@@ -91,21 +107,58 @@ pub fn next(standing: &Standing<'_>) -> Next {
             "A draft is not asked to be merged.".into(),
         );
     }
+    let url = standing.url;
+    if pr.conflicts {
+        let base = &pr.base;
+        return work(
+            Work::Resolve,
+            format!("It conflicts with {base}."),
+            format!(
+                "The pull request {url} conflicts with {base}. Bring {base} into its \
+                 branch, resolve the conflicts, run the checks and push."
+            ),
+        );
+    }
+    let failed: Vec<&str> = standing
+        .checks
+        .iter()
+        .filter(|c| c.ran == Ran::Failed)
+        .map(|c| c.name.as_str())
+        .collect();
+    // Armed, with only checks failed that its branch does not require
+    // (`UNSTABLE`), GitHub merges it: no work holds it.
+    let merges = pr.auto_merge && standing.merge_state == "UNSTABLE";
+    if !failed.is_empty() && !merges {
+        let (checks, these) = match failed.as_slice() {
+            [one] => (format!("The check {one}"), "its log"),
+            many => (format!("The checks {}", many.join(", ")), "their logs"),
+        };
+        return work(
+            Work::Fix,
+            format!("{} failed.", failed[0]),
+            format!(
+                "{checks} failed on the pull request {url}. Read {these}, fix what made \
+                 it fail and push."
+            ),
+        );
+    }
+    if pr.review == Some(Review::ChangesRequested) {
+        return work(
+            Work::Answer,
+            "Changes were asked for.".into(),
+            format!(
+                "A review asked for changes on the pull request {url}. Read it, make \
+                 the changes, answer where you would not, and push."
+            ),
+        );
+    }
+    // Armed, it waits: unless what is above holds it, which is work first.
     if pr.auto_merge {
         let cancel = standing
             .may
             .cancel_auto_merge
             .then_some(Step::CancelAutoMerge);
         return say(cancel, "GitHub merges it once it may.".into());
-    }
-    if pr.conflicts {
-        return say(None, format!("It conflicts with {}.", pr.base));
-    }
-    if let Some(failed) = standing.checks.iter().find(|c| c.ran == Ran::Failed) {
-        return say(None, format!("{} failed.", failed.name));
-    }
-    if pr.review == Some(Review::ChangesRequested) {
-        return say(None, "Changes were asked for.".into());
     }
     let running = standing.checks.iter().filter(|c| c.ran == Ran::Running);
     let running = running.count();
@@ -311,6 +364,7 @@ mod tests {
         ways: &'a [Way],
     ) -> Standing<'a> {
         Standing {
+            url: "https://github.com/o/r/pull/7",
             snapshot: pr,
             checks,
             merge_state,
@@ -374,6 +428,65 @@ mod tests {
             ..standing(&merged, &[], "", &[])
         });
         assert_eq!(gone.act, None);
+    }
+
+    #[test]
+    fn what_is_an_agents_work_asks_it_and_takes_no_step_of_the_persons() {
+        let squash = [Way::Squash];
+        let work = |next: Next| {
+            assert_eq!(next.act, None);
+            next.agent.expect("an Agent's work")
+        };
+        let failed = [
+            check("ci/rust", Ran::Failed),
+            check("ci/web", Ran::Passed),
+            check("ci/window", Ran::Failed),
+        ];
+        let fix = work(next_of(&open(), &failed, "UNSTABLE", &squash));
+        assert_eq!(fix.kind, Work::Fix);
+        assert_eq!(
+            fix.words,
+            "The checks ci/rust, ci/window failed on the pull request \
+             https://github.com/o/r/pull/7. Read their logs, fix what made it fail and push."
+        );
+        let conflicts = Snapshot {
+            conflicts: true,
+            ..open()
+        };
+        let resolve = work(next_of(&conflicts, &failed, "DIRTY", &squash));
+        assert_eq!(resolve.kind, Work::Resolve);
+        assert!(
+            resolve
+                .words
+                .contains("conflicts with main. Bring main into")
+        );
+        let asked = Snapshot {
+            review: Some(Review::ChangesRequested),
+            ..open()
+        };
+        assert_eq!(
+            work(next_of(&asked, &[], "BLOCKED", &squash)).kind,
+            Work::Answer
+        );
+        assert_eq!(next_of(&open(), &[], "CLEAN", &squash).agent, None);
+        // Armed to merge, it merges only once fixed: the fix comes first,
+        // and the way back waits under `⋯`.
+        let armed = Snapshot {
+            auto_merge: true,
+            ..open()
+        };
+        let red = standing(&armed, &failed, "BLOCKED", &squash);
+        let fix = next(&red);
+        assert_eq!(fix.agent.as_ref().map(|work| work.kind), Some(Work::Fix));
+        assert!(more(&red, &fix).contains(&Step::CancelAutoMerge));
+        // A check its branch does not require: GitHub merges it anyway.
+        let optional = next(&standing(&armed, &failed, "UNSTABLE", &squash));
+        assert_eq!(
+            (optional.agent, optional.act),
+            (None, Some(Step::CancelAutoMerge))
+        );
+        let waits = standing(&armed, &[], "BLOCKED", &squash);
+        assert!(!more(&waits, &next(&waits)).contains(&Step::CancelAutoMerge));
     }
 
     #[test]

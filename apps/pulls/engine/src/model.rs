@@ -335,6 +335,11 @@ pub struct Page {
     pub base_oid: String,
     /// How many files it changes.
     pub files: u32,
+    /// The Task that works on it, where one links it: the one that made
+    /// it, or else the last that linked it. An Agent's work goes there.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub task: Option<String>,
 }
 
 /// What the Pane's one button does next, with the words beside it.
@@ -347,6 +352,35 @@ pub struct Next {
     #[ts(optional)]
     pub act: Option<Step>,
     pub why: String,
+    /// Where the next thing is an Agent's work, as a check that failed:
+    /// what to ask of it. The Person reads it in a Task's composer and
+    /// sends it; nothing sends it by itself (ADR 0154, decision 5).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub agent: Option<AgentWork>,
+}
+
+/// What a Person may ask an Agent to do to a pull request.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "pulls/")]
+pub struct AgentWork {
+    pub kind: Work,
+    /// The message, written for the Agent: what is wrong, where, and
+    /// what to do.
+    pub words: String,
+}
+
+/// The work an Agent is asked for, which names the foot's button.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export, export_to = "pulls/")]
+pub enum Work {
+    /// A check failed: Fix with the Agent.
+    Fix,
+    /// It conflicts with its base: Resolve with the Agent.
+    Resolve,
+    /// A review asked for changes: Answer with the Agent.
+    Answer,
 }
 
 /// A step the Person takes on a pull request: the foot's button, a way of

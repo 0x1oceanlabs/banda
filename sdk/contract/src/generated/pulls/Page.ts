@@ -57,4 +57,9 @@ base_oid: string,
 /**
  * How many files it changes.
  */
-files: number, };
+files: number, 
+/**
+ * The Task that works on it, where one links it: the one that made
+ * it, or else the last that linked it. An Agent's work goes there.
+ */
+task?: string, };

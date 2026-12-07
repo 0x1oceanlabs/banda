@@ -52,6 +52,13 @@ test("a message put back goes above what is new in the draft, after a blank line
   expect(imagesIn("t2")).toBeUndefined()
 })
 
+test("a draft says whether it holds words already, so an App's ask does not write them twice", async () => {
+  const { holds } = await import("./drafts")
+  stored.set("banda.agents.draft.t3", "fix ci/rust\n\nand mine")
+  expect(holds("t3", "fix ci/rust")).toBe(true)
+  expect(holds("t3", "fix ci/web")).toBe(false)
+})
+
 test("a draft of another machine's Thread is there after a restart, its images too, whether that machine is away or not heard yet; an image goes only where its engine says it has none (#838)", async () => {
   stored.set("banda.agents.draft.t1", "and the slow ones first")
   stored.set("banda.agents.draft-images", JSON.stringify({ t1: [image("i1")] }))

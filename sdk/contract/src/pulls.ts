@@ -3,6 +3,7 @@
  * linked to a Project's Threads, what each needs and whose turn it is.
  */
 export type { ActAsk } from "./generated/pulls/ActAsk"
+export type { AgentWork } from "./generated/pulls/AgentWork"
 export type { By } from "./generated/pulls/By"
 export type { Check } from "./generated/pulls/Check"
 export type { Checks } from "./generated/pulls/Checks"
@@ -26,3 +27,4 @@ export type { Step } from "./generated/pulls/Step"
 export type { ThreadAsk } from "./generated/pulls/ThreadAsk"
 export type { Turn } from "./generated/pulls/Turn"
 export type { Way } from "./generated/pulls/Way"
+export type { Work } from "./generated/pulls/Work"

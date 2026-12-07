@@ -224,6 +224,12 @@ export function drafted(thread: string): boolean {
   )
 }
 
+/** Whether `thread`'s draft holds `text` already, as words an App asked
+ * for once: asked again, they are not written twice. */
+export function holds(thread: string, text: string): boolean {
+  return read(thread).includes(text)
+}
+
 /** Puts a message that was not sent back into `thread`'s draft: its
  * `text` above anything new there, after a blank line, and its `carried`
  * images after those there, as many as fit; so nothing is lost and
