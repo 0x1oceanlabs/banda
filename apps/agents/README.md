@@ -602,8 +602,7 @@ PR.
   (`shows`), and the clock is the engine's: the turn's own loop wakes
   as its silence comes to three minutes and says it stuck
   (`Doings::tire`), so a window keeps no clock for it. The window
-  draws it (`doesOf` in `client/ui/src/status.ts`), and works it out
-  by its own clock only for an engine that says none.
+  draws it (`doesOf` in `client/ui/src/status.ts`).
   `BANDA_TEST_STUCK=<ms>` shortens the three minutes, for the
   end-to-end tests.
 - **An Agent's Steps** for its turn are one entry whose steps follow the
