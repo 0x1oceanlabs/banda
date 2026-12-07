@@ -8,85 +8,73 @@
  * `agents.set_inbound`).
  */
 import { useCallback, useState } from "react"
-import type { Inbound, SetInbound } from "@banda/contract/agents"
+import type { Engine, ProjectId } from "@banda/contract"
+import type { Inbound, Inbounds, SetInbound } from "@banda/contract/agents"
 import { Button } from "@banda/ui/components/button"
-import { RowFrame } from "@banda/ui/components/setting-row"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@banda/ui/components/select"
+import { Choice, RowFrame } from "@banda/ui/components/setting-row"
 import { useAct } from "@banda/ui/hooks/use-act"
 import { useRead } from "@banda/ui/hooks/use-read"
 import type { ProjectRowsProps } from "@banda/ui/slots"
 
-/** Each word, as the row says it. */
-const SAID: Readonly<Record<Inbound, string>> = {
-  accept: "Accept",
-  hold: "Hold",
-  refuse: "Refuse",
-}
+const TITLE = "Messages from Agents of other Projects"
 
-/** What a word of one Project says, in the list under the row. */
+/** The words, in the row's order. */
+const WORDS: readonly { value: Inbound; words: string }[] = [
+  { value: "accept", words: "Accept" },
+  { value: "hold", words: "Hold" },
+  { value: "refuse", words: "Refuse" },
+]
+
+/** What a word of one Project says, under its name. */
 const OF_ONE: Readonly<Record<Inbound, string>> = {
   accept: "Always accepted",
   hold: "Always held",
   refuse: "Always refused",
 }
 
+const inboundOf = (engine: Engine, project: ProjectId) =>
+  engine.call("agents.inbound", {}, { project })
+
 export function InboundRows({ engine, project }: ProjectRowsProps) {
-  // Read again after each change: the engine tells of none.
-  const [round, setRound] = useState(0)
-  const read = useCallback(
-    () => engine.call("agents.inbound", {}, { project }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [engine, project, round]
-  )
-  const said = useRead(read)
+  const read = useCallback(() => inboundOf(engine, project), [engine, project])
+  const first = useRead(read)
+  // What it reads after each change of its own, drawn over the first
+  // read: the engine tells of none, and the rows stay while it reads.
+  const [since, setSince] = useState<{ read: typeof read; said: Inbounds }>()
   const { busy, problem, act } = useAct()
   const set = (how: SetInbound) =>
     void act(async () => {
       await engine.command("agents.set_inbound", how, project)
-      setRound((n) => n + 1)
+      setSince({ read, said: await inboundOf(engine, project) })
     })
-  if (said.state !== "ready") return null
-  const { untrusted, projects } = said.value
+  const said =
+    since?.read === read
+      ? since.said
+      : first.state === "ready"
+        ? first.value
+        : undefined
+  if (!said) return null
   return (
     <>
       <RowFrame
         dataKey="inbound"
-        title="Messages from Agents of other Projects"
+        title={TITLE}
         about="From a Project you trust they go in. From any other:"
         {...(problem ? { wrong: [problem] } : {})}
       >
-        <Select
-          value={untrusted}
-          disabled={busy}
-          onValueChange={(says) => set({ says: says as Inbound })}
-        >
-          <SelectTrigger
-            aria-label="Messages from Agents of other Projects"
-            className="min-w-28"
-          >
-            <SelectValue>{(says: Inbound) => SAID[says]}</SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            {(["accept", "hold", "refuse"] as const).map((says) => (
-              <SelectItem key={says} value={says}>
-                {SAID[says]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <Choice
+          label={TITLE}
+          options={[...WORDS]}
+          value={said.untrusted}
+          onPick={(says) => !busy && set({ says: says as Inbound })}
+        />
       </RowFrame>
-      {projects.map((one) => (
+      {said.projects.map((one) => (
         <RowFrame
           key={one.project}
           dataKey={`inbound-${one.project}`}
-          title={OF_ONE[one.says]}
-          about={one.name ?? one.project}
+          title={one.name ?? one.project}
+          about={OF_ONE[one.says]}
         >
           <Button
             size="sm"
