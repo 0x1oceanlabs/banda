@@ -143,8 +143,7 @@ _decided_.
    Roma's choice, 2026-12-06: it stands on the Working shelf, after what
    works, with Later's sleeping Mark; where the card's time is, it says
    what it waits on, and a card of more lines says "Waits on #2365" on
-   its second. Roma, 2026-12-07: it is Working's whole, under its
-   heading and in its count; Later stays for what waits for the Person
-   and they put off.
+   its second. The shelf's count is of what works; with nothing at work
+   its heading is "Waits on".
 4. **The end of a wait**: the deadline of decision 6, the "Woke" line and
    why; the skill's and the news' words of decision 7.
