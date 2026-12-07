@@ -294,7 +294,7 @@
 :where(svg[data-banda-mark][data-look="done"]) { color: var(--added); }
 :where(svg[data-banda-mark][data-look="woke"]) { color: var(--woke); }
 :where(svg[data-banda-mark][data-look="open"]) { color: var(--mark-open); }
-:where(svg[data-banda-mark]:is([data-look="later"], [data-look="offline"])) { color: var(--muted-foreground); }
+:where(svg[data-banda-mark]:is([data-look="later"], [data-look="waits_on"], [data-look="offline"])) { color: var(--muted-foreground); }
 .b-icon,
 .b-emblem {
   flex: none;

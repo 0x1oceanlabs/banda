@@ -781,6 +781,45 @@
     transform: translate(-0.8px, 0px);
   }
 }
+@keyframes mark-watch {
+  0% {
+    transform: translate(0px, 0px);
+    animation-timing-function: steps(1, end);
+  }
+  82.222% {
+    transform: translate(-3.2px, 0.6px);
+    animation-timing-function: steps(1, end);
+  }
+  100% {
+    transform: translate(-3.2px, 0.6px);
+  }
+}
+@keyframes mark-watch-back {
+  0% {
+    transform: translate(0px, 0px);
+    animation-timing-function: steps(1, end);
+  }
+  82.222% {
+    transform: translate(3.2px, -0.6px);
+    animation-timing-function: steps(1, end);
+  }
+  100% {
+    transform: translate(3.2px, -0.6px);
+  }
+}
+@keyframes mark-blink-long {
+  0% {
+    transform: scaleY(1);
+    animation-timing-function: steps(1, end);
+  }
+  4.762% {
+    transform: scaleY(0);
+    animation-timing-function: steps(1, end);
+  }
+  100% {
+    transform: scaleY(0);
+  }
+}
 @keyframes mark-blink-slow {
   0% {
     transform: scaleY(1);
@@ -1777,6 +1816,22 @@
 }
 [data-slot="banda-mark"][data-loop="later"] .mark-size {
   animation-name: mark-sleep;
+  animation-duration: 4.2s;
+}
+[data-slot="banda-mark"][data-loop="waits_on"] .mark-size {
+  animation-name: mark-breath;
+  animation-duration: 2.6s;
+}
+[data-slot="banda-mark"][data-loop="waits_on"] .mark-look {
+  animation-name: mark-watch;
+  animation-duration: 9s;
+}
+[data-slot="banda-mark"][data-loop="waits_on"] .mark-unlook {
+  animation-name: mark-watch-back;
+  animation-duration: 9s;
+}
+[data-slot="banda-mark"][data-loop="waits_on"] .mark-lid {
+  animation-name: mark-blink-long;
   animation-duration: 4.2s;
 }
 [data-slot="banda-mark"][data-loop="offline"] .mark-size {

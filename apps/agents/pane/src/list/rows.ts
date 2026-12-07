@@ -122,7 +122,11 @@ export function listedOf(
             // needs, as a Question says its title.
             needs && mark === "rest"
             ? waiting(thread.plan)?.needs
-            : undefined
+            : // Gone into a wait, what its Agent told its Person of it
+              // (ADR 0168): line 2 says it after "Waits on".
+              waits && mark === "rest"
+              ? latest?.note
+              : undefined
   const asker = mark === "asking" ? thread.asking[0]?.asker : undefined
   const answers = project ? answersOf(thread, mark, project) : []
   // A Thread is titled by its first message: that says nothing new.

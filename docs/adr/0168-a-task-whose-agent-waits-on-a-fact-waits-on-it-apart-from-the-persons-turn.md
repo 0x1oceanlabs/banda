@@ -157,7 +157,13 @@ _decided_.
    works, with Later's sleeping Mark; where the card's time is, it says
    what it waits on, and a card of more lines says "Waits on #2365" on
    its second. The shelf's count is of what works; with nothing at work
-   its heading is "Waits on".
+   its heading is "Waits on". _Amended_ by Roma on 2026-12-07: its Mark
+   is its own, awake and calm, a square that looks to its right, at what
+   it waits on, and blinks slowly (`waits_on`), as Later is the Person's
+   putting off and this is not; and a card's second line says nothing
+   twice: past "Waits on", what it waits on that its right does not show
+   as a pull request already, else what its Agent told its Person
+   (`notify`).
 4. **The end of a wait** (_built_): the time of decision 6 on the clock
    that wakes a Later (`time_comes.rs`), the Agent told as it ends; the
    skill's words of decisions 4 and 7.

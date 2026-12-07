@@ -13,6 +13,7 @@ test("the logo's order is offline › failed › asking › woke › done › wo
     "done",
     "working",
     "idle",
+    "waits_on",
     "later",
     "rest",
   ])
@@ -29,5 +30,6 @@ test("the logo shows the loudest, a Thread that woke among them", () => {
 test("what calls no one and works not leaves the logo at rest", () => {
   expect(loudest(["idle", "later"])).toBe("rest")
   expect(loudest(["later"])).toBe("rest")
+  expect(loudest(["waits_on", "idle"])).toBe("rest")
   expect(loudest(["idle", "working"])).toBe("working")
 })

@@ -38,6 +38,9 @@ export type MarkState =
   | "woke"
   /** Put off until Later: asleep, its eyes closed, with no snore. */
   | "later"
+  /** Its Agent waits on a fact Banda watches for it (ADR 0168): awake,
+   * calm, it looks at what it waits on, to its right, and blinks slowly. */
+  | "waits_on"
 
 /** Which state the logo shows when several are true at once (ADR 0099,
  * decision 9): offline › failed › asking › woke › done › working › rest. */
@@ -49,6 +52,7 @@ export const MARK_ORDER: Record<MarkState, number> = {
   done: 4,
   working: 3,
   idle: 2,
+  waits_on: 1,
   later: 1,
   rest: 0,
 }
@@ -60,7 +64,9 @@ export function loudest(states: Iterable<MarkState>): MarkState {
   for (const state of states) {
     if (MARK_ORDER[state] > MARK_ORDER[best]) best = state
   }
-  return best === "idle" || best === "later" ? "rest" : best
+  return best === "idle" || best === "later" || best === "waits_on"
+    ? "rest"
+    : best
 }
 
 /** A state of an Agent at work. */
