@@ -182,6 +182,14 @@ impl Entry {
             Entry::Missing { manifest, .. } => manifest.picture.clone(),
         }
     }
+
+    /// Its words to its Agents, missing or not.
+    pub(crate) fn instructions(&self) -> String {
+        match self {
+            Entry::Open(project) => project.instructions(),
+            Entry::Missing { manifest, .. } => manifest.instructions.clone(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]

@@ -7133,6 +7133,17 @@ test("a Project's menu opens its settings, where it is pinned, named, archived a
     placeOf(sidebar, "Home").getByRole("option", { name: "Home", exact: true })
   ).toBeVisible()
 
+  // Its words to its Agents are kept as the field goes (ADR 0165).
+  const words = settings.getByRole("textbox", { name: "Words for its Agents" })
+  await words.fill("Never push to main.")
+  await picker.click()
+  await page.getByRole("option", { name: "lab" }).click()
+  await expect(words).toHaveValue("")
+  await picker.click()
+  // The sidebar has a Home too: the picker's own.
+  await page.locator('[data-slot="select-item"]', { hasText: "Home" }).click()
+  await expect(words).toHaveValue("Never push to main.")
+
   // Archived, lab stays only in the settings, where it can come back.
   await picker.click()
   await page.getByRole("option", { name: "lab" }).click()

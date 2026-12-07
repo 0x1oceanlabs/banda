@@ -65,6 +65,9 @@ crate::methods! {
         /// it shows none (ADR 0070). A window keeps it by the sign's version
         /// (`sign.text`) and asks again only when that changes.
         call sign(OneProject) -> Option<String>, Read;
+        /// A Project's words to its Agents, as `update` keeps them; empty
+        /// when it says none. Not in its summary, which every list carries.
+        call instructions(OneProject) -> String, Read;
         /// Looks in a Project's folder for its sign's picture again.
         command find_sign(OneProject) -> ProjectSummary, Manage;
         /// A Project's Copies (ADR 0145), the first made first: folders
@@ -225,6 +228,14 @@ struct UpdateProject {
 /// The most characters a Project's words to its Agents hold (ADR 0165,
 /// decision 5).
 pub const WORDS_MOST: usize = 16_000;
+
+/// Words to Agents, the Person's or a Project's, as Banda keeps them
+/// (ADR 0165, decisions 4 and 5): with no blank ends, up to
+/// [`WORDS_MOST`] characters; `None` when they hold more.
+pub fn words(text: &str) -> Option<&str> {
+    let words = text.trim();
+    (words.chars().count() <= WORDS_MOST).then_some(words)
+}
 
 #[derive(Deserialize, TS, schemars::JsonSchema)]
 struct LocateProject {
@@ -1170,6 +1181,19 @@ impl Kernel {
         let entry = self.projects.read().await.get(&project).cloned();
         let entry = entry.ok_or_else(no_project)?;
         Ok((entry.picture()).and_then(|kept| sign::data_url(&entry.data(), &kept)))
+    }
+
+    async fn instructions(
+        &self,
+        ask: Own<'_>,
+        OneProject { project }: OneProject,
+    ) -> Result<String, Refusal> {
+        access::within(ask.only, Some(project))?;
+        let projects = self.projects.read().await;
+        projects
+            .get(&project)
+            .map(Entry::instructions)
+            .ok_or_else(no_project)
     }
 
     async fn find_sign(

@@ -1376,7 +1376,8 @@ async fn a_harness_that_takes_no_system_prompt_gets_the_brief_from_banda_mcp() {
 }
 
 /// A Harness that takes a system prompt reads its Person's words in it,
-/// after Banda's facts and where its Task is (ADR 0165, decision 4).
+/// after Banda's facts and where its Task is, then theirs for its Project
+/// (ADR 0165, decisions 4 and 5).
 #[tokio::test]
 async fn the_persons_words_follow_banda_s_facts_in_the_system_prompt() {
     let root = tempfile::tempdir().unwrap();
@@ -1394,6 +1395,18 @@ async fn the_persons_words_follow_banda_s_facts_in_the_system_prompt() {
     let fake = harnesses_with(&[("FAKE_AGENT_SHELLS", shells.to_str().unwrap())]);
     let agents = Agents::new(fake).config_in(config.clone()).piped(pipe);
     let world = World::new_with(root.path(), agents).await;
+    // Theirs for its Project come after (ADR 0165, decision 5).
+    let set = json!({ "project": world.project, "instructions": "Never push to main." });
+    (world.kernel)
+        .call(
+            world.person(),
+            "projects.update",
+            None,
+            Some(CommandId::new()),
+            set,
+        )
+        .await
+        .unwrap();
     let prompt = || async {
         ask_session(&world, None).await;
         let told: Value = serde_json::from_slice(&std::fs::read(&shells).unwrap()).unwrap();
@@ -1405,7 +1418,10 @@ async fn the_persons_words_follow_banda_s_facts_in_the_system_prompt() {
         told.starts_with("# Banda\n\n## Where this Task is\n\n"),
         "{told}"
     );
-    assert!(told.ends_with("\n## Your Person's words\n\nAnswer in Russian.\n"));
+    assert!(told.ends_with(
+        "\n## Your Person's words\n\nAnswer in Russian.\n\n\
+         ## Your Person's words for this Project\n\nNever push to main.\n"
+    ));
     // How its Agent signs what it publishes is there too, until the file
     // says not.
     assert!(told.contains("Made in [Banda](https://banda.so)"), "{told}");

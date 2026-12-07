@@ -21,6 +21,7 @@ export const DOES = {
   "projects.remove": "act",
   "projects.tools": "read",
   "projects.sign": "read",
+  "projects.instructions": "read",
   "projects.find_sign": "act",
   "projects.copies": "read",
   "projects.copy": "act",

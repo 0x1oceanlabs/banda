@@ -7,8 +7,14 @@
  * "Settings for", whose Projects these are. Archived Projects show only
  * here, where they can come back.
  */
-import { useState } from "react"
-import type { ProjectSummary, UpdateProject } from "@banda/contract"
+import { useCallback, useState } from "react"
+import {
+  WORDS_MOST,
+  type Engine,
+  type ProjectId,
+  type ProjectSummary,
+  type UpdateProject,
+} from "@banda/contract"
 import { Button } from "@banda/ui/components/button"
 import {
   Select,
@@ -21,6 +27,7 @@ import { Spinner } from "@banda/ui/components/spinner"
 import { Switch } from "@banda/ui/components/switch"
 import { useAct } from "@banda/ui/hooks/use-act"
 import { useProjects } from "@banda/ui/hooks/use-projects"
+import { useRead } from "@banda/ui/hooks/use-read"
 import { useFence } from "@banda/ui/hooks/use-status"
 import { ProjectSign } from "@banda/ui/components/project-sign"
 import {
@@ -43,7 +50,7 @@ import { AsideRow } from "../safe/AsideRow"
 import { RemoveProjectDialog, type Removing, removingOf } from "./RemoveProject"
 import type { SectionProps } from "@banda/ui/settings"
 import { Group, RowFrame, Rows } from "@banda/ui/components/setting-row"
-import { Field } from "./SettingRow"
+import { Field, Lines } from "./SettingRow"
 import { SignField, signAbout } from "./SignField"
 import { notNow } from "../trust/not-now"
 import { Soon, TrustCard, type Trusting } from "../trust/TrustCard"
@@ -262,6 +269,18 @@ function Project({ engine, lit, run, runs }: Props) {
             >
               <Switch label={ISOLATED.setting} on={false} disabled />
             </RowFrame>
+            <RowFrame
+              dataKey="instructions"
+              title={WORDS}
+              about="Its Agents read them after yours. For what you say of this Project without writing into its folder; its own CLAUDE.md or AGENTS.md still counts."
+              wide
+            >
+              <Words
+                engine={engine}
+                project={project.id}
+                onCommit={(instructions) => change({ instructions })}
+              />
+            </RowFrame>
           </>
         )}
         <RowFrame
@@ -316,6 +335,41 @@ function Project({ engine, lit, run, runs }: Props) {
         }}
       />
     </>
+  )
+}
+
+/** The row of a Project's words, and their field's name. */
+const WORDS = "Words for its Agents"
+
+/** A Project's words to its Agents (ADR 0165, decision 5), read apart:
+ * its summary, which every list carries, has them not. */
+function Words({
+  engine,
+  project,
+  onCommit,
+}: {
+  engine: Engine
+  project: ProjectId
+  onCommit: (instructions: string) => void
+}) {
+  const read = useCallback(
+    () => engine.call("projects.instructions", { project }),
+    [engine, project]
+  )
+  const words = useRead(read)
+  if (words.state === "loading") return <Spinner />
+  if (words.state === "refused")
+    return <p className="text-meta text-destructive">{words.refusal.message}</p>
+  return (
+    // A Project picked anew reads its words again, and the field goes
+    // while it does.
+    <Lines
+      label={WORDS}
+      shown={words.value}
+      most={WORDS_MOST}
+      placeholder="Nothing yet. As: “The client's repo: never push to main, open a PR to their fork.”"
+      onCommit={onCommit}
+    />
   )
 }
 

@@ -593,7 +593,8 @@ fn command_id(session: &str, id: &Value) -> CommandId {
 /// What `banda mcp` says as its `instructions` (ADR 0165, decision 2):
 /// to a session that took Banda's facts as its system prompt, only what
 /// Banda is; to another, the brief, then what the engine `told` it of the
-/// session's Task in `BANDA_TOLD`: where it is, and its Person's words.
+/// session's Task in `BANDA_TOLD`: where it is, its Person's words and
+/// theirs for its Project.
 fn instructions(prompted: bool, told: Option<String>) -> String {
     if prompted {
         return banda_skill::pointer().to_owned();
