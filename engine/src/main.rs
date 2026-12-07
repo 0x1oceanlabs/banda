@@ -79,6 +79,7 @@ mod devices;
 mod export;
 mod fence;
 mod files;
+mod help;
 mod log;
 mod mcp;
 mod methods;
@@ -120,7 +121,7 @@ struct Cli {
     /// Another machine of hosts.toml, for status, call and follow: this
     /// banda acts there as a device of its own, paired once with `banda
     /// pair`.
-    #[arg(long, global = true, value_name = "MACHINE")]
+    #[arg(long, global = true, value_name = "MACHINE", hide = true)]
     host: Option<String>,
     #[command(subcommand)]
     command: Command,
@@ -143,6 +144,8 @@ enum Command {
         #[arg(long, hide = true)]
         job: bool,
     },
+    /// Starts the engine when it does not run, and says how it runs.
+    ///
     /// Starts the engine as this session's service when it does not run,
     /// as every command that reaches it does, and says how it runs, as
     /// `banda status` does.
@@ -157,6 +160,8 @@ enum Command {
         #[arg(long)]
         with_parent: bool,
     },
+    /// Says whether the engine runs, and who works and who waits on it.
+    ///
     /// Says whether the engine runs, since when, and its build, what this
     /// machine is: its system, and its own name and icon; and who works
     /// and who waits on it; as one JSON line. It starts nothing.
@@ -169,6 +174,8 @@ enum Command {
         #[arg(long, requires = "follow")]
         with_parent: bool,
     },
+    /// Quits Banda: the engine, its Agents and any window open on it.
+    ///
     /// Quits Banda: stops the engine, its Agents, Harnesses and Terminals,
     /// and any window open on it. When Agents are working it asks first.
     Stop {
@@ -176,6 +183,8 @@ enum Command {
         #[arg(long)]
         force: bool,
     },
+    /// Pairs this banda with another machine, for `--host`.
+    ///
     /// Pairs this banda as a device on another machine of hosts.toml, by
     /// your ssh login there, for `banda --host <machine>`.
     Pair { machine: String },
@@ -211,6 +220,8 @@ enum Command {
         #[command(subcommand)]
         what: ProjectCommand,
     },
+    /// This machine's updates: what it runs, and what is ready.
+    ///
     /// This machine's updates (ADR 0119): what it runs, the newest its
     /// channel has, what it takes and what is ready, as one JSON line.
     ///
@@ -246,6 +257,8 @@ enum Command {
         #[arg(long, conflicts_with_all = ["check", "version", "now", "later"])]
         follow: bool,
     },
+    /// Prints what this machine is called and drawn by.
+    ///
     /// Prints what this machine is called and drawn by, as every window
     /// shows it: its name, a tab, and its icon. machine.toml in
     /// ~/.config/banda names it; Settings → Machines writes that.
@@ -254,6 +267,8 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Prints a Project's events, one JSON object per line.
+    ///
     /// Prints a Project's events, one JSON object per line; with
     /// `--machine`, those of the machine's modules, as `harnesses`'.
     Follow {
@@ -274,6 +289,8 @@ enum Command {
         #[arg(long = "kind")]
         kinds: Vec<String>,
     },
+    /// Prints the window's look as JSON.
+    ///
     /// Prints the window's look as JSON: CSS variables from Omarchy's
     /// theme, Hyprland's windows and ~/.config/banda/look.toml, the
     /// sidebar's arrangement from ~/.config/banda/sidebar.toml, and the
@@ -286,12 +303,16 @@ enum Command {
         #[arg(long)]
         follow: bool,
     },
+    /// The Apps installed on this machine from a folder.
+    ///
     /// The Apps installed on this machine from a folder, which a Person's
     /// Agent writes: start a new one, install one, list them, remove one.
     App {
         #[command(subcommand)]
         what: app::AppCommand,
     },
+    /// Prints what an App keeps in a Project, as lines anyone can read.
+    ///
     /// Prints what an App keeps in a Project, as lines anyone can read:
     /// its ledger and its tables' CREATE, its events, then each table a
     /// row a line, each JSON line naming the file of the export it is of.
@@ -325,18 +346,24 @@ enum Command {
         #[command(subcommand)]
         what: BrowserCommand,
     },
+    /// The devices this machine lets in: lists, pairs or removes one.
+    ///
     /// The devices this machine lets in at its door, each by its own key:
     /// lists them, pairs one, or removes one.
     Devices {
         #[command(subcommand)]
         what: devices::DevicesCommand,
     },
+    /// A gateway account's key, kept in this machine's keyring.
+    ///
     /// A gateway account's key, kept in this machine's keyring (ADR 0078,
     /// decision 1).
     Secret {
         #[command(subcommand)]
         what: account::SecretCommand,
     },
+    /// Banda's settings files: checks, reads and changes them.
+    ///
     /// Banda's settings files, in its config folder: `schema` with no
     /// file lists them. Agents and people change them; this checks them,
     /// prints what each may hold, and sets, resets and renames a key.
@@ -344,6 +371,8 @@ enum Command {
         #[command(subcommand)]
         what: SettingsCommand,
     },
+    /// Banda's keys: every action, and a key bound, freed or reset.
+    ///
     /// Banda's keys (ADR 0071): every action with its keys in force and
     /// whose it is, and keys.toml's lines bound, freed and reset after the
     /// look's checks.
@@ -355,6 +384,8 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Runs one of Banda's actions in the window, by its id.
+    ///
     /// Runs one of Banda's actions in the window, by its id, as its key
     /// does: `banda act overview.toggle` shows the Overview. `banda keys`
     /// lists every action, what it takes and the scope it works in: an
@@ -370,6 +401,8 @@ enum Command {
         #[arg(long, value_parser = |json: &str| serde_json::from_str::<banda_look::keys::Args>(json))]
         args: Option<banda_look::keys::Args>,
     },
+    /// Opens Files in Banda's window on a folder.
+    ///
     /// Opens Files in Banda's window on a folder: PATH, or where this
     /// runs; a file opens its folder with it picked. It shows in the
     /// Project whose folder holds it, else in the first one. Run by an
@@ -382,6 +415,8 @@ enum Command {
         #[arg(long)]
         project: Option<ProjectId>,
     },
+    /// Opens the Banda menu in Banda's window.
+    ///
     /// Opens the Banda menu in Banda's window, as Alt+Space does: at its
     /// root, or at ROUTE: `actions` (the key sheet), `views` (the
     /// sidebar's view), `project.add` ("Add Project"), `project.<name>` (a
@@ -389,6 +424,8 @@ enum Command {
     /// `settings.<section>.<row>` (the settings Pane there). Other
     /// words open it with them typed in.
     Menu { route: Option<String> },
+    /// Prints the Banda skill, and its topics.
+    ///
     /// Prints the Banda skill: what an Agent needs to know to work in
     /// Banda and to change it for its Person, then its topics.
     Skill {
@@ -399,6 +436,8 @@ enum Command {
         #[arg(long, conflicts_with = "topic")]
         export: Option<PathBuf>,
     },
+    /// Prints what each module offers, one JSON object per line.
+    ///
     /// Prints what each module offers, one JSON object per line: its
     /// app.toml, its engine part's methods and its window part's
     /// Panes, actions and sources, each action with its keys by level
@@ -409,6 +448,8 @@ enum Command {
         #[arg(long)]
         unstable: bool,
     },
+    /// Lists what Banda can be asked, and says what a method takes.
+    ///
     /// Lists what Banda can be asked with `banda call`, a line a method:
     /// its name, its kind, whether it reads or acts, its tool, and what
     /// it is about. With a module's name, as `agents`, that module's
@@ -423,6 +464,8 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Prints what broke in Banda itself, the newest first.
+    ///
     /// Prints what broke in Banda itself, the newest first, one JSON object
     /// per line: each Problem by its fingerprint, how often and how it broke
     /// the last time.
@@ -430,6 +473,8 @@ enum Command {
         #[command(subcommand)]
         what: Option<ProblemsCommand>,
     },
+    /// Speaks MCP on stdio for an Agent in a Task.
+    ///
     /// Speaks MCP on stdio for an Agent in a Thread: the tools of Banda's
     /// methods, and the Banda skill. The agents module starts it for each
     /// session, with BANDA_TOKEN and BANDA_ENGINE.
@@ -808,10 +853,10 @@ fn parse() -> Cli {
     );
     // clap takes a version that lives as long as the program.
     let version: &'static str = Box::leak(version.into_boxed_str());
-    let matches = Cli::command()
+    let command = Cli::command()
         .display_name(places::app_name())
-        .version(version)
-        .get_matches();
+        .version(version);
+    let matches = help::grouped(command).get_matches();
     Cli::from_arg_matches(&matches).unwrap_or_else(|error| error.exit())
 }
 
