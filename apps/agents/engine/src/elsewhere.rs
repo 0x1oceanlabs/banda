@@ -411,7 +411,7 @@ const HELD: usize = 3;
 
 /// The line a held message's card says under the word Held: its sender's
 /// Task by its title, when it has one, and its words, on one line.
-pub fn held_line(title: &str, text: &str) -> String {
+fn held_line(title: &str, text: &str) -> String {
     let line = match one_line(title) {
         title if title.is_empty() => one_line(text),
         title => format!("{title}: {}", one_line(text)),

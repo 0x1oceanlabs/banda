@@ -161,7 +161,7 @@ pub(crate) fn write(
         plan: None,
         sub: None,
         asker: None,
-        held,
+        held: held.clone(),
         crew: None,
         start: None,
         app: app.clone(),
@@ -185,6 +185,7 @@ pub(crate) fn write(
             start: None,
             app,
             note,
+            held,
         },
     };
     store::insert_item(tx.sql(), thread, &item, None)?;

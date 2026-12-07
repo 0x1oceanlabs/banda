@@ -826,6 +826,10 @@ pub enum Body {
         #[ts(optional)]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         note: Option<String>,
+        /// A held message's line, as `Asking::held` says it.
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        held: Option<String>,
     },
     /// A line from Banda about the Thread, such as a session the
     /// Harness could not continue.

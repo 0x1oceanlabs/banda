@@ -89,7 +89,11 @@ app?: string,
 /**
  * A quiet line under the title: what each answer means.
  */
-note?: string, } | { "kind": "notice", text: string, } | { "kind": "moved", from: string, to: string, how: Moved, } | { "kind": "visual", visual: VisualId, title: string, height: number, 
+note?: string, 
+/**
+ * A held message's line, as `Asking::held` says it.
+ */
+held?: string, } | { "kind": "notice", text: string, } | { "kind": "moved", from: string, to: string, how: Moved, } | { "kind": "visual", visual: VisualId, title: string, height: number, 
 /**
  * How tall the page laid out at each of several widths, as the
  * window found when it showed; none without a window.
