@@ -719,7 +719,9 @@ PR.
   `agents.inbound`, set by `agents.set_inbound`, which only who manages
   the Project calls): `hold`, as when nothing is set, `accept` or
   `refuse`, for every Project not trusted, or for one, whose word goes
-  first and holds once that Project is trusted too. The Question's
+  first and holds once that Project is trusted too. A Project's page in
+  Settings shows and sets both (`pane/src/settings/Inbound.tsx`, in the
+  Window's `project.settings` Slot). The Question's
   third answer, "Let it in, and always from …", sets `accept` for the
   sender's Project, and trusts nothing. A message held for a day with
   no answer is let go (`elsewhere::let_go`, by the clock that wakes a

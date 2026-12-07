@@ -86,7 +86,8 @@ export type DockedProps = {
 
 /** What a Project's page in Settings gives what fills it: the engine of
  * the machine whose Project it is, and the Project, by its id. A filler
- * draws its rows there, each a `RowFrame`, under the Window's own. */
+ * draws its rows there, each a `RowFrame`, after the Project's trust and
+ * isolation and before the words for its Agents. */
 export type ProjectRowsProps = {
   engine: Engine
   project: ProjectId

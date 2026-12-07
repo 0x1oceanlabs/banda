@@ -85,7 +85,7 @@ function Project({ engine, lit, run, runs }: Props) {
   // Only trust the Person said gives a Project's Agents their ssh-agent,
   // and where the fence holds their GitHub token (ADR 0083).
   const fenced = useFence(engine)?.fence === "holds"
-  // The Apps' rows of a Project, under the Window's own.
+  // The Apps' rows of a Project, after its trust and isolation.
   const rows = useSlot("project.settings")
 
   if (listed.state === "loading") return <Spinner />
@@ -273,7 +273,12 @@ function Project({ engine, lit, run, runs }: Props) {
               <Switch label={ISOLATED.setting} on={false} disabled />
             </RowFrame>
             {rows.map(({ id, Fill }) => (
-              <Fill key={id} engine={engine} project={project.id} />
+              // One of its own per Project: what it said of another goes.
+              <Fill
+                key={`${id}:${project.id}`}
+                engine={engine}
+                project={project.id}
+              />
             ))}
             <RowFrame
               dataKey="instructions"
