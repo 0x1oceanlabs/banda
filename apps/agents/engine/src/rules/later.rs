@@ -289,6 +289,7 @@ mod tests {
             plan: None,
             sub: None,
             asker: None,
+            held: None,
             crew: None,
             start: None,
             app: None,

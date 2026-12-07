@@ -374,7 +374,7 @@ radius:
   | | Left | Right |
   |---|---|---|
   | 1 | the mark, the title | the time, in the call's colour |
-  | 2 | a word, **Asks**, **Done**, **Failed** or **Woke**, then what it says | a PR's ✓ or ✗, or the diff in grey |
+  | 2 | a word, **Asks**, **Held**, **Done**, **Failed** or **Woke**, then what it says | a PR's ✓ or ✗, or the diff in grey |
   | 3 | the Project's Sign and name | the machine, the account's Emblem |
 
   The Person may pick two lines or one instead, the same everywhere

@@ -259,9 +259,10 @@ function applied(state: ThreadList, event: Event): ThreadList {
       )
     }
     case "question.asked": {
-      const { item, title, choices, form, plan, asker } = fact.payload
+      const { item, title, choices, form, plan, asker, held } = fact.payload
       // A click answers one with no form and no plan, as the engine lists
-      // it (ADR 0056, decision 3); a sub-agent's says who asks.
+      // it (ADR 0056, decision 3); a sub-agent's says who asks, and a held
+      // message who wrote and what.
       const asking = {
         item,
         title,
@@ -269,6 +270,7 @@ function applied(state: ThreadList, event: Event): ThreadList {
           ? { choices }
           : {}),
         ...(asker ? { asker } : {}),
+        ...(held ? { held } : {}),
       }
       return change(state, event, (thread) =>
         thread.asking.some((asking) => asking.item === item)

@@ -449,6 +449,10 @@ export type Listed = {
   /** What names the sub-agent whose Question calls, its first one's (ADR
    * 0103, decision 33); none for the Agent's own. */
   asker?: string
+  /** Its first Question asks to let in a message from an Agent of a
+   * Project its Person has not trusted (ADR 0166, decision 3): its card
+   * says Held, and `calls` who wrote and what. */
+  heldMessage?: true
   /** What it was last asked to do; its first line shows when nothing calls. */
   said?: string
   /** Who does the work: a Harness's name. */
@@ -568,6 +572,8 @@ export type Call = {
   detail?: string
   /** What names the sub-agent that asks (`Listed.asker`). */
   asker?: string
+  /** It asks to let in a held message (`Listed.heldMessage`). */
+  heldMessage?: true
   /** What answering the call opens. */
   pane: PaneState
   /** The other machine it is on, by its key in `hosts.toml`, as the Window

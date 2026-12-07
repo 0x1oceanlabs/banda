@@ -51,7 +51,9 @@ Evidence: [the research](../research/2026-12-06-agents-talk-to-agents.md).
    machine of the network, not its own Project's alone. The receiving
    Project says what it does with a message from an Agent outside it:
    - `accept`: the message goes into the Task's queue;
-   - `hold`: it waits in the sidebar for the Person's yes or no;
+   - `hold`: it waits in the sidebar for the Person's yes or no: its
+     Task is their turn, its card and notice say **Held**, then the
+     sender's Task and the message (_amended 2026-12-07, as built_);
    - `refuse`: the sender hears "refused" at once.
 
    Default: `accept` from an Agent of a trusted Project, `hold` from any

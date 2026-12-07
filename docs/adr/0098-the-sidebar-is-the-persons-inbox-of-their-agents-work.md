@@ -144,7 +144,8 @@ From the audit (`2-code.md`):
    - **Line 2's word** is neutral: **Asks**, **Done**, **Failed**,
      **Woke**. After it: the question, the done note, why it failed, or
      "You put it off 3h ago" and what was. Failed shows nothing on the
-     right.
+     right. _Amended 2026-12-07 (ADR 0166, decision 3):_ a Question that
+     asks to let in a held message says **Held**, then who wrote and what.
    - **Line 3 names the Project, not the branch**: the branch says
      little at a glance.
    - **A working row** says on line 2 what it does now, from its

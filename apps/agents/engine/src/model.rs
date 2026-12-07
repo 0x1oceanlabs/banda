@@ -1822,6 +1822,12 @@ pub struct Asking {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asker: Option<String>,
+    /// The message it asks to let in, from an Agent of a Project its
+    /// Person has not trusted (ADR 0166, decision 3): its Task's title and
+    /// its words, on one line. The card says it under the word Held.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub held: Option<String>,
 }
 
 /// A Thread's latest turn that began, and where it stands: it runs, or how
@@ -2243,6 +2249,10 @@ pub enum Fact {
         #[ts(optional)]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         asker: Option<String>,
+        /// A held message's line, as `Asking::held` says it.
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        held: Option<String>,
         #[ts(optional)]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         crew: Option<CrewId>,

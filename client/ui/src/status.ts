@@ -345,6 +345,7 @@ export function callsOf(lists: Lists, now = Date.now()): Call[] {
           title: thing.title,
           ...(detail ? { detail } : {}),
           ...(thing.asker ? { asker: thing.asker } : {}),
+          ...(thing.heldMessage ? { heldMessage: true as const } : {}),
           pane: thing.pane,
           ...(thing.host !== undefined && { host: thing.host }),
           since: thing.changed,

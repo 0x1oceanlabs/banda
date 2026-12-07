@@ -2393,7 +2393,11 @@ pub fn asking(sql: &Connection, thread: ThreadId) -> Result<Vec<Asking>, Error> 
                 CASE WHEN json_extract(body, '$.form') IS NULL
                       AND json_extract(body, '$.plan') IS NULL
                      THEN json_extract(body, '$.choices') END,
-                json_extract(body, '$.sub'), json_extract(body, '$.crew')
+                json_extract(body, '$.sub'), json_extract(body, '$.crew'),
+                (SELECT json_extract(held, '$.asked.asker.title')
+                 FROM agents_held WHERE item = agents_items.id),
+                (SELECT json_extract(held, '$.asked.text')
+                 FROM agents_held WHERE item = agents_items.id)
          FROM agents_items
          WHERE thread = ?1 AND {OPEN_QUESTION} ORDER BY rowid"
     ))?;
@@ -2407,6 +2411,10 @@ pub fn asking(sql: &Connection, thread: ThreadId) -> Result<Vec<Asking>, Error> 
             title: row.get::<_, Option<String>>(1)?.unwrap_or_default(),
             choices,
             asker: None,
+            held: (row.get::<_, Option<String>>(6)?).map(|text| {
+                let title = row.get::<_, Option<String>>(5).ok().flatten();
+                crate::elsewhere::held_line(&title.unwrap_or_default(), &text)
+            }),
         };
         let whose = (row.get::<_, Option<SubagentId>>(3)?, row.get(4)?);
         Ok((question, whose))

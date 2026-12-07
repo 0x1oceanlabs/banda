@@ -53,10 +53,10 @@ export function noticeOf(
   }
 }
 
-/** What a call's notice says: its mark's word and, with `detail`, what it
- * said. */
+/** What a call's notice says: its mark's word, or Held for a held
+ * message (ADR 0166, decision 3), and, with `detail`, what it said. */
 function bodyOf(call: Call, detail: boolean): string {
-  const word = MARK_WORDS[call.chime]
+  const word = call.heldMessage ? "Held" : MARK_WORDS[call.chime]
   if (!detail || !call.detail) return word
   return call.asker ? call.detail : `${word} · ${call.detail}`
 }

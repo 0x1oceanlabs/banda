@@ -41,7 +41,7 @@ export type CardView = { group: GroupBy; lines: Card }
 export type Tone = CallColor
 
 /** Line 2's word (decision 8), neutral, in the text's colour. */
-export type Word = "Asks" | "Done" | "Failed" | "Woke" | "Waits on"
+export type Word = "Asks" | "Held" | "Done" | "Failed" | "Woke" | "Waits on"
 
 /** How quiet a card is (decision 3): grey at work, asleep put off or
  * archived. */
@@ -194,7 +194,13 @@ const WORDS: Readonly<Record<Tone, Word>> = {
 /** The word of `listed`'s call at `now`, as its card says it; none for
  * one that calls no one. */
 export function callWordOf(listed: Listed, now: number): Word | undefined {
-  const tone = callColor(lookOf(listed, now).look)
+  return wordOf(listed, callColor(lookOf(listed, now).look))
+}
+
+/** The word of a call of `tone`: a held message's Question says Held
+ * (ADR 0166, decision 3), any other its colour's word. */
+function wordOf(listed: Listed, tone: Tone | undefined): Word | undefined {
+  if (tone === "attention" && listed.heldMessage) return "Held"
   return tone && WORDS[tone]
 }
 
@@ -227,7 +233,7 @@ export function cardOf(input: CardOf): CardModel {
           ? { kind: "works" }
           : saysOf(
               row,
-              stand === "waits_on" ? "Waits on" : tone && WORDS[tone],
+              stand === "waits_on" ? "Waits on" : wordOf(listed, tone),
               // The number its right shows: one pull's alone.
               pulls?.length === 1 ? `#${pulls[0]!.number}` : undefined
             ),
@@ -393,6 +399,7 @@ function saysOf(
   const { calls, said, later } = listed
   switch (word) {
     case "Asks":
+    case "Held":
     case "Done":
       return { kind: "says", word, ...(calls ? { text: calls } : {}) }
     case "Failed":
@@ -561,8 +568,10 @@ const STAND_SAID: Readonly<Record<Stand, string>> = {
  * started it if another Agent did, and that its machine is away.
  */
 export function spokenOf(card: CardModel, now: number): Spoken {
+  // Its call's word as line 2 says it: Held, for a held message.
+  const says = card.lines[1]?.left.find((slot) => slot.kind === "says")
   const word = card.tone
-    ? WORDS[card.tone]
+    ? (says?.kind === "says" && says.word) || WORDS[card.tone]
     : card.byAgent
       ? LATER_BY_AGENT
       : STAND_SAID[card.stand]
