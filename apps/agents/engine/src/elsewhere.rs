@@ -187,16 +187,11 @@ struct Answer {
 /// words, into a Task there is.
 pub async fn write_to(
     call: &Call,
-    project: ProjectId,
-    thread: ThreadId,
+    agent: AgentId,
+    (project, thread): (ProjectId, ThreadId),
     message: Message,
     opener: Opener,
 ) -> Result<Sent, Refusal> {
-    let Participant::Agent(agent) = call.participant() else {
-        return Err(Refusal::invalid(
-            "A Person writes in a Task of another Project from that Project.",
-        ));
-    };
     if !message.images.is_empty() {
         return Err(Refusal::invalid(
             "A message to another Project's Task carries words only.",
