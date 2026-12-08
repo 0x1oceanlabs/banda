@@ -721,11 +721,18 @@ PR.
   is (`from`: its Project and Task, and their name and title as they
   were): the Pane says "Asked by … in <Project>" and opens it there, and
   `read` gives an Agent the same.
-- **To a Task of another Project of this machine** (ADR 0166,
-  `elsewhere.rs`): `send` with `project` beside `task`, words only, into a
-  Task there is. The engine carries it there at once
-  (`ModuleProject::deliver` to `agents.asked`), so a refusal is the
-  Agent's answer. One from a Project its Person has not trusted is
+- **To a Task of another Project** (ADR 0166, `elsewhere.rs`): `send`
+  with `project` beside `task`, words only, into a Task there is. The
+  engine carries it there at once (`ModuleProject::deliver` to
+  `agents.asked`), so a refusal is the Agent's answer. A Project on
+  another machine of the Person's network is reached the same: the
+  kernel brings the message there by the machine's road (ADR 0164,
+  decision 6), and that Project takes the sending machine's word that
+  the sender's Project is trusted. A machine away does not refuse it:
+  the message waits in the outbox (`ask-elsewhere`, replayed after a
+  restart) for ten minutes at most, `send` answers `paused`, and the
+  Agent is told in its Task, as Banda's word, once it was delivered or
+  could not be. One from a Project its Person has not trusted is
   held (decision 3): the Task asks its Person, as an App asks
   (`asks::write`, the Question's `app` is `agents`), in its turn that
   runs or its latest, with who wrote and the start of what; the message
@@ -792,7 +799,7 @@ PR.
   said by `wait.ended` (`waits::task_gone`): such a wait does not move
   with a Task, and the line names the Project it moved to. A waiter its
   Person archived only waits no longer. With `project`, the Task is of
-  another Project of this machine (`elsewhere.rs`): that Project keeps
+  another Project, of this machine or another (`elsewhere.rs`): that Project keeps
   who watches it (`agents.watched`, `agents_watchers`), refusing a
   Project its Person does not trust, and this one keeps the wait as for
   its own, first, and lets it go if that Project refuses. As a turn of the Task ends, or it leaves, the news goes from
