@@ -2,7 +2,7 @@
 import type { DeviceKind } from "./DeviceKind";
 
 /**
- * A device that asks to be paired, as `devices.asking` says it.
+ * A device that asks to be paired, as `network.asking` says it.
  */
 export type Ask = { 
 /**

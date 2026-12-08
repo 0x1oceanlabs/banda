@@ -2,7 +2,7 @@
 
 /**
  * How this machine's door on the tailnet stands, as [`keep`] says it
- * (ADR 0152, decision 4), and `devices.serving` streams.
+ * (ADR 0152, decision 4), and `network.serving` streams.
  */
 export type Serving = { 
 /**

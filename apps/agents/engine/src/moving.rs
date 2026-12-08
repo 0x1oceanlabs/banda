@@ -46,7 +46,7 @@ pub const MOVE: &str = "task.move";
 const KEPT: i64 = 24 * 60 * 60 * 1000;
 
 /// The other machine a Task moves to, as the device that asks learned it
-/// from that machine's `devices.expect`.
+/// from that machine's `network.expect`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "agents/")]
 pub struct There {

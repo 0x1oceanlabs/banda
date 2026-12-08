@@ -6,7 +6,7 @@
  * before the network takes none of it, and is paired by key as before.
  */
 import { type Engine, Refused } from "@banda/contract"
-import type { Listed } from "@banda/contract/devices"
+import type { Listed } from "@banda/contract/network"
 import { problem } from "@banda/ui/lib/words"
 import type { Reached } from "./asking"
 
@@ -156,7 +156,7 @@ export async function besides(
 /**
  * Makes the machine `x` and the machine `home` one network, where they
  * are two: the one that is alone in its network joins the other's, `x`
- * where both are (`devices.admit` there, `devices.join` here), and each
+ * where both are (`network.admit` there, `network.join` here), and each
  * has the other's devices from then on. One admitted before that did not
  * join, as where its answer was lost, joins now. Says whether they are
  * one network now, and what went wrong, with the machine that said it;

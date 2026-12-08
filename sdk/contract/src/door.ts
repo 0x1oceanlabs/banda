@@ -17,7 +17,7 @@
  * this device and allows on one that is theirs there already.
  */
 import type { DeviceFrame } from "./generated/DeviceFrame"
-import type { DeviceKind } from "./generated/devices/DeviceKind"
+import type { DeviceKind } from "./generated/network/DeviceKind"
 import type { DoorFrame } from "./generated/DoorFrame"
 import type { EngineFrame } from "./generated/EngineFrame"
 import { PROTOCOL } from "./generated/PROTOCOL"
@@ -324,7 +324,7 @@ export type Asker = {
   kind: DeviceKind
 }
 
-/** An invitation a machine made (`devices.invite`, ADR 0152, decision
+/** An invitation a machine made (`network.invite`, ADR 0152, decision
  * 3), as its link carries it. */
 export type Invited = {
   /** The host key of the machine that made it: the door is held to it
@@ -335,7 +335,7 @@ export type Invited = {
 }
 
 /** The invitation a link's fragment carries, `#<host key>.<secret>`
- * (`devices.invite`); none where it has no fragment, and `"cut"` where
+ * (`network.invite`); none where it has no fragment, and `"cut"` where
  * it has one that is no invitation, as a link cut short. */
 export function invitedIn(fragment: string): Invited | "cut" | undefined {
   if (fragment === "" || fragment === "#") return undefined

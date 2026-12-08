@@ -201,6 +201,19 @@ proposed them.
   engine from before this refuses, and is asked again at the next
   round. The window still carries the log too.
 
+- _2026-12-08 (#2313, step 3, the module's name):_ the module is
+  `network`: its id, its folder `platform/network`, its crate, its
+  methods `network.*` and its types in the contract. It says it was
+  `devices` (`was`, ADR 0085, decision 12), so its methods answer by
+  `devices.*` too, and what a log holds under `devices` reads as its
+  own; Roma chose that over ADR 0138's renaming at once. What asks
+  another build than its own still asks by `devices.*`: the window,
+  the CLI, a Task's move and the machines' meeting, so a build from
+  after this works with an engine from before it, its own while that
+  waits to restart too (ADR 0119, decision 6). The contract's
+  `Methods` types both names. They ask by `network.*` once the
+  machines have this build, with `banda network …` (step 4).
+
 ## Not decided here
 
 - How a machine that joins a network keeps what its own store recorded

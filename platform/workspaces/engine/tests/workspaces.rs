@@ -74,7 +74,7 @@ struct Devices;
 #[async_trait::async_trait]
 impl Module for Devices {
     fn name(&self) -> &'static str {
-        "devices"
+        "network"
     }
 
     fn scope(&self) -> Scope {
@@ -2674,7 +2674,7 @@ async fn an_arrangement_that_cannot_be_read_keeps_no_agents_pane_from_the_rest()
 /// Removes `device`, as the devices say it, and waits until the
 /// workspaces heard: a device removed after it, they hear after it.
 async fn removed(machine: &Machine, device: &Value) {
-    let remove = |device: &Value| machine.command("devices.remove", json!({ "device": device }));
+    let remove = |device: &Value| machine.command("network.remove", json!({ "device": device }));
     remove(device).await.unwrap();
     // The workspaces hear in the log's order, so once a device with an
     // arrangement, removed after it, has none, they heard this one too.

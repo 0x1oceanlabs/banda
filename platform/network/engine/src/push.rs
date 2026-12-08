@@ -6,7 +6,7 @@
 //! push service's address for it, the two keys its browser made, and the
 //! key a push to it is signed with. This machine keeps them in
 //! `push.json` in the engine's state, by device, and says them to no one:
-//! `devices.list` has none of it.
+//! `network.list` has none of it.
 //!
 //! What is pushed is sealed to the device's keys (RFC 8291, `aes128gcm`),
 //! so the push service carries a blob; and the request is signed with the
@@ -45,7 +45,7 @@ const MOST: usize = 4096;
 
 /// Where a device's pushes go, as its browser's `PushSubscription` says.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize, JsonSchema, TS)]
-#[ts(export, export_to = "devices/")]
+#[ts(export, export_to = "network/")]
 pub struct Subscription {
     /// The push service's address for this device, `https://…`.
     pub endpoint: String,
@@ -65,7 +65,7 @@ pub struct Subscription {
 
 /// What a push says, as the device's service worker reads it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
-#[ts(export, export_to = "devices/")]
+#[ts(export, export_to = "network/")]
 pub struct Pushed {
     pub title: String,
     /// The line under the title.

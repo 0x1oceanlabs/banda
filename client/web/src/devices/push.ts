@@ -14,7 +14,7 @@
  * page pushes only once it is on the Home Screen (`home`).
  */
 import { base64url, bytesOf, type Engine } from "@banda/contract"
-import type { Subscription } from "@banda/contract/devices"
+import type { Subscription } from "@banda/contract/network"
 import { Store } from "@banda/core"
 import { useStore } from "@banda/core/react"
 import { device } from "../boot"

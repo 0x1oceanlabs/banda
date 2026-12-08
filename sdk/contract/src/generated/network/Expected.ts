@@ -2,7 +2,7 @@
 import type { Guest } from "./Guest";
 
 /**
- * What `devices.expect` answers: how the machine it expects comes in.
+ * What `network.expect` answers: how the machine it expects comes in.
  */
 export type Expected = { 
 /**

@@ -14,7 +14,6 @@ use banda_agents::{Agents, Pipe};
 use banda_apps::Apps;
 use banda_browser::Browser;
 use banda_bytes::Bytes;
-use banda_devices::{DevicesModule, Paired};
 use banda_files::Files;
 use banda_git::Git;
 use banda_harnesses::{Harnesses, HarnessesModule};
@@ -24,6 +23,7 @@ use banda_kernel::{Hands, KernelBuilder, Method, Working};
 use banda_keys::KeysModule;
 use banda_look::module::LookModule;
 use banda_machines::{Machine, Machines};
+use banda_network::{NetworkModule, Paired};
 use banda_problems::Problems;
 use banda_pulls::Pulls;
 use banda_screen::Screen;
@@ -92,7 +92,7 @@ pub struct HostContext<'a> {
     /// installed Apps it serves, which the engine takes as modules too.
     pub apps: &'a Apps,
     /// This machine's host key and the devices it paired, which the
-    /// engine's door asks and the devices module changes (ADR 0124).
+    /// engine's door asks and the network module changes (ADR 0124).
     pub devices: &'a Paired,
     /// The Node this host runs what Banda carries on, when it has one:
     /// the adapters, an App's worker and the browser's driver.
@@ -274,8 +274,8 @@ mod build {
         })
     }
 
-    pub fn devices(host: &HostContext<'_>) -> DevicesModule {
-        DevicesModule::new(host.devices.clone(), crate::places::served_port())
+    pub fn network(host: &HostContext<'_>) -> NetworkModule {
+        NetworkModule::new(host.devices.clone(), crate::places::served_port())
     }
 
     /// Banda's settings are the settings Pane's to write (ADR 0073,
@@ -894,9 +894,14 @@ mod tests {
              * part's, in the list of Apps (ADR 0062, decision 11). */\n\
              export type Methods = ",
         );
+        // A part answers by the ids it had before too (ADR 0085,
+        // decision 12), so a window from before a rename still types.
         let prefixed: Vec<String> = parts
             .iter()
-            .map(|(id, ts, _)| format!("Prefixed<\"{id}\", {ts}>"))
+            .flat_map(|(id, ts, _)| {
+                let ids = std::iter::once((*id).to_owned()).chain(crate::modules::was(id));
+                ids.map(move |id| format!("Prefixed<\"{id}\", {ts}>"))
+            })
             .collect();
         text.push_str(&prefixed.join(" &\n  "));
         text.push('\n');
@@ -959,7 +964,11 @@ mod tests {
                 Does::Read => "read",
                 Does::Act => "act",
             };
-            text.push_str(&format!("  \"{name}\": \"{does}\",\n"));
+            // By the ids its part had before too, as it answers by them.
+            let (prefix, rest) = name.split_once('.').unwrap();
+            for id in std::iter::once(prefix.to_owned()).chain(crate::modules::was(prefix)) {
+                text.push_str(&format!("  \"{id}.{rest}\": \"{does}\",\n"));
+            }
         }
         text.push_str("} as const satisfies { readonly [M in keyof Methods]: Does }\n");
         text
@@ -989,39 +998,39 @@ mod tests {
                 "it says what a Project's terminals call for, in their programs' words",
             ),
             ("apps.export", "it reads what an App keeps in a Project"),
+            ("harnesses.account", "it asks a Harness who is signed in"),
             (
-                "devices.list",
+                "network.list",
                 "it lists the devices, which only the Person may see",
             ),
             (
-                "devices.log",
+                "network.log",
                 "it reads the network's log, for the Person alone to hand to another machine",
             ),
             (
-                "devices.asking",
+                "network.asking",
                 "it says which devices ask to be paired, for the Person alone",
             ),
             (
-                "devices.serving",
+                "network.serving",
                 "it says where this machine is reached on the tailnet, for the Person alone",
             ),
             (
-                "devices.nearby",
+                "network.nearby",
                 "it says which machines of the tailnet answer as Banda, for the Person alone",
             ),
             (
-                "devices.machines",
+                "network.machines",
                 "it says where a device is let in besides, for the Person alone",
             ),
             (
-                "devices.front",
+                "network.front",
                 "it says a device's Person looks at Banda there, for the Person alone",
             ),
             (
-                "devices.elsewhere",
+                "network.elsewhere",
                 "it says whether the Person looks at Banda on another device, for the Person alone",
             ),
-            ("harnesses.account", "it asks a Harness who is signed in"),
         ];
         let mut read_by_mark = Vec::new();
         for (name, method) in every_method() {
@@ -1329,27 +1338,27 @@ mod tests {
                 Persons,
                 "who and what comes in at this machine's door is the Person's",
                 &[
-                    "devices.add",
-                    "devices.remove",
-                    "devices.admit",
-                    "devices.join",
-                    "devices.remove_machine",
-                    "devices.allow",
-                    "devices.refuse",
-                    "devices.invite",
-                    "devices.hand",
-                    "devices.expect",
+                    "network.add",
+                    "network.remove",
+                    "network.admit",
+                    "network.join",
+                    "network.remove_machine",
+                    "network.allow",
+                    "network.refuse",
+                    "network.invite",
+                    "network.hand",
+                    "network.expect",
                 ],
             ),
             (
                 Windows,
                 "said by another of the Person's machines or devices for itself, at this machine's door",
                 &[
-                    "devices.take",
-                    "devices.meet",
-                    "devices.leave",
-                    "devices.push_to",
-                    "devices.push_try",
+                    "network.take",
+                    "network.meet",
+                    "network.leave",
+                    "network.push_to",
+                    "network.push_try",
                 ],
             ),
             (
@@ -1501,12 +1510,12 @@ mod tests {
                 "it puts the folder's work the Task goes on with here, before the Task",
             ),
             (
-                "devices.meet",
+                "network.meet",
                 "a machine of this network shares the network's log (ADR 0164, decision 6): \
                  the method refuses every guest that is no such machine",
             ),
             (
-                "devices.leave",
+                "network.leave",
                 "it says its move ended, so this machine expects it no more",
             ),
         ];

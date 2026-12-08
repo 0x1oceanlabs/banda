@@ -37,13 +37,13 @@ use crate::run::{self, Before, Left, Run};
 use crate::service::{self, app, launchd, unit_file};
 use crate::{Failure, build_id, parent};
 use banda_agents::Pipe;
-use banda_devices::Paired;
 use banda_harnesses::Harnesses;
 use banda_harnesses::carried::{Carried, Here, Node};
 use banda_kernel::api::{self, OwnerSecret};
 use banda_kernel::devices;
 use banda_kernel::{Hands, Kernel, PROTOCOL, Working};
 use banda_machines::Machine;
+use banda_network::Paired;
 use banda_updates::restart::{Moves, Restart};
 use futures::FutureExt as _;
 use std::fs::{File, TryLockError};
@@ -369,7 +369,7 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
 
     // And the network's log goes between its machines themselves (ADR
     // 0164, decision 6).
-    banda_devices::meeting::keep(
+    banda_network::meeting::keep(
         paired.clone(),
         std::sync::Arc::new(crate::meet::Doors(paired.clone())),
     );
@@ -512,14 +512,14 @@ async fn listen_at_door(asked: u16, last: Option<u16>) -> Result<tokio::net::Tcp
 /// as far as the door reads it too. The window's page reads the name from
 /// this line before it has paired (`machineAtDoor`, in
 /// `client/web/src/boot/browser.ts`), and another machine's engine
-/// finds this one near by it (`devices.nearby`): its shape is theirs too
-/// (`banda_devices::door_line`).
+/// finds this one near by it (`network.nearby`): its shape is theirs too
+/// (`banda_network::door_line`).
 fn door_says(
     machine: &Machine,
     paired: &Paired,
 ) -> impl Fn() -> std::future::Ready<String> + Clone + use<> {
     let (named, host_key) = (machine.named(), paired.host_key_text());
-    move || std::future::ready(banda_devices::door_line(&named.borrow().name, &host_key))
+    move || std::future::ready(banda_network::door_line(&named.borrow().name, &host_key))
 }
 
 /// The unit this engine's holder of terminals runs as: one of its own

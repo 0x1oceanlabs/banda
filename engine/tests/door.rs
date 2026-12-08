@@ -284,6 +284,12 @@ async fn a_window_pairs_itself_and_comes_in_at_the_door_until_it_is_removed() {
     // console: by the machine's name, from Banda's window's origin.
     let listed = engine.banda(&["devices", "list"]);
     assert_eq!(listed["ok"]["host_key"], host_key.as_str());
+    // The module was `devices` before it was the network (ADR 0164): a
+    // window, a CLI or a machine from before still asks by that name.
+    for method in ["network.list", "devices.list"] {
+        let asked = engine.banda(&["call", method]);
+        assert_eq!(asked["ok"]["host_key"], host_key.as_str(), "{method}");
+    }
     // `banda status` says where the door is, and whose.
     let status = engine.banda(&["status"]);
     assert_eq!(status["door"], engine.running["door"]);
@@ -323,7 +329,7 @@ async fn a_window_pairs_itself_and_comes_in_at_the_door_until_it_is_removed() {
             .verify(proved.as_bytes(), &sig)
             .is_ok()
     );
-    let call = json!({ "type": "call", "id": 1, "method": "devices.list" });
+    let call = json!({ "type": "call", "id": 1, "method": "network.list" });
     say(&mut socket, call).await;
     assert_eq!(
         next(&mut socket).await["ok"]["devices"][0]["id"],
@@ -655,7 +661,7 @@ async fn a_device_with_an_invitation_is_paired_with_no_one_asked_and_no_second_o
     let made = called(
         &mut session,
         json!({
-            "type": "call", "id": 1, "method": "devices.invite",
+            "type": "call", "id": 1, "method": "network.invite",
             "command": banda_kernel::CommandId::new(), "params": {},
         }),
     )
@@ -773,7 +779,7 @@ fn the_cli_pairs_by_its_ssh_login_and_acts_on_another_machine_as_a_device_of_its
     assert!(ok, "{status} {erred}");
     assert_eq!(status["running"], true);
     assert_eq!(status["protocol"], PROTOCOL);
-    let (ok, listed, erred) = mine(&["--host", "arc", "call", "devices.list"]);
+    let (ok, listed, erred) = mine(&["--host", "arc", "call", "network.list"]);
     assert!(ok, "{listed} {erred}");
     assert_eq!(listed["ok"]["host_key"], arc.host_key());
     // No engine was started here, and what is this machine's alone is
@@ -787,14 +793,14 @@ fn the_cli_pairs_by_its_ssh_login_and_acts_on_another_machine_as_a_device_of_its
     let kept = here.path().join("state/cli-hosts.json");
     let was = std::fs::read_to_string(&kept).unwrap();
     std::fs::write(&kept, was.replace(arc.host_key(), &public(&key()))).unwrap();
-    let (ok, refused, _) = mine(&["--host", "arc", "call", "devices.list"]);
+    let (ok, refused, _) = mine(&["--host", "arc", "call", "network.list"]);
     assert!(!ok);
     assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
     std::fs::write(&kept, was).unwrap();
 
     // Removed there, it is let in no more.
     arc.banda(&["devices", "remove", device["id"].as_str().unwrap()]);
-    let (ok, refused, erred) = mine(&["--host", "arc", "call", "devices.list"]);
+    let (ok, refused, erred) = mine(&["--host", "arc", "call", "network.list"]);
     assert!(!ok);
     // With what the CLI said beside: this failed with no refusal at all,
     // and nothing told why (#2461).
@@ -817,7 +823,7 @@ async fn a_machine_the_person_expects_comes_in_by_its_host_key_for_one_move_and_
     // key: it answers the device arc is here, and how its door is found.
     let arc = key();
     let params = json!({ "key": public(&arc), "name": "arc", "project": project });
-    let expected = engine.banda(&["call", "devices.expect", "--params", &params.to_string()]);
+    let expected = engine.banda(&["call", "network.expect", "--params", &params.to_string()]);
     let guest = &expected["ok"]["guest"];
     assert_eq!(expected["ok"]["host_key"], engine.host_key());
     assert_eq!(guest["name"], "arc");
@@ -848,8 +854,8 @@ async fn a_machine_the_person_expects_comes_in_by_its_host_key_for_one_move_and_
     for (method, params) in [
         ("agents.send", json!({ "text": "hello" })),
         ("agents.packed", json!({ "move": "none", "at": 0 })),
-        ("devices.list", json!({})),
-        ("devices.expect", params.clone()),
+        ("network.list", json!({})),
+        ("network.expect", params.clone()),
         ("projects.list", json!({})),
     ] {
         let call = json!({
@@ -872,7 +878,7 @@ async fn a_machine_the_person_expects_comes_in_by_its_host_key_for_one_move_and_
     // Its move ended: it says so, its session ends, and this machine
     // expects it no more.
     let leave = json!({
-        "type": "call", "id": 4, "method": "devices.leave", "command": command(),
+        "type": "call", "id": 4, "method": "network.leave", "command": command(),
     });
     say(&mut socket, leave).await;
     let (mut left, mut goodbye) = (false, false);
@@ -891,7 +897,7 @@ async fn a_machine_the_person_expects_comes_in_by_its_host_key_for_one_move_and_
 
     // Expected again, the Person removes it by its name from the
     // console, as a device.
-    let again = engine.banda(&["call", "devices.expect", "--params", &params.to_string()]);
+    let again = engine.banda(&["call", "network.expect", "--params", &params.to_string()]);
     let guest = &again["ok"]["guest"];
     let (mut socket, welcome) = come_in_from(engine.door(), &guest["id"], &arc, None).await;
     assert_eq!(welcome["type"], "welcome", "{welcome}");
@@ -929,8 +935,8 @@ async fn a_machine_admitted_to_a_network_lets_its_devices_in_and_a_removal_holds
     // arc admits the Mac by its host key, the Mac joins by arc's log, and
     // arc takes what the Mac had: one network.
     let admit = json!({ "host_key": mac.host_key(), "name": "m1pro" });
-    let log = call(&arc, "devices.admit", admit);
-    let joined = call(&mac, "devices.join", json!({ "entries": log["ok"] }));
+    let log = call(&arc, "network.admit", admit);
+    let joined = call(&mac, "network.join", json!({ "entries": log["ok"] }));
     assert_eq!(
         joined["ok"]["entries"].as_array().unwrap().len(),
         3,
@@ -938,7 +944,7 @@ async fn a_machine_admitted_to_a_network_lets_its_devices_in_and_a_removal_holds
     );
     let taken = call(
         &arc,
-        "devices.take",
+        "network.take",
         json!({ "entries": joined["ok"]["entries"] }),
     );
     assert_eq!(taken["ok"], joined["ok"]["entries"]);
@@ -960,7 +966,7 @@ async fn a_machine_admitted_to_a_network_lets_its_devices_in_and_a_removal_holds
     // arc first, and the Mac as the machine that answers.
     {
         let (mut hears, _) = come_in_from(mac.door(), &device, &phone, None).await;
-        let members = json!({ "type": "stream", "id": 1, "method": "devices.members" });
+        let members = json!({ "type": "stream", "id": 1, "method": "network.members" });
         let opened = called(&mut hears, members).await;
         assert_eq!(opened["ok"]["stream"], 1, "{opened}");
         let said = next(&mut hears).await.to_string();
@@ -973,8 +979,8 @@ async fn a_machine_admitted_to_a_network_lets_its_devices_in_and_a_removal_holds
     // Removed on arc, it is let in at the Mac no more once the Mac has
     // the entry: its session there ends at once.
     arc.banda(&["devices", "remove", device.as_str().unwrap()]);
-    let log = arc.banda(&["call", "devices.log"]);
-    call(&mac, "devices.take", json!({ "entries": log["ok"] }));
+    let log = arc.banda(&["call", "network.log"]);
+    call(&mac, "network.take", json!({ "entries": log["ok"] }));
     let goodbye = next(&mut socket).await;
     assert_eq!(goodbye["reason"]["code"], "revoked", "{goodbye}");
     let (_, after) = come_in_from(mac.door(), &device, &phone, None).await;
@@ -982,9 +988,9 @@ async fn a_machine_admitted_to_a_network_lets_its_devices_in_and_a_removal_holds
 
     // The Mac removed from the network keeps none of it.
     let gone = json!({ "host_key": mac.host_key() });
-    call(&arc, "devices.remove_machine", gone);
-    let log = arc.banda(&["call", "devices.log"]);
-    call(&mac, "devices.take", json!({ "entries": log["ok"] }));
+    call(&arc, "network.remove_machine", gone);
+    let log = arc.banda(&["call", "network.log"]);
+    call(&mac, "network.take", json!({ "entries": log["ok"] }));
     let listed = mac.banda(&["devices", "list"]);
     assert_eq!(
         listed["ok"]["machines"].as_array().unwrap().len(),
@@ -1008,7 +1014,7 @@ async fn a_machine_of_the_network_comes_in_by_its_host_key_to_share_the_log_and_
     let command = banda_kernel::CommandId::new;
     let meet = |id: u64, entries: &Value| {
         json!({
-            "type": "call", "id": id, "method": "devices.meet",
+            "type": "call", "id": id, "method": "network.meet",
             "params": { "entries": entries },
         })
     };
@@ -1023,7 +1029,7 @@ async fn a_machine_of_the_network_comes_in_by_its_host_key_to_share_the_log_and_
     // Admitted to the network, it comes in by its host key, from no
     // page: it says the log it has, and is answered arc's.
     let log = call(
-        "devices.admit",
+        "network.admit",
         json!({ "host_key": public(&mac), "name": "m1pro" }),
     );
     let (mut socket, welcome) = come_in_from(arc.door(), &at_door, &mac, None).await;
@@ -1038,11 +1044,11 @@ async fn a_machine_of_the_network_comes_in_by_its_host_key_to_share_the_log_and_
     // Nothing else reaches it, though the Person may: it lists no
     // device, admits no machine, reads no Project and hears no log.
     for (method, params) in [
-        ("devices.list", json!({})),
-        ("devices.log", json!({})),
-        ("devices.take", json!({ "entries": log["ok"] })),
+        ("network.list", json!({})),
+        ("network.log", json!({})),
+        ("network.take", json!({ "entries": log["ok"] })),
         (
-            "devices.admit",
+            "network.admit",
             json!({ "host_key": public(&key()), "name": "other" }),
         ),
         ("projects.list", json!({})),
@@ -1056,7 +1062,7 @@ async fn a_machine_of_the_network_comes_in_by_its_host_key_to_share_the_log_and_
     }
     // It is no machine arc expects for a move.
     let leave = json!({
-        "type": "call", "id": 3, "method": "devices.leave", "command": command(),
+        "type": "call", "id": 3, "method": "network.leave", "command": command(),
     });
     let refused = called(&mut socket, leave).await;
     assert_eq!(refused["error"]["code"], "invalid", "{refused}");
@@ -1066,12 +1072,12 @@ async fn a_machine_of_the_network_comes_in_by_its_host_key_to_share_the_log_and_
     let made = call("projects.create", json!({ "name": "Work" }));
     let other = key();
     let expect = json!({ "key": public(&other), "name": "box", "project": made["ok"]["id"] });
-    let guest = call("devices.expect", expect)["ok"]["guest"]["id"].clone();
+    let guest = call("network.expect", expect)["ok"]["guest"]["id"].clone();
     let (mut moving, welcome) = come_in_from(arc.door(), &guest, &other, None).await;
     assert_eq!(welcome["type"], "welcome", "{welcome}");
     let refused = called(&mut moving, meet(1, &log["ok"])).await;
     assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
-    // Nor does a device, which carries the log by `devices.take`.
+    // Nor does a device, which carries the log by `network.take`.
     let phone = key();
     let added = arc.banda(&[
         "devices",
@@ -1090,7 +1096,7 @@ async fn a_machine_of_the_network_comes_in_by_its_host_key_to_share_the_log_and_
 
     // Removed from the network, it comes in no more.
     call(
-        "devices.remove_machine",
+        "network.remove_machine",
         json!({ "host_key": public(&mac) }),
     );
     let (_, after) = come_in_from(arc.door(), &at_door, &mac, None).await;
@@ -1139,11 +1145,11 @@ async fn a_machine_answers_the_logins_its_networks_other_machines_hold_and_it_la
 
     // One network: each says its logins in the log they share.
     let admit = json!({ "host_key": mac.host_key(), "name": "m1pro" });
-    let log = call(&arc, "devices.admit", admit);
-    let joined = call(&mac, "devices.join", json!({ "entries": log["ok"] }));
+    let log = call(&arc, "network.admit", admit);
+    let joined = call(&mac, "network.join", json!({ "entries": log["ok"] }));
     call(
         &arc,
-        "devices.take",
+        "network.take",
         json!({ "entries": joined["ok"]["entries"] }),
     );
 
@@ -1160,8 +1166,8 @@ async fn a_machine_answers_the_logins_its_networks_other_machines_hold_and_it_la
     assert_eq!(found[0]["login"]["email"], "home@example.com", "{found}");
     assert_eq!(found[0]["name"], "HOME", "{found}");
     assert_eq!(found[0]["on"], json!(["m1pro"]), "{found}");
-    let log = arc.banda(&["call", "devices.log"]);
-    call(&mac, "devices.take", json!({ "entries": log["ok"] }));
+    let log = arc.banda(&["call", "network.log"]);
+    call(&mac, "network.take", json!({ "entries": log["ok"] }));
     assert_eq!(elsewhere(&mac), json!([]));
     // Under each Account of the Mac's, where else its login is held:
     // `work` on arc too, `home` not.
@@ -1190,7 +1196,7 @@ async fn a_machine_answers_the_logins_its_networks_other_machines_hold_and_it_la
         "{machines}"
     );
     // No token, folder or end travels in the log.
-    let log = arc.banda(&["call", "devices.log"]).to_string();
+    let log = arc.banda(&["call", "network.log"]).to_string();
     for secret in ["refresh-", "test", "claude-home", "ends"] {
         assert!(!log.contains(secret), "{secret} in {log}");
     }

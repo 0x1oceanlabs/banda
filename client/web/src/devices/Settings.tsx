@@ -15,7 +15,7 @@
  * a push to try it by, from the machine shown.
  */
 import { useCallback, useEffect, useState } from "react"
-import type { Guest, PairedDevice } from "@banda/contract/devices"
+import type { Guest, PairedDevice } from "@banda/contract/network"
 import { Button } from "@banda/ui/components/button"
 import {
   Dialog,

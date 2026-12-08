@@ -462,8 +462,19 @@ mod tests {
             let text = text.split("#[cfg(test)]").next().unwrap_or_default();
             // Every other piece between quotes is a string's: a method
             // named whole, as a call names it.
+            // By an id its part had before too, as a machine from before
+            // the rename is asked.
+            let is = |said: &str, known: &str| {
+                let (Some((id, rest)), Some((now, method))) =
+                    (said.split_once('.'), known.split_once('.'))
+                else {
+                    return false;
+                };
+                rest == method
+                    && (id == now || crate::modules::was(now).iter().any(|was| was == id))
+            };
             let mut named: Vec<&str> = (text.split('"').skip(1).step_by(2))
-                .filter(|said| known.iter().any(|known| known.method == *said))
+                .filter(|said| known.iter().any(|known| is(said, &known.method)))
                 .collect();
             named.sort();
             named.dedup();

@@ -2,7 +2,7 @@
 import type { DeviceId } from "../DeviceId";
 
 /**
- * An invitation that let a device in, as `devices.list` says it.
+ * An invitation that let a device in, as `network.list` says it.
  */
 export type Used = { 
 /**

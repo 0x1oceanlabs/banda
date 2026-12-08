@@ -23,7 +23,7 @@ import {
   useSyncExternalStore,
 } from "react"
 import type { Engine, ProjectId } from "@banda/contract"
-import type { Serving } from "@banda/contract/devices"
+import type { Serving } from "@banda/contract/network"
 import type { MachineIcon as Icon, Named } from "@banda/contract/machines"
 import { tomlOf } from "@banda/contract/settings"
 import { Button } from "@banda/ui/components/button"
@@ -1221,7 +1221,7 @@ function PluggedIn({
 /**
  * "Reach this machine from your other devices" (ADR 0152, decision 4),
  * for this machine or in another machine's `row`: how its door on the
- * tailnet stands, as its engine streams it (`devices.serving`), turned
+ * tailnet stands, as its engine streams it (`network.serving`), turned
  * through `onTurn`, which writes `serve-door` there. While the machine is
  * not live, or has not said, it takes no click.
  */

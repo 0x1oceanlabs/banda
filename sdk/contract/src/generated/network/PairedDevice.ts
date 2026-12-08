@@ -4,7 +4,7 @@ import type { DeviceKind } from "./DeviceKind";
 import type { Machine } from "./Machine";
 
 /**
- * A device as this machine keeps it, and as `devices.list` says it.
+ * A device as this machine keeps it, and as `network.list` says it.
  */
 export type PairedDevice = { id: DeviceId, 
 /**
@@ -45,6 +45,6 @@ invited?: boolean,
 removed_at?: number, 
 /**
  * The other machines it was let in on with this one, for it to reach
- * them from here; none until a window hands them (`devices.hand`).
+ * them from here; none until a window hands them (`network.hand`).
  */
 machines?: Array<Machine>, };

@@ -2,7 +2,7 @@
 import type { DeviceId } from "../DeviceId";
 
 /**
- * What `devices.invite` answers: an invitation, as the Person hands it
+ * What `network.invite` answers: an invitation, as the Person hands it
  * to the device it is for.
  */
 export type Invitation = { 
@@ -16,7 +16,7 @@ secret: string,
  */
 host_key: string, 
 /**
- * What `devices.list` tells it by, as it says which device it let
+ * What `network.list` tells it by, as it says which device it let
  * in (`invited`): no secret. None from an engine before it said so.
  */
 id?: string, 

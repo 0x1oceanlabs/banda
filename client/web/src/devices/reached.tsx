@@ -4,7 +4,7 @@
  */
 import { useContext, useMemo } from "react"
 import type { Engine } from "@banda/contract"
-import type { DeviceKind } from "@banda/contract/devices"
+import type { DeviceKind } from "@banda/contract/network"
 import { THIS_COMPUTER } from "@banda/ui/lib/outside"
 import type { KeptHosts } from "@banda/core"
 import {

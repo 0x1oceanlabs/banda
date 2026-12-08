@@ -2,7 +2,7 @@
 import type { ProjectId } from "../ProjectId";
 
 /**
- * The machine `devices.expect` is asked to expect.
+ * The machine `network.expect` is asked to expect.
  */
 export type Expect = { 
 /**

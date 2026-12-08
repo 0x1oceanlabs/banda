@@ -9,11 +9,11 @@ import type { PullsMethods } from "./pulls/PullsMethods"
 import type { TerminalMethods } from "./terminal/TerminalMethods"
 import type { AppsMethods } from "./apps/AppsMethods"
 import type { BytesMethods } from "./bytes/BytesMethods"
-import type { DevicesMethods } from "./devices/DevicesMethods"
 import type { HarnessesMethods } from "./harnesses/HarnessesMethods"
 import type { KeysMethods } from "./keys/KeysMethods"
 import type { LookMethods } from "./look/LookMethods"
 import type { MachinesMethods } from "./machines/MachinesMethods"
+import type { NetworkMethods } from "./network/NetworkMethods"
 import type { ProblemsMethods } from "./problems/ProblemsMethods"
 import type { ScreenMethods } from "./screen/ScreenMethods"
 import type { SharingMethods } from "./sharing/SharingMethods"
@@ -37,11 +37,12 @@ export type Methods = Prefixed<"projects", ProjectsMethods> &
   Prefixed<"terminal", TerminalMethods> &
   Prefixed<"apps", AppsMethods> &
   Prefixed<"bytes", BytesMethods> &
-  Prefixed<"devices", DevicesMethods> &
   Prefixed<"harnesses", HarnessesMethods> &
   Prefixed<"keys", KeysMethods> &
   Prefixed<"look", LookMethods> &
   Prefixed<"machines", MachinesMethods> &
+  Prefixed<"network", NetworkMethods> &
+  Prefixed<"devices", NetworkMethods> &
   Prefixed<"problems", ProblemsMethods> &
   Prefixed<"screen", ScreenMethods> &
   Prefixed<"sharing", SharingMethods> &

@@ -13,7 +13,7 @@ import type {
   Listed,
   Machine,
   PairedDevice,
-} from "@banda/contract/devices"
+} from "@banda/contract/network"
 import { problem, short } from "@banda/ui/lib/words"
 import { share, unite } from "./network"
 
@@ -139,7 +139,7 @@ async function doorsOf(
 
 /**
  * Hands a device, on each machine it `joined`, the others of them, which
- * that machine keeps beside what it was handed before (`devices.hand`).
+ * that machine keeps beside what it was handed before (`network.hand`).
  * `doors` is where each machine is reached, asked of `joined` when not
  * given; one that says no door, or does not answer, is handed to none.
  * One that does not take the list, as an engine from before it, keeps

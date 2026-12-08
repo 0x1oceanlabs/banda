@@ -379,7 +379,7 @@ mod tests {
     }
 
     #[test]
-    fn a_clone_from_a_network_is_foreign_unless_the_persons_account_owns_it() {
+    fn a_clone_from_another_host_is_foreign_unless_the_persons_account_owns_it() {
         let dir = tempfile::tempdir().unwrap();
         let theirs = "https://github.com/someone/tool.git";
         repo(dir.path(), Some(theirs), &[("origin", theirs)]);

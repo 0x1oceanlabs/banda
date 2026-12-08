@@ -12,7 +12,7 @@ use ts_rs::TS;
 
 /// A machine near, as its door says it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "devices/")]
+#[ts(export, export_to = "network/")]
 pub struct Near {
     /// Its own name, as its door's line says it: another machine's word.
     pub name: String,

@@ -1,5 +1,5 @@
 import type { Engine } from "@banda/contract"
-import type { PairedDevice } from "@banda/contract/devices"
+import type { PairedDevice } from "@banda/contract/network"
 import { expect, test, vi } from "vitest"
 import { pairedWords, remove } from "./paired"
 

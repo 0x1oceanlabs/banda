@@ -54,7 +54,7 @@ const ON_THE_HOST: [(&str, usize, &str); 24] = [
          decision 2)",
     ),
     (
-        "platform/devices/engine/src/served.rs",
+        "platform/network/engine/src/served.rs",
         1,
         "asks the host's tailscale where it serves this machine's door, which only this machine \
          knows, for a window to hand that address to a device it lets in (ADR 0124, decision 4)",

@@ -607,7 +607,7 @@ give_back: CommandMethod<OneMove, null>,
  * waits for the Task's rest, with every window closed, then
  * packs it, carries it to that machine's door as its guest, and
  * lets it leave. `stop` stops the turn that runs first. `there`
- * is what that machine's `devices.expect` answered. `message` is
+ * is what that machine's `network.expect` answered. `message` is
  * sent to its Agent once it arrived. A job that cannot go on
  * says why in the Task. Only a Person asks.
  */

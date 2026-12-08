@@ -1,6 +1,10 @@
-# Devices
+# Network
 
-`platform/devices`, a part of the platform. The devices this machine lets in
+`platform/network`, a part of the platform: the Person's machines and
+devices as one network (ADR 0164). It was `devices` until then, and its
+methods answer by `devices.*` too (`was` in its `app.toml`): the window,
+the CLI, a Task's move and the machines' meeting still ask by that name,
+which an engine from before answers. The devices this machine lets in
 at its door, and the host key it proves itself to them by (ADR 0124): a
 desktop's window, a browser, a phone or a CLI on another machine, each by a
 key of its own that never leaves it. Only the Person pairs or removes one,
@@ -23,13 +27,13 @@ is on become one network (`unite`), and a device it lets in or removes
 on one is handed to the others by the log (`share`). Remove, in a
 machine's row of Settings → Machines, asks how far: from this window,
 where it stays in the network, or from the network for good, as one lost
-or stolen (`expel`: `devices.remove_machine` here, then the log to the
+or stolen (`expel`: `network.remove_machine` here, then the log to the
 machines the window reaches, the removed one too). A machine from before
 the network is paired by key as before.
 
 Another of the Person's machines joins the network in two calls, which a
-device that reaches both carries: `devices.admit` here, by its host key,
-then `devices.join` there, with the log `admit` answered. The machine
+device that reaches both carries: `network.admit` here, by its host key,
+then `network.join` there, with the log `admit` answered. The machine
 that joins keeps this log from then on, adds the devices it had to it,
 and puts its own aside as `network.<time>.left`. A device the network
 had already is, at this door too, the device the network says: the
@@ -37,7 +41,7 @@ sessions this machine's devices had end a moment after `join` answered,
 and each comes in again as that. Its own window stays its own, by a
 `window` entry it signs. From then on both sign, and a device of the
 network is let in at either door: one that asks at a door that does not
-know its ID is told it at once. `devices.take` hands one
+know its ID is told it at once. `network.take` hands one
 machine the entries the other has, and answers the log it has then, so
 the two come to the same; a removal a machine learns of so holds there at
 once, with what the device invited and where its pushes went. Only what
@@ -47,13 +51,13 @@ holds is refused.
 The machines share the log themselves too (`meeting.rs`; ADR 0164,
 decision 6): as the log changes here, at the start and every ten
 minutes, this machine comes to the door of each other member that says
-one, and says `devices.meet` with the log it has, which takes it as
+one, and says `network.meet` with the log it has, which takes it as
 `take` does and answers the log there. It comes by its host key, as the
 device that key makes it (`DeviceId::of_machine`), and the door lets it in
-as a guest in no Project, for a minute: `devices.meet` is all it
+as a guest in no Project, for a minute: `network.meet` is all it
 reaches, and the method refuses every caller that is no machine of the
 network. The engine gives the road, the doors the log says, with TLS
-(`engine/src/meet.rs`). `devices.remove_machine`, on another machine of the
+(`engine/src/meet.rs`). `network.remove_machine`, on another machine of the
 network, removes a machine: it signs nothing its removal did not see,
 its key is admitted no more, and once it learns of it, it begins a
 network of its own. No machine removes itself, the last is not removed,
@@ -64,19 +68,19 @@ member by the key alone. A device's session acts as the owner of the machine it 
 network names the Person by its first machine's. A
 machine that kept its devices in `devices.json` before writes its log
 from it once, and puts that file aside as `devices.moved`. A device
-reaches the network's other machines by `devices.machines`: each member
+reaches the network's other machines by `network.machines`: each member
 that says a door, at the first it says in the log, as the device it is
 here, with nobody handing it. What a device was handed besides
-(`devices.hand`), in `handed.json`, is for machines from before the
+(`network.hand`), in `handed.json`, is for machines from before the
 network and members that say no door: a member that says one is said
 once, at that door and by the name the device was handed it by, and one
 the network removed is handed to none any more.
 
 A device this machine has not paired asks at its door, and the Person
 allows it by its code; or they make an invitation first
-(`devices.invite`, ADR 0152), a secret for one device and five minutes,
+(`network.invite`, ADR 0152), a secret for one device and five minutes,
 and the device that proves it holds it is paired with no one asked.
-`devices.list` says which device each invitation let in (`invited`, by
+`network.list` says which device each invitation let in (`invited`, by
 the invitation's `id`), while the machine still keeps it: the window
 that made one reads there who came by it, never guessing by who made it.
 
@@ -84,13 +88,13 @@ Where `serve-door` in machine.toml says so, the module serves this
 machine's door on the tailnet with `tailscale serve`, on its channel's
 port (`served_port`, ADR 0152, decision 4): only on a port that is free
 or goes to its door already, and it takes down only what it served, as
-`served-door.json` in the state says. `devices.serving` streams how it
+`served-door.json` in the state says. `network.serving` streams how it
 stands: wanted, asking, where, or why not (`engine/src/served.rs`).
 
 A machine says where its door is served in the network's log, an entry
 `doors` it signs (ADR 0164, decision 8): asked of Tailscale as the
 serving settles, written only where the log says otherwise, and said
-again in a network it joins. `devices.members` streams the network's
+again in a network it joins. `network.members` streams the network's
 machines, each with its host key, name and doors, to whoever may read
 this machine; the page this machine serves may connect to those doors.
 
@@ -101,14 +105,14 @@ module says them through `Paired::say_logins`, written as the doors are,
 and reads every machine's through `Paired::logins`; this module only
 keeps them.
 
-`devices.nearby` lists the other computers of the tailnet whose door, on
+`network.nearby` lists the other computers of the tailnet whose door, on
 that same port, answers with a Banda engine's line: each one's name, door
 and host key, a suggestion and never a trust (ADR 0152, decision 5;
 `engine/src/nearby.rs`). Add a machine shows them; a click asks at that
 door.
 
 Another of the Person's machines that brings a Task here is a guest (ADR
-0125): `devices.expect` lets its host key in for one move into one Project,
+0125): `network.expect` lets its host key in for one move into one Project,
 a day at most, and the kernel holds it to the methods a move needs.
 
 ## Where things are

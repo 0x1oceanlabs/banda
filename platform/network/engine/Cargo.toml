@@ -1,6 +1,6 @@
 [package]
-name = "banda-devices"
-description = "The devices module: this machine's host key and the devices it paired, for its door."
+name = "banda-network"
+description = "The network module: this machine's host key and the devices it paired, for its door."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

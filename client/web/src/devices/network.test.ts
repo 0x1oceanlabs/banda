@@ -1,5 +1,5 @@
 import { type Engine, Refused } from "@banda/contract"
-import type { Listed, PairedDevice } from "@banda/contract/devices"
+import type { Listed, PairedDevice } from "@banda/contract/network"
 import { expect, test, vi } from "vitest"
 import { bringIn } from "./asking"
 import { besides, expel, share, signsBeside, unite } from "./network"

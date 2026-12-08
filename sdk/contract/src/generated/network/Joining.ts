@@ -3,7 +3,7 @@ import type { DeviceId } from "../DeviceId";
 import type { Entry } from "./Entry";
 
 /**
- * What `devices.join` answers.
+ * What `network.join` answers.
  */
 export type Joining = { 
 /**

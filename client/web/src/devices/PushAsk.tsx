@@ -107,7 +107,7 @@ const followLooks = (hear: () => void) => {
 const looks = () =>
   document.hasFocus() && document.visibilityState === "visible"
 
-/** While the Person looks at Banda in this window, holds `devices.front`
+/** While the Person looks at Banda in this window, holds `network.front`
  * on each machine the page reaches: it sees here what calls, so none
  * pushes. A machine hears the hold end as the window goes behind
  * another, the page is put away, or its connection goes. Each machine's

@@ -9,7 +9,7 @@
  * `client/web/src/boot/` (decision 4).
  */
 import type { Address, Named, ProjectId } from "@banda/contract"
-import type { Machine } from "@banda/contract/devices"
+import type { Machine } from "@banda/contract/network"
 import type { Listed, Look } from "@banda/contract/look"
 import type { HostsDevice } from "./hosts"
 import type { PaneState, Place } from "./pane"
@@ -258,7 +258,7 @@ export interface Device extends Pick<PaneDevice, "has"> {
       device: string
     }) => Promise<HostEntry>
     /** Takes the machines this device's own machine says it was handed
-     * (`devices.machines`; ADR 0152, decision 6), as its hosts beside
+     * (`network.machines`; ADR 0152, decision 6), as its hosts beside
      * those it names itself. */
     hand: (machines: readonly Machine[]) => void
   }

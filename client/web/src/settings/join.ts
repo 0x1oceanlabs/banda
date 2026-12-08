@@ -19,7 +19,7 @@ export type Door = { door: string; invited?: Invited }
 
 /** `text` as a door: an `http` or `https` address with no path, and in
  * its fragment, where it has one, an invitation, `<host key>.<secret>`
- * (`devices.invite`). None for anything else, as an ssh address; and a
+ * (`network.invite`). None for anything else, as an ssh address; and a
  * fragment that is no invitation is none either, so a link cut short
  * says so. */
 export function doorIn(text: string): Door | "cut" | undefined {
