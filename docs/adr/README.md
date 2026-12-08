@@ -160,7 +160,8 @@ Threads, turns, Harnesses, accounts, and what an Agent may do.
 | [0140](0140-a-harness-is-set-up-in-steps-the-engine-runs-in-one-sheet.md) | A Harness is set up in steps the engine runs, in one sheet | **standing** | replaces 0059 decisions 5, 6, amends 4; not built yet |
 | [0156](0156-memory-is-the-person-s-in-files-and-the-agent-stays-unnamed.md) | Memory is the Person's, in files, and the Agent stays unnamed | **standing** | keeps 0006 decision 4; touches 0032, 0046, 0078; nothing built; machines, pruning and the frontmatter left open; decision 5's road and a first form of 9 taken by 0165 |
 | [0158](0158-an-account-is-a-login-banda-knows-in-a-folder-banda-keeps.md) | An Account is a login Banda knows, in a folder Banda keeps | **standing** | amends 0105 (Omarchy) decisions 1, 2, 5 and 0141's folders; keeps 0104, 0108; step 1 built; decision 5 amended by 0167 (the picker names logins of other machines) |
-| [0167](0167-a-login-is-the-person-s-on-every-machine-and-one-module-answers-for-accounts.md) | A login is the Person's on every machine, and one module answers for Accounts | **standing** | builds on 0158, amends its decision 5; the carrier of a login's name is not decided; nothing built; its plan is #2363 |
+| [0167](0167-a-login-is-the-person-s-on-every-machine-and-one-module-answers-for-accounts.md) | A login is the Person's on every machine, and one module answers for Accounts | **standing** | builds on 0158, amends its decision 5; the carrier of a login is 0174; nothing built; its plan is #2363 |
+| [0174](0174-a-machine-says-its-logins-in-the-network-s-log.md) | A machine says its logins in the network's log | **standing** | decides 0167's carrier of a login; adds an entry to 0164's log; nothing built; step 6 of #2363 |
 
 ### The Thread
 
