@@ -6,7 +6,11 @@
  */
 import { useState } from "react"
 import type { Engine } from "@banda/contract"
-import type { HarnessView, LoginElsewhere } from "@banda/contract/harnesses"
+import type {
+  AccountList,
+  HarnessView,
+  LoginElsewhere,
+} from "@banda/contract/harnesses"
 import { Button } from "@banda/ui/components/button"
 import {
   Dialog,
@@ -18,26 +22,30 @@ import {
 } from "@banda/ui/components/dialog"
 import { Emblem, type EmblemOf } from "@banda/ui/components/emblem"
 import { problem } from "@banda/ui/lib/words"
-import { useAccounts } from "../harnesses"
 import { AccountLogin } from "../settings/AccountLogin"
 import { Problem } from "../thread/SignIn"
 
 export function SignInHere({
   engine,
+  accounts,
   away,
   on,
   onClose,
 }: {
-  /** The Task's machine's engine. */
+  /** The Task's machine's engine, and what it says of its Accounts. */
   engine: Engine
+  accounts: AccountList
   away: LoginElsewhere
   /** The Task's machine's name. */
   on: string
   onClose: () => void
 }) {
-  const { harness, login, name, colour, icon, on: elsewhere } = away
-  const accounts = useAccounts(engine)
-  const next = accounts?.harnesses.find((one) => one.id === harness)?.next
+  const { harness, login, colour, icon, on: elsewhere } = away
+  const next = accounts.harnesses.find((one) => one.id === harness)?.next
+  // A name an Account here has already is the next one's instead: each
+  // machine numbers its own C1, C2…
+  const taken = accounts.accounts.some((one) => one.name === away.name)
+  const name = taken && next ? next.name : away.name
   const [made, setMade] = useState<HarnessView>()
   const [busy, setBusy] = useState(false)
   const [running, setRunning] = useState(false)
@@ -64,7 +72,11 @@ export function SignInHere({
     }
   }
   const close = () => {
-    if (!busy && !running) onClose()
+    if (busy || running) return
+    // An Account made and never signed in goes with the dialog: the
+    // picker offers its login again, and the next try makes another.
+    if (made) void dropUnsigned(engine, made.id)
+    onClose()
   }
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
@@ -102,13 +114,26 @@ export function SignInHere({
   )
 }
 
+/** Removes the Account `id` where it holds no sign-in. */
+async function dropUnsigned(engine: Engine, id: string) {
+  try {
+    const status = await engine.call("harnesses.account_status", {
+      harness: id,
+    })
+    if (status.signed_in_as) return
+    await engine.command("harnesses.remove_account", { harness: id })
+  } catch {
+    // It stays, as one made in Settings and left does.
+  }
+}
+
 /** What a login elsewhere's emblem is drawn from: its Account's there. */
 export function emblemOf(one: LoginElsewhere): EmblemOf {
   return {
     id: `${one.harness} ${one.login.id}`,
     name: one.name,
     harness: one.harness,
-    mark: one.name.slice(0, 1).toUpperCase(),
+    mark: one.mark,
     icon: one.icon,
     colour: one.colour,
   }

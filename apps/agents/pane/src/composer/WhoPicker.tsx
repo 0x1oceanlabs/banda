@@ -47,7 +47,8 @@ export function WhoPicker({
   const [open, setOpen] = useState(false)
   // What the Task's machine says the Person's other machines hold, and
   // it does not (ADR 0174).
-  const away = useAccounts(engine)?.elsewhere ?? []
+  const accounts = useAccounts(engine)
+  const away = accounts?.elsewhere ?? []
   const [signing, setSigning] = useState<LoginElsewhere>()
   const { now } = who
   const name = now.move.harness.name
@@ -89,9 +90,10 @@ export function WhoPicker({
           )}
         </PopoverContent>
       </Popover>
-      {signing && (
+      {signing && accounts && (
         <SignInHere
           engine={engine}
+          accounts={accounts}
           away={signing}
           on={on}
           onClose={() => setSigning(undefined)}
