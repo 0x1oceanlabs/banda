@@ -1142,12 +1142,16 @@ impl Paired {
         self.0.members.borrow().clone()
     }
 
-    /// The network's other machines, as its log has them now: where what
-    /// a Project of this one delivers to a Project it does not have may
-    /// go (ADR 0166, decision 6).
+    /// The network's other machines that say a door, as its log has them
+    /// now: those this one meets, and where what a Project of this one
+    /// delivers to a Project it does not have may go (ADR 0166, decision
+    /// 6). A machine with no door is reached by none.
     pub fn others(&self) -> Vec<Member> {
         let members = self.0.members.borrow();
-        members.iter().filter(|one| !one.here).cloned().collect()
+        (members.iter())
+            .filter(|one| !one.here && !one.doors.is_empty())
+            .cloned()
+            .collect()
     }
 
     /// The other machine of the network that is the device `id` at this

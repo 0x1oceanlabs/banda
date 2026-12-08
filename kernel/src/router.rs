@@ -384,16 +384,7 @@ impl Kernel {
         let arrival = arrive(self.projects.clone(), reached, coming)?;
         // One past its time is refused before it runs; brought again
         // after it ran, it gets its answer all the same (ADR 0105).
-        let answer = arrival.run(rest, params, in_time(not_after)).await;
-        // What goes back to that Project tries this machine first: only
-        // once a command of its arrived, as the frame's word alone is the
-        // sender's.
-        if answer.is_ok()
-            && let Some(peers) = self.machine.as_ref().and_then(|own| own.peers.as_ref())
-        {
-            peers.heard(carried.from, machine);
-        }
-        answer
+        arrival.run(rest, params, in_time(not_after)).await
     }
 
     /// Answers as [`Kernel::answer_until`] does a call that may name a

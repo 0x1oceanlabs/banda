@@ -387,8 +387,20 @@ pub(crate) struct Reached {
 }
 
 /// Why a call for a Project this machine does not have is refused. What
-/// brings a command to the network's machines in turn reads it as "not
-/// here", and goes on to the next ([`Machines`](crate::Machines)).
+/// brings a command to the network's machines reads it as "not here", by
+/// its words too ([`Machines`](crate::Machines)): they cross the network,
+/// so a machine of an older Banda says them still. Never change them.
 pub fn no_project() -> Refusal {
     Refusal::not_found("There is no such Project on this computer.")
+}
+
+/// Why a command for a Project of another machine is not brought now: a
+/// machine of the Person's network that may have it did not let this one
+/// in. Its sender keeps it, and brings it again later
+/// ([`Machines`](crate::Machines)). The engine says it to this machine's
+/// modules alone.
+pub fn machine_away() -> Refusal {
+    Refusal::app_unavailable(
+        "A machine of your Person's network does not answer now: the Project may be there.",
+    )
 }

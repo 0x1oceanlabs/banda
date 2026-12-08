@@ -15,8 +15,9 @@ use serde_json::Value;
 use std::time::Duration;
 
 /// How long a machine has to answer what it was asked, a whole log
-/// either way: less than it lets a machine of the network stay.
-const ANSWERING: Duration = Duration::from_secs(30);
+/// either way, or one command a Project delivers there (`peers.rs`):
+/// less than it lets a machine of the network stay.
+pub(crate) const ANSWERING: Duration = Duration::from_secs(30);
 
 /// A session at the doors of `other`, a machine of the network, as this
 /// machine: by its host key, as the device that key makes it, and only

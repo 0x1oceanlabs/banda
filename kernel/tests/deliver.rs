@@ -241,10 +241,6 @@ async fn a_call_reads_in_another_project_of_its_person_with_no_receipt() {
     assert!(mail.taken.lock().unwrap().is_empty());
 }
 
-/// What a road was asked to bring: the Project it is for, and the machine
-/// it was last heard from.
-type Brought = (ProjectId, Option<banda_kernel::DeviceId>);
-
 /// The road between two kernels of one test: what one brings runs in
 /// the other, as a machine of the network that came to its door by the
 /// device `as_device`. It keeps what it was asked to bring.
@@ -253,13 +249,13 @@ struct Road {
     owner: PersonId,
     nowhere: ProjectId,
     as_device: banda_kernel::DeviceId,
-    brought: Arc<Mutex<Vec<Brought>>>,
+    brought: Arc<Mutex<Vec<ProjectId>>>,
 }
 
 #[async_trait::async_trait]
 impl banda_kernel::Machines for Road {
     async fn bring(&self, bring: banda_kernel::Bring) -> Result<Value, Refusal> {
-        self.brought.lock().unwrap().push((bring.to, bring.at));
+        self.brought.lock().unwrap().push(bring.to);
         let caller = banda_kernel::Caller {
             network: true,
             carried: Some(bring.carried),
@@ -320,13 +316,12 @@ async fn a_command_for_a_project_of_another_machine_goes_by_the_road_and_its_ans
             "author": Participant::Agent(agent),
         })]
     );
-    // Where it is was not known: no machine was named.
-    assert_eq!(went.lock().unwrap()[0], (there.id, None));
+    assert_eq!(*went.lock().unwrap(), vec![there.id, there.id]);
 
-    // What the Mac's Project answers goes to the machine it came from.
+    // What the Mac's Project answers goes back by the road too.
     let back = json!({ "to": here.id, "id": CommandId::new(), "text": "hi" });
     assert_eq!(send(&on_mac, agent, &there, back).await, Ok(json!(1)));
-    assert_eq!(*came.lock().unwrap(), vec![(here.id, Some(arc_device))]);
+    assert_eq!(*came.lock().unwrap(), vec![here.id]);
     assert_eq!(mail_arc.taken.lock().unwrap()[0]["from"], json!(there.id));
 
     // A Person's word goes to no other machine: there is no such Project.
