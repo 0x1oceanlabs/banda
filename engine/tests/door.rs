@@ -35,8 +35,10 @@ struct Engine {
 }
 
 impl Engine {
+    /// One with no Harness: none of the machine's own sign-ins is in
+    /// its log.
     fn start() -> Engine {
-        Self::start_in(tempfile::tempdir().unwrap())
+        Self::start_in(signed_in_as(&[]))
     }
 
     fn start_in(dir: tempfile::TempDir) -> Engine {
@@ -47,7 +49,7 @@ impl Engine {
     /// [`SERVED`].
     #[cfg(unix)]
     fn start_served() -> Engine {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = signed_in_as(&[]);
         let path = fake_tailscale(&dir);
         Self::start_on(dir, Some(path))
     }
@@ -1147,16 +1149,11 @@ async fn a_machine_answers_the_logins_its_networks_other_machines_hold_and_it_la
 
     // arc lacks `home`, which the Mac holds: it answers it, on the Mac,
     // and not `work`, which it holds itself. The Mac lacks none.
-    let deadline = std::time::Instant::now() + Duration::from_secs(10);
-    let found = loop {
+    let found = common::wait_for(Duration::from_secs(10), || {
         let found = elsewhere(&arc);
-        if found.as_array().is_some_and(|all| !all.is_empty())
-            || std::time::Instant::now() > deadline
-        {
-            break found;
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    };
+        (!found.as_array()?.is_empty()).then_some(found)
+    })
+    .unwrap_or_default();
     assert_eq!(found.as_array().map(Vec::len), Some(1), "{found}");
     assert_eq!(found[0]["harness"], "claude", "{found}");
     assert_eq!(found[0]["login"]["id"], "home", "{found}");
