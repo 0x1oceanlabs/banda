@@ -24,4 +24,10 @@ stands: Stands,
  * What it tells its Person as it calls them: the Question it asks,
  * or why it failed, on one line and no longer than a notice shows.
  */
-calls?: string, };
+calls?: string, 
+/**
+ * What it asks is to let in a message held from another Project's
+ * Agent (ADR 0166, decision 3): it is said as "Held", as its card
+ * says it.
+ */
+held_message?: boolean, };

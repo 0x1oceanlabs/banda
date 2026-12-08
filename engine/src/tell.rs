@@ -96,6 +96,7 @@ fn began<'a>(
 /// for one that does not call its Person: it works, or only woke.
 fn pushed(thread: &CountedThread, machine: Option<&str>) -> Option<Pushed> {
     let what = match thread.stands.calls? {
+        Calls::Asking if thread.held_message => "Held",
         Calls::Asking => "Asks",
         Calls::Done => "Done",
         Calls::Failed => "Failed",
@@ -144,6 +145,7 @@ mod tests {
             project_name: "banda".to_owned(),
             stands,
             calls: calls.map(str::to_owned),
+            held_message: false,
         }
     }
 
@@ -176,6 +178,16 @@ mod tests {
         )
         .unwrap();
         assert_eq!(failed.body, "Failed: Out of credit");
+        // A message held for its Person's yes is said as its card says it.
+        let held = CountedThread {
+            held_message: true,
+            ..thread(
+                Stands::turn(Calls::Asking),
+                Some("Site copy: count the files"),
+            )
+        };
+        let said = pushed(&held, Some("arc")).unwrap();
+        assert_eq!(said.body, "Held on arc: Site copy: count the files");
 
         assert!(pushed(&thread(WORKING, None), None).is_none());
         assert!(pushed(&thread(Stands::turn(Calls::Woke), None), None).is_none());

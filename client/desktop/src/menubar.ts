@@ -153,7 +153,9 @@ const CALL_WORDS: Record<Calls, string> = {
 /** What a row says where it stands: why it calls its Person, else where
  * it stands, as the window's headings name it. `banda status` lists only
  * its Person's turn, work and a wait on a fact. */
-function wordOf({ stand, calls }: Stands): string {
+function wordOf({ stand, calls }: Stands, heldMessage?: boolean): string {
+  // A message held for its Person's yes is said as its card says it.
+  if (calls === "asking" && heldMessage) return "Held"
   return calls ? CALL_WORDS[calls] : STAND_WORDS[stand]
 }
 
@@ -213,7 +215,7 @@ export function menuOf(
       }
       heading = now
       // What it waits on, as a one-line row in the sidebar says it: "#595".
-      const word = wordOf(one.stands)
+      const word = wordOf(one.stands, one.held_message)
       const state =
         stand === "waits_on" && one.calls ? `${word} ${cut(one.calls)}` : word
       items.push({
