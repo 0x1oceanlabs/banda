@@ -185,7 +185,9 @@ fn named(path: &serde_ignored::Path<'_>) -> Option<String> {
     })
 }
 
-fn unfit(why: impl std::fmt::Display) -> Refusal {
+/// The refusal of parameters that do not fit, and why: one wording for
+/// every strict read.
+pub fn unfit(why: impl std::fmt::Display) -> Refusal {
     Refusal::invalid(format!("The call's parameters do not fit: {why}."))
 }
 

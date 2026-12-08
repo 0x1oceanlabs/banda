@@ -394,8 +394,10 @@ same PR.
   CLI and for an Agent's tools: their session asks the engine to read
   strictly, with `strict` in its `hello`, and the window's does not (ADR
   0171, decision 4). Not yet strict: `banda --host`, the window's own
-  `window.*`, an App from a folder, whose schema decides, and a field
-  beside a flattened one (`workspaces.open`'s `place`).
+  `window.*`, an App from a folder, whose schema decides, a field
+  beside a flattened one (`workspaces.open`'s `place`), and a list
+  given for an object inside the parameters, which serde reads as its
+  fields in order: only the parameters whole are refused as a list.
 - **The CLI prints JSON.** `banda call <method>` prints `{"ok": …}`, as
   `banda project add <path>` does with the Project it added.
   `banda follow` prints events, one per line, and `banda call` of a
