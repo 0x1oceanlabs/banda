@@ -395,13 +395,17 @@ test("a Thread whose Agent went into a wait carries what it told its Person of i
     note: "merges on green",
     into_wait: true,
   }
-  const listed = listedOf(thread({ latest, waits }), "Claude")
+  const stands = { stand: "waits_on" } as const
+  const listed = listedOf(thread({ latest, waits, stands }), "Claude")
   expect(listed).toMatchObject({
     mark: "rest",
     waitNote: "merges on green",
     waitsOn: [{ label: "#7", since: 4 }],
   })
-  expect(
-    listedOf(thread({ latest: { ...latest, into_wait: false } }), "Claude").mark
-  ).toBe("done")
+  // Its mark is its engine's word, whatever the turn says (ADR 0169).
+  const called = thread({
+    latest: { ...latest, into_wait: false },
+    stands: DONE,
+  })
+  expect(listedOf(called, "Claude").mark).toBe("done")
 })
