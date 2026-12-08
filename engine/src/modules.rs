@@ -441,7 +441,7 @@ fn topic(offers: &[Offer]) -> String {
             (
                 true,
                 "\nWhat an Agent does seldom, each a command by its name, `banda <name> --help`, \
-                 and no tool:\n\n",
+                 and a tool in Codex alone:\n\n",
             ),
         ];
         for (seldom, head) in said {

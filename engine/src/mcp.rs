@@ -98,13 +98,15 @@ struct Mcp {
     /// client says `initialize`: what its tool calls' command IDs are
     /// derived from.
     session: String,
+    /// Whether its client keeps every tool ([`whole`]).
+    whole: bool,
 }
 
 /// What a request asks of the engine. Its answer comes as a
 /// [`Said::Answer`] of the number it waits under.
 enum Ask {
-    /// `tools/list`.
-    Tools(u64),
+    /// `tools/list`, and whether its client keeps every tool ([`whole`]).
+    Tools(u64, bool),
     /// `tools/call`.
     Call(u64, Call),
     /// Its client waits no more for the request of this number.
@@ -117,6 +119,8 @@ struct Call {
     name: String,
     command: CommandId,
     arguments: Value,
+    /// Whether its client keeps every tool ([`whole`]).
+    whole: bool,
 }
 
 /// What [`carry`] says of the engine.
@@ -186,7 +190,7 @@ async fn carry(
         }
         tokio::select! {
             ask = asks.recv() => match ask {
-                Some(Ask::Tools(request)) => engine.list(request).await,
+                Some(Ask::Tools(request, whole)) => engine.list(request, whole).await,
                 Some(Ask::Call(request, call)) => {
                     let broke = None;
                     engine.send(Sent { request, call, broke }).await;
@@ -226,12 +230,13 @@ impl Engine {
     }
 
     /// The engine's tools and `skill`, as MCP lists them.
-    async fn list(&mut self, request: u64) {
+    async fn list(&mut self, request: u64, whole: bool) {
         let listed = self.link().await.map(|link| {
             let skill = skill_tool();
             // What an Agent does seldom is a command of `banda`, and no
-            // tool here (ADR 0173, decision 4).
-            let hot = link.tools.iter().filter(|tool| !tool.seldom);
+            // tool here (ADR 0173, decision 4), but for a client that
+            // keeps them all.
+            let hot = link.tools.iter().filter(|tool| whole || !tool.seldom);
             let listed = hot.chain([&skill]).map(listing);
             json!({ "tools": listed.collect::<Vec<_>>() })
         });
@@ -262,7 +267,7 @@ impl Engine {
             };
             return self.answer(sent.request, answer);
         };
-        if tool.seldom {
+        if tool.seldom && !sent.call.whole {
             // One sent again was a tool as it first went: it may have run.
             let answer = match sent.broke {
                 Some(first) => Err((INTERNAL, first)),
@@ -512,6 +517,7 @@ impl Mcp {
             initialized: false,
             instructions,
             session: new_session(),
+            whole: false,
         };
         (mcp, said)
     }
@@ -558,10 +564,14 @@ impl Mcp {
                 self.let_go(|_| true);
                 self.session = new_session();
                 self.initialized = true;
+                self.whole = whole(&params);
                 Ok(initialize(&params, &self.instructions))
             }
             "ping" => Ok(json!({})),
-            "tools/list" => return self.ask(id, Ask::Tools),
+            "tools/list" => {
+                let whole = self.whole;
+                return self.ask(id, |request| Ask::Tools(request, whole));
+            }
             "tools/call" => {
                 // A tool is named by the client, so a call with no name
                 // is its error. What the Agent wrote wrong is the tool's
@@ -591,6 +601,7 @@ impl Mcp {
                         name,
                         command,
                         arguments,
+                        whole: self.whole,
                     };
                     return self.ask(id, |request| Ask::Call(request, call));
                 }
@@ -716,6 +727,16 @@ fn named<'a>(tools: &'a [Tool], name: &str) -> Option<&'a Tool> {
 
 /// The answer to a call by the name of a tool that left for the CLI: the
 /// command that does it now (ADR 0173, decision 4).
+/// Whether the client that said `initialize` with `params` keeps every
+/// tool, those an Agent does seldom too. Codex does: its sandbox lets its
+/// shell open no socket, so a command of `banda` reaches no engine there
+/// without its Person's leave, and it loads a tool's definition only as it
+/// looks for one, so a long list costs its session nothing.
+fn whole(params: &Value) -> bool {
+    let name = params["clientInfo"]["name"].as_str().unwrap_or_default();
+    name.starts_with("codex")
+}
+
 fn left(name: &str) -> Value {
     let text = format!(
         "{name} is a command of `banda` now, and no tool: run `banda {name} --help` in your \

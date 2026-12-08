@@ -285,6 +285,9 @@ same PR.
   `seldom` too: what an Agent does seldom, accounts and sign-in, keys and
   settings, is a command of `banda` by the tool's name under its pass, and
   a call by that name says so and does nothing (ADR 0173, decision 4).
+  A client that names itself `codex…` as it says `initialize` keeps them
+  as tools: Codex's sandbox lets its shell open no socket (#2608), and it
+  loads a tool's definition only as it looks for one.
   What it lists of a
   tool comes from that line: a tool whose method reads is `readOnlyHint`
   (ADR 0173, decisions 1 and 2), which a client may run beside others,
