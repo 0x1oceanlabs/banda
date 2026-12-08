@@ -6,7 +6,7 @@ use crate::access::{self, Caller, Carried, Right};
 use crate::kernel::Kernel;
 use crate::methods::{Kind, needs_command_id};
 use crate::module::{Call, Module, Scope, Stream, Wall};
-use crate::project::{Arrival, Coming, Project, arrive};
+use crate::project::{Coming, Project, arrive};
 use crate::projects::Own;
 use crate::scopes::outside_machine;
 use crate::store::Answer;
@@ -365,21 +365,10 @@ impl Kernel {
             params: &params,
             command: Some(command),
         };
-        let Arrival {
-            reached,
-            module,
-            allowed,
-            call,
-            receipt,
-        } = arrive(self.projects.clone(), reached, coming)?;
-        let receipt = receipt.ok_or_else(Refusal::internal)?;
+        let arrival = arrive(self.projects.clone(), reached, coming)?;
         // One past its time is refused before it runs; brought again
         // after it ran, it gets its answer all the same (ADR 0105).
-        let allowed = in_time(not_after).and(allowed);
-        let run = || async move { module.call(call, rest, params).await };
-        let store = reached.project.store();
-        let answer = store.run_command(receipt, allowed, run).await;
-        answer.map(|answer| answer.value)
+        arrival.run(rest, params, in_time(not_after)).await
     }
 
     /// Answers as [`Kernel::answer_until`] does a call that may name a
@@ -535,6 +524,12 @@ impl Kernel {
         store.run_command(receipt.clone(), allowed, run).await
     }
 
+    /// Whether this machine has the Project `id`. While the list of
+    /// Projects changes, a Project goes unchecked.
+    fn known(&self, id: ProjectId) -> bool {
+        (self.projects.try_read()).map_or(true, |all| all.contains_key(&id))
+    }
+
     /// The queue the router keeps a call from one session in, so the
     /// session's commands to one scope commit in the order sent (ADR 0082,
     /// decision 4): a command's scope, this machine's or a Project's. The
@@ -558,9 +553,7 @@ impl Kernel {
         // What a machine of the network brings is a command for the
         // Project it names, which its own pass does not: in its order.
         if caller.carried.is_some() {
-            let known = |id: &ProjectId| {
-                (self.projects.try_read()).map_or(true, |all| all.contains_key(id))
-            };
+            let known = |id: &ProjectId| self.known(*id);
             return (project.filter(|_| caller.network).filter(known)).map(Queue::Project);
         }
         if let Some(own) = own_method(method)
@@ -579,8 +572,7 @@ impl Kernel {
             None
         } else {
             let id = project.or(caller.only)?;
-            // While the list of Projects changes, a Project goes unchecked.
-            let known = (self.projects.try_read()).map_or(true, |all| all.contains_key(&id));
+            let known = self.known(id);
             let within = caller.only.is_none_or(|only| only == id);
             if !(known && within) {
                 return None;

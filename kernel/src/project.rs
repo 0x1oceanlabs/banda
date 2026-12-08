@@ -1147,23 +1147,10 @@ impl ModuleProject {
         author: Participant,
         params: Value,
     ) -> Result<Value, Refusal> {
-        let Arrival {
-            reached,
-            module,
-            allowed,
-            call,
-            receipt,
-        } = self
+        let arrival = self
             .arrival(to, method, author, &params, Some(command))
             .await?;
-        let receipt = receipt.ok_or_else(Refusal::internal)?;
-        let run = || async move { module.call(call, method, params).await };
-        let answer = reached
-            .project
-            .store()
-            .run_command(receipt, allowed, run)
-            .await;
-        answer.map(|answer| answer.value)
+        arrival.run(method, params, Ok(())).await
     }
 
     /// Reads with `method`, a call of this module named without its
@@ -1710,9 +1697,34 @@ pub(crate) fn arrive(
 /// A call [`ModuleProject::arrival`] made in another Project, with what
 /// holds that Project while it runs.
 pub(crate) struct Arrival {
-    pub(crate) reached: crate::kernel::Reached,
-    pub(crate) module: Arc<dyn Module>,
-    pub(crate) allowed: Result<(), Refusal>,
-    pub(crate) call: Call,
-    pub(crate) receipt: Option<Receipt>,
+    reached: crate::kernel::Reached,
+    module: Arc<dyn Module>,
+    allowed: Result<(), Refusal>,
+    call: Call,
+    receipt: Option<Receipt>,
+}
+
+impl Arrival {
+    /// Runs the command `method`, named without its module's prefix,
+    /// under its receipt: once, however often it arrives. `first` is a
+    /// refusal that goes before the access rule's, as one past its time.
+    pub(crate) async fn run(
+        self,
+        method: &str,
+        params: Value,
+        first: Result<(), Refusal>,
+    ) -> Result<Value, Refusal> {
+        let Arrival {
+            reached,
+            module,
+            allowed,
+            call,
+            receipt,
+        } = self;
+        let receipt = receipt.ok_or_else(Refusal::internal)?;
+        let run = || async move { module.call(call, method, params).await };
+        let store = reached.project.store();
+        let answer = store.run_command(receipt, first.and(allowed), run).await;
+        answer.map(|answer| answer.value)
+    }
 }
