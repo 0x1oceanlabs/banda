@@ -36,15 +36,17 @@ impl Profiles {
         }
         let renamed = (change.name.as_deref()).is_some_and(|name| name.trim() != was.name)
             || change.icon.is_some_and(|icon| Some(icon) != was.icon);
-        let named_at =
-            renamed.then(|| banda_kernel::now_ms().max(self.named_at(&change.harness) + 1));
+        let named_at = renamed
+            .then(|| banda_kernel::now_ms().max(self.harnesses.named_at(&change.harness) + 1));
         self.store.update(&change, named_at)?;
         self.listed(&change.harness)
     }
 
     /// Gives `harness` the name and icon another machine gave its login
-    /// at `named_at` (ADR 0174, decision 5), unless it was named later
-    /// here since: whether it took them.
+    /// at `named_at` (ADR 0174, decision 5): whether it took them. Not
+    /// when it was named later here since the caller looked, and not a
+    /// name another Account has here already, which stays the Person's to
+    /// settle.
     pub fn take_name(
         &self,
         harness: &str,
@@ -54,7 +56,9 @@ impl Profiles {
     ) -> Result<bool, Refusal> {
         let _writing = self.lock()?;
         self.listed(harness)?;
-        if self.named_at(harness) > named_at {
+        let taken = (self.harnesses.views().iter())
+            .any(|one| one.id != harness && one.name.eq_ignore_ascii_case(name));
+        if taken || self.harnesses.named_at(harness) > named_at {
             return Ok(false);
         }
         check_name(name)?;
@@ -67,11 +71,6 @@ impl Profiles {
         };
         self.store.update(&change, Some(named_at))?;
         Ok(true)
-    }
-
-    /// When `id` was named: 0 for one never named on purpose.
-    fn named_at(&self, id: &str) -> i64 {
-        (self.harnesses.find(id).and_then(|entry| entry.named_at)).unwrap_or(0)
     }
 
     /// Keeps `login` as the one `harness` was signed in as.
@@ -605,7 +604,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let accounts = accounts(root.path());
         accounts.connect(add("work", None)).unwrap();
-        let named_at = || accounts.named_at("work");
+        let named_at = || accounts.harnesses.named_at("work");
         let rename = |name: Option<&str>, icon: Option<Icon>, colour: Option<u8>| {
             let change = UpdateAccount {
                 harness: "work".into(),
@@ -640,6 +639,10 @@ mod tests {
         // An icon alone is a naming too.
         rename(None, Some(Icon::Client), None);
         assert_eq!(named_at(), ahead + 2);
+        // A name another Account has here is not taken.
+        accounts.connect(add("home", None)).unwrap();
+        assert!(!accounts.take_name("home", "mine", None, ahead).unwrap());
+        assert!(accounts.take_name("home", "Home", None, ahead).unwrap());
     }
 
     #[test]
