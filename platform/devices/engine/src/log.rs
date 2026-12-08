@@ -123,10 +123,10 @@ pub(crate) fn who(logins: &[SaidLogin]) -> Vec<(&str, &str, Option<&str>)> {
 /// The most doors a machine says: more are not read.
 pub(crate) const DOORS_MOST: usize = 8;
 
-/// How long a log may be for a machine to say its doors in it still: a
-/// machine writes those by itself, and the rest is left to what the
-/// Person does.
-pub(crate) const DOORS_UNTIL: usize = ENTRIES_MOST / 2;
+/// How long a log may be for a machine to say its doors and logins in it
+/// still: a machine writes those by itself, and the rest is left to what
+/// the Person does.
+pub(crate) const SAID_UNTIL: usize = ENTRIES_MOST / 2;
 
 /// The doors of `doors` a machine may say, each once, in their order: an
 /// https address with no path, and [`DOORS_MOST`] at most.

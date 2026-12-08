@@ -484,25 +484,42 @@ impl Paired {
         let Some(doors) = self.0.doors.lock().unwrap().clone() else {
             return Ok(());
         };
+        let does = log::Does::Doors {
+            doors: doors.clone(),
+        };
+        self.say_own(|one| one.doors != doors, "doors", does)
+    }
+
+    /// Writes `does`, which says what this machine is, in the network's
+    /// log, where its entry there `differs`, and while the log has room
+    /// for what a machine writes by itself: the Person's gestures keep
+    /// its other half, and a machine whose `what` changes over and over
+    /// fills none of it.
+    fn say_own(
+        &self,
+        differs: impl Fn(&log::Host) -> bool,
+        what: &str,
+        does: log::Does,
+    ) -> Result<(), Refusal> {
         let _changing = self.0.changing.lock().unwrap();
         let host_key = self.host_key_text();
         let says = {
             let log = self.0.log.lock().unwrap();
-            let other = (log.read().signing()).any(|one| one.key == host_key && one.doors != doors);
-            // The Person's gestures keep the log's other half: a machine
-            // whose doors change over and over fills none of it.
-            let room = log.entries().len() < log::DOORS_UNTIL;
+            // What this machine holds is said here at once, written or not.
+            self.tell_held(&log, &host_key);
+            let other = (log.read().signing()).any(|one| one.key == host_key && differs(one));
+            let room = log.entries().len() < log::SAID_UNTIL;
             if other && !room {
                 tracing::warn!(
-                    "the network's log is half full: this machine's doors are said no more"
+                    "the network's log is half full: this machine's {what} are said no more"
                 );
             }
             other && room
         };
-        match says {
-            true => self.record(None, log::Does::Doors { doors }),
-            false => Ok(()),
+        if !says {
+            return Ok(());
         }
+        self.record(None, does)
     }
 
     /// Says the logins this machine's Harnesses hold now in the network's
@@ -511,30 +528,14 @@ impl Paired {
     pub fn say_logins(&self, logins: Vec<SaidLogin>) -> Result<(), Refusal> {
         let logins = log::logins_said(logins);
         *self.0.logins.lock().unwrap() = Some(logins.clone());
-        let _changing = self.0.changing.lock().unwrap();
-        let host_key = self.host_key_text();
-        let says = {
-            let log = self.0.log.lock().unwrap();
-            // What this machine holds is said at once, written or not.
-            self.tell_held(&log);
-            // Only who is signed in is written again: a new name or
-            // colour waits for the next sign-in, and fills no room.
-            let other = (log.read().signing())
-                .any(|one| one.key == host_key && log::who(&one.logins) != log::who(&logins));
-            // As with the doors: the Person's gestures keep the log's
-            // other half.
-            let room = log.entries().len() < log::DOORS_UNTIL;
-            if other && !room {
-                tracing::warn!(
-                    "the network's log is half full: this machine's logins are said no more"
-                );
-            }
-            other && room
+        // Only who is signed in is written again: a new name or colour
+        // waits for the next sign-in, and fills no room.
+        let who = log::who(&logins);
+        let differs = |one: &log::Host| log::who(&one.logins) != who;
+        let does = log::Does::Logins {
+            logins: logins.clone(),
         };
-        match says {
-            true => self.record(None, log::Does::Logins { logins }),
-            false => Ok(()),
-        }
+        self.say_own(differs, "logins", does)
     }
 
     /// The logins each machine of the network says, this one's too, as
@@ -1118,30 +1119,17 @@ impl Paired {
         // The members first: who hears the count reads them too
         // (`devices.machines`).
         let members = members_of(log.read(), &host_key);
-        self.0.members.send_if_modified(|said| {
-            let changed = *said != members;
-            if changed {
-                *said = members;
-            }
-            changed
-        });
-        self.tell_held(log);
+        tell_changed(&self.0.members, members);
+        self.tell_held(log, &host_key);
         self.0.kept.send_modify(|kept| *kept += 1);
         Ok(!lost.is_empty())
     }
 
     /// Says anew the logins each machine holds, as `log` has them and
     /// this one's as its Harnesses last told, where they changed.
-    fn tell_held(&self, log: &log::Log) {
-        let here = self.0.logins.lock().unwrap().clone();
-        let held = held_of(log.read(), &self.host_key_text(), here);
-        self.0.held.send_if_modified(|said| {
-            let changed = *said != held;
-            if changed {
-                *said = held;
-            }
-            changed
-        });
+    fn tell_held(&self, log: &log::Log, host_key: &str) {
+        let here = self.0.logins.lock().unwrap();
+        tell_changed(&self.0.held, held_of(log.read(), host_key, here.as_deref()));
     }
 
     /// Ends the sessions of the devices that are this machine's no more.
@@ -1372,8 +1360,7 @@ fn members_of(read: &log::Read, host_key: &str) -> Vec<Member> {
 /// The logins each machine that signs for the network `read` is says,
 /// as this machine of `host_key` reads them: its own as `here` has them,
 /// where its Harnesses told, else as the log does.
-fn held_of(read: &log::Read, host_key: &str, here: Option<Vec<SaidLogin>>) -> Vec<MachineLogins> {
-    let mut here = here;
+fn held_of(read: &log::Read, host_key: &str, here: Option<&[SaidLogin]>) -> Vec<MachineLogins> {
     (read.signing())
         .map(|one| {
             let mine = one.key == host_key;
@@ -1382,10 +1369,21 @@ fn held_of(read: &log::Read, host_key: &str, here: Option<Vec<SaidLogin>>) -> Ve
                 machine: (one.name.clone())
                     .or_else(|| one.doors.first().and_then(|door| door_name(door)))
                     .unwrap_or_else(|| "another machine".to_owned()),
-                logins: (mine.then(|| here.take()).flatten()).unwrap_or_else(|| one.logins.clone()),
+                logins: here.filter(|_| mine).unwrap_or(&one.logins).to_vec(),
             }
         })
         .collect()
+}
+
+/// Has `sender` say `now`, where it said otherwise.
+fn tell_changed<T: PartialEq>(sender: &watch::Sender<T>, now: T) {
+    sender.send_if_modified(|said| {
+        let changed = *said != now;
+        if changed {
+            *said = now;
+        }
+        changed
+    });
 }
 
 /// The name a door says its machine is, as `arc` of

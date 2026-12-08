@@ -38,9 +38,7 @@ pub(super) fn said(accounts: &[HarnessView], sign_ins: &[AccountSignIn]) -> Vec<
                 id: login.id.clone(),
                 email: login.email.clone(),
                 name: account.name.clone(),
-                icon: (account.icon)
-                    .and_then(|icon| serde_json::to_value(icon).ok())
-                    .and_then(|icon| icon.as_str().map(str::to_owned)),
+                icon: account.icon.map(Icon::word),
                 colour: account.colour,
             })
         })

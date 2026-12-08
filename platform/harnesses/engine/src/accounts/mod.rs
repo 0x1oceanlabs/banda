@@ -21,7 +21,7 @@ use agent_client_protocol::Client;
 use agent_client_protocol::schema::v1 as acp;
 pub use ahead::{Ending, Word};
 pub use answer::{AccountList, HarnessOf, NewAccount};
-use banda_devices::Paired;
+use banda_devices::{MachineLogins, Paired};
 use banda_kernel::{Call, Environment, EventFilter, ModuleProject, Participant, Refusal, Stream};
 use logins::Logins;
 pub use model::*;
@@ -240,19 +240,18 @@ impl Accounts {
     /// Follows the folders the list is made from, and the logins the
     /// network's machines say, and writes `list_changed` each time it
     /// reads otherwise: after a command, the CLI or a change by hand
-    /// alike. On the way it says this machine's logins in the network's
-    /// log, as it starts, as its folders or a sign-in change, and every
-    /// [`LOGINS_AGAIN`].
+    /// alike. Beside it, says this machine's logins in the network's log
+    /// ([`Accounts::say_logins`]).
     pub(crate) fn follow(&self, project: ModuleProject) {
-        // With no watch, the logins are still said and the others' told.
+        self.say_logins();
         let mut watch = match project.watch(self.harnesses.folders()) {
-            Ok(watch) => Some(watch),
+            Ok(watch) => watch,
             Err(error) => {
                 tracing::warn!(%error, "the Accounts are not followed: a window sees a change as it reads them again");
-                None
+                return;
             }
         };
-        if let Some([folder, ..]) = watch.as_ref().map(|watch| watch.limited()) {
+        if let [folder, ..] = watch.limited() {
             tracing::warn!(
                 folder = %folder.display(),
                 "the system had no watch left, so a change of the Accounts by hand is not told: \
@@ -267,52 +266,20 @@ impl Accounts {
             let reader = reader.clone();
             tokio::task::spawn_blocking(move || reader(0))
         };
-        let (harnesses, network, signed) = (
-            self.harnesses.clone(),
-            self.network.clone(),
-            self.signed.clone(),
-        );
-        let mut held = network.as_ref().map(Paired::logins);
-        let say = move || {
-            let (harnesses, network) = (harnesses.clone(), network.clone());
-            async move {
-                let Some(network) = network else {
-                    return;
-                };
-                let said = network::said(&harnesses.views(), &sign_ins_of(&harnesses).await);
-                let saying = tokio::task::spawn_blocking(move || network.say_logins(said)).await;
-                if let Ok(Err(refusal)) = saying {
-                    tracing::warn!(why = %refusal.message, "this machine's logins are not in its log");
-                }
-            }
-        };
+        let mut held = self.network.as_ref().map(Paired::logins);
+        let signed = self.signed.clone();
         tokio::spawn(async move {
-            say().await;
             let Ok(mut was) = read().await else {
                 return;
             };
-            let mut again =
-                tokio::time::interval_at(tokio::time::Instant::now() + LOGINS_AGAIN, LOGINS_AGAIN);
-            again.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             loop {
-                // What another machine says changes no folder here: only
-                // the list is read again.
-                let says = tokio::select! {
-                    changed = async {
-                        match watch.as_mut() {
-                            Some(watch) => watch.next().await,
-                            None => std::future::pending().await,
-                        }
-                    } => match changed {
-                        Some(_) => true,
+                tokio::select! {
+                    changed = watch.next() => match changed {
+                        // An Account came or went: its login with it.
+                        Some(_) => signed.notify_one(),
                         None => return,
                     },
-                    () = told(&mut held) => false,
-                    () = signed.notified() => true,
-                    _ = again.tick() => true,
-                };
-                if says {
-                    say().await;
+                    () = told(&mut held) => {}
                 }
                 let Ok(now) = read().await else {
                     return;
@@ -333,6 +300,33 @@ impl Accounts {
                     .await;
                 if let Err(error) = wrote {
                     tracing::warn!(%error, "a change of the Accounts was not told");
+                }
+            }
+        });
+    }
+
+    /// Says this machine's logins in the network's log (ADR 0174): as it
+    /// starts, as a sign-in or an Account changes, and every
+    /// [`LOGINS_AGAIN`], as a sign-in by hand in a terminal tells nothing.
+    fn say_logins(&self) {
+        let Some(network) = self.network.clone() else {
+            return;
+        };
+        let (harnesses, signed) = (self.harnesses.clone(), self.signed.clone());
+        tokio::spawn(async move {
+            let mut again = tokio::time::interval(LOGINS_AGAIN);
+            again.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            again.tick().await;
+            loop {
+                let said = network::said(&harnesses.views(), &sign_ins_of(&harnesses).await);
+                let network = network.clone();
+                let saying = tokio::task::spawn_blocking(move || network.say_logins(said)).await;
+                if let Ok(Err(refusal)) = saying {
+                    tracing::warn!(why = %refusal.message, "this machine's logins are not in its log");
+                }
+                tokio::select! {
+                    () = signed.notified() => {}
+                    _ = again.tick() => {}
                 }
             }
         });
@@ -899,7 +893,7 @@ async fn sign_ins_of(harnesses: &Harnesses) -> Vec<AccountSignIn> {
 
 /// Returns once the logins of the network's machines in `held` change;
 /// never with no network, or once it is gone.
-async fn told(held: &mut Option<tokio::sync::watch::Receiver<Vec<banda_devices::MachineLogins>>>) {
+async fn told(held: &mut Option<tokio::sync::watch::Receiver<Vec<MachineLogins>>>) {
     let gone = match held {
         Some(held) => held.changed().await.is_err(),
         None => true,
