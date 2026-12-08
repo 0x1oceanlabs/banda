@@ -1503,7 +1503,7 @@ impl Agents {
         call.command(move |tx| {
             let from = rules::to_thread::own_thread(store::thread_of(tx.sql(), agent)?)?;
             let (target, by) = (Target::Thread(thread), Some((Opener::Tell, from)));
-            send(tx, author, target, message, None, false, by, &fence)
+            send(tx, author, target, message, None, false, by, None, &fence)
         })
         .await
     }
@@ -1921,7 +1921,9 @@ impl Agents {
                     }
                     Participant::Person(_) => None,
                 };
-                let sent = send(tx, author, target, message, settings, steer, by, &fence)?;
+                let sent = send(
+                    tx, author, target, message, settings, steer, by, None, &fence,
+                )?;
                 if let Some(written) = &written {
                     store::keep_written_from(tx.sql(), sent.item, written)?;
                 }
@@ -2855,7 +2857,8 @@ fn fresh(
 /// message into the turn that runs, if one does. A new Thread starts with
 /// `settings`; an existing one changes to them, if they are given. `by`
 /// says how another Thread's Agent wrote it, and from which Thread: then
-/// the rules of ADR 0019 (decision 4) say whether it may. Only a Person's
+/// the rules of ADR 0019 (decision 4) say whether it may; `from` names
+/// that Task when it is another Project's, and the message keeps it. Only a Person's
 /// word joins the turn that runs or lets a held queue go on. `fence` is the
 /// fence as it stands, which a new Thread's mode follows and a mode chosen
 /// is marked with (ADR 0083).
@@ -2868,6 +2871,7 @@ fn send(
     settings: Option<Settings>,
     steer: bool,
     by: Option<(Opener, ThreadId)>,
+    from: Option<model::FromTask>,
     fence: &Fence,
 ) -> Result<Sent, Error> {
     let now = tx.now();
@@ -2941,6 +2945,7 @@ fn send(
             images: images.clone(),
             answers,
             tells,
+            from: from.clone().map(Box::new),
         },
     };
     store::insert_item(tx.sql(), thread, &item, None)?;
@@ -2982,6 +2987,7 @@ fn send(
         images,
         answers,
         tells,
+        from: from.map(Box::new),
     };
     writer::make(tx, author, &turn, Event::Queue, Some(posted))?;
     Ok(Sent {

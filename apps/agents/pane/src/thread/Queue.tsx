@@ -15,6 +15,7 @@ import { type ImageReader, MessageImages } from "../entries/parts/MessageImages"
 import type { ListedThread } from "@banda/contract/agents"
 import type { QueueActions, Waiting } from "./queued"
 import { writerOf } from "./state"
+import { useThreadAround } from "./context"
 import { THREAD_ZOOM, Writer, type Writers } from "../entries/parts/Messages"
 
 /**
@@ -117,6 +118,7 @@ function WaitingMessage({
   writer?: ListedThread | "gone"
   onOpenThread: Writers["onOpenThread"]
 }) {
+  const { acts } = useThreadAround()
   const body = waiting.item.body
   if (body.kind !== "message") return null
   const open = editing === waiting.item.id
@@ -129,6 +131,8 @@ function WaitingMessage({
             answers={body.answers}
             tells={body.tells}
             align="end"
+            from={body.from}
+            onOpenFrom={acts.openFrom}
             onOpen={onOpenThread}
           />
         )}

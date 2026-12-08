@@ -18,6 +18,7 @@ import {
 import type { Engine, ProjectId } from "@banda/contract"
 import type {
   CrewId,
+  FromTask,
   Item,
   ListedThread,
   SubagentId,
@@ -38,6 +39,9 @@ export type ThreadActs = {
   openVisual: (visual: VisualArgs) => void
   /** Opens another Thread, one whose Agent wrote here. */
   openThread: (thread: ListedThread) => void
+  /** Opens the Task of another Project whose Agent wrote here (ADR
+   * 0166), in that Project. */
+  openFrom: (from: FromTask) => void
   /** Forks the Thread at the end of `turn`. */
   fork: (turn: TurnView) => void
   /** Takes the Thread back to before `message`, which `turn` ran first;
@@ -186,6 +190,7 @@ export function ThreadAroundProvider({
       openDiff: (turn, path) => latest.current.openDiff(turn, path),
       openVisual: (visual) => latest.current.openVisual(visual),
       openThread: (other) => latest.current.openThread(other),
+      openFrom: (from) => latest.current.openFrom(from),
       fork: (turn) => latest.current.fork(turn),
       rewind: (turn, message, files) =>
         latest.current.rewind(turn, message, files),

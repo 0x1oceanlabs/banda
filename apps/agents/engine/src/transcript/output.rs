@@ -90,6 +90,7 @@ impl Text {
                 images: Vec::new(),
                 answers: false,
                 tells: false,
+                from: None,
             },
             Text::Thought => Body::Thought { text },
         }

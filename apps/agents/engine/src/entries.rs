@@ -10,9 +10,9 @@
 //! the same Task for a reader that pays for every character.
 
 use crate::model::{
-    Body, Crew, CrewId, CrewState, IssueState, Item, ItemId, PlanStep, QuestionState, Subagent,
-    SubagentId, SubagentState, ThreadId, ThreadSummary, ToolContent, ToolKind, ToolStatus, TurnId,
-    TurnState, TurnView,
+    Body, Crew, CrewId, CrewState, FromTask, IssueState, Item, ItemId, PlanStep, QuestionState,
+    Subagent, SubagentId, SubagentState, ThreadId, ThreadSummary, ToolContent, ToolKind,
+    ToolStatus, TurnId, TurnState, TurnView,
 };
 use crate::rules::title::one_line;
 use banda_kernel::{AgentId, Participant, Refusal};
@@ -127,6 +127,10 @@ pub enum Said {
         #[ts(as = "Option<bool>", optional)]
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         tells: bool,
+        /// The Task of another Project whose Agent wrote it.
+        #[ts(optional)]
+        #[serde(skip_serializing_if = "Option::is_none")]
+        from: Option<Box<FromTask>>,
     },
     Tool {
         /// On one line: a long one keeps its start and its end.
@@ -332,6 +336,7 @@ fn said(body: &Body, kept: &Kept) -> Option<Said> {
             images,
             answers,
             tells,
+            from,
         } => {
             let (text, left_out) = middle_out(text, TEXT);
             Said::Message {
@@ -340,6 +345,7 @@ fn said(body: &Body, kept: &Kept) -> Option<Said> {
                 images: (!images.is_empty()).then_some(count(images.len())),
                 answers: *answers,
                 tells: *tells,
+                from: from.clone(),
             }
         }
         Body::Tool {

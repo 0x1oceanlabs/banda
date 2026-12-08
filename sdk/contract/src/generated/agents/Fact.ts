@@ -13,6 +13,7 @@ import type { Failure } from "./Failure";
 import type { Field } from "./Field";
 import type { FieldValue } from "./FieldValue";
 import type { Fit } from "./Fit";
+import type { FromTask } from "./FromTask";
 import type { Image } from "./Image";
 import type { IssueState } from "./IssueState";
 import type { ItemId } from "./ItemId";
@@ -76,7 +77,11 @@ answers?: boolean,
  * Another Task's Agent tells it, and waits for no reply (ADR
  * 0166, decision 5); its author is that Task's Agent.
  */
-tells?: boolean, } } | { "kind": "message.steered", "payload": { item: ItemId, turn: TurnId, text: string, images: Array<Image>, } } | { "kind": "message.edited", "payload": { item: ItemId, text: string, } } | { "kind": "turn.started", "payload": { turn: TurnId, 
+tells?: boolean, 
+/**
+ * The Task of another Project whose Agent wrote it (ADR 0166).
+ */
+from?: FromTask, } } | { "kind": "message.steered", "payload": { item: ItemId, turn: TurnId, text: string, images: Array<Image>, } } | { "kind": "message.edited", "payload": { item: ItemId, text: string, } } | { "kind": "turn.started", "payload": { turn: TurnId, 
 /**
  * The Harness entry, the account, it runs on (ADR 0078, decision
  * 2). Older logs leave it out.

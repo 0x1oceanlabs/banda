@@ -313,6 +313,7 @@ mod tests {
                 images: vec![],
                 answers: false,
                 tells: false,
+                from: None,
             },
         )
     }

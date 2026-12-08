@@ -263,6 +263,7 @@ fn end(
             None,
             false,
             by,
+            None,
             &Fence::not_built(),
         )?;
     }
