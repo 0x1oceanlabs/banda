@@ -1165,15 +1165,15 @@ async fn a_machine_answers_the_logins_its_networks_other_machines_hold_and_it_la
     assert_eq!(elsewhere(&mac), json!([]));
     // Under each Account of the Mac's, where else its login is held:
     // `work` on arc too, `home` not.
+    let said = || call(&mac, "harnesses.accounts", json!({}))["ok"]["machines"].clone();
     let machines = common::wait_for(Duration::from_secs(10), || {
-        let said = call(&mac, "harnesses.accounts", json!({}))["ok"]["machines"].clone();
+        let said = said();
         (said.as_array()?.len() == 2).then_some(said)
     })
-    .unwrap_or_default();
+    .unwrap_or_else(|| panic!("the Mac's accounts' machines: {}", said()));
     let of = |account: &str| {
-        let all = machines.as_array().unwrap().iter();
-        all.clone()
-            .find(|one| one["account"] == account)
+        let mut all = machines.as_array().unwrap().iter();
+        all.find(|one| one["account"] == account)
             .cloned()
             .unwrap_or_default()
     };
