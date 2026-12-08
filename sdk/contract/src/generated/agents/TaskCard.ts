@@ -31,4 +31,9 @@ plan?: string,
 /**
  * When it last changed, in milliseconds since the epoch.
  */
-updated_at: number, };
+updated_at: number, 
+/**
+ * The machine of the Person's network it is on, when another than
+ * this one: the name that machine gives itself.
+ */
+machine?: string, };

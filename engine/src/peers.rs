@@ -8,11 +8,12 @@
 //! No machine keeps a list of the others' Projects: each answers for its
 //! own. So a command goes to every other machine at once, and the one
 //! that has its Project answers; the others say it is not theirs, and run
-//! nothing. A machine away keeps none of the others waiting.
+//! nothing. A machine away keeps none of the others waiting. A read goes
+//! to every one too, and each answers for all of its Projects.
 
 use crate::Failure;
 use crate::meet::ANSWERING;
-use banda_kernel::{Bring, Machines, Refusal, machine_away, no_project};
+use banda_kernel::{Bring, Gather, Machines, Refusal, machine_away, no_project};
 use banda_network::{Member, Paired};
 use futures::StreamExt;
 use futures::stream::FuturesUnordered;
@@ -67,5 +68,19 @@ impl Machines for Peers {
             }
         }
         Err(if away { machine_away() } else { no_project() })
+    }
+
+    async fn gather(&self, gather: Gather) -> Vec<Value> {
+        let others = self.0.others();
+        let read = others.iter().map(|other| async {
+            let mut client = crate::meet::at_member(&self.0, other).await.ok()?;
+            let read = tokio::time::timeout(ANSWERING, client.gather(&gather)).await;
+            match read {
+                Ok(Ok(Value::Array(read))) => Some(read),
+                _ => None,
+            }
+        });
+        let read = futures::future::join_all(read).await;
+        read.into_iter().flatten().flatten().collect()
     }
 }

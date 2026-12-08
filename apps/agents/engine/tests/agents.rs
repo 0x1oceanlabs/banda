@@ -6884,7 +6884,7 @@ async fn threads_one_thread_send_show_visual_and_preview_visual_are_an_agents_to
                 "description": "The Tasks of this Project, the latest first: each one's ID, \
                     title and Harness, what it was last asked, how its latest turn stands, and \
                     the Questions it waits on. With `scope: person`, those of your Person's \
-                    other Projects on this machine too, as short cards: the Tasks you may \
+                    other Projects on any machine too, as short cards: the Tasks you may \
                     `send` to by their Project. In a Project your Person has not trusted \
                     you get no cards: ask them for a Task's ID, or to trust the Project.",
                 "schema": {
@@ -7701,6 +7701,32 @@ impl banda_kernel::Machines for Road {
             false => answer,
         }
     }
+
+    async fn gather(&self, gather: banda_kernel::Gather) -> Vec<Value> {
+        if self.away.load(SeqCst) {
+            return Vec::new();
+        }
+        let caller = Caller {
+            network: true,
+            carried: Some(gather.carried),
+            ..Caller::from(Participant::Person(self.owner))
+                .on(self.as_device)
+                .as_guest(ProjectId::new())
+        };
+        let answer = (self.to).answer_in(
+            caller,
+            &gather.method,
+            None,
+            None,
+            None,
+            None,
+            gather.params,
+        );
+        match answer.await.map(|answer| answer.value) {
+            Ok(Value::Array(read)) => read,
+            _ => Vec::new(),
+        }
+    }
 }
 
 /// The switches of the road to the second machine: one takes it away,
@@ -7711,21 +7737,24 @@ type Switches = (Arc<AtomicBool>, Arc<AtomicBool>);
 /// a road each way; and the switches of the road to the second one.
 async fn two_machines(arc: &Path, mac: &Path) -> (World, World, Switches) {
     let owner = PersonId::new();
-    // arc names itself, as the engine does, and its messages say it.
-    let named = banda_kernel::Named {
-        name: "arc".into(),
-        icon: banda_kernel::MachineIcon::Laptop,
+    // Each names itself, as the engine does, and its messages say it.
+    let on = |name: &str| {
+        let named = banda_kernel::Named {
+            name: name.into(),
+            icon: banda_kernel::MachineIcon::Laptop,
+        };
+        let pipe = Pipe {
+            program: PathBuf::from("/bin/banda"),
+            engine: "ws://127.0.0.1:4000/ws".into(),
+            facts: "# Banda",
+            named: Some(tokio::sync::watch::channel(named).1),
+        };
+        Agents::new(harnesses()).piped(pipe)
     };
-    let pipe = Pipe {
-        program: PathBuf::from("/bin/banda"),
-        engine: "ws://127.0.0.1:4000/ws".into(),
-        facts: "# Banda",
-        named: Some(tokio::sync::watch::channel(named).1),
-    };
-    let agents = Agents::new(harnesses()).piped(pipe);
-    let on_arc = World::open_with(arc, owner, agents).await;
+    let on_arc = World::open_with(arc, owner, on("arc")).await;
     let on_arc = World::in_a_project(on_arc, owner, "fake").await;
-    let on_mac = World::in_a_project(World::open(mac, owner).await, owner, "fake").await;
+    let on_mac = World::open_with(mac, owner, on("m1pro")).await;
+    let on_mac = World::in_a_project(on_mac, owner, "fake").await;
     let switches: Switches = Default::default();
     let road = |to: &World, (away, cut): Switches| Road {
         to: to.kernel.clone(),
@@ -7879,6 +7908,36 @@ async fn a_message_held_on_its_own_machine_says_no_machine() {
         panic!("a Question")
     };
     assert!(title.contains("in Work, a Project"), "{title}");
+}
+
+/// An Agent finds the Tasks of its Person's other machines with
+/// `tasks(scope: person)`: each card says its machine, and none comes
+/// from a machine away.
+#[tokio::test]
+async fn an_agent_finds_the_tasks_of_the_other_machines() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, (away, _)) = two_machines(arc.path(), mac.path()).await;
+    let (_, va) = on_arc.finish(None, "hello").await;
+    let (b, _) = on_mac.finish(None, "hi there").await;
+    let agent_a = agent_of(&va);
+    let scope = json!({ "scope": "person" });
+
+    let listed = on_arc
+        .call(agent_a, "agents.tasks", scope.clone())
+        .await
+        .unwrap();
+    let cards = listed["elsewhere"].as_array().unwrap();
+    assert_eq!(cards.len(), 1, "{listed}");
+    assert_eq!(cards[0]["task"], b);
+    assert_eq!(cards[0]["project"], json!(on_mac.project));
+    assert_eq!(cards[0]["machine"], "m1pro");
+    // The card is how it finds the Task it asks, there too.
+    let ask = json!({ "thread": b, "project": on_mac.project, "text": "count" });
+    on_arc.call(agent_a, "agents.send", ask).await.unwrap();
+
+    away.store(true, SeqCst);
+    let listed = on_arc.call(agent_a, "agents.tasks", scope).await.unwrap();
+    assert!(listed.get("elsewhere").is_none(), "{listed}");
 }
 
 /// One Task tells a Task of another machine, and waits for a turn of it

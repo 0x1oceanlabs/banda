@@ -1209,15 +1209,33 @@ impl ModuleProject {
         author: Participant,
         params: Value,
     ) -> Result<Value, Refusal> {
-        let Arrival {
-            reached: _held,
-            module,
-            allowed,
-            call,
-            ..
-        } = self.arrival(to, method, author, &params, None).await?;
-        allowed?;
-        module.call(call, method, params).await
+        let arrival = self.arrival(to, method, author, &params, None).await?;
+        arrival.read(method, params).await
+    }
+
+    /// Reads with `method`, as [`ModuleProject::read_in`] does, in every
+    /// Project of the Person's other machines, by the road the engine gave
+    /// ([`Machines::gather`](crate::Machines::gather)): what each answered,
+    /// none from a machine away. Only an Agent's reading goes there, as
+    /// what goes between machines is never a Person's word.
+    pub async fn read_on_machines(
+        &self,
+        method: &str,
+        author: Participant,
+        params: Value,
+    ) -> Vec<Value> {
+        let (Participant::Agent(author), Some(road)) = (author, self.road()) else {
+            return Vec::new();
+        };
+        let gather = crate::peers::Gather {
+            method: format!("{}.{method}", self.module),
+            carried: crate::Carried {
+                from: self.id(),
+                author,
+            },
+            params,
+        };
+        road.gather(gather).await
     }
 
     /// The way [`ModuleProject::deliver`] and [`ModuleProject::read_in`]
@@ -1749,6 +1767,20 @@ pub(crate) struct Arrival {
 }
 
 impl Arrival {
+    /// Answers the call `method`, named without its module's prefix, by
+    /// the access rule, under no receipt.
+    pub(crate) async fn read(self, method: &str, params: Value) -> Result<Value, Refusal> {
+        let Arrival {
+            reached: _held,
+            module,
+            allowed,
+            call,
+            ..
+        } = self;
+        allowed?;
+        module.call(call, method, params).await
+    }
+
     /// Runs the command `method`, named without its module's prefix,
     /// under its receipt: once, however often it arrives. `first` is a
     /// refusal that goes before the access rule's, as one past its time.

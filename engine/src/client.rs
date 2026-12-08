@@ -15,8 +15,8 @@ use crate::Failure;
 use crate::places::{self, Places};
 use banda_kernel::api::{ClientFrame, EngineFrame};
 use banda_kernel::{
-    Bring, Code, CommandId, ENGINE_VARIABLE, Event, EventFilter, PROTOCOL, ProjectId, Refusal,
-    TOKEN_VARIABLE,
+    Bring, Carried, Code, CommandId, ENGINE_VARIABLE, Event, EventFilter, Gather, PROTOCOL,
+    ProjectId, Refusal, TOKEN_VARIABLE,
 };
 use futures::{SinkExt, StreamExt};
 use serde_json::Value;
@@ -446,16 +446,44 @@ impl Client {
     /// machine of the Person's network, and runs it once under its
     /// command, however often it is brought.
     pub async fn bring(&mut self, bring: &Bring) -> Result<Value, Failure> {
+        let Bring {
+            to,
+            method,
+            command,
+            carried,
+            params,
+        } = bring;
+        let carry = (Some(*to), Some(*command), *carried);
+        self.carry(method, carry, params.clone()).await
+    }
+
+    /// Reads at the engine it speaks to, as a Project of this machine
+    /// reads every Project of that one (ADR 0166, decision 4): what each
+    /// answered.
+    pub async fn gather(&mut self, gather: &Gather) -> Result<Value, Failure> {
+        let carry = (None, None, gather.carried);
+        self.carry(&gather.method, carry, gather.params.clone())
+            .await
+    }
+
+    /// Sends `method` as carried from a Project of this machine, for the
+    /// Project and under the command it names, and waits for its answer.
+    async fn carry(
+        &mut self,
+        method: &str,
+        (project, command, carried): (Option<ProjectId>, Option<CommandId>, Carried),
+        params: Value,
+    ) -> Result<Value, Failure> {
         let id = self.next_id();
         let frame = ClientFrame::Call {
             id,
-            method: bring.method.clone(),
-            project: Some(bring.to),
+            method: method.to_owned(),
+            project,
             copy: None,
-            command: Some(bring.command),
+            command,
             not_after: None,
-            carried: Some(bring.carried),
-            params: bring.params.clone(),
+            carried: Some(carried),
+            params,
         };
         self.send(&frame).await?;
         self.answered(id).await

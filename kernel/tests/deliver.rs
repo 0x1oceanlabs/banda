@@ -15,7 +15,8 @@ use std::sync::{Arc, Mutex};
 /// Mail: `send` carries its text to `take` in the Project `to`, under the
 /// command `id`; `take` keeps what arrives, with where it came from and
 /// the Project it is walled in; `keep` takes nothing from elsewhere.
-/// `count`, a call, says where it runs; `neighbours`, the other Projects.
+/// `count`, a call, says where it runs; `neighbours`, the other Projects;
+/// `gather` reads `at` in every Project of the other machines.
 #[derive(Clone, Default)]
 struct Mail {
     taken: Arc<Mutex<Vec<Value>>>,
@@ -34,7 +35,7 @@ impl Module for Mail {
     fn right(&self, method: &str) -> Option<Right> {
         match method {
             "send" | "take" | "keep" => Some(Right::Write),
-            "count" | "neighbours" => Some(Right::Read),
+            "count" | "neighbours" | "gather" => Some(Right::Read),
             _ => None,
         }
     }
@@ -42,7 +43,7 @@ impl Module for Mail {
     fn kind(&self, method: &str) -> Option<Kind> {
         match method {
             "send" | "take" | "keep" => Some(Kind::Command),
-            "count" | "neighbours" => Some(Kind::Call),
+            "count" | "neighbours" | "gather" => Some(Kind::Call),
             _ => None,
         }
     }
@@ -72,6 +73,13 @@ impl Module for Mail {
             }
             "count" => Ok(json!({ "here": call.project().id(), "from": call.delivered_from() })),
             "neighbours" => Ok(json!(call.project().neighbours().await)),
+            "gather" => {
+                let at = params["at"].as_str().unwrap_or("count").to_owned();
+                let read = call
+                    .project()
+                    .read_on_machines(&at, call.participant(), Value::Null);
+                Ok(json!(read.await))
+            }
             _ => {
                 let taken = json!({
                     "text": params["text"],
@@ -274,6 +282,29 @@ impl banda_kernel::Machines for Road {
         );
         answer.await.map(|answer| answer.value)
     }
+
+    async fn gather(&self, gather: banda_kernel::Gather) -> Vec<Value> {
+        let caller = banda_kernel::Caller {
+            network: true,
+            carried: Some(gather.carried),
+            ..banda_kernel::Caller::from(Participant::Person(self.owner))
+                .on(self.as_device)
+                .as_guest(self.nowhere)
+        };
+        let answer = (self.to).answer_in(
+            caller,
+            &gather.method,
+            None,
+            None,
+            None,
+            None,
+            gather.params,
+        );
+        match answer.await.map(|answer| answer.value) {
+            Ok(Value::Array(read)) => read,
+            _ => Vec::new(),
+        }
+    }
 }
 
 #[tokio::test]
@@ -328,4 +359,52 @@ async fn a_command_for_a_project_of_another_machine_goes_by_the_road_and_its_ans
     let person = json!({ "to": there.id, "id": CommandId::new(), "text": "x", "as": owner });
     let refused = send(&on_arc, agent, &here, person).await.unwrap_err();
     assert_eq!(refused.code, banda_kernel::Code::NotFound, "{refused:?}");
+}
+
+/// An Agent reads every Project of the Person's other machines: each
+/// answers by the module there, walled there, as from the Project that
+/// reads; a Person's reading, and a command, get nothing.
+#[tokio::test]
+async fn an_agent_reads_every_project_of_the_other_machines() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (owner, agent) = (PersonId::new(), AgentId::new());
+    let (mail_arc, mail_mac) = (Mail::default(), Mail::default());
+    let on_arc = open(arc.path(), owner, &mail_arc).await;
+    let on_mac = open(mac.path(), owner, &mail_mac).await;
+    let here = create(&on_arc, owner, "here").await;
+    let (one, two) = (
+        create(&on_mac, owner, "one").await,
+        create(&on_mac, owner, "two").await,
+    );
+    let road = Road {
+        to: on_mac.clone(),
+        owner,
+        nowhere: ProjectId::new(),
+        as_device: banda_kernel::DeviceId::new(),
+        brought: Default::default(),
+    };
+    on_arc.reaches(Arc::new(road));
+    let gather = |who: Participant, at: &str| {
+        let caller = match who {
+            Participant::Agent(agent) => banda_kernel::Caller::agent(agent, here.id),
+            person => banda_kernel::Caller::from(person),
+        };
+        let params = json!({ "at": at });
+        on_arc.call(caller, "mail.gather", Some(here.id), None, params)
+    };
+
+    let read = gather(Participant::Agent(agent), "count").await.unwrap();
+    let mut read: Vec<Value> = decode(read).unwrap();
+    read.sort_by_key(|one| one["here"].to_string());
+    let mut want = vec![
+        json!({ "here": one.id, "from": here.id }),
+        json!({ "here": two.id, "from": here.id }),
+    ];
+    want.sort_by_key(|one| one["here"].to_string());
+    assert_eq!(read, want);
+    let person = gather(Participant::Person(owner), "count").await.unwrap();
+    assert_eq!(person, json!([]));
+    let command = gather(Participant::Agent(agent), "take").await.unwrap();
+    assert_eq!(command, json!([]));
+    assert!(mail_mac.taken.lock().unwrap().is_empty());
 }
