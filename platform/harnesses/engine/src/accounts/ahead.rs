@@ -137,7 +137,10 @@ mod tests {
             ending("day", NOW + DAY / 2),
             ending("gone", NOW - DAY),
             ending("off", NOW),
-            AccountSignIn { ends: None, ..ending("none", 0) },
+            AccountSignIn {
+                ends: None,
+                ..ending("none", 0)
+            },
         ];
         let words: Vec<_> = due(&sign_ins, named, NOW)
             .into_iter()
