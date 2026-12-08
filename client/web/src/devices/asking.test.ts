@@ -54,7 +54,7 @@ test("a window hears who asks at a door, and no one once its engine ends the str
   hearAsking({ stream } as unknown as Engine, heard)
   expect(stream.mock.calls[0]!.slice(0, 3)).toEqual([
     undefined,
-    "devices.asking",
+    "network.asking",
     {},
   ])
   expect(heard.mock.calls).toEqual([[[ASK]], [[]]])
@@ -69,11 +69,11 @@ test("a device allowed where it asked is paired on the others by the key it prov
     { engine: mac.it, name: "this Mac" },
   ])
   expect(arc.command.mock.calls[0]).toEqual([
-    "devices.allow",
+    "network.allow",
     { code: "4F7K-92QD" },
   ])
   expect(devbox.command.mock.calls[0]).toEqual([
-    "devices.add",
+    "network.add",
     {
       key: "its-key",
       name: "Safari on macOS",
@@ -85,7 +85,7 @@ test("a device allowed where it asked is paired on the others by the key it prov
   // Each machine it joined is handed the other, by its own host key and
   // door, with the device it is there; the one that refused, nothing.
   expect(arc.command.mock.calls[1]).toEqual([
-    "devices.hand",
+    "network.hand",
     {
       device: "on-arc",
       machines: [
@@ -99,7 +99,7 @@ test("a device allowed where it asked is paired on the others by the key it prov
     },
   ])
   expect(devbox.command.mock.calls[1]).toEqual([
-    "devices.hand",
+    "network.hand",
     {
       device: "on-devbox",
       machines: [
@@ -122,7 +122,7 @@ test("a machine that serves its door nowhere is handed to no device, and one mac
     { engine: mac.it, name: "this Mac" },
   ])
   expect(arc.command.mock.calls[1]).toEqual([
-    "devices.hand",
+    "network.hand",
     { device: "on-arc", machines: [] },
   ])
   expect(mac.command.mock.calls[1]![1]).toMatchObject({
@@ -151,7 +151,7 @@ test("a device not allowed where it asked is paired nowhere", async () => {
 function holding(name: string, devices: PairedDevice[], door?: string) {
   const paired = [...devices]
   const command = vi.fn(async (method: string, params: unknown) => {
-    if (method !== "devices.add") return null
+    if (method !== "network.add") return null
     const one = {
       ...(params as Omit<PairedDevice, "id" | "added_at" | "here">),
       id: `${(params as { key: string }).key}@${name}`,
@@ -172,13 +172,13 @@ function holding(name: string, devices: PairedDevice[], door?: string) {
 
 const addsOf = (command: ReturnType<typeof vi.fn>) =>
   command.mock.calls
-    .filter(([method]) => method === "devices.add")
+    .filter(([method]) => method === "network.add")
     .map(([, params]) => (params as { key: string }).key)
 
 const handsOf = (command: ReturnType<typeof vi.fn>) =>
   Object.fromEntries(
     command.mock.calls
-      .filter(([method]) => method === "devices.hand")
+      .filter(([method]) => method === "network.hand")
       .map(([, params]) => {
         const { device, machines } = params as {
           device: string

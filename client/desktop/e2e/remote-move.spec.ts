@@ -470,7 +470,7 @@ test("a Thread at work waits to move, its line over the composer cancels it, arc
     .poll(
       () =>
         (
-          JSON.parse(arc!.banda("call", "devices.list")) as {
+          JSON.parse(arc!.banda("call", "network.list")) as {
             ok: { guests: unknown[] }
           }
         ).ok.guests

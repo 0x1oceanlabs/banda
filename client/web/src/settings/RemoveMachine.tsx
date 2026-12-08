@@ -52,7 +52,7 @@ export function RemoveMachine({
     useMemo(
       () =>
         open && hostKey !== undefined
-          ? () => engine.call("devices.list", {})
+          ? () => engine.call("network.list", {})
           : null,
       [engine, hostKey, open]
     )

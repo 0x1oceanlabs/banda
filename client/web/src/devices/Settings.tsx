@@ -56,7 +56,7 @@ export function DevicesSettings({ engine }: SectionProps) {
     [engine]
   )
   const read = useCallback(
-    () => engine.call("devices.list", {}),
+    () => engine.call("network.list", {}),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a new round reads again
     [engine, round]
   )
@@ -240,7 +240,7 @@ function Expected({
                 aria-label={`Remove ${guest.name}`}
                 onClick={() =>
                   void act(async () => {
-                    await engine.command("devices.remove", { device: guest.id })
+                    await engine.command("network.remove", { device: guest.id })
                     onRemoved()
                   }, "Remove")
                 }
@@ -282,7 +282,7 @@ function Pushes({ at, all }: { at: Reached; all: readonly Reached[] }) {
     act<unknown>(() => (on ? turnOn(engines) : turnOff(engines)), "Pushes")
   const send = () =>
     act(async () => {
-      await at.engine.command("devices.push_try", {})
+      await at.engine.command("network.push_try", {})
       toast(`${at.name} pushed to this device`)
     }, "Send")
   const fixed = PUSH_FIXED[stand]

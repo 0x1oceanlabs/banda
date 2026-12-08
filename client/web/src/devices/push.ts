@@ -120,7 +120,7 @@ async function subscribed(
 const tell = (engines: readonly Engine[], subscription?: Subscription) =>
   Promise.allSettled(
     engines.map((engine) =>
-      engine.command("devices.push_to", subscription ? { subscription } : {})
+      engine.command("network.push_to", subscription ? { subscription } : {})
     )
   )
 

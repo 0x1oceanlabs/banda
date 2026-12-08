@@ -85,7 +85,7 @@ function Question({
     act(
       async () => {
         if (how === "refuse")
-          return at.engine.command("devices.refuse", { code: ask.code })
+          return at.engine.command("network.refuse", { code: ask.code })
         const also = reachOf(where, others, said)
         const { device, missed } = await allow(at, ask.code, also)
         const joined = also.filter(({ name }) => !missed.includes(name))

@@ -126,7 +126,7 @@ function Away({ engine }: { engine: Engine }) {
     // A machine from before it refuses the stream: it says nothing.
     const stop = engine.stream(
       undefined,
-      "devices.elsewhere",
+      "network.elsewhere",
       {},
       (looks) => elsewhere.say(engine, looks),
       () => elsewhere.say(engine, false)
@@ -145,7 +145,7 @@ function Front({ engine }: { engine: Engine }) {
       // A machine from before it refuses the stream: it pushes to none.
       engine.stream(
         undefined,
-        "devices.front",
+        "network.front",
         {},
         () => {},
         () => {}

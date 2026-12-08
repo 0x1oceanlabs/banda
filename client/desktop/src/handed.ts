@@ -33,9 +33,7 @@ export const handedLayer = Layer.effectDiscard(
           Effect.sync(() =>
             client.stream(
               undefined,
-              // By its former name, which an engine from before the module
-              // was `network` answers too.
-              "devices.machines",
+              "network.machines",
               { device },
               (now) => Queue.offerUnsafe(queue, now),
               (refusal) => {

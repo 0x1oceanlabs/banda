@@ -2,9 +2,9 @@
 
 `platform/network`, a part of the platform: the Person's machines and
 devices as one network (ADR 0164). It was `devices` until then, and its
-methods answer by `devices.*` too (`was` in its `app.toml`): the window,
-the CLI, a Task's move and the machines' meeting still ask by that name,
-which an engine from before answers. The devices this machine lets in
+methods answer by `devices.*` too (`was` in its `app.toml`), as a
+window, a CLI or a machine of a build from before asks by that name;
+those of this build ask by `network.*`. The devices this machine lets in
 at its door, and the host key it proves itself to them by (ADR 0124): a
 desktop's window, a browser, a phone or a CLI on another machine, each by a
 key of its own that never leaves it. Only the Person pairs or removes one,

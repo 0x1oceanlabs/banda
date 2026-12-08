@@ -1250,7 +1250,7 @@ function ServeDoor({
     if (!live) return
     return engine.stream(
       undefined,
-      "devices.serving",
+      "network.serving",
       {},
       (now) => {
         setEnded(undefined)
@@ -1544,7 +1544,7 @@ function AddMachine({
   const suggested = useRead(suggest)
   // The machines near on the tailnet (ADR 0152, decision 5), asked as
   // Machines opens: a suggestion, which asks at that door.
-  const nearby = useCallback(() => engine.call("devices.nearby", {}), [engine])
+  const nearby = useCallback(() => engine.call("network.nearby", {}), [engine])
   const near = useRead(nearby)
   const [address, setAddress] = useState("")
   const [found, setFound] = useState<{ address: string; test: HostTest }>()

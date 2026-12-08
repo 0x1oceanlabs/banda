@@ -78,7 +78,7 @@ export function InviteDialog({
     let on = true
     void (async () => {
       try {
-        const invitation = await engine.command("devices.invite", {})
+        const invitation = await engine.command("network.invite", {})
         if (invitation.id !== undefined) ids.current.add(invitation.id)
         if (on) setStands({ state: "made", invitation, at: Date.now() })
       } catch (error) {
@@ -99,7 +99,7 @@ export function InviteDialog({
     if (!made) return
     const look = async () => {
       if (spreading.current !== undefined) return
-      const { devices, invited } = await engine.call("devices.list", {})
+      const { devices, invited } = await engine.call("network.list", {})
       // The machine says which device an invitation let in: one that
       // another invitation of this window's let in is not it. The ones
       // this dialog made before count too, as the machine may hold one

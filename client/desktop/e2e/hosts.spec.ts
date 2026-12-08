@@ -802,18 +802,18 @@ test("a login this machine has and arc lacks is named in arc's Task's picker, wi
     writeFileSync(join(mac.bin, "start"), "")
     const said = () => {
       try {
-        return JSON.stringify(call(mac.banda, "devices.log"))
+        return JSON.stringify(call(mac.banda, "network.log"))
       } catch {
         return "not started"
       }
     }
     await expect.poll(said, { timeout: 20_000 }).toContain("ours@example.com")
-    const log = call(arc.banda, "devices.admit", {
-      host_key: call(mac.banda, "devices.list").host_key,
+    const log = call(arc.banda, "network.admit", {
+      host_key: call(mac.banda, "network.list").host_key,
       name: "m1pro",
     })
-    const joined = call(mac.banda, "devices.join", { entries: log })
-    call(arc.banda, "devices.take", { entries: joined.entries })
+    const joined = call(mac.banda, "network.join", { entries: log })
+    call(arc.banda, "network.take", { entries: joined.entries })
   } finally {
     mac.close()
   }

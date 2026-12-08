@@ -119,7 +119,7 @@ test("a browser at this machine's door shows a code; the window asks the Person,
   const handing = JSON.stringify({ device: paired!.id, machines: [far] })
   // A mark on the page as it is now: gone once it is served again.
   await tab.evaluate(() => Object.assign(globalThis, { before: true }))
-  window.banda("call", "devices.hand", "--params", handing)
+  window.banda("call", "network.hand", "--params", handing)
   // What it keeps for its next start, beside its key.
   const keeps = () =>
     tab.evaluate(
