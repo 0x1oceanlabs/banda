@@ -1142,6 +1142,14 @@ impl Paired {
         self.0.members.borrow().clone()
     }
 
+    /// The network's other machines, as its log has them now: where what
+    /// a Project of this one delivers to a Project it does not have may
+    /// go (ADR 0166, decision 6).
+    pub fn others(&self) -> Vec<Member> {
+        let members = self.0.members.borrow();
+        members.iter().filter(|one| !one.here).cloned().collect()
+    }
+
     /// The other machine of the network that is the device `id` at this
     /// machine's door ([`DeviceId::of_machine`]), by its host key; none for
     /// any other device, and for a machine the network removed.

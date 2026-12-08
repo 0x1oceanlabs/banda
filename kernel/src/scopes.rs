@@ -190,6 +190,7 @@ impl KernelBuilder {
                 },
                 machine: None,
                 projects: Some(Arc::downgrade(&projects)),
+                peers: Some(Default::default()),
             };
             Some(Project::open(data, manifest, modules, engine, &boot).await?)
         };
@@ -408,6 +409,7 @@ impl Kernel {
             },
             machine: self.machine.clone(),
             projects: None,
+            peers: None,
         };
         let modules = self.runs().in_projects.clone();
         Project::open(data, manifest, modules, engine, &self.boot).await

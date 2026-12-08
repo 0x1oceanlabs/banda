@@ -90,6 +90,7 @@ mod modules;
 mod moving;
 mod page;
 mod parent;
+mod peers;
 mod places;
 mod problems;
 mod quit;

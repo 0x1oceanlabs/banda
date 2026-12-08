@@ -399,6 +399,10 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
     #[cfg(target_os = "linux")]
     crate::hold::stop(handover.leftovers());
 
+    // What a Project delivers to a Project of another machine of the
+    // network goes by their doors (ADR 0166, decision 6).
+    kernel.reaches(std::sync::Arc::new(crate::peers::Peers(paired.clone())));
+
     // A Task's move goes by this engine's own methods and by other
     // machines' doors from now on (ADR 0125).
     carries.by(std::sync::Arc::new(crate::reach::Reach {

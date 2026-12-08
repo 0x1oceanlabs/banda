@@ -71,6 +71,7 @@ mod named;
 mod old;
 mod outbox;
 mod passes;
+mod peers;
 #[cfg(unix)]
 pub mod processes;
 mod project;
@@ -101,7 +102,7 @@ pub use fence::{Fence, FenceLayer, FenceWhy};
 pub use foreign::{Foreign, ForeignWhy};
 pub use hands::{Hands, InHand, TYPED_TOLD_EVERY_MS};
 pub use ids::{AgentId, CommandId, DeviceId, EventId, Participant, PersonId, ProjectId};
-pub use kernel::{Kernel, ProjectSummary, present};
+pub use kernel::{Kernel, ProjectSummary, no_project, present};
 pub use listens::Listens;
 pub use methods::{Does, Kind, Method, Nothing, Picture, Tool};
 pub use module::Other;
@@ -109,6 +110,7 @@ pub use module::{Call, Module, Scope, Stream, Wall, watching, watching_as};
 pub use named::{MachineIcon, NAME_MOST, Named, clean_name, hidden};
 pub use outbox::{Claim, Effect, LONGEST_LEASE, Lease, OnRestart, Outcome, Retry, Settled};
 pub use passes::{Pass, secret};
+pub use peers::{Bring, Machines};
 pub use project::{Committed, ModuleProject, Project, Tally, WeakModuleProject};
 pub use projects::{
     PROJECT_CHANGED, ProjectChange, ProjectChanged, ProjectList, WORDS_MOST, words,

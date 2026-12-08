@@ -254,6 +254,9 @@ pub(crate) struct Shared {
     /// Every Project, for the machine itself only: weak, as each Project holds
     /// the machine.
     pub projects: Option<std::sync::Weak<RwLock<BTreeMap<ProjectId, Entry>>>>,
+    /// The road to the Person's other machines, for the machine itself
+    /// only.
+    pub peers: Option<Arc<crate::peers::Peers>>,
 }
 
 /// Puts a Project's data in place as `projects/<id>/`, whole or not at all:
@@ -320,6 +323,9 @@ pub struct Project {
     /// modules count them: none for a Project. Weak, as each Project holds the
     /// machine.
     projects: Option<std::sync::Weak<RwLock<BTreeMap<ProjectId, Entry>>>>,
+    /// The road to the Person's other machines, for the machine's own
+    /// scope: none for a Project.
+    pub(crate) peers: Option<Arc<crate::peers::Peers>>,
     /// Dropped with the Project: what hears the machine for it ends then.
     open: watch::Sender<()>,
     /// The engine's run that opened it: it owns the effects the engine runs,
@@ -381,6 +387,7 @@ impl Project {
             copies,
             machine,
             projects,
+            peers,
         } = engine;
         let folder = manifest.folder.clone();
         if !folder.is_dir() {
@@ -434,6 +441,7 @@ impl Project {
             reactions: Default::default(),
             machine,
             projects,
+            peers,
             open: watch::Sender::new(()),
             boot: boot.clone(),
             _lock: lock,
@@ -1138,6 +1146,12 @@ impl ModuleProject {
     /// - the call is walled in `to`, and says it came from here
     ///   ([`Call::delivered_from`](crate::Call::delivered_from)).
     ///
+    /// A Project this machine does not have is one of another machine of
+    /// the Person's network: an Agent's command goes to it by the road
+    /// the engine gave ([`Machines`](crate::Machines)), and arrives there
+    /// by the same way (`Kernel::carried`). With no road, there is no
+    /// such Project.
+    ///
     /// [`Module::arrives`]: crate::Module::arrives
     pub async fn deliver(
         &self,
@@ -1147,10 +1161,43 @@ impl ModuleProject {
         author: Participant,
         params: Value,
     ) -> Result<Value, Refusal> {
+        if let Some((road, at)) = self.far(to, author).await {
+            let Participant::Agent(author) = author else {
+                return Err(Refusal::internal());
+            };
+            let bring = crate::peers::Bring {
+                to,
+                at,
+                method: format!("{}.{method}", self.module),
+                command,
+                carried: crate::Carried {
+                    from: self.id(),
+                    author,
+                },
+                params,
+            };
+            return road.bring(bring).await;
+        }
         let arrival = self
             .arrival(to, method, author, &params, Some(command))
             .await?;
         arrival.run(method, params, Ok(())).await
+    }
+
+    /// The road to `to` when it is a Project of another machine, and the
+    /// machine it was last heard from: this machine has no such Project,
+    /// an Agent writes (what goes between machines is never a Person's
+    /// word), and the engine gave the road.
+    async fn far(
+        &self,
+        to: ProjectId,
+        author: Participant,
+    ) -> Option<(Arc<dyn crate::peers::Machines>, Option<DeviceId>)> {
+        author.agent()?;
+        let peers = self.project.machine.as_ref()?.peers.clone()?;
+        let road = peers.road()?;
+        let here = self.machine_projects()?.read().await.contains_key(&to);
+        (!here).then(|| (road, peers.last_heard(to)))
     }
 
     /// Reads with `method`, a call of this module named without its

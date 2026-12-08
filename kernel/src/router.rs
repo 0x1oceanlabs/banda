@@ -190,6 +190,17 @@ struct Brought {
 }
 
 impl Kernel {
+    /// Gives the road to the Person's other machines, once: what a
+    /// module carries to a Project this machine does not have goes by it
+    /// ([`ModuleProject::deliver`](crate::ModuleProject::deliver)). With
+    /// no module of the machine there is no scope to keep it, and none
+    /// is given.
+    pub fn reaches(&self, road: Arc<dyn crate::Machines>) {
+        if let Some(peers) = self.machine.as_ref().and_then(|own| own.peers.as_ref()) {
+            peers.by(road);
+        }
+    }
+
     /// The Copy a caller works in: its pass's, else the one its call
     /// names, where its pass names none and its Project has that Copy, as
     /// a Harness's shells say from the folder they run in (ADR 0145,
@@ -356,6 +367,10 @@ impl Kernel {
             return Err(Refusal::invalid("That is the Project it comes from."));
         }
         let reached = crate::kernel::reach(&self.projects, to, true).await?;
+        // Its answer goes back to that machine first.
+        if let Some(peers) = self.machine.as_ref().and_then(|own| own.peers.as_ref()) {
+            peers.heard(carried.from, machine);
+        }
         let coming = Coming {
             from: carried.from,
             machine: Some(machine),
