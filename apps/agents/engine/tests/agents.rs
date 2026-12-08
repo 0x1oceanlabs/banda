@@ -7656,6 +7656,120 @@ async fn an_agent_asks_a_task_of_another_project_and_its_answer_comes_back() {
         .unwrap();
 }
 
+/// The road between two machines of one test (ADR 0166, decision 6):
+/// what one brings runs at the other's door, as a machine of the network.
+/// While `away`, no door answers.
+struct Road {
+    to: Arc<Kernel>,
+    owner: PersonId,
+    as_device: banda_kernel::DeviceId,
+    away: Arc<std::sync::atomic::AtomicBool>,
+}
+
+#[async_trait::async_trait]
+impl banda_kernel::Machines for Road {
+    async fn bring(&self, bring: banda_kernel::Bring) -> Result<Value, banda_kernel::Refusal> {
+        if self.away.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(banda_kernel::Refusal::app_unavailable("No door answers."));
+        }
+        let caller = Caller {
+            network: true,
+            carried: Some(bring.carried),
+            ..Caller::from(Participant::Person(self.owner))
+                .on(self.as_device)
+                .as_guest(ProjectId::new())
+        };
+        let answer = self.to.answer_in(
+            caller,
+            &bring.method,
+            Some(bring.to),
+            None,
+            Some(bring.command),
+            None,
+            bring.params,
+        );
+        answer.await.map(|answer| answer.value)
+    }
+}
+
+/// Two machines of one Person's network, each with a Project, joined by
+/// a road each way; and the switch that takes the second one away.
+async fn two_machines(
+    arc: &Path,
+    mac: &Path,
+) -> (World, World, Arc<std::sync::atomic::AtomicBool>) {
+    let owner = PersonId::new();
+    let on_arc = World::in_a_project(World::open(arc, owner).await, owner, "fake").await;
+    let on_mac = World::in_a_project(World::open(mac, owner).await, owner, "fake").await;
+    let away = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let road = |to: &World, away| Road {
+        to: to.kernel.clone(),
+        owner,
+        as_device: banda_kernel::DeviceId::new(),
+        away,
+    };
+    let to_mac = road(&on_mac, away.clone());
+    let to_arc = road(&on_arc, Default::default());
+    on_arc.kernel.reaches(Arc::new(to_mac));
+    on_mac.kernel.reaches(Arc::new(to_arc));
+    (on_arc, on_mac, away)
+}
+
+#[tokio::test]
+async fn an_agent_asks_a_task_on_another_machine_and_its_answer_comes_back() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, _) = two_machines(arc.path(), mac.path()).await;
+    let (a, va) = on_arc.finish(None, "hello").await;
+    let (b, _) = on_mac.finish(None, "hi there").await;
+    let agent_a = agent_of(&va);
+
+    // arc has no such Project: the message goes by the road, and B reads
+    // it as from A's Task, of arc's Project.
+    let ask = json!({ "thread": b, "project": on_mac.project, "text": "count" });
+    let sent = on_arc.call(agent_a, "agents.send", ask).await.unwrap();
+    assert_eq!(sent["task"], b);
+    assert!(sent.get("paused").is_none(), "{sent}");
+    let view = on_mac.until(&b, settled(2)).await;
+    let from = view.items.iter().find_map(|item| match &item.body {
+        Body::Message { from, .. } => from.clone(),
+        _ => None,
+    });
+    let from = from.expect("the message names the Task that wrote it");
+    assert_eq!(
+        (from.project, json!(from.thread)),
+        (on_arc.project, a.clone())
+    );
+    // Its answer comes back to A, on arc, once.
+    on_arc.until(&a, settled(2)).await;
+    let answered = |answers: Vec<Value>| answers.iter().filter(|a| **a == json!(true)).count();
+    assert_eq!(answered(on_arc.posted_answers(&a).await), 1);
+}
+
+#[tokio::test]
+async fn a_message_to_a_machine_away_waits_and_goes_as_it_answers() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, away) = two_machines(arc.path(), mac.path()).await;
+    let (a, va) = on_arc.finish(None, "hello").await;
+    let (b, _) = on_mac.finish(None, "hi there").await;
+    let agent_a = agent_of(&va);
+
+    // The Mac is away: the Agent is told at once that its message waits.
+    away.store(true, std::sync::atomic::Ordering::SeqCst);
+    let ask = json!({ "thread": b, "project": on_mac.project, "text": "count" });
+    let sent = on_arc.call(agent_a, "agents.send", ask).await.unwrap();
+    let paused = sent["paused"].as_str().unwrap_or_default();
+    assert!(paused.contains("waits here up to ten minutes"), "{sent}");
+    // It comes back: the message goes, once, and A is told so.
+    away.store(false, std::sync::atomic::Ordering::SeqCst);
+    on_mac.until(&b, settled(2)).await;
+    let view = on_arc.until(&a, |view| {
+        texts(view)
+            .iter()
+            .any(|said| said.contains("was delivered"))
+    });
+    view.await;
+}
+
 /// A message from a Project its Person has not trusted is held (ADR
 /// 0166, decision 3): the Task asks them, and their answer lets it in or
 /// refuses it.

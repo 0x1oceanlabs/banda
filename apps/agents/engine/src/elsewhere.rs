@@ -1,5 +1,9 @@
-//! An Agent asks a Task of another Project of this machine, and its answer
-//! comes back (ADR 0166, decisions 3, 6 and 7): all of that road is here.
+//! An Agent asks a Task of another Project, of this machine or another of
+//! the Person's network, and its answer comes back (ADR 0166, decisions 3,
+//! 6 and 7): all of that road is here. Which machine has the Project is
+//! the kernel's to find (ADR 0164, decision 6): this module never names one.
+//! A machine away does not refuse a message: it waits in the outbox
+//! ([`ASK`]) for [`WAITS_FOR`], and its Agent is told how it went.
 //!
 //! - The asking Task's Agent calls `send` with the other Project. Its
 //!   engine carries the message there ([`ModuleProject::deliver`]) at once,
@@ -228,16 +232,106 @@ pub async fn write_to(
         tells: opener == Opener::Tell,
     };
     let params = serde_json::to_value(&asked).map_err(|_| Refusal::internal())?;
-    let sent = here
-        .deliver(
-            project,
-            call.command_id()?,
-            "asked",
-            call.participant(),
-            params,
-        )
-        .await?;
-    serde_json::from_value(sent).map_err(|_| Refusal::internal())
+    let id = call.command_id()?;
+    let sent = here.deliver(project, id, "asked", call.participant(), params);
+    match sent.await {
+        Ok(sent) => serde_json::from_value(sent).map_err(|_| Refusal::internal()),
+        // Its machine does not answer now: the message waits here, and
+        // goes as it does, or Banda tells the Agent it did not (ADR
+        // 0166, decision 6).
+        Err(away) if away.code == banda_kernel::Code::AppUnavailable => {
+            let ask = Ask {
+                id,
+                agent,
+                to: project,
+                asked,
+            };
+            call.command(move |tx| {
+                tx.enqueue(ASK, &ask.asked.asker.place.thread.to_string(), &ask)
+            })
+            .await?;
+            Ok(Sent {
+                thread,
+                turn: TurnId::new(),
+                item: ItemId::new(),
+                held: false,
+                paused: Some(AWAY.to_owned()),
+            })
+        }
+        Err(refused) => Err(refused),
+    }
+}
+
+/// What an Agent is told of its message to a Task whose machine does not
+/// answer now. Its `turn` and `item` name nothing yet: they are that
+/// machine's to make.
+const AWAY: &str = "That Task's machine does not answer now: the message waits here up to ten \
+                    minutes, and Banda tells you if it was not delivered.";
+
+/// How long a message, an answer or Banda's word waits for the machine
+/// of the Task it goes to (ADR 0166, decision 6; Roma, 2026-12-08: ten
+/// minutes, as a move does).
+pub const WAITS_FOR: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+
+/// The effect that carries an Agent's message to a Task whose machine did
+/// not answer as it was sent.
+pub const ASK: &str = "ask-elsewhere";
+
+/// The [`ASK`] effect: `asked`, for the Project `to`, by `agent`, under
+/// the command `id` it was sent with, so it arrives once.
+#[derive(Deserialize, Serialize)]
+struct Ask {
+    id: CommandId,
+    agent: AgentId,
+    to: ProjectId,
+    asked: Asked,
+}
+
+/// Carries a message that waits for its machine. As it arrives, or is
+/// refused there, the Agent that wrote is told so in its Task.
+pub async fn carry_ask(project: ModuleProject, effect: &Effect) -> Outcome {
+    let Ok(Ask {
+        id,
+        agent,
+        to,
+        asked,
+    }) = serde_json::from_value(effect.payload.clone())
+    else {
+        return Outcome::Fail("a message for another machine's Task that reads amiss".into());
+    };
+    let (thread, from) = (asked.thread, asked.asker.place.thread);
+    let Ok(params) = serde_json::to_value(&asked) else {
+        return Outcome::Fail("a message that cannot be written".into());
+    };
+    let author = Participant::Agent(agent);
+    let says = match project.deliver(to, id, "asked", author, params).await {
+        Ok(_) => {
+            format!("Your message to the Task {thread} was delivered: its machine answers again.")
+        }
+        Err(refused) if refused.code.is_final() => format!(
+            "Your message to the Task {thread} was not delivered: {}",
+            refused.message
+        ),
+        Err(refused) => return Outcome::Retry(refused.message),
+    };
+    match project.write(move |tx| waits::tell(tx, from, &says)).await {
+        Ok(()) => Outcome::Done,
+        Err(error) => Outcome::Retry(error.to_string()),
+    }
+}
+
+/// Tells the Agent whose message waited for its machine past
+/// [`WAITS_FOR`] that it was not delivered.
+pub fn settle_ask(tx: &mut Tx<'_>, effect: &Effect) -> Result<(), Error> {
+    let Ok(Ask { asked, .. }) = serde_json::from_value::<Ask>(effect.payload.clone()) else {
+        return Ok(());
+    };
+    let says = format!(
+        "Your message to the Task {} was not delivered: its machine did not answer within ten \
+         minutes.",
+        asked.thread
+    );
+    waits::tell(tx, asked.asker.place.thread, &says)
 }
 
 /// What a Project does with a message from an Agent of a Project its
@@ -744,13 +838,6 @@ fn write(
 /// The Agent that writes, carried by `deliver` from another Project:
 /// from `from`, when it names one.
 fn from_elsewhere(call: &Call, from: Option<ProjectId>) -> Result<Participant, Refusal> {
-    // What another machine brings is not taken yet: its answer would go
-    // back to a Project this machine does not have (#2604, step 2).
-    if call.delivered_from_machine().is_some() {
-        return Err(Refusal::forbidden(
-            "A message from a Task on another machine is not taken yet.",
-        ));
-    }
     let author = call.participant();
     let carried = call.delivered_from();
     if author.agent().is_none() || carried.is_none() || from.is_some_and(|f| carried != Some(f)) {

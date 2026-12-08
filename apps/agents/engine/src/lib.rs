@@ -83,8 +83,8 @@ use banda_harnesses::hosts::IDLE;
 use banda_harnesses::{Harness, Harnesses};
 use banda_kernel::{
     AgentId, Call, Effect, Error, Fence, Holes, Kind, Module, ModuleProject, Nothing, OnRestart,
-    Outcome, Participant, Pass, Picture, Program, ProjectId, Refusal, Right, Settled, Tool, Tx,
-    Working, pass_env,
+    Outcome, Participant, Pass, Picture, Program, ProjectId, Refusal, Retry, Right, Settled, Tool,
+    Tx, Working, pass_env,
 };
 use banda_look::OneFile as _;
 use base64::Engine as _;
@@ -2547,6 +2547,7 @@ impl Module for Agents {
             elsewhere::ANSWER => elsewhere::carry(project, &effect).await,
             elsewhere::ENDED => elsewhere::carry_end(project, &effect).await,
             elsewhere::SAID => elsewhere::carry_said(project, &effect).await,
+            elsewhere::ASK => elsewhere::carry_ask(project, &effect).await,
             other => Outcome::Fail(format!("agents runs no effect of kind {other}")),
         }
     }
@@ -2655,14 +2656,29 @@ impl Module for Agents {
             moving::MOVE => OnRestart::Replay,
             // Carried again, it arrives once: its command's receipt there
             // answers.
-            elsewhere::ANSWER | elsewhere::ENDED | elsewhere::SAID => OnRestart::Replay,
+            elsewhere::ANSWER | elsewhere::ENDED | elsewhere::SAID | elsewhere::ASK => {
+                OnRestart::Replay
+            }
             _ => OnRestart::Abandon,
+        }
+    }
+
+    /// What goes to another Project's Task waits for its machine (ADR
+    /// 0166, decision 6): tried for ten minutes, a minute apart at most.
+    fn retry(&self, kind: &str) -> Retry {
+        match kind {
+            elsewhere::ANSWER | elsewhere::ENDED | elsewhere::SAID | elsewhere::ASK => {
+                Retry::within(elsewhere::WAITS_FOR)
+                    .waiting(Duration::from_secs(1), Duration::from_secs(60))
+            }
+            _ => Retry::default(),
         }
     }
 
     fn settle(&self, tx: &mut Tx<'_>, effect: &Effect, settled: &Settled) -> Result<(), Error> {
         match effect.kind.as_str() {
             moving::MOVE => moving::settle(tx, effect),
+            elsewhere::ASK => elsewhere::settle_ask(tx, effect),
             // An answer that never reached the Harness closes its Question.
             questions::REPLY => questions::abandoned(tx, effect),
             _ => effects::settle(tx, effect, settled),
