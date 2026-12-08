@@ -615,9 +615,10 @@ mod tests {
     fn a_pass_no_session_holds_lasts_the_term_its_last_engine_gave_it_and_a_use_does_not_renew_it()
     {
         let dir = tempfile::tempdir().unwrap();
-        // Long enough for a slow machine to open the store again within it:
-        // the whole term is waited once, from before the engine stopped.
-        let term = Duration::from_secs(2);
+        // Long enough for a slow machine to open the store again within it,
+        // as two seconds once were not on Windows' runner: the whole term
+        // is waited once, from before the engine stopped.
+        let term = Duration::from_secs(5);
         let passes = open(&dir, term);
         let (agent, project) = (AgentId::new(), ProjectId::new());
         let pass = passes.issue(agent, project, None, None, None).unwrap();
