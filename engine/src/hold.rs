@@ -5,7 +5,7 @@
 #[cfg(target_os = "linux")]
 use crate::places::Places;
 #[cfg(target_os = "linux")]
-use banda_environments::{Fenced, hold::Holder, hold::Left};
+use banda_environments::{Fenced, hold::Holder};
 #[cfg(target_os = "linux")]
 use banda_kernel::KeptTerminal;
 #[cfg(target_os = "linux")]
@@ -35,18 +35,20 @@ pub fn run(socket: &Path) -> ExitCode {
     }
 }
 
-/// Where this engine's holder listens.
+/// Where this engine's holder listens: named by its protocol's version,
+/// so a holder of another, which an update left, is never met.
 #[cfg(target_os = "linux")]
 fn socket(places: &Places) -> std::path::PathBuf {
-    places.state.join("hold.sock")
+    let version = banda_environments::hold::VERSION;
+    places.state.join(format!("hold-v{version}.sock"))
 }
 
 /// `environment` with this engine's holder, which `banda` runs: as the
-/// unit `<folder>-hold` where the engine is a unit itself, else in a
+/// unit `<folder>-hold-v<version>` where the engine is a unit itself, else in a
 /// session of its own. Where none starts, the terminals are the engine's
-/// own, as before. The terminals the last engine handed over as it
-/// restarted go to `handover`; what else it left there is ended, as after
-/// a crash (ADR 0175, decision 5; step 3 draws those again).
+/// own, as before. The terminals the last engine left there, as it
+/// restarted or crashed, go to `handover` (ADR 0175, decisions 5 and 6);
+/// those no engine of this build started are ended.
 #[cfg(target_os = "linux")]
 pub async fn held(
     environment: Fenced,
@@ -57,12 +59,15 @@ pub async fn held(
 ) -> (Fenced, Option<Arc<Holder>>) {
     match banda_environments::hold::start(banda, &socket(places), unit).await {
         Ok((holder, kept)) => {
-            let ended = match holder.left() {
-                Left::Handover => handover.handed(kept),
-                _ => kept,
-            };
+            if !kept.is_empty() {
+                tracing::info!(terminals = kept.len(), left = ?holder.left(), "the last engine left terminals");
+            }
+            let ended = handover.handed(kept);
             if !ended.is_empty() {
-                tracing::info!(terminals = ended.len(), left = ?holder.left(), "the last engine's terminals are ended");
+                tracing::info!(
+                    terminals = ended.len(),
+                    "terminals no engine of this build started are ended"
+                );
             }
             stop(ended);
             let holder = Arc::new(holder);
@@ -85,21 +90,38 @@ pub fn stop(terminals: Vec<KeptTerminal>) {
     }
 }
 
-/// Hands this engine's open terminals to the next, as it stops for a
-/// restart: each left with its program in the holder, then the holder
-/// told. Where that fails, they end with this engine.
+/// What becomes of this engine's terminals as it stops (ADR 0175): Quit,
+/// `banda stop` or the window it is the child of closing, ends them, and
+/// the holder with them (decision 9); any other stop, a restart or its
+/// service's, leaves each with its program for the next engine, then
+/// tells the holder (decision 5). Where that fails, the next one draws
+/// them again, as after a crash.
 #[cfg(target_os = "linux")]
-pub async fn hand_over(holder: Arc<Holder>, handover: Handover) {
-    let handed = tokio::task::spawn_blocking(move || {
-        let left = handover.leave();
-        holder.handover().map(|()| left)
+pub async fn stopping(
+    holder: Option<Arc<Holder>>,
+    handover: Handover,
+    places: &Places,
+    with_parent: bool,
+) {
+    let Some(holder) = holder else {
+        return;
+    };
+    let quit = crate::moving::onto().is_none() && (with_parent || crate::run::quit(places));
+    let done = tokio::task::spawn_blocking(move || {
+        if quit {
+            holder.end().map(|()| 0)
+        } else {
+            let left = handover.leave();
+            holder.handover().map(|()| left)
+        }
     })
     .await
     .unwrap_or_else(|error| Err(std::io::Error::other(error)));
-    match handed {
-        Ok(terminals) => tracing::info!(terminals, "the terminals are handed to the next engine"),
-        Err(error) => {
-            tracing::warn!(%error, "the terminals could not be handed over: they end with the engine");
+    match (quit, done) {
+        (true, Ok(_)) => tracing::info!("the terminals end with Banda"),
+        (false, Ok(terminals)) => {
+            tracing::info!(terminals, "the terminals are handed to the next engine");
         }
+        (_, Err(error)) => tracing::warn!(%error, quit, "the holder did not hear the engine stop"),
     }
 }

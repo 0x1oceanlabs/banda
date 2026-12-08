@@ -43,20 +43,23 @@ pub trait PtyControl: Send + Sync {
     /// leader of the terminal's foreground process group.
     fn front(&self) -> Option<u32>;
 
-    /// Leaves `meta` with the terminal, for the engine after this one,
-    /// where the terminal outlives the engine (ADR 0175, decision 5); it
-    /// replaces what was left before. Unsupported where it does not.
-    fn keep(&self, _meta: &str) -> io::Result<()> {
+    /// Leaves `record` with the terminal, for the engine after this one
+    /// alone, where the terminal outlives the engine (ADR 0175, decision
+    /// 5). Unsupported where it does not.
+    fn keep(&self, _record: &str) -> io::Result<()> {
         Err(io::ErrorKind::Unsupported.into())
     }
 }
 
 /// A terminal that outlived the engine before this one, as its holder
-/// kept it (ADR 0175): what that engine left with it, how to hold it, and
-/// the last of what it printed.
+/// kept it (ADR 0175): what it was started with, what that engine left
+/// with it, how to hold it, and the last of what it printed.
 pub struct KeptTerminal {
-    /// What the engine before left with it ([`PtyControl::keep`]).
+    /// What its module started it with (`Program::outliving`).
     pub meta: String,
+    /// What the engine before left with it as it handed over
+    /// ([`PtyControl::keep`]); empty after a crash.
+    pub record: String,
     pub size: PtySize,
     pub started: crate::Started,
     pub pty: Pty,

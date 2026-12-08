@@ -341,14 +341,16 @@ fn unit_name(state: &Path, default: Option<&Path>) -> String {
 }
 
 /// The unit the terminals' holder of `places`' engine runs as, where the
-/// engine is a unit itself: `<folder>-hold`, apart as the engine's is
-/// (ADR 0175, decision 3).
+/// engine is a unit itself: `<folder>-hold-v<version>`, apart as the
+/// engine's is (ADR 0175, decision 3), and named by its protocol's version
+/// as its socket is.
 #[cfg(target_os = "linux")]
 pub fn hold_unit_of(places: &Places) -> String {
+    let version = banda_environments::hold::VERSION;
     let default = crate::places::default_state();
     match apart(&places.state, default.as_deref()) {
-        None => format!("{FOLDER}-hold"),
-        Some(short) => format!("{FOLDER}-hold-{short}"),
+        None => format!("{FOLDER}-hold-v{version}"),
+        Some(short) => format!("{FOLDER}-hold-v{version}-{short}"),
     }
 }
 

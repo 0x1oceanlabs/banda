@@ -116,7 +116,7 @@ impl Holder {
         let mut next = 1;
         let socket: Arc<Path> = socket.into();
         for held in welcome.terminals {
-            let meta = wire::read(&mut from).await?.ok_or_else(gone)?;
+            let record = wire::read(&mut from).await?.ok_or_else(gone)?;
             let tail = wire::read(&mut from).await?.ok_or_else(gone)?;
             let (mut route, reads, waits) = Route::new();
             route.front.store(held.front, Ordering::Relaxed);
@@ -133,7 +133,8 @@ impl Holder {
             let front = route.front.clone();
             let pty = pty_of(held.terminal, reads, &sender, front, &routes, &socket);
             kept.push(KeptTerminal {
-                meta: String::from_utf8_lossy(&meta.payload).into_owned(),
+                meta: held.meta,
+                record: String::from_utf8_lossy(&record.payload).into_owned(),
                 size,
                 started: Started::held(held.pid, waits),
                 pty,
@@ -201,15 +202,18 @@ impl Holder {
         Ok((Started::held(spawned.pid, waits), pty))
     }
 
+    /// Quit: tells the holder to end every terminal and itself, and
+    /// returns once it heard (ADR 0175, decision 9).
+    pub fn end(&self) -> io::Result<()> {
+        told(&self.socket, Frame::new(Kind::End, 0, Vec::new()), "end")
+    }
+
     /// Tells the holder this engine stops on purpose, and returns once it
     /// heard: the next engine meets [`Left::Handover`], and each terminal
     /// as it was.
     pub fn handover(&self) -> io::Result<()> {
-        let answer = ask(&self.socket, &Frame::new(Kind::Handover, 0, Vec::new()))?;
-        match answer.kind {
-            Kind::Handover => Ok(()),
-            _ => Err(io::Error::other("the holder did not hear the handover")),
-        }
+        let handover = Frame::new(Kind::Handover, 0, Vec::new());
+        told(&self.socket, handover, "handover")
     }
 
     /// Tells the holder to take no new terminal and end once its last one
@@ -252,6 +256,17 @@ fn not_there(why: &str) -> io::Error {
 
 fn gone() -> io::Error {
     io::Error::new(io::ErrorKind::UnexpectedEof, "the holder went")
+}
+
+/// Tells the holder `frame` on a connection of its own, and returns once
+/// it heard: it answers with the same kind.
+fn told(socket: &Path, frame: Frame, what: &str) -> io::Result<()> {
+    match ask(socket, &frame)?.kind {
+        kind if kind == frame.kind => Ok(()),
+        _ => Err(io::Error::other(format!(
+            "the holder did not hear the {what}"
+        ))),
+    }
 }
 
 /// Asks the holder on a connection of its own, and waits for its answer.
@@ -454,11 +469,8 @@ impl PtyControl for Control {
 
     /// Asked on a connection of its own, and returns once the holder
     /// heard: before the engine hands over ([`Holder::handover`]).
-    fn keep(&self, meta: &str) -> io::Result<()> {
-        let asked = Frame::new(Kind::Keep, self.terminal, meta.as_bytes().to_vec());
-        match ask(&self.socket, &asked)?.kind {
-            Kind::Keep => Ok(()),
-            _ => Err(io::Error::other("the holder did not keep it")),
-        }
+    fn keep(&self, record: &str) -> io::Result<()> {
+        let keep = Frame::new(Kind::Keep, self.terminal, record.as_bytes().to_vec());
+        told(&self.socket, keep, "record")
     }
 }

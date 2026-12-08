@@ -14,7 +14,7 @@
 use crate::Start;
 use crate::calls::Calls;
 use crate::front::{Front, program_of};
-use crate::handover::{Record, unread_from};
+use crate::handover::{CLOSED, Handed, Identity, Record, unread_from};
 use crate::history::{Decoder, History, Since};
 use crate::marks::{Heard, Marks};
 use crate::model::{Calling, Drawn, Ended, Piece, Size, TerminalId, Title};
@@ -27,7 +27,7 @@ use std::collections::BTreeMap;
 use std::os::unix::process::ExitStatusExt;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 /// What a terminal's program prints, as the terminal reads it.
@@ -61,7 +61,6 @@ const PROMPT: Duration = Duration::from_secs(3);
 const MARKS_WITHIN: Duration = Duration::from_secs(1);
 
 pub struct Terminal {
-    pub project: ProjectId,
     /// Its program's number, as it started: the engine's child, or its
     /// holder's (ADR 0175).
     pub program: Option<u32>,
@@ -76,25 +75,13 @@ pub struct Terminal {
     /// to the front or leaves it, as what it calls for changes, and as
     /// the terminal ends or closes, so `running` and `calls` say again.
     fronts: watch::Sender<()>,
-    /// Its shell was started to mark its prompts (OSC 133).
-    marked: bool,
-    /// Its header follows what runs in front: a shell's, the Person's or
-    /// one Banda marks.
-    follows: bool,
-    /// How long a command runs before its end calls (ADR 0161, decision
-    /// 2); zero for never.
-    notify_after: Duration,
-    /// The program it was opened with, as a header names it: what its
-    /// calls are said about while no look names another.
-    opened: Option<String>,
+    /// What it was started as, which an engine after this one knows it by.
+    identity: Identity,
 }
 
 #[derive(Default)]
 struct Now {
     history: History,
-    /// Whether its shell stands at its prompt, once its marks said
-    /// (OSC 133).
-    prompt: Option<bool>,
     /// What it calls its Person for (ADR 0161).
     calls: Calls,
     size: Size,
@@ -106,8 +93,12 @@ struct Now {
     closed: bool,
     /// How many bytes of its program's output are in `history`.
     read: u64,
-    /// Since when its shell's command runs, as its marks said.
-    running: Option<Instant>,
+    /// What its program said to the terminal so far: its shell's marks,
+    /// the bell, notices, its state.
+    marks: Marks,
+    /// Its screen was drawn again from what its holder kept, after its
+    /// engine crashed (ADR 0175, decision 6).
+    redrawn: bool,
 }
 
 impl Terminal {
@@ -137,7 +128,7 @@ impl Terminal {
         }
         // The Person's, outside the fence (ADR 0083, decision 1).
         let shell_or_program = open.program.clone().unwrap_or_else(shell);
-        let mut program = Program::terminal(shell_or_program, open.args.clone()).outliving();
+        let mut program = Program::terminal(shell_or_program, open.args.clone());
         program.env = env;
         // What Electron tells its own children is not for a Person's
         // program, nor the Pane of another Banda's terminal the engine
@@ -151,10 +142,25 @@ impl Terminal {
         // or one asked for by name.
         let marked = integration.is_some_and(|integration| integration.set_up(&mut program));
         program.cwd = Some(folder.unwrap_or_else(|| project.folder()));
+        let identity = Identity {
+            terminal: open.terminal,
+            project: project.id(),
+            marked,
+            // A shell's header says what runs in it, the Person's or one
+            // Banda marks; another program's keeps the title it was opened
+            // with.
+            follows: open.program.is_none() || marked,
+            notify_after: u64::try_from(notify_after.as_millis()).unwrap_or(u64::MAX),
+            opened: (open.program.as_ref()).and_then(|program| {
+                program_of(&[std::slice::from_ref(program), &open.args[..]].concat())
+            }),
+        };
+        // It outlives the engine where a holder runs it, known again by
+        // what it was started as (ADR 0175).
+        let program = program.outliving(serde_json::to_string(&identity).unwrap_or_default());
         let (started, pty) = (project.environment().pty(&program, open.size.pty()))
             .map_err(|e| format!("{} could not start: {e}.", program.program))?;
         let terminal = Arc::new(Terminal {
-            project: project.id(),
             program: started.id(),
             input: tokio::sync::Mutex::new(pty.input),
             control: pty.control,
@@ -165,15 +171,7 @@ impl Terminal {
                 program: open.program.is_some(),
                 ..Now::default()
             }),
-            marked,
-            // A shell's header says what runs in it, the Person's or one
-            // Banda marks; another program's keeps the title it was opened
-            // with.
-            follows: open.program.is_none() || marked,
-            notify_after,
-            opened: (open.program.as_ref()).and_then(|program| {
-                program_of(&[std::slice::from_ref(program), &open.args[..]].concat())
-            }),
+            identity,
             changed: watch::Sender::new(()),
             fronts,
         });
@@ -181,99 +179,116 @@ impl Terminal {
         Ok(terminal)
     }
 
-    /// Takes up a terminal the engine before this one handed over (ADR
-    /// 0175, decision 5): its history goes on from what that engine had
-    /// read, with what its holder kept after.
+    /// Takes up a terminal the engine before this one left (ADR 0175,
+    /// decisions 5 and 6). After a planned restart its history goes on
+    /// from what that engine had read, with what its holder kept after.
+    /// After a crash, or where it printed more since than its holder
+    /// keeps, its screen is drawn again from what the holder kept, in a
+    /// new run, and it says so; what runs in it is sent its size again,
+    /// so a full-screen program draws itself.
     pub(crate) fn adopt(
-        record: Record,
-        kept: KeptTerminal,
+        Handed {
+            identity,
+            record,
+            kept,
+        }: Handed,
         fronts: watch::Sender<()>,
     ) -> Arc<Terminal> {
         let KeptTerminal {
+            size,
             started,
             pty,
             tail,
             printed,
             ..
         } = kept;
-        // Where it printed more since than its tail keeps, its screen is
-        // drawn again from the tail, in a new run.
-        let (history, read, unread) = match unread_from(record.read, tail.len(), printed) {
-            Some(from) => (record.history, record.read, tail[from..].to_vec()),
-            None => (
-                History::default(),
-                printed.saturating_sub(tail.len() as u64),
-                tail,
-            ),
-        };
-        let terminal = Arc::new(Terminal {
-            project: record.project,
-            program: started.id(),
-            input: tokio::sync::Mutex::new(pty.input),
-            control: pty.control,
-            closing: Notify::new(),
-            now: Mutex::new(Now {
-                history,
-                prompt: record.prompt,
-                running: (record.running)
-                    .and_then(|ran| Instant::now().checked_sub(Duration::from_millis(ran))),
+        let from =
+            (record.as_ref()).and_then(|record| unread_from(record.read, tail.len(), printed));
+        let redrawn = from.is_none();
+        let mut now = match record {
+            Some(record) => Now {
+                history: record.history,
+                read: record.read,
+                marks: record.marks,
                 calls: record.calls,
                 size: record.size,
                 title: record.title,
                 program: record.program,
-                read,
                 ..Now::default()
-            }),
-            marked: record.marked,
-            follows: record.follows,
-            notify_after: Duration::from_millis(record.notify_after),
-            opened: record.opened,
+            },
+            None => Now {
+                size: Size {
+                    cols: size.cols,
+                    rows: size.rows,
+                },
+                ..Now::default()
+            },
+        };
+        let unread = match from {
+            Some(from) => tail[from..].to_vec(),
+            None => {
+                now.history = History::default();
+                now.read = printed.saturating_sub(tail.len() as u64);
+                now.redrawn = true;
+                tail
+            }
+        };
+        let terminal = Arc::new(Terminal {
+            program: started.id(),
+            input: tokio::sync::Mutex::new(pty.input),
+            control: pty.control,
+            closing: Notify::new(),
+            now: Mutex::new(now),
+            identity,
             changed: watch::Sender::new(()),
             fronts,
         });
+        if redrawn {
+            terminal.size_again();
+        }
         let output: Output = Box::new(std::io::Cursor::new(unread).chain(pty.output));
         terminal.clone().run(started, output);
         terminal
     }
 
-    /// Leaves what the engine after this one takes it, `terminal`, up by
-    /// with its program, while that runs and it is open. Whether it did.
-    pub(crate) fn leave(&self, terminal: TerminalId) -> std::io::Result<bool> {
+    /// Leaves where it stands with its program, for the engine after this
+    /// one, while that runs and it is open. Whether it did.
+    pub(crate) fn leave(&self) -> std::io::Result<bool> {
         let record = {
             let now = self.now.lock().unwrap();
             if now.ended.is_some() || now.closed {
                 return Ok(false);
             }
-            serde_json::to_string(&self.record(terminal, &now))?
+            serde_json::to_string(&Record {
+                history: now.history.clone(),
+                read: now.read,
+                size: now.size,
+                marks: now.marks.clone(),
+                calls: now.calls.clone(),
+                title: now.title.clone(),
+                program: now.program,
+            })?
         };
         self.control.keep(&record).map(|()| true)
     }
 
-    fn record(&self, terminal: TerminalId, now: &Now) -> Record {
-        Record {
-            terminal,
-            project: self.project,
-            history: now.history.clone(),
-            read: now.read,
-            size: now.size,
-            prompt: now.prompt,
-            running: (now.running)
-                .map(|since| u64::try_from(since.elapsed().as_millis()).unwrap_or(u64::MAX)),
-            calls: now.calls.clone(),
-            title: now.title.clone(),
-            program: now.program,
-            marked: self.marked,
-            follows: self.follows,
-            notify_after: u64::try_from(self.notify_after.as_millis()).unwrap_or(u64::MAX),
-            opened: self.opened.clone(),
-        }
+    /// Sends what runs in it its size again, by a row less and back: a
+    /// size it has already is no news to it.
+    fn size_again(&self) {
+        let size = self.now.lock().unwrap().size.pty();
+        let less = banda_kernel::PtySize {
+            rows: size.rows.saturating_sub(1).max(1),
+            ..size
+        };
+        let _ = self.control.resize(less);
+        let _ = self.control.resize(size);
     }
 
     /// Reads what its program prints, follows what runs in front where its
     /// header does, and waits for it to end.
     fn run(self: Arc<Self>, started: Started, output: Output) {
         let reading = tokio::spawn(self.clone().read(output));
-        if self.follows {
+        if self.identity.follows {
             let front = Front::new(self.control.clone(), started.id());
             tokio::spawn(self.clone().title(front));
         }
@@ -282,24 +297,18 @@ impl Terminal {
 
     async fn read(self: Arc<Self>, mut output: Output) {
         let mut decoder = Decoder::default();
-        // What its program says to the terminal: its shell's marks, the
-        // bell, notices, its state.
-        let (mut marks, mut read_all) = {
-            let now = self.now.lock().unwrap();
-            (Marks::again(now.prompt, now.running), now.read)
-        };
+        let mut read_all = self.now.lock().unwrap().read;
         let mut buffer = vec![0; 16 * 1024];
         // A PTY whose program ended reads as an error.
         while let Ok(read @ 1..) = output.read(&mut buffer).await {
             read_all += read as u64;
             let text = decoder.decode(&buffer[..read]);
             if !text.is_empty() {
-                marks.read(&text);
                 let mut now = self.now.lock().unwrap();
+                now.marks.read(&text);
                 now.read = read_all - decoder.carried() as u64;
-                now.prompt = marks.said.then_some(marks.prompt);
-                now.running = marks.running();
-                let called = self.called(&mut now, std::mem::take(&mut marks.heard));
+                let heard = std::mem::take(&mut now.marks.heard);
+                let called = self.called(&mut now, heard);
                 now.history.add(text);
                 drop(now);
                 self.changed.send_replace(());
@@ -363,7 +372,13 @@ impl Terminal {
     async fn wait(self: Arc<Self>, mut started: Started, reading: JoinHandle<()>) {
         let (status, closed) = tokio::select! {
             status = started.wait() => (status, false),
-            () = self.closing.notified() => (started.stop(GRACE).await, true),
+            () = self.closing.notified() => {
+                // Its holder knows it closed first, so an engine after
+                // this one, should it stop meanwhile, stops it too.
+                let control = self.control.clone();
+                let _ = tokio::task::spawn_blocking(move || control.keep(CLOSED)).await;
+                (started.stop(GRACE).await, true)
+            }
         };
         let ended = match status {
             Ok(status) => Ended {
@@ -403,12 +418,13 @@ impl Terminal {
         }
         let Now { title, calls, .. } = now;
         let front = (title.as_ref().map(|title| title.program.as_str()))
-            .or(self.opened.as_deref())
+            .or(self.identity.opened.as_deref())
             .unwrap_or("terminal");
         let at = banda_kernel::now_ms();
+        let after = Duration::from_millis(self.identity.notify_after);
         let mut changed = false;
         for heard in heard {
-            changed |= calls.heard(heard, front, self.notify_after, at);
+            changed |= calls.heard(heard, front, after, at);
         }
         changed
     }
@@ -450,6 +466,11 @@ impl Terminal {
         (now.history.all(), now.history.place())
     }
 
+    /// The Project it runs in.
+    pub fn project(&self) -> ProjectId {
+        self.identity.project
+    }
+
     pub fn ended(&self) -> bool {
         self.now.lock().unwrap().ended.is_some()
     }
@@ -463,6 +484,8 @@ impl Terminal {
 
     /// Types `data` into the program.
     pub async fn write(&self, data: &str) -> Result<(), String> {
+        // A screen drawn again is said so till it is typed into.
+        self.now.lock().unwrap().redrawn = false;
         let mut input = self.input.lock().await;
         match tokio::time::timeout(TYPING, input.write_all(data.as_bytes())).await {
             Ok(written) => written.map_err(plain),
@@ -484,8 +507,9 @@ impl Terminal {
         let began = tokio::time::Instant::now();
         let stands = || {
             let now = self.now.lock().unwrap();
-            now.prompt.unwrap_or_else(|| {
-                now.history.place().at > 0 && (!self.marked || began.elapsed() >= MARKS_WITHIN)
+            now.marks.at_prompt().unwrap_or_else(|| {
+                now.history.place().at > 0
+                    && (!self.identity.marked || began.elapsed() >= MARKS_WITHIN)
             })
         };
         let prompt = async {
@@ -584,6 +608,7 @@ impl Terminal {
                     // As `Terminals::in_order` tells the router.
                     in_order: true,
                     drawn: Some(place),
+                    redrawn: now.redrawn,
                 });
             }
             // The first answer to a window that said what it drew: no

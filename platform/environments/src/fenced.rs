@@ -438,13 +438,13 @@ impl Environment for Fenced {
     fn pty(&self, program: &Program, size: PtySize) -> io::Result<(Started, Pty)> {
         let program = self.lent(self.inside(program));
         #[cfg(unix)]
-        if program.outlives()
+        if let Some(meta) = program.outlives()
             && let Some(holder) = &self.holder
         {
             // A holder that went, never asked, leaves the terminal the
             // engine's own, as it was before there was one (ADR 0175,
             // decision 2). One that was asked may have started it.
-            match blocking(|| holder.spawn(&program, size, "")) {
+            match blocking(|| holder.spawn(&program, size, meta)) {
                 Err(error) if error.kind() == io::ErrorKind::NotConnected => {}
                 held => return held,
             }

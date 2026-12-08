@@ -19,12 +19,14 @@ the same PR.
   `banda hold`, a process apart from the engine, which the engine starts
   and owns (`platform/environments`' `hold`). The App asks for a PTY as
   before and says its program is to outlive the engine
-  (`Program::outliving`); a Harness's sign-in does not, and
-  stays the engine's child. Where no holder starts, the PTY is the
+  (`Program::outliving`), with what every engine after knows it by:
+  its ID, Project and how it was opened (`handover.rs`' `Identity`). A
+  Harness's sign-in does not, and stays the engine's child. Where no holder starts, the PTY is the
   engine's own.
-- **A restart hands each terminal over** (ADR 0175, decision 5; Linux):
-  an engine that stops for an update or Restart now leaves each open
-  terminal whose program runs a record with it in the holder
+- **A stop hands each terminal over** (ADR 0175, decision 5; Linux):
+  an engine that stops for an update, Restart or its service's stop
+  leaves each open terminal whose program runs a record with it in the
+  holder
   (`handover.rs`: its history with its run and numbers, how many bytes of
   output that holds, its size, title, marks and calls;
   `PtyControl::keep`), and tells its holder. The next engine takes each up as its Project opens, before it
@@ -32,10 +34,17 @@ the same PR.
   the history, so a window that drew the terminal hears only what it
   missed. One that printed more
   meanwhile than the holder keeps is drawn again from its tail, in a new
-  run. A terminal whose program ended, and one in a Project that did
-  not open, is not taken up. A stop that is no restart (`banda stop`,
-  Quit) and a crash still end the terminals, as an engine with none to
-  take over in a minute does.
+  run. A terminal whose program ended, one closed and still stopping,
+  and one in a Project that did not open, is not taken up but stopped.
+- **After a crash a terminal goes on** (decision 6): the holder keeps
+  what an engine that ended with no word left, and the next takes each
+  up as above, its screen drawn again from the holder's last 1 MiB in a
+  new run, and sends it its size again so a full-screen program draws
+  itself. Its snapshot says `redrawn`, and the Pane says "Drawn again
+  from the last 1 MiB" until the Person types.
+- **Quit ends them** (decision 9): `banda stop`, or the window an engine
+  is the child of closing, tells the holder to end, and every terminal
+  with it. A holder no engine came back to in 5 minutes ends so too.
 - **What it printed stays in memory**, the newest 2 MB, never in the log: a
   screen repaints megabytes. A restart leaves it in the holder's memory,
   for the next engine alone. The bytes become text as they come, a

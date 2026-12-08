@@ -8,7 +8,7 @@ use std::io;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 /// The protocol's version: a holder and an engine of others do not speak.
-pub(crate) const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
 
 /// The longest payload a frame carries.
 const MOST: usize = 16 << 20;
@@ -36,11 +36,13 @@ pub(crate) enum Kind {
     Handover = 6,
     /// The engine heard a terminal end: the holder forgets it.
     Forget = 7,
-    /// What the engine leaves with a terminal for the next one, which
-    /// replaces what it left before. On a connection of its own, answered
-    /// with the same.
+    /// What the engine leaves with a terminal for the next one, as it
+    /// hands over. On a connection of its own, answered with the same.
     Keep = 8,
-    /// JSON [`Welcome`], then a [`Kind::Meta`] and a [`Kind::Tail`] for
+    /// Quit: every terminal hangs up, and the holder ends. On a
+    /// connection of its own, answered with the same.
+    End = 9,
+    /// JSON [`Welcome`], then a [`Kind::Record`] and a [`Kind::Tail`] for
     /// each terminal in it.
     Welcome = 101,
     /// What a terminal printed last, up to [`super::TAIL`].
@@ -59,16 +61,17 @@ pub(crate) enum Kind {
     Bye = 108,
     /// Nothing more is printed on the terminal.
     Closed = 109,
-    /// What the last engine left with a terminal ([`Kind::Keep`]).
-    Meta = 110,
+    /// What the last engine left with a terminal as it handed over
+    /// ([`Kind::Keep`]); empty where it left nothing.
+    Record = 110,
 }
 
 impl Kind {
     fn of(byte: u8) -> Option<Kind> {
         use Kind::*;
         [
-            Hello, Spawn, Input, Resize, Drain, Handover, Forget, Keep, Welcome, Tail, Spawned,
-            Refused, Output, Front, Exited, Bye, Closed, Meta,
+            Hello, Spawn, Input, Resize, Drain, Handover, Forget, Keep, End, Welcome, Tail,
+            Spawned, Refused, Output, Front, Exited, Bye, Closed, Record,
         ]
         .into_iter()
         .find(|kind| *kind as u8 == byte)
@@ -239,6 +242,8 @@ pub(crate) struct Welcome {
 pub(crate) struct Held {
     pub terminal: u32,
     pub pid: u32,
+    /// What its engine started it with.
+    pub meta: String,
     pub rows: u16,
     pub cols: u16,
     /// Its program's wait status, once it ended.

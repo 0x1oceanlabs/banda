@@ -21,7 +21,6 @@ pub const NO_SERVERS: &str = "The servers started in Banda are not on Windows ye
 
 /// A terminal on Windows: none starts, so none is ever open.
 pub struct Terminal {
-    pub project: ProjectId,
     none: Infallible,
 }
 
@@ -32,6 +31,10 @@ impl Terminal {
         _: watch::Sender<()>,
     ) -> Result<Arc<Terminal>, String> {
         Err(NO_TERMINALS.to_owned())
+    }
+
+    pub fn project(&self) -> ProjectId {
+        match self.none {}
     }
 
     pub fn folder(&self) -> Option<PathBuf> {

@@ -63,10 +63,11 @@ pub struct Program {
     #[ts(skip)]
     #[serde(skip)]
     holes: Holes,
-    /// Whether it is to outlive the engine ([`Program::outliving`]).
+    /// What the engine knows it again by, once it is to outlive the
+    /// engine ([`Program::outliving`]).
     #[ts(skip)]
     #[serde(skip)]
-    outlives: bool,
+    outlives: Option<String>,
 }
 
 /// Whose a [`Program`] is (ADR 0083, decision 1), which its environment
@@ -172,15 +173,17 @@ impl Program {
     /// terminals' holder where there is one (ADR 0175, decision 1): a
     /// terminal the Person opened, not a Harness's sign-in. Any other
     /// program is as it was.
+    /// `meta` is what its module knows it again by, in an engine after
+    /// this one, after a restart or a crash (ADR 0175, decisions 5, 6).
     #[must_use]
-    pub fn outliving(mut self) -> Program {
-        self.outlives = self.whose == Whose::Terminal;
+    pub fn outliving(mut self, meta: impl Into<String>) -> Program {
+        self.outlives = (self.whose == Whose::Terminal).then(|| meta.into());
         self
     }
 
-    /// Whether it is to outlive the engine.
-    pub fn outlives(&self) -> bool {
-        self.outlives
+    /// What it is known again by, when it is to outlive the engine.
+    pub fn outlives(&self) -> Option<&str> {
+        self.outlives.as_deref()
     }
 
     fn of(whose: Whose, program: impl Into<String>, args: Vec<String>, holes: Holes) -> Program {
@@ -192,7 +195,7 @@ impl Program {
             cwd: None,
             whose,
             holes,
-            outlives: false,
+            outlives: None,
         }
     }
 

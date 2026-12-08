@@ -194,7 +194,7 @@ impl Terminals {
             .lock()
             .unwrap()
             .get(&id)
-            .filter(|t| t.project == project)
+            .filter(|t| t.project() == project)
             .cloned()
             .ok_or_else(|| {
                 Refusal::not_found("This terminal is gone: it was closed, or Banda stopped.")
@@ -320,7 +320,7 @@ fn open_now(open: &HashMap<TerminalId, Arc<Terminal>>) -> usize {
 /// How many of `project`'s terminals run a program in front.
 fn count(open: &HashMap<TerminalId, Arc<Terminal>>, project: ProjectId) -> Running {
     let terminals = (open.values())
-        .filter(|terminal| terminal.project == project && terminal.runs_a_program())
+        .filter(|terminal| terminal.project() == project && terminal.runs_a_program())
         .count();
     Running {
         terminals: u32::try_from(terminals).unwrap_or(u32::MAX),
@@ -331,7 +331,7 @@ fn count(open: &HashMap<TerminalId, Arc<Terminal>>, project: ProjectId) -> Runni
 /// of their IDs.
 fn calling(open: &HashMap<TerminalId, Arc<Terminal>>, project: ProjectId) -> Calls {
     let mut terminals: Vec<_> = (open.iter())
-        .filter(|(_, terminal)| terminal.project == project)
+        .filter(|(_, terminal)| terminal.project() == project)
         .filter_map(|(id, terminal)| terminal.calling(*id))
         .collect();
     terminals.sort_by_key(|calling| calling.terminal);
@@ -397,9 +397,9 @@ impl Module for Terminals {
             return Ok(());
         }
         let mut open = self.open.lock().unwrap();
-        for (record, adopt) in handed {
-            let id = record.terminal;
-            open.insert(id, Terminal::adopt(record, adopt, self.fronts.clone()));
+        for handed in handed {
+            let id = handed.identity.terminal;
+            open.insert(id, Terminal::adopt(handed, self.fronts.clone()));
         }
         drop(open);
         self.fronts.send_replace(());
@@ -412,7 +412,7 @@ impl Module for Terminals {
             .lock()
             .unwrap()
             .values()
-            .any(|terminal| terminal.project == project.id())
+            .any(|terminal| terminal.project() == project.id())
         {
             return Err(Refusal::conflict(
                 "Close the open terminals in this Project before moving its folder.",
@@ -424,7 +424,7 @@ impl Module for Terminals {
     /// A removed Project's programs stop, as `close` stops one.
     async fn closing(&self, project: ModuleProject) {
         let closed: Vec<_> = (self.open.lock().unwrap())
-            .extract_if(|_, terminal| terminal.project == project.id())
+            .extract_if(|_, terminal| terminal.project() == project.id())
             .map(|(_, terminal)| terminal)
             .collect();
         for terminal in closed {
@@ -447,7 +447,7 @@ impl Terminals {
         let notify_after = self.notify_after();
         let mut open_now = self.open.lock().unwrap();
         let ended = match open_now.get(&open.terminal) {
-            Some(found) if found.project != project.id() => {
+            Some(found) if found.project() != project.id() => {
                 return Err(Refusal::conflict(
                     "That terminal ID is taken: open a new terminal.",
                 ));
@@ -498,7 +498,7 @@ impl Terminals {
 
     async fn close(&self, call: Call, One { terminal }: One) -> Result<(), Refusal> {
         let closed = match self.open.lock().unwrap().entry(terminal) {
-            Entry::Occupied(found) if found.get().project == call.project().id() => {
+            Entry::Occupied(found) if found.get().project() == call.project().id() => {
                 Some(found.remove())
             }
             _ => None,
