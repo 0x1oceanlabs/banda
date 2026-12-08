@@ -224,7 +224,7 @@ window() {
   # second engine they start (e2e/arc.ts, hosts.spec.ts), each test some
   # 10 seconds; `rest` the others; unset, all. BANDA_E2E_SHARD (1/6, …) runs one part of them.
   # CI splits each over runners, as one at a time they took 40 minutes,
-  # and Playwright's shards count tests, not their time.
+  # each runner its part by the tests' times (shard_by_time).
   local specs=()
   case "${BANDA_E2E_SPECS:-}" in
     "") ;;
@@ -242,8 +242,37 @@ window() {
   esac
   local flaky
   flaky=$(quarantined window)
-  window_tests ${BANDA_E2E_SHARD:+--shard="$BANDA_E2E_SHARD"} \
-    ${flaky:+--grep-invert="$flaky"} "${specs[@]}"
+  if [[ -n ${BANDA_E2E_SHARD:-} ]]; then
+    mapfile -t specs < <(shard_by_time "$BANDA_E2E_SHARD" "$flaky" "${specs[@]}")
+    if ((!${#specs[@]})); then
+      echo "No window test falls to shard $BANDA_E2E_SHARD."
+      return 0
+    fi
+  fi
+  window_tests ${flaky:+--grep-invert="$flaky"} "${specs[@]}"
+}
+
+# Shard $1 (k/n) of the window's tests in the specs after $2, the pattern
+# of those in quarantine, each as its file and line. Playwright's --shard
+# counts tests, so one shard took twice another's time (#2563): here each
+# test, longest first, goes to the shard with the least time yet, by the
+# seconds ci/window-times.tsv gives it, 5 if none.
+# `ci/window-times.sh <run>` writes that file again from a run of `ci`.
+shard_by_time() {
+  local shard=$1 flaky=$2
+  shift 2
+  pnpm --filter @banda/desktop --silent exec playwright test --list \
+    ${flaky:+--grep-invert="$flaky"} "$@" |
+    sed -nE 's/^ *\[[^]]*\] › ([^ ]+\.spec\.ts:[0-9]+):[0-9]+ ›.*/\1/p' | sort -u |
+    awk -F'\t' 'NR == FNR { time[$1] = $2; next } { print $1 "\t" ($1 in time ? time[$1] : 5) }' \
+      ci/window-times.tsv - |
+    sort -t$'\t' -k2,2rn -k1,1 |
+    awk -F'\t' -v k="${shard%/*}" -v n="${shard#*/}" '{
+      best = 1
+      for (i = 2; i <= n; i++) if (load[i] < load[best]) best = i
+      load[best] += $2
+      if (best == k) print "e2e/" $1
+    }'
 }
 
 # The flaky tests ci/quarantine.txt lists, which the other parts leave out:
