@@ -31,13 +31,14 @@ const SOLO = "banda.solo"
  * Moves the window's arrangement to the engine, which takes one once: the
  * one it kept, or, at the very first start, the Pane a Person starts
  * with, a Group from its opening when `grouped`. The view it had comes
- * back with it; none when the engine has taken one already.
+ * back with it, and where in the engine's events the arrangement it took
+ * is; none when the engine has taken one already.
  */
 export async function moveOver(
   engine: Engine,
   project: ProjectId,
   first: { pane: PaneState; width?: Width; grouped?: boolean } | undefined
-): Promise<View | undefined> {
+): Promise<{ view: View; at: number } | undefined> {
   const kept =
     parse(parsed(read(WORKSPACES))) ?? (first && startWith(project, first))
   if (!kept) return undefined
@@ -51,9 +52,10 @@ export async function moveOver(
   forget(WORKSPACES)
   if (!taken) return undefined
   // Its focus, once the arrangement it took is drawn.
+  const at = taken.at ?? 0
   const pane = focused(kept)?.id
-  const want = pane && { pane, after: taken.at ?? 0 }
-  return { ...viewOf(kept), ...(want && { want }) }
+  const want = pane && { pane, after: at }
+  return { view: { ...viewOf(kept), ...(want && { want }) }, at }
 }
 
 /** The arrangement of the very first start: `first` alone, its column a

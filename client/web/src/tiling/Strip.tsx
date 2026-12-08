@@ -145,9 +145,10 @@ export const Strip = memo(function Strip({
   onStep: (by: 1 | -1) => void
   /** Opens a first Pane on this empty workspace, in `project`. */
   onStart: (pane: PaneState, project: ProjectId) => void
-  /** The window's arrangement has moved to the engine (`useTiling`):
-   * before, an empty workspace may be the very first start's, whose first
-   * Pane is on its way, and shows no start of its own. */
+  /** The window's arrangement has moved to the engine, and what the
+   * engine took is heard (`useTiling`): before, an empty workspace may be
+   * the very first start's, whose first Pane is on its way, and shows no
+   * start of its own. */
   started: boolean
 }) {
   const holdsMod = useHoldsMod()
