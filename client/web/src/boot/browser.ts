@@ -26,7 +26,7 @@ import {
 } from "@banda/contract"
 import type { Machine } from "@banda/contract/network"
 import type { Look } from "@banda/contract/look"
-import { type Device, type HostState, sameData } from "@banda/core"
+import { type Device, doorSocket, type HostState, sameData } from "@banda/core"
 
 /** What this device keeps of itself: a few values by name. A browser's
  * is IndexedDB, which alone keeps a key WebCrypto does not hand out. */
@@ -65,9 +65,6 @@ const hostOf = (name: string): HostState => ({
   version: null,
   own: { build: null, version: null },
 })
-
-/** Where a handed machine's door listens, as `wss://name[:port]/ws`. */
-const wsOf = (door: string): string => `${door.replace(/^http/, "ws")}/ws`
 
 /** The machines by the key the Window has each under: its name, and a
  * number after it for a second of that name. One handed twice, by its
@@ -353,7 +350,9 @@ export function browserDevice(
         const machine = (await machines()).get(name)
         if (!machine) throw new Error("This browser was not let in there.")
         const { device, host_key: hostKey, door } = machine
-        return { url: wsOf(door), door: { device, hostKey, sign } }
+        const url = doorSocket(door)
+        if (!url) throw new Error(`${name}'s door has no address to reach.`)
+        return { url, door: { device, hostKey, sign } }
       },
       /**
        * Takes the machines this device's own says it was handed, in

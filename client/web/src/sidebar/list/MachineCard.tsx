@@ -19,6 +19,7 @@ import { beside } from "@banda/ui/lib/beside"
 import {
   awakeWords,
   batteryWords,
+  doorWords,
   HostsContext,
   type Shown,
   useAwayFor,
@@ -104,7 +105,7 @@ function Drawn({ shown }: { shown: Shown }) {
   rows.push([
     "Address",
     <span className="font-mono">
-      {state.ssh ?? state.door?.replace(/^https?:\/\//, "")}
+      {state.ssh ?? (state.door && doorWords(state.door))}
     </span>,
   ])
   return (

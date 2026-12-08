@@ -3376,24 +3376,18 @@ mod tests {
     /// that alone: what connects to one reads the same rule.
     #[test]
     fn a_door_s_address_is_a_host_and_its_port() {
-        assert_eq!(
-            door_at("https://arc.example.ts.net"),
-            Some(("arc.example.ts.net", 443))
-        );
-        assert_eq!(
-            door_at("https://arc.example.ts.net:8443"),
-            Some(("arc.example.ts.net", 8443))
-        );
-        for other in [
-            "http://arc.example.ts.net",
-            "https://arc:port",
-            "https://arc.example.ts.net:0",
-            "https://arc.example.ts.net:+443",
-            "https://arc.example.ts.net:",
-            "https://arc.example.ts.net.",
-            "https://arc.example.ts.net/ws",
-            "https://arc example",
-        ] {
+        // The list the client's rule is held to as well
+        // (client/desktop/src/hosts.test.ts), so the two read one alike.
+        #[derive(Deserialize)]
+        struct Doors {
+            doors: Vec<(String, String, u16)>,
+            not: Vec<String>,
+        }
+        let listed: Doors = serde_json::from_str(include_str!("../../doors.json")).unwrap();
+        for (door, name, port) in &listed.doors {
+            assert_eq!(door_at(door), Some((name.as_str(), *port)), "{door}");
+        }
+        for other in &listed.not {
             assert_eq!(door_at(other), None, "{other}");
         }
     }

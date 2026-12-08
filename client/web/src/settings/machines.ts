@@ -12,7 +12,7 @@ import type { Awake, MachineIcon, Named, Power } from "@banda/contract/machines"
 import { type Row, rowsOf, type Setting } from "@banda/contract/settings"
 import { cleanNamed } from "@banda/ui/hooks/use-status"
 import { problem } from "@banda/ui/lib/words"
-import { awakeWords, buildName, type HostTest } from "@banda/core"
+import { awakeWords, buildName, doorWords, type HostTest } from "@banda/core"
 import type { Near, Serving } from "@banda/contract/network"
 import { ELSEWHERE } from "../boot"
 import { type Brought, named } from "../devices/asking"
@@ -544,9 +544,6 @@ export const shownActs = (
 
 /** Words meant for the Person, which `failedWords` shows as they are. */
 export class Told extends Error {}
-
-/** A door's address as a row shows it: with no scheme. */
-export const doorWords = (door: string) => door.replace(/^https?:\/\//, "")
 
 /** The machines near (`network.nearby`) that Add a machine offers: none
  * the window has, by the host key one proved or by its door. */
