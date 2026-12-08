@@ -225,16 +225,6 @@ fn tell(tx: &mut Tx<'_>, event: &Event, fence: &Fence) -> Result<Option<&'static
     // As the browser's Pane says the same of a tab of the window's: a
     // message of its own turn, never into the one that runs.
     let target = Target::Thread(heard.thread);
-    send(
-        tx,
-        event.author,
-        target,
-        message,
-        None,
-        false,
-        None,
-        None,
-        fence,
-    )?;
+    send(tx, event.author, target, message, None, false, None, fence)?;
     Ok(None)
 }

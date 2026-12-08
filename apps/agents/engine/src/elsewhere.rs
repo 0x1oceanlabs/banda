@@ -29,6 +29,7 @@ use crate::model::{
 use crate::rules;
 use crate::rules::title::{one_line, start};
 use crate::store;
+use crate::talk::By;
 use crate::{Message, Sent, Target, Waiting, waits};
 use banda_kernel::{
     AgentId, Call, CommandId, Effect, Error, Fence, ModuleProject, Outcome, Participant, ProjectId,
@@ -729,7 +730,11 @@ fn write(
         images: Vec::new(),
     };
     let target = Target::Thread(thread);
-    let from = Some((opener, by.place.thread));
+    let from = By {
+        opener,
+        thread: by.place.thread,
+        elsewhere: Some(Box::new(FromTask::from(&by))),
+    };
     let sent = crate::send(
         tx,
         author,
@@ -737,8 +742,7 @@ fn write(
         message,
         None,
         false,
-        from,
-        Some(Box::new(FromTask::from(&by))),
+        Some(from),
         &Fence::not_built(),
     )?;
     store::keep_asker(tx.sql(), sent.turn, &by)?;

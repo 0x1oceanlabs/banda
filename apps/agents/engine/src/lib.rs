@@ -65,6 +65,7 @@ mod skills;
 mod standing;
 mod store;
 mod switching;
+mod talk;
 mod time_comes;
 mod titles;
 mod to_machine;
@@ -1498,8 +1499,7 @@ impl Agents {
             project,
             text,
         } = tell;
-        let author = call.participant();
-        let Participant::Agent(agent) = author else {
+        let Participant::Agent(agent) = call.participant() else {
             return Err(Refusal::invalid(
                 "An Agent tells a Task: its Person writes in it.",
             ));
@@ -1509,16 +1509,7 @@ impl Agents {
             text,
             images: Vec::new(),
         };
-        if let Some(project) = project.filter(|project| *project != call.project().id()) {
-            return elsewhere::write_to(&call, project, thread, message, Opener::Tell).await;
-        }
-        let fence = call.project().environment().fence();
-        call.command(move |tx| {
-            let from = rules::to_thread::own_thread(store::thread_of(tx.sql(), agent)?)?;
-            let (target, by) = (Target::Thread(thread), Some((Opener::Tell, from)));
-            send(tx, author, target, message, None, false, by, None, &fence)
-        })
-        .await
+        talk::write(&call, agent, (project, thread), message, Opener::Tell).await
     }
 
     async fn inbound(&self, call: Call, _: Nothing) -> Result<elsewhere::Inbounds, Refusal> {
@@ -1860,8 +1851,13 @@ impl Agents {
                     "A message to another Project's Task names the Task, and only says words.",
                 ));
             };
-            let message = Message { text, images };
-            return elsewhere::write_to(&call, project, thread, message, Opener::Asked).await;
+            let Participant::Agent(agent) = call.participant() else {
+                return Err(Refusal::invalid(
+                    "A Person writes in a Task of another Project from that Project.",
+                ));
+            };
+            let (to, message) = ((Some(project), thread), Message { text, images });
+            return talk::write(&call, agent, to, message, Opener::Asked).await;
         }
         let mut target = self.target(thread, harness)?;
         let author = call.participant();
@@ -1933,15 +1929,11 @@ impl Agents {
                 // An Agent writes from its Thread, which waits for the answer.
                 let by = match author {
                     Participant::Agent(agent) => {
-                        let from =
-                            rules::to_thread::own_thread(store::thread_of(tx.sql(), agent)?)?;
-                        Some((Opener::Asked, from))
+                        Some(talk::By::here(Opener::Asked, talk::own_thread(tx, agent)?))
                     }
                     Participant::Person(_) => None,
                 };
-                let sent = send(
-                    tx, author, target, message, settings, steer, by, None, &fence,
-                )?;
+                let sent = send(tx, author, target, message, settings, steer, by, &fence)?;
                 if let Some(written) = &written {
                     store::keep_written_from(tx.sql(), sent.item, written)?;
                 }
@@ -2160,21 +2152,12 @@ impl Agents {
 
     async fn wait(&self, call: Call, wait: WaitAsk) -> Result<Waiting, Refusal> {
         let WaitAsk { thread, project } = wait;
-        let author = call.participant();
-        let Participant::Agent(agent) = author else {
+        let Participant::Agent(agent) = call.participant() else {
             return Err(Refusal::invalid(
                 "An Agent waits for a Task: its Person sees it in the list.",
             ));
         };
-        if let Some(project) = project.filter(|project| *project != call.project().id()) {
-            return elsewhere::watch(&call, agent, project, thread).await;
-        }
-        call.command(move |tx| {
-            let own = rules::to_thread::own_thread(store::thread_of(tx.sql(), agent)?)?;
-            let goes_on = waits::on_task(tx, author, own, thread)?;
-            Ok(Waiting { goes_on })
-        })
-        .await
+        talk::wait(&call, agent, (project, thread)).await
     }
 
     async fn see_woke(&self, call: Call, ask: SeeWokeAsk) -> Result<(), Refusal> {
@@ -2875,8 +2858,8 @@ fn fresh(
 /// message into the turn that runs, if one does. A new Thread starts with
 /// `settings`; an existing one changes to them, if they are given. `by`
 /// says how another Thread's Agent wrote it, and from which Thread: then
-/// the rules of ADR 0019 (decision 4) say whether it may; `from` names
-/// that Task when it is another Project's, and the message keeps it. Only a Person's
+/// the rules of ADR 0019 (decision 4) say whether it may; a Task of
+/// another Project it names too, and the message keeps that. Only a Person's
 /// word joins the turn that runs or lets a held queue go on. `fence` is the
 /// fence as it stands, which a new Thread's mode follows and a mode chosen
 /// is marked with (ADR 0083).
@@ -2888,12 +2871,15 @@ fn send(
     Message { text, images }: Message,
     settings: Option<Settings>,
     steer: bool,
-    by: Option<(Opener, ThreadId)>,
-    from: Option<Box<model::FromTask>>,
+    by: Option<talk::By>,
     fence: &Fence,
 ) -> Result<Sent, Error> {
     let now = tx.now();
-    let opener = by.map_or(Opener::Person, |(opener, _)| opener);
+    let (opener, from_thread) = match &by {
+        Some(by) => (by.opener, Some(by.thread)),
+        None => (Opener::Person, None),
+    };
+    let from = by.and_then(|by| by.elsewhere);
     let (answers, tells) = (opener == Opener::Answered, opener == Opener::Tell);
     let by_person = opener.by_person();
     let images = store::unsent_images(tx.sql(), &images, author)?;
@@ -2902,14 +2888,14 @@ fn send(
         Target::Thread(id) => {
             let (title, agent) = store::title_and_agent(tx.sql(), id)?
                 .ok_or_else(|| Refusal::not_found("There is no such Task."))?;
-            if let Some((Opener::Asked, from)) = by {
+            if let (Opener::Asked, Some(from)) = (opener, from_thread) {
                 let (asks, waiting) = (
                     store::asks(tx.sql(), id)?,
                     elsewhere::waiting(tx.sql(), from)?,
                 );
                 rules::to_thread::may_write(from, id, &title, asks, &waiting)?;
             }
-            if let Some((Opener::Tell, from)) = by {
+            if let (Opener::Tell, Some(from)) = (opener, from_thread) {
                 let latest = store::latest_openers(tx.sql(), id, rules::to_thread::IN_A_ROW)?;
                 let latest: Vec<_> = latest.into_iter().map(|(opener, _)| opener).collect();
                 rules::to_thread::may_tell(from, id, &title, &latest)?;
@@ -2929,7 +2915,7 @@ fn send(
             let chosen = full_access::chosen(settings.mode, fence);
             // An Agent's new Thread is the child of the Thread it writes
             // from (ADR 0098, decision 24).
-            let parent = by.map(|(_, from)| from);
+            let parent = from_thread;
             // Its Copy was made for it: one a Thread works in already,
             // by a name that happened to be the same, is not its own.
             if let Some(copy) = &start.copy
@@ -2995,7 +2981,7 @@ fn send(
         message: item.id,
         state: TurnState::Queued,
         opener,
-        from_thread: by.map(|(_, from)| from),
+        from_thread,
         stopping: false,
     };
     let posted = Fact::MessagePosted {

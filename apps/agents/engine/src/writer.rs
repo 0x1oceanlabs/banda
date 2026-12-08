@@ -14,7 +14,7 @@ use crate::effects::{START, STOP, TurnEffect};
 use crate::model::{Fact, ItemId, Opener, Settings, ThreadId, TurnId, TurnState};
 use crate::rules::{self, Ending, Event, Step, Then, TurnFacts};
 use crate::{changes, emit, questions, store};
-use banda_kernel::{AgentId, Error, Fence, Participant, Refusal, Tx};
+use banda_kernel::{AgentId, Error, Participant, Refusal, Tx};
 use rusqlite::Connection;
 
 /// The kind of [`Fact::TurnEnded`]: what waits for a turn to be written
@@ -232,42 +232,8 @@ fn end(
     if was == TurnState::Running {
         crate::waits::turn_ended(tx, author, turn, state, reason.as_deref())?;
     }
-    // The answer goes back by itself, as a message from this Thread's
-    // Agent, and waits its turn there (ADR 0019), unless that Thread is
-    // gone; to a Task of another Project, from the outbox (ADR 0166).
-    let Some(asking) = turn.answers() else {
-        return Ok(());
-    };
-    let reply = store::last_reply(tx.sql(), turn.thread, turn.id, turn.agent)?;
-    let text = rules::to_thread::answer_of(state, reason.as_deref(), reply);
-    if crate::elsewhere::answer(tx, turn, &text)? {
-        return Ok(());
-    }
-    if store::thread(tx.sql(), asking)?.is_some() {
-        let message = crate::Message {
-            text,
-            images: Vec::new(),
-        };
-        let (agent, target) = (
-            Participant::Agent(turn.agent),
-            crate::Target::Thread(asking),
-        );
-        let by = Some((Opener::Answered, turn.thread));
-        // It writes to a Thread that is there, so no new Thread's mode
-        // follows the fence.
-        crate::send(
-            tx,
-            agent,
-            target,
-            message,
-            None,
-            false,
-            by,
-            None,
-            &Fence::not_built(),
-        )?;
-    }
-    Ok(())
+    // The answer goes back by itself to the Task whose Agent asked.
+    crate::talk::answer_back(tx, turn, state, reason.as_deref())
 }
 
 /// Holds the Thread's queue: its waiting turns start once a Person lets
