@@ -182,8 +182,13 @@ pub trait Module: Send + Sync + 'static {
     /// prefix, takes what this module carries to it from another Project
     /// of this machine ([`ModuleProject::deliver`]): an Agent's message to
     /// a Task of another Project, or a call that reads its Tasks (ADR
-    /// 0166, decisions 4 and 6). Its handler reads where it came from in
-    /// [`Call::delivered_from`]; nothing else arrives so.
+    /// 0166, decisions 4 and 6). A command that arrives so is also what a
+    /// machine of the Person's network brings from a Project of its own
+    /// (decision 6). Its handler reads where it came from in
+    /// [`Call::delivered_from`], and from which machine when it is
+    /// another in [`Call::delivered_from_machine`]: one that takes
+    /// nothing from another machine refuses there. Nothing else arrives
+    /// so.
     fn arrives(&self, _method: &str) -> bool {
         false
     }
@@ -376,8 +381,10 @@ impl Call {
     }
 
     /// The Project this call was carried from, when its module
-    /// delivered it from another Project of this machine
-    /// ([`ModuleProject::deliver`]): its caller's words come from there.
+    /// delivered it from another Project ([`ModuleProject::deliver`]),
+    /// of this machine or, with [`Call::delivered_from_machine`], of
+    /// another of the Person's network: its caller's words come from
+    /// there.
     pub fn delivered_from(&self) -> Option<ProjectId> {
         self.from
     }

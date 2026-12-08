@@ -744,6 +744,13 @@ fn write(
 /// The Agent that writes, carried by `deliver` from another Project:
 /// from `from`, when it names one.
 fn from_elsewhere(call: &Call, from: Option<ProjectId>) -> Result<Participant, Refusal> {
+    // What another machine brings is not taken yet: its answer would go
+    // back to a Project this machine does not have (#2604, step 2).
+    if call.delivered_from_machine().is_some() {
+        return Err(Refusal::forbidden(
+            "A message from a Task on another machine is not taken yet.",
+        ));
+    }
     let author = call.participant();
     let carried = call.delivered_from();
     if author.agent().is_none() || carried.is_none() || from.is_some_and(|f| carried != Some(f)) {

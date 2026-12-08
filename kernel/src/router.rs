@@ -178,6 +178,17 @@ fn named<'a>(module: &dyn Module, method: &'a str, rest: &str) -> std::borrow::C
     }
 }
 
+/// A command another machine of the network brings ([`Kernel::carried`]):
+/// the `machine` whose key opened the session, what its frame said it
+/// carries, the Project it is for, its ID, and its time.
+struct Brought {
+    machine: DeviceId,
+    carried: Carried,
+    to: ProjectId,
+    command: CommandId,
+    not_after: Option<i64>,
+}
+
 impl Kernel {
     /// The Copy a caller works in: its pass's, else the one its call
     /// names, where its pass names none and its Project has that Copy, as
@@ -326,16 +337,21 @@ impl Kernel {
     /// [`Call::delivered_from_machine`]: crate::Call::delivered_from_machine
     async fn carried(
         &self,
-        machine: DeviceId,
-        carried: Carried,
-        to: ProjectId,
+        brought: Brought,
         method: &str,
-        command: CommandId,
         params: Value,
     ) -> Result<Value, Refusal> {
-        let (module, rest) = method
-            .split_once('.')
-            .ok_or_else(|| crate::methods::none(method))?;
+        let Brought {
+            machine,
+            carried,
+            to,
+            command,
+            not_after,
+        } = brought;
+        // By the module's name now, as any call: one named by an id it
+        // had before is the same method, and a name no module has is no
+        // method, which is final.
+        let (module, rest, _) = self.method(method)?;
         if carried.from == to {
             return Err(Refusal::invalid("That is the Project it comes from."));
         }
@@ -343,7 +359,7 @@ impl Kernel {
         let coming = Coming {
             from: carried.from,
             machine: Some(machine),
-            module,
+            module: module.name(),
             method: rest,
             author: Participant::Agent(carried.author),
             params: &params,
@@ -357,6 +373,9 @@ impl Kernel {
             receipt,
         } = arrive(self.projects.clone(), reached, coming)?;
         let receipt = receipt.ok_or_else(Refusal::internal)?;
+        // One past its time is refused before it runs; brought again
+        // after it ran, it gets its answer all the same (ADR 0105).
+        let allowed = in_time(not_after).and(allowed);
         let run = || async move { module.call(call, rest, params).await };
         let store = reached.project.store();
         let answer = store.run_command(receipt, allowed, run).await;
@@ -405,14 +424,23 @@ impl Kernel {
                     "Only a machine of the Person's network brings a command of its Projects.",
                 )
             })?;
-            no_copy(method, copy)?;
-            in_time(not_after)?;
+            if copy.is_some() {
+                return Err(Refusal::invalid(
+                    "A command a Project delivers names no Copy: it acts in no folder.",
+                ));
+            }
             let to = project.ok_or_else(|| {
                 Refusal::invalid("A command a Project delivers names the Project it is for.")
             })?;
             let command = command.ok_or_else(|| needs_command_id(method))?;
-            let brought = self.carried(machine, carried, to, method, command, params);
-            return brought.await.map(plain);
+            let brought = Brought {
+                machine,
+                carried,
+                to,
+                command,
+                not_after,
+            };
+            return self.carried(brought, method, params).await.map(plain);
         }
         if let Some(own) = method.strip_prefix("window.")
             && let Some(right) = Window::right(own)
@@ -527,6 +555,14 @@ impl Kernel {
         project: Option<ProjectId>,
         params: &Value,
     ) -> Option<Queue> {
+        // What a machine of the network brings is a command for the
+        // Project it names, which its own pass does not: in its order.
+        if caller.carried.is_some() {
+            let known = |id: &ProjectId| {
+                (self.projects.try_read()).map_or(true, |all| all.contains_key(id))
+            };
+            return (project.filter(|_| caller.network).filter(known)).map(Queue::Project);
+        }
         if let Some(own) = own_method(method)
             && let Some(kind) = Self::own_kind(own)
         {
