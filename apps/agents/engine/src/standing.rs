@@ -265,8 +265,9 @@ enum Which {
 /// The marks of its Person's that `thread.stands` always answers, even
 /// where the Task stood (ADR 0169, decision 4): whoever sent one may draw
 /// the Task ahead, as the window does, and take the answer as what holds.
-const ANSWERED: [&str; 4] = [
+const ANSWERED: [&str; 5] = [
     "thread.seen",
+    "thread.unseen",
     "thread.archived",
     "thread.unarchived",
     "thread.later",

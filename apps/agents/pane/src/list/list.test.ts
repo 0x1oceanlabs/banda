@@ -788,15 +788,16 @@ test("the list keeps where the engine says a Task stands, and a mark of its Pers
     expect(off.tasks[1].stands, does).toEqual({ stand: "later", does })
   }
   // Back out of the archive it is open; seen of another turn than the
-  // one that called, or marked unread, it waits for the engine's word.
+  // one that called, it waits for the engine's word.
   const archived = applyThreads(said, about("thread.archived"))
   const back = applyThreads(archived, about("thread.unarchived"))
   expect(back.tasks[1].stands).toEqual({ stand: "open" })
   const other = applyThreads(said, about("thread.seen", { turn: "u0" }))
   expect(other.tasks[1].stands).toEqual(stands)
+  // Marked unread, what its latest turn tells calls again.
   const open = applyThreads(said, about("thread.seen", { turn: "u1" }))
   const unread = applyThreads(open, about("thread.unseen"))
-  expect(unread.tasks[1].stands).toEqual({ stand: "open" })
+  expect(unread.tasks[1].stands).toEqual(stands)
   // The archive holds nothing that works, asks or is put off: the engine
   // says such a Task again only when it moves, so the row stays.
   for (const held of [

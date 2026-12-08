@@ -16,6 +16,7 @@ import { sameData } from "@banda/core/react"
 import { READ_AGAIN, type Source } from "@banda/ui/hooks/use-live"
 import type { Left } from "@banda/ui/pane"
 import { markSaid, mayArchive } from "@banda/ui/status"
+import { waiting } from "../thread/plan"
 
 /** How much of a message the list keeps, as the engine does. */
 export const LISTED_MESSAGE = 200
@@ -324,7 +325,9 @@ function applied(state: ThreadList, event: Event): ThreadList {
       )
     }
     case "thread.unseen":
-      return change(state, event, (thread) => without(thread, "seen"))
+      return change(state, event, (thread) =>
+        ahead(without(thread, "seen"), "unseen")
+      )
     case "thread.archived": {
       // In the host's time, the event's own, as its `updated_at` is.
       const archived = { at: event.at }
@@ -404,34 +407,69 @@ export function without(
  *   archive does not hold;
  * - `unarchived`: open;
  * - `seen`: open, when the turn that called is the one seen. Held by its
- *   Plan or waiting on a fact, its engine says so next.
- *
- * Any other mark waits for the engine's word.
+ *   Plan or waiting on a fact, its engine says so next;
+ * - `unseen`: its turn again, for what its latest turn tells (`tells`),
+ *   unless it is put off, archived, works or asks.
  */
 export function ahead(
   thread: ListedThread,
-  mark: "archived" | "later" | "unarchived" | "seen"
+  mark: "archived" | "later" | "unarchived" | "seen" | "unseen"
 ): ListedThread {
   const { stands } = thread
   if (!stands) return thread
+  const next = aheadOf(thread, stands, mark)
+  return next && !sameData(next, stands) ? { ...thread, stands: next } : thread
+}
+
+type Stands = NonNullable<ListedThread["stands"]>
+
+function aheadOf(
+  thread: ListedThread,
+  stands: Stands,
+  mark: Parameters<typeof ahead>[1]
+): Stands | undefined {
   // What it does now, as its mark says it.
   const does = markSaid(stands)
-  if (mark === "later") {
-    if (stands.stand === "later") return thread
-    const on = does === "working" || does === "asking" ? { does } : {}
-    return { ...thread, stands: { stand: mark, ...on } }
+  const quiet = stands.stand === "open" || stands.stand === "waits_on"
+  switch (mark) {
+    case "later": {
+      if (stands.stand === "later") return undefined
+      const on = does === "working" || does === "asking" ? { does } : {}
+      return { stand: "later", ...on }
+    }
+    case "archived":
+      return stands.stand !== "later" && mayArchive({ mark: does })
+        ? { stand: "archived" }
+        : undefined
+    case "unarchived":
+      return stands.stand === "archived" ? { stand: "open" } : undefined
+    case "seen":
+      return (does === "done" || does === "failed") &&
+        thread.seen === thread.latest?.turn
+        ? { stand: "open" }
+        : undefined
+    case "unseen": {
+      const calls = tells(thread)
+      const silent = stands.calls === "held" || stands.calls === "woke"
+      return calls && (quiet || silent) ? { stand: "turn", calls } : undefined
+    }
   }
-  const stand =
-    mark === "archived"
-      ? stands.stand !== "later" && mayArchive({ mark: does }) && mark
-      : mark === "unarchived"
-        ? stands.stand === "archived" && "open"
-        : (stands.calls === "done" || stands.calls === "failed") &&
-          thread.seen === thread.latest?.turn &&
-          "open"
-  return stand && stand !== stands.stand
-    ? { ...thread, stands: { stand } }
-    : thread
+}
+
+/**
+ * What `thread`'s latest turn that ended tells its Person, seen or not:
+ * "Mark as unread" makes it call again (ADR 0077, decision 6). One they
+ * stopped tells nothing, and neither does one that went into a wait with
+ * no step of its Plan waiting for them (ADR 0168, decision 1). The twin
+ * of `ended` in the engine's `standing.rs`, less whether it was seen,
+ * until the engine says what its Person may do with a Task (#2526).
+ */
+export function tells(thread: ListedThread): "done" | "failed" | undefined {
+  const { latest } = thread
+  if (latest?.state === "failed" || latest?.state === "interrupted")
+    return "failed"
+  if (latest?.state !== "done") return undefined
+  return latest.into_wait && !waiting(thread.plan) ? undefined : "done"
 }
 
 /**

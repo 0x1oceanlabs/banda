@@ -27,7 +27,7 @@ import {
   paneOf,
   type PaneState,
 } from "@banda/ui/pane"
-import { archiveHolds } from "./list"
+import { archiveHolds, tells } from "./list"
 import { headline } from "../asking/asking"
 import { threadPane } from "../ThreadPane"
 import { workWords } from "../thread/subagents"
@@ -122,19 +122,12 @@ export function listedOf(
   // A Thread is titled by its first message: that says nothing new.
   const line = thread.message?.split("\n", 1)[0].trim()
   const said = line && line !== thread.title ? line : undefined
-  // A turn that ended and tells its Person something, seen or not: "Mark
-  // as unread" makes it call again (ADR 0077, decision 6). One they
-  // stopped tells nothing, and neither does one that went into a wait
-  // with no step of its Plan waiting for them (ADR 0168, decision 1):
-  // the twin of `ended` in the engine's `standing.rs`, less whether it
-  // was seen, until the engine says what its Person may do with a Task.
-  const tells =
-    latest &&
-    mark !== "working" &&
-    (latest.state === "failed" ||
-      latest.state === "interrupted" ||
-      (latest.state === "done" && !(latest.into_wait && !planned?.waits)))
-  const seenNow = tells ? thread.seen === latest.turn : undefined
+  // Whether its Person saw what its latest turn tells, where it tells
+  // anything and the Task is not at work: "Mark as unread" offers on it.
+  const seenNow =
+    latest && mark !== "working" && tells(thread)
+      ? thread.seen === latest.turn
+      : undefined
   // Archived while it may be and nothing happened in it since, both by
   // its host's times (ADR 0096, decision 4); the Archive counts from it.
   const archivedAt =

@@ -493,11 +493,11 @@ test("a mark on its way draws the Task ahead of its engine's word (ADR 0169, dec
   const shown = shownOf(engine, list(1, stood))
   expect(shown).toHaveProperty("archived")
   expect(shown.stands).toEqual({ stand: "archived" })
-  // Marked unread, it waits for the engine to say it calls again.
+  // Marked unread, what its latest turn tells calls again.
   const seen = thread({ seen: "u1", stands: { stand: "open" } })
   void mark(engine, PROJECT, "t1", { archived: false })
   void mark(engine, PROJECT, "t1", { seen: null })
   const unread = shownOf(engine, list(1, seen))
   expect(unread).not.toHaveProperty("seen")
-  expect(unread.stands).toEqual({ stand: "open" })
+  expect(unread.stands).toEqual({ stand: "turn", calls: "done" })
 })
