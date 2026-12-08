@@ -332,10 +332,11 @@ fn place(variable: &str, default: Option<PathBuf>) -> Result<PathBuf, Failure> {
 }
 
 impl Places {
-    /// Banda's own folders, every Banda's on this machine: this one's
-    /// data, state, config and cache, wherever a variable moved them, and
-    /// each Banda's folder in the system's own places. The kernel makes a
-    /// Project of none of them (#2273).
+    /// Banda's own folders, every Banda's on this machine, but this one's
+    /// data, which the kernel knows: this one's state, config and cache,
+    /// wherever a variable moved them, and each Banda's folder in the
+    /// system's own places. The kernel makes a Project of none of them
+    /// (#2273).
     pub fn own(&self) -> Vec<PathBuf> {
         #[cfg(windows)]
         let bases = [dirs::data_local_dir()];
@@ -348,7 +349,7 @@ impl Places {
         ];
         let every = bases.into_iter().flatten();
         let every = every.flat_map(|base| FOLDERS.map(|folder| base.join(folder)));
-        [&self.data, &self.state, &self.config, &self.cache]
+        [&self.state, &self.config, &self.cache]
             .map(PathBuf::clone)
             .into_iter()
             .chain(every)

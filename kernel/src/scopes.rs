@@ -61,7 +61,8 @@ impl KernelBuilder {
     /// Banda's own folders, every Banda's on this machine: its state, its
     /// config, its cache and the others' data. No Project is made of one,
     /// nor of a folder in one (#2273), so no module reads or writes them
-    /// as a Project's work. Its own data is one without being named.
+    /// as a Project's work. Its own data is one without being named, and
+    /// a Project made in one before stays where it is.
     pub fn own(mut self, folders: impl IntoIterator<Item = PathBuf>) -> Self {
         self.own.extend(folders);
         self
