@@ -74,6 +74,20 @@ pub fn read<T: serde::de::DeserializeOwned + JsonSchema>(
     if !ask.strict() {
         return crate::decode(params);
     }
+    // serde reads a list as a struct's fields in order, and an empty one
+    // as every field left out: a hand that wrote one meant no such thing.
+    // One that takes no field says so itself, below.
+    if !params.is_object() && !params.is_null() {
+        let schema = taken(schemars::schema_for!(T));
+        if schema["properties"]
+            .as_object()
+            .is_some_and(|fields| !fields.is_empty())
+        {
+            let mut refusal = banda_base::unfit("they are one JSON object, as {}");
+            refusal.message.push_str(&takes::<T>(ask.method()));
+            return Err(refusal);
+        }
+    }
     crate::decode_strictly(params).map_err(|mut refusal| {
         refusal.message.push_str(&takes::<T>(ask.method()));
         refusal
@@ -656,6 +670,49 @@ macro_rules! methods {
 
 #[cfg(test)]
 mod tests {
+    use super::{Nothing, Reads, read};
+    use serde_json::json;
+
+    #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+    struct Listing {
+        #[serde(default)]
+        scope: Option<String>,
+    }
+
+    struct Asked(bool);
+
+    impl Reads for Asked {
+        fn strict(&self) -> bool {
+            self.0
+        }
+
+        fn method(&self) -> &str {
+            "some.list"
+        }
+    }
+
+    /// A list is no method's parameters to a caller that asks strictly:
+    /// serde would read it as the fields in order. An object reads as
+    /// before, `null` where the type reads it, and so does a window,
+    /// which does not ask so.
+    #[test]
+    fn a_strict_read_takes_an_object_or_nothing_and_no_list() {
+        let strict = Asked(true);
+        for list in [json!([]), json!(["person"]), json!("person"), json!(1)] {
+            let refused = read::<Listing>(&strict, list).unwrap_err();
+            assert!(refused.message.contains("one JSON object"), "{refused}");
+            assert!(refused.message.contains("It takes `scope`"), "{refused}");
+        }
+        for fits in [json!({}), json!({ "scope": "person" })] {
+            read::<Listing>(&strict, fits).unwrap();
+        }
+        let none = read::<Nothing>(&strict, json!([1])).unwrap_err();
+        assert!(none.message.contains("the method takes none"), "{none}");
+        read::<Nothing>(&strict, json!(null)).unwrap();
+        let window: Listing = read(&Asked(false), json!(["person"])).unwrap();
+        assert_eq!(window.scope.as_deref(), Some("person"));
+    }
+
     #[test]
     fn a_line_keeps_every_name_its_tool_had() {
         let had: &[&str] = crate::methods!(@was [] tool "work" was "tasks" pass was "threads");
