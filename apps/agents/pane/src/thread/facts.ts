@@ -85,6 +85,7 @@ export function startedBy(fact: Fact, event: Event): Item | undefined {
         start,
         app,
         note,
+        held,
       } = fact.payload
       const body: Body = {
         kind: "question",
@@ -102,6 +103,8 @@ export function startedBy(fact: Fact, event: Event): Item | undefined {
         // The App that asks, and its quiet line.
         ...(app && { app }),
         ...(note && { note }),
+        // A held message's line, as its card says it.
+        ...(held && { held }),
       }
       return at(item, body, turn)
     }
