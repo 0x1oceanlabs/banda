@@ -239,7 +239,7 @@ pub async fn write_to(
         // Its machine does not answer now: the message waits here, and
         // goes as it does, or Banda tells the Agent it did not (ADR
         // 0166, decision 6).
-        Err(away) if away == banda_kernel::machine_away() => {
+        Err(refused) if refused == banda_kernel::machine_away() => {
             let key = format!("ask:{from}");
             let ask = Ask {
                 id,
@@ -253,7 +253,7 @@ pub async fn write_to(
                 turn: None,
                 item: None,
                 held: false,
-                paused: Some(AWAY.to_owned()),
+                paused: Some(away()),
             })
         }
         Err(refused) => Err(refused),
@@ -262,13 +262,24 @@ pub async fn write_to(
 
 /// What an Agent is told of its message to a Task whose machine does not
 /// answer now.
-const AWAY: &str = "That Task's machine does not answer now: the message waits here up to ten \
-                    minutes, and Banda tells you how it went.";
+fn away() -> String {
+    format!(
+        "That Task's machine does not answer now: the message waits here up to {MINUTES} \
+         minutes, and Banda tells you how it went."
+    )
+}
 
 /// How long a message, an answer or Banda's word waits for the machine
 /// of the Task it goes to (ADR 0166, decision 6; Roma, 2026-12-08: ten
-/// minutes, as a move does).
-pub const WAITS_FOR: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+/// minutes, as a move does), in minutes.
+const MINUTES: u64 = 10;
+
+/// That, as the outbox counts it.
+pub const WAITS_FOR: std::time::Duration = std::time::Duration::from_secs(MINUTES * 60);
+
+/// What goes to another Project's Task, carried from this one's outbox:
+/// replayed after a restart, and tried for [`WAITS_FOR`].
+pub const CARRIED: [&str; 4] = [ANSWER, ENDED, SAID, ASK];
 
 /// The effect that carries an Agent's message to a Task whose machine did
 /// not answer as it was sent.
@@ -286,9 +297,9 @@ struct Ask {
 
 /// Carries a message that waits for its machine. As it arrives, or is
 /// refused there, the Agent that wrote is told so in its Task. It goes
-/// with its Project's trust as it stands now, and under the command it was
-/// sent with: a message that may have arrived goes again, and that machine
-/// keeps it once.
+/// with its Project's trust as it stands now, under the command it was
+/// sent with: one whose answer was lost on the way goes again under it,
+/// and that machine keeps it once.
 pub async fn carry_ask(project: ModuleProject, effect: &Effect) -> Outcome {
     let Ok(Ask {
         id,
@@ -304,15 +315,14 @@ pub async fn carry_ask(project: ModuleProject, effect: &Effect) -> Outcome {
     let Ok(params) = serde_json::to_value(&asked) else {
         return Outcome::Fail("a message that cannot be written".into());
     };
-    let author = Participant::Agent(agent);
-    let says = match project.deliver(to, id, "asked", author, params).await {
+    let carried = deliver_once_more(&project, to, (id, Some(id)), "asked", agent, params).await;
+    let says = match carried {
         Ok(sent) => {
-            let sent = serde_json::from_value::<Sent>(sent).ok();
-            let waits = match sent {
-                Some(Sent { held: true, .. }) => {
+            let waits = match serde_json::from_value::<Sent>(sent) {
+                Ok(Sent { held: true, .. }) => {
                     " It waits there for that Task's Person to let it in."
                 }
-                Some(Sent {
+                Ok(Sent {
                     paused: Some(_), ..
                 }) => " That Task's queue is paused.",
                 _ => "",
@@ -321,7 +331,11 @@ pub async fn carry_ask(project: ModuleProject, effect: &Effect) -> Outcome {
                 "Your message to the Task {thread} was delivered: its machine answers again.{waits}"
             )
         }
-        Err(refused) if refused.code.is_final() && refused.code != Code::MayHaveRun => format!(
+        Err(refused) if refused.code == Code::MayHaveRun => format!(
+            "Your message to the Task {thread} may not have been delivered: {}",
+            refused.message
+        ),
+        Err(refused) if refused.code.is_final() => format!(
             "Your message to the Task {thread} was not delivered: {}",
             refused.message
         ),
@@ -340,8 +354,8 @@ pub fn settle_ask(tx: &mut Tx<'_>, effect: &Effect) -> Result<(), Error> {
         return Ok(());
     };
     let says = format!(
-        "Your message to the Task {} was not delivered: its machine did not answer within ten \
-         minutes.",
+        "Your message to the Task {} was not delivered: its machine did not answer within \
+         {MINUTES} minutes.",
         asked.thread
     );
     waits::tell(tx, asked.asker.place.thread, &says)
@@ -933,28 +947,40 @@ async fn arrive(
     params: Value,
     once: bool,
 ) -> Outcome {
-    let author = Participant::Agent(agent);
-    let mut carried = (project.deliver(to, id, method, author, params.clone())).await;
     // A run cut short left its receipt there unsure: what `answered` and
     // `ended` write is written whole or not at all, and each keeps what
     // it takes once, so it is carried again under a new command. What
     // is not taken `once`, as Banda's word, is let go of there: said
     // twice, it would open two turns.
-    let unsure = |refused: &Refusal| refused.code == banda_kernel::Code::MayHaveRun;
-    if carried.as_ref().is_err_and(unsure) {
-        if !once {
-            tracing::warn!(method, "it may not have arrived in another Project's Task");
-            return Outcome::Done;
-        }
-        carried = (project.deliver(to, CommandId::new(), method, author, params)).await;
-    }
-    match carried {
+    let again = once.then(CommandId::new);
+    match deliver_once_more(project, to, (id, again), method, agent, params).await {
         Ok(_) => Outcome::Done,
         Err(refused) if refused.code.is_final() => {
             tracing::warn!(%refused, method, "nothing arrived in another Project's Task");
             Outcome::Done
         }
         Err(refused) => Outcome::Retry(refused.message),
+    }
+}
+
+/// Delivers `params` to `method` of `to` as `agent`'s under the first
+/// command of `ids`; one that may have run there and did not say goes
+/// once more, at once, under the second, where there is one.
+async fn deliver_once_more(
+    project: &ModuleProject,
+    to: ProjectId,
+    (id, again): (CommandId, Option<CommandId>),
+    method: &str,
+    agent: AgentId,
+    params: Value,
+) -> Result<Value, Refusal> {
+    let author = Participant::Agent(agent);
+    let carried = (project.deliver(to, id, method, author, params.clone())).await;
+    match (carried, again) {
+        (Err(refused), Some(again)) if refused.code == Code::MayHaveRun => {
+            project.deliver(to, again, method, author, params).await
+        }
+        (carried, _) => carried,
     }
 }
 

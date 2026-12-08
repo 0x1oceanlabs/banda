@@ -23,6 +23,7 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
@@ -7663,18 +7664,18 @@ struct Road {
     to: Arc<Kernel>,
     owner: PersonId,
     as_device: banda_kernel::DeviceId,
-    away: Arc<std::sync::atomic::AtomicBool>,
+    away: Arc<AtomicBool>,
     /// Once set, what it brings runs, and its answer is lost on the way.
-    cut: Arc<std::sync::atomic::AtomicBool>,
+    cut: Arc<AtomicBool>,
 }
 
 #[async_trait::async_trait]
 impl banda_kernel::Machines for Road {
     async fn bring(&self, bring: banda_kernel::Bring) -> Result<Value, banda_kernel::Refusal> {
-        if self.away.load(std::sync::atomic::Ordering::SeqCst) {
+        if self.away.load(SeqCst) {
             return Err(banda_kernel::machine_away());
         }
-        let cut = self.cut.swap(false, std::sync::atomic::Ordering::SeqCst);
+        let cut = self.cut.swap(false, SeqCst);
         let caller = Caller {
             network: true,
             carried: Some(bring.carried),
@@ -7701,10 +7702,7 @@ impl banda_kernel::Machines for Road {
 
 /// The switches of the road to the second machine: one takes it away,
 /// the other loses the answer of what it brings next.
-type Switches = (
-    Arc<std::sync::atomic::AtomicBool>,
-    Arc<std::sync::atomic::AtomicBool>,
-);
+type Switches = (Arc<AtomicBool>, Arc<AtomicBool>);
 
 /// Two machines of one Person's network, each with a Project, joined by
 /// a road each way; and the switches of the road to the second one.
@@ -7766,15 +7764,15 @@ async fn a_message_to_a_machine_away_waits_and_goes_as_it_answers() {
     let agent_a = agent_of(&va);
 
     // The Mac is away: the Agent is told at once that its message waits.
-    away.store(true, std::sync::atomic::Ordering::SeqCst);
+    away.store(true, SeqCst);
     let ask = json!({ "thread": b, "project": on_mac.project, "text": "count" });
     let sent = on_arc.call(agent_a, "agents.send", ask).await.unwrap();
     let paused = sent["paused"].as_str().unwrap_or_default();
-    assert!(paused.contains("waits here up to ten minutes"), "{sent}");
+    assert!(paused.contains("waits here up to 10 minutes"), "{sent}");
     // It comes back, and the answer of the first try is lost on the way:
     // the message goes again, arrives once, and A is told so.
-    cut.store(true, std::sync::atomic::Ordering::SeqCst);
-    away.store(false, std::sync::atomic::Ordering::SeqCst);
+    cut.store(true, SeqCst);
+    away.store(false, SeqCst);
     on_mac.until(&b, settled(2)).await;
     let view = on_arc.until(&a, |view| {
         texts(view)
@@ -7782,7 +7780,7 @@ async fn a_message_to_a_machine_away_waits_and_goes_as_it_answers() {
             .any(|said| said.contains("was delivered"))
     });
     view.await;
-    assert!(!cut.load(std::sync::atomic::Ordering::SeqCst));
+    assert!(!cut.load(SeqCst));
     let said = texts(&on_mac.thread(&b).await);
     let asked = said.iter().filter(|said| *said == "message: count");
     assert_eq!(asked.count(), 1, "{said:?}");

@@ -2662,21 +2662,17 @@ impl Module for Agents {
             moving::MOVE => OnRestart::Replay,
             // Carried again, it arrives once: its command's receipt there
             // answers.
-            elsewhere::ANSWER | elsewhere::ENDED | elsewhere::SAID | elsewhere::ASK => {
-                OnRestart::Replay
-            }
+            kind if elsewhere::CARRIED.contains(&kind) => OnRestart::Replay,
             _ => OnRestart::Abandon,
         }
     }
 
     /// What goes to another Project's Task waits for its machine (ADR
-    /// 0166, decision 6): tried for ten minutes, a minute apart at most.
+    /// 0166, decision 6), a minute apart at most.
     fn retry(&self, kind: &str) -> Retry {
         match kind {
-            elsewhere::ANSWER | elsewhere::ENDED | elsewhere::SAID | elsewhere::ASK => {
-                Retry::within(elsewhere::WAITS_FOR)
-                    .waiting(Duration::from_secs(1), Duration::from_secs(60))
-            }
+            kind if elsewhere::CARRIED.contains(&kind) => Retry::within(elsewhere::WAITS_FOR)
+                .waiting(Duration::from_secs(1), Duration::from_secs(60)),
             _ => Retry::default(),
         }
     }
