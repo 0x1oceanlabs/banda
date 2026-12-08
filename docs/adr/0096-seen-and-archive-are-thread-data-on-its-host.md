@@ -143,6 +143,10 @@ machine, next to the snooze. He chose (b).
    - Only the Person archives (ADR 0069, decision 5). An Agent that marked
      its own Thread seen would silence the one call that brings its
      Person back.
+   - _Changed by ADR 0162 on 2026-12-08 (#2402):_ an Agent of a trusted
+     Project archives a Thread and brings it back, as its Person does;
+     `archive` and `unarchive` take the right `Manage`. Seen, unread and
+     a woke line seen stay the Person's alone.
    - Agents read both marks in `threads`, as they read the snooze.
 
 6. **The mark facts never move a Thread in the list.** The window follows

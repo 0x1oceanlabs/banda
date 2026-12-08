@@ -474,21 +474,22 @@ unread: CommandMethod<OneThread, null>,
  * Archives a Thread for its Person (ADR 0096): it leaves their
  * list until something new happens in it, and wakes if it sleeps.
  * A Thread at work, or one that asks, is refused. The list says
- * when, as `archived`. Only a Person archives a Thread.
+ * when, as `archived`. A Person archives a Thread, and an Agent
+ * of a trusted Project does as they do (ADR 0162).
  */
 archive: CommandMethod<OneThread, null>, 
 /**
  * Brings an archived Thread back to its Person's list. One not
- * archived stays as it is. Only a Person does.
+ * archived stays as it is. A Person does, and an Agent of a
+ * trusted Project (ADR 0162).
  */
 unarchive: CommandMethod<OneThread, null>, 
 /**
  * Deletes a Thread for good, as its Person asks from Archive (ADR
  * 0098, decision 14): its messages, turns and marks leave the
  * Project, and every list drops it. The Project's log keeps what
- * it said, as after a rewind. A Thread not in Archive, one at
- * work, one that asks, or one moving to another Project, is
- * refused. A Person deletes a Thread, and an Agent of a trusted
+ * it said, as after a rewind. A Thread at work, one that asks,
+ * or one moving to another Project, is refused. A Person deletes a Thread, and an Agent of a trusted
  * Project does as they do (ADR 0162). Its Copy (ADR 0145)
  * goes with it when no other Task works there and nothing would
  * be lost; one with work that is nowhere else stays, a folder

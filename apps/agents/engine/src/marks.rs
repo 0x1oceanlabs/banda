@@ -2,8 +2,9 @@
 //! its Later (ADR 0096): the latest turn they saw, and that they archived
 //! it. Each window kept them in its own storage before, so a window on
 //! another machine never knew them. Now every window and every Agent reads
-//! them in the list. Only the Person marks a Thread: an Agent reads the
-//! marks, and sets none.
+//! them in the list. Only the Person marks what they saw; an Agent of a
+//! trusted Project archives as they do (ADR 0162), which the kernel holds
+//! by the right `Manage`.
 
 use crate::model::{Archived, Fact, ThreadId, TurnId};
 use crate::rules::archive::{holds, may_archive};
@@ -57,13 +58,15 @@ pub struct Imported {
 /// The most marks of each kind one move takes: as many as a window kept.
 const MOST: usize = 10_000;
 
-/// The Person who calls, or the refusal of an Agent: only a Person marks a
-/// Thread (ADR 0096, decision 5), checked before any write, as `switch`
-/// checks.
+/// The Person who calls, or the refusal of an Agent: only a Person marks
+/// what they saw (ADR 0096, decision 5), checked before any write, as
+/// `switch` checks.
 pub fn person(call: &Call) -> Result<Participant, Refusal> {
     let author = call.participant();
     match author.agent() {
-        Some(_) => Err(Refusal::forbidden("Only a Person marks a Task.")),
+        Some(_) => Err(Refusal::forbidden(
+            "Only a Person marks what they saw of a Task.",
+        )),
         None => Ok(author),
     }
 }
