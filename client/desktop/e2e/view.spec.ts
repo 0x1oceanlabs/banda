@@ -288,7 +288,7 @@ test("a browser at the door has an arrangement of its own: what it opens is not 
   const card = tab.locator('[data-pairing="asked"]')
   await expect(card).toBeAttached()
   const code = (await card.getByLabel("Code").textContent())!
-  window.banda("call", "devices.allow", "--params", JSON.stringify({ code }))
+  window.banda("call", "network.allow", "--params", JSON.stringify({ code }))
 
   // It starts on a desk of its own, with a Thread of its own: the
   // window's Thread is not on it, and its Thread is not in the window's

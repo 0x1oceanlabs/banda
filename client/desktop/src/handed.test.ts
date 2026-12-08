@@ -102,7 +102,7 @@ it.live(
       // By the name an engine from before `network` answers too, for the
       // device the window is: main's client is a program on the machine.
       expect(engine.asked).toEqual([
-        ["devices.machines", { device: "this-device" }],
+        ["network.machines", { device: "this-device" }],
       ])
       engine.say(machine("arc"))
       engine.say(machine("arc"), machine("mac"))

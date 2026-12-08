@@ -92,7 +92,7 @@ async fn round(paired: &Paired, doors: &dyn Doors, met: &mut Met, all: bool) {
 /// than that, and the next round says it.
 async fn meet(paired: &Paired, doors: &dyn Doors, other: &Member) -> Result<usize, Refusal> {
     let mine = paired.entries();
-    let theirs = (doors.ask(other, "devices.meet", json!({ "entries": mine }))).await?;
+    let theirs = (doors.ask(other, "network.meet", json!({ "entries": mine }))).await?;
     let theirs: Vec<Entry> = serde_json::from_value(theirs)
         .map_err(|_| Refusal::invalid("That machine answered no log."))?;
     // What it answered holds what it was said, where it took it.
@@ -126,7 +126,7 @@ mod tests {
     #[async_trait]
     impl Doors for Fake {
         async fn ask(&self, other: &Member, method: &str, params: Value) -> Result<Value, Refusal> {
-            assert_eq!(method, "devices.meet");
+            assert_eq!(method, "network.meet");
             *self.asked.lock().unwrap() += 1;
             if *self.away.lock().unwrap() {
                 return Err(Refusal::app_unavailable("It sleeps."));

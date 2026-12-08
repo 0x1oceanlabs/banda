@@ -97,7 +97,7 @@ async function paired(
   })
   const { status } = client
   const name = (status.state === "open" && status.named?.name) || "This machine"
-  const device = await client.command("devices.add", {
+  const device = await client.command("network.add", {
     key,
     name,
     kind: "desktop",

@@ -22,16 +22,16 @@ export async function remove(
   device: Pick<PairedDevice, "id" | "key">,
   others: readonly Reached[] = []
 ): Promise<{ missed: string[] }> {
-  await at.command("devices.remove", { device: device.id })
+  await at.command("network.remove", { device: device.id })
   await share(
     at,
     others.map(({ engine }) => engine)
   )
   const removed = await Promise.allSettled(
     others.map(async ({ engine }) => {
-      const { devices } = await engine.call("devices.list", {})
+      const { devices } = await engine.call("network.list", {})
       const theirs = devices.find((one) => one.key === device.key)
-      if (theirs) await engine.command("devices.remove", { device: theirs.id })
+      if (theirs) await engine.command("network.remove", { device: theirs.id })
     })
   )
   return {

@@ -35,7 +35,7 @@ async function phoneAt({ app, page, banda }: Window): Promise<Page> {
   const card = tab.locator('[data-pairing="asked"]')
   await expect(card).toBeAttached()
   const code = (await card.getByLabel("Code").textContent())!
-  banda("call", "devices.allow", "--params", JSON.stringify({ code }))
+  banda("call", "network.allow", "--params", JSON.stringify({ code }))
   await expect(
     tab.getByRole("complementary", { name: "Sidebar" })
   ).toBeAttached({ timeout: 30_000 })

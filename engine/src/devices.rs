@@ -63,7 +63,7 @@ fn kind(name: &str) -> Result<DeviceKind, String> {
 pub async fn devices(places: &Places, what: DevicesCommand) -> Result<(), Failure> {
     let mut client = Client::connect(places).await?;
     let answer = match what {
-        DevicesCommand::List => ask(&mut client, "devices.list", json!({})).await?,
+        DevicesCommand::List => ask(&mut client, "network.list", json!({})).await?,
         DevicesCommand::Add {
             key,
             name,
@@ -78,10 +78,10 @@ pub async fn devices(places: &Places, what: DevicesCommand) -> Result<(), Failur
             let params = json!({
                 "key": key, "name": name, "kind": kind, "here": here, "origin": origin,
             });
-            ask(&mut client, "devices.add", params).await?
+            ask(&mut client, "network.add", params).await?
         }
         DevicesCommand::Remove { device } => {
-            let listed = ask(&mut client, "devices.list", json!({})).await?;
+            let listed = ask(&mut client, "network.list", json!({})).await?;
             let named =
                 |one: &&Value| one["id"] == device.as_str() || one["name"] == device.as_str();
             let found: Vec<&Value> = (["devices", "guests"].iter())
@@ -97,18 +97,18 @@ pub async fn devices(places: &Places, what: DevicesCommand) -> Result<(), Failur
             };
             ask(
                 &mut client,
-                "devices.remove",
+                "network.remove",
                 json!({ "device": one["id"] }),
             )
             .await?
         }
         DevicesCommand::Allow { code } => {
-            ask(&mut client, "devices.allow", json!({ "code": code })).await?
+            ask(&mut client, "network.allow", json!({ "code": code })).await?
         }
         DevicesCommand::Refuse { code } => {
-            ask(&mut client, "devices.refuse", json!({ "code": code })).await?
+            ask(&mut client, "network.refuse", json!({ "code": code })).await?
         }
-        DevicesCommand::Invite => ask(&mut client, "devices.invite", json!({})).await?,
+        DevicesCommand::Invite => ask(&mut client, "network.invite", json!({})).await?,
     };
     crate::say!("{}", json!({ "ok": answer }));
     Ok(())

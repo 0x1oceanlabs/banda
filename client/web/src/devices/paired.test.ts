@@ -37,10 +37,10 @@ test("a device removed from every machine is found on each by its key, and a mac
     { engine: laptop.it, name: "laptop" },
   ])
   expect(arc.command.mock.calls).toEqual([
-    ["devices.remove", { device: "on-arc" }],
+    ["network.remove", { device: "on-arc" }],
   ])
   expect(devbox.command.mock.calls).toEqual([
-    ["devices.remove", { device: "on-devbox" }],
+    ["network.remove", { device: "on-devbox" }],
   ])
   // It never paired there: nothing to remove, and nothing missed.
   expect(mac.command).not.toHaveBeenCalled()

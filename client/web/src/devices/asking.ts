@@ -31,7 +31,7 @@ export const hearAsking = (
   engine: Engine,
   heard: (asking: readonly Ask[]) => void
 ): (() => void) =>
-  engine.stream(undefined, "devices.asking", {}, heard, () => heard([]))
+  engine.stream(undefined, "network.asking", {}, heard, () => heard([]))
 
 /**
  * Allows the device that asks at the machine `at` with `code`, then pairs
@@ -47,7 +47,7 @@ export async function allow(
   code: string,
   others: readonly Reached[] = []
 ): Promise<{ device: PairedDevice; missed: string[] }> {
-  const device = await at.engine.command("devices.allow", { code })
+  const device = await at.engine.command("network.allow", { code })
   return { device, missed: await spread(at, device, others) }
 }
 
@@ -90,7 +90,7 @@ async function pairOn(
   const { key, name, kind, origin } = on[0]!.device
   const paired = await Promise.allSettled(
     into.map(({ engine }) =>
-      engine.command("devices.add", { key, name, kind, origin })
+      engine.command("network.add", { key, name, kind, origin })
     )
   )
   const added: On[] = []
@@ -127,7 +127,7 @@ async function doorsOf(
   const said = await Promise.all(
     machines.map(async (machine) => {
       try {
-        const listed = await machine.engine.call("devices.list", {})
+        const listed = await machine.engine.call("network.list", {})
         return [machine, doorIn(machine, listed)] as const
       } catch {
         return undefined
@@ -156,7 +156,7 @@ async function hand(
   })
   await Promise.allSettled(
     joined.map(({ machine, device }) =>
-      machine.engine.command("devices.hand", {
+      machine.engine.command("network.hand", {
         device: device.id,
         // The others: in one network it is the same device on each.
         machines: known.filter(
@@ -210,7 +210,7 @@ export async function bringIn(
   const all = [x, ...others]
   const done: Brought = { brought: [], sent: [], missed: [], refused: [] }
   const list = () =>
-    Promise.allSettled(all.map(({ engine }) => engine.call("devices.list", {})))
+    Promise.allSettled(all.map(({ engine }) => engine.call("network.list", {})))
   let listed = await list()
   // One network first: what each had before says what it gained.
   const [ofX, ofHome] = listed

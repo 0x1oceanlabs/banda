@@ -31,11 +31,11 @@ export async function share(
   let took: Took[] = into.map(() => undefined)
   if (into.length === 0) return took
   try {
-    const entries = await from.call("devices.log", {})
+    const entries = await from.call("network.log", {})
     // Another machine's word: only a log is handed on.
     if (!Array.isArray(entries)) return took
     const back = await Promise.allSettled(
-      into.map((engine) => engine.command("devices.take", { entries }))
+      into.map((engine) => engine.command("network.take", { entries }))
     )
     // Each answers its whole log: one that begins as this one is of this
     // network, and only what `from` lacks of it goes back.
@@ -53,7 +53,7 @@ export async function share(
       .flatMap((log, i) => (log && took[i] === "took" ? log : []))
       .filter((entry) => !had.has(JSON.stringify(entry)))
     if (news.length > 0)
-      await from.command("devices.take", { entries: [...entries, ...news] })
+      await from.command("network.take", { entries: [...entries, ...news] })
   } catch {
     // An engine from before the network: its devices pair by key.
   }
@@ -77,9 +77,9 @@ export async function expel(
   gone: string,
   reach: (hostKey: string) => Reached | undefined
 ): Promise<{ missed: string[]; heard: boolean }> {
-  const { machines } = await home.call("devices.list", {})
+  const { machines } = await home.call("network.list", {})
   try {
-    await home.command("devices.remove_machine", { host_key: gone })
+    await home.command("network.remove_machine", { host_key: gone })
   } catch (error) {
     if (!(error instanceof Refused && error.refusal.code === "not_found"))
       throw error
@@ -138,7 +138,7 @@ export async function besides(
   )
   const [home, ...theirs] = await Promise.allSettled(
     [at, ...others].map(({ engine }) =>
-      Promise.race([engine.call("devices.list", {}), late])
+      Promise.race([engine.call("network.list", {}), late])
     )
   )
   if (home?.status !== "fulfilled") return { inside: [], apart: [...others] }
@@ -187,15 +187,15 @@ export async function unite(
     }
   let [at, united] = [into.name, false]
   try {
-    const entries = await into.engine.command("devices.admit", {
+    const entries = await into.engine.command("network.admit", {
       host_key: joins.listed.host_key,
       name: [...joins.name].slice(0, NAME_MOST).join(""),
     })
     at = joins.name
-    const joined = await joins.engine.command("devices.join", { entries })
+    const joined = await joins.engine.command("network.join", { entries })
     united = true
     at = into.name
-    await into.engine.command("devices.take", { entries: joined.entries })
+    await into.engine.command("network.take", { entries: joined.entries })
     return { united }
   } catch (error) {
     return { united, why: `${at}: ${problem(error)}` }

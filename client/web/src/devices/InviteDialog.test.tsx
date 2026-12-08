@@ -55,11 +55,11 @@ const PHONE: PairedDevice = {
 function machine(devices: PairedDevice[], invite?: Invitation | Refused) {
   const invited: Used[] = []
   const command = vi.fn(async (method: string, params: object) => {
-    if (method === "devices.invite") {
+    if (method === "network.invite") {
       if (invite instanceof Refused) throw invite
       return invite
     }
-    if (method === "devices.add")
+    if (method === "network.add")
       return { ...PHONE, id: `there-${devices.length}`, ...params }
     return null
   })
@@ -153,7 +153,7 @@ test("an invitation shows as a QR code and its link; the device it lets in joins
   expect(dialog.textContent).toContain("Roma's iPhone joined arc and devbox.")
   // Paired on devbox by the key it proved at arc, and each handed the other.
   expect(devbox.command.mock.calls[0]).toEqual([
-    "devices.add",
+    "network.add",
     {
       key: "phone-key",
       name: "Roma's iPhone",
@@ -162,14 +162,14 @@ test("an invitation shows as a QR code and its link; the device it lets in joins
     },
   ])
   expect(arc.command.mock.calls.map(([method]) => method)).toEqual([
-    "devices.invite",
-    "devices.hand",
+    "network.invite",
+    "network.hand",
   ])
   // Once, however often the dialog looks after.
   await tick(6000)
   expect(devbox.command.mock.calls.map(([method]) => method)).toEqual([
-    "devices.add",
-    "devices.hand",
+    "network.add",
+    "network.hand",
   ])
   expect(toasts).toEqual(["Roma's iPhone joined arc and devbox"])
   // It looks no more once it is let in.
@@ -242,7 +242,7 @@ test("a machine whose door is served nowhere says why it makes no invitation, an
   await act(async () => again.click())
   await tick(0)
   expect(
-    arc.command.mock.calls.filter(([method]) => method === "devices.invite")
+    arc.command.mock.calls.filter(([method]) => method === "network.invite")
   ).toHaveLength(2)
   // Such an engine names no device: the one this window's device
   // invited is it, as before.

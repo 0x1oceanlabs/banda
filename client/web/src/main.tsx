@@ -71,7 +71,7 @@ function open(engine: Engine) {
   // the stream: none, then.
   const { hand } = device.hosts
   if (!popped && hand)
-    engine.stream(undefined, "devices.machines", {}, hand, () => {})
+    engine.stream(undefined, "network.machines", {}, hand, () => {})
   const show = () => {
     const view = popped
       ? import("./window/Popped").then(({ Popped }) => {

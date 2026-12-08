@@ -407,7 +407,7 @@ test("on a phone the Task's card opens arc's tab the whole screen, in the one Pa
   const pairing = phone.locator('[data-pairing="asked"]')
   await expect(pairing).toBeAttached()
   const code = (await pairing.getByLabel("Code").textContent())!
-  arc!.banda("call", "devices.allow", "--params", JSON.stringify({ code }))
+  arc!.banda("call", "network.allow", "--params", JSON.stringify({ code }))
   const list = phone.getByRole("complementary", { name: "Sidebar" })
   await expect(list).toBeAttached({ timeout: 30_000 })
   await expect(phone.locator("html")).toHaveAttribute("data-phone", "")

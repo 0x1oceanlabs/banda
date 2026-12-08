@@ -72,10 +72,8 @@ struct Guest {
 impl Guest {
     /// One method there, in the Project the guest was expected in.
     async fn call(&mut self, method: &str, params: Value) -> Result<Value, Refusal> {
-        // The network's methods are that machine's, and name no Project:
-        // asked by the name it had before, which an engine from before
-        // the network answers too.
-        let project = (!method.starts_with("devices.")).then_some(self.project);
+        // The network's methods are that machine's, and name no Project.
+        let project = (!method.starts_with("network.")).then_some(self.project);
         let answer = self.client.ask(method, project, CommandId::new(), params);
         answer.await.map_err(|failure| match failure {
             Failure::Refused(refusal) => refusal,
@@ -509,7 +507,7 @@ async fn carry(roads: &Reach, moved: &Carried, watch: &dyn Watch) -> Result<(), 
     if let Err(refusal) = door.call("agents.moved_on", words).await {
         tracing::warn!(%refusal, "a moved Task did not go on with its Person's messages");
     }
-    let _ = door.call("devices.leave", json!({})).await;
+    let _ = door.call("network.leave", json!({})).await;
     Ok(())
 }
 
