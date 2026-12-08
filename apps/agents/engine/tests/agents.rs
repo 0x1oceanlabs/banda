@@ -7708,7 +7708,20 @@ type Switches = (Arc<AtomicBool>, Arc<AtomicBool>);
 /// a road each way; and the switches of the road to the second one.
 async fn two_machines(arc: &Path, mac: &Path) -> (World, World, Switches) {
     let owner = PersonId::new();
-    let on_arc = World::in_a_project(World::open(arc, owner).await, owner, "fake").await;
+    // arc names itself, as the engine does, and its messages say it.
+    let named = banda_kernel::Named {
+        name: "arc".into(),
+        icon: banda_kernel::MachineIcon::Laptop,
+    };
+    let pipe = Pipe {
+        program: PathBuf::from("/bin/banda"),
+        engine: "ws://127.0.0.1:4000/ws".into(),
+        facts: "# Banda",
+        named: Some(tokio::sync::watch::channel(named).1),
+    };
+    let agents = Agents::new(harnesses()).piped(pipe);
+    let on_arc = World::open_with(arc, owner, agents).await;
+    let on_arc = World::in_a_project(on_arc, owner, "fake").await;
     let on_mac = World::in_a_project(World::open(mac, owner).await, owner, "fake").await;
     let switches: Switches = Default::default();
     let road = |to: &World, (away, cut): Switches| Road {
@@ -7784,6 +7797,72 @@ async fn a_message_to_a_machine_away_waits_and_goes_as_it_answers() {
     let said = texts(&on_mac.thread(&b).await);
     let asked = said.iter().filter(|said| *said == "message: count");
     assert_eq!(asked.count(), 1, "{said:?}");
+}
+
+/// Between machines, a message from a Project not trusted is held as on
+/// one, by the sending machine's word that it is not (Roma, 2026-12-08):
+/// its Question says the machine it came from, and once let in, its answer
+/// goes back there.
+#[tokio::test]
+async fn a_message_from_another_machine_not_trusted_is_held_and_says_its_machine() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, _) = two_machines(arc.path(), mac.path()).await;
+    let (a, va) = on_arc.finish(None, "hello").await;
+    let (b, _) = on_mac.finish(None, "hi there").await;
+    let agent_a = agent_of(&va);
+    let trust = json!({ "project": on_arc.project, "trusted": false });
+    let untrusts = on_arc.call_in(None, on_arc.person(), "projects.trust", trust);
+    untrusts.await.unwrap();
+
+    let ask = json!({ "thread": b, "project": on_mac.project, "text": "count" });
+    let held = on_arc.call(agent_a, "agents.send", ask).await.unwrap();
+    assert_eq!(held["held"], json!(true), "{held}");
+    let asks = |item: &&Item| matches!(&item.body, Body::Question { state, .. } if *state == QuestionState::Open);
+    let view = on_mac
+        .until(&b, |view| view.items.iter().any(|item| asks(&item)))
+        .await;
+    let question = view.items.iter().rev().find(asks).unwrap();
+    let Body::Question { title, .. } = &question.body else {
+        panic!("a Question")
+    };
+    assert!(title.contains("in Work on arc, a Project"), "{title}");
+
+    // Let in, it runs on the Mac, and its answer comes back to arc.
+    let answer = json!({ "item": question.id, "choice": "in" });
+    (on_mac.call(on_mac.person(), "agents.answer", answer))
+        .await
+        .unwrap();
+    on_mac.until(&b, settled(2)).await;
+    on_arc.until(&a, settled(2)).await;
+    let answered = |answers: Vec<Value>| answers.iter().filter(|a| **a == json!(true)).count();
+    assert_eq!(answered(on_arc.posted_answers(&a).await), 1);
+}
+
+/// One Task tells a Task of another machine, and waits for a turn of it
+/// to end: the news comes back across the network too.
+#[tokio::test]
+async fn an_agent_tells_and_waits_for_a_task_on_another_machine() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, _) = two_machines(arc.path(), mac.path()).await;
+    let (a, va) = on_arc.finish(None, "hello").await;
+    let (b, _) = on_mac.finish(None, "hi there").await;
+    let agent_a = agent_of(&va);
+
+    let wait = json!({ "task": b, "project": on_mac.project });
+    let waits = on_arc.call(agent_a, "agents.wait", wait).await.unwrap();
+    assert_eq!(waits, json!({ "goes_on": false }));
+    let tell = json!({ "thread": b, "project": on_mac.project, "text": "note this" });
+    let told = on_arc.call(agent_a, "agents.tell", tell).await.unwrap();
+    assert_eq!(told["task"], b, "{told}");
+    // B takes it in a turn of its own, and as that turn ends, A hears so.
+    on_mac.until(&b, settled(2)).await;
+    let told = on_arc.until(&a, settled(2)).await;
+    let news = told.items.iter().find_map(|item| match &item.body {
+        Body::Notice { text } => Some(text.clone()),
+        _ => None,
+    });
+    let news = news.expect("Banda's line is in the Task");
+    assert!(news.starts_with("Task \"hi there\""), "{news}");
 }
 
 /// A message from a Project its Person has not trusted is held (ADR

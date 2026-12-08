@@ -375,6 +375,12 @@ impl Agents {
         }
     }
 
+    /// What this machine is called now, if the engine names it: a
+    /// message to another machine's Task says it.
+    fn machine_named(&self) -> Option<String> {
+        self.pipe.as_ref().and_then(Pipe::machine)
+    }
+
     /// Hands every session it opens `banda mcp` through `pipe`.
     pub fn piped(self, pipe: Pipe) -> Self {
         Self {
@@ -1530,7 +1536,16 @@ impl Agents {
             text,
             images: Vec::new(),
         };
-        talk::write(&call, agent, (project, thread), message, Opener::Tell).await
+        let named = self.machine_named();
+        talk::write(
+            &call,
+            agent,
+            (project, thread),
+            message,
+            Opener::Tell,
+            named,
+        )
+        .await
     }
 
     async fn inbound(&self, call: Call, _: Nothing) -> Result<elsewhere::Inbounds, Refusal> {
@@ -1878,7 +1893,8 @@ impl Agents {
                 ));
             };
             let (to, message) = ((Some(project), thread), Message { text, images });
-            return talk::write(&call, agent, to, message, Opener::Asked).await;
+            let named = self.machine_named();
+            return talk::write(&call, agent, to, message, Opener::Asked, named).await;
         }
         let mut target = self.target(thread, harness)?;
         let author = call.participant();

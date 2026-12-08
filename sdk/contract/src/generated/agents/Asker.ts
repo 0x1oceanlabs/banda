@@ -11,4 +11,9 @@ export type Asker = { place: Place, project_name: string, title: string, chain?:
 /**
  * For one that answers: the turn whose answer it is, kept once.
  */
-answers?: TurnId, };
+answers?: TurnId, 
+/**
+ * For one that asked from another machine of the Person's network:
+ * that machine's name, as it was.
+ */
+machine?: string, };
