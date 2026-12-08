@@ -21,7 +21,9 @@ and give them the line instead (ADR 0083).
 "Put the column's full width on Alt+M", "a new terminal on
 Ctrl+Alt+Return", "my Alt is AeroSpace's, move Banda to Ctrl+Alt":
 
-1. Find the action by its title in `keys_list`; never guess an id.
+1. Find the action by words of its title in `keys_list`, as
+   `{"find": "maximize column"}`; never guess an id. With no `find` it
+   lists every action, which is long.
 2. Bind it with `keys_bind`: with the args it takes, and in its scope's
    table for an action of a scope (the topic `modules` lists each
    module's scopes). In a scope's table a key may be held with no mod;
@@ -43,8 +45,8 @@ Person's window by its id, as its key does. "Put a terminal beside you"
 is `act` with `terminal.new`; `overview.toggle` shows the Overview;
 `column.maximize` widens the column in focus.
 
-1. Find the action by its title in `keys_list`, with what it takes and
-   its scope; never guess an id.
+1. Find the action by words of its title in `keys_list`'s `find`, with
+   what it takes and its scope; never guess an id.
 2. Run it. It acts where your Person is now: on the Pane in focus, in
    their Project. An action of a scope, as `browser.reload`, runs only
    while the Pane in focus is of that scope, and says so otherwise.

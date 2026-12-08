@@ -4,6 +4,7 @@ import type { Nothing } from "../Nothing";
 import type { StreamMethod } from "../StreamMethod";
 import type { Act } from "./Act";
 import type { Bind } from "./Bind";
+import type { Find } from "./Find";
 import type { GetSetting } from "./GetSetting";
 import type { Key } from "./Key";
 import type { Listed } from "./Listed";
@@ -20,10 +21,11 @@ export type KeysMethods = {
  * Every action of Banda's window and its modules: its id, title,
  * section, the scope its keys work in (none: everywhere), its
  * keys in force, whose each is (the Person's line in keys.toml,
- * or Banda's own), and what it takes. Find an action by its title
- * here before binding it.
+ * or Banda's own), and what it takes. Find an action here before
+ * binding it, by words of its title in `find`: the whole list is
+ * long.
  */
-list: CallMethod<Nothing, Array<Listed>>, 
+list: CallMethod<Find, Array<Listed>>, 
 /**
  * Runs one of Banda's actions in your Person's window by its id,
  * as its key does: `overview.toggle` shows the Overview,
