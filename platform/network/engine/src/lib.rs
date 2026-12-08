@@ -530,8 +530,8 @@ impl Paired {
         *self.0.logins.lock().unwrap() = Some(logins.clone());
         // Only who is signed in and what each is called is written again:
         // new letters or a colour wait for the next, and fill no room.
-        let who = log::who(&logins);
-        let differs = |one: &log::Host| log::who(&one.logins) != who;
+        let news = log::news(&logins);
+        let differs = |one: &log::Host| log::news(&one.logins) != news;
         let does = log::Does::Logins {
             logins: logins.clone(),
         };

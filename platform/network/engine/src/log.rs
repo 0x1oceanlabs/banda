@@ -126,15 +126,15 @@ type Who<'a> = (&'a str, &'a str, Option<&'a str>);
 /// Person called each and when (ADR 0174, decision 5). The letters and
 /// the colour follow from the machine's other Accounts, and say nothing
 /// anew by themselves.
-pub(crate) fn who(logins: &[SaidLogin]) -> Vec<(Who<'_>, &str, Option<&str>, i64)> {
-    let mut who: Vec<_> = (logins.iter())
+pub(crate) fn news(logins: &[SaidLogin]) -> Vec<(Who<'_>, &str, Option<&str>, i64)> {
+    let mut news: Vec<_> = (logins.iter())
         .map(|one| {
             let login = (&*one.harness, &*one.id, one.email.as_deref());
             (login, &*one.name, one.icon.as_deref(), one.named_at)
         })
         .collect();
-    who.sort();
-    who
+    news.sort();
+    news
 }
 
 /// The most doors a machine says: more are not read.

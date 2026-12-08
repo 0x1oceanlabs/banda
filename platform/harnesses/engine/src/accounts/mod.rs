@@ -372,23 +372,32 @@ impl Accounts {
             let mut told_by = Some(network.logins());
             // The names this machine refused, each said once.
             let mut refused: Vec<network::Mine> = Vec::new();
+            let mut sign_ins = None;
             loop {
-                let sign_ins = sign_ins_of(&harnesses).await;
+                // Read again but when another machine spoke, which changes
+                // nothing this machine's folders hold.
+                if sign_ins.is_none() {
+                    sign_ins = Some(sign_ins_of(&harnesses).await);
+                }
+                let read = sign_ins.as_deref().unwrap_or_default();
                 let accounts = harnesses.views();
-                let named_at = |id: &str| harnesses.find(id).and_then(|one| one.named_at);
-                let held = network::said(&accounts, &sign_ins, |id| named_at(id).unwrap_or(0));
-                let others = network.logins().borrow().clone();
-                for renamed in network::renamed(&accounts, &held, &others) {
-                    let Some(profiles) = profiles.as_ref().filter(|_| !refused.contains(&renamed))
-                    else {
-                        continue;
+                let held = network::said(&accounts, read, |id| harnesses.named_at(id));
+                let others = (told_by.as_mut())
+                    .map(|told| told.borrow_and_update().clone())
+                    .unwrap_or_default();
+                for renamed in network::renamed(&held, &others) {
+                    let Some(profiles) = profiles.as_deref() else {
+                        break;
                     };
+                    if refused.contains(&renamed) {
+                        continue;
+                    }
                     let (account, login) = &renamed;
                     let icon = network::icon_of(login);
                     match profiles.take_name(account, &login.name, icon, login.named_at) {
                         // Said again at once, by its new name.
                         Ok(true) => signed.notify_one(),
-                        // Named here meanwhile: that is said next.
+                        // Named here meanwhile, or the name is another's.
                         Ok(false) => {}
                         Err(refusal) => {
                             tracing::warn!(%account, why = %refusal.message, "an Account keeps its name here, not the one another machine gave its login");
@@ -407,9 +416,9 @@ impl Accounts {
                     tracing::warn!(why = %refusal.message, "this machine's logins are not in its log");
                 }
                 tokio::select! {
-                    () = signed.notified() => {}
+                    () = signed.notified() => sign_ins = None,
                     () = told(&mut told_by) => {}
-                    _ = again.tick() => {}
+                    _ = again.tick() => sign_ins = None,
                 }
             }
         });

@@ -97,7 +97,13 @@ fn newest<'a>(login: &SaidLogin, held: &'a [MachineLogins]) -> Option<&'a SaidLo
     (held.iter().filter(|one| !one.here))
         .flat_map(|one| &one.logins)
         .filter(|other| same(other, login))
-        .max_by_key(|other| (other.named_at, named(other)))
+        .max_by_key(|other| (naming(other), other.icon.as_deref()))
+}
+
+/// What says which of two namings of a login is the later: when, and of
+/// two at one time the name itself, so every machine picks the same.
+fn naming(login: &SaidLogin) -> (i64, &str) {
+    (login.named_at, &login.name)
 }
 
 /// The Accounts of `mine` another machine of `held` named later than this
@@ -105,22 +111,14 @@ fn newest<'a>(login: &SaidLogin, held: &'a [MachineLogins]) -> Option<&'a SaidLo
 /// Person gave a login is its name everywhere. Of two named at one time
 /// the name itself says which, and of one name no icon follows another:
 /// a machine that could not draw the icon says the name so. One Account
-/// for a login, and none for a name another Account of `accounts` has
-/// here already, which stays the Person's to settle.
-pub(super) fn renamed(
-    accounts: &[HarnessView],
-    mine: &[Mine],
-    held: &[MachineLogins],
-) -> Vec<Mine> {
+/// for a login.
+pub(super) fn renamed(mine: &[Mine], held: &[MachineLogins]) -> Vec<Mine> {
     (mine.iter().enumerate())
         .filter_map(|(at, (account, login))| {
             let other = newest(login, held)?;
-            let later =
-                other.named_at > 0 && (other.named_at, &other.name) > (login.named_at, &login.name);
+            let later = other.named_at > 0 && naming(other) > naming(login);
             let first = !mine[..at].iter().any(|(_, one)| same(one, login));
-            let taken = (accounts.iter())
-                .any(|one| one.id != *account && one.name.eq_ignore_ascii_case(&other.name));
-            (later && first && named(other) != named(login) && !taken)
+            (later && first && named(other) != named(login))
                 .then(|| (account.clone(), other.clone()))
         })
         .collect()
@@ -286,7 +284,6 @@ mod tests {
 
     #[test]
     fn the_last_name_the_person_gave_a_login_is_its_name_on_every_machine() {
-        let accounts = [account("c1", "claude"), account("c2", "claude")];
         let called = |name: &str, named_at: i64| SaidLogin {
             name: name.into(),
             named_at,
@@ -295,7 +292,7 @@ mod tests {
         let mine = |login: SaidLogin| vec![("c1".to_owned(), login)];
         let there = |login: SaidLogin| [machine("m1pro", false, vec![login])];
         let follows = |ours: SaidLogin, theirs: SaidLogin| {
-            let found = renamed(&accounts, &mine(ours), &there(theirs.clone()));
+            let found = renamed(&mine(ours), &there(theirs.clone()));
             assert!(
                 found
                     .iter()
@@ -321,15 +318,13 @@ mod tests {
         };
         assert!(!follows(called("A", 7), drawn.clone()));
         assert!(follows(called("A", 5), drawn));
-        // A name another Account has here is not taken.
-        assert!(!follows(called("Ours", 4), called("c2", 7)));
         // Two Accounts of one login: the first takes the name.
         let two = [
             mine(called("Ours", 4)),
             vec![("c2".to_owned(), called("C2", 0))],
         ]
         .concat();
-        let found = renamed(&accounts, &two, &there(called("Theirs", 7)));
+        let found = renamed(&two, &there(called("Theirs", 7)));
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].0, "c1");
     }

@@ -1043,6 +1043,14 @@ impl Harnesses {
         self.now().iter().find(|h| h.id == id).cloned()
     }
 
+    /// When entry `id` was named (ADR 0174, decision 5): 0 for one never
+    /// named on purpose.
+    pub fn named_at(&self, id: &str) -> i64 {
+        let list = self.now();
+        let entry = list.iter().find(|h| h.id == id);
+        entry.and_then(|h| h.named_at).unwrap_or(0)
+    }
+
     /// Entry `id`, when it is on.
     pub fn get(&self, id: &str) -> Result<Harness, String> {
         match self.find(id) {
