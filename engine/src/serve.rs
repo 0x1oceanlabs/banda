@@ -75,6 +75,26 @@ impl Serving {
     }
 }
 
+/// How long an engine waits for the state folder's lock before it says
+/// another engine runs there.
+const LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// Takes `lock`, waiting [`LOCK_WAIT`] for it to be let go. An engine that
+/// just ended lets go of it with its last process: a child it was starting
+/// as it was killed holds the lock until that child runs its program, a
+/// moment that a busy machine stretches (#2282).
+async fn lock_soon(lock: &File) -> Result<(), TryLockError> {
+    let until = std::time::Instant::now() + LOCK_WAIT;
+    loop {
+        match lock.try_lock() {
+            Err(TryLockError::WouldBlock) if std::time::Instant::now() < until => {
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            }
+            taken => return taken,
+        }
+    }
+}
+
 /// Runs until a signal, or until stdin closes when `with_parent` is set: a
 /// window that starts the engine holds its stdin, and reads where the
 /// engine listens from its first line of output.
@@ -92,7 +112,7 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
         .write(true)
         .open(places.lock())
         .map_err(Failure::broken)?;
-    match lock.try_lock() {
+    match lock_soon(&lock).await {
         Ok(()) => {}
         // launchd would start it again and again while the other runs.
         Err(TryLockError::WouldBlock) if job => {
