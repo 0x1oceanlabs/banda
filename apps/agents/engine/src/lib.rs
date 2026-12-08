@@ -1928,11 +1928,7 @@ impl Agents {
             .command(move |tx| {
                 // An Agent writes from its Thread, which waits for the answer.
                 let by = match author {
-                    Participant::Agent(agent) => {
-                        let from =
-                            rules::to_thread::own_thread(store::thread_of(tx.sql(), agent)?)?;
-                        Some(talk::By::here(Opener::Asked, from))
-                    }
+                    Participant::Agent(agent) => Some(talk::By::of(tx, agent, Opener::Asked)?),
                     Participant::Person(_) => None,
                 };
                 let sent = send(tx, author, target, message, settings, steer, by, &fence)?;
@@ -2877,11 +2873,10 @@ fn send(
     fence: &Fence,
 ) -> Result<Sent, Error> {
     let now = tx.now();
-    let (opener, from_thread) = match &by {
-        Some(by) => (by.opener, Some(by.thread)),
-        None => (Opener::Person, None),
+    let (opener, from_thread, from) = match by {
+        Some(by) => (by.opener, Some(by.thread), by.elsewhere),
+        None => (Opener::Person, None, None),
     };
-    let from = by.and_then(|by| by.elsewhere);
     let (answers, tells) = (opener == Opener::Answered, opener == Opener::Tell);
     let by_person = opener.by_person();
     let images = store::unsent_images(tx.sql(), &images, author)?;
@@ -2915,9 +2910,6 @@ fn send(
                 None => fresh(tx.sql(), &harness, &start, fence)?.0,
             };
             let chosen = full_access::chosen(settings.mode, fence);
-            // An Agent's new Thread is the child of the Thread it writes
-            // from (ADR 0098, decision 24).
-            let parent = from_thread;
             // Its Copy was made for it: one a Thread works in already,
             // by a name that happened to be the same, is not its own.
             if let Some(copy) = &start.copy
@@ -2931,7 +2923,9 @@ fn send(
             let of = Starting {
                 harness,
                 title,
-                parent,
+                // An Agent's new Thread is the child of the Thread it
+                // writes from (ADR 0098, decision 24).
+                parent: from_thread,
                 copy: start.copy.as_deref(),
             };
             start_thread(tx, author, of, &settings, chosen)?
