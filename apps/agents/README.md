@@ -735,7 +735,9 @@ PR.
   could not be. One from a Project its Person has not trusted is
   held (decision 3): the Task asks its Person, as an App asks
   (`asks::write`, the Question's `app` is `agents`), in its turn that
-  runs or its latest, with who wrote and the start of what; the message
+  runs or its latest, with who wrote and the start of what, and the
+  machine it came from when that is another (`Asker.machine`, the name
+  the sending machine gave, kept only of a message brought from one); the message
   is kept in `agents_held` by that Question, and `send` answers `held`.
   The counts say it of the Task (`CountedThread.held_message`), so the
   menu bar's row and a push say Held, as its card does.

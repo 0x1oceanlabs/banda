@@ -80,16 +80,19 @@ fn other(call: &Call, project: Option<ProjectId>) -> Option<ProjectId> {
 }
 
 /// `agent` asks or tells (`opener`) the Task `thread`, of `project` or of
-/// its own Project: in words alone, from its own Task.
+/// its own Project: in words alone, from its own Task, of the machine
+/// `named`.
 pub async fn write(
     call: &Call,
     agent: AgentId,
     (project, thread): (Option<ProjectId>, ThreadId),
     message: Message,
     opener: Opener,
+    named: Option<String>,
 ) -> Result<Sent, Refusal> {
     if let Some(project) = other(call, project) {
-        return elsewhere::write_to(call, agent, (project, thread), message, opener).await;
+        let to = (project, thread);
+        return elsewhere::write_to(call, agent, to, message, opener, named).await;
     }
     let author = call.participant();
     let fence = call.project().environment().fence();

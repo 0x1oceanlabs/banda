@@ -136,6 +136,11 @@ pub struct Asker {
     #[serde(default)]
     #[ts(optional)]
     pub answers: Option<TurnId>,
+    /// For one that asked from another machine of the Person's network:
+    /// that machine's name, as it was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub machine: Option<String>,
 }
 
 impl From<&Asker> for FromTask {
@@ -188,13 +193,15 @@ struct Answer {
 
 /// The Agent of the call's Task asks `thread` of `project`, another
 /// Project of this machine or another, or tells it, as `opener` says:
-/// only with words, into a Task there is.
+/// only with words, into a Task there is. `named` is this machine's name,
+/// which a Project of another machine shows.
 pub async fn write_to(
     call: &Call,
     agent: AgentId,
     (project, thread): (ProjectId, ThreadId),
     message: Message,
     opener: Opener,
+    named: Option<String>,
 ) -> Result<Sent, Refusal> {
     if !message.images.is_empty() {
         return Err(Refusal::invalid(
@@ -227,6 +234,7 @@ pub async fn write_to(
             title,
             chain,
             answers: None,
+            machine: named,
         },
         trusted: here.trusted(),
         tells: opener == Opener::Tell,
@@ -452,7 +460,11 @@ pub async fn inbound(call: &Call) -> Result<Inbounds, Refusal> {
 }
 
 /// Takes what another Project's Agent asks a Task of this one.
-pub async fn asked(call: Call, asked: Asked) -> Result<Sent, Refusal> {
+pub async fn asked(call: Call, mut asked: Asked) -> Result<Sent, Refusal> {
+    // The machine it wrote from is said only of another machine.
+    if call.delivered_from_machine().is_none() {
+        asked.asker.machine = None;
+    }
     let sender = asked.asker.place.project;
     let author = from_elsewhere(&call, Some(sender))?;
     let here = call.project().clone();
@@ -565,8 +577,11 @@ fn hold(tx: &mut Tx<'_>, author: Participant, asked: Asked) -> Result<Sent, Erro
         ))
         .into());
     }
+    let on = (from.machine.as_deref())
+        .map(|machine| format!(" on {}", start(&one_line(machine), FROM)))
+        .unwrap_or_default();
     let title = format!(
-        "Let in a message from \"{}\" in {}, a Project you have not trusted?",
+        "Let in a message from \"{}\" in {}{on}, a Project you have not trusted?",
         start(&one_line(&from.title), FROM),
         start(&one_line(&from.project_name), FROM),
     );
@@ -927,6 +942,7 @@ pub async fn carry(project: ModuleProject, effect: &Effect) -> Outcome {
             title,
             chain: Vec::new(),
             answers: Some(turn),
+            machine: None,
         },
     };
     let Ok(params) = serde_json::to_value(&answered) else {
