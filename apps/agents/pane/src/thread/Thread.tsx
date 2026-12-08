@@ -889,6 +889,8 @@ export function Thread(props: PaneProps<ThreadArgs>) {
               {thread !== null && who && (
                 <WhoPicker
                   who={who}
+                  engine={engine}
+                  on={on ?? "this machine"}
                   disabled={acting}
                   onPick={choice.pickWho}
                 />

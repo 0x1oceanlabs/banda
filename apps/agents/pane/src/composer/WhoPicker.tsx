@@ -3,10 +3,13 @@
  * runs on, by its emblem alone, and its use once past the warning. Its
  * menu, {@link WhoMenu}: its Harness's accounts, which go on in the same
  * session at one click, then the other Harnesses, handed off to after a
- * question above the Message box. It draws {@link Who} and says what was
- * picked.
+ * question above the Message box; below them, the Person's logins on
+ * their other machines that the Task's lacks, each to sign in there (ADR
+ * 0167, decision 2). It draws {@link Who} and says what was picked.
  */
 import { useState } from "react"
+import type { Engine } from "@banda/contract"
+import type { LoginElsewhere } from "@banda/contract/harnesses"
 import { Button } from "@banda/ui/components/button"
 import { Emblem } from "@banda/ui/components/emblem"
 import {
@@ -22,19 +25,30 @@ import { CheckIcon } from "lucide-react"
 import { Docked } from "../entries/parts/Card"
 import type { Move } from "../thread/moves"
 import { FOOTER_CONTROL } from "./footer"
+import { useAccounts } from "../harnesses"
+import { SignInHere, emblemOf } from "./SignInHere"
 import type { Who, WhoGroup, WhoRow } from "./who"
 
 export function WhoPicker({
   who,
+  engine,
+  on,
   disabled,
   onPick,
 }: {
   who: Who
+  /** The Task's machine's engine, and that machine's name. */
+  engine: Engine
+  on: string
   disabled: boolean
   /** An account of the Thread's Harness, or another Harness's. */
   onPick: (move: Move) => void
 }) {
   const [open, setOpen] = useState(false)
+  // What the Task's machine says the Person's other machines hold, and
+  // it does not (ADR 0174).
+  const away = useAccounts(engine)?.elsewhere ?? []
+  const [signing, setSigning] = useState<LoginElsewhere>()
   const { now } = who
   const name = now.move.harness.name
   const pick = (row: WhoRow) => {
@@ -42,28 +56,86 @@ export function WhoPicker({
     onPick(row.move)
   }
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger
-        disabled={disabled}
-        render={
-          <Button
-            variant="ghost"
-            size="sm"
-            className={cn("min-w-0 px-1.5", FOOTER_CONTROL)}
-            aria-label={`Account: ${name}${now.warns ? `, ${now.used}% used` : ""}`}
-            title={[name, now.about].filter(Boolean).join(" · ")}
-          />
-        }
-      >
-        <Emblem of={now.move.harness} />
-        {now.warns && (
-          <span className="text-warning tabular-nums">{now.used}%</span>
-        )}
-      </PopoverTrigger>
-      <PopoverContent side="top" align="end" className="w-80 gap-0 p-1">
-        <WhoMenu groups={who.groups} onPick={pick} />
-      </PopoverContent>
-    </Popover>
+    <>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger
+          disabled={disabled}
+          render={
+            <Button
+              variant="ghost"
+              size="sm"
+              className={cn("min-w-0 px-1.5", FOOTER_CONTROL)}
+              aria-label={`Account: ${name}${now.warns ? `, ${now.used}% used` : ""}`}
+              title={[name, now.about].filter(Boolean).join(" · ")}
+            />
+          }
+        >
+          <Emblem of={now.move.harness} />
+          {now.warns && (
+            <span className="text-warning tabular-nums">{now.used}%</span>
+          )}
+        </PopoverTrigger>
+        <PopoverContent side="top" align="end" className="w-80 gap-0 p-1">
+          <WhoMenu groups={who.groups} onPick={pick} />
+          {away.length > 0 && (
+            <AwayGroup
+              away={away}
+              on={on}
+              onPick={(one) => {
+                setOpen(false)
+                setSigning(one)
+              }}
+            />
+          )}
+        </PopoverContent>
+      </Popover>
+      {signing && (
+        <SignInHere
+          engine={engine}
+          away={signing}
+          on={on}
+          onClose={() => setSigning(undefined)}
+        />
+      )}
+    </>
+  )
+}
+
+/** The logins the Task's machine lacks, quiet, each with the sign-in on
+ * it that brings it there. */
+function AwayGroup({
+  away,
+  on,
+  onPick,
+}: {
+  away: readonly LoginElsewhere[]
+  on: string
+  onPick: (one: LoginElsewhere) => void
+}) {
+  return (
+    <div role="group" aria-label="On other machines">
+      <div className={MENU_SEPARATOR} />
+      <Heading>On other machines</Heading>
+      {away.map((one) => (
+        <button
+          key={`${one.harness} ${one.login.id}`}
+          type="button"
+          className={MENU_BUTTON}
+          onClick={() => onPick(one)}
+        >
+          <span aria-hidden className="contents">
+            <Emblem of={emblemOf(one)} className="opacity-50" />
+          </span>
+          <span className="flex min-w-0 flex-1 items-baseline gap-2 text-muted-foreground">
+            <span className="shrink-0">{one.name}</span>
+            <span className="truncate text-meta">on {one.on.join(", ")}</span>
+          </span>
+          <span className="shrink-0 text-meta text-primary">
+            Sign in on {on}
+          </span>
+        </button>
+      ))}
+    </div>
   )
 }
 

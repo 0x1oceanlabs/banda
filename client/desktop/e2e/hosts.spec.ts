@@ -43,6 +43,7 @@
 import { execFileSync, spawn } from "node:child_process"
 import { once } from "node:events"
 import {
+  appendFileSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -750,6 +751,102 @@ test("another machine's Threads show under its name, below this one's; stopped t
       .locator('[data-machine-icon="tower"]')
   ).toBeVisible()
   await expect(studio.getByText("Bench window tests")).toBeVisible()
+})
+
+/** A Claude Code account whose folder holds a sign-in as `id`, as
+ * Claude Code keeps one, for `harnesses.sign_ins` to read; it runs the
+ * fake agent all the same. */
+function claudeAccount(dir: string, id: string, name: string): string {
+  const folder = join(dir, `claude-${id}`)
+  mkdirSync(folder, { recursive: true })
+  writeFileSync(
+    join(folder, ".credentials.json"),
+    JSON.stringify({
+      claudeAiOauth: {
+        accessToken: "test",
+        refreshToken: `refresh-${id}`,
+        accountUuid: id,
+      },
+    })
+  )
+  writeFileSync(
+    join(folder, ".claude.json"),
+    JSON.stringify({
+      oauthAccount: { accountUuid: id, emailAddress: `${id}@example.com` },
+    })
+  )
+  return `[[harness]]\nid = "claude-${id}"\nof = "claude"\nname = "${name}"\ncommand = ${JSON.stringify(agent)}\nenv = { CLAUDE_CONFIG_DIR = ${JSON.stringify(folder)} }\n`
+}
+
+test("a login this machine has and arc lacks is named in arc's Task's picker, with a sign-in on arc (ADR 0167, decision 2)", async () => {
+  arc = newArc()
+  appendFileSync(
+    join(arc.dir, "config/harnesses.toml"),
+    claudeAccount(arc.dir, "theirs", "Theirs")
+  )
+  await seed(arc)
+  window = await withArc(arc)
+  const { page } = window
+  // Another machine of the Person's, m1pro, holds a login arc lacks and
+  // says it in its network's log (ADR 0174); arc admits it, it joins
+  // arc's network, and arc takes what it said.
+  const mac = newArc()
+  try {
+    appendFileSync(
+      join(mac.dir, "config/harnesses.toml"),
+      claudeAccount(mac.dir, "ours", "Ours")
+    )
+    const call = (banda: Arc["banda"], method: string, params = {}) =>
+      JSON.parse(banda("call", method, "--params", JSON.stringify(params))).ok
+    // Its engine starts as a start is asked for, as arc's does.
+    writeFileSync(join(mac.bin, "start"), "")
+    const said = () => {
+      try {
+        return JSON.stringify(call(mac.banda, "devices.log"))
+      } catch {
+        return "not started"
+      }
+    }
+    await expect.poll(said, { timeout: 20_000 }).toContain("ours@example.com")
+    const log = call(arc.banda, "devices.admit", {
+      host_key: call(mac.banda, "devices.list").host_key,
+      name: "m1pro",
+    })
+    const joined = call(mac.banda, "devices.join", { entries: log })
+    call(arc.banda, "devices.take", { entries: joined.entries })
+  } finally {
+    mac.close()
+  }
+  await arcOf(page).getByText("Bench window tests").click()
+  const thread = page.getByRole("region", {
+    name: "Bench window tests",
+    exact: true,
+  })
+  await expect(thread.getByText("You said: Bench window tests")).toBeVisible()
+
+  await thread.getByRole("button", { name: "Account: Fake AI" }).click()
+  const away = page.getByRole("group", { name: "On other machines" })
+  const ours = away.getByRole("button", {
+    name: "Ours on m1pro Sign in on arc",
+  })
+  await expect(ours).toBeVisible()
+  if (shots) {
+    await page.waitForTimeout(1_000)
+    await page.screenshot({ path: join(shots, "picker-elsewhere.png") })
+  }
+  // arc's own login is no other machine's.
+  await expect(away.getByRole("button", { name: /^Theirs/ })).toHaveCount(0)
+  await ours.click()
+  const dialog = page.getByRole("dialog", { name: "Sign Ours in on arc" })
+  await expect(
+    dialog.getByText(/^ours@example\.com, as on m1pro\./)
+  ).toBeVisible()
+  if (shots) {
+    await page.waitForTimeout(1_000)
+    await page.screenshot({ path: join(shots, "sign-in-here.png") })
+  }
+  await dialog.getByRole("button", { name: "Cancel" }).click()
+  await expect(dialog).toBeHidden()
 })
 
 test("another machine's Thread opens from the sidebar on its engine, waits while arc is away and catches up; Files opens on arc too", async () => {
