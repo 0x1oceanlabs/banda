@@ -1278,15 +1278,7 @@ impl ModuleProject {
         let Some(projects) = self.machine_projects() else {
             return Vec::new();
         };
-        let here = self.id();
-        let projects = projects.read().await;
-        let open = projects.values().filter_map(|entry| match entry {
-            Entry::Open(project) if project.id != here => {
-                Some((project.id, project.manifest.lock().unwrap().name.clone()))
-            }
-            _ => None,
-        });
-        open.collect()
+        open_projects(&projects, Some(self.id())).await
     }
 
     /// This machine's Projects, for a module of a Project.
@@ -1696,6 +1688,23 @@ fn beside(other: Arc<Project>, module: &'static str) -> Result<ModuleProject, Re
         taken: None,
         copy: None,
     })
+}
+
+/// The open Projects of `projects`, every one the machine's members', by
+/// ID and name, but `except`: those an Agent reads and writes to from
+/// another Project, of this machine or another (ADR 0166, decision 4).
+pub(crate) async fn open_projects(
+    projects: &crate::kernel::Projects,
+    except: Option<ProjectId>,
+) -> Vec<(ProjectId, String)> {
+    let projects = projects.read().await;
+    let open = projects.values().filter_map(|entry| match entry {
+        crate::kernel::Entry::Open(project) if Some(project.id) != except => {
+            Some((project.id, project.manifest.lock().unwrap().name.clone()))
+        }
+        _ => None,
+    });
+    open.collect()
 }
 
 /// The way of what comes to the Project `reached` holds, of `projects`:

@@ -159,9 +159,19 @@ pub fn written_from(author: Participant, from: Option<WrittenFrom>) -> Option<Wr
         return None;
     }
     let WrittenFrom { machine, here } = from?;
-    let machine = clean_name(&machine);
-    (!machine.is_empty()).then_some(WrittenFrom { machine, here })
+    let machine = machine_said(Some(machine))?;
+    Some(WrittenFrom { machine, here })
 }
+
+/// The name a machine said of itself, cleaned as a window cleans a
+/// machine's name; none for one that says nothing.
+pub fn machine_said(said: Option<String>) -> Option<String> {
+    let name = clean_name(&said?);
+    (!name.is_empty()).then_some(name)
+}
+
+/// What Banda calls another machine that gave itself no name.
+pub const ANOTHER: &str = "another machine";
 
 /// The line the Agent reads before a message written from `now`, when its
 /// session was last told of `before` (ADR 0122, decision 3): none when it

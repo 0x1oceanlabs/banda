@@ -74,30 +74,27 @@ pub async fn cards(call: &Call) -> Vec<TaskCard> {
         });
     let far = here.read_on_machines("cards", author, Value::Null);
     let (near, far) = futures::join!(join_all(reads), far);
-    let far = far.into_iter().filter_map(|read| {
-        let read = (decode::<Vec<TaskCard>>(read))
-            .inspect_err(|refusal| tracing::info!(%refusal, "a machine gave cards amiss"));
-        // Each says it is of another machine, whatever that one said.
-        let named = |card: TaskCard| {
-            let machine = (card.machine.as_deref()).map(banda_kernel::clean_name);
-            let machine = machine.filter(|name| !name.is_empty());
-            let machine = machine.unwrap_or_else(|| ANOTHER.to_owned());
-            TaskCard {
-                machine: Some(machine),
-                ..card
-            }
-        };
-        Some(read.ok()?.into_iter().map(named).collect::<Vec<_>>())
-    });
-    let mut cards: Vec<_> = near.into_iter().chain(far).flatten().collect();
+    // Each says it is of another machine, whatever that one said.
+    let named = |card: TaskCard| TaskCard {
+        machine: Some(
+            rules::message::machine_said(card.machine)
+                .unwrap_or_else(|| rules::message::ANOTHER.to_owned()),
+        ),
+        ..card
+    };
+    let far = (far.into_iter())
+        .filter_map(|read| {
+            (decode::<Vec<TaskCard>>(read))
+                .inspect_err(|refusal| tracing::info!(%refusal, "a machine gave cards amiss"))
+                .ok()
+        })
+        .flatten()
+        .map(named);
+    let mut cards: Vec<_> = near.into_iter().flatten().chain(far).collect();
     cards.sort_by_key(|card| std::cmp::Reverse(card.updated_at));
     cards.truncate(CARDS);
     cards
 }
-
-/// What a card of another machine says of it, when that machine gave
-/// itself no name.
-const ANOTHER: &str = "another machine";
 
 /// How many cards an Agent gets at most, the latest: it reads them all,
 /// and each Task in No Project is a Project of its own.
@@ -486,10 +483,9 @@ pub async fn inbound(call: &Call) -> Result<Inbounds, Refusal> {
 pub async fn asked(call: Call, mut asked: Asked) -> Result<Sent, Refusal> {
     // The machine it wrote from is said only of another machine, and
     // cleaned as a window cleans a machine's name.
-    asked.asker.machine = (asked.asker.machine.take())
-        .filter(|_| call.delivered_from_machine().is_some())
-        .map(|name| banda_kernel::clean_name(&name))
-        .filter(|name| !name.is_empty());
+    let said = asked.asker.machine.take();
+    asked.asker.machine =
+        rules::message::machine_said(said).filter(|_| call.delivered_from_machine().is_some());
     let sender = asked.asker.place.project;
     let author = from_elsewhere(&call, Some(sender))?;
     let here = call.project().clone();
