@@ -13,6 +13,7 @@ import type { NamedAsk } from "./NamedAsk";
 import type { Page } from "./Page";
 import type { PageAsk } from "./PageAsk";
 import type { Pull } from "./Pull";
+import type { TellAsk } from "./TellAsk";
 import type { ThreadAsk } from "./ThreadAsk";
 
 export type PullsMethods = { 
@@ -54,6 +55,12 @@ list_task: CallMethod<ThreadAsk, Array<Pull>>,
  * its URL, of any repository, or `#42` in the Project's own.
  */
 page: CallMethod<PageAsk, Page>, 
+/**
+ * Says whether Banda tells the Agent of the Task that works on a
+ * pull request its news: the Person's switch in its Pane (ADR
+ * 0159, decision 4). An Agent lets go of one with `unlink`.
+ */
+tell: CommandMethod<TellAsk, null>, 
 /**
  * Takes a step on a pull request as the Person, with their own
  * GitHub sign-in: merges it, closes it, comments on it… (ADR

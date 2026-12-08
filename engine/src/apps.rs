@@ -1298,6 +1298,11 @@ mod tests {
             ),
             (
                 Persons,
+                "the Person's switch in a pull request's Pane, of whether its Task's Agent is told: an Agent takes one up with `link_pull_request` and lets go of it with `unlink_pull_request`",
+                &["pulls.tell"],
+            ),
+            (
+                Persons,
                 "the Person's terminal, what they type and see in it: an Agent runs programs through its Harness, and opens a terminal with `open_pane`",
                 &[
                     "terminal.open",

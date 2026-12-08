@@ -355,7 +355,7 @@ pub fn task_of(rows: &[Row], pull: &PullRef) -> Option<String> {
 
 /// The Task that works on a pull request, of the rows that link it: the
 /// one that made it, or else the last that linked it.
-fn owner<'a>(linking: &[&'a Row]) -> Option<&'a Row> {
+pub fn owner<'a>(linking: &[&'a Row]) -> Option<&'a Row> {
     linking
         .iter()
         .find(|row| row.by != By::Person)
