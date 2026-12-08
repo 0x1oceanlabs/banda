@@ -89,17 +89,35 @@ pub struct SaidLogin {
 /// The most logins a machine says: more are not read.
 pub(crate) const LOGINS_MOST: usize = 12;
 
+/// The most text the logins a machine says take, so their entry stays
+/// under [`BODY_MOST`] with its signature's room.
+const LOGINS_TEXT_MOST: usize = BODY_MOST / 2;
+
 /// The logins of `logins` a machine may say, each once, in their order:
-/// [`LOGINS_MOST`] at most.
+/// [`LOGINS_MOST`] at most, and while their text fits
+/// [`LOGINS_TEXT_MOST`].
 pub(crate) fn logins_said(logins: Vec<SaidLogin>) -> Vec<SaidLogin> {
     let mut said: Vec<SaidLogin> = Vec::new();
+    let mut text = 0;
     for login in logins {
         let again = |one: &SaidLogin| one.harness == login.harness && one.id == login.id;
-        if said.len() < LOGINS_MOST && !said.iter().any(again) {
+        let long = serde_json::to_string(&login).map_or(usize::MAX, |one| one.len());
+        if said.len() < LOGINS_MOST && !said.iter().any(again) && text + long <= LOGINS_TEXT_MOST {
+            text += long;
             said.push(login);
         }
     }
     said
+}
+
+/// Who `logins` are, apart from what their Accounts are called and drawn
+/// as: what makes a machine say its logins again.
+pub(crate) fn who(logins: &[SaidLogin]) -> Vec<(&str, &str, Option<&str>)> {
+    let mut who: Vec<_> = (logins.iter())
+        .map(|one| (&*one.harness, &*one.id, one.email.as_deref()))
+        .collect();
+    who.sort();
+    who
 }
 
 /// The most doors a machine says: more are not read.
@@ -890,10 +908,20 @@ mod tests {
         log.write(&arc, 2, None, logins(0..LOGINS_MOST + 3))
             .unwrap();
         assert_eq!(log.read().machines[0].logins.len(), LOGINS_MOST);
+        // Long ones are said while their entry fits.
+        let long = |id: usize| SaidLogin {
+            name: "n".repeat(500),
+            ..login(id)
+        };
+        let said = logins_said((0..LOGINS_MOST).map(long).collect());
+        let fit = said.len();
+        assert!(fit > 0 && fit < LOGINS_MOST);
+        log.write(&arc, 2, None, Does::Logins { logins: said })
+            .unwrap();
         // One that is no machine of the network says nothing.
         log.write(&stranger, 3, None, logins(0..1)).unwrap();
         assert_eq!(log.read().machines.len(), 1);
-        assert_eq!(log.read().machines[0].logins.len(), LOGINS_MOST);
+        assert_eq!(log.read().machines[0].logins.len(), fit);
         log.write(&arc, 4, None, logins(5..6)).unwrap();
         assert_eq!(log.read().machines[0].logins, [login(5)]);
         // Kept as written: a log opened again reads the same.

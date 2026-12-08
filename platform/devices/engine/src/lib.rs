@@ -388,7 +388,7 @@ impl Paired {
         };
         let known = read_through(log.read(), &host_key, machines);
         let members = members_of(log.read(), &host_key);
-        let held = held_of(log.read(), &host_key);
+        let held = held_of(log.read(), &host_key, None);
         // Guests that do not read are let go of: each is asked for again.
         let guests_file = state.join(GUESTS);
         let guests = read_or_none(&guests_file);
@@ -515,8 +515,12 @@ impl Paired {
         let host_key = self.host_key_text();
         let says = {
             let log = self.0.log.lock().unwrap();
-            let other =
-                (log.read().signing()).any(|one| one.key == host_key && one.logins != logins);
+            // What this machine holds is said at once, written or not.
+            self.tell_held(&log);
+            // Only who is signed in is written again: a new name or
+            // colour waits for the next sign-in, and fills no room.
+            let other = (log.read().signing())
+                .any(|one| one.key == host_key && log::who(&one.logins) != log::who(&logins));
             // As with the doors: the Person's gestures keep the log's
             // other half.
             let room = log.entries().len() < log::DOORS_UNTIL;
@@ -1121,7 +1125,16 @@ impl Paired {
             }
             changed
         });
-        let held = held_of(log.read(), &host_key);
+        self.tell_held(log);
+        self.0.kept.send_modify(|kept| *kept += 1);
+        Ok(!lost.is_empty())
+    }
+
+    /// Says anew the logins each machine holds, as `log` has them and
+    /// this one's as its Harnesses last told, where they changed.
+    fn tell_held(&self, log: &log::Log) {
+        let here = self.0.logins.lock().unwrap().clone();
+        let held = held_of(log.read(), &self.host_key_text(), here);
         self.0.held.send_if_modified(|said| {
             let changed = *said != held;
             if changed {
@@ -1129,8 +1142,6 @@ impl Paired {
             }
             changed
         });
-        self.0.kept.send_modify(|kept| *kept += 1);
-        Ok(!lost.is_empty())
     }
 
     /// Ends the sessions of the devices that are this machine's no more.
@@ -1359,15 +1370,20 @@ fn members_of(read: &log::Read, host_key: &str) -> Vec<Member> {
 }
 
 /// The logins each machine that signs for the network `read` is says,
-/// as this machine of `host_key` reads them.
-fn held_of(read: &log::Read, host_key: &str) -> Vec<MachineLogins> {
+/// as this machine of `host_key` reads them: its own as `here` has them,
+/// where its Harnesses told, else as the log does.
+fn held_of(read: &log::Read, host_key: &str, here: Option<Vec<SaidLogin>>) -> Vec<MachineLogins> {
+    let mut here = here;
     (read.signing())
-        .map(|one| MachineLogins {
-            here: one.key == host_key,
-            machine: (one.name.clone())
-                .or_else(|| one.doors.first().and_then(|door| door_name(door)))
-                .unwrap_or_else(|| "another machine".to_owned()),
-            logins: one.logins.clone(),
+        .map(|one| {
+            let mine = one.key == host_key;
+            MachineLogins {
+                here: mine,
+                machine: (one.name.clone())
+                    .or_else(|| one.doors.first().and_then(|door| door_name(door)))
+                    .unwrap_or_else(|| "another machine".to_owned()),
+                logins: (mine.then(|| here.take()).flatten()).unwrap_or_else(|| one.logins.clone()),
+            }
         })
         .collect()
 }
@@ -3003,6 +3019,15 @@ mod tests {
         assert!(held.has_changed().unwrap());
         assert_eq!(arc.logins().borrow()[0].logins, [login("work")]);
         assert!(arc.logins().borrow()[0].here);
+        // A new name is no new login: told here at once, written with the
+        // next sign-in.
+        let renamed = SaidLogin {
+            name: "Work".to_owned(),
+            ..login("work")
+        };
+        arc.say_logins(vec![renamed.clone()]).unwrap();
+        assert_eq!(arc.entries().len(), had + 1, "nothing written");
+        assert_eq!(arc.logins().borrow()[0].logins, [renamed]);
 
         // The Mac joins arc's network and says what it holds there as it
         // joins; arc reads it by the name it admitted the Mac by.
