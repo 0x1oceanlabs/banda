@@ -66,6 +66,18 @@ jobs:
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "rust=$rust" >> "$GITHUB_OUTPUT"
           echo "site=$site" >> "$GITHUB_OUTPUT"
+      # An ADR is named by its number alone, so no two share one (#1222).
+      - name: No two ADRs share a number
+        run: |
+          taken=$(ls docs/adr | sed -n 's/^\([0-9]\{4\}\)-.*\.md$/\1/p' | sort)
+          twice=$(uniq -d <<<"$taken")
+          if [[ -n $twice ]]; then
+            next=$(printf '%04d' $((10#$(tail -1 <<<"$taken") + 1)))
+            for number in $twice; do
+              echo "::error file=docs/adr::Two ADRs are numbered $number: give the newer one $next, the first free number, and its links with it."
+            done
+            exit 1
+          fi
       # ci/quarantine.txt only falls: a flaky test is fixed, not added.
       - name: The quarantine grows not
         if: github.event_name == 'pull_request'

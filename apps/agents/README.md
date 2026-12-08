@@ -116,7 +116,7 @@ PR.
   each Harness. Without one, the engine knows Claude Code and Codex through
   their ACP adapters, at exact versions. On Omarchy, the engine also reads
   Omarchy's display-safe Account registries and discovers installed
-  OpenCode, Oh My Pi and Pi's ACP adapter (ADR 0105). Explicit entries win,
+  OpenCode, Oh My Pi and Pi's ACP adapter (ADR 0176). Explicit entries win,
   duplicate profile folders are skipped, and `[omarchy] enabled = false`
   turns this off. No credentials are copied or settings written. Reading
   the ACP Registry comes next.

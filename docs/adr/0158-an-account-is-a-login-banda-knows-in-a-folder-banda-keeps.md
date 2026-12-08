@@ -8,7 +8,7 @@ date: 2026-12-05
 _It serves [what we build](../what-we-build.md), principle 7 (Banda is
 an adapter, not a Harness) and "Any Agent": the Person brings several
 subscriptions of several vendors, and Banda keeps them usable without
-being any vendor's. It amends ADR 0105 (Omarchy's Harnesses and Accounts
+being any vendor's. It amends ADR 0176 (Omarchy's Harnesses and Accounts
 are discovered), decisions 1, 2 and 5, and ADR 0141's rule that Banda and
 Banda Dev share no folder. It keeps ADR 0104 (Banda copies no
 credential) and ADR 0108 (an Account is one machine's)._
@@ -47,7 +47,7 @@ Evidence: [the research](../research/2026-12-05-accounts-and-sign-ins-that-last.
      7).
 
 2. **A sign-in lives in one folder, and Banda keeps the folder**
-   (_decided_). This amends ADR 0105, decisions 1, 2 and 5.
+   (_decided_). This amends ADR 0176, decisions 1, 2 and 5.
    - A new Account's folder is Banda's, as ADR 0078 says.
    - An Account another program keeps (Omarchy's) is no longer used in
      place. Add account offers it as "Sign in to Banda as roma@…": a
