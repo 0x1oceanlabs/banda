@@ -181,6 +181,7 @@ export const DOES = {
   "pulls.unlink": "act",
   "pulls.list_task": "read",
   "pulls.page": "read",
+  "pulls.tell": "act",
   "pulls.act": "act",
   "pulls.issue": "read",
   "pulls.repository": "read",

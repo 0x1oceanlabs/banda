@@ -170,7 +170,7 @@ Its methods, `banda call git.<method>`: `status`, `diff`, `refs`, `commits`, `re
 
 The GitHub pull requests linked to a Project's Tasks (ADR 0076): Create PR's, an Agent's own `gh pr create`, its tools' and the Person's. It reads them through `gh`, one reader for the Project while something follows it, and works out what each needs and whose turn it is.
 
-Its methods, `banda call pulls.<method>`: `list`, `watch`, `refresh`, `link`, `unlink`, `list_task`, `page`, `act`, `issue`, `repository`, `named`, `act_issue`.
+Its methods, `banda call pulls.<method>`: `list`, `watch`, `refresh`, `link`, `unlink`, `list_task`, `page`, `tell`, `act`, `issue`, `repository`, `named`, `act_issue`.
 
 What an Agent in a Task may call as a tool of `banda mcp`:
 

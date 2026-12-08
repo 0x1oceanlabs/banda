@@ -55,7 +55,10 @@ merged or closed (`watch.ended`). What they then say (`wait.set`,
 `wait.ended`) it keeps as `auto_fix`, a copy for two things only: such a
 pull request is read while it is open with no window open too, and what
 it needs is its Agent's turn. All of that is one file,
-`engine/src/watch.rs`: the asking, the hearing and the copy.
+`engine/src/watch.rs`: the asking, the hearing and the copy. The Person's
+switch is there too: `pulls.tell` asks that the Task that works on a
+pull request wait on it, or that none does, and its Pane's head says
+which (`Page.told`, "Agent is told"), where a Task links it.
 
 ## Where things are
 
