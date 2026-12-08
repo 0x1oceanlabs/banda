@@ -458,14 +458,22 @@ async fn a_watched_pull_request_says_what_changed_once_to_its_task() {
             "tool.changed",
             json!({ "item": "i1", "status": "done", "exit": { "code": 0 } }),
         ),
-        // The Tasks say it waits on the pull request, as pulls asked.
-        say(
-            "wait.set",
-            json!({ "source": "pulls", "subject": "https://github.com/o/r/pull/7" }),
-        ),
     ] {
         world.call(agent, "agents.say", fact).await.unwrap();
     }
+    // The Tasks say it waits on the pull request, as pulls asked: once it
+    // has, as pulls keeps the link apart from what the Agent says. A wait
+    // said before the link is kept is kept on no link, and nothing reads
+    // the pull request with no window.
+    let pull = "https://github.com/o/r/pull/7";
+    for _ in 0..200 {
+        if !news(&world, pull).await.is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let waits = say("wait.set", json!({ "source": "pulls", "subject": pull }));
+    world.call(agent, "agents.say", waits).await.unwrap();
     // Read once: red already, as it was linked, it is the baseline.
     let until = |runs_then: usize| async move {
         for _ in 0..100 {
@@ -478,7 +486,6 @@ async fn a_watched_pull_request_says_what_changed_once_to_its_task() {
     };
     until(0).await;
     tokio::time::sleep(Duration::from_millis(200)).await;
-    let pull = "https://github.com/o/r/pull/7";
     assert_eq!(news(&world, pull).await.len(), 1, "only the wait it asked");
 
     read_again(&world, on("bbbbbbb2", "OPEN")).await;
