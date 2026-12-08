@@ -1,0 +1,402 @@
+//! The engine's side of the holder (ADR 0175, decisions 2 and 4): it owns
+//! the holder on one connection, starts a program on a terminal there on
+//! a connection of its own, and hands back the port's own [`Started`] and
+//! [`Pty`], so a module holds a terminal in the holder as it holds one of
+//! its own.
+
+use super::wire::{self, Frame, Hello, Kind, Left, Spawn, Spawned, VERSION, Welcome};
+use banda_kernel::{Program, Pty, PtyControl, PtySize, Started};
+use std::collections::HashMap;
+use std::io;
+use std::os::unix::process::ExitStatusExt;
+use std::path::{Path, PathBuf};
+use std::pin::Pin;
+use std::process::ExitStatus;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::task::{Context, Poll};
+use std::time::Duration;
+use tokio::io::{AsyncRead, AsyncWrite, BufReader, ReadBuf};
+use tokio::net::UnixStream;
+use tokio::sync::{mpsc, oneshot};
+
+/// How long a spawn waits for the holder's answer.
+const SPAWN_WAITS: Duration = Duration::from_secs(10);
+
+/// The holder, as its owner holds it.
+pub struct Holder {
+    socket: PathBuf,
+    to: mpsc::UnboundedSender<Frame>,
+    /// None once the holder is heard no more: it went, or another engine
+    /// owns it.
+    routes: Arc<Mutex<Option<Routes>>>,
+    next: AtomicU32,
+    left: Left,
+}
+
+/// A terminal the holder kept from an engine before this one: what it was
+/// started with, how to hold it, and the last of what it printed.
+pub struct Kept {
+    /// What its engine kept with it, as it started it.
+    pub meta: String,
+    pub size: PtySize,
+    pub started: Started,
+    pub pty: Pty,
+    /// What it printed last, up to 1 MiB, before what `pty` reads.
+    pub tail: Vec<u8>,
+}
+
+impl std::fmt::Debug for Kept {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Kept")
+            .field("meta", &self.meta)
+            .finish_non_exhaustive()
+    }
+}
+
+type Routes = HashMap<u32, Route>;
+
+/// Where a terminal's frames go in the engine. What it prints waits for
+/// its reader without holding the others back: the holder's own room holds
+/// back a program whose engine reads slowly.
+struct Route {
+    output: Option<mpsc::UnboundedSender<Vec<u8>>>,
+    front: Arc<AtomicU32>,
+    ended: Option<oneshot::Sender<io::Result<ExitStatus>>>,
+}
+
+impl Route {
+    fn new() -> (
+        Route,
+        mpsc::UnboundedReceiver<Vec<u8>>,
+        oneshot::Receiver<io::Result<ExitStatus>>,
+    ) {
+        let (output, reads) = mpsc::unbounded_channel();
+        let (ended, waits) = oneshot::channel();
+        let route = Route {
+            output: Some(output),
+            front: Arc::new(AtomicU32::new(0)),
+            ended: Some(ended),
+        };
+        (route, reads, waits)
+    }
+
+    /// Its program ended with the wait status `status`.
+    fn end(&mut self, status: i32) {
+        if let Some(ended) = self.ended.take() {
+            let _ = ended.send(Ok(ExitStatus::from_raw(status)));
+        }
+    }
+
+    /// Whether its program ended and nothing more is printed: then the
+    /// holder is told to forget it.
+    fn done(&self, terminal: u32, to: &mpsc::UnboundedSender<Frame>) -> bool {
+        let done = self.output.is_none() && self.ended.is_none();
+        if done {
+            let _ = to.send(Frame::new(Kind::Forget, terminal, Vec::new()));
+        }
+        done
+    }
+}
+
+fn locked(routes: &Mutex<Option<Routes>>) -> MutexGuard<'_, Option<Routes>> {
+    routes
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+impl Holder {
+    /// Owns the holder on `socket`, with the terminals it kept from the
+    /// last owner.
+    pub async fn connect(socket: &Path) -> io::Result<(Holder, Vec<Kept>)> {
+        let stream = UnixStream::connect(socket).await?;
+        let (from, mut to) = stream.into_split();
+        let mut from = BufReader::new(from);
+        let hello = Frame::json(Kind::Hello, 0, &Hello { version: VERSION });
+        wire::write(&mut to, &hello).await?;
+        let first = wire::read(&mut from).await?.ok_or_else(gone)?;
+        if first.kind != Kind::Welcome {
+            let why = String::from_utf8_lossy(&first.payload).into_owned();
+            return Err(io::Error::other(format!(
+                "the holder did not welcome: {why}"
+            )));
+        }
+        let welcome: Welcome = first.read()?;
+        let (sender, frames) = mpsc::unbounded_channel();
+        let mut routes = Routes::new();
+        let mut kept = Vec::new();
+        let mut next = 1;
+        for held in welcome.terminals {
+            let tail = wire::read(&mut from).await?.ok_or_else(gone)?;
+            let (mut route, reads, waits) = Route::new();
+            route.front.store(held.front, Ordering::Relaxed);
+            if let Some(status) = held.ended {
+                route.end(status);
+            }
+            if held.closed {
+                route.output = None;
+            }
+            let size = PtySize {
+                rows: held.rows,
+                cols: held.cols,
+            };
+            let pty = pty_of(held.terminal, reads, &sender, route.front.clone());
+            kept.push(Kept {
+                meta: held.meta,
+                size,
+                started: Started::held(held.pid, waits),
+                pty,
+                tail: tail.payload,
+            });
+            next = next.max(held.terminal + 1);
+            if !route.done(held.terminal, &sender) {
+                routes.insert(held.terminal, route);
+            }
+        }
+        let routes = Arc::new(Mutex::new(Some(routes)));
+        tokio::spawn(wire::write_each(to, frames));
+        tokio::spawn(hear(from, routes.clone(), sender.clone()));
+        let holder = Holder {
+            socket: socket.to_path_buf(),
+            to: sender,
+            routes,
+            next: AtomicU32::new(next),
+            left: welcome.left,
+        };
+        Ok((holder, kept))
+    }
+
+    /// How the last owner left.
+    pub fn left(&self) -> Left {
+        self.left
+    }
+
+    /// Starts `program` on a terminal of `size` in the holder, with `meta`
+    /// kept beside it for the next owner. It blocks till the holder
+    /// answers, as a fork does: briefly.
+    pub fn spawn(
+        &self,
+        program: &Program,
+        size: PtySize,
+        meta: &str,
+    ) -> io::Result<(Started, Pty)> {
+        let terminal = self.next.fetch_add(1, Ordering::Relaxed);
+        let (route, reads, waits) = Route::new();
+        let front = route.front.clone();
+        (locked(&self.routes).as_mut())
+            .ok_or_else(|| io::Error::other("this engine owns the holder no more"))?
+            .insert(terminal, route);
+        let asked = Spawn {
+            program: program.clone(),
+            rows: size.rows,
+            cols: size.cols,
+            meta: meta.to_owned(),
+        };
+        let answer = ask(&self.socket, &Frame::json(Kind::Spawn, terminal, &asked));
+        let spawned = match answer {
+            Ok(frame) if frame.kind == Kind::Spawned => frame.read::<Spawned>()?,
+            Ok(frame) => {
+                forget(&self.routes, terminal);
+                let why = String::from_utf8_lossy(&frame.payload).into_owned();
+                return Err(io::Error::other(why));
+            }
+            Err(error) => {
+                forget(&self.routes, terminal);
+                return Err(error);
+            }
+        };
+        front.store(spawned.front, Ordering::Relaxed);
+        let pty = pty_of(terminal, reads, &self.to, front);
+        Ok((Started::held(spawned.pid, waits), pty))
+    }
+
+    /// Tells the holder this engine stops on purpose: the next one meets
+    /// [`Left::Handover`].
+    pub fn handover(&self) {
+        let _ = self.to.send(Frame::new(Kind::Handover, 0, Vec::new()));
+    }
+
+    /// Tells the holder to take no new terminal and end once its last one
+    /// has.
+    pub fn drain(&self) {
+        let _ = self.to.send(Frame::new(Kind::Drain, 0, Vec::new()));
+    }
+}
+
+fn forget(routes: &Mutex<Option<Routes>>, terminal: u32) {
+    if let Some(routes) = locked(routes).as_mut() {
+        routes.remove(&terminal);
+    }
+}
+
+fn gone() -> io::Error {
+    io::Error::new(io::ErrorKind::UnexpectedEof, "the holder went")
+}
+
+/// Asks the holder on a connection of its own, and waits for its answer.
+fn ask(socket: &Path, frame: &Frame) -> io::Result<Frame> {
+    let mut stream = std::os::unix::net::UnixStream::connect(socket)?;
+    stream.set_read_timeout(Some(SPAWN_WAITS))?;
+    wire::write_now(&mut stream, frame)?;
+    wire::read_now(&mut stream)
+}
+
+fn pty_of(
+    terminal: u32,
+    reads: mpsc::UnboundedReceiver<Vec<u8>>,
+    to: &mpsc::UnboundedSender<Frame>,
+    front: Arc<AtomicU32>,
+) -> Pty {
+    Pty {
+        output: Box::new(Output {
+            reads,
+            piece: Vec::new(),
+            at: 0,
+        }),
+        input: Box::new(Input {
+            terminal,
+            to: to.clone(),
+        }),
+        control: Arc::new(Control {
+            terminal,
+            to: to.clone(),
+            front,
+        }),
+    }
+}
+
+/// Hands each frame the holder sends to its terminal's route, till the
+/// holder goes or another engine owns it: then every terminal reads its
+/// end, and its wait says the holder went.
+async fn hear(
+    mut from: impl tokio::io::AsyncRead + Unpin,
+    routes: Arc<Mutex<Option<Routes>>>,
+    to: mpsc::UnboundedSender<Frame>,
+) {
+    while let Ok(Some(frame)) = wire::read(&mut from).await {
+        let terminal = frame.terminal;
+        match frame.kind {
+            Kind::Output => {
+                if let Some(output) = (locked(&routes).as_ref())
+                    .and_then(|routes| routes.get(&terminal)?.output.as_ref())
+                {
+                    let _ = output.send(frame.payload);
+                }
+            }
+            Kind::Front => {
+                if let (Some(route), Ok(front)) = (
+                    locked(&routes)
+                        .as_ref()
+                        .and_then(|routes| routes.get(&terminal)),
+                    <[u8; 4]>::try_from(&frame.payload[..]),
+                ) {
+                    route
+                        .front
+                        .store(u32::from_le_bytes(front), Ordering::Relaxed);
+                }
+            }
+            Kind::Exited | Kind::Closed => {
+                let mut routes = locked(&routes);
+                let Some(routes) = routes.as_mut() else {
+                    continue;
+                };
+                let Some(route) = routes.get_mut(&terminal) else {
+                    continue;
+                };
+                if frame.kind == Kind::Closed {
+                    route.output = None;
+                } else if let Ok(status) = <[u8; 4]>::try_from(&frame.payload[..]) {
+                    route.end(i32::from_le_bytes(status));
+                }
+                if route.done(terminal, &to) {
+                    routes.remove(&terminal);
+                }
+            }
+            Kind::Bye => break,
+            _ => {}
+        }
+    }
+    *locked(&routes) = None;
+}
+
+/// What a terminal in the holder prints, as the engine reads it.
+struct Output {
+    reads: mpsc::UnboundedReceiver<Vec<u8>>,
+    piece: Vec<u8>,
+    at: usize,
+}
+
+impl AsyncRead for Output {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        if self.at == self.piece.len() {
+            match self.reads.poll_recv(cx) {
+                Poll::Ready(Some(piece)) => {
+                    self.piece = piece;
+                    self.at = 0;
+                }
+                Poll::Ready(None) => return Poll::Ready(Ok(())),
+                Poll::Pending => return Poll::Pending,
+            }
+        }
+        let this = &mut *self;
+        let some = (this.piece.len() - this.at).min(buf.remaining());
+        buf.put_slice(&this.piece[this.at..this.at + some]);
+        this.at += some;
+        Poll::Ready(Ok(()))
+    }
+}
+
+/// What is typed to a terminal in the holder.
+struct Input {
+    terminal: u32,
+    to: mpsc::UnboundedSender<Frame>,
+}
+
+impl AsyncWrite for Input {
+    fn poll_write(
+        self: Pin<&mut Self>,
+        _: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        let frame = Frame::new(Kind::Input, self.terminal, buf.to_vec());
+        Poll::Ready(match self.to.send(frame) {
+            Ok(()) => Ok(buf.len()),
+            Err(_) => Err(io::Error::new(io::ErrorKind::BrokenPipe, "the holder went")),
+        })
+    }
+
+    fn poll_flush(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Poll::Ready(Ok(()))
+    }
+
+    fn poll_shutdown(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Poll::Ready(Ok(()))
+    }
+}
+
+/// A terminal in the holder itself: its size goes there, and what runs in
+/// front is as the holder last said.
+struct Control {
+    terminal: u32,
+    to: mpsc::UnboundedSender<Frame>,
+    front: Arc<AtomicU32>,
+}
+
+impl PtyControl for Control {
+    fn resize(&self, size: PtySize) -> io::Result<()> {
+        let mut payload = size.rows.to_le_bytes().to_vec();
+        payload.extend(size.cols.to_le_bytes());
+        (self
+            .to
+            .send(Frame::new(Kind::Resize, self.terminal, payload)))
+        .map_err(|_| io::Error::new(io::ErrorKind::BrokenPipe, "the holder went"))
+    }
+
+    fn front(&self) -> Option<u32> {
+        Some(self.front.load(Ordering::Relaxed)).filter(|front| *front != 0)
+    }
+}

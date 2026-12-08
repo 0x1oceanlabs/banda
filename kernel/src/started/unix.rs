@@ -12,6 +12,7 @@ use std::process::ExitStatus;
 use std::time::Duration;
 use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
 use tokio::process::{Child, Command};
+use tokio::sync::oneshot;
 
 /// How long [`Process::emptied`] waits at most between its looks: each
 /// waits twice the last, as a job may run on for hours.
@@ -20,7 +21,7 @@ const LOOKS_AT_MOST: Duration = Duration::from_secs(2);
 /// A program on Unix, and the group it leads.
 #[derive(Debug)]
 pub(super) struct Process {
-    child: Child,
+    child: Kid,
     /// The process group it leads, by its number as it started: a signal
     /// to it reaches what the program started too.
     group: Option<Pid>,
@@ -38,10 +39,19 @@ impl Process {
     /// killed once let go of.
     pub(super) fn spawn(mut command: Command) -> io::Result<Process> {
         let child = command.process_group(0).kill_on_drop(true).spawn()?;
-        Ok(Process::of(child, false))
+        Ok(Process::of(Kid::Own(child), false))
     }
 
     pub(super) fn on_terminal(child: Child) -> Process {
+        Process::of_session(Kid::Own(child))
+    }
+
+    pub(super) fn held(pid: u32, ended: oneshot::Receiver<io::Result<ExitStatus>>) -> Process {
+        Process::of_session(Kid::Held { pid, ended })
+    }
+
+    /// `child`, the leader of a session on a terminal.
+    fn of_session(child: Kid) -> Process {
         let leader = child.id();
         let since = leader.and_then(|leader| Some(starts([leader]).get(&leader)?.0));
         Process {
@@ -50,7 +60,7 @@ impl Process {
         }
     }
 
-    fn of(child: Child, terminal: bool) -> Process {
+    fn of(child: Kid, terminal: bool) -> Process {
         let leader = child.id().and_then(|id| i32::try_from(id).ok());
         Process {
             group: leader.and_then(Pid::from_raw),
@@ -61,8 +71,10 @@ impl Process {
     }
 
     pub(super) fn pipes(&mut self) -> Pipes {
-        let child = &mut self.child;
-        (child.stdin.take(), child.stdout.take(), child.stderr.take())
+        match &mut self.child {
+            Kid::Own(child) => (child.stdin.take(), child.stdout.take(), child.stderr.take()),
+            Kid::Held { .. } => (None, None, None),
+        }
     }
 
     pub(super) fn id(&self) -> Option<u32> {
@@ -85,7 +97,7 @@ impl Process {
             return;
         }
         if self.group.is_none() {
-            let _ = self.child.start_kill();
+            self.child.start_kill();
             return;
         }
         if self.terminal {
@@ -104,7 +116,7 @@ impl Process {
         } else {
             self.signal(Signal::KILL);
         }
-        let _ = self.child.start_kill();
+        self.child.start_kill();
     }
 
     /// Waits till nothing runs in its session: at once for a program not
@@ -156,5 +168,73 @@ impl Process {
         if let Some(group) = self.group {
             let _ = kill_process_group(group, signal);
         }
+    }
+}
+
+/// The program itself: the engine's own child, or one another process
+/// started and waits for, as the terminals' holder does (ADR 0175), which
+/// says how it ended.
+#[derive(Debug)]
+enum Kid {
+    Own(Child),
+    Held {
+        pid: u32,
+        /// How it ended, as its holder says; an error if the holder went.
+        ended: oneshot::Receiver<io::Result<ExitStatus>>,
+    },
+}
+
+impl Kid {
+    fn id(&self) -> Option<u32> {
+        match self {
+            Kid::Own(child) => child.id(),
+            // Its number is another's once its holder reaped it, as a
+            // child's is once it was waited for.
+            Kid::Held { pid, ended } => {
+                (ended.is_empty() && !ended.is_terminated()).then_some(*pid)
+            }
+        }
+    }
+
+    async fn wait(&mut self) -> io::Result<ExitStatus> {
+        match self {
+            Kid::Own(child) => child.wait().await,
+            // Waited for in place, so a wait let go of is taken up again.
+            Kid::Held { ended, .. } => {
+                if ended.is_terminated() {
+                    return Err(io::Error::other("it was waited for already"));
+                }
+                ended
+                    .await
+                    .unwrap_or_else(|_| Err(io::Error::other("its holder went")))
+            }
+        }
+    }
+
+    /// Kills it alone, as its own child; one held elsewhere is reached by
+    /// its group and session only.
+    fn start_kill(&mut self) {
+        if let Kid::Own(child) = self {
+            let _ = child.start_kill();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::process::ExitStatusExt;
+
+    #[tokio::test]
+    async fn a_held_wait_let_go_of_is_taken_up_again_and_its_number_goes_with_its_end() {
+        let (tell, ended) = oneshot::channel();
+        let mut held = Process::held(u32::MAX, ended);
+        assert_eq!(held.id(), Some(u32::MAX));
+        let waited = tokio::time::timeout(Duration::from_millis(10), held.wait()).await;
+        assert!(waited.is_err());
+        tell.send(Ok(ExitStatus::from_raw(3 << 8))).unwrap();
+        assert_eq!(held.id(), None);
+        assert_eq!(held.wait().await.unwrap().code(), Some(3));
+        assert!(held.wait().await.is_err());
     }
 }

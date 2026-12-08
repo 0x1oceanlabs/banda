@@ -201,7 +201,7 @@ banda/
     tiling/           Rust: the Tiling's model, a leaf the engine runs; wasm/ the file the window loads it as (ADR 0135)
     settings/         Rust: Banda's settings files, each described once, and the one writer that changes them (ADR 0016)
     git-cli/          Rust: how Banda starts git: its own bookkeeping, which runs no program a repository names, and the acts the Person asks for
-    environments/     Rust: where a Project's programs run, the adapters of the kernel's Environment port: local (ADR 0084)
+    environments/     Rust: where a Project's programs run, the adapters of the kernel's Environment port: local (ADR 0084), and the terminals' holder that outlives the engine (ADR 0175)
     fence/            Rust: the fence a Harness's programs run behind on Linux, and `banda fence`, its launcher and probe (ADR 0083)
   client/             the window: its folders are under Window, above
   sdk/contract/       the engine's API for TypeScript: generated types and the client

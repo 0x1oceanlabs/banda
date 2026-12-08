@@ -578,6 +578,7 @@ dependencies = [
  "nix",
  "pty-process",
  "rustix",
+ "serde",
  "serde_json",
  "tempfile",
  "tokio",

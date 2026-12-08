@@ -12,11 +12,16 @@
 //! - [`Recorded`] writes down what it is asked to start, and whose program
 //!   it is, before another adapter starts it, so a test sees that a program
 //!   went through its Project's environment, and whose.
+//! - [`hold`] is the terminals' holder (ADR 0175), on Unix: a process of
+//!   its own that keeps a terminal's program and its tail while the engine
+//!   restarts, and the engine's side of it.
 //!
 //! The `container` and `sandbox` adapters (ADR 0084) come here too. The
 //! architecture test names each place a program is made, and whose it is.
 
 mod fenced;
+#[cfg(unix)]
+pub mod hold;
 mod local;
 mod pty;
 mod recorded;
