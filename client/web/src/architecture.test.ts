@@ -691,9 +691,9 @@ test("one place answers a pick, and only the action reaches it", () => {
  * list and the boot were, for the agents App's alone. None of them names
  * an App (ADR 0087, decision 1). What is left, and what takes it:
  *
- * - `terminal.run` in Settings' Machines and `files.…` in the Window's
- *   actions: asked of an App by name, which go with intents (ADR 0157,
- *   #1748), as a new Task went: asked for as `new.task@1`.
+ * - `files.…` in the Window's actions: asked of an App by name, which go
+ *   with intents (ADR 0157, #1748), as a new Task and a line in a shell
+ *   went: asked for as `new.task@1` and `run.command@1`.
  *
  * The menu's usual Actions left it with WS8: an App says its own
  * (`Action.usual`), and the keys Settings shows with the mod are those
@@ -703,7 +703,6 @@ test("one place answers a pick, and only the action reaches it", () => {
  * one that goes leaves it. Not what only tests use.
  */
 const APP_STRINGS = [
-  "web/src/settings/MachinesSettings.tsx: terminal.run",
   "web/src/window/actions.ts: files.stat",
   "web/src/window/actions.ts: files.open",
   "web/src/window/actions.ts: files.peek",

@@ -228,8 +228,8 @@ export function MachinesSettings({ engine, lit, run }: SectionProps) {
     [kept]
   )
   // "Sign in to Claude on <name>": a terminal here, a shell of a Project
-  // here, that runs Claude there over ssh; the window's own action
-  // (`terminal.run`) opens it, so not from a dialog of the settings.
+  // here, that runs Claude there over ssh; the App that answers
+  // `run.command@1` opens it, so not from a dialog of the settings.
   const { listed } = useProjects(engine)
   const project =
     listed.state === "ready"
@@ -243,7 +243,7 @@ export function MachinesSettings({ engine, lit, run }: SectionProps) {
         project !== undefined &&
         (async (ssh) => {
           const line = shellLine(await device.hosts.terminalArgs(ssh, "claude"))
-          run("terminal.run", { line: `ssh ${line}`, project })
+          run("run.command@1", { line: `ssh ${line}`, project })
         }),
     }),
     [project, run]

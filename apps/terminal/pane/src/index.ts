@@ -34,8 +34,9 @@ export const terminal = defineModule({
       // asked: a reply's Run (ADR 0063, decision 6). The Person pressed
       // it; nothing else hands a shell a line. It declares no `args`, so
       // no line of keys.toml, the Person's or an Agent's, can carry one
-      // (ADR 0071, decision 3).
+      // (ADR 0071, decision 3), nor can the verb it answers (ADR 0157).
       id: "terminal.run",
+      answers: "run.command@1",
       title: "Run in a terminal",
       section: "Panes",
       unlisted: true,

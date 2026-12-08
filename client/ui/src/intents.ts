@@ -38,6 +38,14 @@ export const INTENTS = {
       text: "the words, put before what its composer holds",
     }),
   },
+  "run.command@1": {
+    asks: "A line typed into a new shell, for the Person to run",
+    args: takes({
+      line: "the line, typed and not run",
+      project: "the Project the shell starts in",
+      copy: "the Copy of the Project it starts in, as a Task's",
+    }),
+  },
 } satisfies { [verb: string]: Intent }
 
 /** A verb of Banda's, by its name. */
