@@ -20,6 +20,7 @@ import type { Member } from "./Member";
 import type { Near } from "./Near";
 import type { PairedDevice } from "./PairedDevice";
 import type { PushTo } from "./PushTo";
+import type { Reaching } from "./Reaching";
 import type { Remove } from "./Remove";
 import type { RemoveMachine } from "./RemoveMachine";
 import type { Serving } from "./Serving";
@@ -148,9 +149,11 @@ hand: CommandMethod<Hand, PairedDevice>,
  * they change: those of this machine's network whose door is
  * served (ADR 0164), where it is the device it is here, and
  * those it was handed besides (`network.hand`). Where it reaches
- * each, and as which device. None for a program on the machine.
+ * each, and as which device. A program on the machine, as the
+ * window's own, names the device it asks for, and hears none
+ * where it names none; a device asks for itself alone.
  */
-machines: StreamMethod<Nothing, Array<Machine>>, 
+machines: StreamMethod<Reaching, Array<Machine>>, 
 /**
  * The machines of this machine's network (ADR 0164), now and as
  * the network changes: each by its host key, with the name it was

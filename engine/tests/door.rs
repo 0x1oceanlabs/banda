@@ -995,6 +995,39 @@ async fn a_machine_admitted_to_a_network_lets_its_devices_in_and_a_removal_holds
         assert_eq!(said.matches(r#""here":true"#).count(), 1, "{said}");
         assert!(said.contains(r#""name":"m1pro","here":true"#), "{said}");
     }
+    // It hears the machines it reaches itself, and names no other device
+    // to hear its: only a program on the machine names one.
+    {
+        let (mut hears, _) = come_in_from(mac.door(), &device, &phone, None).await;
+        let own = json!({ "type": "stream", "id": 1, "method": "network.machines",
+            "params": { "device": device["id"] } });
+        assert_eq!(called(&mut hears, own).await["ok"]["stream"], 1);
+        let other = json!({ "type": "stream", "id": 2, "method": "network.machines",
+            "params": { "device": "01a2578b-21c3-73fd-8eab-2c3830e7fa59" } });
+        say(&mut hears, other).await;
+        let refused = loop {
+            // The first stream's piece may come before the answer.
+            let said = next(&mut hears).await;
+            if said["id"] == 2 {
+                break said;
+            }
+        };
+        assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
+        // With no params at all it hears its own, as before the method
+        // took a device.
+        say(
+            &mut hears,
+            json!({ "type": "stream", "id": 3, "method": "network.machines" }),
+        )
+        .await;
+        let opened = loop {
+            let said = next(&mut hears).await;
+            if said["id"] == 3 {
+                break said;
+            }
+        };
+        assert_eq!(opened["ok"]["stream"], 3, "{opened}");
+    }
 
     // Removed on arc, it is let in at the Mac no more once the Mac has
     // the entry: its session there ends at once.

@@ -75,7 +75,9 @@ machine that kept its devices in `devices.json` before writes its log
 from it once, and puts that file aside as `devices.moved`. A device
 reaches the network's other machines by `network.machines`: each member
 that says a door, at the first it says in the log, as the device it is
-here, with nobody handing it. What a device was handed besides
+here, with nobody handing it. A device asks for itself alone; a program
+on the machine, which is no device, names the one it asks for. What a
+device was handed besides
 (`network.hand`), in `handed.json`, is for machines from before the
 network and members that say no door: a member that says one is said
 once, at that door and by the name the device was handed it by, and one

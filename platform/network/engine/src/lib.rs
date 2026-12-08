@@ -1898,8 +1898,10 @@ banda_kernel::methods! {
         /// they change: those of this machine's network whose door is
         /// served (ADR 0164), where it is the device it is here, and
         /// those it was handed besides (`network.hand`). Where it reaches
-        /// each, and as which device. None for a program on the machine.
-        stream machines(Nothing) -> Vec<Machine>, Manage, read;
+        /// each, and as which device. A program on the machine, as the
+        /// window's own, names the device it asks for, and hears none
+        /// where it names none; a device asks for itself alone.
+        stream machines(Reaching) -> Vec<Machine>, Manage, read;
         /// The machines of this machine's network (ADR 0164), now and as
         /// the network changes: each by its host key, with the name it was
         /// admitted by and where it says its door is served, the first
@@ -2212,6 +2214,44 @@ pub struct Joining {
     pub entries: Vec<Entry>,
 }
 
+/// Whose machines `machines` is asked.
+#[derive(Debug, Default, JsonSchema, TS)]
+#[ts(export, export_to = "network/")]
+pub struct Reaching {
+    /// The device a program on the machine asks for. A device leaves it
+    /// out, or names itself.
+    #[ts(optional)]
+    device: Option<DeviceId>,
+}
+
+/// With no params at all it reads as with none named, as it took none
+/// before it took a device.
+impl<'de> Deserialize<'de> for Reaching {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        struct Said {
+            #[serde(default)]
+            device: Option<DeviceId>,
+        }
+        let said = Option::<Said>::deserialize(deserializer)?;
+        Ok(Self {
+            device: said.and_then(|said| said.device),
+        })
+    }
+}
+
+/// The device `machines` answers for: the one that asks, or the one a
+/// program on the machine names. A device that names another is refused:
+/// it reads no other's roads.
+fn reaching(asks: Option<DeviceId>, named: Option<DeviceId>) -> Result<Option<DeviceId>, Refusal> {
+    match (asks, named) {
+        (Some(own), Some(other)) if own != other => Err(Refusal::forbidden(
+            "A device hears the machines it reaches itself, not another's.",
+        )),
+        (own, named) => Ok(own.or(named)),
+    }
+}
+
 #[derive(Debug, Deserialize, JsonSchema, TS)]
 #[ts(export, export_to = "network/")]
 pub struct Hand {
@@ -2373,8 +2413,8 @@ impl NetworkModule {
         })
     }
 
-    async fn machines(&self, call: Call, _: Nothing) -> Result<Stream, Refusal> {
-        let (paired, device) = (self.paired.clone(), call.device());
+    async fn machines(&self, call: Call, whose: Reaching) -> Result<Stream, Refusal> {
+        let (paired, device) = (self.paired.clone(), reaching(call.device(), whose.device)?);
         Ok(watching_as(self.paired.0.kept.subscribe(), move |_| {
             serde_json::to_value(paired.reached(device)).ok()
         }))
@@ -3372,22 +3412,39 @@ mod tests {
         assert!(paired.device(id).is_none());
     }
 
+    #[test]
+    fn a_program_on_the_machine_names_the_device_whose_machines_it_asks_and_a_device_only_itself() {
+        let (phone, other) = (DeviceId::new(), DeviceId::new());
+        assert_eq!(reaching(Some(phone), None).unwrap(), Some(phone));
+        assert_eq!(reaching(Some(phone), Some(phone)).unwrap(), Some(phone));
+        assert_eq!(reaching(None, Some(phone)).unwrap(), Some(phone));
+        assert_eq!(reaching(None, None).unwrap(), None);
+        let refused = reaching(Some(phone), Some(other)).unwrap_err();
+        assert_eq!(refused.code, banda_kernel::Code::Forbidden, "{refused:?}");
+    }
+
     /// A door's address is `https://`, a plain host and its port, and
     /// that alone: what connects to one reads the same rule.
     #[test]
     fn a_door_s_address_is_a_host_and_its_port() {
-        // The list the client's rule is held to as well
-        // (client/desktop/src/hosts.test.ts), so the two read one alike.
-        #[derive(Deserialize)]
-        struct Doors {
-            doors: Vec<(String, String, u16)>,
-            not: Vec<String>,
-        }
-        let listed: Doors = serde_json::from_str(include_str!("../../doors.json")).unwrap();
-        for (door, name, port) in &listed.doors {
-            assert_eq!(door_at(door), Some((name.as_str(), *port)), "{door}");
-        }
-        for other in &listed.not {
+        assert_eq!(
+            door_at("https://arc.example.ts.net"),
+            Some(("arc.example.ts.net", 443))
+        );
+        assert_eq!(
+            door_at("https://arc.example.ts.net:8443"),
+            Some(("arc.example.ts.net", 8443))
+        );
+        for other in [
+            "http://arc.example.ts.net",
+            "https://arc:port",
+            "https://arc.example.ts.net:0",
+            "https://arc.example.ts.net:+443",
+            "https://arc.example.ts.net:",
+            "https://arc.example.ts.net.",
+            "https://arc.example.ts.net/ws",
+            "https://arc example",
+        ] {
             assert_eq!(door_at(other), None, "{other}");
         }
     }
