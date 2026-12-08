@@ -66,6 +66,9 @@ pub struct Fenced {
     /// What the session lends a program started outside the fence
     /// ([`Fenced::session`]); none in a test that names none.
     session: Option<Session>,
+    /// The terminals' holder ([`Fenced::held`]); none where none started.
+    #[cfg(unix)]
+    holder: Option<Arc<crate::hold::Holder>>,
 }
 
 /// What says the session's variables the engine lacks, as they are at the
@@ -109,6 +112,8 @@ impl Local {
             launcher: launcher(),
             banda: None,
             session: None,
+            #[cfg(unix)]
+            holder: None,
         }
     }
 
@@ -122,6 +127,8 @@ impl Local {
             launcher: launcher(),
             banda: None,
             session: None,
+            #[cfg(unix)]
+            holder: None,
         }
     }
 }
@@ -149,6 +156,15 @@ impl Fenced {
     /// Its folder is one the fence leaves to run (`Spec::holes`).
     pub fn banda(mut self, banda: impl Into<PathBuf>) -> Self {
         self.banda = Some(banda.into());
+        self
+    }
+
+    /// With the terminals' holder: a terminal's program starts there, and
+    /// outlives this engine (ADR 0175, decision 2).
+    #[cfg(unix)]
+    #[must_use]
+    pub fn held(mut self, holder: crate::hold::Holder) -> Self {
+        self.holder = Some(Arc::new(holder));
         self
     }
 
@@ -420,7 +436,20 @@ impl Environment for Fenced {
     }
 
     fn pty(&self, program: &Program, size: PtySize) -> io::Result<(Started, Pty)> {
-        Local.pty(&self.lent(self.inside(program)), size)
+        let program = self.lent(self.inside(program));
+        #[cfg(unix)]
+        if program.outlives()
+            && let Some(holder) = &self.holder
+        {
+            // A holder that went, never asked, leaves the terminal the
+            // engine's own, as it was before there was one (ADR 0175,
+            // decision 2). One that was asked may have started it.
+            match blocking(|| holder.spawn(&program, size, "")) {
+                Err(error) if error.kind() == io::ErrorKind::NotConnected => {}
+                held => return held,
+            }
+        }
+        Local.pty(&program, size)
     }
 
     fn fence(&self) -> Fence {

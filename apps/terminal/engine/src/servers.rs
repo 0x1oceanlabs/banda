@@ -199,10 +199,11 @@ enum Stopped {
 }
 
 /// What stopping `process` signals: its process group, unless the group
-/// holds the engine, what started the engine, or what the engine started
-/// (a terminal's program, a Harness's process, and so a Harness's CLI);
-/// then `process` and what it started, which none of those are.
-fn stopped(process: u32, table: &Table, engine: u32) -> Stopped {
+/// holds the engine, what started the engine, what the engine started (a
+/// Harness's process, and so a Harness's CLI), or one of `terminals`, a
+/// terminal's program, which its holder may have started; then `process`
+/// and what it started, which none of those are.
+fn stopped(process: u32, table: &Table, engine: u32, terminals: &[u32]) -> Stopped {
     let group = table.get(&process).map(|row| row.group);
     let mut spared = HashSet::from([engine]);
     let mut up = table.get(&engine).map(|row| row.parent);
@@ -210,8 +211,10 @@ fn stopped(process: u32, table: &Table, engine: u32) -> Stopped {
         up = table.get(&parent).map(|row| row.parent);
     }
     let shared = |group| {
-        (table.iter())
-            .any(|(at, row)| row.group == group && (spared.contains(at) || row.parent == engine))
+        (table.iter()).any(|(at, row)| {
+            row.group == group
+                && (spared.contains(at) || row.parent == engine || terminals.contains(at))
+        })
     };
     match group {
         Some(group) if group > 1 && !shared(group) => Stopped::Group(group),
@@ -253,9 +256,11 @@ impl Stopped {
 }
 
 /// Stops `process`, a server just found, and what it started: a request
-/// to stop, then a kill after a grace.
-pub async fn stop(process: u32) {
-    let stopped = stopped(process, &system::table().await, std::process::id());
+/// to stop, then a kill after a grace. `terminals` are the terminals'
+/// own programs, which it spares.
+pub async fn stop(process: u32, terminals: &[u32]) {
+    let table = system::table().await;
+    let stopped = stopped(process, &table, std::process::id(), terminals);
     stopped.send(Signal::TERM);
     tokio::spawn(async move {
         tokio::time::sleep(GRACE).await;
@@ -708,23 +713,32 @@ mod tests {
     fn a_stopped_server_takes_its_job_and_spares_what_started_it() {
         let table = processes();
         assert_eq!(
-            stopped(302, &table, 100),
+            stopped(302, &table, 100, &[]),
             Stopped::Group(300),
             "an Agent's job"
         );
         assert_eq!(
-            stopped(501, &table, 100),
+            stopped(501, &table, 100, &[]),
             Stopped::Group(500),
             "a shell's job"
         );
         assert_eq!(
-            stopped(600, &table, 100),
+            stopped(600, &table, 100, &[]),
             Stopped::Group(600),
             "one left alone"
         );
         // In the group of a terminal's shell, or of the engine.
-        assert_eq!(stopped(401, &table, 100), Stopped::Processes(vec![401]));
-        let Stopped::Processes(mut theirs) = stopped(201, &table, 100) else {
+        assert_eq!(
+            stopped(401, &table, 100, &[]),
+            Stopped::Processes(vec![401])
+        );
+        // In the group of a terminal's program its holder started, which
+        // is no child of the engine's.
+        assert_eq!(
+            stopped(600, &table, 100, &[600]),
+            Stopped::Processes(vec![600])
+        );
+        let Stopped::Processes(mut theirs) = stopped(201, &table, 100, &[]) else {
             panic!("the engine's group stops whole");
         };
         theirs.sort_unstable();

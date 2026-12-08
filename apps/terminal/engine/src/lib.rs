@@ -534,7 +534,10 @@ impl Terminals {
         if !still {
             return Err(Refusal::not_found("This server is no longer running."));
         }
-        servers::stop(process).await;
+        let terminals: Vec<u32> = (self.open.lock().unwrap().values())
+            .filter_map(|terminal| terminal.program)
+            .collect();
+        servers::stop(process, &terminals).await;
         Ok(())
     }
 

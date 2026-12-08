@@ -11,10 +11,26 @@ use std::io;
 
 #[cfg(unix)]
 pub(crate) fn start(program: &Program, size: PtySize) -> io::Result<(Started, Pty)> {
+    started(program, size, false)
+}
+
+/// [`start`], with `program.env` as its whole environment: the holder
+/// starts what the engine asks in the engine's environment, not its own
+/// (ADR 0175, decision 1).
+#[cfg(unix)]
+pub(crate) fn start_bare(program: &Program, size: PtySize) -> io::Result<(Started, Pty)> {
+    started(program, size, true)
+}
+
+#[cfg(unix)]
+fn started(program: &Program, size: PtySize, bare: bool) -> io::Result<(Started, Pty)> {
     let (pty, pts) = pty_process::open().map_err(plain)?;
     let control = Control(rustix::io::fcntl_dupfd_cloexec(&pty, 0)?);
     control.resize(size)?;
     let mut command = pty_process::Command::new(&program.program).args(&program.args);
+    if bare {
+        command = command.env_clear();
+    }
     if let Some(cwd) = &program.cwd {
         command = command.current_dir(cwd);
     }

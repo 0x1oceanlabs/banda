@@ -101,7 +101,8 @@ async fn the_next_owner_meets_each_terminal_with_its_tail_and_holds_it_on() {
         .unwrap();
     until(&mut pty.output, "before").await;
     first.handover();
-    drop((first, pty));
+    drop(pty);
+    drop(first);
     tokio::time::sleep(Duration::from_millis(200)).await;
 
     let (next, mut kept) = owner(&socket).await;
@@ -128,6 +129,74 @@ async fn an_owner_that_went_without_a_word_left_as_a_crash_and_a_new_one_takes_o
     // The first, told it owns the holder no more, starts nothing there.
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert!(first.spawn(&sh("true"), SIZE, "{}").is_err());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_owner_gone_with_no_handover_ends_the_holder_and_its_terminals() {
+    let (_folder, socket, ended) = holder();
+    // An engine of its own, which goes whole, as a process does.
+    let engine = tokio::runtime::Runtime::new().unwrap();
+    let pid = {
+        let socket = socket.clone();
+        let spawned = engine.spawn(async move {
+            let (holder, _) = owner(&socket).await;
+            // One that hears no hangup and no TERM ends all the same.
+            let deaf = "trap '' HUP TERM; echo ready; while :; do sleep 1; done";
+            let (started, mut pty) = holder.spawn(&sh(deaf), SIZE, "{}").unwrap();
+            until(&mut pty.output, "ready").await;
+            let pid = started.id().unwrap();
+            std::mem::forget((holder, started, pty));
+            pid
+        });
+        spawned.await.unwrap()
+    };
+    engine.shutdown_background();
+    tokio::task::spawn_blocking(move || ended.recv_timeout(Duration::from_secs(10)))
+        .await
+        .unwrap()
+        .expect("the holder ended");
+    assert!(!socket.exists());
+    // Its program was stopped with it, as a close stops one.
+    for _ in 0..100 {
+        if !Path::new(&format!("/proc/{pid}")).exists() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("the program outlived its holder");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_runs_in_front_is_said_for_a_program_that_prints_nothing() {
+    let (_folder, socket, _) = holder();
+    let (holder, _) = owner(&socket).await;
+    let (started, mut pty) = holder.spawn(&sh("exec sh -i"), SIZE, "{}").unwrap();
+    until(&mut pty.output, "$ ").await;
+    let shell = started.id();
+    assert_eq!(pty.control.front(), shell);
+    // The shell prints the line's end, then starts it: nothing after.
+    pty.input.write_all(b"sleep 30\n").await.unwrap();
+    for _ in 0..100 {
+        if pty.control.front() != shell {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("the shell stayed in front while sleep ran");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_terminal_let_go_of_is_forgotten_and_its_holder_may_end() {
+    let (_folder, socket, ended) = holder();
+    let (holder, _) = owner(&socket).await;
+    let (_started, pty) = holder.spawn(&sh("exec cat"), SIZE, "{}").unwrap();
+    holder.drain();
+    // Its PTY closes in the holder: `cat` reads its end, and goes.
+    drop(pty);
+    tokio::task::spawn_blocking(move || ended.recv_timeout(Duration::from_secs(10)))
+        .await
+        .unwrap()
+        .expect("the holder ended");
 }
 
 #[tokio::test(flavor = "multi_thread")]
