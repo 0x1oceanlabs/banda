@@ -730,6 +730,8 @@ PR.
   (`asks::write`, the Question's `app` is `agents`), in its turn that
   runs or its latest, with who wrote and the start of what; the message
   is kept in `agents_held` by that Question, and `send` answers `held`.
+  The counts say it of the Task (`CountedThread.held_message`), so the
+  menu bar's row and a push say Held, as its card does.
   Their answer (`agents.answer`, `elsewhere::decided`) lets it into the
   queue by the rules as they stand then, or refuses it, and the sender's
   Agent is told a refusal from the outbox (`said-elsewhere` to

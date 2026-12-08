@@ -65,6 +65,12 @@ pub struct CountedThread {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub calls: Option<String>,
+    /// What it asks is to let in a message held from another Project's
+    /// Agent (ADR 0166, decision 3): it is said as "Held", as its card
+    /// says it.
+    #[ts(optional, as = "Option<bool>")]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub held_message: bool,
 }
 
 /// Who works and who waits on this machine: how many of each, and each
@@ -155,6 +161,8 @@ impl AgentCounts {
                     }
                     .map(|words| start(&one_line(words), CALLS))
                     .filter(|words| !words.is_empty()),
+                    held_message: stands.calls == Some(Calls::Asking)
+                        && (thread.asking.first()).is_some_and(|asks| asks.held.is_some()),
                 };
                 let place = match stands.stand {
                     Stand::Working => 1,
@@ -237,7 +245,8 @@ mod tests {
     use super::*;
     use crate::model::TurnState;
     use crate::model::{
-        Archived, Fact, Later, LatestTurn, ThreadSummary, TurnId, Wake, Woke, WokeSeen,
+        Archived, Asking, Fact, ItemId, Later, LatestTurn, ThreadSummary, TurnId, Wake, Woke,
+        WokeSeen,
     };
     use banda_kernel::AgentId;
     use serde_json::json;
@@ -380,6 +389,38 @@ mod tests {
     }
 
     #[test]
+    fn a_task_that_asks_to_let_in_a_held_message_says_so() {
+        let project = ProjectId::new();
+        let asks = |held: Option<&str>| Asking {
+            item: ItemId::new(),
+            title: "Let in a message?".to_owned(),
+            choices: Vec::new(),
+            asker: None,
+            held: held.map(str::to_owned),
+        };
+        let asking = |held| ListedThread {
+            asking: vec![asks(held)],
+            ..turn(thread("Site copy", 10), TurnState::Running, 5)
+        };
+        let threads = [asking(Some("Docs: count the files")), asking(None)];
+        let here = ProjectThreads {
+            project,
+            name: "banda",
+            threads: &threads,
+        };
+        let counts = AgentCounts::of([here], 100, true);
+        let [held, own] = &counts.threads[..] else {
+            panic!("{counts:?}");
+        };
+        assert_eq!(held.stands.calls, Some(Calls::Asking));
+        assert!(held.held_message);
+        assert_eq!(held.calls.as_deref(), Some("Docs: count the files"));
+        // A Question of its own is no held message, and says no such word.
+        assert!(!own.held_message);
+        assert!(json!(own).get("held_message").is_none());
+    }
+
+    #[test]
     fn the_counts_name_their_fields_in_plain_words() {
         let thread = ThreadId::new();
         let project = ProjectId::new();
@@ -397,6 +438,7 @@ mod tests {
                 project_name: "banda".into(),
                 stands: Stands::turn(Calls::Asking),
                 calls: None,
+                held_message: false,
             }],
         };
         assert_eq!(

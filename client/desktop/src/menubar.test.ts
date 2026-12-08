@@ -474,6 +474,20 @@ describe("on Linux and Windows (ADR 0136, proposed in #1871)", () => {
     expect(lookOf(null).said).toBe("Offline")
   })
 
+  it("a message held for its Person's yes is said as its card says it, Held", () => {
+    const held = {
+      ...thread("Site copy", "bandaso-site", "asking"),
+      held_message: true,
+    }
+    expect(labels(running(held), "linux")).toContain("thread: Site copy · Held")
+    // macOS says it in the line under the row, after its Project.
+    const [, row] = menuOf(running(held), "Banda", "0.4.0", "darwin")
+    expect(row).toMatchObject({ sublabel: "bandaso-site · Held" })
+    // The word is of a Task that asks: no other row says it.
+    const works = { ...thread("Port", "banda", "working"), held_message: true }
+    expect(labels(running(works), "linux")).toContain("thread: Port · Working")
+  })
+
   it("a heading is a line that cannot be picked, with its count, and a row is one line, its title and its state, with no Project", () => {
     for (const platform of ["linux", "win32"] as const) {
       expect(labels(twoWaitTwoWork, platform)).toEqual([
