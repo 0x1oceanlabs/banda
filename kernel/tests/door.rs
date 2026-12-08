@@ -835,6 +835,21 @@ async fn a_machine_of_the_network_brings_a_command_of_its_project_as_its_agent_o
     // Only a method that takes what another Project brings.
     let kept = asked(&mut socket, 3, bring("carry.kept", work)).await;
     assert_eq!(kept["error"]["code"], "forbidden", "{kept}");
+    // A name no module has is no method, for good; and it names no Copy.
+    let none = asked(&mut socket, 5, bring("nothing.brought", work)).await;
+    assert_eq!(none["error"]["code"], "invalid", "{none}");
+    let mut copied = bring("carry.brought", work);
+    copied["copy"] = json!("fix-login");
+    let none = asked(&mut socket, 6, copied).await;
+    assert_eq!(none["error"]["code"], "invalid", "{none}");
+    // Past its time it does not run; one that ran answers all the same.
+    let mut late = bring("carry.brought", work);
+    late["not_after"] = json!(1);
+    let again = asked(&mut socket, 7, late.clone()).await;
+    assert_eq!(again["ok"], first["ok"], "{again}");
+    late["command"] = json!(banda_kernel::CommandId::new());
+    let expired = asked(&mut socket, 8, late).await;
+    assert_eq!(expired["error"]["code"], "expired", "{expired}");
     // With nothing carried, it is the guest it was: a Project's command
     // is not its to call.
     let mut plain = bring("carry.brought", work);

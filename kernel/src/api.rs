@@ -713,11 +713,11 @@ pub(crate) async fn session(
                 carried,
                 params,
             } => {
+                let caller = caller.clone().carrying(carried);
                 let queue = kernel.queue(&caller, &method, project, &params);
                 let kernel = kernel.clone();
                 let out = out.clone();
                 let name = method.clone();
-                let caller = caller.clone().carrying(carried);
                 let run = async move {
                     let copy = copy.as_deref();
                     let answer = kernel
