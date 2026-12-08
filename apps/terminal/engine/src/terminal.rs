@@ -195,6 +195,9 @@ impl Terminal {
     /// after something changed, and at most that often.
     async fn title(self: Arc<Self>, mut front: Front) {
         let mut changed = self.changed.subscribe();
+        // A shell may print its prompt before this listens, and an idle one
+        // prints nothing after it: it looks once as it starts too (#2429).
+        changed.mark_changed();
         while changed.changed().await.is_ok() {
             for wait in LOOKS {
                 tokio::time::sleep(wait).await;
