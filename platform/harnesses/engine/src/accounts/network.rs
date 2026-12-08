@@ -28,16 +28,32 @@ pub struct LoginElsewhere {
     pub on: Vec<String>,
 }
 
+/// Where else an Account's login is held, among the machines of the
+/// Person's network (ADR 0174): Settings says it under the Account.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "harnesses/")]
+pub struct AccountMachines {
+    /// The Account's ID on this machine.
+    pub account: String,
+    /// The other machines signed in as its login, by their names.
+    pub on: Vec<String>,
+    /// The other machines that are not.
+    pub not_on: Vec<String>,
+}
+
+/// An Account of this machine's by its ID, and the login it holds.
+pub(super) type Mine = (String, SaidLogin);
+
 /// The logins of plans this machine holds, as `sign_ins` read them, each
 /// with its Account of `accounts`: a key or a gateway is no login another
 /// machine signs in as.
-pub(super) fn said(accounts: &[HarnessView], sign_ins: &[AccountSignIn]) -> Vec<SaidLogin> {
+pub(super) fn said(accounts: &[HarnessView], sign_ins: &[AccountSignIn]) -> Vec<Mine> {
     (sign_ins.iter())
         .filter_map(|one| {
             let login = one.login.as_ref()?;
             let account = (accounts.iter())
                 .find(|view| view.id == one.account && view.kind == AccountKind::Subscription)?;
-            Some(SaidLogin {
+            let said = SaidLogin {
                 harness: account.harness.clone(),
                 id: login.id.clone(),
                 email: login.email.clone(),
@@ -45,7 +61,33 @@ pub(super) fn said(accounts: &[HarnessView], sign_ins: &[AccountSignIn]) -> Vec<
                 mark: account.mark.clone(),
                 icon: account.icon.map(Icon::word),
                 colour: account.colour,
-            })
+            };
+            Some((account.id.clone(), said))
+        })
+        .collect()
+}
+
+/// Where else each Account of `mine` is signed in, among the other
+/// machines of `held`, and where not: none while this machine is alone.
+pub(super) fn machines(mine: &[Mine], held: &[MachineLogins]) -> Vec<AccountMachines> {
+    let others: Vec<&MachineLogins> = held.iter().filter(|one| !one.here).collect();
+    if others.is_empty() {
+        return Vec::new();
+    }
+    (mine.iter())
+        .map(|(account, login)| {
+            let holds = |one: &&&MachineLogins| {
+                (one.logins.iter())
+                    .any(|other| other.harness == login.harness && other.id == login.id)
+            };
+            let (on, not_on): (Vec<_>, Vec<_>) = others.iter().partition(holds);
+            let names =
+                |all: Vec<&&MachineLogins>| all.iter().map(|one| one.machine.clone()).collect();
+            AccountMachines {
+                account: account.clone(),
+                on: names(on),
+                not_on: names(not_on),
+            }
         })
         .collect()
 }
@@ -151,7 +193,24 @@ mod tests {
             signed("gone", Some("x")),
             signed("key", Some("console")),
         ];
-        assert_eq!(said(&accounts, &sign_ins), [login("claude", "c1")]);
+        let mine = said(&accounts, &sign_ins);
+        assert_eq!(mine, [("c1".to_owned(), login("claude", "c1"))]);
+
+        // Under an Account, the other machines that hold its login and
+        // those that do not; none while the machine is alone.
+        let held = [
+            machine("arc", true, vec![login("claude", "c1")]),
+            machine("m1pro", false, vec![login("claude", "c1")]),
+            machine("devbox", false, vec![login("claude", "other")]),
+        ];
+        let found = machines(&mine, &held);
+        assert_eq!(found.len(), 1);
+        assert_eq!(
+            (&*found[0].account, &found[0].on),
+            ("c1", &vec!["m1pro".to_owned()])
+        );
+        assert_eq!(found[0].not_on, ["devbox"]);
+        assert!(machines(&mine, &held[..1]).is_empty());
     }
 
     #[test]

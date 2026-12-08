@@ -37,6 +37,12 @@ pub struct AccountList {
     #[serde(default)]
     #[ts(optional, as = "Option<Vec<super::LoginElsewhere>>")]
     pub elsewhere: Vec<super::LoginElsewhere>,
+    /// Where else each Account's login is held, among the machines of the
+    /// Person's network, and where not: none for an Account with no login
+    /// of a plan, and while this machine is alone.
+    #[serde(default)]
+    #[ts(optional, as = "Option<Vec<super::AccountMachines>>")]
+    pub machines: Vec<super::AccountMachines>,
 }
 
 /// A Harness whose accounts the list holds.
@@ -105,6 +111,7 @@ pub(super) fn answer(
         default,
         fallback,
         elsewhere: Vec::new(),
+        machines: Vec::new(),
     }
 }
 

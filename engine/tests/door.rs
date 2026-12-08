@@ -1163,6 +1163,32 @@ async fn a_machine_answers_the_logins_its_networks_other_machines_hold_and_it_la
     let log = arc.banda(&["call", "devices.log"]);
     call(&mac, "devices.take", json!({ "entries": log["ok"] }));
     assert_eq!(elsewhere(&mac), json!([]));
+    // Under each Account of the Mac's, where else its login is held:
+    // `work` on arc too, `home` not.
+    let machines = common::wait_for(Duration::from_secs(10), || {
+        let said = call(&mac, "harnesses.accounts", json!({}))["ok"]["machines"].clone();
+        (said.as_array()?.len() == 2).then_some(said)
+    })
+    .unwrap_or_default();
+    let of = |account: &str| {
+        let all = machines.as_array().unwrap().iter();
+        all.clone()
+            .find(|one| one["account"] == account)
+            .cloned()
+            .unwrap_or_default()
+    };
+    assert_eq!(of("claude-work")["not_on"], json!([]), "{machines}");
+    assert_eq!(of("claude-home")["on"], json!([]), "{machines}");
+    assert_eq!(
+        of("claude-work")["on"],
+        of("claude-home")["not_on"],
+        "{machines}"
+    );
+    assert_eq!(
+        of("claude-work")["on"].as_array().map(Vec::len),
+        Some(1),
+        "{machines}"
+    );
     // No token, folder or end travels in the log.
     let log = arc.banda(&["call", "devices.log"]).to_string();
     for secret in ["refresh-", "test", "claude-home", "ends"] {

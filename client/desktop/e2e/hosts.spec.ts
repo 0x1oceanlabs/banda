@@ -847,6 +847,28 @@ test("a login this machine has and arc lacks is named in arc's Task's picker, wi
   }
   await dialog.getByRole("button", { name: "Cancel" }).click()
   await expect(dialog).toBeHidden()
+
+  // arc's Settings say the same of its accounts: the login it lacks as a
+  // card of its Harness, with its sign-in there, and under its own
+  // account that m1pro has no such login.
+  await thread.getByRole("textbox", { name: "Message to Fake AI" }).focus()
+  await page.keyboard.press("Alt+Comma")
+  const settings = page.getByRole("region", { name: "Settings", exact: true })
+  await toSection(settings, "Agents")
+  const lacks = settings.getByRole("group", { name: "Ours, on m1pro" })
+  await expect(lacks.getByText("ours@example.com")).toBeVisible()
+  await expect(
+    settings.getByRole("group", { name: "Theirs", exact: true })
+  ).toContainText("Not on m1pro")
+  if (shots) {
+    await lacks.scrollIntoViewIfNeeded()
+    await page.waitForTimeout(1_000)
+    await page.screenshot({ path: join(shots, "settings-machines.png") })
+  }
+  await lacks.getByRole("button", { name: "Sign in on arc" }).click()
+  await expect(
+    page.getByRole("dialog", { name: "Sign Ours in on arc" })
+  ).toBeVisible()
 })
 
 test("another machine's Thread opens from the sidebar on its engine, waits while arc is away and catches up; Files opens on arc too", async () => {

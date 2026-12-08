@@ -6,7 +6,11 @@
  */
 import { type ReactNode, useState } from "react"
 import type { Engine } from "@banda/contract"
-import type { HarnessView, Limits } from "@banda/contract/harnesses"
+import type {
+  AccountMachines,
+  HarnessView,
+  Limits,
+} from "@banda/contract/harnesses"
 import { Button } from "@banda/ui/components/button"
 import { Emblem } from "@banda/ui/components/emblem"
 import { TONE } from "@banda/ui/lib/setup"
@@ -19,6 +23,7 @@ import { rowOf } from "../setup/setup"
 import { useSetup } from "../setup/use-setup"
 import { outOf, usedOf } from "../thread/starts-on"
 import { Meter, type Roles } from "./AccountPage"
+import { MachinesLine } from "./Elsewhere"
 import {
   type Use,
   cardWindows,
@@ -34,6 +39,8 @@ type CardProps = {
   now: number
   use?: Use
   roles: Roles
+  /** Where else its login is signed in, as the engine says. */
+  machines?: AccountMachines
   onOpen: () => void
 }
 
@@ -182,6 +189,7 @@ function Reading(props: CardProps) {
 function Frame({
   harness,
   roles,
+  machines,
   onOpen,
   who,
   dim,
@@ -228,6 +236,7 @@ function Frame({
         )}
       </div>
       {children}
+      <MachinesLine machines={machines} />
     </div>
   )
 }

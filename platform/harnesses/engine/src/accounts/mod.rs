@@ -25,7 +25,7 @@ use banda_devices::{MachineLogins, Paired};
 use banda_kernel::{Call, Environment, EventFilter, ModuleProject, Participant, Refusal, Stream};
 use logins::Logins;
 pub use model::*;
-pub use network::LoginElsewhere;
+pub use network::{AccountMachines, LoginElsewhere};
 pub(crate) use omarchy::Omarchy;
 use profiles::Profiles;
 use secrets::{Kept, Secrets};
@@ -102,6 +102,8 @@ pub struct Accounts {
     network: Option<Paired>,
     /// Woken as a sign-in changes, so the logins are said at once.
     signed: Arc<tokio::sync::Notify>,
+    /// The logins this machine's Accounts hold, as last read to say them.
+    mine: tokio::sync::watch::Sender<Vec<network::Mine>>,
 }
 impl Accounts {
     pub fn new(harnesses: Harnesses) -> Self {
@@ -113,6 +115,7 @@ impl Accounts {
             hosts: Hosts::new(IDLE),
             network: None,
             signed: Default::default(),
+            mine: tokio::sync::watch::channel(Vec::new()).0,
         }
     }
 
@@ -226,12 +229,16 @@ impl Accounts {
         let harnesses = self.harnesses.clone();
         let store = self.profiles.as_ref().map(|profiles| profiles.store());
         let network = self.network.clone();
+        let mine = self.mine.subscribe();
         move |at| {
             let start = store.as_ref().map_or((None, None), |store| store.start());
             let models = (store.as_ref()).map_or_else(Default::default, |store| store.models());
             let mut list = answer::answer(at, harnesses.views(), start, models);
             if let Some(network) = &network {
-                list.elsewhere = network::elsewhere(&list.accounts, &network.logins().borrow());
+                let held = network.logins();
+                let held = held.borrow();
+                list.elsewhere = network::elsewhere(&list.accounts, &held);
+                list.machines = network::machines(&mine.borrow(), &held);
             }
             list
         }
@@ -268,6 +275,7 @@ impl Accounts {
         };
         let mut held = self.network.as_ref().map(Paired::logins);
         let signed = self.signed.clone();
+        let mut mine = self.mine.subscribe();
         tokio::spawn(async move {
             let Ok(mut was) = read().await else {
                 return;
@@ -280,6 +288,8 @@ impl Accounts {
                         None => return,
                     },
                     () = told(&mut held) => {}
+                    // What this machine holds was read anew.
+                    changed = mine.changed() => if changed.is_err() { return },
                 }
                 let Ok(now) = read().await else {
                     return;
@@ -313,12 +323,21 @@ impl Accounts {
             return;
         };
         let (harnesses, signed) = (self.harnesses.clone(), self.signed.clone());
+        let mine = self.mine.clone();
         tokio::spawn(async move {
             let mut again = tokio::time::interval(LOGINS_AGAIN);
             again.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             again.tick().await;
             loop {
-                let said = network::said(&harnesses.views(), &sign_ins_of(&harnesses).await);
+                let held = network::said(&harnesses.views(), &sign_ins_of(&harnesses).await);
+                let said = held.iter().map(|(_, login)| login.clone()).collect();
+                mine.send_if_modified(|was| {
+                    let changed = *was != held;
+                    if changed {
+                        *was = held;
+                    }
+                    changed
+                });
                 let network = network.clone();
                 let saying = tokio::task::spawn_blocking(move || network.say_logins(said)).await;
                 if let Ok(Err(refusal)) = saying {
