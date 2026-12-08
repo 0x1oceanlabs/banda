@@ -177,7 +177,7 @@ async fn an_owner_gone_with_no_word_leaves_its_terminals_and_an_end_ends_them() 
     let (next, kept) = owner(&socket).await;
     assert_eq!(next.left(), Left::Crash);
     assert_eq!((kept[0].meta.as_str(), kept[0].record.as_str()), ("{}", ""));
-    assert!(Path::new(&format!("/proc/{pid}")).exists());
+    assert!(alive(pid));
     // Quit.
     next.end().unwrap();
     tokio::task::spawn_blocking(move || ended.recv_timeout(Duration::from_secs(10)))
@@ -187,7 +187,7 @@ async fn an_owner_gone_with_no_word_leaves_its_terminals_and_an_end_ends_them() 
     assert!(!socket.exists());
     // Its program was stopped with it, as a close stops one.
     for _ in 0..100 {
-        if !Path::new(&format!("/proc/{pid}")).exists() {
+        if !alive(pid) {
             return;
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
@@ -312,4 +312,13 @@ async fn an_engine_owns_every_holder_drains_those_of_another_build_and_takes_the
         .unwrap();
     assert_eq!(next.own.unwrap().build(), "b");
     assert!(next.draining.is_empty());
+}
+
+/// Whether process `pid` is there, a zombie too, on every Unix: macOS has
+/// no `/proc`.
+fn alive(pid: u32) -> bool {
+    let pid = i32::try_from(pid)
+        .ok()
+        .and_then(rustix::process::Pid::from_raw);
+    pid.is_some_and(|pid| rustix::process::test_kill_process(pid).is_ok())
 }
