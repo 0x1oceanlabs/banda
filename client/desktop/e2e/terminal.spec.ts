@@ -72,10 +72,21 @@ test("a terminal's right click copies, pastes, selects all, clears and acts on a
   await page.keyboard.type("printf '\\033[?1000h'; : > tracking")
   await page.keyboard.press("Enter")
   await expect.poll(() => read("tracking")).toBe("")
-  await canvas.click({ button: "right", position: below })
-  await expect(menu).toBeHidden()
+  // The file says the shell ran the line, not that the screen read it: a
+  // right click before then opens the menu, which closes again (#2397).
+  await expect
+    .poll(async () => {
+      await canvas.click({ button: "right", position: below })
+      const opened = await menu.isVisible()
+      if (opened) await page.keyboard.press("Escape")
+      await expect(menu).toBeHidden()
+      return opened
+    })
+    .toBe(false)
   await canvas.click({ button: "right", position: below, modifiers: ["Shift"] })
-  await expect(menu).toBeVisible()
+  // It takes the keys a moment after it shows: an Escape before then is
+  // the screen's.
+  await expect(menu).toBeFocused()
   // Escape gives the screen its focus back.
   await page.keyboard.press("Escape")
   await expect(menu).toBeHidden()
