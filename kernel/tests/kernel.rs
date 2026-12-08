@@ -3721,14 +3721,27 @@ async fn no_project_is_made_of_bandas_own_folders() {
         assert_eq!(refused.code, Code::Invalid, "{refused:?}");
         assert!(refused.message.contains("is Banda's own"), "{refused:?}");
     }
-    // One it would make there is refused, and not left behind.
-    let made = state.join("new");
+    // One it would make there is refused before anything is made.
+    let made = state.join("a").join("new");
     assert_eq!(add(&made, true).await.unwrap_err().code, Code::Invalid);
-    assert!(!made.exists());
-    // A folder beside them is a Project as any other.
+    assert!(!state.join("a").exists());
+    // A folder beside them is a Project as any other, and a missing one
+    // is not found again in theirs.
     let beside = dir.path().join("work");
     std::fs::create_dir_all(&beside).unwrap();
-    add(&beside, false).await.unwrap();
+    let project = add(&beside, false).await.unwrap()["id"].clone();
+    std::fs::rename(&beside, dir.path().join("moved")).unwrap();
+    let locate = json!({ "project": project, "folder": logs });
+    let person = Participant::Person(owner);
+    let located = kernel.call(
+        person,
+        "projects.locate",
+        None,
+        Some(CommandId::new()),
+        locate,
+    );
+    let refused = located.await.unwrap_err();
+    assert!(refused.message.contains("is Banda's own"), "{refused:?}");
 }
 
 #[tokio::test]

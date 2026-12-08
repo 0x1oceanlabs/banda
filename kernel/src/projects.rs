@@ -810,13 +810,15 @@ impl Kernel {
         command: CommandId,
     ) -> Result<ProjectSummary, Refusal> {
         let _adding = self.adding.lock().await;
+        // Before anything is made: a folder made in Banda's own is left
+        // there, with the folders above it.
+        self.not_bandas(&folder_to_be(folder)?)?;
         let made = create && !folder.exists();
         if made {
             std::fs::create_dir_all(folder).map_err(Error::from)?;
         }
         let added = async {
             let canonical = folder_found(folder)?;
-            self.not_bandas(&canonical)?;
             let already = match self.at(&canonical).await {
                 Some(Entry::Open(project)) => Some(match project.summary().archived {
                     true => project.change(|manifest| manifest.archived = false)?,
@@ -1210,19 +1212,17 @@ impl Kernel {
         self.find_sign_now(summary).await
     }
 
-    /// Refuses `canonical` when it is one of Banda's own folders, or in
+    /// Refuses `resolved` when it is one of Banda's own folders, or in
     /// one: its modules would read and write Banda's data, state or
-    /// config as a Project's work, from the engine (#2273).
-    fn not_bandas(&self, canonical: &Path) -> Result<(), Refusal> {
+    /// config as a Project's work, from the engine (#2273). A folder that
+    /// holds one, as the home folder, is not refused: it may be a Project.
+    fn not_bandas(&self, resolved: &Path) -> Result<(), Refusal> {
         let own = |own: &PathBuf| dunce::canonicalize(own).unwrap_or_else(|_| own.clone());
-        match self
-            .own
-            .iter()
-            .any(|folder| canonical.starts_with(own(folder)))
-        {
+        let bandas = |folder: &PathBuf| crate::host::within(resolved, &own(folder));
+        match self.own.iter().any(bandas) {
             true => Err(Refusal::invalid(format!(
                 "{} is Banda's own: it keeps Banda's data, state or settings, so it is no Project.",
-                canonical.display()
+                resolved.display()
             ))),
             false => Ok(()),
         }
