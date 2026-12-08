@@ -15,8 +15,9 @@ use banda_kernel::{AgentId, Call, Error, Fence, Participant, ProjectId, Refusal,
 
 /// How another Task's Agent writes a message: as what, from which Task,
 /// and whose that Task is when it is another Project's, which the
-/// message then says (`Body::Message::from`). `chain`: the Tasks of other
-/// Projects that wait for that Task's answer, as its Project knows them.
+/// message then says (`Body::Message::from`). `chain`: the Tasks that
+/// wait for the answer of a Task of another Project, as its Project knows
+/// them; none for a Task of this one, whose chain is read here.
 pub struct By {
     pub opener: Opener,
     pub thread: ThreadId,
@@ -50,8 +51,12 @@ impl By {
         match self.opener {
             Opener::Asked => {
                 let asks = store::asks(tx.sql(), to)?;
-                let mut waiting = elsewhere::waiting(tx.sql(), from)?;
-                waiting.extend(&self.chain);
+                // Another Project's Task brought its chain: this
+                // Project's tables know nothing of who waits for it.
+                let waiting = match self.elsewhere {
+                    Some(_) => self.chain.clone(),
+                    None => elsewhere::waiting(tx.sql(), from)?,
+                };
                 to_thread::may_write(from, to, title, asks, &waiting)?;
             }
             Opener::Tell => {

@@ -2877,7 +2877,6 @@ fn send(
         Some(by) => (by.opener, Some(by.thread)),
         None => (Opener::Person, None),
     };
-    let from = by.as_ref().and_then(|by| by.elsewhere.clone());
     let (answers, tells) = (opener == Opener::Answered, opener == Opener::Tell);
     let by_person = opener.by_person();
     let images = store::unsent_images(tx.sql(), &images, author)?;
@@ -2923,6 +2922,7 @@ fn send(
             start_thread(tx, author, of, &settings, chosen)?
         }
     };
+    let from = by.and_then(|by| by.elsewhere);
     let running = match steer && by_person {
         true => steerable(tx, thread)?,
         false => None,
