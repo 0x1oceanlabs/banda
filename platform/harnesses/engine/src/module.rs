@@ -63,13 +63,13 @@ impl HarnessesModule {
         store: Arc<dyn AccountStore>,
         secrets: Secrets,
     ) -> Self {
-        let accounts = Accounts::new(self.harnesses.clone());
+        let accounts = Arc::into_inner(self.accounts).expect("the module is being built");
         self.accounts = Arc::new(accounts.with_store(owned, store, secrets));
         self
     }
 
     /// Says this machine's logins in `network`'s log and answers the other
-    /// machines' (ADR 0174). After [`HarnessesModule::with_accounts`].
+    /// machines' (ADR 0174).
     pub fn with_network(mut self, network: banda_devices::Paired) -> Self {
         let accounts = Arc::into_inner(self.accounts).expect("the module is being built");
         self.accounts = Arc::new(accounts.with_network(network));

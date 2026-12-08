@@ -238,20 +238,21 @@ impl Accounts {
     }
 
     /// Follows the folders the list is made from, and the logins the
-    /// network's other machines say, and writes `list_changed` each time
-    /// it reads otherwise: after a command, the CLI or a change by hand
+    /// network's machines say, and writes `list_changed` each time it
+    /// reads otherwise: after a command, the CLI or a change by hand
     /// alike. On the way it says this machine's logins in the network's
-    /// log, as it starts, as the list or a sign-in changes, and every
+    /// log, as it starts, as its folders or a sign-in change, and every
     /// [`LOGINS_AGAIN`].
     pub(crate) fn follow(&self, project: ModuleProject) {
+        // With no watch, the logins are still said and the others' told.
         let mut watch = match project.watch(self.harnesses.folders()) {
-            Ok(watch) => watch,
+            Ok(watch) => Some(watch),
             Err(error) => {
                 tracing::warn!(%error, "the Accounts are not followed: a window sees a change as it reads them again");
-                return;
+                None
             }
         };
-        if let [folder, ..] = watch.limited() {
+        if let Some([folder, ..]) = watch.as_ref().map(|watch| watch.limited()) {
             tracing::warn!(
                 folder = %folder.display(),
                 "the system had no watch left, so a change of the Accounts by hand is not told: \
@@ -290,14 +291,29 @@ impl Accounts {
             let Ok(mut was) = read().await else {
                 return;
             };
+            let mut again =
+                tokio::time::interval_at(tokio::time::Instant::now() + LOGINS_AGAIN, LOGINS_AGAIN);
+            again.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             loop {
-                tokio::select! {
-                    changed = watch.next() => if changed.is_none() { return },
-                    () = told(&mut held) => {}
-                    () = signed.notified() => {}
-                    () = tokio::time::sleep(LOGINS_AGAIN) => {}
+                // What another machine says changes no folder here: only
+                // the list is read again.
+                let says = tokio::select! {
+                    changed = async {
+                        match watch.as_mut() {
+                            Some(watch) => watch.next().await,
+                            None => std::future::pending().await,
+                        }
+                    } => match changed {
+                        Some(_) => true,
+                        None => return,
+                    },
+                    () = told(&mut held) => false,
+                    () = signed.notified() => true,
+                    _ = again.tick() => true,
+                };
+                if says {
+                    say().await;
                 }
-                say().await;
                 let Ok(now) = read().await else {
                     return;
                 };
