@@ -85,7 +85,15 @@ impl Omarchy {
         })
     }
 
-    pub fn merge(&self, mut list: Vec<Harness>) -> Vec<Harness> {
+    pub fn merge(&self, list: Vec<Harness>) -> Vec<Harness> {
+        self.merge_with(list, true)
+    }
+
+    /// `list` with Omarchy's programs and its primary folder; with its
+    /// other Accounts as entries too while `accounts`. Once this machine's
+    /// engine adopted them into its list, Omarchy's Accounts are no longer
+    /// used in place: they are offered as a sign-in (ADR 0158, decision 2).
+    pub fn merge_with(&self, mut list: Vec<Harness>, accounts: bool) -> Vec<Harness> {
         // A custom-only list (including a trial's fake Harness) is explicit.
         let known = |id: &str| crate::kinds::Kind::named(id).is_some();
         if !list.iter().any(|h| known(&h.id)) {
@@ -183,6 +191,9 @@ impl Omarchy {
                     {
                         current.name = name;
                     }
+                    continue;
+                }
+                if !accounts {
                     continue;
                 }
                 let id = format!("omarchy-{provider}-{}", account.id);

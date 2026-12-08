@@ -167,11 +167,12 @@ pub(crate) fn resolved(
     listed: &[Harness],
     omarchy: Option<&Omarchy>,
     excluded: &[String],
+    accounts: bool,
 ) -> Vec<Harness> {
     let Some(omarchy) = omarchy else {
         return listed.to_vec();
     };
-    (omarchy.merge(listed.to_vec()).into_iter())
+    (omarchy.merge_with(listed.to_vec(), accounts).into_iter())
         .filter(|h| !excluded.contains(&h.id) || listed.iter().any(|own| own.id == h.id))
         .collect()
 }
@@ -209,6 +210,28 @@ impl Harnesses {
                 omarchy.merge(known()).iter().any(|h| h.id == id)
                     && !known().iter().any(|h| h.id == id)
             })
+    }
+
+    /// The Accounts Omarchy keeps that this machine uses in place, not yet
+    /// in its list: what the engine adopts once, each keeping its ID and
+    /// folder, before Omarchy's are only offered (ADR 0158, decision 2).
+    pub fn omarchy_entries(&self) -> Vec<Harness> {
+        self.followed();
+        let list = self.0.lock().unwrap();
+        let listed = |id: &str| list.listed.iter().any(|h| h.id == id);
+        (list.harnesses.iter())
+            .filter(|h| h.of.is_some() && h.id.starts_with("omarchy-") && !listed(&h.id))
+            .cloned()
+            .collect()
+    }
+
+    /// Takes Omarchy's Accounts off the list from now on: its programs and
+    /// its primary folder stay (ADR 0158, decision 2).
+    pub fn offer_omarchy(&self) {
+        let mut list = self.0.lock().unwrap();
+        list.omarchy_offered = true;
+        let listed = list.listed.clone();
+        list.list(listed);
     }
 
     /// An entry supplied by host discovery rather than the settings file.
@@ -409,6 +432,37 @@ mod tests {
         std::fs::write(&registry, r#"{"accounts":[]}"#).unwrap();
         assert!(list.find(&account.id).is_none());
         assert!(!root.path().join("harnesses.toml").exists());
+    }
+
+    #[test]
+    fn omarchy_s_accounts_are_adopted_as_they_are_then_only_offered() {
+        let root = tempfile::tempdir().unwrap();
+        let home = root.path().join("home");
+        let state = root.path().join("accounts");
+        std::fs::create_dir_all(home.join(".claude")).unwrap();
+        for id in ["c2", "c3"] {
+            std::fs::create_dir_all(state.join("claude").join(id)).unwrap();
+        }
+        let registry = state.join("claude.json");
+        let accounts = r#"{"accounts":[{"id":"c2","label":"C2"}]}"#;
+        std::fs::write(&registry, accounts).unwrap();
+        let list = Harnesses::known();
+        list.0.lock().unwrap().omarchy = Some(crate::accounts::Omarchy::fixture(home, state));
+        // Used in place today: the engine writes it into its list as it is.
+        let today = list.omarchy_entries();
+        assert_eq!(
+            today.iter().map(|h| h.id.as_str()).collect::<Vec<_>>(),
+            ["omarchy-claude-c2"]
+        );
+        list.0.lock().unwrap().listed.push(today[0].clone());
+        assert!(list.omarchy_entries().is_empty(), "a listed one is adopted");
+        list.offer_omarchy();
+        assert!(list.find("omarchy-claude-c2").is_some(), "it keeps its ID");
+        // One Omarchy adds later is no entry here.
+        let both = r#"{"accounts":[{"id":"c2","label":"C2"},{"id":"c3","label":"C3"}]}"#;
+        std::fs::write(&registry, both).unwrap();
+        assert!(list.find("omarchy-claude-c3").is_none());
+        assert!(list.omarchy_entries().is_empty());
     }
 
     #[test]
