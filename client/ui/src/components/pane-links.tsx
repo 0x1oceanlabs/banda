@@ -1,13 +1,19 @@
 /**
  * A Pane's Markdown with its links routed (`lib/claims.ts`): the one
  * line a Pane writes to have a link open in the App that claims it, show
- * that App's card under the pointer, and go to this device's browser
- * with Ctrl. A Pane that needs the routing itself, as a Thread's menu
+ * that App's card under the pointer, go to this device's browser with
+ * Ctrl, and have a bare `#12` or SHA be the link an App says it is. A Pane that needs the routing itself, as a Thread's menu
  * does, takes `usePaneLinks`.
  */
 import type { ProjectId } from "@banda/contract"
 import { type ReactNode, useCallback, useMemo } from "react"
-import { cardOf, linksOf, useLinkClaims, type WebLinks } from "../lib/claims"
+import {
+  cardOf,
+  linksOf,
+  namedBy,
+  useLinkClaims,
+  type WebLinks,
+} from "../lib/claims"
 import type { PaneProps } from "../pane"
 import { MarkdownLinks } from "./markdown-link"
 
@@ -17,7 +23,12 @@ type Held = Pick<PaneProps<unknown>, "run" | "runs" | "engine">
 export function usePaneLinks(
   { run, runs, engine }: Held,
   project: ProjectId
-): { links: WebLinks; card: (address: string) => ReactNode } {
+): {
+  links: WebLinks
+  card: (address: string) => ReactNode
+  /** The address a bare word names; none where nothing would open it. */
+  named: ((word: string) => Promise<string | null>) | null
+} {
   const claims = useLinkClaims()
   const links = useMemo(
     () => linksOf({ run, runs }, project, claims),
@@ -29,7 +40,11 @@ export function usePaneLinks(
       run ? cardOf(claims, address, project, engine, runs) : null,
     [claims, project, engine, run, runs]
   )
-  return { links, card }
+  const named = useMemo(
+    () => (run ? namedBy(claims, { project, engine }) : null),
+    [claims, project, engine, run]
+  )
+  return { links, card, named }
 }
 
 export function PaneLinks({
@@ -41,9 +56,14 @@ export function PaneLinks({
   project: ProjectId
   children: ReactNode
 }) {
-  const { links, card } = usePaneLinks(pane, project)
+  const { links, card, named } = usePaneLinks(pane, project)
   return (
-    <MarkdownLinks open={links.open} hint={links.title} card={card}>
+    <MarkdownLinks
+      open={links.open}
+      hint={links.title}
+      card={card}
+      named={named}
+    >
       {children}
     </MarkdownLinks>
   )

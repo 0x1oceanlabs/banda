@@ -11,7 +11,11 @@ addresses (`pane/src/code.ts`) of a repository one of the folder's
 remotes is (`git.repos`), and leaves another's to the browser. A commit
 the folder lacks is fetched from that remote, as Banda's own git and not
 the Person's (`Repo::commits_from`). A pull request's Code tab is such a
-compare.
+compare. A SHA written bare in a reply, short or whole, is such a link
+where the folder has that commit and a remote on github.com
+(`git.named`, the claim's `names`; ADR 0154, decision 1). A commit not
+pushed yet has that address too: it opens in the Diff here, and on
+GitHub only once it is there.
 
 ## Where things are
 

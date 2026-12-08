@@ -3,6 +3,7 @@
 import type { ProjectId } from "@banda/contract"
 import { type Action, defineModule } from "@banda/ui/module"
 import { paneOf } from "@banda/ui/pane"
+import { isSha } from "@banda/ui/lib/bare-refs"
 import { codeOf } from "./code"
 import { PICKER } from "./BranchPicker"
 import { diffOn, gitDetails } from "./Details"
@@ -86,7 +87,19 @@ export const git = defineModule({
   engine: true,
   panes: [diffPane],
   actions: [toggleDiff, switchBranch, openCode],
-  links: [{ claims: (url) => codeOf(url.href) !== null, action: "git.code" }],
+  links: [
+    {
+      claims: (url) => codeOf(url.href) !== null,
+      action: "git.code",
+      // A SHA written bare is a commit's the folder has (ADR 0154,
+      // decision 1): the engine looks.
+      names: {
+        own: isSha,
+        ask: (shas, { engine, project }) =>
+          engine.call("git.named", { shas }, { project }),
+      },
+    },
+  ],
   slots: [gitDetails],
   // What a card's run tells the Person, when no card is in sight.
   start: keepWindow,

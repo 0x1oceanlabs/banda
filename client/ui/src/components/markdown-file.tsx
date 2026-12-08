@@ -83,24 +83,39 @@ export function MarkdownFiles({
  * not as each letter streams in. */
 export const Written = createContext(true)
 
-/** The file `path` names: undefined while it is looked for, null when
- * there is none. */
-function useFound(path: string | undefined): Located | null | undefined {
-  const files = useContext(Files)
+/** What `ask` answers of `key`, asked once the Markdown is written:
+ * undefined while it is asked, and where there is no host to ask. An
+ * answer of another host, as another Project's, is not this one's. */
+export function useAsked<Answer>(
+  ask: ((key: string) => Promise<Answer | null>) | null | undefined,
+  key: string | undefined
+): Answer | null | undefined {
   const written = useContext(Written)
-  const [found, setFound] = useState<{ path: string; file: Located | null }>()
+  const [found, setFound] = useState<{
+    ask: unknown
+    key: string
+    answer: Answer | null
+  }>()
   useEffect(() => {
-    if (!files || !path || !written) return
+    if (!ask || !key || !written) return
     let current = true
-    const settle = (file: Located | null) => {
-      if (current) setFound({ path, file })
+    const settle = (answer: Answer | null) => {
+      if (current) setFound({ ask, key, answer })
     }
-    files.find(path).then(settle, () => settle(null))
+    ask(key).then(settle, () => settle(null))
     return () => {
       current = false
     }
-  }, [files, path, written])
-  return found && found.path === path ? found.file : undefined
+  }, [ask, key, written])
+  return found && found.ask === ask && found.key === key
+    ? found.answer
+    : undefined
+}
+
+/** The file `path` names: undefined while it is looked for, null when
+ * there is none. */
+function useFound(path: string | undefined): Located | null | undefined {
+  return useAsked(useContext(Files)?.find, path)
 }
 
 const Code = defaultComponents.code!

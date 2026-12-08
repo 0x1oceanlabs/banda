@@ -71,6 +71,14 @@ describe("copying a reply", () => {
     ).toBe("```\none\ntwo\n```")
   })
 
+  it("writes a bare reference as its words, not as the link it is drawn as", () => {
+    expect(
+      markdown(
+        `<div data-slot="markdown"><p>Merged <a href="https://github.com/o/r/pull/12" data-streamdown="link" data-named="#12"><span>#12</span></a>.</p></div>`
+      )
+    ).toBe("Merged #12.")
+  })
+
   it("is nothing where nothing is written", () => {
     expect(copied(`<div><button>Copy</button><svg></svg></div>`)).toBeNull()
   })

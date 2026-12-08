@@ -1,7 +1,8 @@
 import type { ProjectId } from "@banda/contract"
 import type { Runs } from "../pane"
 import { expect, test } from "vitest"
-import { type LinkClaim, linksOf, ordered } from "./claims"
+import type { Engine } from "@banda/contract"
+import { type LinkClaim, linksOf, namedBy, ordered } from "./claims"
 
 const R1 = "r1" as ProjectId
 
@@ -98,4 +99,47 @@ test("a claim whose action runs not in that Project opens as any link", () => {
   on.open(PR, false)
   expect(ran).toEqual([["link.open", { url: PR }]])
   expect(on.inBanda(PR)).toBe(false)
+})
+
+test("a bare word has the address the claim whose own it is says, all of a reply's asked at once, each claim apart", async () => {
+  const asked: string[][] = []
+  const numbers: LinkClaim = {
+    ...PULLS,
+    names: {
+      own: (word) => word.startsWith("#"),
+      ask: async (words) => {
+        asked.push(words)
+        return words.map((word) => (word === "#7" ? PR : null))
+      },
+    },
+  }
+  const shas: LinkClaim = {
+    claims: () => false,
+    action: "git.code",
+    names: {
+      own: (word) => word === "4c69e82",
+      ask: async (words) => {
+        asked.push(words)
+        return words.map((word) => `${PR}/commits/${word}`)
+      },
+    },
+  }
+  const fails: LinkClaim = {
+    claims: () => false,
+    action: "x.open",
+    names: {
+      own: (word) => word === "X-1",
+      ask: async () => {
+        throw new Error("its engine is away")
+      },
+    },
+  }
+  const named = namedBy([BROWSER, fails, numbers, shas], {
+    project: R1,
+    engine: {} as Engine,
+  })
+  expect(
+    await Promise.all(["#7", "4c69e82", "#8", "#7", "X-1", "word"].map(named))
+  ).toEqual([PR, `${PR}/commits/4c69e82`, null, PR, null, null])
+  expect(asked).toEqual([["#7", "#8"], ["4c69e82"]])
 })

@@ -212,6 +212,50 @@ pub(crate) async fn ask(gh: &Path, host: &str, query: &str) -> Result<Value, Mis
     asked(gh, host, query, banda_kernel::host::guarded(), api).await
 }
 
+/// At most this many numbers are asked of GitHub in one query.
+const NAMED: usize = 50;
+
+/// The address of each of `numbers` in `repo` on `host`, a pull request's
+/// or an issue's as GitHub says which; none for a number it has neither
+/// of. A query asks [`NAMED`] of them, so many numbers take several.
+pub(crate) async fn named(
+    gh: &Path,
+    host: &str,
+    repo: &str,
+    numbers: &[u32],
+) -> Result<Vec<Option<String>>, Missed> {
+    let Some((owner, name)) = owner_and_name(repo) else {
+        return Ok(vec![None; numbers.len()]);
+    };
+    let mut found = Vec::with_capacity(numbers.len());
+    for asked in numbers.chunks(NAMED) {
+        let each: String = asked
+            .iter()
+            .map(|number| {
+                format!(
+                    "n{number}: issueOrPullRequest(number: {number}) \
+                     {{ ... on Issue {{ url }} ... on PullRequest {{ url }} }} "
+                )
+            })
+            .collect();
+        let query =
+            format!("query {{ repository(owner: \"{owner}\", name: \"{name}\") {{ {each}}} }}");
+        found.extend(addresses(&ask(gh, host, &query).await?, asked));
+    }
+    Ok(found)
+}
+
+/// The address of each number `asked` in GitHub's `answer` to [`named`].
+fn addresses(answer: &Value, asked: &[u32]) -> Vec<Option<String>> {
+    let found = &answer["data"]["repository"];
+    let address = |number: &u32| {
+        found[format!("n{number}")]["url"]
+            .as_str()
+            .map(str::to_owned)
+    };
+    asked.iter().map(address).collect()
+}
+
 /// Who wrote `node`, by their login; empty for a deleted account.
 pub(crate) fn login(node: &Value) -> String {
     node["author"]["login"]
@@ -608,6 +652,21 @@ pub(crate) fn time(value: &Value) -> Option<i64> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_bare_number_has_the_address_github_says_and_none_where_it_has_neither() {
+        let answer = json!({
+            "data": {"repository": {
+                "n7": {"url": "https://github.com/o/r/pull/7"},
+                "n8": null,
+                "n9": {"url": "https://github.com/o/r/issues/9"},
+            }},
+            "errors": [{"message": "Could not resolve to an issue or pull request"}],
+        });
+        let pull = Some("https://github.com/o/r/pull/7".to_owned());
+        let issue = Some("https://github.com/o/r/issues/9".to_owned());
+        assert_eq!(addresses(&answer, &[7, 8, 9]), [pull, None, issue]);
+    }
 
     #[test]
     fn the_last_word_is_someone_elses_and_no_one_s_while_the_account_is_not_known() {

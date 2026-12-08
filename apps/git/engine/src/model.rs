@@ -229,6 +229,15 @@ pub struct RefsAsk {
     pub query: Option<String>,
 }
 
+/// SHAs a reply writes bare, as `4c69e82`, asked of the Project's
+/// repository (ADR 0154, decision 1).
+#[derive(Clone, Debug, Default, Deserialize, TS, schemars::JsonSchema)]
+#[ts(export, export_to = "git/")]
+pub struct NamedAsk {
+    /// Each seven characters or more, hexadecimal.
+    pub shas: Vec<String>,
+}
+
 /// A branch, here or on a remote.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "git/")]

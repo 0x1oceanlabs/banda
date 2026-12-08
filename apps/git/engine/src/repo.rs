@@ -579,6 +579,49 @@ impl Repo {
         Ok(repos)
     }
 
+    /// The page on github.com of the remote that counts: `origin`'s, or
+    /// else the first remote's that is there.
+    pub async fn page(&self) -> Result<Option<String>, Failure> {
+        let mut repos = self.repos().await?;
+        let origin = repos.iter().position(|(remote, _)| remote == "origin");
+        Ok(match origin {
+            Some(origin) => Some(repos.swap_remove(origin).1),
+            None => repos.into_iter().next().map(|(_, page)| page),
+        })
+    }
+
+    /// The whole SHA of each of `shas` the repository has a commit of, as
+    /// a reply writes one short: none for one it has not, one several
+    /// objects start with, and what is no SHA at all.
+    pub async fn whole(&self, shas: &[String]) -> Result<Vec<Option<String>>, Failure> {
+        let short = |sha: &&String| {
+            (7..=64).contains(&sha.len()) && sha.bytes().all(|b| b.is_ascii_hexdigit())
+        };
+        let asked: Vec<&String> = shas.iter().filter(short).collect();
+        if asked.is_empty() {
+            return Ok(vec![None; shas.len()]);
+        }
+        let lines: String = asked
+            .iter()
+            .map(|sha| format!("{sha}^{{commit}}\n"))
+            .collect();
+        let opts = Opts {
+            stdin: Some(lines.into_bytes()),
+            ..Opts::default()
+        };
+        let ran = self.run(["cat-file", "--batch-check"], opts).await?;
+        // A line for each asked, in their order: `<sha> commit <size>`,
+        // or the words asked and why not.
+        let text = ran.text();
+        let mut found = text.lines().map(|line| {
+            let mut words = line.split(' ');
+            let sha = words.next()?;
+            (words.next() == Some("commit")).then(|| sha.to_owned())
+        });
+        let whole = |sha: &String| short(&sha).then(|| found.next().flatten()).flatten();
+        Ok(shas.iter().map(whole).collect())
+    }
+
     /// The commit `head` left `base` at: their merge base, both fetched
     /// from `from` where the folder lacks them.
     pub async fn left_at(&self, base: &str, head: &str) -> Result<String, Refusal> {

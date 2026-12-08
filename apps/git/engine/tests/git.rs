@@ -687,6 +687,24 @@ async fn changes_compare_a_feature_branch_and_its_work_with_where_it_left_main()
 }
 
 #[tokio::test]
+async fn a_short_sha_names_its_commit_on_github_where_the_folder_has_it_and_a_remote_there() {
+    let world = World::committed().await;
+    let head = world.git(&["rev-parse", "HEAD"]);
+    let tree = world.git(&["rev-parse", "HEAD^{tree}"]);
+    let asked = json!({ "shas": [&head[..7], "0000000", "not-a-sha", &tree[..12], &head] });
+
+    // No remote on github.com: nothing is a link.
+    let none: Vec<Option<String>> = world.ask("git.named", asked.clone()).await;
+    assert_eq!(none, [None, None, None, None, None]);
+
+    world.git(&["remote", "add", "origin", "git@github.com:octo/app.git"]);
+    let named: Vec<Option<String>> = world.ask("git.named", asked).await;
+    let address = Some(format!("https://github.com/octo/app/commit/{head}"));
+    // A commit by its start or whole; never a tree, nor a word.
+    assert_eq!(named, [address.clone(), None, None, None, address]);
+}
+
+#[tokio::test]
 async fn staged_is_the_index_against_head() {
     let world = World::committed().await;
     world.write("a.txt", "one\nTWO\nthree\n");

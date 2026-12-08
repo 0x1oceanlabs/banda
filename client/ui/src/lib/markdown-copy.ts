@@ -165,7 +165,8 @@ function plain(parent: Root | HastElement): void {
       return [
         element("a", { href: String(properties.dataWritten) }, child.children),
       ]
-    if (properties.dataFile !== undefined) return child.children
+    if (properties.dataFile !== undefined || properties.dataNamed !== undefined)
+      return child.children
     if (properties.dataStreamdown === "strong") child.tagName = "strong"
     return [child]
   })

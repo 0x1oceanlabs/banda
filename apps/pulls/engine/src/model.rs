@@ -498,6 +498,14 @@ pub struct IssueAsk {
     pub issue: String,
 }
 
+/// Numbers a reply writes bare, as `#42`, asked of the Project's
+/// repository on GitHub (ADR 0154, decision 1).
+#[derive(Clone, Debug, Deserialize, TS, JsonSchema)]
+#[ts(export, export_to = "pulls/")]
+pub struct NamedAsk {
+    pub numbers: Vec<u32>,
+}
+
 /// An issue as its Pane shows it (ADR 0154, decision 6), read while the
 /// Pane is open.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
