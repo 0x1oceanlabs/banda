@@ -4245,6 +4245,7 @@ async fn a_message_sent_after_a_stop_waits_and_lets_the_queue_go_on() {
         third["turn"], wait["turn"],
         "a stopped turn takes no message"
     );
+    assert_eq!(third["paused"], Value::Null, "a Person's lets it go on");
     let view = world.ended(&third).await;
     assert_eq!(state(&view, &wait["turn"]), Some(TurnState::Stopped));
     assert_eq!(state(&view, &second["turn"]), Some(TurnState::Done));
@@ -10775,6 +10776,10 @@ async fn a_deleted_thread_takes_back_what_waits_in_it_and_the_thread_that_asked_
         .write(agent_of(&asking), Some(thread), "count the files")
         .await
         .unwrap();
+    // It is told so: its turn waits for that Task's Person.
+    let paused = asked["paused"].as_str().unwrap_or_default();
+    assert!(paused.contains("until its Person"), "{asked}");
+    assert_eq!(waiting["paused"], Value::Null, "nothing held it then");
     world.archive(person, thread, true).await.unwrap();
 
     // Deleted from Archive, it goes with what waited in it.

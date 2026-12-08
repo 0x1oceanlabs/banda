@@ -479,6 +479,7 @@ fn hold(tx: &mut Tx<'_>, author: Participant, asked: Asked) -> Result<Sent, Erro
         turn,
         item,
         held: true,
+        paused: crate::paused(tx.sql(), thread)?,
     })
 }
 
