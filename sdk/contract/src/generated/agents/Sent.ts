@@ -17,4 +17,10 @@ task: ThreadId, turn: TurnId, item: ItemId,
  * decision 3): `item` is the Question that asks them, in `turn`.
  * Banda tells you if they refuse it.
  */
-held?: boolean, };
+held?: boolean, 
+/**
+ * Why the message waits, when that Task's queue is paused: said in
+ * words to the Agent that wrote, as no tool's text has room for it
+ * (ADR 0173, decision 5).
+ */
+paused?: string, };

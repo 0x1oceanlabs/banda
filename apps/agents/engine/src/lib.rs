@@ -1397,6 +1397,21 @@ pub struct Sent {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(optional, as = "Option<bool>")]
     pub held: bool,
+    /// Why the message waits, when that Task's queue is paused: said in
+    /// words to the Agent that wrote, as no tool's text has room for it
+    /// (ADR 0173, decision 5).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub paused: Option<String>,
+}
+
+/// What an Agent that wrote into `thread` is told when its queue is held,
+/// since a stop, a Harness that ended or a restart: its message waits
+/// for that Task's Person.
+fn paused(sql: &rusqlite::Connection, thread: ThreadId) -> Result<Option<String>, Error> {
+    const PAUSED: &str = "That Task's queue is paused: the message waits there until its Person \
+                          lets it go on.";
+    Ok(store::held(sql, thread)?.then(|| PAUSED.to_owned()))
 }
 
 /// What `agents.fork` answers: the new Thread.
@@ -2956,6 +2971,7 @@ fn send(
             turn: running.id,
             item: item.id,
             held: false,
+            paused: None,
         };
         return Ok(sent);
     }
@@ -2987,6 +3003,8 @@ fn send(
         turn: turn.id,
         item: item.id,
         held: false,
+        // A Person's word let it go on, above: only another's waits.
+        paused: paused(tx.sql(), thread)?,
     })
 }
 
@@ -3232,5 +3250,6 @@ fn retry(tx: &mut Tx<'_>, author: Participant, turn: TurnId) -> Result<Option<Se
         turn: again,
         item: found.message,
         held: false,
+        paused: None,
     }))
 }
