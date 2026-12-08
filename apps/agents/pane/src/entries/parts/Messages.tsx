@@ -380,6 +380,11 @@ export function Writer({
   const { acts } = useThreadAround()
   const gone = thread === "gone"
   const elsewhere = gone ? from : undefined
+  const name = gone
+    ? elsewhere
+      ? elsewhere.title
+      : "another Task"
+    : thread.title
   const opens = gone
     ? elsewhere && (() => acts.openFrom(elsewhere))
     : () => onOpen(thread)
@@ -396,13 +401,7 @@ export function Writer({
     >
       {!gone && <Emblem of={emblemOf([], thread.harness)} />}
       {says}
-      <span className="truncate text-foreground">
-        {gone
-          ? elsewhere
-            ? elsewhere.title || "New Task"
-            : "another Task"
-          : thread.title || "New Task"}
-      </span>
+      <span className="truncate text-foreground">{name || "New Task"}</span>
       {/* A Task of No Project names none. */}
       {elsewhere?.project_name && (
         <span className="max-w-1/3 shrink-0 truncate">

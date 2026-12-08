@@ -2871,7 +2871,7 @@ fn send(
     settings: Option<Settings>,
     steer: bool,
     by: Option<(Opener, ThreadId)>,
-    from: Option<model::FromTask>,
+    from: Option<Box<model::FromTask>>,
     fence: &Fence,
 ) -> Result<Sent, Error> {
     let now = tx.now();
@@ -2945,7 +2945,7 @@ fn send(
             images: images.clone(),
             answers,
             tells,
-            from: from.clone().map(Box::new),
+            from: from.clone(),
         },
     };
     store::insert_item(tx.sql(), thread, &item, None)?;
@@ -2987,7 +2987,7 @@ fn send(
         images,
         answers,
         tells,
-        from: from.map(Box::new),
+        from,
     };
     writer::make(tx, author, &turn, Event::Queue, Some(posted))?;
     Ok(Sent {

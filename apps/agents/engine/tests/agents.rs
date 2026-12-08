@@ -7589,7 +7589,10 @@ async fn an_agent_asks_a_task_of_another_project_and_its_answer_comes_back() {
         _ => None,
     });
     let from = from.expect("the message names the Task that wrote it");
-    assert_eq!((from.project, json!(from.thread)), (work.project, a.clone()));
+    assert_eq!(
+        (from.project, json!(from.thread)),
+        (work.project, a.clone())
+    );
     assert_eq!(from.title, "hello");
     work.until(&a, settled(2)).await;
     let answered = |answers: Vec<Value>| answers.iter().filter(|a| **a == json!(true)).count();
