@@ -5,7 +5,10 @@
 #[cfg(target_os = "linux")]
 use crate::places::Places;
 #[cfg(target_os = "linux")]
-use banda_environments::{Fenced, hold::Holder};
+use banda_environments::{
+    Fenced,
+    hold::{Holder, Holders},
+};
 #[cfg(target_os = "linux")]
 use banda_kernel::KeptTerminal;
 #[cfg(target_os = "linux")]
@@ -19,13 +22,21 @@ use std::sync::Arc;
 #[cfg(target_os = "linux")]
 const GRACE: std::time::Duration = std::time::Duration::from_secs(2);
 
+/// The build this `banda` is, as the kernel was told, by its build id,
+/// else its version: a holder of another build drains (ADR 0175, decision
+/// 7).
+fn build() -> &'static str {
+    banda_kernel::build().unwrap_or(banda_kernel::version())
+}
+
 /// `banda hold`: holds terminals for the engine that owns `socket`.
 pub fn run(socket: &Path) -> ExitCode {
+    banda_kernel::set_build(crate::build_id::own());
     // A terminal's shell has the engine's limit on open files, not a
     // unit's 1024.
     crate::serve::open_files();
     let held = tokio::runtime::Runtime::new()
-        .and_then(|runtime| runtime.block_on(banda_environments::hold::serve(socket)));
+        .and_then(|runtime| runtime.block_on(banda_environments::hold::serve(socket, build())));
     match held {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
@@ -35,20 +46,15 @@ pub fn run(socket: &Path) -> ExitCode {
     }
 }
 
-/// Where this engine's holder listens: named by its protocol's version,
-/// so a holder of another, which an update left, is never met.
-#[cfg(target_os = "linux")]
-fn socket(places: &Places) -> std::path::PathBuf {
-    let version = banda_environments::hold::VERSION;
-    places.state.join(format!("hold-v{version}.sock"))
-}
-
 /// `environment` with this engine's holder, which `banda` runs: as the
-/// unit `<folder>-hold-v<version>` where the engine is a unit itself, else in a
+/// unit `<folder>-hold-v<version>-<when>` where the engine is a unit
+/// itself, else in a
 /// session of its own. Where none starts, the terminals are the engine's
 /// own, as before. The terminals the last engine left there, as it
 /// restarted or crashed, go to `handover` (ADR 0175, decisions 5 and 6);
-/// those no engine of this build started are ended.
+/// those no engine of this build started are ended. A holder of another
+/// build drains: its terminals go on there, and new ones start in this
+/// build's (decision 7). Every holder it owns, its own first.
 #[cfg(target_os = "linux")]
 pub async fn held(
     environment: Fenced,
@@ -56,11 +62,23 @@ pub async fn held(
     banda: &Path,
     unit: Option<&str>,
     handover: &Handover,
-) -> (Fenced, Option<Arc<Holder>>) {
-    match banda_environments::hold::start(banda, &socket(places), unit).await {
-        Ok((holder, kept)) => {
+) -> (Fenced, Vec<Arc<Holder>>) {
+    match banda_environments::hold::start(banda, &places.state, unit, build()).await {
+        Ok(Holders {
+            own,
+            draining,
+            kept,
+        }) => {
             if !kept.is_empty() {
-                tracing::info!(terminals = kept.len(), left = ?holder.left(), "the last engine left terminals");
+                tracing::info!(terminals = kept.len(), "the last engine left terminals");
+            }
+            if own.is_none() {
+                tracing::warn!(
+                    "no holder of this build started: a new terminal ends with the engine"
+                );
+            }
+            if !draining.is_empty() {
+                tracing::info!(holders = draining.len(), "holders of another build drain");
             }
             let ended = handover.handed(kept);
             if !ended.is_empty() {
@@ -70,12 +88,19 @@ pub async fn held(
                 );
             }
             stop(ended);
-            let holder = Arc::new(holder);
-            (environment.held(holder.clone()), Some(holder))
+            let own = own.map(Arc::new);
+            let environment = match &own {
+                Some(own) => environment.held(own.clone()),
+                None => environment,
+            };
+            let holders = (own.into_iter())
+                .chain(draining.into_iter().map(Arc::new))
+                .collect();
+            (environment, holders)
         }
         Err(error) => {
             tracing::warn!(%error, "no holder started: a terminal ends with the engine");
-            (environment, None)
+            (environment, Vec::new())
         }
     }
 }
@@ -92,27 +117,41 @@ pub fn stop(terminals: Vec<KeptTerminal>) {
 
 /// What becomes of this engine's terminals as it stops (ADR 0175): Quit,
 /// `banda stop` or the window it is the child of closing, ends them, and
-/// the holder with them (decision 9); any other stop, a restart or its
+/// every holder with them (decision 9); any other stop, a restart or its
 /// service's, leaves each with its program for the next engine, then
-/// tells the holder (decision 5). Where that fails, the next one draws
+/// tells each holder (decision 5). Where that fails, the next one draws
 /// them again, as after a crash.
 #[cfg(target_os = "linux")]
 pub async fn stopping(
-    holder: Option<Arc<Holder>>,
+    holders: Vec<Arc<Holder>>,
     handover: Handover,
     places: &Places,
     with_parent: bool,
 ) {
-    let Some(holder) = holder else {
+    if holders.is_empty() {
         return;
-    };
+    }
     let quit = crate::moving::onto().is_none() && (with_parent || crate::run::quit(places));
     let done = tokio::task::spawn_blocking(move || {
+        // Each is told at once, whatever another answered.
+        let each = |tell: fn(&Holder) -> std::io::Result<()>| {
+            std::thread::scope(|scope| {
+                let telling: Vec<_> = (holders.iter())
+                    .map(|holder| scope.spawn(move || tell(holder)))
+                    .collect();
+                (telling.into_iter())
+                    .map(|told| {
+                        told.join()
+                            .unwrap_or_else(|_| Err(std::io::Error::other("panicked")))
+                    })
+                    .fold(Ok(()), Result::and)
+            })
+        };
         if quit {
-            holder.end().map(|()| 0)
+            each(Holder::end).map(|()| 0)
         } else {
             let left = handover.leave();
-            holder.handover().map(|()| left)
+            each(Holder::handover).map(|()| left)
         }
     })
     .await

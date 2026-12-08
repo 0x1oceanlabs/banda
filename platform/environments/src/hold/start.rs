@@ -1,11 +1,15 @@
 //! Starting the holder apart from the engine (ADR 0175, decision 3): in a
 //! systemd user unit of its own where the user manager answers, so the
 //! engine's unit stopping does not stop it; else in a session of its own.
+//! Each holder listens at a name of its own in the engine's folder,
+//! `hold-v<version>.<when>.sock`, so one that drains and the next live at
+//! once (decision 7).
 
 use super::Holder;
+use super::wire::VERSION;
 use banda_kernel::KeptTerminal;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 use tokio::process::{Child, Command};
@@ -21,35 +25,118 @@ const ANSWERS_WITHIN: Duration = Duration::from_secs(2);
 /// The longest path a Unix socket takes on every system Banda runs on.
 const LONGEST: usize = 100;
 
-/// Owns the holder on `socket`, with what it kept; where none listens,
-/// starts `banda hold` first, as the unit `unit` where there is a user
+/// The holders an engine owns: the one of its build, which takes its new
+/// terminals, those that drain, and what they all kept.
+#[derive(Debug)]
+pub struct Holders {
+    /// None where none of its build started: new terminals are the
+    /// engine's own, and those that drain go on.
+    pub own: Option<Holder>,
+    pub draining: Vec<Holder>,
+    pub kept: Vec<KeptTerminal>,
+}
+
+/// Owns every holder in `folder`, with what they kept, all met at once.
+/// One of `build` that does not drain takes new terminals; every other
+/// drains: its terminals go on in it, and it takes no new one (ADR 0175,
+/// decision 7). Where none of `build` is left, starts `banda hold` first,
+/// as a unit named `unit` and when it started where there is a user
 /// manager to ask.
 pub async fn start(
     banda: &Path,
-    socket: &Path,
+    folder: &Path,
+    unit: Option<&str>,
+    build: &str,
+) -> io::Result<Holders> {
+    let mut meeting = tokio::task::JoinSet::new();
+    for socket in sockets(folder) {
+        meeting.spawn(async move { (met(&socket).await, socket) });
+    }
+    let mut met_all: Vec<_> = meeting.join_all().await;
+    met_all.sort_by(|(_, one), (_, other)| one.cmp(other));
+    let mut own = None;
+    let mut draining = Vec::new();
+    let mut kept = Vec::new();
+    for (met, socket) in met_all {
+        match met {
+            Ok((holder, theirs)) => {
+                kept.extend(theirs);
+                if own.is_none() && holder.build() == build && !holder.draining() {
+                    own = Some(holder);
+                } else {
+                    holder.drain();
+                    draining.push(holder);
+                }
+            }
+            // One killed left its socket.
+            Err(error) if error.kind() == io::ErrorKind::ConnectionRefused => {
+                let _ = std::fs::remove_file(socket);
+            }
+            Err(_) => {}
+        }
+    }
+    if own.is_none() {
+        match started(banda, folder, unit).await {
+            Ok((holder, theirs)) => {
+                kept.extend(theirs);
+                own = Some(holder);
+            }
+            // Those that drain go on all the same.
+            Err(error) if draining.is_empty() => return Err(error),
+            Err(_) => {}
+        }
+    }
+    Ok(Holders {
+        own,
+        draining,
+        kept,
+    })
+}
+
+/// The holders' sockets in `folder`, of this protocol's version.
+fn sockets(folder: &Path) -> Vec<PathBuf> {
+    let prefix = format!("hold-v{VERSION}.");
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return Vec::new();
+    };
+    (entries.flatten())
+        .map(|entry| entry.path())
+        .filter(|path| {
+            (path.file_name().and_then(|name| name.to_str()))
+                .and_then(|name| name.strip_prefix(&prefix)?.strip_suffix(".sock"))
+                .is_some_and(|when| when.parse::<u64>().is_ok())
+        })
+        .collect()
+}
+
+/// Starts `banda hold` at a name of its own in `folder`, as the unit
+/// `unit` and when it started where there is a user manager to ask, and
+/// owns it once it listens.
+async fn started(
+    banda: &Path,
+    folder: &Path,
     unit: Option<&str>,
 ) -> io::Result<(Holder, Vec<KeptTerminal>)> {
+    let when = banda_kernel::now_ms();
+    let socket = folder.join(format!("hold-v{VERSION}.{when}.sock"));
     // A Unix socket's path is short: said here, not as a holder that
     // never listens.
     if socket.as_os_str().len() > LONGEST {
         let why = format!("{} is too long a path for a socket", socket.display());
         return Err(io::Error::new(io::ErrorKind::InvalidInput, why));
     }
-    if let Ok(met) = met(socket).await {
-        return Ok(met);
-    }
     let in_unit = match unit {
-        Some(unit) => as_unit(banda, socket, unit).await,
+        Some(unit) => as_unit(banda, &socket, &format!("{unit}-{when}")).await,
         None => false,
     };
     let mut own = if in_unit {
         None
     } else {
-        Some(apart(banda, socket)?)
+        Some(apart(banda, &socket)?)
     };
     let until = tokio::time::Instant::now() + WAITS;
     loop {
-        match met(socket).await {
+        match met(&socket).await {
             Ok(met) => return Ok(met),
             Err(error) if tokio::time::Instant::now() >= until => return Err(error),
             Err(_) => {}

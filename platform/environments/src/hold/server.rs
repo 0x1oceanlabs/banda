@@ -45,10 +45,13 @@ const CHUNK: usize = 16 << 10;
 /// Holds terminals for the owner who says hello on `socket`, and for the
 /// next once it went, until it is told to end (Quit), no next came in
 /// [`WAITS_FOR_NEXT`], or it holds none and is told to drain or has no
-/// owner: then what is left hangs up.
-pub async fn serve(socket: &Path) -> io::Result<()> {
+/// owner: then what is left hangs up. It says it runs Banda's `build`.
+pub async fn serve(socket: &Path, build: &str) -> io::Result<()> {
     let listener = listen(socket)?;
-    let holder = Arc::new(Holder::default());
+    let holder = Arc::new(Holder {
+        build: build.to_owned(),
+        ..Holder::default()
+    });
     let mut looks = tokio::time::interval(LOOKS_EVERY);
     loop {
         tokio::select! {
@@ -100,6 +103,8 @@ struct Holder {
     state: Mutex<State>,
     /// Told as a terminal goes or the owner does: the holder may be done.
     idle: Notify,
+    /// The build of Banda it runs.
+    build: String,
 }
 
 #[derive(Default)]
@@ -209,11 +214,12 @@ impl Holder {
             Kind::Hello => self.own(stream, first).await,
             // Each said on a connection of its own, and answered, so the
             // engine knows it was heard before it ends; heard only while
-            // an engine owns the holder and it does not drain.
+            // an engine owns the holder. One that drains hands over too:
+            // its terminals go on.
             Kind::Handover => {
                 let heard = {
                     let mut state = self.state();
-                    let heard = state.owner.is_some() && !state.draining;
+                    let heard = state.owner.is_some();
                     if heard {
                         state.left = Some(Left::Handover);
                     }
@@ -234,7 +240,7 @@ impl Holder {
             Kind::Keep => {
                 let heard = {
                     let mut state = self.state();
-                    let owned = state.owner.is_some() && !state.draining;
+                    let owned = state.owner.is_some();
                     let record = String::from_utf8(first.payload).ok();
                     match (state.terminals.get_mut(&first.terminal), record) {
                         (Some(it), Some(record)) if owned => {
@@ -298,7 +304,7 @@ impl Holder {
             }
             let left = state.left.replace(Left::Crash).unwrap_or(Left::None);
             state.alone = None;
-            welcome(&mut state, left, &owner);
+            welcome(&mut state, &self.build, left, &owner);
         }
         let writing = tokio::spawn(wire::write_each(to, frames));
         while let Ok(Some(frame)) = wire::read(&mut from).await {
@@ -576,7 +582,7 @@ impl Holder {
 
 /// Tells a new `owner` how the last one `left` and what the holder holds,
 /// with each terminal's tail.
-fn welcome(state: &mut State, left: Left, owner: &Owner) {
+fn welcome(state: &mut State, build: &str, left: Left, owner: &Owner) {
     let mut terminals: Vec<_> = state.terminals.iter_mut().collect();
     terminals.sort_by_key(|(terminal, _)| **terminal);
     let held = terminals
@@ -595,6 +601,8 @@ fn welcome(state: &mut State, left: Left, owner: &Owner) {
         .collect();
     let welcome = Welcome {
         version: VERSION,
+        build: build.to_owned(),
+        draining: state.draining,
         left,
         terminals: held,
     };

@@ -471,6 +471,12 @@ impl Terminal {
         self.identity.project
     }
 
+    /// Whether it outlives the engine, in a holder: an update's restart
+    /// hands it over (ADR 0175, decision 10).
+    pub fn outlives(&self) -> bool {
+        self.control.outlives()
+    }
+
     pub fn ended(&self) -> bool {
         self.now.lock().unwrap().ended.is_some()
     }

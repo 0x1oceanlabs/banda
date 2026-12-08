@@ -16,11 +16,17 @@ const SIZE: PtySize = PtySize { rows: 24, cols: 80 };
 fn holder() -> (tempfile::TempDir, PathBuf, std::sync::mpsc::Receiver<()>) {
     let folder = tempfile::tempdir().unwrap();
     let socket = folder.path().join("hold.sock");
-    let serving = socket.clone();
+    let ends = serving(&socket, "a");
+    (folder, socket, ends)
+}
+
+/// A holder of Banda's `build` on `socket`, as [`holder`] starts one.
+fn serving(socket: &Path, build: &'static str) -> std::sync::mpsc::Receiver<()> {
+    let serving = socket.to_owned();
     let (ended, ends) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let runtime = tokio::runtime::Runtime::new().unwrap();
-        runtime.block_on(hold::serve(&serving)).unwrap();
+        runtime.block_on(hold::serve(&serving, build)).unwrap();
         let _ = ended.send(());
     });
     for _ in 0..100 {
@@ -29,7 +35,7 @@ fn holder() -> (tempfile::TempDir, PathBuf, std::sync::mpsc::Receiver<()>) {
         }
         std::thread::sleep(Duration::from_millis(20));
     }
-    (folder, socket, ends)
+    ends
 }
 
 fn sh(script: &str) -> Program {
@@ -253,4 +259,55 @@ async fn a_drained_holder_takes_no_terminal_and_ends_with_its_last() {
         .unwrap()
         .expect("the holder ended");
     assert!(!socket.exists());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_engine_owns_every_holder_drains_those_of_another_build_and_takes_their_terminals_up() {
+    let folder = tempfile::tempdir().unwrap();
+    let old_socket = folder
+        .path()
+        .join(format!("hold-v{}.1.sock", hold::VERSION));
+    let old_ended = serving(&old_socket, "a");
+    let (before, _) = owner(&old_socket).await;
+    let (_, old_pty) = before
+        .spawn(&sh("read x; echo old"), SIZE, r#"{"t":"old"}"#)
+        .unwrap();
+    drop(old_pty);
+    before.handover().unwrap();
+    drop(before);
+    // A holder of build "b" beside it, as an engine of "b" starts one.
+    let new_socket = folder
+        .path()
+        .join(format!("hold-v{}.2.sock", hold::VERSION));
+    let _new_ended = serving(&new_socket, "b");
+
+    let held = hold::start(Path::new("/nowhere/banda"), folder.path(), None, "b")
+        .await
+        .unwrap();
+    let own = held.own.unwrap();
+    assert_eq!(own.build(), "b");
+    let [drained] = <[_; 1]>::try_from(held.draining).ok().unwrap();
+    assert_eq!(drained.build(), "a");
+    let [mut old] = <[_; 1]>::try_from(held.kept).ok().unwrap();
+    assert_eq!(old.meta, r#"{"t":"old"}"#);
+    // The new takes new terminals, and the old one's goes on.
+    let (_, mut new_pty) = own.spawn(&sh("echo new"), SIZE, "{}").unwrap();
+    until(&mut new_pty.output, "new").await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert!(drained.spawn(&sh("true"), SIZE, "{}").is_err());
+    old.pty.input.write_all(b"\n").await.unwrap();
+    until(&mut old.pty.output, "old").await;
+    old.started.wait().await.unwrap();
+    drop(old);
+    tokio::task::spawn_blocking(move || old_ended.recv_timeout(Duration::from_secs(10)))
+        .await
+        .unwrap()
+        .expect("the drained holder ended with its last terminal");
+    // A next engine of "b" meets the one that drained no more, and owns "b"'s.
+    drop((own, drained));
+    let next = hold::start(Path::new("/nowhere/banda"), folder.path(), None, "b")
+        .await
+        .unwrap();
+    assert_eq!(next.own.unwrap().build(), "b");
+    assert!(next.draining.is_empty());
 }

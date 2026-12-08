@@ -41,6 +41,10 @@ impl Terminal {
         match self.none {}
     }
 
+    pub fn outlives(&self) -> bool {
+        match self.none {}
+    }
+
     pub fn ended(&self) -> bool {
         match self.none {}
     }
