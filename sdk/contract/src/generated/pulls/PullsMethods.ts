@@ -9,6 +9,7 @@ import type { IssueAsk } from "./IssueAsk";
 import type { IssuePage } from "./IssuePage";
 import type { LinkAsk } from "./LinkAsk";
 import type { Listed } from "./Listed";
+import type { NamedAsk } from "./NamedAsk";
 import type { Page } from "./Page";
 import type { PageAsk } from "./PageAsk";
 import type { Pull } from "./Pull";
@@ -71,6 +72,13 @@ issue: CallMethod<IssueAsk, IssuePage>,
  * is, with nothing read of GitHub.
  */
 repository: CallMethod<Nothing, string>, 
+/**
+ * The address of each number a reply writes bare, as `#42`: a
+ * pull request's or an issue's of the Project's repository, as
+ * GitHub says which (ADR 0154, decision 1); none for a number it
+ * has neither of, and where the repository is not on GitHub.
+ */
+named: CallMethod<NamedAsk, Array<string | null>>, 
 /**
  * Takes a step on an issue as the Person, with their own GitHub
  * sign-in: closes it, opens it again, comments on it. The

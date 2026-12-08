@@ -14,6 +14,7 @@ import type { DiffAsk } from "./DiffAsk";
 import type { FolderAsk } from "./FolderAsk";
 import type { FolderFor } from "./FolderFor";
 import type { Message } from "./Message";
+import type { NamedAsk } from "./NamedAsk";
 import type { PackFolder } from "./PackFolder";
 import type { PackedFolder } from "./PackedFolder";
 import type { Progress } from "./Progress";
@@ -56,6 +57,12 @@ commits: CallMethod<CommitsAsk, Array<Commit>>,
  * Diff, and one of another repository in the browser.
  */
 repos: CallMethod<Nothing, Array<string>>, 
+/**
+ * The address on github.com of each commit a reply names by a
+ * short SHA, where the folder has that commit and a remote there
+ * (ADR 0154, decision 1); none for any other word.
+ */
+named: CallMethod<NamedAsk, Array<string | null>>, 
 /**
  * A file's text before and after a scope, to show the lines its
  * diff leaves out.

@@ -8,7 +8,7 @@ import {
 import { linkPath } from "../lib/file-links"
 import { linkHint, outsideClick } from "../lib/links"
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "./hover-card"
-import { MarkdownFileLink } from "./markdown-file"
+import { MarkdownFileLink, useAsked } from "./markdown-file"
 
 /** The host supplies navigation; Markdown knows neither modules nor Electron. */
 type OpenLink = (url: string, external: boolean) => void
@@ -23,6 +23,12 @@ const Titled = createContext<LinkTitle>(linkHint)
 type LinkCard = (url: string) => ReactNode
 const Carded = createContext<LinkCard | null>(null)
 
+/** The address a bare reference names, as `#12` a pull request's, where
+ * the host knows whose it is (ADR 0154, decision 1); null for a word that
+ * names nothing. */
+type RefAddress = (word: string) => Promise<string | null>
+const Named = createContext<RefAddress | null>(null)
+
 /** How long the pointer rests on a link before its card opens, in ms. */
 const RESTS = 500
 
@@ -30,17 +36,21 @@ export function MarkdownLinks({
   open,
   hint = linkHint,
   card = null,
+  named = null,
   children,
 }: {
   open: OpenLink
   hint?: LinkTitle
   card?: LinkCard | null
+  named?: RefAddress | null
   children: ReactNode
 }) {
   return (
     <Opener value={open}>
       <Titled value={hint}>
-        <Carded value={card}>{children}</Carded>
+        <Carded value={card}>
+          <Named value={named}>{children}</Named>
+        </Carded>
       </Titled>
     </Opener>
   )
@@ -56,10 +66,26 @@ export function webLink(href: string | undefined): URL | null {
   }
 }
 
-/** What marks a note's citation and its way back. */
+/** What marks a note's citation and its way back, and a bare reference
+ * drawn as a link: its words, which say whose it is already. */
 type NoteMarks = {
   "data-footnote-ref"?: boolean
   "data-footnote-backref"?: boolean
+  "data-named"?: string
+}
+
+/** A bare reference in plain text (`proseFiles`): a link to what it
+ * names once the host has said its address, else its words. It is asked
+ * about once the Markdown is written, not as each letter streams in. */
+export function MarkdownRef({ children }: { children?: ReactNode }) {
+  const word = typeof children === "string" ? children : ""
+  const address = useAsked(useContext(Named), word)
+  if (!address) return children
+  return (
+    <MarkdownLink href={address} data-named={word}>
+      {children}
+    </MarkdownLink>
+  )
 }
 
 export function MarkdownLink({
@@ -69,6 +95,7 @@ export function MarkdownLink({
   id,
   "data-footnote-ref": note,
   "data-footnote-backref": back,
+  "data-named": named,
 }: ComponentProps<"a"> & NoteMarks) {
   const open = useContext(Opener)
   const hint = useContext(Titled)
@@ -105,6 +132,7 @@ export function MarkdownLink({
       target="_blank"
       rel="noopener noreferrer"
       data-streamdown="link"
+      data-named={named}
       className="font-medium wrap-anywhere text-ring"
       // The card says the hint's words too, and the two would overlap.
       title={card ? undefined : url && open && href ? hint(href) : title}
@@ -123,7 +151,7 @@ export function MarkdownLink({
       >
         {children}
       </span>
-      {url && !bare && (
+      {url && !bare && named === undefined && (
         <span className="ml-1 text-meta font-normal text-muted-foreground select-none">
           ({url.host})
         </span>

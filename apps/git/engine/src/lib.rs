@@ -39,8 +39,9 @@ mod watch;
 use banda_kernel::{Call, Error, Kind, Module, ModuleProject, Nothing, Refusal, Right, Stream};
 use model::{
     ActAsk, BranchAsk, ChangeAsk, Commit, CommitsAsk, Contents, ContentsAsk, Diff, DiffAsk,
-    FolderAsk, FolderFor, Message, PackFolder, PackedFolder, Progress, PromptAsk, Prompted, Ref,
-    RefsAsk, Rewindable, Status, SwitchAsk, TurnAsk, UnpackFolder, UnpackedFolder, WrittenAsk,
+    FolderAsk, FolderFor, Message, NamedAsk, PackFolder, PackedFolder, Progress, PromptAsk,
+    Prompted, Ref, RefsAsk, Rewindable, Status, SwitchAsk, TurnAsk, UnpackFolder, UnpackedFolder,
+    WrittenAsk,
 };
 use repo::Repo;
 use serde_json::Value;
@@ -171,6 +172,10 @@ banda_kernel::methods! {
         /// their page's address: a link to a commit of one opens in the
         /// Diff, and one of another repository in the browser.
         call repos(Nothing) -> Vec<String>, Read;
+        /// The address on github.com of each commit a reply names by a
+        /// short SHA, where the folder has that commit and a remote there
+        /// (ADR 0154, decision 1); none for any other word.
+        call named(NamedAsk) -> Vec<Option<String>>, Read;
         /// A file's text before and after a scope, to show the lines its
         /// diff leaves out.
         call contents(ContentsAsk) -> Contents, Read;
@@ -315,6 +320,25 @@ impl Git {
     async fn repos(&self, call: Call, _: Nothing) -> Result<Vec<String>, Refusal> {
         let repos = Repo::open(call.project()).await?.repos().await?;
         Ok(repos.into_iter().map(|(_, web)| web).collect())
+    }
+
+    async fn named(&self, call: Call, ask: NamedAsk) -> Result<Vec<Option<String>>, Refusal> {
+        let none = vec![None; ask.shas.len()];
+        // A folder that is no repository names no commit.
+        let Ok(repo) = Repo::open(call.project()).await else {
+            return Ok(none);
+        };
+        // Most words that read as a SHA are none: the remotes are read
+        // only for a commit the folder has.
+        let whole = repo.whole(&ask.shas).await?;
+        if whole.iter().all(Option::is_none) {
+            return Ok(none);
+        }
+        let Some(page) = repo.page().await? else {
+            return Ok(none);
+        };
+        let address = |sha: Option<String>| sha.map(|sha| format!("{page}/commit/{sha}"));
+        Ok(whole.into_iter().map(address).collect())
     }
 
     async fn contents(&self, call: Call, ask: ContentsAsk) -> Result<Contents, Refusal> {

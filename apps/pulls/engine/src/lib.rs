@@ -34,8 +34,8 @@ use banda_kernel::{
     Stream,
 };
 use model::{
-    ActAsk, By, IssueActAsk, IssueAsk, IssuePage, LinkAsk, Listed, Page, PageAsk, Pull, PullRef,
-    ThreadAsk,
+    ActAsk, By, IssueActAsk, IssueAsk, IssuePage, LinkAsk, Listed, NamedAsk, Page, PageAsk, Pull,
+    PullRef, ThreadAsk,
 };
 use reader::Live;
 use serde_json::Value;
@@ -123,6 +123,11 @@ banda_kernel::methods! {
         /// `https://github.com/owner/name`. A link asks it whose issue it
         /// is, with nothing read of GitHub.
         call repository(Nothing) -> String, Read;
+        /// The address of each number a reply writes bare, as `#42`: a
+        /// pull request's or an issue's of the Project's repository, as
+        /// GitHub says which (ADR 0154, decision 1); none for a number it
+        /// has neither of, and where the repository is not on GitHub.
+        call named(NamedAsk) -> Vec<Option<String>>, Read;
         /// Takes a step on an issue as the Person, with their own GitHub
         /// sign-in: closes it, opens it again, comments on it. The
         /// Person's alone: an Agent has no tool for it.
@@ -299,6 +304,16 @@ impl Pulls {
     async fn repository(&self, call: Call, _: Nothing) -> Result<String, Refusal> {
         let (host, repo) = remote(call.project()).await?;
         Ok(format!("https://{host}/{repo}"))
+    }
+
+    async fn named(&self, call: Call, ask: NamedAsk) -> Result<Vec<Option<String>>, Refusal> {
+        // A Project with no repository on GitHub has no number to name.
+        let Ok((host, repo)) = remote(call.project()).await else {
+            return Ok(vec![None; ask.numbers.len()]);
+        };
+        github::named(&self.gh, &host, &repo, &ask.numbers)
+            .await
+            .map_err(|missed| Refusal::conflict(missed.words()))
     }
 
     async fn act_issue(&self, call: Call, ask: IssueActAsk) -> Result<(), Refusal> {

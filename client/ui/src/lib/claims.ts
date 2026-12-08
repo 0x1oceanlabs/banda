@@ -16,6 +16,7 @@ import {
 } from "react"
 import type { PaneProps, Runs } from "../pane"
 import { linkHint, outsideHint } from "./links"
+import { together } from "./together"
 
 /** An App's claim on some web addresses. */
 export type LinkClaim = {
@@ -26,6 +27,9 @@ export type LinkClaim = {
   /** What says of it under the pointer, before a click (ADR 0154,
    * decision 3); none, the link's own hint. */
   Card?: ComponentType<CardProps>
+  /** What it opens written bare, as `#12` of a pull request (ADR 0154,
+   * decision 1); none, only its addresses. */
+  names?: Names
   /** It claims what no other claim does, as the browser every page: it
    * is asked last, whatever its module's place. */
   rest?: true
@@ -38,6 +42,43 @@ export function ordered(claims: readonly LinkClaim[]): LinkClaim[] {
     ...claims.filter((claim) => !claim.rest),
     ...claims.filter((claim) => claim.rest),
   ]
+}
+
+/** Whose words a claim is asked about: the Project's, of its engine. */
+export type NamedAt = { project: ProjectId; engine: Engine }
+
+/** The bare words a claim knows the addresses of. */
+export type Names = {
+  /** Whether `word` reads as its own; whether it names anything, its
+   * engine says. */
+  own: (word: string) => boolean
+  /** The address of each of `words`, all its own, in their order: null
+   * for one that names nothing there. Asked once for all of a reply's. */
+  ask: (words: string[], at: NamedAt) => Promise<Array<string | null>>
+  /** How long a word that names nothing is left a word, in ms, where
+   * asking again is dear; a short while without it. */
+  rests?: number
+}
+
+/** The address a bare word names in `at`'s Project, as the first claim
+ * whose own it is says; a claim that fails knows none. Each claim is
+ * asked apart, so a slow one keeps no other's words waiting. */
+export function namedBy(
+  claims: readonly LinkClaim[],
+  at: NamedAt
+): (word: string) => Promise<string | null> {
+  const naming = claims.flatMap(({ names }) =>
+    names
+      ? [
+          {
+            own: names.own,
+            ask: together((words) => names.ask(words, at), names.rests),
+          },
+        ]
+      : []
+  )
+  return async (word) =>
+    (await naming.find((names) => names.own(word))?.ask(word)) ?? null
 }
 
 /** What a claim's card is given: the address, and whose engine reads it. */

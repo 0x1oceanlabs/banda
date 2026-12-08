@@ -31,7 +31,10 @@ it again (`pulls.act_issue`, theirs alone), and "Start a Task on it" asks
 `draft.message@1` to write the engine's words (`IssuePage.work`) into a
 New Task's composer. A link to one opens it once the engine has read it;
 another repository's issue the engine refuses, and it opens as a page.
-An Agent opens either Pane, which only shows.
+An Agent opens either Pane, which only shows. A number written bare in
+a reply, as `#42`, is a link to the pull request or the issue it is in
+the Project's repository, as GitHub says which (`pulls.named`, the
+claim's `names`; ADR 0154, decision 1).
 
 As it keeps a read it says what changed since the last, once, as its
 facts (ADR 0159, decision 3; `engine/src/news.rs`): `checks.failed`,

@@ -164,13 +164,13 @@ Its actions, which `keys.toml` binds by id, with their keys under Banda's own mo
 - Show the Diff, or hide it (`git.diff`), Alt+D
 - Switch branch (`git.branch`), Alt+Shift+G
 
-Its methods, `banda call git.<method>`: `status`, `diff`, `refs`, `commits`, `repos`, `contents`, `stage`, `unstage`, `revert`, `rewindable`, `rewind`, `watch`, `act`, `switch`, `branch`, `init`, `prompt`, `written`, `folder_for`, `pack_folder`, `unpack_folder`.
+Its methods, `banda call git.<method>`: `status`, `diff`, `refs`, `commits`, `repos`, `named`, `contents`, `stage`, `unstage`, `revert`, `rewindable`, `rewind`, `watch`, `act`, `switch`, `branch`, `init`, `prompt`, `written`, `folder_for`, `pack_folder`, `unpack_folder`.
 
 ## Pull requests (`pulls`)
 
 The GitHub pull requests linked to a Project's Tasks (ADR 0076): Create PR's, an Agent's own `gh pr create`, its tools' and the Person's. It reads them through `gh`, one reader for the Project while something follows it, and works out what each needs and whose turn it is.
 
-Its methods, `banda call pulls.<method>`: `list`, `watch`, `refresh`, `link`, `unlink`, `list_task`, `page`, `act`, `issue`, `repository`, `act_issue`.
+Its methods, `banda call pulls.<method>`: `list`, `watch`, `refresh`, `link`, `unlink`, `list_task`, `page`, `act`, `issue`, `repository`, `named`, `act_issue`.
 
 What an Agent in a Task may call as a tool of `banda mcp`:
 

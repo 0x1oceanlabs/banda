@@ -3,6 +3,7 @@
  * a pull request's own Pane and an issue's, which a link to one in a
  * reply opens beside the Task (ADR 0154, decisions 2 to 6). */
 import type { ProjectId } from "@banda/contract"
+import { numberOf } from "@banda/ui/lib/bare-refs"
 import { defineModule } from "@banda/ui/module"
 import { PullCard } from "./PullCard"
 import { isIssue, issuePane, openIssue } from "./IssuePane"
@@ -49,7 +50,23 @@ export const pulls = defineModule({
     },
   ],
   links: [
-    { claims: isPull, action: "pulls.open", Card: PullCard },
+    {
+      claims: isPull,
+      action: "pulls.open",
+      Card: PullCard,
+      // A number written bare, as `#12`, is a pull request's or an
+      // issue's of the Project's repository (ADR 0154, decision 1):
+      // GitHub says which, so one it has not is not asked about at
+      // every pass of a Thread.
+      names: {
+        own: (word) => numberOf(word) !== null,
+        ask: (words, { engine, project }) => {
+          const numbers = words.map((word) => numberOf(word) ?? 0)
+          return engine.call("pulls.named", { numbers }, { project })
+        },
+        rests: 5 * 60_000,
+      },
+    },
     { claims: isIssue, action: "pulls.open-issue" },
   ],
   watches: [pullsWatch],
