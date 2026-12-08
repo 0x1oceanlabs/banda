@@ -181,6 +181,31 @@ Two calls shape the plan, and Roma made both on 2026-12-07 (§9.2):
   Everything in phases 1 and 4 is needed for it; a second drawing of every
   Pane is not.
 
+### 1.4 The tracks
+
+Roma, 2026-12-08. The plan is held by tracks, each a label
+`track:<name>` and one plan issue on GitHub; a slice is a sub-issue of
+its plan, and the issue is where a step stands, not this page.
+
+| Track | What it holds | Of this plan | When |
+|---|---|---|---|
+| `ground` | CI that checks `main`, the ratchets, order on GitHub | phase 0 | now, short |
+| `agents` | An Agent's work, Agents writing to each other, and what wakes a Task, as deep modules: the rails a proactive Agent will run on | P5-1 to P5-5, P2-8, and ADRs 0159, 0166, 0168 and 0169 as they stand | now |
+| `server` | The engine on a server, many machines on one computer, members and roles | phases 2, 2b and 3 | now |
+| `cloud` | First reach: the transport as a port, iroh, a relay (ADR 0081, decision 4). Then the account, the directory of machines, push | P3-15, P4-11's gateway; the rest is ADR 0081's and designed there, not here | now, after a spike |
+| `client` | The engine works alone; a thin client on a weak link | phases 1 and 4 | now |
+| `browser` | The browser's Pane and its tools, put in order | P5-10 | now, beside the others |
+| `phone` | The shell, the input, the list | phase 4b | after `client` |
+| `ux` | How windows are arranged, made again from what the Tiling taught | none: a design first | after `client` |
+| `arc` | A proactive Agent that lives in Banda, dictation and a voice: research first | none | after `agents` |
+
+Three of the six that run now ask for Roma's decisions: `server`,
+`cloud` and `agents`. So phase 5's steps in `apps/agents` are no longer
+"when touched": they are a track of their own, as a proactive Agent
+needs exactly what they cut apart. It reads where every Task stands
+(ADR 0169), writes to a Task (ADR 0166), is woken by an event (ADR 0159,
+0168, Later) and acts as its Person does (ADR 0162).
+
 ## 2. Numbers
 
 ### 2.1 Size by part
@@ -793,7 +818,10 @@ the kernel.
   each channel and takes any other when it is taken, and it is served on
   the tailnet's 443, which a computer has once
   (`engine/src/places.rs:115-138` ✓). So the second engine on a computer
-  has a door no invitation names.
+  has a door no invitation names. With iroh as the route (ADR 0081,
+  decision 4, not built) a machine is dialled by its host key, which each
+  engine has of its own: a front may then not be needed at all. A spike
+  of the `cloud` track answers that before P2-15 is built.
 - Adding a Person or a team: the OS user, the engine's unit, its door's
   name, its limits, the first invitation.
 - One program for every engine, updated once, and each engine restarted
@@ -811,9 +839,13 @@ line).
   (`platform/devices/engine/src/lib.rs:1506` ✓), and the device it pairs
   acts as the machine's owner (A3). In the team's machine an invitation
   names a Person and a role, and the device acts as that Person.
-- **Coming in needs no service of ours.** "An invitation at the door" is
-  one adapter of the Identity port (§5.4), built on the pairing there is
-  (ADR 0152). OIDC, Banda Cloud's or a company's own, is a later adapter
+- **Coming in needs no account, and no tailnet.** "An invitation at the
+  door" is one adapter of the Identity port (§5.4), built on the pairing
+  there is (ADR 0152). People who are no developers do not set up a
+  tailnet (Roma, 2026-12-08), so a company's computer is reached by
+  ADR 0081's `relay` route: the invitation carries the machine's key and
+  the app dials it through a relay, Banda Cloud's or the company's own.
+  That is the first thing the `cloud` track builds, before any account. OIDC, Banda Cloud's or a company's own, is a later adapter
   of the same port (P3-15), and changes nothing in the kernel's access.
 - **A shared Task says who.** Each message carries the Person who wrote
   it; a Question is asked of the Person the turn works for; who is told
@@ -1032,7 +1064,8 @@ part and no refactoring.
 ### Phase 5. Structure that serves the steps above
 
 Behaviour unchanged. A step is taken when a phase touches its files, not
-before.
+before. One exception since 2026-12-08: P5-1 to P5-5, in `apps/agents`,
+are the `agents` track and run now (§1.4).
 
 | ID | What changes | Files | It serves | Check | Size |
 |---|---|---|---|---|---|
@@ -1225,7 +1258,7 @@ And six things this plan chooses not to do:
 | **Views from the engine swell the facts** | A fact that carries a whole row is larger than a delta | Measure with P4-9's recordings before P4-5; a row is small beside a reply's pieces, which P4-6 removes |
 | **The numbers here are not measurements** | No store, frame or start was timed | P2-1 and P2-5 come first in phase 2 so that P2-7, P4-6 and P4-8 are decided on numbers |
 | **Too much at once** | 87 steps, once the running lines are closed | Phase 0 and the two shortest ways (§6.1) first; phase 5 only when touched; phase 6 only before the first App from elsewhere |
-| **Roma's decisions are the scarcest input** | Eight questions are still open below | The calls that shape the plan are made (questions 1, 2 and 15 to 18). Phase 0 needs none; phases 2 and 3a need only short ADRs; the members ADR needs questions 3 to 6 and 19 to 21 |
+| **Roma's decisions are the scarcest input** | Nine questions are still open below | The calls that shape the plan are made (questions 1, 2 and 15 to 18). Phase 0 needs none; phases 2 and 3a need only short ADRs; the members ADR needs questions 3 to 6 and 19 to 21 |
 
 ### 9.2 What Roma decides
 
@@ -1245,7 +1278,7 @@ Each with the recommendation, and the steps it holds.
 | 10 | **The App API**: accept ADRs 0126, 0147, 0148, or call it unstable? | Mark App API 1 unstable until P6-2 to P6-7, then accept the three together | phase 6 |
 | 11 | **The worker's lease**, built for ADR 0082's A6 and called by nobody | Remove it until a worker asks; git keeps it | P5-6 |
 | 12 | **The git button**: git asks an Agent to write the message, so one App would call another | An intent (ADR 0157): git asks "write words for this", and agents answers it | P1-10 |
-| 13 | **Who holds this plan, and when does it start?** | **Answered, 2026-12-07: the running lines are closed first; then the server, several people and the phone are built and refactored together.** One track for the server (phases 2 and 2b), the kernel lane (phase 3, with the members ADR) one session at a time, the phone's shell a track of its own once its ADR is accepted. `docs/now.md` names them | `docs/now.md` |
+| 13 | **Who holds this plan, and when does it start?** | **Answered, 2026-12-07 and 2026-12-08: the running lines are closed first; then nine tracks hold it** (§1.4): `ground`, `agents`, `server`, `cloud`, `client` and `browser` now; `phone`, `ux` and `arc` after. The kernel lane (phase 3) takes one session at a time. A session keeps GitHub in order: it labels what comes in, and closes only what Roma has seen listed | `docs/now.md`, GitHub |
 | 14 | **A merge queue?** | Not yet. Check every push to `main` (P0-1) and build once (P0-3); a queue when a run is under ten minutes | P0-1 |
 | 15 | **How do many Persons live on a company's computer?** | **Answered, 2026-12-07: an engine for each Person under their own OS user, and one for the team** | phase 2b; P2-10 off the critical path |
 | 16 | **Do people work in one Project together from the first day?** | **Answered, 2026-12-07: yes.** Phase 3b runs beside phase 2, and the members ADR is the first to write | phase 3b |
@@ -1259,6 +1292,7 @@ Each with the recommendation, and the steps it holds.
 | 24 | **How many people, and when?** Is the phone needed there from the start? | Roma's to say. It sizes P2-7, the limits of P2-16, and whether phase 4b starts beside phases 2 and 3 or after | the order |
 | 25 | **The words for §5.5** | "Computer" for the hardware; a host and a machine stay what they are, so a company's computer holds several machines. `GLOSSARY.md` says so in the ADR of phase 2b | `GLOSSARY.md` |
 | 26 | **React Native by Expo or bare; iOS or Android first** | For the phone's ADR; this plan needs neither answer | the phone's ADR |
+| 27 | **How does a client with no UDP reach a machine by iroh?** A browser and a WebView cannot dial it; the desktop's main and the phone's shell can | A spike, as ADR 0081 says: the shell and main dial and hand the page a socket, against a relay's edge that passes TLS unopened. It decides P2-15 | the `cloud` track's first step; P2-15, P4-10 |
 
 ### 9.3 What was not checked
 
