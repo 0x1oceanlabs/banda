@@ -83,7 +83,7 @@ export function SignInHere({
       <DialogContent className="max-h-[85vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Emblem of={emblemOf(away)} />
+            <Emblem of={elsewhereEmblem(away)} />
             Sign {name} in on {on}
           </DialogTitle>
           <DialogDescription>
@@ -127,10 +127,15 @@ async function dropUnsigned(engine: Engine, id: string) {
   }
 }
 
+/** What tells a login elsewhere from another. */
+export function elsewhereKey(one: LoginElsewhere): string {
+  return `${one.harness} ${one.login.id}`
+}
+
 /** What a login elsewhere's emblem is drawn from: its Account's there. */
-export function emblemOf(one: LoginElsewhere): EmblemOf {
+export function elsewhereEmblem(one: LoginElsewhere): EmblemOf {
   return {
-    id: `${one.harness} ${one.login.id}`,
+    id: elsewhereKey(one),
     name: one.name,
     harness: one.harness,
     mark: one.mark,

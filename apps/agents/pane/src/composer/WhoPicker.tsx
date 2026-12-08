@@ -26,7 +26,7 @@ import { Docked } from "../entries/parts/Card"
 import type { Move } from "../thread/moves"
 import { FOOTER_CONTROL } from "./footer"
 import { useAccounts } from "../harnesses"
-import { SignInHere, emblemOf } from "./SignInHere"
+import { SignInHere, elsewhereEmblem, elsewhereKey } from "./SignInHere"
 import type { Who, WhoGroup, WhoRow } from "./who"
 
 export function WhoPicker({
@@ -120,13 +120,13 @@ function AwayGroup({
       <Heading>On other machines</Heading>
       {away.map((one) => (
         <button
-          key={`${one.harness} ${one.login.id}`}
+          key={elsewhereKey(one)}
           type="button"
           className={MENU_BUTTON}
           onClick={() => onPick(one)}
         >
           <span aria-hidden className="contents">
-            <Emblem of={emblemOf(one)} className="opacity-50" />
+            <Emblem of={elsewhereEmblem(one)} className="opacity-50" />
           </span>
           <span className="flex min-w-0 flex-1 items-baseline gap-2 text-muted-foreground">
             <span className="shrink-0">{one.name}</span>

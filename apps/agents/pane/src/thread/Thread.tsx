@@ -79,6 +79,7 @@ import {
   useStatus,
 } from "@banda/ui/hooks/use-status"
 import { heldWords, useMachineOf, waitedName } from "@banda/core/react"
+import { THIS_COMPUTER } from "@banda/ui/lib/outside"
 import { movedArgs, NewThreadBar } from "../composer/NewThread"
 import { WorksIn } from "../composer/WorksIn"
 import { type ThreadArgs, useThreadSession, zoomKey } from "./session"
@@ -890,7 +891,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
                 <WhoPicker
                   who={who}
                   engine={engine}
-                  on={on ?? at?.key ?? "this machine"}
+                  on={on ?? at?.key ?? THIS_COMPUTER}
                   disabled={acting}
                   onPick={choice.pickWho}
                 />
