@@ -22,7 +22,7 @@ use crate::there::{self, Kept};
 use banda_agents::moving::{Carried, Carrier, Stayed, There, Watch};
 use banda_kernel::devices::Devices as _;
 use banda_kernel::{Code, CommandId, Kernel, Named, Participant, PersonId, ProjectId, Refusal};
-use banda_network::Paired;
+use banda_network::{Paired, door_at};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::path::PathBuf;
@@ -87,16 +87,6 @@ impl Guest {
     }
 }
 
-/// The host and port of a door's address, `https://name` or
-/// `https://name:port`.
-fn host_of(door: &str) -> Option<(&str, u16)> {
-    let host = door.strip_prefix("https://")?;
-    match host.split_once(':') {
-        Some((name, port)) => Some((name, port.parse().ok()?)),
-        None => Some((host, 443)),
-    }
-}
-
 /// A TLS connection to `name`, by the system's certificates.
 async fn tls(name: &str, port: u16) -> std::io::Result<Box<dyn Pipe>> {
     // Read once: the machines of a network meet over and over.
@@ -142,7 +132,7 @@ pub(crate) async fn at_doors(
     kept: &Kept,
 ) -> Result<Client, Option<Refusal>> {
     let mut refused = None;
-    for (name, port) in doors.iter().filter_map(|door| host_of(door)) {
+    for (name, port) in doors.iter().filter_map(|door| door_at(door)) {
         let came = async { Some(hello(paired, tls(name, port).await.ok()?, kept).await) };
         match tokio::time::timeout(CONNECTING, came).await {
             Ok(Some(Ok(client))) => return Ok(client),
@@ -210,8 +200,11 @@ impl Reach {
             Err(Some(refusal)) => return Err(Unreached::Refused(refusal)),
             Err(None) => {}
         }
-        let mut tried: Vec<String> = (to.doors.iter().filter_map(|door| host_of(door)))
-            .map(|(name, _)| format!("its door at {name} does not answer"))
+        let mut tried: Vec<String> = (to.doors.iter())
+            .map(|door| match door_at(door) {
+                Some(_) => format!("its door at {door} does not answer"),
+                None => format!("{door} is no door's address"),
+            })
             .collect();
         // Then this machine's own ssh to it, where hosts.toml names it: by
         // the name the device that asked has it under, then by its own.
@@ -531,19 +524,5 @@ mod tests {
             let data = base64::engine::general_purpose::STANDARD.encode(vec![7u8; size]);
             assert_eq!(bytes_of(&data), size as u64, "{size}");
         }
-    }
-
-    #[test]
-    fn a_door_s_address_is_a_host_and_its_port() {
-        assert_eq!(
-            host_of("https://arc.example.ts.net"),
-            Some(("arc.example.ts.net", 443))
-        );
-        assert_eq!(
-            host_of("https://arc.example.ts.net:8443"),
-            Some(("arc.example.ts.net", 8443))
-        );
-        assert_eq!(host_of("http://arc.example.ts.net"), None);
-        assert_eq!(host_of("https://arc:port"), None);
     }
 }
