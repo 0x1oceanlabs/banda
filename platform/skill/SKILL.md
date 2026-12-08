@@ -359,6 +359,10 @@ names.
 | `keys.toml` | the Person's keys, `[binds]`: `"Alt+M" = "column.maximize"`, or `"none"` to free a key; `mod`, the keys held for every Banda key, `"Ctrl+Alt"` where the desktop holds Alt; Ctrl+Alt+Shift+K brings Banda's own back. Bind with `banda keys`: the topic `keys` |
 | `harnesses.toml` | the Harnesses Tasks start with |
 | `machine.toml` | this machine's name and icon, as every window shows it; `banda machine` prints them |
+| `sharing.toml` | what Banda sends to its makers |
+| `terminal.toml` | the terminal's font, echo and cursor |
+| `files.toml` | Files' pinned places, hidden files |
+| `screen.toml` | who sees this machine's screen |
 | `schemas/` | each file's JSON Schema, written by Banda for editors |
 
 ## Accounts

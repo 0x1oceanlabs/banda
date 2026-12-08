@@ -3,8 +3,9 @@
 //! Each file's keys are Rust structs with a doc comment on every key, and
 //! they derive a JSON Schema as well as their parser. The schema is what
 //! the settings Pane draws its rows from, what the skill shows, and what
-//! an editor completes and checks the file with. A new key appears in all
-//! of them, with no list kept by hand.
+//! an editor completes and checks the file with: a new key is in all of
+//! them, with no list kept by hand, and a row in Settings once its struct
+//! marks it the Person's (`x-person`, ADR 0149). README.md has the rest.
 //!
 //! The crate knows no App: the engine hands it each part's files and
 //! window part, from its one list of Apps (ADR 0062, B2), as [`Settings`].

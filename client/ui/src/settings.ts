@@ -3,8 +3,9 @@
  * own and an App its one (`Module.settings`; the window's rule 4). Sections
  * follow what a Person looks for, not the files: a section names its files
  * and the tables of each that it shows, and its rows come from the file's
- * schema, so a new key in Rust shows with no list kept beside it; a row
- * the schema cannot draw well, the section draws itself (decision 4).
+ * schema: the keys marked a Person's (`x-person`, ADR 0149) are rows, the
+ * rest are found by the search and counted in the foot. A row the schema
+ * cannot draw well, the section draws itself (decision 4).
  */
 import type { ComponentType, ReactNode } from "react"
 import type { Engine, ProjectId } from "@banda/contract"

@@ -276,6 +276,24 @@ PR.
     from another family. The page takes it with the look
     (`useLookSound`); until the first look comes, the defaults play.
     Electron lets the page play sound before the first click.
+- **Settings** (`client/web/src/settings/`; ADR 0016, ADR 0149) is a Pane
+  of the window's own over the settings files, which keeps no setting of
+  its own: every value is the look's.
+  - `sections.ts` lists the sections, the Window's own and each App's
+    (`Module.settings`), and groups each section's rows from its files'
+    schemas: a key marked a Person's (`x-person`) is a row, the rest is
+    found by the search and counted in the foot (`More.tsx`).
+  - `Settings.tsx` draws the list, the search and a section's page:
+    `SettingRow` draws a row and finds its own problems, a section's
+    `Body` draws what the schema cannot (Appearance's theme cards, the
+    Settings files' list), and `FileLine.tsx` says whose copy a file is.
+  - A section with a part of the machine's shows the machine picked
+    (`use-shown-machine.ts`). One writer per section,
+    `writerOf` in `machine-settings.ts`, writes a machine's key through
+    its engine as the Person and the rest to this device's files, for its
+    rows and its Body alike.
+  - The words of a row, its title, its about and its options, are the
+    Rust doc comments the schema carries, never typed here again.
 
 - **The page is one build for Banda, Banda Dev and a checkout** (ADR
   0141, decision 5). What a browser or a phone sees of which Banda it is

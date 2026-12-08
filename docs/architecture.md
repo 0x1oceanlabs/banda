@@ -71,9 +71,8 @@ Each part, with its rules, its methods and its ADRs, is in
 | An action from anywhere | `banda act ID` and an Agent's `act` run any action by its id | `platform/keys/engine` |
 | Receipts and outbox | Every command keeps a receipt, and its side effects run in order | `store.rs`, `outbox.rs` |
 
-Every command goes one way, the command path: its session's queue, a
-receipt, the access decision, the module's operation, one transaction,
-the answer, the publish, the outbox.
+Every command goes the command path: its session's queue, a receipt, the access decision,
+the module's operation, one transaction, the answer, the publish, the outbox.
 
 ## Where data lives
 
@@ -228,6 +227,7 @@ allows only falls.
 | The fence makes real namespaces | the fence's tests, CI's `fence` part | [`kernel/README.md`](../kernel/README.md#checks) |
 | A Pane imports only the API, `@banda/ui`, React and its icons | each `apps/*/pane/src/architecture.test.ts` | [`kernel/README.md`](../kernel/README.md#checks) |
 | Only `modules.ts` and the bridge's table name a module's package; nothing more animates a size or a place; ADR 0087's ratchets; who reads `window.banda`; what the core imports; the sidebar's border | `client/web/src/architecture.test.ts`, `client/web/src/sidebar/border.test.ts` | [`client/web/README.md`](../client/web/README.md#checks), [the sidebar's](../client/web/src/sidebar/README.md#checks) |
+| Every key of every settings file has a value and is reached in Settings, drawn by one section or found by the search; what only the Person changes is refused for an Agent | `platform/settings/src/lib.rs`'s tests, `client/web/src/settings/sections.test.ts`, the keys engine's tests | [`platform/settings/README.md`](../platform/settings/README.md#checks) |
 | A colour, corner, type size, shadow, layer or length off Banda UI is refused; a rule with `:has` styles the element that has, no other | `client/web/src/look.test.ts`, `has.test.ts` | [`client/web/README.md`](../client/web/README.md#checks) |
 | Main runs an effect only in `main.ts` and two listed places | `client/desktop/src/architecture.test.ts` | [`client/desktop/README.md`](../client/desktop/README.md#checks) |
 | The adapter says to a Harness what the recordings say; only `acp.rs` speaks ACP, and Agents talk through `talk.rs` alone | the agents engine's replays and `tests/architecture.rs` | [`apps/agents/README.md`](../apps/agents/README.md#checks) |
