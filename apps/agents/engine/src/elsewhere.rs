@@ -133,6 +133,17 @@ pub struct Asker {
     pub answers: Option<TurnId>,
 }
 
+impl From<&Asker> for FromTask {
+    fn from(by: &Asker) -> Self {
+        FromTask {
+            project: by.place.project,
+            thread: by.place.thread,
+            project_name: by.project_name.clone(),
+            title: by.title.clone(),
+        }
+    }
+}
+
 /// What `asked` takes: the message for `thread`, from `asker`, and
 /// whether the Person trusts the Project it comes from.
 #[derive(Clone, Deserialize, Serialize, TS, JsonSchema)]
@@ -704,12 +715,6 @@ fn write(
     };
     let target = Target::Thread(thread);
     let from = Some((opener, by.place.thread));
-    let named = FromTask {
-        project: by.place.project,
-        thread: by.place.thread,
-        project_name: by.project_name.clone(),
-        title: by.title.clone(),
-    };
     let sent = crate::send(
         tx,
         author,
@@ -718,7 +723,7 @@ fn write(
         None,
         false,
         from,
-        Some(named),
+        Some(Box::new(FromTask::from(&by))),
         &Fence::not_built(),
     )?;
     store::keep_asker(tx.sql(), sent.turn, &by)?;
