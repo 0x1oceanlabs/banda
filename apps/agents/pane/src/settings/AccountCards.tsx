@@ -24,6 +24,8 @@ import { useSetup } from "../setup/use-setup"
 import { outOf, usedOf } from "../thread/starts-on"
 import { Meter, type Roles } from "./AccountPage"
 import { MachinesLine } from "./Elsewhere"
+import { SignInLine } from "./SignInLine"
+import type { Said } from "./signins"
 import {
   type Use,
   cardWindows,
@@ -41,6 +43,8 @@ type CardProps = {
   roles: Roles
   /** Where else its login is signed in, as the engine says. */
   machines?: AccountMachines
+  /** What its sign-in needs of the Person, if anything (ADR 0158). */
+  said?: Said
   onOpen: () => void
 }
 
@@ -89,7 +93,7 @@ export function AccountCard(props: CardProps) {
 }
 
 function Reading(props: CardProps) {
-  const { engine, harness, limits, now, use, onOpen } = props
+  const { engine, harness, limits, now, use, said, onOpen } = props
   const read = useAccount(engine, harness.id)
   const who =
     read.state === "ready" ? read.view.account.signed_in_as : undefined
@@ -168,17 +172,27 @@ function Reading(props: CardProps) {
       dim={read.state === "refused" || signedOut || out !== undefined}
     >
       {middle}
-      {!signedOut && read.state !== "refused" && (
-        <p className="flex justify-between gap-2 text-meta text-muted-foreground">
-          {out ? (
-            <span className="text-destructive">
-              Out{out.until === undefined ? "" : ` until ${clock(out.until)}`}
-            </span>
-          ) : (
-            <span>{threadsWords(use?.threads ?? 0)}</span>
-          )}
-          <span>{lastWords(use?.last, now)}</span>
-        </p>
+      {!signedOut && read.state !== "refused" && said ? (
+        <SignInLine
+          engine={engine}
+          account={harness.id}
+          said={said}
+          onSignIn={onOpen}
+        />
+      ) : (
+        !signedOut &&
+        read.state !== "refused" && (
+          <p className="flex justify-between gap-2 text-meta text-muted-foreground">
+            {out ? (
+              <span className="text-destructive">
+                Out{out.until === undefined ? "" : ` until ${clock(out.until)}`}
+              </span>
+            ) : (
+              <span>{threadsWords(use?.threads ?? 0)}</span>
+            )}
+            <span>{lastWords(use?.last, now)}</span>
+          </p>
+        )
       )}
     </Frame>
   )
