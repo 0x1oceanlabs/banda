@@ -34,8 +34,9 @@ pub struct Bring {
 /// Its refusals say what a sender does next:
 /// - `not_found`: no machine of the network that answered has the
 ///   Project, which is final;
-/// - `app_unavailable`: a machine did not answer, so the Project may be
-///   there: it is brought again later;
+/// - `app_unavailable`: a machine did not let this one in, so the
+///   Project may be there: it is brought again later;
+/// - `may_have_run`: it went, and no answer came back: it may have run;
 /// - any other is the receiving machine's own.
 #[async_trait::async_trait]
 pub trait Machines: Send + Sync + 'static {

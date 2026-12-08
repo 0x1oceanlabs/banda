@@ -7,6 +7,7 @@
 //! to it.
 
 use crate::Failure;
+use crate::client::Client;
 use crate::there::Kept;
 use banda_kernel::{CommandId, DeviceId, Refusal};
 use banda_network::{Member, Paired};
@@ -17,6 +18,19 @@ use std::time::Duration;
 /// either way: less than it lets a machine of the network stay.
 const ANSWERING: Duration = Duration::from_secs(30);
 
+/// A session at the doors of `other`, a machine of the network, as this
+/// machine: by its host key, as the device that key makes it, and only
+/// where the door proves the host key the log names. Else what a door
+/// refused it with, or none where no door answered.
+pub async fn at_member(paired: &Paired, other: &Member) -> Result<Client, Option<Refusal>> {
+    let kept = Kept {
+        host_key: other.host_key.clone(),
+        device: DeviceId::of_machine(&paired.host_key_text()),
+        door: 0,
+    };
+    crate::reach::at_doors(paired, &other.doors, &kept).await
+}
+
 /// The doors of the network's machines, come to as this machine.
 pub struct Doors(pub Paired);
 
@@ -24,13 +38,8 @@ pub struct Doors(pub Paired);
 impl banda_network::meeting::Doors for Doors {
     async fn ask(&self, other: &Member, method: &str, params: Value) -> Result<Value, Refusal> {
         let away = || Refusal::app_unavailable("None of that machine's doors answers now.");
-        let kept = Kept {
-            host_key: other.host_key.clone(),
-            device: DeviceId::of_machine(&self.0.host_key_text()),
-            door: 0,
-        };
-        let mut client = (crate::reach::at_doors(&self.0, &other.doors, &kept).await)
-            .map_err(|refused| refused.unwrap_or_else(away))?;
+        let mut client =
+            (at_member(&self.0, other).await).map_err(|refused| refused.unwrap_or_else(away))?;
         let asked = client.ask(method, None, CommandId::new(), params);
         match tokio::time::timeout(ANSWERING, asked).await {
             Ok(Ok(answer)) => Ok(answer),
