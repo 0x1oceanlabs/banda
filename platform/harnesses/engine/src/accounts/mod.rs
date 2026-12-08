@@ -168,7 +168,10 @@ impl Accounts {
 
     /// Changes an entry's name, emblem, or whether it is offered.
     pub fn update_account(&self, change: UpdateAccount) -> Result<HarnessView, Refusal> {
-        self.owning()?.update(change)
+        let updated = self.owning()?.update(change)?;
+        // A new name is said to the network's other machines at once.
+        self.signed.notify_one();
+        Ok(updated)
     }
 
     /// Chooses the account a new Thread starts on, or takes it back.
@@ -352,20 +355,48 @@ impl Accounts {
     }
 
     /// Says this machine's logins in the network's log (ADR 0174): as it
-    /// starts, as a sign-in or an Account changes, and every
-    /// [`LOGINS_AGAIN`], as a sign-in by hand in a terminal tells nothing.
+    /// starts, as a sign-in or an Account changes, as another machine
+    /// says its own, and every [`LOGINS_AGAIN`], as a sign-in by hand in a
+    /// terminal tells nothing. An Account whose login another machine
+    /// named later takes that name and icon (decision 5).
     fn say_logins(&self) {
         let Some(network) = self.network.clone() else {
             return;
         };
         let (harnesses, signed) = (self.harnesses.clone(), self.signed.clone());
-        let mine = self.mine.clone();
+        let (mine, profiles) = (self.mine.clone(), self.profiles.clone());
         tokio::spawn(async move {
             let mut again = tokio::time::interval(LOGINS_AGAIN);
             again.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             again.tick().await;
+            let mut told_by = Some(network.logins());
+            // The names this machine refused, each said once.
+            let mut refused: Vec<network::Mine> = Vec::new();
             loop {
-                let held = network::said(&harnesses.views(), &sign_ins_of(&harnesses).await);
+                let sign_ins = sign_ins_of(&harnesses).await;
+                let accounts = harnesses.views();
+                let named_at = |id: &str| harnesses.find(id).and_then(|one| one.named_at);
+                let held = network::said(&accounts, &sign_ins, |id| named_at(id).unwrap_or(0));
+                let others = network.logins().borrow().clone();
+                for renamed in network::renamed(&accounts, &held, &others) {
+                    let Some(profiles) = profiles.as_ref().filter(|_| !refused.contains(&renamed))
+                    else {
+                        continue;
+                    };
+                    let (account, login) = &renamed;
+                    let icon = network::icon_of(login);
+                    match profiles.take_name(account, &login.name, icon, login.named_at) {
+                        // Said again at once, by its new name.
+                        Ok(true) => signed.notify_one(),
+                        // Named here meanwhile: that is said next.
+                        Ok(false) => {}
+                        Err(refusal) => {
+                            tracing::warn!(%account, why = %refusal.message, "an Account keeps its name here, not the one another machine gave its login");
+                            refused.retain(|(one, _)| one != account);
+                            refused.push(renamed);
+                        }
+                    }
+                }
                 let said = held.iter().map(|(_, login)| login.clone()).collect();
                 if *mine.borrow() != held {
                     mine.send_replace(held);
@@ -377,6 +408,7 @@ impl Accounts {
                 }
                 tokio::select! {
                     () = signed.notified() => {}
+                    () = told(&mut told_by) => {}
                     _ = again.tick() => {}
                 }
             }

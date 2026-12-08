@@ -218,7 +218,7 @@ impl AccountStore for Store {
         )
     }
 
-    fn update(&self, change: &UpdateAccount) -> Result<(), Refusal> {
+    fn update(&self, change: &UpdateAccount, named_at: Option<i64>) -> Result<(), Refusal> {
         let what = "The Account could not be changed";
         let entry = format!("harness.{}", Value::from(change.harness.as_str()));
         // What it names in one write, so that lands whole or not at all.
@@ -231,6 +231,9 @@ impl AccountStore for Store {
         }
         if let Some(colour) = change.colour {
             named.insert("colour", Value::from(i64::from(colour)));
+        }
+        if let Some(at) = named_at {
+            named.insert("named_at", Value::from(at));
         }
         if change.enabled == Some(false) {
             named.insert("enabled", Value::from(false));

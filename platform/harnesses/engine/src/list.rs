@@ -91,6 +91,9 @@ pub struct Harness {
     /// The login it was signed in as, as its entry keeps it (ADR 0158,
     /// decision 1).
     pub login: Option<crate::accounts::Login>,
+    /// When the Person gave it its name and icon, on whichever machine,
+    /// in ms since the epoch, as its entry keeps it (ADR 0174, decision 5).
+    pub named_at: Option<i64>,
     /// The letters of its mark, when its entry names them (decision 9).
     pub mark: Option<String>,
     /// The icon of its emblem, when its entry names one (ADR 0093).
@@ -753,6 +756,11 @@ struct HarnessEntry {
     /// keeps the login its folder holds, and says when the folder holds
     /// another (ADR 0158, decision 1).
     login: Option<crate::accounts::Login>,
+    /// When the Person gave it its name and icon, in ms since the epoch.
+    /// Banda writes it as they name it, here or on another machine that
+    /// holds its login: the last naming is its name on all of them (ADR
+    /// 0174, decision 5).
+    named_at: Option<i64>,
     /// The letters of its mark, one or two: by default the first of its
     /// name, two when another account of its Harness starts the same. The
     /// emblem of a Harness Banda has no icons for shows them.
@@ -863,6 +871,7 @@ impl HarnessEntry {
             kind,
             url: self.url,
             login: self.login,
+            named_at: self.named_at,
             mark: self.mark,
             icon: self.icon,
             colour: self.colour,
@@ -1110,6 +1119,7 @@ pub(crate) fn known() -> Vec<Harness> {
                 kind: AccountKind::default(),
                 url: None,
                 login: None,
+                named_at: None,
                 mark: None,
                 icon: None,
                 colour: None,

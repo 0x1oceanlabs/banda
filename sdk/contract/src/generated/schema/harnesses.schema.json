@@ -93,6 +93,11 @@
           "description": "The login it was signed in as: the vendor's account ID and its\naddress. Banda writes it as a sign-in ends well, or when the Person\nkeeps the login its folder holds, and says when the folder holds\nanother (ADR 0158, decision 1).",
           "$ref": "#/$defs/Login"
         },
+        "named_at": {
+          "description": "When the Person gave it its name and icon, in ms since the epoch.\nBanda writes it as they name it, here or on another machine that\nholds its login: the last naming is its name on all of them (ADR\n0174, decision 5).",
+          "type": "integer",
+          "format": "int64"
+        },
         "mark": {
           "description": "The letters of its mark, one or two: by default the first of its\nname, two when another account of its Harness starts the same. The\nemblem of a Harness Banda has no icons for shows them.",
           "type": "string"

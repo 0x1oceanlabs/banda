@@ -1184,6 +1184,62 @@ fn signed_in_as(logins: &[&str]) -> tempfile::TempDir {
     dir
 }
 
+/// The last name the Person gave a login, on whichever machine, is its
+/// name on every machine that holds it (ADR 0174, decision 5).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_login_renamed_on_one_machine_is_called_so_on_the_others() {
+    let arc = Engine::start_in(signed_in_as(&["work"]));
+    let mac = Engine::start_in(signed_in_as(&["work"]));
+    let call = |engine: &Engine, method: &str, params: Value| {
+        engine.banda(&["call", method, "--params", &params.to_string()])
+    };
+    let admit = json!({ "host_key": mac.host_key(), "name": "m1pro" });
+    let log = call(&arc, "devices.admit", admit);
+    let joined = call(&mac, "devices.join", json!({ "entries": log["ok"] }));
+    let taken = json!({ "entries": joined["ok"]["entries"] });
+    call(&arc, "devices.take", taken);
+    // Each machine reads the other's log, as the network carries it.
+    let carry = || {
+        for (from, to) in [(&arc, &mac), (&mac, &arc)] {
+            let log = from.banda(&["call", "devices.log"]);
+            call(to, "devices.take", json!({ "entries": log["ok"] }));
+        }
+    };
+    let called = |engine: &Engine| {
+        let listed = call(engine, "harnesses.accounts", json!({}));
+        let work = (listed["ok"]["accounts"].as_array().into_iter().flatten())
+            .find(|one| one["id"] == "claude-work")
+            .cloned()
+            .unwrap_or_default();
+        (work["name"].clone(), work["icon"].clone())
+    };
+    let both = |name: &str, icon: Value| {
+        let wanted = (json!(name), icon);
+        let met = common::wait_for(Duration::from_secs(15), || {
+            carry();
+            (called(&arc) == wanted && called(&mac) == wanted).then_some(())
+        });
+        let (arc, mac) = (called(&arc), called(&mac));
+        assert!(met.is_some(), "{name}: arc says {arc:?}, the Mac {mac:?}");
+    };
+    let rename = |engine: &Engine, change: Value| {
+        let renamed = call(engine, "harnesses.update_account", change);
+        assert!(renamed["ok"].is_object(), "{renamed}");
+    };
+
+    // The Mac names it, with an icon: arc calls it so too.
+    rename(
+        &mac,
+        json!({ "harness": "claude-work", "name": "Ours", "icon": "team" }),
+    );
+    both("Ours", json!("team"));
+    // Each names it apart before it hears the other: the later wins, on
+    // both.
+    rename(&mac, json!({ "harness": "claude-work", "name": "First" }));
+    rename(&arc, json!({ "harness": "claude-work", "name": "Second" }));
+    both("Second", json!("team"));
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_machine_answers_the_logins_its_networks_other_machines_hold_and_it_lacks() {
     let arc = Engine::start_in(signed_in_as(&["work"]));

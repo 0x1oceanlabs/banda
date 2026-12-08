@@ -44,7 +44,11 @@ PR.
   for each Account with a plan's login, the other machines signed in as
   it and those that are not: Settings draws both, a line under an
   account's card and a card for each login elsewhere
-  (`apps/agents/pane/src/settings/Elsewhere.tsx`).
+  (`apps/agents/pane/src/settings/Elsewhere.tsx`). A login has one name
+  and icon on every machine that holds it, the last the Person gave it
+  (decision 5): an entry keeps when it was named, `named_at`, which the
+  one door that renames it writes, and an Account another machine named
+  later takes that name, icon and time here.
 - **An Account changes through one door, on its own machine** (ADR 0108).
   `harnesses.connect_account`, `update_account` (a name, an emblem, whether
   it is offered) and `set_start` (the default and the fallback) are
