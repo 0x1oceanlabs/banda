@@ -386,6 +386,9 @@ pub(crate) struct Reached {
     pub _reached: tokio::sync::OwnedRwLockReadGuard<()>,
 }
 
-pub(crate) fn no_project() -> Refusal {
+/// Why a call for a Project this machine does not have is refused. What
+/// brings a command to the network's machines in turn reads it as "not
+/// here", and goes on to the next ([`Machines`](crate::Machines)).
+pub fn no_project() -> Refusal {
     Refusal::not_found("There is no such Project on this computer.")
 }

@@ -15,7 +15,7 @@ use crate::Failure;
 use crate::places::{self, Places};
 use banda_kernel::api::{ClientFrame, EngineFrame};
 use banda_kernel::{
-    Code, CommandId, ENGINE_VARIABLE, Event, EventFilter, PROTOCOL, ProjectId, Refusal,
+    Bring, Code, CommandId, ENGINE_VARIABLE, Event, EventFilter, PROTOCOL, ProjectId, Refusal,
     TOKEN_VARIABLE,
 };
 use futures::{SinkExt, StreamExt};
@@ -438,6 +438,27 @@ impl Client {
             params,
         };
         self.send(&frame).await.map(|()| id)
+    }
+
+    /// Brings one command to the engine it speaks to, as one a Project of
+    /// this machine delivers to a Project of that one (ADR 0166, decision
+    /// 6), and waits for its answer. That engine takes it only from a
+    /// machine of the Person's network, and runs it once under its
+    /// command, however often it is brought.
+    pub async fn bring(&mut self, bring: &Bring) -> Result<Value, Failure> {
+        let id = self.next_id();
+        let frame = ClientFrame::Call {
+            id,
+            method: bring.method.clone(),
+            project: Some(bring.to),
+            copy: None,
+            command: Some(bring.command),
+            not_after: None,
+            carried: Some(bring.carried),
+            params: bring.params.clone(),
+        };
+        self.send(&frame).await?;
+        self.answered(id).await
     }
 
     /// The Copy a call of `method` names: the one asked for, else the

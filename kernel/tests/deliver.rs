@@ -240,3 +240,97 @@ async fn a_call_reads_in_another_project_of_its_person_with_no_receipt() {
     }
     assert!(mail.taken.lock().unwrap().is_empty());
 }
+
+/// What a road was asked to bring: the Project it is for, and the machine
+/// it was last heard from.
+type Brought = (ProjectId, Option<banda_kernel::DeviceId>);
+
+/// The road between two kernels of one test: what one brings runs in
+/// the other, as a machine of the network that came to its door by the
+/// device `as_device`. It keeps what it was asked to bring.
+struct Road {
+    to: Arc<Kernel>,
+    owner: PersonId,
+    nowhere: ProjectId,
+    as_device: banda_kernel::DeviceId,
+    brought: Arc<Mutex<Vec<Brought>>>,
+}
+
+#[async_trait::async_trait]
+impl banda_kernel::Machines for Road {
+    async fn bring(&self, bring: banda_kernel::Bring) -> Result<Value, Refusal> {
+        self.brought.lock().unwrap().push((bring.to, bring.at));
+        let caller = banda_kernel::Caller {
+            network: true,
+            carried: Some(bring.carried),
+            ..banda_kernel::Caller::from(Participant::Person(self.owner))
+                .on(self.as_device)
+                .as_guest(self.nowhere)
+        };
+        let answer = self.to.answer_in(
+            caller,
+            &bring.method,
+            Some(bring.to),
+            None,
+            Some(bring.command),
+            None,
+            bring.params,
+        );
+        answer.await.map(|answer| answer.value)
+    }
+}
+
+#[tokio::test]
+async fn a_command_for_a_project_of_another_machine_goes_by_the_road_and_its_answer_back_to_it() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (owner, agent) = (PersonId::new(), AgentId::new());
+    let (mail_arc, mail_mac) = (Mail::default(), Mail::default());
+    let on_arc = open(arc.path(), owner, &mail_arc).await;
+    let on_mac = open(mac.path(), owner, &mail_mac).await;
+    let here = create(&on_arc, owner, "here").await;
+    let there = create(&on_mac, owner, "there").await;
+    let (arc_device, mac_device) = (banda_kernel::DeviceId::new(), banda_kernel::DeviceId::new());
+    let road = |to: &Arc<Kernel>, as_device| Road {
+        to: to.clone(),
+        owner,
+        nowhere: ProjectId::new(),
+        as_device,
+        brought: Default::default(),
+    };
+    let (to_mac, to_arc) = (road(&on_mac, arc_device), road(&on_arc, mac_device));
+    let (went, came) = (to_mac.brought.clone(), to_arc.brought.clone());
+    on_arc.reaches(Arc::new(to_mac));
+    on_mac.reaches(Arc::new(to_arc));
+
+    // arc has no such Project: an Agent's command goes by the road, and
+    // runs on the Mac as that Agent's, from arc's Project, once.
+    let id = CommandId::new();
+    let params = json!({ "to": there.id, "id": id, "text": "hello" });
+    assert_eq!(
+        send(&on_arc, agent, &here, params.clone()).await,
+        Ok(json!(1))
+    );
+    assert_eq!(send(&on_arc, agent, &here, params).await, Ok(json!(1)));
+    assert_eq!(
+        *mail_mac.taken.lock().unwrap(),
+        vec![json!({
+            "text": "hello",
+            "from": here.id,
+            "here": there.id,
+            "author": Participant::Agent(agent),
+        })]
+    );
+    // Where it is was not known: no machine was named.
+    assert_eq!(went.lock().unwrap()[0], (there.id, None));
+
+    // What the Mac's Project answers goes to the machine it came from.
+    let back = json!({ "to": here.id, "id": CommandId::new(), "text": "hi" });
+    assert_eq!(send(&on_mac, agent, &there, back).await, Ok(json!(1)));
+    assert_eq!(*came.lock().unwrap(), vec![(here.id, Some(arc_device))]);
+    assert_eq!(mail_arc.taken.lock().unwrap()[0]["from"], json!(there.id));
+
+    // A Person's word goes to no other machine: there is no such Project.
+    let person = json!({ "to": there.id, "id": CommandId::new(), "text": "x", "as": owner });
+    let refused = send(&on_arc, agent, &here, person).await.unwrap_err();
+    assert_eq!(refused.code, banda_kernel::Code::NotFound, "{refused:?}");
+}
