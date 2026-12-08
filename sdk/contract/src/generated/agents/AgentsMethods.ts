@@ -488,8 +488,9 @@ unarchive: CommandMethod<OneThread, null>,
  * Deletes a Thread for good, as its Person asks from Archive (ADR
  * 0098, decision 14): its messages, turns and marks leave the
  * Project, and every list drops it. The Project's log keeps what
- * it said, as after a rewind. A Thread at work, one that asks,
- * or one moving to another Project, is refused. A Person deletes a Thread, and an Agent of a trusted
+ * it said, as after a rewind. A Thread not in Archive, one at
+ * work, one that asks, or one moving to another Project, is
+ * refused. A Person deletes a Thread, and an Agent of a trusted
  * Project does as they do (ADR 0162). Its Copy (ADR 0145)
  * goes with it when no other Task works there and nothing would
  * be lost; one with work that is nowhere else stays, a folder
