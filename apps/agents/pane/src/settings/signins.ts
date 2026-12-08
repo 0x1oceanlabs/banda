@@ -6,7 +6,7 @@
  * with "Renew sign-ins". Pure, so plain tests cover it.
  */
 import type { AccountSignIn, HarnessView } from "@banda/contract/harnesses"
-import { dayOf } from "@banda/core"
+import { dayOf } from "@banda/core/react"
 
 const DAY = 24 * 60 * 60 * 1000
 
