@@ -73,8 +73,9 @@ pub trait AccountStore: Send + Sync {
         Err(Refusal::conflict("Account removal is not configured."))
     }
     fn save(&self, account: &ConnectedAccount) -> Result<(), Refusal>;
-    /// Writes what `change` names of its entry.
-    fn update(&self, _change: &UpdateAccount) -> Result<(), Refusal> {
+    /// Writes what `change` names of its entry, and with it when it was
+    /// named, where the change names it anew (ADR 0174, decision 5).
+    fn update(&self, _change: &UpdateAccount, _named_at: Option<i64>) -> Result<(), Refusal> {
         Err(Refusal::conflict("Changing an Account is not configured."))
     }
     /// Writes the login `harness` was signed in as (ADR 0158, decision 1).

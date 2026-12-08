@@ -41,18 +41,31 @@ logins go in the network's log, which the machines share already (ADR
    Accounts (ADR 0158, decision 4) say the same logins twice, which
    nothing reads as a conflict.
 
-## Not decided here
-
-- A login's name and emblem going to the machines that have it (ADR
-  0167, decision 1, step 7): the entry carries them, and the rule for
-  two machines that name one login apart comes with that step.
+5. **The last name wins.** A login has one name and icon on every
+   machine that holds it (ADR 0167, decision 1): the last the Person
+   gave it, on whichever machine. An Account's entry in `harnesses.toml`
+   keeps when it was named, `named_at`, written by the one door that
+   renames it; the log's entry says it for each login; and a machine
+   whose Account another named later takes that name, icon and time. A
+   naming is later than any the Account had or took, whatever its
+   machine's clock says. An Account never named on purpose keeps no
+   time: it takes the name the network has, and none follows it. The
+   letters and the colour of the emblem stay each machine's own, as they
+   follow from its other Accounts. A name another Account has on a
+   machine already is not taken there. (Roma's choice, 2026-12-08: the
+   latest wins, over each machine keeping its own.)
 
 ## Consequences
 
 - The picker and Settings read one answer, of one machine, for every
   machine's logins.
-- The network's log grows by an entry each time a machine's logins
-  change: sign-ins that renew change nothing.
+- The network's log grows by an entry each time a machine's logins or
+  their names change: sign-ins that renew change nothing.
+- Two machines that name one login apart before either hears the other
+  keep the name of the clock that says later, which may not be the
+  last: the Person names it again, and that one holds.
+- A name changed by hand in `harnesses.toml` is this machine's alone
+  until the Person names the Account in Banda.
 - A machine that is not in the network yet, reached over ssh only, says
   no logins until it joins.
 

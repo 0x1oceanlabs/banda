@@ -528,8 +528,8 @@ impl Paired {
     pub fn say_logins(&self, logins: Vec<SaidLogin>) -> Result<(), Refusal> {
         let logins = log::logins_said(logins);
         *self.0.logins.lock().unwrap() = Some(logins.clone());
-        // Only who is signed in is written again: a new name or colour
-        // waits for the next sign-in, and fills no room.
+        // Only who is signed in and what each is called is written again:
+        // new letters or a colour wait for the next, and fill no room.
         let who = log::who(&logins);
         let differs = |one: &log::Host| log::who(&one.logins) != who;
         let does = log::Does::Logins {
@@ -3172,6 +3172,7 @@ mod tests {
             mark: id[..1].to_uppercase(),
             icon: None,
             colour: 1,
+            named_at: 0,
         };
         // None held is what the log says already.
         let had = arc.entries().len();
@@ -3184,15 +3185,23 @@ mod tests {
         assert!(held.has_changed().unwrap());
         assert_eq!(arc.logins().borrow()[0].logins, [login("work")]);
         assert!(arc.logins().borrow()[0].here);
-        // A new name is no new login: told here at once, written with the
-        // next sign-in.
+        // New letters or a colour are no news: told here at once, written
+        // with the next change. A new name is said (decision 5).
+        let drawn = SaidLogin {
+            colour: 3,
+            ..login("work")
+        };
+        arc.say_logins(vec![drawn.clone()]).unwrap();
+        assert_eq!(arc.entries().len(), had + 1, "nothing written");
+        assert_eq!(arc.logins().borrow()[0].logins, [drawn]);
         let renamed = SaidLogin {
             name: "Work".to_owned(),
+            named_at: 5,
             ..login("work")
         };
         arc.say_logins(vec![renamed.clone()]).unwrap();
-        assert_eq!(arc.entries().len(), had + 1, "nothing written");
-        assert_eq!(arc.logins().borrow()[0].logins, [renamed]);
+        assert_eq!(arc.entries().len(), had + 2, "a name is said");
+        arc.say_logins(vec![login("work")]).unwrap();
 
         // The Mac joins arc's network and says what it holds there as it
         // joins; arc reads it by the name it admitted the Mac by.

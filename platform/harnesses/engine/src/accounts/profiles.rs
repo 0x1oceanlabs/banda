@@ -23,17 +23,55 @@ pub(super) struct Profiles {
 
 impl Profiles {
     /// Changes what `change` names of its entry, and says how it is now.
+    /// A new name or icon is named now, later than any it had or took
+    /// from another machine, whatever this one's clock says.
     pub fn update(&self, change: UpdateAccount) -> Result<HarnessView, Refusal> {
         let _writing = self.lock()?;
-        self.listed(&change.harness)?;
+        let was = self.listed(&change.harness)?;
         if let Some(name) = &change.name {
             check_name(name)?;
         }
         if let Some(colour) = change.colour {
             check_colour(colour)?;
         }
-        self.store.update(&change)?;
+        let renamed = (change.name.as_deref()).is_some_and(|name| name.trim() != was.name)
+            || change.icon.is_some_and(|icon| Some(icon) != was.icon);
+        let named_at =
+            renamed.then(|| banda_kernel::now_ms().max(self.named_at(&change.harness) + 1));
+        self.store.update(&change, named_at)?;
         self.listed(&change.harness)
+    }
+
+    /// Gives `harness` the name and icon another machine gave its login
+    /// at `named_at` (ADR 0174, decision 5), unless it was named later
+    /// here since: whether it took them.
+    pub fn take_name(
+        &self,
+        harness: &str,
+        name: &str,
+        icon: Option<crate::model::Icon>,
+        named_at: i64,
+    ) -> Result<bool, Refusal> {
+        let _writing = self.lock()?;
+        self.listed(harness)?;
+        if self.named_at(harness) > named_at {
+            return Ok(false);
+        }
+        check_name(name)?;
+        let change = UpdateAccount {
+            harness: harness.to_owned(),
+            name: Some(name.to_owned()),
+            icon,
+            colour: None,
+            enabled: None,
+        };
+        self.store.update(&change, Some(named_at))?;
+        Ok(true)
+    }
+
+    /// When `id` was named: 0 for one never named on purpose.
+    fn named_at(&self, id: &str) -> i64 {
+        (self.harnesses.find(id).and_then(|entry| entry.named_at)).unwrap_or(0)
     }
 
     /// Keeps `login` as the one `harness` was signed in as.
@@ -515,6 +553,27 @@ mod tests {
             std::fs::write(path, toml::to_string(&document).unwrap())
                 .map_err(|e| Refusal::invalid(e.to_string()))
         }
+        fn update(&self, change: &UpdateAccount, named_at: Option<i64>) -> Result<(), Refusal> {
+            let path = self.0.join("harnesses.toml");
+            let text = std::fs::read_to_string(&path).unwrap();
+            let mut document: toml::Value = toml::from_str(&text).unwrap();
+            let entries = document["harness"].as_array_mut().unwrap();
+            let entry = (entries.iter_mut())
+                .find(|one| one["id"].as_str() == Some(&change.harness))
+                .and_then(toml::Value::as_table_mut)
+                .unwrap();
+            if let Some(name) = &change.name {
+                entry.insert("name".into(), name.as_str().into());
+            }
+            if let Some(icon) = change.icon {
+                entry.insert("icon".into(), icon.word().into());
+            }
+            if let Some(at) = named_at {
+                entry.insert("named_at".into(), at.into());
+            }
+            std::fs::write(path, toml::to_string(&document).unwrap())
+                .map_err(|e| Refusal::invalid(e.to_string()))
+        }
     }
 
     fn accounts(root: &Path) -> Profiles {
@@ -538,6 +597,49 @@ mod tests {
             kind: None,
             folder: folder.map(|p| p.to_string_lossy().into_owned()),
         }
+    }
+
+    #[test]
+    fn an_account_keeps_when_it_was_named_and_takes_only_a_later_name() {
+        use crate::model::Icon;
+        let root = tempfile::tempdir().unwrap();
+        let accounts = accounts(root.path());
+        accounts.connect(add("work", None)).unwrap();
+        let named_at = || accounts.named_at("work");
+        let rename = |name: Option<&str>, icon: Option<Icon>, colour: Option<u8>| {
+            let change = UpdateAccount {
+                harness: "work".into(),
+                name: name.map(str::to_owned),
+                icon,
+                colour,
+                enabled: None,
+            };
+            accounts.update(change).unwrap().name
+        };
+        assert_eq!(named_at(), 0, "never named on purpose");
+        // Its own name again, or a colour, names nothing.
+        rename(Some("Work"), None, Some(2));
+        assert_eq!(named_at(), 0);
+        // A name another machine gave it comes with that machine's time,
+        // here a clock far ahead of this one's.
+        let ahead = banda_kernel::now_ms() + 600_000;
+        assert!(
+            accounts
+                .take_name("work", "Theirs", Some(Icon::Team), ahead)
+                .unwrap()
+        );
+        assert_eq!(accounts.listed("work").unwrap().name, "Theirs");
+        assert_eq!(accounts.listed("work").unwrap().icon, Some(Icon::Team));
+        assert_eq!(named_at(), ahead);
+        // Named here after it, it is later still, whatever the clock; and
+        // the name it took before comes back no more.
+        assert_eq!(rename(Some("Mine"), None, None), "Mine");
+        assert_eq!(named_at(), ahead + 1);
+        assert!(!accounts.take_name("work", "Theirs", None, ahead).unwrap());
+        assert_eq!(accounts.listed("work").unwrap().name, "Mine");
+        // An icon alone is a naming too.
+        rename(None, Some(Icon::Client), None);
+        assert_eq!(named_at(), ahead + 2);
     }
 
     #[test]

@@ -107,7 +107,7 @@ this machine; the page this machine serves may connect to those doors.
 
 A machine says the logins its Harnesses hold in the log too, an entry
 `logins` (ADR 0174): who, at which Harness, and what its Account is
-called and drawn as, never a token, a folder or an end. The harnesses
+called and drawn as and when it was named, never a token, a folder or an end. The harnesses
 module says them through `Paired::say_logins`, written as the doors are,
 and reads every machine's through `Paired::logins`; this module only
 keeps them.

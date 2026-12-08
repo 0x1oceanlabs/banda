@@ -87,6 +87,12 @@ pub struct SaidLogin {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
     pub colour: u8,
+    /// When the Person gave it this name and icon, in ms since the epoch,
+    /// on whichever machine they did: the latest is its name on every
+    /// machine (ADR 0174, decision 5). 0 for one never named on purpose,
+    /// which is no machine's to follow.
+    #[serde(default)]
+    pub named_at: i64,
 }
 
 /// The most logins a machine says: more are not read.
@@ -113,11 +119,19 @@ pub(crate) fn logins_said(logins: Vec<SaidLogin>) -> Vec<SaidLogin> {
     said
 }
 
-/// Who `logins` are, apart from what their Accounts are called and drawn
-/// as: what makes a machine say its logins again.
-pub(crate) fn who(logins: &[SaidLogin]) -> Vec<(&str, &str, Option<&str>)> {
+/// A login's Harness, ID and address.
+type Who<'a> = (&'a str, &'a str, Option<&'a str>);
+
+/// What makes a machine say its logins again: who they are, and what the
+/// Person called each and when (ADR 0174, decision 5). The letters and
+/// the colour follow from the machine's other Accounts, and say nothing
+/// anew by themselves.
+pub(crate) fn who(logins: &[SaidLogin]) -> Vec<(Who<'_>, &str, Option<&str>, i64)> {
     let mut who: Vec<_> = (logins.iter())
-        .map(|one| (&*one.harness, &*one.id, one.email.as_deref()))
+        .map(|one| {
+            let login = (&*one.harness, &*one.id, one.email.as_deref());
+            (login, &*one.name, one.icon.as_deref(), one.named_at)
+        })
         .collect();
     who.sort();
     who
@@ -905,6 +919,7 @@ mod tests {
             mark: "C".to_owned(),
             icon: None,
             colour: 0,
+            named_at: 0,
         };
         let logins = |ids: std::ops::Range<usize>| Does::Logins {
             logins: ids.map(login).collect(),
