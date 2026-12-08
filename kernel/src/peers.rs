@@ -8,6 +8,7 @@
 use crate::{Carried, CommandId, ProjectId, Refusal};
 use serde_json::Value;
 use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 
 /// One command for a Project of another machine.
 pub struct Bring {
@@ -22,6 +23,15 @@ pub struct Bring {
     pub carried: Carried,
     pub params: Value,
 }
+
+/// How long a machine has to be come to and to answer a read of all its
+/// Projects ([`Machines::gather`]): no read waits longer for one, as an
+/// Agent waits for it.
+pub const GATHERING: Duration = Duration::from_secs(5);
+
+/// How long each Project of a machine has to answer such a read, within
+/// [`GATHERING`]: one slow Project keeps the others' answers from none.
+pub(crate) const EACH_READS: Duration = Duration::from_secs(3);
 
 /// One read of every Project of the Person's other machines: `method`,
 /// a call, by its whole name, as the Agent of `carried` makes it (ADR

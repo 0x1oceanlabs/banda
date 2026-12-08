@@ -7672,6 +7672,31 @@ struct Road {
     cut: Arc<AtomicBool>,
 }
 
+impl Road {
+    /// Comes to the other kernel's door as a machine of the network, and
+    /// calls `method` there, carried from `carried`.
+    async fn door(
+        &self,
+        method: &str,
+        to: Option<ProjectId>,
+        command: Option<CommandId>,
+        carried: banda_kernel::Carried,
+        params: Value,
+    ) -> Result<Value, banda_kernel::Refusal> {
+        let caller = Caller {
+            network: true,
+            carried: Some(carried),
+            ..Caller::from(Participant::Person(self.owner))
+                .on(self.as_device)
+                .as_guest(ProjectId::new())
+        };
+        let answer = self
+            .to
+            .answer_in(caller, method, to, None, command, None, params);
+        answer.await.map(|answer| answer.value)
+    }
+}
+
 #[async_trait::async_trait]
 impl banda_kernel::Machines for Road {
     async fn bring(&self, bring: banda_kernel::Bring) -> Result<Value, banda_kernel::Refusal> {
@@ -7679,23 +7704,8 @@ impl banda_kernel::Machines for Road {
             return Err(banda_kernel::machine_away());
         }
         let cut = self.cut.swap(false, SeqCst);
-        let caller = Caller {
-            network: true,
-            carried: Some(bring.carried),
-            ..Caller::from(Participant::Person(self.owner))
-                .on(self.as_device)
-                .as_guest(ProjectId::new())
-        };
-        let answer = self.to.answer_in(
-            caller,
-            &bring.method,
-            Some(bring.to),
-            None,
-            Some(bring.command),
-            None,
-            bring.params,
-        );
-        let answer = answer.await.map(|answer| answer.value);
+        let (to, command) = (Some(bring.to), Some(bring.command));
+        let answer = (self.door(&bring.method, to, command, bring.carried, bring.params)).await;
         match cut {
             true => Err(banda_kernel::Refusal::may_have_run("The answer was lost.")),
             false => answer,
@@ -7706,23 +7716,8 @@ impl banda_kernel::Machines for Road {
         if self.away.load(SeqCst) {
             return Vec::new();
         }
-        let caller = Caller {
-            network: true,
-            carried: Some(gather.carried),
-            ..Caller::from(Participant::Person(self.owner))
-                .on(self.as_device)
-                .as_guest(ProjectId::new())
-        };
-        let answer = (self.to).answer_in(
-            caller,
-            &gather.method,
-            None,
-            None,
-            None,
-            None,
-            gather.params,
-        );
-        match answer.await.map(|answer| answer.value) {
+        let read = self.door(&gather.method, None, None, gather.carried, gather.params);
+        match read.await {
             Ok(Value::Array(read)) => read,
             _ => Vec::new(),
         }

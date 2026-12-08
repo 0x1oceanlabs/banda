@@ -260,47 +260,42 @@ struct Road {
     brought: Arc<Mutex<Vec<ProjectId>>>,
 }
 
+impl Road {
+    /// Comes to the other kernel's door as a machine of the network, and
+    /// calls `method` there, carried from `carried`.
+    async fn door(
+        &self,
+        method: &str,
+        to: Option<ProjectId>,
+        command: Option<CommandId>,
+        carried: banda_kernel::Carried,
+        params: Value,
+    ) -> Result<Value, Refusal> {
+        let caller = banda_kernel::Caller {
+            network: true,
+            carried: Some(carried),
+            ..banda_kernel::Caller::from(Participant::Person(self.owner))
+                .on(self.as_device)
+                .as_guest(self.nowhere)
+        };
+        let answer = self
+            .to
+            .answer_in(caller, method, to, None, command, None, params);
+        answer.await.map(|answer| answer.value)
+    }
+}
+
 #[async_trait::async_trait]
 impl banda_kernel::Machines for Road {
     async fn bring(&self, bring: banda_kernel::Bring) -> Result<Value, Refusal> {
         self.brought.lock().unwrap().push(bring.to);
-        let caller = banda_kernel::Caller {
-            network: true,
-            carried: Some(bring.carried),
-            ..banda_kernel::Caller::from(Participant::Person(self.owner))
-                .on(self.as_device)
-                .as_guest(self.nowhere)
-        };
-        let answer = self.to.answer_in(
-            caller,
-            &bring.method,
-            Some(bring.to),
-            None,
-            Some(bring.command),
-            None,
-            bring.params,
-        );
-        answer.await.map(|answer| answer.value)
+        let (to, command) = (Some(bring.to), Some(bring.command));
+        (self.door(&bring.method, to, command, bring.carried, bring.params)).await
     }
 
     async fn gather(&self, gather: banda_kernel::Gather) -> Vec<Value> {
-        let caller = banda_kernel::Caller {
-            network: true,
-            carried: Some(gather.carried),
-            ..banda_kernel::Caller::from(Participant::Person(self.owner))
-                .on(self.as_device)
-                .as_guest(self.nowhere)
-        };
-        let answer = (self.to).answer_in(
-            caller,
-            &gather.method,
-            None,
-            None,
-            None,
-            None,
-            gather.params,
-        );
-        match answer.await.map(|answer| answer.value) {
+        let read = self.door(&gather.method, None, None, gather.carried, gather.params);
+        match read.await {
             Ok(Value::Array(read)) => read,
             _ => Vec::new(),
         }

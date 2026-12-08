@@ -892,7 +892,9 @@ pub async fn unpack(
         true => notice_across(
             (
                 &from.name,
-                from_machine.as_deref().unwrap_or("another machine"),
+                from_machine
+                    .as_deref()
+                    .unwrap_or(crate::rules::message::ANOTHER),
                 Path::new(&from.folder),
             ),
             (on.as_deref().unwrap_or("this machine"), &works_in),

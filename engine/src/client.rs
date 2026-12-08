@@ -446,32 +446,28 @@ impl Client {
     /// machine of the Person's network, and runs it once under its
     /// command, however often it is brought.
     pub async fn bring(&mut self, bring: &Bring) -> Result<Value, Failure> {
-        let Bring {
-            to,
-            method,
-            command,
-            carried,
-            params,
-        } = bring;
-        let carry = (Some(*to), Some(*command), *carried);
-        self.carry(method, carry, params.clone()).await
+        let (to, command) = (Some(bring.to), Some(bring.command));
+        let params = bring.params.clone();
+        (self.carry(&bring.method, to, command, bring.carried, params)).await
     }
 
     /// Reads at the engine it speaks to, as a Project of this machine
     /// reads every Project of that one (ADR 0166, decision 4): what each
     /// answered.
     pub async fn gather(&mut self, gather: &Gather) -> Result<Value, Failure> {
-        let carry = (None, None, gather.carried);
-        self.carry(&gather.method, carry, gather.params.clone())
-            .await
+        let params = gather.params.clone();
+        (self.carry(&gather.method, None, None, gather.carried, params)).await
     }
 
     /// Sends `method` as carried from a Project of this machine, for the
-    /// Project and under the command it names, and waits for its answer.
+    /// Project `project` and under the command `command` it names, and
+    /// waits for its answer.
     async fn carry(
         &mut self,
         method: &str,
-        (project, command, carried): (Option<ProjectId>, Option<CommandId>, Carried),
+        project: Option<ProjectId>,
+        command: Option<CommandId>,
+        carried: Carried,
         params: Value,
     ) -> Result<Value, Failure> {
         let id = self.next_id();

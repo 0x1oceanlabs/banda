@@ -178,11 +178,6 @@ fn named<'a>(module: &dyn Module, method: &'a str, rest: &str) -> std::borrow::C
     }
 }
 
-/// How long each Project has to answer a read another machine of the
-/// network makes of them all ([`Kernel::carried_read`]), within the time
-/// that machine waits.
-const CARRIED_READ: std::time::Duration = std::time::Duration::from_secs(3);
-
 /// A command another machine of the network brings ([`Kernel::carried`]):
 /// the `machine` whose key opened the session, what its frame said it
 /// carries, the Project it is for, its ID, and its time.
@@ -367,37 +362,20 @@ impl Kernel {
         if carried.from == to {
             return Err(Refusal::invalid("That is the Project it comes from."));
         }
-        // The Project first: a machine that has none says so, whatever
-        // the method, and the sender asks the next. Held without
-        // waiting, as between two Projects of one machine: the sender
-        // holds its own while it waits for this, and two that deliver
-        // to each other while both change would each wait for the other.
-        let reached = crate::kernel::reach(&self.projects, to, false).await?;
-        // By the module's name now, as any call: one named by an id it
-        // had before is the same method, and a name no module has is no
-        // method, which is final.
-        let (module, rest, _) = self.method(method)?;
-        let coming = Coming {
-            from: carried.from,
-            machine: Some(machine),
-            module: module.name(),
-            method: rest,
-            author: Participant::Agent(carried.author),
-            params: &params,
-            command: Some(command),
-        };
-        let arrival = arrive(self.projects.clone(), reached, coming)?;
+        let from = (machine, carried);
+        let (arrival, rest) =
+            (self.carried_arrival(from, to, method, &params, Some(command))).await?;
         // One past its time is refused before it runs; brought again
         // after it ran, it gets its answer all the same (ADR 0105).
         arrival.run(rest, params, in_time(not_after)).await
     }
 
     /// Answers `method`, a call the Project `carried.from` of `machine`
-    /// makes of every Project of this machine its Person has, as one of
+    /// makes of every open Project of this machine, as one of
     /// this machine reads them (ADR 0166, decision 4; [`ModuleProject::read_on_machines`]):
-    /// each by its module, only a call it says arrives so, by the
-    /// Agent's rights there with no trust, walled there. One that refuses,
-    /// or moves now, gives nothing. A name no module has is no method.
+    /// by the way of [`Kernel::carried`], under no receipt. One that
+    /// refuses, moves now, or does not answer in time gives nothing. A name
+    /// no module has is no method.
     ///
     /// [`ModuleProject::read_on_machines`]: crate::ModuleProject::read_on_machines
     async fn carried_read(
@@ -407,38 +385,54 @@ impl Kernel {
         method: &str,
         params: Value,
     ) -> Result<Vec<Value>, Refusal> {
-        let (module, rest, _) = self.method(method)?;
-        let module = module.name();
-        let ids: Vec<ProjectId> = (self.projects.read().await.values())
-            .filter_map(|entry| match entry {
-                crate::kernel::Entry::Open(project) if project.owner() == self.owner => {
-                    Some(project.id())
-                }
-                _ => None,
-            })
-            .filter(|id| *id != carried.from)
-            .collect();
-        let read = |to: ProjectId| {
+        self.method(method)?;
+        let owned = crate::project::open_projects(&self.projects, None).await;
+        let read = |(to, _): (ProjectId, String)| {
             let params = params.clone();
             async move {
-                let reached = crate::kernel::reach(&self.projects, to, false).await?;
-                let coming = Coming {
-                    from: carried.from,
-                    machine: Some(machine),
-                    module,
-                    method: rest,
-                    author: Participant::Agent(carried.author),
-                    params: &params,
-                    command: None,
-                };
-                let arrival = arrive(self.projects.clone(), reached, coming)?;
-                let read = arrival.read(rest, params.clone());
-                // One slow Project keeps the others' answers from none.
-                (tokio::time::timeout(CARRIED_READ, read).await).map_err(|_| Refusal::internal())?
+                let from = (machine, carried);
+                let (arrival, rest) =
+                    (self.carried_arrival(from, to, method, &params, None)).await?;
+                let read =
+                    tokio::time::timeout(crate::peers::EACH_READS, arrival.read(rest, params));
+                read.await.map_err(|_| Refusal::internal())?
             }
         };
-        let read = futures::future::join_all(ids.into_iter().map(read)).await;
+        let read = futures::future::join_all(owned.into_iter().map(read)).await;
         Ok(read.into_iter().filter_map(Result::ok).collect())
+    }
+
+    /// The way of `method`, which the Project `carried.from` of `machine`
+    /// brings to `to`, as [`ModuleProject::deliver`]'s, with a command's
+    /// ID or none. The Project first: a machine that has none says so,
+    /// whatever the method, and the sender asks the next. Held without
+    /// waiting, as between two Projects of one machine: the sender holds
+    /// its own while it waits for this, and two that deliver to each
+    /// other while both change would each wait for the other. The module
+    /// by its name now, as any call: one named by an id it had before is
+    /// the same method, and a name no module has is no method.
+    ///
+    /// [`ModuleProject::deliver`]: crate::ModuleProject::deliver
+    async fn carried_arrival<'m>(
+        &self,
+        (machine, carried): (DeviceId, Carried),
+        to: ProjectId,
+        method: &'m str,
+        params: &Value,
+        command: Option<CommandId>,
+    ) -> Result<(crate::project::Arrival, &'m str), Refusal> {
+        let reached = crate::kernel::reach(&self.projects, to, false).await?;
+        let (module, rest, _) = self.method(method)?;
+        let coming = Coming {
+            from: carried.from,
+            machine: Some(machine),
+            module: module.name(),
+            method: rest,
+            author: Participant::Agent(carried.author),
+            params,
+            command,
+        };
+        Ok((arrive(self.projects.clone(), reached, coming)?, rest))
     }
 
     /// Answers as [`Kernel::answer_until`] does a call that may name a

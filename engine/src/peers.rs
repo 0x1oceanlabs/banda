@@ -13,15 +13,11 @@
 
 use crate::Failure;
 use crate::meet::ANSWERING;
-use banda_kernel::{Bring, Gather, Machines, Refusal, machine_away, no_project};
+use banda_kernel::{Bring, GATHERING, Gather, Machines, Refusal, machine_away, no_project};
 use banda_network::{Member, Paired};
 use futures::StreamExt;
 use futures::stream::FuturesUnordered;
 use serde_json::Value;
-
-/// How long a machine has to be come to and to answer a read: what
-/// reads waits for none longer, as an Agent waits for it.
-const READING: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// The network's machines, come to as this machine.
 pub struct Peers(pub Paired);
@@ -81,7 +77,7 @@ impl Machines for Peers {
                 let mut client = crate::meet::at_member(&self.0, other).await.ok()?;
                 client.gather(&gather).await.ok()
             };
-            match tokio::time::timeout(READING, read).await {
+            match tokio::time::timeout(GATHERING, read).await {
                 Ok(Some(Value::Array(read))) => Some(read),
                 _ => None,
             }
