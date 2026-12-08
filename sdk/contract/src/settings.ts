@@ -1,7 +1,8 @@
 /**
  * The settings files, as the settings Pane reads them (ADR 0016): each
- * file's JSON Schema from its Rust structs, turned into rows. A new key in
- * Rust is a new row here, with no list kept by hand (decision 4).
+ * file's JSON Schema from its Rust structs, turned into rows. A key its
+ * struct marks a Person's (`x-person`) is a row, with no list kept by hand
+ * (decision 4; ADR 0149, decision 1).
  */
 import agents from "./generated/schema/agents.schema.json"
 import browser from "./generated/schema/browser.schema.json"
