@@ -189,6 +189,22 @@ job again: that hides what must be fixed (#2563).
   red ones, where a slowdown of `speed.spec` or `motion.spec` now shows.
   A failed test is an error annotation on its line too.
 
+## The watch
+
+`.github/workflows/watch.yml` runs `ci/watch.sh` every half hour, for
+what GitHub leaves undone (#2563):
+
+- An armed PR that is red, conflicting, or green and still unmerged for
+  over an hour gets one comment that says so, and Banda wakes its Task.
+  Green and unmerged is GitHub's own miss, which arming it again mends;
+  the watch does not arm it itself, as a merge by the workflow's token
+  starts no workflow on main.
+- A run that failed to start in the last three hours starts again, once.
+- While `main` is red, one open issue, "main is red", names the tests
+  that failed there; it closes once `main` is green.
+
+`ci/watch.sh --dry-run` says what it would do, and does nothing.
+
 ## Caches
 
 GitHub keeps 10 GB of Actions caches for the repository, and past that
