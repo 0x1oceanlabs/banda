@@ -7,6 +7,9 @@
     // Before 4am on Monday; open PRs are left alone the rest of the week.
     "schedule:weekly",
     ":maintainLockFilesMonthly",
+    // Every action is taken by its commit, its version in a comment (#2563):
+    // Renovate moves both, and pins any that comes in by a tag.
+    "helpers:pinGitHubActionDigests",
   ],
   updateNotScheduled: false,
   // Three at a time, so they don't crowd the runners.
