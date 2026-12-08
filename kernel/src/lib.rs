@@ -102,7 +102,7 @@ pub use fence::{Fence, FenceLayer, FenceWhy};
 pub use foreign::{Foreign, ForeignWhy};
 pub use hands::{Hands, InHand, TYPED_TOLD_EVERY_MS};
 pub use ids::{AgentId, CommandId, DeviceId, EventId, Participant, PersonId, ProjectId};
-pub use kernel::{Kernel, ProjectSummary, no_project, present};
+pub use kernel::{Kernel, ProjectSummary, machine_away, no_project, present};
 pub use listens::Listens;
 pub use methods::{Does, Kind, Method, Nothing, Picture, Tool};
 pub use module::Other;

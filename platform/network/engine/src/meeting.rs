@@ -69,10 +69,7 @@ pub fn keep(paired: Paired, doors: Arc<dyn Doors>) {
 /// Meets each other machine that says a door and has not all of the log
 /// as it is here, or each of them where `all`.
 async fn round(paired: &Paired, doors: &dyn Doors, met: &mut Met, all: bool) {
-    let others: Vec<Member> = (paired.members().borrow().iter())
-        .filter(|one| !one.here && !one.doors.is_empty())
-        .cloned()
-        .collect();
+    let others = paired.others();
     met.retain(|key, _| others.iter().any(|one| &one.host_key == key));
     let has = paired.entries().len();
     for other in others {

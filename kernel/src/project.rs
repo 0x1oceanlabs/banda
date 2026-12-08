@@ -1161,43 +1161,33 @@ impl ModuleProject {
         author: Participant,
         params: Value,
     ) -> Result<Value, Refusal> {
-        if let Some((road, at)) = self.far(to, author).await {
-            let Participant::Agent(author) = author else {
-                return Err(Refusal::internal());
-            };
-            let bring = crate::peers::Bring {
-                to,
-                at,
-                method: format!("{}.{method}", self.module),
-                command,
-                carried: crate::Carried {
-                    from: self.id(),
-                    author,
-                },
-                params,
-            };
-            return road.bring(bring).await;
+        let arrival = (self.arrival(to, method, author, &params, Some(command))).await;
+        match (arrival, author, self.road()) {
+            (Ok(arrival), ..) => arrival.run(method, params, Ok(())).await,
+            // Not of this machine: an Agent's command goes by the road
+            // (what goes between machines is never a Person's word).
+            (Err(refused), Participant::Agent(author), Some(road))
+                if refused == crate::no_project() =>
+            {
+                let bring = crate::peers::Bring {
+                    to,
+                    method: format!("{}.{method}", self.module),
+                    command,
+                    carried: crate::Carried {
+                        from: self.id(),
+                        author,
+                    },
+                    params,
+                };
+                road.bring(bring).await
+            }
+            (Err(refused), ..) => Err(refused),
         }
-        let arrival = self
-            .arrival(to, method, author, &params, Some(command))
-            .await?;
-        arrival.run(method, params, Ok(())).await
     }
 
-    /// The road to `to` when it is a Project of another machine, and the
-    /// machine it was last heard from: this machine has no such Project,
-    /// an Agent writes (what goes between machines is never a Person's
-    /// word), and the engine gave the road.
-    async fn far(
-        &self,
-        to: ProjectId,
-        author: Participant,
-    ) -> Option<(Arc<dyn crate::peers::Machines>, Option<DeviceId>)> {
-        author.agent()?;
-        let peers = self.project.machine.as_ref()?.peers.clone()?;
-        let road = peers.road()?;
-        let here = self.machine_projects()?.read().await.contains_key(&to);
-        (!here).then(|| (road, peers.last_heard(to)))
+    /// The road to the Person's other machines, once the engine gave it.
+    fn road(&self) -> Option<Arc<dyn crate::peers::Machines>> {
+        self.project.machine.as_ref()?.peers.as_ref()?.road()
     }
 
     /// Reads with `method`, a call of this module named without its
