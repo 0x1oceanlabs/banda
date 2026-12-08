@@ -290,6 +290,8 @@ export const DOES = {
   "devices.machines": "read",
   "network.members": "read",
   "devices.members": "read",
+  "network.shown": "read",
+  "devices.shown": "read",
   "network.expect": "act",
   "devices.expect": "act",
   "network.leave": "act",

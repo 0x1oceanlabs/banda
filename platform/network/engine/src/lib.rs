@@ -1905,6 +1905,13 @@ banda_kernel::methods! {
         /// admitted by and where it says its door is served, the first
         /// first, and this machine marked `here`.
         stream members(Nothing) -> Vec<Member>, Read;
+        /// The Person's network as this machine has it: its
+        /// machines, each with the name it was admitted by and where its
+        /// door is served, the first first and this machine marked
+        /// `here`; and the devices let in at their doors, the oldest
+        /// first. It names no key, and changes nothing: the Person lets
+        /// a machine or a device in or removes one, in Settings.
+        call shown(Nothing) -> Shown, Read, tool "network", seldom;
         /// Expects another of the Person's machines, by its host key, to
         /// bring one Task into this Project (ADR 0125, decision 4): it
         /// comes in at this machine's door as a guest, calls only what a
@@ -2073,6 +2080,58 @@ pub struct Add {
 #[ts(export, export_to = "network/")]
 pub struct Remove {
     device: DeviceId,
+}
+
+/// The network, as `network.shown` says it to whoever may read: with no
+/// key in it.
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "network/")]
+pub struct Shown {
+    /// The machines that sign for it, the first first.
+    pub machines: Vec<ShownMachine>,
+    /// The devices let in at their doors, the oldest first.
+    pub devices: Vec<ShownDevice>,
+}
+
+/// A machine of the network, in [`Shown`].
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "network/")]
+pub struct ShownMachine {
+    /// What the machine that admitted it calls it; for the network's
+    /// first, what its door says; none where that one says no door.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub name: Option<String>,
+    /// It is the machine that answers.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    pub here: bool,
+    /// Where its door is served beyond its loopback, each as
+    /// `https://name[:port]`; none where it says none.
+    pub doors: Vec<String>,
+    /// When it began the network or was admitted, in ms since the epoch.
+    #[ts(type = "number")]
+    pub added_at: i64,
+}
+
+/// A device of the network, in [`Shown`].
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "network/")]
+pub struct ShownDevice {
+    /// What the Person reads it by: "Roma's Mac".
+    pub name: String,
+    pub kind: DeviceKind,
+    /// It is the own window of the machine that answers.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    pub here: bool,
+    /// It came in by an invitation.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    pub invited: bool,
+    /// When it was paired, in ms since the epoch.
+    #[ts(type = "number")]
+    pub added_at: i64,
 }
 
 /// A machine of the network, as `network.list` says it.
@@ -2321,6 +2380,36 @@ impl NetworkModule {
         }))
     }
 
+    async fn shown(&self, _: Call, _: Nothing) -> Result<Shown, Refusal> {
+        // This machine's doors as they are served now, as `list` says
+        // them: the log says them later, and only while it has room.
+        let served = self.doors().await;
+        let members = self.paired.0.members.borrow().clone();
+        let machines = (members.into_iter())
+            .map(|one| {
+                let doors = if one.here { served.clone() } else { one.doors };
+                ShownMachine {
+                    // The network's first was admitted by no name: its
+                    // door says one.
+                    name: one.name.or_else(|| door_name(doors.first()?)),
+                    here: one.here,
+                    doors,
+                    added_at: one.added_at,
+                }
+            })
+            .collect();
+        let devices = (self.paired.listed().into_iter())
+            .map(|one| ShownDevice {
+                name: one.name,
+                kind: one.kind,
+                here: one.here,
+                invited: one.invited,
+                added_at: one.added_at,
+            })
+            .collect();
+        Ok(Shown { machines, devices })
+    }
+
     async fn members(&self, _: Call, _: Nothing) -> Result<Stream, Refusal> {
         Ok(watching(self.paired.0.members.subscribe()))
     }
@@ -2397,6 +2486,10 @@ impl Module for NetworkModule {
 
     fn was(&self) -> &'static [&'static str] {
         &["devices"]
+    }
+
+    fn tools(&self) -> Vec<banda_kernel::Tool> {
+        Self::method_tools(self.name())
     }
 
     fn scope(&self) -> Scope {

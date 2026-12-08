@@ -289,7 +289,11 @@ Its methods, `banda call machines.<method>`: `get`.
 
 The Person's machines and devices as one network (ADR 0164). The devices this machine lets in at its door, and the host key it proves itself to them by (ADR 0124): a desktop's window, a browser, a phone or a CLI on another machine, each by a key of its own that never leaves it. Only the Person pairs or removes one, and a device removed loses its sessions at once.
 
-Its methods, `banda call network.<method>`: `list`, `add`, `remove`, `log`, `admit`, `join`, `take`, `meet`, `remove_machine`, `asking`, `allow`, `refuse`, `serving`, `nearby`, `invite`, `hand`, `machines`, `members`, `expect`, `leave`, `push_to`, `push_try`, `front`, `elsewhere`.
+Its methods, `banda call network.<method>`: `list`, `add`, `remove`, `log`, `admit`, `join`, `take`, `meet`, `remove_machine`, `asking`, `allow`, `refuse`, `serving`, `nearby`, `invite`, `hand`, `machines`, `members`, `shown`, `expect`, `leave`, `push_to`, `push_try`, `front`, `elsewhere`.
+
+What an Agent does seldom, each a command by its name, `banda <name> --help`, and a tool in Codex alone:
+
+- `network`: The Person's network as this machine has it: its machines, each with the name it was admitted by and where its door is served, the first first and this machine marked `here`; and the devices let in at their doors, the oldest first. It names no key, and changes nothing: the Person lets a machine or a device in or removes one, in Settings.
 
 ## Notifications (`notifications`)
 

@@ -958,6 +958,26 @@ async fn a_machine_admitted_to_a_network_lets_its_devices_in_and_a_removal_holds
         assert_eq!(listed["ok"]["devices"][0]["id"], device);
     }
 
+    // `banda network` shows it to whoever may read, an Agent too: the
+    // machines and the devices by their names, with no key.
+    let shown = mac.banda(&["network"]);
+    let machines = shown["machines"].as_array().unwrap();
+    assert_eq!(machines.len(), 2, "{shown}");
+    assert_eq!(machines[0].get("here"), None, "{shown}");
+    assert_eq!(machines[1]["name"], "m1pro");
+    assert_eq!(machines[1]["here"], true);
+    assert_eq!(shown["devices"][0]["name"], "Phone");
+    assert_eq!(shown["devices"][0]["kind"], "phone");
+    let text = shown.to_string();
+    for hidden in [
+        arc.host_key(),
+        mac.host_key(),
+        public(&phone).as_str(),
+        "key",
+    ] {
+        assert!(!text.contains(hidden), "{hidden}: {text}");
+    }
+
     // The phone comes in at the Mac's door, by the key arc paired.
     let (mut socket, welcome) = come_in_from(mac.door(), &device, &phone, None).await;
     assert_eq!(welcome["type"], "welcome", "{welcome}");

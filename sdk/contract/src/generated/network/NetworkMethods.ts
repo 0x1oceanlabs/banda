@@ -23,6 +23,7 @@ import type { PushTo } from "./PushTo";
 import type { Remove } from "./Remove";
 import type { RemoveMachine } from "./RemoveMachine";
 import type { Serving } from "./Serving";
+import type { Shown } from "./Shown";
 
 export type NetworkMethods = { 
 /**
@@ -157,6 +158,15 @@ machines: StreamMethod<Nothing, Array<Machine>>,
  * first, and this machine marked `here`.
  */
 members: StreamMethod<Nothing, Array<Member>>, 
+/**
+ * The Person's network as this machine has it: its
+ * machines, each with the name it was admitted by and where its
+ * door is served, the first first and this machine marked
+ * `here`; and the devices let in at their doors, the oldest
+ * first. It names no key, and changes nothing: the Person lets
+ * a machine or a device in or removes one, in Settings.
+ */
+shown: CallMethod<Nothing, Shown>, 
 /**
  * Expects another of the Person's machines, by its host key, to
  * bring one Task into this Project (ADR 0125, decision 4): it
