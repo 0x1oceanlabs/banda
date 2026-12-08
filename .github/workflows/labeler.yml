@@ -1,0 +1,23 @@
+# Puts a track's label on a PR by the paths it changes (.github/labeler.yml,
+# #2563). On `pull_request`, never `pull_request_target`: it runs the PR's
+# own workflow with no secret, and only this job may write a label. A
+# fork's PR gets a token that cannot, so it is left unlabelled.
+name: labeler
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  label:
+    name: track label
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-slim
+    timeout-minutes: 2
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0
