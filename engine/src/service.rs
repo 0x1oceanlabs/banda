@@ -343,6 +343,7 @@ fn unit_name(state: &Path, default: Option<&Path>) -> String {
 /// The unit the terminals' holder of `places`' engine runs as, where the
 /// engine is a unit itself: `<folder>-hold`, apart as the engine's is
 /// (ADR 0175, decision 3).
+#[cfg(target_os = "linux")]
 pub fn hold_unit_of(places: &Places) -> String {
     let default = crate::places::default_state();
     match apart(&places.state, default.as_deref()) {
