@@ -22,6 +22,12 @@ pub struct By {
 }
 
 impl By {
+    /// From `agent`'s own Task, of this Project.
+    pub fn of(tx: &Tx<'_>, agent: AgentId, opener: Opener) -> Result<By, Error> {
+        let own = to_thread::own_thread(store::thread_of(tx.sql(), agent)?)?;
+        Ok(By::here(opener, own))
+    }
+
     /// From `thread`, a Task of this Project.
     pub fn here(opener: Opener, thread: ThreadId) -> By {
         By {
@@ -52,8 +58,7 @@ pub async fn write(
     let author = call.participant();
     let fence = call.project().environment().fence();
     call.command(move |tx| {
-        let from = to_thread::own_thread(store::thread_of(tx.sql(), agent)?)?;
-        let by = By::here(opener, from);
+        let by = By::of(tx, agent, opener)?;
         send(
             tx,
             author,
