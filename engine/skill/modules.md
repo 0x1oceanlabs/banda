@@ -17,7 +17,7 @@ Its settings: `agents.toml`.
 
 Its actions, which `keys.toml` binds by id, with their keys under Banda's own mod, Alt; `keys.toml`'s `mod` moves them:
 
-- New Task (`task.new`), Alt+Return; takes `project` (the Project it starts in), `ask` (what to write to its Agent first), `harness` (the Harness it starts on), `place` (drawer: it opens in the drawer, in place of what the drawer held)
+- New Task (`task.new`), Alt+Return; answers Banda's verb `new.task@1`; takes `project` (the Project it starts in), `ask` (what to write to its Agent first), `harness` (the Harness it starts on), `place` (drawer: it opens in the drawer, in place of what the drawer held)
 - Send the message, as agents.toml says Enter does (`agents.composer.send`), Return, `[binds.composer]`
 - Send it the other way: queued, or steering (`agents.composer.send-other`), Ctrl+Return, `[binds.composer]`
 - A new line in the message (`agents.composer.newline`), Shift+Return, `[binds.composer]`

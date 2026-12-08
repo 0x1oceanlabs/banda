@@ -157,6 +157,7 @@ function actionOf(action: Action<never>) {
     scope,
     args,
     runsAsPerson,
+    answers,
   } = action
   return {
     id,
@@ -168,6 +169,7 @@ function actionOf(action: Action<never>) {
     scope,
     args,
     runsAsPerson,
+    answers,
   }
 }
 

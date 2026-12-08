@@ -501,6 +501,10 @@ pub struct Action {
         skip_serializing_if = "Option::is_none"
     )]
     pub runs_as_person: Option<RunsAsPerson>,
+    /// The verb of Banda's it answers, as `new.task@1` (ADR 0157): who
+    /// asks for the verb gets this action, checked as the action is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answers: Option<String>,
 }
 
 /// When an action's key acts as the Person (ADR 0083, decision 3): it
@@ -768,6 +772,14 @@ fn renamed(id: &str) -> Cow<'_, str> {
 pub fn action_named<'a>(manifests: &'a Manifests, id: &str) -> Option<(usize, &'a Action)> {
     let id = renamed(id.trim());
     (manifests.actions.iter().enumerate()).find(|(_, action)| action.id == id)
+}
+
+/// The action that answers `verb`, one of Banda's, as `new.task@1` (ADR
+/// 0157, decision 4): what an act that names a verb runs. One action
+/// answers a verb, which the window's tests hold.
+pub fn answering<'a>(manifests: &'a Manifests, verb: &str) -> Option<&'a Action> {
+    let answers = |action: &&Action| action.answers.as_deref() == Some(verb);
+    manifests.actions.iter().find(answers)
 }
 
 /// Each action's keys in force (ADR 0071, decision 4): Banda's with the
@@ -1197,6 +1209,7 @@ mod tests {
             scope: None,
             args: None,
             runs_as_person: None,
+            answers: None,
         };
         let mut open = action("browser.open", "Open in a browser", vec![]);
         open.args = Some(serde_json::json!({
@@ -1413,6 +1426,7 @@ mod tests {
                 scope: Some("sidebar".to_owned()),
                 args: None,
                 runs_as_person: None,
+                answers: None,
             });
         }
         let mut problems = Vec::new();
@@ -1484,6 +1498,7 @@ mod tests {
                 scope: Some("sidebar".to_owned()),
                 args: None,
                 runs_as_person: None,
+                answers: None,
             });
         }
         let actions = in_force(&manifests, &Keys::default(), &mut Vec::new());
@@ -1528,6 +1543,7 @@ mod tests {
             scope: Some("launcher".to_owned()),
             args: None,
             runs_as_person: None,
+            answers: None,
         };
         let actions = in_force(&manifests_of(vec![open]), &Keys::default(), &mut Vec::new());
         let key = &actions[0].keys[0];
