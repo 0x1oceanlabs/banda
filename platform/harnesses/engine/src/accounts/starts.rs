@@ -116,6 +116,8 @@ mod tests {
             harnesses: vec![],
             default: default.map(Into::into),
             fallback: fallback.map(Into::into),
+            elsewhere: vec![],
+            machines: vec![],
         }
     }
 
