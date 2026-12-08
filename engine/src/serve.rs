@@ -254,7 +254,7 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
     // and goes on in the next engine after a planned restart (ADR 0175).
     #[cfg(unix)]
     let handover = banda_terminal::Handover::default();
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     let (environment, holders) = crate::hold::held(
         environment,
         &places,
@@ -392,13 +392,13 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
         () = terminated(&mut term) => {
             tracing::info!("the engine stops as it opens");
             run.left(Left::Stopping);
-            #[cfg(target_os = "linux")]
+            #[cfg(unix)]
             crate::hold::stopping(holders, handover.clone(), &places, with_parent).await;
             return Ok(());
         }
     };
     // What the last engine handed over in a Project that did not open.
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     crate::hold::stop(handover.leftovers());
 
     // What a Project delivers to a Project of another machine of the
@@ -503,7 +503,7 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
     }
     telling.abort();
     kernel.stopping();
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     crate::hold::stopping(holders, handover, &places, with_parent).await;
     drop(awake);
     places.withdraw();
@@ -574,7 +574,7 @@ fn door_says(
 
 /// The unit this engine's holder of terminals runs as: one of its own
 /// where the engine is a unit, so the engine's stopping does not stop it.
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 fn hold_unit(places: &Places) -> Option<String> {
     own_unit().map(|_| service::hold_unit_of(places))
 }

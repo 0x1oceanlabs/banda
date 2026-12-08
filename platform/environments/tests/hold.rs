@@ -227,6 +227,8 @@ async fn a_program_read_to_its_end_and_let_go_of_still_says_how_it_ended() {
     assert_eq!(status.unwrap().unwrap().code(), Some(1));
 }
 
+// Linux's `setsid` leaves a program behind; macOS has none.
+#[cfg(target_os = "linux")]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_terminal_let_go_of_whose_program_ended_is_forgotten_though_another_holds_it() {
     let (_folder, socket, ended) = holder();

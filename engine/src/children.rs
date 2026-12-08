@@ -7,7 +7,8 @@
 //! listens, unless the run before said it stopped.
 //!
 //! - **What is noted.** Each program the Projects' environment starts for
-//!   a Harness or a Terminal: its number, whether it leads a session of
+//!   a Harness or a Terminal, but a Terminal the holder keeps, which is
+//!   no leftover (ADR 0175): its number, whether it leads a session of
 //!   its own, as one started on a terminal does, or a process group, as
 //!   any other does, and when it started (as the system says; for one that
 //!   ended already and the system no longer shows, a moment before it was
@@ -244,9 +245,14 @@ impl<E: Environment> Environment for Noted<E> {
         Ok(self.children.note(started, program, false, before))
     }
 
+    /// One a holder keeps is no leftover: the next engine takes it up
+    /// (ADR 0175).
     fn pty(&self, program: &Program, size: PtySize) -> io::Result<(Started, Pty)> {
         let before = a_moment_ago();
         let (started, pty) = self.environment.pty(program, size)?;
+        if pty.control.outlives() {
+            return Ok((started, pty));
+        }
         Ok((self.children.note(started, program, true, before), pty))
     }
 

@@ -15,7 +15,7 @@ the same PR.
   its ID, so a Pane names its terminal before the engine answers
   (`terminal.open`). Opening one whose program ended runs the program
   again.
-- **Its program runs in the terminals' holder** on Linux (ADR 0175):
+- **Its program runs in the terminals' holder** on Linux and macOS (ADR 0175):
   `banda hold`, a process apart from the engine, which the engine starts
   and owns (`platform/environments`' `hold`). The App asks for a PTY as
   before and says its program is to outlive the engine
@@ -23,7 +23,7 @@ the same PR.
   its ID, Project and how it was opened (`handover.rs`' `Identity`). A
   Harness's sign-in does not, and stays the engine's child. Where no holder starts, the PTY is the
   engine's own.
-- **A stop hands each terminal over** (ADR 0175, decision 5; Linux):
+- **A stop hands each terminal over** (ADR 0175, decision 5):
   an engine that stops for an update, Restart or its service's stop
   leaves each open terminal whose program runs a record with it in the
   holder

@@ -173,7 +173,8 @@ same PR.
   neither word keeps a crash as a Problem before it opens anything; one
   killed while it stopped as asked left as asked. On macOS, where no unit
   stops what an engine leaves, the engine keeps a note of each Harness's
-  program and Terminal while it runs (`children.json`), and the next
+  program and Terminal while it runs (`children.json`), but a Terminal
+  in the holder, which the next engine takes up (ADR 0175), and the next
   one, unless the run before said `stopped`, stops what is left of them
   before it starts anything: what is still in their process groups (a
   Terminal's: its session) and under them, never the window, and none of
