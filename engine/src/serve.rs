@@ -117,7 +117,9 @@ fn adopt_omarchy(places: &Places, harnesses: &Harnesses) {
                 colour: None,
                 enabled: None,
             };
-            if let Err(refusal) = store.update(&change) {
+            // Adopted as it was, not named: it takes no time (ADR 0174,
+            // decision 5).
+            if let Err(refusal) = store.update(&change, None) {
                 // Used in place still: the next start tries again.
                 tracing::warn!(account = %entry.id, why = %refusal.message, "an Omarchy Account was not adopted");
                 return;
