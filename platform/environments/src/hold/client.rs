@@ -367,15 +367,23 @@ struct Output {
     routes: Arc<Mutex<Option<Routes>>>,
 }
 
-/// The engine reads it no more, so it let go of the terminal: the holder
-/// forgets it and closes its PTY, as the engine's own closes once let go
-/// of.
+/// The engine reads it no more: nothing more it prints goes anywhere. Once
+/// its program's end is known too, the holder forgets it and closes its
+/// PTY, as the engine's own closes once let go of; until then its end
+/// still comes, as a program read to its last byte ends a moment after.
 impl Drop for Output {
     fn drop(&mut self) {
-        forget(&self.routes, self.terminal);
-        let _ = self
-            .to
-            .send(Frame::new(Kind::Forget, self.terminal, Vec::new()));
+        let mut routes = locked(&self.routes);
+        let Some(routes) = routes.as_mut() else {
+            return;
+        };
+        let Some(route) = routes.get_mut(&self.terminal) else {
+            return;
+        };
+        route.output = None;
+        if route.done(self.terminal, &self.to) {
+            routes.remove(&self.terminal);
+        }
     }
 }
 

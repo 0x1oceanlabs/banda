@@ -186,13 +186,29 @@ async fn what_runs_in_front_is_said_for_a_program_that_prints_nothing() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_terminal_let_go_of_is_forgotten_and_its_holder_may_end() {
+async fn a_program_read_to_its_end_and_let_go_of_still_says_how_it_ended() {
+    let (_folder, socket, _) = holder();
+    let (holder, _) = owner(&socket).await;
+    let (mut started, mut pty) = holder.spawn(&sh("echo bye; exit 1"), SIZE, "{}").unwrap();
+    // As the terminal App reads: to the end, and lets go of what it read.
+    let mut all = Vec::new();
+    let _ = pty.output.read_to_end(&mut all).await;
+    drop(pty);
+    let status = tokio::time::timeout(Duration::from_secs(10), started.wait()).await;
+    assert_eq!(status.unwrap().unwrap().code(), Some(1));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_terminal_let_go_of_whose_program_ended_is_forgotten_though_another_holds_it() {
     let (_folder, socket, ended) = holder();
     let (holder, _) = owner(&socket).await;
-    let (_started, pty) = holder.spawn(&sh("exec cat"), SIZE, "{}").unwrap();
+    // What it left behind holds the PTY open: no end is ever read on it.
+    let (mut started, pty) = holder
+        .spawn(&sh("setsid sleep 5 & exit 0"), SIZE, "{}")
+        .unwrap();
     holder.drain();
-    // Its PTY closes in the holder: `cat` reads its end, and goes.
     drop(pty);
+    started.wait().await.unwrap();
     tokio::task::spawn_blocking(move || ended.recv_timeout(Duration::from_secs(10)))
         .await
         .unwrap()
