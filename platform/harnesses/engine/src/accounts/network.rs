@@ -41,6 +41,11 @@ pub struct AccountMachines {
     pub not_on: Vec<String>,
 }
 
+/// Whether two machines say one login: one account at one Harness.
+fn same(a: &SaidLogin, b: &SaidLogin) -> bool {
+    a.harness == b.harness && a.id == b.id
+}
+
 /// An Account of this machine's by its ID, and the login it holds.
 pub(super) type Mine = (String, SaidLogin);
 
@@ -86,11 +91,8 @@ pub(super) fn machines(
     (mine.iter())
         .filter(|(account, _)| accounts.iter().any(|one| one.id == *account))
         .map(|(account, login)| {
-            let holds = |one: &&&MachineLogins| {
-                (one.logins.iter())
-                    .any(|other| other.harness == login.harness && other.id == login.id)
-            };
-            let (on, not_on): (Vec<_>, Vec<_>) = others.iter().partition(holds);
+            let (on, not_on): (Vec<_>, Vec<_>) =
+                (others.iter()).partition(|one| one.logins.iter().any(|other| same(other, login)));
             let names =
                 |all: Vec<&&MachineLogins>| all.iter().map(|one| one.machine.clone()).collect();
             AccountMachines {
@@ -106,7 +108,6 @@ pub(super) fn machines(
 /// among them, does not, of a Harness one of `accounts` is an account of:
 /// each once, with every machine that holds it.
 pub(super) fn elsewhere(accounts: &[HarnessView], held: &[MachineLogins]) -> Vec<LoginElsewhere> {
-    let same = |a: &SaidLogin, b: &SaidLogin| a.harness == b.harness && a.id == b.id;
     let here: Vec<&SaidLogin> = (held.iter().filter(|one| one.here))
         .flat_map(|one| &one.logins)
         .collect();

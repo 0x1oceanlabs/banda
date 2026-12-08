@@ -331,13 +331,9 @@ impl Accounts {
             loop {
                 let held = network::said(&harnesses.views(), &sign_ins_of(&harnesses).await);
                 let said = held.iter().map(|(_, login)| login.clone()).collect();
-                mine.send_if_modified(|was| {
-                    let changed = *was != held;
-                    if changed {
-                        *was = held;
-                    }
-                    changed
-                });
+                if *mine.borrow() != held {
+                    mine.send_replace(held);
+                }
                 let network = network.clone();
                 let saying = tokio::task::spawn_blocking(move || network.say_logins(said)).await;
                 if let Ok(Err(refusal)) = saying {
