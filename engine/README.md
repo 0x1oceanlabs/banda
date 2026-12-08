@@ -288,7 +288,10 @@ same PR.
   brief names in backticks, as `plan`, is kept loaded by a client that
   puts off the rest (Claude Code's `anthropic/alwaysLoad`; #2418). The
   definitions have a budget, 43.5 KB in all and 3.25 KB a tool, which the
-  engine's test holds and which only falls (ADR 0173, decision 5). A call by
+  engine's test holds and which only falls (ADR 0173, decision 5). A
+  method that acts and is no tool says why in one list, which a test of
+  `src/apps.rs` holds: the Person's alone, the window's own, or called
+  with `banda call` (ADR 0173, decision 7). A call by
   a name a tool had (`was`) runs that tool, unless another has the name
   now (ADR 0138, decision 5). It adds `skill`,
   which it answers itself from the Banda skill. Its

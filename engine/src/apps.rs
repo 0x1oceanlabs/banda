@@ -1101,6 +1101,362 @@ mod tests {
         }
     }
 
+    /// Why a method that acts is no tool of an Agent's (ADR 0173, decision
+    /// 7).
+    #[derive(Debug)]
+    enum NoTool {
+        /// The Person's alone: what only they do or decide.
+        Persons,
+        /// The window's own, or the engine's or another machine's: what a
+        /// program says for itself, and no one's verb.
+        Windows,
+        /// An Agent's, but seldom: it calls it with `banda call` or a
+        /// command of `banda`, and pays for no definition of it.
+        Called,
+    }
+
+    /// Every method that acts says whether it is an Agent's verb (ADR
+    /// 0173, decision 7): it is a tool, or a line here with why it is
+    /// not. The list is of decisions, not of exceptions: a new method
+    /// that acts is marked `tool` in its `methods!`, or written here with
+    /// its reason, so none reaches an Agent, or misses it, by its
+    /// author's memory.
+    #[test]
+    fn every_method_that_acts_is_a_tool_or_says_why_it_is_none() {
+        use NoTool::{Called, Persons, Windows};
+        let decided: &[(NoTool, &str, &[&str])] = &[
+            (
+                Persons,
+                "only a Person says whether a Project is trusted",
+                &["projects.trust"],
+            ),
+            (
+                Called,
+                "an Agent of a Project its Person trusts manages Projects as they do, and seldom (ADR 0162): `banda project add`, `banda call`",
+                &[
+                    "projects.create",
+                    "projects.add",
+                    "projects.update",
+                    "projects.locate",
+                    "projects.remove",
+                    "projects.find_sign",
+                    "projects.copy",
+                    "projects.uncopy",
+                    "agents.set_inbound",
+                ],
+            ),
+            (
+                Windows,
+                "the window answers what the engine asked of it",
+                &["window.answer"],
+            ),
+            (
+                Windows,
+                "a short run of a Harness for a field of the window, which no Task shows",
+                &["agents.write", "agents.suggest_title"],
+            ),
+            (
+                Windows,
+                "the engine carries it here from another Project's Task: it arrives from no one else",
+                &[
+                    "agents.asked",
+                    "agents.answered",
+                    "agents.watched",
+                    "agents.ended",
+                    "agents.said",
+                ],
+            ),
+            (
+                Persons,
+                "the Person's own messages as they write, queue and send them: an Agent writes with `send`",
+                &[
+                    "agents.edit",
+                    "agents.withdraw",
+                    "agents.steer",
+                    "agents.resume",
+                    "agents.attach",
+                    "agents.keep",
+                ],
+            ),
+            (
+                Persons,
+                "a Person decides what an Agent asked, and how freely it acts",
+                &["agents.configure", "agents.answer", "agents.answer_issue"],
+            ),
+            (
+                Persons,
+                "the Person's own marks of a Task, what they saw and keep in their list, and its name",
+                &[
+                    "agents.see_woke",
+                    "agents.read",
+                    "agents.unread",
+                    "agents.archive",
+                    "agents.unarchive",
+                    "agents.rename",
+                ],
+            ),
+            (
+                Windows,
+                "a window hands the engine the marks it kept, once",
+                &["agents.import_marks"],
+            ),
+            (
+                Called,
+                "a Task's turns and where it runs are its Person's to steer from the window; an Agent that manages Tasks as they do calls it (ADR 0162)",
+                &[
+                    "agents.stop",
+                    "agents.retry",
+                    "agents.fork",
+                    "agents.rewind",
+                    "agents.delete",
+                    "agents.switch",
+                    "agents.go_on",
+                    "agents.move_task",
+                    "agents.move_to",
+                ],
+            ),
+            (
+                Persons,
+                "only a Person cancels a Task's move",
+                &["agents.cancel_move"],
+            ),
+            (
+                Windows,
+                "a step of a Task's move between machines, which the engines take in their order",
+                &[
+                    "agents.pack_task",
+                    "agents.take_piece",
+                    "agents.unpack_task",
+                    "agents.leave_task",
+                    "agents.give_back",
+                    "agents.moved_on",
+                ],
+            ),
+            (
+                Windows,
+                "what the Person's window and the engine say of a tab the Person lent or watches",
+                &["browser.lent", "browser.input", "browser.left"],
+            ),
+            (
+                Persons,
+                "the Person sets the machine's browser up, with their password",
+                &["browser.setup_start", "browser.setup_cancel"],
+            ),
+            (
+                Persons,
+                "the Person takes a tab from the Agent that drives it, and gives it back",
+                &["browser.stop", "browser.let_drive", "browser.hand_back"],
+            ),
+            (
+                Called,
+                "an Agent works on files with its Harness's own tools; the Files Pane's are reached with `banda call`",
+                &[
+                    "files.write",
+                    "files.make",
+                    "files.rename",
+                    "files.move",
+                    "files.copy",
+                    "files.trash",
+                    "files.restore",
+                    "files.delete",
+                    "files.empty",
+                ],
+            ),
+            (
+                Windows,
+                "what the Files Pane says of the Person's hand: a file opened, one carried from another machine, a job stopped",
+                &[
+                    "files.opened",
+                    "files.take_piece",
+                    "files.place",
+                    "files.cancel",
+                ],
+            ),
+            (
+                Persons,
+                "it runs git as the Person, from the Git Pane: an Agent runs git through its Harness",
+                &[
+                    "git.stage",
+                    "git.unstage",
+                    "git.revert",
+                    "git.rewind",
+                    "git.act",
+                    "git.switch",
+                    "git.branch",
+                    "git.init",
+                ],
+            ),
+            (
+                Windows,
+                "a step of a Task's move between machines, on its folder",
+                &["git.pack_folder", "git.unpack_folder"],
+            ),
+            (
+                Persons,
+                "a step on a pull request or an issue with the Person's own sign-in, from its card: an Agent runs `gh` through its Harness",
+                &["pulls.act", "pulls.act_issue"],
+            ),
+            (
+                Persons,
+                "the Person's terminal, what they type and see in it: an Agent runs programs through its Harness, and opens a terminal with `open_pane`",
+                &[
+                    "terminal.open",
+                    "terminal.write",
+                    "terminal.resize",
+                    "terminal.close",
+                    "terminal.stop_server",
+                    "terminal.seen",
+                ],
+            ),
+            (
+                Called,
+                "an Agent installs the App it wrote and takes it back, seldom: `banda app`",
+                &["apps.install", "apps.remove"],
+            ),
+            (
+                Persons,
+                "an installed App's settings are the Person's own call",
+                &["apps.set"],
+            ),
+            (
+                Persons,
+                "who and what comes in at this machine's door is the Person's",
+                &[
+                    "devices.add",
+                    "devices.remove",
+                    "devices.admit",
+                    "devices.join",
+                    "devices.remove_machine",
+                    "devices.allow",
+                    "devices.refuse",
+                    "devices.invite",
+                    "devices.hand",
+                    "devices.expect",
+                ],
+            ),
+            (
+                Windows,
+                "said by another of the Person's machines or devices for itself, at this machine's door",
+                &[
+                    "devices.take",
+                    "devices.meet",
+                    "devices.leave",
+                    "devices.push_to",
+                    "devices.push_try",
+                ],
+            ),
+            (
+                Windows,
+                "the window asks which sign-ins end soon, to tell the Person once",
+                &["harnesses.word_ahead"],
+            ),
+            (
+                Called,
+                "an Agent names an Account and chooses the default and the fallback, seldom: `banda account`",
+                &["harnesses.update_account", "harnesses.set_start"],
+            ),
+            (
+                Persons,
+                "a Harness's setup, sign-in, keys and menu are the Person's, in Settings: an Agent starts a sign-in with `login_account`",
+                &[
+                    "harnesses.set_models",
+                    "harnesses.setup_start",
+                    "harnesses.setup_cancel",
+                    "harnesses.sign_in",
+                    "harnesses.sign_out",
+                    "harnesses.add_gateway",
+                    "harnesses.set_key",
+                    "harnesses.api_key",
+                ],
+            ),
+            (
+                Windows,
+                "a part of Banda keeps what broke in it",
+                &["problems.record"],
+            ),
+            (
+                Persons,
+                "the Person sends an issue as they wrote it: an Agent drafts one with `draft_issue`",
+                &["problems.send_issue"],
+            ),
+            (
+                Persons,
+                "what Banda shares, and under which ID, is the Person's",
+                &["sharing.new_id"],
+            ),
+            (
+                Persons,
+                "when this machine's Banda updates is the Person's",
+                &[
+                    "updates.check",
+                    "updates.restart",
+                    "updates.later",
+                    "updates.take",
+                ],
+            ),
+            (
+                Windows,
+                "the app says what it does with its own update",
+                &["updates.app"],
+            ),
+            (
+                Windows,
+                "the window's own hand on the Tiling: an Agent has `open_pane`, `move_pane`, `close_pane` and `act`",
+                &[
+                    "workspaces.open",
+                    "workspaces.close",
+                    "workspaces.update",
+                    "workspaces.name_pane",
+                    "workspaces.move_pane",
+                    "workspaces.move_column",
+                    "workspaces.move_workspace",
+                    "workspaces.size",
+                    "workspaces.height",
+                    "workspaces.even",
+                    "workspaces.maximize",
+                    "workspaces.display",
+                    "workspaces.group",
+                    "workspaces.regroup",
+                    "workspaces.move_group",
+                    "workspaces.fill",
+                    "workspaces.tidy",
+                    "workspaces.arrange",
+                    "workspaces.follow",
+                    "workspaces.take",
+                    "workspaces.set_aside",
+                    "workspaces.bring_back",
+                    "workspaces.unarrange",
+                    "workspaces.place_asked",
+                ],
+            ),
+        ];
+        let listed: Vec<&str> = (decided.iter())
+            .flat_map(|(why, words, methods)| {
+                assert!(!words.is_empty(), "{why:?}: a line says why");
+                methods.iter().copied()
+            })
+            .collect();
+        let acting: Vec<String> = (every_method().into_iter())
+            .filter(|(_, method)| method.does == Does::Act && method.tool.is_none())
+            .map(|(name, _)| name)
+            .collect();
+        let unsaid: Vec<&String> = (acting.iter())
+            .filter(|name| !listed.contains(&name.as_str()))
+            .collect();
+        assert!(
+            unsaid.is_empty(),
+            "these act and are no tools: mark each `tool`, or write here why it is none: {unsaid:?}"
+        );
+        let gone: Vec<&&str> = (listed.iter())
+            .filter(|name| !acting.iter().any(|acts| acts == *name))
+            .collect();
+        assert!(
+            gone.is_empty(),
+            "these are tools now, act no more or are gone: take each out of the list: {gone:?}"
+        );
+        assert_eq!(listed.len(), acting.len(), "a method is written twice");
+    }
+
     /// A guest, a machine that brings a Task, reaches only the lines that
     /// say `guest` (ADR 0125, decision 4): these alone, each with why. A
     /// mark taken in error would let any machine the Person expects for
