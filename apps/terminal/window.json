@@ -24,7 +24,8 @@
       "title": "Run in a terminal",
       "section": "Panes",
       "keys": [],
-      "unlisted": true
+      "unlisted": true,
+      "answers": "run.command@1"
     },
     {
       "id": "terminal.zoom-in",
