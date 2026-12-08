@@ -85,7 +85,7 @@ pub fn watch(project: ModuleProject, repositories: Repositories) -> Stream {
             // By the branch's own config, not by the status: a Copy's
             // branch follows `origin/main`, which the status hides as
             // not its own (#2292), and is the base its work is diffed
-            // from. One with no remote fetches nothing.
+            // from. One with no remote fetches nothing, and backs off.
             if let Some(Status {
                 branch: Some(branch),
                 ..
@@ -155,7 +155,9 @@ impl Fetch {
     }
 }
 
-/// Fetches the remote `branch` follows, and says whether it did. It is
+/// Fetches the remote `branch` follows, by its config whatever the status
+/// shows, and says whether it did: all of it, or for a branch that only
+/// started from another, as a Copy's, that one branch alone. It is
 /// Banda's own git (`banda_git_cli`): as T3 Code's, it asks for no
 /// password and runs no gc, whose packs a failed one would leave each
 /// time until the disk is full. Where the fence holds and the Person said
@@ -167,7 +169,8 @@ async fn fetch(repo: Repo, branch: String, signs: Option<PathBuf>) -> bool {
     let Ok(Some(remote)) = repo.config(&format!("branch.{branch}.remote")).await else {
         return false;
     };
-    if remote.starts_with('-') {
+    // `.` is this repository: a branch that follows a local one.
+    if remote.starts_with('-') || remote == "." {
         return false;
     }
     let shadow = signs.filter(|_| banda_kernel::host::books_fenced());
@@ -187,8 +190,19 @@ async fn fetch(repo: Repo, branch: String, signs: Option<PathBuf>) -> bool {
             Err(_) => return false,
         }
     }
+    // A branch that only started from another, as a Copy's from
+    // `origin/main`, fetches that one alone: a Project's Copies share
+    // their remote-tracking refs, and each fetching all of them every
+    // while would only race (#2292).
+    let only = match repo.follows_own(&branch).await {
+        Ok(false) => match followed(&repo, &branch).await {
+            Some((merge, tracking)) => Some(format!("+{merge}:{tracking}")),
+            None => return false,
+        },
+        _ => None,
+    };
     // No FETCH_HEAD, which only a merge after the fetch reads.
-    let args = [
+    let mut args = vec![
         "fetch",
         "--quiet",
         "--no-tags",
@@ -196,6 +210,7 @@ async fn fetch(repo: Repo, branch: String, signs: Option<PathBuf>) -> bool {
         "--",
         &remote,
     ];
+    args.extend(only.as_deref());
     let opts = Opts {
         pool: Pool::Long,
         ..Opts::default()
@@ -241,22 +256,7 @@ async fn sign_in(repo: &Repo, branch: &str, remote: &str, shadow: &Path) -> Opti
     if !banda_git_cli::on_github(&url) {
         return None;
     }
-    let merge = repo
-        .config(&format!("branch.{branch}.merge"))
-        .await
-        .ok()??;
-    let tracking = format!("refs/heads/{branch}");
-    let args = ["for-each-ref", "--format=%(upstream)", &tracking];
-    let ran = git(&repo.top, args, Opts::default()).await.ok()?;
-    let tracking = ran.text();
-    let plain = |name: &str, under: &str| {
-        name.strip_prefix(under).is_some_and(|rest| {
-            !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_graphic() && b != b':')
-        })
-    };
-    if !plain(&merge, "refs/heads/") || !plain(&tracking, "refs/remotes/") {
-        return None;
-    }
+    let (merge, tracking) = followed(repo, branch).await?;
     let args = ["rev-parse", "--path-format=absolute", "--git-common-dir"];
     let ran = git(&repo.top, args, Opts::default()).await.ok()?;
     let objects = PathBuf::from(ran.success.then(|| ran.text())?).join("objects");
@@ -271,6 +271,26 @@ async fn sign_in(repo: &Repo, branch: &str, remote: &str, shadow: &Path) -> Opti
         shadow: shadow.to_owned(),
         objects,
     })
+}
+
+/// The branch on the remote that `branch` follows, and its remote-tracking
+/// ref here: `refs/heads/main`, `refs/remotes/origin/main`. None when
+/// either is not a plain name, which a refspec could not carry.
+async fn followed(repo: &Repo, branch: &str) -> Option<(String, String)> {
+    let merge = repo
+        .config(&format!("branch.{branch}.merge"))
+        .await
+        .ok()??;
+    let tracking = format!("refs/heads/{branch}");
+    let args = ["for-each-ref", "--format=%(upstream)", &tracking];
+    let ran = git(&repo.top, args, Opts::default()).await.ok()?;
+    let tracking = ran.text();
+    let plain = |name: &str, under: &str| {
+        name.strip_prefix(under).is_some_and(|rest| {
+            !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_graphic() && b != b':')
+        })
+    };
+    (plain(&merge, "refs/heads/") && plain(&tracking, "refs/remotes/")).then_some((merge, tracking))
 }
 
 /// Fetches the upstream branch as `signing` says: from the remote into

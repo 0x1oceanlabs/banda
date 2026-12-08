@@ -1717,6 +1717,7 @@ async fn the_watch_fetches_the_base_a_copys_branch_follows() {
     world.git(&["switch", "--quiet", "-c", "banda/c"]);
     world.git(&["branch", "--quiet", "--set-upstream-to=origin/main"]);
     world.theirs("main", "theirs.txt");
+    world.theirs("other", "other.txt");
     let tip = |at: &str| world.git(&["rev-parse", at]);
     let theirs = run_git(
         &world._root.path().join("remote.git"),
@@ -1737,6 +1738,13 @@ async fn the_watch_fetches_the_base_a_copys_branch_follows() {
         assert!(tokio::time::Instant::now() < until, "fetched in time");
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
+    // That branch alone: the Copies of a Project share the others.
+    let others = world.git(&[
+        "for-each-ref",
+        "--format=%(refname)",
+        "refs/remotes/origin/other",
+    ]);
+    assert_eq!(others, "", "only the base is fetched");
 }
 
 #[tokio::test]
