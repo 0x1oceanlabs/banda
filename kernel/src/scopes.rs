@@ -34,6 +34,8 @@ pub struct KernelBuilder {
     /// The names of the modules it opens with that may be replaced or
     /// taken away while it runs.
     added: Vec<&'static str>,
+    /// Banda's own folders, besides its data ([`KernelBuilder::own`]).
+    own: Vec<PathBuf>,
 }
 
 impl KernelBuilder {
@@ -53,6 +55,15 @@ impl KernelBuilder {
     /// with none, the kernel's modules start no program.
     pub fn environment(mut self, environment: impl Environment) -> Self {
         self.environment = Arc::new(environment);
+        self
+    }
+
+    /// Banda's own folders, every Banda's on this machine: its state, its
+    /// config, its cache and the others' data. No Project is made of one,
+    /// nor of a folder in one (#2273), so no module reads or writes them
+    /// as a Project's work. Its own data is one without being named.
+    pub fn own(mut self, folders: impl IntoIterator<Item = PathBuf>) -> Self {
+        self.own.extend(folders);
         self
     }
 
@@ -194,9 +205,12 @@ impl KernelBuilder {
             };
             Some(Project::open(data, manifest, modules, engine, &boot).await?)
         };
+        let mut own = self.own;
+        own.push(self.data.clone());
         let kernel = Arc::new(Kernel {
             root: self.root,
             projects_data,
+            own,
             owner: self.owner,
             boot,
             runs: watch::Sender::new(Arc::new(Runs::of(
@@ -327,6 +341,7 @@ impl Kernel {
             apps: Vec::new(),
             registry: None,
             added: Vec::new(),
+            own: Vec::new(),
         }
     }
 

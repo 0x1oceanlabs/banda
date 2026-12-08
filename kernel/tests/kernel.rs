@@ -3695,6 +3695,42 @@ async fn a_removed_project_loses_its_threads_but_keeps_its_files() {
     assert_eq!(listed["items"], json!([]));
 }
 
+/// No Project is made of Banda's own folders, nor of a folder in one, by
+/// the Person either (#2273): its modules would read and write Banda's
+/// data, state or settings as a Project's work.
+#[tokio::test]
+async fn no_project_is_made_of_bandas_own_folders() {
+    let dir = tempfile::tempdir().unwrap();
+    let (state, data) = (dir.path().join("state"), dir.path().join("data"));
+    let logs = state.join("logs");
+    std::fs::create_dir_all(&logs).unwrap();
+    let owner = PersonId::new();
+    let kernel = Kernel::builder(dir.path().join("root"), &data, owner)
+        .own([state.clone()])
+        .open()
+        .await
+        .unwrap();
+    let add = |folder: &Path, create: bool| {
+        let params = json!({ "folder": folder, "create": create });
+        let person = Participant::Person(owner);
+        kernel.call(person, "projects.add", None, Some(CommandId::new()), params)
+    };
+    // The folders named, one in them, and the engine's own data.
+    for folder in [&state, &logs, &data.join("projects")] {
+        let refused = add(folder, false).await.unwrap_err();
+        assert_eq!(refused.code, Code::Invalid, "{refused:?}");
+        assert!(refused.message.contains("is Banda's own"), "{refused:?}");
+    }
+    // One it would make there is refused, and not left behind.
+    let made = state.join("new");
+    assert_eq!(add(&made, true).await.unwrap_err().code, Code::Invalid);
+    assert!(!made.exists());
+    // A folder beside them is a Project as any other.
+    let beside = dir.path().join("work");
+    std::fs::create_dir_all(&beside).unwrap();
+    add(&beside, false).await.unwrap();
+}
+
 #[tokio::test]
 async fn a_project_whose_folder_went_waits_to_be_located_where_it_is_now() {
     let root = tempfile::tempdir().unwrap();

@@ -21,7 +21,8 @@ The kernel holds only what every module needs, and it names no module.
   Project names (ADR 0083, F0-3): what a folder holds is anyone's to
   write. The kernel's own methods manage them: `projects.create` makes a
   new folder (none named `scratch` or `copies`, the root's own), `projects.add` adds any folder (resolved, so one folder is one
-  Project), `projects.browse` lists folders as a path is typed,
+  Project) but Banda's own and those in them, which the engine names
+  (`KernelBuilder::own`, #2273), `projects.browse` lists folders as a path is typed,
   `projects.update` renames, pins or archives, or keeps the Project's
   words to its Agents (`instructions` in its manifest, not its summary, up
   to `WORDS_MOST` characters, none in No Project; `ModuleProject::instructions`,
