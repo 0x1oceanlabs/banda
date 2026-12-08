@@ -387,6 +387,53 @@ impl Kernel {
         arrival.run(rest, params, in_time(not_after)).await
     }
 
+    /// Answers `method`, a call the Project `carried.from` of `machine`
+    /// makes of every Project of this machine its Person has, as one of
+    /// this machine reads them (ADR 0166, decision 4; [`ModuleProject::read_on_machines`]):
+    /// each by its module, only a call it says arrives so, by the
+    /// Agent's rights there with no trust, walled there. One that refuses,
+    /// or moves now, gives nothing. A name no module has is no method.
+    ///
+    /// [`ModuleProject::read_on_machines`]: crate::ModuleProject::read_on_machines
+    async fn carried_read(
+        &self,
+        machine: DeviceId,
+        carried: Carried,
+        method: &str,
+        params: Value,
+    ) -> Result<Vec<Value>, Refusal> {
+        let (module, rest, _) = self.method(method)?;
+        let module = module.name();
+        let ids: Vec<ProjectId> = (self.projects.read().await.values())
+            .filter_map(|entry| match entry {
+                crate::kernel::Entry::Open(project) if project.owner() == self.owner => {
+                    Some(project.id())
+                }
+                _ => None,
+            })
+            .filter(|id| *id != carried.from)
+            .collect();
+        let read = |to: ProjectId| {
+            let params = params.clone();
+            async move {
+                let reached = crate::kernel::reach(&self.projects, to, false).await?;
+                let coming = Coming {
+                    from: carried.from,
+                    machine: Some(machine),
+                    module,
+                    method: rest,
+                    author: Participant::Agent(carried.author),
+                    params: &params,
+                    command: None,
+                };
+                let arrival = arrive(self.projects.clone(), reached, coming)?;
+                arrival.read(rest, params.clone()).await
+            }
+        };
+        let read = futures::future::join_all(ids.into_iter().map(read)).await;
+        Ok(read.into_iter().filter_map(Result::ok).collect())
+    }
+
     /// Answers as [`Kernel::answer_until`] does a call that may name a
     /// Copy of its Project, `copy`, by its name (ADR 0145, decision 7):
     /// its module sees the Copy's folder as the Project's. Refused when
@@ -434,9 +481,16 @@ impl Kernel {
                     "A command a Project delivers names no Copy: it acts in no folder.",
                 ));
             }
-            let to = project.ok_or_else(|| {
-                Refusal::invalid("A command a Project delivers names the Project it is for.")
-            })?;
+            // With no Project, a read of every Project of this machine.
+            let Some(to) = project else {
+                if command.is_some() {
+                    return Err(Refusal::invalid(
+                        "A command a Project delivers names the Project it is for.",
+                    ));
+                }
+                let read = self.carried_read(machine, carried, method, params).await?;
+                return Ok(plain(Value::Array(read)));
+            };
             let command = command.ok_or_else(|| needs_command_id(method))?;
             let brought = Brought {
                 machine,

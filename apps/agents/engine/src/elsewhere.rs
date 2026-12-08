@@ -46,11 +46,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use ts_rs::TS;
 
-/// The Tasks of every other Project of this machine that `call`'s Person
-/// has, as cards, the latest first, those archived left out (ADR 0166,
-/// decision 4). Each Project makes its own (`agents.cards`), as `read_in`
-/// reaches them there, all at once; one that moves or changes its Apps
-/// now is left out. An Agent of a Project its Person has not trusted
+/// The Tasks of every other Project that `call`'s Person has, of this
+/// machine and the others of their network, as cards, the latest first,
+/// those archived left out (ADR 0166, decision 4). Each Project makes its
+/// own (`agents.cards`), as `read_in` reaches them there, and
+/// `read_on_machines` on the other machines, all at once; one that moves
+/// or changes its Apps now, or whose machine is away, is left out. An Agent of a Project its Person has not trusted
 /// gets none, as it is told of no turn of theirs ([`watched`]): it writes
 /// to a Task whose ID its Person gave it.
 pub async fn cards(call: &Call) -> Vec<TaskCard> {
@@ -71,7 +72,14 @@ pub async fn cards(call: &Call) -> Vec<TaskCard> {
                     Vec::new()
                 })
         });
-    let mut cards: Vec<_> = join_all(reads).await.into_iter().flatten().collect();
+    let far = here.read_on_machines("cards", author, Value::Null);
+    let (near, far) = futures::join!(join_all(reads), far);
+    let far = far.into_iter().filter_map(|read| {
+        (decode::<Vec<TaskCard>>(read))
+            .inspect_err(|refusal| tracing::info!(%refusal, "a machine gave cards amiss"))
+            .ok()
+    });
+    let mut cards: Vec<_> = near.into_iter().chain(far).flatten().collect();
     cards.sort_by_key(|card| std::cmp::Reverse(card.updated_at));
     cards.truncate(CARDS);
     cards
@@ -103,6 +111,7 @@ pub fn cards_of(
             stands: counts::counted(task, now, holds),
             plan: plan.map(|step| step.text.clone()),
             updated_at: task.thread.updated_at,
+            machine: None,
         }
     };
     kept.take(CARDS).map(card).collect()

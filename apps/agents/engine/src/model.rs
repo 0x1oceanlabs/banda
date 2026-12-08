@@ -1463,6 +1463,11 @@ pub struct TaskCard {
     /// When it last changed, in milliseconds since the epoch.
     #[ts(type = "number")]
     pub updated_at: i64,
+    /// The machine of the Person's network it is on, when another than
+    /// this one: the name that machine gives itself.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]

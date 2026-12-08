@@ -171,10 +171,14 @@ The kernel holds only what every module needs, and it names no module.
   network: `ModuleProject::deliver` gives an Agent's command for it to
   the port the engine fills (`Machines`, `Kernel::reaches`), which
   brings it to that machine's door, where it arrives as above. A module
-  says only the Project: where it lives is not its to know. The kernel
-  keeps which machine a Project's command came from, and names it first
-  for what goes back (`Bring::at`). A Person's word goes to no other
-  machine, and with no road there is no such Project
+  says only the Project: where it lives is not its to know. The engine
+  brings it to every other machine at once, and the one that has the
+  Project answers; no machine keeps where a Project lives.
+  `ModuleProject::read_on_machines` reads every Project of the other
+  machines the same way (`Machines::gather`): a carried call that names
+  no Project and no command, which each machine answers for all of its
+  Projects of the Person (`Kernel::carried_read`). A Person's word goes
+  to no other machine, and with no road there is no such Project
   (`tests/deliver.rs`).
 - **This machine** (ADR 0025, decision 1). A module whose data holds
   every Project's, as the workspaces do, is the machine's

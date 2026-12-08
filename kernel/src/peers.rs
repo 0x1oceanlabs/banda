@@ -23,6 +23,15 @@ pub struct Bring {
     pub params: Value,
 }
 
+/// One read of every Project of the Person's other machines: `method`,
+/// a call, by its whole name, as the Agent of `carried` makes it (ADR
+/// 0166, decision 4).
+pub struct Gather {
+    pub method: String,
+    pub carried: Carried,
+    pub params: Value,
+}
+
 /// The port: brings a command to the machine of the Person's network
 /// that has its Project, at its door, as this machine.
 ///
@@ -36,6 +45,10 @@ pub struct Bring {
 #[async_trait::async_trait]
 pub trait Machines: Send + Sync + 'static {
     async fn bring(&self, bring: Bring) -> Result<Value, Refusal>;
+
+    /// Reads at every other machine: what each of its Projects answered,
+    /// all together. A machine away, or one that refuses, gives nothing.
+    async fn gather(&self, gather: Gather) -> Vec<Value>;
 }
 
 /// The road, once the engine gave it.

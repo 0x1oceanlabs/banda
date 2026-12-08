@@ -563,7 +563,7 @@ banda_kernel::methods! {
         /// The Tasks of this Project, the latest first: each one's ID, title
         /// and Harness, what it was last asked, how its latest turn stands,
         /// and the Questions it waits on. With `scope: person`, those of
-        /// your Person's other Projects on this machine too, as short
+        /// your Person's other Projects on any machine too, as short
         /// cards: the Tasks you may `send` to by their Project. In a
         /// Project your Person has not trusted you get no cards: ask them
         /// for a Task's ID, or to trust the Project.
@@ -1564,7 +1564,13 @@ impl Agents {
         let doing = self.live.doings().now(call.project().id());
         let listed = move |sql: &_| store::threads(sql, &doing);
         let (_, threads) = call.project().view(listed).await?;
-        Ok(self.cards_of(&call, &threads))
+        let mut cards = self.cards_of(&call, &threads);
+        // Read from another machine, each says this one.
+        if call.delivered_from_machine().is_some() {
+            let machine = self.machine_named();
+            (cards.iter_mut()).for_each(|card| card.machine = machine.clone());
+        }
+        Ok(cards)
     }
 
     /// `threads` of the call's Project as its short cards, as they stand now.
