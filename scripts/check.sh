@@ -9,6 +9,8 @@
 #   scripts/check.sh PART...       only these parts, in this order
 #   scripts/check.sh windows       the Rust for Windows: only by its name, as on
 #                                  Linux it builds every crate a second time
+#   scripts/check.sh quarantine    only the flaky tests ci/quarantine.txt lists,
+#                                  which every other part leaves out
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -16,13 +18,51 @@ parts=()
 for arg in "$@"; do
   case "$arg" in
     --no-window) parts+=(rust ts site) ;;
-    rust | ts | site | window | windows) parts+=("$arg") ;;
-    *) echo "check.sh: unknown argument $arg (rust, ts, site, window, windows, --no-window)" >&2; exit 2 ;;
+    rust | ts | site | window | windows | quarantine) parts+=("$arg") ;;
+    *) echo "check.sh: unknown argument $arg (rust, ts, site, window, windows, quarantine, --no-window)" >&2; exit 2 ;;
   esac
 done
 ((${#parts[@]})) || parts=(rust ts site window)
 
 step() { printf '\n== %s\n' "$*"; }
+
+# The flaky tests of ci/quarantine.txt, of one kind: `rust` prints their
+# names, a line each; `window` one pattern of Playwright's for them all.
+# Empty when it lists none.
+quarantined() {
+  local kind issue file title
+  while read -r kind issue file title; do
+    [[ $kind == "$1" ]] || continue
+    case $kind in
+      rust) printf '%s\n' "$file" ;;
+      window) printf '%s.*%s\n' "$(regex "$file")" "$(regex "$title")" ;;
+    esac
+  done < <(grep -v -e '^#' -e '^[[:space:]]*$' ci/quarantine.txt) | if [[ $1 == window ]]; then paste -sd'|'; else cat; fi
+}
+regex() { sed 's/[][\.*^$+?(){}|/]/\\&/g' <<<"$1"; }
+
+# The workspace's Rust tests, with these arguments for the test binaries,
+# and one retry of those that failed, by their names: a test that passes
+# on it is a flake, said on the run as a warning, not a pass that hides it
+# (#2563). A target that failed but not by a test's name, as a crash or a
+# doctest, is no flake: it fails.
+rust_tests() {
+  local log=target/rust-tests.log
+  mkdir -p target
+  cargo test --workspace --quiet --no-fail-fast -- "$@" 2>&1 | tee "$log" && return 0
+  local failed targets results named
+  mapfile -t failed < <(sed -n 's/^---- \([^ ]*\) stdout ----$/\1/p' "$log" | sort -u)
+  targets=$(grep -cE '^error: (doc)?test failed, to rerun pass' "$log" || true)
+  results=$(grep -c '^test result: FAILED' "$log" || true)
+  named=$(sed -n 's/^test result: FAILED\. [0-9]* passed; \([0-9]*\) failed;.*/\1/p' "$log" | awk '{ n += $1 } END { print n + 0 }')
+  ((${#failed[@]} && targets == results && named == ${#failed[@]})) || return 1
+  step "Rust: once more, the tests that failed: ${failed[*]}"
+  cargo test --workspace --quiet -- --exact "${failed[@]}" || return 1
+  local test
+  for test in "${failed[@]}"; do
+    echo "::warning title=A flaky test::$test failed, then passed on its one retry: give it an issue labelled flaky, or add it to the one there is."
+  done
+}
 
 # Runs a command quietly, and shows all it said only if it fails: pnpm's
 # --silent hides a failing test's output too, which left CI red with no
@@ -68,7 +108,9 @@ rust() {
   # would hide a fence that no longer holds. Set BANDA_FENCE_TESTS=skip on
   # a system that refuses them.
   [[ -n "${CI:-}" ]] || export BANDA_FENCE_TESTS="${BANDA_FENCE_TESTS:-require}"
-  cargo test --workspace --quiet
+  local skip=() test
+  while read -r test; do skip+=(--skip "$test"); done < <(quarantined rust)
+  rust_tests "${skip[@]}"
   # cargo test links target/debug/banda for the engine's own tests but
   # writes the list of sources beside it (banda.d) only when cargo build
   # asks for it. The ts part's tests check that list against this checkout
@@ -151,7 +193,30 @@ window() {
       ;;
     *) echo "check.sh: BANDA_E2E_SPECS is arc, rest or unset, not $BANDA_E2E_SPECS" >&2; return 2 ;;
   esac
-  pnpm --filter @banda/desktop --silent e2e ${BANDA_E2E_SHARD:+--shard="$BANDA_E2E_SHARD"} "${specs[@]}"
+  local flaky
+  flaky=$(quarantined window)
+  pnpm --filter @banda/desktop --silent e2e ${BANDA_E2E_SHARD:+--shard="$BANDA_E2E_SHARD"} \
+    ${flaky:+--grep-invert="$flaky"} "${specs[@]}"
+}
+
+# The flaky tests ci/quarantine.txt lists, which the other parts leave out:
+# CI runs them in a job of their own that gates no merge (ci/README.md).
+# Each fails here as it does, with no retry.
+quarantine() {
+  step "The flaky tests in quarantine"
+  local status=0 tests flaky
+  mapfile -t tests < <(quarantined rust)
+  if ((${#tests[@]})); then
+    packages
+    cargo test --workspace --quiet --no-fail-fast -- --exact "${tests[@]}" || status=1
+  fi
+  flaky=$(quarantined window)
+  if [[ -n $flaky ]]; then
+    cargo build --workspace --quiet
+    packages
+    pnpm --filter @banda/desktop --silent e2e --retries=0 --grep="$flaky" || status=1
+  fi
+  return $status
 }
 
 # The workspace for Windows, with its lints as errors as rust has them, and
