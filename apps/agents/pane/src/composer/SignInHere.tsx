@@ -48,8 +48,9 @@ export function SignInHere({
   // A name an Account here has already is the next one's instead: each
   // machine numbers its own C1, C2…
   const taken = accounts.accounts.some((one) => one.name === away.name)
-  const name = taken && next ? next.name : away.name
   const [made, setMade] = useState<HarnessView>()
+  // Once made, its own: the list then has its name taken.
+  const name = made?.name ?? (taken && next ? next.name : away.name)
   const [busy, setBusy] = useState(false)
   const [running, setRunning] = useState(false)
   const [refused, setRefused] = useState<string>()
@@ -125,7 +126,8 @@ async function dropUnsigned(engine: Engine, id: string) {
     const status = await engine.call("harnesses.account_status", {
       harness: id,
     })
-    if (status.signed_in_as) return
+    // Unknown, it stays: only one the Harness says no one is in goes.
+    if (status.signed_in_as?.signed_in !== false) return
     await engine.command("harnesses.remove_account", { harness: id })
   } catch {
     // It stays, as one made in Settings and left does.

@@ -234,7 +234,15 @@ impl Harnesses {
         if !list.omarchy_offered || !list.discover_omarchy {
             return vec![];
         }
-        let all = resolved(&listed, list.omarchy.as_ref(), &list.excluded_omarchy, true);
+        // From the file's list, as the list itself is made: the one made
+        // already names Omarchy's primary folder, which takes its Harness
+        // out of Omarchy's hands.
+        let all = resolved(
+            &list.listed,
+            list.omarchy.as_ref(),
+            &list.excluded_omarchy,
+            true,
+        );
         drop(list);
         let looks = looks(&all);
         (all.into_iter().zip(looks))
@@ -465,7 +473,8 @@ mod tests {
             std::fs::create_dir_all(state.join("claude").join(id)).unwrap();
         }
         let registry = state.join("claude.json");
-        let accounts = r#"{"accounts":[{"id":"c2","label":"C2"}]}"#;
+        let accounts =
+            r#"{"accounts":[{"id":"c1","label":"C1","primary":true},{"id":"c2","label":"C2"}]}"#;
         std::fs::write(&registry, accounts).unwrap();
         let list = Harnesses::known();
         list.0.lock().unwrap().omarchy = Some(crate::accounts::Omarchy::fixture(home, state));
@@ -480,7 +489,7 @@ mod tests {
         list.offer_omarchy();
         assert!(list.find("omarchy-claude-c2").is_some(), "it keeps its ID");
         // One Omarchy adds later is no entry here.
-        let both = r#"{"accounts":[{"id":"c2","label":"C2"},{"id":"c3","label":"C3"}]}"#;
+        let both = r#"{"accounts":[{"id":"c1","label":"C1","primary":true},{"id":"c2","label":"C2"},{"id":"c3","label":"C3"}]}"#;
         std::fs::write(&registry, both).unwrap();
         assert!(list.find("omarchy-claude-c3").is_none());
         assert!(list.omarchy_entries().is_empty());
