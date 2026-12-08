@@ -74,6 +74,9 @@ rust_tests() {
   local log=target/rust-tests.log
   mkdir -p target
   cargo test --workspace --quiet --no-fail-fast -- "$@" 2>&1 | tee "$log" && return 0
+  # CI's CARGO_TERM_COLOR colours cargo's own `error:`, which the counts
+  # below read.
+  sed -i 's/\x1b\[[0-9;]*m//g' "$log"
   local failed targets results named
   mapfile -t failed < <(rust_failed "$log")
   targets=$(grep -cE '^error: (doc)?test failed, to rerun pass' "$log" || true)
