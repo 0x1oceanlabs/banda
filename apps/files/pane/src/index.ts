@@ -10,8 +10,9 @@ import { aboutOf, tomlOf } from "@banda/contract/settings"
 import { fileNow } from "@banda/ui/lib/look"
 import { actInScope } from "@banda/ui/hooks/use-scope"
 import { defineModule, itemOf, scoped, takes } from "@banda/ui/module"
+import { INTENTS } from "@banda/ui/intents"
 import { FolderIcon } from "lucide-react"
-import { filePane, openFile, peekFile } from "./FilePane"
+import { filePane, peekFile, showFile } from "./FilePane"
 import { FILES, KEYS } from "./keys"
 import { peeked } from "./peek"
 import { PREVIEWERS } from "./previewers"
@@ -61,23 +62,16 @@ export const files = defineModule({
       },
     },
     {
-      // A file by its path, at a line: what the window's `file.open`
-      // runs for a reply's path or a terminal's (ADR 0063, decision 2),
-      // beside the Pane it was opened from.
+      // A file by its path, at a line or in Quick Look: what a reply's
+      // path or a terminal's asks for (ADR 0063, decision 2), beside the
+      // Pane it was asked from, once its machine says it is there.
       id: "files.open",
-      title: "Open a file",
+      answers: "show.file@1",
+      args: INTENTS["show.file@1"].args,
+      title: "Open a file in Banda",
       section: "Panes",
       unlisted: true,
-      run: (window, args = {}) => {
-        const { file, line, project } = args
-        if (typeof file !== "string") return
-        openFile(
-          window,
-          file,
-          typeof line === "number" ? line : null,
-          typeof project === "string" ? (project as ProjectId) : undefined
-        )
-      },
+      run: (window, args = {}) => showFile(window, args),
     },
     {
       // Pins a folder among Files' places, or unpins it, in files.toml

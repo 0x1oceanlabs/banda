@@ -73,7 +73,7 @@ test("a click opens the file at its line through the router", () => {
   files.follow([], hands)
   files.open(at("/arc/w/a.ts"), false)
   expect(ran).toEqual([
-    ["file.open", { file: "/arc/w/a.ts", project: ARC, line: 12 }],
+    ["show.file@1", { file: "/arc/w/a.ts", project: ARC, line: 12 }],
   ])
 })
 
@@ -84,7 +84,7 @@ test("another machine's file opens in no editor here: Ctrl opens it in Files too
   files.edit(at("/arc/w/a.ts"))
   expect(edited).toEqual([])
   expect(ran).toEqual([
-    ["file.open", { file: "/arc/w/a.ts", project: ARC, line: 12 }],
+    ["show.file@1", { file: "/arc/w/a.ts", project: ARC, line: 12 }],
   ])
   expect(files.onDevice(at("/arc/w/a.ts"))).toBe(false)
 })

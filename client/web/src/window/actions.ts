@@ -116,7 +116,7 @@ function clickedIn(shell: Shell, from: string): Shell {
     ...shell,
     open: (pane, project, how) =>
       shell.open(pane, project, { from, via: "click", ...how }),
-    // An action it runs in turn, as `file.open` runs Files', runs so too.
+    // An action it runs in turn, as `file.attach` a Task's, runs so too.
     run: (action, args, by) => shell.run(action, args, by ?? from),
   }
 }
@@ -449,36 +449,6 @@ export const WINDOW_ACTIONS: readonly Action<Shell>[] = [
     unlisted: true,
     run: (shell, args) =>
       shell.route(typeof args?.route === "string" ? args.route : ""),
-  },
-  {
-    // A file a Pane's link names, as a terminal's path or a reply's
-    // (ADR 0063), at its line: in Files' `files.file` (ADR 0073).
-    id: "file.open",
-    args: takes({ file: FILE, project: "the Project it is in" }, ["file"]),
-    section: "Banda",
-    title: "Open a file in Banda",
-    unlisted: true,
-    run: (shell, args) =>
-      present(shell, args, (file, project) =>
-        shell.run("files.open", {
-          file,
-          project,
-          line: args?.line ?? null,
-        })
-      ),
-  },
-  {
-    // A reply's path in Quick Look, over the desk (ADR 0073, decision 12):
-    // in Files' `files.file`, as it peeks.
-    id: "file.peek",
-    args: takes({ file: FILE, project: "the Project it is in" }, ["file"]),
-    section: "Banda",
-    title: "Quick Look at a file",
-    unlisted: true,
-    run: (shell, args) =>
-      present(shell, args, (file, project) =>
-        shell.run("files.peek", { file, project })
-      ),
   },
   {
     // A file a Pane's link names, as a terminal's path with Ctrl.
@@ -825,8 +795,6 @@ const ON_FILES = "file"
 /** The acts on a file that go to the machine of its Project: listed, so a
  * new one reaches no other machine's file until it is said to. */
 const ON_ITS_MACHINE: ReadonlySet<string> = new Set([
-  "file.open",
-  "file.peek",
   "file.attach",
   "file.save-copy",
 ])

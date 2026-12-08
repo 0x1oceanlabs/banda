@@ -46,6 +46,18 @@ export const INTENTS = {
       copy: "the Copy of the Project it starts in, as a Task's",
     }),
   },
+  "show.file@1": {
+    asks: "A file shown in Banda, at a line, or in Quick Look",
+    args: takes(
+      {
+        file: "the file's absolute path",
+        project: "the Project it is in",
+        line: { number: "the line to show, from 1" },
+        peek: { flag: "true: in Quick Look, over the desk" },
+      },
+      ["file"]
+    ),
+  },
 } satisfies { [verb: string]: Intent }
 
 /** A verb of Banda's, by its name. */

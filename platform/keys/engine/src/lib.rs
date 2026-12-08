@@ -1188,7 +1188,11 @@ mod tests {
             said("browser.open", json!({ "address": 7 })),
             "address is a string"
         );
-        assert_eq!(said("file.open", json!({})), "file.open needs file");
+        assert_eq!(said("files.open", json!({})), "files.open needs file");
+        // The Window's old `file.open` is a name of the verb now, so it
+        // runs the action that answers it (ADR 0157, decision 7).
+        let old = acted("file.open", json!({ "file": "/a.ts" }));
+        assert_eq!(may_act(WHOLE, person, &old).unwrap().0, "files.open");
         // A verb of Banda's is checked as the action that answers it
         // (ADR 0157, decision 4), and one no action answers is refused.
         let task = |args| may_act(WHOLE, person, &acted("new.task@1", args));

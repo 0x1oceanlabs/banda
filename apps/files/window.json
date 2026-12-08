@@ -26,10 +26,36 @@
     },
     {
       "id": "files.open",
-      "title": "Open a file",
+      "title": "Open a file in Banda",
       "section": "Panes",
       "keys": [],
-      "unlisted": true
+      "unlisted": true,
+      "args": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "the file's absolute path"
+          },
+          "project": {
+            "type": "string",
+            "description": "the Project it is in"
+          },
+          "line": {
+            "type": "number",
+            "description": "the line to show, from 1"
+          },
+          "peek": {
+            "type": "boolean",
+            "description": "true: in Quick Look, over the desk"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "additionalProperties": false
+      },
+      "answers": "show.file@1"
     },
     {
       "id": "files.pin",

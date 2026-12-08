@@ -691,9 +691,12 @@ test("one place answers a pick, and only the action reaches it", () => {
  * list and the boot were, for the agents App's alone. None of them names
  * an App (ADR 0087, decision 1). What is left, and what takes it:
  *
- * - `files.…` in the Window's actions: asked of an App by name, which go
- *   with intents (ADR 0157, #1748), as a new Task and a line in a shell
- *   went: asked for as `new.task@1` and `run.command@1`.
+ * - `files.stat` in the Window's actions: the check that a file to add to
+ *   a Task's message, or to save a copy of, is there still, on its
+ *   Project's machine, listed with `APP_METHODS` too. It moves into Files
+ *   (#1441). A file to show went there already, as Files' answer to
+ *   `show.file@1`; a new Task and a line in a shell went to `new.task@1`
+ *   and `run.command@1` (ADR 0157).
  *
  * The menu's usual Actions left it with WS8: an App says its own
  * (`Action.usual`), and the keys Settings shows with the mod are those
@@ -702,11 +705,7 @@ test("one place answers a pick, and only the action reaches it", () => {
  * Project as it is removed (`Module.goesWith`). None joins the list, and
  * one that goes leaves it. Not what only tests use.
  */
-const APP_STRINGS = [
-  "web/src/window/actions.ts: files.stat",
-  "web/src/window/actions.ts: files.open",
-  "web/src/window/actions.ts: files.peek",
-]
+const APP_STRINGS = ["web/src/window/actions.ts: files.stat"]
 
 /** The words the Apps declare: `agents`, `thread`, `browser`, `files`… */
 const words = appWords(root)
