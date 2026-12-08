@@ -35,7 +35,6 @@ type Machines = Pick<
   | "hostDoor"
   | "hostAsk"
   | "hostJoin"
-  | "hostHand"
 >
 
 /**
@@ -147,21 +146,6 @@ export function machinesAnswers(latency: number) {
         }),
       ]),
       ([machine]) => Hosts.use((hosts) => hosts.join(machine)),
-    ],
-    // Another machine's word, as the page heard it: checked again in
-    // `Hosts.hand`.
-    hostHand: [
-      Schema.Tuple([
-        Schema.Array(
-          Schema.Struct({
-            name: Schema.String,
-            host_key: Schema.String,
-            door: Schema.String,
-            device: Schema.String,
-          })
-        ),
-      ]),
-      ([machines]) => Hosts.use((hosts) => hosts.hand(machines)),
     ],
   } satisfies Answers<Machines, OwnEngine | Hosts>
 }

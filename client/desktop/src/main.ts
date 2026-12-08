@@ -203,9 +203,7 @@ const runtime = ManagedRuntime.make(
         )
       )
     ),
-    Layer.merge(
-      reaching(configFolder(app.getPath("appData")), installScript, key, state)
-    ),
+    reaching(configFolder(app.getPath("appData")), installScript, key, state),
     // The Panes' own windows, over the windows (os-window/popped.ts).
     (services) => Popped.layer.pipe(Layer.provideMerge(services)),
     // What the app is asked from outside its windows (os-window/asked.ts).

@@ -30,6 +30,7 @@ import {
 import { ChildProcessSpawner } from "effect/process"
 import { command } from "./child"
 import { OwnEngine } from "./engine"
+import { handedLayer } from "./handed"
 import { Hosts } from "./hosts"
 import { forwardArgs, linesOf } from "./routes"
 import type { DeviceKey } from "./key"
@@ -311,23 +312,27 @@ export class Forwards extends Context.Service<
  * their ports opened here, which go by the same ssh: what main's root
  * builds of both. `install` is this build's `install.sh`, and `key` this
  * device's, by which it pairs at their doors; the host keys they proved
- * are kept in Banda's `state` (`Hosts.layer`).
+ * are kept in Banda's `state` (`Hosts.layer`). They are built over
+ * `under`, which has this machine's engine: the machines it says the
+ * device was handed are reached beside the file's (handed.ts).
  */
-export const reaching = (
-  config: string,
-  install?: string,
-  key?: DeviceKey,
-  state?: string
-) =>
-  Forwards.layer().pipe(
-    Layer.provideMerge(
-      Hosts.layer(join(config, "hosts.toml"), {
-        install,
-        key,
-        proved: state && join(state, "host-keys.json"),
-      })
+export const reaching =
+  (config: string, install?: string, key?: DeviceKey, state?: string) =>
+  <A, E, R>(under: Layer.Layer<A, E, R>) =>
+    handedLayer.pipe(
+      Layer.provideMerge(
+        Forwards.layer().pipe(
+          Layer.provideMerge(
+            Hosts.layer(join(config, "hosts.toml"), {
+              install,
+              key,
+              proved: state && join(state, "host-keys.json"),
+            })
+          )
+        )
+      ),
+      Layer.provideMerge(under)
     )
-  )
 
 /** The bridge's `sign`, answered beside its code: this device's
  * signature of the page's `hello` to this machine's door, or to that of

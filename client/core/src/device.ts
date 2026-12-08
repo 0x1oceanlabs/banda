@@ -258,9 +258,10 @@ export interface Device extends Pick<PaneDevice, "has"> {
       device: string
     }) => Promise<HostEntry>
     /** Takes the machines this device's own machine says it was handed
-     * (`network.machines`; ADR 0152, decision 6), as its hosts beside
-     * those it names itself. */
-    hand: (machines: readonly Machine[]) => void
+     * (`network.machines`; ADR 0152, decision 6), as its hosts. A
+     * browser's alone: the desktop's main reads them from its engine
+     * itself. */
+    hand?: (machines: readonly Machine[]) => void
   }
   /** Panes in windows of their own (ADR 0025, decision 9). */
   popped: {

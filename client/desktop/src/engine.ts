@@ -46,6 +46,7 @@ import {
   Effect,
   Layer,
   Option,
+  Queue,
   Schema,
   Stream,
   SubscriptionRef,
@@ -136,6 +137,20 @@ export class OwnEngine extends Context.Service<
 class Unexpected extends Data.TaggedError("Unexpected")<{
   readonly message: string
 }> {}
+
+/** Each boot of the engine, as main's client `client` opens on it: what
+ * follows a stream the engine may end hears it again from the next. */
+export const bootsOf = (client: Client) =>
+  Stream.callback<string>((queue) =>
+    Effect.acquireRelease(
+      Effect.sync(() =>
+        client.watch((status) => {
+          if (status.state === "open") Queue.offerUnsafe(queue, status.boot)
+        })
+      ),
+      (stop) => Effect.sync(stop)
+    )
+  ).pipe(Stream.changes)
 
 /** The engine's layer: see `Engine` (@banda/desktop-kit) and `OwnEngine`.
  * `stopped` is called once Quit Banda stopped the engine. With `key`,

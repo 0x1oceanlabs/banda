@@ -48,7 +48,7 @@ import {
   SubscriptionRef,
 } from "effect"
 import { ChildProcessSpawner } from "effect/process"
-import type { Handed } from "./bridge"
+import type { Machine } from "@banda/contract/network"
 import { Program, versionOf } from "./program"
 import {
   cleaned,
@@ -676,11 +676,12 @@ export class Hosts extends Context.Service<
       device: string
     }) => Effect.Effect<HostEntry, Refused>
     /** Takes the machines this device's own machine says it was handed
-     * (`network.machines`; ADR 0152, decision 6), as a browser does: each
+     * (`network.machines`; ADR 0152, decision 6; handed.ts), as a browser
+     * does, and checks each as another machine's word: each
      * reached at its door as the device it is there, beside the hosts of
      * `hosts.toml`, which win where both name one machine. They are not
      * written to the file: handed none, they go. */
-    readonly hand: (machines: readonly Handed[]) => Effect.Effect<void>
+    readonly hand: (machines: readonly Machine[]) => Effect.Effect<void>
     /** Changes host `name`'s `ssh` or `banda` in `hosts.toml`, in place,
      * the rest as it was, and reaches it again; an empty `banda` is none.
      * The entry written; it fails for a host not there, an address

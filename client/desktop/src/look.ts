@@ -31,23 +31,13 @@ import {
   SubscriptionRef,
 } from "effect"
 import { known } from "./child"
+import { bootsOf } from "./engine"
 
 /** The look's layer: see `Look` (@banda/desktop-kit). */
 export const lookLayer = Layer.effect(Look)(
   Effect.gen(function* () {
     const client = yield* Engine.use((engine) => engine.client)
     const look = yield* SubscriptionRef.make(Option.none<LookValue>())
-    /** Each boot of the engine, as main's client opens on it. */
-    const boots = Stream.callback<string>((queue) =>
-      Effect.acquireRelease(
-        Effect.sync(() =>
-          client.watch((status) => {
-            if (status.state === "open") Queue.offerUnsafe(queue, status.boot)
-          })
-        ),
-        (stop) => Effect.sync(stop)
-      )
-    ).pipe(Stream.changes)
     /** Each `rev` the engine says of its look, until it ends the stream. */
     const revs = Stream.callback<string>((queue) =>
       Effect.acquireRelease(
@@ -87,7 +77,7 @@ export const lookLayer = Layer.effect(Look)(
             )
           )
     yield* Effect.forkScoped(
-      boots.pipe(
+      bootsOf(client).pipe(
         Stream.switchMap(() => revs),
         Stream.runForEach(read)
       )
