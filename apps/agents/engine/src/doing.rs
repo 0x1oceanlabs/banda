@@ -1329,12 +1329,19 @@ mod tests {
         doings.tire(project, thread, TurnId::new());
         assert!(!heard.has_changed().unwrap());
 
-        // It stepped three minutes ago: stuck, said once, with no time
-        // left to wait for.
-        doings.set(project, thread, turn, begun(at - STUCK + 1));
+        // It stepped three minutes ago, less a margin a slow machine's
+        // clock does not cross before it is read: once the margin is
+        // gone, stuck, said once, with no time left to wait for (#2488).
+        let margin = 500;
+        doings.set(
+            project,
+            thread,
+            turn,
+            begun(banda_kernel::now_ms() - STUCK + margin),
+        );
         assert_eq!(shown(), Some(Shows::Doing));
         heard.borrow_and_update();
-        std::thread::sleep(Duration::from_millis(5));
+        std::thread::sleep(Duration::from_millis(margin.unsigned_abs() + 5));
         assert_eq!(tires(&doings), None);
         doings.tire(project, thread, turn);
         assert_eq!(shown(), Some(Shows::Stuck));
