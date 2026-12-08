@@ -1,0 +1,41 @@
+# A PR that waits for Roma does not merge (AGENTS.md, "Beside other
+# sessions"): it has the label `waits-roma`, or says in the first line of
+# its description that it waits for Roma. Then its check `not waiting for
+# Roma` fails, so an armed one waits too, and passes again once the label
+# is off and the line rewritten (#2563, slice 4).
+#
+# A workflow of its own, and not a part of `ci`, so a label put on or taken
+# off runs these seconds and not the whole of `ci`. It reads only what
+# GitHub sends with the event, so it needs no token, and a fork's PR gets
+# it as well.
+name: waits
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, edited, labeled, unlabeled]
+
+permissions: {}
+
+concurrency:
+  group: waits-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  waits:
+    name: not waiting for Roma
+    runs-on: ubuntu-slim
+    timeout-minutes: 2
+    steps:
+      - env:
+          LABELLED: ${{ contains(github.event.pull_request.labels.*.name, 'waits-roma') }}
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          if [[ $LABELLED == true ]]; then
+            echo "::error::This PR has the label waits-roma: it merges once Roma has taken the label off."
+            exit 1
+          fi
+          first=$(printf '%s\n' "$BODY" | sed -n '/[^[:space:]]/{p;q}')
+          if grep -qiE 'wait(s|ing)? (for|on) roma' <<<"$first"; then
+            echo "::error::The first line of this PR's description says it waits for Roma: it merges once that line no longer says so."
+            exit 1
+          fi

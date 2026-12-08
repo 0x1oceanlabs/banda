@@ -95,7 +95,8 @@ sessions meet:
   is not yours, fix it in a PR of its own that names that commit.
 - **A PR that waits for Roma** says so in its first line, with what it
   waits for, has the label `waits-roma` and is not armed to merge itself.
-  Roma's queue is that label.
+  Its check `not waiting for Roma` fails until then. Roma's queue is that
+  label.
 
 ## Borders are held by checks
 
