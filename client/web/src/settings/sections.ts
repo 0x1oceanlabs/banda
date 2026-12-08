@@ -34,6 +34,7 @@ import { hasMachinePart } from "./machine-settings"
 import { showRows } from "./machines"
 import { PlaySound } from "./rows"
 import { SharingSettings } from "./SharingSettings"
+import { SettingsFiles } from "./SettingsFiles"
 import { ProjectsSettings } from "./ProjectsSettings"
 import { RULES_ROW, Shares, TilingRules, Width } from "./Tiling"
 
@@ -196,6 +197,7 @@ export const SECTIONS: Section[] = [
     icon: FileCogIcon,
     about:
       "Every file Banda reads its settings from, and whether it reads. Edit one by hand and this window follows.",
+    Body: SettingsFiles,
   },
 ]
 

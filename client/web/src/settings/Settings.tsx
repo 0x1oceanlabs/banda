@@ -4,52 +4,30 @@
  * (docs/adr/0016-settings-window.html). It keeps no setting of its own:
  * every value is the look's, as `banda look --follow` read the files.
  */
-import { useContext, useEffect, useMemo, useRef, useState } from "react"
-import type { Engine, ProjectId } from "@banda/contract"
-import type { Owner } from "@banda/core"
+import { useEffect, useMemo, useRef, useState } from "react"
 import type { Problem } from "@banda/contract/look"
-import type { Named } from "@banda/contract/machines"
 import {
-  aboutOf,
   type Class,
   classOf,
   fileClass,
   type Row,
-  SCHEMAS,
 } from "@banda/contract/settings"
-import { Button } from "@banda/ui/components/button"
-import { Dialog, DialogContent, DialogTitle } from "@banda/ui/components/dialog"
 import {
   InputGroup,
   InputGroupAddon,
   InputGroupInput,
 } from "@banda/ui/components/input-group"
-import { MachineIcon } from "@banda/ui/components/machine-icon"
 import { PaneHeader } from "@banda/ui/components/pane-header"
 import { ScrollArea } from "@banda/ui/components/scroll-area"
 import { cn } from "@banda/ui/lib/utils"
-import {
-  HostsContext,
-  useAnyHost,
-  useHereNamed,
-  useHosts,
-  useShownOf,
-} from "@banda/core/react"
-import { copyText } from "@banda/ui/lib/clipboard"
+import { useAnyHost, useHereNamed } from "@banda/core/react"
 import { THIS_COMPUTER } from "@banda/ui/lib/outside"
-import type { PaneProps, PaneState } from "@banda/ui/pane"
+import type { PaneProps } from "@banda/ui/pane"
 import type { Section, SectionProps } from "@banda/ui/settings"
 import { useScope } from "@banda/ui/hooks/use-scope"
-import { useMachine } from "@banda/ui/hooks/use-status"
-import {
-  CopyIcon,
-  ExternalLinkIcon,
-  LaptopIcon,
-  SearchIcon,
-  SparklesIcon,
-} from "lucide-react"
+import { SearchIcon } from "lucide-react"
 import { problemWords } from "../bar/problems/Problems"
-import { useLookConfig, useLookProblems, useLookSettings } from "../look"
+import { useLookConfig, useLookSettings } from "../look"
 import {
   entryOf,
   groupsOf,
@@ -58,38 +36,23 @@ import {
   restOf,
   parseLink,
   search,
-  switches,
 } from "./sections"
 import type { SettingsArgs } from "./pane"
 import { Group, Rows } from "@banda/ui/components/setting-row"
 import { SettingRow } from "./SettingRow"
 import { SettingsFor } from "./SettingsFor"
-import {
-  PaneMount,
-  RoutingContext,
-  routingOnly,
-  usePaneHandles,
-} from "../tiling/mount"
-import { kindOf, usual } from "../registry"
+import { usual } from "../registry"
 import { MachinePill } from "../window/named"
-import { useMachineSettings, writerOf } from "./machine-settings"
 import { device } from "../boot"
-import {
-  filesOf,
-  inFolder,
-  marksOf,
-  partsOf,
-  tilde,
-  whoseAbout,
-  whoseWords,
-} from "./whose"
+import { filesOf, inFolder, marksOf, whoseWords } from "./whose"
+import { FileLine, type Whose, WhoseMark } from "./FileLine"
+import { OpenFile, ThereFile } from "./OpenFile"
+import { askFor, More } from "./More"
+import { type Over, PaneOver } from "./PaneOver"
+import { useWrong } from "./wrong"
+import { useShownMachine } from "./use-shown-machine"
 
 const NONE: Problem[] = []
-
-/** The one act of the window's that a Pane over the settings runs: a link
- * it prints opens in this device's browser, through the router as any
- * Pane's. */
-const LINK_OPEN = "link.open"
 
 export function Settings({
   engine,
@@ -104,7 +67,6 @@ export function Settings({
   const field = useRef<HTMLInputElement>(null)
   const root = useRef<HTMLDivElement>(null)
   const keyed = useLookSettings()
-  const problems = useLookProblems()
 
   // A link's row comes into view, lit: in these settings alone. A section
   // that draws what it reads first, as Agents' cards, draws the row or
@@ -141,52 +103,23 @@ export function Settings({
     { tile: true }
   )
 
-  // What is wrong in each settings file, and at which of its lines.
-  const wrong = useMemo(() => {
-    const byFile = new Map<string, Problem[]>()
-    for (const problem of problems) {
-      const file = nameOf(problem.path)
-      if (SCHEMAS[file])
-        byFile.set(file, [...(byFile.get(file) ?? []), problem])
-    }
-    return byFile
-  }, [problems])
-  const first = [...wrong.values()][0]?.[0]
+  const wrong = useWrong()
+  const [firstFile, [first] = []] = [...wrong.entries()][0] ?? []
 
   const section = at.section
   const others = useAnyHost()
-  // Whose parts it shows (ADR 0106, step 5b): in a section with a part of
-  // the machine's, a file's or what its engine keeps, the machine picked,
-  // by its engine; the rest is this device's, as the look reads it.
-  // Machines shows every machine itself.
-  const kept = useContext(HostsContext)
-  const hosts = useHosts()
-  const fileNames = (section.files ?? []).map((file) => file.name)
-  const switching = hosts.length > 0 && switches(section)
-  const on =
-    switching && hosts.some((host) => host.name === args.on)
-      ? args.on
-      : undefined
-  const shownOn = useShownOf(on)
-  const machineEngine = useMemo(
-    () => (on === undefined ? engine : kept.engine(on)),
-    [on, engine, kept]
-  )
-  // What a section runs, it runs for the machine it shows, by that
-  // machine's Host scope's ID once its engine said it (ADR 0106, law 3):
-  // the router places it there, or says why not.
-  const shownMachine = useMachine(machineEngine)
-  const owner = useMemo<Owner>(
-    () => (shownMachine ? { machine: shownMachine } : "window"),
-    [shownMachine]
-  )
-  const acts = usePaneHandles(owner, run)
-  const machine = useMachineSettings(
-    on === undefined ? undefined : machineEngine,
-    fileNames
-  )
-  // One door for the section, its rows and its Body alike.
-  const writer = useMemo(() => writerOf(machineEngine), [machineEngine])
+  const {
+    kept,
+    hosts,
+    switching,
+    on,
+    shownOn,
+    machineEngine,
+    there,
+    acts,
+    machine,
+    writer,
+  } = useShownMachine(engine, section, args.on, run)
   // The Pane a section opened over the settings, which goes with the
   // section and the machine it was opened for.
   const showing = `${section.id} ${on ?? ""}`
@@ -194,7 +127,7 @@ export function Settings({
   const body: SectionProps = {
     engine: machineEngine,
     on,
-    there: on === undefined ? undefined : (shownOn?.named.name ?? on),
+    there,
     lit: at.key,
     run: acts.run,
     runs: acts.runs,
@@ -213,7 +146,7 @@ export function Settings({
   const named: Whose =
     on === undefined
       ? { name: hereNamed?.name, icon: hereNamed?.icon }
-      : { name: shownOn?.named.name ?? on, icon: shownOn?.named.icon }
+      : { name: there, icon: shownOn?.named.icon }
   const line = (file: string) => {
     const of = fileClass(file)
     const path =
@@ -386,7 +319,7 @@ export function Settings({
           {first && (
             <div className="hidden items-center gap-2 px-2 pt-2 text-meta text-attention @3xl:flex">
               <span className="size-1.5 rounded-full bg-attention" />
-              {`${nameOf(first.path)}${first.line ? `:${first.line}` : ""} is wrong`}
+              {`${firstFile}${first.line ? `:${first.line}` : ""} is wrong`}
             </div>
           )}
         </nav>
@@ -481,7 +414,7 @@ export function Settings({
                         <OpenFile file={own} words="Open file" />
                       )}
                     {own && on !== undefined && machine.paths[own] && (
-                      <ThereFile path={machine.paths[own]} on={shownOn} />
+                      <ThereFile path={machine.paths[own]} name={there} />
                     )}
                   </div>
                   {section.Body && (
@@ -516,7 +449,6 @@ export function Settings({
                       ))}
                     </div>
                   )}
-                  {!section.files && !section.Body && <Files wrong={wrong} />}
                 </>
               )}
             </div>
@@ -531,237 +463,4 @@ export function Settings({
       />
     </div>
   )
-}
-
-/** A Pane a section shows over the settings, and its Project. */
-type Over = { pane: PaneState; project: ProjectId }
-
-/** The Pane a section opened over the settings (`SectionProps.open`), in
- * a dialog: the terminal a sign-in runs in, in its Project on the machine
- * the section shows, mounted as every Pane is (ADR 0106, decision 1). Of
- * the window's actions it runs only the link's. */
-function PaneOver({
-  over,
-  engine,
-  run,
-  onShow,
-}: {
-  over: Over | undefined
-  engine: Engine
-  run: SectionProps["run"]
-  onShow: (over: Over | undefined) => void
-}) {
-  const routing = useContext(RoutingContext)
-  const only = useMemo(
-    () => ({
-      routing: routingOnly(routing, LINK_OPEN),
-      run: (action: string, args?: Parameters<NonNullable<typeof run>>[1]) => {
-        if (action === LINK_OPEN) run?.(action, args)
-      },
-    }),
-    [routing, run]
-  )
-  // The same owner while the Project stays, so the Pane keeps the handles
-  // it was given.
-  const project = over?.project
-  const owner = useMemo(
-    () => (project === undefined ? undefined : { project }),
-    [project]
-  )
-  const kind = over && kindOf(over.pane.kind)
-  const close = () => onShow(undefined)
-  return (
-    <Dialog open={kind !== undefined} onOpenChange={(open) => !open && close()}>
-      <DialogContent className="flex h-[70vh] flex-col sm:max-w-3xl">
-        {over && kind && owner && (
-          <>
-            <DialogTitle>{kind.title(over.pane.args)}</DialogTitle>
-            <div className="min-h-0 flex-1">
-              <RoutingContext value={only.routing}>
-                <PaneMount
-                  kind={kind}
-                  engine={engine}
-                  project={over.project}
-                  pane={over.pane}
-                  owner={owner}
-                  focused
-                  handle={{
-                    open: (pane) => onShow({ ...over, pane }),
-                    update: (args) =>
-                      onShow({ ...over, pane: { ...over.pane, args } }),
-                    close,
-                  }}
-                  run={only.run}
-                />
-              </RoutingContext>
-            </div>
-          </>
-        )}
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-/** The machine Settings shows, as far as the Window knows it. */
-type Whose = { name?: string; icon?: Named["icon"] }
-
-/** Whose copy it is: the device's or the machine's icon, and the words. */
-function WhoseMark({ of, named }: { of: Class; named: Whose }) {
-  return (
-    <span
-      title={whoseAbout(of, named.name)}
-      className="inline-flex items-center gap-1 whitespace-nowrap"
-    >
-      {of === "device" && <LaptopIcon aria-hidden className="size-3" />}
-      {of === "machine" && named.icon && <MachineIcon icon={named.icon} />}
-      {whoseWords(of, named.name)}
-    </span>
-  )
-}
-
-/** The one quiet line under a file's rows: where the file is, home as
- * `~` and a long path cut in its folders, then whose copy it is. Its
- * name alone while where it is on another machine is not read yet. */
-function FileLine({
-  file,
-  path,
-  of,
-  named,
-}: {
-  file: string
-  path?: string
-  of: Class
-  named: Whose
-}) {
-  const { folders, name } = partsOf(path ? tilde(path) : file)
-  return (
-    <p
-      data-whose={file}
-      className="-mt-2 flex min-w-0 flex-wrap items-center gap-x-1.5 px-1 text-small text-muted-foreground"
-    >
-      <span title={path} className="flex min-w-0 font-mono">
-        <span className="truncate">{folders}</span>
-        <span className="shrink-0">{name}</span>
-      </span>
-      <span aria-hidden>·</span>
-      <WhoseMark of={of} named={named} />
-    </p>
-  )
-}
-
-/** What the Apps' usual Action, a new Task, asks its Agent, to change
- * `file` for the Person (ADR 0149, decision 3): the Agent asks what, and
- * sets it. */
-const askFor = (file: string) =>
-  `I want to change Banda's settings in ${file}. Read the Banda skill on it, ask me what I want to change, then set it with the settings tools.`
-
-/** A section's foot (ADR 0149, decision 3): how many keys its file
- * holds that the section does not draw, and the two ways to them. */
-function More({
-  files,
-  count,
-  onAsk,
-}: {
-  files: string[]
-  count: number
-  onAsk?: (files: string) => void
-}) {
-  const named = files.join(" and ")
-  return (
-    <div
-      data-settings-more=""
-      className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-card bg-foreground/4 px-4 py-3"
-    >
-      <SparklesIcon className="size-4 shrink-0 text-muted-foreground" />
-      {/* As wide as its words need: the buttons go under it before
-          they squeeze it. */}
-      <div className="min-w-72 flex-1">
-        <p className="text-ui font-medium">Want something finer?</p>
-        <p className="text-meta text-muted-foreground">
-          {count} more {count === 1 ? "key lives" : "keys live"} in {named}. Say
-          what you want, and an Agent sets it.
-        </p>
-      </div>
-      <div className="ml-auto flex items-center gap-1.5">
-        {files.map((file) => (
-          <OpenFile key={file} file={file} words={`Open ${file}`} />
-        ))}
-        {onAsk && (
-          <Button size="sm" onClick={() => onAsk(named)}>
-            Ask an Agent
-          </Button>
-        )}
-      </div>
-    </div>
-  )
-}
-
-function OpenFile({ file, words }: { file: string; words: string }) {
-  return (
-    <Button
-      variant="ghost"
-      size="sm"
-      className="text-muted-foreground"
-      onClick={() => device.settings.reveal(file)}
-    >
-      <ExternalLinkIcon />
-      {words}
-    </Button>
-  )
-}
-
-/** Another machine's file, which this computer cannot open: where it is
- * there, to copy (ADR 0106, decision 7, call 18). */
-function ThereFile({
-  path,
-  on,
-}: {
-  path: string
-  on?: { named: { name: string } }
-}) {
-  return (
-    <Button
-      variant="ghost"
-      size="sm"
-      className="max-w-72 font-mono text-meta text-muted-foreground"
-      title={`Copy where it is on ${on?.named.name ?? "that machine"}`}
-      onClick={() => copyText(path)}
-    >
-      <span className="truncate">{path}</span>
-      <CopyIcon />
-    </Button>
-  )
-}
-
-/** Every file, and whether it reads. */
-function Files({ wrong }: { wrong: Map<string, Problem[]> }) {
-  return (
-    <Rows>
-      {Object.keys(SCHEMAS).map((file) => {
-        const first = wrong.get(file)?.[0]
-        return (
-          <div key={file} className="flex items-center gap-3 px-4 py-3">
-            <span
-              className={cn(
-                "size-1.5 rounded-full",
-                first ? "bg-destructive" : "bg-primary"
-              )}
-            />
-            <div className="flex-1">
-              <div className="font-mono text-ui">{file}</div>
-              <div className="text-meta text-muted-foreground">
-                {first ? problemWords(first) : aboutOf(file)}
-              </div>
-            </div>
-            <OpenFile file={file} words="Open" />
-          </div>
-        )
-      })}
-    </Rows>
-  )
-}
-
-/** A problem's file: `look.toml`. */
-function nameOf(path: string): string {
-  return path.split("/").pop() ?? path
 }
