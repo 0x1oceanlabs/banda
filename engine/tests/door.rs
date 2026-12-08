@@ -1094,3 +1094,81 @@ async fn a_machine_of_the_network_comes_in_by_its_host_key_to_share_the_log_and_
     let (_, after) = come_in_from(arc.door(), &at_door, &mac, None).await;
     assert_eq!(after["reason"]["code"], "forbidden", "{after}");
 }
+
+/// Places of the test's own whose `harnesses.toml` lists a Claude Code
+/// Account for each of `logins`, each folder signed in as that login.
+fn signed_in_as(logins: &[&str]) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("config");
+    std::fs::create_dir_all(&config).unwrap();
+    let mut list = String::new();
+    for login in logins {
+        let folder = dir.path().join(format!("claude-{login}"));
+        std::fs::create_dir_all(&folder).unwrap();
+        let oauth = json!({ "claudeAiOauth": {
+            "accessToken": "test", "refreshToken": format!("refresh-{login}"),
+        } });
+        std::fs::write(folder.join(".credentials.json"), oauth.to_string()).unwrap();
+        let account = json!({ "oauthAccount": {
+            "accountUuid": login, "emailAddress": format!("{login}@example.com"),
+        } });
+        std::fs::write(folder.join(".claude.json"), account.to_string()).unwrap();
+        list.push_str(&format!(
+            "[[harness]]\nid = \"claude-{login}\"\nof = \"claude\"\nname = \"{}\"\ncommand = \"true\"\nenv = {{ CLAUDE_CONFIG_DIR = {:?} }}\n",
+            login.to_uppercase(),
+            folder.display().to_string(),
+        ));
+    }
+    std::fs::write(config.join("harnesses.toml"), list).unwrap();
+    dir
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_machine_answers_the_logins_its_networks_other_machines_hold_and_it_lacks() {
+    let arc = Engine::start_in(signed_in_as(&["work"]));
+    let mac = Engine::start_in(signed_in_as(&["work", "home"]));
+    let call = |engine: &Engine, method: &str, params: Value| {
+        engine.banda(&["call", method, "--params", &params.to_string()])
+    };
+    let elsewhere =
+        |engine: &Engine| call(engine, "harnesses.accounts", json!({}))["ok"]["elsewhere"].clone();
+    // Alone, a machine knows no other's logins.
+    assert_eq!(elsewhere(&arc), json!([]));
+
+    // One network: each says its logins in the log they share.
+    let admit = json!({ "host_key": mac.host_key(), "name": "m1pro" });
+    let log = call(&arc, "devices.admit", admit);
+    let joined = call(&mac, "devices.join", json!({ "entries": log["ok"] }));
+    call(
+        &arc,
+        "devices.take",
+        json!({ "entries": joined["ok"]["entries"] }),
+    );
+
+    // arc lacks `home`, which the Mac holds: it answers it, on the Mac,
+    // and not `work`, which it holds itself. The Mac lacks none.
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    let found = loop {
+        let found = elsewhere(&arc);
+        if found.as_array().is_some_and(|all| !all.is_empty())
+            || std::time::Instant::now() > deadline
+        {
+            break found;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    };
+    assert_eq!(found.as_array().map(Vec::len), Some(1), "{found}");
+    assert_eq!(found[0]["harness"], "claude", "{found}");
+    assert_eq!(found[0]["login"]["id"], "home", "{found}");
+    assert_eq!(found[0]["login"]["email"], "home@example.com", "{found}");
+    assert_eq!(found[0]["name"], "HOME", "{found}");
+    assert_eq!(found[0]["on"], json!(["m1pro"]), "{found}");
+    let log = arc.banda(&["call", "devices.log"]);
+    call(&mac, "devices.take", json!({ "entries": log["ok"] }));
+    assert_eq!(elsewhere(&mac), json!([]));
+    // No token, folder or end travels in the log.
+    let log = arc.banda(&["call", "devices.log"]).to_string();
+    for secret in ["refresh-", "test", "claude-home", "ends"] {
+        assert!(!log.contains(secret), "{secret} in {log}");
+    }
+}

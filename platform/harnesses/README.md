@@ -34,6 +34,13 @@ PR.
   (`useAccountList`), read again on that fact and kept as of while the
   machine is away; it works out none of it. A rename is a `list_changed`
   and never an `account_changed`, which ends processes.
+- **A machine says its logins in the network's log and answers the
+  others'** (ADR 0174; `src/accounts/network.rs`): as it starts, as the
+  list or a sign-in changes and every five minutes, it reads who its
+  folders are signed in as and says it there. `harnesses.accounts`
+  answers in `elsewhere` the logins the network's other machines hold and
+  this one does not, of a Harness it runs, with the machines that hold
+  them, and writes `list_changed` as they change.
 - **An Account changes through one door, on its own machine** (ADR 0108).
   `harnesses.connect_account`, `update_account` (a name, an emblem, whether
   it is offered) and `set_start` (the default and the fallback) are

@@ -68,6 +68,14 @@ impl HarnessesModule {
         self
     }
 
+    /// Says this machine's logins in `network`'s log and answers the other
+    /// machines' (ADR 0174). After [`HarnessesModule::with_accounts`].
+    pub fn with_network(mut self, network: banda_devices::Paired) -> Self {
+        let accounts = Arc::into_inner(self.accounts).expect("the module is being built");
+        self.accounts = Arc::new(accounts.with_network(network));
+        self
+    }
+
     /// Installs `harness` with `line`, a stand-in of its vendor's
     /// installer: only a test does. As `git` it is Git's installer, and as
     /// `git-at` the file Git is looked for at.

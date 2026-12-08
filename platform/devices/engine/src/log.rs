@@ -63,6 +63,43 @@ pub(crate) enum Does {
     /// 8), each as `https://name[:port]`: all of them, so what it said
     /// before holds no more.
     Doors { doors: Vec<String> },
+    /// The logins the signer's Harnesses are signed in as now (ADR 0174):
+    /// all of them, so what it said before holds no more.
+    Logins { logins: Vec<SaidLogin> },
+}
+
+/// A login a machine says it holds (ADR 0174, decision 1): who, at which
+/// Harness, and what its Account there is called and drawn as; never a
+/// token, a folder or when it ends.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub struct SaidLogin {
+    /// The Harness, as `claude`.
+    pub harness: String,
+    /// The account as the vendor names it.
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub email: Option<String>,
+    /// What its Account is called on that machine.
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+    pub colour: u8,
+}
+
+/// The most logins a machine says: more are not read.
+pub(crate) const LOGINS_MOST: usize = 12;
+
+/// The logins of `logins` a machine may say, each once, in their order:
+/// [`LOGINS_MOST`] at most.
+pub(crate) fn logins_said(logins: Vec<SaidLogin>) -> Vec<SaidLogin> {
+    let mut said: Vec<SaidLogin> = Vec::new();
+    for login in logins {
+        let again = |one: &SaidLogin| one.harness == login.harness && one.id == login.id;
+        if said.len() < LOGINS_MOST && !said.iter().any(again) {
+            said.push(login);
+        }
+    }
+    said
 }
 
 /// The most doors a machine says: more are not read.
@@ -138,6 +175,8 @@ pub(crate) struct Host {
     pub removed_at: Option<i64>,
     /// Where its door is served, as it last said; none before it said.
     pub doors: Vec<String>,
+    /// The logins it holds, as it last said; none before it said.
+    pub logins: Vec<SaidLogin>,
 }
 
 /// The log read through.
@@ -514,6 +553,7 @@ fn read_but<'a>(
                     added_at: body.at,
                     removed_at: None,
                     doors: Vec::new(),
+                    logins: Vec::new(),
                 });
             }
             continue;
@@ -550,6 +590,7 @@ fn read_but<'a>(
                         added_at: body.at,
                         removed_at: None,
                         doors: Vec::new(),
+                        logins: Vec::new(),
                     });
                 }
             }
@@ -598,6 +639,12 @@ fn read_but<'a>(
             Does::Doors { doors } => {
                 if let Some(one) = (read.machines.iter_mut()).find(|one| one.key == body.signer) {
                     one.doors = doors_said(doors);
+                }
+            }
+            // A machine says its own logins, and no other's.
+            Does::Logins { logins } => {
+                if let Some(one) = (read.machines.iter_mut()).find(|one| one.key == body.signer) {
+                    one.logins = logins_said(logins);
                 }
             }
         }
@@ -822,6 +869,36 @@ mod tests {
         // Kept as written: a log opened again reads the same.
         let again = Log::open(state.path(), &text(&arc)).unwrap().unwrap();
         assert_eq!(again.read().machines[1].doors.len(), DOORS_MOST);
+    }
+
+    #[test]
+    fn a_machine_says_its_own_logins_and_what_it_says_last_holds() {
+        let state = tempfile::tempdir().unwrap();
+        let (arc, stranger) = (key(), key());
+        let mut log = Log::begin(state.path(), &arc, PersonId::new(), 1);
+        let login = |id: usize| SaidLogin {
+            harness: "claude".to_owned(),
+            id: format!("{id}"),
+            email: None,
+            name: format!("C{id}"),
+            icon: None,
+            colour: 0,
+        };
+        let logins = |ids: std::ops::Range<usize>| Does::Logins {
+            logins: ids.map(login).collect(),
+        };
+        log.write(&arc, 2, None, logins(0..LOGINS_MOST + 3))
+            .unwrap();
+        assert_eq!(log.read().machines[0].logins.len(), LOGINS_MOST);
+        // One that is no machine of the network says nothing.
+        log.write(&stranger, 3, None, logins(0..1)).unwrap();
+        assert_eq!(log.read().machines.len(), 1);
+        assert_eq!(log.read().machines[0].logins.len(), LOGINS_MOST);
+        log.write(&arc, 4, None, logins(5..6)).unwrap();
+        assert_eq!(log.read().machines[0].logins, [login(5)]);
+        // Kept as written: a log opened again reads the same.
+        let again = Log::open(state.path(), &text(&arc)).unwrap().unwrap();
+        assert_eq!(again.read().machines[0].logins, [login(5)]);
     }
 
     #[test]
