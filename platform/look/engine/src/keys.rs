@@ -751,6 +751,9 @@ fn renamed(id: &str) -> Cow<'_, str> {
         "space.add" => "project.add",
         "thread.snooze" => "thread.later",
         "sidebar.snooze-picker" => "sidebar.later-picker",
+        // The Window's own, gone for the action that answers Banda's verb
+        // (ADR 0157), which takes the same args.
+        "file.open" => "show.file@1",
         _ => id,
     };
     let parts = || id.split_inclusive(['.', '-']);
@@ -771,7 +774,12 @@ fn renamed(id: &str) -> Cow<'_, str> {
 /// line finds the action the line runs.
 pub fn action_named<'a>(manifests: &'a Manifests, id: &str) -> Option<(usize, &'a Action)> {
     let id = renamed(id.trim());
-    (manifests.actions.iter().enumerate()).find(|(_, action)| action.id == id)
+    // A name that became a verb of Banda's runs the action that answers it.
+    let verb = id.contains('@');
+    (manifests.actions.iter().enumerate()).find(|(_, action)| match verb {
+        true => action.answers.as_deref() == Some(&*id),
+        false => action.id == id,
+    })
 }
 
 /// The action that answers `verb`, one of Banda's, as `new.task@1` (ADR
@@ -1290,6 +1298,7 @@ mod tests {
             // An older name still leads there.
             ("thread.snooze", "task.later"),
             ("sidebar.settle", "sidebar.archive"),
+            ("file.open", "show.file@1"),
             // No part of these is the word itself.
             ("threads.new", "threads.new"),
             ("pane.close", "pane.close"),

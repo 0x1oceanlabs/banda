@@ -91,7 +91,7 @@ export class ThreadFiles implements FilesHost {
   open(at: FileAt, outside: boolean): void {
     if (outside && this.onDevice(at)) this.edit(at)
     else
-      this.hands.run?.("file.open", {
+      this.hands.run?.("show.file@1", {
         file: at.file,
         project: this.project,
         line: at.line ?? null,
@@ -100,7 +100,11 @@ export class ThreadFiles implements FilesHost {
 
   /** Shows it in Quick Look, over the desk (ADR 0073, decision 12). */
   peek(at: FileAt): void {
-    this.hands.run?.("file.peek", { file: at.file, project: this.project })
+    this.hands.run?.("show.file@1", {
+      file: at.file,
+      project: this.project,
+      peek: true,
+    })
   }
 
   /** Opens it in the app the system has for it. */

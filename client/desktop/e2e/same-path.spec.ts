@@ -336,7 +336,7 @@ const QUICK_LOOK = "Control+Alt+KeyH"
 async function bindQuickLook(file: string, project: string) {
   writeFileSync(
     join(window!.dir, "config/keys.toml"),
-    `[binds]\n"Ctrl+Alt+H" = { action = "file.peek", args = { file = ${JSON.stringify(file)}, project = ${JSON.stringify(project)} } }\n`
+    `[binds]\n"Ctrl+Alt+H" = { action = "files.open", args = { file = ${JSON.stringify(file)}, project = ${JSON.stringify(project)}, peek = true } }\n`
   )
 }
 

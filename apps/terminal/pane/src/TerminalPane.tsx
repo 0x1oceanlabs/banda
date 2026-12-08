@@ -264,7 +264,8 @@ function TerminalPane({
   // through the router, so no link leaves this Pane past it.
   const followed = (target: Target, outside: boolean) => {
     if ("file" in target) {
-      const action = outside && inItsApp(target) ? "file.outside" : "file.open"
+      const action =
+        outside && inItsApp(target) ? "file.outside" : "show.file@1"
       run?.(action, { file: target.file, project, line: target.line ?? null })
     } else if (!outside && inBanda(target)) {
       run?.("browser.open", { address: target.link.url, project })
@@ -314,7 +315,7 @@ function TerminalPane({
           "file" in target ? inItsApp(target) : whyNot(target) === undefined
         }
         hinted={hinted}
-        files={can("file.open", { file: "", project })}
+        files={can("show.file@1", { file: "", project })}
         paste={can("edit.paste") ? () => run?.("edit.paste") : undefined}
         dropped={(data) => droppedOn(data, project, { device, file })}
         fresh={fresh}

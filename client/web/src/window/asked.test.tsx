@@ -79,8 +79,13 @@ test("an action the router does not run where the Person is says why, as its toa
     hosts: arcHosts(["agents"]),
     here: { get: () => ({ project: R1 }) },
   })
-  const peek = { action: "file.peek", args: { file: "/r1/a.ts", project: R1 } }
-  expect(await act(shell, peek)).toBe("Not on arc yet: Quick Look at a file")
+  const attach = {
+    action: "file.attach",
+    args: { file: "/r1/a.ts", project: R1 },
+  }
+  expect(await act(shell, attach)).toBe(
+    "Not on arc yet: Add a file to a Task's message"
+  )
 })
 
 test("an action of a scope runs for the Pane in focus when it is of that scope, else it is refused naming the scope", async () => {

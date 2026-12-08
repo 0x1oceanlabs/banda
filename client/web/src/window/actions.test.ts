@@ -336,11 +336,9 @@ test("a file act checks the file on its Project's machine and carries the Projec
   const stat = vi.fn(async (): Promise<unknown[]> => [{ path: "/r1/a.ts" }])
   const session = { call: stat }
   const sessionOf = vi.fn(() => session)
-  const run = vi.fn()
   const attach = vi.fn()
   const shell = shellOf({
     hosts: arcHosts(["agents", "files"]),
-    run,
     attach,
     sessionOf,
     here: { get: () => ({ project: R1 }) },
@@ -351,7 +349,7 @@ test("a file act checks the file on its Project's machine and carries the Projec
     await stat.mock.results[0]!.value
     await Promise.resolve()
   }
-  await done("file.peek", { file: "/r1/a.ts", project: R1 })
+  await done("file.attach", { file: "/r1/a.ts", project: R1 })
   expect(sessionOf).toHaveBeenCalledWith(R1, undefined)
   // Part of the act: refused whole while its machine is away, never done
   // later by itself.
@@ -360,21 +358,18 @@ test("a file act checks the file on its Project's machine and carries the Projec
     { paths: ["/r1/a.ts"] },
     { project: R1, once: true }
   )
-  expect(run).toHaveBeenCalledWith("files.peek", {
-    file: "/r1/a.ts",
-    project: R1,
-  })
+  expect(attach).toHaveBeenCalledWith({ path: "/r1/a.ts", project: R1 })
 
   // The file's Project, not the one the Person is in.
   stat.mockClear()
   sessionOf.mockClear()
   const elsewhere = shellOf({
     hosts: arcHosts(["agents", "files"]),
-    run,
+    attach,
     sessionOf,
     here: { get: () => ({ project: MINE }) },
   })
-  runAction(elsewhere, "file.peek", { file: "/r1/a.ts", project: R1 })
+  runAction(elsewhere, "file.attach", { file: "/r1/a.ts", project: R1 })
   await vi.waitFor(() => expect(stat).toHaveBeenCalled())
   expect(sessionOf).toHaveBeenCalledWith(R1, undefined)
 
@@ -384,48 +379,34 @@ test("a file act checks the file on its Project's machine and carries the Projec
   sessionOf.mockClear()
   const inPane = shellOf({
     hosts: arcHosts(["agents", "files"]),
-    run,
+    attach,
     sessionOf,
     here: { get: () => ({ project: R1, pane: { project: R1, host: "arc" } }) },
   })
-  runAction(inPane, "file.peek", { file: "/r1/a.ts" })
+  runAction(inPane, "file.attach", { file: "/r1/a.ts" })
   await vi.waitFor(() => expect(stat).toHaveBeenCalled())
   expect(sessionOf).toHaveBeenCalledWith(R1, { args: { host: "arc" } })
 
-  stat.mockClear()
-  run.mockClear()
-  await done("file.open", { file: "/r1/a.ts", project: R1, line: 3 })
-  expect(run).toHaveBeenCalledWith("files.open", {
-    file: "/r1/a.ts",
-    project: R1,
-    line: 3,
-  })
-
-  stat.mockClear()
-  await done("file.attach", { file: "/r1/a.ts", project: R1 })
-  expect(attach).toHaveBeenCalledWith({ path: "/r1/a.ts", project: R1 })
-
   // A file gone on its machine says so, and nothing is done.
   stat.mockClear()
-  run.mockClear()
+  attach.mockClear()
   toasted.mockClear()
   stat.mockResolvedValueOnce([null])
   const warned = vi.spyOn(toast, "warning")
-  await done("file.peek", { file: "/r1/gone.ts", project: R1 })
-  expect(run).not.toHaveBeenCalled()
+  await done("file.attach", { file: "/r1/gone.ts", project: R1 })
+  expect(attach).not.toHaveBeenCalled()
   expect(warned).toHaveBeenCalledWith("No such file: /r1/gone.ts")
   warned.mockRestore()
 
   // That Project's machine away: refused at once, in its pill's words.
   stat.mockClear()
-  run.mockClear()
   toasted.mockClear()
   sessionOf.mockImplementationOnce(() => {
     throw new Error("arc is away")
   })
-  runAction(shell, "file.peek", { file: "/r1/a.ts", project: R1 })
+  runAction(shell, "file.attach", { file: "/r1/a.ts", project: R1 })
   expect(stat).not.toHaveBeenCalled()
-  expect(run).not.toHaveBeenCalled()
+  expect(attach).not.toHaveBeenCalled()
   expect(toasted).toHaveBeenCalledWith("arc is away", {
     id: expect.any(String),
   })
@@ -433,13 +414,13 @@ test("a file act checks the file on its Project's machine and carries the Projec
   // The answer lost on its way, likewise: the act is not done later.
   toasted.mockClear()
   stat.mockRejectedValueOnce(new Error("arc went away"))
-  runAction(shell, "file.peek", { file: "/r1/a.ts", project: R1 })
+  runAction(shell, "file.attach", { file: "/r1/a.ts", project: R1 })
   await vi.waitFor(() =>
     expect(toasted).toHaveBeenCalledWith("arc went away", {
       id: expect.any(String),
     })
   )
-  expect(run).not.toHaveBeenCalled()
+  expect(attach).not.toHaveBeenCalled()
 
   // Its machine does not run Files: said, not asked.
   toasted.mockClear()
@@ -449,9 +430,18 @@ test("a file act checks the file on its Project's machine and carries the Projec
     sessionOf,
     here: { get: () => ({ project: R1 }) },
   })
-  runAction(without, "file.peek", { file: "/r1/a.ts", project: R1 })
+  runAction(without, "file.attach", { file: "/r1/a.ts", project: R1 })
   expect(stat).not.toHaveBeenCalled()
-  expect(toasted).toHaveBeenCalledWith("Not on arc yet: Quick Look at a file", {
+  expect(toasted).toHaveBeenCalledWith(
+    "Not on arc yet: Add a file to a Task's message",
+    { id: expect.any(String) }
+  )
+
+  // Files' own Open answers `show.file@1`, routed as the file's: with
+  // Files off there, the Window says so in its words (ADR 0157).
+  toasted.mockClear()
+  runAction(without, "show.file@1", { file: "/r1/a.ts", project: R1 })
+  expect(toasted).toHaveBeenCalledWith("Not on arc yet: Open a file in Banda", {
     id: expect.any(String),
   })
 
@@ -485,7 +475,7 @@ test("a file attached from a Pane carries the Pane's Project through the router 
   })
 })
 
-test("what a click in a tile runs opens as that click asks, and so does an action it runs in turn, as file.open runs Files' (ADR 0134, decision 1)", async () => {
+test("what a click in a tile runs opens as that click asks, and so does an action it runs in turn, as file.attach runs a Task's (ADR 0134, decision 1)", async () => {
   const [open, run] = [vi.fn(), vi.fn()]
   const shell = shellOf({ open, run })
   const pane = { kind: "files.file", args: {} }

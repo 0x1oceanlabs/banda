@@ -99,11 +99,13 @@ the same PR.
   tile is given the next file. Esc or Space closes it, ↵ opens the file
   as a Pane, and the Banda menu's key has it fill the desk. A reply's
   path menu and the Banda menu's Files show a file there too.
-- **Every link to a file opens it there**: the window's `file.open` runs
-  the files module's `files.open`, which opens the file beside the Pane
-  it was opened from, or takes the Pane that shows it to the new line
-  (`WindowApi.open` with `update`). A reply's paths and a terminal's
-  carry their line.
+- **Every link to a file opens it there**: a reply's paths and a
+  terminal's ask Banda's verb `show.file@1` (ADR 0157), which Files'
+  `files.open` answers. Once the file's machine says it is there, it opens
+  the file beside the Pane it was asked from, or takes the Pane that shows
+  it to the new line (`WindowApi.open` with `update`); with `peek`, in
+  Quick Look. A reply's paths and a terminal's carry their line;
+  `keys.toml` and `banda act` still take its old name, `file.open`.
 
 ## Beside a Task in a Copy
 

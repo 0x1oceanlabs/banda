@@ -41,7 +41,7 @@ import {
   previewersFor,
   usePreviewers,
 } from "@banda/ui/lib/previewers"
-import type { Previewer, WindowApi } from "@banda/ui/module"
+import type { Args, Previewer, WindowApi } from "@banda/ui/module"
 import { definePane, type PaneProps, paneOf } from "@banda/ui/pane"
 import type { Stat } from "@banda/contract/files"
 import {
@@ -53,6 +53,7 @@ import {
   SquareCodeIcon,
 } from "lucide-react"
 import type { DeviceFile } from "@banda/core/react"
+import { toast } from "@banda/ui/components/sonner"
 import { draftKey, draftOf, hearDrafts } from "./draft"
 import { Card, Facts, Gone, Loading } from "./Facts"
 import { HeaderButton } from "./HeaderButton"
@@ -117,6 +118,41 @@ export function peekFile(
   project?: ProjectId
 ): void {
   window.peek(paneOf(filePane, { path }), project)
+}
+
+/**
+ * Shows the file `args` name (`show.file@1`, ADR 0157): at its line, or in
+ * Quick Look with `peek`, once the machine of its Project says it is
+ * there (ADR 0106, law 1). Where the args name no Project, it is the one
+ * the Person is in. A file gone since its link was drawn is said in a
+ * toast (ADR 0063, decision 2); a machine away, or an answer lost on its
+ * way, refuses the act whole, never done later by itself (law 4).
+ */
+export function showFile(window: WindowApi, args: Args): void {
+  const { file, line, peek } = args
+  if (typeof file !== "string") return
+  // The router gives the Project of the Pane it was asked from.
+  const project =
+    typeof args.project === "string"
+      ? (args.project as ProjectId)
+      : window.here.get().project
+  const notDone = (failure: unknown) => {
+    toast.error(failure instanceof Error ? failure.message : String(failure))
+  }
+  let engine
+  try {
+    engine = window.sessionOf(project)
+  } catch (failure) {
+    return notDone(failure)
+  }
+  engine
+    .call("files.stat", { paths: [file] }, { project, once: true })
+    .then(([stat]) => {
+      if (!stat) toast.warning(`No such file: ${file}`)
+      else if (peek === true) peekFile(window, file, project)
+      else
+        openFile(window, file, typeof line === "number" ? line : null, project)
+    }, notDone)
 }
 
 type Kept = { [key: string]: JsonValue }
