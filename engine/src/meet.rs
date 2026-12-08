@@ -1,5 +1,5 @@
 //! The road by which this machine meets the other machines of its
-//! network (ADR 0164, decision 6; `banda_devices::meeting`): the doors
+//! network (ADR 0164, decision 6; `banda_network::meeting`): the doors
 //! each says in the network's log, on the tailnet, with TLS by the
 //! system's certificates, as a Task's move goes (`reach.rs`). It comes
 //! in by this machine's host key, as the device that key makes it, and
@@ -8,8 +8,8 @@
 
 use crate::Failure;
 use crate::there::Kept;
-use banda_devices::{Member, Paired};
 use banda_kernel::{CommandId, DeviceId, Refusal};
+use banda_network::{Member, Paired};
 use serde_json::Value;
 use std::time::Duration;
 
@@ -21,7 +21,7 @@ const ANSWERING: Duration = Duration::from_secs(30);
 pub struct Doors(pub Paired);
 
 #[async_trait::async_trait]
-impl banda_devices::meeting::Doors for Doors {
+impl banda_network::meeting::Doors for Doors {
     async fn ask(&self, other: &Member, method: &str, params: Value) -> Result<Value, Refusal> {
         let away = || Refusal::app_unavailable("None of that machine's doors answers now.");
         let kept = Kept {

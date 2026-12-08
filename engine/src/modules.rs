@@ -162,6 +162,14 @@ struct Widget {
     about: String,
 }
 
+/// The ids the part `id` had before, as its manifest says them (`was`),
+/// the oldest first; none for a part the list of Apps has not.
+#[cfg(test)]
+pub(crate) fn was(id: &str) -> Vec<String> {
+    let part = offers().into_iter().find(|offer| offer.manifest.id == id);
+    part.map(|offer| offer.manifest.was).unwrap_or_default()
+}
+
 /// Every part in the list of Apps, then the window's own. The files are
 /// Banda's own, so a wrong one is a bug the tests catch.
 pub fn offers() -> Vec<Offer> {

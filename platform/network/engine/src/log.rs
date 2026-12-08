@@ -245,7 +245,7 @@ struct Body<D = Does> {
 /// keeps it and as one machine hands it to another: the text a machine
 /// signed, and its signature.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize, JsonSchema, TS)]
-#[ts(export, export_to = "devices/")]
+#[ts(export, export_to = "network/")]
 pub struct Entry {
     /// The body, as the text that was signed: JSON that names the entries
     /// it follows, its signer and what it does.

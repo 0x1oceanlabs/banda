@@ -22,5 +22,5 @@ settings = ["tiling.toml"]
 # A device was removed: the arrangement kept for it goes with it (ADR
 # 0127, decision 3).
 [needs.listens.removed-devices]
-from = "devices"
+from = "network"
 kinds = ["removed"]

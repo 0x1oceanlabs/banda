@@ -9,7 +9,7 @@
  * others with a code.
  */
 import { useEffect, useRef, useState } from "react"
-import type { Invitation, PairedDevice } from "@banda/contract/devices"
+import type { Invitation, PairedDevice } from "@banda/contract/network"
 import { Button } from "@banda/ui/components/button"
 import { CopyButton } from "@banda/ui/components/copy-button"
 import {

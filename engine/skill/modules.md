@@ -214,12 +214,6 @@ A file's bytes, and a page shown in a frame, served beside the engine's API by a
 
 Its methods, `banda call bytes.<method>`: `issue`.
 
-## Devices (`devices`)
-
-The devices this machine lets in at its door, and the host key it proves itself to them by (ADR 0124): a desktop's window, a browser, a phone or a CLI on another machine, each by a key of its own that never leaves it. Only the Person pairs or removes one, and a device removed loses its sessions at once.
-
-Its methods, `banda call devices.<method>`: `list`, `add`, `remove`, `log`, `admit`, `join`, `take`, `meet`, `remove_machine`, `asking`, `allow`, `refuse`, `serving`, `nearby`, `invite`, `hand`, `machines`, `members`, `expect`, `leave`, `push_to`, `push_try`, `front`, `elsewhere`.
-
 ## Harnesses (`harnesses`)
 
 The agent programs this computer can start, who is signed in to each, how much of its usage limits is spent, and the tokens and estimated API cost in its local journals.
@@ -284,6 +278,12 @@ What this machine is called and drawn by, the same in every window that shows it
 Its settings: `machine.toml`.
 
 Its methods, `banda call machines.<method>`: `get`.
+
+## Network (`network`)
+
+The Person's machines and devices as one network (ADR 0164). The devices this machine lets in at its door, and the host key it proves itself to them by (ADR 0124): a desktop's window, a browser, a phone or a CLI on another machine, each by a key of its own that never leaves it. Only the Person pairs or removes one, and a device removed loses its sessions at once.
+
+Its methods, `banda call network.<method>`: `list`, `add`, `remove`, `log`, `admit`, `join`, `take`, `meet`, `remove_machine`, `asking`, `allow`, `refuse`, `serving`, `nearby`, `invite`, `hand`, `machines`, `members`, `expect`, `leave`, `push_to`, `push_try`, `front`, `elsewhere`.
 
 ## Notifications (`notifications`)
 

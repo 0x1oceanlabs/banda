@@ -7,7 +7,7 @@
 //! - **Here**: one of this engine's own methods, as its Person. The job
 //!   packs and lets the Task leave through the methods a window called.
 //! - **There**: the other machine's door, where this engine comes as a
-//!   guest, by its host key, as the device that machine's `devices.expect`
+//!   guest, by its host key, as the device that machine's `network.expect`
 //!   named. It tries the doors that machine said, on the tailnet, with
 //!   TLS by the system's certificates; then its own ssh to the machine of
 //!   that name in this machine's `hosts.toml`, as `banda --host` goes
@@ -20,9 +20,9 @@ use crate::Failure;
 use crate::client::{Client, Pipe};
 use crate::there::{self, Kept};
 use banda_agents::moving::{Carried, Carrier, Stayed, There, Watch};
-use banda_devices::Paired;
 use banda_kernel::devices::Devices as _;
 use banda_kernel::{Code, CommandId, Kernel, Named, Participant, PersonId, ProjectId, Refusal};
+use banda_network::Paired;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::path::PathBuf;
@@ -72,7 +72,9 @@ struct Guest {
 impl Guest {
     /// One method there, in the Project the guest was expected in.
     async fn call(&mut self, method: &str, params: Value) -> Result<Value, Refusal> {
-        // The devices' methods are that machine's, and name no Project.
+        // The network's methods are that machine's, and name no Project:
+        // asked by the name it had before, which an engine from before
+        // the network answers too.
         let project = (!method.starts_with("devices.")).then_some(self.project);
         let answer = self.client.ask(method, project, CommandId::new(), params);
         answer.await.map_err(|failure| match failure {

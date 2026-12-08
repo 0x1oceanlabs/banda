@@ -4,13 +4,13 @@
 //! key, lists them, and removes one, which ends that device's sessions at
 //! once. A device that asks at the door shows a code: `allow` with that
 //! code pairs it, and `refuse` sends it away. The engine keeps them (the
-//! devices module); this only asks it.
+//! network module); this only asks it.
 
 use crate::Failure;
 use crate::client::Client;
 use crate::places::Places;
-use banda_devices::DeviceKind;
 use banda_kernel::CommandId;
+use banda_network::DeviceKind;
 use clap::Subcommand;
 use serde_json::{Value, json};
 

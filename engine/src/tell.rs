@@ -13,7 +13,7 @@ use crate::places::Places;
 use crate::status::{Reader, ReaderGone, Status};
 use banda_agents::counts::{Calls, CountedThread, Stands};
 use banda_agents::model::ThreadId;
-use banda_devices::{Paired, Pushed};
+use banda_network::{Paired, Pushed};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use std::collections::HashMap;

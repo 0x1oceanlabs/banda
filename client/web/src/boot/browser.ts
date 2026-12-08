@@ -24,7 +24,7 @@ import {
   type Invited,
   invitedIn,
 } from "@banda/contract"
-import type { Machine } from "@banda/contract/devices"
+import type { Machine } from "@banda/contract/network"
 import type { Look } from "@banda/contract/look"
 import { type Device, type HostState, sameData } from "@banda/core"
 

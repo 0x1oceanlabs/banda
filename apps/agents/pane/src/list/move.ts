@@ -8,7 +8,7 @@
  *   again as it carries.
  * - It asks ({@link ask}). For another machine it first has that machine
  *   expect the Thread's, by its host key, for this one Project
- *   (`devices.expect`), and hands what that answers to the Thread's
+ *   (`network.expect`), and hands what that answers to the Thread's
  *   engine, which comes there as a guest (`agents.move_to`).
  *
  * Each call goes `once`: an ask said to have failed never lands later.

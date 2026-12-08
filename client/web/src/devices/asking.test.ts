@@ -1,5 +1,5 @@
 import { type Engine, Refused } from "@banda/contract"
-import type { Ask, PairedDevice } from "@banda/contract/devices"
+import type { Ask, PairedDevice } from "@banda/contract/network"
 import { expect, test, vi } from "vitest"
 import { allow, askedWords, bringIn, hearAsking, named } from "./asking"
 
@@ -252,7 +252,7 @@ test("a machine joined lets in the Person's devices from the others, and its own
   expect(devbox.adds()).not.toContain("tablet")
   expect(arc.adds()).not.toContain("colleague-phone")
   // Each is handed where else it is paired now, and each machine keeps
-  // it beside what it had (`devices.hand`): devbox serves no door, so
+  // it beside what it had (`network.hand`): devbox serves no door, so
   // none hands it.
   expect(handsOf(arc.command)).toEqual({
     "phone@arc": ["harbor"],

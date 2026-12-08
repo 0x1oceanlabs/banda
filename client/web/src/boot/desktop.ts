@@ -10,7 +10,7 @@
  * the engine: a browser's is the door that served it (`browser.ts`).
  */
 import type { Address } from "@banda/contract"
-import type { Machine } from "@banda/contract/devices"
+import type { Machine } from "@banda/contract/network"
 import type { Listed, Look } from "@banda/contract/look"
 import {
   type ActAnswer,

@@ -5,7 +5,7 @@
  * keeps it under an ID of its own.
  */
 import type { Engine } from "@banda/contract"
-import type { PairedDevice } from "@banda/contract/devices"
+import type { PairedDevice } from "@banda/contract/network"
 import { short } from "@banda/ui/lib/words"
 import { addressOf, KINDS, type Reached } from "./asking"
 import { share } from "./network"

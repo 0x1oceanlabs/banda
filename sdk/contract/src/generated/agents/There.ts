@@ -4,7 +4,7 @@ import type { ProjectId } from "../ProjectId";
 
 /**
  * The other machine a Task moves to, as the device that asks learned it
- * from that machine's `devices.expect`.
+ * from that machine's `network.expect`.
  */
 export type There = { 
 /**

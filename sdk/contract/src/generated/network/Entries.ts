@@ -2,7 +2,7 @@
 import type { Entry } from "./Entry";
 
 /**
- * Entries of a network's log, as `devices.take` and `devices.join` are
+ * Entries of a network's log, as `network.take` and `network.join` are
  * handed them.
  */
 export type Entries = { entries: Array<Entry>, };

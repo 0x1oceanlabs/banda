@@ -1,7 +1,7 @@
 /**
  * Whether the Person looks at Banda on another device (ADR 0124, decision
  * 10; SE7): each machine the window reaches says so of the devices that
- * hold its `devices.front`, this one apart. A window they do not look at
+ * hold its `network.front`, this one apart. A window they do not look at
  * tells of nothing while one does: they are told once, where they are.
  */
 export class Elsewhere {

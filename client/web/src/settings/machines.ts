@@ -13,7 +13,7 @@ import { type Row, rowsOf, type Setting } from "@banda/contract/settings"
 import { cleanNamed } from "@banda/ui/hooks/use-status"
 import { problem } from "@banda/ui/lib/words"
 import { awakeWords, buildName, type HostTest } from "@banda/core"
-import type { Near, Serving } from "@banda/contract/devices"
+import type { Near, Serving } from "@banda/contract/network"
 import { ELSEWHERE } from "../boot"
 import { type Brought, named } from "../devices/asking"
 import { factsWords, sameBuild } from "../machines/words"
@@ -548,7 +548,7 @@ export class Told extends Error {}
 /** A door's address as a row shows it: with no scheme. */
 export const doorWords = (door: string) => door.replace(/^https?:\/\//, "")
 
-/** The machines near (`devices.nearby`) that Add a machine offers: none
+/** The machines near (`network.nearby`) that Add a machine offers: none
  * the window has, by the host key one proved or by its door. */
 export const nearOffered = (
   near: readonly Near[],

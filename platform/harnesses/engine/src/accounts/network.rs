@@ -4,7 +4,7 @@
 
 use super::sign_ins::{AccountSignIn, Login};
 use crate::model::{AccountKind, HarnessView, Icon};
-use banda_devices::{MachineLogins, SaidLogin};
+use banda_network::{MachineLogins, SaidLogin};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 

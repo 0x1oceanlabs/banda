@@ -2746,7 +2746,7 @@ fn the_engines_carry_a_task_at_work_to_another_machine_when_its_turn_ends() {
     // The device the Person asks from tells devbox to expect arc, then
     // asks arc's engine, and has no more to do.
     let expect = json!({ "key": arc_runs["host_key"], "name": "arc", "project": there });
-    let expected = devbox.ok("devices.expect", None, expect);
+    let expected = devbox.ok("network.expect", None, expect);
     assert_eq!(expected["host_key"], devbox_runs["host_key"]);
     let to = json!({
         "machine": "devbox", "host_key": expected["host_key"],
@@ -2788,7 +2788,7 @@ fn the_engines_carry_a_task_at_work_to_another_machine_when_its_turn_ends() {
         "in the order sent: {said}"
     );
     let left = common::wait_for(Duration::from_secs(10), || {
-        let listed = devbox.ok("devices.list", None, json!({}));
+        let listed = devbox.ok("network.list", None, json!({}));
         (listed["guests"] == json!([])).then_some(())
     });
     assert!(left.is_some(), "the guest left");
@@ -2887,7 +2887,7 @@ fn a_move_asked_before_the_engine_restarts_is_carried_by_the_next() {
     );
     let task = text(&sent["task"]).to_owned();
     let expect = json!({ "key": arc_runs["host_key"], "name": "arc", "project": there });
-    let expected = devbox.ok("devices.expect", None, expect);
+    let expected = devbox.ok("network.expect", None, expect);
     let to = json!({
         "machine": "devbox", "host_key": expected["host_key"],
         "device": expected["guest"]["id"], "project": there, "port": expected["port"],
@@ -2983,7 +2983,7 @@ fn a_task_in_a_copy_moves_with_its_copys_work_into_a_copy_and_a_busy_folder_ther
     let was = git(&copy, &["status", "--porcelain"]);
 
     let expect = json!({ "key": arc_runs["host_key"], "name": "arc", "project": there });
-    let expected = devbox.ok("devices.expect", None, expect);
+    let expected = devbox.ok("network.expect", None, expect);
     let to = json!({
         "machine": "devbox", "host_key": expected["host_key"],
         "device": expected["guest"]["id"], "project": there, "port": expected["port"],
@@ -3062,7 +3062,7 @@ fn a_task_that_moves_to_a_folder_with_changes_of_its_own_works_in_a_copy_there()
     std::fs::write(ours.join("feed.txt"), "one\ntwo\n").unwrap();
 
     let expect = json!({ "key": arc_runs["host_key"], "name": "arc", "project": there });
-    let expected = devbox.ok("devices.expect", None, expect);
+    let expected = devbox.ok("network.expect", None, expect);
     let to = json!({
         "machine": "devbox", "host_key": expected["host_key"],
         "device": expected["guest"]["id"], "project": there, "port": expected["port"],

@@ -133,7 +133,7 @@ leaves the others working
 | terminal | A program on a PTY, run as the Person, drawn by Ghostty | [`apps/terminal`](../apps/terminal/README.md) |
 | apps | The Apps on this machine, and those installed from a folder | [`platform/apps`](../platform/apps/README.md) |
 | bytes | A file's bytes by a token, from the machine that has the file | [`platform/bytes`](../platform/bytes/README.md) |
-| devices | The devices this machine lets in at its door, and its host key | [`platform/devices`](../platform/devices/README.md) |
+| network | The Person's machines and devices as one network: the devices this machine lets in at its door, its host key, and the log the machines share (ADR 0164) | [`platform/network`](../platform/network/README.md) |
 | harnesses | The machine's Harnesses, their Accounts and their usage | [`platform/harnesses`](../platform/harnesses/README.md) |
 | keys | Every action with its keys, and the one writer of settings for an Agent | [`platform/keys`](../platform/keys/README.md) |
 | look | How Banda looks on a machine, resolved from its files: `banda look` prints it, and its engine serves it (ADR 0146) | [`platform/look`](../platform/look/README.md) |

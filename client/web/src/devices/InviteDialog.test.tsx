@@ -5,7 +5,7 @@
  * device it lets in came, lets it in on the other machines it reaches.
  */
 import { type Engine, Refused } from "@banda/contract"
-import type { Invitation, PairedDevice, Used } from "@banda/contract/devices"
+import type { Invitation, PairedDevice, Used } from "@banda/contract/network"
 import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { encode } from "uqr"

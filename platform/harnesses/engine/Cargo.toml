@@ -9,7 +9,7 @@ publish.workspace = true
 
 [dependencies]
 banda-git-cli = { path = "../../git-cli" }
-banda-devices = { path = "../../devices/engine" }
+banda-network = { path = "../../network/engine" }
 agent-client-protocol.workspace = true
 async-trait.workspace = true
 dirs.workspace = true

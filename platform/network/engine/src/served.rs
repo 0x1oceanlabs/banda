@@ -8,7 +8,7 @@
 //!
 //! Where `serve-door` in machine.toml says so, this machine serves its
 //! door there itself (ADR 0152, decision 4: [`keep`]), and says how that
-//! stands as one value ([`Serving`]), which `devices.serving` streams.
+//! stands as one value ([`Serving`]), which `network.serving` streams.
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -126,9 +126,9 @@ async fn status() -> Result<String, Failed> {
 }
 
 /// How this machine's door on the tailnet stands, as [`keep`] says it
-/// (ADR 0152, decision 4), and `devices.serving` streams.
+/// (ADR 0152, decision 4), and `network.serving` streams.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "devices/")]
+#[ts(export, export_to = "network/")]
 pub struct Serving {
     /// Its machine.toml asks for it to be served (`serve-door`).
     pub wanted: bool,

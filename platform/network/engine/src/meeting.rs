@@ -1,7 +1,7 @@
 //! Keeps the network's log shared between its machines themselves (ADR
 //! 0164, decision 6): as the log changes here, and now and then, this
 //! machine comes to the door of each other machine that signs for the
-//! network, says the log it has (`devices.meet`), and takes the log that
+//! network, says the log it has (`network.meet`), and takes the log that
 //! machine answers. Until this, a device carried the log between the
 //! machines it reached, and two machines no device looked at together
 //! stayed apart.

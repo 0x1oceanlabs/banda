@@ -6,7 +6,7 @@ import type { PairedDevice } from "./PairedDevice";
 import type { Used } from "./Used";
 
 /**
- * What `devices.list` answers.
+ * What `network.list` answers.
  */
 export type Listed = { 
 /**

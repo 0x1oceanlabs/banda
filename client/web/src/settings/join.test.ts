@@ -20,7 +20,7 @@ test("what the Person gave is a door only as an address with no path, and its li
   expect(doorIn("https://arc.tail1234.ts.net:8443")).toEqual({
     door: "https://arc.tail1234.ts.net:8443",
   })
-  // An invitation: the host key and the secret, as `devices.invite`
+  // An invitation: the host key and the secret, as `network.invite`
   // writes them.
   expect(doorIn(`https://arc.tail1234.ts.net/#${KEY}.${SECRET}`)).toEqual({
     door: "https://arc.tail1234.ts.net",

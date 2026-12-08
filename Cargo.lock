@@ -392,7 +392,6 @@ dependencies = [
  "banda-apps",
  "banda-browser",
  "banda-bytes",
- "banda-devices",
  "banda-environments",
  "banda-fence",
  "banda-files",
@@ -403,6 +402,7 @@ dependencies = [
  "banda-keys",
  "banda-look",
  "banda-machines",
+ "banda-network",
  "banda-problems",
  "banda-pulls",
  "banda-screen",
@@ -551,24 +551,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "banda-devices"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "banda-kernel",
- "base64 0.22.1",
- "reqwest",
- "ring",
- "schemars 1.2.3",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
- "tracing",
- "ts-rs",
-]
-
-[[package]]
 name = "banda-environments"
 version = "0.1.0"
 dependencies = [
@@ -692,11 +674,11 @@ dependencies = [
  "agent-client-protocol",
  "apple-native-keyring-store",
  "async-trait",
- "banda-devices",
  "banda-environments",
  "banda-git-cli",
  "banda-kernel",
  "banda-look",
+ "banda-network",
  "base64 0.22.1",
  "dirs",
  "dunce",
@@ -834,6 +816,24 @@ dependencies = [
  "ts-rs",
  "windows",
  "zbus",
+]
+
+[[package]]
+name = "banda-network"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "banda-kernel",
+ "base64 0.22.1",
+ "reqwest",
+ "ring",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "ts-rs",
 ]
 
 [[package]]

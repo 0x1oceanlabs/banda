@@ -951,7 +951,7 @@ mod tests {
     }
 
     #[test]
-    fn work_over_the_network_tries_until_its_deadline_then_five_times_more() {
+    fn work_that_reaches_another_host_tries_until_its_deadline_then_five_times_more() {
         let hour = 3_600_000;
         let away = Retry::within(Duration::from_secs(3600));
         // Before its deadline, it goes on however many tries it had.

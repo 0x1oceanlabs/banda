@@ -239,9 +239,9 @@ The kernel holds only what every module needs, and it names no module.
   nothing from elsewhere, and never on the API's port.
   A device this machine has not paired asks at the door with `ask`, by
   its own key, and waits there under a code both screens show; the
-  devices module keeps the askings in memory, and `devices.allow` or
+  network module keeps the askings in memory, and `network.allow` or
   `banda devices allow <code>` pairs one (decision 6).
-  One that holds an invitation the Person made there (`devices.invite`,
+  One that holds an invitation the Person made there (`network.invite`,
   ADR 0152, decision 3) says its proof in the `ask`, an HMAC under the
   invitation's secret over the door's nonce and its own key, and is
   paired with no one asked.

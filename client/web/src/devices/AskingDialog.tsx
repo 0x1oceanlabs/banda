@@ -9,7 +9,7 @@
  */
 import { useEffect, useState } from "react"
 import type { Engine } from "@banda/contract"
-import type { Ask } from "@banda/contract/devices"
+import type { Ask } from "@banda/contract/network"
 import { Button } from "@banda/ui/components/button"
 import {
   Dialog,

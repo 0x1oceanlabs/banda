@@ -4,7 +4,7 @@ import type { ProjectId } from "../ProjectId";
 
 /**
  * Another machine this one expects, to bring a Task (ADR 0125, decision
- * 4), as this machine keeps it and as `devices.list` says it.
+ * 4), as this machine keeps it and as `network.list` says it.
  */
 export type Guest = { 
 /**

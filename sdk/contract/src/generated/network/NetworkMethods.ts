@@ -24,7 +24,7 @@ import type { Remove } from "./Remove";
 import type { RemoveMachine } from "./RemoveMachine";
 import type { Serving } from "./Serving";
 
-export type DevicesMethods = { 
+export type NetworkMethods = { 
 /**
  * This machine's host key, and the devices it lets in at its
  * door, the oldest first.
@@ -45,19 +45,19 @@ remove: CommandMethod<Remove, null>,
  * The network's log as this machine has it (ADR 0164): the
  * signed entries that say which machines and devices are the
  * Person's. Hand it to another machine of the network with
- * `devices.take`.
+ * `network.take`.
  */
 log: CallMethod<Nothing, Array<Entry>>, 
 /**
  * Admits another of the Person's machines to this machine's
  * network, by its host key: it signs for the network from here
  * on, and a device of the network is let in at its door. Answers
- * the log: hand it to that machine with `devices.join`.
+ * the log: hand it to that machine with `network.join`.
  */
 admit: CommandMethod<Admit, Array<Entry>>, 
 /**
  * Joins the network whose log this is, which admitted this
- * machine (`devices.admit` there): this machine keeps that log
+ * machine (`network.admit` there): this machine keeps that log
  * from here on and adds the devices it had to it. Answers the
  * log it has then, for the network's other machines to take, and
  * the device that asks as the network knows it: the sessions of
@@ -138,7 +138,7 @@ invite: CommandMethod<Nothing, Invitation>,
  * Hands a device other machines it was let in on: a machine
  * handed again is as handed now, those not handed now stay, and
  * past 16 the oldest go. It reads them in its own record
- * (`devices.list`) and reaches each at its door, and the page
+ * (`network.list`) and reaches each at its door, and the page
  * this machine serves may connect there.
  */
 hand: CommandMethod<Hand, PairedDevice>, 
@@ -146,7 +146,7 @@ hand: CommandMethod<Hand, PairedDevice>,
  * The other machines the device that asks reaches, then again as
  * they change: those of this machine's network whose door is
  * served (ADR 0164), where it is the device it is here, and
- * those it was handed besides (`devices.hand`). Where it reaches
+ * those it was handed besides (`network.hand`). Where it reaches
  * each, and as which device. None for a program on the machine.
  */
 machines: StreamMethod<Nothing, Array<Machine>>, 

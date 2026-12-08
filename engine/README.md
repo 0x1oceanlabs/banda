@@ -41,7 +41,7 @@ same PR.
   The API takes no request a proxy carried: one with `Forwarded`,
   `X-Forwarded-*` or `Tailscale-*`, or whose `Host` is not this
   machine's loopback, is refused, so the owner's secret is taken from no
-  network. The devices module (`platform/devices`) keeps the host key in
+  network. The network module (`platform/network`) keeps the host key in
   `host.key` and the devices in the network's log, `network.json` (ADR
   0164), in the engine's state, each readable only by its user, and is
   the kernel's devices port.

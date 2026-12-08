@@ -9,7 +9,7 @@
     ".": "./src/index.ts",
     "./agents": "./src/agents.ts",
     "./browser": "./src/browser.ts",
-    "./devices": "./src/devices.ts",
+    "./network": "./src/network.ts",
     "./door": "./src/door.ts",
     "./terminal": "./src/terminal.ts",
     "./apps": "./src/apps.ts",

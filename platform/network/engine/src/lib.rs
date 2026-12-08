@@ -1,4 +1,4 @@
-//! The devices module (ADR 0124, decisions 1, 5 and 6): this machine's
+//! The network module (ADR 0164; ADR 0124, decisions 1, 5 and 6): this machine's
 //! host key, and the devices it lets in at its door. A device is a
 //! desktop's window, a browser, a phone or a CLI on another machine, known
 //! by a key of its own whose private half never leaves it.
@@ -17,28 +17,28 @@
 //!
 //! A device this machine has not paired asks at the door, and waits there
 //! (decision 6). The askings are kept in memory only, a few at a time,
-//! each for five minutes: `devices.asking` says them to every window that
+//! each for five minutes: `network.asking` says them to every window that
 //! is the Person here, each with the code its own screen shows, and
-//! `devices.allow` pairs one, `devices.refuse` sends it away. An engine
+//! `network.allow` pairs one, `network.refuse` sends it away. An engine
 //! that restarts forgets them: the device asks again.
 //!
 //! The Person lets a device in before it asks by an invitation (ADR 0152,
-//! decision 3): `devices.invite` makes a secret for one device and five
+//! decision 3): `network.invite` makes a secret for one device and five
 //! minutes, kept in memory only, and answers it with a link to each place
 //! this machine's door is served. A device that asks with a proof of it
 //! is paired with no one asked, and its record says so, `invited`.
 //!
 //! Another of the Person's machines that brings a Task here is a guest
-//! (ADR 0125, decision 4): `devices.expect`, from a device that is the
+//! (ADR 0125, decision 4): `network.expect`, from a device that is the
 //! Person here, lets its host key in at the door for one move into one
-//! Project, for a day at most, and `devices.leave`, which the guest itself
+//! Project, for a day at most, and `network.leave`, which the guest itself
 //! says as its move ended, lets go of it. The guests are kept in
 //! `guests.json`, so a Task that works for hours still arrives after this
-//! engine restarted. The Person reads them in `devices.list` and removes
+//! engine restarted. The Person reads them in `network.list` and removes
 //! one as a device.
 //!
 //! A device says where a push reaches it while it is not looking
-//! (`devices.push_to`, [`push`]), and this machine pushes there
+//! (`network.push_to`, [`push`]), and this machine pushes there
 //! ([`Paired::push`]).
 
 mod log;
@@ -140,7 +140,7 @@ const INVITED_FOR: i64 = ASKING_FOR;
 /// What kind of client a device is, for the Person who reads the list.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, JsonSchema, TS)]
 #[serde(rename_all = "snake_case")]
-#[ts(export, export_to = "devices/")]
+#[ts(export, export_to = "network/")]
 pub enum DeviceKind {
     /// Banda's window on a computer.
     Desktop,
@@ -157,7 +157,7 @@ pub enum DeviceKind {
 /// vouches for none of it: the Person's window said so, and the device
 /// checks the host key at that door itself.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize, JsonSchema, TS)]
-#[ts(export, export_to = "devices/")]
+#[ts(export, export_to = "network/")]
 pub struct Machine {
     /// What it says it is called: "devbox".
     pub name: String,
@@ -169,9 +169,9 @@ pub struct Machine {
     pub device: DeviceId,
 }
 
-/// A device as this machine keeps it, and as `devices.list` says it.
+/// A device as this machine keeps it, and as `network.list` says it.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize, TS)]
-#[ts(export, export_to = "devices/")]
+#[ts(export, export_to = "network/")]
 pub struct PairedDevice {
     pub id: DeviceId,
     /// What the Person reads it by: "Roma's Mac".
@@ -206,16 +206,16 @@ pub struct PairedDevice {
     #[ts(optional, type = "number")]
     pub removed_at: Option<i64>,
     /// The other machines it was let in on with this one, for it to reach
-    /// them from here; none until a window hands them (`devices.hand`).
+    /// them from here; none until a window hands them (`network.hand`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(optional, as = "Option<Vec<Machine>>")]
     pub machines: Vec<Machine>,
 }
 
 /// Another machine this one expects, to bring a Task (ADR 0125, decision
-/// 4), as this machine keeps it and as `devices.list` says it.
+/// 4), as this machine keeps it and as `network.list` says it.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize, TS)]
-#[ts(export, export_to = "devices/")]
+#[ts(export, export_to = "network/")]
 pub struct Guest {
     /// The device it is at this machine's door: its `hello` names it.
     pub id: DeviceId,
@@ -238,9 +238,9 @@ pub struct Guest {
     pub until: i64,
 }
 
-/// A device that asks to be paired, as `devices.asking` says it.
+/// A device that asks to be paired, as `network.asking` says it.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize, TS)]
-#[ts(export, export_to = "devices/")]
+#[ts(export, export_to = "network/")]
 pub struct Ask {
     /// The code its own screen shows: the Person allows it only where
     /// the two are the same.
@@ -280,7 +280,7 @@ struct Invited {
     /// until its time is out, as where the door's word was lost on the
     /// way; none while no device used it.
     used_by: Option<String>,
-    /// That device, once it is paired: `devices.list` says it.
+    /// That device, once it is paired: `network.list` says it.
     device: Option<DeviceId>,
 }
 
@@ -421,7 +421,7 @@ impl Paired {
     }
 
     /// Keeps the door served on the tailnet, on `https`, as `wanted` says
-    /// (ADR 0152, decision 4): `devices.serving` says how it stands. Once
+    /// (ADR 0152, decision 4): `network.serving` says how it stands. Once
     /// the door listens ([`Paired::at_door`]); before, it does nothing.
     pub fn serve_door(&self, wanted: watch::Receiver<bool>, https: u16) {
         let Some(door) = self.0.door.get().copied() else {
@@ -855,7 +855,7 @@ impl Paired {
     }
 
     /// Whether the Person looks at Banda on some device that reaches this
-    /// machine, as the devices say (`devices.front`): they see there what
+    /// machine, as the devices say (`network.front`): they see there what
     /// calls them, and a push would say it twice.
     pub fn looking(&self) -> bool {
         !self.0.front.borrow().is_empty()
@@ -1117,7 +1117,7 @@ impl Paired {
             let _ = self.0.pushes.keep(*device, None);
         }
         // The members first: who hears the count reads them too
-        // (`devices.machines`).
+        // (`network.machines`).
         let members = members_of(log.read(), &host_key);
         tell_changed(&self.0.members, members);
         self.tell_held(log, &host_key);
@@ -1764,22 +1764,22 @@ fn is_key(text: &str) -> bool {
     matches!(URL_SAFE_NO_PAD.decode(text), Ok(key) if key.len() == 32)
 }
 
-/// The devices module.
-pub struct DevicesModule {
+/// The network module.
+pub struct NetworkModule {
     paired: Paired,
     /// The tailnet's HTTPS port this Banda's doors are served on, its
     /// channel's (`served_port`), where it looks for those near.
     https: u16,
 }
 
-impl DevicesModule {
+impl NetworkModule {
     pub fn new(paired: Paired, https: u16) -> Self {
         Self { paired, https }
     }
 }
 
 banda_kernel::methods! {
-    DevicesModule(Call) as "DevicesMethods" in "devices/" {
+    NetworkModule(Call) as "NetworkMethods" in "network/" {
         /// This machine's host key, and the devices it lets in at its
         /// door, the oldest first.
         call list(Nothing) -> Listed, Manage, read;
@@ -1793,15 +1793,15 @@ banda_kernel::methods! {
         /// The network's log as this machine has it (ADR 0164): the
         /// signed entries that say which machines and devices are the
         /// Person's. Hand it to another machine of the network with
-        /// `devices.take`.
+        /// `network.take`.
         call log(Nothing) -> Vec<Entry>, Manage, read;
         /// Admits another of the Person's machines to this machine's
         /// network, by its host key: it signs for the network from here
         /// on, and a device of the network is let in at its door. Answers
-        /// the log: hand it to that machine with `devices.join`.
+        /// the log: hand it to that machine with `network.join`.
         command admit(Admit) -> Vec<Entry>, Manage;
         /// Joins the network whose log this is, which admitted this
-        /// machine (`devices.admit` there): this machine keeps that log
+        /// machine (`network.admit` there): this machine keeps that log
         /// from here on and adds the devices it had to it. Answers the
         /// log it has then, for the network's other machines to take, and
         /// the device that asks as the network knows it: the sessions of
@@ -1862,13 +1862,13 @@ banda_kernel::methods! {
         /// Hands a device other machines it was let in on: a machine
         /// handed again is as handed now, those not handed now stay, and
         /// past 16 the oldest go. It reads them in its own record
-        /// (`devices.list`) and reaches each at its door, and the page
+        /// (`network.list`) and reaches each at its door, and the page
         /// this machine serves may connect there.
         command hand(Hand) -> PairedDevice, Manage;
         /// The other machines the device that asks reaches, then again as
         /// they change: those of this machine's network whose door is
         /// served (ADR 0164), where it is the device it is here, and
-        /// those it was handed besides (`devices.hand`). Where it reaches
+        /// those it was handed besides (`network.hand`). Where it reaches
         /// each, and as which device. None for a program on the machine.
         stream machines(Nothing) -> Vec<Machine>, Manage, read;
         /// The machines of this machine's network (ADR 0164), now and as
@@ -1906,23 +1906,23 @@ banda_kernel::methods! {
 
 /// The asking the Person answers, by its code.
 #[derive(Debug, Deserialize, JsonSchema, TS)]
-#[ts(export, export_to = "devices/")]
+#[ts(export, export_to = "network/")]
 pub struct Answer {
     /// As both screens show it: `4F7K-92QD`.
     code: String,
 }
 
-/// What `devices.invite` answers: an invitation, as the Person hands it
+/// What `network.invite` answers: an invitation, as the Person hands it
 /// to the device it is for.
 #[derive(Debug, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "devices/")]
+#[ts(export, export_to = "network/")]
 pub struct Invitation {
     /// What the device proves it holds as it asks: 32 random bytes, as
     /// base64url. It is said once, here.
     pub secret: String,
     /// This machine's host key, which the device holds its door to.
     pub host_key: String,
-    /// What `devices.list` tells it by, as it says which device it let
+    /// What `network.list` tells it by, as it says which device it let
     /// in (`invited`): no secret. None from an engine before it said so.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -1940,9 +1940,9 @@ pub struct Invitation {
     pub by: Option<DeviceId>,
 }
 
-/// The machine `devices.expect` is asked to expect.
+/// The machine `network.expect` is asked to expect.
 #[derive(Debug, Deserialize, JsonSchema, TS)]
-#[ts(export, export_to = "devices/")]
+#[ts(export, export_to = "network/")]
 pub struct Expect {
     /// Its host key, public, as the device that asks pinned it: Ed25519,
     /// 32 bytes, as base64url.
@@ -1953,9 +1953,9 @@ pub struct Expect {
     project: ProjectId,
 }
 
-/// What `devices.expect` answers: how the machine it expects comes in.
+/// What `network.expect` answers: how the machine it expects comes in.
 #[derive(Debug, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "devices/")]
+#[ts(export, export_to = "network/")]
 pub struct Expected {
     /// The guest, as this machine keeps it: `id` is the device its
     /// `hello` names.
@@ -1972,9 +1972,9 @@ pub struct Expected {
     pub port: Option<u16>,
 }
 
-/// An invitation that let a device in, as `devices.list` says it.
+/// An invitation that let a device in, as `network.list` says it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "devices/")]
+#[ts(export, export_to = "network/")]
 pub struct Used {
     /// The invitation, by its `id`.
     pub invitation: String,
@@ -1982,9 +1982,9 @@ pub struct Used {
     pub device: DeviceId,
 }
 
-/// What `devices.list` answers.
+/// What `network.list` answers.
 #[derive(Debug, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "devices/")]
+#[ts(export, export_to = "network/")]
 pub struct Listed {
     /// This machine's host key, public: Ed25519, as base64url.
     pub host_key: String,
@@ -2012,7 +2012,7 @@ pub struct Listed {
 }
 
 #[derive(Debug, Deserialize, JsonSchema, TS)]
-#[ts(export, export_to = "devices/")]
+#[ts(export, export_to = "network/")]
 pub struct PushTo {
     /// None to take pushes from this machine no more.
     #[serde(default)]
@@ -2021,7 +2021,7 @@ pub struct PushTo {
 }
 
 #[derive(Debug, Deserialize, JsonSchema, TS)]
-#[ts(export, export_to = "devices/")]
+#[ts(export, export_to = "network/")]
 pub struct Add {
     /// Its public key: Ed25519, 32 bytes, as base64url.
     key: String,
@@ -2041,14 +2041,14 @@ pub struct Add {
 }
 
 #[derive(Debug, Deserialize, JsonSchema, TS)]
-#[ts(export, export_to = "devices/")]
+#[ts(export, export_to = "network/")]
 pub struct Remove {
     device: DeviceId,
 }
 
-/// A machine of the network, as `devices.list` says it.
+/// A machine of the network, as `network.list` says it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "devices/")]
+#[ts(export, export_to = "network/")]
 pub struct Member {
     /// Its host key, public: Ed25519, as base64url.
     pub host_key: String,
@@ -2083,9 +2083,9 @@ pub struct MachineLogins {
     pub logins: Vec<SaidLogin>,
 }
 
-/// The machine `devices.admit` lets into the network.
+/// The machine `network.admit` lets into the network.
 #[derive(Debug, Deserialize, JsonSchema, TS)]
-#[ts(export, export_to = "devices/")]
+#[ts(export, export_to = "network/")]
 pub struct Admit {
     /// Its host key, public, as its door proves it: Ed25519, 32 bytes,
     /// as base64url.
@@ -2094,25 +2094,25 @@ pub struct Admit {
     name: String,
 }
 
-/// The machine `devices.remove_machine` removes from the network.
+/// The machine `network.remove_machine` removes from the network.
 #[derive(Debug, Deserialize, JsonSchema, TS)]
-#[ts(export, export_to = "devices/")]
+#[ts(export, export_to = "network/")]
 pub struct RemoveMachine {
-    /// Its host key, as `devices.list` says it.
+    /// Its host key, as `network.list` says it.
     host_key: String,
 }
 
-/// Entries of a network's log, as `devices.take` and `devices.join` are
+/// Entries of a network's log, as `network.take` and `network.join` are
 /// handed them.
 #[derive(Debug, Deserialize, JsonSchema, TS)]
-#[ts(export, export_to = "devices/")]
+#[ts(export, export_to = "network/")]
 pub struct Entries {
     entries: Vec<Entry>,
 }
 
-/// What `devices.join` answers.
+/// What `network.join` answers.
 #[derive(Debug, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "devices/")]
+#[ts(export, export_to = "network/")]
 pub struct Joining {
     /// The device that asked, as the network it joined knows it; none for
     /// a program on the machine.
@@ -2125,14 +2125,14 @@ pub struct Joining {
 }
 
 #[derive(Debug, Deserialize, JsonSchema, TS)]
-#[ts(export, export_to = "devices/")]
+#[ts(export, export_to = "network/")]
 pub struct Hand {
     device: DeviceId,
     /// The other machines it was let in on.
     machines: Vec<Machine>,
 }
 
-impl DevicesModule {
+impl NetworkModule {
     /// Where this machine's door is served beyond loopback now.
     async fn doors(&self) -> Vec<String> {
         match self.paired.0.door.get() {
@@ -2302,7 +2302,7 @@ impl DevicesModule {
     }
 }
 
-impl DevicesModule {
+impl NetworkModule {
     async fn push_to(&self, call: Call, to: PushTo) -> Result<(), Refusal> {
         let (paired, device) = (self.paired.clone(), asks(&call)?);
         written(move || {
@@ -2361,9 +2361,13 @@ async fn written<T: Send + 'static>(
 }
 
 #[async_trait::async_trait]
-impl Module for DevicesModule {
+impl Module for NetworkModule {
     fn name(&self) -> &'static str {
-        "devices"
+        "network"
+    }
+
+    fn was(&self) -> &'static [&'static str] {
+        &["devices"]
     }
 
     fn scope(&self) -> Scope {
@@ -2623,7 +2627,7 @@ mod tests {
         let kernel =
             banda_kernel::Kernel::builder(root.path().join("p"), root.path().join("d"), owner)
                 .machine(root.path().join("machine"))
-                .module(DevicesModule::new(paired.clone(), 443))
+                .module(NetworkModule::new(paired.clone(), 443))
                 .open()
                 .await
                 .unwrap();
@@ -2631,7 +2635,7 @@ mod tests {
         let remove = |device: DeviceId| {
             let command = Some(banda_kernel::CommandId::new());
             let params = serde_json::json!({ "device": device });
-            kernel.answer(person, "devices.remove", None, command, params)
+            kernel.answer(person, "network.remove", None, command, params)
         };
         let unknown = remove(DeviceId::new()).await.unwrap_err();
         assert_eq!(unknown.code, banda_kernel::Code::NotFound);
@@ -2643,7 +2647,7 @@ mod tests {
         let log = kernel.follow(person, kernel.machine().unwrap()).await;
         let events = log.unwrap().events_after(0, Default::default(), 100).await;
         let said: Vec<_> = (events.unwrap().into_iter())
-            .filter(|event| event.module == "devices")
+            .filter(|event| event.module == "network")
             .map(|event| (event.kind, event.subject, event.payload))
             .collect();
         let device = Some(phone.id.to_string());
@@ -2658,13 +2662,13 @@ mod tests {
         let kernel =
             banda_kernel::Kernel::builder(root.path().join("p"), root.path().join("d"), owner)
                 .machine(root.path().join("machine"))
-                .module(DevicesModule::new(paired.clone(), 443))
+                .module(NetworkModule::new(paired.clone(), 443))
                 .open()
                 .await
                 .unwrap();
         let invite = |caller: banda_kernel::Caller| {
             let command = Some(banda_kernel::CommandId::new());
-            kernel.call(caller, "devices.invite", None, command, Value::Null)
+            kernel.call(caller, "network.invite", None, command, Value::Null)
         };
         let agent = banda_kernel::Caller::agent(banda_kernel::AgentId::new(), ProjectId::new());
         let refused = invite(agent).await.unwrap_err();
