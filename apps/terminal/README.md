@@ -155,7 +155,10 @@ the same PR.
     again when its engine lost it and has not restarted since. Under a
     new boot of the engine, its shell gone with it, it says "Its shell
     ended with Banda" and waits for "New shell here" (ADR 0106, decision
-    4; ADR 0175, decision 8).
+    4; ADR 0175, decision 8). The Pane keeps that boot in its args, so
+    one restored after Banda quit says so too, rather than start a shell
+    by itself (#1477). A Pane kept from before it kept one starts its
+    shell once more, as before.
   - Closed, it stops its shell (`PaneKind.closed`). Closed while its
     machine is away, it says "Closes on arc once it is back": the close
     waits on this device (`client/core/src/left.ts`), beside the messages

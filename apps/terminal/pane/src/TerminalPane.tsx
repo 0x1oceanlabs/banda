@@ -117,6 +117,10 @@ export type TerminalArgs = {
    * (ADR 0145, decision 10), as one a Task in a Copy runs a line in.
    * None starts in the Project's folder. */
   copy?: string
+  /** The boot of the engine its shell was last heard under, kept so a
+   * Pane restored after Banda quit says its shell ended with Banda, and
+   * starts none by itself (#1477; ADR 0106, decision 4). */
+  boot?: string
 }
 
 /**
@@ -152,9 +156,10 @@ export const terminalPane = definePane<TerminalArgs>({
   title: (args) => args.title ?? "Terminal",
   // The Copy it is in, after what runs in it.
   detail: (args) => args.copy ?? null,
-  // A line typed once is not what the Pane is: forgetting it keeps the
+  // A line typed once is not what the Pane is, nor the boot its shell
+  // was heard under: forgetting the one or keeping the other keeps the
   // Pane, and its program.
-  identity: (args) => ({ ...args, typed: null, line: null }),
+  identity: (args) => ({ ...args, typed: null, line: null, boot: null }),
   // Its terminal, as the terminal's Watch lists one that calls (ADR
   // 0161): a Person who looks at the Pane sees it.
   shows: (args) => args.terminal ?? null,
@@ -322,6 +327,12 @@ function TerminalPane({
         line={fresh ? (args.typed ?? null) : null}
         offered={fresh ? (args.line ?? null) : null}
         lineTyped={() => update({ ...args, typed: null, line: null })}
+        boot={args.boot}
+        booted={(boot) => {
+          // Heard once its first open went through: its line is gone too.
+          if (args.boot !== boot)
+            update({ ...args, typed: null, line: null, boot })
+        }}
       />
     </>
   )
@@ -411,6 +422,8 @@ function Screen({
   line,
   offered,
   lineTyped,
+  boot,
+  booted,
 }: {
   engine: Engine
   project: ProjectId
@@ -447,6 +460,11 @@ function Screen({
    * Person's first key (ADR 0151). */
   offered: string | null
   lineTyped: () => void
+  /** The boot its shell was last heard under, as the Pane kept it: none
+   * for a program's. */
+  boot: string | undefined
+  /** Keeps the boot its screen came under with the Pane. */
+  booted: (boot: string) => void
 }) {
   // The newest, so a title heard in a stream started earlier reaches the
   // Pane as it is now.
@@ -472,8 +490,9 @@ function Screen({
   // another boot went with that engine, and what ran in it with it, so
   // the Pane says so rather than start another by itself (ADR 0106,
   // decision 4). Kept here as a new engine may take the old one's place
-  // while the Pane stays.
-  const heardUnder = useRef<string>(undefined)
+  // while the Pane stays, and with the Pane, as Banda may quit while the
+  // window is closed.
+  const heardUnder = useRef<string | undefined>(boot)
   const [now, setNow] = useState<Now>({ is: "starting" })
   const [problem, setProblem] = useState<string>()
   // What was typed while its machine was away, and the honest note.
@@ -523,6 +542,7 @@ function Screen({
   // or dropped if it failed, so a Run never lands later by itself, after
   // a reconnect or a restart (ADR 0106, decision 4).
   const forget = useEffectEvent(lineTyped)
+  const keepBoot = useEffectEvent(booted)
   const lineLeft = useRef(line)
   const offeredLeft = useRef(offered)
   // An Agent's line stands at the prompt, not run yet.
@@ -642,6 +662,17 @@ function Screen({
     // screen again (`terminal.watch {after}`). None from an engine older
     // than that, which sends the whole screen each time.
     let seen: Drawn | undefined
+    // The boot a screen came under, kept with a shell's Pane once each:
+    // a program is another Pane's to start again. One not known now keeps
+    // the one heard before.
+    const heard = (boot: string | undefined) => {
+      if (!boot || boot === heardUnder.current) return
+      heardUnder.current = boot
+      if (shell) keepBoot(boot)
+    }
+    // Whether its engine is known to be another than the screen came from.
+    const anotherBoot = (boot: string | undefined) =>
+      boot !== undefined && boot !== heardUnder.current
     const hear = (piece: Piece) => {
       if (!drawn) return
       switch (piece.kind) {
@@ -667,7 +698,7 @@ function Screen({
           }
           followed = true
           parked = false
-          heardUnder.current = bootOf(engine)
+          heard(bootOf(engine))
           drawn.setSharedGrid(piece.size)
           input.inOrder(piece.in_order === true)
           if (
@@ -720,9 +751,10 @@ function Screen({
           if (
             refusal?.code === "not_found" &&
             followed &&
-            bootOf(engine) !== heardUnder.current
+            anotherBoot(bootOf(engine))
           ) {
             followed = false
+            parked = false
             told({ is: "restarted" })
             return
           }
@@ -841,8 +873,12 @@ function Screen({
       if (focusedNow.current) made.focus()
       // A program is another Pane's to start; a shell that had a screen is
       // looked for first, so a new boot is heard rather than answered with
-      // a new shell.
-      if (!shell || heardUnder.current !== undefined) return follow()
+      // a new shell. What is typed meanwhile goes, or is said not sent, as
+      // a parked one's is.
+      if (!shell || heardUnder.current !== undefined) {
+        parked = shell
+        return follow()
+      }
       void start().then(
         () => {
           if (left) return
