@@ -2873,10 +2873,11 @@ fn send(
     fence: &Fence,
 ) -> Result<Sent, Error> {
     let now = tx.now();
-    let (opener, from_thread, from) = match by {
-        Some(by) => (by.opener, Some(by.thread), by.elsewhere),
-        None => (Opener::Person, None, None),
+    let (opener, from_thread) = match &by {
+        Some(by) => (by.opener, Some(by.thread)),
+        None => (Opener::Person, None),
     };
+    let from = by.as_ref().and_then(|by| by.elsewhere.clone());
     let (answers, tells) = (opener == Opener::Answered, opener == Opener::Tell);
     let by_person = opener.by_person();
     let images = store::unsent_images(tx.sql(), &images, author)?;
@@ -2885,17 +2886,8 @@ fn send(
         Target::Thread(id) => {
             let (title, agent) = store::title_and_agent(tx.sql(), id)?
                 .ok_or_else(|| Refusal::not_found("There is no such Task."))?;
-            if let (Opener::Asked, Some(from)) = (opener, from_thread) {
-                let (asks, waiting) = (
-                    store::asks(tx.sql(), id)?,
-                    elsewhere::waiting(tx.sql(), from)?,
-                );
-                rules::to_thread::may_write(from, id, &title, asks, &waiting)?;
-            }
-            if let (Opener::Tell, Some(from)) = (opener, from_thread) {
-                let latest = store::latest_openers(tx.sql(), id, rules::to_thread::IN_A_ROW)?;
-                let latest: Vec<_> = latest.into_iter().map(|(opener, _)| opener).collect();
-                rules::to_thread::may_tell(from, id, &title, &latest)?;
+            if let Some(by) = &by {
+                by.may_write(tx, id, &title)?;
             }
             if let Some(settings) = settings {
                 configure(tx, author, id, settings, fence, None)?;
