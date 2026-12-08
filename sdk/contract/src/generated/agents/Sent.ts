@@ -11,7 +11,12 @@ export type Sent = {
 /**
  * The Task it went into; `thread` in what was kept before ADR 0138.
  */
-task: ThreadId, turn: TurnId, item: ItemId, 
+task: ThreadId, 
+/**
+ * The turn that runs it, and the message; none while it waits for
+ * that Task's machine, whose to make they are.
+ */
+turn?: TurnId, item?: ItemId, 
 /**
  * It waits for the Person of that Task to let it in (ADR 0166,
  * decision 3): `item` is the Question that asks them, in `turn`.
@@ -19,8 +24,8 @@ task: ThreadId, turn: TurnId, item: ItemId,
  */
 held?: boolean, 
 /**
- * Why the message waits, when that Task's queue is paused: said in
- * words to the Agent that wrote, as no tool's text has room for it
- * (ADR 0173, decision 5).
+ * Why the message waits, when that Task's queue is paused, or its
+ * machine does not answer now: said in words to the Agent that
+ * wrote, as no tool's text has room for it (ADR 0173, decision 5).
  */
 paused?: string, };

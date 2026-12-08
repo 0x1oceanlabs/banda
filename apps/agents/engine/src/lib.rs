@@ -642,7 +642,7 @@ banda_kernel::methods! {
         /// second; a Thread's comes with nothing as its turn ends.
         stream doing(Nothing) -> ThreadsDoing, Read;
         /// Writes into a Task of this Project, or of another of your
-        /// Person's Projects on this machine, or starts a new Task on a
+        /// Person's Projects on any machine, or starts a new Task on a
         /// Harness. Its Agent reads that the message is from your Task's
         /// Agent, not its Person; when the turn it asks for ends, its last
         /// reply comes back to your Task by itself: with no answer to
@@ -653,7 +653,7 @@ banda_kernel::methods! {
         /// as they let it in, and Banda tells you if they refuse it.
         command send(Send) -> Sent, Write, tool "send";
         /// Tells a Task something, of this Project or of another of your
-        /// Person's Projects on this machine, with no reply asked: none
+        /// Person's Projects on any machine, with no reply asked: none
         /// comes back, and your Task waits for nothing. Its Agent reads
         /// that it is from your Task's Agent, not its Person, in a turn
         /// of its own, behind the one that runs. To get an answer, `send`.
@@ -667,7 +667,7 @@ banda_kernel::methods! {
         /// The answer a Task of another Project gives one of this
         /// Project's Tasks, which asked it, carried here as `asked` is.
         command answered(elsewhere::Answered) -> (), Write;
-        /// A Task of another Project of this machine waits for a turn of
+        /// A Task of another Project waits for a turn of
         /// one of this Project's to end, carried here as `asked` is.
         command watched(elsewhere::Watched) -> Waiting, Write;
         /// A turn of another Project's Task ended, or the Task left it,
@@ -813,7 +813,7 @@ banda_kernel::methods! {
         // ADR 0074.
         command wake(WakeAsk) -> (), Write, tool "wake";
         /// Waits for another Task, of this Project or, with `project`, of
-        /// another of your Person's on this machine: when a turn of it
+        /// another of your Person's on any machine: when a turn of it
         /// ends, Banda tells you how, with the start of its last reply,
         /// in a turn of your own, once. End your turn meanwhile, and never
         /// poll; call it again for that Task's next turn. `goes_on` says
@@ -1389,17 +1389,23 @@ pub struct Sent {
     /// The Task it went into; `thread` in what was kept before ADR 0138.
     #[serde(rename = "task", alias = "thread")]
     pub thread: ThreadId,
-    pub turn: TurnId,
-    pub item: ItemId,
+    /// The turn that runs it, and the message; none while it waits for
+    /// that Task's machine, whose to make they are.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub turn: Option<TurnId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub item: Option<ItemId>,
     /// It waits for the Person of that Task to let it in (ADR 0166,
     /// decision 3): `item` is the Question that asks them, in `turn`.
     /// Banda tells you if they refuse it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(optional, as = "Option<bool>")]
     pub held: bool,
-    /// Why the message waits, when that Task's queue is paused: said in
-    /// words to the Agent that wrote, as no tool's text has room for it
-    /// (ADR 0173, decision 5).
+    /// Why the message waits, when that Task's queue is paused, or its
+    /// machine does not answer now: said in words to the Agent that
+    /// wrote, as no tool's text has room for it (ADR 0173, decision 5).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub paused: Option<String>,
@@ -1947,8 +1953,8 @@ impl Agents {
                     Participant::Person(_) => None,
                 };
                 let sent = send(tx, author, target, message, settings, steer, by, &fence)?;
-                if let Some(written) = &written {
-                    store::keep_written_from(tx.sql(), sent.item, written)?;
+                if let (Some(item), Some(written)) = (sent.item, &written) {
+                    store::keep_written_from(tx.sql(), item, written)?;
                 }
                 Ok(sent)
             })
@@ -2984,8 +2990,8 @@ fn send(
         )?;
         let sent = Sent {
             thread,
-            turn: running.id,
-            item: item.id,
+            turn: Some(running.id),
+            item: Some(item.id),
             held: false,
             paused: None,
         };
@@ -3016,8 +3022,8 @@ fn send(
     writer::make(tx, author, &turn, Event::Queue, Some(posted))?;
     Ok(Sent {
         thread,
-        turn: turn.id,
-        item: item.id,
+        turn: Some(turn.id),
+        item: Some(item.id),
         held: false,
         // A Person's word let it go on, above: only another's waits.
         paused: paused(tx.sql(), thread)?,
@@ -3263,8 +3269,8 @@ fn retry(tx: &mut Tx<'_>, author: Participant, turn: TurnId) -> Result<Option<Se
     writer::resume(tx, author, found.thread)?;
     Ok(Some(Sent {
         thread: found.thread,
-        turn: again,
-        item: found.message,
+        turn: Some(again),
+        item: Some(found.message),
         held: false,
         paused: None,
     }))

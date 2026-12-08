@@ -36,8 +36,8 @@ use crate::store;
 use crate::talk::By;
 use crate::{Message, Sent, Target, Waiting, waits};
 use banda_kernel::{
-    AgentId, Call, CommandId, Effect, Error, Fence, ModuleProject, Outcome, Participant, ProjectId,
-    Refusal, Tx, decode,
+    AgentId, Call, Code, CommandId, Effect, Error, Fence, ModuleProject, Outcome, Participant,
+    ProjectId, Refusal, Tx, decode,
 };
 use futures::future::join_all;
 use rusqlite::Connection;
@@ -187,8 +187,8 @@ struct Answer {
 }
 
 /// The Agent of the call's Task asks `thread` of `project`, another
-/// Project of this machine, or tells it, as `opener` says: only with
-/// words, into a Task there is.
+/// Project of this machine or another, or tells it, as `opener` says:
+/// only with words, into a Task there is.
 pub async fn write_to(
     call: &Call,
     agent: AgentId,
@@ -239,21 +239,19 @@ pub async fn write_to(
         // Its machine does not answer now: the message waits here, and
         // goes as it does, or Banda tells the Agent it did not (ADR
         // 0166, decision 6).
-        Err(away) if away.code == banda_kernel::Code::AppUnavailable => {
+        Err(away) if away == banda_kernel::machine_away() => {
+            let key = format!("ask:{from}");
             let ask = Ask {
                 id,
                 agent,
                 to: project,
                 asked,
             };
-            call.command(move |tx| {
-                tx.enqueue(ASK, &ask.asked.asker.place.thread.to_string(), &ask)
-            })
-            .await?;
+            call.command(move |tx| tx.enqueue(ASK, &key, &ask)).await?;
             Ok(Sent {
                 thread,
-                turn: TurnId::new(),
-                item: ItemId::new(),
+                turn: None,
+                item: None,
                 held: false,
                 paused: Some(AWAY.to_owned()),
             })
@@ -263,10 +261,9 @@ pub async fn write_to(
 }
 
 /// What an Agent is told of its message to a Task whose machine does not
-/// answer now. Its `turn` and `item` name nothing yet: they are that
-/// machine's to make.
+/// answer now.
 const AWAY: &str = "That Task's machine does not answer now: the message waits here up to ten \
-                    minutes, and Banda tells you if it was not delivered.";
+                    minutes, and Banda tells you how it went.";
 
 /// How long a message, an answer or Banda's word waits for the machine
 /// of the Task it goes to (ADR 0166, decision 6; Roma, 2026-12-08: ten
@@ -288,27 +285,43 @@ struct Ask {
 }
 
 /// Carries a message that waits for its machine. As it arrives, or is
-/// refused there, the Agent that wrote is told so in its Task.
+/// refused there, the Agent that wrote is told so in its Task. It goes
+/// with its Project's trust as it stands now, and under the command it was
+/// sent with: a message that may have arrived goes again, and that machine
+/// keeps it once.
 pub async fn carry_ask(project: ModuleProject, effect: &Effect) -> Outcome {
     let Ok(Ask {
         id,
         agent,
         to,
-        asked,
+        mut asked,
     }) = serde_json::from_value(effect.payload.clone())
     else {
         return Outcome::Fail("a message for another machine's Task that reads amiss".into());
     };
+    asked.trusted = project.trusted();
     let (thread, from) = (asked.thread, asked.asker.place.thread);
     let Ok(params) = serde_json::to_value(&asked) else {
         return Outcome::Fail("a message that cannot be written".into());
     };
     let author = Participant::Agent(agent);
     let says = match project.deliver(to, id, "asked", author, params).await {
-        Ok(_) => {
-            format!("Your message to the Task {thread} was delivered: its machine answers again.")
+        Ok(sent) => {
+            let sent = serde_json::from_value::<Sent>(sent).ok();
+            let waits = match sent {
+                Some(Sent { held: true, .. }) => {
+                    " It waits there for that Task's Person to let it in."
+                }
+                Some(Sent {
+                    paused: Some(_), ..
+                }) => " That Task's queue is paused.",
+                _ => "",
+            };
+            format!(
+                "Your message to the Task {thread} was delivered: its machine answers again.{waits}"
+            )
         }
-        Err(refused) if refused.code.is_final() => format!(
+        Err(refused) if refused.code.is_final() && refused.code != Code::MayHaveRun => format!(
             "Your message to the Task {thread} was not delivered: {}",
             refused.message
         ),
@@ -570,8 +583,8 @@ fn hold(tx: &mut Tx<'_>, author: Participant, asked: Asked) -> Result<Sent, Erro
     store::keep_held(tx.sql(), item, thread, &Held { asked, author }, tx.now())?;
     Ok(Sent {
         thread,
-        turn,
-        item,
+        turn: Some(turn),
+        item: Some(item),
         held: true,
         paused: crate::paused(tx.sql(), thread)?,
     })
@@ -767,8 +780,9 @@ pub async fn said(call: Call, said: Noticed) -> Result<(), Refusal> {
 /// Tasks, which asked it, once. A Task that went to another Project of
 /// this machine meanwhile gets it there; one deleted, none.
 pub async fn answered(call: Call, answered: Answered) -> Result<(), Refusal> {
-    // From this machine's agents alone, as `deliver` carries it: from the
-    // Project that answers, or on from one its Task left.
+    // From an agents App alone, as `deliver` carries it, of this machine
+    // or another: from the Project that answers, or on from one its Task
+    // left.
     let author = from_elsewhere(&call, None)?;
     let Answered {
         thread,
@@ -831,7 +845,9 @@ fn write(
         Some(from),
         &Fence::not_built(),
     )?;
-    store::keep_asker(tx.sql(), sent.turn, &by)?;
+    if let Some(turn) = sent.turn {
+        store::keep_asker(tx.sql(), turn, &by)?;
+    }
     Ok(sent)
 }
 

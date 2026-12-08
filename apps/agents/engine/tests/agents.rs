@@ -7664,14 +7664,17 @@ struct Road {
     owner: PersonId,
     as_device: banda_kernel::DeviceId,
     away: Arc<std::sync::atomic::AtomicBool>,
+    /// Once set, what it brings runs, and its answer is lost on the way.
+    cut: Arc<std::sync::atomic::AtomicBool>,
 }
 
 #[async_trait::async_trait]
 impl banda_kernel::Machines for Road {
     async fn bring(&self, bring: banda_kernel::Bring) -> Result<Value, banda_kernel::Refusal> {
         if self.away.load(std::sync::atomic::Ordering::SeqCst) {
-            return Err(banda_kernel::Refusal::app_unavailable("No door answers."));
+            return Err(banda_kernel::machine_away());
         }
+        let cut = self.cut.swap(false, std::sync::atomic::Ordering::SeqCst);
         let caller = Caller {
             network: true,
             carried: Some(bring.carried),
@@ -7688,31 +7691,40 @@ impl banda_kernel::Machines for Road {
             None,
             bring.params,
         );
-        answer.await.map(|answer| answer.value)
+        let answer = answer.await.map(|answer| answer.value);
+        match cut {
+            true => Err(banda_kernel::Refusal::may_have_run("The answer was lost.")),
+            false => answer,
+        }
     }
 }
 
+/// The switches of the road to the second machine: one takes it away,
+/// the other loses the answer of what it brings next.
+type Switches = (
+    Arc<std::sync::atomic::AtomicBool>,
+    Arc<std::sync::atomic::AtomicBool>,
+);
+
 /// Two machines of one Person's network, each with a Project, joined by
-/// a road each way; and the switch that takes the second one away.
-async fn two_machines(
-    arc: &Path,
-    mac: &Path,
-) -> (World, World, Arc<std::sync::atomic::AtomicBool>) {
+/// a road each way; and the switches of the road to the second one.
+async fn two_machines(arc: &Path, mac: &Path) -> (World, World, Switches) {
     let owner = PersonId::new();
     let on_arc = World::in_a_project(World::open(arc, owner).await, owner, "fake").await;
     let on_mac = World::in_a_project(World::open(mac, owner).await, owner, "fake").await;
-    let away = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let road = |to: &World, away| Road {
+    let switches: Switches = Default::default();
+    let road = |to: &World, (away, cut): Switches| Road {
         to: to.kernel.clone(),
         owner,
         as_device: banda_kernel::DeviceId::new(),
         away,
+        cut,
     };
-    let to_mac = road(&on_mac, away.clone());
+    let to_mac = road(&on_mac, switches.clone());
     let to_arc = road(&on_arc, Default::default());
     on_arc.kernel.reaches(Arc::new(to_mac));
     on_mac.kernel.reaches(Arc::new(to_arc));
-    (on_arc, on_mac, away)
+    (on_arc, on_mac, switches)
 }
 
 #[tokio::test]
@@ -7748,7 +7760,7 @@ async fn an_agent_asks_a_task_on_another_machine_and_its_answer_comes_back() {
 #[tokio::test]
 async fn a_message_to_a_machine_away_waits_and_goes_as_it_answers() {
     let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-    let (on_arc, on_mac, away) = two_machines(arc.path(), mac.path()).await;
+    let (on_arc, on_mac, (away, cut)) = two_machines(arc.path(), mac.path()).await;
     let (a, va) = on_arc.finish(None, "hello").await;
     let (b, _) = on_mac.finish(None, "hi there").await;
     let agent_a = agent_of(&va);
@@ -7759,7 +7771,9 @@ async fn a_message_to_a_machine_away_waits_and_goes_as_it_answers() {
     let sent = on_arc.call(agent_a, "agents.send", ask).await.unwrap();
     let paused = sent["paused"].as_str().unwrap_or_default();
     assert!(paused.contains("waits here up to ten minutes"), "{sent}");
-    // It comes back: the message goes, once, and A is told so.
+    // It comes back, and the answer of the first try is lost on the way:
+    // the message goes again, arrives once, and A is told so.
+    cut.store(true, std::sync::atomic::Ordering::SeqCst);
     away.store(false, std::sync::atomic::Ordering::SeqCst);
     on_mac.until(&b, settled(2)).await;
     let view = on_arc.until(&a, |view| {
@@ -7768,6 +7782,10 @@ async fn a_message_to_a_machine_away_waits_and_goes_as_it_answers() {
             .any(|said| said.contains("was delivered"))
     });
     view.await;
+    assert!(!cut.load(std::sync::atomic::Ordering::SeqCst));
+    let said = texts(&on_mac.thread(&b).await);
+    let asked = said.iter().filter(|said| *said == "message: count");
+    assert_eq!(asked.count(), 1, "{said:?}");
 }
 
 /// A message from a Project its Person has not trusted is held (ADR

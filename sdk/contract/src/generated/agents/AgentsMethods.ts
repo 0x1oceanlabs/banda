@@ -206,7 +206,7 @@ touching: StreamMethod<Nothing, Touching>,
 doing: StreamMethod<Nothing, ThreadsDoing>, 
 /**
  * Writes into a Task of this Project, or of another of your
- * Person's Projects on this machine, or starts a new Task on a
+ * Person's Projects on any of their machines, or starts a new Task on a
  * Harness. Its Agent reads that the message is from your Task's
  * Agent, not its Person; when the turn it asks for ends, its last
  * reply comes back to your Task by itself: with no answer to
@@ -219,7 +219,7 @@ doing: StreamMethod<Nothing, ThreadsDoing>,
 send: CommandMethod<Send, Sent>, 
 /**
  * Tells a Task something, of this Project or of another of your
- * Person's Projects on this machine, with no reply asked: none
+ * Person's Projects on any of their machines, with no reply asked: none
  * comes back, and your Task waits for nothing. Its Agent reads
  * that it is from your Task's Agent, not its Person, in a turn
  * of its own, behind the one that runs. To get an answer, `send`.
@@ -239,7 +239,7 @@ asked: CommandMethod<Asked, Sent>,
  */
 answered: CommandMethod<Answered, null>, 
 /**
- * A Task of another Project of this machine waits for a turn of
+ * A Task of another Project waits for a turn of
  * one of this Project's to end, carried here as `asked` is.
  */
 watched: CommandMethod<Watched, Waiting>, 
@@ -437,7 +437,7 @@ later: CommandMethod<LaterAsk, null>,
 wake: CommandMethod<WakeAsk, null>, 
 /**
  * Waits for another Task, of this Project or, with `project`, of
- * another of your Person's on this machine: when a turn of it
+ * another of your Person's on any of their machines: when a turn of it
  * ends, Banda tells you how, with the start of its last reply,
  * in a turn of your own, once. End your turn meanwhile, and never
  * poll; call it again for that Task's next turn. `goes_on` says
