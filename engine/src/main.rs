@@ -80,6 +80,8 @@ mod export;
 mod fence;
 mod files;
 mod help;
+#[cfg(unix)]
+mod hold;
 mod log;
 mod mcp;
 mod meet;
@@ -509,6 +511,13 @@ enum Command {
         #[arg(last = true)]
         program: Vec<OsString>,
     },
+    /// Holds the terminals of the engine that owns the socket, so they
+    /// outlive its restart (ADR 0175): the engine starts it.
+    #[command(hide = true)]
+    Hold {
+        /// The socket its engine speaks to it on.
+        socket: std::path::PathBuf,
+    },
     /// A tool of an Agent's, by its name: `banda send --text hello` asks
     /// what the `send` tool asks, its flags the tool's fields, and prints
     /// the answer. `banda <tool> --help` lists the flags, and `banda
@@ -729,6 +738,13 @@ fn main() -> ExitCode {
             status_fd,
             program,
         } => return fence::run(probe, spec_fd, status_fd, program),
+        #[cfg(unix)]
+        Command::Hold { socket } => return hold::run(&socket),
+        #[cfg(not(unix))]
+        Command::Hold { .. } => {
+            let refusal = Refusal::invalid("banda hold is not on Windows yet (ADR 0175, step 5).");
+            return Failure::Refused(refusal).exit();
+        }
         Command::Look { what, follow } => return look(what, follow),
         Command::Skill { topic, export } => return skill(topic, export),
         Command::Settings { what } => return settings(what),
@@ -1017,6 +1033,7 @@ async fn run(command: Command, places: Places) -> Result<(), Failure> {
         Command::Methods { .. } => unreachable!("the methods are listed without the engine"),
         Command::Mcp { .. } => unreachable!("banda mcp finds the engine by its variables"),
         Command::Fence { .. } => unreachable!("the fence runs before anything else"),
+        Command::Hold { .. } => unreachable!("the holder runs before anything else"),
         Command::Follow {
             project,
             // Said by the absence of `project`.

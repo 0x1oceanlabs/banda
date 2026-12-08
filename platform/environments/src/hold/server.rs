@@ -12,22 +12,48 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::net::{UnixListener, UnixStream};
-use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore, mpsc};
+use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore, mpsc, oneshot};
 
 /// How many bytes of output may wait for an owner who reads slowly before
 /// a program's next output waits too, as it would on its own terminal.
 const ROOM: usize = 4 << 20;
 
+/// How often it looks whether its socket is still there.
+const LOOKS_EVERY: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// How long a terminal's program is given to end once it is asked to, as
+/// the holder itself ends.
+const GRACE: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// When a terminal is looked at again after it printed, for what runs in
+/// front since: a shell prints its line's end before it starts the
+/// program, and the engine asks a quarter of a second and a second after
+/// (the terminal App's own looks).
+const LOOKS_AFTER: [std::time::Duration; 2] = [
+    std::time::Duration::from_millis(100),
+    std::time::Duration::from_millis(800),
+];
+
 /// How much a terminal's reader takes at once.
 const CHUNK: usize = 16 << 10;
 
 /// Holds terminals for the owner who says hello on `socket`, until it is
-/// told to drain and holds none, or its owner went and it holds none.
+/// told to drain and holds none, its owner handed over and it holds none,
+/// or its owner went with no handover: then its terminals hang up.
 pub async fn serve(socket: &Path) -> io::Result<()> {
     let listener = listen(socket)?;
     let holder = Arc::new(Holder::default());
+    let mut looks = tokio::time::interval(LOOKS_EVERY);
     loop {
         tokio::select! {
+            // Its socket taken away, as a test's or a trial's folder is: no
+            // engine finds it again, so it ends, and its terminals hang up.
+            _ = looks.tick() => {
+                if !socket.exists() {
+                    holder.end().await;
+                    return Ok(());
+                }
+            }
             accepted = listener.accept() => match accepted {
                 Ok((stream, _)) => {
                     tokio::spawn(holder.clone().meet(stream));
@@ -39,6 +65,7 @@ pub async fn serve(socket: &Path) -> io::Result<()> {
             () = holder.idle.notified() => {
                 if holder.done() {
                     let _ = std::fs::remove_file(socket);
+                    holder.end().await;
                     return Ok(());
                 }
             }
@@ -110,12 +137,31 @@ impl AsRef<Frame> for Out {
     }
 }
 
+impl Terminal {
+    /// The engine holds it no more: its PTY closes, and with `stop` its
+    /// program is stopped too.
+    fn let_go(self, stop: bool) {
+        for pump in &self.pumps {
+            pump.abort();
+        }
+        if stop {
+            let _ = self.stop.send(());
+        }
+    }
+}
+
 struct Terminal {
     pid: u32,
     meta: String,
     size: PtySize,
     typed: mpsc::UnboundedSender<Vec<u8>>,
     control: Arc<dyn PtyControl>,
+    /// Its reader and its writer, which hold its PTY open: stopped once
+    /// the engine let go of it, so the PTY closes.
+    pumps: [tokio::task::AbortHandle; 2],
+    /// Stops its program, and what waits for it to end.
+    stop: oneshot::Sender<()>,
+    reaping: tokio::task::JoinHandle<()>,
     tail: VecDeque<u8>,
     front: u32,
     ended: Option<i32>,
@@ -129,11 +175,15 @@ impl Holder {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    /// Whether it holds nothing and nothing will come: told to drain, or
-    /// left by its owner.
+    /// Whether it ends: it holds nothing and nothing will come, told to
+    /// drain or left by its owner; or its owner went with no handover.
     fn done(&self) -> bool {
         let state = self.state();
-        state.terminals.is_empty() && (state.draining || state.owner.is_none())
+        // An engine that quit, was stopped or crashed: its terminals end
+        // with it (ADR 0175, decision 9). Only a handover keeps them,
+        // until a crash's are rebuilt from their tails (step 3).
+        let left_alone = state.owner.is_none() && state.left == Some(Left::Crash);
+        left_alone || state.terminals.is_empty() && (state.draining || state.owner.is_none())
     }
 
     /// Reads what a connection asks first: a hello, or a spawn.
@@ -151,7 +201,14 @@ impl Holder {
                         error.to_string().into_bytes(),
                     )
                 });
-                let _ = wire::write(&mut stream, &answer).await;
+                // An engine that asked and went is not there to hold it.
+                if wire::write(&mut stream, &answer).await.is_err() {
+                    let gone = self.state().terminals.remove(&first.terminal);
+                    if let Some(gone) = gone {
+                        gone.let_go(true);
+                    }
+                    self.idle.notify_one();
+                }
             }
             _ => {}
         }
@@ -229,9 +286,12 @@ impl Holder {
                     }
                 }
             }
+            // An engine that handed over lets go of nothing as it ends.
+            Kind::Forget if state.left == Some(Left::Handover) => {}
             Kind::Forget => {
-                if state.terminals.remove(&terminal).is_some() {
+                if let Some(gone) = state.terminals.remove(&terminal) {
                     drop(state);
+                    gone.let_go(false);
                     self.idle.notify_one();
                 }
             }
@@ -265,7 +325,7 @@ impl Holder {
             rows: asked.rows,
             cols: asked.cols,
         };
-        let (started, pty) = crate::pty::start(&asked.program, size)?;
+        let (started, pty) = crate::pty::start_bare(&asked.program, size)?;
         let pid = started.id().unwrap_or_default();
         let Pty {
             output,
@@ -274,7 +334,15 @@ impl Holder {
         } = pty;
         let (typed, typing) = mpsc::unbounded_channel();
         let front = control.front().unwrap_or_default();
-        self.state().terminals.insert(
+        let (stop, stopped) = oneshot::channel();
+        // The lock is held till it is in the table: its tasks find it.
+        let mut state = self.state();
+        let pumps = [
+            tokio::spawn(type_into(input, typing)).abort_handle(),
+            tokio::spawn(self.clone().pump(terminal, output)).abort_handle(),
+        ];
+        let reaping = tokio::spawn(self.clone().reap(terminal, started, stopped));
+        state.terminals.insert(
             terminal,
             Terminal {
                 pid,
@@ -286,11 +354,12 @@ impl Holder {
                 front,
                 ended: None,
                 closed: false,
+                pumps,
+                stop,
+                reaping,
             },
         );
-        tokio::spawn(type_into(input, typing));
-        tokio::spawn(self.clone().pump(terminal, output));
-        tokio::spawn(self.clone().reap(terminal, started));
+        drop(state);
         Ok(Frame::json(
             Kind::Spawned,
             terminal,
@@ -302,11 +371,31 @@ impl Holder {
     /// till nothing more comes.
     async fn pump(self: Arc<Self>, terminal: u32, mut output: Box<dyn AsyncRead + Send + Unpin>) {
         let mut chunk = vec![0; CHUNK];
+        let mut printed = tokio::time::Instant::now();
+        let mut looks = LOOKS_AFTER.iter();
+        let mut next = looks.next();
         loop {
-            let read = match output.read(&mut chunk).await {
+            let look = async {
+                match next {
+                    Some(after) => tokio::time::sleep_until(printed + *after).await,
+                    None => std::future::pending().await,
+                }
+            };
+            let read = tokio::select! {
+                read = output.read(&mut chunk) => read,
+                () = look => {
+                    self.look(terminal);
+                    next = looks.next();
+                    continue;
+                }
+            };
+            let read = match read {
                 Ok(0) | Err(_) => break,
                 Ok(read) => read,
             };
+            printed = tokio::time::Instant::now();
+            looks = LOOKS_AFTER.iter();
+            next = looks.next();
             let bytes = chunk[..read].to_vec();
             // Room first, outside the lock: a slow owner holds the program
             // back, as its own terminal would.
@@ -325,8 +414,6 @@ impl Holder {
             it.tail.extend(&bytes);
             let over = it.tail.len().saturating_sub(TAIL);
             it.tail.drain(..over);
-            let front = it.control.front().unwrap_or_default();
-            let moved = std::mem::replace(&mut it.front, front) != front;
             if let Some(owner) = owner {
                 // Room taken of an owner gone is given back to it alone.
                 let room = permit
@@ -334,13 +421,6 @@ impl Holder {
                     .map(|(_, permit)| permit);
                 let frame = Frame::new(Kind::Output, terminal, bytes);
                 let _ = owner.to.send(Out { frame, _room: room });
-                if moved {
-                    owner.send(Frame::new(
-                        Kind::Front,
-                        terminal,
-                        front.to_le_bytes().to_vec(),
-                    ));
-                }
             }
         }
         let mut state = self.state();
@@ -352,9 +432,52 @@ impl Holder {
         }
     }
 
-    /// Waits for `terminal`'s program to end, and tells the owner how.
-    async fn reap(self: Arc<Self>, terminal: u32, mut started: Started) {
-        let status = match started.wait().await {
+    /// Says what runs in front on `terminal` now, where it changed.
+    fn look(&self, terminal: u32) {
+        let mut state = self.state();
+        let owner = state.owner.clone();
+        let Some(it) = state.terminals.get_mut(&terminal) else {
+            return;
+        };
+        let front = it.control.front().unwrap_or_default();
+        if std::mem::replace(&mut it.front, front) != front
+            && let Some(owner) = owner
+        {
+            owner.send(Frame::new(
+                Kind::Front,
+                terminal,
+                front.to_le_bytes().to_vec(),
+            ));
+        }
+    }
+
+    /// Asks every terminal's program to stop, and waits till each ended:
+    /// the holder ends, and what ignores a hangup does not outlive it.
+    async fn end(&self) {
+        let terminals = std::mem::take(&mut self.state().terminals);
+        for (_, it) in terminals {
+            let _ = it.stop.send(());
+            let _ = it.reaping.await;
+        }
+    }
+
+    /// Waits for `terminal`'s program to end, and tells the owner how;
+    /// stops it first once `stopped` says so.
+    async fn reap(
+        self: Arc<Self>,
+        terminal: u32,
+        mut started: Started,
+        mut stopped: oneshot::Receiver<()>,
+    ) {
+        let ended = tokio::select! {
+            ended = started.wait() => ended,
+            asked = &mut stopped => match asked {
+                Ok(()) => started.stop(GRACE).await,
+                // Let go of, not stopped: its engine stops it itself.
+                Err(_) => started.wait().await,
+            },
+        };
+        let status = match ended {
             Ok(status) => status.into_raw(),
             Err(_) => return,
         };

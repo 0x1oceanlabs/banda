@@ -15,6 +15,15 @@ the same PR.
   its ID, so a Pane names its terminal before the engine answers
   (`terminal.open`). Opening one whose program ended runs the program
   again.
+- **Its program runs in the terminals' holder** on Linux (ADR 0175):
+  `banda hold`, a process apart from the engine, which the engine starts
+  and owns (`platform/environments`' `hold`). The App asks for a PTY as
+  before and says its program is to outlive the engine
+  (`Program::outliving`); a Harness's sign-in does not, and stays the
+  engine's child. Until a restart hands its terminals over (the ADR's
+  steps 2 and 3), a holder whose engine went ends with its terminals, so a
+  terminal still ends with the engine. Where no holder starts, the PTY is
+  the engine's own.
 - **What it printed stays in memory**, the newest 2 MB, never in the log: a
   screen repaints megabytes, and the program ends with the engine anyway.
   The bytes become text as they come, a character split between reads

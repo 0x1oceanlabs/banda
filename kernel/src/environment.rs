@@ -63,6 +63,10 @@ pub struct Program {
     #[ts(skip)]
     #[serde(skip)]
     holes: Holes,
+    /// Whether it is to outlive the engine ([`Program::outliving`]).
+    #[ts(skip)]
+    #[serde(skip)]
+    outlives: bool,
 }
 
 /// Whose a [`Program`] is (ADR 0083, decision 1), which its environment
@@ -164,6 +168,21 @@ impl Program {
         self
     }
 
+    /// A terminal's program that is to outlive an engine restart, in the
+    /// terminals' holder where there is one (ADR 0175, decision 1): a
+    /// terminal the Person opened, not a Harness's sign-in. Any other
+    /// program is as it was.
+    #[must_use]
+    pub fn outliving(mut self) -> Program {
+        self.outlives = self.whose == Whose::Terminal;
+        self
+    }
+
+    /// Whether it is to outlive the engine.
+    pub fn outlives(&self) -> bool {
+        self.outlives
+    }
+
     fn of(whose: Whose, program: impl Into<String>, args: Vec<String>, holes: Holes) -> Program {
         Program {
             program: program.into(),
@@ -173,6 +192,7 @@ impl Program {
             cwd: None,
             whose,
             holes,
+            outlives: false,
         }
     }
 

@@ -196,6 +196,16 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
     // An engine started before the desktop told the user manager of its
     // display lends its programs the one it told of since.
     let environment = environment.session(crate::service::lent);
+    // A terminal's program starts in the holder, apart from the engine
+    // (ADR 0175).
+    #[cfg(target_os = "linux")]
+    let environment = crate::hold::held(
+        environment,
+        &places,
+        &program,
+        hold_unit(&places).as_deref(),
+    )
+    .await;
     let kept = environment.kept();
     // Each Harness's and Terminal's program noted while it runs, for the
     // next engine to stop should this one crash.
@@ -492,6 +502,13 @@ fn door_says(
     move || std::future::ready(banda_devices::door_line(&named.borrow().name, &host_key))
 }
 
+/// The unit this engine's holder of terminals runs as: one of its own
+/// where the engine is a unit, so the engine's stopping does not stop it.
+#[cfg(target_os = "linux")]
+fn hold_unit(places: &Places) -> Option<String> {
+    own_unit().map(|_| service::hold_unit_of(places))
+}
+
 /// The unit this engine runs as, when it is the session's service.
 fn own_unit() -> Option<String> {
     if cfg!(target_os = "linux") {
@@ -518,7 +535,7 @@ fn moves(with_parent: bool) -> Moves {
 /// units start at 1024, and launchd's jobs at 256, too few for the builds
 /// and watchers of the Agents' shells.
 #[cfg(any(target_os = "linux", target_os = "macos"))]
-fn open_files() {
+pub(crate) fn open_files() {
     use rustix::process::{Resource, getrlimit, setrlimit};
     let mut limit = getrlimit(Resource::Nofile);
     let most = open_files_most(limit.maximum);
@@ -531,7 +548,7 @@ fn open_files() {
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-fn open_files() {}
+pub(crate) fn open_files() {}
 
 /// The most open files the engine takes, by the hard limit `maximum`
 /// (none: no limit): all of it on Linux; on macOS, where a launchd job has

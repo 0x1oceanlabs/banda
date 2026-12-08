@@ -21,7 +21,7 @@ use tokio::net::UnixStream;
 use tokio::sync::{mpsc, oneshot};
 
 /// How long a spawn waits for the holder's answer.
-const SPAWN_WAITS: Duration = Duration::from_secs(10);
+const SPAWN_WAITS: Duration = Duration::from_secs(5);
 
 /// The holder, as its owner holds it.
 pub struct Holder {
@@ -50,6 +50,14 @@ impl std::fmt::Debug for Kept {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Kept")
             .field("meta", &self.meta)
+            .finish_non_exhaustive()
+    }
+}
+
+impl std::fmt::Debug for Holder {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Holder")
+            .field("socket", &self.socket)
             .finish_non_exhaustive()
     }
 }
@@ -123,7 +131,7 @@ impl Holder {
         }
         let welcome: Welcome = first.read()?;
         let (sender, frames) = mpsc::unbounded_channel();
-        let mut routes = Routes::new();
+        let routes = Arc::new(Mutex::new(Some(Routes::new())));
         let mut kept = Vec::new();
         let mut next = 1;
         for held in welcome.terminals {
@@ -140,7 +148,8 @@ impl Holder {
                 rows: held.rows,
                 cols: held.cols,
             };
-            let pty = pty_of(held.terminal, reads, &sender, route.front.clone());
+            let front = route.front.clone();
+            let pty = pty_of(held.terminal, reads, &sender, front, &routes);
             kept.push(Kept {
                 meta: held.meta,
                 size,
@@ -149,11 +158,12 @@ impl Holder {
                 tail: tail.payload,
             });
             next = next.max(held.terminal + 1);
-            if !route.done(held.terminal, &sender) {
+            if !route.done(held.terminal, &sender)
+                && let Some(routes) = locked(&routes).as_mut()
+            {
                 routes.insert(held.terminal, route);
             }
         }
-        let routes = Arc::new(Mutex::new(Some(routes)));
         tokio::spawn(wire::write_each(to, frames));
         tokio::spawn(hear(from, routes.clone(), sender.clone()));
         let holder = Holder {
@@ -173,7 +183,9 @@ impl Holder {
 
     /// Starts `program` on a terminal of `size` in the holder, with `meta`
     /// kept beside it for the next owner. It blocks till the holder
-    /// answers, as a fork does: briefly.
+    /// answers, as a fork does: briefly. An error of the kind
+    /// `NotConnected` says the holder was never asked: any other may have
+    /// started the program.
     pub fn spawn(
         &self,
         program: &Program,
@@ -184,29 +196,25 @@ impl Holder {
         let (route, reads, waits) = Route::new();
         let front = route.front.clone();
         (locked(&self.routes).as_mut())
-            .ok_or_else(|| io::Error::other("this engine owns the holder no more"))?
+            .ok_or_else(|| not_there("this engine owns the holder no more"))?
             .insert(terminal, route);
         let asked = Spawn {
-            program: program.clone(),
+            program: whole(program),
             rows: size.rows,
             cols: size.cols,
             meta: meta.to_owned(),
         };
         let answer = ask(&self.socket, &Frame::json(Kind::Spawn, terminal, &asked));
         let spawned = match answer {
-            Ok(frame) if frame.kind == Kind::Spawned => frame.read::<Spawned>()?,
-            Ok(frame) => {
-                forget(&self.routes, terminal);
-                let why = String::from_utf8_lossy(&frame.payload).into_owned();
-                return Err(io::Error::other(why));
-            }
-            Err(error) => {
-                forget(&self.routes, terminal);
-                return Err(error);
-            }
+            Ok(frame) if frame.kind == Kind::Spawned => frame.read::<Spawned>(),
+            Ok(frame) => Err(io::Error::other(
+                String::from_utf8_lossy(&frame.payload).into_owned(),
+            )),
+            Err(error) => Err(error),
         };
+        let spawned = spawned.inspect_err(|_| forget(&self.routes, terminal))?;
         front.store(spawned.front, Ordering::Relaxed);
-        let pty = pty_of(terminal, reads, &self.to, front);
+        let pty = pty_of(terminal, reads, &self.to, front, &self.routes);
         Ok((Started::held(spawned.pid, waits), pty))
     }
 
@@ -229,13 +237,39 @@ fn forget(routes: &Mutex<Option<Routes>>, terminal: u32) {
     }
 }
 
+/// `program` with all it starts with said: the engine's own environment
+/// under what it adds and without what it takes away, and the engine's
+/// folder where it names none. The holder starts it in nothing of its own.
+fn whole(program: &Program) -> Program {
+    let mut whole = program.clone();
+    for (name, value) in std::env::vars_os() {
+        let (Ok(name), Ok(value)) = (name.into_string(), value.into_string()) else {
+            continue;
+        };
+        if !whole.unset.contains(&name) {
+            whole.env.entry(name).or_insert(value);
+        }
+    }
+    whole.unset.clear();
+    if whole.cwd.is_none() {
+        whole.cwd = std::env::current_dir().ok();
+    }
+    whole
+}
+
+/// The holder was never asked.
+fn not_there(why: &str) -> io::Error {
+    io::Error::new(io::ErrorKind::NotConnected, why.to_owned())
+}
+
 fn gone() -> io::Error {
     io::Error::new(io::ErrorKind::UnexpectedEof, "the holder went")
 }
 
 /// Asks the holder on a connection of its own, and waits for its answer.
 fn ask(socket: &Path, frame: &Frame) -> io::Result<Frame> {
-    let mut stream = std::os::unix::net::UnixStream::connect(socket)?;
+    let mut stream = std::os::unix::net::UnixStream::connect(socket)
+        .map_err(|error| not_there(&format!("the holder does not listen: {error}")))?;
     stream.set_read_timeout(Some(SPAWN_WAITS))?;
     wire::write_now(&mut stream, frame)?;
     wire::read_now(&mut stream)
@@ -246,12 +280,16 @@ fn pty_of(
     reads: mpsc::UnboundedReceiver<Vec<u8>>,
     to: &mpsc::UnboundedSender<Frame>,
     front: Arc<AtomicU32>,
+    routes: &Arc<Mutex<Option<Routes>>>,
 ) -> Pty {
     Pty {
         output: Box::new(Output {
             reads,
             piece: Vec::new(),
             at: 0,
+            terminal,
+            to: to.clone(),
+            routes: routes.clone(),
         }),
         input: Box::new(Input {
             terminal,
@@ -324,6 +362,21 @@ struct Output {
     reads: mpsc::UnboundedReceiver<Vec<u8>>,
     piece: Vec<u8>,
     at: usize,
+    terminal: u32,
+    to: mpsc::UnboundedSender<Frame>,
+    routes: Arc<Mutex<Option<Routes>>>,
+}
+
+/// The engine reads it no more, so it let go of the terminal: the holder
+/// forgets it and closes its PTY, as the engine's own closes once let go
+/// of.
+impl Drop for Output {
+    fn drop(&mut self) {
+        forget(&self.routes, self.terminal);
+        let _ = self
+            .to
+            .send(Frame::new(Kind::Forget, self.terminal, Vec::new()));
+    }
 }
 
 impl AsyncRead for Output {

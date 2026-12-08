@@ -55,6 +55,9 @@ const MARKS_WITHIN: Duration = Duration::from_secs(1);
 
 pub struct Terminal {
     pub project: ProjectId,
+    /// Its program's number, as it started: the engine's child, or its
+    /// holder's (ADR 0175).
+    pub program: Option<u32>,
     input: tokio::sync::Mutex<Box<dyn AsyncWrite + Send + Unpin>>,
     control: Arc<dyn PtyControl>,
     /// Asks the program to stop: what waits for it stops it.
@@ -120,7 +123,7 @@ impl Terminal {
         }
         // The Person's, outside the fence (ADR 0083, decision 1).
         let shell_or_program = open.program.clone().unwrap_or_else(shell);
-        let mut program = Program::terminal(shell_or_program, open.args.clone());
+        let mut program = Program::terminal(shell_or_program, open.args.clone()).outliving();
         program.env = env;
         // What Electron tells its own children is not for a Person's
         // program, nor the Pane of another Banda's terminal the engine
@@ -138,6 +141,7 @@ impl Terminal {
             .map_err(|e| format!("{} could not start: {e}.", program.program))?;
         let terminal = Arc::new(Terminal {
             project: project.id(),
+            program: started.id(),
             input: tokio::sync::Mutex::new(pty.input),
             control: pty.control,
             closing: Notify::new(),
