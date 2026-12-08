@@ -25,6 +25,8 @@ pub struct Kernel {
     pub(crate) root: PathBuf,
     /// `projects/` in the engine's data: one folder per Project.
     pub(crate) projects_data: PathBuf,
+    /// Banda's own folders, its data among them: none is a Project's.
+    pub(crate) own: Vec<PathBuf>,
     pub(crate) owner: PersonId,
     /// This boot of the engine. Outbox rows the engine claimed under another
     /// boot were cut short by a restart; workers' leases run on its clock.

@@ -34,7 +34,9 @@ crate::methods! {
         /// that Project, back from the archive if it was there. A new one is
         /// trusted as `trusted` says, or else unless its folder looks
         /// foreign (`projects.foreign`); one an Agent adds is not. An
-        /// Agent's pass reaches only its own Project that way.
+        /// Agent's pass reaches only its own Project that way. Banda's own
+        /// folders, its data, state, config and cache, and a folder in
+        /// one, are refused (#2273).
         command add(AddProject) -> ProjectSummary, Manage;
         /// The folders that match a path as it is typed, for the field
         /// that picks a Project's folder.
@@ -54,7 +56,8 @@ crate::methods! {
         /// (`instructions`), or makes a Project of a scratch one, named.
         command update(UpdateProject) -> ProjectSummary, Manage;
         /// Names the folder a missing Project's work is in now, and opens
-        /// the Project there.
+        /// the Project there. Banda's own folders are refused, as `add`
+        /// refuses them.
         command locate(LocateProject) -> ProjectSummary, Manage;
         /// Forgets a Project and deletes its Threads; its folder and the
         /// files in it stay as they are.
@@ -813,6 +816,7 @@ impl Kernel {
         }
         let added = async {
             let canonical = folder_found(folder)?;
+            self.not_bandas(&canonical)?;
             let already = match self.at(&canonical).await {
                 Some(Entry::Open(project)) => Some(match project.summary().archived {
                     true => project.change(|manifest| manifest.archived = false)?,
@@ -1206,6 +1210,24 @@ impl Kernel {
         self.find_sign_now(summary).await
     }
 
+    /// Refuses `canonical` when it is one of Banda's own folders, or in
+    /// one: its modules would read and write Banda's data, state or
+    /// config as a Project's work, from the engine (#2273).
+    fn not_bandas(&self, canonical: &Path) -> Result<(), Refusal> {
+        let own = |own: &PathBuf| dunce::canonicalize(own).unwrap_or_else(|_| own.clone());
+        match self
+            .own
+            .iter()
+            .any(|folder| canonical.starts_with(own(folder)))
+        {
+            true => Err(Refusal::invalid(format!(
+                "{} is Banda's own: it keeps Banda's data, state or settings, so it is no Project.",
+                canonical.display()
+            ))),
+            false => Ok(()),
+        }
+    }
+
     /// Opens a missing Project at the folder its work is in now, written
     /// into its `project.json`. A folder that already is another Project is
     /// refused.
@@ -1213,6 +1235,7 @@ impl Kernel {
         access::within(ask.only, Some(locate.project))?;
         let _adding = self.adding.lock().await;
         let folder = folder_found(&from_home(&locate.folder)?)?;
+        self.not_bandas(&folder)?;
         if let Some(other) = self.at(&folder).await
             && other.summary().id != locate.project
         {

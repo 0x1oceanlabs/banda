@@ -188,8 +188,8 @@ fn also_named_in(_folder: &str, _program: &Path, _data: &Path) {}
 pub const APP_ID: &str = env!("BANDA_APP_ID");
 
 /// Every Banda's folder: Stable's, Dev's and a checkout's. The fence hides
-/// them all (`fence.rs`), on Linux so far.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+/// them all (`fence.rs`), on Linux so far, and none is a Project's
+/// ([`Places::own`]).
 pub const FOLDERS: [&str; 3] = ["banda", "banda-dev", "banda-local"];
 
 /// Whether this Banda was built from a checkout, not released: its own
@@ -332,6 +332,29 @@ fn place(variable: &str, default: Option<PathBuf>) -> Result<PathBuf, Failure> {
 }
 
 impl Places {
+    /// Banda's own folders, every Banda's on this machine: this one's
+    /// data, state, config and cache, wherever a variable moved them, and
+    /// each Banda's folder in the system's own places. The kernel makes a
+    /// Project of none of them (#2273).
+    pub fn own(&self) -> Vec<PathBuf> {
+        #[cfg(windows)]
+        let bases = [dirs::data_local_dir()];
+        #[cfg(not(windows))]
+        let bases = [
+            dirs::data_dir(),
+            state_base(),
+            dirs::config_dir(),
+            dirs::cache_dir(),
+        ];
+        let every = bases.into_iter().flatten();
+        let every = every.flat_map(|base| FOLDERS.map(|folder| base.join(folder)));
+        [&self.data, &self.state, &self.config, &self.cache]
+            .map(PathBuf::clone)
+            .into_iter()
+            .chain(every)
+            .collect()
+    }
+
     pub fn from_env() -> Result<Places, Failure> {
         let [root, data, state, config, cache] = VARIABLES;
         let [data_at, state_at, config_at, cache_at] = defaults();

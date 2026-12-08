@@ -45,7 +45,9 @@ create: CommandMethod<CreateProject, ProjectSummary>,
  * that Project, back from the archive if it was there. A new one is
  * trusted as `trusted` says, or else unless its folder looks
  * foreign (`projects.foreign`); one an Agent adds is not. An
- * Agent's pass reaches only its own Project that way.
+ * Agent's pass reaches only its own Project that way. Banda's own
+ * folders, its data, state, config and cache, and a folder in
+ * one, are refused (#2273).
  */
 add: CommandMethod<AddProject, ProjectSummary>, 
 /**
@@ -73,7 +75,8 @@ trust: CommandMethod<TrustProject, ProjectSummary>,
 update: CommandMethod<UpdateProject, ProjectSummary>, 
 /**
  * Names the folder a missing Project's work is in now, and opens
- * the Project there.
+ * the Project there. Banda's own folders are refused, as `add`
+ * refuses them.
  */
 locate: CommandMethod<LocateProject, ProjectSummary>, 
 /**
