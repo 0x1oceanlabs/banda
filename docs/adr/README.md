@@ -66,7 +66,7 @@ The engine, its store, the contract, and where data lives.
 | [0026](0026-a-space-is-added-from-any-folder-as-a-project-is-in-t3-code.md) | A Space is added from any folder, as a project is in T3 Code | **standing** | Space renamed Project by 0069; lists follow kernel facts by 0127; Git URL (7) not built |
 | [0046](0046-a-thread-starts-in-no-space-and-may-become-one.md) | A Thread starts in No Space, and may become a Space | **standing** | decision 2's grouping replaced by 0053; named No Project since 0069 |
 | [0069](0069-a-space-is-called-a-project-and-the-person-archives-a-thread.md) | A Space is called a Project, and the Person archives a Thread | **standing** | decision 5 changed by 0096; Archive is a tab, not a shelf, by 0098 |
-| [0086](0086-the-engine-is-the-machine-s-and-outlives-the-window.md) | The engine is the machine's, and outlives the window | **standing** | decision 1 amended by 0097; 3, 4 by 0136; 6 built in 0119; Windows login start not built |
+| [0086](0086-the-engine-is-the-machine-s-and-outlives-the-window.md) | The engine is the machine's, and outlives the window | **standing** | decision 1 amended by 0097; 3, 4 by 0136; 6 built in 0119; Windows login start not built; 3, 6: terminals outlive a restart in a holder, 0174 |
 
 ### Borders
 
@@ -235,6 +235,7 @@ The browser, the terminal, Files, Git, pull requests, problems, usage.
 | [0044](0044-the-bar-shows-the-servers-started-in-banda.md) | The bar shows the servers started in Banda | **standing** | decision 3 amended by 0084 for isolated Projects |
 | [0047](0047-the-terminal-has-its-own-file-and-writes-in-jetbrains-mono-off-linux.md) | The terminal has its own file, and writes in JetBrains Mono off Linux | done | terminal.toml, JetBrains Mono shipped, box glyphs drawn |
 | [0161](0161-a-terminal-calls-its-person-as-an-agent-does.md) | A terminal calls its Person as an Agent does | **standing** | a long command's end, the bell, OSC 9/777/99 and 7501 call through 0011; amends 0143 (3), 0099 (1, 9), 0048 (4); prompt jumps; nothing built (#1833 step 4b) |
+| [0174](0174-a-terminal-outlives-the-engine-in-a-holder-that-decides-nothing.md) | A terminal outlives the engine, in a holder that decides nothing | **standing** | amends 0086 (3, 6); closes #462; #1833 step 6; nothing built |
 | [0049](0049-the-handoff-card-sits-at-the-foot-of-the-page.md) | The handoff card sits at the foot of the page | done |  |
 | [0055](0055-the-limits-widget-has-looks-and-usage-counts-by-account.md) | The limits widget has looks, and Usage counts by account | done | decision 1 accounts and decision 4 colours changed by 0078 and 0093 |
 | [0060](0060-the-browser-owns-its-page-dialogs.md) | The browser owns its page dialogs | done | amended 0013 no-preload rule and 0029 decision 3; before-unload left out |
