@@ -1,0 +1,129 @@
+//! How Agents talk (ADR 0019; ADR 0166): the one door for an Agent that
+//! asks or tells another Task, waits for one, and for the answer that
+//! goes back by itself. Whether that Task is of this Project or of
+//! another is a branch in here, so who calls says only what is wanted:
+//! the App's methods (`lib.rs`) and the turn's end (`writer.rs`) know no
+//! road. The road between Projects is `elsewhere.rs`, what a wait keeps
+//! is `waits.rs`, and what may be written is `rules/to_thread.rs`.
+
+use crate::model::{FromTask, Opener, ThreadId, TurnState};
+use crate::rules::to_thread;
+use crate::{Message, Sent, Target, Waiting, elsewhere, send, store, waits};
+use banda_kernel::{AgentId, Call, Error, Fence, Participant, ProjectId, Refusal, Tx};
+
+/// How another Task's Agent writes a message: as what, from which Task,
+/// and whose that Task is when it is another Project's, which the
+/// message then says (`Body::Message::from`).
+pub struct By {
+    pub opener: Opener,
+    pub thread: ThreadId,
+    pub elsewhere: Option<Box<FromTask>>,
+}
+
+impl By {
+    /// From `thread`, a Task of this Project.
+    pub fn here(opener: Opener, thread: ThreadId) -> By {
+        By {
+            opener,
+            thread,
+            elsewhere: None,
+        }
+    }
+}
+
+/// The Project `project` names when it is another than `call`'s.
+fn other(call: &Call, project: Option<ProjectId>) -> Option<ProjectId> {
+    project.filter(|project| *project != call.project().id())
+}
+
+/// `agent` asks or tells (`opener`) the Task `thread`, of `project` or of
+/// its own Project: in words alone, from its own Task.
+pub async fn write(
+    call: &Call,
+    agent: AgentId,
+    (project, thread): (Option<ProjectId>, ThreadId),
+    message: Message,
+    opener: Opener,
+) -> Result<Sent, Refusal> {
+    if let Some(project) = other(call, project) {
+        return elsewhere::write_to(call, project, thread, message, opener).await;
+    }
+    let author = call.participant();
+    let fence = call.project().environment().fence();
+    call.command(move |tx| {
+        let by = By::here(opener, own_thread(tx, agent)?);
+        send(
+            tx,
+            author,
+            Target::Thread(thread),
+            message,
+            None,
+            false,
+            Some(by),
+            &fence,
+        )
+    })
+    .await
+}
+
+/// `agent`'s own Task, which it writes and waits from.
+pub fn own_thread(tx: &Tx<'_>, agent: AgentId) -> Result<ThreadId, Error> {
+    Ok(to_thread::own_thread(store::thread_of(tx.sql(), agent)?)?)
+}
+
+/// `agent` waits for a turn of the Task `thread`, of `project` or of its
+/// own Project, to end (ADR 0166, decision 5).
+pub async fn wait(
+    call: &Call,
+    agent: AgentId,
+    (project, thread): (Option<ProjectId>, ThreadId),
+) -> Result<Waiting, Refusal> {
+    if let Some(project) = other(call, project) {
+        return elsewhere::watch(call, agent, project, thread).await;
+    }
+    let author = call.participant();
+    call.command(move |tx| {
+        let own = own_thread(tx, agent)?;
+        let goes_on = waits::on_task(tx, author, own, thread)?;
+        Ok(Waiting { goes_on })
+    })
+    .await
+}
+
+/// `turn`, which another Task's Agent asked for, ended in `state`: its
+/// answer goes back by itself, as a message from this Task's Agent that
+/// waits its turn there (ADR 0019), unless that Task is gone; to a Task
+/// of another Project, from the outbox (ADR 0166). A turn no Agent asked
+/// for answers no one.
+pub fn answer_back(
+    tx: &mut Tx<'_>,
+    turn: &store::Turn,
+    state: TurnState,
+    reason: Option<&str>,
+) -> Result<(), Error> {
+    let Some(asking) = turn.answers() else {
+        return Ok(());
+    };
+    let reply = store::last_reply(tx.sql(), turn.thread, turn.id, turn.agent)?;
+    let text = to_thread::answer_of(state, reason, reply);
+    if elsewhere::answer(tx, turn, &text)? || store::thread(tx.sql(), asking)?.is_none() {
+        return Ok(());
+    }
+    let message = Message {
+        text,
+        images: Vec::new(),
+    };
+    // It writes to a Thread that is there, so no new Thread's mode
+    // follows the fence.
+    send(
+        tx,
+        Participant::Agent(turn.agent),
+        Target::Thread(asking),
+        message,
+        None,
+        false,
+        Some(By::here(Opener::Answered, turn.thread)),
+        &Fence::not_built(),
+    )?;
+    Ok(())
+}
