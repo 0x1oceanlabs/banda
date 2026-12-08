@@ -2,16 +2,16 @@
 //! owns its method, in the scope it runs in, once the Project wall and the
 //! access decision allow it.
 
-use crate::access::{self, Caller, Right};
+use crate::access::{self, Caller, Carried, Right};
 use crate::kernel::Kernel;
 use crate::methods::{Kind, needs_command_id};
 use crate::module::{Call, Module, Scope, Stream, Wall};
-use crate::project::Project;
+use crate::project::{Arrival, Coming, Project, arrive};
 use crate::projects::Own;
 use crate::scopes::outside_machine;
 use crate::store::Answer;
 use crate::window::Window;
-use crate::{CommandId, ProjectId, Refusal};
+use crate::{CommandId, DeviceId, Participant, ProjectId, Refusal};
 use serde_json::Value;
 use std::sync::Arc;
 use uuid::Uuid;
@@ -311,10 +311,65 @@ impl Kernel {
             .await
     }
 
+    /// Runs `method`, a command the Project `carried.from` of `machine`,
+    /// another machine of the Person's network, delivers to `to`, a
+    /// Project of this one, by its Agent (ADR 0166, decision 6). The way
+    /// is [`ModuleProject::deliver`]'s: only a method its module says
+    /// arrives so, under a receipt by `command`, so one sent again runs
+    /// once, by an Agent's rights with no trust, walled in `to`, and the
+    /// call says where it came from ([`Call::delivered_from`],
+    /// [`Call::delivered_from_machine`]). It is never the Person's word:
+    /// the machine's key opened the session, and its Agent wrote.
+    ///
+    /// [`ModuleProject::deliver`]: crate::ModuleProject::deliver
+    /// [`Call::delivered_from`]: crate::Call::delivered_from
+    /// [`Call::delivered_from_machine`]: crate::Call::delivered_from_machine
+    async fn carried(
+        &self,
+        machine: DeviceId,
+        carried: Carried,
+        to: ProjectId,
+        method: &str,
+        command: CommandId,
+        params: Value,
+    ) -> Result<Value, Refusal> {
+        let (module, rest) = method
+            .split_once('.')
+            .ok_or_else(|| crate::methods::none(method))?;
+        if carried.from == to {
+            return Err(Refusal::invalid("That is the Project it comes from."));
+        }
+        let reached = crate::kernel::reach(&self.projects, to, true).await?;
+        let coming = Coming {
+            from: carried.from,
+            machine: Some(machine),
+            module,
+            method: rest,
+            author: Participant::Agent(carried.author),
+            params: &params,
+            command: Some(command),
+        };
+        let Arrival {
+            reached,
+            module,
+            allowed,
+            call,
+            receipt,
+        } = arrive(self.projects.clone(), reached, coming)?;
+        let receipt = receipt.ok_or_else(Refusal::internal)?;
+        let run = || async move { module.call(call, rest, params).await };
+        let store = reached.project.store();
+        let answer = store.run_command(receipt, allowed, run).await;
+        answer.map(|answer| answer.value)
+    }
+
     /// Answers as [`Kernel::answer_until`] does a call that may name a
     /// Copy of its Project, `copy`, by its name (ADR 0145, decision 7):
     /// its module sees the Copy's folder as the Project's. Refused when
     /// the Project has no Copy of that name.
+    ///
+    /// A call that says it is carried ([`Caller::carried`]) goes by
+    /// [`Kernel::carried`] alone.
     #[expect(
         clippy::too_many_arguments,
         reason = "a call's parts, as the frame carries them"
@@ -338,8 +393,27 @@ impl Kernel {
             device,
             copy: own_copy,
             guest,
+            network,
+            carried,
             strict,
         } = caller.into();
+        if let Some(carried) = carried {
+            // Only a machine of the Person's network brings one, and the
+            // machine it is from is the one whose key opened the session.
+            let machine = device.filter(|_| network).ok_or_else(|| {
+                Refusal::forbidden(
+                    "Only a machine of the Person's network brings a command of its Projects.",
+                )
+            })?;
+            no_copy(method, copy)?;
+            in_time(not_after)?;
+            let to = project.ok_or_else(|| {
+                Refusal::invalid("A command a Project delivers names the Project it is for.")
+            })?;
+            let command = command.ok_or_else(|| needs_command_id(method))?;
+            let brought = self.carried(machine, carried, to, method, command, params);
+            return brought.await.map(plain);
+        }
         if let Some(own) = method.strip_prefix("window.")
             && let Some(right) = Window::right(own)
         {
@@ -516,6 +590,7 @@ impl Kernel {
             copy: own_copy,
             guest,
             strict,
+            ..
         } = caller.into();
         guest_only(guest, false, method)?;
         if let Some(own) = method.strip_prefix("window.")

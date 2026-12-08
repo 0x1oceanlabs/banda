@@ -18,8 +18,8 @@ use crate::store::{Receipt, Store};
 use crate::tables::Tables;
 use crate::window::Window;
 use crate::{
-    AgentId, CommandId, Error, Participant, PersonId, ProjectId, ProjectSummary, Refusal, Tx,
-    now_ms,
+    AgentId, CommandId, DeviceId, Error, Participant, PersonId, ProjectId, ProjectSummary, Refusal,
+    Tx, now_ms,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -1209,43 +1209,16 @@ impl ModuleProject {
         // Project's, and two Projects that deliver to each other while
         // both change would each wait for the other.
         let reached = crate::kernel::reach(&projects, to, false).await?;
-        let there = reached.project.clone();
-        let module = there.serving(self.module).ok_or_else(|| {
-            Refusal::app_unavailable(format!("{} does not run in that Project.", self.module))
-        })?;
-        let name = format!("{}.{method}", self.module);
-        let (wanted, what) = match command {
-            Some(_) => (Kind::Command, "command"),
-            None => (Kind::Call, "call"),
+        let coming = Coming {
+            from,
+            machine: None,
+            module: self.module,
+            method,
+            author,
+            params,
+            command,
         };
-        let (Some(right), Some(kind)) = (module.right(method), module.kind(method)) else {
-            return Err(Refusal::invalid(format!("There is no {what} \"{name}\".")));
-        };
-        if kind != wanted {
-            return Err(Refusal::invalid(format!("There is no {what} \"{name}\".")));
-        }
-        if !module.arrives(method) {
-            return Err(Refusal::forbidden(format!(
-                "{name} takes nothing from another Project."
-            )));
-        }
-        let scope = self.beside(there.clone())?;
-        let allowed = access::decide(&author, right, there.owner(), false);
-        let wall = Wall {
-            project: to,
-            sees_others: there.sees_others(),
-        };
-        let receipt = command.map(|command| scope.receipt(command, &name, author, params));
-        let call = Call::new(author, scope, name, receipt.clone(), Some(wall), None, None)
-            .delivered(from)
-            .reaching(projects);
-        Ok(Arrival {
-            reached,
-            module,
-            allowed,
-            call,
-            receipt,
-        })
+        arrive(projects, reached, coming)
     }
 
     /// The other open Projects of this machine that this one's Person has,
@@ -1277,13 +1250,7 @@ impl ModuleProject {
     /// Project sees it ([`Call::other`](crate::Call::other)).
     /// Refused when the module is turned off there.
     pub(crate) fn beside(&self, other: Arc<Project>) -> Result<ModuleProject, Refusal> {
-        other.available(self.module)?;
-        Ok(ModuleProject {
-            project: other,
-            module: self.module,
-            taken: None,
-            copy: None,
-        })
+        beside(other, self.module)
     }
 
     /// Where the Project's programs run (ADR 0084): a module starts each
@@ -1656,12 +1623,96 @@ impl ModuleProject {
     }
 }
 
+/// What comes to a Project from another: `method` of `module`, named
+/// without its prefix, by `author`, from the Project `from`, which is on
+/// `machine` when that is another machine of the Person's network; a
+/// command with its ID, a call with none.
+pub(crate) struct Coming<'a> {
+    pub(crate) from: ProjectId,
+    pub(crate) machine: Option<DeviceId>,
+    pub(crate) module: &'a str,
+    pub(crate) method: &'a str,
+    pub(crate) author: Participant,
+    pub(crate) params: &'a Value,
+    pub(crate) command: Option<CommandId>,
+}
+
+/// The same module in `other`, seen from another Project. Refused when
+/// the module is turned off there.
+fn beside(other: Arc<Project>, module: &'static str) -> Result<ModuleProject, Refusal> {
+    other.available(module)?;
+    Ok(ModuleProject {
+        project: other,
+        module,
+        taken: None,
+        copy: None,
+    })
+}
+
+/// The way of what comes to the Project `reached` holds, of `projects`:
+/// only a method its module says arrives so, by `author`'s rights there
+/// with no trust, walled there, and saying where it came from.
+pub(crate) fn arrive(
+    projects: crate::kernel::Projects,
+    reached: crate::kernel::Reached,
+    coming: Coming<'_>,
+) -> Result<Arrival, Refusal> {
+    let Coming {
+        from,
+        machine,
+        module: named,
+        method,
+        author,
+        params,
+        command,
+    } = coming;
+    let to = reached.project.id;
+    let there = reached.project.clone();
+    let module = there.serving(named).ok_or_else(|| {
+        Refusal::app_unavailable(format!("{named} does not run in that Project."))
+    })?;
+    let name = format!("{named}.{method}");
+    let (wanted, what) = match command {
+        Some(_) => (Kind::Command, "command"),
+        None => (Kind::Call, "call"),
+    };
+    let (Some(right), Some(kind)) = (module.right(method), module.kind(method)) else {
+        return Err(Refusal::invalid(format!("There is no {what} \"{name}\".")));
+    };
+    if kind != wanted {
+        return Err(Refusal::invalid(format!("There is no {what} \"{name}\".")));
+    }
+    if !module.arrives(method) {
+        return Err(Refusal::forbidden(format!(
+            "{name} takes nothing from another Project."
+        )));
+    }
+    let scope = beside(there.clone(), module.name())?;
+    let allowed = access::decide(&author, right, there.owner(), false);
+    let wall = Wall {
+        project: to,
+        sees_others: there.sees_others(),
+    };
+    let receipt = command.map(|command| scope.receipt(command, &name, author, params));
+    let call = Call::new(author, scope, name, receipt.clone(), Some(wall), None, None)
+        .delivered(from)
+        .brought_by(machine)
+        .reaching(projects);
+    Ok(Arrival {
+        reached,
+        module,
+        allowed,
+        call,
+        receipt,
+    })
+}
+
 /// A call [`ModuleProject::arrival`] made in another Project, with what
 /// holds that Project while it runs.
-struct Arrival {
-    reached: crate::kernel::Reached,
-    module: Arc<dyn Module>,
-    allowed: Result<(), Refusal>,
-    call: Call,
-    receipt: Option<Receipt>,
+pub(crate) struct Arrival {
+    pub(crate) reached: crate::kernel::Reached,
+    pub(crate) module: Arc<dyn Module>,
+    pub(crate) allowed: Result<(), Refusal>,
+    pub(crate) call: Call,
+    pub(crate) receipt: Option<Receipt>,
 }

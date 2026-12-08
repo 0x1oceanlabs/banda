@@ -88,7 +88,7 @@ mod watching;
 mod window;
 mod working;
 
-pub use access::{Caller, Right};
+pub use access::{Caller, Carried, Right};
 pub use apps::{App, AppMethods};
 pub use banda_base::{decode, decode_strictly, id};
 pub use copies::{Copier, Lost, Made, ProjectCopy, copy_at, named as copy_named};

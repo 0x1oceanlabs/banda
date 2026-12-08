@@ -292,6 +292,9 @@ pub struct Call {
     /// The Project of this machine a delivered command came from
     /// ([`ModuleProject::deliver`]); none for any other call.
     from: Option<ProjectId>,
+    /// The machine of the Person's network that Project is on, when it
+    /// is another than this one ([`Kernel::carried`](crate::Kernel)).
+    from_machine: Option<DeviceId>,
     /// Whether its caller asked for strict parameters (ADR 0171, decision
     /// 4).
     strict: bool,
@@ -336,6 +339,7 @@ impl Call {
             works_in: None,
             projects: None,
             from: None,
+            from_machine: None,
             strict: false,
         }
     }
@@ -352,6 +356,23 @@ impl Call {
             from: Some(from),
             ..self
         }
+    }
+
+    /// The call, carried from a Project of `machine`, another machine of
+    /// the Person's network.
+    pub(crate) fn brought_by(self, machine: Option<DeviceId>) -> Self {
+        Self {
+            from_machine: machine,
+            ..self
+        }
+    }
+
+    /// The machine of the Person's network this call was carried from,
+    /// as its key at the door said it; none for one this machine's own
+    /// Project delivered. [`Call::delivered_from`] names the Project
+    /// there.
+    pub fn delivered_from_machine(&self) -> Option<DeviceId> {
+        self.from_machine
     }
 
     /// The Project this call was carried from, when its module

@@ -118,6 +118,10 @@ pub struct Guest {
     pub project: ProjectId,
     /// When this machine expects it no more, in ms since the epoch.
     pub until: i64,
+    /// It is a machine of the Person's network, come by its own host key
+    /// (ADR 0164, decision 6), not one expected for a move: it brings
+    /// what its Projects deliver here (ADR 0166, decision 6).
+    pub network: bool,
 }
 
 /// The devices port (ADR 0124, decisions 1 and 6): this machine's host key
@@ -728,6 +732,7 @@ fn admit(
     };
     let caller = Caller::from(Participant::Person(paired.person)).on(device);
     let caller = match paired.guest {
+        Some(guest) if guest.network => caller.as_guest(guest.project).of_network(),
         Some(guest) => caller.as_guest(guest.project),
         None => caller,
     };

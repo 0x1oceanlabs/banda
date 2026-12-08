@@ -66,7 +66,7 @@
 //! a method does not take is refused by its name, as the CLI and an
 //! Agent's tools ask (ADR 0171, decision 4). The window does not ask it.
 
-use crate::access::Caller;
+use crate::access::{Caller, Carried};
 use crate::cursors::Heard;
 use crate::devices::Proved;
 use crate::events::{Event, EventFilter};
@@ -142,6 +142,13 @@ pub enum ClientFrame {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional, type = "number")]
         not_after: Option<i64>,
+        /// The command is one a Project of the calling machine delivers
+        /// to `project`, by its Agent (ADR 0166, decision 6): only a
+        /// machine of the Person's network says so, and it runs as that
+        /// Agent's, in a method that takes what another Project brings.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        carried: Option<Carried>,
         #[serde(default)]
         params: Value,
     },
@@ -703,13 +710,14 @@ pub(crate) async fn session(
                 copy,
                 command,
                 not_after,
+                carried,
                 params,
             } => {
                 let queue = kernel.queue(&caller, &method, project, &params);
                 let kernel = kernel.clone();
                 let out = out.clone();
                 let name = method.clone();
-                let caller = caller.clone();
+                let caller = caller.clone().carrying(carried);
                 let run = async move {
                     let copy = copy.as_deref();
                     let answer = kernel

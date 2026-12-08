@@ -434,6 +434,7 @@ impl Client {
             copy: self.copy_for(method),
             command: Some(command),
             not_after: None,
+            carried: None,
             params,
         };
         self.send(&frame).await.map(|()| id)

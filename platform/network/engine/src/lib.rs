@@ -1573,6 +1573,7 @@ impl Devices for Paired {
                 guest: Some(devices::Guest {
                     project: self.0.nowhere,
                     until: now_ms() + MEETS_FOR,
+                    network: true,
                 }),
             });
         }
@@ -1587,6 +1588,7 @@ impl Devices for Paired {
                 guest: Some(devices::Guest {
                     project: guest.project,
                     until: guest.until,
+                    network: false,
                 }),
             });
         }
