@@ -1707,6 +1707,38 @@ async fn the_watch_says_the_status_and_then_what_changed() {
     assert_eq!(next.files.len(), 1);
 }
 
+/// A Copy's branch follows `origin/main`, which its status hides as not
+/// its own: the watch fetches it all the same, so the base its work is
+/// diffed from moves on with the remote (#2292).
+#[tokio::test]
+async fn the_watch_fetches_the_base_a_copys_branch_follows() {
+    let world = World::committed().await;
+    world.remote();
+    world.git(&["switch", "--quiet", "-c", "banda/c"]);
+    world.git(&["branch", "--quiet", "--set-upstream-to=origin/main"]);
+    world.theirs("main", "theirs.txt");
+    let tip = |at: &str| world.git(&["rev-parse", at]);
+    let theirs = run_git(
+        &world._root.path().join("remote.git"),
+        &["rev-parse", "main"],
+    );
+    assert_ne!(tip("origin/main"), theirs, "not fetched yet");
+
+    let person = Participant::Person(world.owner);
+    let mut heard = world
+        .kernel
+        .stream(person, "git.watch", Some(world.project), json!({}))
+        .await
+        .unwrap();
+    let first: Status = serde_json::from_value(heard.recv().await.unwrap()).unwrap();
+    assert_eq!(first.upstream, None, "not its own name");
+    let until = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
+    while tip("origin/main") != theirs {
+        assert!(tokio::time::Instant::now() < until, "fetched in time");
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+}
+
 #[tokio::test]
 async fn the_status_is_read_again_at_once_when_a_command_of_banda_wrote() {
     let world = World::committed().await;

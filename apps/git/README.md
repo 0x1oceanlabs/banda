@@ -41,7 +41,8 @@ it.
   Copy's own work. `git.status` says no upstream for it, and `git.pull`
   that it is pushed nowhere yet, until a push gives it one under its own
   name (`Repo::follows_own`, the
-  one rule the push follows too). A bare `git push` there stops, as git
+  one rule the push follows too). `git.watch` fetches that base all the
+  same, by the branch's config, so it moves on with the remote (#2292). A bare `git push` there stops, as git
   says, where `push.default` is `simple`. When git fails, neither the folder nor
   the branch stays, so the name can be tried again; a worktree made whole
   whose checkout's hook failed is a Copy. A branch of its name there

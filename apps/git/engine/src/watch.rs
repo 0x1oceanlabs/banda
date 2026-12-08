@@ -2,7 +2,8 @@
 //! (ADR 0034, decision 3). It reads the status again every few seconds
 //! and says it only when it changed; and it fetches the upstream's remote
 //! now and then, as T3 Code does, so ahead and behind count what the
-//! remote has, backing off while that fails. A fetch runs beside the
+//! remote has, backing off while that fails. A Copy's base, the
+//! `origin/main` its branch follows, is fetched so too (#2292). A fetch runs beside the
 //! reads, which go on meanwhile; none begins while a command of Banda's
 //! writes in the repository, and none keeps one waiting: git locks each
 //! remote branch it updates itself. Where the fence holds, a fetch of the
@@ -81,9 +82,12 @@ pub fn watch(project: ModuleProject, repositories: Repositories) -> Stream {
                     told = Some(status);
                 }
             }
+            // By the branch's own config, not by the status: a Copy's
+            // branch follows `origin/main`, which the status hides as
+            // not its own (#2292), and is the base its work is diffed
+            // from. One with no remote fetches nothing.
             if let Some(Status {
                 branch: Some(branch),
-                upstream: Some(_),
                 ..
             }) = &told
                 && let Some(repo) = repo
