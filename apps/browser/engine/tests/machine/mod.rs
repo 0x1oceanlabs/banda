@@ -2178,11 +2178,14 @@ async fn a_driver_that_does_not_answer_in_time_is_refused_as_the_window_is() {
     let to = json!({ "tab": 100_001, "to": "http://localhost/hang" });
     // Once the driver heard it, the test moves the clock. A paused clock
     // moves by itself only while no blocking task runs, and on Windows a
-    // read of the driver's pipes is one, so there it would never move.
+    // read of the driver's pipes is one, so there it would never move. It
+    // moves a second past the 40: a timer's end is rounded up to the next
+    // millisecond and the clock's now down, so a pause less than one after
+    // the call began would leave the timer a tick short, for good (#1997).
     let late = async {
         machine.asked_times("navigate", 1).await;
         tokio::time::pause();
-        tokio::time::advance(std::time::Duration::from_secs(40)).await;
+        tokio::time::advance(std::time::Duration::from_secs(41)).await;
     };
     let (answer, ()) = tokio::join!(machine.call("browser.navigate", to), late);
     refused(
