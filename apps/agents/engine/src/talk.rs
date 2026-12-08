@@ -1,9 +1,10 @@
-//! How Agents talk (ADR 0019; ADR 0166): the one door for an Agent that
-//! asks or tells another Task, waits for one, and for the answer that
-//! goes back by itself. Whether that Task is of this Project or of
-//! another is a branch in here, so who calls says only what is wanted:
-//! the App's methods (`lib.rs`) and the turn's end (`writer.rs`) know no
-//! road. The road between Projects is `elsewhere.rs`, what a wait keeps
+//! How Agents talk (ADR 0019; ADR 0166): the door for an Agent that
+//! tells another Task or asks one of another Project, waits for one, and
+//! for the answer that goes back by itself. Whether that Task is of this
+//! Project or of another is a branch in here, so who calls says only what
+//! is wanted. An ask in its own Project is `agents.send` itself, which
+//! starts Tasks and takes a Person's message too: it says who writes by
+//! `By`. The road between Projects is `elsewhere.rs`, what a wait keeps
 //! is `waits.rs`, and what may be written is `rules/to_thread.rs`.
 
 use crate::model::{FromTask, Opener, ThreadId, TurnState};
@@ -46,12 +47,13 @@ pub async fn write(
     opener: Opener,
 ) -> Result<Sent, Refusal> {
     if let Some(project) = other(call, project) {
-        return elsewhere::write_to(call, project, thread, message, opener).await;
+        return elsewhere::write_to(call, agent, (project, thread), message, opener).await;
     }
     let author = call.participant();
     let fence = call.project().environment().fence();
     call.command(move |tx| {
-        let by = By::here(opener, own_thread(tx, agent)?);
+        let from = to_thread::own_thread(store::thread_of(tx.sql(), agent)?)?;
+        let by = By::here(opener, from);
         send(
             tx,
             author,
@@ -66,11 +68,6 @@ pub async fn write(
     .await
 }
 
-/// `agent`'s own Task, which it writes and waits from.
-pub fn own_thread(tx: &Tx<'_>, agent: AgentId) -> Result<ThreadId, Error> {
-    Ok(to_thread::own_thread(store::thread_of(tx.sql(), agent)?)?)
-}
-
 /// `agent` waits for a turn of the Task `thread`, of `project` or of its
 /// own Project, to end (ADR 0166, decision 5).
 pub async fn wait(
@@ -83,7 +80,7 @@ pub async fn wait(
     }
     let author = call.participant();
     call.command(move |tx| {
-        let own = own_thread(tx, agent)?;
+        let own = to_thread::own_thread(store::thread_of(tx.sql(), agent)?)?;
         let goes_on = waits::on_task(tx, author, own, thread)?;
         Ok(Waiting { goes_on })
     })

@@ -686,12 +686,13 @@ PR.
   characters together. The handoff's own choice of entries for a Harness
   (`handoff.rs`) is another rule, by bytes and for one prompt.
 - **Agents talk by writing to each other's Threads** (ADR 0019, decision
-  4). One module is the door, `talk.rs`: an Agent's ask or tell
-  (`talk::write`), its wait (`talk::wait`) and the answer that goes back
-  as a turn ends (`talk::answer_back`). Whether the other Task is of this
-  Project or of another is a branch in it, and `send` is told how another
-  Task's Agent writes by one value, `talk::By`. The Agent of Thread A calls `send` (the `agents.send` tool, with only
-  `task` or `harness`, and `text`); B gets a message by A's Agent and a
+  4). One module is the door, `talk.rs`: an Agent's tell and its ask of
+  another Project's Task (`talk::write`), its wait (`talk::wait`) and the
+  answer that goes back as a turn ends (`talk::answer_back`). Whether the
+  other Task is of this Project or of another is a branch in it, and
+  `send` is told how another Task's Agent writes by one value,
+  `talk::By`. The Agent of Thread A calls `send` (the `agents.send` tool,
+  with only `task` or `harness`, and `text`); B gets a message by A's Agent and a
   turn opened as asked, which waits in B's queue as a Person's would, but
   never lets a held queue go on nor joins the turn that runs. The Harness
   reads a first line naming A's title and ID and that it is not its

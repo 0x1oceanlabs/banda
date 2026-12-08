@@ -1929,7 +1929,9 @@ impl Agents {
                 // An Agent writes from its Thread, which waits for the answer.
                 let by = match author {
                     Participant::Agent(agent) => {
-                        Some(talk::By::here(Opener::Asked, talk::own_thread(tx, agent)?))
+                        let from =
+                            rules::to_thread::own_thread(store::thread_of(tx.sql(), agent)?)?;
+                        Some(talk::By::here(Opener::Asked, from))
                     }
                     Participant::Person(_) => None,
                 };
