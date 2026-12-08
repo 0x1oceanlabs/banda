@@ -1540,6 +1540,20 @@ fn an_agent_reaches_banda_through_banda_mcp() {
     );
     assert!(said.ends_with("Nothing was done."), "{said}");
     assert!(!keys().contains("column.maximize"), "{}", keys());
+    // Codex keeps them as tools: its sandbox lets its shell reach no
+    // engine, and it loads a tool's words only as it looks for one.
+    let mut codex = Mcp::start(server);
+    let hello = json!({ "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": { "name": "codex-mcp-client", "version": "1" } });
+    codex.ask(1, "initialize", hello);
+    let whole = codex.ask(2, "tools/list", json!({}))["result"]["tools"].clone();
+    let whole: Vec<_> = (whole.as_array().unwrap().iter())
+        .map(|t| text(&t["name"]).to_owned())
+        .collect();
+    assert_eq!(whole.len(), names.len() + 21, "{whole:?}");
+    assert!(whole.iter().any(|name| name == "keys_bind"), "{whole:?}");
+    let (error, said) = codex.call(3, "keys_list", json!({ "find": "column whole screen" }));
+    assert!(!error && said.contains("column.maximize"), "{said}");
+    drop(codex);
     // Under its session's pass, in its shell, it binds a key that stays in
     // the window; only its Person binds one that acts as them, by its
     // action's id written in any way the look reads it (ADR 0083,

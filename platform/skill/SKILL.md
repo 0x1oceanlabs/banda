@@ -83,7 +83,8 @@ The `act` tool, or `banda act <id> [--args JSON]`, runs one of Banda's
 actions in your Person's window by its id, as its key does: `terminal.new`
 puts a terminal beside the Pane in focus, `overview.toggle` shows the
 Overview. `banda keys_list --find <words>` names an action; the topic
-`keys` says how to pick one. It goes through the engine, so it works
+`keys` says how to pick one; in Codex such a command is a tool of its
+name too, `keys_list`, as its sandbox may keep your shell from the engine. It goes through the engine, so it works
 behind the fence. What acts as your Person, as `task.new` with `ask`,
 is refused: it stays theirs (ADR 0083).
 
