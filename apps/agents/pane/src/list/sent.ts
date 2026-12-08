@@ -226,7 +226,7 @@ function markedBy(thread: ListedThread, sending: Sending): ListedThread {
   let now = thread
   // Each drawn ahead of where the engine will say it stands (`ahead`).
   const seen = sending.seen && seenOf(thread, sending.seen.to)
-  if (seen === null) now = without(now, "seen")
+  if (seen === null) now = ahead(without(now, "seen"), "unseen")
   else if (seen !== undefined && now.seen !== seen)
     now = ahead({ ...now, seen }, "seen")
   if (sending.archived?.to === false)
