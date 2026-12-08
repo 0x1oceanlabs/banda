@@ -189,17 +189,9 @@ impl Profiles {
     /// entry; Omarchy's folder stays as it is (ADR 0158, decision 2).
     /// Whether it moved.
     pub fn home_for_sign_in(&self, harness: &Harness) -> Result<bool, Refusal> {
-        let (Some(kind), Some(home)) = (crate::kinds::Kind::of(harness), &self.home) else {
+        let Some(kind) = crate::kinds::Kind::of(harness).filter(|_| self.omarchy_s(harness)) else {
             return Ok(false);
         };
-        let omarchy = omarchy_root(home, self.state_home.as_deref());
-        let theirs = (self.folder(harness))
-            .and_then(|folder| dunce::canonicalize(folder).ok())
-            .zip(dunce::canonicalize(&omarchy).ok())
-            .is_some_and(|(folder, omarchy)| folder.starts_with(omarchy));
-        if !theirs || harness.of.is_none() {
-            return Ok(false);
-        }
         let _writing = self.lock()?;
         std::fs::create_dir_all(&self.owned)
             .map_err(|e| Refusal::invalid(format!("Account folders cannot be created: {e}")))?;
@@ -224,6 +216,20 @@ impl Profiles {
         let folder = dunce::canonicalize(&folder).map_err(|e| Refusal::invalid(e.to_string()))?;
         self.store.set_home(&harness.id, kind.row().home, &folder)?;
         Ok(true)
+    }
+
+    /// Whether `harness`, an account of a Harness, keeps its sign-in in a
+    /// folder of Omarchy's.
+    pub fn omarchy_s(&self, harness: &Harness) -> bool {
+        let Some(home) = &self.home else {
+            return false;
+        };
+        let omarchy = omarchy_root(home, self.state_home.as_deref());
+        harness.of.is_some()
+            && (self.folder(harness))
+                .and_then(|folder| dunce::canonicalize(folder).ok())
+                .zip(dunce::canonicalize(&omarchy).ok())
+                .is_some_and(|(folder, omarchy)| folder.starts_with(omarchy))
     }
 
     fn folder(&self, harness: &Harness) -> Option<PathBuf> {

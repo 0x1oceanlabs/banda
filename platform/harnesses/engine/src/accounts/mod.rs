@@ -655,11 +655,20 @@ impl Accounts {
             ));
         }
         // An Account whose folder is Omarchy's signs in to Banda's own
-        // from now on; its process starts again there (ADR 0158, decision 2).
+        // from now on, as the login it held there, whose address the
+        // sign-in starts with; its process starts again there (ADR 0158,
+        // decision 2).
         if let Some(profiles) = &self.profiles
-            && profiles.home_for_sign_in(&selected)?
+            && profiles.omarchy_s(&selected)
         {
-            self.hosts.let_go(project.id(), Some(&args.harness));
+            if selected.login.is_none()
+                && let Some(held) = sign_ins::held(&selected).await.flatten()
+            {
+                profiles.keep_login(&args.harness, &held.login)?;
+            }
+            if profiles.home_for_sign_in(&selected)? {
+                self.hosts.let_go(project.id(), Some(&args.harness));
+            }
         }
         let (harness, asker, held) = self.asker(project, &args.harness).await?;
         let ways = asker.process.ways();
