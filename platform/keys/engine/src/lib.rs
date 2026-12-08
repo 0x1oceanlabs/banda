@@ -87,14 +87,12 @@ pub struct ListedKey {
     pub args: Option<Args>,
 }
 
-/// Which actions `keys_list` lists. None at all lists every one.
+/// What `keys_list` lists.
 #[derive(Clone, Debug, Default, Serialize, TS, JsonSchema)]
 #[ts(export, export_to = "keys/")]
 pub struct Find {
-    /// Words of the action you look for, as `maximize column` or
-    /// `Alt+M`: only the actions that have every word are listed,
-    /// whatever the case, in their id, title, section, scope, keys or
-    /// what they take. Left out, all are.
+    /// Words each action listed has, in any case, as `maximize column`.
+    /// Left out, all are.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub find: Option<String>,
@@ -653,9 +651,8 @@ banda_kernel::methods! {
         /// Every action of Banda's window and its modules: its id, title,
         /// section, the scope its keys work in (none: everywhere), its
         /// keys in force, whose each is (the Person's line in keys.toml,
-        /// or Banda's own), and what it takes. Find an action here before
-        /// binding it, by words of its title in `find`: the whole list is
-        /// long.
+        /// or Banda's own), and what it takes. Find one by words in `find`
+        /// to bind it.
         call list(Find) -> Vec<Listed>, Read, tool "keys_list";
         /// Runs one of Banda's actions in your Person's window by its id,
         /// as its key does: `overview.toggle` shows the Overview,

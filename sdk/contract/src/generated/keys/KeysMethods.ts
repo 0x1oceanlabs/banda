@@ -21,9 +21,8 @@ export type KeysMethods = {
  * Every action of Banda's window and its modules: its id, title,
  * section, the scope its keys work in (none: everywhere), its
  * keys in force, whose each is (the Person's line in keys.toml,
- * or Banda's own), and what it takes. Find an action here before
- * binding it, by words of its title in `find`: the whole list is
- * long.
+ * or Banda's own), and what it takes. Find one by words in `find`
+ * to bind it.
  */
 list: CallMethod<Find, Array<Listed>>, 
 /**
