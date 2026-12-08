@@ -161,16 +161,15 @@ jobs:
       fail-fast: false
       matrix:
         app: [dev, stable]
-    # To publish. A PR's run gets it too, packing its own branch but
-    # publishing nothing.
+    # It runs the packed commit's own scripts, a PR's too, so it may not
+    # write: `publish (Linux)` publishes what it keeps (#348).
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: ${{ needs.which.outputs.commit }}
-          # release.mjs reads what the commit changed, against its parent.
-          fetch-depth: 0
+          persist-credentials: false
       # The Node ci/Dockerfile pins, and package.json's pnpm, as `ci`.
       - id: node
         run: echo "version=$(sed -n 's/^ARG NODE_VERSION=//p' ci/Dockerfile)" >> "$GITHUB_OUTPUT"
@@ -218,23 +217,9 @@ jobs:
           feed=$([[ $APP == dev ]] && echo dev || echo latest)
           ls "$DIST/$feed-linux.yml" "$DIST/$feed-engine-linux.yml" \
             "$DIST"/*-engine-linux-*.tar.gz
-      # A Dev runs main's copy of this file on the commit whose `ci` passed,
-      # which may be older than it (v0.1.0-dev.689 had no install.sh yet):
-      # a file this copy names that the commit has not is left out, never
-      # failed on.
-      # Banda Dev's files make the release; Banda's are kept below, and
-      # added to it by `publish (Banda)`.
-      - name: publish
-        if: needs.which.outputs.publish == 'true' && matrix.app == 'dev'
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          files=("$DIST"/*.AppImage "$DIST"/*-engine-linux-*.tar.gz "$DIST"/*-linux.yml)
-          [[ -f scripts/install.sh ]] && files+=(scripts/install.sh)
-          node scripts/release.mjs "${{ needs.which.outputs.channel }}" \
-            "${{ needs.which.outputs.version }}" "${{ needs.which.outputs.commit }}" "${files[@]}"
+      # Banda Dev's files make the release, in `publish (Linux)`; Banda's
+      # are added to it by `publish (Banda)`.
       - name: keep what was packed
-        if: needs.which.outputs.publish != 'true' || matrix.app == 'stable'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: banda-linux-${{ matrix.app }}-${{ github.run_number }}
@@ -374,9 +359,54 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+  # Banda Dev's Linux files make the Dev's release. A job of its own, so
+  # only it may write, and only when it publishes (#348).
+  linux-publish:
+    name: publish (Linux)
+    needs: [which, linux]
+    # Banda's pack that fails holds back no Dev: this needs Banda Dev's
+    # files alone, and fails if its pack left none. It waits for both
+    # Linux packs to end, side by side as they are.
+    if: ${{ !cancelled() && needs.which.outputs.publish == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ needs.which.outputs.commit }}
+          # release.mjs reads what the commit changed, against its parent,
+          # and writes by the API alone.
+          fetch-depth: 0
+          persist-credentials: false
+      - id: node
+        run: echo "version=$(sed -n 's/^ARG NODE_VERSION=//p' ci/Dockerfile)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          package-manager-cache: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: banda-linux-dev-${{ github.run_number }}
+          path: ${{ runner.temp }}/linux
+      # A Dev runs main's copy of this file on the commit whose `ci` passed,
+      # which may be older than it (v0.1.0-dev.689 had no install.sh yet):
+      # a file this copy names that the commit has not is left out, never
+      # failed on.
+      - name: publish
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          DIST: ${{ runner.temp }}/linux
+        run: |
+          files=("$DIST"/*.AppImage "$DIST"/*-engine-linux-*.tar.gz "$DIST"/*-linux.yml)
+          [[ -f scripts/install.sh ]] && files+=(scripts/install.sh)
+          node scripts/release.mjs "${{ needs.which.outputs.channel }}" \
+            "${{ needs.which.outputs.version }}" "${{ needs.which.outputs.commit }}" "${files[@]}"
+
   windows-publish:
     name: publish (Windows)
-    needs: [which, linux, windows]
+    needs: [which, linux-publish, windows]
     # Once every pack has ended, Banda's too, though only Banda Dev's must
     # have passed: Banda's pack that fails holds back no Dev's files.
     if: ${{ !cancelled() && needs.which.outputs.publish == 'true' }}
@@ -409,7 +439,7 @@ jobs:
   # nothing. They wait for every pack and go up together.
   stable-publish:
     name: publish (Banda)
-    needs: [which, linux, mac, windows]
+    needs: [which, linux, linux-publish, mac, windows]
     if: needs.which.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -439,7 +469,7 @@ jobs:
   # Only for a release, never a PR's code: it holds the tap's key.
   mac-publish:
     name: publish (macOS)
-    needs: [which, linux, mac]
+    needs: [which, linux-publish, mac]
     # Once every pack has ended, Banda's too, though only Banda Dev's must
     # have passed: Banda's pack that fails holds back no Dev's files.
     if: ${{ !cancelled() && needs.which.outputs.publish == 'true' }}
