@@ -2,24 +2,18 @@
 //! engine owns it (ADR 0175, decisions 1 and 3). The holder itself and
 //! its protocol are `banda_environments::hold`.
 
-#[cfg(target_os = "linux")]
 use crate::places::Places;
-#[cfg(target_os = "linux")]
 use banda_environments::{
     Fenced,
     hold::{Holder, Holders},
 };
-#[cfg(target_os = "linux")]
 use banda_kernel::KeptTerminal;
-#[cfg(target_os = "linux")]
 use banda_terminal::Handover;
 use std::path::Path;
 use std::process::ExitCode;
-#[cfg(target_os = "linux")]
 use std::sync::Arc;
 
 /// How long a terminal the last engine left is given to end.
-#[cfg(target_os = "linux")]
 const GRACE: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// The build this `banda` is, as the kernel was told, by its build id,
@@ -31,6 +25,11 @@ fn build() -> &'static str {
 
 /// `banda hold`: holds terminals for the engine that owns `socket`.
 pub fn run(socket: &Path) -> ExitCode {
+    // Apart from the engine that started it, in a session and so a process
+    // group of its own: neither the engine's hangup nor launchd's stop of
+    // the engine's group reaches it (ADR 0175, decision 3). A unit's main
+    // process leads its own session already, and keeps it.
+    let _ = rustix::process::setsid();
     banda_kernel::set_build(crate::build_id::own());
     // A terminal's shell has the engine's limit on open files, not a
     // unit's 1024.
@@ -48,14 +47,12 @@ pub fn run(socket: &Path) -> ExitCode {
 
 /// `environment` with this engine's holder, which `banda` runs: as the
 /// unit `<folder>-hold-v<version>-<when>` where the engine is a unit
-/// itself, else in a
-/// session of its own. Where none starts, the terminals are the engine's
+/// itself, else as its child, in a session of its own. Where none starts, the terminals are the engine's
 /// own, as before. The terminals the last engine left there, as it
 /// restarted or crashed, go to `handover` (ADR 0175, decisions 5 and 6);
 /// those no engine of this build started are ended. A holder of another
 /// build drains: its terminals go on there, and new ones start in this
 /// build's (decision 7). Every holder it owns, its own first.
-#[cfg(target_os = "linux")]
 pub async fn held(
     environment: Fenced,
     places: &Places,
@@ -106,7 +103,6 @@ pub async fn held(
 }
 
 /// Stops the programs of terminals no one takes up.
-#[cfg(target_os = "linux")]
 pub fn stop(terminals: Vec<KeptTerminal>) {
     for mut terminal in terminals {
         tokio::spawn(async move {
@@ -121,7 +117,6 @@ pub fn stop(terminals: Vec<KeptTerminal>) {
 /// service's, leaves each with its program for the next engine, then
 /// tells each holder (decision 5). Where that fails, the next one draws
 /// them again, as after a crash.
-#[cfg(target_os = "linux")]
 pub async fn stopping(
     holders: Vec<Arc<Holder>>,
     handover: Handover,

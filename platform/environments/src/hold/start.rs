@@ -1,6 +1,7 @@
 //! Starting the holder apart from the engine (ADR 0175, decision 3): in a
 //! systemd user unit of its own where the user manager answers, so the
-//! engine's unit stopping does not stop it; else in a session of its own.
+//! engine's unit stopping does not stop it; else as the engine's child,
+//! which `banda hold` takes out of the engine's session.
 //! Each holder listens at a name of its own in the engine's folder,
 //! `hold-v<version>.<when>.sock`, so one that drains and the next live at
 //! once (decision 7).
@@ -53,7 +54,7 @@ pub async fn start(
         meeting.spawn(async move { (met(&socket).await, socket) });
     }
     let mut met_all: Vec<_> = meeting.join_all().await;
-    met_all.sort_by(|(_, one), (_, other)| one.cmp(other));
+    met_all.sort_by_key(|(_, socket)| when(socket));
     let mut own = None;
     let mut draining = Vec::new();
     let mut kept = Vec::new();
@@ -95,18 +96,24 @@ pub async fn start(
 
 /// The holders' sockets in `folder`, of this protocol's version.
 fn sockets(folder: &Path) -> Vec<PathBuf> {
-    let prefix = format!("hold-v{VERSION}.");
     let Ok(entries) = std::fs::read_dir(folder) else {
         return Vec::new();
     };
     (entries.flatten())
         .map(|entry| entry.path())
-        .filter(|path| {
-            (path.file_name().and_then(|name| name.to_str()))
-                .and_then(|name| name.strip_prefix(&prefix)?.strip_suffix(".sock"))
-                .is_some_and(|when| when.parse::<u64>().is_ok())
-        })
+        .filter(|path| when(path).is_some())
         .collect()
+}
+
+/// When the holder at `socket` started, by its name,
+/// `hold-v<version>.<when>.sock`; none for a name of another.
+fn when(socket: &Path) -> Option<u64> {
+    let prefix = format!("hold-v{VERSION}.");
+    let name = socket.file_name()?.to_str()?;
+    name.strip_prefix(&prefix)?
+        .strip_suffix(".sock")?
+        .parse()
+        .ok()
 }
 
 /// Starts `banda hold` at a name of its own in `folder`, as the unit
@@ -160,11 +167,16 @@ async fn met(socket: &Path) -> io::Result<(Holder, Vec<KeptTerminal>)> {
 fn quiet(name: &str) -> io::Result<Command> {
     let program = banda_kernel::host::system(name)
         .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, format!("no {name} here")))?;
+    Ok(silent(program))
+}
+
+/// `program`, saying nothing and reading nothing.
+fn silent(program: impl AsRef<std::ffi::OsStr>) -> Command {
     let mut command = Command::new(program);
     (command.stdin(Stdio::null()))
         .stdout(Stdio::null())
         .stderr(Stdio::null());
-    Ok(command)
+    command
 }
 
 /// `banda hold` as the user manager's transient unit `unit`: only its own
@@ -186,9 +198,9 @@ async fn as_unit(banda: &Path, socket: &Path, unit: &str) -> bool {
     matches!(run.status().await, Ok(status) if status.success())
 }
 
-/// `banda hold` in a session of its own, where no user manager answers,
-/// as behind the fence or in a trial: `setsid` becomes it, so it is the
-/// engine's child still, and outlives it.
+/// `banda hold` as the engine's child, where no user manager answers:
+/// behind the fence, in a trial, and on macOS. It leaves the engine's
+/// session as it starts, and outlives it.
 fn apart(banda: &Path, socket: &Path) -> io::Result<Child> {
-    (quiet("setsid")?.arg(banda).arg("hold").arg(socket)).spawn()
+    (silent(banda).arg("hold").arg(socket)).spawn()
 }

@@ -345,7 +345,7 @@ fn unit_name(state: &Path, default: Option<&Path>) -> String {
 /// engine's is (ADR 0175, decision 3), named by its protocol's version as
 /// its socket is; each holder's adds when it started, as its socket does,
 /// so one that drains and the next live at once (decision 7).
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 pub fn hold_unit_of(places: &Places) -> String {
     let version = banda_environments::hold::VERSION;
     let default = crate::places::default_state();

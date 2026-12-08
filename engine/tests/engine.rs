@@ -1142,7 +1142,7 @@ fn a_window_follows_its_engine_on_as_it_moves_onto_another_copy() {
 /// decision 5): its program runs on in the terminals' holder, and a
 /// window that drew it hears only what it missed. After a crash it goes
 /// on too, drawn again; Quit ends it, with its holder.
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 #[test]
 fn a_terminal_goes_on_across_an_engines_move_onto_another_copy() {
     let places = Places::new();
@@ -1224,10 +1224,12 @@ fn a_terminal_goes_on_across_an_engines_move_onto_another_copy() {
     assert_eq!(pieces[0]["kind"], "snapshot", "{pieces:?}");
     assert_eq!(pieces[0]["redrawn"], true, "{pieces:?}");
 
-    // Quit ends it, and its holder (decision 9).
-    let stop = places.banda(&["stop", "--force"]).output().unwrap();
-    assert!(stop.status.success(), "{stop:?}");
+    // Quit ends it, and its holder (decision 9). The engine is reaped as
+    // `banda stop` waits for it: off Linux, a zombie seems to run.
+    let mut stop = places.banda(&["stop", "--force"]).spawn().unwrap();
     wait_for(Duration::from_secs(25), || engine.0.try_wait().unwrap()).expect("the engine stops");
+    let stop = stop.wait().unwrap();
+    assert!(stop.success(), "{stop:?}");
     wait_for(Duration::from_secs(10), || {
         let prefix = format!("hold-v{}.", banda_environments::hold::VERSION);
         let held = (std::fs::read_dir(&places.state).unwrap().flatten())

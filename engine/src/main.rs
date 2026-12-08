@@ -81,6 +81,7 @@ mod fence;
 mod files;
 mod help;
 #[cfg(unix)]
+#[cfg(unix)]
 mod hold;
 mod log;
 mod mcp;

@@ -34,6 +34,8 @@ on:
       - apps/files/engine/**
       - apps/terminal/engine/**
       - engine/**
+      # The terminals' holder, which runs on macOS too (ADR 0175, step 5).
+      - platform/environments/**
       - platform/harnesses/engine/**
       - platform/keys/engine/**
       - platform/look/**
@@ -56,6 +58,8 @@ on:
       - apps/files/engine/**
       - apps/terminal/engine/**
       - engine/**
+      # The terminals' holder, which runs on macOS too (ADR 0175, step 5).
+      - platform/environments/**
       - platform/harnesses/engine/**
       - platform/keys/engine/**
       - platform/look/**
@@ -135,7 +139,7 @@ jobs:
       - name: test the crates with macOS code
         if: github.event_name == 'pull_request'
         run: >-
-          cargo test --no-fail-fast -p banda-files -p banda-terminal -p banda
+          cargo test --no-fail-fast -p banda-files -p banda-terminal -p banda -p banda-environments
           -p banda-harnesses -p banda-keys -p banda-look -p banda-machines
           -p banda-kernel -- $SKIP
       - name: test the workspace

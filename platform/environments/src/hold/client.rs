@@ -181,11 +181,6 @@ impl Holder {
         self.draining
     }
 
-    /// Whether it is heard no more: it went, or another engine owns it.
-    fn gone(&self) -> bool {
-        locked(&self.routes).is_none()
-    }
-
     /// Starts `program` on a terminal of `size` in the holder, with `meta`
     /// kept beside it for the next owner. It blocks till the holder
     /// answers, as a fork does: briefly. An error of the kind
@@ -226,21 +221,25 @@ impl Holder {
     /// Quit: tells the holder to end every terminal and itself, and
     /// returns once it heard (ADR 0175, decision 9).
     pub fn end(&self) -> io::Result<()> {
-        if self.gone() {
-            return Ok(());
-        }
-        told(&self.socket, Frame::new(Kind::End, 0, Vec::new()), "end")
+        self.heard(Kind::End, "end")
     }
 
     /// Tells the holder this engine stops on purpose, and returns once it
     /// heard: the next engine meets [`Left::Handover`], and each terminal
     /// as it was. One gone has nothing to hear.
     pub fn handover(&self) -> io::Result<()> {
-        if self.gone() {
-            return Ok(());
+        self.heard(Kind::Handover, "handover")
+    }
+
+    /// Tells the holder `kind`, and returns once it heard. One that
+    /// listens no more, as one that drained and ended, has nothing to
+    /// hear. It is asked, not judged by its owner's stream: one alive
+    /// whose stream broke still hears.
+    fn heard(&self, kind: Kind, what: &str) -> io::Result<()> {
+        match told(&self.socket, Frame::new(kind, 0, Vec::new()), what) {
+            Err(error) if error.kind() == io::ErrorKind::NotConnected => Ok(()),
+            told => told,
         }
-        let handover = Frame::new(Kind::Handover, 0, Vec::new());
-        told(&self.socket, handover, "handover")
     }
 
     /// Tells the holder to take no new terminal and end once its last one
