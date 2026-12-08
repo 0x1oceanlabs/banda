@@ -496,14 +496,21 @@ pub(crate) struct List {
     pub(crate) omarchy: Option<crate::accounts::Omarchy>,
     pub(crate) discover_omarchy: bool,
     pub(crate) excluded_omarchy: Vec<String>,
+    /// Whether Omarchy's Accounts are only offered, adopted by now.
+    pub(crate) omarchy_offered: bool,
 }
 
 impl List {
     /// Starts each of `listed` as it starts on this host.
-    fn list(&mut self, listed: Vec<Harness>) {
+    pub(crate) fn list(&mut self, listed: Vec<Harness>) {
         let carried = self.carried.as_ref();
         let omarchy = (self.omarchy.as_ref()).filter(|_| self.discover_omarchy);
-        let resolved = entries::resolved(&listed, omarchy, &self.excluded_omarchy);
+        let resolved = entries::resolved(
+            &listed,
+            omarchy,
+            &self.excluded_omarchy,
+            !self.omarchy_offered,
+        );
         self.harnesses = resolved
             .into_iter()
             .map(|harness| {
