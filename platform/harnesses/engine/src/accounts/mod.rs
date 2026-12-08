@@ -238,7 +238,7 @@ impl Accounts {
                 let held = network.logins();
                 let held = held.borrow();
                 list.elsewhere = network::elsewhere(&list.accounts, &held);
-                list.machines = network::machines(&mine.borrow(), &held);
+                list.machines = network::machines(&list.accounts, &mine.borrow(), &held);
             }
             list
         }

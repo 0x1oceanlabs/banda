@@ -7,16 +7,12 @@
  */
 import { useEffect, useState } from "react"
 import type { Engine } from "@banda/contract"
-import type {
-  AccountList,
-  AccountMachines,
-  LoginElsewhere,
-} from "@banda/contract/harnesses"
+import type { AccountMachines, LoginElsewhere } from "@banda/contract/harnesses"
 import { Button } from "@banda/ui/components/button"
 import { Emblem } from "@banda/ui/components/emblem"
 import { followThisNamed } from "@banda/ui/hooks/use-status"
 import { THIS_COMPUTER } from "@banda/ui/lib/outside"
-import { SignInHere, elsewhereEmblem } from "../composer/SignInHere"
+import { elsewhereEmblem } from "../composer/SignInHere"
 
 /** Where else an account's login is signed in, and where not, in a line:
  * `Also on arc · not on m1pro`. None where the engine says neither. */
@@ -37,32 +33,36 @@ export function machinesWords(
 export function MachinesLine({ machines }: { machines?: AccountMachines }) {
   const words = machinesWords(machines)
   return words === undefined ? null : (
-    <p className="truncate text-meta text-muted-foreground" title={words}>
+    <p
+      className="relative truncate text-meta text-muted-foreground"
+      title={words}
+    >
       {words}
     </p>
   )
 }
 
-/** A login the Person's other machines hold and this one lacks: quiet,
- * with the sign-in that brings it here. */
-export function ElsewhereCard({
-  engine,
-  accounts,
-  away,
-}: {
-  engine: Engine
-  accounts: AccountList
-  away: LoginElsewhere
-}) {
-  const [signing, setSigning] = useState(false)
-  // This machine's name, as its engine says it.
-  const [on, setOn] = useState<string>()
+/** This machine's name, as `engine`, its own, says it. */
+export function useThisName(engine: Engine): string {
+  const [name, setName] = useState<string>()
   useEffect(
-    () => followThisNamed(engine, (named) => setOn(named.name)),
+    () => followThisNamed(engine, (named) => setName(named.name)),
     [engine]
   )
-  const here = on || THIS_COMPUTER
-  const where = `On ${away.on.join(", ")}`
+  return name || THIS_COMPUTER
+}
+
+/** A login the Person's other machines hold and this one lacks: quiet,
+ * with the sign-in that brings it to this machine, `here`. */
+export function ElsewhereCard({
+  away,
+  here,
+  onSign,
+}: {
+  away: LoginElsewhere
+  here: string
+  onSign: () => void
+}) {
   return (
     <div
       role="group"
@@ -80,21 +80,12 @@ export function ElsewhereCard({
       </div>
       <div className="flex items-center justify-between gap-2">
         <span className="min-w-0 truncate text-meta text-muted-foreground">
-          {where}
+          On {away.on.join(", ")}
         </span>
-        <Button size="xs" variant="outline" onClick={() => setSigning(true)}>
+        <Button size="xs" variant="outline" onClick={onSign}>
           Sign in on {here}
         </Button>
       </div>
-      {signing && (
-        <SignInHere
-          engine={engine}
-          accounts={accounts}
-          away={away}
-          on={here}
-          onClose={() => setSigning(false)}
-        />
-      )}
     </div>
   )
 }

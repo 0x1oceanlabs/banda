@@ -1,6 +1,6 @@
 import { useState } from "react"
 import type { Engine, ProjectId } from "@banda/contract"
-import type { HarnessView } from "@banda/contract/harnesses"
+import type { HarnessView, LoginElsewhere } from "@banda/contract/harnesses"
 import { tomlOf } from "@banda/contract/settings"
 import { Button } from "@banda/ui/components/button"
 import {
@@ -48,8 +48,8 @@ import { wordsOf } from "../thread/sign-in"
 import { type Open, Problem } from "../thread/SignIn"
 import { AccountCard, HarnessGroup } from "./AccountCards"
 import { AccountSetup } from "./AccountSetup"
-import { ElsewhereCard } from "./Elsewhere"
-import { elsewhereKey } from "../composer/SignInHere"
+import { ElsewhereCard, useThisName } from "./Elsewhere"
+import { SignInHere, elsewhereKey } from "../composer/SignInHere"
 import { AccountPage, Row, type Roles } from "./AccountPage"
 import { groupsOf, pickStart, useUses } from "./accounts"
 
@@ -112,6 +112,10 @@ export function AgentsSettings({
   if (opened.lit !== lit) setOpened({ lit, id: lit })
   const open = (id: string | undefined) => setOpened({ lit, id })
   const [adding, setAdding] = useState<Adding>()
+  // The login elsewhere being signed in here: kept apart from its card,
+  // which goes as the sign-in lands.
+  const [signing, setSigning] = useState<LoginElsewhere>()
+  const here = useThisName(engine)
   const starts = useStartsOn(engine)
   const { limits, now } = useLimitsNow(engine)
   const uses = useUses(engine)
@@ -173,9 +177,9 @@ export function AgentsSettings({
             .map((away) => (
               <ElsewhereCard
                 key={elsewhereKey(away)}
-                engine={engine}
-                accounts={answer}
                 away={away}
+                here={here}
+                onSign={() => setSigning(away)}
               />
             ))}
         </HarnessGroup>
@@ -188,6 +192,15 @@ export function AgentsSettings({
         <PlusIcon />
         Add a Harness: any agent that speaks ACP
       </Button>
+      {signing && (
+        <SignInHere
+          engine={engine}
+          accounts={answer}
+          away={signing}
+          on={here}
+          onClose={() => setSigning(undefined)}
+        />
+      )}
       {adding?.of && ["claude", "codex"].includes(adding.of.harness) ? (
         <AccountSetup
           engine={engine}

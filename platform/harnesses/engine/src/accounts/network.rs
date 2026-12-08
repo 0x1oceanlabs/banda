@@ -67,14 +67,24 @@ pub(super) fn said(accounts: &[HarnessView], sign_ins: &[AccountSignIn]) -> Vec<
         .collect()
 }
 
-/// Where else each Account of `mine` is signed in, among the other
-/// machines of `held`, and where not: none while this machine is alone.
-pub(super) fn machines(mine: &[Mine], held: &[MachineLogins]) -> Vec<AccountMachines> {
-    let others: Vec<&MachineLogins> = held.iter().filter(|one| !one.here).collect();
+/// Where else each Account of `mine` that is one of `accounts` still is
+/// signed in, among the other machines of `held`, and where not: none
+/// while no other machine says its logins. One that says none is in
+/// neither list: an engine from before ADR 0174 says none either, and
+/// "not on it" would be a guess.
+pub(super) fn machines(
+    accounts: &[HarnessView],
+    mine: &[Mine],
+    held: &[MachineLogins],
+) -> Vec<AccountMachines> {
+    let others: Vec<&MachineLogins> = (held.iter())
+        .filter(|one| !one.here && !one.logins.is_empty())
+        .collect();
     if others.is_empty() {
         return Vec::new();
     }
     (mine.iter())
+        .filter(|(account, _)| accounts.iter().any(|one| one.id == *account))
         .map(|(account, login)| {
             let holds = |one: &&&MachineLogins| {
                 (one.logins.iter())
@@ -203,14 +213,19 @@ mod tests {
             machine("m1pro", false, vec![login("claude", "c1")]),
             machine("devbox", false, vec![login("claude", "other")]),
         ];
-        let found = machines(&mine, &held);
+        let found = machines(&accounts, &mine, &held);
         assert_eq!(found.len(), 1);
         assert_eq!(
             (&*found[0].account, &found[0].on),
             ("c1", &vec!["m1pro".to_owned()])
         );
         assert_eq!(found[0].not_on, ["devbox"]);
-        assert!(machines(&mine, &held[..1]).is_empty());
+        assert!(machines(&accounts, &mine, &held[..1]).is_empty());
+        // A machine that says no login is in neither list, and an Account
+        // that is gone has no line.
+        let quiet = [held[0].clone(), machine("old", false, vec![])];
+        assert!(machines(&accounts, &mine, &quiet).is_empty());
+        assert!(machines(&accounts[1..], &mine, &held).is_empty());
     }
 
     #[test]
