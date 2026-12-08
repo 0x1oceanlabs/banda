@@ -23,10 +23,11 @@ on:
 permissions:
   contents: read
 
-# A new push to a PR cancels the run of the one before; every merge to main
-# is checked.
+# A new push to a PR cancels the run of the one before. Each commit on main
+# has a group of its own: a group keeps one run waiting, so in one group for
+# main a merge dropped the waiting run of the merge before it (#2564).
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
