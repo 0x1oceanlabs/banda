@@ -94,6 +94,13 @@ again in a network it joins. `devices.members` streams the network's
 machines, each with its host key, name and doors, to whoever may read
 this machine; the page this machine serves may connect to those doors.
 
+A machine says the logins its Harnesses hold in the log too, an entry
+`logins` (ADR 0174): who, at which Harness, and what its Account is
+called and drawn as, never a token, a folder or an end. The harnesses
+module says them through `Paired::say_logins`, written as the doors are,
+and reads every machine's through `Paired::logins`; this module only
+keeps them.
+
 `devices.nearby` lists the other computers of the tailnet whose door, on
 that same port, answers with a Banda engine's line: each one's name, door
 and host key, a suggestion and never a trust (ADR 0152, decision 5;

@@ -691,6 +691,7 @@ dependencies = [
  "agent-client-protocol",
  "apple-native-keyring-store",
  "async-trait",
+ "banda-devices",
  "banda-environments",
  "banda-git-cli",
  "banda-kernel",

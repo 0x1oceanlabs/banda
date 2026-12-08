@@ -47,7 +47,7 @@ mod nearby;
 mod push;
 mod served;
 
-pub use log::Entry;
+pub use log::{Entry, SaidLogin};
 pub use nearby::{Near, door_line};
 pub use push::{Pushed, Subscription};
 pub use served::Serving;
@@ -348,6 +348,12 @@ struct Kept {
     /// The machines that sign for the network, as the log has them: said
     /// anew only as they change.
     members: watch::Sender<Vec<Member>>,
+    /// The logins this machine says, as its Harnesses last told; none
+    /// before they did.
+    logins: Mutex<Option<Vec<SaidLogin>>>,
+    /// The logins each machine of the network says, as the log has them:
+    /// said anew only as they change.
+    held: watch::Sender<Vec<MachineLogins>>,
 }
 
 /// This machine's host key and the devices it paired, as the engine holds
@@ -382,6 +388,7 @@ impl Paired {
         };
         let known = read_through(log.read(), &host_key, machines);
         let members = members_of(log.read(), &host_key);
+        let held = held_of(log.read(), &host_key);
         // Guests that do not read are let go of: each is asked for again.
         let guests_file = state.join(GUESTS);
         let guests = read_or_none(&guests_file);
@@ -408,6 +415,8 @@ impl Paired {
             served_file: state.join(SERVED),
             doors: Mutex::new(None),
             members: watch::channel(members).0,
+            logins: Mutex::new(None),
+            held: watch::channel(held).0,
         })))
     }
 
@@ -494,6 +503,40 @@ impl Paired {
             true => self.record(None, log::Does::Doors { doors }),
             false => Ok(()),
         }
+    }
+
+    /// Says the logins this machine's Harnesses hold now in the network's
+    /// log (ADR 0174), where the log says others, or none yet: kept, it is
+    /// said again in a network this machine joins.
+    pub fn say_logins(&self, logins: Vec<SaidLogin>) -> Result<(), Refusal> {
+        let logins = log::logins_said(logins);
+        *self.0.logins.lock().unwrap() = Some(logins.clone());
+        let _changing = self.0.changing.lock().unwrap();
+        let host_key = self.host_key_text();
+        let says = {
+            let log = self.0.log.lock().unwrap();
+            let other =
+                (log.read().signing()).any(|one| one.key == host_key && one.logins != logins);
+            // As with the doors: the Person's gestures keep the log's
+            // other half.
+            let room = log.entries().len() < log::DOORS_UNTIL;
+            if other && !room {
+                tracing::warn!(
+                    "the network's log is half full: this machine's logins are said no more"
+                );
+            }
+            other && room
+        };
+        match says {
+            true => self.record(None, log::Does::Logins { logins }),
+            false => Ok(()),
+        }
+    }
+
+    /// The logins each machine of the network says, this one's too, as
+    /// the log has them now and as they change (ADR 0174).
+    pub fn logins(&self) -> watch::Receiver<Vec<MachineLogins>> {
+        self.0.held.subscribe()
     }
 
     /// Says which loopback port the door listens on, so the machine can
@@ -659,7 +702,7 @@ impl Paired {
                 let door = one.doors.first()?;
                 // The network's first has no name another gave it: its
                 // door's, then.
-                let named = || door_host(door)?.split('.').next().map(str::to_owned);
+                let named = || door_name(door);
                 let before = handed(&one.host_key).map(|had| had.name.clone());
                 Some(Machine {
                     name: before.or_else(|| one.name.clone()).or_else(named)?,
@@ -1078,6 +1121,14 @@ impl Paired {
             }
             changed
         });
+        let held = held_of(log.read(), &host_key);
+        self.0.held.send_if_modified(|said| {
+            let changed = *said != held;
+            if changed {
+                *said = held;
+            }
+            changed
+        });
         self.0.kept.send_modify(|kept| *kept += 1);
         Ok(!lost.is_empty())
     }
@@ -1253,6 +1304,11 @@ impl Paired {
             if !doors.is_empty() {
                 let _ = theirs.append(&self.0.host, now_ms(), None, log::Does::Doors { doors });
             }
+            // And the logins it holds, for the same reason.
+            let logins = self.0.logins.lock().unwrap().clone().unwrap_or_default();
+            if !logins.is_empty() {
+                let _ = theirs.append(&self.0.host, now_ms(), None, log::Does::Logins { logins });
+            }
             let file = self.0.state.join(log::FILE);
             std::fs::copy(&file, file.with_extension(left(now_ms()))).map_err(internal)?;
             theirs.keep().map_err(internal)?;
@@ -1300,6 +1356,26 @@ fn members_of(read: &log::Read, host_key: &str) -> Vec<Member> {
             doors: one.doors.clone(),
         })
         .collect()
+}
+
+/// The logins each machine that signs for the network `read` is says,
+/// as this machine of `host_key` reads them.
+fn held_of(read: &log::Read, host_key: &str) -> Vec<MachineLogins> {
+    (read.signing())
+        .map(|one| MachineLogins {
+            here: one.key == host_key,
+            machine: (one.name.clone())
+                .or_else(|| one.doors.first().and_then(|door| door_name(door)))
+                .unwrap_or_else(|| "another machine".to_owned()),
+            logins: one.logins.clone(),
+        })
+        .collect()
+}
+
+/// The name a door says its machine is, as `arc` of
+/// `https://arc.example.ts.net`.
+fn door_name(door: &str) -> Option<String> {
+    door_host(door)?.split('.').next().map(str::to_owned)
 }
 
 /// Whether `machine` is one the network `read` is removed: it is handed
@@ -1980,6 +2056,17 @@ pub struct Member {
     #[serde(default)]
     #[ts(optional, as = "Option<Vec<String>>")]
     pub doors: Vec<String>,
+}
+
+/// The logins a machine of the network says it holds (ADR 0174).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MachineLogins {
+    /// What the Person reads the machine by: the name the machine that
+    /// admitted it gave it, else its door's.
+    pub machine: String,
+    /// It is the machine that answers.
+    pub here: bool,
+    pub logins: Vec<SaidLogin>,
 }
 
 /// The machine `devices.admit` lets into the network.
@@ -2890,6 +2977,53 @@ mod tests {
         let reopened = Paired::open(state.path(), owner).unwrap();
         assert_eq!(reopened.listed(), paired.listed());
         assert_eq!(reopened.device(phone.id).unwrap().person, owner);
+    }
+
+    #[test]
+    fn a_machine_says_its_logins_in_the_log_once_and_again_in_a_network_it_joins() {
+        let (at_arc, at_mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let arc = Paired::open(at_arc.path(), PersonId::new()).unwrap();
+        let mac = Paired::open(at_mac.path(), PersonId::new()).unwrap();
+        let login = |id: &str| SaidLogin {
+            harness: "claude".to_owned(),
+            id: id.to_owned(),
+            email: Some(format!("{id}@example.com")),
+            name: id.to_uppercase(),
+            icon: None,
+            colour: 1,
+        };
+        // None held is what the log says already.
+        let had = arc.entries().len();
+        arc.say_logins(Vec::new()).unwrap();
+        assert_eq!(arc.entries().len(), had);
+        let held = arc.logins();
+        arc.say_logins(vec![login("work"), login("work")]).unwrap();
+        arc.say_logins(vec![login("work")]).unwrap();
+        assert_eq!(arc.entries().len(), had + 1, "said once, each login once");
+        assert!(held.has_changed().unwrap());
+        assert_eq!(arc.logins().borrow()[0].logins, [login("work")]);
+        assert!(arc.logins().borrow()[0].here);
+
+        // The Mac joins arc's network and says what it holds there as it
+        // joins; arc reads it by the name it admitted the Mac by.
+        mac.say_logins(vec![login("home")]).unwrap();
+        let admit = Admit {
+            host_key: mac.host_key_text(),
+            name: "m1pro".to_owned(),
+        };
+        let joining = mac.join(arc.admit(admit, None).unwrap(), None).unwrap();
+        let had = mac.entries().len();
+        mac.say_logins(vec![login("home")]).unwrap();
+        assert_eq!(mac.entries().len(), had, "said as it joined");
+        arc.take(joining.entries).unwrap();
+        let held = arc.logins().borrow().clone();
+        assert_eq!(held.len(), 2);
+        assert_eq!((&*held[1].machine, held[1].here), ("m1pro", false));
+        assert_eq!(held[1].logins, [login("home")]);
+        // Said again, all of them: what it said before holds no more.
+        mac.say_logins(Vec::new()).unwrap();
+        arc.take(mac.entries()).unwrap();
+        assert!(arc.logins().borrow()[1].logins.is_empty());
     }
 
     #[test]

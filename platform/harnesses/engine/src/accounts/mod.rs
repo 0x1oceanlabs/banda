@@ -6,6 +6,7 @@ mod answer;
 pub(crate) mod entries;
 mod logins;
 mod model;
+mod network;
 mod omarchy;
 mod profiles;
 pub mod secrets;
@@ -20,9 +21,11 @@ use agent_client_protocol::Client;
 use agent_client_protocol::schema::v1 as acp;
 pub use ahead::{Ending, Word};
 pub use answer::{AccountList, HarnessOf, NewAccount};
+use banda_devices::Paired;
 use banda_kernel::{Call, Environment, EventFilter, ModuleProject, Participant, Refusal, Stream};
 use logins::Logins;
 pub use model::*;
+pub use network::LoginElsewhere;
 pub(crate) use omarchy::Omarchy;
 use profiles::Profiles;
 use secrets::{Kept, Secrets};
@@ -59,6 +62,10 @@ const IDLE: Duration = Duration::from_secs(5 * 60);
 /// How long an installer may take: a download on a slow line.
 const INSTALLING: Duration = Duration::from_secs(30 * 60);
 
+/// How often the logins the folders hold are read again, to say them in
+/// the network's log: a sign-in by hand in a terminal tells nothing.
+const LOGINS_AGAIN: Duration = Duration::from_secs(5 * 60);
+
 /// How long a sign-in waits for every holder of the Harness's process to
 /// let go of it.
 const REACTED: Duration = Duration::from_secs(5);
@@ -90,6 +97,11 @@ pub struct Accounts {
     secrets: Option<Secrets>,
     logins: Logins,
     hosts: Arc<Hosts<Asker>>,
+    /// The Person's network, where the machine says its logins and reads
+    /// the others' (ADR 0174); none in a test.
+    network: Option<Paired>,
+    /// Woken as a sign-in changes, so the logins are said at once.
+    signed: Arc<tokio::sync::Notify>,
 }
 impl Accounts {
     pub fn new(harnesses: Harnesses) -> Self {
@@ -99,7 +111,16 @@ impl Accounts {
             secrets: None,
             logins: Logins::default(),
             hosts: Hosts::new(IDLE),
+            network: None,
+            signed: Default::default(),
         }
+    }
+
+    /// Says this machine's logins in `network`'s log and reads the other
+    /// machines' there (ADR 0174).
+    pub fn with_network(mut self, network: Paired) -> Self {
+        self.network = Some(network);
+        self
     }
 
     fn secrets(&self) -> Result<&Secrets, Refusal> {
@@ -165,9 +186,7 @@ impl Accounts {
     /// Who each Account of a Harness Banda knows is signed in as, and when
     /// that ends, as its folder holds it now (ADR 0158).
     pub async fn sign_ins(&self) -> Vec<AccountSignIn> {
-        let (list, _) = self.harnesses.followed();
-        let offered: Vec<_> = list.iter().filter(|one| one.retired.is_none()).collect();
-        sign_ins::read_all(&offered).await
+        sign_ins_of(&self.harnesses).await
     }
 
     /// The sign-ins of the Accounts offered that are due a word at `now`
@@ -206,16 +225,24 @@ impl Accounts {
     fn reader(&self) -> impl Fn(i64) -> AccountList + Clone + Send + 'static {
         let harnesses = self.harnesses.clone();
         let store = self.profiles.as_ref().map(|profiles| profiles.store());
+        let network = self.network.clone();
         move |at| {
             let start = store.as_ref().map_or((None, None), |store| store.start());
             let models = (store.as_ref()).map_or_else(Default::default, |store| store.models());
-            answer::answer(at, harnesses.views(), start, models)
+            let mut list = answer::answer(at, harnesses.views(), start, models);
+            if let Some(network) = &network {
+                list.elsewhere = network::elsewhere(&list.accounts, &network.logins().borrow());
+            }
+            list
         }
     }
 
-    /// Follows the folders the list is made from, and writes
-    /// `list_changed` each time it reads otherwise: after a command, the
-    /// CLI or a change by hand alike.
+    /// Follows the folders the list is made from, and the logins the
+    /// network's other machines say, and writes `list_changed` each time
+    /// it reads otherwise: after a command, the CLI or a change by hand
+    /// alike. On the way it says this machine's logins in the network's
+    /// log, as it starts, as the list or a sign-in changes, and every
+    /// [`LOGINS_AGAIN`].
     pub(crate) fn follow(&self, project: ModuleProject) {
         let mut watch = match project.watch(self.harnesses.folders()) {
             Ok(watch) => watch,
@@ -239,11 +266,38 @@ impl Accounts {
             let reader = reader.clone();
             tokio::task::spawn_blocking(move || reader(0))
         };
+        let (harnesses, network, signed) = (
+            self.harnesses.clone(),
+            self.network.clone(),
+            self.signed.clone(),
+        );
+        let mut held = network.as_ref().map(Paired::logins);
+        let say = move || {
+            let (harnesses, network) = (harnesses.clone(), network.clone());
+            async move {
+                let Some(network) = network else {
+                    return;
+                };
+                let said = network::said(&harnesses.views(), &sign_ins_of(&harnesses).await);
+                let saying = tokio::task::spawn_blocking(move || network.say_logins(said)).await;
+                if let Ok(Err(refusal)) = saying {
+                    tracing::warn!(why = %refusal.message, "this machine's logins are not in its log");
+                }
+            }
+        };
         tokio::spawn(async move {
+            say().await;
             let Ok(mut was) = read().await else {
                 return;
             };
-            while watch.next().await.is_some() {
+            loop {
+                tokio::select! {
+                    changed = watch.next() => if changed.is_none() { return },
+                    () = told(&mut held) => {}
+                    () = signed.notified() => {}
+                    () = tokio::time::sleep(LOGINS_AGAIN) => {}
+                }
+                say().await;
                 let Ok(now) = read().await else {
                     return;
                 };
@@ -810,11 +864,32 @@ impl Accounts {
     /// and the kernel answers the same command, sent again, from it.
     async fn changed(&self, call: &Call, harness: &str) -> Result<(), Refusal> {
         self.hosts.let_go(call.project().id(), Some(harness));
+        self.signed.notify_one();
         let (by, subject) = (call.participant(), harness.to_owned());
         call.command(move |tx| tell_changed(tx, by, &subject))
             .await?;
         heard(call.project(), harness).await;
         Ok(())
+    }
+}
+
+/// Who each Account of a Harness Banda knows in `harnesses` is signed in
+/// as, and when that ends (ADR 0158).
+async fn sign_ins_of(harnesses: &Harnesses) -> Vec<AccountSignIn> {
+    let (list, _) = harnesses.followed();
+    let offered: Vec<_> = list.iter().filter(|one| one.retired.is_none()).collect();
+    sign_ins::read_all(&offered).await
+}
+
+/// Returns once the logins of the network's machines in `held` change;
+/// never with no network, or once it is gone.
+async fn told(held: &mut Option<tokio::sync::watch::Receiver<Vec<banda_devices::MachineLogins>>>) {
+    let gone = match held {
+        Some(held) => held.changed().await.is_err(),
+        None => true,
+    };
+    if gone {
+        std::future::pending().await
     }
 }
 

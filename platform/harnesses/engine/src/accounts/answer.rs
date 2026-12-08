@@ -30,6 +30,13 @@ pub struct AccountList {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fallback: Option<String>,
+    /// The logins the Person's other machines hold that this one does not,
+    /// of a Harness it runs (ADR 0174): signed in here, each is that login
+    /// here too.
+    /// None from an engine from before ADR 0174.
+    #[serde(default)]
+    #[ts(optional, as = "Option<Vec<super::LoginElsewhere>>")]
+    pub elsewhere: Vec<super::LoginElsewhere>,
 }
 
 /// A Harness whose accounts the list holds.
@@ -97,6 +104,7 @@ pub(super) fn answer(
         harnesses,
         default,
         fallback,
+        elsewhere: Vec::new(),
     }
 }
 
