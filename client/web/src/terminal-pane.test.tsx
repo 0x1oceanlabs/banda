@@ -262,7 +262,7 @@ test("a shell gone under another boot of its engine says Ended, starts nothing b
   )
   await settle()
   expect(opens()).toBe(1)
-  expect(element.textContent).toContain("Ended: Banda restarted on arc")
+  expect(element.textContent).toContain("Its shell ended with Banda on arc")
   const button = [...element.querySelectorAll("button")].find(
     (one) => one.textContent === "New shell here"
   )
@@ -275,7 +275,7 @@ test("a shell gone under another boot of its engine says Ended, starts nothing b
   expect(element.textContent).not.toContain("Ended")
 })
 
-test("on this machine it says only that Banda restarted", async () => {
+test("on this machine it says only that its shell ended with Banda", async () => {
   const { session, streams } = engine(() => Promise.resolve(null))
   const { element } = await mount(session, NEW)
   await act(async () => streams[0]!.hear(SCREEN))
@@ -284,8 +284,8 @@ test("on this machine it says only that Banda restarted", async () => {
     streams[0]!.end({ code: "not_found", message: "No such terminal." })
   )
   await settle()
-  expect(element.textContent).toContain("Ended: Banda restarted")
-  expect(element.textContent).not.toContain("Ended: Banda restarted on")
+  expect(element.textContent).toContain("Its shell ended with Banda")
+  expect(element.textContent).not.toContain("Its shell ended with Banda on")
 })
 
 test("a shell gone under the same boot starts again by itself, as it was closed there", async () => {
@@ -322,7 +322,7 @@ test("on a new engine, its last having said goodbye, a shell gone under another 
   expect(next.calls.some(({ method }) => method === "terminal.open")).toBe(
     false
   )
-  expect(element.textContent).toContain("Ended: Banda restarted")
+  expect(element.textContent).toContain("Its shell ended with Banda")
 })
 
 test("on a new engine of the same boot, the shell it finds runs on, and one it lost starts again", async () => {
@@ -359,7 +359,7 @@ test("a program gone under another boot says Ended too, and offers no shell", as
     streams[0]!.end({ code: "not_found", message: "No such terminal." })
   )
   await settle()
-  expect(element.textContent).toContain("Ended: Banda restarted")
+  expect(element.textContent).toContain("Its shell ended with Banda")
   expect(element.querySelector("button")).toBeNull()
 })
 
