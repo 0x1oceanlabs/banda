@@ -1650,7 +1650,7 @@ fn an_agent_reaches_banda_through_banda_mcp() {
     let whole: Vec<_> = (whole.as_array().unwrap().iter())
         .map(|t| text(&t["name"]).to_owned())
         .collect();
-    assert_eq!(whole.len(), names.len() + 21, "{whole:?}");
+    assert_eq!(whole.len(), names.len() + 22, "{whole:?}");
     assert!(whole.iter().any(|name| name == "keys_bind"), "{whole:?}");
     let (error, said) = codex.call(3, "keys_list", json!({ "find": "column whole screen" }));
     assert!(!error && said.contains("column.maximize"), "{said}");
@@ -1775,6 +1775,14 @@ fn an_agents_banda_acts_under_its_pass() {
         assert_eq!(tool["tasks"][0]["id"], sent["task"], "{whose}");
         let wrong = places.as_agent(variables, &["tasks", "--nope"]);
         assert_eq!(wrong.status.code(), Some(2), "{whose}: {wrong:?}");
+        // It reads the Person's network, a tool of the machine's, and
+        // changes none of it.
+        let network = places.as_agent(variables, &["network"]);
+        assert!(network.status.success(), "{whose}: {network:?}");
+        let network: Value = serde_json::from_slice(&network.stdout).unwrap();
+        assert_eq!(network["machines"][0]["here"], true, "{whose}: {network}");
+        let listed = places.as_agent(variables, &["call", "network.list"]);
+        assert!(!listed.status.success(), "{whose}: {listed:?}");
 
         // Another Project is past its wall. Its Person trusts its own, so
         // it makes and adds Projects as they do, which are not trusted

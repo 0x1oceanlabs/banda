@@ -48,6 +48,11 @@ once, with what the device invited and where its pushes went. Only what
 follows the log's first entry, signed, is taken, and more than a log
 holds is refused.
 
+`network.shown` is the network for whoever may read, the tool `network`
+and so `banda network`: the machines with their names and doors, and
+the devices with their names and kinds, and no key. An Agent reads it;
+only the Person changes the network.
+
 The machines share the log themselves too (`meeting.rs`; ADR 0164,
 decision 6): as the log changes here, at the start and every ten
 minutes, this machine comes to the door of each other member that says
