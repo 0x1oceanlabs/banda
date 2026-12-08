@@ -6,6 +6,7 @@
 //! with its answers off, so a screen shown again types nothing.
 
 use crate::model::{Drawn, RunId};
+use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 
 /// How much of what a terminal printed it keeps.
@@ -13,15 +14,38 @@ pub const KEEPS: usize = 2 * 1024 * 1024;
 
 /// Pieces of output in order, each with its number; the oldest go first
 /// once they take more than [`KEEPS`] bytes. It is one run's: whoever
-/// keeps a terminal's history keeps its run and its numbers with it.
-#[derive(Default)]
+/// keeps a terminal's history keeps its run and its numbers with it, and
+/// so does the engine a terminal is handed over to (ADR 0175, decision 5).
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(from = "Kept")]
 pub struct History {
     /// Its run, new with each history.
     run: RunId,
     pieces: VecDeque<(u64, String)>,
+    #[serde(skip_serializing)]
     bytes: usize,
     /// The number of the next piece.
     next: u64,
+}
+
+/// A history as it is written down: what it takes is counted again.
+#[derive(Deserialize)]
+struct Kept {
+    run: RunId,
+    pieces: VecDeque<(u64, String)>,
+    next: u64,
+}
+
+impl From<Kept> for History {
+    fn from(Kept { run, pieces, next }: Kept) -> History {
+        let bytes = pieces.iter().map(|(_, text)| text.len()).sum();
+        History {
+            run,
+            pieces,
+            bytes,
+            next,
+        }
+    }
 }
 
 /// What a window has not heard yet.
@@ -88,6 +112,12 @@ pub struct Decoder {
 }
 
 impl Decoder {
+    /// How many bytes it holds for the next read: the start of a
+    /// character.
+    pub fn carried(&self) -> usize {
+        self.carried.len()
+    }
+
     pub fn decode(&mut self, bytes: &[u8]) -> String {
         self.carried.extend_from_slice(bytes);
         let mut text = String::new();
@@ -154,5 +184,22 @@ mod tests {
         history.add("x".repeat(KEEPS));
         assert!(matches!(history.since(1), Since::Gone));
         assert_eq!(history.place().at, 3);
+    }
+
+    #[test]
+    fn a_history_written_down_goes_on_where_it_was() {
+        let mut history = History::default();
+        history.add("one ".to_owned());
+        history.add("two".to_owned());
+        let drawn = history.place();
+        let mut again: History =
+            serde_json::from_slice(&serde_json::to_vec(&history).unwrap()).unwrap();
+        assert_eq!(
+            (again.after(drawn), again.all()),
+            (Some(2), "one two".to_owned())
+        );
+        // What it took is counted: the oldest still go first.
+        again.add("x".repeat(KEEPS - 4));
+        assert_eq!(again.all().len(), 3 + KEEPS - 4);
     }
 }

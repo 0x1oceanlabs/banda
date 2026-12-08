@@ -42,4 +42,36 @@ pub trait PtyControl: Send + Sync {
     /// The process in front, which what is typed reaches: on Unix the
     /// leader of the terminal's foreground process group.
     fn front(&self) -> Option<u32>;
+
+    /// Leaves `meta` with the terminal, for the engine after this one,
+    /// where the terminal outlives the engine (ADR 0175, decision 5); it
+    /// replaces what was left before. Unsupported where it does not.
+    fn keep(&self, _meta: &str) -> io::Result<()> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+}
+
+/// A terminal that outlived the engine before this one, as its holder
+/// kept it (ADR 0175): what that engine left with it, how to hold it, and
+/// the last of what it printed.
+pub struct KeptTerminal {
+    /// What the engine before left with it ([`PtyControl::keep`]).
+    pub meta: String,
+    pub size: PtySize,
+    pub started: crate::Started,
+    pub pty: Pty,
+    /// What it printed last, up to 1 MiB, before what `pty` reads.
+    pub tail: Vec<u8>,
+    /// How many bytes it printed in all, of which `tail` is the last: an
+    /// engine that read so many takes only the rest.
+    pub printed: u64,
+}
+
+impl fmt::Debug for KeptTerminal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        (f.debug_struct("KeptTerminal"))
+            .field("size", &self.size)
+            .field("printed", &self.printed)
+            .finish_non_exhaustive()
+    }
 }

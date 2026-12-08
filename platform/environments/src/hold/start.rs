@@ -2,7 +2,8 @@
 //! systemd user unit of its own where the user manager answers, so the
 //! engine's unit stopping does not stop it; else in a session of its own.
 
-use super::{Holder, Kept};
+use super::Holder;
+use banda_kernel::KeptTerminal;
 use std::io;
 use std::path::Path;
 use std::process::Stdio;
@@ -27,7 +28,7 @@ pub async fn start(
     banda: &Path,
     socket: &Path,
     unit: Option<&str>,
-) -> io::Result<(Holder, Vec<Kept>)> {
+) -> io::Result<(Holder, Vec<KeptTerminal>)> {
     // A Unix socket's path is short: said here, not as a holder that
     // never listens.
     if socket.as_os_str().len() > LONGEST {
@@ -62,7 +63,7 @@ pub async fn start(
 
 /// [`Holder::connect`], for a holder that answers: one that listens and
 /// says nothing, as one stopped, is no holder.
-async fn met(socket: &Path) -> io::Result<(Holder, Vec<Kept>)> {
+async fn met(socket: &Path) -> io::Result<(Holder, Vec<KeptTerminal>)> {
     (tokio::time::timeout(ANSWERS_WITHIN, Holder::connect(socket)).await)
         .unwrap_or_else(|_| Err(io::Error::other("the holder does not answer")))
 }

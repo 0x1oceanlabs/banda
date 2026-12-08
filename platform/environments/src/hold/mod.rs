@@ -7,14 +7,17 @@
 //!
 //! - [`serve`] is the holder, which `banda hold` runs.
 //! - [`Holder`] is the engine's side: it owns the holder, starts a
-//!   program there, and meets what the last engine left ([`Kept`]).
+//!   program there, and meets what the last engine left (`KeptTerminal`).
 //! - [`start`] owns the holder for an engine, starting one apart from it
 //!   where none listens.
 //! - `wire.rs` is their private protocol.
 //!
-//! Until an engine hands its terminals over as it restarts (the ADR's
-//! steps 2 and 3), only a handover keeps them: a holder whose owner went
-//! with none ends, and its terminals hang up, as they did with the engine.
+//! Only a handover keeps them: an engine that stops to restart leaves a
+//! record with each terminal (`PtyControl::keep`) and says so
+//! ([`Holder::handover`]), and the next one meets each terminal with that
+//! record, once, and how many bytes it printed in all. A holder whose owner went with none
+//! ends, and its terminals hang up, as they did with the engine; so does
+//! one whose owner handed over and no next came in a minute.
 //!
 //! Unix's only: Windows' terminals come with ADR 0090's step 7.
 
@@ -23,7 +26,7 @@ mod server;
 mod start;
 mod wire;
 
-pub use client::{Holder, Kept};
+pub use client::Holder;
 pub use server::serve;
 pub use start::start;
 pub use wire::Left;

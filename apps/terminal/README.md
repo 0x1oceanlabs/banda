@@ -19,15 +19,27 @@ the same PR.
   `banda hold`, a process apart from the engine, which the engine starts
   and owns (`platform/environments`' `hold`). The App asks for a PTY as
   before and says its program is to outlive the engine
-  (`Program::outliving`); a Harness's sign-in does not, and stays the
-  engine's child. Until a restart hands its terminals over (the ADR's
-  steps 2 and 3), a holder whose engine went ends with its terminals, so a
-  terminal still ends with the engine. Where no holder starts, the PTY is
-  the engine's own.
+  (`Program::outliving`); a Harness's sign-in does not, and
+  stays the engine's child. Where no holder starts, the PTY is the
+  engine's own.
+- **A restart hands each terminal over** (ADR 0175, decision 5; Linux):
+  an engine that stops for an update or Restart now leaves each open
+  terminal whose program runs a record with it in the holder
+  (`handover.rs`: its history with its run and numbers, how many bytes of
+  output that holds, its size, title, marks and calls;
+  `PtyControl::keep`), and tells its holder. The next engine takes each up as its Project opens, before it
+  listens: what the holder kept after the bytes the record holds goes on
+  the history, so a window that drew the terminal hears only what it
+  missed. One that printed more
+  meanwhile than the holder keeps is drawn again from its tail, in a new
+  run. A terminal whose program ended, and one in a Project that did
+  not open, is not taken up. A stop that is no restart (`banda stop`,
+  Quit) and a crash still end the terminals, as an engine with none to
+  take over in a minute does.
 - **What it printed stays in memory**, the newest 2 MB, never in the log: a
-  screen repaints megabytes, and the program ends with the engine anyway.
-  The bytes become text as they come, a character split between reads
-  whole.
+  screen repaints megabytes. A restart leaves it in the holder's memory,
+  for the next engine alone. The bytes become text as they come, a
+  character split between reads whole.
 - **A window watches it through a stream** (`terminal.watch`): the screen
   so far first, then what it prints and the size a window gives it, then
   how it ended. Every window that opens it sees the same screen, and a

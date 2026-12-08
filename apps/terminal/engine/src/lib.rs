@@ -22,6 +22,10 @@ pub mod settings;
 #[cfg(unix)]
 mod front;
 #[cfg(unix)]
+mod handover;
+#[cfg(unix)]
+pub use handover::Handover;
+#[cfg(unix)]
 mod history;
 #[cfg(unix)]
 mod marks;
@@ -105,6 +109,10 @@ pub struct Terminals {
     config: Option<PathBuf>,
     /// Banda's shell integration, once its files are written.
     integration: Option<shell::Integration>,
+    /// The terminals the engine before handed over, and how this one
+    /// hands its own to the next (ADR 0175, decision 5).
+    #[cfg(unix)]
+    handover: Option<Handover>,
 }
 
 impl Terminals {
@@ -128,6 +136,15 @@ impl Terminals {
                 }
             });
         }
+        self
+    }
+
+    /// Takes up, as each Project opens, the terminals `handover` brings
+    /// from the engine before, and gives it the open ones for the next.
+    #[cfg(unix)]
+    pub fn handed_by(mut self, handover: Handover) -> Self {
+        handover.given(self.open.clone());
+        self.handover = Some(handover);
         self
     }
 
@@ -367,6 +384,26 @@ impl Module for Terminals {
 
     async fn stream(&self, call: Call, method: &str, params: Value) -> Result<Stream, Refusal> {
         self.dispatch_stream(call, method, params).await
+    }
+
+    /// The Project's terminals the engine before handed over run on here.
+    #[cfg(unix)]
+    async fn opened(&self, project: ModuleProject) -> Result<(), banda_kernel::Error> {
+        let Some(handover) = &self.handover else {
+            return Ok(());
+        };
+        let handed = handover.take(project.id());
+        if handed.is_empty() {
+            return Ok(());
+        }
+        let mut open = self.open.lock().unwrap();
+        for (record, adopt) in handed {
+            let id = record.terminal;
+            open.insert(id, Terminal::adopt(record, adopt, self.fronts.clone()));
+        }
+        drop(open);
+        self.fronts.send_replace(());
+        Ok(())
     }
 
     async fn can_move(&self, project: ModuleProject) -> Result<(), Refusal> {

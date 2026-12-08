@@ -5,11 +5,11 @@
 //! its own.
 
 use super::wire::{self, Frame, Hello, Kind, Left, Spawn, Spawned, VERSION, Welcome};
-use banda_kernel::{Program, Pty, PtyControl, PtySize, Started};
+use banda_kernel::{KeptTerminal, Program, Pty, PtyControl, PtySize, Started};
 use std::collections::HashMap;
 use std::io;
 use std::os::unix::process::ExitStatusExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::pin::Pin;
 use std::process::ExitStatus;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -25,33 +25,13 @@ const SPAWN_WAITS: Duration = Duration::from_secs(5);
 
 /// The holder, as its owner holds it.
 pub struct Holder {
-    socket: PathBuf,
+    socket: Arc<Path>,
     to: mpsc::UnboundedSender<Frame>,
     /// None once the holder is heard no more: it went, or another engine
     /// owns it.
     routes: Arc<Mutex<Option<Routes>>>,
     next: AtomicU32,
     left: Left,
-}
-
-/// A terminal the holder kept from an engine before this one: what it was
-/// started with, how to hold it, and the last of what it printed.
-pub struct Kept {
-    /// What its engine kept with it, as it started it.
-    pub meta: String,
-    pub size: PtySize,
-    pub started: Started,
-    pub pty: Pty,
-    /// What it printed last, up to 1 MiB, before what `pty` reads.
-    pub tail: Vec<u8>,
-}
-
-impl std::fmt::Debug for Kept {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Kept")
-            .field("meta", &self.meta)
-            .finish_non_exhaustive()
-    }
 }
 
 impl std::fmt::Debug for Holder {
@@ -116,7 +96,7 @@ fn locked(routes: &Mutex<Option<Routes>>) -> MutexGuard<'_, Option<Routes>> {
 impl Holder {
     /// Owns the holder on `socket`, with the terminals it kept from the
     /// last owner.
-    pub async fn connect(socket: &Path) -> io::Result<(Holder, Vec<Kept>)> {
+    pub async fn connect(socket: &Path) -> io::Result<(Holder, Vec<KeptTerminal>)> {
         let stream = UnixStream::connect(socket).await?;
         let (from, mut to) = stream.into_split();
         let mut from = BufReader::new(from);
@@ -134,7 +114,9 @@ impl Holder {
         let routes = Arc::new(Mutex::new(Some(Routes::new())));
         let mut kept = Vec::new();
         let mut next = 1;
+        let socket: Arc<Path> = socket.into();
         for held in welcome.terminals {
+            let meta = wire::read(&mut from).await?.ok_or_else(gone)?;
             let tail = wire::read(&mut from).await?.ok_or_else(gone)?;
             let (mut route, reads, waits) = Route::new();
             route.front.store(held.front, Ordering::Relaxed);
@@ -149,13 +131,14 @@ impl Holder {
                 cols: held.cols,
             };
             let front = route.front.clone();
-            let pty = pty_of(held.terminal, reads, &sender, front, &routes);
-            kept.push(Kept {
-                meta: held.meta,
+            let pty = pty_of(held.terminal, reads, &sender, front, &routes, &socket);
+            kept.push(KeptTerminal {
+                meta: String::from_utf8_lossy(&meta.payload).into_owned(),
                 size,
                 started: Started::held(held.pid, waits),
                 pty,
                 tail: tail.payload,
+                printed: held.printed,
             });
             next = next.max(held.terminal + 1);
             if !route.done(held.terminal, &sender)
@@ -167,7 +150,7 @@ impl Holder {
         tokio::spawn(wire::write_each(to, frames));
         tokio::spawn(hear(from, routes.clone(), sender.clone()));
         let holder = Holder {
-            socket: socket.to_path_buf(),
+            socket,
             to: sender,
             routes,
             next: AtomicU32::new(next),
@@ -214,14 +197,19 @@ impl Holder {
         };
         let spawned = spawned.inspect_err(|_| forget(&self.routes, terminal))?;
         front.store(spawned.front, Ordering::Relaxed);
-        let pty = pty_of(terminal, reads, &self.to, front, &self.routes);
+        let pty = pty_of(terminal, reads, &self.to, front, &self.routes, &self.socket);
         Ok((Started::held(spawned.pid, waits), pty))
     }
 
-    /// Tells the holder this engine stops on purpose: the next one meets
-    /// [`Left::Handover`].
-    pub fn handover(&self) {
-        let _ = self.to.send(Frame::new(Kind::Handover, 0, Vec::new()));
+    /// Tells the holder this engine stops on purpose, and returns once it
+    /// heard: the next engine meets [`Left::Handover`], and each terminal
+    /// as it was.
+    pub fn handover(&self) -> io::Result<()> {
+        let answer = ask(&self.socket, &Frame::new(Kind::Handover, 0, Vec::new()))?;
+        match answer.kind {
+            Kind::Handover => Ok(()),
+            _ => Err(io::Error::other("the holder did not hear the handover")),
+        }
     }
 
     /// Tells the holder to take no new terminal and end once its last one
@@ -281,6 +269,7 @@ fn pty_of(
     to: &mpsc::UnboundedSender<Frame>,
     front: Arc<AtomicU32>,
     routes: &Arc<Mutex<Option<Routes>>>,
+    socket: &Arc<Path>,
 ) -> Pty {
     Pty {
         output: Box::new(Output {
@@ -299,6 +288,7 @@ fn pty_of(
             terminal,
             to: to.clone(),
             front,
+            socket: socket.clone(),
         }),
     }
 }
@@ -445,6 +435,7 @@ struct Control {
     terminal: u32,
     to: mpsc::UnboundedSender<Frame>,
     front: Arc<AtomicU32>,
+    socket: Arc<Path>,
 }
 
 impl PtyControl for Control {
@@ -459,5 +450,15 @@ impl PtyControl for Control {
 
     fn front(&self) -> Option<u32> {
         Some(self.front.load(Ordering::Relaxed)).filter(|front| *front != 0)
+    }
+
+    /// Asked on a connection of its own, and returns once the holder
+    /// heard: before the engine hands over ([`Holder::handover`]).
+    fn keep(&self, meta: &str) -> io::Result<()> {
+        let asked = Frame::new(Kind::Keep, self.terminal, meta.as_bytes().to_vec());
+        match ask(&self.socket, &asked)?.kind {
+            Kind::Keep => Ok(()),
+            _ => Err(io::Error::other("the holder did not keep it")),
+        }
     }
 }

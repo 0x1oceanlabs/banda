@@ -113,7 +113,7 @@ pub use project::{Committed, ModuleProject, Project, Tally, WeakModuleProject};
 pub use projects::{
     PROJECT_CHANGED, ProjectChange, ProjectChanged, ProjectList, WORDS_MOST, words,
 };
-pub use pty::{Pty, PtyControl, PtySize};
+pub use pty::{KeptTerminal, Pty, PtyControl, PtySize};
 pub use reach::Reach;
 pub use registry::{Registry, TurnedOff};
 pub use router::{NO_COPY, takes_copy};

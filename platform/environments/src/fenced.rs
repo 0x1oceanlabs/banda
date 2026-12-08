@@ -163,8 +163,8 @@ impl Fenced {
     /// outlives this engine (ADR 0175, decision 2).
     #[cfg(unix)]
     #[must_use]
-    pub fn held(mut self, holder: crate::hold::Holder) -> Self {
-        self.holder = Some(Arc::new(holder));
+    pub fn held(mut self, holder: Arc<crate::hold::Holder>) -> Self {
+        self.holder = Some(holder);
         self
     }
 

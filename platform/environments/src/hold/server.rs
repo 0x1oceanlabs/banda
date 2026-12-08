@@ -34,6 +34,10 @@ const LOOKS_AFTER: [std::time::Duration; 2] = [
     std::time::Duration::from_millis(800),
 ];
 
+/// How long a holder its engine handed over waits for the next one: then
+/// it ends, as after a crash, and its terminals with it.
+const HANDOVER_WAITS: std::time::Duration = std::time::Duration::from_secs(60);
+
 /// How much a terminal's reader takes at once.
 const CHUNK: usize = 16 << 10;
 
@@ -102,6 +106,9 @@ struct State {
     owner: Option<Owner>,
     left: Option<Left>,
     draining: bool,
+    /// Since when its engine, which handed over, is gone, while no next
+    /// one came.
+    handed: Option<tokio::time::Instant>,
 }
 
 /// The engine that owns the holder now, by what goes to it; one owner is
@@ -163,6 +170,8 @@ struct Terminal {
     stop: oneshot::Sender<()>,
     reaping: tokio::task::JoinHandle<()>,
     tail: VecDeque<u8>,
+    /// How many bytes it printed in all: its tail is the last of them.
+    printed: u64,
     front: u32,
     ended: Option<i32>,
     closed: bool,
@@ -193,6 +202,41 @@ impl Holder {
         };
         match first.kind {
             Kind::Hello => self.own(stream, first).await,
+            // Each said on a connection of its own, and answered, so the
+            // engine knows it was heard before it ends; heard only while
+            // an engine owns the holder and it does not drain.
+            Kind::Handover => {
+                let heard = {
+                    let mut state = self.state();
+                    let heard = state.owner.is_some() && !state.draining;
+                    if heard {
+                        state.left = Some(Left::Handover);
+                    }
+                    heard
+                };
+                if heard {
+                    let answer = Frame::new(Kind::Handover, 0, Vec::new());
+                    let _ = wire::write(&mut stream, &answer).await;
+                }
+            }
+            Kind::Keep => {
+                let heard = {
+                    let mut state = self.state();
+                    let owned = state.owner.is_some() && !state.draining;
+                    let meta = String::from_utf8(first.payload).ok();
+                    match (state.terminals.get_mut(&first.terminal), meta) {
+                        (Some(it), Some(meta)) if owned => {
+                            it.meta = meta;
+                            true
+                        }
+                        _ => false,
+                    }
+                };
+                if heard {
+                    let answer = Frame::new(Kind::Keep, first.terminal, Vec::new());
+                    let _ = wire::write(&mut stream, &answer).await;
+                }
+            }
             Kind::Spawn => {
                 let answer = self.spawn(&first).unwrap_or_else(|error| {
                     Frame::new(
@@ -241,7 +285,8 @@ impl Holder {
                 last.room.close();
             }
             let left = state.left.replace(Left::Crash).unwrap_or(Left::None);
-            welcome(&state, left, &owner);
+            state.handed = None;
+            welcome(&mut state, left, &owner);
         }
         let writing = tokio::spawn(wire::write_each(to, frames));
         while let Ok(Some(frame)) = wire::read(&mut from).await {
@@ -254,9 +299,26 @@ impl Holder {
         let mut state = self.state();
         if state.owner.as_ref().is_some_and(|owner| owner.is(&room)) {
             state.owner = None;
+            if state.left == Some(Left::Handover) {
+                let since = tokio::time::Instant::now();
+                state.handed = Some(since);
+                tokio::spawn(self.clone().wait_for_next(since));
+            }
         }
         drop(state);
         self.idle.notify_one();
+    }
+
+    /// Ends as after a crash once the engine that handed over at `since`
+    /// has no next one in [`HANDOVER_WAITS`]: an update that failed.
+    async fn wait_for_next(self: Arc<Self>, since: tokio::time::Instant) {
+        tokio::time::sleep(HANDOVER_WAITS).await;
+        let mut state = self.state();
+        if state.handed == Some(since) {
+            state.left = Some(Left::Crash);
+            drop(state);
+            self.idle.notify_one();
+        }
     }
 
     /// Does what the owner of `room` said; false once it should be heard
@@ -300,7 +362,6 @@ impl Holder {
                 drop(state);
                 self.idle.notify_one();
             }
-            Kind::Handover => state.left = Some(Left::Handover),
             _ => {}
         }
         true
@@ -351,6 +412,7 @@ impl Holder {
                 typed,
                 control,
                 tail: VecDeque::new(),
+                printed: 0,
                 front,
                 ended: None,
                 closed: false,
@@ -412,6 +474,7 @@ impl Holder {
                 return;
             };
             it.tail.extend(&bytes);
+            it.printed += bytes.len() as u64;
             let over = it.tail.len().saturating_sub(TAIL);
             it.tail.drain(..over);
             if let Some(owner) = owner {
@@ -497,20 +560,20 @@ impl Holder {
 
 /// Tells a new `owner` how the last one `left` and what the holder holds,
 /// with each terminal's tail.
-fn welcome(state: &State, left: Left, owner: &Owner) {
-    let mut terminals: Vec<_> = state.terminals.iter().collect();
+fn welcome(state: &mut State, left: Left, owner: &Owner) {
+    let mut terminals: Vec<_> = state.terminals.iter_mut().collect();
     terminals.sort_by_key(|(terminal, _)| **terminal);
     let held = terminals
         .iter()
         .map(|(terminal, it)| Held {
             terminal: **terminal,
             pid: it.pid,
-            meta: it.meta.clone(),
             rows: it.size.rows,
             cols: it.size.cols,
             ended: it.ended,
             closed: it.closed,
             front: it.front,
+            printed: it.printed,
         })
         .collect();
     let welcome = Welcome {
@@ -519,7 +582,10 @@ fn welcome(state: &State, left: Left, owner: &Owner) {
         terminals: held,
     };
     owner.send(Frame::json(Kind::Welcome, 0, &welcome));
+    // What the last engine left is for the next one alone.
     for (terminal, it) in terminals {
+        let meta = std::mem::take(&mut it.meta).into_bytes();
+        owner.send(Frame::new(Kind::Meta, *terminal, meta));
         let (first, then) = it.tail.as_slices();
         let tail = [first, then].concat();
         owner.send(Frame::new(Kind::Tail, *terminal, tail));
