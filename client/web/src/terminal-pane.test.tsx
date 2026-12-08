@@ -20,6 +20,7 @@ type TerminalArgs = {
   shell: boolean
   done: null
   typed?: string | null
+  boot?: string
 }
 
 const terminalPane = modules
@@ -273,6 +274,65 @@ test("a shell gone under another boot of its engine says Ended, starts nothing b
   expect(opens()).toBe(2)
   await act(async () => streams[1]!.hear(SCREEN))
   expect(element.textContent).not.toContain("Ended")
+})
+
+test("a shell's Pane keeps the boot its screen came under", async () => {
+  const { session, streams } = engine(() => Promise.resolve(null))
+  const { updated } = await mount(session, NEW)
+  await act(async () => streams[0]!.hear(SCREEN))
+  expect(updated.at(-1)?.boot).toBe("b1")
+})
+
+test("the boot a Pane keeps is not what makes it that Pane: keeping it closes no shell", () => {
+  const kept = { ...NEW, terminal: "kept" }
+  expect(terminalPane.identity?.({ ...kept, boot: "b1" })).toEqual(
+    terminalPane.identity?.(kept)
+  )
+})
+
+test("a Pane restored after Banda quit says its shell ended with Banda, and opens nothing by itself (#1477)", async () => {
+  const { session, calls, streams } = engine(() => Promise.resolve(null))
+  restarted(session)
+  const { element } = await mount(session, {
+    ...NEW,
+    terminal: "kept",
+    boot: "b1",
+  })
+  await act(async () =>
+    streams[0]!.end({ code: "not_found", message: "No such terminal." })
+  )
+  await settle()
+  expect(calls.some(({ method }) => method === "terminal.open")).toBe(false)
+  expect(element.textContent).toContain("Its shell ended with Banda")
+})
+
+test("a program's Pane keeps no boot: only a shell says it ended with Banda", async () => {
+  const { session, streams } = engine(() => Promise.resolve(null))
+  const { updated } = await mount(session, {
+    ...NEW,
+    terminal: "kept",
+    shell: false,
+  })
+  await act(async () => streams[0]!.hear(SCREEN))
+  expect(updated.some((args) => args.boot !== undefined)).toBe(false)
+})
+
+test("a Pane restored under the boot it kept finds its shell, and starts one only where it is gone", async () => {
+  const { session, calls, streams } = engine(() => Promise.resolve(null))
+  const { element } = await mount(session, {
+    ...NEW,
+    terminal: "kept",
+    boot: "b1",
+  })
+  const opens = () =>
+    calls.filter(({ method }) => method === "terminal.open").length
+  expect(opens()).toBe(0)
+  await act(async () =>
+    streams[0]!.end({ code: "not_found", message: "No such terminal." })
+  )
+  await settle()
+  expect(opens()).toBe(1)
+  expect(element.textContent).not.toContain("ended with Banda")
 })
 
 test("on this machine it says only that its shell ended with Banda", async () => {
