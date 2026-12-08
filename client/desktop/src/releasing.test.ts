@@ -79,9 +79,19 @@ test("the release workflow publishes only a Dev, which Banda Dev's pack alone ma
   // Both apps are packed (ADR 0092, step 5b), and Banda's files are only
   // added to the release Banda Dev's Linux pack made.
   expect(workflow.match(/node scripts\/release\.mjs (?!add )/g)).toHaveLength(1)
-  expect(workflow).toContain(
-    "if: needs.which.outputs.publish == 'true' && matrix.app == 'dev'\n"
-  )
+  expect(workflow).toContain("name: banda-linux-dev-${{ github.run_number }}\n")
+  // The packs run the packed commit's own scripts, a PR's too, so only
+  // the publish jobs may write (#348).
+  const jobs = workflow
+    .slice(workflow.indexOf("\njobs:\n"))
+    .split(/^ {2}(?=[\w-]+:\n)/m)
+    .slice(1)
+  for (const job of jobs.filter((job) => /scripts\/release\.mjs/.test(job))) {
+    expect(job).toMatch(/^[\w-]+-publish:/)
+  }
+  for (const job of jobs.filter((job) => /contents: write/.test(job))) {
+    expect(job).toMatch(/^[\w-]+-publish:/)
+  }
   expect(workflow).not.toMatch(
     /\bgit (tag|describe)\b|GITHUB_REF_NAME|github\.ref_name|refs\/tags|fetch-tags/
   )

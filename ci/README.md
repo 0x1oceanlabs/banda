@@ -254,7 +254,9 @@ nothing, so a tag pushed by hand ships nothing (ADR 0092, step 2).
 Each run of `release.yml` packs Banda Dev and Banda from the one commit,
 at the one version, in pack jobs side by side (ADR 0092, decision 8 and
 step 5b): six packs, each app in `client/desktop/dist/<channel>/`. Banda
-Dev's Linux files make the release, as before; `publish (Banda)` adds
+Dev's Linux files make the release, in `publish (Linux)`. Only the
+publish jobs may write: a pack runs the packed commit's own scripts, a
+PR's too, with a token that reads (#348). Then `publish (Banda)` adds
 Banda's files of all three systems once every pack has passed. A release
 then holds `banda-dev-<version>-…` with `dev-linux.yml`, `dev-mac.yml`,
 `dev.yml` and `dev-engine-<os>.yml`, and `banda-<version>-…` with
