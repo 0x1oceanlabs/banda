@@ -4,7 +4,10 @@
 (`rust ts` in one job, as `ts` reads the checkpoints `rust` writes, and
 `window` in nine shards: six for most of its specs, three for those
 that start arc, a second engine, whose tests are slow) on GitHub's own `ubuntu-24.04` runners, free for
-a public repository. One status, `ci`, sums them up. A PR that changes
+a public repository. Each shard takes its tests by their times, which
+`ci/window-times.tsv` keeps: Playwright's own shards count tests, and one
+took twice another's time. A new test counts 5 seconds until
+`ci/window-times.sh <run>` writes the file again from a green run. One status, `ci`, sums them up. A PR that changes
 only Markdown or `docs/` passes it without running them.
 
 `site`, `scripts/check.sh site`, checks banda.so (ADR 0128): the format

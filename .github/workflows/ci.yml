@@ -94,9 +94,9 @@ jobs:
         # ts reads the checkpoints rust's tests write, so they share a job.
         # The window's tests start the app one at a time, some 40 minutes
         # of them: the specs with arc, a second engine, are slow, and
-        # Playwright's shards count tests, so they have shards of their
-        # own (scripts/check.sh's BANDA_E2E_SPECS). Each shard is some
-        # 5 minutes.
+        # they have shards of their own (scripts/check.sh's
+        # BANDA_E2E_SPECS). Each shard takes its part by the tests' times
+        # (ci/window-times.tsv), some 5.5 minutes of tests.
         include:
           - parts: rust ts
           - { parts: window, specs: rest, shard: 1/6 }
