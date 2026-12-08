@@ -671,7 +671,6 @@ mod keys_in_force {
 mod every_key {
     use super::*;
     use crate::whole::WHOLE;
-    use serde_json::Value;
 
     /// The keys that may have no value when the file does not say one,
     /// each for its reason. Any other key of a schema shows in the
@@ -717,47 +716,20 @@ mod every_key {
                 || other(".spring.", ".easing.") == Some(true))
     }
 
-    /// Each leaf key of a schema, dotted, through `$ref`s. A table of any
-    /// keys, as `binds` or `colors`, is none of them: its keys are the
-    /// Person's.
-    fn leaves(schema: &Value, defs: &Value, prefix: &str, out: &mut Vec<String>) {
-        let schema = match schema.get("$ref").and_then(Value::as_str) {
-            Some(path) => &defs[path.trim_start_matches("#/$defs/")],
-            None => schema,
-        };
-        if let Some(properties) = schema.get("properties").and_then(Value::as_object) {
-            for (name, value) in properties {
-                let key = if prefix.is_empty() {
-                    name.clone()
-                } else {
-                    format!("{prefix}.{name}")
-                };
-                leaves(value, defs, &key, out);
-            }
-        } else if !schema
-            .get("additionalProperties")
-            .is_some_and(Value::is_object)
-        {
-            out.push(prefix.to_owned());
-        }
-    }
-
     #[test]
     fn every_key_of_a_schema_has_a_value_and_where_it_comes_from() {
         let folder = tempfile::tempdir().unwrap();
-        let also = WHOLE.also();
         let look = WHOLE.look(&Places::at(folder.path())).look;
         let mut named = Vec::new();
-        // The look's files and the modules' it resolves; one it only
-        // checks, as the Harness list, has lists of tables that are no
-        // keys, and its keys are its schema's (banda_look's file tests).
-        let resolved = also.iter().filter(|file| file.resolves());
-        for file in banda_look::FILES.iter().chain(resolved) {
+        // A file with lists of tables that are no keys, as the Harness
+        // list, has its keys by its schema (banda_look's file tests).
+        for file in WHOLE.files().filter(|file| !file.lists()) {
             let name = file.name;
             let keyed = &look.settings[name];
-            let schema = serde_json::to_value(file.schema()).unwrap();
-            let mut keys = Vec::new();
-            leaves(&schema, &schema["$defs"], "", &mut keys);
+            let keys: Vec<_> = (file.keys().into_iter())
+                .filter(|key| !key.mapped)
+                .map(|key| key.path.join("."))
+                .collect();
             named.extend(keys.iter().map(|key| format!("{name}:{key}")));
             let missing: Vec<_> = keys
                 .iter()

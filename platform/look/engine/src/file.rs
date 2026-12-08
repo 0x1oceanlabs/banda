@@ -14,7 +14,7 @@
 
 use crate::Places;
 use crate::Problem;
-use crate::keyed::{self, Keyed, Layer};
+use crate::keyed::{self, Keyed, Layer, Retired};
 use schemars::generate::SchemaSettings;
 use schemars::transform::RecursiveTransform;
 use schemars::{JsonSchema, Schema};
@@ -203,9 +203,22 @@ impl SettingsFile {
         (self.check)(path, text)
     }
 
-    /// Whether the look resolves it into a value: a [`OneFile`] does.
-    pub fn resolves(&self) -> bool {
-        self.resolve.is_some()
+    /// Whether it has lists of tables, as the Harness list's
+    /// `[[harness]]`: their entries are no keys, so the file is given as
+    /// written.
+    pub fn lists(&self) -> bool {
+        self.keys().iter().any(|key| key.listed)
+    }
+
+    /// Each key of its schema that holds one value, by its path, with its
+    /// `default` if it says one, and each list of tables, marked
+    /// [`SchemaKey::listed`]. A table that takes the Person's own keys, as
+    /// `binds`, is none: its keys are the Person's.
+    pub fn keys(&self) -> Vec<SchemaKey> {
+        let schema = (self.schema)().to_value();
+        let mut keys = Vec::new();
+        schema_keys(&schema, &schema, &mut Vec::new(), &mut keys);
+        keys
     }
 
     /// The file on this machine, watched there or not: a [`OneFile`]'s
@@ -277,9 +290,6 @@ impl SettingsFile {
     /// tables, as the file says it, else its schema's `default`. The check
     /// says what is wrong; a key is shown as written.
     fn keyed_by_schema(&self, path: &Path, text: Option<&str>) -> Keyed {
-        let schema = (self.schema)().to_value();
-        let mut leaves = Vec::new();
-        schema_leaves(&schema, &schema, &mut Vec::new(), &mut leaves);
         let said = match text.map(toml::from_str::<toml::Table>) {
             None => Value::Null,
             Some(Ok(table)) => serde_json::to_value(table).unwrap_or_default(),
@@ -288,7 +298,10 @@ impl SettingsFile {
             Some(Err(_)) => return Keyed::new(),
         };
         let (mut defaults, mut mine, mut merged) = (Value::Null, Value::Null, Value::Null);
-        for (at, default) in leaves {
+        for SchemaKey {
+            path: at, default, ..
+        } in self.keys().into_iter().filter(|key| !key.listed)
+        {
             // A table where one value goes is the check's to name.
             let found = at.iter().try_fold(&said, |value, name| value.get(name));
             let found = found.filter(|value| !value.is_object());
@@ -341,13 +354,18 @@ pub trait OneFile: Default + Serialize + DeserializeOwned + JsonSchema {
     /// What TOML alone does not check: a value that is wrong is named in
     /// `problems` and taken out.
     fn check(&mut self, _path: &Path, _text: &str, _problems: &mut Vec<Problem>) {}
+    /// The keys it reads no more: a file that still says one is told so,
+    /// and the rest of it holds.
+    const RETIRED: &'static [Retired] = &[];
 }
 
 /// Reads `text`, the file at `path`, as a `T`, as [`crate::read`] reads a
-/// file, then checks it: a wrong key is named in `problems` and left
-/// out, and the rest still reads. The engine reads a module's file so too.
+/// file, then checks it: a wrong key, or one it reads no more, is named
+/// in `problems` and left out, and the rest still reads. The engine reads
+/// a module's file so too.
 pub fn read<T: OneFile>(path: &Path, text: &str, problems: &mut Vec<Problem>) -> Option<T> {
-    let mut settings: T = crate::read(path, text, problems)?;
+    let kept = crate::say_retired(path, text, T::RETIRED, problems);
+    let mut settings: T = crate::read(path, &kept, problems)?;
     settings.check(path, text, problems);
     Some(settings)
 }
@@ -486,15 +504,23 @@ fn says_nothing(value: &Value) -> bool {
     }
 }
 
-/// Each key of `at`, a schema whose `$defs` are `root`'s, that is one
-/// value, by its path, with its `default` if it says one. A list of
-/// tables is not one.
-fn schema_leaves(
-    root: &Value,
-    at: &Value,
-    path: &mut Vec<String>,
-    leaves: &mut Vec<(Vec<String>, Option<Value>)>,
-) {
+/// A key of a file's schema: one value, or a list of tables.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SchemaKey {
+    /// Its parts: `["limits", "warn"]`.
+    pub path: Vec<String>,
+    /// Its schema's `default`, if it says one.
+    pub default: Option<Value>,
+    /// A list of tables, whose entries are no keys.
+    pub listed: bool,
+    /// A table of the Person's own keys (`binds`, `sites`): one value as
+    /// a whole, whose keys its schema does not name.
+    pub mapped: bool,
+}
+
+/// Each key of `at`, a schema whose `$defs` are `root`'s, as
+/// [`SettingsFile::keys`] gives them.
+fn schema_keys(root: &Value, at: &Value, path: &mut Vec<String>, keys: &mut Vec<SchemaKey>) {
     let Some(properties) = at.get("properties").and_then(Value::as_object) else {
         return;
     };
@@ -502,13 +528,18 @@ fn schema_leaves(
         let resolved = defined(root, property);
         path.push(name.clone());
         if resolved.get("properties").is_some() {
-            schema_leaves(root, resolved, path, leaves);
-        } else if !resolved
-            .get("items")
-            .is_some_and(|items| defined(root, items).get("properties").is_some())
-        {
+            schema_keys(root, resolved, path, keys);
+        } else {
+            let listed = (resolved.get("items"))
+                .is_some_and(|items| defined(root, items).get("properties").is_some());
+            let mapped = (resolved.get("additionalProperties")).is_some_and(Value::is_object);
             let default = property.get("default").or_else(|| resolved.get("default"));
-            leaves.push((path.clone(), default.cloned()));
+            keys.push(SchemaKey {
+                path: path.clone(),
+                default: default.cloned(),
+                listed,
+                mapped,
+            });
         }
         path.pop();
     }

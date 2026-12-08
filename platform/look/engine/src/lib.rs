@@ -509,12 +509,7 @@ pub const FILES: [SettingsFile; 3] = [
         |path, text| checked(|problems| read_settings(path, text, problems)),
     )
     .class(Class::Device, &[("notify", Class::Shared)]),
-    SettingsFile::new::<sidebar::SidebarSettings>(
-        "sidebar.toml",
-        || sidebar::TEMPLATE.to_owned(),
-        |path, text| checked(|problems| sidebar::read_sidebar(path, text, problems)),
-    )
-    .class(Class::Shared, &[]),
+    SettingsFile::of::<sidebar::SidebarSettings>().class(Class::Shared, &[]),
     SettingsFile::new::<keys::KeysSettings>(
         "keys.toml",
         || keys::TEMPLATE.to_owned(),
@@ -1231,6 +1226,28 @@ fn vars(all: &Settings) -> BTreeMap<String, String> {
         }
     }
     vars
+}
+
+/// The file `file` on this machine alone, one of the look's [`FILES`] or
+/// another: each of its keys, and what is wrong. `look.toml` lies over
+/// its theme, so it is the look resolved, and what is wrong is anywhere
+/// the look reads; `keys.toml` takes the manifests' actions.
+pub fn resolve_file(
+    places: &Places,
+    file: &SettingsFile,
+    manifests: &keys::Manifests,
+) -> (keyed::Keyed, Vec<Problem>) {
+    let mut problems = Vec::new();
+    let keyed = match file.name {
+        "look.toml" => {
+            let mut look = resolve(places, &|| None, &[], manifests).look;
+            problems = look.problems;
+            look.settings.remove(file.name).unwrap_or_default()
+        }
+        "keys.toml" => keys::resolve(places, manifests, &mut problems, &mut Vec::new()).1,
+        _ => file.resolve(places, &mut problems, &mut Vec::new()).1,
+    };
+    (keyed, problems)
 }
 
 /// Prints the look, then again each time a file it reads, or one in

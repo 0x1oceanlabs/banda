@@ -8,7 +8,8 @@
 
 use crate::Places;
 use crate::Problem;
-use crate::keyed::{self, Keyed, Layer, Retired};
+use crate::file::OneFile;
+use crate::keyed::{Keyed, Retired};
 use schemars::JsonSchema;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::path::{Path, PathBuf};
@@ -281,7 +282,8 @@ pub struct BarSettings {
 #[ts(export, export_to = "sidebar/")]
 pub struct Sidebar {
     /// Where the Person's `sidebar.toml` is, there or not: the view menu
-    /// writes its keys into it, and opens it.
+    /// writes its keys into it, and opens it. [`resolve`] says it; a
+    /// value resolved by the file alone leaves it empty.
     pub file: String,
     pub group: GroupBy,
     pub card: Card,
@@ -398,9 +400,14 @@ const RETIRED: &[Retired] = &[
 /// key with its default, commented out.
 pub const TEMPLATE: &str = include_str!("../../sidebar.toml");
 
-impl SidebarSettings {
+impl OneFile for SidebarSettings {
+    const NAME: &'static str = "sidebar.toml";
+    const TEMPLATE: &'static str = TEMPLATE;
+    type Resolved = Sidebar;
+    const RETIRED: &'static [Retired] = RETIRED;
+
     /// `self` laid over `under`: what `self` says wins, key by key.
-    pub fn over(self, under: SidebarSettings) -> SidebarSettings {
+    fn over(self, under: SidebarSettings) -> SidebarSettings {
         SidebarSettings {
             group: self.group.or(under.group),
             card: self.card.or(under.card),
@@ -434,7 +441,7 @@ impl SidebarSettings {
     }
 
     /// Banda's defaults: the bottom layer, one list.
-    pub fn defaults() -> SidebarSettings {
+    fn defaults() -> SidebarSettings {
         SidebarSettings {
             group: Some(GroupBy::None),
             card: Some(Card::THREE),
@@ -472,10 +479,11 @@ impl SidebarSettings {
     }
 
     /// The arrangement, from a layer over the defaults.
-    fn arranged(self, file: &Path) -> Sidebar {
+    fn resolved(self) -> Sidebar {
         let all = self.over(SidebarSettings::defaults());
         Sidebar {
-            file: file.display().to_string(),
+            // Where the file is, [`resolve`] says: a value knows no folder.
+            file: String::new(),
             group: all.group.unwrap_or(GroupBy::None),
             card: all.card.unwrap_or(Card::THREE),
             inbox: Inbox {
@@ -508,20 +516,14 @@ impl SidebarSettings {
             },
         }
     }
-}
 
-/// Reads a `sidebar.toml`, and checks what TOML alone does not, as
-/// [`crate::read`] reads a file. A key ADR 0098 put out of use is named
-/// and left out, and so is a value it no longer has: `group = "machine"`
-/// is one list, and `card = "auto"` three lines.
-pub fn read_sidebar(
-    path: &Path,
-    text: &str,
-    problems: &mut Vec<Problem>,
-) -> Option<SidebarSettings> {
-    let kept = crate::say_retired(path, text, RETIRED, problems);
-    let mut settings: SidebarSettings = crate::read(path, &kept, problems)?;
-    if let Some(presets) = &mut settings.later.presets {
+    /// A time the Later's picker does not read is named and left out,
+    /// and so is a ninth. A key ADR 0098 put out of use is [`RETIRED`],
+    /// and a value it no longer has does not read: `card = "auto"`.
+    fn check(&mut self, path: &Path, text: &str, problems: &mut Vec<Problem>) {
+        let Some(presets) = &mut self.later.presets else {
+            return;
+        };
         let (kept, unread): (Vec<_>, Vec<_>) = std::mem::take(presets)
             .into_iter()
             .partition(|word| crate::later::reads(word.get_ref()));
@@ -545,33 +547,22 @@ pub fn read_sidebar(
             presets.truncate(crate::later::MOST);
         }
     }
-    Some(settings)
 }
 
-/// Resolves the sidebar on this machine: the Person's file, watched
-/// there or not, over Banda's defaults.
+/// Resolves the sidebar on this machine, as [`crate::file::resolve`]
+/// does, and says where its file is.
 pub fn resolve(
     places: &Places,
     problems: &mut Vec<Problem>,
     watched: &mut Vec<PathBuf>,
 ) -> (Sidebar, Keyed) {
-    let file = places.config.join("sidebar.toml");
-    watched.push(file.clone());
-    let mine_file = std::fs::read_to_string(&file)
-        .ok()
-        .map(|text| (file.clone(), text));
-    let mine = mine_file
-        .as_ref()
-        .and_then(|(path, text)| read_sidebar(path, text, problems))
-        .unwrap_or_default();
-    let defaults = SidebarSettings::defaults();
-    let layers = [
-        Layer::new("defaults", &defaults, None),
-        Layer::new("file", &mine, mine_file.as_ref()),
-    ];
-    let merged = mine.over(defaults);
-    let keyed = keyed::keyed(&merged, &layers);
-    (merged.arranged(&file), keyed)
+    let (sidebar, keyed) = crate::file::resolve::<SidebarSettings>(places, problems, watched);
+    let file = places
+        .config
+        .join(SidebarSettings::NAME)
+        .display()
+        .to_string();
+    (Sidebar { file, ..sidebar }, keyed)
 }
 
 #[cfg(test)]
@@ -829,7 +820,8 @@ mod tests {
     #[test]
     fn the_template_parses() {
         let mut problems = Vec::new();
-        read_sidebar(Path::new("sidebar.toml"), TEMPLATE, &mut problems).unwrap();
+        crate::file::read::<SidebarSettings>(Path::new("sidebar.toml"), TEMPLATE, &mut problems)
+            .unwrap();
         assert!(problems.is_empty(), "{problems:?}");
     }
 
@@ -851,12 +843,12 @@ mod tests {
             .collect::<Vec<_>>()
             .join("\n");
         let mut problems = Vec::new();
-        let settings = read_sidebar(Path::new("t"), &uncommented, &mut problems)
-            .unwrap_or_else(|| panic!("{problems:?}\n{uncommented}"));
+        let settings =
+            crate::file::read::<SidebarSettings>(Path::new("t"), &uncommented, &mut problems)
+                .unwrap_or_else(|| panic!("{problems:?}\n{uncommented}"));
         assert!(problems.is_empty(), "{problems:?}\n{uncommented}");
-        let file = Path::new("f");
-        let template = settings.arranged(file);
-        let defaults = SidebarSettings::default().arranged(file);
+        let template = settings.resolved();
+        let defaults = SidebarSettings::default().resolved();
         assert_eq!(template, defaults);
     }
 }
