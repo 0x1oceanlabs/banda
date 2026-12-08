@@ -48,6 +48,8 @@ import { wordsOf } from "../thread/sign-in"
 import { type Open, Problem } from "../thread/SignIn"
 import { AccountCard, HarnessGroup } from "./AccountCards"
 import { AccountSetup } from "./AccountSetup"
+import { ElsewhereCard } from "./Elsewhere"
+import { elsewhereKey } from "../composer/SignInHere"
 import { AccountPage, Row, type Roles } from "./AccountPage"
 import { groupsOf, pickStart, useUses } from "./accounts"
 
@@ -162,9 +164,20 @@ export function AgentsSettings({
               now={now}
               use={uses?.get(one.id)}
               roles={roles}
+              machines={answer.machines?.find((m) => m.account === one.id)}
               onOpen={() => open(one.id)}
             />
           ))}
+          {answer.elsewhere
+            ?.filter((away) => away.harness === harness)
+            .map((away) => (
+              <ElsewhereCard
+                key={elsewhereKey(away)}
+                engine={engine}
+                accounts={answer}
+                away={away}
+              />
+            ))}
         </HarnessGroup>
       ))}
       <Button

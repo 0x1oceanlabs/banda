@@ -40,7 +40,11 @@ PR.
   folders are signed in as and says it there. `harnesses.accounts`
   answers in `elsewhere` the logins the network's other machines hold and
   this one does not, of a Harness it runs, with the machines that hold
-  them, and writes `list_changed` as they change.
+  them, and writes `list_changed` as they change. In `machines` it says,
+  for each Account with a plan's login, the other machines signed in as
+  it and those that are not: Settings draws both, a line under an
+  account's card and a card for each login elsewhere
+  (`apps/agents/pane/src/settings/Elsewhere.tsx`).
 - **An Account changes through one door, on its own machine** (ADR 0108).
   `harnesses.connect_account`, `update_account` (a name, an emblem, whether
   it is offered) and `set_start` (the default and the fallback) are
