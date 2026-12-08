@@ -5,6 +5,8 @@ date: 2026-11-10
 
 # Omarchy's installed Harnesses and Accounts are discovered
 
+_Numbered 0105 until 2026-12-09, beside [ADR 0105](0105-honest-when-away-what-the-person-sees-while-a-machine-is-away-and-what-may-wait-for-it.md) (Honest when away), which keeps the number (#1222). An "ADR 0105" written before then about Omarchy's discovery means this one._
+
 Roma asked that opening Banda on Omarchy show the installed Harnesses and
 Accounts already configured there, without connecting each by hand. This
 extends ADR 0003's two built-in Harnesses and ADR 0104's profile discovery.

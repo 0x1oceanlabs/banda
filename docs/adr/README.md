@@ -31,7 +31,8 @@ here.
 ## How to add one
 
 1. Take the next free number. A number missing below is in an open PR,
-   or was never merged: `gh pr list --search "docs(adr)"`.
+   or was never merged: `gh pr list --search "docs(adr)"`. `ci` refuses
+   two ADRs of one number, and names the first free one.
 2. Name which principle or story of
    [what we build](../what-we-build.md) it serves.
 3. Add its row to the subject's table below, in the same PR.
@@ -151,15 +152,15 @@ Threads, turns, Harnesses, accounts, and what an Agent may do.
 | [0093](0093-an-account-has-an-emblem-the-person-picks-and-a-new-thread-has-a-fallback-account.md) | An account has an emblem the Person picks, and a new Thread has a fallback account | **standing** | replaces 0078 decisions 8, 9; extended to the CLI by 0104 |
 | [0096](0096-seen-and-archive-are-thread-data-on-its-host.md) | Seen and archive are Thread data on its host | **standing** | decisions 4 and 8 changed in place on 2026-11-09; 5: a trusted Agent archives, by 0162 |
 | [0103](0103-a-harness-s-sub-agents-work-in-their-thread-and-a-crew-shows-beside-it.md) | A Harness's sub-agents work in their Thread, and a Crew shows beside it | **standing** | built; Banda only shows sub-agents and Crews, stops none (amended inside) |
-| [0104](0104-agents-manage-accounts-through-the-engines-account-contract.md) | Agents manage Accounts through the engine's Account contract | **standing** | decision 4 and Delivery amended by 0108; discovery extended by 0105 (Omarchy) |
-| [0105](0105-omarchy-s-installed-harnesses-and-accounts-are-discovered.md) | Omarchy's installed Harnesses and Accounts are discovered | **standing** | decisions 1, 2, 5 amended by 0158 (not used in place); built; account IDs and the [omarchy] settings keys are kept on disk |
+| [0104](0104-agents-manage-accounts-through-the-engines-account-contract.md) | Agents manage Accounts through the engine's Account contract | **standing** | decision 4 and Delivery amended by 0108; discovery extended by 0176 (Omarchy) |
+| [0176](0176-omarchy-s-installed-harnesses-and-accounts-are-discovered.md) | Omarchy's installed Harnesses and Accounts are discovered | **standing** | decisions 1, 2, 5 amended by 0158 (not used in place); built; account IDs and the [omarchy] settings keys are kept on disk |
 | [0108](0108-an-account-has-one-door-on-its-own-machine.md) | An Account has one door, on its own machine | **standing** | amends 0104 decision 4; built as accounts/ in harnesses; 3 widened by 0171 |
 | [0109](0109-banda-sets-no-limits-on-agents-and-a-person-s-stop-always-ends.md) | Banda sets no limits on Agents, and a Person's Stop always ends | **standing** | decision 4, the Stop that ends after a minute, not built yet |
 | [0118](0118-a-new-thread-is-named-once-after-its-first-turn.md) | A new Thread is named once, after its first turn | done | amends 0077 decision 2 |
 | [0122](0122-an-agent-knows-which-machine-its-person-writes-from.md) | An Agent knows which machine its Person writes from | **standing** |  |
 | [0140](0140-a-harness-is-set-up-in-steps-the-engine-runs-in-one-sheet.md) | A Harness is set up in steps the engine runs, in one sheet | **standing** | replaces 0059 decisions 5, 6, amends 4; not built yet |
 | [0156](0156-memory-is-the-person-s-in-files-and-the-agent-stays-unnamed.md) | Memory is the Person's, in files, and the Agent stays unnamed | **standing** | keeps 0006 decision 4; touches 0032, 0046, 0078; nothing built; machines, pruning and the frontmatter left open; decision 5's road and a first form of 9 taken by 0165 |
-| [0158](0158-an-account-is-a-login-banda-knows-in-a-folder-banda-keeps.md) | An Account is a login Banda knows, in a folder Banda keeps | **standing** | amends 0105 (Omarchy) decisions 1, 2, 5 and 0141's folders; keeps 0104, 0108; step 1 built; decision 5 amended by 0167 (the picker names logins of other machines) |
+| [0158](0158-an-account-is-a-login-banda-knows-in-a-folder-banda-keeps.md) | An Account is a login Banda knows, in a folder Banda keeps | **standing** | amends 0176 (Omarchy) decisions 1, 2, 5 and 0141's folders; keeps 0104, 0108; step 1 built; decision 5 amended by 0167 (the picker names logins of other machines) |
 | [0167](0167-a-login-is-the-person-s-on-every-machine-and-one-module-answers-for-accounts.md) | A login is the Person's on every machine, and one module answers for Accounts | **standing** | builds on 0158, amends its decision 5; the carrier of a login is 0174; nothing built; its plan is #2363 |
 | [0174](0174-a-machine-says-its-logins-in-the-network-s-log.md) | A machine says its logins in the network's log | **standing** | decides 0167's carrier of a login; adds an entry to 0164's log; nothing built; step 6 of #2363 |
 
