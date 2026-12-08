@@ -87,6 +87,65 @@ pub struct ListedKey {
     pub args: Option<Args>,
 }
 
+/// Which actions `keys_list` lists. None at all lists every one.
+#[derive(Clone, Debug, Default, Serialize, TS, JsonSchema)]
+#[ts(export, export_to = "keys/")]
+pub struct Find {
+    /// Words of the action you look for, as `maximize column` or
+    /// `Alt+M`: only the actions that have every word are listed,
+    /// whatever the case, in their id, title, section, scope, keys or
+    /// what they take. Left out, all are.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub find: Option<String>,
+}
+
+/// Read from `null` too, as the CLI sends a call with no parameters.
+impl<'de> Deserialize<'de> for Find {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        struct Given {
+            #[serde(default)]
+            find: Option<String>,
+        }
+        let given = Option::<Given>::deserialize(deserializer)?;
+        Ok(Find {
+            find: given.and_then(|given| given.find),
+        })
+    }
+}
+
+impl Find {
+    /// Whether `action` is one it asks for.
+    fn finds(&self, action: &Listed) -> bool {
+        let Some(words) = &self.find else { return true };
+        let keys = action.keys.iter().map(|key| key.key.as_str());
+        let said = [&action.id, &action.title, &action.section]
+            .into_iter()
+            .map(String::as_str)
+            .chain(action.scope.as_deref())
+            .chain(keys)
+            .chain(action.takes.keys().map(String::as_str))
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase();
+        (words.to_lowercase().split_whitespace()).all(|word| said.contains(word))
+    }
+}
+
+/// The actions of `listed` that `find` asks for. Words that find none
+/// are refused, so no answer reads as Banda having no such action.
+fn found(mut listed: Vec<Listed>, find: &Find) -> Result<Vec<Listed>, Refusal> {
+    listed.retain(|action| find.finds(action));
+    match &find.find {
+        Some(words) if listed.is_empty() => Err(Refusal::not_found(format!(
+            "No action has every word of \"{words}\": an action is found by the words \
+             of its own title, so ask with fewer, or with none for every action."
+        ))),
+        _ => Ok(listed),
+    }
+}
+
 /// A key to bind to an action.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS, JsonSchema)]
 #[ts(export, export_to = "keys/")]
@@ -494,8 +553,8 @@ impl KeysModule {
         }
     }
 
-    async fn list(&self, _: Call, _: Nothing) -> Result<Vec<Listed>, Refusal> {
-        Ok(list(self.settings, &self.config).0)
+    async fn list(&self, _: Call, find: Find) -> Result<Vec<Listed>, Refusal> {
+        found(list(self.settings, &self.config).0, &find)
     }
 
     async fn act(&self, call: Call, act: Act) -> Result<String, Refusal> {
@@ -594,9 +653,10 @@ banda_kernel::methods! {
         /// Every action of Banda's window and its modules: its id, title,
         /// section, the scope its keys work in (none: everywhere), its
         /// keys in force, whose each is (the Person's line in keys.toml,
-        /// or Banda's own), and what it takes. Find an action by its title
-        /// here before binding it.
-        call list(Nothing) -> Vec<Listed>, Read, tool "keys_list";
+        /// or Banda's own), and what it takes. Find an action here before
+        /// binding it, by words of its title in `find`: the whole list is
+        /// long.
+        call list(Find) -> Vec<Listed>, Read, tool "keys_list";
         /// Runs one of Banda's actions in your Person's window by its id,
         /// as its key does: `overview.toggle` shows the Overview,
         /// `terminal.new` opens a terminal beside the Pane in focus.
@@ -1022,6 +1082,54 @@ mod tests {
         }
         let why = WHOLE.only_the_person("look.toml", "tile.border", Some("2"));
         assert!(may_change(agent, "look.toml", "tile.border", why).is_ok());
+    }
+
+    #[test]
+    fn an_action_is_found_by_words_of_what_it_is_and_none_found_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let (listed, _) = list(WHOLE, dir.path());
+        // Read as an Agent's tool call and the CLI's are, strictly.
+        let ids = |find: Value| -> Result<Vec<String>, Refusal> {
+            let find: Find = banda_kernel::decode_strictly(find)?;
+            let found = found(listed.clone(), &find)?;
+            Ok(found.into_iter().map(|action| action.id).collect())
+        };
+        // None at all, as the CLI's `null`, lists every action.
+        assert_eq!(ids(Value::Null).unwrap().len(), listed.len());
+        assert_eq!(ids(json!({})).unwrap().len(), listed.len());
+        // Every word is in it, whatever the case and the order.
+        let wide = ids(json!({ "find": "SCREEN whole column" })).unwrap();
+        assert_eq!(wide, ["column.maximize"]);
+        assert!(
+            ids(json!({ "find": "overview" }))
+                .unwrap()
+                .contains(&"overview.toggle".into())
+        );
+        // By a key in force, a scope and what it takes too.
+        let key = &keys_of(dir.path(), "overview.toggle")[0];
+        assert!(
+            ids(json!({ "find": key }))
+                .unwrap()
+                .contains(&"overview.toggle".into())
+        );
+        assert!(
+            ids(json!({ "find": "browser address" }))
+                .unwrap()
+                .contains(&"browser.open".into())
+        );
+        // Words that find none are refused, with what to do; and so is a
+        // parameter it has not.
+        let none = ids(json!({ "find": "no such action" })).unwrap_err();
+        assert_eq!(none.code, Code::NotFound);
+        assert!(none.message.contains("ask with fewer"), "{}", none.message);
+        assert_eq!(
+            ids(json!({ "fnd": "overview" })).unwrap_err().code,
+            Code::Invalid
+        );
+        // What it finds is short: an Agent pays for the answer.
+        let find: Find = serde_json::from_value(json!({ "find": "overview" })).unwrap();
+        let short = found(listed.clone(), &find).unwrap();
+        assert!(serde_json::to_string(&short).unwrap().len() < 4_000);
     }
 
     #[test]
