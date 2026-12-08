@@ -65,6 +65,18 @@ jobs:
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "rust=$rust" >> "$GITHUB_OUTPUT"
           echo "site=$site" >> "$GITHUB_OUTPUT"
+      # ci/quarantine.txt only falls: a flaky test is fixed, not added.
+      - name: The quarantine grows not
+        if: github.event_name == 'pull_request'
+        run: |
+          tests() { grep -cv -e '^#' -e '^[[:space:]]*$' || true; }
+          git cat-file -e HEAD^1:ci/quarantine.txt 2>/dev/null || exit 0
+          before=$(git show HEAD^1:ci/quarantine.txt 2>/dev/null | tests)
+          after=$(tests < ci/quarantine.txt)
+          if ((after > before)); then
+            echo "::error file=ci/quarantine.txt::The quarantine had $before tests and would have $after: it only falls. Fix the flaky test, or ask Roma."
+            exit 1
+          fi
 
   check:
     # GitHub adds the parts, "check (rust ts)"; a skipped job is just "check".
@@ -73,6 +85,7 @@ jobs:
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    continue-on-error: ${{ matrix.parts == 'quarantine' }}
     strategy:
       # Every part reports, so a red run shows all it broke.
       fail-fast: false
@@ -94,6 +107,9 @@ jobs:
           - { parts: window, specs: arc, shard: 1/3 }
           - { parts: window, specs: arc, shard: 2/3 }
           - { parts: window, specs: arc, shard: 3/3 }
+          # The flaky tests of ci/quarantine.txt, which the parts above
+          # leave out: its failure reaches no `ci` and gates no merge.
+          - parts: quarantine
     permissions:
       contents: read
     env:
@@ -142,7 +158,7 @@ jobs:
           cache-on-failure: true
       # Electron's libraries and font are ci/Dockerfile's list.
       - name: What Electron's Chromium loads
-        if: matrix.parts == 'window'
+        if: matrix.parts != 'rust ts'
         run: |
           ci/apt.sh \
             libnss3 libatk-bridge2.0-0t64 libatk1.0-0t64 libcups2t64 libgbm1 libasound2t64 \
@@ -153,18 +169,18 @@ jobs:
       # that need it (ADR 0132), kept by its pin. Its sandbox makes a
       # user namespace, which Ubuntu keeps from a program with no profile.
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        if: matrix.parts == 'window'
+        if: matrix.parts != 'rust ts'
         with:
           path: ~/.cache/banda-chromium
           key: chromium-${{ hashFiles('apps/browser/engine/chromium.json') }}
       - name: The machine's Chromium
-        if: matrix.parts == 'window'
+        if: matrix.parts != 'rust ts'
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           echo "BANDA_CHROMIUM=$(ci/chromium.sh ~/.cache/banda-chromium)" >> "$GITHUB_ENV"
       - run: scripts/check.sh ${{ matrix.parts }}
       - name: The window's traces
-        if: failure() && matrix.parts == 'window'
+        if: failure() && matrix.parts != 'rust ts'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: window-traces-${{ strategy.job-index }}

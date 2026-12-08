@@ -1,0 +1,14 @@
+# The flaky tests in quarantine (ci/README.md): every part of
+# scripts/check.sh leaves them out, and `scripts/check.sh quarantine` runs
+# them alone, as ci.yml's `check (quarantine)` job does, which gates no
+# merge. A line is `rust <issue> <test's name>`, or
+# `window <issue> <spec file> <its title, or how it begins>`; its issue is
+# labelled flaky. The list only falls: `what changed` refuses a PR that
+# lengthens it. A test fixed leaves it in the PR that closes its issue.
+window 2639 remote-move.spec.ts a Thread moves to arc's Project with its folder's work
+window 2640 keys.spec.ts each tiling key is drawn, and what is drawn is the engine's
+window 2641 sidebar-machines.spec.ts with arc away, its cards stay where they are
+rust 2642 the_cli_pairs_by_its_ssh_login_and_acts_on_another_machine_as_a_device_of_its_own
+window 2643 window.spec.ts No Project creates a folder only on the first message
+window 2644 motion.spec.ts how the Tiling moves, against motion-budget.json
+window 2645 speed.spec.ts the window starts fast, stays small and answers keys at once

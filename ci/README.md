@@ -162,6 +162,26 @@ runner, free for a public repository. It is not a merge gate.
 - By hand: `gh workflow run macos.yml --ref <branch>`, the whole
   workspace.
 
+## Flaky tests
+
+A test that fails now and then on the same code is no reason to run a
+job again: that hides what must be fixed (#2563).
+
+- **The quarantine.** `ci/quarantine.txt` lists the flaky tests, each with
+  its issue labelled `flaky`. Every part of `scripts/check.sh` leaves them
+  out; `scripts/check.sh quarantine` runs them alone, and so does the
+  `check (quarantine)` job on every PR and push, which gates no merge:
+  its red reaches no `ci`. The list only falls: `what changed` refuses a
+  PR that lengthens it. A fix takes its test off the list and closes its
+  issue.
+- **Rust's tests** run with `--no-fail-fast`, and those that failed by
+  name run once more. One that passes then is a flake: the run says so in
+  a warning, `A flaky test`, and stays green. A crash, a doctest or a test
+  that fails twice fails the part.
+- **The window's tests** keep Playwright's one retry on CI
+  (`client/desktop/playwright.config.ts`); the report names a test that
+  passed on it as flaky.
+
 ## Caches
 
 GitHub keeps 10 GB of Actions caches for the repository, and past that
