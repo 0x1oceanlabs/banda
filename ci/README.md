@@ -181,6 +181,13 @@ job again: that hides what must be fixed (#2563).
 - **The window's tests** keep Playwright's one retry on CI
   (`client/desktop/playwright.config.ts`); the report names a test that
   passed on it as flaky.
+- **Which tests.** Each part of `check` writes the tests that failed or
+  passed only on their retry (`scripts/check.sh`'s `BANDA_REPORT`; the
+  window's from Playwright's JSON report, `ci/playwright-report.mjs`), and
+  `ci`'s summary lists them with file and line: the failed ones, the
+  flaky ones, from which the next flakes are found, and the quarantine's
+  red ones, where a slowdown of `speed.spec` or `motion.spec` now shows.
+  A failed test is an error annotation on its line too.
 
 ## Caches
 

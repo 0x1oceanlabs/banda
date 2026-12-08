@@ -121,6 +121,9 @@ jobs:
       BANDA_CONTRACT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
       # As ci/Dockerfile had it: no check reads the debug info.
       CARGO_PROFILE_DEV_DEBUG: 0
+      # Where scripts/check.sh writes the tests that failed or were flaky,
+      # for `ci`'s summary.
+      BANDA_REPORT: ${{ github.workspace }}/target/ci-report
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -197,6 +200,14 @@ jobs:
           path: client/desktop/test-results/motion.*
           if-no-files-found: ignore
           retention-days: 30
+      - name: The tests that failed or were flaky
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: tests-${{ strategy.job-index }}
+          path: target/ci-report/
+          if-no-files-found: ignore
+          retention-days: 7
 
   # The workspace for Windows, its lints and its tests' build (ADR 0090,
   # decision 9), on GitHub's own runner, free for a public repository, whose
@@ -418,6 +429,39 @@ jobs:
         run: |
           echo "::error::A fork's PR is not checked here (ADR 0038, decision 4): Roma takes its commits to a branch of this repository."
           exit 1
+      # Which tests failed, from every part of `check`, with file and line;
+      # those that passed only on their retry, where the next flakes are
+      # found; and the quarantine's red ones (ci/README.md).
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: needs.check.result != 'skipped'
+        with:
+          pattern: tests-*
+          path: tests
+      - name: Which tests failed
+        if: needs.check.result != 'skipped'
+        run: |
+          shopt -s nullglob
+          files=(tests/*/*.tsv)
+          ((${#files[@]})) || exit 0
+          rows() { awk -F'\t' -v want="$1" '($1 == "quarantine") == (want == "quarantine") && (want == "quarantine" ? $2 == "failed" : $2 == want)' "${files[@]}" | sort -u; }
+          table() {
+            local lines
+            lines=$(rows "$1")
+            [[ -n $lines ]] || return 0
+            printf '### %s\n\n| Part | Where | Test |\n|---|---|---|\n' "$2"
+            awk -F'\t' '{ gsub(/\|/, "\\|", $4); printf "| %s | `%s` | %s |\n", $1, $3, $4 }' <<<"$lines"
+            echo
+          }
+          {
+            table failed "Failed"
+            table flaky "Passed only on their retry: flaky"
+            table quarantine "Red in quarantine (it gates no merge)"
+          } >>"$GITHUB_STEP_SUMMARY"
+          rows failed | while IFS=$'\t' read -r part outcome where test; do
+            [[ $where == *:* ]] || continue
+            file=${where%:*} line=${where##*:}
+            echo "::error file=$file,line=$line,title=A test failed::$test"
+          done
       - name: Every part passed or had nothing to check
         run: |
           echo "changes=${{ needs.changes.result }} check=${{ needs.check.result }} windows=${{ needs.windows.result }} fence=${{ needs.fence.result }} same-path=${{ needs.same-path.result }} site=${{ needs.site.result }}"

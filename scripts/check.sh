@@ -41,6 +41,30 @@ quarantined() {
 }
 regex() { sed 's/[][\.*^$+?(){}|/]/\\&/g' <<<"$1"; }
 
+# Lines of ci.yml's summary of the run, where CI asks for them in
+# BANDA_REPORT: `<part>\t<failed|flaky>\t<file:line>\t<test>`, read from
+# standard input, in a file of their own for each job.
+report() {
+  [[ -n ${BANDA_REPORT:-} ]] || { cat >/dev/null; return 0; }
+  mkdir -p "$BANDA_REPORT"
+  cat >>"$BANDA_REPORT/$part${BANDA_E2E_SHARD:+-${BANDA_E2E_SPECS}-${BANDA_E2E_SHARD/\//of}}.tsv"
+}
+
+# The Rust tests that failed in cargo test's output $1, a name a line.
+rust_failed() { sed -n 's/^---- \([^ ]*\) stdout ----$/\1/p' "$1" | sort -u; }
+
+# For ci.yml's summary: the tests named after $2 as $1 (failed or flaky),
+# each with the file and line where it panicked in cargo test's output $2.
+rust_report() {
+  local outcome=$1 log=$2 test where
+  shift 2
+  for test in "$@"; do
+    where=$(awk -v t="$test" '$0 == "---- " t " stdout ----" { f = 1; next }
+      f && match($0, /panicked at [^ :]+:[0-9]+/) { print substr($0, RSTART + 12, RLENGTH - 12); exit }' "$log")
+    printf '%s\t%s\t%s\t%s\n' "$part" "$outcome" "${where:-?}" "$test"
+  done | report
+}
+
 # The workspace's Rust tests, with these arguments for the test binaries,
 # and one retry of those that failed, by their names: a test that passes
 # on it is a flake, said on the run as a warning, not a pass that hides it
@@ -51,17 +75,37 @@ rust_tests() {
   mkdir -p target
   cargo test --workspace --quiet --no-fail-fast -- "$@" 2>&1 | tee "$log" && return 0
   local failed targets results named
-  mapfile -t failed < <(sed -n 's/^---- \([^ ]*\) stdout ----$/\1/p' "$log" | sort -u)
+  mapfile -t failed < <(rust_failed "$log")
   targets=$(grep -cE '^error: (doc)?test failed, to rerun pass' "$log" || true)
   results=$(grep -c '^test result: FAILED' "$log" || true)
   named=$(sed -n 's/^test result: FAILED\. [0-9]* passed; \([0-9]*\) failed;.*/\1/p' "$log" | awk '{ n += $1 } END { print n + 0 }')
-  ((${#failed[@]} && targets == results && named == ${#failed[@]})) || return 1
+  if ! ((${#failed[@]} && targets == results && named == ${#failed[@]})); then
+    rust_report failed "$log" "${failed[@]}"
+    return 1
+  fi
   step "Rust: once more, the tests that failed: ${failed[*]}"
-  cargo test --workspace --quiet -- --exact "${failed[@]}" || return 1
-  local test
+  local status=0 again test flaky=()
+  cargo test --workspace --quiet -- --exact "${failed[@]}" 2>&1 | tee "$log.retry" || status=1
+  mapfile -t again < <(rust_failed "$log.retry")
+  rust_report failed "$log.retry" "${again[@]}"
   for test in "${failed[@]}"; do
+    [[ " ${again[*]} " == *" $test "* ]] && continue
+    flaky+=("$test")
     echo "::warning title=A flaky test::$test failed, then passed on its one retry: give it an issue labelled flaky, or add it to the one there is."
   done
+  rust_report flaky "$log" "${flaky[@]}"
+  return $status
+}
+
+# The window's tests, Playwright's arguments after the first, with the
+# lines of their failures and flakes for ci.yml's summary.
+window_tests() {
+  local json=target/window-report.json status=0
+  mkdir -p target
+  rm -f "$json"
+  PLAYWRIGHT_JSON_OUTPUT_FILE="$PWD/$json" pnpm --filter @banda/desktop --silent e2e --reporter=list,json "$@" || status=1
+  [[ ! -f $json ]] || node ci/playwright-report.mjs "$part" "$json" | report
+  return $status
 }
 
 # Runs a command quietly, and shows all it said only if it fails: pnpm's
@@ -195,7 +239,7 @@ window() {
   esac
   local flaky
   flaky=$(quarantined window)
-  pnpm --filter @banda/desktop --silent e2e ${BANDA_E2E_SHARD:+--shard="$BANDA_E2E_SHARD"} \
+  window_tests ${BANDA_E2E_SHARD:+--shard="$BANDA_E2E_SHARD"} \
     ${flaky:+--grep-invert="$flaky"} "${specs[@]}"
 }
 
@@ -208,13 +252,17 @@ quarantine() {
   mapfile -t tests < <(quarantined rust)
   if ((${#tests[@]})); then
     packages
-    cargo test --workspace --quiet --no-fail-fast -- --exact "${tests[@]}" || status=1
+    local log=target/rust-tests.log failed
+    mkdir -p target
+    cargo test --workspace --quiet --no-fail-fast -- --exact "${tests[@]}" 2>&1 | tee "$log" || status=1
+    mapfile -t failed < <(rust_failed "$log")
+    rust_report failed "$log" "${failed[@]}"
   fi
   flaky=$(quarantined window)
   if [[ -n $flaky ]]; then
     cargo build --workspace --quiet
     packages
-    pnpm --filter @banda/desktop --silent e2e --retries=0 --grep="$flaky" || status=1
+    window_tests --retries=0 --grep="$flaky" || status=1
   fi
   return $status
 }
