@@ -67,11 +67,12 @@ overrides:
   # keeps the two calls it makes: new AdmZip(buffer) and
   # extractAllTo(folder, true). Goes once it asks for 0.6.1 or later.
   "electron-chrome-web-store>adm-zip@<0.6.1": ^0.6.1
-  # minimatch 7 to 11.0.0 have GHSA-g3hv-75wg-m249, fixed in 11.0.1.
+  # minimatch 7 to 11.0.6 have GHSA-g3hv-75wg-m249 (fixed in 11.0.1) and
+  # GHSA-cf2h-pxjq-68xw (fixed in 11.0.7).
   # ESLint, typescript-eslint, electron-builder, @electron/universal and
   # ts-morph (under shadcn) still ask for 9 or 10. None of them calls
   # makeRe(), regexp, matchOne() or the AST, which 11 drops, nor reads
   # set's parts as RegExps. Any package added later that asks for 7 to
-  # 11.0.0 gets 11 too. The 3 and 5 others ask for are not affected.
-  # Goes once none asks for one below 11.0.1.
-  "minimatch@>=7.0.0 <11.0.1": ^11.0.1
+  # 11.0.6 gets 11 too. The 3 and 5 others ask for are not affected.
+  # Goes once none asks for one below 11.0.7.
+  "minimatch@>=7.0.0 <11.0.7": ^11.0.7
