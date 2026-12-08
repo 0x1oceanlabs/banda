@@ -75,15 +75,29 @@ pub async fn cards(call: &Call) -> Vec<TaskCard> {
     let far = here.read_on_machines("cards", author, Value::Null);
     let (near, far) = futures::join!(join_all(reads), far);
     let far = far.into_iter().filter_map(|read| {
-        (decode::<Vec<TaskCard>>(read))
-            .inspect_err(|refusal| tracing::info!(%refusal, "a machine gave cards amiss"))
-            .ok()
+        let read = (decode::<Vec<TaskCard>>(read))
+            .inspect_err(|refusal| tracing::info!(%refusal, "a machine gave cards amiss"));
+        // Each says it is of another machine, whatever that one said.
+        let named = |card: TaskCard| {
+            let machine = (card.machine.as_deref()).map(banda_kernel::clean_name);
+            let machine = machine.filter(|name| !name.is_empty());
+            let machine = machine.unwrap_or_else(|| ANOTHER.to_owned());
+            TaskCard {
+                machine: Some(machine),
+                ..card
+            }
+        };
+        Some(read.ok()?.into_iter().map(named).collect::<Vec<_>>())
     });
     let mut cards: Vec<_> = near.into_iter().chain(far).flatten().collect();
     cards.sort_by_key(|card| std::cmp::Reverse(card.updated_at));
     cards.truncate(CARDS);
     cards
 }
+
+/// What a card of another machine says of it, when that machine gave
+/// itself no name.
+const ANOTHER: &str = "another machine";
 
 /// How many cards an Agent gets at most, the latest: it reads them all,
 /// and each Task in No Project is a Project of its own.

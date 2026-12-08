@@ -1489,10 +1489,10 @@ pub struct ThreadList {
     #[ts(as = "Option<Vec<TaskCard>>", optional)]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cards: Vec<TaskCard>,
-    /// With `scope: person`: the Tasks of your Person's other Projects of
-    /// this machine, as cards, the latest first, at most 50, those archived left
-    /// out (ADR 0166, decision 4). A card names no machine until `tasks`
-    /// reaches others (slice 3).
+    /// With `scope: person`: the Tasks of your Person's other Projects, of
+    /// this machine and their others, as cards, the latest first, at most
+    /// 50, those archived left out (ADR 0166, decision 4); a card of
+    /// another machine says it (`machine`).
     #[ts(as = "Option<Vec<TaskCard>>", optional)]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub elsewhere: Vec<TaskCard>,

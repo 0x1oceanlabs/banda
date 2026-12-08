@@ -19,6 +19,10 @@ use futures::StreamExt;
 use futures::stream::FuturesUnordered;
 use serde_json::Value;
 
+/// How long a machine has to be come to and to answer a read: what
+/// reads waits for none longer, as an Agent waits for it.
+const READING: std::time::Duration = std::time::Duration::from_secs(5);
+
 /// The network's machines, come to as this machine.
 pub struct Peers(pub Paired);
 
@@ -73,10 +77,12 @@ impl Machines for Peers {
     async fn gather(&self, gather: Gather) -> Vec<Value> {
         let others = self.0.others();
         let read = others.iter().map(|other| async {
-            let mut client = crate::meet::at_member(&self.0, other).await.ok()?;
-            let read = tokio::time::timeout(ANSWERING, client.gather(&gather)).await;
-            match read {
-                Ok(Ok(Value::Array(read))) => Some(read),
+            let read = async {
+                let mut client = crate::meet::at_member(&self.0, other).await.ok()?;
+                client.gather(&gather).await.ok()
+            };
+            match tokio::time::timeout(READING, read).await {
+                Ok(Some(Value::Array(read))) => Some(read),
                 _ => None,
             }
         });
