@@ -359,18 +359,19 @@ impl Kernel {
             command,
             not_after,
         } = brought;
+        if carried.from == to {
+            return Err(Refusal::invalid("That is the Project it comes from."));
+        }
+        // The Project first: a machine that has none says so, whatever
+        // the method, and the sender asks the next. Held without
+        // waiting, as between two Projects of one machine: the sender
+        // holds its own while it waits for this, and two that deliver
+        // to each other while both change would each wait for the other.
+        let reached = crate::kernel::reach(&self.projects, to, false).await?;
         // By the module's name now, as any call: one named by an id it
         // had before is the same method, and a name no module has is no
         // method, which is final.
         let (module, rest, _) = self.method(method)?;
-        if carried.from == to {
-            return Err(Refusal::invalid("That is the Project it comes from."));
-        }
-        let reached = crate::kernel::reach(&self.projects, to, true).await?;
-        // Its answer goes back to that machine first.
-        if let Some(peers) = self.machine.as_ref().and_then(|own| own.peers.as_ref()) {
-            peers.heard(carried.from, machine);
-        }
         let coming = Coming {
             from: carried.from,
             machine: Some(machine),
@@ -383,7 +384,16 @@ impl Kernel {
         let arrival = arrive(self.projects.clone(), reached, coming)?;
         // One past its time is refused before it runs; brought again
         // after it ran, it gets its answer all the same (ADR 0105).
-        arrival.run(rest, params, in_time(not_after)).await
+        let answer = arrival.run(rest, params, in_time(not_after)).await;
+        // What goes back to that Project tries this machine first: only
+        // once a command of its arrived, as the frame's word alone is the
+        // sender's.
+        if answer.is_ok()
+            && let Some(peers) = self.machine.as_ref().and_then(|own| own.peers.as_ref())
+        {
+            peers.heard(carried.from, machine);
+        }
+        answer
     }
 
     /// Answers as [`Kernel::answer_until`] does a call that may name a
