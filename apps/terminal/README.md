@@ -45,6 +45,18 @@ the same PR.
 - **Quit ends them** (decision 9): `banda stop`, or the window an engine
   is the child of closing, tells the holder to end, and every terminal
   with it. A holder no engine came back to in 5 minutes ends so too.
+- **A holder of another build drains** (decision 7): each holder
+  listens at a name of its own, `hold-v<version>.<when>.sock` in the
+  state folder, as the unit `<folder>-hold-v<version>-<when>`. An engine
+  owns every one there and takes their terminals up; it tells each but
+  one of its own build to drain, so it takes no new terminal and ends
+  with its last, and starts one of its build where none is left. It
+  hands each over, or ends each on Quit, as it stops.
+- **An update waits for no terminal in a holder** (decision 10): the
+  module tells the engine how many terminals are open (`Hands`) only of
+  those that would end with it, so an update restarts under a shell
+  that runs. One with no holder, as before a holder starts, still holds
+  it.
 - **What it printed stays in memory**, the newest 2 MB, never in the log: a
   screen repaints megabytes. A restart leaves it in the holder's memory,
   for the next engine alone. The bytes become text as they come, a

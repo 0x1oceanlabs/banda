@@ -19,7 +19,9 @@ pub struct Hands(Arc<watch::Sender<InHand>>);
 /// What [`Hands`] says now.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct InHand {
-    /// The terminals open on this host whose program has not ended.
+    /// The terminals open on this host whose program has not ended and
+    /// would end with the engine: none a holder keeps (ADR 0175, decision
+    /// 10).
     pub terminals: usize,
     /// When a key last reached one of them, in ms since the epoch: kept
     /// at each key, though readers are woken less often.

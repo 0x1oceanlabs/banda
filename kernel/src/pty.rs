@@ -49,6 +49,12 @@ pub trait PtyControl: Send + Sync {
     fn keep(&self, _record: &str) -> io::Result<()> {
         Err(io::ErrorKind::Unsupported.into())
     }
+
+    /// Whether the terminal outlives the engine, in a holder (ADR 0175):
+    /// a restart hands it over rather than end it.
+    fn outlives(&self) -> bool {
+        false
+    }
 }
 
 /// A terminal that outlived the engine before this one, as its holder

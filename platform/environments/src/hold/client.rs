@@ -26,6 +26,10 @@ const SPAWN_WAITS: Duration = Duration::from_secs(5);
 /// The holder, as its owner holds it.
 pub struct Holder {
     socket: Arc<Path>,
+    /// The build of Banda it runs.
+    build: String,
+    /// It was told to drain before.
+    draining: bool,
     to: mpsc::UnboundedSender<Frame>,
     /// None once the holder is heard no more: it went, or another engine
     /// owns it.
@@ -152,6 +156,8 @@ impl Holder {
         tokio::spawn(hear(from, routes.clone(), sender.clone()));
         let holder = Holder {
             socket,
+            build: welcome.build,
+            draining: welcome.draining,
             to: sender,
             routes,
             next: AtomicU32::new(next),
@@ -163,6 +169,21 @@ impl Holder {
     /// How the last owner left.
     pub fn left(&self) -> Left {
         self.left
+    }
+
+    /// The build of Banda it runs.
+    pub fn build(&self) -> &str {
+        &self.build
+    }
+
+    /// Whether it was told to drain before: it takes no new terminal.
+    pub fn draining(&self) -> bool {
+        self.draining
+    }
+
+    /// Whether it is heard no more: it went, or another engine owns it.
+    fn gone(&self) -> bool {
+        locked(&self.routes).is_none()
     }
 
     /// Starts `program` on a terminal of `size` in the holder, with `meta`
@@ -205,19 +226,25 @@ impl Holder {
     /// Quit: tells the holder to end every terminal and itself, and
     /// returns once it heard (ADR 0175, decision 9).
     pub fn end(&self) -> io::Result<()> {
+        if self.gone() {
+            return Ok(());
+        }
         told(&self.socket, Frame::new(Kind::End, 0, Vec::new()), "end")
     }
 
     /// Tells the holder this engine stops on purpose, and returns once it
     /// heard: the next engine meets [`Left::Handover`], and each terminal
-    /// as it was.
+    /// as it was. One gone has nothing to hear.
     pub fn handover(&self) -> io::Result<()> {
+        if self.gone() {
+            return Ok(());
+        }
         let handover = Frame::new(Kind::Handover, 0, Vec::new());
         told(&self.socket, handover, "handover")
     }
 
     /// Tells the holder to take no new terminal and end once its last one
-    /// has.
+    /// has (ADR 0175, decision 7): its terminals go on.
     pub fn drain(&self) {
         let _ = self.to.send(Frame::new(Kind::Drain, 0, Vec::new()));
     }
@@ -454,6 +481,10 @@ struct Control {
 }
 
 impl PtyControl for Control {
+    fn outlives(&self) -> bool {
+        true
+    }
+
     fn resize(&self, size: PtySize) -> io::Result<()> {
         let mut payload = size.rows.to_le_bytes().to_vec();
         payload.extend(size.cols.to_le_bytes());

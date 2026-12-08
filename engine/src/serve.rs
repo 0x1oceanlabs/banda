@@ -255,7 +255,7 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
     #[cfg(unix)]
     let handover = banda_terminal::Handover::default();
     #[cfg(target_os = "linux")]
-    let (environment, holder) = crate::hold::held(
+    let (environment, holders) = crate::hold::held(
         environment,
         &places,
         &program,
@@ -393,7 +393,7 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
             tracing::info!("the engine stops as it opens");
             run.left(Left::Stopping);
             #[cfg(target_os = "linux")]
-            crate::hold::stopping(holder, handover.clone(), &places, with_parent).await;
+            crate::hold::stopping(holders, handover.clone(), &places, with_parent).await;
             return Ok(());
         }
     };
@@ -504,7 +504,7 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
     telling.abort();
     kernel.stopping();
     #[cfg(target_os = "linux")]
-    crate::hold::stopping(holder, handover, &places, with_parent).await;
+    crate::hold::stopping(holders, handover, &places, with_parent).await;
     drop(awake);
     places.withdraw();
     // Before the lock goes, as the next engine may take it at once.

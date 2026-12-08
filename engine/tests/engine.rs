@@ -1229,8 +1229,10 @@ fn a_terminal_goes_on_across_an_engines_move_onto_another_copy() {
     assert!(stop.status.success(), "{stop:?}");
     wait_for(Duration::from_secs(25), || engine.0.try_wait().unwrap()).expect("the engine stops");
     wait_for(Duration::from_secs(10), || {
-        let socket = format!("hold-v{}.sock", banda_environments::hold::VERSION);
-        (!places.state.join(socket).exists()).then_some(())
+        let prefix = format!("hold-v{}.", banda_environments::hold::VERSION);
+        let held = (std::fs::read_dir(&places.state).unwrap().flatten())
+            .any(|entry| entry.file_name().to_string_lossy().starts_with(&prefix));
+        (!held).then_some(())
     })
     .expect("its holder ends with it");
 }

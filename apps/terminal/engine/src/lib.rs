@@ -312,9 +312,11 @@ where
 }
 
 /// How many terminals are open whose program has not ended, in every
-/// Project.
+/// Project, and would end with the engine: a holder's go on.
 fn open_now(open: &HashMap<TerminalId, Arc<Terminal>>) -> usize {
-    open.values().filter(|terminal| !terminal.ended()).count()
+    (open.values())
+        .filter(|terminal| !terminal.ended() && !terminal.outlives())
+        .count()
 }
 
 /// How many of `project`'s terminals run a program in front.

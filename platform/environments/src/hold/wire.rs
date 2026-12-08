@@ -7,8 +7,12 @@ use serde::{Deserialize, Serialize};
 use std::io;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
-/// The protocol's version: a holder and an engine of others do not speak.
-pub const VERSION: u32 = 3;
+/// The protocol's version: a holder and an engine of others do not speak,
+/// and never meet, as each names its socket by it. Raised, it ends at the
+/// update that brings it every terminal in a holder before: that update
+/// does not wait for them (decision 10), so raise it only with a reason.
+/// 4: each holder says its build, and whether it drains.
+pub const VERSION: u32 = 4;
 
 /// The longest payload a frame carries.
 const MOST: usize = 16 << 20;
@@ -29,7 +33,8 @@ pub(crate) enum Kind {
     Input = 3,
     /// A terminal's new size: rows and columns, each a u16.
     Resize = 4,
-    /// Take no new terminal, and end once the last one has.
+    /// Take no new terminal, and end once the last one has (ADR 0175,
+    /// decision 7); its terminals are handed over as any holder's.
     Drain = 5,
     /// The engine stops on purpose: its next one hands over exactly. On a
     /// connection of its own, answered with the same.
@@ -233,6 +238,10 @@ pub enum Left {
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct Welcome {
     pub version: u32,
+    /// The build of Banda it runs: one of another is drained.
+    pub build: String,
+    /// It was told to drain: it takes no new terminal.
+    pub draining: bool,
     pub left: Left,
     pub terminals: Vec<Held>,
 }

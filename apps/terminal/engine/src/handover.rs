@@ -167,7 +167,7 @@ mod tests {
         let serving = socket.clone();
         std::thread::spawn(move || {
             let runtime = tokio::runtime::Runtime::new().unwrap();
-            let _ = runtime.block_on(hold::serve(&serving));
+            let _ = runtime.block_on(hold::serve(&serving, "a"));
         });
         for _ in 0..100 {
             if socket.exists() {
@@ -274,6 +274,8 @@ mod tests {
         let (first, _) = Holder::connect(&socket).await.unwrap();
         let project = ProjectId::new();
         let (terminal, before) = started(&first, project);
+        // A restart ends it not: no update waits for it (decision 10).
+        assert!(before.outlives());
         before.write("printf 'A%sB\\n' 1\n").await.unwrap();
         shows(&before, "A1B").await;
 

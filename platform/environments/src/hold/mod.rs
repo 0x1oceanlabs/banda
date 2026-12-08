@@ -9,7 +9,7 @@
 //! - [`Holder`] is the engine's side: it owns the holder, starts a
 //!   program there, and meets what the last engine left (`KeptTerminal`).
 //! - [`start`] owns the holder for an engine, starting one apart from it
-//!   where none listens.
+//!   where none listens, and those that drain.
 //! - `wire.rs` is their private protocol.
 //!
 //! Each terminal starts with what its engine knows it by, its meta. An
@@ -20,7 +20,10 @@
 //! ends every terminal and the holder ([`Holder::end`]), and so does a
 //! holder no owner came back to in 5 minutes. Holders of two versions
 //! never meet: each listens on a socket named by its [`VERSION`], so one
-//! an update left ends by its own rules.
+//! an update left ends by its own rules. Each holder listens at a name of
+//! its own, `hold-v4.<when>.sock`: an engine owns every one in its folder,
+//! and tells each but one of its own build to drain (decision 7). One
+//! that drains takes no new terminal and ends with its last.
 //!
 //! Unix's only: Windows' terminals come with ADR 0090's step 7.
 
@@ -31,7 +34,7 @@ mod wire;
 
 pub use client::Holder;
 pub use server::serve;
-pub use start::start;
+pub use start::{Holders, start};
 pub use wire::{Left, VERSION};
 
 /// How much of what a terminal printed the holder keeps, for an engine
