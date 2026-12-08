@@ -64,18 +64,14 @@ function open(engine: Engine) {
   relayBytesFrom(engine)
   // A Pane in a window of its own draws alone (ADR 0025, decision 9).
   const popped = poppedOf(location.hash)
-  // The other machines this device was handed by a window that joined
-  // one (ADR 0152, decision 6), now and as they change: the device
-  // reaches them beside its own. The main window alone takes them. An
-  // engine from before it says them ends the stream: none, then.
-  if (!popped)
-    engine.stream(
-      undefined,
-      "devices.machines",
-      {},
-      device.hosts.hand,
-      () => {}
-    )
+  // The other machines a browser was handed by a window that joined
+  // one (ADR 0152, decision 6), now and as they change: it reaches them
+  // beside its own. The desktop's main reads them from its engine
+  // itself, and takes none here. An engine from before it says them ends
+  // the stream: none, then.
+  const { hand } = device.hosts
+  if (!popped && hand)
+    engine.stream(undefined, "devices.machines", {}, hand, () => {})
   const show = () => {
     const view = popped
       ? import("./window/Popped").then(({ Popped }) => {
