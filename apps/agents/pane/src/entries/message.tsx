@@ -39,7 +39,6 @@ export function MessageEntry({
             tells={body.tells}
             from={body.from}
             onOpen={acts.openThread}
-            onOpenFrom={acts.openFrom}
           />
         )
       }

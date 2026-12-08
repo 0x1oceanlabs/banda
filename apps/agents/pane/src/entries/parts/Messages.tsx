@@ -32,6 +32,7 @@ import { Satellite } from "@banda/ui/components/satellite"
 import { cn } from "@banda/ui/lib/utils"
 import { fullDate, problem } from "@banda/ui/lib/words"
 import { clock } from "@banda/core/react"
+import { useThreadAround } from "../../thread/context"
 import { type ImageReader, MessageImages } from "./MessageImages"
 import { clamped, piecesOf } from "./messageText"
 import { lookOf } from "../../thread/subagents"
@@ -363,7 +364,6 @@ export function Writer({
   align = "start",
   from,
   onOpen,
-  onOpenFrom,
 }: {
   thread: ListedThread | "gone"
   /** It answers what this Thread's Agent asked; else it asks. */
@@ -376,12 +376,12 @@ export function Writer({
   /** The Task of another Project that wrote it, as the message says. */
   from?: FromTask
   onOpen: (thread: ListedThread) => void
-  onOpenFrom?: (from: FromTask) => void
 }) {
+  const { acts } = useThreadAround()
   const gone = thread === "gone"
   const elsewhere = gone ? from : undefined
   const opens = gone
-    ? elsewhere && onOpenFrom && (() => onOpenFrom(elsewhere))
+    ? elsewhere && (() => acts.openFrom(elsewhere))
     : () => onOpen(thread)
   return (
     <Button
@@ -398,11 +398,16 @@ export function Writer({
       {says}
       <span className="truncate text-foreground">
         {gone
-          ? (elsewhere?.title ?? "another Task")
+          ? elsewhere
+            ? elsewhere.title || "New Task"
+            : "another Task"
           : thread.title || "New Task"}
       </span>
-      {elsewhere && (
-        <span className="shrink-0">in {elsewhere.project_name}</span>
+      {/* A Task of No Project names none. */}
+      {elsewhere?.project_name && (
+        <span className="max-w-1/3 shrink-0 truncate">
+          in {elsewhere.project_name}
+        </span>
       )}
     </Button>
   )
