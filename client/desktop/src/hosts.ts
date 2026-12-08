@@ -71,12 +71,15 @@ import { homedir, hostname } from "node:os"
 import { basename, dirname, join } from "node:path"
 import { type MachineIcon, type Named, PROTOCOL } from "@banda/contract"
 import { Refused, writeWhole, writeWholeIf } from "@banda/desktop-kit"
-import type {
-  DoorFound,
-  EngineAt,
-  HostEntry,
-  HostState,
-  HostTest,
+import {
+  type DoorFound,
+  doorParts,
+  doorSocket,
+  doorWords,
+  type EngineAt,
+  type HostEntry,
+  type HostState,
+  type HostTest,
 } from "@banda/core"
 import { parse } from "smol-toml"
 import { askBy, type DeviceKey, helloTo, ORIGIN } from "./key"
@@ -130,9 +133,6 @@ const doorKept = (host: Listed, run: Run): Door | undefined => {
   )
 }
 
-/** A door's address with no scheme, as a name is made from it. */
-const withoutScheme = (door: string) => door.replace(/^https?:\/\//, "")
-
 /** A host's name: plain, and none of the names Banda keeps for its own. */
 const NAME = /^[a-z0-9-]+$/
 const KEPT = new Set(["local", "this"])
@@ -140,11 +140,18 @@ const KEPT = new Set(["local", "this"])
  * `ssh://` link, in characters no shell takes for its own, should a
  * `ProxyCommand` hand it one; not an option. */
 const DESTINATION = /^(?!-)[A-Za-z0-9._@:[\]/-]+$/
-/** Where a door is served: an `https` address with no path, under
- * `ts.net`, as the page's policy lets it reach a door (os-window/page.ts);
- * or this machine's own loopback, as a test's. */
-const DOOR =
-  /^(?:https:\/\/[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\.ts\.net(?::\d{1,5})?|http:\/\/127\.0\.0\.1:\d{1,5})$/
+/** Whether a door is served where the page reaches one: a door's
+ * address under `ts.net`, as the page's policy lets it reach a door
+ * (os-window/page.ts); or this machine's own loopback, as a test's. In
+ * small letters, as a door is told from another by how it is written. */
+const onTailnet = (door: string): boolean => {
+  const at = doorParts(door)
+  return (
+    at !== undefined &&
+    door === door.toLowerCase() &&
+    (at.local || at.name.endsWith(".ts.net"))
+  )
+}
 /** The `banda` there: a whole path, or one from home, in characters the
  * remote shell takes as they are. */
 const BANDA = /^(?:\/|~\/)[A-Za-z0-9._/~-]+$/
@@ -222,7 +229,7 @@ function addressRefusal(
     (typeof ssh !== "string" || !DESTINATION.test(ssh))
   )
     return "`ssh` is not letters, digits and . _ @ : [ ] / -, not starting with -"
-  if (door !== undefined && (typeof door !== "string" || !DOOR.test(door)))
+  if (door !== undefined && (typeof door !== "string" || !onTailnet(door)))
     return "`door` is not an https address under ts.net, with no path"
   if (banda !== undefined && (typeof banda !== "string" || !BANDA.test(banda)))
     return "`banda` is not a whole path or one from ~/, in letters, digits and . _ / ~ -"
@@ -518,8 +525,7 @@ export function addOf(
 ): { text: string; value: Listed } | { why: string } {
   const taken = tablesIn(tableOf(text))
   const at =
-    machine.ssh ??
-    (machine.door === undefined ? "" : withoutScheme(machine.door))
+    machine.ssh ?? (machine.door === undefined ? "" : doorWords(machine.door))
   const entry: Listed = {
     name: machine.name || nameFrom(at, taken),
     ...(machine.ssh === undefined ? {} : { ssh: machine.ssh }),
@@ -1453,7 +1459,7 @@ export class Hosts extends Context.Service<
             const { name, door = "", handed: at } = one
             if (addedAs(door, at?.hostKey ?? "", proved)) return []
             const free = !taken.some((other) => other.name === name)
-            const as = free ? name : nameFrom(withoutScheme(door), taken)
+            const as = free ? name : nameFrom(doorWords(door), taken)
             taken.push({ name: as })
             return [{ ...one, name: as }]
           })
@@ -1734,7 +1740,7 @@ export class Hosts extends Context.Service<
                 return yield* refuse(
                   "A window served for development pairs with no machine."
                 )
-              if (!DOOR.test(door))
+              if (!onTailnet(door))
                 return yield* refuse(
                   "Banda reaches a door on your tailnet: an https address under ts.net, with no path."
                 )
@@ -1766,7 +1772,7 @@ export class Hosts extends Context.Service<
           join: ({ door, hostKey, device }) =>
             Effect.gen(function* () {
               const refuse = (message: string) => new Refused({ message })
-              if (!DOOR.test(door) || !HOST_KEY.test(hostKey))
+              if (!onTailnet(door) || !HOST_KEY.test(hostKey))
                 return yield* refuse("That is no door and host key of Banda's.")
               if (!DEVICE.test(device))
                 return yield* refuse("That is no device of a machine's.")
@@ -1788,7 +1794,7 @@ export class Hosts extends Context.Service<
                 // Another machine's word: only what Banda takes, and one
                 // machine once, by its host key, as a browser takes it.
                 if (
-                  !DOOR.test(door) ||
+                  !onTailnet(door) ||
                   !HOST_KEY.test(host_key) ||
                   !DEVICE.test(device) ||
                   now.some((one) => one.handed?.hostKey === host_key)
@@ -1800,7 +1806,7 @@ export class Hosts extends Context.Service<
                   name:
                     NAME.test(name) && !KEPT.has(name)
                       ? name
-                      : nameFrom(withoutScheme(door), []),
+                      : nameFrom(doorWords(door), []),
                   door,
                   handed: {
                     hostKey: host_key,
@@ -2401,9 +2407,7 @@ const servedAt = (host: Entry, run: Run) =>
     Effect.flatMap(([said]) => Schema.decodeUnknownEffect(Listed)(said.trim())),
     Effect.map((listed) => {
       const kept = doorsKept(run)[host.ssh]
-      const door = listed.ok.doors.find((one) =>
-        /^https?:\/\/[^/]+\/?$/.test(one)
-      )
+      const door = listed.ok.doors.find(onTailnet)
       if (kept && kept.door !== door)
         doorsKept(run, { [host.ssh]: { ...kept, door } })
     }),
@@ -2458,13 +2462,13 @@ const direct = (
     if (run.key === undefined || kept?.door === undefined) return undefined
     const { door, hostKey, device, build, version } = kept
     if (!(yield* provedBy(host, hostKey, run))) return undefined
-    const at = new URL("/ws", door)
-    at.protocol = at.protocol === "https:" ? "wss:" : "ws:"
-    const answers = doorAnswers(at.href, hostKey, run.times.door)
+    const url = doorSocket(door)
+    if (url === undefined) return undefined
+    const answers = doorAnswers(url, hostKey, run.times.door)
     if (!(yield* answers)) return undefined
     yield* set(
       { state: "live", build, version, own: yield* run.own, route: "tailnet" },
-      { url: at.href, door: { device, hostKey } }
+      { url, door: { device, hostKey } }
     )
     yield* Console.info(
       `banda: ${host.name} is live, at its door on the tailnet`

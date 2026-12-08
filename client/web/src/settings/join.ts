@@ -6,7 +6,7 @@
  * the `ask` and keeps what the door let in (`device.hosts`).
  */
 import { askAtDoor, type Invited, invitedIn } from "@banda/contract"
-import type { HostEntry } from "@banda/core"
+import { doorSocket, type HostEntry } from "@banda/core"
 import { device } from "../boot"
 import { Told } from "./machines"
 
@@ -62,15 +62,15 @@ export function join(
       throw new Told(
         `${found.name} is not the machine that made this invitation.`
       )
+    const at = doorSocket(door)
+    if (at === undefined) throw new Told("That is no door's address.")
     const { name } = found
     said({ door, name })
-    const at = new URL("/ws", door)
-    at.protocol = at.protocol === "https:" ? "wss:" : "ws:"
     const paired = await new Promise<{ device: string; hostKey: string }>(
       (let_in, refused) => {
         if (stopped) return refused(new Stopped())
         const end = askAtDoor(
-          at.href,
+          at,
           {
             key: found.key,
             sign: device.hosts.ask,

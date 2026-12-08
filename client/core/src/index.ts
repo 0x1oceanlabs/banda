@@ -18,6 +18,7 @@ export {
   poppedRoute,
 } from "./device"
 export { isPlaced, type Placed } from "./directory"
+export { doorParts, doorSocket, doorWords } from "./door"
 export { Cache, type Shelf } from "./cache"
 export {
   type DeviceFile,

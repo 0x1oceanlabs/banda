@@ -63,6 +63,7 @@ import {
 } from "lucide-react"
 import {
   batteryWords,
+  doorWords,
   type HostEntry,
   HostsContext,
   type HostTest,
@@ -103,7 +104,6 @@ import {
   shownOn,
   started,
   testWords,
-  doorWords,
   nearOffered,
   servedWords,
   Told,

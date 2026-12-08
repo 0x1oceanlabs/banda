@@ -19,7 +19,7 @@ import { hostname, tmpdir } from "node:os"
 import { delimiter, dirname, join } from "node:path"
 import { NodeServices } from "@effect/platform-node"
 import { expect, it } from "@effect/vitest"
-import type { HostState } from "@banda/core"
+import { doorParts, type HostState } from "@banda/core"
 import { Effect, Fiber, Layer, Option, Stream } from "effect"
 import { afterEach, beforeEach, vi } from "vitest"
 import { channel, CHANNELS } from "./channel"
@@ -160,6 +160,21 @@ const waitsBeforeIn = (args: string[]) => {
     Number(args.find((one) => one.startsWith(`${key}=`))?.split("=")[1])
   return said("ServerAliveInterval") * said("ServerAliveCountMax") * 1000
 }
+
+it("a door's address is read as the engine reads one, by the list both are held to", () => {
+  // The engine's `door_parts` is tested against the same file
+  // (platform/network/engine/src/lib.rs).
+  const listed = JSON.parse(
+    readFileSync(
+      join(import.meta.dirname, "../../../platform/network/doors.json"),
+      "utf8"
+    )
+  ) as { doors: [string, string, number][]; not: string[] }
+  expect(listed.doors.length).toBeGreaterThan(0)
+  for (const [door, name, port] of listed.doors)
+    expect(doorParts(door), door).toMatchObject({ name, port, local: false })
+  for (const no of listed.not) expect(doorParts(no), no).toBeUndefined()
+})
 
 it("a terminal's ssh is Banda's own, but with a terminal and free to ask", () => {
   const args = terminalArgs("roma@devbox", "claude")
@@ -2908,6 +2923,8 @@ it.live(
           [at(other), "is not the door of a Banda engine"],
           ["http://127.0.0.1:9", "Nothing answers at"],
           ["https://banda.example.com", "under ts.net"],
+          ["https://Arc.tail1234.ts.net", "under ts.net"],
+          ["https://arc.tail1234.ts.net:0", "under ts.net"],
           ["roma@arc", "under ts.net"],
         ] as const)
           expect((yield* Effect.flip(hosts.door(door))).message).toContain(why)
