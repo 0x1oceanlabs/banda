@@ -30,7 +30,9 @@
 //! through `banda mcp` (ADR 0019, decision 3): its description is the
 //! method's `///`, and its input the JSON Schema of its params. Each
 //! `, was "<name>"` after it is a name the tool had: no list shows it, and
-//! a call by it still runs (ADR 0138, decision 5). A tool says whether
+//! a call by it still runs (ADR 0138, decision 5). `, seldom` after it
+//! says an Agent does it seldom: it is a command of `banda` by the tool's
+//! name, and `banda mcp` lists it no more (ADR 0173, decision 4). A tool says whether
 //! its line reads or acts, with no word of its own for it. A tool's
 //! answer that holds `pictures` shows them to the Agent as images, beside
 //! the rest of it as text (ADR 0037, decision 3).
@@ -205,6 +207,12 @@ pub struct Tool {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(optional = nullable)]
     pub was: Vec<String>,
+    /// Whether an Agent does it seldom, its line's `seldom`: a command of
+    /// `banda` by its name, which `banda mcp` does not list (ADR 0173,
+    /// decision 4).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    pub seldom: bool,
 }
 
 impl Tool {
@@ -225,12 +233,19 @@ impl Tool {
             description: words(doc),
             schema: taken(schema),
             was: Vec::new(),
+            seldom: false,
         }
     }
 
     /// The same tool, with the names it had.
     pub fn was(mut self, was: &[&str]) -> Tool {
         self.was = was.iter().map(|name| (*name).to_owned()).collect();
+        self
+    }
+
+    /// The same tool, as one an Agent does seldom or not.
+    pub fn seldom(mut self, seldom: bool) -> Tool {
+        self.seldom = seldom;
         self
     }
 }
@@ -309,6 +324,11 @@ pub struct Method {
     pub does: Does,
     /// Its tool's name, when an Agent may call it as one.
     pub tool: Option<&'static str>,
+    /// Whether that tool is one an Agent does seldom, a command of
+    /// `banda` alone: its line's `seldom`.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    pub seldom: bool,
     /// Whether a pass reaches it on the machine though it is no tool: its
     /// line's `pass`.
     pub pass: bool,
@@ -428,7 +448,8 @@ pub fn answer(answer: impl serde::Serialize) -> Result<serde_json::Value, Refusa
 /// After its right, a line takes marks: `read`, for a call or a stream
 /// that only reads with a right other than `Read`; `tool "<name>"`, for
 /// one an Agent calls, and after it `was "<name>"` for each name the tool
-/// had, which a call still reaches; `pass`, for a machine's method a pass reaches
+/// had, which a call still reaches, and `seldom` for one that is a command
+/// of `banda` alone, which `banda mcp` does not list; `pass`, for a machine's method a pass reaches
 /// though it is no tool, as a Harness process asks for what is its own
 /// (ADR 0078, decision 1); `guest`, for a method a machine that brings a
 /// Task calls at the door (ADR 0125, decision 4). A `read` on a command, or on a line whose right
@@ -547,6 +568,7 @@ macro_rules! methods {
                         right: $crate::Right::$right,
                         does: $crate::methods!(@does $kind $right [$($mark $($tool)?)*]),
                         tool: $crate::methods!(@tool_name $($mark $($tool)?)*),
+                        seldom: $crate::methods!(@seldom $($mark $($tool)?)*),
                         pass: $crate::methods!(@pass $($mark $($tool)?)*),
                         guest: $crate::methods!(@guest $($mark $($tool)?)*),
                         about: $crate::methods::words(&[$($doc),*]),
@@ -589,9 +611,12 @@ macro_rules! methods {
     (@tool_name was $($marks:tt)*) => {
         compile_error!("A line's `was \"<name>\"` follows its `tool \"<name>\"`: it is a name the tool had.")
     };
+    (@tool_name seldom $($marks:tt)*) => {
+        compile_error!("A line's `seldom` follows its `tool \"<name>\"`: it says how an Agent reaches the tool.")
+    };
     (@tool_name $mark:tt $($marks:tt)*) => {
         compile_error!(concat!(
-            "A method's marks are `read`, `tool \"<name>\"`, `was \"<name>\"` after it, `pass` and `guest`, not ",
+            "A method's marks are `read`, `tool \"<name>\"`, `was \"<name>\"` and `seldom` after it, `pass` and `guest`, not ",
             stringify!($mark),
             "."
         ))
@@ -604,6 +629,10 @@ macro_rules! methods {
     (@was [$($had:literal),*] $mark:tt $($marks:tt)*) => {
         $crate::methods!(@was [$($had),*] $($marks)*)
     };
+    // Whether a tool is a command alone: a `seldom` after its `tool`.
+    (@seldom) => { false };
+    (@seldom seldom $($marks:tt)*) => { true };
+    (@seldom $mark:tt $($marks:tt)*) => { $crate::methods!(@seldom $($marks)*) };
     (@pass) => { false };
     (@pass pass $($marks:tt)*) => { true };
     (@pass $mark:tt $($marks:tt)*) => { $crate::methods!(@pass $($marks)*) };
@@ -619,7 +648,7 @@ macro_rules! methods {
             $does,
             &[$($doc),*],
             $crate::schemars::schema_for!($p),
-        ).was($crate::methods!(@was [] $($marks)*)));
+        ).was($crate::methods!(@was [] $($marks)*)).seldom($crate::methods!(@seldom $($marks)*)));
     };
     (@tool $tools:ident $module:ident $kind:ident $does:ident $name:ident($p:ty) [$($doc:literal)*] $mark:tt $($marks:tt)*) => {
         $crate::methods!(@tool $tools $module $kind $does $name($p) [$($doc)*] $($marks)*)
@@ -719,5 +748,14 @@ mod tests {
         assert_eq!(had, ["tasks", "threads"]);
         let none: &[&str] = crate::methods!(@was [] read tool "shown");
         assert!(none.is_empty());
+        // A tool an Agent does seldom says so after its name, among the
+        // names it had or not.
+        let seldom = [
+            crate::methods!(@seldom was "tasks" seldom pass),
+            crate::methods!(@seldom was "tasks" pass),
+        ];
+        assert_eq!(seldom, [true, false]);
+        let had: &[&str] = crate::methods!(@was [] seldom was "tasks");
+        assert_eq!(had, ["tasks"]);
     }
 }

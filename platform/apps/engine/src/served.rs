@@ -79,6 +79,7 @@ pub fn described(app: &Folder, listed: &[Listed]) -> Vec<Method> {
         right: right_of(tool),
         does: does(tool),
         tool: Some(kept(app.tool_name(&tool.name))),
+        seldom: false,
         pass: false,
         guest: false,
         about: tool.description.clone(),
@@ -98,6 +99,7 @@ pub fn tools(app: &Folder, listed: &[Listed]) -> Vec<Tool> {
         description: tool.description.clone(),
         schema: tool.schema.clone(),
         was: Vec::new(),
+        seldom: false,
     });
     app.tools().into_iter().chain(brought).collect()
 }

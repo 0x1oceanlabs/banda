@@ -181,9 +181,10 @@ pub struct Key {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS, JsonSchema)]
 #[ts(export, export_to = "keys/")]
 pub struct Act {
-    /// The action's id from `keys_list`, or a verb: `new.task@1`.
+    /// The action's id from `banda keys_list`, or a verb: `new.task@1`.
     pub action: String,
-    /// What the action takes, when it takes any, as `keys_list` says.
+    /// What the action takes, when it takes any, as `banda keys_list`
+    /// says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub args: Option<Args>,
@@ -273,7 +274,7 @@ fn declared<'a>(manifests: &'a look::Manifests, id: &str) -> Result<&'a look::Ac
         .map(|(_, action)| action)
         .ok_or_else(|| {
             Refusal::invalid(format!(
-                "Banda has no action {id}; keys_list, or `banda keys`, lists them"
+                "Banda has no action {id}: `banda keys_list --find <words>` finds one by its title"
             ))
         })
 }
@@ -668,12 +669,12 @@ banda_kernel::methods! {
         /// keys in force, whose each is (the Person's line in keys.toml,
         /// or Banda's own), and what it takes. Find one by words in `find`
         /// to bind it.
-        call list(Find) -> Vec<Listed>, Read, tool "keys_list";
+        call list(Find) -> Vec<Listed>, Read, tool "keys_list", seldom;
         /// Runs one of Banda's actions in your Person's window by its id,
         /// as its key does: `overview.toggle` shows the Overview,
         /// `terminal.new` opens a terminal beside the Pane in focus.
-        /// `keys_list` names every action, what it takes and the scope
-        /// it works in: an action of a scope runs for the Pane in focus,
+        /// `banda keys_list --find <words>`, in your shell, names an
+        /// action, what it takes and the scope it works in: an action of a scope runs for the Pane in focus,
         /// when that Pane is of the scope. It refuses, with why, an
         /// action Banda has not, args it does not take, and what only
         /// your Person does: an action that sends words to an Agent, or
@@ -690,31 +691,31 @@ banda_kernel::methods! {
         /// one that sends words to an Agent, or runs or opens something
         /// outside Banda, as `task.new` with `ask` does. Tell your Person
         /// what changed, and that `keys_reset` undoes it.
-        call bind(Bind) -> String, Write, tool "keys_bind";
+        call bind(Bind) -> String, Write, tool "keys_bind", seldom;
         /// Frees a key, in keys.toml: it goes to the Pane, as Alt+F to a
         /// shell, and the action that had it keeps its other keys.
-        call free(Key) -> String, Write, tool "keys_free";
+        call free(Key) -> String, Write, tool "keys_free", seldom;
         /// Takes the Person's line of a key out of keys.toml, so Banda's
         /// own key is back.
-        call reset(Key) -> String, Write, tool "keys_reset";
+        call reset(Key) -> String, Write, tool "keys_reset", seldom;
         /// Sets the mod, held for every Banda key and the mouse's moves:
         /// one or two of Alt, Ctrl and Super, as `Ctrl+Alt` where the
         /// desktop holds Alt. It moves the Person's lines with it.
-        call set_mod(SetMod) -> String, Write, tool "keys_mod";
+        call set_mod(SetMod) -> String, Write, tool "keys_mod", seldom;
         /// Sets a key of one of Banda's settings files, as `banda settings
         /// set` does (and does through this under your pass: behind the
         /// fence the files are read-only). It refuses what only your
         /// Person changes, as each file says, with the reason: give them
         /// the line then. Keys are bound with `keys_bind`. Tell your Person
         /// what changed.
-        call settings_set(SetSetting) -> String, Write, tool "settings_set";
+        call settings_set(SetSetting) -> String, Write, tool "settings_set", seldom;
         /// Takes a key of a settings file out, as `banda settings reset`
         /// does, with `settings_set`'s refusals.
-        call settings_reset(ResetSetting) -> String, Write, tool "settings_reset";
+        call settings_reset(ResetSetting) -> String, Write, tool "settings_reset", seldom;
         /// Names a key of a settings file otherwise, in its table, as
         /// `banda settings rename` does, with `settings_set`'s refusals for
         /// the key and for what it becomes.
-        call settings_rename(RenameSetting) -> String, Write, tool "settings_rename";
+        call settings_rename(RenameSetting) -> String, Write, tool "settings_rename", seldom;
         /// What one of Banda's settings files says now, as `banda settings
         /// get` does: each key a line, `sound.volume = 0.6  # your file,
         /// line 3`, its value as the window has it and where that comes
@@ -723,7 +724,7 @@ banda_kernel::methods! {
         /// or that it has no value now; without, a file Banda only checks, as harnesses.toml, comes as
         /// it is written, its Harnesses with it. Read before
         /// `settings_set`, and tell your Person what it was.
-        call settings_get(GetSetting) -> String, Read, tool "settings_get";
+        call settings_get(GetSetting) -> String, Read, tool "settings_get", seldom;
         /// This machine's part of one of Banda's settings files, as a
         /// window of another device shows it: where the file is on this
         /// machine, its keys with their values and where they come from,
@@ -1166,7 +1167,7 @@ mod tests {
             assert_eq!(nothing.code, Code::Invalid);
             assert_eq!(
                 nothing.message,
-                "Banda has no action no.such; keys_list, or `banda keys`, lists them"
+                "Banda has no action no.such: `banda keys_list --find <words>` finds one by its title"
             );
         }
     }

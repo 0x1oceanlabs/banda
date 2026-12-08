@@ -242,12 +242,13 @@ fn help(tool: &str, known: &Known, schema: &Value) -> String {
             write!(help, "\n  --{name} {takes}\n      {about}\n").ok();
         }
     }
-    write!(
-        help,
-        "\nIt asks `{}`, as an Agent's tool `{tool}` does.",
-        known.method
-    )
-    .ok();
+    // One an Agent does seldom is a command alone (ADR 0173, decision 4).
+    let also = if known.line.seldom {
+        String::new()
+    } else {
+        format!(", as an Agent's tool `{tool}` does")
+    };
+    write!(help, "\nIt asks `{}`{also}.", known.method).ok();
     help
 }
 

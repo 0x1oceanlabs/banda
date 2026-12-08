@@ -29,8 +29,8 @@ list: CallMethod<Find, Array<Listed>>,
  * Runs one of Banda's actions in your Person's window by its id,
  * as its key does: `overview.toggle` shows the Overview,
  * `terminal.new` opens a terminal beside the Pane in focus.
- * `keys_list` names every action, what it takes and the scope
- * it works in: an action of a scope runs for the Pane in focus,
+ * `banda keys_list --find <words>`, in your shell, names an
+ * action, what it takes and the scope it works in: an action of a scope runs for the Pane in focus,
  * when that Pane is of the scope. It refuses, with why, an
  * action Banda has not, args it does not take, and what only
  * your Person does: an action that sends words to an Agent, or

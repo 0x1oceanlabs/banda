@@ -121,7 +121,10 @@ keeps the mode they chose).
   params, from `schemars` (ADR 0019, decision 3). The agents module's
   `tasks`, `task` and `send` are `tasks`, `read` and `send`. A
   `was "<name>"` after it keeps a name the tool had answering, in no
-  list (ADR 0138, decision 5): `tasks` was `threads`.
+  list (ADR 0138, decision 5): `tasks` was `threads`. A `seldom` after it
+  says an Agent does it seldom: a command of `banda` by the tool's name,
+  which `banda mcp` does not list (ADR 0173, decision 4), as the keys
+  module's `keys_bind`.
 - **Panes.** They reach the engine only through the API.
 
 **Modules connect only by commands and events.** Here is an example, once

@@ -281,13 +281,17 @@ same PR.
   (`-32602`); one whose `arguments` are no object is the tool's answer,
   marked as an error. None of these reaches the engine.
   Its tools are `projects.tools`, read once as it connects: the module
-  methods marked `tool` in their `methods!` tables. What it lists of a
+  methods marked `tool` in their `methods!` tables, but those marked
+  `seldom` too: what an Agent does seldom, accounts and sign-in, keys and
+  settings, is a command of `banda` by the tool's name under its pass, and
+  a call by that name says so and does nothing (ADR 0173, decision 4).
+  What it lists of a
   tool comes from that line: a tool whose method reads is `readOnlyHint`
   (ADR 0173, decisions 1 and 2), which a client may run beside others,
   so what must follow a read is sent after its answer. One the skill's
   brief names in backticks, as `plan`, is kept loaded by a client that
   puts off the rest (Claude Code's `anthropic/alwaysLoad`; #2418). The
-  definitions have a budget, 43.5 KB in all and 3.25 KB a tool, which the
+  definitions have a budget, 32.7 KB in all and 3.1 KB a tool, which the
   engine's test holds and which only falls (ADR 0173, decision 5). A
   method that acts and is no tool says why in one list, which a test of
   `src/apps.rs` holds: the Person's alone, the window's own, or called

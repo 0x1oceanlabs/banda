@@ -15,6 +15,7 @@ import {
   addProject,
   agentAnswers,
   agentCalls,
+  agentRuns,
   agentSays,
   bandaMenu,
   byId,
@@ -8485,46 +8486,63 @@ test("an Agent binds Banda's keys for its Person: Alt+M fills the column, Ctrl+A
   const { page, dir } = window
   const file = join(dir, "config/keys.toml")
   const { thread, composer } = await firstThread(page)
-  // A session of the Thread's opens, whose Agent has Banda's tools.
+  // A session of the Thread's opens, whose Agent has Banda's commands
+  // under its pass.
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread.getByText("You said: hello")).toBeVisible()
 
-  // It finds the action by its title, and binds it; and one with what it
-  // takes, an address.
-  const listed = await agentAnswers(window, "keys_list", {})
-  const fill = listed.find(
-    (action: { title: string }) =>
-      action.title === "The column the whole screen wide, or back"
+  // It finds the action by words of its title, and binds it; and one
+  // with what it takes, an address. They are commands of `banda`, which
+  // an Agent runs seldom, and no tools (ADR 0173, decision 4).
+  const found = await agentRuns(
+    window,
+    "keys_list",
+    "--find",
+    "column whole screen"
   )
+  expect(found.code, found.stderr).toBe(0)
+  const [fill] = JSON.parse(found.stdout)
   expect(fill.id).toBe("column.maximize")
-  expect(
-    await agentSays(window, "keys_bind", { key: "Alt+M", action: fill.id })
-  ).toContain("Alt+M runs")
-  await agentSays(window, "keys_bind", {
-    key: "Ctrl+Alt+H",
-    action: "browser.open",
-    args: { address: "https://example.com/banda" },
-  })
+  const bound = await agentRuns(
+    window,
+    ...["keys_bind", "--key", "Alt+M", "--action", fill.id]
+  )
+  expect(bound.stdout).toContain("Alt+M runs")
+  const address = JSON.stringify({ address: "https://example.com/banda" })
+  const opens = await agentRuns(
+    window,
+    ...["keys_bind", "--key", "Ctrl+Alt+H", "--action", "browser.open"],
+    ...["--args", address]
+  )
+  expect(opens.code, opens.stderr).toBe(0)
   const written = readFileSync(file, "utf8")
   expect(written).toContain('"Alt+M" = "column.maximize"')
   expect(written).toContain('args = { address = "https://example.com/banda" }')
   // A line the look would name is refused, and the file kept.
-  const refused = await agentCalls(window, "keys_bind", {
-    key: "Alt+J",
-    action: "no.such",
-  })
-  expect(refused.isError).toBe(true)
-  expect(refused.content[0].text).toContain("Banda has no action no.such")
+  const refused = await agentRuns(
+    window,
+    ...["keys_bind", "--key", "Alt+J", "--action", "no.such"]
+  )
+  expect(refused.code).not.toBe(0)
+  expect(refused.stderr).toContain("Banda has no action no.such")
   expect(readFileSync(file, "utf8")).toBe(written)
   // A key that acts as the Person is theirs alone to bind (ADR 0083).
-  const asPerson = await agentCalls(window, "keys_bind", {
-    key: "Ctrl+Alt+J",
-    action: "task.new",
-    args: { ask: "hello" },
+  const asPerson = await agentRuns(
+    window,
+    ...["keys_bind", "--key", "Ctrl+Alt+J", "--action", "task.new"],
+    ...["--args", JSON.stringify({ ask: "hello" })]
+  )
+  expect(asPerson.code).toBe(5)
+  expect(asPerson.stderr).toContain("Only your Person binds")
+  expect(readFileSync(file, "utf8")).toBe(written)
+  // By the tool's name, `banda mcp` says which command does it now.
+  const left = await agentCalls(window, "keys_bind", {
+    key: "Alt+J",
+    action: fill.id,
   })
-  expect(asPerson.isError).toBe(true)
-  expect(asPerson.content[0].text).toContain("Only your Person binds")
+  expect(left.isError).toBe(true)
+  expect(left.content[0].text).toContain("run `banda keys_bind --help`")
   expect(readFileSync(file, "utf8")).toBe(written)
 
   // The key sheet shows Alt+M in force beside Banda's own: the window has

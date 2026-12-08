@@ -56,7 +56,9 @@ PR.
   `account_changed`, then says it is done. The window watches it on
   `harnesses.login_watch` and may close; `banda account login` is one
   process, stdin its input, stdout its events, the exit code its end. The
-  polling calls stay for Agents' tools; `login_finish` only lets go of
+  polling calls stay as an Agent's commands, `banda account login-status`
+  and the like, and no tools of `banda mcp` (`seldom`; ADR 0173,
+  decision 4); `login_finish` only lets go of
   the report. A way that signs in with the Harness's own program runs it
   on a terminal, and on pipes where the machine has none, as Windows yet:
   Claude Code's and Codex's print their page and read a code so too.

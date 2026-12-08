@@ -538,6 +538,31 @@ export async function agentCalls(
 }
 
 /**
+ * The Agent of the Thread whose session opened last runs `banda` with
+ * `args` in its shell, under its session's pass: what it printed, and how
+ * it ended. So it does what it does seldom, which is a command and no
+ * tool (ADR 0173, decision 4).
+ */
+export async function agentRuns(
+  window: Pick<Window, "dir">,
+  ...args: string[]
+): Promise<{ code: number; stdout: string; stderr: string }> {
+  const [server] = JSON.parse(
+    readFileSync(join(window.dir, "mcp.json"), "utf8")
+  ) as { command: string; env: { name: string; value: string }[] }[]
+  const env = Object.fromEntries(server.env.map((v) => [v.name, v.value]))
+  const child = spawn(server.command, args, {
+    env: { ...process.env, ...env },
+    stdio: ["ignore", "pipe", "pipe"],
+  })
+  let [stdout, stderr] = ["", ""]
+  child.stdout.setEncoding("utf8").on("data", (chunk) => (stdout += chunk))
+  child.stderr.setEncoding("utf8").on("data", (chunk) => (stderr += chunk))
+  const [code] = await once(child, "close")
+  return { code, stdout, stderr }
+}
+
+/**
  * Makes the first Project, "Work", which opens a new Thread on the fake
  * agent. The Thread is found by its message box, so it stays found once
  * its first message gives it a title.

@@ -64,7 +64,7 @@ test("banda act runs an action in the window by its id, as its key does: the Ove
   expect(refused("no.such")).toEqual({
     status: 1,
     message:
-      "Banda has no action no.such; keys_list, or `banda keys`, lists them",
+      "Banda has no action no.such: `banda keys_list --find <words>` finds one by its title",
   })
   expect(refused("overview.toggle", "--args", '{"now":true}')).toEqual({
     status: 1,

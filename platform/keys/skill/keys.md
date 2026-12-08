@@ -1,19 +1,20 @@
 ---
 name: keys
-description: Banda's keys, shortcuts and keybindings - bind, free or reset a key with the keys_* tools or `banda keys`, move the mod, say how to undo it; and run an action by its id with act.
+description: Banda's keys, shortcuts and keybindings - bind, free or reset a key with `banda keys`, move the mod, say how to undo it; and run an action by its id with act.
 ---
 
 # Keys
 
 Every key Banda or an App answers is an action's, and the Person's own
 keys are lines of `keys.toml` over Banda's (ADR 0071). Change them with
-the `keys_*` tools of `banda mcp`, or `banda keys` in a terminal: they
-write the file as the Person's editor would, and refuse a line Banda
-would not take, saying why.
+`banda keys` in your shell, under your own pass: it writes the file as
+the Person's editor would, and refuses a line Banda would not take,
+saying why. They are commands and no tools of `banda mcp`: an Agent binds
+a key seldom.
 
 Only the Person binds a key that acts as them, one that sends words to an
 Agent or runs or opens something outside Banda, as `task.new` with
-`ask`: write no such line in `keys.toml`, by a tool, a command or an edit,
+`ask`: write no such line in `keys.toml`, by a command or an edit,
 and give them the line instead (ADR 0083).
 
 ## When the Person asks for a key
@@ -21,15 +22,16 @@ and give them the line instead (ADR 0083).
 "Put the column's full width on Alt+M", "a new terminal on
 Ctrl+Alt+Return", "my Alt is AeroSpace's, move Banda to Ctrl+Alt":
 
-1. Find the action by words of its title in `keys_list`, as
-   `{"find": "maximize column"}`; never guess an id. With no `find` it
-   lists every action, which is long.
-2. Bind it with `keys_bind`: with the args it takes, and in its scope's
-   table for an action of a scope (the topic `modules` lists each
+1. Find the action by words of its title, as
+   `banda keys_list --find "maximize column"`; never guess an id. With no
+   `--find` it lists every action, which is long.
+2. Bind it, as `banda keys bind Alt+M column.maximize`: with the args it
+   takes, and in its scope's table for an action of a scope
+   (`banda keys bind --help` says how; the topic `modules` lists each
    module's scopes). In a scope's table a key may be held with no mod;
    in a field's scope, as the composer's, not one the field would type.
-3. Tell the Person what changed, as the tool said it, and that
-   `keys_reset` with the same key undoes it. Ctrl+Alt+Shift+K brings
+3. Tell the Person what changed, as the command said it, and that
+   `banda keys reset` with the same key undoes it. Ctrl+Alt+Shift+K brings
    Banda's own keys back until keys.toml changes.
 
 When it refuses, say why, and offer what would work: the action's right
@@ -45,8 +47,8 @@ Person's window by its id, as its key does. "Put a terminal beside you"
 is `act` with `terminal.new`; `overview.toggle` shows the Overview;
 `column.maximize` widens the column in focus.
 
-1. Find the action by words of its title in `keys_list`'s `find`, with
-   what it takes and its scope; never guess an id.
+1. Find the action by words of its title with `banda keys_list --find`,
+   with what it takes and its scope; never guess an id.
 2. Run it. It acts where your Person is now: on the Pane in focus, in
    their Project. An action of a scope, as `browser.reload`, runs only
    while the Pane in focus is of that scope, and says so otherwise.
@@ -66,5 +68,5 @@ Banda's keys hold the mod, Alt unless `keys.toml` moved it. A system's
 tiling may take Alt or Super first (AeroSpace, i3, Hyprland, Rectangle),
 and then the key never reaches Banda. When the Person names such a
 desktop, or a key bound does nothing, say so, and offer another key or
-the mod: `keys_mod` with `Ctrl+Alt` moves every Banda key, and the
+the mod: `banda keys mod Ctrl+Alt` moves every Banda key, and the
 Person's lines with it.
