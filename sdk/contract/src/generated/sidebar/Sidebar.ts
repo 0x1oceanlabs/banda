@@ -14,6 +14,7 @@ import type { Sort } from "./Sort";
 export type Sidebar = { 
 /**
  * Where the Person's `sidebar.toml` is, there or not: the view menu
- * writes its keys into it, and opens it.
+ * writes its keys into it, and opens it. [`resolve`] says it; a
+ * value resolved by the file alone leaves it empty.
  */
 file: string, group: GroupBy, card: Card, inbox: Inbox, sort: Sort, projects: Projects, bar: BarCounts, later: Later, machines: Machines, };

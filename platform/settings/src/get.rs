@@ -11,8 +11,8 @@ impl Settings {
     /// Each key of the file called `name` as it stands on this machine,
     /// one a line: `tile.border = 2  # your file, line 3`, or `# Banda's
     /// own` for a value no file says. With `key`, that key, or the keys of
-    /// that table. Without, a file Banda only checks, as the Harness list,
-    /// is given as it is written: its lists of tables are no keys. What is
+    /// that table. Without, a file with lists of tables, as the Harness
+    /// list, is given as it is written: those are no keys. What is
     /// wrong in it follows. A key its schema has with no value now is
     /// said to have none. Refuses a file that is not one of Banda's, and a key
     /// the file has not.
@@ -20,13 +20,11 @@ impl Settings {
         let Some(file) = self.file(name) else {
             return Err(format!("{name} is not one of Banda's settings files"));
         };
-        // The look as the window has it, every file's keys with it.
-        let look = self.look(places).look;
-        // A module's file the look only checks, as the Harness list, has
-        // lists of tables that are no keys: whole, or for a key in one of
-        // them, it is given as written.
-        let checked = !file.resolves() && !banda_look::FILES.iter().any(|own| own.name == name);
-        let keyed = &look.settings[name];
+        // The file as the window has it, alone.
+        let (keyed, problems) = banda_look::resolve_file(places, file, &self.manifests());
+        // A file with lists of tables that are no keys, as the Harness
+        // list: whole, or for a key in one of them, it is given as written.
+        let checked = file.lists();
         let table = key.map(|key| key.split('.').next().unwrap_or(key));
         let listed = table.is_none_or(|table| {
             !keyed
@@ -39,7 +37,7 @@ impl Settings {
                 Err(_) => format!("# {name} is not there yet: every key is Banda's own.\n"),
             }
         } else {
-            match (lines(keyed, key, name), key) {
+            match (lines(&keyed, key, name), key) {
                 // A key its schema has, with no value now: not a file's
                 // that reads, nor one default of Banda's.
                 (Err(_), Some(key)) if has(&file.schema().to_value(), key) => format!(
@@ -50,7 +48,7 @@ impl Settings {
             }
         };
         let here = |path: &str| std::path::Path::new(path).file_name() == Some(name.as_ref());
-        for problem in look.problems.iter().filter(|problem| here(&problem.path)) {
+        for problem in problems.iter().filter(|problem| here(&problem.path)) {
             let _ = writeln!(said, "# wrong: {problem}");
         }
         Ok(said.trim_end().to_owned())
