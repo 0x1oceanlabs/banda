@@ -200,12 +200,27 @@ export function useTiling({
   )
 
   // The window's arrangement moves to the engine once (decision 2).
-  // Until it has, an empty workspace may be the very first start's, whose
-  // first Pane is on its way: it shows no start of its own yet.
+  // Until it has, and the arrangement the engine took is heard, an empty
+  // workspace may be the very first start's, whose first Pane is on its
+  // way: it shows no start of its own yet, as what is written there would
+  // go with it (#2439). Once it has, it stays so, whatever the engine's
+  // count does after. Where the take is in the engine's events only rises:
+  // a take again, refused as one is there, does not pull it back.
+  const [movedAt, setMovedAt] = useState<number>()
+  const reached = useStore(
+    store,
+    useCallback(
+      (seen: Seen) =>
+        movedAt !== undefined && seen.heard !== null && seen.heardAt >= movedAt,
+      [movedAt]
+    )
+  )
   const [moved, setMoved] = useState(false)
+  if (!moved && reached) setMoved(true)
   useEffect(() => {
     if (!machine || modules.length === 0) return
     const first = startable(modules)[0]
+    const movedTo = (at: number) => setMovedAt((was) => Math.max(was ?? 0, at))
     moveOver(
       engine,
       home,
@@ -216,9 +231,14 @@ export function useTiling({
         grouped: groupedOf(first),
       }
     )
-      .then((kept) => kept && store.set(look(store.get(), kept)))
-      .catch(logged)
-      .finally(() => setMoved(true))
+      .then((taken) => {
+        if (taken) store.set(look(store.get(), taken.view))
+        movedTo(taken?.at ?? 0)
+      })
+      .catch((error: unknown) => {
+        logged(error)
+        movedTo(0)
+      })
   }, [engine, machine, modules, home, store])
   // An empty workspace the Person left goes, as niri's: through the
   // queue, so it is drawn gone at once and goes after what was sent
