@@ -10,7 +10,8 @@ import { type Answers, none, Refused, tellPage, text } from "@banda/desktop-kit"
 import { BRIDGE } from "./bridge"
 import { OwnEngine } from "./engine"
 import { signedHello } from "./forward"
-import { Hosts, terminalArgs } from "./hosts"
+import { Hosts } from "./hosts"
+import { terminalArgs } from "./routes"
 
 /** The parts of the bridge's table answered here. */
 type Machines = Pick<

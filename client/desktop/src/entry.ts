@@ -137,7 +137,7 @@ const ownLine = (appId: string) =>
 /**
  * The command of the Banda `own`, which keeps its engines in `copies`
  * (program.ts): it runs the newest of them, as another machine's window
- * finds it (hosts.ts), and refuses under another name, as a link to it
+ * finds it (routes.ts), and refuses under another name, as a link to it
  * has: `banda` is never Banda Dev.
  *
  * Inside a Banda it runs that Banda's program, which the engine names in
