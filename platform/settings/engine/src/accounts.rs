@@ -355,6 +355,7 @@ mod tests {
                 icon: None,
                 kind: None,
                 folder: None,
+                login: None,
             })
             .unwrap();
         assert_eq!(view.id, "work");
@@ -432,6 +433,23 @@ mod tests {
         assert!(accounts.update_account(on).unwrap().enabled);
         let saved = std::fs::read_to_string(&file).unwrap();
         assert!(!saved.contains("enabled = false\n[[harness]]\nid = \"work\""));
+    }
+
+    #[test]
+    fn an_account_made_for_a_login_keeps_it_to_sign_in_as() {
+        let root = tempfile::tempdir().unwrap();
+        let (accounts, config) = listed(root.path());
+        let login = Login {
+            id: "acc-9".into(),
+            email: Some("o@example.com".into()),
+        };
+        let theirs = ConnectAccount {
+            login: Some(login.clone()),
+            ..add("theirs", None)
+        };
+        accounts.connect(theirs).unwrap();
+        let harnesses = Harnesses::load(&config.join("harnesses.toml")).unwrap();
+        assert_eq!(harnesses.find("theirs").unwrap().login, Some(login));
     }
 
     #[tokio::test]
@@ -579,6 +597,7 @@ mod tests {
             icon: None,
             kind: None,
             folder: folder.map(|p| p.to_string_lossy().into_owned()),
+            login: None,
         }
     }
     #[test]

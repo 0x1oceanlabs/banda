@@ -44,6 +44,12 @@ pub struct ConnectAccount {
     /// Adopt an existing folder. Omitted: create an empty private folder.
     #[ts(optional)]
     pub folder: Option<String>,
+    /// The login it is for, held on another machine or in Omarchy: its
+    /// sign-in starts with its address, and says another login it lands
+    /// on (ADR 0158, decision 1).
+    #[ts(optional)]
+    #[serde(default)]
+    pub login: Option<super::Login>,
 }
 
 #[derive(Deserialize, TS, JsonSchema)]

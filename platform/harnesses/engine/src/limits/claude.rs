@@ -305,6 +305,13 @@ fn profile_in(place: &Place) -> (Option<String>, Option<String>) {
     (text("accountUuid"), text("emailAddress"))
 }
 
+/// The login `harness`'s `.claude.json` names, read with no network and
+/// no credential file: what an Account Omarchy keeps is offered as.
+pub(crate) fn profile(harness: &Harness) -> Option<crate::accounts::Login> {
+    let (id, email) = profile_in(&Place::of(harness)?);
+    Some(crate::accounts::Login { id: id?, email })
+}
+
 /// The address Claude Code is signed in with, as its `.claude.json` says.
 fn email_in(place: &Place) -> Option<String> {
     profile_in(place).1

@@ -116,7 +116,10 @@ export function AgentsSettings({
   const [adding, setAdding] = useState<Adding>()
   // The login elsewhere being signed in here: kept apart from its card,
   // which goes as the sign-in lands.
-  const [signing, setSigning] = useState<LoginElsewhere>()
+  const [signing, setSigning] = useState<{
+    away: LoginElsewhere
+    omarchy?: boolean
+  }>()
   const here = useThisName(engine)
   const starts = useStartsOn(engine)
   const { limits, now } = useLimitsNow(engine)
@@ -190,7 +193,19 @@ export function AgentsSettings({
                 key={elsewhereKey(away)}
                 away={away}
                 here={here}
-                onSign={() => setSigning(away)}
+                onSign={() => setSigning({ away })}
+              />
+            ))}
+          {answer.omarchy
+            ?.filter((found) => found.harness === harness)
+            .map((found) => (
+              <ElsewhereCard
+                key={`omarchy ${elsewhereKey(found)}`}
+                away={found}
+                here={here}
+                line="Found in Omarchy"
+                action="Sign in to Banda"
+                onSign={() => setSigning({ away: found, omarchy: true })}
               />
             ))}
         </HarnessGroup>
@@ -207,7 +222,8 @@ export function AgentsSettings({
         <SignInHere
           engine={engine}
           accounts={answer}
-          away={signing}
+          away={signing.away}
+          omarchy={signing.omarchy}
           on={here}
           onClose={() => setSigning(undefined)}
         />

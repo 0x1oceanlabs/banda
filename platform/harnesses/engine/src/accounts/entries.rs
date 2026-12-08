@@ -225,6 +225,27 @@ impl Harnesses {
             .collect()
     }
 
+    /// The Accounts Omarchy keeps that no entry uses, once they are only
+    /// offered: each as its entry would be, beside its look among the
+    /// list's (ADR 0158, decision 2).
+    pub fn omarchy_offers(&self) -> Vec<(Harness, HarnessView)> {
+        let listed = self.now();
+        let list = self.0.lock().unwrap();
+        if !list.omarchy_offered || !list.discover_omarchy {
+            return vec![];
+        }
+        let all = resolved(&listed, list.omarchy.as_ref(), &list.excluded_omarchy, true);
+        drop(list);
+        let looks = looks(&all);
+        (all.into_iter().zip(looks))
+            .filter(|(h, _)| h.of.is_some() && !listed.iter().any(|own| own.id == h.id))
+            .map(|(harness, (mark, colour))| {
+                let view = HarnessView::of(&harness, mark, colour);
+                (harness, view)
+            })
+            .collect()
+    }
+
     /// Takes Omarchy's Accounts off the list from now on: its programs and
     /// its primary folder stay (ADR 0158, decision 2).
     pub fn offer_omarchy(&self) {
@@ -463,6 +484,15 @@ mod tests {
         std::fs::write(&registry, both).unwrap();
         assert!(list.find("omarchy-claude-c3").is_none());
         assert!(list.omarchy_entries().is_empty());
+        // It is offered instead, with its look; the adopted one is not.
+        let offers = list.omarchy_offers();
+        assert_eq!(
+            offers
+                .iter()
+                .map(|(h, v)| (h.id.as_str(), v.name.as_str()))
+                .collect::<Vec<_>>(),
+            [("omarchy-claude-c3", "C3")]
+        );
     }
 
     #[test]
