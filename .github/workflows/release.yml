@@ -95,12 +95,12 @@ jobs:
       build: ${{ steps.which.outputs.build }}
       publish: ${{ steps.which.outputs.publish }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       - id: node
         run: echo "version=$(sed -n 's/^ARG NODE_VERSION=//p' ci/Dockerfile)" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: ${{ steps.node.outputs.version }}
           package-manager-cache: false
@@ -166,7 +166,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: ${{ needs.which.outputs.commit }}
           # release.mjs reads what the commit changed, against its parent.
@@ -174,7 +174,7 @@ jobs:
       # The Node ci/Dockerfile pins, and package.json's pnpm, as `ci`.
       - id: node
         run: echo "version=$(sed -n 's/^ARG NODE_VERSION=//p' ci/Dockerfile)" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: ${{ steps.node.outputs.version }}
           package-manager-cache: false
@@ -183,7 +183,7 @@ jobs:
       # reads them and saves none.
       - id: paths
         run: echo "store=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             ${{ steps.paths.outputs.store }}
@@ -193,7 +193,7 @@ jobs:
       - run: rustup toolchain install
       # The release build's dependencies, which only a Dev's own run saves:
       # a PR's pack builds on them and leaves nothing for a Dev.
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: release-linux
           save-if: ${{ needs.which.outputs.publish == 'true' && matrix.app == 'dev' }}
@@ -235,7 +235,7 @@ jobs:
             "${{ needs.which.outputs.version }}" "${{ needs.which.outputs.commit }}" "${files[@]}"
       - name: keep what was packed
         if: needs.which.outputs.publish != 'true' || matrix.app == 'stable'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: banda-linux-${{ matrix.app }}-${{ github.run_number }}
           path: |
@@ -256,13 +256,13 @@ jobs:
       matrix:
         app: [dev, stable]
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: ${{ needs.which.outputs.commit }}
       # The Node ci/Dockerfile pins, and package.json's pnpm.
       - id: node
         run: echo "version=$(sed -n 's/^ARG NODE_VERSION=//p' ci/Dockerfile)" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: ${{ steps.node.outputs.version }}
           # It would cache pnpm's store before pnpm is installed.
@@ -271,7 +271,7 @@ jobs:
       - run: rustup toolchain install
       # One cache for every run, a release's, a PR's or by hand, which
       # Banda Dev's pack saves.
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: mac
           save-if: ${{ matrix.app == 'dev' }}
@@ -299,7 +299,7 @@ jobs:
           feed=$([[ $APP == dev ]] && echo dev || echo latest)
           ls "$DIST/$feed-mac.yml" "$DIST/$feed-engine-mac.yml" \
             "$DIST"/*-engine-mac-*.tar.gz
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: banda-mac-${{ matrix.app }}-${{ github.run_number }}
           path: |
@@ -327,7 +327,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: ${{ needs.which.outputs.commit }}
           persist-credentials: false
@@ -335,14 +335,14 @@ jobs:
       # The app carries a Node of its own (scripts/node.mjs).
       - id: node
         run: echo "version=$(sed -n 's/^ARG NODE_VERSION=//p' ci/Dockerfile)" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: ${{ steps.node.outputs.version }}
           package-manager-cache: false
       - run: npm install --global --silent "$(node -p 'require("./package.json").packageManager')"
       - run: rustup toolchain install
       # The cache release-windows.yml reads too; only a Dev's run saves it.
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: windows-release
           save-if: ${{ needs.which.outputs.publish == 'true' && matrix.app == 'dev' }}
@@ -367,7 +367,7 @@ jobs:
           feed=$([[ $APP == dev ]] && echo dev || echo latest)
           mkdir windows
           cp "$DIST"/*-x64.exe "$DIST"/*-x64.exe.blockmap "$DIST/$feed.yml" windows/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: banda-windows-${{ matrix.app }}-${{ github.run_number }}
           path: windows/
@@ -385,16 +385,16 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: ${{ needs.which.outputs.commit }}
       - id: node
         run: echo "version=$(sed -n 's/^ARG NODE_VERSION=//p' ci/Dockerfile)" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: ${{ steps.node.outputs.version }}
           package-manager-cache: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: banda-windows-dev-${{ github.run_number }}
           path: ${{ runner.temp }}/windows
@@ -416,16 +416,16 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: ${{ needs.which.outputs.commit }}
       - id: node
         run: echo "version=$(sed -n 's/^ARG NODE_VERSION=//p' ci/Dockerfile)" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: ${{ steps.node.outputs.version }}
           package-manager-cache: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: banda-*-stable-${{ github.run_number }}
           merge-multiple: true
@@ -448,16 +448,16 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: ${{ needs.which.outputs.commit }}
       - id: node
         run: echo "version=$(sed -n 's/^ARG NODE_VERSION=//p' ci/Dockerfile)" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: ${{ steps.node.outputs.version }}
           package-manager-cache: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: banda-mac-dev-${{ github.run_number }}
           path: ${{ runner.temp }}/mac

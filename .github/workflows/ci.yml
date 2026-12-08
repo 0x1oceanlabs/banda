@@ -47,7 +47,7 @@ jobs:
       rust: ${{ steps.diff.outputs.rust }}
       site: ${{ steps.diff.outputs.site }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 2
       # A PR's checkout is its merge with main, whose first parent is main.
@@ -244,12 +244,12 @@ jobs:
       # As `check`: no check reads the debug info.
       CARGO_PROFILE_DEV_DEBUG: 0
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - run: rustup toolchain install
       # The dependencies main's last run built, a failed one's too: a PR's
       # run reads them and saves none, so no PR leaves anything for the
       # next run to build on.
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: windows-check
           save-if: ${{ github.ref == 'refs/heads/main' }}
@@ -278,7 +278,7 @@ jobs:
         run: echo "$GITHUB_SHA" > windows-passed
         shell: bash
       - if: steps.check.outcome == 'success' && github.ref == 'refs/heads/main'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: windows-passed-on-main
           path: windows-passed
