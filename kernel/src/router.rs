@@ -178,6 +178,11 @@ fn named<'a>(module: &dyn Module, method: &'a str, rest: &str) -> std::borrow::C
     }
 }
 
+/// How long each Project has to answer a read another machine of the
+/// network makes of them all ([`Kernel::carried_read`]), within the time
+/// that machine waits.
+const CARRIED_READ: std::time::Duration = std::time::Duration::from_secs(3);
+
 /// A command another machine of the network brings ([`Kernel::carried`]):
 /// the `machine` whose key opened the session, what its frame said it
 /// carries, the Project it is for, its ID, and its time.
@@ -427,7 +432,9 @@ impl Kernel {
                     command: None,
                 };
                 let arrival = arrive(self.projects.clone(), reached, coming)?;
-                arrival.read(rest, params.clone()).await
+                let read = arrival.read(rest, params.clone());
+                // One slow Project keeps the others' answers from none.
+                (tokio::time::timeout(CARRIED_READ, read).await).map_err(|_| Refusal::internal())?
             }
         };
         let read = futures::future::join_all(ids.into_iter().map(read)).await;
