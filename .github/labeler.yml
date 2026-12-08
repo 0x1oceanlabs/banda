@@ -1,0 +1,18 @@
+# A track's label, by the paths a PR changes (.github/workflows/labeler.yml,
+# #2563): only paths one track owns alone. A PR in no such path is
+# labelled by its session, as AGENTS.md says. A label is added, never
+# taken off.
+"track:ground":
+  - changed-files:
+      - any-glob-to-any-file:
+          - .github/**
+          - ci/**
+          - scripts/check.sh
+"track:agents":
+  - changed-files:
+      - any-glob-to-any-file:
+          - apps/agents/**
+"track:browser":
+  - changed-files:
+      - any-glob-to-any-file:
+          - apps/browser/**
