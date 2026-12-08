@@ -159,14 +159,6 @@ impl Caller {
         }
     }
 
-    /// This guest, a machine of the Person's network.
-    pub fn of_network(self) -> Caller {
-        Caller {
-            network: true,
-            ..self
-        }
-    }
-
     /// This caller, for one call that says it is `carried`.
     pub fn carrying(self, carried: Option<Carried>) -> Caller {
         Caller { carried, ..self }

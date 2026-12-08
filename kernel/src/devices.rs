@@ -732,8 +732,10 @@ fn admit(
     };
     let caller = Caller::from(Participant::Person(paired.person)).on(device);
     let caller = match paired.guest {
-        Some(guest) if guest.network => caller.as_guest(guest.project).of_network(),
-        Some(guest) => caller.as_guest(guest.project),
+        Some(guest) => Caller {
+            network: guest.network,
+            ..caller.as_guest(guest.project)
+        },
         None => caller,
     };
     Ok((
