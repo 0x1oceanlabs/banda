@@ -450,8 +450,10 @@ test("a Task stands where its engine says, and its mark is made of that word", (
     "turn",
   ])
   expect(at({ stand: "open" })).toEqual(["rest", "open", "idle"])
-  for (const stand of ["later", "archived", "waits_on"] as const)
+  for (const stand of ["later", "archived"] as const)
     expect(at({ stand }), stand).toEqual(["rest", stand, "later"])
+  // Waits on has a look of its own (ADR 0168).
+  expect(at({ stand: "waits_on" })).toEqual(["rest", "waits_on", "waits_on"])
   // Put off, it works or asks all the same, and sleeps.
   for (const does of ["working", "asking"] as const)
     expect(at({ stand: "later", does }), does).toEqual([does, "later", "later"])
