@@ -397,13 +397,16 @@ enum Command {
     /// Runs one of Banda's actions in the window, by its id, as its key
     /// does: `banda act overview.toggle` shows the Overview. `banda keys`
     /// lists every action, what it takes and the scope it works in: an
-    /// action of a scope runs for the Pane in focus. It prints what the
+    /// action of a scope runs for the Pane in focus. A verb of Banda's runs
+    /// the action that answers it, as `banda act new.task@1` a New Task;
+    /// `banda modules` says which answers each. It prints what the
     /// engine said as one JSON line, and says why on stderr, with the exit
     /// code of the refusal, for an
     /// action Banda has not, args it does not take, and a window that is
     /// not open or does not run it.
     Act {
-        /// The action's id, as `overview.toggle` or `terminal.new`.
+        /// The action's id, as `overview.toggle` or `terminal.new`, or a
+        /// verb of Banda's, as `new.task@1`.
         id: String,
         /// What the action takes, as JSON: `{"address":"https://…"}`.
         #[arg(long, value_parser = |json: &str| serde_json::from_str::<banda_look::keys::Args>(json))]

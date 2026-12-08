@@ -468,6 +468,9 @@ fn line_of(action: &Action) -> String {
     if let Some(scope) = &action.scope {
         line.push_str(&format!(", `{}`", banda_look::keys::table_of(Some(scope))));
     }
+    if let Some(verb) = &action.answers {
+        line.push_str(&format!("; answers Banda's verb `{verb}`"));
+    }
     let takes = action.takes();
     if !takes.is_empty() {
         let args: Vec<String> = takes

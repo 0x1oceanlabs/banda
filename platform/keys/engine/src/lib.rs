@@ -181,7 +181,7 @@ pub struct Key {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS, JsonSchema)]
 #[ts(export, export_to = "keys/")]
 pub struct Act {
-    /// The action's id, as `keys_list` lists it: `overview.toggle`.
+    /// The action's id from `keys_list`, or a verb: `new.task@1`.
     pub action: String,
     /// What the action takes, when it takes any, as `keys_list` says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -278,6 +278,21 @@ fn declared<'a>(manifests: &'a look::Manifests, id: &str) -> Result<&'a look::Ac
         })
 }
 
+/// The action an act names: by its id, or the one that answers it where
+/// it names a verb of Banda's, as `new.task@1` (ADR 0157, decision 4). A
+/// verb is checked as the action that answers it, so it gives no right the
+/// action does not. A key is bound to an action by its id alone.
+fn asked<'a>(manifests: &'a look::Manifests, name: &str) -> Result<&'a look::Action, Refusal> {
+    if !name.contains('@') {
+        return declared(manifests, name);
+    }
+    look::answering(manifests, name).ok_or_else(|| {
+        Refusal::invalid(format!(
+            "Nothing here answers {name}; `banda modules` lists Banda's verbs"
+        ))
+    })
+}
+
 /// `action` with the args that make it act as the Person, as `task.new
 /// with ask`, when given `args` it does (ADR 0083, decision 3); none when
 /// it does not.
@@ -303,7 +318,7 @@ fn as_person(action: &look::Action, args: Option<&Args>) -> Option<String> {
 /// line, no caller here does.
 fn may_act(settings: Settings, by: Participant, act: &Act) -> Result<(String, String), Refusal> {
     let manifests = settings.manifests();
-    let action = declared(&manifests, act.action.trim())?;
+    let action = asked(&manifests, act.action.trim())?;
     let none = Args::new();
     if let Some(wrong) = look::wrong_args(action, act.args.as_ref().unwrap_or(&none)) {
         return Err(Refusal::invalid(wrong));
@@ -1173,6 +1188,18 @@ mod tests {
             "address is a string"
         );
         assert_eq!(said("file.open", json!({})), "file.open needs file");
+        // A verb of Banda's is checked as the action that answers it
+        // (ADR 0157, decision 4), and one no action answers is refused.
+        let task = |args| may_act(WHOLE, person, &acted("new.task@1", args));
+        assert_eq!(task(json!({ "ask": "hi" })).unwrap().0, "task.new");
+        assert_eq!(
+            said("new.task@1", json!({ "line": "ls" })),
+            "task.new takes project, ask, harness, place, not line"
+        );
+        assert_eq!(
+            said("show.nothing@1", json!({})),
+            "Nothing here answers show.nothing@1; `banda modules` lists Banda's verbs"
+        );
         assert_eq!(
             said("overview.toggle", json!({ "now": true })),
             "overview.toggle takes no args"
@@ -1207,6 +1234,11 @@ mod tests {
             "{}",
             refused.message
         );
+        // A verb gives an Agent no more than the action that answers it.
+        let ask = acted("new.task@1", json!({ "ask": "hi" }));
+        let by_verb = may_act(WHOLE, agent, &ask).unwrap_err();
+        assert_eq!(by_verb.code, Code::Forbidden);
+        assert!(by_verb.message.contains("task.new with ask"));
         let outside = may_act(WHOLE, agent, &acted("file.outside", file.clone())).unwrap_err();
         assert_eq!(outside.code, Code::Forbidden);
         assert!(

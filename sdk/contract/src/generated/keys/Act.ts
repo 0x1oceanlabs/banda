@@ -6,7 +6,7 @@ import type { JsonValue } from "../serde_json/JsonValue";
  */
 export type Act = { 
 /**
- * The action's id, as `keys_list` lists it: `overview.toggle`.
+ * The action's id from `keys_list`, or a verb: `new.task@1`.
  */
 action: string, 
 /**
