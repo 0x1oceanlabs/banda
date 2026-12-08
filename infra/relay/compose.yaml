@@ -1,0 +1,14 @@
+# Banda's relay, and a team's: `docker compose up -d` in this folder
+# (README.md). The image is n0's, pinned by version.
+services:
+  relay:
+    image: docker.io/n0computer/iroh-relay:v1.6.0
+    command: ["--config-path", "/etc/iroh-relay/config.toml"]
+    # Host networking: UDP 7842 must see the client's own address.
+    network_mode: host
+    restart: unless-stopped
+    volumes:
+      - ./config.toml:/etc/iroh-relay/config.toml:ro
+      - certs:/var/lib/iroh-relay/certs
+volumes:
+  certs:

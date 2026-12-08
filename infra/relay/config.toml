@@ -1,0 +1,45 @@
+# iroh-relay's config: Banda's relay, and a team's once it changes the
+# name below (ADR 0177, decision 6). The keys are iroh-relay 1.6's
+# (`iroh-relay/src/main.rs` in n0-computer/iroh).
+
+# Let's Encrypt's challenge and a plain-HTTP answer that says to use HTTPS.
+http_bind_addr = "[::]:80"
+
+# QUIC on UDP 7842 tells a machine the address the world sees it at, which
+# hole punching starts from.
+enable_quic_addr_discovery = true
+
+# Its counters on the loopback only.
+metrics_bind_addr = "127.0.0.1:9090"
+
+# Who may use it. Everyone, as Banda's does until there are accounts: a
+# machine and a device find each other by keys only they know, and the
+# relay sees only ciphertext. A team that wants only its own keys lists
+# them instead (`banda status` says a machine's host key):
+#
+#   [access]
+#   allowlist = ["<64 hex characters>", "…"]
+#
+# or asks a service of its own, which answers `true` to a POST that names
+# the endpoint in `X-Iroh-Endpoint-Id`:
+#
+#   [access.http]
+#   url = "https://hook.example.com/relay"
+access = "everyone"
+
+[tls]
+https_bind_addr = "[::]:443"
+# A team: its own name here, and in its DNS.
+hostname = "relay.banda.so"
+cert_mode = "LetsEncrypt"
+cert_dir = "/var/lib/iroh-relay/certs"
+prod_tls = true
+# Let's Encrypt asks for one; a team gives its own.
+contact = "relay@banda.so"
+
+# How much one client may send, so one cannot take the relay's line.
+# Most traffic leaves the relay once a direct path is found; a browser's
+# never does.
+[limits.client.rx]
+bytes_per_second = 10_000_000
+max_burst_bytes = 20_000_000

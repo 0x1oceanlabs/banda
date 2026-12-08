@@ -1,0 +1,57 @@
+# Relay
+
+The relay a machine and its devices meet through when no direct path is
+found, and that carries a browser's every byte (ADR 0177, decision 6;
+the spike's [research](../../docs/research/2026-12-09-a-machine-dialled-by-its-key.md)).
+It is n0's `iroh-relay`, pinned by version: Banda runs it at
+`relay.banda.so`, and a team runs the same thing on a name of its own.
+
+It sees which keys talk to which, when, and how many bytes. It never
+sees what they say: the connection is QUIC with TLS end to end, keyed by
+the machine and the device. It keeps no state, so a relay lost is a
+relay started again.
+
+## What it needs
+
+- A Linux VM with a public IPv4 (and IPv6, if it has one), Docker, and
+  1 vCPU and 2 GB: one relay holds tens of thousands of connections.
+- A DNS name pointing at it, an `A` record (and `AAAA`), with no proxy
+  in front: a proxy that ends TLS breaks it.
+- Open: TCP 80 (Let's Encrypt), TCP 443 (the relay, over WebSocket),
+  UDP 7842 (QUIC address discovery, where hole punching starts).
+
+## Files
+
+| File | What it is |
+| --- | --- |
+| `compose.yaml` | The container: n0's image, host networking, the certificates in a volume |
+| `config.toml` | Its name, Let's Encrypt, who may use it (`access`), and how much one client may send (`limits`) |
+
+## Running a team's own
+
+1. Make the VM, open the ports above, and point the name at it.
+2. Copy this folder to it, and change `hostname` and `contact` in
+   `config.toml` to the team's.
+3. Who may use it, in `config.toml`: everyone (the default, as
+   Banda's), only the keys listed (`[access] allowlist`), or whom a
+   service of the team's says (`[access.http]`). A machine's key is
+   its host key, which `banda status` says.
+4. `docker compose up -d` in the folder. The first start asks Let's
+   Encrypt for the certificate, which takes a few seconds.
+5. `curl https://<name>/healthz` answers `{"status":"ok",…}`.
+6. Each machine's `relay` setting names it (ADR 0177, decision 3;
+   not built yet).
+
+An update is a new pinned version in `compose.yaml`, then
+`docker compose up -d` again.
+
+## What was tried
+
+On arc, 2026-12-09, the pinned image under Podman with this config and
+ports moved up (18080, 18443, 17842) and a certificate of a test CA in
+place of Let's Encrypt: `/healthz` answered; a machine's stand-in went
+online in 0.25 s; a client dialled it through the relay alone and read
+the real door's answer; the limit held one client to 89 Mbit/s; with an
+allow list, the listed machine went online and a key not listed was
+refused. Let's Encrypt, the ports below 1024 and another network were
+not tried: they need the VM.
