@@ -461,10 +461,12 @@ pub async fn inbound(call: &Call) -> Result<Inbounds, Refusal> {
 
 /// Takes what another Project's Agent asks a Task of this one.
 pub async fn asked(call: Call, mut asked: Asked) -> Result<Sent, Refusal> {
-    // The machine it wrote from is said only of another machine.
-    if call.delivered_from_machine().is_none() {
-        asked.asker.machine = None;
-    }
+    // The machine it wrote from is said only of another machine, and
+    // cleaned as a window cleans a machine's name.
+    asked.asker.machine = (asked.asker.machine.take())
+        .filter(|_| call.delivered_from_machine().is_some())
+        .map(|name| banda_kernel::clean_name(&name))
+        .filter(|name| !name.is_empty());
     let sender = asked.asker.place.project;
     let author = from_elsewhere(&call, Some(sender))?;
     let here = call.project().clone();
@@ -518,9 +520,10 @@ const ALWAYS: &str = "always";
 const REFUSE: &str = "refuse";
 
 /// How much of the sender's title and of its Project's name the Question
-/// says, and of its message in its quiet line, in characters: its title
-/// and that line fit what an App's Question may be (`asks.rs`).
-const FROM: usize = 60;
+/// says, and of its message in its quiet line, in characters: its title,
+/// with the name of the machine it came from, and that line fit what an
+/// App's Question may be (`asks.rs`).
+const FROM: usize = 58;
 const TEXT: usize = 299;
 
 /// How much of the sender's Project's name the "always" answer says, so
@@ -578,7 +581,7 @@ fn hold(tx: &mut Tx<'_>, author: Participant, asked: Asked) -> Result<Sent, Erro
         .into());
     }
     let on = (from.machine.as_deref())
-        .map(|machine| format!(" on {}", start(&one_line(machine), FROM)))
+        .map(|machine| format!(" on {machine}"))
         .unwrap_or_default();
     let title = format!(
         "Let in a message from \"{}\" in {}{on}, a Project you have not trusted?",

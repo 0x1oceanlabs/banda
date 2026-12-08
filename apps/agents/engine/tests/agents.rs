@@ -7838,6 +7838,46 @@ async fn a_message_from_another_machine_not_trusted_is_held_and_says_its_machine
     assert_eq!(answered(on_arc.posted_answers(&a).await), 1);
 }
 
+/// A message between two Projects of one machine says no machine, though
+/// the machine has a name.
+#[tokio::test]
+async fn a_message_held_on_its_own_machine_says_no_machine() {
+    let root = tempfile::tempdir().unwrap();
+    let owner = PersonId::new();
+    let named = banda_kernel::Named {
+        name: "arc".into(),
+        icon: banda_kernel::MachineIcon::Laptop,
+    };
+    let pipe = Pipe {
+        program: PathBuf::from("/bin/banda"),
+        engine: "ws://127.0.0.1:4000/ws".into(),
+        facts: "# Banda",
+        named: Some(tokio::sync::watch::channel(named).1),
+    };
+    let agents = Agents::new(harnesses()).piped(pipe);
+    let work = World::open_with(root.path(), owner, agents).await;
+    let work = World::in_a_project(work, owner, "fake").await;
+    let (home, _) = work.beside("Home").await;
+    let (_, va) = work.finish(None, "hello").await;
+    let (b, _) = home.finish(None, "hi there").await;
+    let trust = json!({ "project": work.project, "trusted": false });
+    (work.call_in(None, work.person(), "projects.trust", trust))
+        .await
+        .unwrap();
+
+    let ask = json!({ "thread": b, "project": home.project, "text": "count" });
+    let held = work.call(agent_of(&va), "agents.send", ask).await.unwrap();
+    assert_eq!(held["held"], json!(true), "{held}");
+    let asks = |item: &&Item| matches!(&item.body, Body::Question { .. });
+    let view = home
+        .until(&b, |view| view.items.iter().any(|item| asks(&item)))
+        .await;
+    let Body::Question { title, .. } = &view.items.iter().find(asks).unwrap().body else {
+        panic!("a Question")
+    };
+    assert!(title.contains("in Work, a Project"), "{title}");
+}
+
 /// One Task tells a Task of another machine, and waits for a turn of it
 /// to end: the news comes back across the network too.
 #[tokio::test]
