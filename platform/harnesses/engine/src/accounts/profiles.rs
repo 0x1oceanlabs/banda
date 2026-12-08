@@ -595,6 +595,7 @@ mod tests {
             icon: None,
             kind: None,
             folder: folder.map(|p| p.to_string_lossy().into_owned()),
+            login: None,
         }
     }
 

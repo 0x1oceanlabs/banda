@@ -155,6 +155,7 @@ impl Accounts {
             icon: args.icon,
             kind: Some(AccountKind::Gateway),
             folder: None,
+            login: None,
         };
         let account = match profiles.connect_as(account, Some(url)) {
             Ok(account) => account,
@@ -279,6 +280,7 @@ impl Accounts {
                 list.elsewhere = network::elsewhere(&list.accounts, &held);
                 list.machines = network::machines(&list.accounts, &mine.borrow(), &held);
             }
+            list.omarchy = omarchy_offers(&harnesses);
             list
         }
     }
@@ -588,8 +590,14 @@ impl Accounts {
             .remove(id, expected, by)
     }
 
-    pub fn connect(&self, account: ConnectAccount) -> Result<HarnessView, Refusal> {
-        self.owning()?.connect(account)
+    pub fn connect(&self, mut account: ConnectAccount) -> Result<HarnessView, Refusal> {
+        let profiles = self.owning()?;
+        let login = account.login.take();
+        let made = profiles.connect(account)?;
+        if let Some(login) = login {
+            profiles.keep_login(&made.id, &login)?;
+        }
+        Ok(made)
     }
 
     pub(crate) async fn account(&self, call: Call, harness: String) -> Result<Accounted, Refusal> {
@@ -1012,6 +1020,38 @@ async fn told(held: &mut Option<tokio::sync::watch::Receiver<Vec<MachineLogins>>
 }
 
 /// Says that `harness`'s sign-in changed: every process of it goes.
+/// The logins Omarchy's Accounts hold that no entry of `harnesses` holds,
+/// each once, to sign in to an Account of Banda's (ADR 0158, decision 2).
+/// A folder signed in to none is not offered.
+fn omarchy_offers(harnesses: &Harnesses) -> Vec<LoginElsewhere> {
+    let offers = harnesses.omarchy_offers();
+    if offers.is_empty() {
+        return vec![];
+    }
+    let mut held: Vec<String> = (harnesses.now().iter())
+        .filter_map(|own| own.login.clone().or_else(|| sign_ins::named(own)))
+        .map(|login| login.id)
+        .collect();
+    let mut found = Vec::new();
+    for (harness, view) in offers {
+        let Some(login) = sign_ins::named(&harness).filter(|login| !held.contains(&login.id))
+        else {
+            continue;
+        };
+        held.push(login.id.clone());
+        found.push(LoginElsewhere {
+            harness: view.harness,
+            login,
+            name: view.name,
+            mark: view.mark,
+            icon: view.icon,
+            colour: view.colour,
+            on: vec!["Omarchy".into()],
+        });
+    }
+    found
+}
+
 fn tell_changed(
     tx: &mut banda_kernel::Tx<'_>,
     by: Participant,
@@ -1365,7 +1405,8 @@ mod tests {
                     colour: None,
                     icon: None,
                     kind: None,
-                    folder: None
+                    folder: None,
+                    login: None,
                 })
                 .is_err()
         );

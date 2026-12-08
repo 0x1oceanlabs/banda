@@ -118,6 +118,7 @@ mod tests {
             fallback: fallback.map(Into::into),
             elsewhere: vec![],
             machines: vec![],
+            omarchy: vec![],
         }
     }
 

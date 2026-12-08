@@ -43,6 +43,12 @@ pub struct AccountList {
     #[serde(default)]
     #[ts(optional, as = "Option<Vec<super::AccountMachines>>")]
     pub machines: Vec<super::AccountMachines>,
+    /// The logins Omarchy's Accounts hold that none here does, each to
+    /// sign in to an Account of Banda's (ADR 0158, decision 2): `on` says
+    /// `Omarchy`. None from an engine from before.
+    #[serde(default)]
+    #[ts(optional, as = "Option<Vec<super::LoginElsewhere>>")]
+    pub omarchy: Vec<super::LoginElsewhere>,
 }
 
 /// A Harness whose accounts the list holds.
@@ -112,6 +118,7 @@ pub(super) fn answer(
         fallback,
         elsewhere: Vec::new(),
         machines: Vec::new(),
+        omarchy: Vec::new(),
     }
 }
 

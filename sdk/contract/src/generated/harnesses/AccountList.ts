@@ -40,4 +40,10 @@ elsewhere?: Array<LoginElsewhere>,
  * Person's network, and where not: none for an Account with no login
  * of a plan, and while this machine is alone.
  */
-machines?: Array<AccountMachines>, };
+machines?: Array<AccountMachines>, 
+/**
+ * The logins Omarchy's Accounts hold that none here does, each to
+ * sign in to an Account of Banda's (ADR 0158, decision 2): `on` says
+ * `Omarchy`. None from an engine from before.
+ */
+omarchy?: Array<LoginElsewhere>, };

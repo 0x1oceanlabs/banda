@@ -2,7 +2,8 @@
  * The Person's other machines in Settings' accounts (ADR 0167, decision
  * 1; ADR 0174): under an account, where else its login is signed in and
  * where not; and beside a Harness's accounts, a card for each login the
- * other machines hold and this one lacks, with its sign-in here. The
+ * other machines hold and this one lacks, with its sign-in here, and
+ * each Omarchy's Accounts hold, with its sign-in to Banda's own. The
  * engine says all of it (`harnesses.accounts`): the window works out none.
  */
 import { useEffect, useState } from "react"
@@ -53,10 +54,15 @@ export function useThisName(engine: Engine): string {
 export function ElsewhereCard({
   away,
   here,
+  line = `On ${away.on.join(", ")}`,
+  action = `Sign in on ${here}`,
   onSign,
 }: {
   away: LoginElsewhere
   here: string
+  /** Where it is, and what its button does, when not a machine's. */
+  line?: string
+  action?: string
   onSign: () => void
 }) {
   return (
@@ -76,10 +82,10 @@ export function ElsewhereCard({
       </div>
       <div className="flex items-center justify-between gap-2">
         <span className="min-w-0 truncate text-meta text-muted-foreground">
-          On {away.on.join(", ")}
+          {line}
         </span>
         <Button size="xs" variant="outline" onClick={onSign}>
-          Sign in on {here}
+          {action}
         </Button>
       </div>
     </div>

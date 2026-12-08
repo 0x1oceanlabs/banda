@@ -121,6 +121,15 @@ pub(super) async fn held(harness: &Harness) -> Option<Option<Held>> {
     })
 }
 
+/// The login `harness`'s folder names, read with no network: Claude
+/// Code's `.claude.json`, Codex's `auth.json`.
+pub(super) fn named(harness: &Harness) -> Option<Login> {
+    match Kind::of(harness)? {
+        Kind::Claude => crate::limits::claude::profile(harness),
+        Kind::Codex => codex(harness).map(|held| held.login),
+    }
+}
+
 /// Who Codex's `auth.json` in `harness`'s home names: the account of its
 /// tokens, and the address its ID token carries. Codex says no day its
 /// sign-in ends. None when it keeps its sign-in in the keyring, or none.

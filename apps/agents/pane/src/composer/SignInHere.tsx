@@ -30,6 +30,7 @@ export function SignInHere({
   accounts,
   away,
   on,
+  omarchy,
   onClose,
 }: {
   /** The Task's machine's engine, and what it says of its Accounts. */
@@ -38,6 +39,8 @@ export function SignInHere({
   away: LoginElsewhere
   /** The Task's machine's name. */
   on: string
+  /** It is a login an Account of Omarchy's holds (ADR 0158, decision 2). */
+  omarchy?: boolean
   onClose: () => void
 }) {
   const { harness, login, colour, icon, on: elsewhere } = away
@@ -62,6 +65,7 @@ export function SignInHere({
           name,
           colour,
           kind: "subscription",
+          login,
           ...(icon && { icon }),
         })
       )
@@ -84,11 +88,12 @@ export function SignInHere({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Emblem of={elsewhereEmblem(away)} />
-            Sign {name} in on {on}
+            Sign {name} in {omarchy ? "to Banda" : `on ${on}`}
           </DialogTitle>
           <DialogDescription>
-            {login.email ?? login.id}, as on {elsewhere.join(" and ")}. The
-            sign-in is kept on {on} only.
+            {omarchy
+              ? `${login.email ?? login.id}, as in Omarchy. Banda keeps its own sign-in, in its folder; Omarchy's stays as it is.`
+              : `${login.email ?? login.id}, as on ${elsewhere.join(" and ")}. The sign-in is kept on ${on} only.`}
           </DialogDescription>
         </DialogHeader>
         {made && (
