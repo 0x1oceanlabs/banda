@@ -95,6 +95,13 @@ proposed them.
    - _Amends ADR 0082, decision 15_ ("hosts never talk to each other"):
      the network's log goes between machines, as a move does since ADR
      0125.
+   - _Amended 2026-12-08 by ADR 0166, decision 6:_ it is let in for one
+     thing more, a command a Project of its delivers to a Project of
+     this machine, as an Agent's message to a Task. Its frame says so
+     (`carried`: the Project it comes from and the Agent that wrote);
+     the kernel runs it as that Agent's, never the Person's, in a method
+     that takes what another Project brings, and says which machine
+     brought it by the key that opened the session.
 
 7. **The door lets in by the log.** A device the log has as a member is
    let in at every machine of the network, and one it removed at none.

@@ -83,7 +83,24 @@ impl Paired {
         until: i64,
     ) -> DeviceId {
         let id = self.pair(key, person, None);
-        let guest = Some(Guest { project, until });
+        let guest = Some(Guest {
+            project,
+            until,
+            network: false,
+        });
+        (self.known.lock().unwrap().get_mut(&id).unwrap()).guest = guest;
+        id
+    }
+
+    /// Meets a machine of the network, by its host key, as an engine
+    /// does: a guest in `nowhere`, a Project that is no one's work.
+    fn meet(&self, key: &Ed25519KeyPair, person: PersonId, nowhere: ProjectId) -> DeviceId {
+        let id = self.pair(key, person, None);
+        let guest = Some(Guest {
+            project: nowhere,
+            until: banda_kernel::now_ms() + 60_000,
+            network: true,
+        });
         (self.known.lock().unwrap().get_mut(&id).unwrap()).guest = guest;
         id
     }
@@ -194,18 +211,40 @@ impl Module for Carry {
     }
 
     fn right(&self, method: &str) -> Option<Right> {
-        matches!(method, "take" | "peek").then_some(Right::Run)
+        match method {
+            "take" | "peek" => Some(Right::Run),
+            "brought" | "kept" => Some(Right::Write),
+            _ => None,
+        }
     }
 
     fn kind(&self, method: &str) -> Option<Kind> {
-        matches!(method, "take" | "peek").then_some(Kind::Call)
+        match method {
+            "take" | "peek" => Some(Kind::Call),
+            "brought" | "kept" => Some(Kind::Command),
+            _ => None,
+        }
     }
 
     fn guests_reach(&self, method: &str) -> bool {
         method == "take"
     }
 
-    async fn call(&self, call: Call, _method: &str, _params: Value) -> Result<Value, Refusal> {
+    fn arrives(&self, method: &str) -> bool {
+        method == "brought"
+    }
+
+    async fn call(&self, call: Call, method: &str, params: Value) -> Result<Value, Refusal> {
+        if method == "brought" {
+            return Ok(json!({
+                "project": call.project().id(),
+                "author": call.participant(),
+                "from": call.delivered_from(),
+                "machine": call.delivered_from_machine(),
+                "text": params["text"],
+                "at": banda_kernel::now_ms(),
+            }));
+        }
         Ok(json!({ "project": call.project().id(), "device": call.device() }))
     }
 }
@@ -756,6 +795,86 @@ async fn asked(socket: &mut Socket, id: u64, mut frame: Value) -> Value {
     let answer = next(socket).await;
     assert_eq!(answer["id"], id, "{answer}");
     answer
+}
+
+#[tokio::test]
+async fn a_machine_of_the_network_brings_a_command_of_its_project_as_its_agent_once() {
+    let world = world().await;
+    let (work, nowhere) = (
+        project(&world, "Work").await,
+        project(&world, "Nowhere").await,
+    );
+    let arc = key();
+    let machine = world.paired.meet(&arc, world.owner, nowhere);
+    let (mut socket, challenge) = knock(world.address, None).await;
+    say(&mut socket, hello(machine, &arc, &challenge, "")).await;
+    assert_eq!(next(&mut socket).await["type"], "welcome");
+
+    // What its Project delivers runs in the Project it names, as its
+    // Agent's and never the Person's, and says where it came from: the
+    // Project as the frame named it, the machine as its key did.
+    let (from, author) = (ProjectId::new(), banda_kernel::AgentId::new());
+    let command = banda_kernel::CommandId::new();
+    let bring = |method: &str, to: ProjectId| {
+        json!({
+            "type": "call", "method": method, "project": to, "command": command,
+            "carried": { "from": from, "author": author },
+            "params": { "text": "count the files" },
+        })
+    };
+    let first = asked(&mut socket, 1, bring("carry.brought", work)).await;
+    let brought = &first["ok"];
+    assert_eq!(brought["project"], json!(work), "{first}");
+    assert_eq!(brought["author"], json!({ "kind": "agent", "id": author }));
+    assert_eq!(brought["from"], json!(from));
+    assert_eq!(brought["machine"], json!(machine));
+    // Brought again under its command, it does not run again.
+    let again = asked(&mut socket, 2, bring("carry.brought", work)).await;
+    assert_eq!(again["ok"], first["ok"]);
+
+    // Only a method that takes what another Project brings.
+    let kept = asked(&mut socket, 3, bring("carry.kept", work)).await;
+    assert_eq!(kept["error"]["code"], "forbidden", "{kept}");
+    // With nothing carried, it is the guest it was: a Project's command
+    // is not its to call.
+    let mut plain = bring("carry.brought", work);
+    plain.as_object_mut().unwrap().remove("carried");
+    let refused = asked(&mut socket, 4, plain).await;
+    assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
+}
+
+#[tokio::test]
+async fn only_a_machine_of_the_network_brings_a_command() {
+    let world = world().await;
+    let work = project(&world, "Work").await;
+    let bring = json!({
+        "type": "call", "method": "carry.brought", "project": work,
+        "command": banda_kernel::CommandId::new(),
+        "carried": { "from": ProjectId::new(), "author": banda_kernel::AgentId::new() },
+        "params": { "text": "as the Person's device" },
+    });
+    // Not a device its Person paired, which is the Person's own.
+    let (mut socket, challenge) = knock(world.address, Some(WINDOW)).await;
+    say(
+        &mut socket,
+        hello(world.device, &world.key, &challenge, WINDOW),
+    )
+    .await;
+    assert_eq!(next(&mut socket).await["type"], "welcome");
+    let refused = asked(&mut socket, 1, bring.clone()).await;
+    assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
+    let said = refused["error"]["message"].as_str().unwrap();
+    assert!(said.contains("machine of the Person's network"), "{said}");
+
+    // Nor a machine expected for a move, in the very Project it is in.
+    let arc = key();
+    let until = banda_kernel::now_ms() + 60_000;
+    let guest = world.paired.expect(&arc, world.owner, work, until);
+    let (mut socket, challenge) = knock(world.address, None).await;
+    say(&mut socket, hello(guest, &arc, &challenge, "")).await;
+    assert_eq!(next(&mut socket).await["type"], "welcome");
+    let refused = asked(&mut socket, 1, bring).await;
+    assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
 }
 
 #[tokio::test]

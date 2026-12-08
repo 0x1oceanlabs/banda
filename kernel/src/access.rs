@@ -64,6 +64,17 @@ pub fn decide(
     }
 }
 
+/// What a call says when it is a command a Project of the calling machine
+/// delivers to a Project of this one (ADR 0166, decision 6): the Project
+/// it comes from and the Agent that wrote it. The machine is not said: it
+/// is the one whose key opened the session.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct Carried {
+    pub from: ProjectId,
+    pub author: AgentId,
+}
+
 /// Who calls: a Participant, the one Project a pass keeps them in, and the
 /// Thread whose session the pass was made for (ADR 0083, decision 2). The
 /// owner's secret keeps them in none and names none. The Thread is the
@@ -94,6 +105,14 @@ pub struct Caller {
     ///
     /// [`Module::guests_reach`]: crate::Module::guests_reach
     pub guest: bool,
+    /// The guest is a machine of the Person's network, come to this one's
+    /// door by its own host key (ADR 0164, decision 6): it alone brings
+    /// what a Project of its delivers here ([`Carried`]).
+    pub network: bool,
+    /// The call is a command a Project of the calling machine delivers,
+    /// as the frame said it: it runs only for a machine of the network,
+    /// as its Agent's and never as the Person's (ADR 0166, decision 6).
+    pub carried: Option<Carried>,
     /// The session asked that its calls' parameters be read strictly (ADR
     /// 0171, decision 4): a caller a hand wrote, the CLI or an Agent's
     /// tools. The window's does not.
@@ -112,6 +131,8 @@ impl Caller {
             device: None,
             copy: None,
             guest: false,
+            network: false,
+            carried: None,
             strict: false,
         }
     }
@@ -136,6 +157,19 @@ impl Caller {
             guest: true,
             ..self
         }
+    }
+
+    /// This guest, a machine of the Person's network.
+    pub fn of_network(self) -> Caller {
+        Caller {
+            network: true,
+            ..self
+        }
+    }
+
+    /// This caller, for one call that says it is `carried`.
+    pub fn carrying(self, carried: Option<Carried>) -> Caller {
+        Caller { carried, ..self }
     }
 
     /// This caller, under a pass made for the session of `thread`.
@@ -174,6 +208,8 @@ impl From<Participant> for Caller {
             device: None,
             copy: None,
             guest: false,
+            network: false,
+            carried: None,
             strict: false,
         }
     }

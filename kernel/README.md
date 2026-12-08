@@ -150,6 +150,17 @@ The kernel holds only what every module needs, and it names no module.
   (decision 4), to the
   Projects `ModuleProject::neighbours` names: this machine's other open
   ones of the same Person.
+- **A command another machine brings** (ADR 0166, decision 6; ADR 0164,
+  decision 6, amended). A machine of the Person's network, come to the
+  door by its host key (`devices::Guest::network`), brings a command a
+  Project of its delivers to a Project of this one: the call's frame
+  says `carried`, the Project it comes from and the Agent that wrote
+  (`access::Carried`). `Kernel::carried` runs it by the way above, as
+  that Agent's and never the Person's, and the handler reads the machine
+  too (`Call::delivered_from_machine`), which the kernel says by the key
+  that opened the session, not by what was sent. A paired device and a
+  machine expected for a move bring none, and a machine of the network
+  reaches nothing else of a Project (`tests/door.rs`).
 - **This machine** (ADR 0025, decision 1). A module whose data holds
   every Project's, as the workspaces do, is the machine's
   (`Module::scope`). The kernel keeps one more store like a Project's for
