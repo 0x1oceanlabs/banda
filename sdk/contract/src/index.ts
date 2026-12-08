@@ -70,7 +70,12 @@ export {
   bytesOf,
 } from "./door"
 export { newId } from "./ids"
-export { quitAsks, type QuitAsks } from "./quit"
+export {
+  type AtWorkHere,
+  quitAsks,
+  type QuitAsks,
+  terminalsAtWork,
+} from "./quit"
 export type {
   Answer,
   CommandCall,

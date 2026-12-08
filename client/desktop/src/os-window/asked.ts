@@ -24,7 +24,8 @@
  * anything, so it is a layer with no service, as the system's is
  * (system.ts). It listens until its scope closes.
  */
-import { quitAsks } from "@banda/contract"
+import { quitAsks, terminalsAtWork } from "@banda/contract"
+import { Engine } from "@banda/desktop-kit"
 import { Effect, FiberSet, Layer } from "effect"
 import { Acts, runOwn } from "../acts"
 import { onDock, quitAsking } from "../closing"
@@ -32,6 +33,10 @@ import { Stop } from "../engine"
 import { Status } from "../status"
 import { type App, type AppEvent, Quitting } from "./quitting"
 import { Windows } from "./windows"
+
+/** What `banda stop` found at work where neither the menu bar nor the
+ * engine says what: an Agent. */
+const ONE_AGENT = { agents: 1, terminals: 0 }
 
 export const askedLayer = (app: App) =>
   Layer.effectDiscard(
@@ -41,6 +46,12 @@ export const askedLayer = (app: App) =>
       const status = yield* Status
       const stop = yield* Stop
       const run = yield* FiberSet.makeRuntimePromise<Acts>()
+      const engine = yield* Engine
+      /** The terminals where a command runs, which Quit stops too (ADR
+       * 0175, decision 9). */
+      const terminals = Effect.flatMap(engine.client, (client) =>
+        Effect.promise(() => terminalsAtWork(client))
+      )
 
       /**
        * Quit Banda as macOS's Quit and the icon's Quit Banda run it
@@ -72,22 +83,28 @@ export const askedLayer = (app: App) =>
           Effect.andThen(Effect.forkDetach(runOwn("banda.quit"))),
           Effect.asVoid
         ),
-        // How many work, as the menu bar heard: one at least, as `banda
-        // stop` found some. Over the window when it shows; else in front,
-        // by itself.
-        askSystem: Effect.flatMap(status.current, (now) => {
-          const working = now?.agents?.working ?? 0
-          const asks = quitAsks(Math.max(1, working), app.platform === "darwin")
-          if (!asks) return Effect.succeed(true)
-          const over = windows.main()?.isVisible() ? windows.inFront() : null
-          if (!over) app.focus()
-          return app.confirm(over, {
-            message: asks.title,
-            detail: asks.detail,
-            yes: asks.quit,
-            no: asks.cancel,
-          })
-        }),
+        // How many Agents work, as the menu bar heard, and the terminals
+        // where a command runs, as the engine says: an Agent at least
+        // where it says none, as `banda stop` found some. Over the window
+        // when it shows; else in front, by itself.
+        askSystem: Effect.flatMap(
+          Effect.all([status.current, terminals]),
+          ([now, terminals]) => {
+            const agents = now?.agents?.working ?? 0
+            const at =
+              agents + terminals > 0 ? { agents, terminals } : ONE_AGENT
+            const asks = quitAsks(at, app.platform === "darwin")
+            if (!asks) return Effect.succeed(true)
+            const over = windows.main()?.isVisible() ? windows.inFront() : null
+            if (!over) app.focus()
+            return app.confirm(over, {
+              message: asks.title,
+              detail: asks.detail,
+              yes: asks.quit,
+              no: asks.cancel,
+            })
+          }
+        ),
         quitBanda: quitting.banda,
         leave: Effect.sync(quitting.leave),
       })

@@ -310,6 +310,7 @@ mod tests {
                 Facts {
                     in_hand: InHand {
                         terminals: 1,
+                        running: 0,
                         typed: None,
                     },
                     ..idle(&itself)
@@ -344,6 +345,7 @@ mod tests {
                     turns: 1,
                     in_hand: InHand {
                         terminals: 3,
+                        running: 0,
                         typed: Some(NOW),
                     },
                     ..idle(&itself)
@@ -373,6 +375,7 @@ mod tests {
             turns: 2,
             in_hand: InHand {
                 terminals: 1,
+                running: 0,
                 typed: Some(NOW),
             },
             take: TakeUpdates::Off,

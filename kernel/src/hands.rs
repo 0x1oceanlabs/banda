@@ -1,7 +1,9 @@
 //! What the Person has in hand on this host: how many terminals are open,
-//! and when a key last reached one. The terminal module tells it, and the
-//! updates module reads it, so the engine never restarts under the
-//! Person's hands (ADR 0119, decision 3). It names no module, as
+//! how many run a command, and when a key last reached one. The terminal
+//! module tells it. The updates module reads it, so the engine never
+//! restarts under the Person's hands (ADR 0119, decision 3); and the
+//! machines module, for Quit to ask about the commands it ends (ADR 0175,
+//! decision 9). It names no module, as
 //! [`Working`](crate::Working) does not.
 
 use std::sync::Arc;
@@ -23,6 +25,10 @@ pub struct InHand {
     /// would end with the engine: none a holder keeps (ADR 0175, decision
     /// 10).
     pub terminals: usize,
+    /// The terminals on this host where a command runs in front of the
+    /// shell, held ones too: what Quit's question counts beside the
+    /// Agents, as Quit ends them (ADR 0175, decision 9).
+    pub running: usize,
     /// When a key last reached one of them, in ms since the epoch: kept
     /// at each key, though readers are woken less often.
     pub typed: Option<i64>,
@@ -34,11 +40,12 @@ impl Hands {
         Hands::default()
     }
 
-    /// `terminals` are open now.
-    pub fn terminals(&self, terminals: usize) {
+    /// `terminals` are open now, and `running` run a command in front.
+    pub fn terminals(&self, terminals: usize, running: usize) {
         self.0.send_if_modified(|now| {
-            let changed = now.terminals != terminals;
+            let changed = (now.terminals, now.running) != (terminals, running);
             now.terminals = terminals;
+            now.running = running;
             changed
         });
     }
@@ -72,11 +79,14 @@ mod tests {
     fn terminals_tell_each_change() {
         let hands = Hands::new();
         let mut now = hands.now();
-        hands.terminals(2);
+        hands.terminals(2, 1);
         assert!(now.has_changed().unwrap());
-        assert_eq!(now.borrow_and_update().terminals, 2);
-        hands.clone().terminals(2);
+        let told = *now.borrow_and_update();
+        assert_eq!((told.terminals, told.running), (2, 1));
+        hands.clone().terminals(2, 1);
         assert!(!now.has_changed().unwrap(), "the same count tells nothing");
+        hands.terminals(2, 0);
+        assert!(now.has_changed().unwrap(), "a command that ended tells");
     }
 
     #[test]

@@ -120,8 +120,8 @@ impl Terminals {
         Self::default()
     }
 
-    /// Tells `hands` how many terminals are open, on each change, and
-    /// when a key reaches one. Counted from the runtime it is built in.
+    /// Tells `hands` how many terminals are open and how many run a
+    /// command, on each change, and when a key reaches one. Counted from the runtime it is built in.
     pub fn held_in(mut self, hands: Hands) -> Self {
         self.hands = hands.clone();
         let open = self.open.clone();
@@ -129,7 +129,8 @@ impl Terminals {
         if let Ok(runtime) = tokio::runtime::Handle::try_current() {
             runtime.spawn(async move {
                 loop {
-                    hands.terminals(open_now(&open.lock().unwrap()));
+                    let (open_now, running) = in_hand(&open.lock().unwrap());
+                    hands.terminals(open_now, running);
                     if fronts.changed().await.is_err() {
                         return;
                     }
@@ -311,12 +312,18 @@ where
     heard
 }
 
-/// How many terminals are open whose program has not ended, in every
-/// Project, and would end with the engine: a holder's go on.
-fn open_now(open: &HashMap<TerminalId, Arc<Terminal>>) -> usize {
-    (open.values())
-        .filter(|terminal| !terminal.ended() && !terminal.outlives())
-        .count()
+/// What the Person has in hand, in every Project: how many terminals are
+/// open whose program has not ended and would end with the engine (a
+/// holder's go on), and how many run a command in front, held ones too,
+/// which Quit asks about (ADR 0175, decision 9).
+fn in_hand(open: &HashMap<TerminalId, Arc<Terminal>>) -> (usize, usize) {
+    (open.values()).fold((0, 0), |(open, running), terminal| {
+        let ends = !terminal.ended() && !terminal.outlives();
+        (
+            open + usize::from(ends),
+            running + usize::from(terminal.runs_a_program()),
+        )
+    })
 }
 
 /// How many of `project`'s terminals run a program in front.
