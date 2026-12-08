@@ -83,6 +83,19 @@ impl Started {
         Started::of(Process::on_terminal(child))
     }
 
+    /// The program numbered `pid`, which another process started on a
+    /// terminal, as the leader of a session of its own, and waits for: the
+    /// terminals' holder (ADR 0175). It is stopped as one on a terminal is,
+    /// by its session; `ended` says how it ended, an error once the holder
+    /// went without saying.
+    #[cfg(unix)]
+    pub fn held(
+        pid: u32,
+        ended: tokio::sync::oneshot::Receiver<io::Result<ExitStatus>>,
+    ) -> Started {
+        Started::of(Process::held(pid, ended))
+    }
+
     fn of(mut process: Process) -> Started {
         let (stdin, stdout, stderr) = process.pipes();
         Started {
