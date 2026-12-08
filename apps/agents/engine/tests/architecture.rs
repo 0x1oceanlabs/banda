@@ -41,27 +41,46 @@ fn only_the_acp_adapter_names_the_protocol() {
 }
 
 /// What an Agent's ask, tell and wait, and the answer back, are made of:
-/// the road to another Project, the wait a Task keeps, and the rules of
-/// who may write. Only `talk.rs` puts them together, so a new way to
-/// talk, as to a Task of another machine, is a branch in one place.
+/// what sends over the road to another Project, what starts a wait on a
+/// Task, and the rules of who may write with what they read. Only
+/// `talk.rs` puts them together, so a new way to talk, as to a Task of
+/// another machine, is a branch in one place. Neither a call by its
+/// module nor an import of the name passes.
 #[test]
 fn agents_talk_through_one_door() {
-    const INSIDE: [&str; 6] = [
-        "elsewhere::write_to(",
-        "elsewhere::watch(",
-        "elsewhere::answer(",
-        "waits::on_task(",
-        "to_thread::may_write(",
-        "to_thread::may_tell(",
+    const INSIDE: [(&str, &str); 7] = [
+        ("elsewhere", "write_to"),
+        ("elsewhere", "watch"),
+        ("elsewhere", "answer"),
+        ("elsewhere", "waiting"),
+        ("waits", "on_task"),
+        ("to_thread", "may_write"),
+        ("to_thread", "may_tell"),
     ];
+    let door = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/talk.rs");
     for (path, code) in code() {
-        if path.file_name().is_some_and(|name| name == "talk.rs") {
+        if path == door {
             continue;
         }
-        for call in INSIDE {
+        let imports: Vec<&str> = code
+            .split(';')
+            .filter_map(|statement| statement.rsplit_once("\nuse ").map(|(_, names)| names))
+            .collect();
+        for (module, name) in INSIDE {
             assert!(
-                !code.contains(call),
-                "{} calls {call}..); an Agent talks through talk.rs",
+                !code.contains(&format!("{module}::{name}(")),
+                "{} calls {module}::{name}; an Agent talks through talk.rs",
+                path.display()
+            );
+            let named = |names: &&str| {
+                names.contains(module)
+                    && names
+                        .split(|c: char| !c.is_alphanumeric() && c != '_')
+                        .any(|word| word == name)
+            };
+            assert!(
+                !imports.iter().any(named),
+                "{} imports {module}::{name}; an Agent talks through talk.rs",
                 path.display()
             );
         }

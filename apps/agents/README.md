@@ -692,9 +692,10 @@ PR.
   other Task is of this Project or of another is a branch in it, and
   `send` is told how another Task's Agent writes by one value,
   `talk::By`, which says whether it may (`By::may_write`), for a Task of
-  another Project by the chain it brought. Only `talk.rs` calls the road
-  between Projects, the wait and the rules for it: the engine's
-  architecture test holds that. The Agent of Thread A calls `send` (the `agents.send` tool,
+  another Project by the chain it brought. Only `talk.rs` sends over the
+  road between Projects, starts a wait on a Task and asks the rules of
+  who may write: the engine's architecture test holds those calls. The
+  Agent of Thread A calls `send` (the `agents.send` tool,
   with only `task` or `harness`, and `text`); B gets a message by A's Agent and a
   turn opened as asked, which waits in B's queue as a Person's would, but
   never lets a held queue go on nor joins the turn that runs. The Harness
@@ -894,6 +895,9 @@ The bytes behind those URLs are in
 
 ## Checks
 
+- **The engine's borders** (`engine/tests/architecture.rs`): only
+  `acp.rs` and `acp/` name the ACP crate, and only `talk.rs` calls what
+  an Agent's ask, tell and wait are made of.
 - **Adapter tests** run the real engine. Only the Harness's transport is
   replayed: the fake agent plays a recorded conversation
   (`FAKE_AGENT_REPLAY`).
