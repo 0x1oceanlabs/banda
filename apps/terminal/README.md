@@ -150,8 +150,9 @@ the same PR.
   vendored in `client/ghostty`, on a canvas in the window's colours.
   - Opened from the menu, it starts the Person's shell, and starts it
     again when its engine lost it and has not restarted since. Under a
-    new boot of the engine it says Ended and waits for "New shell here"
-    (ADR 0106, decision 4).
+    new boot of the engine, its shell gone with it, it says "Its shell
+    ended with Banda" and waits for "New shell here" (ADR 0106, decision
+    4; ADR 0175, decision 8).
   - Closed, it stops its shell (`PaneKind.closed`). Closed while its
     machine is away, it says "Closes on arc once it is back": the close
     waits on this device (`client/core/src/left.ts`), beside the messages

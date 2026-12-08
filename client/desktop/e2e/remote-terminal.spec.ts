@@ -5,7 +5,7 @@
  * and says so; the same shell comes back; a Pane restored while arc is
  * away finds its shell and gives it its size once arc is back; a public
  * link opens in this device's browser, and arc's own address says it is
- * arc's. Banda restarted on arc says Ended, and starts no shell by itself
+ * arc's. A shell gone with Banda on arc says so, and starts no shell by itself
  * (the `ended` road); a program there holds no update here (the
  * `update-wait` road); and a path it prints opens arc's file (step 3c, the
  * `paths` road). The same-path job runs this spec with arc in a mount
@@ -400,7 +400,7 @@ test("a terminal restored while arc is held, then arc back: the same shell, and 
     .toBeLessThan(was)
 })
 
-test("Banda restarted on arc: the terminal says Ended, starts nothing by itself, and New shell here starts one on arc", async () => {
+test("Banda restarted on arc: the terminal says its shell ended with Banda, starts nothing by itself, and New shell here starts one on arc", async () => {
   test.setTimeout(SHOTS ? 300_000 : 180_000)
   const { page, composer, folder } = await onArc()
   const screen = await terminalOn(page, composer)
@@ -425,8 +425,8 @@ test("Banda restarted on arc: the terminal says Ended, starts nothing by itself,
     .locator("section[data-tile]")
     .filter({ has: screen })
     .getByRole("status")
-    .filter({ hasText: "Ended" })
-  await expect(foot).toContainText("Ended: Banda restarted on arc")
+    .filter({ hasText: "ended with Banda" })
+  await expect(foot).toContainText("Its shell ended with Banda on arc")
   await shot(page, "ended-restarted")
   // It says so and waits: a shell starts only as the Person asks.
   await page.waitForTimeout(1_000)

@@ -715,6 +715,8 @@ function Screen({
         hear,
         (refusal) => {
           if (left) return
+          // Its shell went with Banda, under a new boot (ADR 0175,
+          // decision 8).
           if (
             refusal?.code === "not_found" &&
             followed &&
@@ -1144,10 +1146,12 @@ const againWords = (now: Now) =>
       ? "New shell here"
       : "Start again"
 
-/** That Banda restarted where the terminal ran: on `machine`, or with none
- * on this one. */
+/** That its shell ended with Banda where it ran: on `machine`, or with
+ * none on this one (ADR 0175, decision 8). */
 const restartedWords = (machine: string | undefined) =>
-  machine ? `Ended: Banda restarted on ${machine}` : "Ended: Banda restarted"
+  machine
+    ? `Its shell ended with Banda on ${machine}`
+    : "Its shell ended with Banda"
 
 /** How a program ended, in words. */
 export function endWords(ended: Ended, shell: boolean): string {
