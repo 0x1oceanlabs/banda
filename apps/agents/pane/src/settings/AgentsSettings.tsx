@@ -49,6 +49,8 @@ import { type Open, Problem } from "../thread/SignIn"
 import { AccountCard, HarnessGroup } from "./AccountCards"
 import { AccountSetup } from "./AccountSetup"
 import { ElsewhereCard, useThisName } from "./Elsewhere"
+import { EndingStrip, useSignIns } from "./SignInLine"
+import { endingSoon, signInSaid } from "./signins"
 import { SignInHere, elsewhereKey } from "../composer/SignInHere"
 import { AccountPage, Row, type Roles } from "./AccountPage"
 import { groupsOf, pickStart, useUses } from "./accounts"
@@ -119,6 +121,7 @@ export function AgentsSettings({
   const starts = useStartsOn(engine)
   const { limits, now } = useLimitsNow(engine)
   const uses = useUses(engine)
+  const signIns = useSignIns(engine)
   if (live.state === "loading") return <Spinner />
   if (live.state === "refused") return <Problem>{live.refusal.message}</Problem>
   const answer = live.view
@@ -143,8 +146,15 @@ export function AgentsSettings({
         onBack={() => open(undefined)}
       />
     )
+  const nameOf = (id: string) => list.find((one) => one.id === id)?.name ?? id
+  const signInOf = (id: string) => signIns.find((one) => one.account === id)
   return (
     <div className="flex flex-col gap-5">
+      <EndingStrip
+        ending={endingSoon(signIns, on, now)}
+        now={now}
+        onRenew={open}
+      />
       {answer.default !== undefined && (
         <StartAccounts
           starts={starts}
@@ -169,6 +179,7 @@ export function AgentsSettings({
               use={uses?.get(one.id)}
               roles={roles}
               machines={answer.machines?.find((m) => m.account === one.id)}
+              said={signInSaid(signInOf(one.id), nameOf, now)}
               onOpen={() => open(one.id)}
             />
           ))}
