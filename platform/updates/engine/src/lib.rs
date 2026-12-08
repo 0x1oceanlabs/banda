@@ -1547,6 +1547,7 @@ mod tests {
         machine.turns.send_replace(2);
         machine.hands.send_replace(InHand {
             terminals: 1,
+            running: 0,
             typed: None,
         });
         tokio::spawn(machine.updates.clone().drive());
@@ -1885,6 +1886,7 @@ mod tests {
         let now = banda_kernel::now_ms();
         machine.hands.send_replace(InHand {
             terminals: 0,
+            running: 0,
             typed: Some(now),
         });
         let mut state = machine.updates.watch();
@@ -1895,6 +1897,7 @@ mod tests {
         // Ten minutes after the key, it moves.
         machine.hands.send_replace(InHand {
             terminals: 0,
+            running: 0,
             typed: Some(now - restart::QUIET_MS),
         });
         tokio::time::timeout(Duration::from_secs(5), machine.restart.asked())

@@ -388,8 +388,8 @@ async fn logged_out(session: impl Fn() -> bool, within: Duration) -> bool {
     }
 }
 
-/// `banda stop`: Quit Banda. It asks first when Agents are working, unless
-/// `force`; then it stops the engine, which stops its Harnesses and
+/// `banda stop`: Quit Banda. It asks first when Agents are working, or a
+/// command runs in a terminal, unless `force`; then it stops the engine, which stops its Harnesses and
 /// Terminals, and returns once it has gone. A window open on it quits too.
 /// An engine that does not answer, hung or still opening, is stopped
 /// without asking.
@@ -406,7 +406,8 @@ pub async fn stop(places: &Places, force: bool) -> Result<(), Failure> {
     };
     if !force {
         let working = working(&mut client).await?;
-        if working > 0 && !agreed(working, Ending::Quit)? {
+        let terminals = at_work(&mut client).await;
+        if working + terminals > 0 && !agreed(working, Ending::Quit { terminals })? {
             return Err(Failure::Broken("Nothing was stopped.".into()));
         }
     }
@@ -511,32 +512,45 @@ pub(crate) async fn working(client: &mut Client) -> Result<usize, Failure> {
     Ok(working)
 }
 
-/// What stops the engine while Agents work: Quit, or Restart now onto a
-/// new copy (ADR 0119, decision 3), which asks in Quit's words.
+/// How many terminals on this machine run a command, which Quit ends
+/// beside the Agents (ADR 0175, decision 9); none where the engine does
+/// not say, as one older than the call.
+async fn at_work(client: &mut Client) -> usize {
+    let at_work = client.ask("machines.at_work", None, CommandId::new(), json!(null));
+    let terminals = at_work.await.ok().and_then(|at| at["terminals"].as_u64());
+    usize::try_from(terminals.unwrap_or(0)).unwrap_or(usize::MAX)
+}
+
+/// What stops the engine while Agents work: Quit, which ends the
+/// `terminals` where a command runs too, or Restart now onto a new copy
+/// (ADR 0119, decision 3), which asks in Quit's words and ends no
+/// terminal (ADR 0175, decision 10).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Ending {
-    Quit,
+    Quit { terminals: usize },
     Restart,
 }
 
 /// What `ending` says when Agents are working, in the words Quit says
 /// them in everywhere (decision 3; `quit.rs`).
 fn question(working: usize, ending: Ending) -> String {
-    let asks = match ending {
-        Ending::Quit => quit::asks,
-        Ending::Restart => quit::restart_asks,
+    let mac = cfg!(target_os = "macos");
+    let asked = match ending {
+        Ending::Quit { terminals } => quit::asks(working, terminals, mac),
+        Ending::Restart => quit::restart_asks(working, mac),
     };
-    let Some((title, detail)) = asks(working, cfg!(target_os = "macos")) else {
+    let Some((title, detail)) = asked else {
         return String::new();
     };
     format!("{title}. {detail}")
 }
 
 /// Asks the Person in the terminal whether `ending` stops `working`
-/// Agents; with no terminal to ask in, refuses, saying how to anyway.
+/// Agents, and what else it ends; with no terminal to ask in, refuses,
+/// saying how to anyway.
 pub(crate) fn agreed(working: usize, ending: Ending) -> Result<bool, Failure> {
     let (button, anyway) = match ending {
-        Ending::Quit => (
+        Ending::Quit { .. } => (
             quit::QUIT,
             "Nothing was stopped: banda stop --force quits anyway.",
         ),
@@ -636,12 +650,17 @@ mod tests {
             "this computer"
         };
         assert_eq!(
-            question(1, Ending::Quit),
+            question(1, Ending::Quit { terminals: 0 }),
             format!("An Agent works on {here}. Quitting Banda stops it too.")
         );
         assert_eq!(
-            question(2, Ending::Quit),
+            question(2, Ending::Quit { terminals: 0 }),
             format!("2 Agents work on {here}. Quitting Banda stops them too.")
+        );
+        assert_eq!(
+            question(0, Ending::Quit { terminals: 1 }),
+            format!("A terminal works on {here}. Quitting Banda stops it too."),
+            "a command running in a terminal is asked about too"
         );
         assert_eq!(
             question(2, Ending::Restart),

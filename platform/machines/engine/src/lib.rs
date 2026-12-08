@@ -28,7 +28,7 @@ mod found;
 pub mod power;
 
 use banda_kernel::{
-    Call, Error, Kind, Module, ModuleProject, Named, Nothing, Refusal, Right, Scope,
+    Call, Error, InHand, Kind, Module, ModuleProject, Named, Nothing, Refusal, Right, Scope,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -189,11 +189,13 @@ pub fn starts_at_login(config: &std::path::Path) -> bool {
 /// The machines module.
 pub struct Machines {
     machine: Machine,
+    hands: watch::Receiver<InHand>,
 }
 
 impl Machines {
-    pub fn new(machine: Machine) -> Self {
-        Self { machine }
+    /// `hands` says what the terminals do on this machine.
+    pub fn new(machine: Machine, hands: watch::Receiver<InHand>) -> Self {
+        Self { machine, hands }
     }
 }
 
@@ -206,7 +208,20 @@ banda_kernel::methods! {
         /// stream `machine.named` says each change of the name and icon.
         /// An Agent's pass reads it too, as it hears the name (#843).
         call get(Nothing) -> Naming, Read, pass;
+        /// What works on this machine that Quit ends, beside its Agents:
+        /// the terminals where a command runs in front of the shell (ADR
+        /// 0175, decision 9). A shell that waits at its prompt is not
+        /// counted.
+        call at_work(Nothing) -> AtWork, Read;
     }
+}
+
+/// What works on this machine that Quit ends, beside its Agents.
+#[derive(Debug, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "machines/")]
+pub struct AtWork {
+    /// The terminals where a command runs.
+    pub terminals: u32,
 }
 
 /// This machine's name and icon now, and what Banda found; what it is, in
@@ -237,6 +252,13 @@ pub struct Naming {
 }
 
 impl Machines {
+    async fn at_work(&self, _: Call, _: Nothing) -> Result<AtWork, Refusal> {
+        let running = self.hands.borrow().running;
+        Ok(AtWork {
+            terminals: u32::try_from(running).unwrap_or(u32::MAX),
+        })
+    }
+
     async fn get(&self, _: Call, _: Nothing) -> Result<Naming, Refusal> {
         // The file as it is now, so a `set` just made is in the answer
         // before the folder's watch hears it.

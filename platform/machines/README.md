@@ -12,6 +12,9 @@ only while a window hears it (ADR 0097). Its machine.toml also says
 whether Banda serves the door on the tailnet, `serve-door`, which the
 network part does (ADR 0152, decision 4), and the relay it is reached
 through by its host key, `relay`, none by default (ADR 0177, decision 3).
+And `machines.at_work` says what Quit ends on this machine beside its
+Agents: its terminals where a command runs in front of the shell, as the
+terminal App tells the kernel (ADR 0175, decision 9).
 
 An Agent's pass reads all of this, as its Person does, and changes none of
 it (#843): the welcome and both streams say it to a pass, `machines.get`
@@ -34,6 +37,7 @@ answers one, and the settings' `set` refuses a pass for machine.toml.
 - [ADR 0095](../../docs/adr/0095-a-machine-names-itself-a-name-and-an-icon-and-no-colour.md): A machine names itself: a name and an icon, and no colour
 - [ADR 0097](../../docs/adr/0097-a-machine-stays-awake-while-its-agents-work-and-says-its-battery.md): A machine stays awake while its Agents work, and says its battery
 - [ADR 0119](../../docs/adr/0119-each-machine-updates-its-own-banda-in-one-updates-module.md): Each machine updates its own Banda, in one `updates` module
+- [ADR 0175](../../docs/adr/0175-a-terminal-outlives-the-engine-in-a-holder-that-decides-nothing.md): A terminal outlives the engine, in a holder that decides nothing
 
 [The architecture](../../docs/architecture.md#modules) is the map this page
 is one part of. A change to this part changes this page in the same PR.

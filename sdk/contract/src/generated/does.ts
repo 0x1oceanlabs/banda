@@ -248,6 +248,7 @@ export const DOES = {
   "look.themes": "read",
   "look.changed": "read",
   "machines.get": "read",
+  "machines.at_work": "read",
   "network.list": "read",
   "devices.list": "read",
   "network.add": "act",

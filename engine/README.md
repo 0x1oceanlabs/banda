@@ -109,7 +109,7 @@ same PR.
   machine's window never gets the engine as its child. `banda status`
   says whether it runs, since when and its build; it names its unit, or
   job, only as that unit's own process. `banda stop` is Quit Banda: it asks first while
-  Agents work (`--force` does not), refuses an Agent's pass, and stops
+  Agents work, or a command runs in a terminal (`--force` does not), refuses an Agent's pass, and stops
   an engine that does not answer too. An engine of another build, whose
   protocol this one does not speak, says so, and runs until Banda quits;
   an update stops the engine as it restarts the window, until the engine

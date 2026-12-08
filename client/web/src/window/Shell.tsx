@@ -1,5 +1,10 @@
 import { useCallback, useContext, useEffect, useMemo, useState } from "react"
-import type { Engine, ProjectId, ProjectSummary } from "@banda/contract"
+import type {
+  AtWorkHere,
+  Engine,
+  ProjectId,
+  ProjectSummary,
+} from "@banda/contract"
 import { Toaster } from "@banda/ui/components/sonner"
 import { useInFront } from "@banda/ui/hooks/use-in-front"
 import { useMachine } from "@banda/ui/hooks/use-status"
@@ -140,9 +145,9 @@ export function Shell({
   // or Alt+U, to the left (ADR 0065, decision 8): once each.
   const [reveal, setReveal] = useState<Reveal>()
   usePanesFollow(projects, stores, placing, change, ready)
-  // How many Agents worked as the Person asked to quit, while Banda asks
-  // whether to stop them (ADR 0086, decision 3).
-  const [quitting, setQuitting] = useState<number | null>(null)
+  // What worked as the Person asked to quit, while Banda asks whether to
+  // stop it (ADR 0086, decision 3; ADR 0175, decision 9).
+  const [quitting, setQuitting] = useState<AtWorkHere | null>(null)
   // The drawer (ADR 0025, decision 8).
   const drawer = useDrawer()
   const drawerLook = useLookDrawer()

@@ -2,7 +2,12 @@ import { vi } from "vitest"
 
 vi.mock("electron", () => ({ app: {}, powerMonitor: {}, ipcMain: {} }))
 import { expect, it } from "@effect/vitest"
-import { type EngineStatus, quitAsks } from "@banda/contract"
+import {
+  type Engine as Client,
+  type EngineStatus,
+  quitAsks,
+} from "@banda/contract"
+import { Engine } from "@banda/desktop-kit"
 import { Effect, Exit, Layer, Scope, Stream } from "effect"
 import type { BrowserWindow } from "electron"
 import { Acts } from "../acts"
@@ -19,12 +24,13 @@ const settled = Effect.yieldNow.pipe(Effect.repeat({ times: 20 }))
 /**
  * The app faked on `platform`, with what it is asked answered over fakes
  * that say what they did among the app's: `banda stop`, which finds
- * `working` Agents; the windows, whose main one is `open` and `visible`;
- * and the page's actions. A system dialog is answered `yes`.
+ * `working` Agents; the engine, whose `terminals` run a command; the
+ * windows, whose main one is `open` and `visible`; and the page's
+ * actions. A system dialog is answered `yes`.
  */
 function on(
   platform: NodeJS.Platform,
-  { working = 2, yes = false, open = true } = {}
+  { working = 2, terminals = 0, yes = false, open = true } = {}
 ) {
   const fake = fakeApp(platform, yes)
   const { did } = fake
@@ -39,7 +45,7 @@ function on(
       engine: Effect.sync(() => void did.push("banda stop --force")),
       unlessWorking: Effect.sync(() => {
         did.push("banda stop")
-        return working > 0
+        return working + terminals > 0
       }),
     }),
     Layer.succeed(Windows)({
@@ -62,6 +68,16 @@ function on(
     Layer.succeed(Status)({
       current: Effect.succeed({ agents: { working } } as EngineStatus),
       changes: Stream.empty,
+    }),
+    Layer.succeed(Engine)({
+      address: Effect.never,
+      client: Effect.succeed({
+        call: (method: string) =>
+          method === "machines.at_work"
+            ? Promise.resolve({ terminals })
+            : Promise.reject(new Error(method)),
+      } as unknown as Client),
+      door: Effect.never,
     }),
     Layer.succeed(Acts)({
       run: (action) => Effect.sync(() => void did.push(`page: ${action}`)),
@@ -115,7 +131,7 @@ it.effect(
       expect(did).toEqual([
         "banda stop",
         "focus",
-        `alone: ${quitAsks(2, false)?.title}`,
+        `alone: ${quitAsks({ agents: 2, terminals: 0 }, false)?.title}`,
       ])
       expect(quitting.closing().quitting).toBe(false)
       did.length = 0
@@ -176,7 +192,7 @@ it.effect(
         expect(no.did).toEqual([
           "banda stop",
           "focus",
-          `alone: ${quitAsks(2, true)?.title}`,
+          `alone: ${quitAsks({ agents: 2, terminals: 0 }, true)?.title}`,
         ])
         expect(quitting.closing().quitting).toBe(false)
         // Asked again, it asks again.
@@ -273,3 +289,23 @@ it.effect("it listens to the app only while main runs", () => {
     expect(did).toEqual([])
   })
 })
+
+it.effect(
+  "the system asks about the terminals where a command runs too, as banda stop counts them (ADR 0175, decision 9)",
+  () => {
+    const { did, asked, now, layer } = on("darwin", {
+      working: 0,
+      terminals: 1,
+    })
+    return Effect.gen(function* () {
+      now.visible = false
+      expect(asked("before-quit")).toBe(true)
+      yield* settled
+      expect(did).toEqual([
+        "banda stop",
+        "focus",
+        "alone: A terminal works on this Mac",
+      ])
+    }).pipe(Effect.provide(layer))
+  }
+)

@@ -5,7 +5,13 @@
  * through it alone.
  */
 import { type Dispatch, type SetStateAction, useContext, useState } from "react"
-import type { Engine, ProjectId, ProjectSummary } from "@banda/contract"
+import {
+  type AtWorkHere,
+  type Engine,
+  type ProjectId,
+  type ProjectSummary,
+  terminalsAtWork,
+} from "@banda/contract"
 import type { openProjects } from "@banda/ui/lib/projects"
 import { HostsContext, useEngineOf, usePaneOn } from "@banda/core/react"
 import { device } from "../boot"
@@ -101,8 +107,9 @@ export function useParts({
   pickFlow: PickFlow
   /** Alt+C's column to the middle, and a Pane picked to the left. */
   setReveal: (reveal: Reveal) => void
-  /** How many Agents work, for the Window to ask before it quits. */
-  setQuitting: Dispatch<SetStateAction<number | null>>
+  /** How many Agents work, and terminals where a command runs, for the
+   * Window to ask before it quits. */
+  setQuitting: Dispatch<SetStateAction<AtWorkHere | null>>
 }): Parts {
   const { settings } = sheet
   const engineOf = useEngineOf()
@@ -200,10 +207,14 @@ export function useParts({
       settings("keys")
     },
     settings,
+    // Quit stops this machine's Agents and the commands in its terminals:
+    // it asks while some work, or run (ADR 0175, decision 9).
     quit: () => {
-      const working = workingHere(stores)
-      if (working === 0) device.quit()
-      else setQuitting(working)
+      const agents = workingHere(stores)
+      void terminalsAtWork(engine).then((terminals) => {
+        if (agents + terminals === 0) device.quit()
+        else setQuitting({ agents, terminals })
+      })
     },
     // This machine's Problem is looked into on this machine, never in the
     // Project in front, which may be another's.

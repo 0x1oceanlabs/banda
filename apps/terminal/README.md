@@ -57,6 +57,10 @@ the same PR.
   those that would end with it, so an update restarts under a shell
   that runs. One with no holder, as before a holder starts, still holds
   it.
+- **Quit asks about a command that runs** (decision 9): the module
+  tells `Hands` too how many terminals run a command in front of the
+  shell, held ones as well, and `machines.at_work` says it for Quit's
+  question. A shell at its prompt is not counted.
 - **What it printed stays in memory**, the newest 2 MB, never in the log: a
   screen repaints megabytes. A restart leaves it in the holder's memory,
   for the next engine alone. The bytes become text as they come, a
