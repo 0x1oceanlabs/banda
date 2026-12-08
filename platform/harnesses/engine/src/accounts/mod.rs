@@ -654,6 +654,13 @@ impl Accounts {
                 "A gateway signs in with its key: set_key gives it a new one.",
             ));
         }
+        // An Account whose folder is Omarchy's signs in to Banda's own
+        // from now on; its process starts again there (ADR 0158, decision 2).
+        if let Some(profiles) = &self.profiles
+            && profiles.home_for_sign_in(&selected)?
+        {
+            self.hosts.let_go(project.id(), Some(&args.harness));
+        }
         let (harness, asker, held) = self.asker(project, &args.harness).await?;
         let ways = asker.process.ways();
         let codes = elsewhere_ways(&harness).iter().any(|w| w.id == DEVICE_CODE);

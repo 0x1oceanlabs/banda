@@ -3,9 +3,7 @@
 use banda_harnesses::accounts::{AccountStore, ConnectedAccount, Login, StartRole, UpdateAccount};
 use banda_kernel::Refusal;
 use std::collections::BTreeMap;
-#[cfg(unix)]
-use std::path::Path;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use toml_edit::{DocumentMut, InlineTable, Item, Value};
 
 /// What sharing the machine's `harnesses.toml` did (ADR 0158, decision 4).
@@ -255,6 +253,18 @@ impl AccountStore for Store {
             )?;
         }
         Ok(())
+    }
+
+    fn set_home(&self, harness: &str, variable: &str, folder: &Path) -> Result<(), Refusal> {
+        let entry = format!("harness.{}.env", Value::from(harness));
+        let mut env = InlineTable::new();
+        env.insert(variable, Value::from(folder.to_string_lossy().as_ref()));
+        let value = Value::InlineTable(env).to_string();
+        written(
+            self.settings
+                .set(&self.config, "harnesses.toml", &entry, &value),
+            "The Account's folder could not be changed",
+        )
     }
 
     fn keep_login(&self, harness: &str, login: &Login) -> Result<(), Refusal> {

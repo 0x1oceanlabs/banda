@@ -184,6 +184,48 @@ impl Profiles {
         }
     }
 
+    /// Gives `harness` a folder of Banda's own for its next sign-in when
+    /// the one it keeps is Omarchy's: made empty, and written into its
+    /// entry; Omarchy's folder stays as it is (ADR 0158, decision 2).
+    /// Whether it moved.
+    pub fn home_for_sign_in(&self, harness: &Harness) -> Result<bool, Refusal> {
+        let (Some(kind), Some(home)) = (crate::kinds::Kind::of(harness), &self.home) else {
+            return Ok(false);
+        };
+        let omarchy = omarchy_root(home, self.state_home.as_deref());
+        let theirs = (self.folder(harness))
+            .and_then(|folder| dunce::canonicalize(folder).ok())
+            .zip(dunce::canonicalize(&omarchy).ok())
+            .is_some_and(|(folder, omarchy)| folder.starts_with(omarchy));
+        if !theirs || harness.of.is_none() {
+            return Ok(false);
+        }
+        let _writing = self.lock()?;
+        std::fs::create_dir_all(&self.owned)
+            .map_err(|e| Refusal::invalid(format!("Account folders cannot be created: {e}")))?;
+        let folder = self.owned.join(&harness.id);
+        #[cfg(unix)]
+        let made = {
+            use std::os::unix::fs::DirBuilderExt;
+            std::fs::DirBuilder::new().mode(0o700).create(&folder)
+        };
+        #[cfg(not(unix))]
+        let made = std::fs::create_dir(&folder);
+        match made {
+            Ok(()) => {}
+            // One made before, by a sign-in that did not finish.
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(error) => {
+                return Err(Refusal::conflict(format!(
+                    "This Account's folder could not be made: {error}"
+                )));
+            }
+        }
+        let folder = dunce::canonicalize(&folder).map_err(|e| Refusal::invalid(e.to_string()))?;
+        self.store.set_home(&harness.id, kind.row().home, &folder)?;
+        Ok(true)
+    }
+
     fn folder(&self, harness: &Harness) -> Option<PathBuf> {
         crate::kinds::Kind::of(harness)?
             .row()
@@ -430,6 +472,21 @@ mod tests {
 
     struct Store(PathBuf);
     impl AccountStore for Store {
+        fn set_home(&self, harness: &str, variable: &str, folder: &Path) -> Result<(), Refusal> {
+            let path = self.0.join("harnesses.toml");
+            let mut document: toml::Value =
+                toml::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+            let entries = document["harness"].as_array_mut().unwrap();
+            let entry = (entries.iter_mut())
+                .find(|entry| entry["id"].as_str() == Some(harness))
+                .unwrap();
+            entry["env"] =
+                toml::Value::try_from(serde_json::json!({ variable: folder.to_string_lossy() }))
+                    .unwrap();
+            std::fs::write(path, toml::to_string(&document).unwrap())
+                .map_err(|e| Refusal::invalid(e.to_string()))
+        }
+
         fn save(&self, account: &ConnectedAccount) -> Result<(), Refusal> {
             let path = self.0.join("harnesses.toml");
             let text = std::fs::read_to_string(&path)
@@ -547,6 +604,38 @@ mod tests {
         };
         assert_eq!(looks(numbered.connect(picked("c5", 4)).unwrap()).1, 4);
         assert!(numbered.connect(picked("c6", 9)).is_err());
+    }
+
+    #[test]
+    fn an_omarchy_account_signs_in_next_in_a_folder_of_banda_s() {
+        let root = tempfile::tempdir().unwrap();
+        let accounts = accounts(root.path());
+        let theirs = (accounts.home.as_ref().unwrap())
+            .join(".local/state/omarchy/agents/accounts/claude/c2");
+        std::fs::create_dir_all(&theirs).unwrap();
+        std::fs::write(theirs.join(".credentials.json"), "theirs").unwrap();
+        accounts.connect(add("their-c2", Some(&theirs))).unwrap();
+        accounts.connect(add("work", None)).unwrap();
+        let entry = |id| accounts.harnesses.find(id).unwrap();
+        let home = |id| entry(id).env["CLAUDE_CONFIG_DIR"].clone();
+        let own = home("work");
+        assert!(!accounts.home_for_sign_in(&entry("work")).unwrap());
+        assert_eq!(home("work"), own, "a folder of Banda's stays");
+        assert!(accounts.home_for_sign_in(&entry("their-c2")).unwrap());
+        let moved = PathBuf::from(home("their-c2"));
+        assert_eq!(moved.file_name().unwrap(), "their-c2");
+        assert!(moved.starts_with(dunce::canonicalize(&accounts.owned).unwrap()));
+        assert_eq!(
+            std::fs::read_dir(&moved).unwrap().count(),
+            0,
+            "it starts empty"
+        );
+        assert_eq!(
+            std::fs::read_to_string(theirs.join(".credentials.json")).unwrap(),
+            "theirs",
+            "Omarchy's folder stays as it is"
+        );
+        assert!(!accounts.home_for_sign_in(&entry("their-c2")).unwrap());
     }
 
     #[test]

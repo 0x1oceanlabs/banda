@@ -2,6 +2,7 @@ use banda_kernel::Refusal;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::path::Path;
 use ts_rs::TS;
 
 #[derive(Clone, Serialize, Deserialize, TS)]
@@ -78,6 +79,11 @@ pub trait AccountStore: Send + Sync {
     }
     /// Writes the login `harness` was signed in as (ADR 0158, decision 1).
     fn keep_login(&self, _harness: &str, _login: &crate::accounts::Login) -> Result<(), Refusal> {
+        Err(Refusal::conflict("Changing an Account is not configured."))
+    }
+    /// Writes `folder` as the one `harness` keeps its sign-in in, under
+    /// its Harness's `variable` (ADR 0158, decision 2).
+    fn set_home(&self, _harness: &str, _variable: &str, _folder: &Path) -> Result<(), Refusal> {
         Err(Refusal::conflict("Changing an Account is not configured."))
     }
     /// Writes the account of `role`, or takes it out.
