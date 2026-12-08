@@ -22,6 +22,9 @@ slice stands. A PR names its track and closes its slice.
 - Why these, their steps and what depends on what:
   [the refactoring plan](research/2026-12-07-deep-refactor-plan.md).
   A step of refactoring is taken with the slice that needs it, not ahead.
+- Where each track stands, at a glance:
+  [the Project](https://github.com/orgs/0x1oceanlabs/projects/1), a view
+  over these issues that keeps no list of its own.
 - What Roma tries by hand, one for each goal:
   [the milestones](https://github.com/0x1oceanlabs/banda/milestones).
 - What a track merged last: `git log --grep "track:server" -5`.
