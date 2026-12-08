@@ -79,8 +79,11 @@ pub struct SaidLogin {
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub email: Option<String>,
-    /// What its Account is called on that machine.
+    /// What its Account is called on that machine, and the letters of
+    /// its emblem there.
     pub name: String,
+    #[serde(default)]
+    pub mark: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
     pub colour: u8,
@@ -899,6 +902,7 @@ mod tests {
             id: format!("{id}"),
             email: None,
             name: format!("C{id}"),
+            mark: "C".to_owned(),
             icon: None,
             colour: 0,
         };
