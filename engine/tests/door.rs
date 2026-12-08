@@ -671,7 +671,9 @@ async fn a_device_with_an_invitation_is_paired_with_no_one_asked_and_no_second_o
 /// An `ssh` for the test, in `bin` of `here`: the machine it reaches is
 /// `there`'s engine, on this one. With `-W` it carries its stdin and
 /// stdout to the port named, as ssh does; else it runs the command it is
-/// given on `there`'s places.
+/// given on `there`'s places. It says nothing of its own: the reader it
+/// ends may have gone already, as when the door closes first, and bash's
+/// word of that fell into the middle of the CLI's refusal (#2461).
 #[cfg(unix)]
 fn fake_ssh(here: &tempfile::TempDir, there: &tempfile::TempDir) -> String {
     use std::os::unix::fs::PermissionsExt;
@@ -679,7 +681,7 @@ fn fake_ssh(here: &tempfile::TempDir, there: &tempfile::TempDir) -> String {
     let script = format!(
         "#!/bin/bash\nfor arg; do last=$arg; done\nwhile [ $# -gt 0 ]; do\n  \
          if [ \"$1\" = -W ]; then\n    exec 3<>\"/dev/tcp/127.0.0.1/${{2#127.0.0.1:}}\" || exit 255\n    \
-         cat <&3 &\n    cat >&3\n    kill $!\n    exit 0\n  fi\n  shift\ndone\n\
+         cat <&3 &\n    cat >&3\n    kill $! 2>/dev/null\n    exit 0\n  fi\n  shift\ndone\n\
          export BANDA_CONFIG='{}' BANDA_ROOT='{}' BANDA_DATA='{}' BANDA_STATE='{}' BANDA_CACHE='{}'\n\
          exec sh -c \"$last\"\n",
         at("config"),
@@ -790,9 +792,11 @@ fn the_cli_pairs_by_its_ssh_login_and_acts_on_another_machine_as_a_device_of_its
 
     // Removed there, it is let in no more.
     arc.banda(&["devices", "remove", device["id"].as_str().unwrap()]);
-    let (ok, refused, _) = mine(&["--host", "arc", "call", "devices.list"]);
+    let (ok, refused, erred) = mine(&["--host", "arc", "call", "devices.list"]);
     assert!(!ok);
-    assert_eq!(refused["error"]["code"], "revoked", "{refused}");
+    // With what the CLI said beside: this failed with no refusal at all,
+    // and nothing told why (#2461).
+    assert_eq!(refused["error"]["code"], "revoked", "{refused}: {erred:?}");
 }
 
 /// What the engine answers the call `frame` on `socket`.

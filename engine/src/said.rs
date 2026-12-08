@@ -45,13 +45,20 @@ fn write(said: std::fmt::Arguments<'_>) {
 
 /// Says a refusal on stderr, for a command that goes on after it.
 pub fn refused(refusal: &Refusal) {
-    eprintln!("{}", Failure::said(refusal));
+    whole(format_args!("{}", Failure::said(refusal)));
 }
 
 /// Says in plain words, on stderr, what is no result: what the program
 /// does meanwhile, or why it could not do its part.
 pub fn aside(words: impl Display) {
-    eprintln!("banda: {words}");
+    whole(format_args!("banda: {words}"));
+}
+
+/// Writes a line to stderr whole, in one write: stderr keeps nothing
+/// back, so a line written in parts takes another program's words in
+/// its middle, as ssh's under `--host`, and is JSON no more (#2461).
+fn whole(line: impl Display) {
+    let _ = std::io::stderr().write_all(format!("{line}\n").as_bytes());
 }
 
 /// Why the program did not do its job, and how it exits.
