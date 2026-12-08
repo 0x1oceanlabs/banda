@@ -19,14 +19,10 @@ import { elsewhereEmblem } from "../composer/SignInHere"
 export function machinesWords(
   machines: AccountMachines | undefined
 ): string | undefined {
-  if (!machines) return undefined
-  const words = [
-    machines.on.length > 0 && `Also on ${machines.on.join(", ")}`,
-    machines.not_on.length > 0 && `not on ${machines.not_on.join(", ")}`,
-  ].filter((one) => one !== false)
-  if (words.length === 0) return undefined
-  const line = words.join(" · ")
-  return line.charAt(0).toUpperCase() + line.slice(1)
+  const on = machines?.on.join(", ")
+  const not = machines?.not_on.join(", ")
+  if (on) return not ? `Also on ${on} · not on ${not}` : `Also on ${on}`
+  return not ? `Not on ${not}` : undefined
 }
 
 /** The line under an account's card. */
