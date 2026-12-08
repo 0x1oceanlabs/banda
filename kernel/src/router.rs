@@ -386,7 +386,8 @@ impl Kernel {
         params: Value,
     ) -> Result<Vec<Value>, Refusal> {
         self.method(method)?;
-        let owned = crate::project::open_projects(&self.projects, None).await;
+        // Not the Project it says it comes from, as a command is not.
+        let owned = crate::project::open_projects(&self.projects, Some(carried.from)).await;
         let read = |(to, _): (ProjectId, String)| {
             let params = params.clone();
             async move {
