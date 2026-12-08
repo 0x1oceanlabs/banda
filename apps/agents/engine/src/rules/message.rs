@@ -170,7 +170,8 @@ pub fn machine_said(said: Option<String>) -> Option<String> {
     (!name.is_empty()).then_some(name)
 }
 
-/// What Banda calls another machine that gave itself no name.
+/// What Banda calls another machine whose name it does not have: in a
+/// message, a card, or a Task's move.
 pub const ANOTHER: &str = "another machine";
 
 /// The line the Agent reads before a message written from `now`, when its
