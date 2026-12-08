@@ -122,6 +122,23 @@ struct Notice {
 }
 
 impl Marks {
+    /// Reads on where a terminal handed over stood: whether its shell
+    /// stands at its prompt, once it said, and since when its command
+    /// runs.
+    pub fn again(prompt: Option<bool>, running: Option<Instant>) -> Marks {
+        Marks {
+            said: prompt.is_some(),
+            prompt: prompt.unwrap_or_default(),
+            running,
+            ..Marks::default()
+        }
+    }
+
+    /// Since when the command that runs now runs, as its mark said.
+    pub fn running(&self) -> Option<Instant> {
+        self.running
+    }
+
     /// Reads what the program printed next. All it says here is ASCII, so
     /// it reads bytes, and passes over plain text to the next ESC or BEL
     /// at once.

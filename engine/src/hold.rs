@@ -5,9 +5,15 @@
 #[cfg(target_os = "linux")]
 use crate::places::Places;
 #[cfg(target_os = "linux")]
-use banda_environments::Fenced;
+use banda_environments::{Fenced, hold::Holder, hold::Left};
+#[cfg(target_os = "linux")]
+use banda_kernel::KeptTerminal;
+#[cfg(target_os = "linux")]
+use banda_terminal::Handover;
 use std::path::Path;
 use std::process::ExitCode;
+#[cfg(target_os = "linux")]
+use std::sync::Arc;
 
 /// How long a terminal the last engine left is given to end.
 #[cfg(target_os = "linux")]
@@ -38,30 +44,62 @@ fn socket(places: &Places) -> std::path::PathBuf {
 /// `environment` with this engine's holder, which `banda` runs: as the
 /// unit `<folder>-hold` where the engine is a unit itself, else in a
 /// session of its own. Where none starts, the terminals are the engine's
-/// own, as before. What the last engine left there is ended: a restart
-/// does not hand its terminals over yet (ADR 0175, steps 2 and 3).
+/// own, as before. The terminals the last engine handed over as it
+/// restarted go to `handover`; what else it left there is ended, as after
+/// a crash (ADR 0175, decision 5; step 3 draws those again).
 #[cfg(target_os = "linux")]
 pub async fn held(
     environment: Fenced,
     places: &Places,
     banda: &Path,
     unit: Option<&str>,
-) -> Fenced {
+    handover: &Handover,
+) -> (Fenced, Option<Arc<Holder>>) {
     match banda_environments::hold::start(banda, &socket(places), unit).await {
         Ok((holder, kept)) => {
-            if !kept.is_empty() {
-                tracing::info!(terminals = kept.len(), left = ?holder.left(), "the last engine's terminals are ended");
+            let ended = match holder.left() {
+                Left::Handover => handover.handed(kept),
+                _ => kept,
+            };
+            if !ended.is_empty() {
+                tracing::info!(terminals = ended.len(), left = ?holder.left(), "the last engine's terminals are ended");
             }
-            for mut terminal in kept {
-                tokio::spawn(async move {
-                    let _ = terminal.started.stop(GRACE).await;
-                });
-            }
-            environment.held(holder)
+            stop(ended);
+            let holder = Arc::new(holder);
+            (environment.held(holder.clone()), Some(holder))
         }
         Err(error) => {
             tracing::warn!(%error, "no holder started: a terminal ends with the engine");
-            environment
+            (environment, None)
+        }
+    }
+}
+
+/// Stops the programs of terminals no one takes up.
+#[cfg(target_os = "linux")]
+pub fn stop(terminals: Vec<KeptTerminal>) {
+    for mut terminal in terminals {
+        tokio::spawn(async move {
+            let _ = terminal.started.stop(GRACE).await;
+        });
+    }
+}
+
+/// Hands this engine's open terminals to the next, as it stops for a
+/// restart: each left with its program in the holder, then the holder
+/// told. Where that fails, they end with this engine.
+#[cfg(target_os = "linux")]
+pub async fn hand_over(holder: Arc<Holder>, handover: Handover) {
+    let handed = tokio::task::spawn_blocking(move || {
+        let left = handover.leave();
+        holder.handover().map(|()| left)
+    })
+    .await
+    .unwrap_or_else(|error| Err(std::io::Error::other(error)));
+    match handed {
+        Ok(terminals) => tracing::info!(terminals, "the terminals are handed to the next engine"),
+        Err(error) => {
+            tracing::warn!(%error, "the terminals could not be handed over: they end with the engine");
         }
     }
 }

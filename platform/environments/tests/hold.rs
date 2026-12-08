@@ -3,8 +3,8 @@
 //! resized and stopped, and met again by the next owner with its tail.
 #![cfg(unix)]
 
-use banda_environments::hold::{self, Holder, Kept, Left};
-use banda_kernel::{Program, PtySize};
+use banda_environments::hold::{self, Holder, Left};
+use banda_kernel::{KeptTerminal, Program, PtySize};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
@@ -55,7 +55,7 @@ async fn until(output: &mut (impl AsyncRead + Unpin), wanted: &str) -> String {
     String::from_utf8_lossy(&seen).into_owned()
 }
 
-async fn owner(socket: &Path) -> (Holder, Vec<Kept>) {
+async fn owner(socket: &Path) -> (Holder, Vec<KeptTerminal>) {
     Holder::connect(socket).await.unwrap()
 }
 
@@ -100,7 +100,9 @@ async fn the_next_owner_meets_each_terminal_with_its_tail_and_holds_it_on() {
         .spawn(&sh("echo before; exec cat"), SIZE, r#"{"terminal":"a"}"#)
         .unwrap();
     until(&mut pty.output, "before").await;
-    first.handover();
+    // What the engine leaves for the next replaces what it started with.
+    pty.control.keep(r#"{"terminal":"b"}"#).unwrap();
+    first.handover().unwrap();
     drop(pty);
     drop(first);
     tokio::time::sleep(Duration::from_millis(200)).await;
@@ -109,13 +111,21 @@ async fn the_next_owner_meets_each_terminal_with_its_tail_and_holds_it_on() {
     assert_eq!(next.left(), Left::Handover);
     assert_eq!(kept.len(), 1);
     let mut it = kept.remove(0);
-    assert_eq!(it.meta, r#"{"terminal":"a"}"#);
+    assert_eq!(it.meta, r#"{"terminal":"b"}"#);
     assert_eq!(it.size, SIZE);
     assert!(String::from_utf8_lossy(&it.tail).contains("before"));
+    assert_eq!(
+        it.printed,
+        it.tail.len() as u64,
+        "all it printed is in its tail"
+    );
     it.pty.input.write_all(b"again\n").await.unwrap();
     until(&mut it.pty.output, "again").await;
+    // What the last engine left was for the next owner alone.
+    let (_third, mut kept) = owner(&socket).await;
+    assert_eq!(kept[0].meta, "");
     // Stopped by its session, as one of the engine's own is.
-    it.started.stop(Duration::from_secs(1)).await.unwrap();
+    kept[0].started.stop(Duration::from_secs(1)).await.unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread")]

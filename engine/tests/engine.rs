@@ -1138,6 +1138,89 @@ fn a_window_follows_its_engine_on_as_it_moves_onto_another_copy() {
     assert_eq!(ended.code(), Some(0), "the window quits too");
 }
 
+/// A terminal goes on in the engine an update moved onto (ADR 0175,
+/// decision 5): its program runs on in the terminals' holder, and a
+/// window that drew it hears only what it missed. A stop that is no
+/// restart still ends it, with its holder.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_terminal_goes_on_across_an_engines_move_onto_another_copy() {
+    let places = Places::new();
+    std::fs::write(places.config.join("machine.toml"), "updates = \"ask\"\n").unwrap();
+    let copy = places._dir.path().join("data/engine/99.0.0");
+    std::fs::create_dir_all(&copy).unwrap();
+    std::fs::copy(env!("CARGO_BIN_EXE_banda"), copy.join("banda")).unwrap();
+    std::fs::write(copy.join("version"), "99.0.0").unwrap();
+    let mut engine = Ends(places.banda(&["serve"]).spawn().unwrap());
+    let running = || {
+        let out = places.banda(&["status"]).output().unwrap();
+        let said: Value = serde_json::from_slice(&out.stdout).unwrap_or_default();
+        (said["running"] == true).then_some(said)
+    };
+    let before = wait_for(Duration::from_secs(10), running).expect("the engine answers");
+    let project = places.ok("projects.create", None, json!({ "name": "Work" }));
+    let project = text(&project["id"]);
+    let terminal = "01a25600-0000-7000-8000-000000000175";
+    let open = json!({ "terminal": terminal, "program": "sh", "env": { "PS1": "$ " } });
+    places.ok("terminal.open", Some(project), open);
+    let typed = |line: &str| {
+        let write = json!({ "terminal": terminal, "data": line });
+        places.ok("terminal.write", Some(project), write);
+    };
+    // What a window watching from `after` hears, till a piece holds `wanted`.
+    let watched = |after: Value, wanted: &str| {
+        let params = json!({ "terminal": terminal, "after": after }).to_string();
+        let mut watch = (places.banda(&["call", "terminal.watch", &params, "--project", project]))
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let (heard, said) = mpsc::channel();
+        let lines = BufReader::new(watch.stdout.take().unwrap());
+        std::thread::spawn(move || {
+            for line in lines.lines().map_while(Result::ok) {
+                let _ = heard.send(serde_json::from_str::<Value>(&line).unwrap_or_default());
+            }
+        });
+        let mut pieces = Vec::new();
+        while !(pieces.iter()).any(|piece: &Value| piece.to_string().contains(wanted)) {
+            pieces.push(said.recv_timeout(Duration::from_secs(20)).expect("a piece"));
+        }
+        watch.kill().unwrap();
+        watch.wait().unwrap();
+        pieces
+    };
+    typed("printf 'A%sB\\n' 1\n");
+    let pieces = watched(Value::Null, "A1B");
+    // How far that window drew.
+    let run = pieces[0]["drawn"]["run"].clone();
+    let at =
+        (pieces.iter()).filter_map(|piece| piece["at"].as_u64().or(piece["drawn"]["at"].as_u64()));
+    let drawn = json!({ "run": run, "at": at.max().unwrap() });
+
+    let moved = places
+        .banda(&["update", "--now", "--force"])
+        .output()
+        .unwrap();
+    assert!(moved.status.success(), "{moved:?}");
+    wait_for(Duration::from_secs(10), || {
+        running().filter(|said| said["since"] != before["since"])
+    })
+    .expect("the engine moved");
+    typed("printf 'A%sB\\n' 2\n");
+    let pieces = watched(drawn, "A2B");
+    assert_eq!(pieces[0]["kind"], "resumed", "{pieces:?}");
+    let missed = pieces.iter().map(Value::to_string).collect::<String>();
+    assert!(!missed.contains("A1B"), "{missed}");
+
+    let stop = places.banda(&["stop", "--force"]).output().unwrap();
+    assert!(stop.status.success(), "{stop:?}");
+    wait_for(Duration::from_secs(25), || engine.0.try_wait().unwrap()).expect("the engine stops");
+    wait_for(Duration::from_secs(10), || {
+        (!places.state.join("hold.sock").exists()).then_some(())
+    })
+    .expect("its holder ends with it");
+}
+
 /// A process the test started, killed once the test is over.
 #[cfg(unix)]
 struct Ends(Child);

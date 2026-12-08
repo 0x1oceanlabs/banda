@@ -20,7 +20,7 @@ use std::time::Duration;
 const STOPPED: [i32; 2] = [130, 141];
 
 /// What a terminal calls for now, and what its program says it does.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct Calls {
     pub called: Option<Called>,
     /// The call is a program's own `blocked` (OSC 7501), which a new

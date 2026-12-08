@@ -216,14 +216,17 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
     // An engine started before the desktop told the user manager of its
     // display lends its programs the one it told of since.
     let environment = environment.session(crate::service::lent);
-    // A terminal's program starts in the holder, apart from the engine
-    // (ADR 0175).
+    // A terminal's program starts in the holder, apart from the engine,
+    // and goes on in the next engine after a planned restart (ADR 0175).
+    #[cfg(unix)]
+    let handover = banda_terminal::Handover::default();
     #[cfg(target_os = "linux")]
-    let environment = crate::hold::held(
+    let (environment, holder) = crate::hold::held(
         environment,
         &places,
         &program,
         hold_unit(&places).as_deref(),
+        &handover,
     )
     .await;
     let kept = environment.kept();
@@ -341,6 +344,8 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
         node: node.as_ref(),
         lays: &banda_agents::laying::LaysOut::new(),
         carries: &carries,
+        #[cfg(unix)]
+        handover: &handover,
     };
     // The Apps installed before this start come after Banda's own.
     let builder = (installed.at_start().into_iter())
@@ -356,6 +361,9 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
             return Ok(());
         }
     };
+    // What the last engine handed over in a Project that did not open.
+    #[cfg(target_os = "linux")]
+    crate::hold::stop(handover.leftovers());
 
     // A Task's move goes by this engine's own methods and by other
     // machines' doors from now on (ADR 0125).
@@ -455,6 +463,13 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
     }
     telling.abort();
     kernel.stopping();
+    // One that stops to run its new copy hands its terminals to it.
+    #[cfg(target_os = "linux")]
+    if crate::moving::onto().is_some()
+        && let Some(holder) = holder
+    {
+        crate::hold::hand_over(holder, handover).await;
+    }
     drop(awake);
     places.withdraw();
     // Before the lock goes, as the next engine may take it at once.

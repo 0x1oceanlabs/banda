@@ -7,24 +7,31 @@
 //! kills what runs a second later (#464). Once the program ended, it is
 //! held till its session is empty or the terminal closes, so a job it left
 //! stops with the close too. When the engine stops, the PTY closes and the
-//! program hears the hangup.
+//! program hears the hangup; where the terminals' holder runs it, the
+//! engine after a planned restart takes it up instead, as it was
+//! ([`crate::handover`], ADR 0175).
 
 use crate::Start;
 use crate::calls::Calls;
 use crate::front::{Front, program_of};
+use crate::handover::{Record, unread_from};
 use crate::history::{Decoder, History, Since};
 use crate::marks::{Heard, Marks};
 use crate::model::{Calling, Drawn, Ended, Piece, Size, TerminalId, Title};
 use crate::servers::TERMINAL_VARIABLE;
 use banda_kernel::{
-    ModuleProject, PANE_VARIABLE, Program, ProjectId, PtyControl, Started, Stream, project_env,
+    KeptTerminal, ModuleProject, PANE_VARIABLE, Program, ProjectId, PtyControl, Started, Stream,
+    project_env,
 };
 use std::collections::BTreeMap;
 use std::os::unix::process::ExitStatusExt;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+
+/// What a terminal's program prints, as the terminal reads it.
+type Output = Box<dyn AsyncRead + Send + Unpin>;
 use tokio::sync::{Notify, mpsc, watch};
 use tokio::task::JoinHandle;
 
@@ -71,6 +78,9 @@ pub struct Terminal {
     fronts: watch::Sender<()>,
     /// Its shell was started to mark its prompts (OSC 133).
     marked: bool,
+    /// Its header follows what runs in front: a shell's, the Person's or
+    /// one Banda marks.
+    follows: bool,
     /// How long a command runs before its end calls (ADR 0161, decision
     /// 2); zero for never.
     notify_after: Duration,
@@ -94,6 +104,10 @@ struct Now {
     /// one its shell started, as the shell's last look saw.
     program: bool,
     closed: bool,
+    /// How many bytes of its program's output are in `history`.
+    read: u64,
+    /// Since when its shell's command runs, as its marks said.
+    running: Option<Instant>,
 }
 
 impl Terminal {
@@ -152,6 +166,10 @@ impl Terminal {
                 ..Now::default()
             }),
             marked,
+            // A shell's header says what runs in it, the Person's or one
+            // Banda marks; another program's keeps the title it was opened
+            // with.
+            follows: open.program.is_none() || marked,
             notify_after,
             opened: (open.program.as_ref()).and_then(|program| {
                 program_of(&[std::slice::from_ref(program), &open.args[..]].concat())
@@ -159,30 +177,128 @@ impl Terminal {
             changed: watch::Sender::new(()),
             fronts,
         });
-        let reading = tokio::spawn(terminal.clone().read(pty.output));
-        // A shell's header says what runs in it, the Person's or one Banda
-        // marks; another program's keeps the title it was opened with.
-        if open.program.is_none() || marked {
-            let front = Front::new(terminal.control.clone(), started.id());
-            tokio::spawn(terminal.clone().title(front));
-        }
-        tokio::spawn(terminal.clone().wait(started, reading));
+        terminal.clone().run(started, pty.output);
         Ok(terminal)
     }
 
-    async fn read(self: Arc<Self>, mut output: Box<dyn AsyncRead + Send + Unpin>) {
+    /// Takes up a terminal the engine before this one handed over (ADR
+    /// 0175, decision 5): its history goes on from what that engine had
+    /// read, with what its holder kept after.
+    pub(crate) fn adopt(
+        record: Record,
+        kept: KeptTerminal,
+        fronts: watch::Sender<()>,
+    ) -> Arc<Terminal> {
+        let KeptTerminal {
+            started,
+            pty,
+            tail,
+            printed,
+            ..
+        } = kept;
+        // Where it printed more since than its tail keeps, its screen is
+        // drawn again from the tail, in a new run.
+        let (history, read, unread) = match unread_from(record.read, tail.len(), printed) {
+            Some(from) => (record.history, record.read, tail[from..].to_vec()),
+            None => (
+                History::default(),
+                printed.saturating_sub(tail.len() as u64),
+                tail,
+            ),
+        };
+        let terminal = Arc::new(Terminal {
+            project: record.project,
+            program: started.id(),
+            input: tokio::sync::Mutex::new(pty.input),
+            control: pty.control,
+            closing: Notify::new(),
+            now: Mutex::new(Now {
+                history,
+                prompt: record.prompt,
+                running: (record.running)
+                    .and_then(|ran| Instant::now().checked_sub(Duration::from_millis(ran))),
+                calls: record.calls,
+                size: record.size,
+                title: record.title,
+                program: record.program,
+                read,
+                ..Now::default()
+            }),
+            marked: record.marked,
+            follows: record.follows,
+            notify_after: Duration::from_millis(record.notify_after),
+            opened: record.opened,
+            changed: watch::Sender::new(()),
+            fronts,
+        });
+        let output: Output = Box::new(std::io::Cursor::new(unread).chain(pty.output));
+        terminal.clone().run(started, output);
+        terminal
+    }
+
+    /// Leaves what the engine after this one takes it, `terminal`, up by
+    /// with its program, while that runs and it is open. Whether it did.
+    pub(crate) fn leave(&self, terminal: TerminalId) -> std::io::Result<bool> {
+        let record = {
+            let now = self.now.lock().unwrap();
+            if now.ended.is_some() || now.closed {
+                return Ok(false);
+            }
+            serde_json::to_string(&self.record(terminal, &now))?
+        };
+        self.control.keep(&record).map(|()| true)
+    }
+
+    fn record(&self, terminal: TerminalId, now: &Now) -> Record {
+        Record {
+            terminal,
+            project: self.project,
+            history: now.history.clone(),
+            read: now.read,
+            size: now.size,
+            prompt: now.prompt,
+            running: (now.running)
+                .map(|since| u64::try_from(since.elapsed().as_millis()).unwrap_or(u64::MAX)),
+            calls: now.calls.clone(),
+            title: now.title.clone(),
+            program: now.program,
+            marked: self.marked,
+            follows: self.follows,
+            notify_after: u64::try_from(self.notify_after.as_millis()).unwrap_or(u64::MAX),
+            opened: self.opened.clone(),
+        }
+    }
+
+    /// Reads what its program prints, follows what runs in front where its
+    /// header does, and waits for it to end.
+    fn run(self: Arc<Self>, started: Started, output: Output) {
+        let reading = tokio::spawn(self.clone().read(output));
+        if self.follows {
+            let front = Front::new(self.control.clone(), started.id());
+            tokio::spawn(self.clone().title(front));
+        }
+        tokio::spawn(self.wait(started, reading));
+    }
+
+    async fn read(self: Arc<Self>, mut output: Output) {
         let mut decoder = Decoder::default();
         // What its program says to the terminal: its shell's marks, the
         // bell, notices, its state.
-        let mut marks = Marks::default();
+        let (mut marks, mut read_all) = {
+            let now = self.now.lock().unwrap();
+            (Marks::again(now.prompt, now.running), now.read)
+        };
         let mut buffer = vec![0; 16 * 1024];
         // A PTY whose program ended reads as an error.
         while let Ok(read @ 1..) = output.read(&mut buffer).await {
+            read_all += read as u64;
             let text = decoder.decode(&buffer[..read]);
             if !text.is_empty() {
                 marks.read(&text);
                 let mut now = self.now.lock().unwrap();
+                now.read = read_all - decoder.carried() as u64;
                 now.prompt = marks.said.then_some(marks.prompt);
+                now.running = marks.running();
                 let called = self.called(&mut now, std::mem::take(&mut marks.heard));
                 now.history.add(text);
                 drop(now);
@@ -325,6 +441,13 @@ impl Terminal {
         let now = self.now.lock().unwrap();
         let path = PathBuf::from(&now.title.as_ref()?.path);
         path.is_dir().then_some(path)
+    }
+
+    /// Everything it keeps, and how far that is.
+    #[cfg(test)]
+    pub(crate) fn shown(&self) -> (String, Drawn) {
+        let now = self.now.lock().unwrap();
+        (now.history.all(), now.history.place())
     }
 
     pub fn ended(&self) -> bool {

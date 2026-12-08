@@ -104,6 +104,10 @@ pub struct HostContext<'a> {
     /// The roads a Task's move takes, which the engine says once its
     /// kernel is open (ADR 0125).
     pub carries: &'a banda_agents::moving::Carries,
+    /// The terminals the engine before handed over as it restarted, and
+    /// how this one hands its own to the next (ADR 0175, decision 5).
+    #[cfg(unix)]
+    pub handover: &'a banda_terminal::Handover,
 }
 
 include!(concat!(env!("OUT_DIR"), "/apps.rs"));
@@ -301,7 +305,10 @@ mod build {
     }
 
     pub fn terminal(host: &HostContext<'_>) -> Terminals {
-        Terminals::new()
+        let terminals = Terminals::new();
+        #[cfg(unix)]
+        let terminals = terminals.handed_by(host.handover.clone());
+        terminals
             .held_in(host.hands.clone())
             .config_in(host.places.config.clone())
             .shells_in(host.places.state.join("shell"))
@@ -498,6 +505,8 @@ pub(crate) fn on_a_test_host<R>(with: impl FnOnce(&HostContext<'_>) -> R) -> R {
         node: None,
         lays: &banda_agents::laying::LaysOut::new(),
         carries: &banda_agents::moving::Carries::new(),
+        #[cfg(unix)]
+        handover: &banda_terminal::Handover::default(),
     })
 }
 
