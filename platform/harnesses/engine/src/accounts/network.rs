@@ -3,7 +3,7 @@
 //! that it lacks, of Harnesses it runs.
 
 use super::sign_ins::{AccountSignIn, Login};
-use crate::model::{HarnessView, Icon};
+use crate::model::{AccountKind, HarnessView, Icon};
 use banda_devices::{MachineLogins, SaidLogin};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -16,8 +16,10 @@ pub struct LoginElsewhere {
     /// The Harness, as its accounts' `harness` says it.
     pub harness: String,
     pub login: Login,
-    /// What its Account is called there, as the first of `on` says.
+    /// What its Account is called there, as the first of `on` says, and
+    /// the letters of its emblem there.
     pub name: String,
+    pub mark: String,
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<Icon>,
@@ -26,18 +28,21 @@ pub struct LoginElsewhere {
     pub on: Vec<String>,
 }
 
-/// The logins this machine holds, as `sign_ins` read them, each with its
-/// Account of `accounts`.
+/// The logins of plans this machine holds, as `sign_ins` read them, each
+/// with its Account of `accounts`: a key or a gateway is no login another
+/// machine signs in as.
 pub(super) fn said(accounts: &[HarnessView], sign_ins: &[AccountSignIn]) -> Vec<SaidLogin> {
     (sign_ins.iter())
         .filter_map(|one| {
             let login = one.login.as_ref()?;
-            let account = accounts.iter().find(|view| view.id == one.account)?;
+            let account = (accounts.iter())
+                .find(|view| view.id == one.account && view.kind == AccountKind::Subscription)?;
             Some(SaidLogin {
                 harness: account.harness.clone(),
                 id: login.id.clone(),
                 email: login.email.clone(),
                 name: account.name.clone(),
+                mark: account.mark.clone(),
                 icon: account.icon.map(Icon::word),
                 colour: account.colour,
             })
@@ -75,6 +80,7 @@ pub(super) fn elsewhere(accounts: &[HarnessView], held: &[MachineLogins]) -> Vec
                 email: login.email,
             },
             name: login.name,
+            mark: login.mark,
             colour: login.colour,
             on,
         })
@@ -84,7 +90,6 @@ pub(super) fn elsewhere(accounts: &[HarnessView], held: &[MachineLogins]) -> Vec
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::AccountKind;
 
     fn account(id: &str, harness: &str) -> HarnessView {
         HarnessView {
@@ -109,6 +114,7 @@ mod tests {
             id: id.into(),
             email: Some(format!("{id}@example.com")),
             name: id.to_uppercase(),
+            mark: id[..1].into(),
             icon: Some("work".into()),
             colour: 2,
         }
@@ -124,7 +130,11 @@ mod tests {
 
     #[test]
     fn a_machine_says_the_logins_its_accounts_hold_with_their_names() {
-        let accounts = [account("c1", "claude"), account("codex", "codex")];
+        let key = HarnessView {
+            kind: AccountKind::Api,
+            ..account("key", "claude")
+        };
+        let accounts = [account("c1", "claude"), account("codex", "codex"), key];
         let signed = |account: &str, id: Option<&str>| AccountSignIn {
             account: account.into(),
             login: id.map(|id| Login {
@@ -139,6 +149,7 @@ mod tests {
             signed("c1", Some("c1")),
             signed("codex", None),
             signed("gone", Some("x")),
+            signed("key", Some("console")),
         ];
         assert_eq!(said(&accounts, &sign_ins), [login("claude", "c1")]);
     }

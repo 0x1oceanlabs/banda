@@ -12,9 +12,10 @@ export type LoginElsewhere = {
  */
 harness: string, login: Login, 
 /**
- * What its Account is called there, as the first of `on` says.
+ * What its Account is called there, as the first of `on` says, and
+ * the letters of its emblem there.
  */
-name: string, icon?: Icon, colour: number, 
+name: string, mark: string, icon?: Icon, colour: number, 
 /**
  * The machines that hold it, by the names the Person reads them by.
  */

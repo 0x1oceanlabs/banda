@@ -3003,6 +3003,7 @@ mod tests {
             id: id.to_owned(),
             email: Some(format!("{id}@example.com")),
             name: id.to_uppercase(),
+            mark: id[..1].to_uppercase(),
             icon: None,
             colour: 1,
         };
