@@ -232,6 +232,10 @@ Its methods, `banda call harnesses.<method>`: `list`, `accounts`, `sign_ins`, `s
 
 What an Agent in a Task may call as a tool of `banda mcp`:
 
+- `limits`: How much of each Harness account's usage limits is spent: a window for its session and its week, each with the share spent out of 100 and when it starts again, as last read. Before a long task, look how much is left. `read` reads them anew, at most once a minute; `limits_changed` says when that read is kept.
+
+What an Agent does seldom, each a command by its name, `banda <name> --help`, and no tool:
+
 - `accounts`: The Harnesses this computer can start.
 - `account_sign_ins`: Who each Account is signed in as and when its sign-in ends, read from its Harness's own files: no Harness starts, no network is asked and no credential is returned.
 - `account_keep_login`: Keeps the login an Account's folder holds now as the one it was signed in as, after another login was said there. An Agent keeps it when its Person says so: what it kept is said in the answer, and another sign-in changes it.
@@ -244,7 +248,6 @@ What an Agent in a Task may call as a tool of `banda mcp`:
 - `login_cancel`: Stops a running sign-in; the engine reads the Account again as it ends.
 - `remove_account`: Removes an Account from choices and moves its Tasks to the default after their current Turn. Keeps profiles and history; refuses removing the default.
 - `login_finish`: Lets go of an ended sign-in's report before it expires: the engine read the Account again as it ended. Ask account_status to confirm the Harness's report.
-- `limits`: How much of each Harness account's usage limits is spent: a window for its session and its week, each with the share spent out of 100 and when it starts again, as last read. Before a long task, look how much is left. `read` reads them anew, at most once a minute; `limits_changed` says when that read is kept.
 
 ## Keys (`keys`)
 
@@ -254,8 +257,11 @@ Its methods, `banda call keys.<method>`: `list`, `act`, `bind`, `free`, `reset`,
 
 What an Agent in a Task may call as a tool of `banda mcp`:
 
+- `act`: Runs one of Banda's actions in your Person's window by its id, as its key does: `overview.toggle` shows the Overview, `terminal.new` opens a terminal beside the Pane in focus. `banda keys_list --find <words>`, in your shell, names an action, what it takes and the scope it works in: an action of a scope runs for the Pane in focus, when that Pane is of the scope. It refuses, with why, an action Banda has not, args it does not take, and what only your Person does: an action that sends words to an Agent, or runs or opens something outside Banda, as `task.new` with `ask` does, and what is written and sent in a field, as the Composer's Send. With no window open, it says so.
+
+What an Agent does seldom, each a command by its name, `banda <name> --help`, and no tool:
+
 - `keys_list`: Every action of Banda's window and its modules: its id, title, section, the scope its keys work in (none: everywhere), its keys in force, whose each is (the Person's line in keys.toml, or Banda's own), and what it takes. Find one by words in `find` to bind it.
-- `act`: Runs one of Banda's actions in your Person's window by its id, as its key does: `overview.toggle` shows the Overview, `terminal.new` opens a terminal beside the Pane in focus. `keys_list` names every action, what it takes and the scope it works in: an action of a scope runs for the Pane in focus, when that Pane is of the scope. It refuses, with why, an action Banda has not, args it does not take, and what only your Person does: an action that sends words to an Agent, or runs or opens something outside Banda, as `task.new` with `ask` does, and what is written and sent in a field, as the Composer's Send. With no window open, it says so.
 - `keys_bind`: Binds a key to an action, in keys.toml: `Alt+M` to `column.maximize`, with the args it takes when it takes any, in its scope's table for an action of a scope. Banda's keys hold the mod (Alt, unless keys.toml moved it). It refuses, with why, an action Banda has not, args it does not take, a key the window's fields would type, and a key only your Person binds: one that sends words to an Agent, or runs or opens something outside Banda, as `task.new` with `ask` does. Tell your Person what changed, and that `keys_reset` undoes it.
 - `keys_free`: Frees a key, in keys.toml: it goes to the Pane, as Alt+F to a shell, and the action that had it keeps its other keys.
 - `keys_reset`: Takes the Person's line of a key out of keys.toml, so Banda's own key is back.

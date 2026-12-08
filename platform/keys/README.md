@@ -3,7 +3,9 @@
 `platform/keys`, a part of the platform. Banda's keys (ADR 0071): every
 action with its keys in force, and the lines of keys.toml that bind them,
 written as `banda settings set` writes after the look's checks. `banda keys`
-is its command; an Agent has its methods as tools. It writes the rest of
+is its command; an Agent has `act` as a tool, and the rest as commands by
+their tools' names, which it does seldom (`seldom`; ADR 0173, decision 4).
+It writes the rest of
 Banda's settings for an Agent too, whose files are read-only behind the
 fence, and refuses what only the Person changes (ADR 0083), and says what
 a file says now, key by key and from where, as `banda settings get` does

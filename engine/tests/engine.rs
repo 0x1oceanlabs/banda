@@ -1373,29 +1373,8 @@ fn an_agent_reaches_banda_through_banda_mcp() {
                 "link_pull_request",
                 "unlink_pull_request",
                 "list_task_pull_requests",
-                "accounts",
-                "account_sign_ins",
-                "account_keep_login",
-                "account_profiles",
-                "connect_account",
-                "account_status",
-                "login_account",
-                "login_status",
-                "login_input",
-                "login_cancel",
-                "remove_account",
-                "login_finish",
                 "limits",
-                "keys_list",
                 "act",
-                "keys_bind",
-                "keys_free",
-                "keys_reset",
-                "keys_mod",
-                "settings_set",
-                "settings_reset",
-                "settings_rename",
-                "settings_get",
                 "problems",
                 "problem",
                 "find_issues",
@@ -1421,10 +1400,10 @@ fn an_agent_reaches_banda_through_banda_mcp() {
         .collect();
     let whole: usize = sizes.iter().map(|(_, size)| size).sum();
     assert!(
-        whole <= 43_500,
+        whole <= 32_700,
         "the tools' definitions are {whole} bytes, over their budget"
     );
-    let long: Vec<_> = sizes.iter().filter(|(_, size)| *size > 3_250).collect();
+    let long: Vec<_> = sizes.iter().filter(|(_, size)| *size > 3_100).collect();
     assert!(long.is_empty(), "over a tool's budget: {long:?}");
     // A tool's hints come from its method's line (ADR 0173, decision 2):
     // one that reads says so, and one that acts says nothing.
@@ -1447,14 +1426,7 @@ fn an_agent_reaches_banda_through_banda_mcp() {
             "browser_screenshot",
             "browser_wait_for",
             "list_task_pull_requests",
-            "accounts",
-            "account_sign_ins",
-            "account_profiles",
-            "account_status",
-            "login_status",
             "limits",
-            "keys_list",
-            "settings_get",
             "problems",
             "problem",
             "find_issues",
@@ -1484,12 +1456,13 @@ fn an_agent_reaches_banda_through_banda_mcp() {
     // A tool's words are for its Agent, who reads no ADR and calls no
     // method by its own name (ADR 0173, decision 6): the tool's name says
     // it.
-    let methods = places.ok("projects.tools", None, json!({}));
-    let methods: Vec<&str> = (methods.as_array().unwrap().iter())
+    // Those it does seldom too, whose words are their commands' help.
+    let every = places.ok("projects.tools", None, json!({}));
+    let methods: Vec<&str> = (every.as_array().unwrap().iter())
         .map(|tool| text(&tool["method"]))
         .collect();
     let mut inward = Vec::new();
-    for tool in tools.as_array().unwrap() {
+    for tool in every.as_array().unwrap() {
         let words = tool.to_string();
         if words.contains("ADR ") {
             inward.push(format!("{}: an ADR", text(&tool["name"])));
@@ -1635,21 +1608,45 @@ fn an_agent_reaches_banda_through_banda_mcp() {
     );
     assert!(said.contains("call `send`"), "{said}");
 
-    // It binds a key that stays in the window; only its Person binds one
-    // that acts as them, by its action's id written in any way the look
-    // reads it (ADR 0083, decision 3).
-    let keys = || std::fs::read_to_string(places.config.join("keys.toml")).unwrap();
+    // What an Agent does seldom is a command of `banda`, and no tool (ADR
+    // 0173, decision 4): a call by the tool's name says which command
+    // does it now, and does nothing.
+    let keys = || std::fs::read_to_string(places.config.join("keys.toml")).unwrap_or_default();
     let maximize = json!({ "key": "Alt+M", "action": "column.maximize" });
     let (error, said) = mcp.call(15, "keys_bind", maximize);
-    assert!(!error, "{said}");
+    assert!(error, "{said}");
+    assert!(
+        said.starts_with(
+            "keys_bind is a command of `banda` now, and no tool: run `banda keys_bind --help`"
+        ),
+        "{said}"
+    );
+    assert!(said.ends_with("Nothing was done."), "{said}");
+    assert!(!keys().contains("column.maximize"), "{}", keys());
+    // Under its session's pass, in its shell, it binds a key that stays in
+    // the window; only its Person binds one that acts as them, by its
+    // action's id written in any way the look reads it (ADR 0083,
+    // decision 3).
+    let pass: serde_json::Map<String, Value> = (variables.iter())
+        .map(|v| (text(&v["name"]).to_owned(), v["value"].clone()))
+        .collect();
+    let pass = Value::Object(pass);
+    let bound = places.as_agent(
+        &pass,
+        &["keys_bind", "--key", "Alt+M", "--action", "column.maximize"],
+    );
+    assert!(bound.status.success(), "{bound:?}");
+    assert!(keys().contains("column.maximize"), "{}", keys());
     let ask = json!({ "key": "Ctrl+Alt+H", "action": "task.new", "args": { "ask": "hello" } });
-    let spaced = json!({ "key": "Ctrl+Alt+H", "action": " task.new", "args": { "ask": "hello" } });
-    for (id, bind) in [(16, ask.clone()), (17, spaced)] {
-        let (error, said) = mcp.call(id, "keys_bind", bind);
-        assert!(
-            error && said.starts_with("Refused (forbidden): Only your Person binds"),
-            "{said}"
+    for action in ["task.new", " task.new"] {
+        let asked = ["keys_bind", "--key", "Ctrl+Alt+H", "--action", action];
+        let refused = places.as_agent(
+            &pass,
+            &[&asked[..], &["--args", r#"{"ask":"hello"}"#]].concat(),
         );
+        let said = String::from_utf8_lossy(&refused.stderr);
+        assert_eq!(refused.status.code(), Some(5), "{refused:?}");
+        assert!(said.contains("Only your Person binds"), "{said}");
     }
     assert!(!keys().contains("task.new"), "{}", keys());
     places.ok("keys.bind", None, ask);

@@ -229,7 +229,10 @@ impl Engine {
     async fn list(&mut self, request: u64) {
         let listed = self.link().await.map(|link| {
             let skill = skill_tool();
-            let listed = link.tools.iter().chain([&skill]).map(listing);
+            // What an Agent does seldom is a command of `banda`, and no
+            // tool here (ADR 0173, decision 4).
+            let hot = link.tools.iter().filter(|tool| !tool.seldom);
+            let listed = hot.chain([&skill]).map(listing);
             json!({ "tools": listed.collect::<Vec<_>>() })
         });
         self.answer(request, listed.map_err(|broke| (INTERNAL, broke.words())));
@@ -259,6 +262,14 @@ impl Engine {
             };
             return self.answer(sent.request, answer);
         };
+        if tool.seldom {
+            // One sent again was a tool as it first went: it may have run.
+            let answer = match sent.broke {
+                Some(first) => Err((INTERNAL, first)),
+                None => Ok(left(&tool.name)),
+            };
+            return self.answer(sent.request, answer);
+        }
         let kind = tool.kind;
         // Only a command may go again, so only it keeps what it carried.
         let arguments = match kind {
@@ -703,6 +714,16 @@ fn named<'a>(tools: &'a [Tool], name: &str) -> Option<&'a Tool> {
     (tools.iter().find(|tool| tool.name == name)).or_else(|| tools.iter().find(had))
 }
 
+/// The answer to a call by the name of a tool that left for the CLI: the
+/// command that does it now (ADR 0173, decision 4).
+fn left(name: &str) -> Value {
+    let text = format!(
+        "{name} is a command of `banda` now, and no tool: run `banda {name} --help` in your \
+         shell for its flags, then `banda {name}` with them. Nothing was done."
+    );
+    said(text, true)
+}
+
 /// The answer to a tool call the engine broke off on, when its method is
 /// not a command: with no receipt to answer a resend from, it was not sent
 /// again, and its Agent looks before it asks again.
@@ -755,6 +776,7 @@ fn skill_tool() -> Tool {
             },
         }),
         was: Vec::new(),
+        seldom: false,
     }
 }
 

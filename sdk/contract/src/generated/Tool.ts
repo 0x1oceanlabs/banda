@@ -41,4 +41,10 @@ schema: JsonValue,
  * The names it had, which an Agent's call still reaches and no list
  * shows (ADR 0138, decision 5).
  */
-was?: Array<string>, };
+was?: Array<string>, 
+/**
+ * Whether an Agent does it seldom, its line's `seldom`: a command of
+ * `banda` by its name, which `banda mcp` does not list (ADR 0173,
+ * decision 4).
+ */
+seldom?: boolean, };

@@ -6,10 +6,11 @@ import type { JsonValue } from "../serde_json/JsonValue";
  */
 export type Act = { 
 /**
- * The action's id from `keys_list`, or a verb: `new.task@1`.
+ * The action's id from `banda keys_list`, or a verb: `new.task@1`.
  */
 action: string, 
 /**
- * What the action takes, when it takes any, as `keys_list` says.
+ * What the action takes, when it takes any, as `banda keys_list`
+ * says.
  */
 args?: { [key in string]: JsonValue }, };

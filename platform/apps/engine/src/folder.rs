@@ -584,6 +584,7 @@ impl Folder {
             right: Right::Read,
             does: Does::Read,
             tool: Some(kept(self.tool_name(screen::METHOD))),
+            seldom: false,
             pass: false,
             guest: false,
             about: screen::about(self),
@@ -596,6 +597,7 @@ impl Folder {
                 right: method.right,
                 does: method.does(),
                 tool: method.tool.then(|| kept(self.tool_name(&method.name))),
+                seldom: false,
                 pass: false,
                 guest: false,
                 about: method.about.clone(),
@@ -615,6 +617,7 @@ impl Folder {
             description: screen::about(self),
             schema: screen::schema(self),
             was: Vec::new(),
+            seldom: false,
         });
         (self.methods.iter())
             .filter(|method| method.tool)
@@ -631,6 +634,7 @@ impl Folder {
                 description: method.about.clone(),
                 schema: method.params.clone(),
                 was: Vec::new(),
+                seldom: false,
             })
             .chain(screen)
             .collect()

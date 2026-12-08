@@ -54,10 +54,9 @@ password or copy credentials. The engine runs a sign-in to its end and
 reads the Account again as it ends, even when nothing watches it; ask
 `banda account status ID` again to confirm who signed in. A successful
 program exit alone is not proof. A login lasts at most ten minutes, and
-only one runs for each Account. The tools `login_account`, `login_status`,
-`login_input`, `login_cancel` and `login_finish` do the same by asking,
-as do `banda account login-status`, `login-input`, `login-cancel` and
-`login-finish LOGIN`. These commands refuse unknown Accounts, unsupported
+only one runs for each Account. `banda account login-status`,
+`login-input`, `login-cancel` and `login-finish LOGIN` do the same by
+asking. These commands refuse unknown Accounts, unsupported
 ways and invalid changes.
 
 A gateway account (OpenRouter, LiteLLM) and an API key are the Person's to

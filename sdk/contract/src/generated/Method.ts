@@ -25,6 +25,11 @@ does: MethodDoes,
  */
 tool: string | null, 
 /**
+ * Whether that tool is one an Agent does seldom, a command of
+ * `banda` alone: its line's `seldom`.
+ */
+seldom?: boolean, 
+/**
  * Whether a pass reaches it on the machine though it is no tool: its
  * line's `pass`.
  */

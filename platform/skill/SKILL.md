@@ -30,8 +30,8 @@ Pane of Banda's window.
 Banda is changed through text files, the same way the Person changes it.
 
 1. Read the topic for what you change, below.
-2. See what a file says now with `banda settings get <file> [key]`
-   (the `settings_get` tool): a key a line, its value as the window has
+2. See what a file says now with `banda settings get <file> [key]`: a
+   key a line, its value as the window has
    it, and whether the Person's file, the theme or Banda's own says it.
    Change one key with `banda settings set <file> <key> <value>`, as
    `banda settings set look.toml tile.border 3`, or take it out with
@@ -42,8 +42,7 @@ Banda is changed through text files, the same way the Person changes it.
    table: `banda settings set agents.toml start.claude.model '"opus"'`,
    and `plan` or any option the composer offers. `banda settings rename
    <file> <key> <to>` gives a key another name in its table. For more
-   than a key, run one for each. They go through the engine, as the
-   `settings_set`, `settings_reset` and `settings_rename` tools do: the
+   than a key, run one for each. They go through the engine: the
    settings folder is read-only to your programs, so never edit a file
    there by hand. The engine refuses, with the line to give your Person,
    what only they change: which Harnesses there are and what each runs
@@ -83,7 +82,7 @@ yours to read.
 The `act` tool, or `banda act <id> [--args JSON]`, runs one of Banda's
 actions in your Person's window by its id, as its key does: `terminal.new`
 puts a terminal beside the Pane in focus, `overview.toggle` shows the
-Overview. `keys_list`, or `banda keys`, names every action; the topic
+Overview. `banda keys_list --find <words>` names an action; the topic
 `keys` says how to pick one. It goes through the engine, so it works
 behind the fence. What acts as your Person, as `task.new` with `ask`,
 is refused: it stays theirs (ADR 0083).
@@ -345,8 +344,8 @@ killing its process group: send its main process SIGTERM.
 on macOS it is `~/Library/Application Support/banda/`, and on Windows
 `%LOCALAPPDATA%\banda\config\`. Banda Dev keeps it in `banda-dev`, a Banda
 built from a checkout in `banda-local`, as their data and state too. You
-need not find the folder: `banda settings` and the `settings_*` tools
-reach its files by their names.
+need not find the folder: `banda settings` reaches its files by their
+names.
 
 | File | What it sets |
 |---|---|
@@ -356,7 +355,7 @@ reach its files by their names.
 | `browser.toml` | where the browser's tabs are, and its search |
 | `agents.toml` | what Enter does with a message written while the Agent works; `signature`, whether an Agent ends a pull request or issue it opens with "Made in Banda"; and `co-author`, whether it names Banda a co-author of a commit it makes |
 | `tiling.toml` | how the Tiling behaves: the Flow, `flow`; a column's widths, `[columns]` with `default`, `alone`, `presets`, `heights` and `display`; and rules by kind of Pane, `[rule.terminal.terminal]` with `width = "1/3"` and `opens`, which is `"beside"`, `"below"`, `"group"`, `"beside-group"`, `"project"`, `"project-start"` or `"here"`, and lines by how a Pane is asked for, `[[rule.terminal.terminal.when]]` with `via` (`"click"` or `"key"`), `from` (`"pane"` or `"group"`) and `opens`, read in order before the rule's own `opens`. The engine places by it for the window, an Agent and `banda` alike |
-| `keys.toml` | the Person's keys, `[binds]`: `"Alt+M" = "column.maximize"`, or `"none"` to free a key; `mod`, the keys held for every Banda key, `"Ctrl+Alt"` where the desktop holds Alt; Ctrl+Alt+Shift+K brings Banda's own back. Bind with `banda keys` or the `keys_*` tools: the topic `keys` |
+| `keys.toml` | the Person's keys, `[binds]`: `"Alt+M" = "column.maximize"`, or `"none"` to free a key; `mod`, the keys held for every Banda key, `"Ctrl+Alt"` where the desktop holds Alt; Ctrl+Alt+Shift+K brings Banda's own back. Bind with `banda keys`: the topic `keys` |
 | `harnesses.toml` | the Harnesses Tasks start with |
 | `machine.toml` | this machine's name and icon, as every window shows it; `banda machine` prints them |
 | `schemas/` | each file's JSON Schema, written by Banda for editors |

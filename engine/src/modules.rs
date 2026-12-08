@@ -431,11 +431,27 @@ fn topic(offers: &[Offer]) -> String {
             names.join(", ")
         )
         .unwrap();
-        let tools: Vec<&Method> = methods.iter().filter(|m| m.tool.is_some()).collect();
-        if !tools.is_empty() {
-            text.push_str("\nWhat an Agent in a Task may call as a tool of `banda mcp`:\n\n");
-            for method in tools {
-                let tool = method.tool.unwrap_or_default();
+        // A tool an Agent does seldom is a command of `banda` alone (ADR
+        // 0173, decision 4).
+        let said = [
+            (
+                false,
+                "\nWhat an Agent in a Task may call as a tool of `banda mcp`:\n\n",
+            ),
+            (
+                true,
+                "\nWhat an Agent does seldom, each a command by its name, `banda <name> --help`, \
+                 and no tool:\n\n",
+            ),
+        ];
+        for (seldom, head) in said {
+            let tools = (methods.iter())
+                .filter(|m| m.seldom == seldom)
+                .filter_map(|m| Some((m.tool?, m)));
+            for (at, (tool, method)) in tools.enumerate() {
+                if at == 0 {
+                    text.push_str(head);
+                }
                 writeln!(text, "- `{tool}`: {}", method.about).unwrap();
             }
         }
