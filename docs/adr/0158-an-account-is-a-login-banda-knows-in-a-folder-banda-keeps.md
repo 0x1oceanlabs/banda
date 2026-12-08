@@ -108,6 +108,13 @@ Evidence: [the research](../research/2026-12-05-accounts-and-sign-ins-that-last.
      else, the first try says.
    - The token is made by the Person, in the vendor's own flow, and
      never leaves their machine.
+   - _Put off_ (2026-12-08, after the try by hand, #2363): Claude Code's
+     token is for inference only. Banda reads from it neither the
+     Account's limits nor who it is (`/api/oauth/usage` and `profile`
+     answer 403, scope `user:profile`), so decision 1 has no login to
+     know. It also has no Remote Control, no claude.ai connectors, and
+     only the week's limit in `/usage`. A machine nobody sits at signs in
+     again when the word ahead says.
 
 7. **What differs by vendor is one table.** A Harness kind's row
    (`kinds.rs`) gains: how to read who is signed in, how to read the
@@ -133,7 +140,8 @@ Each step is one PR; a step the Person sees is shown first.
 3. The word ahead, and "Renew sign-ins".
 4. One list for Banda and Banda Dev.
 5. The view across machines.
-6. The long sign-in, after one try by hand of what it loses.
+6. The long sign-in, after one try by hand of what it loses: tried,
+   and put off (decision 6).
 7. Omarchy's Accounts offered as a sign-in, not used in place.
 
 ## Consequences
