@@ -9,6 +9,7 @@ import {
 } from "node:fs"
 import { join, resolve } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
+import { SWIPE_END } from "@banda/ui/lib/swipe"
 import {
   toSection,
   addProject,
@@ -467,7 +468,9 @@ test("a sideways swipe scrolls the Strip freely and stops where it does; a scrol
   // The page tells one swipe from the next by its wheel events' times
   // (`Swipe`). Each is stamped 60 ms after the last, and sent no sooner:
   // a page still busy with the moves above, slow to take one, reads one
-  // swipe all the same.
+  // swipe all the same. It waits out the sideways swipe above first: sent
+  // sooner, it goes on that swipe, which has picked its way (#2549).
+  await page.waitForTimeout(SWIPE_END + 40)
   const touchpad = await page.context().newCDPSession(page)
   await page.keyboard.down("Alt")
   const start = Date.now()
