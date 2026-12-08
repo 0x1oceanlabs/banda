@@ -359,18 +359,12 @@ fn let_in(tx: &mut Tx<'_>, author: Participant, asked: Asked) -> Result<Sent, Er
         tells,
         ..
     } = asked;
-    let title = (store::title(tx.sql(), thread)?)
-        .ok_or_else(|| Refusal::not_found("There is no such Task."))?;
-    // What is told waits for nothing: `send` holds its rule.
-    if tells {
-        return write(tx, author, thread, text, (Opener::Tell, asker));
-    }
-    let asks = store::asks(tx.sql(), thread)?;
-    let from = asker.place.thread;
-    // A Task's ID is no other Project's: the chain is read by it.
-    let waiting: Vec<ThreadId> = asker.chain.iter().map(|place| place.thread).collect();
-    rules::to_thread::may_write(from, thread, &title, asks, &waiting)?;
-    write(tx, author, thread, text, (Opener::Asked, asker))
+    // Whether it may is `send`'s to say, of the chain `asker` brought.
+    let opener = match tells {
+        true => Opener::Tell,
+        false => Opener::Asked,
+    };
+    write(tx, author, thread, text, (opener, asker))
 }
 
 /// A message that waits for the Person's yes, and who wrote it.
@@ -728,6 +722,8 @@ fn write(
     let from = By {
         opener,
         thread: by.place.thread,
+        // A Task's ID is no other Project's: the chain is read by it.
+        chain: by.chain.iter().map(|place| place.thread).collect(),
         elsewhere: Some(Box::new(FromTask::from(&by))),
     };
     let sent = crate::send(

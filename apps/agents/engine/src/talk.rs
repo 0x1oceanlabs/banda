@@ -1,11 +1,12 @@
 //! How Agents talk (ADR 0019; ADR 0166): the door for an Agent that
-//! tells another Task or asks one of another Project, waits for one, and
-//! for the answer that goes back by itself. Whether that Task is of this
-//! Project or of another is a branch in here, so who calls says only what
-//! is wanted. An ask in its own Project is `agents.send` itself, which
-//! starts Tasks and takes a Person's message too: it says who writes by
-//! `By`. The road between Projects is `elsewhere.rs`, what a wait keeps
-//! is `waits.rs`, and what may be written is `rules/to_thread.rs`.
+//! asks or tells another Task, waits for one, and for the answer that
+//! goes back by itself. Whether that Task is of this Project or of
+//! another is a branch in here, so who calls says only what is wanted.
+//! `agents.send`, which starts Tasks and takes a Person's message too,
+//! says who writes by [`By`], and `By` says whether it may. The road
+//! between Projects is `elsewhere.rs`, what a wait keeps is `waits.rs`,
+//! and the rules are `rules/to_thread.rs`: only this file puts them
+//! together, which the engine's architecture test holds.
 
 use crate::model::{FromTask, Opener, ThreadId, TurnState};
 use crate::rules::to_thread;
@@ -14,10 +15,12 @@ use banda_kernel::{AgentId, Call, Error, Fence, Participant, ProjectId, Refusal,
 
 /// How another Task's Agent writes a message: as what, from which Task,
 /// and whose that Task is when it is another Project's, which the
-/// message then says (`Body::Message::from`).
+/// message then says (`Body::Message::from`). `chain`: the Tasks of other
+/// Projects that wait for that Task's answer, as its Project knows them.
 pub struct By {
     pub opener: Opener,
     pub thread: ThreadId,
+    pub chain: Vec<ThreadId>,
     pub elsewhere: Option<Box<FromTask>>,
 }
 
@@ -33,6 +36,7 @@ impl By {
         By {
             opener,
             thread,
+            chain: Vec::new(),
             elsewhere: None,
         }
     }
@@ -46,7 +50,8 @@ impl By {
         match self.opener {
             Opener::Asked => {
                 let asks = store::asks(tx.sql(), to)?;
-                let waiting = elsewhere::waiting(tx.sql(), from)?;
+                let mut waiting = elsewhere::waiting(tx.sql(), from)?;
+                waiting.extend(&self.chain);
                 to_thread::may_write(from, to, title, asks, &waiting)?;
             }
             Opener::Tell => {
