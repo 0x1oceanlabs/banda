@@ -53,11 +53,15 @@ impl By {
                 let asks = store::asks(tx.sql(), to)?;
                 // Another Project's Task brought its chain: this
                 // Project's tables know nothing of who waits for it.
-                let waiting = match self.elsewhere {
-                    Some(_) => self.chain.clone(),
-                    None => elsewhere::waiting(tx.sql(), from)?,
+                let read;
+                let waiting: &[ThreadId] = match self.elsewhere {
+                    Some(_) => &self.chain,
+                    None => {
+                        read = elsewhere::waiting(tx.sql(), from)?;
+                        &read
+                    }
                 };
-                to_thread::may_write(from, to, title, asks, &waiting)?;
+                to_thread::may_write(from, to, title, asks, waiting)?;
             }
             Opener::Tell => {
                 let latest = store::latest_openers(tx.sql(), to, to_thread::IN_A_ROW)?;
