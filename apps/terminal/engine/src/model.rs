@@ -144,6 +144,12 @@ pub enum Piece {
         #[ts(optional)]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         drawn: Option<Drawn>,
+        /// It was drawn again from the last of what the program printed,
+        /// which its terminals' holder kept, after Banda's engine crashed:
+        /// what came before is gone (ADR 0175, decision 6).
+        #[ts(optional, as = "Option<bool>")]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        redrawn: bool,
     },
     /// The watch goes on from what the window said it drew
     /// (`Watch.after`): no screen again, only what it `missed`, which may

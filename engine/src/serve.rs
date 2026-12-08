@@ -392,6 +392,8 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
         () = terminated(&mut term) => {
             tracing::info!("the engine stops as it opens");
             run.left(Left::Stopping);
+            #[cfg(target_os = "linux")]
+            crate::hold::stopping(holder, handover.clone(), &places, with_parent).await;
             return Ok(());
         }
     };
@@ -501,13 +503,8 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
     }
     telling.abort();
     kernel.stopping();
-    // One that stops to run its new copy hands its terminals to it.
     #[cfg(target_os = "linux")]
-    if crate::moving::onto().is_some()
-        && let Some(holder) = holder
-    {
-        crate::hold::hand_over(holder, handover).await;
-    }
+    crate::hold::stopping(holder, handover, &places, with_parent).await;
     drop(awake);
     places.withdraw();
     // Before the lock goes, as the next engine may take it at once.

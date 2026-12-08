@@ -1140,8 +1140,8 @@ fn a_window_follows_its_engine_on_as_it_moves_onto_another_copy() {
 
 /// A terminal goes on in the engine an update moved onto (ADR 0175,
 /// decision 5): its program runs on in the terminals' holder, and a
-/// window that drew it hears only what it missed. A stop that is no
-/// restart still ends it, with its holder.
+/// window that drew it hears only what it missed. After a crash it goes
+/// on too, drawn again; Quit ends it, with its holder.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_terminal_goes_on_across_an_engines_move_onto_another_copy() {
@@ -1211,12 +1211,26 @@ fn a_terminal_goes_on_across_an_engines_move_onto_another_copy() {
     assert_eq!(pieces[0]["kind"], "resumed", "{pieces:?}");
     let missed = pieces.iter().map(Value::to_string).collect::<String>();
     assert!(!missed.contains("A1B"), "{missed}");
+    let at = (pieces.iter()).filter_map(|piece| piece["at"].as_u64());
+    let drawn = json!({ "run": run, "at": at.max().unwrap() });
 
+    // A crash: the next engine draws it again from what its holder kept,
+    // and says so (decision 6).
+    engine.0.kill().unwrap();
+    engine.0.wait().unwrap();
+    let mut engine = Ends(places.banda(&["serve"]).spawn().unwrap());
+    wait_for(Duration::from_secs(10), running).expect("the engine answers again");
+    let pieces = watched(drawn, "A2B");
+    assert_eq!(pieces[0]["kind"], "snapshot", "{pieces:?}");
+    assert_eq!(pieces[0]["redrawn"], true, "{pieces:?}");
+
+    // Quit ends it, and its holder (decision 9).
     let stop = places.banda(&["stop", "--force"]).output().unwrap();
     assert!(stop.status.success(), "{stop:?}");
     wait_for(Duration::from_secs(25), || engine.0.try_wait().unwrap()).expect("the engine stops");
     wait_for(Duration::from_secs(10), || {
-        (!places.state.join("hold.sock").exists()).then_some(())
+        let socket = format!("hold-v{}.sock", banda_environments::hold::VERSION);
+        (!places.state.join(socket).exists()).then_some(())
     })
     .expect("its holder ends with it");
 }

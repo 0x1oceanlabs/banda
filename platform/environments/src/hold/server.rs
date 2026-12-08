@@ -34,16 +34,18 @@ const LOOKS_AFTER: [std::time::Duration; 2] = [
     std::time::Duration::from_millis(800),
 ];
 
-/// How long a holder its engine handed over waits for the next one: then
-/// it ends, as after a crash, and its terminals with it.
-const HANDOVER_WAITS: std::time::Duration = std::time::Duration::from_secs(60);
+/// How long a holder whose engine went, as it restarted, stopped or
+/// crashed, waits for the next one: then it ends, and its terminals hang
+/// up.
+const WAITS_FOR_NEXT: std::time::Duration = std::time::Duration::from_secs(5 * 60);
 
 /// How much a terminal's reader takes at once.
 const CHUNK: usize = 16 << 10;
 
-/// Holds terminals for the owner who says hello on `socket`, until it is
-/// told to drain and holds none, its owner handed over and it holds none,
-/// or its owner went with no handover: then its terminals hang up.
+/// Holds terminals for the owner who says hello on `socket`, and for the
+/// next once it went, until it is told to end (Quit), no next came in
+/// [`WAITS_FOR_NEXT`], or it holds none and is told to drain or has no
+/// owner: then what is left hangs up.
 pub async fn serve(socket: &Path) -> io::Result<()> {
     let listener = listen(socket)?;
     let holder = Arc::new(Holder::default());
@@ -106,9 +108,10 @@ struct State {
     owner: Option<Owner>,
     left: Option<Left>,
     draining: bool,
-    /// Since when its engine, which handed over, is gone, while no next
-    /// one came.
-    handed: Option<tokio::time::Instant>,
+    /// Its owner said to end: its terminals hang up now.
+    ending: bool,
+    /// Since when it has had no owner.
+    alone: Option<tokio::time::Instant>,
 }
 
 /// The engine that owns the holder now, by what goes to it; one owner is
@@ -159,7 +162,11 @@ impl Terminal {
 
 struct Terminal {
     pid: u32,
+    /// What its engine started it with, for every engine after.
     meta: String,
+    /// What the last engine left with it as it handed over, for the next
+    /// one alone.
+    record: String,
     size: PtySize,
     typed: mpsc::UnboundedSender<Vec<u8>>,
     control: Arc<dyn PtyControl>,
@@ -184,15 +191,13 @@ impl Holder {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    /// Whether it ends: it holds nothing and nothing will come, told to
-    /// drain or left by its owner; or its owner went with no handover.
+    /// Whether it ends: told to by its owner, or it holds nothing and
+    /// nothing will come, told to drain or left by its owner. An owner
+    /// that went with no word, as a crash, leaves its terminals for the
+    /// next (ADR 0175, decision 6).
     fn done(&self) -> bool {
         let state = self.state();
-        // An engine that quit, was stopped or crashed: its terminals end
-        // with it (ADR 0175, decision 9). Only a handover keeps them,
-        // until a crash's are rebuilt from their tails (step 3).
-        let left_alone = state.owner.is_none() && state.left == Some(Left::Crash);
-        left_alone || state.terminals.is_empty() && (state.draining || state.owner.is_none())
+        state.ending || state.terminals.is_empty() && (state.draining || state.owner.is_none())
     }
 
     /// Reads what a connection asks first: a hello, or a spawn.
@@ -219,14 +224,21 @@ impl Holder {
                     let _ = wire::write(&mut stream, &answer).await;
                 }
             }
+            // Quit: every terminal hangs up, and the holder ends.
+            Kind::End => {
+                self.state().ending = true;
+                let answer = Frame::new(Kind::End, 0, Vec::new());
+                let _ = wire::write(&mut stream, &answer).await;
+                self.idle.notify_one();
+            }
             Kind::Keep => {
                 let heard = {
                     let mut state = self.state();
                     let owned = state.owner.is_some() && !state.draining;
-                    let meta = String::from_utf8(first.payload).ok();
-                    match (state.terminals.get_mut(&first.terminal), meta) {
-                        (Some(it), Some(meta)) if owned => {
-                            it.meta = meta;
+                    let record = String::from_utf8(first.payload).ok();
+                    match (state.terminals.get_mut(&first.terminal), record) {
+                        (Some(it), Some(record)) if owned => {
+                            it.record = record;
                             true
                         }
                         _ => false,
@@ -285,7 +297,7 @@ impl Holder {
                 last.room.close();
             }
             let left = state.left.replace(Left::Crash).unwrap_or(Left::None);
-            state.handed = None;
+            state.alone = None;
             welcome(&mut state, left, &owner);
         }
         let writing = tokio::spawn(wire::write_each(to, frames));
@@ -299,23 +311,21 @@ impl Holder {
         let mut state = self.state();
         if state.owner.as_ref().is_some_and(|owner| owner.is(&room)) {
             state.owner = None;
-            if state.left == Some(Left::Handover) {
-                let since = tokio::time::Instant::now();
-                state.handed = Some(since);
-                tokio::spawn(self.clone().wait_for_next(since));
-            }
+            let since = tokio::time::Instant::now();
+            state.alone = Some(since);
+            tokio::spawn(self.clone().wait_for_next(since));
         }
         drop(state);
         self.idle.notify_one();
     }
 
-    /// Ends as after a crash once the engine that handed over at `since`
-    /// has no next one in [`HANDOVER_WAITS`]: an update that failed.
+    /// Ends once it has had no owner since `since` for [`WAITS_FOR_NEXT`]:
+    /// an engine that is not coming back.
     async fn wait_for_next(self: Arc<Self>, since: tokio::time::Instant) {
-        tokio::time::sleep(HANDOVER_WAITS).await;
+        tokio::time::sleep(WAITS_FOR_NEXT).await;
         let mut state = self.state();
-        if state.handed == Some(since) {
-            state.left = Some(Left::Crash);
+        if state.alone == Some(since) {
+            state.ending = true;
             drop(state);
             self.idle.notify_one();
         }
@@ -408,6 +418,7 @@ impl Holder {
             Terminal {
                 pid,
                 meta: asked.meta,
+                record: String::new(),
                 size,
                 typed,
                 control,
@@ -518,9 +529,14 @@ impl Holder {
     /// the holder ends, and what ignores a hangup does not outlive it.
     async fn end(&self) {
         let terminals = std::mem::take(&mut self.state().terminals);
-        for (_, it) in terminals {
-            let _ = it.stop.send(());
-            let _ = it.reaping.await;
+        let reaping: Vec<_> = (terminals.into_values())
+            .map(|it| {
+                let _ = it.stop.send(());
+                it.reaping
+            })
+            .collect();
+        for reaping in reaping {
+            let _ = reaping.await;
         }
     }
 
@@ -568,6 +584,7 @@ fn welcome(state: &mut State, left: Left, owner: &Owner) {
         .map(|(terminal, it)| Held {
             terminal: **terminal,
             pid: it.pid,
+            meta: it.meta.clone(),
             rows: it.size.rows,
             cols: it.size.cols,
             ended: it.ended,
@@ -584,8 +601,8 @@ fn welcome(state: &mut State, left: Left, owner: &Owner) {
     owner.send(Frame::json(Kind::Welcome, 0, &welcome));
     // What the last engine left is for the next one alone.
     for (terminal, it) in terminals {
-        let meta = std::mem::take(&mut it.meta).into_bytes();
-        owner.send(Frame::new(Kind::Meta, *terminal, meta));
+        let record = std::mem::take(&mut it.record).into_bytes();
+        owner.send(Frame::new(Kind::Record, *terminal, record));
         let (first, then) = it.tail.as_slices();
         let tail = [first, then].concat();
         owner.send(Frame::new(Kind::Tail, *terminal, tail));

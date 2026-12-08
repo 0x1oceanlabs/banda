@@ -12,12 +12,15 @@
 //!   where none listens.
 //! - `wire.rs` is their private protocol.
 //!
-//! Only a handover keeps them: an engine that stops to restart leaves a
-//! record with each terminal (`PtyControl::keep`) and says so
-//! ([`Holder::handover`]), and the next one meets each terminal with that
-//! record, once, and how many bytes it printed in all. A holder whose owner went with none
-//! ends, and its terminals hang up, as they did with the engine; so does
-//! one whose owner handed over and no next came in a minute.
+//! Each terminal starts with what its engine knows it by, its meta. An
+//! engine that stops leaves a record with each terminal
+//! (`PtyControl::keep`) and says so ([`Holder::handover`]); one that
+//! crashed leaves none. The next one meets each terminal with its meta,
+//! that record once, its tail and how many bytes it printed in all. Quit
+//! ends every terminal and the holder ([`Holder::end`]), and so does a
+//! holder no owner came back to in 5 minutes. Holders of two versions
+//! never meet: each listens on a socket named by its [`VERSION`], so one
+//! an update left ends by its own rules.
 //!
 //! Unix's only: Windows' terminals come with ADR 0090's step 7.
 
@@ -29,7 +32,7 @@ mod wire;
 pub use client::Holder;
 pub use server::serve;
 pub use start::start;
-pub use wire::Left;
+pub use wire::{Left, VERSION};
 
 /// How much of what a terminal printed the holder keeps, for an engine
 /// that meets it after a crash (ADR 0175, decision 6).

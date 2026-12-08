@@ -15,6 +15,7 @@
 //! cut, and a sequence longer than [`LONGEST`] is dropped.
 
 use base64::Engine;
+use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
 
 /// The most a sequence may hold: one longer is dropped (OSC 7501's
@@ -28,8 +29,9 @@ const BEL: u8 = 0x07;
 /// The OSCs read here, by their number.
 const READ: [&[u8]; 5] = [b"133", b"9", b"777", b"99", b"7501"];
 
-/// What the program said so far.
-#[derive(Debug, Default)]
+/// What the program said so far: written down whole as its engine hands
+/// the terminal over, so the next reads on inside a sequence.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Marks {
     /// Where the reading stands in a sequence.
     at: At,
@@ -41,8 +43,10 @@ pub struct Marks {
     /// since.
     pub prompt: bool,
     /// When the command that runs now started.
+    #[serde(with = "since")]
     running: Option<Instant>,
     /// What it said since the terminal last took it, in order.
+    #[serde(skip)]
     pub heard: Vec<Heard>,
     /// A kitty notice that comes in parts (OSC 99 `d=0`): its id and what
     /// came of it so far.
@@ -50,7 +54,7 @@ pub struct Marks {
 }
 
 /// Where the reading stands.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
 enum At {
     #[default]
     Text,
@@ -115,28 +119,33 @@ pub enum State {
 }
 
 /// A kitty notice's title and body.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 struct Notice {
     title: String,
     body: String,
 }
 
-impl Marks {
-    /// Reads on where a terminal handed over stood: whether its shell
-    /// stands at its prompt, once it said, and since when its command
-    /// runs.
-    pub fn again(prompt: Option<bool>, running: Option<Instant>) -> Marks {
-        Marks {
-            said: prompt.is_some(),
-            prompt: prompt.unwrap_or_default(),
-            running,
-            ..Marks::default()
-        }
+/// An instant as how long ago it was, in milliseconds: what an engine
+/// after this one can read.
+mod since {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+    use std::time::{Duration, Instant};
+
+    pub fn serialize<S: Serializer>(at: &Option<Instant>, to: S) -> Result<S::Ok, S::Error> {
+        let ago = at.map(|at| u64::try_from(at.elapsed().as_millis()).unwrap_or(u64::MAX));
+        ago.serialize(to)
     }
 
-    /// Since when the command that runs now runs, as its mark said.
-    pub fn running(&self) -> Option<Instant> {
-        self.running
+    pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Instant>, D::Error> {
+        let ago = Option::<u64>::deserialize(from)?;
+        Ok(ago.and_then(|ago| Instant::now().checked_sub(Duration::from_millis(ago))))
+    }
+}
+
+impl Marks {
+    /// Whether its shell stands at its prompt, once its marks said.
+    pub fn at_prompt(&self) -> Option<bool> {
+        self.said.then_some(self.prompt)
     }
 
     /// Reads what the program printed next. All it says here is ASCII, so

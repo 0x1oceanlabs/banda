@@ -100,8 +100,8 @@ async fn the_next_owner_meets_each_terminal_with_its_tail_and_holds_it_on() {
         .spawn(&sh("echo before; exec cat"), SIZE, r#"{"terminal":"a"}"#)
         .unwrap();
     until(&mut pty.output, "before").await;
-    // What the engine leaves for the next replaces what it started with.
-    pty.control.keep(r#"{"terminal":"b"}"#).unwrap();
+    // What the engine leaves for the next, beside what it started with.
+    pty.control.keep(r#"{"history":"b"}"#).unwrap();
     first.handover().unwrap();
     drop(pty);
     drop(first);
@@ -111,7 +111,8 @@ async fn the_next_owner_meets_each_terminal_with_its_tail_and_holds_it_on() {
     assert_eq!(next.left(), Left::Handover);
     assert_eq!(kept.len(), 1);
     let mut it = kept.remove(0);
-    assert_eq!(it.meta, r#"{"terminal":"b"}"#);
+    assert_eq!(it.meta, r#"{"terminal":"a"}"#);
+    assert_eq!(it.record, r#"{"history":"b"}"#);
     assert_eq!(it.size, SIZE);
     assert!(String::from_utf8_lossy(&it.tail).contains("before"));
     assert_eq!(
@@ -123,7 +124,10 @@ async fn the_next_owner_meets_each_terminal_with_its_tail_and_holds_it_on() {
     until(&mut it.pty.output, "again").await;
     // What the last engine left was for the next owner alone.
     let (_third, mut kept) = owner(&socket).await;
-    assert_eq!(kept[0].meta, "");
+    assert_eq!(
+        (kept[0].meta.as_str(), kept[0].record.as_str()),
+        (r#"{"terminal":"a"}"#, "")
+    );
     // Stopped by its session, as one of the engine's own is.
     kept[0].started.stop(Duration::from_secs(1)).await.unwrap();
 }
@@ -142,7 +146,7 @@ async fn an_owner_that_went_without_a_word_left_as_a_crash_and_a_new_one_takes_o
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn an_owner_gone_with_no_handover_ends_the_holder_and_its_terminals() {
+async fn an_owner_gone_with_no_word_leaves_its_terminals_and_an_end_ends_them() {
     let (_folder, socket, ended) = holder();
     // An engine of its own, which goes whole, as a process does.
     let engine = tokio::runtime::Runtime::new().unwrap();
@@ -161,6 +165,15 @@ async fn an_owner_gone_with_no_handover_ends_the_holder_and_its_terminals() {
         spawned.await.unwrap()
     };
     engine.shutdown_background();
+    // As after a crash: the next engine meets it, with what it was
+    // started with and nothing left for it.
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let (next, kept) = owner(&socket).await;
+    assert_eq!(next.left(), Left::Crash);
+    assert_eq!((kept[0].meta.as_str(), kept[0].record.as_str()), ("{}", ""));
+    assert!(Path::new(&format!("/proc/{pid}")).exists());
+    // Quit.
+    next.end().unwrap();
     tokio::task::spawn_blocking(move || ended.recv_timeout(Duration::from_secs(10)))
         .await
         .unwrap()

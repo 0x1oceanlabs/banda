@@ -377,7 +377,9 @@ const same = <T,>(value: T): T => value
 
 type Now =
   | { is: "starting" }
-  | { is: "running" }
+  /** `redrawn`: its screen was drawn again from what the terminals'
+   * holder kept, after its engine crashed, until the Person types. */
+  | { is: "running"; redrawn?: true }
   | { is: "ended"; ended: Ended }
   /** Its engine restarted while the shell ran, which ended it: the screen
    * it drew stays, when the Pane stayed on that engine, and the foot says
@@ -607,6 +609,9 @@ function Screen({
           losing = setTimeout(() => ahead.waits && startOver(), LOST)
       }
       if (running || parked) input.type(data)
+      setNow((now) =>
+        now.is === "running" && now.redrawn ? { is: "running" } : now
+      )
     }
     // Whatever the Pane now says of its shell, its machine, or the Person
     // starting it again, has answered the key refused before.
@@ -673,7 +678,11 @@ function Screen({
           told(
             piece.ended
               ? { is: "ended", ended: piece.ended }
-              : { is: "running" }
+              : {
+                  is: "running",
+                  ...(piece.kind === "snapshot" &&
+                    piece.redrawn && { redrawn: true }),
+                }
           )
           break
         case "output":
@@ -1076,6 +1085,9 @@ function statusOf(
   return [
     now.is === "ended" ? endWords(now.ended, shell) : undefined,
     now.is === "restarted" ? restartedWords(machine) : undefined,
+    now.is === "running" && now.redrawn
+      ? "Drawn again from the last 1 MiB"
+      : undefined,
     now.is === "gone" ? now.why : undefined,
     now.is === "none" ? "This terminal has no shell yet." : undefined,
     problem,

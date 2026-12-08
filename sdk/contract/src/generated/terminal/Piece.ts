@@ -21,7 +21,13 @@ in_order?: boolean,
  * How much this is, to watch on from after a reconnect
  * (`Watch.after`). An engine older than that says nothing here.
  */
-drawn?: Drawn, } | { "kind": "resumed", missed: string, 
+drawn?: Drawn, 
+/**
+ * It was drawn again from the last of what the program printed,
+ * which its terminals' holder kept, after Banda's engine crashed:
+ * what came before is gone (ADR 0175, decision 6).
+ */
+redrawn?: boolean, } | { "kind": "resumed", missed: string, 
 /**
  * How many pieces of output the window has drawn with this
  * (`Drawn.at`).
