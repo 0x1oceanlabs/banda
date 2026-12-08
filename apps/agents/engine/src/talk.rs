@@ -36,6 +36,28 @@ impl By {
             elsewhere: None,
         }
     }
+
+    /// Whether it may write to the Task `to`, titled `title`: an ask by
+    /// ADR 0019's decision 4 ([`to_thread::may_write`]), a tell by ADR
+    /// 0166's decision 7 ([`to_thread::may_tell`]). An answer goes back
+    /// whatever its Task does.
+    pub fn may_write(&self, tx: &Tx<'_>, to: ThreadId, title: &str) -> Result<(), Error> {
+        let from = self.thread;
+        match self.opener {
+            Opener::Asked => {
+                let asks = store::asks(tx.sql(), to)?;
+                let waiting = elsewhere::waiting(tx.sql(), from)?;
+                to_thread::may_write(from, to, title, asks, &waiting)?;
+            }
+            Opener::Tell => {
+                let latest = store::latest_openers(tx.sql(), to, to_thread::IN_A_ROW)?;
+                let latest: Vec<_> = latest.into_iter().map(|(opener, _)| opener).collect();
+                to_thread::may_tell(from, to, title, &latest)?;
+            }
+            _ => {}
+        }
+        Ok(())
+    }
 }
 
 /// The Project `project` names when it is another than `call`'s.
