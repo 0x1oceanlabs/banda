@@ -10472,12 +10472,40 @@ async fn a_person_archives_a_thread_and_brings_it_back_and_nothing_moves_in_the_
     assert_eq!(world.listed(&thread).await.archived.unwrap().at, at);
     assert_eq!(world.facts("thread.archived").await.len(), 1);
 
-    // Only a Person archives a Thread or brings it back.
+    // An Agent's pass keeps it in its Project: there, if its Person
+    // trusts it, it archives a Thread and brings it back as its Person
+    // does (ADR 0162); in one they do not trust, it does neither.
+    let as_agent = |archived: bool| {
+        let passed = Caller {
+            only: Some(world.project),
+            ..Caller::from(agent)
+        };
+        let method = if archived {
+            "agents.archive"
+        } else {
+            "agents.unarchive"
+        };
+        let (command, params) = (Some(CommandId::new()), json!({ "thread": thread }));
+        world
+            .kernel
+            .call(passed, method, Some(world.project), command, params)
+    };
+    let trust = |trusted: bool| json!({ "project": world.project, "trusted": trusted });
+    let untrusted = world.call_in(None, person, "projects.trust", trust(false));
+    untrusted.await.unwrap();
     for archived in [true, false] {
-        let refused = world.archive(agent, &thread, archived).await.unwrap_err();
+        let refused = as_agent(archived).await.unwrap_err();
         assert_eq!(refused.code, Code::Forbidden, "{refused:?}");
     }
     assert!(world.listed(&thread).await.is_archived());
+    let trusted = world.call_in(None, person, "projects.trust", trust(true));
+    trusted.await.unwrap();
+    as_agent(false).await.unwrap();
+    assert!(!world.listed(&thread).await.is_archived());
+    as_agent(true).await.unwrap();
+    assert!(world.listed(&thread).await.is_archived());
+    let theirs = world.facts("thread.archived").await;
+    assert_eq!((theirs.len(), theirs[1].author), (2, agent));
     let nowhere = json!(banda_agents::model::ThreadId::new());
     let refused = world.archive(person, &nowhere, true).await.unwrap_err();
     assert_eq!(refused.code, Code::NotFound);
@@ -10487,11 +10515,11 @@ async fn a_person_archives_a_thread_and_brings_it_back_and_nothing_moves_in_the_
     assert_eq!((listed.archived, listed.is_archived()), (None, false));
     assert_eq!(listed.thread.updated_at, changed);
     let back = world.facts("thread.unarchived").await;
-    assert_eq!(back.len(), 1);
-    assert_eq!(back[0].payload, json!({ "thread": thread }));
+    assert_eq!(back.len(), 2, "the Agent's and the Person's");
+    assert_eq!(back[1].payload, json!({ "thread": thread }));
     // Back already, it stays so, and nothing is written.
     world.archive(person, &thread, false).await.unwrap();
-    assert_eq!(world.facts("thread.unarchived").await.len(), 1);
+    assert_eq!(world.facts("thread.unarchived").await.len(), 2);
     assert_eq!(order(world.threads().await), before);
 }
 

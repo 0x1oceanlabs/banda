@@ -848,17 +848,18 @@ banda_kernel::methods! {
         /// Archives a Thread for its Person (ADR 0096): it leaves their
         /// list until something new happens in it, and wakes if it sleeps.
         /// A Thread at work, or one that asks, is refused. The list says
-        /// when, as `archived`. Only a Person archives a Thread.
-        command archive(OneThread) -> (), Write;
+        /// when, as `archived`. A Person archives a Thread, and an Agent
+        /// of a trusted Project does as they do (ADR 0162).
+        command archive(OneThread) -> (), Manage;
         /// Brings an archived Thread back to its Person's list. One not
-        /// archived stays as it is. Only a Person does.
-        command unarchive(OneThread) -> (), Write;
+        /// archived stays as it is. A Person does, and an Agent of a
+        /// trusted Project (ADR 0162).
+        command unarchive(OneThread) -> (), Manage;
         /// Deletes a Thread for good, as its Person asks from Archive (ADR
         /// 0098, decision 14): its messages, turns and marks leave the
         /// Project, and every list drops it. The Project's log keeps what
-        /// it said, as after a rewind. A Thread not in Archive, one at
-        /// work, one that asks, or one moving to another Project, is
-        /// refused. A Person deletes a Thread, and an Agent of a trusted
+        /// it said, as after a rewind. A Thread at work, one that asks,
+        /// or one moving to another Project, is refused. A Person deletes a Thread, and an Agent of a trusted
         /// Project does as they do (ADR 0162). Its Copy (ADR 0145)
         /// goes with it when no other Task works there and nothing would
         /// be lost; one with work that is nowhere else stays, a folder
@@ -2213,21 +2214,22 @@ impl Agents {
     }
 
     async fn archive(&self, call: Call, OneThread { thread }: OneThread) -> Result<(), Refusal> {
-        let author = marks::person(&call)?;
+        // The kernel lets an Agent through only in a trusted Project.
+        let author = call.participant();
         call.command(move |tx| marks::archive(tx, author, thread))
             .await
     }
 
     async fn unarchive(&self, call: Call, OneThread { thread }: OneThread) -> Result<(), Refusal> {
-        let author = marks::person(&call)?;
+        let author = call.participant();
         call.command(move |tx| marks::unarchive(tx, author, thread))
             .await
     }
 
     async fn delete(&self, call: Call, ask: DeleteThread) -> Result<(), Refusal> {
         let DeleteThread { thread, lose } = ask;
-        // The kernel refuses an Agent: deleting a Thread takes its Agent
-        // out of the Project, which only a Person manages.
+        // The kernel lets an Agent through only in a trusted Project
+        // (ADR 0162).
         let author = call.participant();
         // Not while it moves to another Project, nor moves as it goes.
         let _held = (self.live.hold(thread, Hold::Deleting)).map_err(Hold::refused)?;
