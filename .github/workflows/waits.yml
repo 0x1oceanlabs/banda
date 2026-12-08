@@ -35,7 +35,9 @@ jobs:
             exit 1
           fi
           first=$(printf '%s\n' "$BODY" | sed -n '/[^[:space:]]/{p;q}')
-          if grep -qiE 'wait(s|ing)? (for|on) roma' <<<"$first"; then
+          # The line begins so, after any markup: "Waits for Roma: …",
+          # "**Waiting on Roma**". One that only names the rule does not.
+          if grep -qiE '^[^[:alnum:]]*wait(s|ing)? (for|on) roma' <<<"$first"; then
             echo "::error::The first line of this PR's description says it waits for Roma: it merges once that line no longer says so."
             exit 1
           fi
