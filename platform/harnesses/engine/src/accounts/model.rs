@@ -47,8 +47,10 @@ pub struct ConnectAccount {
     /// The login it is for, held on another machine or in Omarchy: its
     /// sign-in starts with its address, and says another login it lands
     /// on (ADR 0158, decision 1).
+    /// The window's: no Agent's tool lists it.
     #[ts(optional)]
     #[serde(default)]
+    #[schemars(skip)]
     pub login: Option<super::Login>,
 }
 
