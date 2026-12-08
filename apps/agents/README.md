@@ -691,7 +691,10 @@ PR.
   answer that goes back as a turn ends (`talk::answer_back`). Whether the
   other Task is of this Project or of another is a branch in it, and
   `send` is told how another Task's Agent writes by one value,
-  `talk::By`. The Agent of Thread A calls `send` (the `agents.send` tool,
+  `talk::By`, which says whether it may (`By::may_write`), for a Task of
+  another Project by the chain it brought. Only `talk.rs` calls the road
+  between Projects, the wait and the rules for it: the engine's
+  architecture test holds that. The Agent of Thread A calls `send` (the `agents.send` tool,
   with only `task` or `harness`, and `text`); B gets a message by A's Agent and a
   turn opened as asked, which waits in B's queue as a Person's would, but
   never lets a held queue go on nor joins the turn that runs. The Harness
