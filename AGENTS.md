@@ -61,6 +61,10 @@ what is not built now and what waits for Roma, and where each plan is.
 
 - A session builds a slice of its track, or the task Roma gave it. A new
   feature outside the tracks is Roma's call first.
+- A track is a label, `track:<name>`, and one plan issue. A slice is a
+  sub-issue of that plan; its PR has the track's label and closes it
+  (`Closes #n`). The issue says where a slice stands: no second list is
+  kept, in a document or in a session's notes.
 - What you notice outside your slice becomes an issue, not a PR: a bug, a
   rule held only in words, a part worth rewriting. Two things you fix at
   once, in a PR of their own: a red `main`, and a few lines in the files
