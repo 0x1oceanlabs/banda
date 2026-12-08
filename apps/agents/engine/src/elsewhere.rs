@@ -23,7 +23,9 @@
 //! and is never its Person's word (ADR 0083).
 
 use crate::counts;
-use crate::model::{Body, Choice, ItemId, ListedThread, Opener, TaskCard, ThreadId, TurnId};
+use crate::model::{
+    Body, Choice, FromTask, ItemId, ListedThread, Opener, TaskCard, ThreadId, TurnId,
+};
 use crate::rules;
 use crate::rules::title::{one_line, start};
 use crate::store;
@@ -702,6 +704,12 @@ fn write(
     };
     let target = Target::Thread(thread);
     let from = Some((opener, by.place.thread));
+    let named = FromTask {
+        project: by.place.project,
+        thread: by.place.thread,
+        project_name: by.project_name.clone(),
+        title: by.title.clone(),
+    };
     let sent = crate::send(
         tx,
         author,
@@ -710,6 +718,7 @@ fn write(
         None,
         false,
         from,
+        Some(named),
         &Fence::not_built(),
     )?;
     store::keep_asker(tx.sql(), sent.turn, &by)?;

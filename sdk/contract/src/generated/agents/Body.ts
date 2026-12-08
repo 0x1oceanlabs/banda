@@ -5,6 +5,7 @@ import type { CrewStart } from "./CrewStart";
 import type { Field } from "./Field";
 import type { FieldValue } from "./FieldValue";
 import type { Fit } from "./Fit";
+import type { FromTask } from "./FromTask";
 import type { Image } from "./Image";
 import type { IssueState } from "./IssueState";
 import type { Moved } from "./Moved";
@@ -30,7 +31,11 @@ answers?: boolean,
  * Another Task's Agent tells it, and waits for no reply (ADR
  * 0166, decision 5); its author is that Task's Agent.
  */
-tells?: boolean, } | { "kind": "thought", text: string, } | { "kind": "tool", title: string, 
+tells?: boolean, 
+/**
+ * The Task of another Project whose Agent wrote it (ADR 0166).
+ */
+from?: FromTask, } | { "kind": "thought", text: string, } | { "kind": "tool", title: string, 
 /**
  * What a command does in its Harness's own words, as Claude Code
  * describes one; the Thread's line says it in place of the

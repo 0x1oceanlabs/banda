@@ -4115,6 +4115,7 @@ mod tests {
             images: Vec::new(),
             answers: false,
             tells: false,
+            from: None,
         });
         let own = old(Body::Notice {
             text: "It went on by itself.".to_owned(),
@@ -4515,6 +4516,7 @@ mod tests {
                     images: vec![image.clone()],
                     answers: false,
                     tells: false,
+                    from: None,
                 }
             };
             let item = Item {
@@ -4615,6 +4617,7 @@ mod tests {
             images: Vec::new(),
             answers: false,
             tells: false,
+            from: None,
         }
     }
 
@@ -5349,6 +5352,7 @@ mod tests {
             images: vec![shot.clone(), shown.clone()],
             answers: false,
             tells: false,
+            from: None,
         });
         insert_item(&sql, gone, &message, None).unwrap();
         for one in [&shot, &shown] {
@@ -5360,6 +5364,7 @@ mod tests {
             images: vec![shown.clone()],
             answers: false,
             tells: false,
+            from: None,
         });
         insert_item(&sql, fork, &copy, None).unwrap();
         let turn = Turn {
@@ -5464,6 +5469,7 @@ mod tests {
                 images: vec![image.clone()],
                 answers: false,
                 tells: false,
+                from: None,
             },
         };
         insert_item(sql, summary.id, &message, None).unwrap();
@@ -5627,6 +5633,7 @@ mod tests {
                 images: vec![image],
                 answers: false,
                 tells: false,
+                from: None,
             },
         };
         insert_item(sql, fork.id, &message, None).unwrap();
@@ -5787,6 +5794,7 @@ mod tests {
                 images: Vec::new(),
                 answers: false,
                 tells: false,
+                from: None,
             };
             Value::Text(json(&body).unwrap())
         };

@@ -696,7 +696,11 @@ PR.
   the other Thread's Agent, which the Thread list names (`agent`); an
   answer says so (`answers`). The Thread Pane shows that Thread's Harness
   and title over the message, in the queue too ("Asked by …" or
-  "Answered by …"), and a click opens it beside.
+  "Answered by …"), and a click opens it beside. A Task of another
+  Project is in no list of this one, so the message itself says whose it
+  is (`from`: its Project and Task, and their name and title as they
+  were): the Pane says "Asked by … in <Project>" and opens it there, and
+  `read` gives an Agent the same.
 - **To a Task of another Project of this machine** (ADR 0166,
   `elsewhere.rs`): `send` with `project` beside `task`, words only, into a
   Task there is. The engine carries it there at once

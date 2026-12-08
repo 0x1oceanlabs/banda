@@ -1,6 +1,11 @@
 import { Fragment, useEffect, useId, useState } from "react"
 import { GitForkIcon, PencilIcon } from "lucide-react"
-import type { Image, ListedThread, Subagent } from "@banda/contract/agents"
+import type {
+  FromTask,
+  Image,
+  ListedThread,
+  Subagent,
+} from "@banda/contract/agents"
 import { Bubble, BubbleContent } from "@banda/ui/components/bubble"
 import { Button } from "@banda/ui/components/button"
 import { Checkbox } from "@banda/ui/components/checkbox"
@@ -345,7 +350,9 @@ export type Writers = {
 /**
  * The other Thread whose Agent wrote a message, over it: whether it asks,
  * answers or tells, and that Thread's Harness and title, which opens it (ADR
- * 0019). A Thread the list no longer has is "another Thread", and opens
+ * 0019). One the Project's list lacks is a Task of another Project where
+ * the message says so, `from`: named by its title and its Project as they
+ * were, it opens there (ADR 0166). Any other is "another Task", and opens
  * nothing.
  */
 export function Writer({
@@ -354,7 +361,9 @@ export function Writer({
   tells = false,
   says = answers ? "Answered by" : tells ? "Told by" : "Asked by",
   align = "start",
+  from,
   onOpen,
+  onOpenFrom,
 }: {
   thread: ListedThread | "gone"
   /** It answers what this Thread's Agent asked; else it asks. */
@@ -364,25 +373,37 @@ export function Writer({
   /** What the line says of `thread`, if not that it asks, answers or tells. */
   says?: string
   align?: "start" | "end"
+  /** The Task of another Project that wrote it, as the message says. */
+  from?: FromTask
   onOpen: (thread: ListedThread) => void
+  onOpenFrom?: (from: FromTask) => void
 }) {
   const gone = thread === "gone"
+  const elsewhere = gone ? from : undefined
+  const opens = gone
+    ? elsewhere && onOpenFrom && (() => onOpenFrom(elsewhere))
+    : () => onOpen(thread)
   return (
     <Button
       variant="ghost"
       size="xs"
-      disabled={gone}
+      disabled={!opens}
       className={cn(
         "-mb-1.5 max-w-full font-normal text-muted-foreground",
         align === "end" ? "-mr-2 self-end" : "-ml-2 self-start"
       )}
-      onClick={gone ? undefined : () => onOpen(thread)}
+      onClick={opens}
     >
       {!gone && <Emblem of={emblemOf([], thread.harness)} />}
       {says}
       <span className="truncate text-foreground">
-        {gone ? "another Task" : thread.title || "New Task"}
+        {gone
+          ? (elsewhere?.title ?? "another Task")
+          : thread.title || "New Task"}
       </span>
+      {elsewhere && (
+        <span className="shrink-0">in {elsewhere.project_name}</span>
+      )}
     </Button>
   )
 }

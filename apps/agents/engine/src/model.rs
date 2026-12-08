@@ -454,6 +454,19 @@ pub enum ToolStatus {
     Failed,
 }
 
+/// The Task of another Project whose Agent wrote a message here (ADR
+/// 0166): where it is, and its Project's name and its title as they were
+/// when it wrote. The Project's own list knows no such Task, so the
+/// message says who wrote it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "agents/")]
+pub struct FromTask {
+    pub project: ProjectId,
+    pub thread: ThreadId,
+    pub project_name: String,
+    pub title: String,
+}
+
 /// One answer a Question offers. The Harness wrote it; Banda passes it on
 /// unchanged.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -736,6 +749,10 @@ pub enum Body {
         #[ts(as = "Option<bool>", optional)]
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         tells: bool,
+        /// The Task of another Project whose Agent wrote it (ADR 0166).
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from: Option<Box<FromTask>>,
     },
     Thought {
         text: String,
@@ -1886,6 +1903,10 @@ pub enum Fact {
         #[ts(as = "Option<bool>", optional)]
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         tells: bool,
+        /// The Task of another Project whose Agent wrote it (ADR 0166).
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from: Option<Box<FromTask>>,
     },
     /// A message into the turn that runs, which it joins instead of
     /// queuing one; or a waiting message a Person sent now. It reads after

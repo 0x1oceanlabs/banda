@@ -7582,7 +7582,15 @@ async fn an_agent_asks_a_task_of_another_project_and_its_answer_comes_back() {
     work.until(&c, settled(2)).await;
 
     // B's answer comes back to A, once; C's to B.
-    home.until(&b, settled(3)).await;
+    let view = home.until(&b, settled(3)).await;
+    // What A asked says whose Task wrote it, as B's Project lists no such.
+    let from = view.items.iter().find_map(|item| match &item.body {
+        Body::Message { from, .. } => from.clone(),
+        _ => None,
+    });
+    let from = from.expect("the message names the Task that wrote it");
+    assert_eq!((from.project, json!(from.thread)), (work.project, a.clone()));
+    assert_eq!(from.title, "hello");
     work.until(&a, settled(2)).await;
     let answered = |answers: Vec<Value>| answers.iter().filter(|a| **a == json!(true)).count();
     assert_eq!(answered(work.posted_answers(&a).await), 1);

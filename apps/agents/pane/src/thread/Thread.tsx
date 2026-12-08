@@ -394,6 +394,9 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     openDiff,
     openVisual: (visual) => open(paneOf(visualPane, visual), "group"),
     openThread: (other) => open(threadPaneOf(other), "right"),
+    openFrom: ({ project: to, thread: id, title }) =>
+      // Its Harness the Task says itself, once it is read there.
+      open(paneOf(threadPane, { thread: id, harness: "", title }), "right", to),
     fork,
     rewind: (turn, message, files) =>
       void rewind(turn, files).then((back) => {

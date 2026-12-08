@@ -270,6 +270,7 @@ mod tests {
                 images: Vec::new(),
                 answers: false,
                 tells: false,
+                from: None,
             },
         }
     }
