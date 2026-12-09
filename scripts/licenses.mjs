@@ -34,6 +34,9 @@ const ALLOWED = new Set(
     "BSD-3-Clause",
     "BSL-1.0",
     "CC0-1.0",
+    // webpki-roots, Mozilla's list of CA roots as data, which iroh does not
+    // build without (ADR 0177): Roma allowed it on 2026-12-09 (#2708).
+    "CDLA-Permissive-2.0",
     "ISC",
     "MIT",
     "MPL-2.0",
