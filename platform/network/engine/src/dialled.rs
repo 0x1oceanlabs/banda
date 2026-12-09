@@ -121,6 +121,9 @@ fn refused(relay: &RelayUrl, reason: &str) -> Refusal {
     })
 }
 
+/// Why a connection the window dials again is closed.
+const AGAIN: iroh::endpoint::VarInt = iroh::endpoint::VarInt::from_u32(3);
+
 /// How long a dial waits for the relay to let this device in, or refuse
 /// it, before it answers the port.
 const STATUS_WITHIN: Duration = Duration::from_secs(5);
@@ -158,6 +161,13 @@ impl Dialler {
         };
         if let Some(reason) = denied(word, within).await {
             return Err(refused(&line.2, &reason));
+        }
+        // A dial is the window's next go at the machine, made once the
+        // last one ended: the connection kept for it, which may carry
+        // nothing more yet not have closed (a road that died, until QUIC's
+        // idle timeout), is closed, and the next stream dials anew.
+        if let Some(old) = self.connections.lock().await.remove(&line) {
+            old.close(AGAIN, b"dialled again");
         }
         let mut ports = self.ports.lock().await;
         if let Some(port) = ports.get(&line) {
@@ -384,6 +394,40 @@ mod tests {
         })
         .await;
         assert!(got.is_ok(), "the door answers after those dropped");
+        // A dial again, the window's next go, closes the connection kept,
+        // which may carry nothing more without having closed, and the
+        // next stream dials a new one.
+        let line = (
+            SecretKey::from_bytes(&[9; 32]).public(),
+            PublicKey::from_bytes(&paired.host_key()).unwrap(),
+            relay.parse::<RelayUrl>().unwrap(),
+        );
+        let kept = dialler.connections.lock().await.get(&line).cloned();
+        let kept = kept.expect("a connection is kept for the machine");
+        assert_eq!(
+            dialler.port(Seed([9; 32]), &host_key, relay).await.unwrap(),
+            port
+        );
+        assert!(
+            kept.close_reason().is_some(),
+            "the old connection is closed"
+        );
+        let got = tokio::time::timeout(Duration::from_secs(10), async {
+            let mut tcp = TcpStream::connect((Ipv4Addr::LOCALHOST, port))
+                .await
+                .unwrap();
+            tcp.write_all(b"GET / HTTP/1.1\r\nHost: door\r\nConnection: close\r\n\r\n")
+                .await
+                .unwrap();
+            let mut answer = String::new();
+            tcp.read_to_string(&mut answer).await.unwrap();
+            answer
+        })
+        .await;
+        assert!(
+            got.is_ok_and(|answer| answer.ends_with("the door")),
+            "a new connection answers"
+        );
     }
 
     #[tokio::test]
