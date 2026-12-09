@@ -12,8 +12,9 @@ alone (#2569). It makes ADR 0081's decision 4 exact for the `direct` and
 `relay` routes, with what the spike showed
 ([research](../research/2026-12-09-a-machine-dialled-by-its-key.md),
 #2570) and what Roma chose on 2026-12-09: our own relay first, at
-`relay.banda.so`, a browser that dials with iroh in WebAssembly, and
-his answers to this ADR's four questions (#2569, the last comment)._
+`relay.banda.so`, a browser that dials with iroh in WebAssembly, his
+answers to this ADR's four questions, and his line of the same day
+between what needs an account and what does not (#2569)._
 
 ## Context
 
@@ -30,6 +31,11 @@ port: direct after 0.15 s in every run that allowed it, 217 Mbit/s through
 a relay of our own, and a held connection answered the door in 45 ms
 against 124 ms on the tailnet. A page in Chromium dialled the door by
 itself through the relay.
+
+Without an account Banda uses only what is the Person's own: SSH, a
+tailnet, the local network. Whoever wants the convenience, machines found
+and reached with no network set up, goes through the account and Banda
+Cloud, and Banda's relay is part of Banda Cloud (Roma, 2026-12-09).
 
 We build for a team of up to ten people: few settings, and where a
 behaviour could go two ways, a setting with a sensible default. Audit,
@@ -62,26 +68,29 @@ SSO and limits wait.
      `kernel/tests/architecture.rs` holds that no other crate names
      `iroh`.
 
-3. **The relay's URL is a setting of the machine, and the relay is off
-   until the Person first needs it** (Roma, 2026-12-09). `relay` in
-   `machine.toml` is the address, `https://relay.banda.so` by default; a
-   team sets its own. A machine holds no connection to it until one of
-   two gestures of its Person: an invitation made on it, or a machine of
-   another network added. Then the engine turns it on by itself, writes
-   `relay-on = true` in `machine.toml`, and the window says the machine
-   is now reachable through its relay.
-   - It stays on until the Person turns it off in Settings; no timer
-     turns it off. Off, the machine is reached only on loopback, its
-     tailnet or SSH, and an invitation that names the relay no longer
-     opens it.
-   - The invitation works the moment it is made: `network.invite` turns
-     the relay on and answers the link only once the machine is online
-     at its relay (0.25 s against our relay in the spike), and says so if
-     the relay cannot be reached.
+3. **The relay's URL is a setting of the machine, and Banda's relay is
+   on while the machine is bound to an account.** `relay` in
+   `machine.toml` names it; there is none by default. Binding the machine
+   to a Banda account (ADR 0178, decision 3) writes
+   `https://relay.banda.so` there and turns it on, with the directory's
+   entry and the trust of the issuer: one gesture turns on all of Banda
+   Cloud for a machine, and Unbind turns all three off. A machine that is
+   not bound holds no connection to any relay of ours and depends on no
+   service of ours.
    - On, the machine keeps one outbound connection to its relay and
-     opens no port. No lookup service: a client gets the relay's URL from
-     the invitation or the network's log, never from DNS, so nothing of
-     n0's is in the path.
+     opens no port. An invitation made on a bound machine works the
+     moment it is made, as the machine is already at its relay.
+   - No lookup service: a client gets the relay's URL from the
+     invitation or the directory, never from DNS, so nothing of n0's is in
+     the path.
+   - **Waits for Roma's word: a team's relay with no account.** Pick: a
+     team may run the relay of `infra/relay/` itself and use it with no
+     account, as its own infrastructure beside SSH and a tailnet: its URL
+     in `relay`, set by an admin, its own list of keys, and invitation
+     links that carry it. Other: self-hosting comes only whole, `auth`,
+     relay and `api` together, and `relay` takes only the relay of the
+     issuer the machine is bound to. This paragraph is the one place this
+     ADR changes either way.
 
 4. **Who dials.**
    - **The desktop's main** asks its own engine for a loopback port that
@@ -103,31 +112,50 @@ SSO and limits wait.
      them (decision 6).
 
 5. **An invitation carries the key and the relay.** ADR 0152's link is
-   `https://<door>/#<host key>.<secret>`; for a machine with no door
-   served, its host is the relay: `https://relay.banda.so/#<host key>.<secret>`.
+   `https://<door>/#<host key>.<secret>`; for a machine reached through a
+   relay, its host is the relay: `https://relay.banda.so/#<host key>.<secret>`.
    Pasted in Add a machine, the desktop dials the same key at the same
-   relay. What a browser opens from it is not decided here (below). This is the form the `server` track's P3-11 (a member invited
-   to a team's machine) uses; that step decides who may make one.
+   relay. What a browser opens from it is not decided here (below). This
+   is the form the `server` track's P3-11 (a member invited to a team's
+   machine) uses; that step decides who may make one.
+   - **Through Banda's relay, the Person invited makes an account** (an
+     e-mail and a code) before the relay lets their device in (decision
+     6). A link with no account stays for a tailnet's door and SSH, and
+     for a team's own relay if Roma's word in decision 3 allows it.
    - An invitation is one thing with two carriers: this link, which an
-     admin hands over with no service of ours, and, later, the Banda
-     account, which brings it by e-mail. What it carries is the same in
-     both: the machine's host key, its relay's URL, the secret, and the
-     role it offers. The role is recorded and changed on the machine; the
-     carrier only brings the offer. This ADR fixes the link; the account's
-     ADR adds the other carrier and does not change what is carried.
+     admin hands over, and the Banda account, which brings it by e-mail.
+     What it carries is the same in both: the machine's host key, its
+     relay's URL, the secret, and the role it offers. The role is
+     recorded and changed on the machine; the carrier only brings the
+     offer. This ADR fixes the link; the account's ADR adds the other
+     carrier and does not change what is carried.
 
-6. **The relay is one container, ours and a team's alike.** `iroh-relay`
-   with TLS (Let's Encrypt), from `infra/relay/`: TCP 443 and 80, UDP
-   7842, no state. Banda's runs at `relay.banda.so` on a Hetzner VM; a
-   team runs the same image on its own name.
+6. **The relay is one container, ours and a team's alike**, from
+   `infra/relay/`, with TLS (Let's Encrypt): TCP 443 and 80, UDP 7842.
+   Banda's runs at `relay.banda.so` on a Hetzner VM.
    - It sees which keys talk to which, when, and how many bytes; it never
      sees what they say (QUIC with TLS end to end, keyed by the two
      endpoints).
-   - Whom it lets in is its `access`: Banda's lets everyone in, with a
-     limit of bytes per client (Roma, 2026-12-09); a team's may list its
-     machines' and devices' keys, or ask a hook of its own.
-   - We watch Banda's relay's traffic, and close it with a list once the
-     account is there (ADR 0081, decision 7).
+   - A relay decides once, as an endpoint connects to it, by that
+     endpoint's key and an optional token it sends; it cannot decide by
+     whom the endpoint will dial. So it must know both ends: the machine
+     and the device.
+   - **Banda's lets in what the account knows**, by an access check of
+     our own built on `iroh-relay`'s library (its stock HTTP hook is told
+     only the key, not the token): a machine's host key the directory
+     lists as bound (a list the relay fetches from `api` and keeps on its
+     disk, so it works while `api` is down); a device that shows an
+     account's token bound to its key (ADR 0178, decision 4), checked
+     by the issuer's JWKS on the relay itself; and a device that shows a
+     ticket its machine signed with its host key, which a paired device
+     gets at the door and renews there, so a device already paired keeps
+     reaching its machines while `auth` and `api` are down. `api` keeps
+     no device's key.
+   - Until the account is built, Banda's relay lets in a list of keys
+     kept by hand, for our own machines.
+   - A team's relay is the stock `iroh-relay` image with its own list of
+     keys or hook (decision 3's open paragraph says when it may be used
+     with no account).
 
 7. **Many machines on one computer need no front on this route.** Each
    engine has its own host key and endpoint on a port the system picks,
@@ -147,7 +175,8 @@ SSO and limits wait.
   the account finds a machine's key and relay and brings an invitation,
   and a cloud token never opens an engine (ADR 0081, decision 3); the
   device still proves its key at the door, through the relay as on any
-  route.
+  route. Binding (ADR 0178) turns Banda's relay on and off with them
+  (decision 3).
 - **What a browser opens from an invitation**: decided before the
   browser's slice (slice 5 of #2569), between two candidates: a small
   loader from the relay's host that dials the machine and loads the
@@ -167,8 +196,10 @@ SSO and limits wait.
 - Not tried: a relay on a public port with TLS; a mobile network or a
   carrier-grade NAT, where the relay may carry everything; a Mac; Safari
   and a phone's WebView; the device's WebSocket handshake over an iroh
-  stream (only `GET /` crossed); turning the relay on at the first
-  invitation.
+  stream (only `GET /` crossed); Banda's relay's own access check
+  (tokens, tickets, the directory's list): the stock relay's allow list
+  was tried, and a client's token reaching the check is `iroh-relay`'s
+  own test (`test_relay_client_auth_token_forwarded`).
 - The trap: the door drops its answer to a request whose writer
   half-closes first. An iroh stream that carries the door stays open both
   ways until the door is done.
@@ -179,5 +210,10 @@ SSO and limits wait.
   release with everything); the page by the WebAssembly module.
 - The relay is a service Banda runs from the first slice, and the first
   of ADR 0081's services to cost money.
+- Banda's relay is a small program of ours on `iroh-relay`'s library,
+  not only n0's image, for its access check.
 - The order of the track's slices: the engine answers at its host key;
-  main dials; the invitation; the relay in `infra/`; the browser.
+  main dials; the invitation; the relay in `infra/`; the browser. Until
+  the account is built they are tried on our own machines, with the
+  relay's list of keys kept by hand; they reach other people with the
+  account.
