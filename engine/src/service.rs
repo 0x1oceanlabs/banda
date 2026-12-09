@@ -364,6 +364,15 @@ pub fn update_service_of(places: &Places) -> String {
     update_service_name(&places.state, crate::places::default_state().as_deref())
 }
 
+/// The updater's service of a test's or a trial's engine, a state folder
+/// apart, which `banda stop` stops with it; none for the Person's own,
+/// which keeps their Banda updated while its engine is stopped too.
+pub fn trial_updater_of(places: &Places) -> Option<String> {
+    let default = crate::places::default_state();
+    apart(&places.state, default.as_deref())?;
+    Some(update_service_of(places))
+}
+
 fn update_service_name(state: &Path, default: Option<&Path>) -> String {
     let (name, between) = if cfg!(target_os = "macos") {
         (format!("{}.update", crate::places::APP_ID), '.')
