@@ -75,6 +75,7 @@ import {
   Fiber,
   Option,
   Schema,
+  type Scope,
   Stream,
 } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
@@ -772,9 +773,14 @@ const keepAtDoor = (host: Listed, { set, begin }: Tell, run: Run) =>
         `banda: ${host.name} is ${end.state}${"why" in end ? ` (${end.why})` : ""}; Banda asks its door again in ${pause} ms, or when asked`
       )
       yield* Effect.raceFirst(Effect.sleep(pause), Deferred.await(next))
-      if (end.state !== "refused") wait = Math.min(wait * 2, times.longest)
+      if (end.state !== "refused")
+        wait = Math.min(wait * 2, times.longest, AT_DOOR_LONGEST)
     }
   })
+
+/** The longest wait between two gos at a machine reached at its door
+ * alone: asking its door is cheap, and no ssh holds a go. */
+const AT_DOOR_LONGEST = 10_000
 
 const keepBySsh = (
   host: Entry,
@@ -858,8 +864,10 @@ const once = (
   quick = false,
   /** Whether this go starts an engine that stopped there as asked: the
    * first go of a run does, and one the page asked for. */
-  start = false
-) => {
+  start = false,
+  /** Done once ssh is in: its door and relay are asked no more beside it. */
+  sshIn?: Deferred.Deferred<void>
+): Effect.Effect<Ended, never, Scope.Scope> => {
   /** Why its relay refused this device this go: ssh goes on, and says it
    * only if ssh does not reach the machine either. */
   let relayRefused: string | undefined
@@ -871,6 +879,24 @@ const once = (
       const ended = yield* atDoor(host, set, run)
       if (ended?.state === "refused") relayRefused = ended.why
       else if (ended) return ended
+      // Then ssh, while its door and relay are asked again: a road that is
+      // silent holds no other, and the first that answers is taken.
+      const inBy = yield* Deferred.make<void>()
+      const won = yield* Effect.raceFirst(
+        once(host, set, said, told, run, false, start, inBy).pipe(
+          Effect.map((ended) => ({ ended }))
+        ),
+        roadAgain(
+          host,
+          run,
+          inBy,
+          relayRefused === undefined,
+          (why) => (relayRefused = why)
+        ).pipe(Effect.map((found) => ({ found })))
+      )
+      return "ended" in won
+        ? won.ended
+        : yield* held(host, set, run, won.found.kept, won.found.road)
     }
     /** When a sign-in link showed, which gives the Person longer. */
     let signin: number | undefined
@@ -958,6 +984,7 @@ const once = (
         return { state: "stopped" } satisfies Ended
     }
     if (!engine?.running) return away(`${channel.name} did not start there`)
+    if (sshIn) yield* Deferred.succeed(sshIn, undefined)
     const { protocol, build, version, door, host_key: hostKey } = engine
     if (protocol !== PROTOCOL)
       return {
@@ -1233,25 +1260,78 @@ const atDoor = (
   relay = true
 ): Effect.Effect<Ended | undefined> =>
   Effect.gen(function* () {
+    const found = yield* roadAt(host, set, run, relay)
+    if (found === undefined) return undefined
+    // The relay refuses this device: no asking again changes that soon.
+    if ("refused" in found.road)
+      return { state: "refused", why: found.road.refused } satisfies Ended
+    return yield* held(host, set, run, found.kept, found.road)
+  })
+
+type Road = { url: string; route: "tailnet" | "relay" }
+type Found = { kept: Door; road: Road | { refused: string } }
+
+/** A road to `host`'s door that answers now, with what this device keeps
+ * of it there: its door on the tailnet, else, with `relay`, its relay. */
+const roadAt = (
+  host: Listed,
+  set: (link: Link, address?: EngineAt) => Effect.Effect<void>,
+  run: Run,
+  relay: boolean
+): Effect.Effect<Found | undefined> =>
+  Effect.gen(function* () {
     const kept = doorKept(host, run)
     if (run.key === undefined || kept === undefined) return undefined
-    const { hostKey, device, build, version } = kept
+    const { hostKey } = kept
     if (!(yield* provedBy(host, hostKey, run))) return undefined
     const tailnet = kept.door === undefined ? undefined : doorSocket(kept.door)
-    const road:
-      | { url: string; route: "tailnet" | "relay" }
-      | { refused: string }
-      | undefined =
+    const road: Found["road"] | undefined =
       tailnet !== undefined &&
       (yield* doorAnswers(tailnet, hostKey, run.times.door))
         ? { url: tailnet, route: "tailnet" }
         : relay && host.relay !== undefined
           ? yield* throughRelay(host, host.relay, hostKey, set, run)
           : undefined
-    if (road === undefined) return undefined
-    // The relay refuses this device: no asking again changes that soon.
-    if ("refused" in road)
-      return { state: "refused", why: road.refused } satisfies Ended
+    return road === undefined ? undefined : { kept, road }
+  })
+
+/** A road to `host`'s door that answers, asked every `times.door` ms
+ * until ssh is in (`sshIn`): after that, none. A relay that refuses this
+ * device is asked no more, and its words go to `refused`. */
+const roadAgain = (
+  host: Listed,
+  run: Run,
+  sshIn: Deferred.Deferred<void>,
+  relay: boolean,
+  refused: (why: string) => void
+) =>
+  Effect.gen(function* () {
+    while (true) {
+      yield* Effect.sleep(run.times.door)
+      if (yield* Deferred.isDone(sshIn)) return yield* Effect.never
+      // Said by nothing: ssh says how its go goes, as a sign-in link.
+      const found = yield* roadAt(host, () => Effect.void, run, relay)
+      // ssh in while it was asked goes on.
+      if (found === undefined || (yield* Deferred.isDone(sshIn))) continue
+      if (!("refused" in found.road))
+        return { kept: found.kept, road: found.road }
+      refused(found.road.refused)
+      relay = false
+    }
+  })
+
+/** Live at `host`'s door by the road `found`, until it stops answering;
+ * through its relay, it moves to its door on the tailnet once that
+ * answers. */
+const held = (
+  host: Listed,
+  set: (link: Link, address?: EngineAt) => Effect.Effect<void>,
+  run: Run,
+  kept: Door,
+  road: Road
+) =>
+  Effect.gen(function* () {
+    const { hostKey, device, build, version } = kept
     let { url, route } = road
     while (true) {
       const where =

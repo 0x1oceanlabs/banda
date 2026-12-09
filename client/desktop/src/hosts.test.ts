@@ -3320,6 +3320,42 @@ it.live(
 )
 
 it.live(
+  "a go whose ssh hangs is no longer held by it: its relay is asked again beside it, and the first road that answers is taken (#2767)",
+  () =>
+    Effect.gen(function* () {
+      const key = "s".repeat(43)
+      const door = yield* doorOf(key)
+      const { port } = door.address() as AddressInfo
+      // Out at once, then hanging as long as a go gives it.
+      const fake = fakeSsh({
+        engines: [[{ out: "", exit: 255 }], [{ until: "never" }]],
+      })
+      const proved = join(fake.dir, "host-keys.json")
+      writeFileSync(
+        join(fake.dir, "host-doors.json"),
+        JSON.stringify({
+          arc: { hostKey: key, device: "device-9", build: "b", version: "v" },
+        })
+      )
+      // Its relay carries nothing for the first two dials.
+      let dials = 0
+      const dial = () => Effect.sync(() => (++dials > 2 ? { port } : undefined))
+      const toml = `[[hosts]]\nname = "arc"\nssh = "arc"\nrelay = "https://relay.example"\n`
+      yield* Effect.gen(function* () {
+        const live = yield* reaches((host) => host.state === "live")
+        expect(live).toMatchObject({ route: "relay" })
+        expect(dials).toBe(3)
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          hostsOn(fake, { answer: 60_000 }, toml, undefined, KEY, proved, dial)
+        )
+      )
+    }).pipe(Effect.scoped),
+  20_000
+)
+
+it.live(
   "a relay that refuses this device, where ssh does not reach the machine either, leaves it refused, in the words the engine says",
   () =>
     Effect.gen(function* () {
