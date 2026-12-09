@@ -420,13 +420,9 @@ mod build {
         );
         // It runs as its own service beside the engine's, which looks
         // every hour and guards a move: a systemd user unit, or a launchd
-        // job, of this Banda's name.
+        // job, of this Banda's name, apart as the engine's is.
         let service = banda_updates::daemon::Service {
-            name: if cfg!(target_os = "macos") {
-                format!("{}.update", env!("BANDA_APP_ID"))
-            } else {
-                format!("{}-update", crate::places::FOLDER)
-            },
+            name: crate::service::update_service_of(host.places),
             state: host.places.state.clone(),
             config: host.places.config.clone(),
         };
