@@ -194,12 +194,17 @@ and host key, and this window asks there to be let in. It shows a code,
 which you allow on that machine (`banda devices allow <code>`) or on a
 device it already lets in. A link that is an invitation, as `banda
 devices invite` prints it there, lets this window in with no one asked,
-and the door must prove the host key the link names. The machine is
-then written with its `door`, and reached there: live while its door
-answers, away while it does not. What only ssh does is not offered for
-it, and its row says so: Test connection, Start and Stop Banda, Install
-and its ports on this device. Its Address row takes an ssh address,
-which adds them. Its build shows once its own engine has said it.
+and the door must prove the host key the link names. This machine's
+engine then keeps it for this window (`network.hand`; ADR 0164,
+decision 8), and the window reaches it at its door, with no row in this
+file: live while its door answers, away while it does not. What only
+ssh does is not offered for it, and its row says so: Test connection,
+Start and Stop Banda, Install and its ports on this device. Its Address
+row takes an ssh address, which adds them, in a row of this file by its
+door. Its build shows once its own engine has said it. Removed, it is
+let go of on this machine's engine too (`network.unhand`); a machine of
+your network, which every window of yours shows while it is one, is
+removed from the network.
 
 An invitation of a machine whose `machine.toml` names a `relay` has a
 link at that relay before those at its doors on the tailnet,

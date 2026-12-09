@@ -1157,6 +1157,7 @@ function HostRow({
         engine={home}
         name={name}
         hostKey={state.hostKey}
+        handed={state.handed}
         onCancel={() => setRemoving(false)}
         onRemove={remove}
       />

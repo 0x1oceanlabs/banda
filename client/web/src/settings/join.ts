@@ -126,7 +126,7 @@ export function join(
       throw new Told(`${name}'s door proves another key than it says.`)
     // Stopped as the door answered: nothing is added behind the Person.
     if (stopped) throw new Stopped()
-    const entry = await device.hosts.join({ door, name, ...paired })
+    const entry = await device.hosts.join({ name, door, ...paired })
     return { entry, name }
   })()
   return {

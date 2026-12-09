@@ -22,6 +22,8 @@ import { expect, it } from "@effect/vitest"
 import { doorParts, type HostState } from "@banda/core"
 import { Effect, Fiber, Layer, Option, Stream } from "effect"
 import { afterEach, beforeEach, vi } from "vitest"
+import { Refused } from "@banda/desktop-kit"
+import { nameFrom } from "./joined"
 import { channel, CHANNELS } from "./channel"
 import { OwnEngine } from "./engine"
 import {
@@ -30,7 +32,6 @@ import {
   diffOf,
   Hosts,
   hostsOf,
-  nameFrom,
   onBack,
   removedFrom,
   rewrite,
@@ -1054,6 +1055,9 @@ const KEY: DeviceKey = {
 }
 /** A host key, as an engine says its own. */
 const HOST_KEY = "h".repeat(43)
+
+/** A host of hosts.toml alone is let go of nowhere. */
+const handedNot = (hostKey: string) => Effect.die(`let go of ${hostKey}`)
 
 /** What `banda status` prints there, and `banda start`: an engine that
  * runs, with its door, or as `over` says. */
@@ -2435,13 +2439,13 @@ it.live(
         ] as const)
           expect((yield* Effect.flip(hosts.add(machine))).message).toMatch(why)
         const pids = fake.pidsOf("roma@box2.tail1234.ts.net")
-        yield* hosts.remove("box2")
+        yield* hosts.remove("box2", handedNot)
         expect(readFileSync(file, "utf8")).toBe(written)
         expect(yield* names).toEqual(["devbox"])
         yield* until(() => pids.every((pid) => !alive(pid)))
-        expect((yield* Effect.flip(hosts.remove("box2"))).message).toBe(
-          'There is no host "box2" in hosts.toml.'
-        )
+        expect(
+          (yield* Effect.flip(hosts.remove("box2", handedNot))).message
+        ).toBe('There is no host "box2" in hosts.toml.')
       }).pipe(Effect.scoped, Effect.provide(hostsOn(fake, {}, written)))
     }),
   20_000
@@ -3026,12 +3030,15 @@ it.live(
       const proved = join(fake.dir, "host-keys.json")
       yield* Effect.gen(function* () {
         const hosts = yield* Hosts
-        const entry = yield* hosts.join({
-          door: "https://relay.example",
-          hostKey: key,
-          device: "device-9",
-          name: "Arc",
-        })
+        const entry = yield* hosts.join(
+          {
+            door: "https://relay.example",
+            hostKey: key,
+            device: "device-9",
+            name: "Arc",
+          },
+          Effect.die("a relay's is not handed")
+        )
         expect(entry).toEqual({ name: "arc", relay: "https://relay.example" })
         const live = yield* reaches((host) => host.state === "live")
         expect(live).toMatchObject({ name: "arc", route: "relay" })
@@ -3089,7 +3096,7 @@ it.live(
 )
 
 it.live(
-  "a machine joined at its door is reached there with no ssh at all: live while its door answers, away once it does not, and asked again; what only ssh does says so; and a machine another host is is not joined twice (ADR 0152, decision 2)",
+  "a machine joined at its door is handed to this device by its own machine's engine and reached there with no ssh and no row of hosts.toml: live while its door answers, away once it does not; what only ssh does says so; its ssh settings are a row by its door; removed, it is let go of there too; and a machine another host is is not joined twice (ADR 0152, decision 2; ADR 0164, decision 8)",
   () =>
     Effect.gen(function* () {
       const key = "j".repeat(43)
@@ -3099,22 +3106,30 @@ it.live(
       // Its ssh, once it has an address, reaches nothing.
       const fake = fakeSsh({ engines: [[{ out: "", exit: 255 }]] })
       const proved = join(fake.dir, "host-keys.json")
+      const file = join(fake.dir, "hosts.toml")
       yield* Effect.gen(function* () {
         const hosts = yield* Hosts
         expect(yield* hosts.current).toEqual([])
-        const entry = yield* hosts.join({
-          door: at,
-          hostKey: key,
-          device: "device-7",
-        })
-        expect(entry).toMatchObject({ door: at })
-        expect(entry.ssh).toBeUndefined()
+        // This machine's engine, which hands it on, as main asks it.
+        const machine = { door: at, hostKey: key, device: "device-7" }
+        const handed = hosts.hand([
+          { name: "harbor", host_key: key, door: at, device: "device-7" },
+        ])
+        const entry = yield* hosts.join({ ...machine, name: "harbor" }, handed)
+        expect(entry).toEqual({ name: "harbor", door: at })
+        expect(readFileSync(file, "utf8")).toBe("")
+        expect(existsSync(join(fake.dir, "host-doors.json"))).toBe(false)
         expect(yield* hosts.address(entry.name)).toEqual({
           url: `ws://127.0.0.1:${port}/ws`,
           door: { device: "device-7", hostKey: key },
         })
         const live = yield* reaches((host) => host.state === "live")
-        expect(live).toMatchObject({ door: at, route: "tailnet", build: null })
+        expect(live).toMatchObject({
+          door: at,
+          route: "tailnet",
+          build: null,
+          handed: true,
+        })
         expect(live.ssh).toBeUndefined()
         expect(yield* hosts.signed(hello(key))).toBe(`signed:${hello(key)}`)
         // Only ssh stops an engine there.
@@ -3123,21 +3138,43 @@ it.live(
         ).toContain("add its ssh address")
         // The same machine, by another door, is that machine.
         const twice = yield* Effect.flip(
-          hosts.join({
-            door: "http://127.0.0.1:9",
-            hostKey: key,
-            device: "device-8",
-          })
+          hosts.join(
+            {
+              door: "http://127.0.0.1:9",
+              hostKey: key,
+              device: "device-8",
+              name: "harbor",
+            },
+            Effect.die("handed twice")
+          )
         )
-        expect(twice.message).toContain("is added already")
+        expect(twice.message).toContain("is added already: it is harbor")
+        // Its engine kept it, but nothing answers: said so.
+        const late = yield* Effect.flip(
+          hosts.join(
+            {
+              door: "http://127.0.0.1:9",
+              hostKey: "q".repeat(43),
+              device: "d",
+              name: "Far",
+            },
+            Effect.void
+          )
+        )
+        expect(late.message).toContain("has not heard so yet")
         expect(sshRan(fake)).toBe(false)
-        // Given an ssh address that reaches nothing, it is still reached
-        // at its door, by the pairing it was joined with.
+        // Given an ssh address that reaches nothing, it keeps it in a row
+        // by its door, and is still reached there by what it was handed.
         yield* hosts.set(entry.name, { ssh: "nowhere" })
+        expect(readFileSync(file, "utf8")).toContain(`door = "${at}"`)
         const still = yield* reaches(
           (host) => host.ssh === "nowhere" && host.state === "live"
         )
-        expect(still).toMatchObject({ door: at, route: "tailnet" })
+        expect(still).toMatchObject({
+          name: "harbor",
+          route: "tailnet",
+          handed: true,
+        })
         yield* hosts.set(entry.name, { ssh: "" })
         yield* reaches(
           (host) => host.ssh === undefined && host.state === "live"
@@ -3148,27 +3185,31 @@ it.live(
         expect(gone).toMatchObject({
           why: expect.stringContaining("stopped answering"),
         })
+        // Removed, its row goes and it is let go of on its own machine;
+        // refused there, it stays, handed, and says why.
+        const refused = yield* Effect.flip(
+          hosts.remove(entry.name, () =>
+            Effect.fail(new Refused({ message: "no such method" }))
+          )
+        )
+        expect(refused.message).toBe("no such method")
+        expect(readFileSync(file, "utf8")).toBe("")
+        expect(yield* hosts.current).toMatchObject([
+          { name: entry.name, handed: true },
+        ])
+        const let_go: string[] = []
+        yield* hosts.remove(entry.name, (hostKey) =>
+          Effect.andThen(
+            Effect.sync(() => let_go.push(hostKey)),
+            hosts.hand([])
+          )
+        )
+        expect(let_go).toEqual([key])
+        expect(yield* hosts.current).toEqual([])
       }).pipe(
         Effect.scoped,
         Effect.provide(
           hostsOn(fake, { first: 50, door: 200 }, "", undefined, KEY, proved)
-        )
-      )
-      // A new run of Banda reads the host from its file.
-      const toml = readFileSync(join(fake.dir, "hosts.toml"), "utf8")
-      expect(toml).toContain(`door = "${at}"`)
-      expect(toml).not.toContain("ssh =")
-      // One whose pairing this device does not keep says to add it again.
-      rmSync(join(fake.dir, "host-doors.json"))
-      yield* Effect.gen(function* () {
-        const refused = yield* reaches((host) => host.state === "refused")
-        expect(refused).toMatchObject({
-          why: expect.stringContaining("remove it and add it again"),
-        })
-      }).pipe(
-        Effect.scoped,
-        Effect.provide(
-          hostsOn(fake, { first: 50, door: 200 }, toml, undefined, KEY, proved)
         )
       )
     }).pipe(Effect.scoped),
@@ -3212,15 +3253,19 @@ it.live(
         // Nor its door or key on disk: it is handed again each run.
         expect(existsSync(join(fake.dir, "host-doors.json"))).toBe(false)
         expect(existsSync(join(fake.dir, "host-keys.json"))).toBe(false)
-        // Added by the Person, it is the file's: the handed one goes.
-        yield* hosts.join({ door: at, hostKey: key, device: "d-1" })
-        const hosts_ = (yield* hosts.current).map(({ name, door }) => ({
+        // Given ssh settings, it is a row of the file by its door, which
+        // is that machine still.
+        yield* hosts.set(live.name, { banda: "~/bin/banda" })
+        const hosts_ = (yield* hosts.current).map(({ name, door, banda }) => ({
           name,
           door,
+          banda,
         }))
-        expect(hosts_).toEqual([{ name: expect.any(String), door: at }])
-        yield* hosts.remove(hosts_[0]!.name)
+        expect(hosts_).toEqual([
+          { name: live.name, door: at, banda: "~/bin/banda" },
+        ])
         yield* hosts.hand([])
+        yield* hosts.remove(hosts_[0]!.name, handedNot)
         expect(yield* hosts.current).toEqual([])
         expect(sshRan(fake)).toBe(false)
       }).pipe(
@@ -3254,11 +3299,15 @@ it.live(
         expect(
           (yield* hosts.current).map(({ name, door }) => ({ name, door }))
         ).toEqual([{ name: "mine", door: at }])
-        // Only the file's are the Person's to change.
-        expect((yield* Effect.flip(hosts.remove("harbor"))).message).toContain(
-          'There is no host "harbor" in hosts.toml.'
+        // The file's is handed: it would come back, so it is let go of
+        // there first.
+        expect(yield* hosts.current).toMatchObject([{ handed: true }])
+        const let_go: string[] = []
+        yield* hosts.remove("mine", (key) =>
+          Effect.sync(() => void let_go.push(key))
         )
-        // A handed one the file names otherwise is refused as handed.
+        expect(let_go).toEqual(["h".repeat(43)])
+        // A handed one the file names otherwise is that one's own.
         yield* hosts.hand([
           {
             name: "mine",
@@ -3267,11 +3316,8 @@ it.live(
             device: "d",
           },
         ])
-        const handedName = (yield* hosts.current)[1]!.name
-        expect(handedName).not.toBe("mine")
-        expect(
-          (yield* Effect.flip(hosts.remove(handedName))).message
-        ).toContain("another window let this device in on")
+        const handedName = (yield* hosts.current).at(-1)!.name
+        expect(handedName).toBe("mine")
       }).pipe(
         Effect.scoped,
         Effect.provide(

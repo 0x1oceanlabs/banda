@@ -59,6 +59,10 @@ export type HostState = {
   /** The host key it proved to this device, or the one it was handed
    * by; none before it proved one. */
   hostKey?: string
+  /** Whether this machine's engine hands it to this device (ADR 0164,
+   * decision 8): removed from the window, it is let go of there, and a
+   * machine of the network comes back while it is one. */
+  handed?: true
 } & (
   | { state: "connecting" }
   | { state: "signin"; url: string }
@@ -270,13 +274,13 @@ export interface Device extends Pick<PaneDevice, "has"> {
     door: (door: string, hostKey?: string) => Promise<DoorFound | RelayRefused>
     /** This device's signature of its `ask` at a door. */
     ask: (message: string) => Promise<string>
-    /** Adds the machine at `door`, which let this device in as `device`
-     * and proved `hostKey`, and reaches it there. */
+    /** Adds the machine at `door`, by the `name` it said, which let this
+     * device in as `device` and proved `hostKey`, and reaches it there. */
     join: (machine: {
+      name: string
       door: string
       hostKey: string
       device: string
-      name?: string
     }) => Promise<HostEntry>
     /** Takes the machines this device's own machine says it was handed
      * (`network.machines`; ADR 0152, decision 6), as its hosts. A

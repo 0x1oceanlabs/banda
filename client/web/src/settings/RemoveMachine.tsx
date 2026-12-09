@@ -31,6 +31,7 @@ export function RemoveMachine({
   engine,
   name,
   hostKey,
+  handed,
   onCancel,
   onRemove,
 }: {
@@ -40,6 +41,9 @@ export function RemoveMachine({
   name: string
   /** The host key the machine proved to this window, where it did. */
   hostKey?: string
+  /** Whether this machine's engine hands it to this window: one of the
+   * network would come back, so it is removed from the network alone. */
+  handed?: true
   onCancel: () => void
   onRemove: () => void
 }) {
@@ -58,11 +62,19 @@ export function RemoveMachine({
     )
   )
   const reading = hostKey !== undefined && listed.state === "loading"
+  // One handed that may be of the network is not removed blind: it would
+  // come back from there.
+  const unread =
+    handed && listed.state === "refused"
+      ? `Banda did not read your network: ${listed.refusal.message}`
+      : undefined
+  const alert = problem ?? unread
   const member =
     hostKey !== undefined &&
     listed.state === "ready" &&
     signsBeside(listed.value, hostKey)
-  const forGood = member && where === "network"
+  const networkOnly = member && handed
+  const forGood = member && (networkOnly || where === "network")
   const close = (then: () => void) => {
     setWhere("window")
     then()
@@ -89,7 +101,13 @@ export function RemoveMachine({
           <DialogTitle>Remove {name}?</DialogTitle>
           <DialogDescription>Its Projects stay on {name}.</DialogDescription>
         </DialogHeader>
-        {member ? (
+        {networkOnly ? (
+          <p className="text-ui text-muted-foreground">
+            {name} is in your network, and your windows show it while it is.
+            Remove it from your network, for good: for a machine lost, sold or
+            stolen.
+          </p>
+        ) : member ? (
           <RadioGroup
             aria-label="Where it is removed from"
             value={where}
@@ -124,9 +142,9 @@ export function RemoveMachine({
             </li>
           </ul>
         )}
-        {problem && (
+        {alert && (
           <p role="alert" className="text-meta text-destructive">
-            {problem}
+            {alert}
           </p>
         )}
         <DialogFooter>
@@ -137,7 +155,11 @@ export function RemoveMachine({
           >
             Cancel
           </Button>
-          <Button variant="destructive" disabled={busy || reading} onClick={go}>
+          <Button
+            variant="destructive"
+            disabled={busy || reading || unread !== undefined}
+            onClick={go}
+          >
             {forGood ? `Remove ${name} from your network` : `Remove ${name}`}
           </Button>
         </DialogFooter>
