@@ -120,7 +120,10 @@ export const device = {
       desktop()
         ?.hostPair(name)
         .catch((error: unknown) => {
-          console.error(`banda: ${name} was not paired anew`, error)
+          console.error(
+            `banda: ${name || "this machine's engine"} was not paired anew`,
+            error
+          )
         }) ?? Promise.resolve(),
     /** Stops Banda on host `name`, as the Person asks. */
     stop: (name: string, force: boolean): Promise<"stopped" | "working"> =>
