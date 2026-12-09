@@ -46,6 +46,7 @@ mod log;
 pub mod meeting;
 mod nearby;
 mod push;
+mod quiet;
 mod relayed;
 mod served;
 
@@ -53,6 +54,7 @@ pub use dialled::Seed;
 pub use log::{Entry, SaidLogin};
 pub use nearby::{Near, door_line};
 pub use push::{Pushed, Subscription};
+pub use quiet::{Quiet, Quieted, Quieting};
 pub use served::Serving;
 
 use banda_kernel::api::APP_ORIGIN;
@@ -374,6 +376,7 @@ struct Kept {
     /// The logins each machine of the network says, as the log has them:
     /// said anew only as they change.
     held: watch::Sender<Vec<MachineLogins>>,
+    quiet: quiet::Held,
 }
 
 /// This machine's host key and the devices it paired, as the engine holds
@@ -423,6 +426,7 @@ impl Paired {
             owner,
             nowhere: ProjectId::new(),
             state: state.to_owned(),
+            quiet: quiet::Held::new(log.read(), owner, state),
             log: Mutex::new(log),
             handed_file,
             known: Mutex::new(known),
@@ -1181,7 +1185,7 @@ impl Paired {
         if !log.read().signs(&host_key) {
             let now = now_ms();
             set_aside(&self.0.state.join(log::FILE), &left(now)).map_err(internal)?;
-            *log = log::Log::begin(&self.0.state, &self.0.host, self.0.owner, now);
+            self.begin_carrying_quiet(log, now);
             log.keep().map_err(internal)?;
         }
         let mut known = self.0.known.lock().unwrap();
@@ -1223,6 +1227,7 @@ impl Paired {
     fn tell_held(&self, log: &log::Log, host_key: &str) {
         let here = self.0.logins.lock().unwrap();
         tell_changed(&self.0.held, held_of(log.read(), host_key, here.as_deref()));
+        self.0.quiet.tell(log.read(), self.0.owner);
     }
 
     /// Ends the sessions of the devices that are this machine's no more.
@@ -1408,11 +1413,12 @@ impl Paired {
             if !doors.is_empty() {
                 let _ = theirs.append(&self.0.host, now_ms(), None, log::Does::Doors { doors });
             }
-            // And the logins it holds, for the same reason.
+            // And the logins it holds, and the Person's Quiet, for the same reason.
             let logins = self.0.logins.lock().unwrap().clone().unwrap_or_default();
             if !logins.is_empty() {
                 let _ = theirs.append(&self.0.host, now_ms(), None, log::Does::Logins { logins });
             }
+            self.carry_quiet(log.read(), &mut theirs);
             let file = self.0.state.join(log::FILE);
             std::fs::copy(&file, file.with_extension(left(now_ms()))).map_err(internal)?;
             theirs.keep().map_err(internal)?;
@@ -2053,6 +2059,11 @@ banda_kernel::methods! {
         /// admitted by and where it says its door is served, the first
         /// first, and this machine marked `here`.
         stream members(Nothing) -> Vec<Member>, Read;
+        /// Sets the Person's Quiet on all their machines (ADR 0181): until
+        /// a time in ms, until turned off with none, or off with a past one.
+        command quiet(Quieting) -> Quieted, Manage;
+        /// The Person's Quiet here, now and as it changes (ADR 0181).
+        stream quieted(Nothing) -> Quieted, Read;
         /// The Person's network as this machine has it: its
         /// machines, each with the name it was admitted by and where its
         /// door is served, the first first and this machine marked
@@ -2664,6 +2675,15 @@ impl NetworkModule {
 
     async fn members(&self, _: Call, _: Nothing) -> Result<Stream, Refusal> {
         Ok(watching(self.paired.0.members.subscribe()))
+    }
+
+    async fn quiet(&self, call: Call, Quieting { until }: Quieting) -> Result<Quieted, Refusal> {
+        let (paired, by) = (self.paired.clone(), call.device());
+        written(move || paired.say_quiet(by, until)).await
+    }
+
+    async fn quieted(&self, _: Call, _: Nothing) -> Result<Stream, Refusal> {
+        Ok(watching(self.paired.quieted()))
     }
 
     async fn hand(&self, _: Call, hand: Hand) -> Result<PairedDevice, Refusal> {

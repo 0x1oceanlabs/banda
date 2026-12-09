@@ -1379,6 +1379,11 @@ mod tests {
                 ],
             ),
             (
+                Persons,
+                "the Person's Quiet is theirs to set, from a window, a tab or the CLI (ADR 0181)",
+                &["network.quiet"],
+            ),
+            (
                 Windows,
                 "said by another of the Person's machines or devices for itself, at this machine's door",
                 &[

@@ -22,6 +22,8 @@ import type { Member } from "./Member";
 import type { Near } from "./Near";
 import type { PairedDevice } from "./PairedDevice";
 import type { PushTo } from "./PushTo";
+import type { Quieted } from "./Quieted";
+import type { Quieting } from "./Quieting";
 import type { Reaching } from "./Reaching";
 import type { Remove } from "./Remove";
 import type { RemoveMachine } from "./RemoveMachine";
@@ -186,6 +188,15 @@ machines: StreamMethod<Reaching, Array<Machine>>,
  * first, and this machine marked `here`.
  */
 members: StreamMethod<Nothing, Array<Member>>, 
+/**
+ * Sets the Person's Quiet on all their machines (ADR 0181): until
+ * a time in ms, until turned off with none, or off with a past one.
+ */
+quiet: CommandMethod<Quieting, Quieted>, 
+/**
+ * The Person's Quiet here, now and as it changes (ADR 0181).
+ */
+quieted: StreamMethod<Nothing, Quieted>, 
 /**
  * The Person's network as this machine has it: its
  * machines, each with the name it was admitted by and where its

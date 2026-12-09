@@ -66,6 +66,35 @@ pub(crate) enum Does {
     /// The logins the signer's Harnesses are signed in as now (ADR 0174):
     /// all of them, so what it said before holds no more.
     Logins { logins: Vec<SaidLogin> },
+    /// The Person's Quiet from `at` on (ADR 0181): the last by `at` holds,
+    /// on every machine of the network, whichever machine signed it.
+    Quiet {
+        person: PersonId,
+        #[serde(flatten)]
+        quiet: Quiet,
+    },
+}
+
+/// A Person's Quiet as the network's log says it (ADR 0181, decision 1):
+/// until when, in ms since the epoch, or until it is turned off; said at
+/// `at`. Off is an `until` at or before `at`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, JsonSchema, TS)]
+#[ts(export, export_to = "network/")]
+pub struct Quiet {
+    /// When it ends; none until it is turned off.
+    #[ts(type = "number | null")]
+    pub until: Option<i64>,
+    /// When the Person set it, by the clock of the machine they did.
+    #[ts(type = "number")]
+    pub at: i64,
+}
+
+impl Quiet {
+    /// Whether it holds at `now`.
+    pub fn holds(&self, now: i64) -> bool {
+        self.until
+            .is_none_or(|until| until > now && until > self.at)
+    }
 }
 
 /// A login a machine says it holds (ADR 0174, decision 1): who, at which
@@ -223,6 +252,8 @@ pub(crate) struct Read {
     pub machines: Vec<Host>,
     /// The devices it added, the oldest first.
     pub devices: Vec<Member>,
+    /// Each Person's Quiet, the last said by `at` (ADR 0181).
+    pub quiet: std::collections::BTreeMap<PersonId, Quiet>,
 }
 
 impl Read {
@@ -682,6 +713,14 @@ fn read_but<'a>(
                     one.logins = logins_said(logins);
                 }
             }
+            // Any machine says the Person's Quiet: the last by `at` holds,
+            // and of two at once, the one read later.
+            Does::Quiet { person, quiet } => {
+                let held = read.quiet.entry(person).or_insert(quiet);
+                if quiet.at >= held.at {
+                    *held = quiet;
+                }
+            }
         }
     }
     (read, unseen)
@@ -859,6 +898,41 @@ mod tests {
         log.write(&host, 3, None, add(&joined(1))).unwrap();
         assert!(log.entries[2].body.contains(&log.entries[1].hash()));
         assert_eq!(log.read().devices.len(), 1);
+    }
+
+    #[test]
+    fn the_person_s_quiet_said_last_holds_whichever_machine_said_it() {
+        let state = tempfile::tempdir().unwrap();
+        let (arc, mac) = (key(), key());
+        let person = PersonId::new();
+        let mut log = Log::begin(state.path(), &arc, person, 1);
+        let machine = Admitted {
+            key: text(&mac),
+            name: "m1pro".to_owned(),
+        };
+        log.write(&arc, 2, None, Does::Admit { machine }).unwrap();
+        let quiet = |until, at| Does::Quiet {
+            person,
+            quiet: Quiet { until, at },
+        };
+        log.write(&arc, 3, None, quiet(None, 3)).unwrap();
+        assert_eq!(log.read().quiet[&person], Quiet { until: None, at: 3 });
+        // The Mac turns it off later: that holds, and an earlier one said
+        // after it, by a clock behind, does not.
+        log.write(&mac, 4, None, quiet(Some(4), 4)).unwrap();
+        log.write(&arc, 5, None, quiet(None, 2)).unwrap();
+        let held = log.read().quiet[&person];
+        assert_eq!(
+            held,
+            Quiet {
+                until: Some(4),
+                at: 4
+            }
+        );
+        assert!(!held.holds(4));
+        // As a machine reads it again from its file.
+        let again = Log::open(state.path(), &text(&arc)).unwrap().unwrap();
+        assert_eq!(again.read().quiet[&person], held);
     }
 
     #[test]
