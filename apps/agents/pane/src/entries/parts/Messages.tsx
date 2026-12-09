@@ -289,7 +289,8 @@ export function useClamp(text: string, height: string, more: string) {
   }
 }
 
-/** The Agent's reply: markdown as prose, without a bubble. */
+/** The Agent's reply: markdown as prose, without a bubble; another
+ * Task's Agent's, under its {@link Writer}, in a bubble on the left. */
 export function AgentMessage({
   text,
   at,
@@ -308,13 +309,25 @@ export function AgentMessage({
   onFork?: (() => void) | null
 }) {
   const menu = useMessageMenu({ kind: "reply", text, fork: onFork })
+  // The zoom on the bubble, where there is one, so its room grows too.
+  const reply = (
+    <div data-quotable ref={menu} className={cn(!from && THREAD_ZOOM)}>
+      <Markdown streaming={live}>{text}</Markdown>
+    </div>
+  )
   return (
     <Message>
       <MessageContent>
         {from}
-        <div data-quotable ref={menu} className={THREAD_ZOOM}>
-          <Markdown streaming={live}>{text}</Markdown>
-        </div>
+        {from ? (
+          // Another Task's, in a bubble on the left: the Person writes on
+          // the right, this Thread's own Agent with no bubble.
+          <Bubble variant="block" className={THREAD_ZOOM}>
+            <BubbleContent>{reply}</BubbleContent>
+          </Bubble>
+        ) : (
+          reply
+        )}
         {!live && (
           <Meta
             at={at}

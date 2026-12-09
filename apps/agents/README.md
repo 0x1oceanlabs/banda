@@ -717,7 +717,9 @@ PR.
   the other Thread's Agent, which the Thread list names (`agent`); an
   answer says so (`answers`). The Thread Pane shows that Thread's Harness
   and title over the message, in the queue too ("Asked by …" or
-  "Answered by …"), and a click opens it beside. A Task of another
+  "Answered by …"), and a click opens it beside; the message itself is a
+  bubble on the left, as the Person's is on the right and this Thread's
+  own Agent writes with none. A Task of another
   Project is in no list of this one, so the message itself says whose it
   is (`from`: its Project and Task, and their name and title as they
   were): the Pane says "Asked by … in <Project>" and opens it there, and
