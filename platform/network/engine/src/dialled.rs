@@ -190,7 +190,7 @@ impl Dialler {
                             tokio::io::copy_bidirectional(&mut tcp, &mut piped(send, recv)).await;
                     }
                     Err(error) => {
-                        tracing::debug!(%error, machine = %line.1.fmt_short(), "a machine dialled by its host key did not answer")
+                        tracing::info!(%error, machine = %line.1.fmt_short(), "a machine dialled by its host key did not answer")
                     }
                 }
             });
@@ -250,10 +250,20 @@ impl Dialler {
         let at = EndpointAddr::new(*host).with_relay_url(relay.clone());
         #[cfg(test)]
         let at = (self.near.lock().unwrap().iter()).fold(at, |at, near| at.with_ip_addr(*near));
-        endpoint
+        let connection = endpoint
             .connect(at, ALPN)
             .await
-            .map_err(|error| error.to_string())
+            .map_err(|error| error.to_string())?;
+        let machine = host.fmt_short();
+        tracing::info!(%machine, "a connection to a machine by its host key is open");
+        // Said as it ends, with why and how long it lived: the next
+        // stream dials again.
+        let (ending, since) = (connection.clone(), std::time::Instant::now());
+        tokio::spawn(async move {
+            let why = ending.closed().await;
+            tracing::info!(%machine, lived = ?since.elapsed(), %why, "a connection to a machine by its host key ended");
+        });
+        Ok(connection)
     }
 }
 
@@ -333,6 +343,47 @@ mod tests {
         .expect("the door answers through the dial");
         assert!(answered.starts_with("HTTP/1.1 200"), "{answered}");
         assert!(answered.ends_with("the door"), "{answered}");
+        // Each connection's stream ends with it, answered or dropped before
+        // its answer: more of them than a stranger's 16 streams go through
+        // one after another (C1's drops, #2569).
+        for n in 0..20 {
+            let got = tokio::time::timeout(Duration::from_secs(5), async {
+                let mut tcp = TcpStream::connect((Ipv4Addr::LOCALHOST, port))
+                    .await
+                    .unwrap();
+                tcp.write_all(b"GET / HTTP/1.1\r\nHost: door\r\nConnection: close\r\n\r\n")
+                    .await
+                    .unwrap();
+                let mut answer = String::new();
+                tcp.read_to_string(&mut answer).await.unwrap();
+                answer
+            })
+            .await;
+            assert!(got.is_ok(), "connection {n} did not answer");
+        }
+        for _ in 0..20 {
+            let mut tcp = TcpStream::connect((Ipv4Addr::LOCALHOST, port))
+                .await
+                .unwrap();
+            tcp.write_all(b"GET / HTTP/1.1\r\nHost: door\r\n\r\n")
+                .await
+                .unwrap();
+            drop(tcp);
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let got = tokio::time::timeout(Duration::from_secs(5), async {
+            let mut tcp = TcpStream::connect((Ipv4Addr::LOCALHOST, port))
+                .await
+                .unwrap();
+            tcp.write_all(b"GET / HTTP/1.1\r\nHost: door\r\nConnection: close\r\n\r\n")
+                .await
+                .unwrap();
+            let mut answer = String::new();
+            tcp.read_to_string(&mut answer).await.unwrap();
+            answer
+        })
+        .await;
+        assert!(got.is_ok(), "the door answers after those dropped");
     }
 
     #[tokio::test]

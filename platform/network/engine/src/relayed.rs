@@ -234,11 +234,12 @@ async fn answer(endpoint: &Endpoint, door: &Door) {
             let key = connection.remote_id();
             let device = paired.pairs(key.as_bytes());
             let Some(mut holding) = opening.of(key, device, &bounds) else {
-                tracing::debug!(from = %key.fmt_short(), device, "a connection by the host key was closed: its pool is full");
+                tracing::info!(from = %key.fmt_short(), device, "a connection by the host key was closed: its pool is full");
                 connection.close(FULL, b"the door holds its most of these");
                 return;
             };
-            tracing::debug!(from = %key.fmt_short(), device, "a connection by the host key");
+            tracing::info!(from = %key.fmt_short(), device, "a connection by the host key is open");
+            let _ended = Ended(connection.clone(), std::time::Instant::now());
             let as_device =
                 || connection.set_max_concurrent_bi_streams(VarInt::from_u32(STREAMS_MOST));
             if device {
@@ -271,6 +272,25 @@ async fn answer(endpoint: &Endpoint, door: &Door) {
                 }
             }
         });
+    }
+}
+
+/// Says in the log, as the door lets a connection go, why it ended and
+/// how long it lived.
+struct Ended(Connection, std::time::Instant);
+
+impl Drop for Ended {
+    fn drop(&mut self) {
+        let Self(connection, since) = self;
+        let why = connection
+            .close_reason()
+            .map_or_else(|| "the door let it go".to_owned(), |why| why.to_string());
+        tracing::info!(
+            from = %connection.remote_id().fmt_short(),
+            lived = ?since.elapsed(),
+            %why,
+            "a connection by the host key ended"
+        );
     }
 }
 
