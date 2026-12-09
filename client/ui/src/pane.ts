@@ -318,12 +318,15 @@ export type PaneKind<A extends { [key: string]: JsonValue }> = {
    * to another column or workspace, has not left. What it answers, its
    * act, the Window watches: one its machine could not hear, as it was
    * away, waits for that machine and goes once it is back (ADR 0106,
-   * decision 4).
+   * decision 4). `here` says its Project is on this device's own machine,
+   * whose engine hears the Pane leave by itself: a terminal stops there
+   * with no word from the Window (P1-8).
    */
   closed?: (left: {
     engine: Engine
     project: ProjectId
     args: A
+    here: boolean
   }) => Promise<unknown> | void
   /**
    * What it shows once the Task it stands beside, in its Group, moved to

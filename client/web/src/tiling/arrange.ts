@@ -279,10 +279,14 @@ export function arrangedSource(engine: Engine): Source<Arranged> {
   }
 }
 
+/** The workspaces' facts that are no change of an arrangement. */
+const SAID_FOR_OTHERS = new Set(["pane.asked", "pane.shown", "pane.left"])
+
 export function applyChange(state: Arranged, event: Event): Arranged {
   // That an Agent asked for a Pane is said for other machines' windows
-  // (ADR 0120, decision 6): it changes nothing of this arrangement.
-  if (event.kind === "pane.asked") return { ...state, at: event.seq }
+  // (ADR 0120, decision 6), and where each Pane stands for what lets go
+  // of what it shows (P1-8): neither changes this arrangement.
+  if (SAID_FOR_OTHERS.has(event.kind)) return { ...state, at: event.seq }
   const changed = event.payload as Changed
   // The arrangement is each device's (ADR 0127, decision 3): the engine
   // names whose it read here and whose each change is, none for its

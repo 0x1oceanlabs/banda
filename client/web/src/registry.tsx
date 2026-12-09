@@ -473,6 +473,7 @@ export function labelOf(
 export function closedOf(
   engineOf: () => Engine,
   entry: Pick<Entry, "project" | "pane">,
+  here: boolean,
   away: (why: Unreachable) => void = () => undefined
 ): void {
   const kind = kindOf(entry.pane.kind)
@@ -489,7 +490,7 @@ export function closedOf(
   }
   const { project, pane } = entry
   const act = told(
-    () => kind.closed?.({ engine, project, args: pane.args }),
+    () => kind.closed?.({ engine, project, args: pane.args, here }),
     undefined
   )
   if (act instanceof Promise) act.catch(missed)
@@ -519,12 +520,15 @@ export function keptAway(
 
 /** Lets go of each Pane closed while away once its machine is back, on
  * that machine's engine; one it cannot hear again waits again. Returns
- * how to stop. */
+ * how to stop. Each is let go of as one away is, this machine's too:
+ * what waits for this one was kept before its engine let go of a
+ * terminal by itself (P1-8), so it never heard that Pane leave. */
 export const letGoWhenBack = (hosts: KeptHosts) =>
   hosts.onLeft((one, engine) =>
     closedOf(
       () => engine,
       one,
+      false,
       (why) => hosts.left.add({ ...one, host: why.host })
     )
   )

@@ -13,6 +13,14 @@ Agent opens is placed in each arrangement that shows its Task, under one
 ID, the one it has where a device shows it already: its tools open, move
 and close the Pane in every one that has it, and list them together.
 
+Where each Pane stands is said in the machine's log for any part that
+lets go of what a Pane shows (P1-8): `pane.shown` {device, pane, project,
+kind, args} as a Pane comes into a device's arrangement, shown or set
+aside, or its kind or args change, and `pane.left` with what it showed
+last as it goes from it: closed, its arrangement reset, its device
+removed. A move keeps the Pane, and says neither. The terminal hears
+them, and the browser's tabs may.
+
 What a Pane is called is its own, beside its kind and args (ADR 0143,
 decision 5): a window tells the engine what its Pane says it shows now
 (`name_pane`: a title and a quieter detail, as a terminal's program and

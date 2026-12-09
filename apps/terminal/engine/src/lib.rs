@@ -32,6 +32,7 @@ mod marks;
 #[cfg(unix)]
 mod servers;
 mod shell;
+mod shown;
 #[cfg(unix)]
 mod terminal;
 #[cfg(not(unix))]
@@ -316,6 +317,18 @@ where
 /// open whose program has not ended and would end with the engine (a
 /// holder's go on), and how many run a command in front, held ones too,
 /// which Quit asks about (ADR 0175, decision 9).
+/// Takes `terminal` out of those open, when it is `project`'s.
+fn taken(
+    open: &Mutex<HashMap<TerminalId, Arc<Terminal>>>,
+    project: ProjectId,
+    terminal: TerminalId,
+) -> Option<Arc<Terminal>> {
+    match open.lock().unwrap().entry(terminal) {
+        Entry::Occupied(found) if found.get().project() == project => Some(found.remove()),
+        _ => None,
+    }
+}
+
 fn in_hand(open: &HashMap<TerminalId, Arc<Terminal>>) -> (usize, usize) {
     (open.values()).fold((0, 0), |(open, running), terminal| {
         let ends = !terminal.ended() && !terminal.outlives();
@@ -362,8 +375,12 @@ impl Module for Terminals {
         "terminal"
     }
 
+    fn manifest(&self) -> &'static str {
+        include_str!("../../app.toml")
+    }
+
     fn migrations(&self) -> &'static [&'static str] {
-        &[]
+        &[shown::MIGRATION, shown::STOPPING]
     }
 
     fn right(&self, method: &str) -> Option<Right> {
@@ -395,23 +412,22 @@ impl Module for Terminals {
         self.dispatch_stream(call, method, params).await
     }
 
-    /// The Project's terminals the engine before handed over run on here.
-    #[cfg(unix)]
+    /// The Project's terminals the engine before handed over run on here,
+    /// and a terminal no Pane shows any more stops (`shown`).
     async fn opened(&self, project: ModuleProject) -> Result<(), banda_kernel::Error> {
-        let Some(handover) = &self.handover else {
-            return Ok(());
+        let open = self.open.clone();
+        let fronts = self.fronts.clone();
+        let stop = move |project: ProjectId, terminal: TerminalId| {
+            if let Some(gone) = taken(&open, project, terminal) {
+                gone.close();
+                fronts.send_replace(());
+            }
         };
-        let handed = handover.take(project.id());
-        if handed.is_empty() {
-            return Ok(());
+        self.adopt(&project);
+        let filter = project.hears(shown::HEARD)?;
+        if let Some(heard) = project.listen_to_machine(shown::HEARD, filter).await? {
+            tokio::spawn(shown::follow(heard, stop));
         }
-        let mut open = self.open.lock().unwrap();
-        for handed in handed {
-            let id = handed.identity.terminal;
-            open.insert(id, Terminal::adopt(handed, self.fronts.clone()));
-        }
-        drop(open);
-        self.fronts.send_replace(());
         Ok(())
     }
 
@@ -443,6 +459,28 @@ impl Module for Terminals {
 }
 
 impl Terminals {
+    /// The Project's terminals the engine before handed over run on here.
+    #[cfg(unix)]
+    fn adopt(&self, project: &ModuleProject) {
+        let Some(handover) = &self.handover else {
+            return;
+        };
+        let handed = handover.take(project.id());
+        if handed.is_empty() {
+            return;
+        }
+        let mut open = self.open.lock().unwrap();
+        for handed in handed {
+            let id = handed.identity.terminal;
+            open.insert(id, Terminal::adopt(handed, self.fronts.clone()));
+        }
+        drop(open);
+        self.fronts.send_replace(());
+    }
+
+    #[cfg(not(unix))]
+    fn adopt(&self, _: &ModuleProject) {}
+
     async fn open(&self, call: Call, mut open: Open) -> Result<(), Refusal> {
         allowed(open.size)?;
         let project = call.project();
@@ -506,13 +544,7 @@ impl Terminals {
     }
 
     async fn close(&self, call: Call, One { terminal }: One) -> Result<(), Refusal> {
-        let closed = match self.open.lock().unwrap().entry(terminal) {
-            Entry::Occupied(found) if found.get().project() == call.project().id() => {
-                Some(found.remove())
-            }
-            _ => None,
-        };
-        if let Some(closed) = closed {
+        if let Some(closed) = taken(&self.open, call.project().id(), terminal) {
             closed.close();
         }
         Ok(())

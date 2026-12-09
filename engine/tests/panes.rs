@@ -1,0 +1,263 @@
+//! A terminal runs while a Pane shows it, on any device, and stops as the
+//! last one leaves, with no window (P1-8): the workspaces say where each
+//! Pane stands, and the terminal hears them. Each road a Pane leaves by
+//! is a case, and a move is none.
+#![cfg(unix)]
+
+use banda_environments::{Local, Recorded};
+use banda_kernel::{
+    Call, Caller, CommandId, DeviceId, Kernel, Kind, Module, Participant, PersonId, ProjectId,
+    Refusal, Right, Scope,
+};
+use banda_terminal::Terminals;
+use banda_terminal::model::TerminalId;
+use banda_workspaces::Workspaces;
+use serde_json::{Value, json};
+use std::sync::Arc;
+use std::time::Duration;
+
+/// The network, as much of it as the workspaces hear: `removed` says in
+/// the machine's log that the device it names was removed.
+struct Network;
+
+#[async_trait::async_trait]
+impl Module for Network {
+    fn name(&self) -> &'static str {
+        "network"
+    }
+
+    fn scope(&self) -> Scope {
+        Scope::Machine
+    }
+
+    fn migrations(&self) -> &'static [&'static str] {
+        &[]
+    }
+
+    fn right(&self, _: &str) -> Option<Right> {
+        Some(Right::Manage)
+    }
+
+    fn kind(&self, _: &str) -> Option<Kind> {
+        Some(Kind::Command)
+    }
+
+    async fn call(&self, call: Call, _: &str, params: Value) -> Result<Value, Refusal> {
+        let by = call.participant();
+        call.command(move |tx| {
+            tx.emit("removed", 1, params["device"].as_str(), by, &Value::Null)?;
+            Ok(Value::Null)
+        })
+        .await
+    }
+}
+
+/// A machine with the terminals and the workspaces, and one Project.
+struct Machine {
+    kernel: Arc<Kernel>,
+    owner: PersonId,
+    project: ProjectId,
+    _root: tempfile::TempDir,
+}
+
+impl Machine {
+    async fn new() -> Machine {
+        let root = tempfile::tempdir().unwrap();
+        let owner = PersonId::new();
+        let kernel = Kernel::builder(
+            root.path().join("projects"),
+            root.path().join("data"),
+            owner,
+        )
+        .machine(root.path().join("state/machine"))
+        .environment(Recorded::new(Local))
+        .module(Terminals::new())
+        .module(Workspaces::new())
+        .module(Network)
+        .open()
+        .await
+        .unwrap();
+        let person = Participant::Person(owner);
+        let made = kernel.call(
+            person,
+            "projects.create",
+            None,
+            Some(CommandId::new()),
+            json!({ "name": "Work" }),
+        );
+        let project = serde_json::from_value(made.await.unwrap()["id"].clone()).unwrap();
+        Machine {
+            kernel,
+            owner,
+            project,
+            _root: root,
+        }
+    }
+
+    /// The Person, on `device`; with none, on this machine's own window.
+    fn caller(&self, device: Option<DeviceId>) -> Caller {
+        let person = Caller::from(Participant::Person(self.owner));
+        match device {
+            Some(device) => person.on(device),
+            None => person,
+        }
+    }
+
+    async fn call(
+        &self,
+        device: Option<DeviceId>,
+        method: &str,
+        project: Option<ProjectId>,
+        params: Value,
+    ) -> Value {
+        let caller = self.caller(device);
+        let answer = self
+            .kernel
+            .answer(caller, method, project, Some(CommandId::new()), params);
+        answer.await.unwrap().value
+    }
+
+    /// A terminal of the Project, running a shell that waits.
+    async fn terminal(&self) -> TerminalId {
+        let terminal = TerminalId::new();
+        let open = json!({
+            "terminal": terminal, "program": "sh", "args": ["-c", "sleep 600"],
+            "size": { "cols": 80, "rows": 24 },
+        });
+        self.call(None, "terminal.open", Some(self.project), open)
+            .await;
+        terminal
+    }
+
+    /// Places a Pane of `terminal` in the arrangement of `device`.
+    async fn show(&self, device: Option<DeviceId>, terminal: TerminalId) -> Value {
+        let pane = json!({ "project": self.project, "kind": "terminal.terminal",
+            "args": { "terminal": terminal } });
+        self.call(device, "workspaces.open", None, pane).await["pane"].clone()
+    }
+
+    /// Whether `terminal` still runs.
+    async fn runs(&self, terminal: TerminalId) -> bool {
+        let person = Participant::Person(self.owner);
+        let seen = self.kernel.call(
+            person,
+            "terminal.seen",
+            Some(self.project),
+            None,
+            json!({ "terminal": terminal }),
+        );
+        seen.await.is_ok()
+    }
+
+    /// Waits until `terminal` stops, or says it did not.
+    async fn stops(&self, terminal: TerminalId) {
+        for _ in 0..200 {
+            if !self.runs(terminal).await {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+        panic!("the terminal still runs");
+    }
+
+    /// Waits a moment for what the terminal hears, then says it runs.
+    async fn still_runs(&self, terminal: TerminalId) {
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert!(self.runs(terminal).await, "the terminal stopped");
+    }
+}
+
+#[tokio::test]
+async fn two_panes_on_one_shell_on_two_devices_keep_it_until_the_last_closes() {
+    let machine = Machine::new().await;
+    let (mac, tab) = (Some(DeviceId::new()), Some(DeviceId::new()));
+    let terminal = machine.terminal().await;
+    let on_mac = machine.show(mac, terminal).await;
+    let on_tab = machine.show(tab, terminal).await;
+
+    machine
+        .call(mac, "workspaces.close", None, json!({ "pane": on_mac }))
+        .await;
+    machine.still_runs(terminal).await;
+    machine
+        .call(tab, "workspaces.close", None, json!({ "pane": on_tab }))
+        .await;
+    machine.stops(terminal).await;
+}
+
+#[tokio::test]
+async fn a_move_and_a_set_aside_keep_it_and_new_args_let_the_old_one_go() {
+    let machine = Machine::new().await;
+    let terminal = machine.terminal().await;
+    let pane = machine.show(None, terminal).await;
+
+    // A move keeps the Pane.
+    let place = json!({ "pane": pane, "place": { "to": "workspace", "index": 0 } });
+    machine
+        .call(None, "workspaces.move_pane", None, place)
+        .await;
+    machine.still_runs(terminal).await;
+
+    // Set aside, the Pane comes back: it never left.
+    machine
+        .call(None, "workspaces.set_aside", None, json!({}))
+        .await;
+    machine.still_runs(terminal).await;
+    machine
+        .call(None, "workspaces.bring_back", None, json!({}))
+        .await;
+    machine.still_runs(terminal).await;
+
+    // New args that show the same shell, as a line typed: it stays.
+    let args = json!({ "pane": pane, "args": { "terminal": terminal, "line": "ls" } });
+    machine.call(None, "workspaces.update", None, args).await;
+    machine.still_runs(terminal).await;
+
+    // The same Pane on another shell: the first has no Pane any more.
+    let other = machine.terminal().await;
+    let args = json!({ "pane": pane, "args": { "terminal": other } });
+    machine.call(None, "workspaces.update", None, args).await;
+    machine.stops(terminal).await;
+    machine.still_runs(other).await;
+}
+
+#[tokio::test]
+async fn a_device_removed_takes_its_panes_and_a_shell_no_pane_showed_runs_on() {
+    let machine = Machine::new().await;
+    let tab = DeviceId::new();
+    let shown = machine.terminal().await;
+    let alone = machine.terminal().await;
+    machine.show(Some(tab), shown).await;
+
+    machine
+        .call(None, "network.removed", None, json!({ "device": tab }))
+        .await;
+    machine.stops(shown).await;
+    // One opened from the CLI, which no Pane ever showed, is not touched.
+    machine.still_runs(alone).await;
+}
+
+#[tokio::test]
+async fn a_task_deleted_closes_its_thread_s_pane_and_a_terminal_its_group_shows_runs_on() {
+    let machine = Machine::new().await;
+    let terminal = machine.terminal().await;
+    let thread = json!({ "project": machine.project, "kind": "agents.thread",
+        "args": { "thread": TerminalId::new() }, "grouped": true });
+    let thread = machine.call(None, "workspaces.open", None, thread).await["pane"].clone();
+    let shell = json!({ "project": machine.project, "kind": "terminal.terminal",
+        "args": { "terminal": terminal }, "place": { "to": "group", "pane": thread } });
+    let shell = machine.call(None, "workspaces.open", None, shell).await["pane"].clone();
+
+    // A Task deleted puts away the Panes that show it (`pane.put-away`):
+    // its Thread's, and not the terminal beside it in its Group, which
+    // still shows its shell.
+    machine
+        .call(None, "workspaces.close", None, json!({ "pane": thread }))
+        .await;
+    machine.still_runs(terminal).await;
+    // Its Person closes that Pane too, and the shell stops.
+    machine
+        .call(None, "workspaces.close", None, json!({ "pane": shell }))
+        .await;
+    machine.stops(terminal).await;
+}

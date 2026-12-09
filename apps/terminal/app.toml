@@ -10,6 +10,13 @@ api = 1
 from-banda = true
 settings = ["terminal.toml"]
 
-# What it needs of Banda (ADR 0082, decision 2): it hears no other part,
-# and the rest it could declare here is not built yet.
+# What it needs of Banda (ADR 0082, decision 2): the facts of other parts
+# it hears, each listener by its name. The rest it could declare here is
+# not built yet.
 [needs]
+
+# Where each Pane stands in each device's arrangement on this machine: a
+# terminal no Pane shows any more stops (P1-8).
+[needs.listens.panes]
+from = "workspaces"
+kinds = ["pane.shown", "pane.left"]

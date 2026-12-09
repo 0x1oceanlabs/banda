@@ -66,6 +66,7 @@
 //! crate keeps the arrangement, reads `tiling.toml` and holds the Agents
 //! behind their walls.
 
+mod stood;
 pub mod tiling;
 
 pub use banda_tiling::agent::{AgentPane, shows_only};
@@ -74,8 +75,8 @@ pub use banda_tiling::model;
 use banda_tiling::{commands, placing};
 
 use banda_kernel::{
-    AgentId, Call, DeviceId, Error, Kind, Listener, Module, ModuleProject, Nothing, Participant,
-    ProjectId, Reach, Refusal, Right, Scope, Tool, Tx, Wall,
+    AgentId, Call, DeviceId, Error, Kind, Module, ModuleProject, Nothing, Participant, ProjectId,
+    Reach, Refusal, Right, Scope, Tool, Tx, Wall,
 };
 pub use commands::{
     Arrange, Fill, Follow, Followed, Height, Maximize, MoveColumn, MovePane, MoveWorkspace,
@@ -860,7 +861,7 @@ impl Module for Workspaces {
             })
             .await?;
         let heard = project.listen(REMOVED, project.hears(REMOVED)?).await?;
-        tokio::spawn(forget(heard));
+        tokio::spawn(stood::forget(heard));
         Ok(())
     }
 
@@ -1542,43 +1543,7 @@ impl Workspaces {
     }
 }
 
-/// Lets go of what is kept for each device removed, as the devices say it
-/// (ADR 0127, decision 3): its arrangement, with its Undo and what is set
-/// aside, and what it placed through. Each once, acked in the change
-/// that lets go. This machine's own window's is kept under no device's
-/// ID, so it never goes; and no event says it, as no page is left to
-/// follow a removed device's.
-async fn forget(mut heard: Listener) {
-    loop {
-        let removed = match heard.next().await {
-            Ok(Some(removed)) => removed,
-            Ok(None) => return,
-            Err(error) => {
-                tracing::warn!(%error, "the workspaces stopped hearing the devices removed");
-                return;
-            }
-        };
-        let Some(project) = heard.project() else {
-            return;
-        };
-        let ack = heard.ack(&removed);
-        let device =
-            (removed.subject.as_deref()).and_then(|device| device.parse::<DeviceId>().ok());
-        let gone = project.write(move |tx| {
-            if let Some(device) = device {
-                let row = Whose(Some(device)).row();
-                for kept in ["workspaces_arrangements", "workspaces_placed"] {
-                    let gone = format!("DELETE FROM {kept} WHERE device = ?1");
-                    tx.sql().execute(&gone, [&row])?;
-                }
-            }
-            tx.ack(&ack)
-        });
-        if let Err(error) = gone.await {
-            tracing::warn!(%error, "a removed device's arrangement was not let go");
-        }
-    }
-}
+pub use stood::{LEFT, SHOWN};
 
 /// The wall and the Agent of a call to an Agent's tool.
 fn walled(call: &Call) -> Result<(Wall, AgentId), Refusal> {
@@ -1676,9 +1641,10 @@ impl Workspaces {
         call.command(move |tx| {
             let before = begun(tx, whose)?;
             changing.seed.unused(&before)?;
+            let aside = load_aside(tx.sql(), whose)?;
             let mut list = before.clone();
             let answer = how(&mut list, tx, &changing.seed)?;
-            changing.keep(tx, whose, &before, list)?;
+            changing.keep(tx, whose, (&before, &aside), list)?;
             Ok(answer)
         })
         .await
@@ -1717,7 +1683,7 @@ impl Changing {
         &self,
         tx: &mut Tx<'_>,
         whose: Whose,
-        before: &Arrangement,
+        (before, aside): (&Arrangement, &Arrangement),
         list: Arrangement,
     ) -> Result<(), Error> {
         if list == *before {
@@ -1726,6 +1692,16 @@ impl Changing {
         tx.sql().execute(
             "UPDATE workspaces_arrangements SET workspaces = ?2 WHERE device = ?1",
             [whose.row(), serde_json::to_string(&list)?],
+        )?;
+        // Where each Pane stands after the change, said before it, so the
+        // change is the last event its command is answered at (P1-8).
+        let aside_now = load_aside(tx.sql(), whose)?;
+        stood::say(
+            tx,
+            whose.0,
+            self.author,
+            [before, aside],
+            [&list, &aside_now],
         )?;
         let change = match self.say {
             Say::Args(pane) => Change::Args {
@@ -1738,7 +1714,7 @@ impl Changing {
             },
             Say::Whole => Change::Whole { workspaces: list },
             Say::Aside => Change::Aside {
-                aside: Aside::of(&load_aside(tx.sql(), whose)?),
+                aside: Aside::of(&aside_now),
                 workspaces: list,
             },
         };
@@ -1768,7 +1744,8 @@ impl Changing {
             let unused = self.seed.unused(before);
             let answer = unused.and_then(|()| how(&mut list, &self.seed));
             if answer.is_ok() {
-                self.keep(tx, *whose, before, list)?;
+                let aside = load_aside(tx.sql(), *whose)?;
+                self.keep(tx, *whose, (before, &aside), list)?;
             }
             answers.push(answer);
         }
