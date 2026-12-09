@@ -1292,7 +1292,8 @@ fn through_the_engine(method: &str, params: Value) -> Option<ExitCode> {
 }
 
 /// `banda settings`: no engine, only the files (ADR 0016); but a change
-/// under an Agent's pass, which its engine makes.
+/// under an Agent's pass, which its engine makes: by the settings
+/// module's old names, which an engine of another build knows too.
 fn settings(what: SettingsCommand) -> ExitCode {
     let asked = match &what {
         SettingsCommand::Set { file, key, value } => Some((

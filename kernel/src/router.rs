@@ -689,19 +689,26 @@ impl Kernel {
         module.stream(call, rest, params).await
     }
 
-    /// The module of `method`, by its name or an id it had before (ADR
-    /// 0085, decision 12), the method without its prefix, and the right
-    /// it needs.
+    /// The module of `method`, by its name, an id it had before or a name
+    /// one of its methods had in another's table (ADR 0085, decision 12),
+    /// the method without its prefix, and the right it needs.
     fn method<'a>(&self, method: &'a str) -> Result<(Arc<dyn Module>, &'a str, Right), Refusal> {
-        let (prefix, rest) = method
-            .split_once('.')
-            .ok_or_else(|| crate::methods::none(method))?;
         let runs = self.runs();
-        let module = (runs.modules.iter())
-            .find(|m| m.name() == prefix || m.was().contains(&prefix))
-            .ok_or_else(|| crate::methods::none(method))?;
-        let right = module
-            .right(rest)
+        let named = method.split_once('.').and_then(|(prefix, rest)| {
+            let module =
+                (runs.modules.iter()).find(|m| m.name() == prefix || m.was().contains(&prefix))?;
+            Some((module, rest, module.right(rest)?))
+        });
+        // Else a name a method had in another's table: only one its module
+        // serves now.
+        let moved = || {
+            (runs.modules.iter()).find_map(|m| {
+                let rest = (m.was_methods().iter()).find_map(|was| method.strip_prefix(was))?;
+                Some((m, rest, m.right(rest)?))
+            })
+        };
+        let (module, rest, right) = named
+            .or_else(moved)
             .ok_or_else(|| crate::methods::none(method))?;
         Ok((module.clone(), rest, right))
     }

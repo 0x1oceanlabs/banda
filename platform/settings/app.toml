@@ -1,0 +1,19 @@
+# The settings module, as it declares itself (ADR 0022). What its code
+# says, its methods, its code declares; this holds the rest.
+id = "settings"
+# Its methods were the keys module's, `keys.settings_set` for `set`, before
+# they were a module's of their own (#2296): they answer by those names
+# too, for a window or a CLI of another build.
+was-methods = ["keys.settings_"]
+kind = "platform"
+name = "Settings"
+about = "Banda's settings files through the engine (ADR 0016): a key set, taken out or renamed as `banda settings set` does it, and what a file says now, for the settings Pane, `banda settings` and an Agent's tools, whose files are read-only behind the fence. It refuses an Agent what only the Person changes (ADR 0083). It reads a machine's own part of each settings file, and says as it changes, for a window of another device (ADR 0106)."
+version = "0.1.0"
+# The major of the App API it is written to (ADR 0062, ADR 0082).
+api = 1
+from-banda = true
+settings = []
+
+# What it needs of Banda (ADR 0082, decision 2): it hears no other part,
+# and the rest it could declare here is not built yet.
+[needs]

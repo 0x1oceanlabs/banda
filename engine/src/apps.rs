@@ -27,7 +27,7 @@ use banda_network::{NetworkModule, Paired};
 use banda_problems::Problems;
 use banda_pulls::Pulls;
 use banda_screen::Screen;
-use banda_settings::Settings;
+use banda_settings::{Settings, SettingsModule};
 use banda_sharing::{Never, Sharing};
 use banda_terminal::Terminals;
 use banda_updates::Updates;
@@ -335,12 +335,17 @@ mod build {
             .with_network(host.devices.clone())
     }
 
-    /// Banda's keys, which an Agent binds for its Person (ADR 0071), and
-    /// the settings an Agent changes through the engine, where the mode a
-    /// Person sets for new Threads is kept as theirs (ADR 0083).
+    /// Banda's keys, which an Agent binds for its Person (ADR 0071).
     pub fn keys(host: &HostContext<'_>) -> KeysModule {
-        let modes = host.places.modes_chosen();
         KeysModule::new(SETTINGS, host.places.config.clone())
+    }
+
+    /// The settings an Agent and a window change through the engine,
+    /// where the mode a Person sets for new Threads is kept as theirs
+    /// (ADR 0083).
+    pub fn settings(host: &HostContext<'_>) -> SettingsModule {
+        let modes = host.places.modes_chosen();
+        SettingsModule::new(SETTINGS, host.places.config.clone())
             .reading(look_places(host.places))
             .tells(std::sync::Arc::new(move |file, key, value| {
                 banda_agents::chosen_modes::chose(&modes, file, key, value)
@@ -514,7 +519,7 @@ pub(crate) fn on_a_test_host<R>(with: impl FnOnce(&HostContext<'_>) -> R) -> R {
 // its parts are held to the list here, and nothing reads them as settings.
 #[cfg(test)]
 #[expect(dead_code)]
-#[path = "../../platform/settings/tests/whole/mod.rs"]
+#[path = "../../platform/settings/engine/tests/whole/mod.rs"]
 mod whole;
 
 #[cfg(test)]
@@ -668,7 +673,7 @@ mod tests {
     /// Cargo keeps a dev-dependency from the code that ships, so this is
     /// no border crossed, and the list only falls. The settings' tests and
     /// the keys' read each part's settings files, the Apps' with them
-    /// (platform/settings/tests/whole).
+    /// (platform/settings/engine/tests/whole).
     const TESTS_TAKE_AN_APP: [(&str, &str); 8] = [
         ("platform/keys/engine", "banda-agents"),
         ("platform/keys/engine", "banda-browser"),
@@ -676,10 +681,10 @@ mod tests {
         ("platform/keys/engine", "banda-terminal"),
         // From the list of what the code that ships takes, which it left
         // (#1798, step 2): its tests read agents.toml as the others'.
-        ("platform/settings", "banda-agents"),
-        ("platform/settings", "banda-browser"),
-        ("platform/settings", "banda-files"),
-        ("platform/settings", "banda-terminal"),
+        ("platform/settings/engine", "banda-agents"),
+        ("platform/settings/engine", "banda-browser"),
+        ("platform/settings/engine", "banda-files"),
+        ("platform/settings/engine", "banda-terminal"),
     ];
 
     /// Each crate of an App's or the platform's with the crates of another
@@ -747,7 +752,7 @@ mod tests {
 
     /// The mode the Person sets for a Harness's new Threads through the
     /// engine, as the settings Pane does, is kept as their choice where
-    /// the agents' part reads it (ADR 0083, F0-3): the keys module, as
+    /// the agents' part reads it (ADR 0083, F0-3): the settings module, as
     /// this engine builds it, tells the agents' part.
     #[test]
     fn a_mode_the_person_sets_through_the_engine_is_kept_as_chosen() {
@@ -767,11 +772,11 @@ mod tests {
                 let kernel =
                     banda_kernel::Kernel::builder(root.join("projects"), root.join("data"), owner)
                         .machine(root.join("machine"))
-                        .module(build::keys(host))
+                        .module(build::settings(host))
                         .open()
                         .await
                         .unwrap();
-                (kernel.call(person, "keys.settings_set", None, None, set))
+                (kernel.call(person, "settings.set", None, None, set))
                     .await
                     .unwrap();
             });
@@ -899,6 +904,11 @@ mod tests {
              type Prefixed<P extends string, M> = {\n  \
              [K in keyof M & string as `${P}.${K}`]: M[K]\n\
              }\n\n\
+             /** A part's methods by the names they had in another's table:\n \
+             * `set` was `keys.settings_set` (`was-methods`). */\n\
+             type Moved<P extends string, M> = {\n  \
+             [K in keyof M & string as `${P}${K}`]: M[K]\n\
+             }\n\n\
              /** Every method of the engine: the kernel's own, then each engine\n \
              * part's, in the list of Apps (ADR 0062, decision 11). */\n\
              export type Methods = ",
@@ -909,7 +919,9 @@ mod tests {
             .iter()
             .flat_map(|(id, ts, _)| {
                 let ids = std::iter::once((*id).to_owned()).chain(crate::modules::was(id));
-                ids.map(move |id| format!("Prefixed<\"{id}\", {ts}>"))
+                let moved = crate::modules::was_methods(id).into_iter();
+                (ids.map(move |id| format!("Prefixed<\"{id}\", {ts}>")))
+                    .chain(moved.map(move |was| format!("Moved<\"{was}\", {ts}>")))
             })
             .collect();
         text.push_str(&prefixed.join(" &\n  "));
@@ -977,6 +989,10 @@ mod tests {
             let (prefix, rest) = name.split_once('.').unwrap();
             for id in std::iter::once(prefix.to_owned()).chain(crate::modules::was(prefix)) {
                 text.push_str(&format!("  \"{id}.{rest}\": \"{does}\",\n"));
+            }
+            // By the names its methods had in another's table too.
+            for was in crate::modules::was_methods(prefix) {
+                text.push_str(&format!("  \"{was}{rest}\": \"{does}\",\n"));
             }
         }
         text.push_str("} as const satisfies { readonly [M in keyof Methods]: Does }\n");

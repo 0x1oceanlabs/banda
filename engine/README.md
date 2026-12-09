@@ -233,8 +233,9 @@ same PR.
   file is (`client/web/src/settings/whose.ts`).
   The machine's part (`machine.toml`, `harnesses.toml`, `sharing.toml`,
   `agents.toml`'s `[start]`, `browser.toml`'s `[agents]`, `files.toml`'s
-  `pinned`) is read through that machine's engine, `keys.settings_read`,
-  and `keys.settings_changed` says as it changes, so a window of another
+  `pinned`) is read through that machine's engine, `settings.read`,
+  and `settings.changed` says as it changes (asked by their old names,
+  `keys.settings_*`, which an engine of another build knows), so a window of another
   device shows that machine's; nothing else of a file leaves its device
   (ADR 0106, decision 7). Settings shows it under "Settings for: This Mac
   / arc", a switch under the crumb in each section with a part of the
@@ -244,7 +245,7 @@ same PR.
   `switches`; ADR 0124). The machine's rows read through
   `useMachineSettings`; a section writes through one door, its rows and
   its Body alike (`writerOf`): a key of the machine's through the engine
-  of the machine shown (`keys.settings_set`), this machine's too, and the
+  of the machine shown (`settings.set`), this machine's too, and the
   rest to this device's files. The section's own Body and Foot take that engine and
   act for that machine through the router, and the rest say "on this
   Mac": so Look into it on arc's Problem starts its Thread on arc, and

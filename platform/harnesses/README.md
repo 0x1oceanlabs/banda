@@ -54,7 +54,7 @@ PR.
   it is offered) and `set_start` (the default and the fallback) are
   commands: the window and `banda account` call them on the engine of the
   machine the Account belongs to. What a Harness runs stays the Person's,
-  written with `keys.settings_set` on that engine.
+  written with `settings.set` on that engine.
 - **The engine runs a sign-in to its end** (ADR 0108, decision 5): as it
   ends the engine lets go of the Harness's processes and writes
   `account_changed`, then says it is done. The window watches it on

@@ -15,34 +15,24 @@
 //! here against what the manifests declare, and the window where the
 //! Person is runs it, asked by the kernel's road. An Agent runs any
 //! action but what acts as the Person.
-//!
-//! A machine's own settings are read through it too ([`read`]), so another
-//! device's window shows them as this machine has them (ADR 0106,
-//! decision 7).
 
-use banda_kernel::{
-    Call, Error, Kind, Module, ModuleProject, Nothing, Participant, Refusal, Right, Scope, Stream,
-    Tool,
-};
+use banda_kernel::{Call, Kind, Module, Participant, Refusal, Right, Scope, Stream, Tool};
 use banda_look::Problem;
 use banda_look::keys::{self as look, Args, Keys, Mod, NONE};
 use banda_settings::Settings;
+use banda_settings::module::refused;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::watch;
 use ts_rs::TS;
 
-pub mod read;
 // Banda's settings whole, for the tests: the settings' own list.
 #[cfg(test)]
-#[path = "../../../settings/tests/whole/mod.rs"]
+#[path = "../../../settings/engine/tests/whole/mod.rs"]
 mod whole;
-use read::{ReadSetting, SettingsRead};
 
 /// The file the Person's keys are in.
 const FILE: &str = "keys.toml";
@@ -339,59 +329,6 @@ fn may_act(settings: Settings, by: Participant, act: &Act) -> Result<(String, St
     Ok((action.id.clone(), action.title.clone()))
 }
 
-/// A key of a settings file to set, as `banda settings set` takes it.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS, JsonSchema)]
-#[ts(export, export_to = "keys/")]
-pub struct SetSetting {
-    /// The file's name, as `look.toml`.
-    pub file: String,
-    /// The key, dotted, as `tile.border`.
-    pub key: String,
-    /// A TOML value, or else the text as a string.
-    pub value: String,
-}
-
-/// A key of a settings file to take out, so its default is back.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS, JsonSchema)]
-#[ts(export, export_to = "keys/")]
-pub struct ResetSetting {
-    pub file: String,
-    pub key: String,
-}
-
-/// A settings file to read, or one key or table of it.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS, JsonSchema)]
-#[ts(export, export_to = "keys/")]
-pub struct GetSetting {
-    /// The file's name, as `look.toml`.
-    pub file: String,
-    /// A key, dotted as `sound.volume`, or a table, as `sound`; none for
-    /// every key of the file.
-    #[ts(optional)]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub key: Option<String>,
-}
-
-/// A key of a settings file to name otherwise, its value kept.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS, JsonSchema)]
-#[ts(export, export_to = "keys/")]
-pub struct RenameSetting {
-    pub file: String,
-    pub key: String,
-    pub to: String,
-}
-
-/// Whether `by` may change `key` of the file `name` as `why` says, which
-/// says why only the Person may (ADR 0083): the Person changes any key.
-fn may_change(by: Participant, name: &str, key: &str, why: Option<&str>) -> Result<(), Refusal> {
-    match (by, why) {
-        (Participant::Agent(_), Some(why)) => {
-            Err(Refusal::forbidden(format!("{name}: {key}: {why}")))
-        }
-        _ => Ok(()),
-    }
-}
-
 /// Frees `key` in its scope's table, so it goes to the Pane.
 pub fn free(settings: Settings, config: &Path, key: &Key) -> Result<String, Vec<Problem>> {
     let text = named(config, &key.key)?;
@@ -499,72 +436,16 @@ fn title_of(settings: Settings, id: &str) -> String {
         .map_or_else(|| id.to_owned(), |(_, action)| action.title.clone())
 }
 
-/// What a part does as the Person changes a key of a settings file
-/// through the engine, as the settings Pane does: the file's name, the key
-/// and the value it is set to, or none as it is taken out. A key renamed
-/// is taken out under either name. An Agent's change never comes here.
-pub type Chose = Arc<dyn Fn(&str, &str, Option<&str>) -> std::io::Result<()> + Send + Sync>;
-
 /// The keys module, over the Person's config folder.
 pub struct KeysModule {
     /// Banda's settings, over the parts the engine hands them.
     settings: Settings,
     config: PathBuf,
-    /// Where the look is read from, as the window reads it: the config
-    /// folder, and the theme and the desktop a value may come from.
-    places: banda_look::Places,
-    /// What hears each change the Person makes of a setting through the
-    /// engine; none in a test that gives none.
-    chose: Option<Chose>,
-    /// Says something in the config folder changed: by a set at once, and
-    /// by hand once the module watches it.
-    heard: Arc<watch::Sender<()>>,
 }
 
 impl KeysModule {
     pub fn new(settings: Settings, config: PathBuf) -> Self {
-        KeysModule {
-            settings,
-            places: banda_look::Places::at(&config),
-            config,
-            chose: None,
-            heard: Arc::new(watch::Sender::new(())),
-        }
-    }
-
-    /// Reads the look from `places`, as the window does, where it reads
-    /// it only from the config folder.
-    pub fn reading(self, places: banda_look::Places) -> Self {
-        KeysModule { places, ..self }
-    }
-
-    /// Tells `chose` each change the Person makes of a setting through
-    /// `settings_set`, `settings_reset` and `settings_rename`: the agents'
-    /// part keeps so the mode they choose for a Harness's new Threads (ADR
-    /// 0083, F0-3).
-    pub fn tells(self, chose: Chose) -> Self {
-        KeysModule {
-            chose: Some(chose),
-            ..self
-        }
-    }
-
-    /// Tells a change `by` the Person, as `tell` says it to what hears
-    /// them; an Agent's change is no choice of the Person's, and is told to
-    /// none (`only_the_person`).
-    fn tell(
-        &self,
-        by: Participant,
-        tell: impl FnOnce(&Chose) -> std::io::Result<()>,
-    ) -> Result<(), Refusal> {
-        match (by, &self.chose) {
-            (Participant::Person(_), Some(chose)) => tell(chose).map_err(|error| {
-                Refusal::invalid(format!(
-                    "The file changed, but what follows your choice of it did not: {error}"
-                ))
-            }),
-            _ => Ok(()),
-        }
+        KeysModule { settings, config }
     }
 
     async fn list(&self, _: Call, find: Find) -> Result<Vec<Listed>, Refusal> {
@@ -595,71 +476,6 @@ impl KeysModule {
     async fn set_mod(&self, _: Call, set: SetMod) -> Result<String, Refusal> {
         set_mod(self.settings, &self.config, &set).map_err(refused)
     }
-
-    async fn settings_set(&self, call: Call, set: SetSetting) -> Result<String, Refusal> {
-        let SetSetting { file, key, value } = set;
-        let why = self.settings.only_the_person(&file, &key, Some(&value));
-        may_change(call.participant(), &file, &key, why)?;
-        self.settings
-            .set(&self.config, &file, &key, &value)
-            .map_err(refused)?;
-        self.heard.send_replace(());
-        self.tell(call.participant(), |chose| chose(&file, &key, Some(&value)))?;
-        Ok(format!("{key} is {value} in {file} now"))
-    }
-
-    async fn settings_reset(&self, call: Call, reset: ResetSetting) -> Result<String, Refusal> {
-        let ResetSetting { file, key } = reset;
-        let why = self.settings.only_the_person(&file, &key, None);
-        may_change(call.participant(), &file, &key, why)?;
-        self.settings
-            .reset(&self.config, &file, &key)
-            .map_err(refused)?;
-        self.heard.send_replace(());
-        self.tell(call.participant(), |chose| chose(&file, &key, None))?;
-        Ok(format!("{key} is as Banda has it in {file} now"))
-    }
-
-    async fn settings_rename(&self, call: Call, rename: RenameSetting) -> Result<String, Refusal> {
-        let RenameSetting { file, key, to } = rename;
-        let why = self.settings.only_the_person_renames(&file, &key, &to);
-        may_change(call.participant(), &file, &key, why)?;
-        self.settings
-            .rename(&self.config, &file, &key, &to)
-            .map_err(refused)?;
-        self.heard.send_replace(());
-        self.tell(call.participant(), |chose| {
-            banda_settings::chose_renamed(chose.as_ref(), &file, &key, &to)
-        })?;
-        Ok(format!("{key} is {to} in {file} now"))
-    }
-
-    async fn settings_get(&self, _: Call, get: GetSetting) -> Result<String, Refusal> {
-        let settings = self.settings;
-        let places = self.places.clone();
-        tokio::task::spawn_blocking(move || settings.get(&places, &get.file, get.key.as_deref()))
-            .await
-            .map_err(|error| Refusal::invalid(error.to_string()))?
-            .map_err(Refusal::invalid)
-    }
-
-    async fn settings_read(&self, _: Call, ask: ReadSetting) -> Result<SettingsRead, Refusal> {
-        read::read(self.settings, &self.config, &ask.file)
-    }
-
-    async fn settings_changed(&self, _: Call, _: Nothing) -> Result<Stream, Refusal> {
-        Ok(read::follow(
-            self.settings,
-            self.config.clone(),
-            self.heard.subscribe(),
-        ))
-    }
-}
-
-/// A refusal of a change, with what was wrong, line by line.
-fn refused(problems: Vec<Problem>) -> Refusal {
-    let said: Vec<String> = problems.iter().map(ToString::to_string).collect();
-    Refusal::invalid(said.join("\n"))
 }
 
 banda_kernel::methods! {
@@ -702,41 +518,6 @@ banda_kernel::methods! {
         /// one or two of Alt, Ctrl and Super, as `Ctrl+Alt` where the
         /// desktop holds Alt. It moves the Person's lines with it.
         call set_mod(SetMod) -> String, Write, tool "keys_mod", seldom;
-        /// Sets a key of one of Banda's settings files, as `banda settings
-        /// set` does (and does through this under your pass: behind the
-        /// fence the files are read-only). It refuses what only your
-        /// Person changes, as each file says, with the reason: give them
-        /// the line then. Keys are bound with `keys_bind`. Tell your Person
-        /// what changed.
-        call settings_set(SetSetting) -> String, Write, tool "settings_set", seldom;
-        /// Takes a key of a settings file out, as `banda settings reset`
-        /// does, with `settings_set`'s refusals.
-        call settings_reset(ResetSetting) -> String, Write, tool "settings_reset", seldom;
-        /// Names a key of a settings file otherwise, in its table, as
-        /// `banda settings rename` does, with `settings_set`'s refusals for
-        /// the key and for what it becomes.
-        call settings_rename(RenameSetting) -> String, Write, tool "settings_rename", seldom;
-        /// What one of Banda's settings files says now, as `banda settings
-        /// get` does: each key a line, `sound.volume = 0.6  # your file,
-        /// line 3`, its value as the window has it and where that comes
-        /// from (your file, the theme, or Banda's own), then what is wrong
-        /// in the file. With `key`, that key or the keys of that table,
-        /// or that it has no value now; without, a file Banda only checks, as harnesses.toml, comes as
-        /// it is written, its Harnesses with it. Read before
-        /// `settings_set`, and tell your Person what it was.
-        call settings_get(GetSetting) -> String, Read, tool "settings_get", seldom;
-        /// This machine's part of one of Banda's settings files, as a
-        /// window of another device shows it: where the file is on this
-        /// machine, its keys with their values and where they come from,
-        /// the file as the look resolves it, what is wrong at those keys,
-        /// and a `rev` that changes only as they read otherwise. A file
-        /// that holds nothing of the machine's own is refused, as each
-        /// window reads its own copy of it.
-        call settings_read(ReadSetting) -> SettingsRead, Read;
-        /// Each settings file with a part that is this machine's own, with
-        /// its `rev`: first as each is now, then each again as its part
-        /// reads otherwise, changed by hand or by `settings_set`.
-        stream settings_changed(Nothing) -> read::SettingChanged, Read;
     }
 }
 
@@ -764,40 +545,6 @@ impl Module for KeysModule {
 
     fn tools(&self) -> Vec<Tool> {
         Self::method_tools(self.name())
-    }
-
-    /// Follows the config folder, so `settings_changed` hears a change by
-    /// hand at once, as the one a set makes.
-    async fn opened(&self, project: ModuleProject) -> Result<(), Error> {
-        let config = self.config.clone();
-        // Made, so a file written there later is heard.
-        if let Err(error) = std::fs::create_dir_all(&config) {
-            tracing::warn!(%error, "the config folder was not made: its settings are not followed");
-        }
-        // Resolved, as the system names what changed by the real path.
-        let config = dunce::canonicalize(&config).unwrap_or(config);
-        let mut watch = match project.watch([config]) {
-            Ok(watch) => watch,
-            Err(error) => {
-                tracing::warn!(%error, "the machine's settings are not followed as they are changed by hand");
-                return Ok(());
-            }
-        };
-        if let [folder, ..] = watch.limited() {
-            tracing::warn!(
-                folder = %folder.display(),
-                "the system had no watch left for the config folder, so the machine's \
-                 settings are not followed as they are changed by hand: raise inotify's \
-                 max_user_watches"
-            );
-        }
-        let heard = self.heard.clone();
-        tokio::spawn(async move {
-            while watch.next().await.is_some() {
-                heard.send_replace(());
-            }
-        });
-        Ok(())
     }
 
     async fn call(&self, call: Call, method: &str, params: Value) -> Result<Value, Refusal> {
@@ -1075,26 +822,6 @@ mod tests {
             action: action.to_owned(),
             args: args.as_object().cloned(),
         }
-    }
-
-    /// What each file says only the Person changes, the settings' door
-    /// refuses an Agent: keys.toml's lines, which `keys_bind` binds, too.
-    #[test]
-    fn only_the_person_writes_what_a_file_says_through_the_settings() {
-        let person = Participant::Person(PersonId::new());
-        let agent = Participant::Agent(AgentId::new());
-        for (file, key, value) in [
-            (FILE, "binds.\"Alt+M\"", Some("\"column.maximize\"")),
-            ("sharing.toml", "problems", Some("true")),
-            ("machine.toml", "name", Some("\"m1pro\"")),
-            ("harnesses.toml", "harness.claude.command", Some("\"sh\"")),
-        ] {
-            let why = WHOLE.only_the_person(file, key, value);
-            assert!(may_change(agent, file, key, why).is_err(), "{file} {key}");
-            assert!(may_change(person, file, key, why).is_ok(), "{file} {key}");
-        }
-        let why = WHOLE.only_the_person("look.toml", "tile.border", Some("2"));
-        assert!(may_change(agent, "look.toml", "tile.border", why).is_ok());
     }
 
     #[test]

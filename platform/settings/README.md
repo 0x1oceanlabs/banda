@@ -1,6 +1,6 @@
 # Settings
 
-`platform/settings`, a part of the platform. Banda's settings files, each
+`platform/settings`, a module of the platform. Banda's settings files, each
 described once (ADR 0016, decision 4): a file's keys are Rust structs with
 a doc comment on each, and they derive the file's parser and its JSON
 Schema. The settings Pane draws its rows from the schema, the skill shows
@@ -10,19 +10,23 @@ one list of Apps (ADR 0062), as `Settings`.
 
 ## Where things are
 
-- **`src/lib.rs`**, `Settings`: every file the engine reads (`files`), the
+- **`engine/`**, its part in the engine, the crate `banda-settings`. Its
+  `methods!` table, in `engine/src/module.rs`, is its contract.
+- **`app.toml`**, what no code says ([how a module declares
+  itself](../../apps/README.md)).
+- **`engine/src/lib.rs`**, `Settings`: every file the engine reads (`files`), the
   look resolved over them (`look`, `look_with`), and the schemas written
   for editors.
-- **`src/get.rs`**, what a file says now, key by key and where each value
+- **`engine/src/get.rs`**, what a file says now, key by key and where each value
   comes from (ADR 0149, decision 5): `banda settings get` and an Agent's
   `settings_get`. It resolves the one file it prints.
-- **`src/write.rs`**, the one writer of the files (ADR 0016, decision 5):
+- **`engine/src/write.rs`**, the one writer of the files (ADR 0016, decision 5):
   it changes one key and leaves every other line, comment and blank as it
   was, and writes nothing the file's own check would refuse.
-- **`src/person.rs`**, what only the Person changes (ADR 0083). Each file
+- **`engine/src/person.rs`**, what only the Person changes (ADR 0083). Each file
   says which of its keys (`SettingsFile::only_the_person`), and the writer
   refuses an Agent with the file's reason.
-- **`src/accounts.rs`**, the settings text that Accounts keep. Their policy
+- **`engine/src/accounts.rs`**, the settings text that Accounts keep. Their policy
   is `banda_harnesses::accounts`'s.
 
 A file is a `SettingsFile` of `banda_look`: its name, its schema, whose
@@ -32,10 +36,25 @@ Person changes is marked `x-person` and is a row in Settings; the rest of
 the file is found by the search and counted in the section's foot (ADR
 0149).
 
-The calls that read and write the settings, `settings_get`, `settings_set`,
-`settings_reset`, `settings_rename`, `settings_read` and
-`settings_changed`, are the `keys` module's for now
-([`platform/keys`](../keys/README.md)); they call this crate.
+## Its methods
+
+`settings.set`, `settings.reset` and `settings.rename` change a key through
+the one writer, for the settings Pane, `banda settings` and an Agent, whose
+files are read-only behind the fence; what only the Person changes is
+refused an Agent with the file's reason (ADR 0083), and a change the Person
+makes is told to what follows it, as the mode for a Harness's new Threads.
+`settings.get` says what a file says now, key by key and from where, as
+`banda settings get` does (ADR 0149). `settings.read` and `settings.changed`
+read a machine's own part of each file, and say as it changes, for a
+window of another device (`engine/src/read.rs`, ADR 0106). An Agent has
+them as `settings_set`, `settings_get` and the rest, seldom (ADR 0173).
+
+They were the keys module's, `keys.settings_set` for `settings.set`, and
+answer by those names too (`was-methods` in `app.toml`), so a window or a
+CLI of another build still finds them. What asks another build than its
+own still asks by them: the window and `banda settings`. The commands by
+the tools' names (`banda settings_set`) ask by the new ones, as every
+command of a tool does.
 
 ## Checks
 
@@ -47,8 +66,10 @@ The calls that read and write the settings, `settings_get`, `settings_set`,
   section, and every key a section names is a real key.
 - `sdk/contract/src/look.test.ts`: the TypeScript defaults of the files
   the window reads before the look comes are the Rust ones.
-- The keys module's tests: what only the Person changes is refused for an
-  Agent, file by file.
+- `engine/src/module.rs`'s and `engine/tests/methods.rs`'s tests: what
+  only the Person changes is refused for an Agent, file by file, the
+  Person's changes are told, and a machine's part is read and followed,
+  by the old names too.
 
 ## Its decisions
 
@@ -57,6 +78,7 @@ The calls that read and write the settings, `settings_get`, `settings_set`,
 - [ADR 0016](../../docs/adr/0016-settings-is-a-window-that-edits-the-files.md): Settings is a Pane that edits the files
 - [ADR 0083](../../docs/adr/0083-banda-keeps-its-own-state-out-of-an-agents-reach-and-only-the-persons-gesture-acts-as-the-person.md): Banda keeps its own state out of an Agent's reach, and only the Person's gesture acts as the Person
 - [ADR 0101](../../docs/adr/0101-machines-are-peers-and-there-is-no-home-host.md): Machines are peers, and there is no home host
+- [ADR 0106](../../docs/adr/0106-another-machine-s-panes-run-on-its-engine-and-this-device-only-draws-them.md): Another machine's Panes run on its engine, and this device only draws them
 - [ADR 0149](../../docs/adr/0149-settings-show-what-a-person-changes-and-the-files-keep-the-rest.md): Settings show what a Person changes, and the files keep the rest
 
 [The architecture](../../docs/architecture.md#modules) is the map this page

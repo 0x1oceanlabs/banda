@@ -471,8 +471,10 @@ mod tests {
                 else {
                     return false;
                 };
-                rest == method
-                    && (id == now || crate::modules::was(now).iter().any(|was| was == id))
+                let moved = crate::modules::was_methods(now);
+                (rest == method
+                    && (id == now || crate::modules::was(now).iter().any(|was| was == id)))
+                    || moved.iter().any(|was| said == format!("{was}{method}"))
             };
             let mut named: Vec<&str> = (text.split('"').skip(1).step_by(2))
                 .filter(|said| known.iter().any(|known| is(said, &known.method)))

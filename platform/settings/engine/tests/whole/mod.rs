@@ -13,64 +13,68 @@ pub const PARTS: &[Part] = &[
     Part {
         id: "agents",
         files: &banda_agents::SETTINGS,
-        window: Some(include_str!("../../../../apps/agents/window.json")),
+        window: Some(include_str!("../../../../../apps/agents/window.json")),
     },
     Part {
         id: "terminal",
         files: &banda_terminal::SETTINGS,
-        window: Some(include_str!("../../../../apps/terminal/window.json")),
+        window: Some(include_str!("../../../../../apps/terminal/window.json")),
     },
     Part {
         id: "browser",
         files: &banda_browser::SETTINGS,
-        window: Some(include_str!("../../../../apps/browser/window.json")),
+        window: Some(include_str!("../../../../../apps/browser/window.json")),
     },
     Part {
         id: "git",
         files: &[],
-        window: Some(include_str!("../../../../apps/git/window.json")),
+        window: Some(include_str!("../../../../../apps/git/window.json")),
     },
     Part {
         id: "files",
         files: &banda_files::SETTINGS,
-        window: Some(include_str!("../../../../apps/files/window.json")),
+        window: Some(include_str!("../../../../../apps/files/window.json")),
     },
     Part {
         id: "pulls",
         files: &[],
-        window: Some(include_str!("../../../../apps/pulls/window.json")),
+        window: Some(include_str!("../../../../../apps/pulls/window.json")),
     },
     Part {
         id: "harnesses",
         files: &banda_harnesses::SETTINGS,
-        window: Some(include_str!("../../../../platform/harnesses/window.json")),
+        window: Some(include_str!(
+            "../../../../../platform/harnesses/window.json"
+        )),
     },
     Part {
         id: "notifications",
         files: &[],
         window: Some(include_str!(
-            "../../../../platform/notifications/window.json"
+            "../../../../../platform/notifications/window.json"
         )),
     },
     Part {
         id: "clock",
         files: &[],
-        window: Some(include_str!("../../../../apps/clock/window.json")),
+        window: Some(include_str!("../../../../../apps/clock/window.json")),
     },
     Part {
         id: "workspaces",
         files: &banda_workspaces::SETTINGS,
-        window: Some(include_str!("../../../../platform/workspaces/window.json")),
+        window: Some(include_str!(
+            "../../../../../platform/workspaces/window.json"
+        )),
     },
     Part {
         id: "apps",
         files: &[],
-        window: Some(include_str!("../../../../platform/apps/window.json")),
+        window: Some(include_str!("../../../../../platform/apps/window.json")),
     },
     Part {
         id: "window",
         files: &[],
-        window: Some(include_str!("../../../../client/web/window.json")),
+        window: Some(include_str!("../../../../../client/web/window.json")),
     },
     Part {
         id: "machines",

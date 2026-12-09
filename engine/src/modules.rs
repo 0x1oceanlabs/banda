@@ -62,6 +62,13 @@ struct Manifest {
     /// (`Module::was`), and the tests hold the two alike.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     was: Vec<String>,
+    /// The names its methods had in another part's table, each the start
+    /// of an old name, which the method's own name ends: `keys.settings_`
+    /// for `set` that was `keys.settings_set`. Its methods answer by those
+    /// too; its engine part tells the kernel them (`Module::was_methods`),
+    /// and the tests hold the two alike.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    was_methods: Vec<String>,
     /// What it needs of Banda (ADR 0082, decision 2); none for the
     /// window's own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -170,6 +177,16 @@ pub(crate) fn was(id: &str) -> Vec<String> {
     part.map(|offer| offer.manifest.was).unwrap_or_default()
 }
 
+/// The names the methods of the part `id` had in another part's table, as
+/// its manifest says them (`was-methods`); none for a part the list of
+/// Apps has not.
+#[cfg(test)]
+pub(crate) fn was_methods(id: &str) -> Vec<String> {
+    let part = offers().into_iter().find(|offer| offer.manifest.id == id);
+    part.map(|offer| offer.manifest.was_methods)
+        .unwrap_or_default()
+}
+
 /// Every part in the list of Apps, then the window's own. The files are
 /// Banda's own, so a wrong one is a bug the tests catch.
 pub fn offers() -> Vec<Offer> {
@@ -196,6 +213,7 @@ pub fn installed(apps: &std::path::Path) -> Vec<Offer> {
             settings: Vec::new(),
             legacy_prefixes: Vec::new(),
             was: Vec::new(),
+            was_methods: Vec::new(),
             needs: Some(Needs::default()),
             unstable: BTreeMap::new(),
         },
@@ -545,6 +563,7 @@ mod tests {
                 id,
                 legacy_prefixes,
                 was,
+                was_methods,
                 ..
             } = &offer.manifest;
             let part = parts.iter().find(|(_, part)| part.name() == id);
@@ -552,6 +571,17 @@ mod tests {
             assert_eq!(legacy_prefixes, reached, "{id}'s {MANIFEST}");
             let told = part.map_or(&[][..], |(_, part)| part.was());
             assert_eq!(was, told, "{id}'s {MANIFEST}");
+            let moved = part.map_or(&[][..], |(_, part)| part.was_methods());
+            assert_eq!(was_methods, moved, "{id}'s {MANIFEST}");
+            // An old name is another module's: `keys.settings_`, not a
+            // whole module's prefix nor its own.
+            for was in was_methods {
+                let (of, rest) = was.split_once('.').unwrap_or_default();
+                assert!(
+                    !of.is_empty() && !rest.is_empty() && of != id,
+                    "{id}: {was}"
+                );
+            }
         }
     }
 

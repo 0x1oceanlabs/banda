@@ -5,13 +5,9 @@ action with its keys in force, and the lines of keys.toml that bind them,
 written as `banda settings set` writes after the look's checks. `banda keys`
 is its command; an Agent has `act` as a tool, and the rest as commands by
 their tools' names, which it does seldom (`seldom`; ADR 0173, decision 4).
-It writes the rest of
-Banda's settings for an Agent too, whose files are read-only behind the
-fence, and refuses what only the Person changes (ADR 0083), and says what
-a file says now, key by key and from where, as `banda settings get` does
-(ADR 0149). It reads a
-machine's own part of each settings file, and says as it changes, for a
-window of another device (ADR 0106).
+Only the Person binds a key that acts as them (ADR 0083). The rest of
+Banda's settings are the settings module's
+([`platform/settings`](../settings/README.md)).
 
 ## Where things are
 
@@ -29,7 +25,6 @@ window of another device (ADR 0106).
 - [ADR 0071](../../docs/adr/0071-every-key-is-an-action-s-and-the-person-an-agent-and-an-app-bind-it-alike.md): Every key is an action's, and the Person, an Agent and an App bind it alike
 - [ADR 0083](../../docs/adr/0083-banda-keeps-its-own-state-out-of-an-agents-reach-and-only-the-persons-gesture-acts-as-the-person.md): Banda keeps its own state out of an Agent's reach, and only the Person's gesture acts as the Person
 - [ADR 0087](../../docs/adr/0087-the-window-holds-the-areas-the-tiling-the-panes-and-here-is-their-context.md): The Window holds the areas, the Tiling the Panes, Apps fill them, and Here is their context
-- [ADR 0106](../../docs/adr/0106-another-machine-s-panes-run-on-its-engine-and-this-device-only-draws-them.md): Another machine's Panes run on its engine, and this device only draws them
 - [ADR 0127](../../docs/adr/0127-the-window-shows-and-asks-and-each-thing-has-one-place.md): The window shows and asks, and each thing has one place
 
 [The architecture](../../docs/architecture.md#modules) is the map this page

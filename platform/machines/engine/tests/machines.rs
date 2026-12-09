@@ -11,11 +11,10 @@ use banda_kernel::{
     AgentId, Caller, Code, CommandId, Kernel, MachineIcon, Named, Participant, PersonId, ProjectId,
     Working,
 };
-use banda_keys::KeysModule;
 use banda_machines::awake::{self, Why};
 use banda_machines::power::{Battery, Meter, Source};
 use banda_machines::{Machine, Machines};
-use banda_settings::{Part, Settings};
+use banda_settings::{Part, Settings, SettingsModule};
 use futures::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use std::path::Path;
@@ -70,7 +69,7 @@ async fn open_with(root: &Path, owner: PersonId, meter: Meter) -> Arc<Kernel> {
         .named(machine.named())
         .power(move || meter.stream())
         .module(Machines::new(machine))
-        .module(KeysModule::new(
+        .module(SettingsModule::new(
             // The settings with this part's file alone, as it hands it.
             Settings::over(&[Part {
                 id: "machines",
@@ -178,7 +177,7 @@ async fn call(socket: &mut Socket, id: u64, method: &str, params: Value) -> Valu
 /// Sets `key` of machine.toml to `value`, as Settings does.
 async fn set(socket: &mut Socket, id: u64, key: &str, value: &str) -> Value {
     let params = json!({ "file": "machine.toml", "key": key, "value": value });
-    call(socket, id, "keys.settings_set", params).await
+    call(socket, id, "settings.set", params).await
 }
 
 fn machine_toml(root: &Path) -> String {
@@ -238,7 +237,7 @@ async fn the_welcome_names_the_machine_and_machine_named_says_each_change() {
 
     // Taken out: what Banda found.
     let params = json!({ "file": "machine.toml", "key": "name" });
-    call(&mut socket, 5, "keys.settings_reset", params).await;
+    call(&mut socket, 5, "settings.reset", params).await;
     assert_eq!(
         piece(&mut socket).await,
         json!({ "name": "arc", "icon": "tower" })
@@ -390,19 +389,16 @@ async fn an_agent_hears_the_name_and_names_no_machine() {
     for caller in callers {
         let changes = [
             (
-                "keys.settings_set",
+                "settings.set",
                 json!({ "key": "name", "value": "\"m1pro\"" }),
             ),
-            ("keys.settings_reset", json!({ "key": "icon" })),
+            ("settings.reset", json!({ "key": "icon" })),
             // Nor keeps it awake on power (ADR 0097, decision 2).
             (
-                "keys.settings_set",
+                "settings.set",
                 json!({ "key": "awake-plugged-in", "value": "true" }),
             ),
-            (
-                "keys.settings_rename",
-                json!({ "key": "name", "to": "icon" }),
-            ),
+            ("settings.rename", json!({ "key": "name", "to": "icon" })),
         ];
         for (method, mut params) in changes {
             params["file"] = json!("machine.toml");

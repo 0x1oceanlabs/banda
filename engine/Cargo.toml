@@ -31,7 +31,7 @@ banda-network = { path = "../platform/network/engine" }
 banda-workspaces = { path = "../platform/workspaces/engine" }
 banda-kernel = { path = "../kernel" }
 banda-look = { path = "../platform/look/engine" }
-banda-settings = { path = "../platform/settings" }
+banda-settings = { path = "../platform/settings/engine" }
 banda-skill = { path = "../platform/skill" }
 base64.workspace = true
 clap.workspace = true
