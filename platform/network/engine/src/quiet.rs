@@ -49,16 +49,7 @@ impl Held {
 
     /// Holds `here` on this machine alone, kept for the next start.
     fn keep(&self, here: Option<Quiet>) -> Result<(), Refusal> {
-        match here {
-            Some(here) => crate::keep_json(&self.file, &here).map_err(crate::internal)?,
-            None => {
-                if let Err(error) = std::fs::remove_file(&self.file)
-                    && error.kind() != std::io::ErrorKind::NotFound
-                {
-                    return Err(crate::internal(error));
-                }
-            }
-        }
+        crate::keep_json(&self.file, &here).map_err(crate::internal)?;
         *self.here.lock().unwrap() = here;
         Ok(())
     }
@@ -255,7 +246,8 @@ mod tests {
         // no more: off, where the log says none, is said as none.
         let off = arc.say_quiet(None, Some(0)).unwrap();
         assert_eq!((off.quiet, off.here_only), (None, false));
-        assert!(!state.path().join(HERE).exists());
+        let kept: Option<Quiet> = crate::read_or_none(&state.path().join(HERE));
+        assert_eq!(kept, None);
     }
 
     #[test]
