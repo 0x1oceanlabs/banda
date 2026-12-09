@@ -181,6 +181,10 @@ device keeps one, is asked every few seconds, and the window moves
 there as soon as it answers: main's go, and the page's connection to
 that engine (`Engine.anew`). A go that reaches the relay dials it anew:
 a connection that stopped carrying without closing is not waited out.
+While ssh is not in yet, its door on the tailnet and its relay are asked
+again every few seconds, and the first road that answers is taken: an
+ssh that hangs holds no other road. A machine joined at its door is
+asked again after ten seconds at most.
 
 In Add a machine, an address that starts with `https://` is a door:
 Banda reads the one line that door says of itself, its machine's name
