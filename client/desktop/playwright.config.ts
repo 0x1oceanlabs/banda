@@ -1,5 +1,22 @@
 import { defineConfig } from "@playwright/test"
 
+/**
+ * The specs that run at a door too, by their files' names. One that holds
+ * no Electron handle comes in once it passes there; of those, these do
+ * not yet: `act` (`banda act` reaches no browser, P1-7), `projects` (a
+ * setting is written by main's CLI child, P1-4), `safe`, `sidebar-panes`
+ * (`workspaces.list` from the CLI reads the owner's arrangement, not the
+ * browser's) and `themes` (the glass is the desktop's).
+ */
+const AT_THE_DOOR = [
+  "effort.spec.ts",
+  "files-agent.spec.ts",
+  "files-edit.spec.ts",
+  "files-views.spec.ts",
+  "thread-size.spec.ts",
+  "top-layer.spec.ts",
+]
+
 // The window runs one at a time: each test starts the app and its engine.
 export default defineConfig({
   testDir: "e2e",
@@ -24,6 +41,16 @@ export default defineConfig({
   use: { trace: "retain-on-failure" },
   projects: [
     { name: "window" },
+    // The same specs, the page at an engine's door in a real browser with
+    // no window anywhere: a second client shows the same and carries no
+    // rule (P1-1 of docs/research/2026-12-07-deep-refactor-plan.md). The
+    // specs that hold no Electron handle come in as each passes there;
+    // scripts/check.sh runs them as the part `door`.
+    {
+      name: "page at a door",
+      testMatch: AT_THE_DOOR.map((spec) => new RegExp(`/${spec}$`)),
+      metadata: { door: true },
+    },
     // How the Tiling moves, once more on a screen of 1.6 pixels to the
     // point, as Roma's (ADR 0088, decision 13).
     {
