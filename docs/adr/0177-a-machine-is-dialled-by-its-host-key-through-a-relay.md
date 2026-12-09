@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-09
 ---
 
@@ -12,7 +12,8 @@ alone (#2569). It makes ADR 0081's decision 4 exact for the `direct` and
 `relay` routes, with what the spike showed
 ([research](../research/2026-12-09-a-machine-dialled-by-its-key.md),
 #2570) and what Roma chose on 2026-12-09: our own relay first, at
-`relay.banda.so`, and a browser that dials with iroh in WebAssembly._
+`relay.banda.so`, a browser that dials with iroh in WebAssembly, and
+his answers to this ADR's four questions (#2569, the last comment)._
 
 ## Context
 
@@ -61,13 +62,26 @@ SSO and limits wait.
      `kernel/tests/architecture.rs` holds that no other crate names
      `iroh`.
 
-3. **The relay's URL is a setting of the machine,** `relay` in
-   `machine.toml`, `https://relay.banda.so` by default; a team sets its
-   own. Off turns the endpoint off: the machine is then reached only on
-   loopback, its tailnet or SSH. The machine keeps one outbound
-   connection to its relay and opens no port. No lookup service: a
-   client gets the relay's URL from the invitation or the network's log,
-   never from DNS, so nothing of n0's is in the path.
+3. **The relay's URL is a setting of the machine, and the relay is off
+   until the Person first needs it** (Roma, 2026-12-09). `relay` in
+   `machine.toml` is the address, `https://relay.banda.so` by default; a
+   team sets its own. A machine holds no connection to it until one of
+   two gestures of its Person: an invitation made on it, or a machine of
+   another network added. Then the engine turns it on by itself, writes
+   `relay-on = true` in `machine.toml`, and the window says the machine
+   is now reachable through its relay.
+   - It stays on until the Person turns it off in Settings; no timer
+     turns it off. Off, the machine is reached only on loopback, its
+     tailnet or SSH, and an invitation that names the relay no longer
+     opens it.
+   - The invitation works the moment it is made: `network.invite` turns
+     the relay on and answers the link only once the machine is online
+     at its relay (0.25 s against our relay in the spike), and says so if
+     the relay cannot be reached.
+   - On, the machine keeps one outbound connection to its relay and
+     opens no port. No lookup service: a client gets the relay's URL from
+     the invitation or the network's log, never from DNS, so nothing of
+     n0's is in the path.
 
 4. **Who dials.**
    - **The desktop's main** asks its own engine for a loopback port that
@@ -91,11 +105,8 @@ SSO and limits wait.
 5. **An invitation carries the key and the relay.** ADR 0152's link is
    `https://<door>/#<host key>.<secret>`; for a machine with no door
    served, its host is the relay: `https://relay.banda.so/#<host key>.<secret>`.
-   Opened in a browser, the relay's host gives a small static loader that
-   dials the host key and loads the machine's own page through the door,
-   so the page is always the machine's version (ADR 0081, decision 8).
    Pasted in Add a machine, the desktop dials the same key at the same
-   relay. This is the form the `server` track's P3-11 (a member invited
+   relay. What a browser opens from it is not decided here (below). This is the form the `server` track's P3-11 (a member invited
    to a team's machine) uses; that step decides who may make one.
    - An invitation is one thing with two carriers: this link, which an
      admin hands over with no service of ours, and, later, the Banda
@@ -112,11 +123,11 @@ SSO and limits wait.
    - It sees which keys talk to which, when, and how many bytes; it never
      sees what they say (QUIC with TLS end to end, keyed by the two
      endpoints).
-   - Whom it lets in is its `access`: Banda's lets everyone in at first,
-     with a limit of bytes per connection; a team's may list its
-     machines' and devices' keys, or ask a hook of its own. Who signs a
-     device in to Banda's relay waits for the account (ADR 0081,
-     decision 7).
+   - Whom it lets in is its `access`: Banda's lets everyone in, with a
+     limit of bytes per client (Roma, 2026-12-09); a team's may list its
+     machines' and devices' keys, or ask a hook of its own.
+   - We watch Banda's relay's traffic, and close it with a list once the
+     account is there (ADR 0081, decision 7).
 
 7. **Many machines on one computer need no front on this route.** Each
    engine has its own host key and endpoint on a port the system picks,
@@ -137,6 +148,16 @@ SSO and limits wait.
   and a cloud token never opens an engine (ADR 0081, decision 3); the
   device still proves its key at the door, through the relay as on any
   route.
+- **What a browser opens from an invitation**: decided before the
+  browser's slice (slice 5 of #2569), between two candidates: a small
+  loader from the relay's host that dials the machine and loads the
+  machine's own page through the door, so the page is always the
+  machine's version (ADR 0081, decision 8); or the whole page from a host
+  of ours. Either way, whoever serves a page that reads an invitation's
+  secret is a party the browser trusts: "the relay never reads" holds
+  for the desktop and the phone, which carry their own code, but for a
+  browser only as far as the page's host is trusted. Slice 5 starts
+  from that.
 - An SNI edge that passes TLS unopened: not needed, as a page dials.
 - Its own DNS lookup service (`iroh-dns-server`): only if a machine's
   relay must change without a new invitation.
@@ -146,7 +167,8 @@ SSO and limits wait.
 - Not tried: a relay on a public port with TLS; a mobile network or a
   carrier-grade NAT, where the relay may carry everything; a Mac; Safari
   and a phone's WebView; the device's WebSocket handshake over an iroh
-  stream (only `GET /` crossed); the loader of decision 5.
+  stream (only `GET /` crossed); turning the relay on at the first
+  invitation.
 - The trap: the door drops its answer to a request whose writer
   half-closes first. An iroh stream that carries the door stays open both
   ways until the door is done.
