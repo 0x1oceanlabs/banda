@@ -97,6 +97,13 @@ SSO and limits wait.
    Pasted in Add a machine, the desktop dials the same key at the same
    relay. This is the form the `server` track's P3-11 (a member invited
    to a team's machine) uses; that step decides who may make one.
+   - An invitation is one thing with two carriers: this link, which an
+     admin hands over with no service of ours, and, later, the Banda
+     account, which brings it by e-mail. What it carries is the same in
+     both: the machine's host key, its relay's URL, the secret, and the
+     role it offers. The role is recorded and changed on the machine; the
+     carrier only brings the offer. This ADR fixes the link; the account's
+     ADR adds the other carrier and does not change what is carried.
 
 6. **The relay is one container, ours and a team's alike.** `iroh-relay`
    with TLS (Let's Encrypt), from `infra/relay/`: TCP 443 and 80, UDP
@@ -123,8 +130,13 @@ SSO and limits wait.
 
 ## What this ADR does not do
 
-- The account, the directory of machines and push (ADR 0081, decisions 7,
-  9 and 6): later slices of the track, each with its own decision.
+- The account, the directory of machines, the broker of a new device's
+  pairing and push (ADR 0081, decisions 3, 6, 7 and 9): later slices of
+  the track, each with its own decision. None of them changes the route:
+  the account finds a machine's key and relay and brings an invitation,
+  and a cloud token never opens an engine (ADR 0081, decision 3); the
+  device still proves its key at the door, through the relay as on any
+  route.
 - An SNI edge that passes TLS unopened: not needed, as a page dials.
 - Its own DNS lookup service (`iroh-dns-server`): only if a machine's
   relay must change without a new invitation.
