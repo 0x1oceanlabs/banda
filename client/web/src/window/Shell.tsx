@@ -1,10 +1,5 @@
 import { useCallback, useContext, useEffect, useMemo, useState } from "react"
-import type {
-  AtWorkHere,
-  Engine,
-  ProjectId,
-  ProjectSummary,
-} from "@banda/contract"
+import type { AtWork, Engine, ProjectId, ProjectSummary } from "@banda/contract"
 import { Toaster } from "@banda/ui/components/sonner"
 import { useInFront } from "@banda/ui/hooks/use-in-front"
 import { useMachine } from "@banda/ui/hooks/use-status"
@@ -147,7 +142,7 @@ export function Shell({
   usePanesFollow(projects, stores, placing, change, ready)
   // What worked as the Person asked to quit, while Banda asks whether to
   // stop it (ADR 0086, decision 3; ADR 0175, decision 9).
-  const [quitting, setQuitting] = useState<AtWorkHere | null>(null)
+  const [quitting, setQuitting] = useState<AtWork | null>(null)
   // The drawer (ADR 0025, decision 8).
   const drawer = useDrawer()
   const drawerLook = useLookDrawer()

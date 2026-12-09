@@ -405,8 +405,14 @@ pub async fn stop(places: &Places, force: bool) -> Result<(), Failure> {
         return stop_unanswering(places, manager).await;
     };
     if !force {
-        let working = working(&mut client).await?;
-        let terminals = at_work(&mut client).await;
+        // An engine that does not say what works is taken to work: it
+        // is stopped only by `--force`, never under an Agent unasked.
+        let Some((working, terminals)) = at_work(&mut client).await else {
+            return Err(Failure::Refused(Refusal::conflict(
+                "Banda's engine does not say what works on this machine, as one of an older \
+                 build. Nothing was stopped: banda stop --force quits anyway.",
+            )));
+        };
         if working + terminals > 0 && !agreed(working, Ending::Quit { terminals })? {
             return Err(Failure::Broken("Nothing was stopped.".into()));
         }
@@ -487,38 +493,18 @@ fn locked(places: &Places) -> bool {
     matches!(lock.try_lock(), Err(TryLockError::WouldBlock))
 }
 
-/// How many Agents are working now: Threads whose latest turn runs, in
-/// every Project.
-pub(crate) async fn working(client: &mut Client) -> Result<usize, Failure> {
-    let projects = client
-        .ask("projects.list", None, CommandId::new(), json!({}))
-        .await?;
-    let mut working = 0;
-    for project in projects.as_array().into_iter().flatten() {
-        if project["missing"] == true {
-            continue;
-        }
-        let Some(id) = project["id"].as_str().and_then(|id| id.parse().ok()) else {
-            continue;
-        };
-        let Ok(threads) = (client.ask("agents.tasks", Some(id), CommandId::new(), json!({}))).await
-        else {
-            continue;
-        };
-        working += (threads["tasks"].as_array().into_iter().flatten())
-            .filter(|thread| thread["latest"]["state"] == "running")
-            .count();
-    }
-    Ok(working)
-}
-
-/// How many terminals on this machine run a command, which Quit ends
-/// beside the Agents (ADR 0175, decision 9); none where the engine does
-/// not say, as one older than the call.
-async fn at_work(client: &mut Client) -> usize {
+/// What works on this machine, which Quit ends: its Agents whose Turns
+/// run, and its terminals where a command runs (ADR 0175, decision 9), as
+/// its engine counts them. None where the engine does not say, as one
+/// from before it counted them.
+async fn at_work(client: &mut Client) -> Option<(usize, usize)> {
     let at_work = client.ask("machines.at_work", None, CommandId::new(), json!(null));
-    let terminals = at_work.await.ok().and_then(|at| at["terminals"].as_u64());
-    usize::try_from(terminals.unwrap_or(0)).unwrap_or(usize::MAX)
+    let at_work = at_work.await.ok()?;
+    let counted = |what: &str| {
+        let count = at_work[what].as_u64()?;
+        Some(usize::try_from(count).unwrap_or(usize::MAX))
+    };
+    Some((counted("agents")?, counted("terminals")?))
 }
 
 /// What stops the engine while Agents work: Quit, which ends the

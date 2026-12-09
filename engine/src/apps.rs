@@ -355,7 +355,7 @@ mod build {
     /// This machine's name and icon, which the settings' `set` writes in
     /// machine.toml (ADR 0095).
     pub fn machines(host: &HostContext<'_>) -> Machines {
-        Machines::new(host.machine.clone(), host.hands.now())
+        Machines::new(host.machine.clone(), host.working.count(), host.hands.now())
     }
 
     /// What broke in Banda (ADR 0039), and, from a checkout's build, the

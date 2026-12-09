@@ -189,13 +189,23 @@ pub fn starts_at_login(config: &std::path::Path) -> bool {
 /// The machines module.
 pub struct Machines {
     machine: Machine,
+    working: watch::Receiver<usize>,
     hands: watch::Receiver<InHand>,
 }
 
 impl Machines {
-    /// `hands` says what the terminals do on this machine.
-    pub fn new(machine: Machine, hands: watch::Receiver<InHand>) -> Self {
-        Self { machine, hands }
+    /// `working` counts the Turns that run on this machine, and `hands`
+    /// says what its terminals do.
+    pub fn new(
+        machine: Machine,
+        working: watch::Receiver<usize>,
+        hands: watch::Receiver<InHand>,
+    ) -> Self {
+        Self {
+            machine,
+            working,
+            hands,
+        }
     }
 }
 
@@ -208,18 +218,20 @@ banda_kernel::methods! {
         /// stream `machine.named` says each change of the name and icon.
         /// An Agent's pass reads it too, as it hears the name (#843).
         call get(Nothing) -> Naming, Read, pass;
-        /// What works on this machine that Quit ends, beside its Agents:
-        /// the terminals where a command runs in front of the shell (ADR
-        /// 0175, decision 9). A shell that waits at its prompt is not
-        /// counted.
+        /// What works on this machine, which Quit ends: its Agents whose
+        /// Turns run, and the terminals where a command runs in front of
+        /// the shell (ADR 0086, decision 3; ADR 0175, decision 9). A shell
+        /// that waits at its prompt is not counted.
         call at_work(Nothing) -> AtWork, Read;
     }
 }
 
-/// What works on this machine that Quit ends, beside its Agents.
+/// What works on this machine, which Quit ends.
 #[derive(Debug, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "machines/")]
 pub struct AtWork {
+    /// The Turns that run, in every Project, as a restart counts them.
+    pub agents: u32,
     /// The terminals where a command runs.
     pub terminals: u32,
 }
@@ -253,9 +265,10 @@ pub struct Naming {
 
 impl Machines {
     async fn at_work(&self, _: Call, _: Nothing) -> Result<AtWork, Refusal> {
-        let running = self.hands.borrow().running;
+        let counted = |count: usize| u32::try_from(count).unwrap_or(u32::MAX);
         Ok(AtWork {
-            terminals: u32::try_from(running).unwrap_or(u32::MAX),
+            agents: counted(*self.working.borrow()),
+            terminals: counted(self.hands.borrow().running),
         })
     }
 

@@ -6,7 +6,7 @@
  */
 import { type Dispatch, type SetStateAction, useContext, useState } from "react"
 import {
-  type AtWorkHere,
+  type AtWork,
   type Engine,
   type ProjectId,
   type ProjectSummary,
@@ -109,7 +109,7 @@ export function useParts({
   setReveal: (reveal: Reveal) => void
   /** How many Agents work, and terminals where a command runs, for the
    * Window to ask before it quits. */
-  setQuitting: Dispatch<SetStateAction<AtWorkHere | null>>
+  setQuitting: Dispatch<SetStateAction<AtWork | null>>
 }): Parts {
   const { settings } = sheet
   const engineOf = useEngineOf()

@@ -5,7 +5,7 @@
  * closing the window does not. It asks in the words Quit says everywhere, `banda
  * stop` in a terminal too (`quitAsks`), Cancel the default.
  */
-import { type AtWorkHere, quitAsks } from "@banda/contract"
+import { type AtWork, quitAsks } from "@banda/contract"
 import { Button } from "@banda/ui/components/button"
 import {
   Dialog,
@@ -19,7 +19,7 @@ import { isMac } from "@banda/ui/lib/keys"
 import { useTop } from "./top"
 
 /** The words kept as the dialog fades out. */
-const ONE: AtWorkHere = { agents: 1, terminals: 0 }
+const ONE: AtWork = { agents: 1, terminals: 0 }
 
 /** Asks whether to stop what works and quit; none while it is null. */
 export function QuitDialog({
@@ -27,7 +27,7 @@ export function QuitDialog({
   onQuit,
   onClose,
 }: {
-  working: AtWorkHere | null
+  working: AtWork | null
   onQuit: () => void
   onClose: () => void
 }) {
