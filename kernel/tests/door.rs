@@ -549,6 +549,39 @@ async fn a_removed_device_loses_its_sessions_at_once_and_opens_no_other() {
 }
 
 #[tokio::test]
+async fn a_device_moved_to_another_id_as_its_machine_joins_a_network_comes_in_by_that_id_alone() {
+    // ADR 0164; #2775: the network knows this window's key by another id,
+    // and the joining machine's record of it moves there.
+    let world = world().await;
+    let (mut socket, mine) = knock(world.address, Some(WINDOW)).await;
+    say(&mut socket, hello(world.device, &world.key, &mine, WINDOW)).await;
+    assert_eq!(next(&mut socket).await["type"], "welcome");
+
+    let moved = DeviceId::new();
+    {
+        let mut known = world.paired.known.lock().unwrap();
+        let device = known.remove(&world.device).unwrap();
+        known.insert(moved, device);
+    }
+    world.paired.removals.send_modify(|removed| *removed += 1);
+    // The session of the id it had ends as a removed one's: its window
+    // pairs anew by that word.
+    let goodbye = next(&mut socket).await;
+    assert_eq!(goodbye["reason"]["code"], "revoked", "{goodbye}");
+
+    let (mut old, challenge) = knock(world.address, Some(WINDOW)).await;
+    say(
+        &mut old,
+        hello(world.device, &world.key, &challenge, WINDOW),
+    )
+    .await;
+    assert_eq!(next(&mut old).await["reason"]["code"], "forbidden");
+    let (mut new, challenge) = knock(world.address, Some(WINDOW)).await;
+    say(&mut new, hello(moved, &world.key, &challenge, WINDOW)).await;
+    assert_eq!(next(&mut new).await["type"], "welcome");
+}
+
+#[tokio::test]
 async fn a_goodbye_is_signed_only_to_a_hello_that_reads_as_text() {
     let world = world().await;
     let host = world.paired.host_key();
