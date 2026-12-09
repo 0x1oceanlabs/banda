@@ -500,6 +500,14 @@ impl Browser {
         self
     }
 
+    /// The file that keeps how far the ids of the machine's tabs went, so
+    /// an engine that starts again gives none it gave before (#2066).
+    /// Without it, the count starts again with the engine.
+    pub fn counts_in(mut self, counted: PathBuf) -> Self {
+        self.built().count_in(counted);
+        self
+    }
+
     /// The folder of this machine's `browser.toml`, which says what its
     /// Agents may do in a machine's tab. It is read at each call, so a
     /// change holds from the next one.
