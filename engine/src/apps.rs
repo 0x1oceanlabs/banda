@@ -1736,7 +1736,7 @@ mod tests {
     // list: rust-long-files
     const LONG_FILES: &[(&str, usize)] = &[
         ("apps/agents/engine/src/elsewhere.rs", 1170),
-        ("apps/agents/engine/src/lib.rs", 3300),
+        ("apps/agents/engine/src/lib.rs", 3200),
         ("apps/agents/engine/src/model.rs", 2550),
         ("apps/agents/engine/src/store.rs", 4050),
         ("apps/agents/engine/src/to_machine.rs", 1150),

@@ -200,6 +200,10 @@ PR.
   restart while only the Agent's own turn ran, and a stop Banda made for a
   message, hold nothing (ADR 0018, decision 4; `rules::next` holds the
   table, a test a row).
+  The queue's commands are in `queue.rs`, beside what it says: a message
+  posted, changed, taken back, sent now, or put back to wait when its turn
+  could not take it. Each asks the one rule whether a message sent now
+  joins the turn that runs (ADR 0170, decision 5).
 - **The engine says what a Person may do in a Task** (ADR 0170,
   decision 2; `queue.rs`). A Task as read carries what may be done with
   each turn (`can`) and what a message sent now does (`now`: it starts a

@@ -8,10 +8,21 @@
 //! for every turn of a Thread at once, as its work starts and ends, so a
 //! fact of it would grow with the Thread: a window works those two out
 //! from what it has, and the checkpoints hold it to this.
+//!
+//! Its commands are here too (ADR 0170, decision 5): a message goes into
+//! the turn that runs or waits for a turn of its own ([`post`]), a waiting
+//! one is changed, taken back or sent now, and one its turn could not take
+//! goes back to wait ([`requeue`]). Each asks the one rule whether a
+//! message sent now joins the turn that runs ([`joins`]).
 
-use crate::model::{Can, Fact, Now, ThreadId, TurnCan, TurnId, TurnView};
-use crate::{Error, rules, store};
-use banda_kernel::{Participant, Tx};
+use crate::effects::{Message, STEER, SteerEffect};
+use crate::model::{
+    Body, Can, Fact, ImageId, Item, ItemId, Now, Opener, ThreadId, TurnCan, TurnId, TurnState,
+    TurnView,
+};
+use crate::rules::Event;
+use crate::{Error, Sent, emit, paused, rules, search, sent, store, talk, turn_of, writer};
+use banda_kernel::{AgentId, Participant, Refusal, Tx};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -152,4 +163,212 @@ fn moves(fact: &Fact) -> bool {
             | Fact::QuestionAnswered { .. }
             | Fact::QuestionClosed { .. }
     )
+}
+
+/// The Thread's turn a message sent now goes into, if it joins one: one
+/// that runs, unless it is stopping, or is the Agent's own, which takes
+/// a message as a turn of its own.
+fn joined(sql: &Connection, thread: ThreadId) -> Result<Option<store::Turn>, Error> {
+    let Some(running) = store::running(sql, thread)? else {
+        return Ok(None);
+    };
+    Ok(joins(sql, &running)?.then_some(running))
+}
+
+/// Whether a message sent now joins `turn`, as the database has it now
+/// ([`Now::Joins`]): the outbox asks it again before it hands one over.
+pub fn joins(sql: &Connection, turn: &store::Turn) -> Result<bool, Error> {
+    // Whether its Agent asks says only why a message cannot join, so it is
+    // not read here.
+    Ok(rules::now(Some(&writer::known(sql, turn)?), false) == Now::Joins)
+}
+
+/// A message in `thread`, whose Agent is `agent`: into the turn that runs,
+/// when `steer` asks for it and that turn takes it, or else in a turn of
+/// its own that waits behind the Thread's earlier turns. `by` says how
+/// another Thread's Agent wrote it, and from which Thread. Only a Person's
+/// word joins the turn that runs or lets a held queue go on.
+pub fn post(
+    tx: &mut Tx<'_>,
+    author: Participant,
+    (thread, agent): (ThreadId, AgentId),
+    Message { text, images }: Message,
+    steer: bool,
+    by: Option<talk::By>,
+) -> Result<Sent, Error> {
+    let now = tx.now();
+    let (opener, from_thread) = match &by {
+        Some(by) => (by.opener, Some(by.thread)),
+        None => (Opener::Person, None),
+    };
+    let (answers, tells) = (opener == Opener::Answered, opener == Opener::Tell);
+    let by_person = opener.by_person();
+    let from = by.and_then(|by| by.elsewhere);
+    let running = match steer && by_person {
+        true => joined(tx.sql(), thread)?,
+        false => None,
+    };
+    let item = Item {
+        id: ItemId::new(),
+        turn: running.as_ref().map(|running| running.id),
+        author,
+        at: now,
+        body: Body::Message {
+            text: text.clone(),
+            images: images.clone(),
+            answers,
+            tells,
+            from: from.clone(),
+        },
+    };
+    store::insert_item(tx.sql(), thread, &item, None)?;
+    store::carry_images(tx.sql(), &images, item.id)?;
+    if let Some(running) = running {
+        store::touch_thread(tx.sql(), thread, now)?;
+        steer_into(tx, author, &running, item.id, Message { text, images })?;
+        let sent = Sent {
+            thread,
+            turn: Some(running.id),
+            item: Some(item.id),
+            held: false,
+            paused: None,
+        };
+        return Ok(sent);
+    }
+    if by_person {
+        writer::resume(tx, author, thread)?;
+    }
+    let turn = store::Turn {
+        id: TurnId::new(),
+        thread,
+        agent,
+        message: item.id,
+        state: TurnState::Queued,
+        opener,
+        from_thread,
+        stopping: false,
+    };
+    sent::here(tx, author, &turn, (&text, &from))?;
+    let posted = Fact::MessagePosted {
+        item: item.id,
+        turn: turn.id,
+        text,
+        images,
+        answers,
+        tells,
+        from,
+    };
+    writer::make(tx, author, &turn, Event::Queue, Some(posted))?;
+    Ok(Sent {
+        thread,
+        turn: Some(turn.id),
+        item: Some(item.id),
+        held: false,
+        // A Person's word let it go on, above: only another's waits.
+        paused: paused(tx.sql(), thread)?,
+    })
+}
+
+/// The turn that waits for `turn`, as the commands that change it need it.
+fn waiting(tx: &mut Tx<'_>, turn: TurnId) -> Result<store::Turn, Error> {
+    let found = turn_of(tx, turn)?;
+    rules::waits(found.state)?;
+    Ok(found)
+}
+
+/// Changes the text of the message that waits for `turn`. Its images stay.
+pub fn edit(tx: &mut Tx<'_>, author: Participant, turn: TurnId, text: String) -> Result<(), Error> {
+    let found = waiting(tx, turn)?;
+    let turns = store::turns(tx.sql(), found.thread)?;
+    rules::may_change(rules::position(&turns, found.id).first)?;
+    let item = found.message;
+    let Some((thread, mut message)) = store::item(tx.sql(), item)? else {
+        return Err(Refusal::not_found("There is no such message.").into());
+    };
+    let Body::Message {
+        text: was, images, ..
+    } = &mut message.body
+    else {
+        return Err(Refusal::invalid("Only a message can be changed.").into());
+    };
+    let carried: Vec<ImageId> = images.iter().map(|image| image.id).collect();
+    rules::message::may_send(&text, &carried)?;
+    if *was == text {
+        return Ok(());
+    }
+    was.clone_from(&text);
+    store::set_body(tx.sql(), item, &message.body)?;
+    emit(tx, author, thread, &Fact::MessageEdited { item, text })?;
+    Ok(())
+}
+
+/// Takes a waiting message back: its turn never runs, and the Thread no
+/// longer shows it.
+pub fn withdraw(tx: &mut Tx<'_>, author: Participant, turn: TurnId) -> Result<(), Error> {
+    let found = turn_of(tx, turn)?;
+    writer::apply(tx, author, &found, Event::Withdraw)??;
+    // Once taken back before any turn ran it, the message shows nowhere in
+    // its Thread, so it is found nowhere either (ADR 0098, decision 17).
+    search::index(tx.sql(), found.message)?;
+    Ok(())
+}
+
+/// Sends a waiting message now: into the turn that runs, whose Harness
+/// takes it as it works. With no turn that can take it, as one a Person
+/// stopped, it waits its turn, and a held queue goes on.
+pub fn send_now(tx: &mut Tx<'_>, author: Participant, turn: TurnId) -> Result<(), Error> {
+    let found = waiting(tx, turn)?;
+    let Some(running) = joined(tx.sql(), found.thread)? else {
+        writer::resume(tx, author, found.thread)?;
+        return Ok(());
+    };
+    let message = Message::read(tx.sql(), found.message)?
+        .ok_or_else(|| Refusal::invalid("Only a message can be sent."))?;
+    writer::apply(tx, author, &found, Event::Withdraw)??;
+    store::set_item_turn(tx.sql(), found.message, Some(running.id))?;
+    store::move_last(tx.sql(), found.message)?;
+    steer_into(tx, author, &running, found.message, message)?;
+    Ok(())
+}
+
+/// Sends a message into the turn that runs: the Thread shows it there, and
+/// the outbox hands it to the Harness. The message's item is written.
+fn steer_into(
+    tx: &mut Tx<'_>,
+    author: Participant,
+    running: &store::Turn,
+    item: ItemId,
+    Message { text, images }: Message,
+) -> Result<(), Error> {
+    let steered = Fact::MessageSteered {
+        item,
+        turn: running.id,
+        text,
+        images,
+    };
+    emit(tx, author, running.thread, &steered)?;
+    let key = format!("{}/steer", running.thread);
+    let steer = SteerEffect {
+        item,
+        turn: running.id,
+    };
+    tx.enqueue(STEER, &key, &steer)?;
+    Ok(())
+}
+
+/// A message its turn could not take waits for a turn of its own, once.
+pub fn requeue(tx: &mut Tx<'_>, item: ItemId) -> Result<(), Error> {
+    let Some((thread, found)) = store::item(tx.sql(), item)? else {
+        return Ok(());
+    };
+    if !store::turns_of(tx.sql(), item)?.is_empty() {
+        return Ok(());
+    }
+    let Some(agent) = store::agent_of(tx.sql(), thread)? else {
+        return Ok(());
+    };
+    store::set_item_turn(tx.sql(), item, None)?;
+    // A message another Thread's Agent wrote never joins a turn.
+    writer::queue(tx, found.author, thread, agent, item, Opener::Requeue, None)?;
+    Ok(())
 }

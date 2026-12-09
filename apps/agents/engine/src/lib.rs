@@ -2012,17 +2012,20 @@ impl Agents {
 
     async fn edit(&self, call: Call, Edit { turn, text }: Edit) -> Result<(), Refusal> {
         let author = call.participant();
-        call.command(move |tx| edit(tx, author, turn, text)).await
+        call.command(move |tx| queue::edit(tx, author, turn, text))
+            .await
     }
 
     async fn withdraw(&self, call: Call, OneTurn { turn }: OneTurn) -> Result<(), Refusal> {
         let author = call.participant();
-        call.command(move |tx| withdraw(tx, author, turn)).await
+        call.command(move |tx| queue::withdraw(tx, author, turn))
+            .await
     }
 
     async fn steer(&self, call: Call, OneTurn { turn }: OneTurn) -> Result<(), Refusal> {
         let author = call.participant();
-        call.command(move |tx| send_now(tx, author, turn)).await
+        call.command(move |tx| queue::send_now(tx, author, turn))
+            .await
     }
 
     async fn resume(&self, call: Call, OneThread { thread }: OneThread) -> Result<(), Refusal> {
@@ -2931,13 +2934,7 @@ fn send(
     by: Option<talk::By>,
     fence: &Fence,
 ) -> Result<Sent, Error> {
-    let now = tx.now();
-    let (opener, from_thread) = match &by {
-        Some(by) => (by.opener, Some(by.thread)),
-        None => (Opener::Person, None),
-    };
-    let (answers, tells) = (opener == Opener::Answered, opener == Opener::Tell);
-    let by_person = opener.by_person();
+    let from_thread = by.as_ref().map(|by| by.thread);
     let images = store::unsent_images(tx.sql(), &images, author)?;
     rules::message::may_carry(&images)?;
     let (thread, agent) = match target {
@@ -2981,76 +2978,8 @@ fn send(
             start_thread(tx, author, of, &settings, chosen)?
         }
     };
-    let from = by.and_then(|by| by.elsewhere);
-    let running = match steer && by_person {
-        true => steerable(tx, thread)?,
-        false => None,
-    };
-    let item = Item {
-        id: ItemId::new(),
-        turn: running.as_ref().map(|running| running.id),
-        author,
-        at: now,
-        body: Body::Message {
-            text: text.clone(),
-            images: images.clone(),
-            answers,
-            tells,
-            from: from.clone(),
-        },
-    };
-    store::insert_item(tx.sql(), thread, &item, None)?;
-    store::carry_images(tx.sql(), &images, item.id)?;
-    if let Some(running) = running {
-        store::touch_thread(tx.sql(), thread, now)?;
-        effects::steer_into(
-            tx,
-            author,
-            &running,
-            item.id,
-            effects::Message { text, images },
-        )?;
-        let sent = Sent {
-            thread,
-            turn: Some(running.id),
-            item: Some(item.id),
-            held: false,
-            paused: None,
-        };
-        return Ok(sent);
-    }
-    if by_person {
-        writer::resume(tx, author, thread)?;
-    }
-    let turn = store::Turn {
-        id: TurnId::new(),
-        thread,
-        agent,
-        message: item.id,
-        state: TurnState::Queued,
-        opener,
-        from_thread,
-        stopping: false,
-    };
-    sent::here(tx, author, &turn, (&text, &from))?;
-    let posted = Fact::MessagePosted {
-        item: item.id,
-        turn: turn.id,
-        text,
-        images,
-        answers,
-        tells,
-        from,
-    };
-    writer::make(tx, author, &turn, Event::Queue, Some(posted))?;
-    Ok(Sent {
-        thread,
-        turn: Some(turn.id),
-        item: Some(item.id),
-        held: false,
-        // A Person's word let it go on, above: only another's waits.
-        paused: paused(tx.sql(), thread)?,
-    })
+    let message = effects::Message { text, images };
+    queue::post(tx, author, (thread, agent), message, steer, by)
 }
 
 /// Stops a turn: at once if it waits, through the Harness if it runs. A
@@ -3059,16 +2988,6 @@ fn send(
 fn stop(tx: &mut Tx<'_>, author: Participant, turn: TurnId) -> Result<(), Error> {
     let found = turn_of(tx, turn)?;
     writer::tell(tx, author, &found, Event::Stop)
-}
-
-/// The Thread's turn a message can go into: one that runs, unless it is
-/// stopping, or is the Agent's own, which takes a message as a turn of
-/// its own, whose prompt the Harness takes into what it does.
-fn steerable(tx: &mut Tx<'_>, thread: ThreadId) -> Result<Option<store::Turn>, Error> {
-    let Some(running) = store::running(tx.sql(), thread)? else {
-        return Ok(None);
-    };
-    Ok(writer::takes(tx.sql(), &running, Event::Steer)?.then_some(running))
 }
 
 /// Forks the Thread of `turn`, an ended turn, at its end: a new Thread,
@@ -3205,68 +3124,6 @@ fn start_thread(
 
 fn turn_of(tx: &mut Tx<'_>, turn: TurnId) -> Result<store::Turn, Error> {
     Ok(store::turn(tx.sql(), turn)?.ok_or_else(|| Refusal::not_found("There is no such turn."))?)
-}
-
-/// The turn that waits for `turn`, as the methods that change it need it.
-fn waiting(tx: &mut Tx<'_>, turn: TurnId) -> Result<store::Turn, Error> {
-    let found = turn_of(tx, turn)?;
-    rules::waits(found.state)?;
-    Ok(found)
-}
-
-/// Changes the text of the message that waits for `turn`. Its images stay.
-fn edit(tx: &mut Tx<'_>, author: Participant, turn: TurnId, text: String) -> Result<(), Error> {
-    let found = waiting(tx, turn)?;
-    let turns = store::turns(tx.sql(), found.thread)?;
-    rules::may_change(rules::position(&turns, found.id).first)?;
-    let item = found.message;
-    let Some((thread, mut message)) = store::item(tx.sql(), item)? else {
-        return Err(Refusal::not_found("There is no such message.").into());
-    };
-    let Body::Message {
-        text: was, images, ..
-    } = &mut message.body
-    else {
-        return Err(Refusal::invalid("Only a message can be changed.").into());
-    };
-    let carried: Vec<ImageId> = images.iter().map(|image| image.id).collect();
-    rules::message::may_send(&text, &carried)?;
-    if *was == text {
-        return Ok(());
-    }
-    was.clone_from(&text);
-    store::set_body(tx.sql(), item, &message.body)?;
-    emit(tx, author, thread, &Fact::MessageEdited { item, text })?;
-    Ok(())
-}
-
-/// Takes a waiting message back: its turn never runs, and the Thread no
-/// longer shows it.
-fn withdraw(tx: &mut Tx<'_>, author: Participant, turn: TurnId) -> Result<(), Error> {
-    let found = turn_of(tx, turn)?;
-    writer::apply(tx, author, &found, Event::Withdraw)??;
-    // Once taken back before any turn ran it, the message shows nowhere in
-    // its Thread, so it is found nowhere either (ADR 0098, decision 17).
-    search::index(tx.sql(), found.message)?;
-    Ok(())
-}
-
-/// Sends a waiting message now: into the turn that runs, whose Harness
-/// takes it as it works. With no turn that can take it, as one a Person
-/// stopped, it waits its turn, and a held queue goes on.
-fn send_now(tx: &mut Tx<'_>, author: Participant, turn: TurnId) -> Result<(), Error> {
-    let found = waiting(tx, turn)?;
-    let Some(running) = steerable(tx, found.thread)? else {
-        writer::resume(tx, author, found.thread)?;
-        return Ok(());
-    };
-    let message = effects::Message::read(tx.sql(), found.message)?
-        .ok_or_else(|| Refusal::invalid("Only a message can be sent."))?;
-    writer::apply(tx, author, &found, Event::Withdraw)??;
-    store::set_item_turn(tx.sql(), found.message, Some(running.id))?;
-    store::move_last(tx.sql(), found.message)?;
-    effects::steer_into(tx, author, &running, found.message, message)?;
-    Ok(())
 }
 
 /// Tries a failed turn's message again, in a new turn with the Thread's

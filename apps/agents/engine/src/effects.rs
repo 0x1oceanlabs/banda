@@ -39,7 +39,7 @@ use crate::model::{
 use crate::rules::to_thread::Wrote;
 use crate::rules::{self, Ending, Event};
 use crate::transcript::{Transcript, notice, offered, used};
-use crate::{emit, lanes, plain, store, writer};
+use crate::{emit, lanes, plain, queue, store, writer};
 use banda_harnesses::{Harness, Harnesses};
 use banda_kernel::{Effect, Error, ModuleProject, Outcome, Participant, Refusal, Settled, Tx};
 use serde::{Deserialize, Serialize};
@@ -64,48 +64,6 @@ pub struct TurnEffect {
 pub struct SteerEffect {
     pub item: ItemId,
     pub turn: TurnId,
-}
-
-/// Sends a message into the turn that runs: the Thread shows it there, and
-/// the outbox hands it to the Harness. The message's item is written.
-pub fn steer_into(
-    tx: &mut Tx<'_>,
-    author: Participant,
-    running: &store::Turn,
-    item: ItemId,
-    Message { text, images }: Message,
-) -> Result<(), Error> {
-    let steered = Fact::MessageSteered {
-        item,
-        turn: running.id,
-        text,
-        images,
-    };
-    emit(tx, author, running.thread, &steered)?;
-    let key = format!("{}/steer", running.thread);
-    let steer = SteerEffect {
-        item,
-        turn: running.id,
-    };
-    tx.enqueue(STEER, &key, &steer)?;
-    Ok(())
-}
-
-/// A message its turn could not take waits for a turn of its own, once.
-pub fn requeue(tx: &mut Tx<'_>, item: ItemId) -> Result<(), Error> {
-    let Some((thread, found)) = store::item(tx.sql(), item)? else {
-        return Ok(());
-    };
-    if !store::turns_of(tx.sql(), item)?.is_empty() {
-        return Ok(());
-    }
-    let Some(agent) = store::agent_of(tx.sql(), thread)? else {
-        return Ok(());
-    };
-    store::set_item_turn(tx.sql(), item, None)?;
-    // A message another Thread's Agent wrote never joins a turn.
-    writer::queue(tx, found.author, thread, agent, item, Opener::Requeue, None)?;
-    Ok(())
 }
 
 /// Writes lines from Banda into the turn.
@@ -146,7 +104,7 @@ pub fn settle(tx: &mut Tx<'_>, effect: &Effect, settled: &Settled) -> Result<(),
         // A message that never reached its turn is not lost.
         STEER => {
             let steer: SteerEffect = serde_json::from_value(effect.payload.clone())?;
-            requeue(tx, steer.item)
+            queue::requeue(tx, steer.item)
         }
         _ => Ok(()),
     }
@@ -486,7 +444,7 @@ pub async fn steer(live: &Live, project: ModuleProject, effect: &Effect) -> Outc
         Err(error) => return Outcome::Retry(error.to_string()),
     };
     // Written as the outbox records the effect's end, and tried again with it.
-    let requeued = || Outcome::done_writing(move |tx| requeue(tx, item));
+    let requeued = || Outcome::done_writing(move |tx| queue::requeue(tx, item));
     let Some(session) = begun(live, &project, &turn).await else {
         return requeued();
     };
@@ -494,7 +452,7 @@ pub async fn steer(live: &Live, project: ModuleProject, effect: &Effect) -> Outc
     let id = turn.id;
     let takes = project
         .read(move |sql| match store::turn(sql, id)? {
-            Some(now) => writer::takes(sql, &now, Event::Steer),
+            Some(now) => queue::joins(sql, &now),
             None => Ok(false),
         })
         .await;

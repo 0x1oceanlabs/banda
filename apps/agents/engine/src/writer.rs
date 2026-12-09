@@ -103,14 +103,8 @@ pub fn tell(
     apply(tx, author, turn, event).map(drop)
 }
 
-/// Whether [`rules::next`] takes `event` for `turn` now; nothing is
-/// written.
-pub fn takes(sql: &Connection, turn: &store::Turn, event: Event) -> Result<bool, Error> {
-    Ok(rules::next(&known(sql, turn)?, event).is_ok())
-}
-
 /// What the rules know of `turn` among its Thread's turns now.
-fn known(sql: &Connection, turn: &store::Turn) -> Result<TurnFacts, Error> {
+pub fn known(sql: &Connection, turn: &store::Turn) -> Result<TurnFacts, Error> {
     let held = store::held(sql, turn.thread)?;
     let turns = store::turns(sql, turn.thread)?;
     let openers = store::openers(sql, turn.thread)?;
