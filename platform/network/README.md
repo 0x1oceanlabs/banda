@@ -81,7 +81,8 @@ device was handed besides
 (`network.hand`), in `handed.json`, is for machines from before the
 network and members that say no door: a member that says one is said
 once, at that door and by the name the device was handed it by, and one
-the network removed is handed to none any more.
+the network removed is handed to none any more. `network.unhand` lets a
+device go of one it was handed, as the Person removes it from a window.
 
 A device this machine has not paired asks at its door, and the Person
 allows it by its code; or they make an invitation first

@@ -1377,6 +1377,7 @@ mod tests {
                     "network.refuse",
                     "network.invite",
                     "network.hand",
+                    "network.unhand",
                     "network.expect",
                 ],
             ),

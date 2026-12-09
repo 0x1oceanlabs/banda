@@ -758,6 +758,28 @@ impl Paired {
         Ok(handed)
     }
 
+    /// Lets `device` go of the machine of the host key `host_key` it was
+    /// handed: it reaches it no more, unless that machine is of this
+    /// machine's network, which hands it its members itself. One it was
+    /// not handed is let go already.
+    fn unhand(&self, device: DeviceId, host_key: &str) -> Result<PairedDevice, Refusal> {
+        host_key_fits(host_key)?;
+        let _changing = self.0.changing.lock().unwrap();
+        let mut known = self.0.known.lock().unwrap().clone();
+        let Some(one) = (known.iter_mut()).find(|one| one.id == device && one.removed_at.is_none())
+        else {
+            return Err(Refusal::not_found("This machine has no such device."));
+        };
+        let had = one.machines.len();
+        one.machines.retain(|machine| machine.host_key != host_key);
+        if one.machines.len() == had {
+            return Ok(one.clone());
+        }
+        let let_go = one.clone();
+        self.keep_handed(known)?;
+        Ok(let_go)
+    }
+
     /// The other machines `device` reaches beside this one: those of this
     /// machine's network that say a door, at the first each says in the
     /// log, where it is the device it is here; then those it was handed
@@ -1869,12 +1891,18 @@ fn machine_named<'a>(name: &'a str, host_key: &str) -> Result<&'a str, Refusal> 
             "A machine's name has 1 to {NAME_MOST} characters."
         )));
     }
+    host_key_fits(host_key)?;
+    Ok(name)
+}
+
+/// Refuses `host_key` unless it is an Ed25519 public key, as a machine's is.
+fn host_key_fits(host_key: &str) -> Result<(), Refusal> {
     if !is_key(host_key) {
         return Err(Refusal::invalid(
             "A machine's host key is an Ed25519 public key: 32 bytes, as base64url.",
         ));
     }
-    Ok(name)
+    Ok(())
 }
 
 /// Whether `text` is an Ed25519 public key, as base64url says one.
@@ -2007,6 +2035,11 @@ banda_kernel::methods! {
         /// (`network.list`) and reaches each at its door, and the page
         /// this machine serves may connect there.
         command hand(Hand) -> PairedDevice, Manage;
+        /// Lets a device go of a machine it was handed (`network.hand`),
+        /// by its host key: it reaches it no more, unless that machine is
+        /// of this machine's network. One it was not handed is let go
+        /// already.
+        command unhand(Unhand) -> PairedDevice, Manage;
         /// The other machines the device that asks reaches, then again as
         /// they change: those of this machine's network whose door is
         /// served (ADR 0164), where it is the device it is here, and
@@ -2406,6 +2439,15 @@ pub struct Hand {
     machines: Vec<Machine>,
 }
 
+/// What `network.unhand` is asked: the device, and the machine it lets go of.
+#[derive(Debug, Deserialize, JsonSchema, TS)]
+#[ts(export, export_to = "network/")]
+pub struct Unhand {
+    device: DeviceId,
+    /// The machine's host key.
+    host_key: String,
+}
+
 impl NetworkModule {
     /// Where this machine's door is served beyond loopback now.
     async fn doors(&self) -> Vec<String> {
@@ -2627,6 +2669,11 @@ impl NetworkModule {
     async fn hand(&self, _: Call, hand: Hand) -> Result<PairedDevice, Refusal> {
         let paired = self.paired.clone();
         written(move || paired.hand(hand.device, hand.machines)).await
+    }
+
+    async fn unhand(&self, _: Call, unhand: Unhand) -> Result<PairedDevice, Refusal> {
+        let paired = self.paired.clone();
+        written(move || paired.unhand(unhand.device, &unhand.host_key)).await
     }
 }
 
@@ -3551,6 +3598,25 @@ mod tests {
             let refused = paired.hand(phone.id, vec![machine("devbox", door)]);
             assert!(refused.is_err(), "{door}");
         }
+        // Let go of, a machine is reached no more, and kept so; one not
+        // handed is let go already.
+        let first = full.machines[0].clone();
+        let kept = paired.0.kept.subscribe();
+        let let_go = paired.unhand(phone.id, &first.host_key).unwrap();
+        assert_eq!(let_go.machines.len(), MACHINES_MOST - 1);
+        assert!(kept.has_changed().unwrap(), "said to who hears it");
+        assert!(
+            !paired
+                .other_doors()
+                .contains(&"m0.example.ts.net".to_owned())
+        );
+        let again = Paired::open(state.path(), PersonId::new()).unwrap();
+        assert_eq!(again.listed()[0].machines.len(), MACHINES_MOST - 1);
+        let kept = paired.0.kept.subscribe();
+        paired.unhand(phone.id, &first.host_key).unwrap();
+        assert!(!kept.has_changed().unwrap(), "nothing written");
+        assert!(paired.unhand(DeviceId::new(), &first.host_key).is_err());
+        assert!(paired.unhand(phone.id, "devbox").is_err(), "no host key");
         // A device removed hands nothing on, and is handed nothing.
         paired.remove(phone.id, None).unwrap();
         assert!(paired.reached(Some(phone.id)).is_empty());
