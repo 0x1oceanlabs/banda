@@ -3,4 +3,4 @@
 /**
  * What a method needs.
  */
-export type Right = "read" | "write" | "manage" | "decide" | "run" | "trust";
+export type Right = "read" | "write" | "manage" | "decide" | "run" | "trust" | "administer";

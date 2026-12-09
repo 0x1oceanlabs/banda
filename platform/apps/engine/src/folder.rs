@@ -775,9 +775,12 @@ fn declared(folder: &Path, id: &str) -> Result<(Vec<Declared>, Vec<Event>), Refu
                 "a command changes what the App keeps: its right is \"write\".".into(),
             ));
         }
-        // To decide for a Person, to run programs as them and to say what
-        // is trusted are no App's from a folder.
-        if matches!(right, Right::Decide | Right::Run | Right::Trust) {
+        // To decide for a Person, to run programs as them, to say what is
+        // trusted and to administer the machine are no App's from a folder.
+        if matches!(
+            right,
+            Right::Decide | Right::Run | Right::Trust | Right::Administer
+        ) {
             return Err(wrong("right is \"read\", \"write\" or \"manage\".".into()));
         }
         let params = params.unwrap_or_else(any_object);
