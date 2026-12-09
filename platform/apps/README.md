@@ -13,7 +13,8 @@ this machine (ADR 0126).
 - `apps.describe` answers every App and platform part the engine runs,
   each with its methods, as the engine's scan of their manifests found
   them.
-- **App API 1 is frozen, and a check holds it** (ADR 0147, decision 1).
+- **A check holds App API 1** (ADR 0147, decision 1). Whether it stands
+  is said once, in the ADRs' index: 0147 is proposed.
   What an App from a folder is written to, below, is `api = 1`: within it
   Banda only adds a key, a need, a kind, a node or a property. The Apps of
   the module's tests (`engine/tests/folders/`) are its goldens, which
