@@ -89,6 +89,10 @@ export const SANDBOXED =
  * where it listens, in ms: a busy runner starts it late. */
 const ENGINE_UP_WITHIN = 30_000
 
+/** How long an Agent's tool call waits for the fake agent's mcp.json, in
+ * ms: its session starts a moment after its Task runs. */
+const MCP_WRITTEN_WITHIN = 10_000
+
 export type Window = {
   app: ElectronApplication
   page: Page
@@ -589,9 +593,20 @@ export async function agentCalls(
     )[],
   ]
 }> {
-  const [server] = JSON.parse(
-    readFileSync(join(window.dir, "mcp.json"), "utf8")
-  ) as {
+  // The fake agent writes it as its session starts, which may come after
+  // its Task says it runs, and not whole at once: it is read once it
+  // parses (#2536).
+  const mcp = join(window.dir, "mcp.json")
+  let servers: unknown
+  for (const since = Date.now(); servers === undefined;) {
+    try {
+      servers = JSON.parse(readFileSync(mcp, "utf8"))
+    } catch (error) {
+      if (Date.now() - since > MCP_WRITTEN_WITHIN) throw error
+      await new Promise((done) => setTimeout(done, 50))
+    }
+  }
+  const [server] = servers as {
     command: string
     args: string[]
     env: { name: string; value: string }[]
