@@ -21,6 +21,7 @@ const HERE: &str = "quiet-here.json";
 /// log had no room for, which holds on this machine alone (decision 6),
 /// and what it says, anew only as it changes.
 pub(crate) struct Held {
+    owner: PersonId,
     here: std::sync::Mutex<Option<Quiet>>,
     file: PathBuf,
     told: watch::Sender<Quieted>,
@@ -32,29 +33,31 @@ impl Held {
         let here: Option<Quiet> = crate::read_or_none(&file);
         let told = watch::channel(quieted_of(read, owner, here)).0;
         let here = std::sync::Mutex::new(here);
-        Held { here, file, told }
+        Held {
+            owner,
+            here,
+            file,
+            told,
+        }
     }
 
     /// Says the Person's Quiet anew where `read` changed it.
-    pub(crate) fn tell(&self, read: &log::Read, owner: PersonId) {
-        let now = quieted_of(read, owner, *self.here.lock().unwrap());
-        self.told.send_if_modified(|said| {
-            let changed = *said != now;
-            *said = now;
-            changed
-        });
+    pub(crate) fn tell(&self, read: &log::Read) {
+        let here = *self.here.lock().unwrap();
+        crate::tell_changed(&self.told, quieted_of(read, self.owner, here));
     }
 
     /// Holds `here` on this machine alone, kept for the next start.
     fn keep(&self, here: Option<Quiet>) -> Result<(), Refusal> {
         match here {
             Some(here) => crate::keep_json(&self.file, &here).map_err(crate::internal)?,
-            None => match std::fs::remove_file(&self.file) {
-                Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+            None => {
+                if let Err(error) = std::fs::remove_file(&self.file)
+                    && error.kind() != std::io::ErrorKind::NotFound
+                {
                     return Err(crate::internal(error));
                 }
-                _ => {}
-            },
+            }
         }
         *self.here.lock().unwrap() = here;
         Ok(())
@@ -93,11 +96,9 @@ impl Paired {
         let here = *self.0.quiet.here.lock().unwrap();
         let (person, room, said, held) = {
             let log = self.0.log.lock().unwrap();
-            let read = log.read();
-            let person = read.begun.unwrap_or(self.0.owner);
-            let said = read.quiet.get(&person).copied();
-            let held = quieted_of(read, self.0.owner, here).quiet;
-            (person, log.entries().len() < log::SAID_UNTIL, said, held)
+            let (person, said) = said_of(log.read(), self.0.owner);
+            let held = quieted_of(log.read(), self.0.owner, here).quiet;
+            (person, log.has_room(), said, held)
         };
         let at = now_ms().max(held.map_or(0, |held| held.at + 1));
         let quiet = Quiet { until, at };
@@ -112,8 +113,7 @@ impl Paired {
             tracing::warn!("the network's log is half full: the Person's Quiet holds here alone");
             self.0.quiet.keep(Some(quiet))?;
         }
-        let log = self.0.log.lock().unwrap();
-        self.tell_held(&log, &self.host_key_text());
+        self.0.quiet.tell(self.0.log.lock().unwrap().read());
         Ok(self.0.quiet.told.borrow().clone())
     }
 
@@ -140,9 +140,8 @@ impl Paired {
         let Some(quiet) = quieted_of(from, self.0.owner, here).quiet else {
             return;
         };
-        let person = to.read().begun.unwrap_or(self.0.owner);
-        let later = (to.read().quiet.get(&person)).is_none_or(|there| there.at < quiet.at);
-        if later && to.entries().len() < log::SAID_UNTIL {
+        let (person, there) = said_of(to.read(), self.0.owner);
+        if there.is_none_or(|there| there.at < quiet.at) && to.has_room() {
             let _ = to.append(
                 &self.0.host,
                 now_ms(),
@@ -156,18 +155,20 @@ impl Paired {
 /// Whether `quiet` says what `said` does: off where none holds, or the
 /// same end, so nothing new is to be said.
 fn same(said: Option<Quiet>, quiet: Quiet) -> bool {
-    match (said, quiet.holds(quiet.at)) {
-        (None, on) => !on,
-        (Some(said), false) => !said.holds(quiet.at),
-        (Some(said), true) => said.holds(quiet.at) && said.until == quiet.until,
-    }
+    let end = |one: Quiet| one.holds(quiet.at).then_some(one.until);
+    said.and_then(end) == end(quiet)
+}
+
+/// Whose network `read` is, and the Quiet it says for them.
+fn said_of(read: &log::Read, owner: PersonId) -> (PersonId, Option<Quiet>) {
+    let person = read.begun.unwrap_or(owner);
+    (person, read.quiet.get(&person).copied())
 }
 
 /// The Person's Quiet as `read` says it, or as `here` does where this
 /// machine set a later one the log had no room for.
 fn quieted_of(read: &log::Read, owner: PersonId, here: Option<Quiet>) -> Quieted {
-    let person = read.begun.unwrap_or(owner);
-    let said = read.quiet.get(&person).copied();
+    let (_, said) = said_of(read, owner);
     match here {
         Some(here) if said.is_none_or(|said| here.at > said.at) => Quieted {
             quiet: Some(here),

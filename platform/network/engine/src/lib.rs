@@ -568,7 +568,7 @@ impl Paired {
             // What this machine holds is said here at once, written or not.
             self.tell_held(&log, &host_key);
             let other = (log.read().signing()).any(|one| one.key == host_key && differs(one));
-            let room = log.entries().len() < log::SAID_UNTIL;
+            let room = log.has_room();
             if other && !room {
                 tracing::warn!(
                     "the network's log is half full: this machine's {what} are said no more"
@@ -1222,12 +1222,12 @@ impl Paired {
         Ok(!lost.is_empty())
     }
 
-    /// Says anew the logins each machine holds, as `log` has them and
-    /// this one's as its Harnesses last told, where they changed.
+    /// Says anew the logins each machine holds, as `log` has them and this
+    /// one's as its Harnesses last told, and the Person's Quiet, if changed.
     fn tell_held(&self, log: &log::Log, host_key: &str) {
         let here = self.0.logins.lock().unwrap();
         tell_changed(&self.0.held, held_of(log.read(), host_key, here.as_deref()));
-        self.0.quiet.tell(log.read(), self.0.owner);
+        self.0.quiet.tell(log.read());
     }
 
     /// Ends the sessions of the devices that are this machine's no more.
