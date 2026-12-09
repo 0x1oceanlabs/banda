@@ -37,7 +37,7 @@ use banda_kernel::{
     AgentId, Call, EventFilter, Listener, ModuleProject, Named, Participant, Refusal,
 };
 use serde::Serialize;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -231,6 +231,16 @@ impl Asks {
             )),
             _ => None,
         })
+    }
+
+    /// Every machine's tab a site's Question is open on.
+    pub(crate) fn asked_tabs(&self) -> HashSet<u32> {
+        let state = self.state();
+        let sites = state.open.values().filter_map(|open| match open {
+            Open::Site { tabs, .. } => Some(tabs.keys()),
+            _ => None,
+        });
+        sites.flatten().copied().collect()
     }
 
     /// Tells of each Question that begins to wait, or stops.

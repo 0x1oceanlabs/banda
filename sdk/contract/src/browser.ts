@@ -52,6 +52,7 @@ export const DEFAULT_BROWSER: Browser = {
   sites: {},
   tools: true,
   screenshots: false,
+  idle_minutes: 30,
 }
 
 /** The key of `site` in `browser.toml`: `agents.sites."github.com"`. */

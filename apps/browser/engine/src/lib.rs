@@ -67,8 +67,21 @@ pub const SETTINGS: [banda_look::SettingsFile; 1] = [FILE];
 pub const AGENT_PANES: [banda_tiling::agent::AgentPane; 1] = [banda_tiling::agent::AgentPane {
     opens: with_browser_open,
     seen: Some(tabs_seen),
-    ..banda_tiling::agent::AgentPane::shows("browser.browser")
+    ..banda_tiling::agent::AgentPane::shows(PANE)
 }];
+
+/// The kind of the browser's Pane.
+pub(crate) const PANE: &str = "browser.browser";
+
+/// The machine's tabs a browser Pane's args keep, each by where it is
+/// among the Pane's tabs and its id.
+pub(crate) fn machine_tabs(args: &Value) -> impl Iterator<Item = (usize, u32)> + '_ {
+    let tabs = args.get("tabs").and_then(Value::as_array).into_iter();
+    tabs.flatten().enumerate().filter_map(|(at, tab)| {
+        let machine = tab.get("machine")?.as_u64()?;
+        Some((at, u32::try_from(machine).ok()?))
+    })
+}
 
 const FILE: banda_look::SettingsFile = banda_look::SettingsFile::of::<settings::BrowserSettings>()
     .class(
@@ -859,15 +872,9 @@ fn with_browser_open(_: &Value) -> Result<(), Refusal> {
 /// own tabs are no Agent's to see (ADR 0083, decision 4), and what a
 /// machine's tab shows is its Project's Agents' to read there.
 fn tabs_seen(args: &Value, _: banda_kernel::ProjectId) -> Value {
-    let Some(tabs) = args.get("tabs").and_then(Value::as_array) else {
-        return serde_json::json!({ "tabs": [], "shown": 0 });
-    };
     let shown = args.get("shown").and_then(Value::as_u64);
     let (mut kept, mut now) = (Vec::new(), 0);
-    for (at, tab) in tabs.iter().enumerate() {
-        let Some(machine) = tab.get("machine").and_then(Value::as_u64) else {
-            continue;
-        };
+    for (at, machine) in machine_tabs(args) {
         if shown == Some(at as u64) {
             now = kept.len();
         }
@@ -1138,12 +1145,18 @@ impl Module for Browser {
 
     /// From now on, the Project's Threads hear what their Person answers
     /// on a site in a machine's tab (ADR 0132, decision 5), and on
-    /// setting the browser up.
+    /// setting the browser up; a Task deleted or archived closes the
+    /// machine's tabs its Agent opened, and a tab no one used for the
+    /// machine's minutes closes too.
     async fn opened(&self, project: ModuleProject) -> Result<(), Error> {
         let heard = project.listen(asks::HEARD, project.hears(asks::HEARD)?);
         let (asks, write) = (self.machine.asks.clone(), self.machine.write.clone());
         let go = self.machine.go();
         tokio::spawn(asks.follow(heard.await?, write, self.machine.setups(), go));
+        let ends = project.listen(machine::ENDS, project.hears(machine::ENDS)?);
+        tokio::spawn(self.machine.clone().follow_ends(ends.await?));
+        let panes = project.listen(machine::PANES, project.hears(machine::PANES)?);
+        tokio::spawn(self.machine.clone().follow_panes(panes.await?));
         Ok(())
     }
 

@@ -21,4 +21,9 @@ blocker: boolean,
 /**
  * What the Person said of each site for every Agent, by site.
  */
-sites: { [key in string]: SiteRule }, tools: boolean, screenshots: boolean, };
+sites: { [key in string]: SiteRule }, tools: boolean, screenshots: boolean, 
+/**
+ * The minutes after which an Agents' tab no Pane shows and no Agent
+ * called on closes.
+ */
+idle_minutes: number, };

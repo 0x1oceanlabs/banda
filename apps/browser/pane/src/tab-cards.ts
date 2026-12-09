@@ -68,8 +68,9 @@ export function taskTabs(
 /** An address as a card's first line: without its scheme. */
 const shortened = (url: string) => url.replace(/^https?:\/\//, "")
 
-/** The card of `tab`, one of the tabs of `task`. */
-export function cardOf(tab: SeenTab, task: Task): Card {
+/** The card of `tab`, one of the tabs of `task`; with `asking` false,
+ * it draws no Question, which another of the Task's cards draws. */
+export function cardOf(tab: SeenTab, task: Task, asking = true): Card {
   const site = siteOf(tab.url)
   const page = tab.title || shortened(tab.url) || "New Tab"
   const card = { tab, site, title: page }
@@ -81,7 +82,7 @@ export function cardOf(tab: SeenTab, task: Task): Card {
       words: "Your turn",
       acts: ["watch", "hand-back"],
     }
-  if (tab.asks !== undefined && tab.question?.thread === task.thread)
+  if (asking && tab.asks !== undefined && tab.question?.thread === task.thread)
     return {
       ...card,
       standing: "asks",
@@ -120,12 +121,20 @@ export const SHOWN = 2
  * those that wait for the Person first and each of them, then others up
  * to `SHOWN` cards in all, the tab opened last first, as the one its
  * Agent is likeliest in; and `more`, the rest, which fold into one line.
+ * A Question asked on many tabs is one card, the first tab's: the others
+ * are plain cards (#2779).
  */
 export function cardsOf(
   tabs: readonly SeenTab[],
   task: Task
 ): { shown: readonly Card[]; more: readonly Card[] } {
-  const cards = taskTabs(tabs, task.agent).map((tab) => cardOf(tab, task))
+  const asked = new Set<string>()
+  const cards = taskTabs(tabs, task.agent).map((tab) => {
+    const ask = tab.question?.ask
+    const card = cardOf(tab, task, ask === undefined || !asked.has(ask))
+    if (ask !== undefined && card.standing === "asks") asked.add(ask)
+    return card
+  })
   const first = cards.filter(waits)
   const rest = cards.filter((card) => !waits(card)).reverse()
   const room = Math.max(SHOWN - first.length, 0)
