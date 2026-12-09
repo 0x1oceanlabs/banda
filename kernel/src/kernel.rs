@@ -28,6 +28,9 @@ pub struct Kernel {
     /// Banda's own folders, its data among them: none is a Project's.
     pub(crate) own: Vec<PathBuf>,
     pub(crate) owner: PersonId,
+    /// Who may do what on this machine (ADR 0179): the one way the
+    /// kernel asks.
+    pub(crate) members: Arc<crate::access::Members>,
     /// This boot of the engine. Outbox rows the engine claimed under another
     /// boot were cut short by a restart; workers' leases run on its clock.
     pub(crate) boot: Boot,

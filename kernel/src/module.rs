@@ -499,12 +499,7 @@ impl Call {
         })?;
         let reached = crate::kernel::reach(projects, project, true).await?;
         // Writing needs no trust.
-        access::decide(
-            &self.participant,
-            Right::Write,
-            reached.project.owner(),
-            false,
-        )?;
+        (reached.project.members()).allows(&self.participant, Right::Write, false)?;
         Ok(Other {
             project: self.project.beside(reached.project.clone())?,
             _reached: reached,

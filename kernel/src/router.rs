@@ -154,7 +154,7 @@ fn served(
     trusted: bool,
 ) -> Result<(Arc<dyn Module>, Right), Refusal> {
     let Some(here) = project.serving(module.name()) else {
-        access::decide(participant, right, project.owner(), trusted)?;
+        project.members().allows(participant, right, trusted)?;
         project.available(module.name())?;
         return Err(crate::methods::none(method));
     };
@@ -452,7 +452,7 @@ impl Kernel {
         {
             no_copy(method, copy)?;
             guest_only(guest, false, method)?;
-            access::decide(&participant, right, self.owner, false)?;
+            self.members.allows(&participant, right, false)?;
             return self.window.call(participant, own, params).await.map(plain);
         }
         if let Some(own) = own_method(method)
@@ -462,7 +462,7 @@ impl Kernel {
             guest_only(guest, false, method)?;
             access::within(only, project.or(only))?;
             let trusted = self.trusts(only).await;
-            access::decide(&participant, right, self.owner, trusted)?;
+            self.members.allows(&participant, right, trusted)?;
             let ask = Own {
                 participant,
                 method,
@@ -499,7 +499,7 @@ impl Kernel {
             .ok_or_else(|| crate::methods::none(method))?;
         let scope = seen(&project, &*module, copy, own_copy.as_deref())?;
         if kind != Kind::Command {
-            access::decide(&participant, right, project.owner(), trusted)?;
+            project.members().allows(&participant, right, trusted)?;
             let call = Call::new(
                 participant,
                 scope,
@@ -519,7 +519,7 @@ impl Kernel {
         let receipt = scope.receipt(command, method, participant, &params);
         // One past its time, or not allowed, is refused before it runs.
         let allowed = in_time(not_after)
-            .and_then(|()| access::decide(&participant, right, project.owner(), trusted));
+            .and_then(|()| project.members().allows(&participant, right, trusted));
         let store = project.store();
         let run = || async {
             let call = Call::new(
@@ -640,24 +640,24 @@ impl Kernel {
         if let Some(own) = method.strip_prefix("window.")
             && let Some(right) = Window::right(own)
         {
-            access::decide(&participant, right, self.owner, false)?;
+            self.members.allows(&participant, right, false)?;
             return self.window.stream(participant, own, params).await;
         }
         if method == NAMED
             && let Some(named) = &self.named
         {
-            access::decide(&participant, Right::Read, self.owner, false)?;
+            self.members.allows(&participant, Right::Read, false)?;
             return Ok(crate::module::watching(named.clone()));
         }
         if method == APPS {
-            access::decide(&participant, Right::Read, self.owner, false)?;
+            self.members.allows(&participant, Right::Read, false)?;
             let listed = |runs: &Arc<crate::kernel::Runs>| serde_json::to_value(&*runs.apps).ok();
             return Ok(crate::module::watching_as(self.runs.subscribe(), listed));
         }
         if method == POWER
             && let Some(power) = &self.power
         {
-            access::decide(&participant, Right::Read, self.owner, false)?;
+            self.members.allows(&participant, Right::Read, false)?;
             return Ok(power());
         }
         let (module, rest, right) = self.method(method)?;
@@ -673,7 +673,7 @@ impl Kernel {
             right,
             trusted,
         )?;
-        access::decide(&participant, right, project.owner(), trusted)?;
+        project.members().allows(&participant, right, trusted)?;
         let call = Call::new(
             participant,
             seen(&project, &*module, copy, own_copy.as_deref())?,
@@ -734,7 +734,7 @@ impl Kernel {
             }
         };
         // Reading needs no trust.
-        access::decide(&participant, Right::Read, project.owner(), false)?;
+        project.members().allows(&participant, Right::Read, false)?;
         Ok(project)
     }
 }

@@ -3,7 +3,6 @@
 //! the engine's data, in `projects/<id>/`: `project.json`, which names the
 //! folder, the SQLite, the lock, and the modules' files.
 
-use crate::access;
 use crate::cursors::{Cursor, Listener};
 use crate::environment::Environment;
 use crate::events::{self, Event, EventFilter};
@@ -243,6 +242,9 @@ pub struct Tally {
 /// What a Project shares with the engine and every other Project.
 pub(crate) struct Shared {
     pub owner: PersonId,
+    /// Who may do what here (ADR 0179): the machine's, one for every
+    /// Project.
+    pub members: Arc<crate::access::Members>,
     pub passes: Arc<Passes>,
     pub window: Arc<Window>,
     /// Where its programs run (ADR 0084).
@@ -304,6 +306,7 @@ pub struct Project {
     /// Where its data went once it was removed: deleted as it closes.
     removed: std::sync::Mutex<Option<PathBuf>>,
     owner: PersonId,
+    members: Arc<crate::access::Members>,
     store: Store,
     /// The modules that run here: [`Project::modules`].
     modules: std::sync::RwLock<Arc<[Arc<dyn Module>]>>,
@@ -381,6 +384,7 @@ impl Project {
     ) -> Result<Arc<Project>, Error> {
         let Shared {
             owner,
+            members,
             passes,
             window,
             environment,
@@ -431,6 +435,7 @@ impl Project {
             manifest: std::sync::Mutex::new(manifest),
             removed: Default::default(),
             owner,
+            members,
             store,
             modules: std::sync::RwLock::new(modules),
             passes,
@@ -487,6 +492,11 @@ impl Project {
 
     pub fn owner(&self) -> PersonId {
         self.owner
+    }
+
+    /// Who may do what in it: the machine's members.
+    pub(crate) fn members(&self) -> &crate::access::Members {
+        &self.members
     }
 
     /// Whether its Agents see the other Projects' Panes (ADR 0032).
@@ -1712,7 +1722,7 @@ pub(crate) fn arrive(
         )));
     }
     let scope = beside(there.clone(), module.name())?;
-    let allowed = access::decide(&author, right, there.owner(), false);
+    let allowed = there.members().allows(&author, right, false);
     let wall = Wall {
         project: to,
         sees_others: there.sees_others(),

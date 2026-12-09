@@ -31,24 +31,38 @@ pub enum Right {
     Trust,
 }
 
-/// On one computer the owner may do everything. Agents may read and write
-/// the Project's work, and manage it as the Person does where the Person
-/// trusts their Project, `trusted` (ADR 0162); they never decide for a
-/// Person, nor say what is trusted. Members and roles arrive here when
-/// teams do.
-pub fn decide(
-    participant: &Participant,
-    right: Right,
-    owner: PersonId,
-    trusted: bool,
-) -> Result<(), Refusal> {
+/// A Person's role on this machine (ADR 0179, decision 3). The machine's
+/// owner is its one admin until the members' table comes (P3-10), with
+/// member and viewer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Role {
+    /// Every right, and the machine itself.
+    Admin,
+}
+
+/// Where a caller stands, all [`decide`] reads: the role of a Person on
+/// this machine, or none, and whether the Project is trusted, which lets
+/// its Agents manage it (ADR 0162).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Standing {
+    pub role: Option<Role>,
+    pub trusted: bool,
+}
+
+/// An admin may do everything; a Person with no role on this machine,
+/// nothing. Agents may read and write the Project's work, and manage it as
+/// the Person does where the Person trusts their Project (ADR 0162); they
+/// never decide for a Person, nor say what is trusted.
+fn decide(participant: &Participant, right: Right, standing: &Standing) -> Result<(), Refusal> {
     match (participant, right) {
-        (Participant::Person(person), _) if *person == owner => Ok(()),
-        (Participant::Person(_), _) => Err(Refusal::forbidden(
-            "Only the owner of this computer's Projects may do this.",
-        )),
+        (Participant::Person(_), _) => match standing.role {
+            Some(Role::Admin) => Ok(()),
+            None => Err(Refusal::forbidden(
+                "Only the owner of this computer's Projects may do this.",
+            )),
+        },
         (Participant::Agent(_), Right::Read | Right::Write) => Ok(()),
-        (Participant::Agent(_), Right::Manage) if trusted => Ok(()),
+        (Participant::Agent(_), Right::Manage) if standing.trusted => Ok(()),
         (Participant::Agent(_), Right::Manage) => Err(Refusal::forbidden(
             "An Agent changes its Project only where its Person trusts it.",
         )),
@@ -61,6 +75,37 @@ pub fn decide(
         (Participant::Agent(_), Right::Run) => Err(Refusal::forbidden(
             "An Agent runs programs through its Harness, not as the Person.",
         )),
+    }
+}
+
+/// The Persons of this machine and their roles (ADR 0179, decision 1),
+/// and the kernel's one way to ask whether someone may do something: it
+/// finds where the caller stands and asks [`decide`]. Today the machine's
+/// owner is its one member, an admin.
+#[derive(Debug)]
+pub struct Members {
+    owner: PersonId,
+}
+
+impl Members {
+    /// A machine whose one member is its owner, an admin.
+    pub fn of(owner: PersonId) -> Members {
+        Members { owner }
+    }
+
+    /// Whether `participant` may do what `right` names, in a Project that
+    /// is `trusted` or not.
+    pub fn allows(
+        &self,
+        participant: &Participant,
+        right: Right,
+        trusted: bool,
+    ) -> Result<(), Refusal> {
+        let role = match participant {
+            Participant::Person(person) if *person == self.owner => Some(Role::Admin),
+            _ => None,
+        };
+        decide(participant, right, &Standing { role, trusted })
     }
 }
 
@@ -239,7 +284,7 @@ mod tests {
         ] {
             for trusted in [true, false] {
                 let person = Participant::Person(owner);
-                assert_eq!(decide(&person, right, owner, trusted), Ok(()));
+                assert_eq!(Members::of(owner).allows(&person, right, trusted), Ok(()));
             }
         }
     }
@@ -247,14 +292,14 @@ mod tests {
     #[test]
     fn another_person_may_do_nothing_yet() {
         let owner = PersonId::new();
-        let refusal = decide(
-            &Participant::Person(PersonId::new()),
-            Right::Read,
-            owner,
-            true,
-        )
-        .unwrap_err();
+        let refusal = Members::of(owner)
+            .allows(&Participant::Person(PersonId::new()), Right::Read, true)
+            .unwrap_err();
         assert_eq!(refusal.code, Code::Forbidden);
+        assert_eq!(
+            refusal.message,
+            "Only the owner of this computer's Projects may do this."
+        );
     }
 
     #[test]
@@ -262,15 +307,28 @@ mod tests {
         let owner = PersonId::new();
         let agent = Participant::Agent(AgentId::new());
         for trusted in [true, false] {
-            assert_eq!(decide(&agent, Right::Read, owner, trusted), Ok(()));
-            assert_eq!(decide(&agent, Right::Write, owner, trusted), Ok(()));
+            assert_eq!(
+                Members::of(owner).allows(&agent, Right::Read, trusted),
+                Ok(())
+            );
+            assert_eq!(
+                Members::of(owner).allows(&agent, Right::Write, trusted),
+                Ok(())
+            );
             for right in [Right::Decide, Right::Run, Right::Trust] {
-                let refusal = decide(&agent, right, owner, trusted).unwrap_err();
+                let refusal = Members::of(owner)
+                    .allows(&agent, right, trusted)
+                    .unwrap_err();
                 assert_eq!(refusal.code, Code::Forbidden);
             }
         }
-        assert_eq!(decide(&agent, Right::Manage, owner, true), Ok(()));
-        let refusal = decide(&agent, Right::Manage, owner, false).unwrap_err();
+        assert_eq!(
+            Members::of(owner).allows(&agent, Right::Manage, true),
+            Ok(())
+        );
+        let refusal = Members::of(owner)
+            .allows(&agent, Right::Manage, false)
+            .unwrap_err();
         assert_eq!(refusal.code, Code::Forbidden);
     }
 

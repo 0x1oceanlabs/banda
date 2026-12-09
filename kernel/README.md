@@ -119,9 +119,11 @@ The kernel holds only what every module needs, and it names no module.
   its listeners end as it closes: what a module keeps of a Project past
   one call holds it weakly (`ModuleProject::downgrade`).
 - **Access decision.** One function decides whether a Participant may perform
-  an action on a target. Every method and every subscription passes through
-  it, before any module code runs. On one computer it answers: the owner may
-  do everything; an Agent may read and change the work, and change the
+  an action on a target, and one caller asks it: `access::Members::allows`,
+  which finds where the caller stands (`Standing`: their role on this
+  machine, and whether the Project is trusted; ADR 0179). Every method and
+  every subscription passes through it, before any module code runs. The
+  machine's owner is its one member, an admin, who may do everything; an Agent may read and change the work, and change the
   Project itself (`Manage`) where its Person trusts the Project its pass
   keeps it in (ADR 0162): a Project's modules and `projects.*`, never the
   machine's or the window's. It never says what is trusted (`Trust`, nor
@@ -130,8 +132,10 @@ The kernel holds only what every module needs, and it names no module.
   names no other Project, by ID or by folder, until ADR 0162's step 2. It
   never decides what an Agent asked a Person, nor runs programs as the
   Person (`Run`: a terminal, git's acts with their hooks, the browser's
-  setup), which it runs through its Harness; nobody else may do anything. Members and roles arrive here
-  later.
+  setup), which it runs through its Harness; nobody else may do anything. The
+  members' table, with member and viewer, comes with P3-10; no file
+  outside `access.rs` asks for the owner but those
+  `kernel/tests/architecture.rs` lists, a list that only falls.
 - **The Project wall** (ADR 0019, decision 2). A caller with an Agent's
   pass calls, subscribes and streams only in that pass's Project. The
   kernel checks it where it finds the Project, before the access decision
