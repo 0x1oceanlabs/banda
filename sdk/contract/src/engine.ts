@@ -960,11 +960,7 @@ export class Engine {
    */
   anew(): void {
     if (this.#closed || this.#status.state !== "open") return
-    const socket = this.#socket
-    this.#socket = null
-    this.#helloed = false
-    socket?.close()
-    this.#lose()
+    this.#cut()
     this.#wait = FIRST_WAIT
     void this.#connect()
   }
@@ -989,12 +985,18 @@ export class Engine {
     if (this.#status.state === "away") return
     this.#go++
     clearTimeout(this.#next)
+    this.#cut(why)
+    this.#set({ state: "away" })
+  }
+
+  /** Ends the connection as this side lets it go, and what was on its
+   * way with it, as on a lost one (`#lose`). */
+  #cut(why?: Unreachable): void {
     const socket = this.#socket
     this.#socket = null
     this.#helloed = false
     socket?.close()
     this.#lose(why)
-    this.#set({ state: "away" })
   }
 
   /** Closes the connection for good. */
