@@ -2,7 +2,7 @@
 //! it: in this machine's scope, one Problem a fingerprint, a new one said
 //! in an event, and the engine's panics taken in from their file.
 
-use banda_kernel::{CommandId, Kernel, Participant, PersonId};
+use banda_kernel::{CommandId, EventFilter, Kernel, Participant, PersonId};
 use banda_problems::Problems;
 use serde_json::{Value, json};
 use std::path::Path;
@@ -235,7 +235,11 @@ async fn a_problem_that_breaks_again_on_another_day_says_so_once() {
         .follow(Participant::Person(owner), machine)
         .await
         .unwrap();
-    let events = log.events_after(0, Default::default(), 100).await.unwrap();
+    let problems = EventFilter {
+        module: Some("problems".into()),
+        ..Default::default()
+    };
+    let events = log.events_after(0, problems, 100).await.unwrap();
     let kinds: Vec<&str> = events.iter().map(|e| e.kind.as_str()).collect();
     assert_eq!(kinds, ["recorded", "again"]);
     assert_eq!(events[1].payload["times"], 3);

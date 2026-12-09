@@ -2,7 +2,7 @@
 //! owns its method, in the scope it runs in, once the Project wall and the
 //! access decision allow it.
 
-use crate::access::{self, Caller, Carried, Right};
+use crate::access::{self, Caller, Carried, Members, Right};
 use crate::kernel::Kernel;
 use crate::methods::{Kind, needs_command_id};
 use crate::module::{Call, Module, Scope, Stream, Wall};
@@ -28,8 +28,9 @@ pub(crate) enum Queue {
 }
 
 /// The prefixes of the kernel's own methods, which no module takes:
-/// `projects.*` and the window's road (ADR 0029, decision 2).
-pub(crate) const OWN: [&str; 2] = ["projects", "window"];
+/// `projects.*`, the window's road (ADR 0029, decision 2) and the
+/// machine's members (ADR 0179).
+pub(crate) const OWN: [&str; 3] = ["projects", "window", "members"];
 
 /// The prefixes of the methods that act in no Project's folder and so
 /// take no Copy (ADR 0145, decision 7): the kernel's own, `spaces.*`
@@ -37,7 +38,7 @@ pub(crate) const OWN: [&str; 2] = ["projects", "window"];
 /// list: a call of one that names a Copy is refused, and the Copy the
 /// CLI finds from its folder, and the window's `Engine.in` its own, are
 /// named for every other method, as [`takes_copy`] says.
-pub const NO_COPY: [&str; 3] = ["projects.", "spaces.", "window."];
+pub const NO_COPY: [&str; 4] = ["projects.", "spaces.", "window.", "members."];
 
 /// Whether a call of `method` may name a Copy of its Project: it acts in
 /// the Project's folder.
@@ -139,6 +140,15 @@ fn held(own: &str) -> Refusal {
     ))
 }
 
+/// Whether the Project a pass keeps an Agent in counts as trusted for
+/// `right` of `module`: its Agent manages a Project's module where its
+/// Person trusts it (ADR 0162), the machine's being no Project's to
+/// manage, and administers the machine there if its Person is an admin
+/// (Roma, 2026-12-09).
+fn trusted_for(module: &dyn Module, right: Right, trusts: bool) -> bool {
+    trusts && (right == Right::Administer || module.scope() == Scope::Project)
+}
+
 /// The module of `method` as `project` runs it now, and the right its
 /// method `rest` needs there. One the engine runs may be another in a
 /// Project, put in its place while the engine runs and not taken there
@@ -151,9 +161,10 @@ fn served(
     method: &str,
     rest: &str,
     right: Right,
-    trusted: bool,
+    trusts: bool,
 ) -> Result<(Arc<dyn Module>, Right), Refusal> {
     let Some(here) = project.serving(module.name()) else {
+        let trusted = trusted_for(module, right, trusts);
         project.members().allows(participant, right, trusted)?;
         project.available(module.name())?;
         return Err(crate::methods::none(method));
@@ -223,13 +234,6 @@ impl Kernel {
             _ => project.clone(),
         };
         of.copy_named(name).ok().map(|_| name.to_owned())
-    }
-
-    /// Whether a call of `module` is one a trusted Project's Agent manages
-    /// in: a Project's module. The machine's (its devices, its Harnesses'
-    /// keys, its updates) are no Project's to manage (ADR 0162).
-    async fn manages_in(&self, module: &dyn Module, only: Option<ProjectId>) -> bool {
-        module.scope() == Scope::Project && self.trusts(only).await
     }
 
     /// Whether the Person trusts the Project a pass keeps its caller in,
@@ -509,6 +513,28 @@ impl Kernel {
             self.members.allows(&participant, right, false)?;
             return self.window.call(participant, own, params).await.map(plain);
         }
+        if let Some(name) = method.strip_prefix("members.")
+            && let Some(right) = Members::right(name)
+        {
+            no_copy(method, copy)?;
+            guest_only(guest, false, method)?;
+            if participant.agent().is_some() && right != Right::Read {
+                return Err(Refusal::forbidden(
+                    "Only a Person changes who is a member of this machine.",
+                ));
+            }
+            self.members.allows(&participant, right, false)?;
+            let own = Own {
+                participant,
+                method,
+                only,
+                command,
+                strict,
+            };
+            let machine = self.machine.as_deref();
+            let ask = crate::members::Asked { own, machine };
+            return self.members.call(ask, name, params).await.map(plain);
+        }
         if let Some(own) = own_method(method)
             && let Some(right) = Self::own_right(own)
         {
@@ -536,7 +562,7 @@ impl Kernel {
         }
         let (project, wall) = (self.place(&*module, method, rest, project, only, guest)).await?;
         let _moving = project.moving.read().await;
-        let trusted = self.manages_in(&*module, only).await;
+        let trusts = self.trusts(only).await;
         let (module, right) = served(
             &project,
             &participant,
@@ -544,7 +570,7 @@ impl Kernel {
             method,
             rest,
             right,
-            trusted,
+            trusts,
         )?;
         // As the Project runs it now, which may be another module.
         guest_only(guest, module.guests_reach(rest), method)?;
@@ -552,6 +578,7 @@ impl Kernel {
             .kind(rest)
             .ok_or_else(|| crate::methods::none(method))?;
         let scope = seen(&project, &*module, copy, own_copy.as_deref())?;
+        let trusted = trusted_for(&*module, right, trusts);
         if kind != Kind::Command {
             project.members().allows(&participant, right, trusted)?;
             let call = Call::new(
@@ -717,7 +744,7 @@ impl Kernel {
         let (module, rest, right) = self.method(method)?;
         let method = &*named(&*module, method, rest);
         let (project, wall) = (self.place(&*module, method, rest, project, only, false)).await?;
-        let trusted = self.manages_in(&*module, only).await;
+        let trusts = self.trusts(only).await;
         let (module, right) = served(
             &project,
             &participant,
@@ -725,8 +752,9 @@ impl Kernel {
             method,
             rest,
             right,
-            trusted,
+            trusts,
         )?;
+        let trusted = trusted_for(&*module, right, trusts);
         project.members().allows(&participant, right, trusted)?;
         let call = Call::new(
             participant,

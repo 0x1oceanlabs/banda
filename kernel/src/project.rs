@@ -973,7 +973,7 @@ impl Reaction {
 /// it emits only that module's events.
 #[derive(Clone)]
 pub struct ModuleProject {
-    project: Arc<Project>,
+    pub(crate) project: Arc<Project>,
     module: &'static str,
     /// The module itself, while it is told it opened as the engine takes
     /// it ([`Project::add`]), before it runs here.

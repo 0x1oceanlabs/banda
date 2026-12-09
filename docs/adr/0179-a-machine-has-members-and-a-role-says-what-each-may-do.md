@@ -208,6 +208,25 @@ the last comment). What was not chosen is said in a line.
        outside tests go in its list, which only falls, as P3-1 (one
        caller of `decide`) and P3-8 (a Person's own marks) take them out.
 
+### Roma's word after S2a, 2026-12-09
+
+Decision 14 left out the machine's own files and the Harnesses' accounts
+that an Agent changed through its tools, under `Write`. Roma decided:
+
+21. **An Agent stands as its Person does.** The machine's own files,
+    `machine.toml`, `harnesses.toml` and `sharing.toml`, and the
+    accounts' tools (`connect_account`, `login_account`, `login_input`,
+    `login_cancel`, `login_finish`, `remove_account`,
+    `account_keep_login`) need `Administer`. An admin's Agent has it in a
+    Project its Person trusts, a member's Agent never, and an Agent in a
+    Project its Person does not trust is refused, as it was not before
+    (ADR 0162's rule for `Manage`). A Task in No Project is trusted.
+    The refusals say what is missing: "Only an admin of this machine
+    changes this.", and "… in a Project its Person trusts." The tools
+    stay in every Agent's list and are refused as they are called.
+    Until the Person a pass is for is written in it (S3, P3-9), an
+    Agent's Person is the machine's owner, its one member.
+
 ## Not decided here
 
 - Where a member's own sign-ins live and how a turn picks one: P3-7.

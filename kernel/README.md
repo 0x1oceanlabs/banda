@@ -122,24 +122,39 @@ The kernel holds only what every module needs, and it names no module.
   an action on a target, and one caller asks it: `access::Members::allows`,
   which finds where the caller stands (`Standing`: their role on this
   machine, and whether the Project is trusted; ADR 0179). Every method and
-  every subscription passes through it, before any module code runs. The
-  machine's owner is its one member, an admin, who may do everything; an
-  Agent may read and change the work, and change the Project itself
-  (`Manage`) where its Person trusts the Project its pass keeps it in
-  (ADR 0162): a Project's modules and `projects.*`, never the machine's
-  or the window's. It never says what is trusted (`Trust`, nor
+  every subscription passes through it, before any module code runs. A
+  role says what a Person may do (ADR 0179, decision 3): an admin
+  everything, a member all but administer the machine, a viewer read; a
+  Person with no role, nothing. An Agent stands as its Person, the
+  machine's owner until the Person a pass is for is written in it (S3),
+  and never above them: it reads and changes the work, changes the
+  Project itself (`Manage`) where its Person trusts the Project its pass
+  keeps it in (ADR 0162): a Project's modules and `projects.*`, never the
+  machine's or the window's. It never says what is trusted (`Trust`, nor
   `trusted: true` in `projects.create` or `add`: a Project it makes is not
   trusted), nor what its Project's Agents see (`sees_others`), and its pass
   names no other Project, by ID or by folder, until ADR 0162's step 2. It
   never decides what an Agent asked a Person, nor runs programs as the
   Person (`Run`: a terminal, git's acts with their hooks, the browser's
-  setup), which it runs through its Harness, nor administers the machine
-  (`Administer`: its devices and invitations, its Harnesses' accounts and
-  keys, its updates; ADR 0179, decision 14), which is an admin's alone;
-  nobody else may do anything. The
-  members' table, with member and viewer, comes with P3-10; no file
-  outside `access.rs` asks for the owner but those
-  `kernel/tests/architecture.rs` lists, a list that only falls.
+  setup), which it runs through its Harness. It administers the machine
+  (`Administer`: its members, devices and invitations, its Harnesses'
+  accounts and keys, its own files, its updates; ADR 0179, decisions 14
+  and 21) only as an admin's Agent, in a Project they trust, and only
+  through what its tools reach; who is a member, a Person alone changes. A method that needs more for some of
+  what it is given asks `Call::allowed`, as `settings.set` does for the
+  machine's own files. No file outside `access.rs` asks for the owner but
+  those `kernel/tests/architecture.rs` lists, a list that only falls.
+- **Members** (ADR 0179, decisions 1 and 19). The kernel's own
+  `members.*` lists this machine's members (`Read`), gives one another
+  role and takes one out (`Administer`); the last admin stays, and a
+  Person comes in by an invitation (S3). Each change is a fact
+  `changed` as `members` in this machine's log, the log of its scope and
+  not the Person's network log (ADR 0164), so the members are this
+  machine's alone: its subject the Person's ID, its payload the Person and
+  their role, or none once out (`MemberChanged`), its author who changed
+  it. The kernel reads them through as it opens the machine's scope; a
+  log that says none has the owner as its one member, an admin, and says
+  so first. An engine before this one passes over facts it does not know.
 - **The Project wall** (ADR 0019, decision 2). A caller with an Agent's
   pass calls, subscribes and streams only in that pass's Project. The
   kernel checks it where it finds the Project, before the access decision

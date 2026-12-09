@@ -1306,14 +1306,17 @@ struct Files {
 impl Files {
     /// The look `resolve` reads now, and its files kept as they were
     /// before they were read: a save while they are read, or before the
-    /// look is out, is still a change to come.
+    /// look is out, is still a change to come. Files it did not know
+    /// before are kept as never seen, so they are read once more: what
+    /// they held is known only after this read, which a save may have
+    /// come in the midst of.
     fn read(&mut self, resolve: impl FnOnce() -> Resolved) -> Look {
         let before = state(&self.watched, &self.followed);
         let resolved = resolve();
         self.seen = if resolved.watched == self.watched && resolved.followed == self.followed {
             before
         } else {
-            state(&resolved.watched, &resolved.followed)
+            State::default()
         };
         self.watched = resolved.watched;
         self.followed = resolved.followed;
