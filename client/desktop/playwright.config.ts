@@ -4,9 +4,10 @@ import { defineConfig } from "@playwright/test"
  * The specs that run at a door too, by their files' names. One that holds
  * no Electron handle comes in once it passes there; of those, these do
  * not yet: `act` (`banda act` reaches no browser, P1-7), `projects` (a
- * setting is written by main's CLI child, P1-4), `safe`, `sidebar-panes`
- * (`workspaces.list` from the CLI reads the owner's arrangement, not the
- * browser's) and `themes` (the glass is the desktop's).
+ * setting is written by main's CLI child, P1-4), `safe` and
+ * `sidebar-panes` (`workspaces.list` from the CLI reads the owner's
+ * arrangement, not the browser's, #2747) and `themes` (the glass is the
+ * desktop's).
  */
 const AT_THE_DOOR = [
   "effort.spec.ts",
