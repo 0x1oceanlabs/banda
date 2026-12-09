@@ -1044,6 +1044,7 @@ mod tests {
             ("network.expect", Administer),
             ("network.leave", Administer),
             ("network.dial", Administer),
+            ("network.quiet", Administer),
             ("updates.restart", Administer),
             ("updates.app", Administer),
             ("updates.later", Administer),
