@@ -170,9 +170,9 @@ pub(crate) fn news(logins: &[SaidLogin]) -> Vec<(Who<'_>, &str, Option<&str>, i6
 pub(crate) const DOORS_MOST: usize = 8;
 
 /// How long a log may be for a machine to say its doors and logins in it
-/// still: a machine writes those by itself, and the rest is left to what
-/// the Person does.
-pub(crate) const SAID_UNTIL: usize = ENTRIES_MOST / 2;
+/// still, and the Person's Quiet: a machine writes those by itself, and
+/// the rest is left to what the Person does ([`Log::has_room`]).
+const SAID_UNTIL: usize = ENTRIES_MOST / 2;
 
 /// The doors of `doors` a machine may say, each once, in their order: an
 /// https address with no path, and [`DOORS_MOST`] at most.
@@ -412,6 +412,12 @@ impl Log {
     /// The entries, as the file has them.
     pub fn entries(&self) -> &[Entry] {
         &self.entries
+    }
+
+    /// Whether it is short enough for a machine to say in it what it
+    /// writes by itself ([`SAID_UNTIL`]).
+    pub(crate) fn has_room(&self) -> bool {
+        self.entries.len() < SAID_UNTIL
     }
 
     /// Takes in those of `entries` this log lacks, as another machine of
