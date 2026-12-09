@@ -36,7 +36,7 @@
       "x-class": "machine"
     },
     "relay": {
-      "description": "The relay this machine is reached through by its host key, with no\ntailnet and no open port, as a team's own\n`https://relay.example.com`: Banda keeps one connection out to it,\nand your devices dial the machine there. None by default. Until a\nBanda account binds the machine, a relay is set here by hand. Empty,\nthe default, names none.",
+      "description": "The relay this machine is reached through by its host key, with no\ntailnet and no open port, as `https://relay.banda.so`: Banda keeps\none connection out to it, and your devices dial the machine there.\nNone by default. Until a Banda account binds the machine, a relay is\nset here by hand. Empty, the default, names none.",
       "type": "string",
       "x-class": "machine"
     },

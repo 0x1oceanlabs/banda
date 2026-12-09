@@ -36,6 +36,13 @@ default where a behaviour could go two ways.
 1. **The account is Better Auth, run as `auth`.** Banda's at
    `auth.banda.so`, a team's own in its place: the same container, with
    Postgres its only state (ADR 0081, decision 15).
+
+   _Amended 2026-12-09 by
+   [ADR 0180](0180-banda-s-code-is-open-and-banda-cloud-is-banda-s-own-with-one-account.md),
+   decision 2: `auth.banda.so` alone. A team runs no `auth`, and "a
+   team's own `auth`" below no longer guards a machine: a team that will
+   not trust Banda's issuer does not bind its machines._
+
    - Sign-in by **an e-mail code and passkeys**. No passwords, no social
      sign-in now (Roma, 2026-12-09).
    - It is an OAuth 2.1 and OIDC issuer (`@better-auth/oauth-provider`

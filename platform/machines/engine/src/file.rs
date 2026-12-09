@@ -69,11 +69,10 @@ pub(crate) struct MachineFile {
     /// operator (sudo tailscale set --operator=$USER). Off by default.
     pub serve_door: Option<bool>,
     /// The relay this machine is reached through by its host key, with no
-    /// tailnet and no open port, as a team's own
-    /// `https://relay.example.com`: Banda keeps one connection out to it,
-    /// and your devices dial the machine there. None by default. Until a
-    /// Banda account binds the machine, a relay is set here by hand. Empty,
-    /// the default, names none.
+    /// tailnet and no open port, as `https://relay.banda.so`: Banda keeps
+    /// one connection out to it, and your devices dial the machine there.
+    /// None by default. Until a Banda account binds the machine, a relay is
+    /// set here by hand. Empty, the default, names none.
     pub relay: Option<String>,
     /// Take Banda's updates: when-idle takes each new engine and restarts
     /// on it once no Agent works here, no terminal is open and no key

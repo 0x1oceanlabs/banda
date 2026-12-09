@@ -1,5 +1,5 @@
-# iroh-relay's config: Banda's relay, and a team's once it changes the
-# name below (ADR 0177, decision 6). The keys are iroh-relay 1.6's
+# iroh-relay's config: Banda's relay (ADR 0177, decision 6; ADR 0180,
+# decision 4). The keys are iroh-relay 1.6's
 # (`iroh-relay/src/main.rs` in n0-computer/iroh).
 
 # Let's Encrypt's challenge and a plain-HTTP answer that says to use HTTPS.
@@ -19,13 +19,6 @@ metrics_bind_addr = "127.0.0.1:9090"
 # 4), as the machine it paired with lists it in `banda devices list`: a
 # desktop dials through its own machine's engine, yet by its own key.
 # Banda's: the machines and devices we try the relay with.
-#
-# A team's own relay lists its keys the same way, or lets everyone in
-# (`access = "everyone"`), or asks a service of its own, which answers
-# `true` to a POST that names the endpoint in `X-Iroh-Endpoint-Id`:
-#
-#   [access.http]
-#   url = "https://hook.example.com/relay"
 [access]
 allowlist = [
   # arc, host key of Banda Stable
@@ -44,12 +37,11 @@ allowlist = [
 
 [tls]
 https_bind_addr = "[::]:443"
-# A team: its own name here, and in its DNS.
 hostname = "relay.banda.so"
 cert_mode = "LetsEncrypt"
 cert_dir = "/var/lib/iroh-relay/certs"
 prod_tls = true
-# Let's Encrypt asks for one; a team gives its own.
+# Let's Encrypt asks for one.
 contact = "hi@banda.so"
 
 # How much one client may send, so one cannot take the relay's line.

@@ -91,6 +91,12 @@ SSO and limits wait.
      relay and `api` together, with `relay` taking only the relay of the
      issuer the machine is bound to.
 
+   _Amended 2026-12-09 by
+   [ADR 0180](0180-banda-s-code-is-open-and-banda-cloud-is-banda-s-own-with-one-account.md),
+   decision 4: `relay` stays a plain setting that takes any URL, but a
+   team's own relay is no longer a path Banda offers or describes, here
+   or in decisions 5 and 6. Banda's relay is the one Banda names._
+
 4. **Who dials.**
    - **The desktop's main** asks its own engine for a loopback port that
      carries the door of a host key (`network.dial`), and the page uses

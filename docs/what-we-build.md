@@ -85,10 +85,13 @@ description in words. What is kept is in md, html and json files.
 
 ### 6. Everything can run on the Person's own machines
 
-- **The code:** whatever Banda Cloud does (finding machines, relaying,
-  hosting), the Person can run themselves. Everything is open source today;
-  if part of our own infrastructure ever closes, running it yourself stays
-  possible.
+- **The code:** Banda is whole on the Person's own machines, with no
+  account and no server of ours: they reach each other by what is the
+  Person's own, SSH, a tailnet, the local network. Banda's code is open
+  source. Banda Cloud (one account, machines found and reached with no
+  network set up, hosting) is Banda's own service: its code is closed, and
+  it is not offered for others to run
+  ([ADR 0180](adr/0180-banda-s-code-is-open-and-banda-cloud-is-banda-s-own-with-one-account.md)).
 - **The check:** nothing in the open code needs our server.
 
 ### 7. Banda is an adapter, not a Harness
@@ -262,8 +265,9 @@ Every client reaches every machine by one road, at its door, by its own key
   MCP tools are described.
 - **Who it is for first.** People like Roma: one Person, several machines,
   many Agents. Companies come next, over the same network.
-- **The business.** The code is open. Banda sells the cloud, integrations
-  and inference; inference is one more provider beside the others.
+- **The business.** Banda is open source, not a charity. The code is open
+  and free. Banda sells the cloud, integrations and inference; inference is
+  one more provider beside the others.
 - **The phone's first version** (Roma, 2026-11-13). The Threads list, a
   Thread, an Agent's questions, Stop, and any Pane opened from a Thread, full
   screen. The terminal comes when keys show before the machine answers, as
