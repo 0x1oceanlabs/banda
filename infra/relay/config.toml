@@ -12,20 +12,25 @@ enable_quic_addr_discovery = true
 # Its counters on the loopback only.
 metrics_bind_addr = "127.0.0.1:9090"
 
-# Who may use it. Everyone, as Banda's does until there are accounts: a
-# machine and a device find each other by keys only they know, and the
-# relay sees only ciphertext. A team that wants only its own keys lists
-# them instead (`banda status` says a machine's host key):
+# Who may use it: the keys listed here, by hand, until Banda's account
+# lets in what it knows (ADR 0177, decision 6). An endpoint's key is the
+# host key of the machine it is, as `banda status` says it in base64url,
+# here in hex: a device dials through its own machine's engine, by that
+# machine's key. Banda's: the machines we try the relay with.
 #
-#   [access]
-#   allowlist = ["<64 hex characters>", "…"]
-#
-# or asks a service of its own, which answers `true` to a POST that names
-# the endpoint in `X-Iroh-Endpoint-Id`:
+# A team's own relay lists its keys the same way, or lets everyone in
+# (`access = "everyone"`), or asks a service of its own, which answers
+# `true` to a POST that names the endpoint in `X-Iroh-Endpoint-Id`:
 #
 #   [access.http]
 #   url = "https://hook.example.com/relay"
-access = "everyone"
+[access]
+allowlist = [
+  # arc
+  "619734014ab16ee2e53a1718745680e7d93247178b80459436756dead306720d",
+  # devbox
+  "b07fe50da2ca566ecdcdd8497ea833694d182fba8a00de3a2776c4f1098492a0",
+]
 
 [tls]
 https_bind_addr = "[::]:443"

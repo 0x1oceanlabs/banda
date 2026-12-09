@@ -33,10 +33,12 @@ relay started again.
 2. Copy this folder to it, and change `hostname` and `contact` in
    `config.toml` to the team's (Banda's are `relay.banda.so` and
    `hi@banda.so`, the address Let's Encrypt is given).
-3. Who may use it, in `config.toml`: everyone (the default, as
-   Banda's), only the keys listed (`[access] allowlist`), or whom a
-   service of the team's says (`[access.http]`). A machine's key is
-   its host key, which `banda status` says.
+3. Who may use it, in `config.toml`: the keys listed
+   (`[access] allowlist`, as Banda's lists by hand until its account
+   lets in what it knows, ADR 0177 decision 6), everyone
+   (`access = "everyone"`), or whom a service of the team's says
+   (`[access.http]`). A machine's key is its host key, which
+   `banda status` says in base64url; the list takes it in hex.
 4. `docker compose up -d` in the folder. The first start asks Let's
    Encrypt for the certificate, which takes a few seconds.
 5. `curl https://<name>/healthz` answers `{"status":"ok",…}`.
