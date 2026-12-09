@@ -31,7 +31,8 @@ relay started again.
 
 1. Make the VM, open the ports above, and point the name at it.
 2. Copy this folder to it, and change `hostname` and `contact` in
-   `config.toml` to the team's.
+   `config.toml` to the team's (Banda's are `relay.banda.so` and
+   `hi@banda.so`, the address Let's Encrypt is given).
 3. Who may use it, in `config.toml`: everyone (the default, as
    Banda's), only the keys listed (`[access] allowlist`), or whom a
    service of the team's says (`[access.http]`). A machine's key is
