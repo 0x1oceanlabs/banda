@@ -145,19 +145,11 @@ fn named(path: &Path) -> String {
     path.to_string_lossy().replace('\\', "/")
 }
 
-/// The lines of a file's code: comment lines are left out, and all from
-/// the file's first `#[cfg(test)]`, as the tests of a file end it.
-fn code_of(code: &str) -> impl Iterator<Item = &str> {
-    code.lines()
-        .take_while(|line| !(line.contains("#[cfg(") && line.contains("test")))
-        .filter(|line| !line.trim_start().starts_with("//"))
-}
-
 /// How often `code` names `app`: its id as a string of its own (`"git"`),
 /// the start of a method's, a fact's, a Pane kind's or a settings file's
 /// name (`"git.diff"`), its crate (`banda_git::`) and its folder
-/// (`apps/git/`). Comment lines are left out, and all from the file's
-/// first `#[cfg(test)]`, as the tests of a file end it.
+/// (`apps/git/`). Comment lines and test-only items are left out
+/// ([`without_tests`]).
 ///
 /// It reads names as written, so it would count a word that only looks
 /// like an App's: `but` holds those of this file, which are not counted.
@@ -171,14 +163,8 @@ fn names(code: &str, app: &str, but: &[&str]) -> usize {
     .into_iter()
     .filter(|needle| !but.contains(&needle.as_str()))
     .collect::<Vec<_>>();
-    code_of(code)
-        .map(|line| {
-            needles
-                .iter()
-                .map(|needle| line.matches(needle.as_str()).count())
-                .sum::<usize>()
-        })
-        .sum()
+    let needles: Vec<&str> = needles.iter().map(String::as_str).collect();
+    holds(&without_tests(code), &needles)
 }
 
 /// Each file of `folders`, but those of a `tests/`, where `count` finds
@@ -290,6 +276,10 @@ fn the_count_sees_each_way_code_names_an_app_and_no_comment_nor_test() {
         names("// \"git\"\n#[cfg(test)]\nlet a = \"git\";", "git", &[]),
         0
     );
+    assert_eq!(
+        names("#[cfg(test)]\nfn t() {}\nlet a = \"git\";", "git", &[]),
+        1
+    );
 }
 
 /// Where Rust outside `kernel/src/access.rs` asks who the machine's owner
@@ -321,9 +311,7 @@ const OWNER_ASKED: &[(&str, usize)] = &[
 fn no_person_is_compared_with_the_owner_but_in_access() {
     let found = counted(&[repository()], |name, _, code| match name {
         "kernel/src/access.rs" => 0,
-        _ => code_of(code)
-            .map(|line| line.matches(".owner()").count())
-            .sum(),
+        _ => holds(&without_tests(code), &[".owner()"]),
     });
     let what = "who asks for the owner (ask `access::Members` instead)";
     falls(found, OWNER_ASKED, what);
@@ -403,8 +391,8 @@ fn braces(line: &str) -> (usize, usize) {
 
 /// The lines of a file's code: comment lines are left out, and each item
 /// under `#[cfg(test)]` or `#[cfg(all(test, …))]`, a test module or a
-/// method or field only a test has, to its end. Unlike [`code_of`], what
-/// follows a test-only item in the file is kept.
+/// method or field only a test has, to its end. What follows a test-only
+/// item in the file is kept.
 fn without_tests(code: &str) -> Vec<&str> {
     let mut kept = Vec::new();
     let mut lines = code
