@@ -367,4 +367,9 @@ only its top folder there.
   React, reads no device, names no App and keeps no state at a module's top
   level but the constants listed; only the Window makes and gives the hosts
   and gives the machines; the desktop imports nothing of the page, which
-  takes the bridge's table only as a type (decisions 1, 4 and 11).
+  takes the bridge's table only as a type (decisions 1, 4 and 11). The page
+  folds a fact into a view itself, an `apply` of a live Source that does
+  more than read again, only in the files listed, each with its parity
+  test or the issue that asks for one; and no source file of the client,
+  a Pane or the SDK over 1,000 lines grows past its ceiling, which falls
+  with it (the deep refactor plan's §7, checks 8 and 9).

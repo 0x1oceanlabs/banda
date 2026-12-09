@@ -306,4 +306,7 @@ page is one part of. A change to main changes this page in the same PR.
 
 - **Architecture tests.** Main runs an effect only in `main.ts`, on its
   runtime, and in the two places `client/desktop/src/architecture.test.ts`
-  lists with their count and reason (ADR 0020).
+  lists with their count and reason (ADR 0020). The bridge does not
+  grow: its leaves are counted from `BRIDGE` itself, and those that are a
+  function with knowledge, not a window's or a device's nature, are a list
+  that only falls, to none (the deep refactor plan's §7, check 7).

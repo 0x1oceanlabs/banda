@@ -17,9 +17,11 @@
  */
 import { existsSync, readFileSync } from "node:fs"
 import { join, relative, resolve } from "node:path"
-import { parts, sources } from "@banda/ui/testing/architecture"
+import { mapTable } from "@banda/contract/bridge"
+import { beyond, parts, sources } from "@banda/ui/testing/architecture"
 import ts from "typescript"
 import { expect, test } from "vitest"
+import { BRIDGE } from "./bridge"
 
 const root = resolve(import.meta.dirname, "../../..")
 
@@ -251,4 +253,69 @@ test("the lint finds each way an effect is run, and none in a comment, nor a str
   expect(count("const run = Effect.runSync")).toBe(1)
   expect(count("// Effect.runPromise(a)\nStream.runHead(s)")).toBe(0)
   expect(count("const run = yield* FiberSet.makeRuntimePromise()")).toBe(0)
+})
+
+/** Each leaf of the bridge (ADR 0028) by its dotted path, the tables the
+ * window's takes in with them: read from the table itself, as the preload
+ * and main read it. */
+const leaves: string[] = []
+mapTable(BRIDGE, (_, path) => leaves.push(path))
+
+/**
+ * How many leaves the bridge has (the deep refactor plan's §7, check 7):
+ * it does not grow. What the page needs of the desktop is the engine's
+ * to answer, by a method any client calls, and only what is a window's
+ * or a device's by nature crosses here. A PR that removes a leaf lowers
+ * the count to it.
+ */
+// list: desktop-bridge-leaves
+const BRIDGE_LEAVES = 81
+
+test("the bridge does not grow, and its count follows it down", () => {
+  expect(
+    leaves.length,
+    `the bridge has ${leaves.length} leaves: a new one is a method of the engine's, and one gone lowers BRIDGE_LEAVES to it`
+  ).toBe(BRIDGE_LEAVES)
+})
+
+/**
+ * The leaves that are a function with knowledge, not a window's or a
+ * device's nature (§7, check 7): main writes Banda's files, or runs
+ * Banda's programs on a machine, where the engine should, so a browser
+ * tab at a door cannot do it. The list only falls, to none: a leaf goes
+ * when its work becomes the engine's (P1-4, P1-5). A window's nature
+ * stays: its frame, its windows, the clipboard, the system's pickers,
+ * dialogs and notices, the device's key and loopback, and the road to
+ * its engines.
+ */
+// list: desktop-bridge-knowing
+const KNOWING = [
+  "hostStart", // starts a machine's engine over ssh: an engine's method (P1-5)
+  "hostAdd", // writes a host into hosts.toml
+  "hostSet", // edits a host in hosts.toml
+  "hostRemove", // takes a host out of hosts.toml
+  "hostTest", // probes a machine over ssh: an engine's method (P1-5)
+  "hostInstall", // runs install.sh on a machine over ssh (P1-5)
+  "hostInstallCancel", // ends that install (P1-5)
+  "hostInstalling.listen", // that install's lines (P1-5)
+  "hostTerminal", // builds ssh's arguments to run a program there
+  "hostStop", // runs `banda stop` on a machine over ssh (P1-5)
+  "sshSuggestions", // reads ~/.ssh/config against hosts.toml
+  "hostDoor", // reads a door's line and checks it against hosts.toml
+  "hostLearn", // probes a door and keeps it in the pairings' file
+  "hostJoin", // writes a joined machine into hosts.toml
+  "sidebar.edit", // writes sidebar.toml from its template
+  "browser.tabs", // writes browser.toml outside the settings' road
+  "browser.pin", // writes browser.toml outside the settings' road
+  "browser.allowed", // writes a site's Always or Deny into browser.toml
+  "settings.set", // a settings write by main's CLI child (P1-4)
+  "settings.reset", // a settings write by main's CLI child (P1-4)
+  "settings.rename", // a settings write by main's CLI child (P1-4)
+  "settings.themes", // lists the themes, the look's method (P1-4)
+  "files.exists", // reads the disk for a path: a read the engine answers
+]
+
+test("what in the bridge is a function with knowledge only falls", () => {
+  expect(beyond(KNOWING, leaves), "listed but no leaf: take it out").toEqual([])
+  expect(new Set(KNOWING).size, "listed twice").toBe(KNOWING.length)
 })
