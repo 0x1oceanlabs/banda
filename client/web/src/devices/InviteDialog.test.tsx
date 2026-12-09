@@ -298,3 +298,38 @@ test("an invitation through a relay says where to paste its link, as a browser o
     "Paste the link in Banda on the device: Settings → Machines → Add a machine."
   )
 })
+
+test("an invitation through a relay of a machine that serves a door on the tailnet: its code carries that door for a phone there, its link stays the relay's (#2569)", async () => {
+  const relayLink = `https://relay.banda.so/#${"h".repeat(43)}.${"s".repeat(43)}`
+  const invitation: Invitation = {
+    secret: "s".repeat(43),
+    host_key: "h".repeat(43),
+    id: "both",
+    until: Date.now() + 5 * 60_000,
+    links: [relayLink, LINK],
+    by: MAC.id,
+  }
+  const arc = machine([MAC], invitation)
+  await shown(
+    <InviteDialog
+      at={{ engine: arc.engine, name: "arc" }}
+      others={[]}
+      relay="https://relay.banda.so"
+      onClose={() => {}}
+    />
+  )
+  await act(async () => {})
+  const dialog = document.querySelector("[data-invite]")!
+  expect(dialog.textContent).toContain(relayLink)
+  expect(dialog.textContent).not.toContain(LINK)
+  expect(dialog.textContent).toContain(
+    "The code is for a phone on your tailnet."
+  )
+  const drawn = dialog.querySelector("svg path")!.getAttribute("d")
+  const host = document.createElement("div")
+  document.body.append(host)
+  await act(async () =>
+    createRoot(host).render(<QrCode text={LINK} label="code" />)
+  )
+  expect(host.querySelector("svg path")!.getAttribute("d")).toBe(drawn)
+})

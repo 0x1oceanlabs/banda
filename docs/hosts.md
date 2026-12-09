@@ -194,8 +194,10 @@ which adds them. Its build shows once its own engine has said it.
 An invitation of a machine whose `machine.toml` names a `relay` has a
 link at that relay before those at its doors on the tailnet,
 `https://relay.banda.so/#<host key>.<secret>` (ADR 0177, decision 5):
-the Invite dialog shows it alone, with its QR, and says to paste it in
-Add a machine, as a browser opens nothing there yet. Pasted there, this
+the Invite dialog shows it alone and says to paste it in Add a machine,
+as a browser opens nothing there yet. Until it does (slice 5), its QR
+carries the machine's door on the tailnet where it serves one, for a
+phone there; with no such door, the relay's link. Pasted there, this
 machine's engine dials the key the link names at that relay
 (`network.dial`), Banda reads the door's line through the port it
 answers, and this window asks there as at any door: the relay carries
