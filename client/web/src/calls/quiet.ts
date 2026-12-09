@@ -81,6 +81,10 @@ export class Quieting implements Readable<Quiet> {
   readonly #held = new Store<Quiet>("off")
   readonly #hereOnly = new Store<boolean>(false)
   #engine: QuietEngine | undefined
+  /** What the engine said last, and how many turns it has yet to
+   * answer: while one is on its way, what the stream says is older. */
+  #last: Quieted = { quiet: null, here_only: false }
+  #turning = 0
   #root: QuietRoot | undefined
   #timer: ReturnType<typeof setTimeout> | undefined
 
@@ -95,13 +99,21 @@ export class Quieting implements Readable<Quiet> {
   readonly on = (): boolean => quietAt(this.get(), Date.now())
 
   /** Turns it on until a time, or until turned off, or off: held at once,
-   * and said to the engine, whose answer every window hears. */
+   * and said to the engine, whose answer every window hears. Refused, the
+   * window holds what the engine said last. */
   readonly turn = (quiet: Quiet): void => {
     this.#take(quiet)
-    this.#engine
-      ?.command("network.quiet", { until: untilOf(quiet) })
-      .then((said) => this.#said(said))
-      .catch((error: unknown) => console.warn("Quiet was not set", error))
+    const engine = this.#engine
+    if (!engine) return
+    this.#turning++
+    engine
+      .command("network.quiet", { until: untilOf(quiet) })
+      .then(
+        (said) => (this.#last = said),
+        (error: unknown) => console.warn("Quiet was not set", error)
+      )
+      // Only the last turn's answer is taken: one before it is stale.
+      .finally(() => --this.#turning === 0 && this.#said(this.#last))
   }
 
   /** Follows the Person's Quiet on `engine`, and says it on `root`, until
@@ -113,8 +125,12 @@ export class Quieting implements Readable<Quiet> {
       undefined,
       "network.quieted",
       {},
-      (said) => this.#said(said),
-      () => {}
+      (said) => {
+        this.#last = said
+        if (this.#turning === 0) this.#said(said)
+      },
+      (refusal, error) =>
+        console.warn("The Person's Quiet is not heard", refusal ?? error)
     )
     return () => {
       stop()

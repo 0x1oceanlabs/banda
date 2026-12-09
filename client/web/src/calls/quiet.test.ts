@@ -177,3 +177,24 @@ test("the window says the Quiet another window, tab or machine set, and one held
   expect(quiet.get()).toBe("on")
   expect(quiet.hereOnly.get()).toBe(true)
 })
+
+test("a turn the engine refuses gives way to what the engine said last", async () => {
+  vi.useFakeTimers({ now: at(14) })
+  const { said, engine: on, root } = engine()
+  const quiet = new Quieting()
+  quiet.follow(root, {
+    ...on,
+    command: (() =>
+      Promise.reject(
+        new Error("refused")
+      )) as unknown as QuietEngine["command"],
+  })
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+  quiet.turn("on")
+  expect(quiet.get()).toBe("on")
+  await vi.runAllTimersAsync()
+  expect(quiet.get()).toBe("off")
+  expect(said.has("data-quiet")).toBe(false)
+  expect(warn).toHaveBeenCalled()
+  warn.mockRestore()
+})
