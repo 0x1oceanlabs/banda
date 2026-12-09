@@ -457,8 +457,9 @@ PR.
   Person (`Wake::Waited`); one its Person put off sleeps on. Banda's line shows
   in the Task and opens a turn (`Opener::Told`), behind the turn that
   runs; its prompt is the line and whose words they are. News that comes
-  while that turn waits joins it as a notice, and after ten such turns in
-  a row, with no message of the Person's between, the news is only shown.
+  while that turn waits joins it as a notice, and after a hundred such
+  turns in a row, with no other turn between, the news is only shown
+  (`rules::to_thread::IN_A_ROW`: a fuse, not a limit on a Task's work).
 - **A Task that only waits stands Waits on, and calls no one** (ADR
   0168). While no turn of it runs, nothing calls its Person and it waits
   on a fact, its `Stands` say `Stand::WaitsOn`: no notice, no push, and
@@ -468,7 +469,7 @@ PR.
   set after it began, while the Task waits still or the news that ends
   the wait is in its queue. A turn the Person opened in a Task that
   waited already, or wrote into, calls as Done, and once seen the Task
-  stands Waits on again; so does the tenth turn in a row Banda opened.
+  stands Waits on again; so does the hundredth turn in a row Banda opened.
   Where it stands is said in `standing.rs` (ADR 0169), which `counted`
   reads.
   The App that asks for a wait may give its `label` ("#2365"); a wait on
@@ -784,9 +785,11 @@ PR.
   told waits for nothing and is in no chain, so the circle rule does not
   apply, and it joins the queue of a Task with an open Question; only
   its own Task is refused. Banda bounds it (ADR 0166, decision 7): after
-  ten turns in a row that were not its Person's word, whoever opened
-  them (`rules::to_thread::IN_A_ROW`), the next tell is refused until
-  they write in it. The message's
+  a hundred turns in a row that tells opened, with nothing else between
+  (`rules::to_thread::IN_A_ROW`), the next tell is refused. A fuse
+  against two Tasks that tell each other with no end, not a limit on a
+  Task's work: any other turn starts the count anew, the Person's word,
+  an ask, Banda's news. The message's
   body says `tells`, and the Pane shows "Told by …" over it.
 - **`wait`: an Agent waits for another Task's turn to end** (ADR 0166,
   decision 5), on the road a Task waits on a pull request by (ADR 0159,

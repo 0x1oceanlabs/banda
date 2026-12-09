@@ -40,11 +40,13 @@ pub fn may_write(
     Ok(())
 }
 
-/// How many turns in a row a Task takes with no word of its Person's
-/// between. Banda counts the turns it opened itself by telling the Agent
-/// news (`waits.rs`, ADR 0159, decision 8); a tell counts every turn that
-/// is not its Person's ([`may_tell`], ADR 0166, decision 7).
-pub const IN_A_ROW: usize = 10;
+/// How many turns of one kind in a row a Task takes with nothing else
+/// between: a fuse against a loop no one meant, far above what a Task's
+/// work comes to, and not a limit on that work. Banda counts the turns
+/// it opened itself by telling the Agent news (`waits.rs`, ADR 0159,
+/// decision 8); a tell counts the turns tells opened ([`may_tell`], ADR
+/// 0166, decision 7).
+pub const IN_A_ROW: usize = 100;
 
 /// Whether the Agent of Thread `from` may tell Thread `to`, titled
 /// `title`, something with no reply asked (ADR 0166, decision 5):
@@ -58,13 +60,14 @@ pub fn may_tell(
     latest: &[Opener],
 ) -> Result<(), Refusal> {
     may_write(from, to, title, false, &[])?;
-    // Any turn that is not its Person's word counts: an ask or Banda's
-    // news between two tells lets no one go round the bound.
-    let by_itself = latest.iter().take_while(|opener| !opener.by_person());
-    if by_itself.count() >= IN_A_ROW {
+    // Only a run of tells counts, and any other turn starts it anew: a
+    // Task at work hears from its pull requests and from the Task that
+    // leads it. Asks are not counted (ADR 0166, decision 7).
+    let told = latest.iter().take_while(|&&opener| opener == Opener::Tell);
+    if told.count() >= IN_A_ROW {
         return Err(Refusal::conflict(format!(
-            "Task \"{title}\" took {IN_A_ROW} turns in a row with no word of its Person: it \
-             is theirs now. Tell it nothing more until they write in it."
+            "Task \"{title}\" was told {IN_A_ROW} times in a row with nothing else between, \
+             which looks like a loop: tell it nothing more. To get its answer, `send`."
         )));
     }
     Ok(())
@@ -201,20 +204,28 @@ mod tests {
             )
         );
         // Told whoever waits, but not its own Task, nor over a Question,
-        // nor an eleventh time in a row.
+        // nor once more after [`IN_A_ROW`] tells in a row.
         let to = ThreadId::new();
         let told = [Opener::Tell; IN_A_ROW];
         assert!(may_tell(from, to, "Plan", &told[1..]).is_ok());
         assert!(may_tell(from, from, "Plan", &[]).is_err());
         let stays = may_tell(from, to, "Plan", &told).unwrap_err();
-        assert!(stays.message.contains("10 turns in a row"), "{stays}");
-        // An ask or Banda's news between tells counts; its Person's word,
-        // a turn they try again too, starts the count anew.
-        let mut mixed = told;
-        (mixed[3], mixed[6]) = (Opener::Asked, Opener::Told);
-        assert!(may_tell(from, to, "Plan", &mixed).is_err());
-        mixed[3] = Opener::Retry;
-        assert!(may_tell(from, to, "Plan", &mixed).is_ok());
+        assert!(stays.message.contains("told 100 times in a row"), "{stays}");
+        // Anything else between tells starts the count anew: its Person's
+        // word or a turn they try again, an ask and its answer, Banda's
+        // news, a turn the Agent began by itself.
+        for other in [
+            Opener::Person,
+            Opener::Retry,
+            Opener::Asked,
+            Opener::Answered,
+            Opener::Told,
+            Opener::ByItself,
+        ] {
+            let mut mixed = told;
+            mixed[3] = other;
+            assert!(may_tell(from, to, "Plan", &mixed).is_ok(), "{other:?}");
+        }
         assert_eq!(
             from_agent(Wrote::Answers, from, "Plan", None, "3 files."),
             format!(

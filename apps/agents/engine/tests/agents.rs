@@ -1836,9 +1836,9 @@ async fn a_task_its_agent_put_off_comes_back_as_what_it_waited_on_ends() {
 
 /// Banda bounds what it starts itself (ADR 0159, decision 8): news that
 /// comes while a told turn waits joins it, with no turn of its own, and
-/// after ten turns Banda opened in a row the news is only shown.
+/// after a hundred turns Banda opened in a row the news is only shown.
 #[tokio::test]
-async fn news_joins_a_told_turn_that_waits_and_ten_in_a_row_is_the_most() {
+async fn news_joins_a_told_turn_that_waits_and_a_hundred_in_a_row_is_the_most() {
     let root = tempfile::tempdir().unwrap();
     let world = World::new(root.path()).await;
     let slow = world.send(None, "slow please").await;
@@ -1872,8 +1872,8 @@ async fn news_joins_a_told_turn_that_waits_and_ten_in_a_row_is_the_most() {
             && reply.contains("\n\nUpdate on #7: it conflicts with main now.\n\nThis is Banda's"),
         "{reply}"
     );
-    // Nine more, each after the last ended: ten in a row.
-    for n in 2..=10 {
+    // Ninety-nine more, each after the last ended: a hundred in a row.
+    for n in 2..=100 {
         say(&format!("Update on #{n}: merged.")).await.unwrap();
         world
             .until(&thread, |v| {
@@ -1881,18 +1881,18 @@ async fn news_joins_a_told_turn_that_waits_and_ten_in_a_row_is_the_most() {
             })
             .await;
     }
-    say("Update on #11: merged.").await.unwrap();
+    say("Update on #101: merged.").await.unwrap();
     let view = world
         .until(&thread, |v| {
-            last_reply(v).starts_with("notice: Update on #11")
+            last_reply(v).starts_with("notice: Update on #101")
         })
         .await;
-    assert_eq!(view.turns.len(), 11, "the eleventh opens no turn");
+    assert_eq!(view.turns.len(), 101, "the hundred and first opens no turn");
     assert!(last_reply(&view).ends_with("this one stays with you."));
     // Its Person writes, and Banda may tell it again.
     world.finish(Some(&thread), "go on").await;
-    say("Update on #12: merged.").await.unwrap();
-    world.until(&thread, |v| v.turns.len() == 13).await;
+    say("Update on #102: merged.").await.unwrap();
+    world.until(&thread, |v| v.turns.len() == 103).await;
 }
 
 /// A Person reaches the Agent in a turn Banda opened too: a message that
@@ -8131,15 +8131,17 @@ async fn an_agent_tells_a_task_and_no_reply_comes_back() {
         code(work.call(agent_a, "agents.tell", own).await),
         Code::Invalid
     );
-    // Ten in a row with no word of its Person, and the Task is theirs.
-    for _ in 1..10 {
+    // A hundred tells in a row with nothing else between, and no more.
+    for _ in 1..100 {
         work.call(agent_a, "agents.tell", note.clone())
             .await
             .unwrap();
     }
     let more = work.call(agent_a, "agents.tell", note.clone()).await;
     assert_eq!(code(more), Code::Conflict);
-    work.finish(Some(&c), "go on").await;
+    // Any other turn starts the count anew, as its Person's word does
+    // from the moment it is sent, behind the hundred that wait.
+    work.send(Some(&c), "go on").await;
     work.call(agent_a, "agents.tell", note).await.unwrap();
 }
 
