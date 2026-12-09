@@ -8,4 +8,9 @@ import type { ThreadId } from "./ThreadId";
  * when it wrote. The Project's own list knows no such Task, so the
  * message says who wrote it.
  */
-export type FromTask = { project: ProjectId, thread: ThreadId, project_name: string, title: string, };
+export type FromTask = { project: ProjectId, thread: ThreadId, project_name: string, title: string, 
+/**
+ * For a Task of another machine of the Person's network: that
+ * machine's name, as it was. This window opens no Task there.
+ */
+machine?: string, };

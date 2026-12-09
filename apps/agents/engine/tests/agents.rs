@@ -7650,6 +7650,8 @@ async fn an_agent_asks_a_task_of_another_project_and_its_answer_comes_back() {
         (work.project, a.clone())
     );
     assert_eq!(from.title, "hello");
+    // Of this machine, it names none.
+    assert_eq!(from.machine, None);
     work.until(&a, settled(2)).await;
     let answered = |answers: Vec<Value>| answers.iter().filter(|a| **a == json!(true)).count();
     assert_eq!(answered(work.posted_answers(&a).await), 1);
@@ -7774,7 +7776,7 @@ async fn an_agent_asks_a_task_on_another_machine_and_its_answer_comes_back() {
     let agent_a = agent_of(&va);
 
     // arc has no such Project: the message goes by the road, and B reads
-    // it as from A's Task, of arc's Project.
+    // it as from A's Task, of arc's Project, on arc.
     let ask = json!({ "thread": b, "project": on_mac.project, "text": "count" });
     let sent = on_arc.call(agent_a, "agents.send", ask).await.unwrap();
     assert_eq!(sent["task"], b);
@@ -7789,6 +7791,7 @@ async fn an_agent_asks_a_task_on_another_machine_and_its_answer_comes_back() {
         (from.project, json!(from.thread)),
         (on_arc.project, a.clone())
     );
+    assert_eq!(from.machine.as_deref(), Some("arc"));
     // Its answer comes back to A, on arc, once.
     on_arc.until(&a, settled(2)).await;
     let answered = |answers: Vec<Value>| answers.iter().filter(|a| **a == json!(true)).count();

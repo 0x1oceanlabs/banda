@@ -385,8 +385,11 @@ export function Writer({
       ? elsewhere.title
       : "another Task"
     : thread.title
+  // A Task of another machine opens on that machine, not here.
   const opens = gone
-    ? elsewhere && (() => acts.openFrom(elsewhere))
+    ? elsewhere && !elsewhere.machine
+      ? () => acts.openFrom(elsewhere)
+      : undefined
     : () => onOpen(thread)
   return (
     <Button
@@ -407,6 +410,9 @@ export function Writer({
         <span className="max-w-1/3 shrink-0 truncate">
           in {elsewhere.project_name}
         </span>
+      )}
+      {elsewhere?.machine && (
+        <span className="shrink-0">on {elsewhere.machine}</span>
       )}
     </Button>
   )

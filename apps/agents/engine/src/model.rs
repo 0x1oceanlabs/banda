@@ -465,6 +465,11 @@ pub struct FromTask {
     pub thread: ThreadId,
     pub project_name: String,
     pub title: String,
+    /// For a Task of another machine of the Person's network: that
+    /// machine's name, as it was. This window opens no Task there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub machine: Option<String>,
 }
 
 /// One answer a Question offers. The Harness wrote it; Banda passes it on
