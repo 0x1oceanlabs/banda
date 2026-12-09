@@ -4,10 +4,10 @@
 //! Harnesses, accounts and what it sends, and nothing of this device's
 //! own, nor of the Person's shared copy, leaves it.
 
+use crate::Settings;
 use banda_kernel::{Refusal, Stream};
 use banda_look::keyed::Keyed;
 use banda_look::{Class, Places, Problem, SettingsFile};
-use banda_settings::Settings;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -18,7 +18,7 @@ use ts_rs::TS;
 
 /// A settings file of this machine's to read.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
-#[ts(export, export_to = "keys/")]
+#[ts(export, export_to = "settings/")]
 pub struct ReadSetting {
     /// The file's name, as `harnesses.toml`.
     pub file: String,
@@ -26,7 +26,7 @@ pub struct ReadSetting {
 
 /// The machine's part of a settings file, as this machine has it now.
 #[derive(Clone, Debug, PartialEq, Serialize, TS)]
-#[ts(export, export_to = "keys/")]
+#[ts(export, export_to = "settings/")]
 pub struct SettingsRead {
     /// The file's name, as `agents.toml`.
     pub file: String,
@@ -55,7 +55,7 @@ pub struct SettingsRead {
 
 /// A settings file whose machine's part reads otherwise now.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "keys/")]
+#[ts(export, export_to = "settings/")]
 pub struct SettingChanged {
     /// The file's name, as `agents.toml`.
     pub file: String,

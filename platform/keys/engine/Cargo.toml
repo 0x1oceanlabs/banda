@@ -1,6 +1,6 @@
 [package]
 name = "banda-keys"
-description = "The keys module: Banda's actions with their keys in force, and keys.toml's lines bound, freed and reset after the look's checks, for `banda keys` and an Agent's tools; and a machine's own settings, read through its engine."
+description = "The keys module: Banda's actions with their keys in force, and keys.toml's lines bound, freed and reset after the look's checks, for `banda keys` and an Agent's tools."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,19 +11,15 @@ publish.workspace = true
 async-trait.workspace = true
 banda-kernel = { path = "../../../kernel" }
 banda-look = { path = "../../../platform/look/engine" }
-banda-settings = { path = "../../../platform/settings" }
-dunce.workspace = true
+banda-settings = { path = "../../../platform/settings/engine" }
 schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-sha2.workspace = true
-tokio.workspace = true
 toml_edit.workspace = true
-tracing.workspace = true
 ts-rs.workspace = true
 
 [dev-dependencies]
-# What the tests' whole list of settings names (platform/settings/tests/whole):
+# What the tests' whole list of settings names (platform/settings/engine/tests/whole):
 # the parts' files, the Apps' too, which the engine hands the module.
 banda-agents = { path = "../../../apps/agents/engine" }
 banda-browser = { path = "../../../apps/browser/engine" }

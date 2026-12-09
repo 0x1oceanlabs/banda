@@ -254,7 +254,7 @@ const PLATFORM_NAMES: &[(&str, usize)] = &[
     // Two widgets of the Bar by their ids.
     ("platform/look/engine/src/settings.rs", 2),
     // agents.toml, for the account a new Thread starts with.
-    ("platform/settings/src/accounts.rs", 6),
+    ("platform/settings/engine/src/accounts.rs", 6),
     // A Thread's Pane kind, for the words an Agent's Pane never keeps.
     ("platform/workspaces/engine/src/lib.rs", 1),
     // The old agents.diff made git.diff.

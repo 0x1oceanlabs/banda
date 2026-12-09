@@ -19,7 +19,9 @@ use std::path::{Path, PathBuf};
 
 pub mod accounts;
 mod get;
+pub mod module;
 mod person;
+pub mod read;
 mod write;
 // The tests' whole list names this crate as the keys' tests do, which read
 // the same file.
@@ -28,7 +30,8 @@ extern crate self as banda_settings;
 #[cfg(test)]
 #[path = "../tests/whole/mod.rs"]
 mod whole;
-pub use person::chose_renamed;
+pub use module::SettingsModule;
+use person::chose_renamed;
 
 /// What an App, a platform part or the Window's own part hands the
 /// settings.
@@ -241,8 +244,8 @@ mod tests {
     /// contract; `scripts/check.sh` fails when that changed them.
     #[test]
     fn the_schemas_are_in_the_contract() {
-        let folder =
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sdk/contract/src/generated/schema");
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../sdk/contract/src/generated/schema");
         WHOLE.export(&folder).unwrap();
         for file in WHOLE.files() {
             assert!(folder.join(file.schema_name()).exists());

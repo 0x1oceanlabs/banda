@@ -98,6 +98,16 @@ pub trait Module: Send + Sync + 'static {
         &[]
     }
 
+    /// The names its methods had in another module's table, as its
+    /// `app.toml` declares them (`was-methods`): each the start of an old
+    /// name, which the method's own name ends. `notes.old_` says its
+    /// `add` was `notes.old_add`. Its methods answer by those names
+    /// too, before that module's own, so a window or a CLI of another
+    /// build still finds a method that moved (ADR 0085, decision 12).
+    fn was_methods(&self) -> &'static [&'static str] {
+        &[]
+    }
+
     /// Its `app.toml`, whole: `include_str!("../../app.toml")`. The kernel
     /// reads in it what the module hears of other parts
     /// (`[needs.listens]`, ADR 0082, decision 2), and refuses it a

@@ -134,12 +134,13 @@ leaves the others working
 | bytes | A file's bytes by a token, from the machine that has the file | [`platform/bytes`](../platform/bytes/README.md) |
 | network | The Person's machines and devices as one network: the devices this machine lets in at its door, its host key, and the log the machines share (ADR 0164) | [`platform/network`](../platform/network/README.md) |
 | harnesses | The machine's Harnesses, their Accounts and their usage | [`platform/harnesses`](../platform/harnesses/README.md) |
-| keys | Every action with its keys, and the one writer of settings for an Agent | [`platform/keys`](../platform/keys/README.md) |
+| keys | Every action with its keys, and the lines of keys.toml that bind them | [`platform/keys`](../platform/keys/README.md) |
 | look | How Banda looks on a machine, resolved from its files: `banda look` prints it, and its engine serves it (ADR 0146) | [`platform/look`](../platform/look/README.md) |
 | machines | A machine's name and icon, its battery, and no idle sleep while Agents work | [`platform/machines`](../platform/machines/README.md) |
 | notifications | Toasts, the desktop's notifications, and the bell on the bar | [`platform/notifications`](../platform/notifications/README.md) |
 | problems | What broke in Banda itself, kept on this computer | [`platform/problems`](../platform/problems/README.md) |
 | screen | The screen of this machine in one picture, taken by the engine for an Agent | [`platform/screen`](../platform/screen/README.md) |
+| settings | Banda's settings files through the engine, for the window, `banda settings` and an Agent, and the one writer that changes them (ADR 0016) | [`platform/settings`](../platform/settings/README.md) |
 | sharing | The one part that sends anything anywhere, and only what the Person turned on | [`platform/sharing`](../platform/sharing/README.md) |
 | updates | Each machine updates its own Banda, with or without a window | [`platform/updates`](../platform/updates/README.md) |
 | workspaces | How this machine's Panes are arranged, and where a Pane opens | [`platform/workspaces`](../platform/workspaces/README.md) |
@@ -198,7 +199,6 @@ banda/
   platform/           what the Apps stand on; it names no App (ADR 0062): its modules are in that table, and beside them
     skill/            Rust: the Banda skill, its core and the topics it gathers (ADR 0012)
     tiling/           Rust: the Tiling's model, a leaf the engine runs; wasm/ the file the window loads it as (ADR 0135)
-    settings/         Rust: Banda's settings files, each described once, and the one writer that changes them (ADR 0016)
     git-cli/          Rust: how Banda starts git: its own bookkeeping, which runs no program a repository names, and the acts the Person asks for
     environments/     Rust: where a Project's programs run, the adapters of the kernel's Environment port: local (ADR 0084), and the terminals' holder, `banda hold`, which lives apart from the engine (ADR 0175)
     fence/            Rust: the fence a Harness's programs run behind on Linux, and `banda fence`, its launcher and probe (ADR 0083)
@@ -227,7 +227,7 @@ allows only falls.
 | The fence makes real namespaces | the fence's tests, CI's `fence` part | [`kernel/README.md`](../kernel/README.md#checks) |
 | A Pane imports only the API, `@banda/ui`, React and its icons | each `apps/*/pane/src/architecture.test.ts` | [`kernel/README.md`](../kernel/README.md#checks) |
 | Only `modules.ts` and the bridge's table name a module's package; nothing more animates a size or a place; ADR 0087's ratchets; who reads `window.banda`; what the core imports; the sidebar's border | `client/web/src/architecture.test.ts`, `client/web/src/sidebar/border.test.ts` | [`client/web/README.md`](../client/web/README.md#checks), [the sidebar's](../client/web/src/sidebar/README.md#checks) |
-| Every key of every settings file has a value and is reached in Settings, drawn by one section or found by the search; what only the Person changes is refused for an Agent | `platform/settings/src/lib.rs`'s tests, `client/web/src/settings/sections.test.ts`, the keys engine's tests | [`platform/settings/README.md`](../platform/settings/README.md#checks) |
+| Every key of every settings file has a value and is reached in Settings, drawn by one section or found by the search; what only the Person changes is refused for an Agent | `platform/settings/engine/src/lib.rs`'s tests, `client/web/src/settings/sections.test.ts`, the settings engine's tests | [`platform/settings/README.md`](../platform/settings/README.md#checks) |
 | A colour, corner, type size, shadow, layer or length off Banda UI is refused; a rule with `:has` styles the element that has, no other | `client/web/src/look.test.ts`, `has.test.ts` | [`client/web/README.md`](../client/web/README.md#checks) |
 | Main runs an effect only in `main.ts` and two listed places | `client/desktop/src/architecture.test.ts` | [`client/desktop/README.md`](../client/desktop/README.md#checks) |
 | The adapter says to a Harness what the recordings say; only `acp.rs` speaks ACP, and Agents talk through `talk.rs` alone | the agents engine's replays and `tests/architecture.rs` | [`apps/agents/README.md`](../apps/agents/README.md#checks) |

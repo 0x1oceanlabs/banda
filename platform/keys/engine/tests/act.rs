@@ -10,7 +10,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-#[path = "../../../settings/tests/whole/mod.rs"]
+#[path = "../../../settings/engine/tests/whole/mod.rs"]
 mod whole;
 
 async fn open(root: &Path, owner: PersonId) -> Arc<Kernel> {

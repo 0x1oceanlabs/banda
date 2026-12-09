@@ -467,6 +467,58 @@ async fn an_app_whose_id_changed_answers_by_both_and_its_log_reads_under_the_new
     drop(kernel);
 }
 
+/// A module whose method `hello` was the agents module's `moved_hello`,
+/// before it was a module's of its own.
+struct Moved;
+
+#[async_trait::async_trait]
+impl Module for Moved {
+    fn name(&self) -> &'static str {
+        "moved"
+    }
+
+    fn was_methods(&self) -> &'static [&'static str] {
+        &["agents.moved_"]
+    }
+
+    fn migrations(&self) -> &'static [&'static str] {
+        &[]
+    }
+
+    fn right(&self, method: &str) -> Option<Right> {
+        (method == "hello").then_some(Right::Read)
+    }
+
+    fn kind(&self, method: &str) -> Option<Kind> {
+        (method == "hello").then_some(Kind::Call)
+    }
+
+    async fn call(&self, _: Call, method: &str, _: Value) -> Result<Value, Refusal> {
+        Ok(Value::from(method))
+    }
+}
+
+#[tokio::test]
+async fn a_method_that_moved_to_a_module_of_its_own_answers_by_its_old_name_too() {
+    let root = tempfile::tempdir().unwrap();
+    let owner = PersonId::new();
+    let kernel = builder(root.path(), owner).module(Agents).module(Moved);
+    let kernel = kernel.open().await.unwrap();
+    let project = create(&kernel, owner).await.unwrap();
+    let call = async |method: &str| {
+        let person = Participant::Person(owner);
+        (kernel.call(person, method, Some(project.id), None, json!({}))).await
+    };
+    for method in ["moved.hello", "agents.moved_hello"] {
+        assert_eq!(call(method).await.unwrap(), json!("hello"), "{method}");
+    }
+    // The module it moved from keeps its own, and a name of the old ones
+    // the new module has not is no method.
+    start(&kernel, owner, &project).await;
+    let none = call("agents.moved_nothing").await.unwrap_err();
+    assert_eq!(none.code, Code::Invalid);
+}
+
 #[tokio::test]
 async fn names_and_legacy_prefixes_that_meet_another_s_tables_are_refused() {
     let root = tempfile::tempdir().unwrap();

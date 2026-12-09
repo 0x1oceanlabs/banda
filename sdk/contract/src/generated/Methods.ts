@@ -16,6 +16,7 @@ import type { MachinesMethods } from "./machines/MachinesMethods"
 import type { NetworkMethods } from "./network/NetworkMethods"
 import type { ProblemsMethods } from "./problems/ProblemsMethods"
 import type { ScreenMethods } from "./screen/ScreenMethods"
+import type { SettingsMethods } from "./settings/SettingsMethods"
 import type { SharingMethods } from "./sharing/SharingMethods"
 import type { UpdatesMethods } from "./updates/UpdatesMethods"
 import type { WorkspacesMethods } from "./workspaces/WorkspacesMethods"
@@ -23,6 +24,12 @@ import type { WorkspacesMethods } from "./workspaces/WorkspacesMethods"
 /** A part's methods under its prefix: `send` becomes `agents.send`. */
 type Prefixed<P extends string, M> = {
   [K in keyof M & string as `${P}.${K}`]: M[K]
+}
+
+/** A part's methods by the names they had in another's table:
+ * `set` was `keys.settings_set` (`was-methods`). */
+type Moved<P extends string, M> = {
+  [K in keyof M & string as `${P}${K}`]: M[K]
 }
 
 /** Every method of the engine: the kernel's own, then each engine
@@ -45,6 +52,8 @@ export type Methods = Prefixed<"projects", ProjectsMethods> &
   Prefixed<"devices", NetworkMethods> &
   Prefixed<"problems", ProblemsMethods> &
   Prefixed<"screen", ScreenMethods> &
+  Prefixed<"settings", SettingsMethods> &
+  Moved<"keys.settings_", SettingsMethods> &
   Prefixed<"sharing", SharingMethods> &
   Prefixed<"updates", UpdatesMethods> &
   Prefixed<"workspaces", WorkspacesMethods>

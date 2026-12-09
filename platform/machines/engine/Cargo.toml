@@ -42,8 +42,7 @@ objc2-io-kit.workspace = true
 axum.workspace = true
 # The settings' `set`, which writes machine.toml in the tests as the
 # window does.
-banda-keys = { path = "../../keys/engine" }
-banda-settings = { path = "../../settings" }
+banda-settings = { path = "../../settings/engine" }
 futures.workspace = true
 tempfile.workspace = true
 tokio-tungstenite.workspace = true

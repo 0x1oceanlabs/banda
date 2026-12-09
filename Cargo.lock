@@ -757,15 +757,12 @@ dependencies = [
  "banda-sharing",
  "banda-terminal",
  "banda-workspaces",
- "dunce",
  "schemars 1.2.3",
  "serde",
  "serde_json",
- "sha2 0.10.9",
  "tempfile",
  "tokio",
  "toml_edit",
- "tracing",
  "ts-rs",
 ]
 
@@ -798,7 +795,6 @@ dependencies = [
  "async-trait",
  "axum",
  "banda-kernel",
- "banda-keys",
  "banda-look",
  "banda-settings",
  "dunce",
@@ -899,6 +895,7 @@ dependencies = [
 name = "banda-settings"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "banda-agents",
  "banda-browser",
  "banda-files",
@@ -913,10 +910,14 @@ dependencies = [
  "dunce",
  "keyring-core",
  "schemars 1.2.3",
+ "serde",
  "serde_json",
+ "sha2 0.10.9",
  "tempfile",
  "tokio",
  "toml_edit",
+ "tracing",
+ "ts-rs",
  "uuid",
 ]
 

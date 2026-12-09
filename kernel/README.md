@@ -220,7 +220,11 @@ The kernel holds only what every module needs, and it names no module.
   keeps for it at rest (its ledger of migrations, its listeners'
   cursors, its effects, its commands' receipts) stays under the oldest
   id, so a build from before the change opens the same data; only its
-  new events carry the new name. Entering a module empties its
+  new events carry the new name. A method that moved to another module
+  answers by its old name too: the new module's `app.toml` declares the
+  start of the old names, `was-methods` (`Module::was_methods`), as the
+  settings module's `keys.settings_` answers `keys.settings_set` by its
+  `set`. Entering a module empties its
   connection's statement cache, so it is never handed a statement
   decided for someone else, and both connections run with
   `trusted_schema = OFF`. What a module's SQL reaches past is refused as
@@ -440,15 +444,15 @@ The kernel holds only what every module needs, and it names no module.
   fence does not keep now runs Supervised and says why in
   `thread.configured` (`supervised`). Full access in `agents.toml`'s
   `start.<id>.mode` counts only as the Person chose it in Settings →
-  Agents, which writes the file through the engine (`keys.settings_set`),
+  Agents, which writes the file through the engine (`settings.set`),
   where the engine keeps their choice in its state (`modes-chosen.json`,
   `chosen_modes.rs`); found only in the file, it is no one's, and a new
   Thread starts as the fence has it. A host whose Harness's process has
   something an Agent ran listening under it is not let go for idling. Until
   the fence is designed whole it is off, for every build, and
   `BANDA_FENCE=on` turns it on (ADR 0115). An Agent's `banda settings` and `banda keys bind` go
-  through the engine (`keys.settings_set`, `settings_reset`,
-  `settings_rename`), which refuses under a pass what only the Person
+  through the engine (`settings.set`, `settings.reset`,
+  `settings.rename`), which refuses under a pass what only the Person
   changes (`Settings::only_the_person`, and what each file says of its
   own keys, `SettingsFile::only_the_person`).
 - **Passes** (ADR 0083, decision 2). A module asks its `ModuleProject` for
