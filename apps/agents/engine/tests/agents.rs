@@ -7792,8 +7792,14 @@ async fn an_agent_asks_a_task_on_another_machine_and_its_answer_comes_back() {
         (on_arc.project, a.clone())
     );
     assert_eq!(from.machine.as_deref(), Some("arc"));
-    // Its answer comes back to A, on arc, once.
-    on_arc.until(&a, settled(2)).await;
+    // Its answer comes back to A, on arc, once, and says the Mac.
+    let view = on_arc.until(&a, settled(2)).await;
+    let answerer = view.items.iter().find_map(|item| match &item.body {
+        Body::Message { from, .. } => from.clone(),
+        _ => None,
+    });
+    let answerer = answerer.expect("the answer names the Task that wrote it");
+    assert_eq!(answerer.machine.as_deref(), Some("m1pro"));
     let answered = |answers: Vec<Value>| answers.iter().filter(|a| **a == json!(true)).count();
     assert_eq!(answered(on_arc.posted_answers(&a).await), 1);
 }
