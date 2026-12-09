@@ -23,6 +23,7 @@ import { doorParts, type HostState } from "@banda/core"
 import { Effect, Fiber, Layer, Option, Stream } from "effect"
 import { afterEach, beforeEach, vi } from "vitest"
 import { channel, CHANNELS } from "./channel"
+import { OwnEngine } from "./engine"
 import {
   addedTo,
   addOf,
@@ -1046,7 +1047,11 @@ function fakeSsh(play: Play) {
 }
 
 /** A device's key that signs as `signed:<message>`. */
-const KEY: DeviceKey = { public: "K3Y", sign: (message) => `signed:${message}` }
+const KEY: DeviceKey = {
+  public: "K3Y",
+  sign: (message) => `signed:${message}`,
+  seed: "S33D",
+}
 /** A host key, as an engine says its own. */
 const HOST_KEY = "h".repeat(43)
 
@@ -1101,7 +1106,9 @@ function hostsOn(
   install?: string,
   /** This device's key; null for a window with none. */
   key: DeviceKey | null = KEY,
-  proved?: string
+  proved?: string,
+  /** What this machine's engine answers a dial by host key. */
+  dial: OwnEngine["Service"]["dial"] = () => Effect.succeed(undefined)
 ) {
   const file = join(fake.dir, "hosts.toml")
   writeFileSync(file, toml)
@@ -1117,9 +1124,14 @@ function hostsOn(
         program: script(`echo "banda 0.1.0-dev.1 (build def456)"`),
       })
     ),
+    Layer.provide(ownEngine(dial)),
     Layer.provide(NodeServices.layer)
   )
 }
+
+/** This machine's engine, as the hosts use it: for a dial by host key. */
+const ownEngine = (dial: OwnEngine["Service"]["dial"]) =>
+  Layer.succeed(OwnEngine)({ dial } as unknown as OwnEngine["Service"])
 
 /** Waits for the first host to be as `check` says, and gives it. */
 const reaches = (check: (host: HostState) => boolean) =>
@@ -2226,6 +2238,7 @@ it.live("with no hosts.toml there are no hosts", () =>
       env: fake.env,
     }).pipe(
       Layer.provide(Program.layer({ program: "banda" })),
+      Layer.provide(ownEngine(() => Effect.succeed(undefined))),
       Layer.provide(NodeServices.layer)
     )
     expect(
@@ -2635,6 +2648,7 @@ it.live("the suggestions leave out the machines hosts.toml reaches", () =>
       sshConfig: config,
     }).pipe(
       Layer.provide(Program.layer({ program: "banda" })),
+      Layer.provide(ownEngine(() => Effect.succeed(undefined))),
       Layer.provide(NodeServices.layer)
     )
     writeFileSync(join(fake.dir, "hosts.toml"), DEVBOX_TOML)
@@ -3143,3 +3157,57 @@ it.live(
     }).pipe(Effect.scoped),
   20_000
 )
+
+it.live(
+  "a machine whose ssh reaches nothing is reached through its relay by its host key: this machine's engine dials it, and the page is given that port (ADR 0177, decision 4)",
+  () =>
+    Effect.gen(function* () {
+      const key = "r".repeat(43)
+      const door = yield* doorOf(key)
+      const { port } = door.address() as AddressInfo
+      const fake = fakeSsh({ engines: [[{ out: "", exit: 255 }]] })
+      const proved = join(fake.dir, "host-keys.json")
+      // Paired there before, by ssh, as the hand trial's Mac is at arc.
+      writeFileSync(
+        join(fake.dir, "host-doors.json"),
+        JSON.stringify({
+          arc: { hostKey: key, device: "device-9", build: "b", version: "v" },
+        })
+      )
+      const asked: unknown[] = []
+      const dial = (hostKey: string, relay: string) =>
+        Effect.sync(() => {
+          asked.push({ hostKey, relay })
+          return port
+        })
+      const toml = `[[hosts]]\nname = "arc"\nssh = "arc"\nrelay = "https://relay.example"\n`
+      yield* Effect.gen(function* () {
+        const hosts = yield* Hosts
+        const live = yield* reaches((host) => host.state === "live")
+        expect(live).toMatchObject({ route: "relay", build: "b", version: "v" })
+        expect(yield* hosts.address("arc")).toEqual({
+          url: `ws://127.0.0.1:${port}/ws`,
+          door: { device: "device-9", hostKey: key },
+        })
+        expect(asked[0]).toEqual({
+          hostKey: key,
+          relay: "https://relay.example",
+        })
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(hostsOn(fake, {}, toml, undefined, KEY, proved, dial))
+      )
+    }).pipe(Effect.scoped),
+  20_000
+)
+
+it("a relay is an http or https address with no path", () => {
+  const one = (relay: string) =>
+    hostsOf(`[[hosts]]\nname = "arc"\nssh = "arc"\nrelay = "${relay}"\n`)
+  expect(one("https://relay.banda.so").hosts[0]?.relay).toBe(
+    "https://relay.banda.so"
+  )
+  expect(one("http://127.0.0.1:3340/").refused).toEqual([])
+  for (const bad of ["relay.banda.so", "https://r.example/path", "ftp://r"])
+    expect(one(bad).refused[0]).toContain("`relay`")
+})

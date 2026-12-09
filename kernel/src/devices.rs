@@ -96,7 +96,8 @@ pub const PROTOCOLS: Protocols = Protocols {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Device {
     /// Its public key: Ed25519, 32 bytes. The private half never leaves
-    /// the device.
+    /// the device: on a desktop, main and its own machine's engine, which
+    /// dials by it for main (ADR 0177, decision 4).
     pub key: [u8; 32],
     /// The Person who paired it: a session it opens acts as them.
     pub person: PersonId,

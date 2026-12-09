@@ -25,6 +25,10 @@ import { dirname, join } from "node:path"
 export type DeviceKey = {
   readonly public: string
   readonly sign: (message: string) => string
+  /** Its seed, as base64url, for this machine's engine alone: it dials
+   * another machine by this key, as main speaks no iroh (ADR 0177,
+   * decision 4), and holds it in memory only. Never to the page. */
+  readonly seed: string
 }
 
 /** The origin of Banda's page, which a window pairs from. */
@@ -71,9 +75,12 @@ export function deviceKey(file: string): DeviceKey {
   const key = kept(file) ?? made(file)
   // An Ed25519 key's JWK names its public half as the 32 bytes, base64url.
   const { x } = createPublicKey(key).export({ format: "jwk" })
-  if (typeof x !== "string") throw new Error(`${file} holds no Ed25519 key.`)
+  const { d } = key.export({ format: "jwk" })
+  if (typeof x !== "string" || typeof d !== "string")
+    throw new Error(`${file} holds no Ed25519 key.`)
   return {
     public: x,
+    seed: d,
     sign: (message) =>
       sign(null, Buffer.from(message, "utf8"), key).toString("base64url"),
   }
