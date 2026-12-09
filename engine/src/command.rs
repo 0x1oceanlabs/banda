@@ -453,6 +453,23 @@ mod tests {
                 }
             }
         }
+        // Every name a call may give a method by: its own, by an id its
+        // part had before too, as a machine from before the rename is
+        // asked, or as another part's table named it. Made once: each
+        // lookup reads every manifest, and once a string it took minutes.
+        let mut names = std::collections::HashSet::new();
+        for known in &known {
+            let Some((now, method)) = known.method.split_once('.') else {
+                continue;
+            };
+            names.insert(format!("{now}.{method}"));
+            for was in crate::modules::was(now) {
+                names.insert(format!("{was}.{method}"));
+            }
+            for was in crate::modules::was_methods(now) {
+                names.insert(format!("{was}{method}"));
+            }
+        }
         let mut found = Vec::new();
         sources(&src, &mut found);
         let mut by_hand = Vec::new();
@@ -464,21 +481,8 @@ mod tests {
             let text = text.split("#[cfg(test)]").next().unwrap_or_default();
             // Every other piece between quotes is a string's: a method
             // named whole, as a call names it.
-            // By an id its part had before too, as a machine from before
-            // the rename is asked.
-            let is = |said: &str, known: &str| {
-                let (Some((id, rest)), Some((now, method))) =
-                    (said.split_once('.'), known.split_once('.'))
-                else {
-                    return false;
-                };
-                let moved = crate::modules::was_methods(now);
-                (rest == method
-                    && (id == now || crate::modules::was(now).iter().any(|was| was == id)))
-                    || moved.iter().any(|was| said == format!("{was}{method}"))
-            };
             let mut named: Vec<&str> = (text.split('"').skip(1).step_by(2))
-                .filter(|said| known.iter().any(|known| is(said, &known.method)))
+                .filter(|said| said.contains('.') && names.contains(*said))
                 .collect();
             named.sort();
             named.dedup();
