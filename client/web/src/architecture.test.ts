@@ -813,7 +813,7 @@ const LONG_FILES: [string, number][] = [
   ["apps/terminal/pane/src/TerminalPane.tsx", 1250],
   ["client/core/src/hosts.ts", 1450],
   ["client/desktop/src/hosts.ts", 1450],
-  ["client/desktop/src/routes.ts", 1900],
+  ["client/desktop/src/routes.ts", 1786],
   ["client/ghostty/src/t3/core.ts", 1600],
   ["client/ghostty/src/t3/surface.ts", 2500],
   ["client/ui/src/components/banda-mark.tsx", 2100],
