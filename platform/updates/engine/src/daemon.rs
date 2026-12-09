@@ -211,7 +211,9 @@ mod tests {
 /// a systemd user unit, or a launchd job, named `name`.
 #[derive(Clone, Debug)]
 pub struct Service {
-    /// `banda-dev-update` on Linux, `so.banda.dev.update` on macOS.
+    /// `banda-dev-update` on Linux, `so.banda.dev.update` on macOS; a
+    /// test's or a trial's engine adds its state folder's short hash, as
+    /// its own unit's name has (`service::update_service_of`).
     pub name: String,
     pub state: PathBuf,
     pub config: PathBuf,

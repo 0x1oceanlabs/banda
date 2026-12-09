@@ -392,8 +392,21 @@ async fn logged_out(session: impl Fn() -> bool, within: Duration) -> bool {
 /// command runs in a terminal, unless `force`; then it stops the engine, which stops its Harnesses and
 /// Terminals, and returns once it has gone. A window open on it quits too.
 /// An engine that does not answer, hung or still opening, is stopped
-/// without asking.
+/// without asking. A test's or a trial's engine takes its updater with
+/// it ([`service::trial_updater_of`]); the Person's own stays.
 pub async fn stop(places: &Places, force: bool) -> Result<(), Failure> {
+    let stopped = stop_engine(places, force).await;
+    let manager = service::manager();
+    let updater = service::trial_updater_of(places).filter(|_| stopped.is_ok());
+    if let Some(updater) = updater.filter(|name| manager.runs(name))
+        && let Err(said) = manager.stop(&updater)
+    {
+        tracing::warn!(%said, %updater, "the trial's updater did not stop");
+    }
+    stopped
+}
+
+async fn stop_engine(places: &Places, force: bool) -> Result<(), Failure> {
     if std::env::var_os(ENGINE_VARIABLE).is_some_and(|set| !set.is_empty()) {
         return Err(Failure::Refused(Refusal::forbidden(format!(
             "Only the Person quits Banda: {ENGINE_VARIABLE} says this runs under an Agent's pass. \
