@@ -1,4 +1,4 @@
-# Banda's relay, and a team's: `docker compose up -d` in this folder
+# Banda's relay: `docker compose up -d` in this folder
 # (README.md). The image is n0's, pinned by version and by digest: a tag
 # can be moved by whoever publishes it, a digest cannot.
 services:

@@ -123,6 +123,13 @@ What stands in the way today:
    | hosts | Agents on day and night with no server of one's own | one's own server |
    | webhooks | a stable address that forwards to a host | none |
 
+   _Amended 2026-12-09 by
+   [ADR 0180](0180-banda-s-code-is-open-and-banda-cloud-is-banda-s-own-with-one-account.md):
+   each service stays a choice, and what stands in its place is the
+   Person's own network, the last column. None is offered for others to
+   run: Banda Cloud is Banda's own, its code closed, with one account
+   (and so decision 7's "a company's own provider works the same" goes)._
+
    _Amended 2026-11-09 by
    [ADR 0101](0101-machines-are-peers-and-there-is-no-home-host.md): "the
    Person's home" row goes. A host in Banda Cloud is one more peer, up
@@ -219,6 +226,13 @@ What stands in the way today:
     ceilings), models through the company's gateway (a Harness's setting),
     offline updates, SOC 2, keys of the company's own. The ways to sell
     it: SaaS, a dedicated stack Banda runs, self-hosted, or BYOC.
+
+    _Amended 2026-12-09 by
+    [ADR 0180](0180-banda-s-code-is-open-and-banda-cloud-is-banda-s-own-with-one-account.md):
+    Banda Cloud is not offered for a company to run, and its code and
+    deployment are in a private repository, not in `infra/` here
+    (decision 14). A company's provider signs its people in to Banda's
+    account, not in place of `auth`. How a service is built stays._
 
 **Plan.** Each step its own PR; `scripts/check.sh` passes after each.
 

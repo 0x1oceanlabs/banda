@@ -42,9 +42,9 @@
 
 # The relay this machine is reached through by its host key, with no
 # tailnet and no open port: Banda keeps one connection out to it, and
-# your devices dial the machine there, as a team's own
-# https://relay.example.com. Until a Banda account binds the machine, a
-# relay is set here by hand; empty names none.
+# your devices dial the machine there, as https://relay.banda.so. Until
+# a Banda account binds the machine, a relay is set here by hand; empty
+# names none.
 # relay = ""
 
 # Take Banda's updates: when-idle takes each new engine and restarts on
