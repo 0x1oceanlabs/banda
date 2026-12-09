@@ -173,7 +173,9 @@ impl Dialler {
         // nothing more yet not have closed (a road that died, until QUIC's
         // idle timeout), is closed, and the next stream dials anew. One
         // being made is new already, and is left to be made.
-        if let Ok(mut kept) = self.slot(&line).await.try_lock()
+        let slot = self.connections.lock().await.get(&line).cloned();
+        if let Some(slot) = slot
+            && let Ok(mut kept) = slot.try_lock()
             && let Some(old) = kept.take()
         {
             old.close(AGAIN, b"dialled again");
@@ -302,6 +304,19 @@ mod tests {
     use tokio::net::TcpStream;
     use tokio::sync::watch;
 
+    /// What the door says to a GET through the dial's `port`.
+    async fn get(port: u16) -> String {
+        let mut tcp = TcpStream::connect((Ipv4Addr::LOCALHOST, port))
+            .await
+            .unwrap();
+        tcp.write_all(b"GET / HTTP/1.1\r\nHost: door\r\nConnection: close\r\n\r\n")
+            .await
+            .unwrap();
+        let mut answer = String::new();
+        tcp.read_to_string(&mut answer).await.unwrap();
+        answer
+    }
+
     #[test]
     fn a_seed_prints_nothing_of_itself() {
         let seed = Seed([7; 32]);
@@ -351,37 +366,16 @@ mod tests {
         let again = dialler.port(Seed([9; 32]), &host_key, relay).await.unwrap();
         assert_eq!(port, again, "one port for a machine, for the run");
         // On one machine iroh finds the door's own addresses: no relay.
-        let answered = tokio::time::timeout(Duration::from_secs(20), async {
-            let mut tcp = TcpStream::connect((Ipv4Addr::LOCALHOST, port))
-                .await
-                .unwrap();
-            tcp.write_all(b"GET / HTTP/1.1\r\nHost: door\r\nConnection: close\r\n\r\n")
-                .await
-                .unwrap();
-            let mut answer = String::new();
-            tcp.read_to_string(&mut answer).await.unwrap();
-            answer
-        })
-        .await
-        .expect("the door answers through the dial");
+        let answered = tokio::time::timeout(Duration::from_secs(20), get(port))
+            .await
+            .expect("the door answers through the dial");
         assert!(answered.starts_with("HTTP/1.1 200"), "{answered}");
         assert!(answered.ends_with("the door"), "{answered}");
         // Each connection's stream ends with it, answered or dropped before
         // its answer: more of them than a stranger's 16 streams go through
         // one after another (C1's drops, #2569).
         for n in 0..20 {
-            let got = tokio::time::timeout(Duration::from_secs(5), async {
-                let mut tcp = TcpStream::connect((Ipv4Addr::LOCALHOST, port))
-                    .await
-                    .unwrap();
-                tcp.write_all(b"GET / HTTP/1.1\r\nHost: door\r\nConnection: close\r\n\r\n")
-                    .await
-                    .unwrap();
-                let mut answer = String::new();
-                tcp.read_to_string(&mut answer).await.unwrap();
-                answer
-            })
-            .await;
+            let got = tokio::time::timeout(Duration::from_secs(5), get(port)).await;
             assert!(got.is_ok(), "connection {n} did not answer");
         }
         for _ in 0..20 {
@@ -394,18 +388,7 @@ mod tests {
             drop(tcp);
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
-        let got = tokio::time::timeout(Duration::from_secs(5), async {
-            let mut tcp = TcpStream::connect((Ipv4Addr::LOCALHOST, port))
-                .await
-                .unwrap();
-            tcp.write_all(b"GET / HTTP/1.1\r\nHost: door\r\nConnection: close\r\n\r\n")
-                .await
-                .unwrap();
-            let mut answer = String::new();
-            tcp.read_to_string(&mut answer).await.unwrap();
-            answer
-        })
-        .await;
+        let got = tokio::time::timeout(Duration::from_secs(5), get(port)).await;
         assert!(got.is_ok(), "the door answers after those dropped");
         // A dial again, the window's next go, closes the connection kept,
         // which may carry nothing more without having closed, and the
@@ -425,18 +408,7 @@ mod tests {
             kept.close_reason().is_some(),
             "the old connection is closed"
         );
-        let got = tokio::time::timeout(Duration::from_secs(10), async {
-            let mut tcp = TcpStream::connect((Ipv4Addr::LOCALHOST, port))
-                .await
-                .unwrap();
-            tcp.write_all(b"GET / HTTP/1.1\r\nHost: door\r\nConnection: close\r\n\r\n")
-                .await
-                .unwrap();
-            let mut answer = String::new();
-            tcp.read_to_string(&mut answer).await.unwrap();
-            answer
-        })
-        .await;
+        let got = tokio::time::timeout(Duration::from_secs(10), get(port)).await;
         assert!(
             got.is_ok_and(|answer| answer.ends_with("the door")),
             "a new connection answers"
