@@ -128,7 +128,10 @@ main hands it the seed of, never the host key, from one endpoint for
 each device key and relay, made at the first dial, whose relay's last
 word is kept: a dial waits up to five seconds for it, and is refused
 (`forbidden`, with the relay's own reason) where the relay refuses
-that key; once it said so, each dial after is refused at once. The seed is
+that key. Once it said so, each dial after asks it again from an
+endpoint made anew, as iroh's own asks only after a backoff, so a key
+the relay's list took in since is let in at the next dial; a relay that
+says nothing in five seconds still refuses. The seed is
 held in memory alone, and prints nothing of itself (`Seed`). Only a
 program on the machine dials: a device is refused, and an Agent's pass
 by the machine's wall; a `call`, so no receipt keeps a hash of it.
