@@ -7,7 +7,11 @@ that start arc, a second engine, whose tests are slow) on GitHub's own `ubuntu-2
 a public repository. Each shard takes its tests by their times, which
 `ci/window-times.tsv` keeps: Playwright's own shards count tests, and one
 took twice another's time. A new test counts 5 seconds until
-`ci/window-times.sh <run>` writes the file again from a green run. One status, `ci`, sums them up. A PR that changes
+`ci/window-times.sh <run>` writes the file again from a green run. `door`
+runs the specs `client/desktop/playwright.config.ts` lists in
+`AT_THE_DOOR` once more, the page at the door of an engine no window
+started, in `BANDA_CHROMIUM`'s browser: a second client shows the same.
+One status, `ci`, sums them up. A PR that changes
 only Markdown or `docs/` passes it without running them.
 
 `site`, `scripts/check.sh site`, checks banda.so (ADR 0128): the format

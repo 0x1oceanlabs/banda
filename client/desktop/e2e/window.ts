@@ -20,6 +20,7 @@ import { basename, dirname, join, resolve } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 import {
   _electron as electron,
+  chromium,
   expect,
   type ElectronApplication,
   type Locator,
@@ -251,6 +252,8 @@ export async function startWindow({
     ...(stuck > 0 && { BANDA_TEST_STUCK: String(stuck) }),
     ...more,
   }
+  if (test.info().project.metadata.door === true)
+    return atTheDoor(dir, variables, deviceScaleFactor)
   const app = await electron.launch({
     ...inUnit(
       desktop,
@@ -330,6 +333,86 @@ export async function startWindow({
       await app.close()
       rmSync(dir, { recursive: true, force: true })
     },
+  }
+}
+
+/**
+ * The page at the door of an engine no window started, in a real browser,
+ * as a Person's browser reaches it (the project "page at a door", P1-1):
+ * the engine is `banda start --with-parent` with `variables`, as main
+ * runs it, and ends as its stdin does; the browser is BANDA_CHROMIUM's,
+ * with no desktop behind its page; it comes in as a browser the owner
+ * allowed by its code (`network.allow`), and the Window is its page.
+ * A spec that reaches for the Electron handle (`app`) fails there, by a
+ * word that says so: it does not run at the door yet.
+ */
+async function atTheDoor(
+  dir: string,
+  variables: NodeJS.ProcessEnv,
+  deviceScaleFactor: number
+): Promise<Window> {
+  test.skip(
+    !CHROMIUM,
+    "the page at a door runs in BANDA_CHROMIUM's browser, which names none here"
+  )
+  const program = join(repository, "target/debug/banda")
+  const engine = spawn(program, ["start", "--with-parent"], {
+    env: variables,
+    stdio: ["pipe", "pipe", "inherit"],
+  })
+  // It says its first line once it serves; one that ends first says why.
+  await new Promise<void>((started, failed) => {
+    engine.stdout.once("data", () => started())
+    engine.once("error", failed)
+    engine.once("exit", (code, signal) =>
+      failed(new Error(`the engine ended (${code ?? signal}) before it ran`))
+    )
+  })
+  const banda = (...args: string[]) =>
+    execFileSync(program, args, { env: variables, encoding: "utf8" })
+  const stop = async () => {
+    if (engine.exitCode !== null || engine.signalCode !== null) return
+    engine.stdin.end()
+    await once(engine, "close")
+  }
+  // The door's own port: the engine's API listens on another.
+  const { door } = JSON.parse(
+    readFileSync(join(variables.BANDA_STATE!, "engine.json"), "utf8")
+  ) as { door: number }
+  const browser = await chromium.launch({ executablePath: CHROMIUM })
+  const close = async () => {
+    await browser.close()
+    await stop()
+    rmSync(dir, { recursive: true, force: true })
+  }
+  const page = await browser
+    .newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor })
+    .then((context) => context.newPage())
+  // A start that went wrong leaves no engine or browser behind: the test
+  // has no Window to close.
+  try {
+    await page.goto(`http://127.0.0.1:${door}/`)
+    const card = page.locator('[data-pairing="asked"]')
+    const code = (await card.getByLabel("Code").textContent())!
+    banda("call", "network.allow", "--params", JSON.stringify({ code }))
+    await expect(
+      page.getByRole("complementary", { name: "Sidebar" })
+    ).toBeAttached({ timeout: 30_000 })
+  } catch (error) {
+    await close()
+    throw error
+  }
+  return {
+    get app(): ElectronApplication {
+      throw new Error(
+        "this test holds the desktop's Electron, which a page at a door has not: it does not run there yet"
+      )
+    },
+    page,
+    dir,
+    banda,
+    engine: () => engine.pid,
+    close,
   }
 }
 

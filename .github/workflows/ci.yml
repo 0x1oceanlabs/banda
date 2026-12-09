@@ -138,6 +138,9 @@ jobs:
           - { parts: window, specs: arc, shard: 1/3 }
           - { parts: window, specs: arc, shard: 2/3 }
           - { parts: window, specs: arc, shard: 3/3 }
+          # The specs that run at a door too: the page in a real browser
+          # at an engine no window started (P1-1).
+          - parts: door
           # The flaky tests of ci/quarantine.txt, which the parts above
           # leave out: its failure reaches no `ci` and gates no merge.
           - parts: quarantine

@@ -2,8 +2,9 @@
 # Every check a change must pass, in the order a failure is cheapest to
 # find. CI runs the parts side by side (.github/workflows/ci.yml).
 #
-#   scripts/check.sh               every part: rust, ts, site, window
-#   scripts/check.sh --no-window   all but the desktop window's end-to-end tests
+#   scripts/check.sh               every part: rust, ts, site, window, door
+#   scripts/check.sh --no-window   all but the end-to-end tests of the window and
+#                                  of the page at a door
 #   scripts/check.sh site          banda.so alone: what a PR that changes only
 #                                  the site needs (ADR 0128)
 #   scripts/check.sh PART...       only these parts, in this order
@@ -18,11 +19,11 @@ parts=()
 for arg in "$@"; do
   case "$arg" in
     --no-window) parts+=(rust ts site) ;;
-    rust | ts | site | window | windows | quarantine) parts+=("$arg") ;;
-    *) echo "check.sh: unknown argument $arg (rust, ts, site, window, windows, quarantine, --no-window)" >&2; exit 2 ;;
+    rust | ts | site | window | door | windows | quarantine) parts+=("$arg") ;;
+    *) echo "check.sh: unknown argument $arg (rust, ts, site, window, door, windows, quarantine, --no-window)" >&2; exit 2 ;;
   esac
 done
-((${#parts[@]})) || parts=(rust ts site window)
+((${#parts[@]})) || parts=(rust ts site window door)
 
 step() { printf '\n== %s\n' "$*"; }
 
@@ -243,13 +244,29 @@ window() {
   local flaky
   flaky=$(quarantined window)
   if [[ -n ${BANDA_E2E_SHARD:-} ]]; then
-    mapfile -t specs < <(shard_by_time "$BANDA_E2E_SHARD" "$flaky" "${specs[@]}")
+    mapfile -t specs < <(shard_by_time "$BANDA_E2E_SHARD" "$flaky" "${WINDOW[@]}" "${specs[@]}")
     if ((!${#specs[@]})); then
       echo "No window test falls to shard $BANDA_E2E_SHARD."
       return 0
     fi
   fi
-  window_tests ${flaky:+--grep-invert="$flaky"} "${specs[@]}"
+  window_tests ${flaky:+--grep-invert="$flaky"} "${WINDOW[@]}" "${specs[@]}"
+}
+
+# The projects of the window's own tests, in playwright.config.ts: the
+# page at a door is the part `door`'s.
+WINDOW=(--project=window "--project=scale 1.6")
+
+# The specs that run at a door too, the page in a real browser at an
+# engine no window started (P1-1, playwright.config.ts's AT_THE_DOOR):
+# BANDA_CHROMIUM's browser, which `window` asks of CI too.
+door() {
+  step "The page at a door, end to end"
+  cargo build --workspace --quiet
+  packages
+  local flaky
+  flaky=$(quarantined window)
+  window_tests ${flaky:+--grep-invert="$flaky"} "--project=page at a door"
 }
 
 # Shard $1 (k/n) of the window's tests in the specs after $2, the pattern
