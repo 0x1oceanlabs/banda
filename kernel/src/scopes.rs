@@ -192,7 +192,6 @@ impl KernelBuilder {
             };
             let (modules, data) = (of_machine.into(), folder.clone());
             let engine = Shared {
-                owner: self.owner,
                 members: members.clone(),
                 passes: passes.clone(),
                 window: window.clone(),
@@ -214,7 +213,6 @@ impl KernelBuilder {
             root: self.root,
             projects_data,
             own,
-            owner: self.owner,
             members,
             boot,
             runs: watch::Sender::new(Arc::new(Runs::of(
@@ -418,7 +416,6 @@ impl Kernel {
         manifest: Manifest,
     ) -> Result<Arc<Project>, Error> {
         let engine = Shared {
-            owner: self.owner,
             members: self.members.clone(),
             passes: self.passes.clone(),
             window: self.window.clone(),

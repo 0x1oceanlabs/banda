@@ -241,7 +241,6 @@ pub struct Tally {
 
 /// What a Project shares with the engine and every other Project.
 pub(crate) struct Shared {
-    pub owner: PersonId,
     /// Who may do what here (ADR 0179): the machine's, one for every
     /// Project.
     pub members: Arc<crate::access::Members>,
@@ -305,7 +304,6 @@ pub struct Project {
     manifest: std::sync::Mutex<Manifest>,
     /// Where its data went once it was removed: deleted as it closes.
     removed: std::sync::Mutex<Option<PathBuf>>,
-    owner: PersonId,
     members: Arc<crate::access::Members>,
     store: Store,
     /// The modules that run here: [`Project::modules`].
@@ -383,7 +381,6 @@ impl Project {
         boot: &Boot,
     ) -> Result<Arc<Project>, Error> {
         let Shared {
-            owner,
             members,
             passes,
             window,
@@ -434,7 +431,6 @@ impl Project {
             data,
             manifest: std::sync::Mutex::new(manifest),
             removed: Default::default(),
-            owner,
             members,
             store,
             modules: std::sync::RwLock::new(modules),
@@ -491,7 +487,7 @@ impl Project {
     }
 
     pub fn owner(&self) -> PersonId {
-        self.owner
+        self.members.owner()
     }
 
     /// Who may do what in it: the machine's members.
@@ -1101,7 +1097,7 @@ impl ModuleProject {
     }
 
     pub fn owner(&self) -> PersonId {
-        self.project.owner
+        self.project.owner()
     }
 
     /// Whether the Person trusts the Project now

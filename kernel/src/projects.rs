@@ -555,7 +555,7 @@ impl Kernel {
                 }
             }
             if let Some(kernel) = kernel.upgrade() {
-                kernel.tell(Participant::Person(kernel.owner)).await;
+                kernel.tell(Participant::Person(kernel.owner())).await;
             }
         });
     }
@@ -605,7 +605,7 @@ impl Kernel {
                         tracing::info!(folder = %folder.display(), "a Project's folder is back");
                         let _ = kernel.find_sign_now(found).await;
                     }
-                    kernel.tell(Participant::Person(kernel.owner)).await;
+                    kernel.tell(Participant::Person(kernel.owner())).await;
                 }
             }
         });
