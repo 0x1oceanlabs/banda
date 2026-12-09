@@ -147,6 +147,15 @@ module says them through `Paired::say_logins`, written as the doors are,
 and reads every machine's through `Paired::logins`; this module only
 keeps them.
 
+The Person's Quiet is an entry too, `quiet` (ADR 0181;
+`engine/src/quiet.rs`): until when, or until turned off, and when it was
+set. Any machine says it, and the last by `at` holds on every machine.
+`network.quiet` sets it, from a window, a tab or the CLI, and writes it
+only where it changes what the log says, while the log is under half
+full; past that it holds on this machine alone, and `here_only` says so.
+`network.quieted` says it now and as it changes, for `notifications` to
+read: this module is the log's one writer.
+
 `network.nearby` lists the other computers of the tailnet whose door, on
 that same port, answers with a Banda engine's line: each one's name, door
 and host key, a suggestion and never a trust (ADR 0152, decision 5;
