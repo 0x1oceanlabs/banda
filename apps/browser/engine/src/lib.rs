@@ -94,7 +94,7 @@ const LISTING: Duration = Duration::from_secs(10);
 const READING: Duration = Duration::from_secs(20);
 /// How long the window has to open or move a tab: it waits at most 15 s
 /// for the address to answer and 15 s more for the page to load.
-const MOVING: Duration = Duration::from_secs(40);
+pub(crate) const MOVING: Duration = Duration::from_secs(40);
 /// How long the window has to act on a tab: to find the element, act,
 /// and wait for a page the action opens to load.
 const ACTING: Duration = Duration::from_secs(30);
@@ -414,6 +414,12 @@ pub struct Shown {
     /// Whether the Person acted on the page since the asking Agent's last
     /// snapshot (ADR 0029, decision 5).
     pub touched: bool,
+    /// What Banda asked the Person before the tab goes to the address an
+    /// Agent named, on a site it may not use yet: the tab waits for their
+    /// answer, with nothing loaded there (ADR 0029, decision 7, B).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub asked: Option<String>,
 }
 
 /// The visible page as a bounded image, carried by MCP as image content.
@@ -588,6 +594,9 @@ impl Browser {
             address(url)?;
         }
         let shown: Shown = self.machine.open(&call, &open, MOVING).await?;
+        if let Some(asked) = shown.asked {
+            return Ok(asked);
+        }
         Ok(told(&format!("Opened tab {}.", shown.tab), &shown, true))
     }
 
@@ -605,6 +614,9 @@ impl Browser {
         let shown: Shown = self
             .in_tab(&call, to.tab, "navigate", &to, MOVING, Work::Moves)
             .await?;
+        if let Some(asked) = shown.asked {
+            return Ok(asked);
+        }
         Ok(told(done, &shown, true))
     }
 
@@ -1130,7 +1142,8 @@ impl Module for Browser {
     async fn opened(&self, project: ModuleProject) -> Result<(), Error> {
         let heard = project.listen(asks::HEARD, project.hears(asks::HEARD)?);
         let (asks, write) = (self.machine.asks.clone(), self.machine.write.clone());
-        tokio::spawn(asks.follow(heard.await?, write, self.machine.setups()));
+        let go = self.machine.go();
+        tokio::spawn(asks.follow(heard.await?, write, self.machine.setups(), go));
         Ok(())
     }
 

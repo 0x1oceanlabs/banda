@@ -120,7 +120,10 @@ Pane beside your Task, and acts in it there. In your tab:
   refused until they let you drive again: say where you stopped and end
   your turn.
 - A site the Person has not allowed is refused, and Banda asks them in
-  your Task: end your turn, and their message says what they chose.
+  your Task: end your turn, and their message says what they chose. An
+  address you open or go to there loads nothing until they allow it: the
+  tab waits blank, or where it was, and goes there once they say yes;
+  their message says where it is then.
 - Downloads go to the machine's Downloads folder, and the answer names
   the file's path.
 - `browser_close` closes it for everyone once you are done with it.
@@ -223,8 +226,10 @@ retry. A refusal returns no image.
 ### When the Person acts
 
 A site you have not been allowed to use yet asks the Person before its
-first read or action. An open or navigation alone does not grant that
-permission. End your turn when the tool asks you to wait: Once, Always
+first read or action. In a tab of your machine's, an address you open
+or go to on such a site asks before it loads; a page that went there by
+itself, as a redirect does, asks at your first read. An open or
+navigation alone does not grant that permission. End your turn when the tool asks you to wait: Once, Always
 or Deny, in your Task or in a lent tab, sends the Person's choice into
 your Task. A denied
 site refuses without asking again. `localhost`, `127.0.0.1` and `[::1]`

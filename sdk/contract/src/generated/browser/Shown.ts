@@ -31,4 +31,10 @@ download: string | null,
  * Whether the Person acted on the page since the asking Agent's last
  * snapshot (ADR 0029, decision 5).
  */
-touched: boolean, };
+touched: boolean, 
+/**
+ * What Banda asked the Person before the tab goes to the address an
+ * Agent named, on a site it may not use yet: the tab waits for their
+ * answer, with nothing loaded there (ADR 0029, decision 7, B).
+ */
+asked?: string, };

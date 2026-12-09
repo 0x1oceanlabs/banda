@@ -1613,7 +1613,6 @@ mod tests {
         ("apps/agents/engine/src/to_machine.rs", 1150),
         ("apps/agents/engine/src/transcript.rs", 1100),
         ("apps/browser/engine/src/lib.rs", 1200),
-        ("apps/browser/engine/src/machine.rs", 1050),
         ("apps/files/engine/src/lib.rs", 1200),
         ("engine/src/main.rs", 1550),
         ("kernel/src/project.rs", 1900),

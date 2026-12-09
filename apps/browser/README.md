@@ -124,18 +124,30 @@ PR.
     on it asks the driver, and another Project's Agent hears of a tab
     there is not. `browser_tabs` lists the tabs the Person lent in the
     window, and the machine's. For a machine's tab the engine checks what main checks
-    for its own, in the same words: the two switches of `browser.toml`,
-    and the Person's say on the page's site (`site.rs`, which finds a
-    site as main does). A site with no rule asks the Person in the
-    Agent's Task (`asks.rs`; ADR 0132, decision 5): the call is refused
-    at once, the fact `browser.asked` docks an ordinary Question on the
+    for its own, in the same words (`machine/gate.rs`): the two
+    switches of `browser.toml`, and the Person's say on the page's site
+    (`site.rs`, which finds a site as main does). A site with no rule
+    asks the Person in the Agent's Task (`asks.rs`; ADR 0132, decision
+    5): a read or an action is refused at once, the fact `browser.asked` docks an ordinary Question on the
     Task's composer, Once, Always or Deny, and the engine part hears
     its `question.answered`. Once holds for that Agent until the engine
     restarts; Always and Deny are written to the machine's
     `browser.toml`. Then `browser.heard` says so, and the Task's Agent
     gets the Person's message, in the words a window's tab says it. A
     pass that names no Thread is refused with the setting that allows
-    the site. Where the system
+    the site. An address the Agent names on such a site, by
+    `browser_open` or `browser_navigate`, loads nothing before the
+    Person's yes (ADR 0029, decision 7, B, as amended on 2026-12-09):
+    the tab opens blank, or stays where it was, the call answers so
+    (`Shown.asked`) rather than failing, its Question keeps the
+    address, and on Once or Always the engine takes the tab there itself
+    before `browser.heard`, which says where it is then. A page that
+    went to such a site by itself, by a redirect, a click or
+    `window.open`, asks at the first read or action, as before. A
+    Question is kept with the tabs it was asked on: once the last of them
+    closes, by `browser_close`, the Person or a Task that left the
+    machine, `browser.unasked` takes it back, and the Task asks no more
+    (#1949). Where the system
     keeps Chromium's sandbox from the fetched Chromium (Ubuntu), the
     Person allows it once: the engine runs its setup in steps
     (`setup.rs`, `browser.setup` and its three; ADR 0140's sheet), Allow

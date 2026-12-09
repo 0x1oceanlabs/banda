@@ -2057,6 +2057,60 @@ async fn a_tab_lent_to_the_thread_shows_at_once_and_goes_before_the_next_prompt(
     );
 }
 
+/// An App takes back what it asked, as the browser does once every tab
+/// it asked on closed (#1949): the Question closes unanswered, and the
+/// Task asks no more. Only its own open Question.
+#[tokio::test]
+async fn an_app_takes_back_its_question_and_the_task_asks_no_more() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (thread, _) = world.finish(None, "hello").await;
+    let agent = Participant::Agent(world.listed(&thread).await.agent);
+    let ask = ItemId::new();
+    let choices = json!([{ "id": "once", "name": "Once", "allows": true, "always": false }]);
+    let asked = json!({ "thread": thread, "ask": ask, "title": "Let it use github.com?", "choices": choices });
+    world.call(agent, "browser.asked", asked).await.unwrap();
+    world.until(&thread, |v| asked_of(v, ask).is_some()).await;
+    assert_eq!(world.listed(&thread).await.asking.len(), 1, "the Task asks");
+
+    // Another App's ID, or one of no Question, closes nothing.
+    let unasked = |ask: Value| json!({ "thread": thread, "ask": ask });
+    world
+        .call(agent, "browser.unasked", unasked(json!(ItemId::new())))
+        .await
+        .unwrap();
+    world
+        .call(agent, "browser.unasked", unasked(json!(ask)))
+        .await
+        .unwrap();
+    world
+        .until(&thread, |v| asked_of(v, ask) == Some(QuestionState::Closed))
+        .await;
+    assert_eq!(
+        world.events_of(&thread, "question.closed").await,
+        [json!({ "item": ask })]
+    );
+    assert!(
+        world.listed(&thread).await.asking.is_empty(),
+        "it asks no more"
+    );
+    // Taken back again, it closes once.
+    world
+        .call(agent, "browser.unasked", unasked(json!(ask)))
+        .await
+        .unwrap();
+    world.finish(Some(&thread), "go on").await;
+    assert_eq!(world.events_of(&thread, "question.closed").await.len(), 1);
+}
+
+/// The state of the Question `ask` in `view`, if it is there.
+fn asked_of(view: &ThreadView, ask: ItemId) -> Option<QuestionState> {
+    view.items.iter().find_map(|item| match &item.body {
+        Body::Question { state, .. } if item.id == ask => Some(*state),
+        _ => None,
+    })
+}
+
 /// An App asks the Person in a Task, as the browser does of a site in a
 /// machine's tab (ADR 0132, decision 5): an ordinary Question that no
 /// Harness waits for and that outlives its turn, and the Agent hears what
