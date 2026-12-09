@@ -78,7 +78,11 @@ export const widths = (widths: string, flow?: "free") => ({
   "config/tiling.toml": `${flow ? 'flow = "free"\n' : ""}[columns]\n${widths}\n`,
 })
 
-export const SANDBOXED = !process.env.CI
+/** Whether the window runs in Chromium's sandbox: not in CI, nor where
+ * the machine turns it off (devbox's env.sh sets ELECTRON_DISABLE_SANDBOX),
+ * as a spec that waits for what only the sandbox gives must know (#1857). */
+export const SANDBOXED =
+  !process.env.CI && !process.env.ELECTRON_DISABLE_SANDBOX
 
 /** How long a window's first `banda` call waits for its engine to say
  * where it listens, in ms: a busy runner starts it late. */
