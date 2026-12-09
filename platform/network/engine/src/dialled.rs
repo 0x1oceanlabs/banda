@@ -67,7 +67,9 @@ pub(crate) struct Dialler {
     status_within: Option<Duration>,
     ports: Mutex<HashMap<Line, u16>>,
     endpoints: Mutex<HashMap<(PublicKey, RelayUrl), Kept>>,
-    connections: Mutex<HashMap<Line, Connection>>,
+    /// Each machine's connection, in a slot of its own: one being made
+    /// holds its machine's slot alone.
+    connections: Mutex<HashMap<Line, Slot>>,
     /// A test's: the addresses the machine is found at besides its relay.
     #[cfg(test)]
     near: std::sync::Mutex<Vec<SocketAddr>>,
@@ -77,6 +79,9 @@ pub(crate) struct Dialler {
 /// refused with its reason. Kept, as iroh's own status forgets a refusal
 /// while it tries again.
 type Word = Option<Result<(), String>>;
+
+/// A machine's connection, none before the first stream or once taken.
+type Slot = Arc<Mutex<Option<Connection>>>;
 
 /// An endpoint kept, and the last word its relay said of it.
 type Kept = (Endpoint, watch::Receiver<Word>);
@@ -166,8 +171,11 @@ impl Dialler {
         // A dial is the window's next go at the machine, made once the
         // last one ended: the connection kept for it, which may carry
         // nothing more yet not have closed (a road that died, until QUIC's
-        // idle timeout), is closed, and the next stream dials anew.
-        if let Some(old) = self.connections.lock().await.remove(&line) {
+        // idle timeout), is closed, and the next stream dials anew. One
+        // being made is new already, and is left to be made.
+        if let Ok(mut kept) = self.slot(&line).await.try_lock()
+            && let Some(old) = kept.take()
+        {
             old.close(AGAIN, b"dialled again");
         }
         let mut ports = self.ports.lock().await;
@@ -216,15 +224,13 @@ impl Dialler {
         line: &Line,
     ) -> Result<(iroh::endpoint::SendStream, iroh::endpoint::RecvStream), String> {
         let connection = {
-            let mut connections = self.connections.lock().await;
-            match connections
-                .get(line)
-                .filter(|one| one.close_reason().is_none())
-            {
+            let slot = self.slot(line).await;
+            let mut kept = slot.lock().await;
+            match kept.as_ref().filter(|one| one.close_reason().is_none()) {
                 Some(live) => live.clone(),
                 None => {
                     let made = self.connect(seed, line).await?;
-                    connections.insert(line.clone(), made.clone());
+                    *kept = Some(made.clone());
                     made
                 }
             }
@@ -233,6 +239,12 @@ impl Dialler {
             .open_bi()
             .await
             .map_err(|error| error.to_string())
+    }
+
+    /// The slot of `line`'s machine's connection.
+    async fn slot(&self, line: &Line) -> Slot {
+        let mut connections = self.connections.lock().await;
+        connections.entry(line.clone()).or_default().clone()
     }
 
     /// The endpoint of `seed`'s key at `line`'s relay, made where there is
@@ -403,7 +415,7 @@ mod tests {
             PublicKey::from_bytes(&paired.host_key()).unwrap(),
             relay.parse::<RelayUrl>().unwrap(),
         );
-        let kept = dialler.connections.lock().await.get(&line).cloned();
+        let kept = dialler.slot(&line).await.lock().await.clone();
         let kept = kept.expect("a connection is kept for the machine");
         assert_eq!(
             dialler.port(Seed([9; 32]), &host_key, relay).await.unwrap(),

@@ -590,6 +590,34 @@ test("a host live again while its engine waits for it has that engine wait from 
 /** What arc's engine says as a window opens: open, with no name. */
 const opened = { type: "welcome", engine: "0.1.0", modules: [], boot: "b1" }
 
+test("a host live still by another road has its engine connect again at once, where main reaches it now", async () => {
+  vi.useFakeTimers()
+  vi.stubGlobal("WebSocket", Socket)
+  Socket.opened = []
+  const { device, tell } = desktop()
+  const hosts = new KeptHosts(device, FORGETTING)
+  hosts.follow()
+  const relayed = { ...live, route: "relay" } satisfies HostState
+  tell([relayed])
+  const engine = hosts.engine("arc")
+  await vi.advanceTimersByTimeAsync(0)
+  Socket.opened[0]!.say(opened)
+  expect(engine.status.state).toBe("open")
+  const asked = device.engine.mock.calls.length
+  // Told again on the same road: the connection stands.
+  tell([relayed])
+  await vi.advanceTimersByTimeAsync(0)
+  expect(Socket.opened).toHaveLength(1)
+  // At its door on the tailnet now: the page asks where, and goes there.
+  tell([{ ...live, route: "tailnet" }])
+  await vi.advanceTimersByTimeAsync(0)
+  expect(device.engine).toHaveBeenCalledTimes(asked + 1)
+  expect(Socket.opened).toHaveLength(2)
+  Socket.opened[1]!.say(opened)
+  expect(engine.status.state).toBe("open")
+  engine.close()
+})
+
 test("a host not live has its engine refuse a command at once in its pill's words, one on its way as one that may have run, and send none of them once it is back", async () => {
   vi.useFakeTimers({ now: 1_000 })
   vi.stubGlobal("WebSocket", Socket)

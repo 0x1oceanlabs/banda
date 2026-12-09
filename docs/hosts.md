@@ -177,9 +177,10 @@ minutes, or when you ask. A refusal that comes only after the dial
 answered, as from a slow relay, is told at the next go. A machine the
 relay lets this device reach but that is not there shows as away after
 fifteen seconds. Live through its relay, its door on the tailnet, where this
-device keeps one, is asked every three seconds, and the window moves
-there as soon as it answers. Each go dials the relay anew: a connection
-that stopped carrying without closing is not waited out.
+device keeps one, is asked every few seconds, and the window moves
+there as soon as it answers: main's go, and the page's connection to
+that engine (`Engine.anew`). A go that reaches the relay dials it anew:
+a connection that stopped carrying without closing is not waited out.
 
 In Add a machine, an address that starts with `https://` is a door:
 Banda reads the one line that door says of itself, its machine's name

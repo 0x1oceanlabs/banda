@@ -3020,7 +3020,8 @@ it.live(
       const key = "k".repeat(43)
       const door = yield* doorOf(key)
       const { port } = door.address() as AddressInfo
-      const dial = () => Effect.succeed({ port })
+      let dials = 0
+      const dial = () => Effect.sync(() => (dials++, { port }))
       const fake = fakeSsh({})
       const proved = join(fake.dir, "host-keys.json")
       yield* Effect.gen(function* () {
@@ -3034,6 +3035,14 @@ it.live(
         expect(entry).toEqual({ name: "arc", relay: "https://relay.example" })
         const live = yield* reaches((host) => host.state === "live")
         expect(live).toMatchObject({ name: "arc", route: "relay" })
+        // Its invitation again is refused before a dial, which would
+        // start its connection anew under the page.
+        const dialled = dials
+        const again = yield* Effect.flip(
+          hosts.door("https://relay.example", key)
+        )
+        expect(again.message).toContain("is added already")
+        expect(dials).toBe(dialled)
         // It learns its door on the tailnet there, kept in its pairing,
         // and its next go goes by it first; hosts.toml stays as it was.
         const tailnet = yield* doorOf(key)
