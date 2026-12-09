@@ -167,7 +167,7 @@ Threads, turns, Harnesses, accounts, and what an Agent may do.
 | [0158](0158-an-account-is-a-login-banda-knows-in-a-folder-banda-keeps.md) | An Account is a login Banda knows, in a folder Banda keeps | **standing** | amends 0176 (Omarchy) decisions 1, 2, 5 and 0141's folders; keeps 0104, 0108; step 1 built; decision 5 amended by 0167 (the picker names logins of other machines) |
 | [0167](0167-a-login-is-the-person-s-on-every-machine-and-one-module-answers-for-accounts.md) | A login is the Person's on every machine, and one module answers for Accounts | **standing** | builds on 0158, amends its decision 5; the carrier of a login is 0174; nothing built; its plan is #2363 |
 | [0174](0174-a-machine-says-its-logins-in-the-network-s-log.md) | A machine says its logins in the network's log | **standing** | decides 0167's carrier of a login; adds an entry to 0164's log; nothing built; step 6 of #2363 |
-| [0181](0181-quiet-is-the-person-s-on-every-machine-said-in-the-network-s-log.md) | Quiet is the Person's on every machine, said in the network's log | **standing** | adds an entry `quiet` to 0164's log; makes 0098's decision 21 and 0099's decision 7 the Person's across machines; nothing built; P1-6 of #2571 (#2745) |
+| [0181](0181-quiet-is-the-person-s-on-every-machine-said-in-the-network-s-log.md) | Quiet is the Person's on every machine, said in the network's log | **standing** | adds an entry `quiet` to 0164's log; makes 0098's decision 21 and 0099's decision 7 the Person's across machines; amends 0056 (1); built: the entry, `network.quiet`, the engine's pushes held; the window waits (PR 2 of #2745) |
 
 ### The Thread
 
@@ -206,7 +206,7 @@ The Tiling, the sidebar, the bar, the menu, the keys, Settings, and the client.
 | [0048](0048-the-toasts-are-sonner-s-and-a-bell-shows-the-last-ones-again.md) | The toasts are Sonner's, and a bell shows the last ones again | done | decision 2 dropped and telling moved to the notifications module by 0056; 4: a terminal toasts too, 0161 |
 | [0053](0053-no-space-threads-follow-the-sidebar-preset.md) | No Space Threads follow the sidebar preset | done | changed 0046 decision 2; No Space is called No Project since 0069 |
 | [0054](0054-the-selected-pane-keeps-its-frame-through-the-overview-zoom.md) | The selected Pane keeps its frame through the overview zoom | done | changed 0025 decision 7 |
-| [0056](0056-the-notifications-module-tells-the-person.md) | The notifications module tells the Person | **standing** | decision 1: who is told moves to the host per 0062 and 0081, not moved yet |
+| [0056](0056-the-notifications-module-tells-the-person.md) | The notifications module tells the Person | **standing** | decision 1: who is told moves to the host per 0062 and 0081, step by step (P1-6); the engine holds its pushes in Quiet per 0181 |
 | [0064](0064-the-bar-s-widgets-move-with-alt.md) | The bar's widgets move with Alt | done | Alt here is the mod since 0068 |
 | [0065](0065-columns-group-the-deck-moves-to-alt-t-and-an-agents-panes-are-its-group.md) | Columns group, the Deck moves to Alt+T, and an Agent's Panes are its Group | **standing** | decision 9 changed by 0079, 0087 and 0102; decision 7 extended by 0134 |
 | [0066](0066-the-pane-header-is-banda-s-with-a-capsule-and-the-pane-menu.md) | The Pane header is Banda's, with a capsule and the Pane menu | **standing** | decision 4 changed by 0077; decision 6 header in the manifest partly built |

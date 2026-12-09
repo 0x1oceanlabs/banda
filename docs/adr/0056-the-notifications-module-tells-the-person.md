@@ -16,6 +16,7 @@ On 2026-11-04 Roma looked at the flow and at seven styles of toast. He kept the 
    - The module, from its `start`, follows what calls in the lists (`WindowApi.lists`). It finds the news, gathers it for a moment, plays the loudest sound (ADR 0009), and tells of each call by a toast or a system notification, as ADR 0011 and `[notify]` say. A call that stops, or that the Person looks at, it takes back.
    - It asks the window, through `WindowApi`, only what the window knows: where the Person looks for a thing (`sight`, `watchSight`), how to go to it (`answer`), and the look's `[notify]` and `[sound]`.
    - The system notifications are the module's: its desktop part shows them, as the agents' and the browser's desktop parts do their own (ADR 0020).
+   - _Amended 2026-12-09 by [ADR 0181](0181-quiet-is-the-person-s-on-every-machine-said-in-the-network-s-log.md): Quiet is the Person's on every machine, said in the network's log, and the engine holds its pushes while it holds. Who is told moves from the window to the engine, step by step (P1-6 of [the refactoring plan](../research/2026-12-07-deep-refactor-plan.md), #2745)._
 
 2. **What tells, tells in plain data.** A notice is data, not code: a key, a kind (`done`, `asking`, `failed`), a title, its Space, a line, and its buttons, each an action by its id and args (`WindowApi.run`).
    - A module tells by running `notifications.tell` with one. The Problems do (ADR 0039), and the window's own calls are made into them.
