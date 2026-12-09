@@ -1275,6 +1275,7 @@ async fn the_person_s_quiet_set_on_one_machine_holds_on_the_other() {
         "{quiet}"
     );
     // Turned off on arc: off on the Mac too.
+    call(&arc, "network.quiet", json!({ "until": 0 }));
     carry();
     assert_eq!(until(&mac), json!(0));
     assert_eq!(until(&arc), json!(0));
