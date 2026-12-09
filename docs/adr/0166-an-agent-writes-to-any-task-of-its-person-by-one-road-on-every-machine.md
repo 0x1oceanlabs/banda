@@ -141,6 +141,30 @@ Evidence: [the research](../research/2026-12-06-agents-talk-to-agents.md).
     waits on facts, asks Tasks on any machine and reports to its Person
     needs nothing new from this road.
 
+11. **What an Agent sent shows in its own Task, and Banda keeps how it
+    went** (_decided 2026-12-09_: Roma chose it from the chat-look mock).
+    The Person reads a Task's exchange with another from its chat, not
+    from a tool's line. So a `send` or `tell` of an Agent to another
+    Task puts Banda's own entry in the sender's Task, in the turn that
+    sent it: to whom (the Task's title, its Project and its machine as
+    they were), what, whether it asks or tells, and how it stands.
+    Banda changes it in place as that changes:
+    - waits for that Task's machine;
+    - held for its Person;
+    - delivered;
+    - answered;
+    - refused;
+    - not delivered.
+
+    It is the engine's to say, never a guess of the window's. The
+    entry's id travels with the message, on this machine and across
+    them, so the answer, the refusal and the delivery name it. The
+    window draws it where the call was, and the call's own line leaves
+    the list of tools. What comes from another Task is a bubble on the
+    left, as the Person's is on the right and this Task's own Agent
+    writes with none. Banda's words to the Agent stay: the entry is for
+    the Person.
+
 ## What follows
 
 1. Slice 1, one machine: decision 3's lift and setting, `tasks(scope:
@@ -152,6 +176,8 @@ Evidence: [the research](../research/2026-12-06-agents-talk-to-agents.md).
 4. Slice 4: Banda Cloud's mailbox for a machine that is away.
 5. Decision 9 with slice 1: the Harness adapter's setting and the skill's
    words.
-6. Checks: the kernel's Project wall test allows `agents.send` across
+6. Decision 11 after slice 3: the entry and its states on one
+   machine first, then across machines.
+7. Checks: the kernel's Project wall test allows `agents.send` across
    Projects only by decision 3; a test holds that no message from an
    Agent opens a `Person` turn.
