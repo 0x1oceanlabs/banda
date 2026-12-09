@@ -87,4 +87,21 @@ allow list, the listed machine went online and a key not listed was
 refused. Let's Encrypt, the ports below 1024 and another network were
 not tried: they need the VM. The same day the image by its digest,
 with every capability dropped but binding low ports and a read-only
-file system, answered `/healthz` on port 80 under Podman.
+file system, answered `/healthz` on port 80 under Podman, with no TLS
+configured. With TLS, as on the VM, `/healthz` answers on 443 alone:
+port 80 serves Let's Encrypt's challenge and answers 404 to the rest.
+
+On the VM, 2026-12-09: the same container under Docker, read-only with
+every capability dropped but binding low ports, started and read the
+certificate already in its volume; `https://relay.banda.so/healthz`
+answered. A key not on the list was refused there: the client's iroh
+says `The relay denied our authentication (not authorized)` and stays
+offline, retrying.
+
+Not tried: Let's Encrypt writing a renewed certificate into the volume
+under these limits. The relay renews once two thirds of a
+certificate's life are past, 30 days before a 90-day one ends (first
+about 2027-02-07), and tries again with a backoff. A renewal that fails
+is said in its log at `ERROR` as `error: …` (`docker compose logs
+relay`); the certificate's end shows from anywhere with
+`openssl s_client -connect <name>:443 </dev/null | openssl x509 -noout -enddate`.
