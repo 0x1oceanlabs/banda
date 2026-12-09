@@ -13,10 +13,12 @@ enable_quic_addr_discovery = true
 metrics_bind_addr = "127.0.0.1:9090"
 
 # Who may use it: the keys listed here, by hand, until Banda's account
-# lets in what it knows (ADR 0177, decision 6). An endpoint's key is the
-# host key of the machine it is, as `banda status` says it in base64url,
-# here in hex: a device dials through its own machine's engine, by that
-# machine's key. Banda's: the machines we try the relay with.
+# lets in what it knows (ADR 0177, decision 6), in hex. A machine that
+# answers is listed by its host key, as `banda status` says it in
+# base64url; a device that dials, by its device key (ADR 0177, decision
+# 4), as the machine it paired with lists it in `banda devices list`: a
+# desktop dials through its own machine's engine, yet by its own key.
+# Banda's: the machines and devices we try the relay with.
 #
 # A team's own relay lists its keys the same way, or lets everyone in
 # (`access = "everyone"`), or asks a service of its own, which answers
@@ -30,8 +32,6 @@ allowlist = [
   "619734014ab16ee2e53a1718745680e7d93247178b80459436756dead306720d",
   # devbox
   "b07fe50da2ca566ecdcdd8497ea833694d182fba8a00de3a2776c4f1098492a0",
-  # m1pro, Banda Stable
-  "6e15165bb6bd8457c732ed78d0c98a43f3fd815356ec5daada8e86057a01fc9e",
 ]
 
 [tls]
