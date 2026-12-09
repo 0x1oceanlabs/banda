@@ -3178,7 +3178,7 @@ it.live(
       const dial = (hostKey: string, relay: string) =>
         Effect.sync(() => {
           asked.push({ hostKey, relay })
-          return port
+          return { port }
         })
       const toml = `[[hosts]]\nname = "arc"\nssh = "arc"\nrelay = "https://relay.example"\n`
       yield* Effect.gen(function* () {
@@ -3193,6 +3193,34 @@ it.live(
           hostKey: key,
           relay: "https://relay.example",
         })
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(hostsOn(fake, {}, toml, undefined, KEY, proved, dial))
+      )
+    }).pipe(Effect.scoped),
+  20_000
+)
+
+it.live(
+  "a relay that refuses this device, where ssh does not reach the machine either, leaves it refused, in the words the engine says",
+  () =>
+    Effect.gen(function* () {
+      const key = "q".repeat(43)
+      const fake = fakeSsh({ engines: [[{ out: "", exit: 255 }]] })
+      const proved = join(fake.dir, "host-keys.json")
+      writeFileSync(
+        join(fake.dir, "host-doors.json"),
+        JSON.stringify({
+          arc: { hostKey: key, device: "device-9", build: "b", version: "v" },
+        })
+      )
+      const words =
+        "relay.example refuses this device: its key is not in the relay's list (not authorized)"
+      const dial = () => Effect.succeed({ refused: words })
+      const toml = `[[hosts]]\nname = "arc"\nssh = "arc"\nrelay = "https://relay.example"\n`
+      yield* Effect.gen(function* () {
+        const refused = yield* reaches((host) => host.state === "refused")
+        expect(refused).toMatchObject({ state: "refused", why: words })
       }).pipe(
         Effect.scoped,
         Effect.provide(hostsOn(fake, {}, toml, undefined, KEY, proved, dial))

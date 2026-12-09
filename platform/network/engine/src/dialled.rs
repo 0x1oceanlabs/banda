@@ -11,8 +11,10 @@
 //! a relay that lets in a team's devices knows them by it (decision 6),
 //! and this machine's own door, at the same relay by its host key, is not
 //! pushed out by a second endpoint of the same key. One endpoint is kept
-//! for each device key and relay, made at the first connection, and one
-//! QUIC connection for each machine, made again once it ends.
+//! for each device key and relay, made at the first dial, with the last
+//! word its relay said of it: a dial is refused where the relay refuses
+//! that key. One QUIC connection is kept for each machine, made again
+//! once it ends.
 //!
 //! The seed is held in memory alone, for the engine's run: never written,
 //! never logged, and [`Seed`] prints nothing of itself.
@@ -21,7 +23,7 @@ use crate::key_bytes;
 use crate::relayed::{ALPN, endpoint, piped};
 use banda_kernel::Refusal;
 use iroh::endpoint::Connection;
-use iroh::{Endpoint, EndpointAddr, PublicKey, RelayUrl, SecretKey};
+use iroh::{Endpoint, EndpointAddr, PublicKey, RelayUrl, SecretKey, Watcher};
 use serde::{Deserialize, Deserializer};
 use std::collections::HashMap;
 use std::fmt;
@@ -29,7 +31,7 @@ use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::TcpListener;
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, watch};
 
 /// The seed of a device's key, Ed25519's 32 bytes, as main hands it with
 /// a dial: base64url on the wire, and nothing of it in any print.
@@ -59,13 +61,69 @@ type Line = (PublicKey, PublicKey, RelayUrl);
 /// on, for its run.
 #[derive(Default)]
 pub(crate) struct Dialler {
+    /// How long a dial waits for the relay's word: [`STATUS_WITHIN`]
+    /// unless a test sets it.
+    status_within: Option<Duration>,
     ports: Mutex<HashMap<Line, u16>>,
-    endpoints: Mutex<HashMap<(PublicKey, RelayUrl), Endpoint>>,
+    endpoints: Mutex<HashMap<(PublicKey, RelayUrl), Kept>>,
     connections: Mutex<HashMap<Line, Connection>>,
     /// A test's: the addresses the machine is found at besides its relay.
     #[cfg(test)]
     near: std::sync::Mutex<Vec<SocketAddr>>,
 }
+
+/// The last word a relay said of an endpoint: none yet, let in, or
+/// refused with its reason. Kept, as iroh's own status forgets a refusal
+/// while it tries again.
+type Word = Option<Result<(), String>>;
+
+/// An endpoint kept, and the last word its relay said of it.
+type Kept = (Endpoint, watch::Receiver<Word>);
+
+/// Follows what the relay says of `endpoint` into `word`, until it closes.
+async fn follow(endpoint: Endpoint, word: watch::Sender<Word>) {
+    let mut status = endpoint.home_relay_status();
+    loop {
+        let now = status.get();
+        if let Some(reason) = now.iter().find_map(|one| one.auth_denied_reason()) {
+            word.send_replace(Some(Err(reason.to_owned())));
+        } else if now.iter().any(|one| one.is_connected()) {
+            word.send_replace(Some(Ok(())));
+        }
+        tokio::select! {
+            changed = status.updated() => if changed.is_err() { return },
+            () = endpoint.closed() => return,
+        }
+    }
+}
+
+/// Why the relay refused the endpoint `word` follows, as the relay says
+/// it: at once where it said so last, or once it says so within `within`;
+/// none where it let it in, or says nothing by then.
+async fn denied(mut word: watch::Receiver<Word>, within: Duration) -> Option<String> {
+    let _ = tokio::time::timeout(within, word.wait_for(Option::is_some)).await;
+    match &*word.borrow() {
+        Some(Err(reason)) => Some(reason.clone()),
+        _ => None,
+    }
+}
+
+/// The relay at `relay` refuses this device for `reason`, in words that
+/// say what to do where iroh-relay's own list refused it: until the
+/// account lets devices in, the key is put in that list by hand.
+fn refused(relay: &RelayUrl, reason: &str) -> Refusal {
+    let at = relay.host_str().unwrap_or("The relay");
+    Refusal::forbidden(match reason {
+        "not authorized" => {
+            format!("{at} refuses this device: its key is not in the relay's list ({reason})")
+        }
+        _ => format!("{at} refuses this device ({reason})"),
+    })
+}
+
+/// How long a dial waits for the relay to let this device in, or refuse
+/// it, before it answers the port.
+const STATUS_WITHIN: Duration = Duration::from_secs(5);
 
 /// How long a dial waits for the machine to answer through the relay.
 const ANSWERS_WITHIN: Duration = Duration::from_secs(15);
@@ -88,6 +146,19 @@ impl Dialler {
             .parse()
             .map_err(|_| Refusal::invalid("`relay` is not a relay's address."))?;
         let line = (SecretKey::from_bytes(&seed.0).public(), host, relay);
+        // Asked at each dial: a key the relay's list takes in later is let
+        // in, and one it refused after the last dial answered is told now.
+        let (_, word) = self.endpoint(&seed, &line).await.map_err(crate::internal)?;
+        // A port it has answers at once, unless the relay refused since;
+        // a new one waits a moment for the relay's word.
+        let within = if self.ports.lock().await.contains_key(&line) {
+            Duration::ZERO
+        } else {
+            self.status_within.unwrap_or(STATUS_WITHIN)
+        };
+        if let Some(reason) = denied(word, within).await {
+            return Err(refused(&line.2, &reason));
+        }
         let mut ports = self.ports.lock().await;
         if let Some(port) = ports.get(&line) {
             return Ok(*port);
@@ -153,26 +224,29 @@ impl Dialler {
             .map_err(|error| error.to_string())
     }
 
+    /// The endpoint of `seed`'s key at `line`'s relay, made where there is
+    /// none or it closed, and the last word the relay said of it.
+    async fn endpoint(&self, seed: &Seed, line: &Line) -> Result<Kept, String> {
+        let (device, _, relay) = line;
+        let mut endpoints = self.endpoints.lock().await;
+        let key = (*device, relay.clone());
+        if let Some(kept) = endpoints.get(&key).filter(|(one, _)| !one.is_closed()) {
+            return Ok(kept.clone());
+        }
+        let made = endpoint(&seed.0, relay.clone(), Vec::new())
+            .await
+            .map_err(|error| error.to_string())?;
+        let (said, word) = watch::channel(None);
+        tokio::spawn(follow(made.clone(), said));
+        endpoints.insert(key, (made.clone(), word.clone()));
+        Ok((made, word))
+    }
+
     /// A connection to `line`'s machine, from the endpoint of `seed`'s key
-    /// at its relay, made where there is none.
+    /// at its relay.
     async fn connect(&self, seed: &Seed, line: &Line) -> Result<Connection, String> {
-        let (device, host, relay) = line;
-        let endpoint = {
-            let mut endpoints = self.endpoints.lock().await;
-            match endpoints
-                .get(&(*device, relay.clone()))
-                .filter(|one| !one.is_closed())
-            {
-                Some(endpoint) => endpoint.clone(),
-                None => {
-                    let made = endpoint(&seed.0, relay.clone(), Vec::new())
-                        .await
-                        .map_err(|error| error.to_string())?;
-                    endpoints.insert((*device, relay.clone()), made.clone());
-                    made
-                }
-            }
-        };
+        let (_, host, relay) = line;
+        let (endpoint, _) = self.endpoint(seed, line).await?;
         let at = EndpointAddr::new(*host).with_relay_url(relay.clone());
         #[cfg(test)]
         let at = (self.near.lock().unwrap().iter()).fold(at, |at, near| at.with_ip_addr(*near));
@@ -227,7 +301,11 @@ mod tests {
             .unwrap()
             .clone();
 
-        let dialler = Arc::new(Dialler::default());
+        let dialler = Arc::new(Dialler {
+            // The relay is out of reach: no word comes from it.
+            status_within: Some(Duration::from_millis(10)),
+            ..Dialler::default()
+        });
         *dialler.near.lock().unwrap() = (bound.into_iter())
             .filter(SocketAddr::is_ipv4)
             .map(|at| match at.ip().is_unspecified() {
@@ -271,6 +349,93 @@ mod tests {
                 .port(Seed([1; 32]), &key, "not a url")
                 .await
                 .is_err()
+        );
+    }
+
+    /// A relay that refuses every key, after `after`, with the words
+    /// iroh-relay's own list says.
+    #[derive(Debug)]
+    struct Refuses(Duration);
+
+    impl iroh_relay::server::AccessControl for Refuses {
+        async fn on_connect(
+            &self,
+            _: &iroh_relay::server::ClientRequest,
+        ) -> iroh_relay::server::Access {
+            tokio::time::sleep(self.0).await;
+            iroh_relay::server::Access::Deny {
+                reason: Some("not authorized".to_owned()),
+            }
+        }
+    }
+
+    fn a_host_key() -> String {
+        URL_SAFE_NO_PAD.encode(SecretKey::from_bytes(&[3; 32]).public().as_bytes())
+    }
+
+    /// A relay that refuses this device is told at the dial, in words that
+    /// say what to do, with the relay's own reason after.
+    #[tokio::test]
+    async fn a_relay_that_refuses_the_device_refuses_the_dial() {
+        let (_, url, _relay) = iroh::test_utils::run_relay_server_with_access(
+            false,
+            Arc::new(Refuses(Duration::ZERO)),
+        )
+        .await
+        .unwrap();
+        let dialler = Arc::new(Dialler::default());
+        let refused = dialler
+            .port(Seed([4; 32]), &a_host_key(), url.as_str())
+            .await
+            .unwrap_err();
+        assert_eq!(refused.code, banda_kernel::Code::Forbidden, "{refused:?}");
+        assert_eq!(
+            refused.message,
+            "127.0.0.1 refuses this device: its key is not in the relay's list (not authorized)"
+        );
+    }
+
+    /// A relay that refuses only after a dial answered its port: the next
+    /// dial is refused at once, without the wait.
+    #[tokio::test]
+    async fn a_refusal_after_the_wait_is_told_at_the_next_dial() {
+        let late = Duration::from_millis(600);
+        let (_, url, _relay) =
+            iroh::test_utils::run_relay_server_with_access(false, Arc::new(Refuses(late)))
+                .await
+                .unwrap();
+        let dialler = Arc::new(Dialler {
+            status_within: Some(Duration::from_millis(100)),
+            ..Dialler::default()
+        });
+        let first = dialler
+            .port(Seed([5; 32]), &a_host_key(), url.as_str())
+            .await;
+        assert!(first.is_ok(), "still trying: the port, {first:?}");
+        // Dialled again as the window does, until the relay's refusal
+        // came: each dial after it is refused at once, with no wait.
+        let mut refused = false;
+        for _ in 0..40 {
+            tokio::time::sleep(Duration::from_millis(250)).await;
+            let again = dialler
+                .port(Seed([5; 32]), &a_host_key(), url.as_str())
+                .await;
+            if let Err(refusal) = again {
+                assert_eq!(refusal.code, banda_kernel::Code::Forbidden);
+                refused = true;
+                break;
+            }
+        }
+        assert!(refused, "the relay's refusal came and was told");
+        let began = std::time::Instant::now();
+        let next = dialler
+            .port(Seed([5; 32]), &a_host_key(), url.as_str())
+            .await;
+        assert_eq!(next.unwrap_err().code, banda_kernel::Code::Forbidden);
+        assert!(
+            began.elapsed() < Duration::from_millis(50),
+            "{:?}",
+            began.elapsed()
         );
     }
 }

@@ -5,6 +5,7 @@
  */
 export type { Ask } from "./generated/network/Ask"
 export type { DeviceKind } from "./generated/network/DeviceKind"
+export type { Dialled } from "./generated/network/Dialled"
 export type { Entry } from "./generated/network/Entry"
 export type { Expected } from "./generated/network/Expected"
 export type { Guest } from "./generated/network/Guest"

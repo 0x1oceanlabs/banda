@@ -113,15 +113,17 @@ pub(crate) async fn endpoint(
     relay: RelayUrl,
     alpns: Vec<Vec<u8>>,
 ) -> Result<Endpoint, iroh::endpoint::BindError> {
-    Endpoint::builder(presets::Minimal)
+    let bound = Endpoint::builder(presets::Minimal)
         .secret_key(SecretKey::from_bytes(seed))
         .alpns(alpns)
         .relay_mode(RelayMode::Custom(RelayMap::from_iter([relay])))
         // It asks no router to open a port: the machine opens none, and
         // the relay and hole punching reach it (ADR 0177, decision 3).
-        .portmapper_config(PortmapperConfig::Disabled)
-        .bind()
-        .await
+        .portmapper_config(PortmapperConfig::Disabled);
+    // A test's relay has a certificate of its own making.
+    #[cfg(test)]
+    let bound = bound.ca_tls_config(iroh::tls::CaTlsConfig::insecure_skip_verify());
+    bound.bind().await
 }
 
 /// One stream, both ways, as one pipe.

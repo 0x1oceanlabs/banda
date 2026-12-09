@@ -168,8 +168,15 @@ ssh and says its build anew; for one joined at its door, on each. This
 machine's engine dials the host key the machine proved there, by this
 device's key, which main hands it in memory, and carries a port of the
 loopback to that door (`network.dial`); the row says `via relay`. A
-relay that refuses this device, and a machine that is not there, both
-show as away after fifteen seconds: Banda cannot tell them apart yet.
+route that refuses never takes the others down: a relay that refuses
+this device leaves ssh to go on, and the machine shows refused only when
+no other route reaches it, at once for a machine with no ssh, in words
+that say why: "relay.banda.so refuses this device: its key is not in
+the relay's list (not authorized)"; it is asked again after ten
+minutes, or when you ask. A refusal that comes only after the dial
+answered, as from a slow relay, is told at the next go. A machine the
+relay lets this device reach but that is not there shows as away after
+fifteen seconds.
 
 In Add a machine, an address that starts with `https://` is a door:
 Banda reads the one line that door says of itself, its machine's name

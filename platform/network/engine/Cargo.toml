@@ -24,6 +24,9 @@ ts-rs.workspace = true
 
 [dev-dependencies]
 axum.workspace = true
+# A relay of the test's own, that lets a key in or refuses it.
+iroh = { workspace = true, features = ["test-utils"] }
+iroh-relay = { workspace = true, features = ["server"] }
 tempfile.workspace = true
 
 [lints]
