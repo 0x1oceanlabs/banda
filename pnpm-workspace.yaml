@@ -13,6 +13,18 @@ packages:
   # banda.so's site (ADR 0128).
   - site
 
+# One version of each package that two of Banda's packages pin, where a
+# bump that missed one would split them (#253). The window's main bundles
+# the browser's desktop part but keeps these out of the bundle, so
+# client/desktop resolves them at run time as apps/browser/desktop was
+# built against them; Playwright's test runner goes with its core.
+catalog:
+  "@ghostery/adblocker-electron": 2.20.3
+  "@playwright/test": 1.64.1
+  electron-chrome-extensions: 4.10.0
+  electron-chrome-web-store: 0.13.0
+  playwright-core: 1.64.1
+
 allowBuilds:
   electron: true
   # Squirrel.Windows' installer, under electron-builder: Banda's Windows

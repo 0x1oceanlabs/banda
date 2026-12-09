@@ -4,6 +4,24 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+catalogs:
+  default:
+    '@ghostery/adblocker-electron':
+      specifier: 2.20.3
+      version: 2.20.3
+    '@playwright/test':
+      specifier: 1.64.1
+      version: 1.64.1
+    electron-chrome-extensions:
+      specifier: 4.10.0
+      version: 4.10.0
+    electron-chrome-web-store:
+      specifier: 0.13.0
+      version: 0.13.0
+    playwright-core:
+      specifier: 1.64.1
+      version: 1.64.1
+
 overrides:
   katex: ^0.18.2
   electron-chrome-web-store>adm-zip@<0.6.1: ^0.6.1
@@ -134,19 +152,19 @@ importers:
         specifier: 4.1.1
         version: 4.1.1(effect@4.1.1)(redis@6.3.1(@opentelemetry/api@1.10.0))
       '@ghostery/adblocker-electron':
-        specifier: 2.20.3
+        specifier: 'catalog:'
         version: 2.20.3(electron@45.1.0(supports-color@7.2.0))
       effect:
         specifier: 4.1.1
         version: 4.1.1
       electron-chrome-extensions:
-        specifier: 4.10.0
+        specifier: 'catalog:'
         version: 4.10.0(supports-color@7.2.0)
       electron-chrome-web-store:
-        specifier: 0.13.0
+        specifier: 'catalog:'
         version: 0.13.0(supports-color@7.2.0)
       playwright-core:
-        specifier: 1.64.1
+        specifier: 'catalog:'
         version: 1.64.1
       tldts-experimental:
         specifier: 7.4.19
@@ -180,7 +198,7 @@ importers:
         specifier: workspace:*
         version: link:../../../sdk/contract
       playwright-core:
-        specifier: 1.64.1
+        specifier: 'catalog:'
         version: 1.64.1
     devDependencies:
       '@banda/ui':
@@ -455,22 +473,22 @@ importers:
         specifier: 4.1.1
         version: 4.1.1(effect@4.1.1)(redis@6.3.1(@opentelemetry/api@1.10.0))
       '@ghostery/adblocker-electron':
-        specifier: 2.20.3
+        specifier: 'catalog:'
         version: 2.20.3(electron@45.1.0(supports-color@7.2.0))
       effect:
         specifier: 4.1.1
         version: 4.1.1
       electron-chrome-extensions:
-        specifier: 4.10.0
+        specifier: 'catalog:'
         version: 4.10.0(supports-color@7.2.0)
       electron-chrome-web-store:
-        specifier: 0.13.0
+        specifier: 'catalog:'
         version: 0.13.0(supports-color@7.2.0)
       electron-updater:
         specifier: 6.8.11
         version: 6.8.11(supports-color@7.2.0)
       playwright-core:
-        specifier: 1.64.1
+        specifier: 'catalog:'
         version: 1.64.1
       smol-toml:
         specifier: 1.9.1
@@ -513,7 +531,7 @@ importers:
         specifier: 4.1.1
         version: 4.1.1(effect@4.1.1)(vitest@5.0.5(@opentelemetry/api@1.10.0)(@types/node@24.19.2)(happy-dom@21.0.4)(vite@8.3.8(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
       '@playwright/test':
-        specifier: 1.64.1
+        specifier: 'catalog:'
         version: 1.64.1
       '@types/node':
         specifier: ^24
