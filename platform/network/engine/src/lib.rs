@@ -2061,7 +2061,7 @@ banda_kernel::methods! {
         stream members(Nothing) -> Vec<Member>, Read;
         /// Sets the Person's Quiet on all their machines (ADR 0181): until
         /// a time in ms, until turned off with none, or off with a past one.
-        command quiet(Quieting) -> Quieted, Manage;
+        command quiet(Quieting) -> Quieted, Administer;
         /// The Person's Quiet here, now and as it changes (ADR 0181).
         stream quieted(Nothing) -> Quieted, Read;
         /// The Person's network as this machine has it: its
