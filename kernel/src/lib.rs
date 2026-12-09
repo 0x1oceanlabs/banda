@@ -113,7 +113,7 @@ pub use named::{MachineIcon, NAME_MOST, Named, clean_name, hidden};
 pub use outbox::{Claim, Effect, LONGEST_LEASE, Lease, OnRestart, Outcome, Retry, Settled};
 pub use passes::{Pass, secret};
 pub use peers::{Bring, GATHERING, Gather, Machines};
-pub use project::{Committed, ModuleProject, Project, Tally, WeakModuleProject};
+pub use project::{Committed, ModuleProject, Project, ReadEverywhere, Tally, WeakModuleProject};
 pub use projects::{
     PROJECT_CHANGED, ProjectChange, ProjectChanged, ProjectList, WORDS_MOST, words,
 };

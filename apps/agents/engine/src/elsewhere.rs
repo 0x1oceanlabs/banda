@@ -45,21 +45,21 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use ts_rs::TS;
 
-/// The Tasks of every other Project that `call`'s Person has, of this
-/// machine and the others of their network, as cards, the latest first,
-/// those archived left out (ADR 0166, decision 4). Each Project makes its
-/// own (`agents.cards`), as `read_everywhere` reaches them there, all at
-/// once; one that moves or changes its Apps now, or whose machine is
-/// away, is left out. An Agent of a Project its Person has not trusted
-/// gets none, as it is told of no turn of theirs ([`watched`]): it writes
-/// to a Task whose ID its Person gave it.
+/// The Tasks of every other open Project, of this machine and the others
+/// of the Person's network, as cards, the latest first, those archived
+/// left out (ADR 0166, decision 4). Each Project makes its own
+/// (`agents.cards`), as `read_everywhere` reaches them there, all at
+/// once; one that moves or changes its Apps now, is slow to answer, or
+/// whose machine is away, is left out. An Agent of a Project its Person
+/// has not trusted gets none, as it is told of no turn of theirs
+/// ([`watched`]): it writes to a Task whose ID its Person gave it.
 pub async fn cards(call: &Call) -> Vec<TaskCard> {
     let here = call.project();
     let author = call.participant();
     if author.agent().is_some() && !here.trusted() {
         return Vec::new();
     }
-    let (near, far) = here.read_everywhere("cards", author, Value::Null).await;
+    let read = here.read_everywhere("cards", author, Value::Null).await;
     let decoded = |read: Value| {
         (decode::<Vec<TaskCard>>(read))
             .inspect_err(|refusal| tracing::info!(%refusal, "a Project gave cards amiss"))
@@ -73,8 +73,11 @@ pub async fn cards(call: &Call) -> Vec<TaskCard> {
         ),
         ..card
     };
-    let near = near.into_iter().filter_map(decoded).flatten();
-    let far = far.into_iter().filter_map(decoded).flatten().map(named);
+    let near = read.here.into_iter().filter_map(decoded).flatten();
+    let far = (read.elsewhere.into_iter())
+        .filter_map(decoded)
+        .flatten()
+        .map(named);
     let mut cards: Vec<_> = near.chain(far).collect();
     cards.sort_by_key(|card| std::cmp::Reverse(card.updated_at));
     cards.truncate(CARDS);

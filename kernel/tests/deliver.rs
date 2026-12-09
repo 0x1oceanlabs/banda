@@ -71,7 +71,7 @@ impl Module for Mail {
                     Some(id) => call.project().deliver(to, id, &at, author, params).await,
                     None => {
                         let read = call.project().read_everywhere(&at, author, params);
-                        Ok(json!(read.await.0))
+                        Ok(json!(read.await.here))
                     }
                 }
             }
@@ -80,7 +80,7 @@ impl Module for Mail {
             "gather" => {
                 let at = params["at"].as_str().unwrap_or("count").to_owned();
                 let read = (call.project()).read_everywhere(&at, call.participant(), Value::Null);
-                Ok(json!(read.await.1))
+                Ok(json!(read.await.elsewhere))
             }
             _ => {
                 let taken = json!({
