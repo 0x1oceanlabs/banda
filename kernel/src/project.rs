@@ -1198,47 +1198,56 @@ impl ModuleProject {
     }
 
     /// Reads with `method`, a call of this module named without its
-    /// prefix, in the same module in `to`, another open Project of this
-    /// machine, for `author`, by the way [`ModuleProject::deliver`] takes
-    /// with a command, under no receipt: what an Agent finds of another
-    /// Project, as its Tasks (ADR 0166, decision 4).
-    pub async fn read_in(
-        &self,
-        to: ProjectId,
-        method: &str,
-        author: Participant,
-        params: Value,
-    ) -> Result<Value, Refusal> {
-        let arrival = self.arrival(to, method, author, &params, None).await?;
-        arrival.read(method, params).await
-    }
-
-    /// Reads with `method`, as [`ModuleProject::read_in`] does, in every
-    /// Project of the Person's other machines, by the road the engine gave
-    /// ([`Machines::gather`](crate::Machines::gather)): what each answered,
-    /// none from a machine away. Only an Agent's reading goes there, as
-    /// what goes between machines is never a Person's word.
-    pub async fn read_on_machines(
+    /// prefix, in the same module in every other open Project, for
+    /// `author`, by the way [`ModuleProject::deliver`] takes with a
+    /// command, under no receipt: what an Agent finds of the others, as
+    /// their Tasks (ADR 0166, decision 4). This machine's Projects first,
+    /// then those of the Person's other machines, by the road the engine
+    /// gave ([`Machines::gather`](crate::Machines::gather)), for an
+    /// Agent's reading alone, as what goes between machines is never a
+    /// Person's word. One that refuses, moves now, or does not answer in
+    /// time gives nothing, nor does a machine away.
+    pub async fn read_everywhere(
         &self,
         method: &str,
         author: Participant,
         params: Value,
-    ) -> Vec<Value> {
-        let (Participant::Agent(author), Some(road)) = (author, self.road()) else {
-            return Vec::new();
+    ) -> (Vec<Value>, Vec<Value>) {
+        let here = async {
+            let Some(projects) = self.machine_projects() else {
+                return Vec::new();
+            };
+            let others = open_projects(&projects, Some(self.id())).await;
+            let read = others.into_iter().map(|(to, _)| {
+                let params = params.clone();
+                async move {
+                    let arrival = self.arrival(to, method, author, &params, None).await?;
+                    let read = arrival.read(method, params);
+                    let read = tokio::time::timeout(crate::peers::EACH_READS, read).await;
+                    read.map_err(|_| Refusal::internal())?
+                }
+            });
+            let read = futures::future::join_all(read).await;
+            read.into_iter().filter_map(Result::ok).collect()
         };
-        let gather = crate::peers::Gather {
-            method: format!("{}.{method}", self.module),
-            carried: crate::Carried {
-                from: self.id(),
-                author,
-            },
-            params,
+        let elsewhere = async {
+            let (Participant::Agent(author), Some(road)) = (author, self.road()) else {
+                return Vec::new();
+            };
+            let gather = crate::peers::Gather {
+                method: format!("{}.{method}", self.module),
+                carried: crate::Carried {
+                    from: self.id(),
+                    author,
+                },
+                params: params.clone(),
+            };
+            road.gather(gather).await
         };
-        road.gather(gather).await
+        futures::join!(here, elsewhere)
     }
 
-    /// The way [`ModuleProject::deliver`] and [`ModuleProject::read_in`]
+    /// The way [`ModuleProject::deliver`] and [`ModuleProject::read_everywhere`]
     /// take to `method` in `to`: a command with its ID, a call with none.
     async fn arrival(
         &self,
@@ -1272,7 +1281,7 @@ impl ModuleProject {
 
     /// The other open Projects of this machine, every one its members',
     /// by ID and name, where [`ModuleProject::deliver`] and
-    /// [`ModuleProject::read_in`] reach (ADR 0166, decision 4); one in No
+    /// [`ModuleProject::read_everywhere`] reach (ADR 0166, decision 4); one in No
     /// Project by an empty name. None for a module of the machine.
     pub async fn neighbours(&self) -> Vec<(ProjectId, String)> {
         let Some(projects) = self.machine_projects() else {

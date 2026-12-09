@@ -774,7 +774,7 @@ PR.
   cards (title, Project, Harness, where it stands as the bar counts it (`stands`), the Plan's
   line), the latest 50, those archived left out: each Project makes its
   own (`agents.cards`), read there at once, those of the Person's other
-  machines too (`read_on_machines`), whose cards say their machine
+  machines too (`read_everywhere`), whose cards say their machine
   (`TaskCard.machine`); a machine away gives none. An Agent of a Project its
   Person has not trusted gets no cards, as it is told of no turn of
   theirs: it writes to a Task whose ID its Person gave it. With `short`,

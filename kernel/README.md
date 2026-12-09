@@ -151,10 +151,10 @@ The kernel holds only what every module needs, and it names no module.
   Project, and the handler reads where it came from
   (`Call::delivered_from`). It is the wall's one door for an Agent's
   words, and the module's rules decide what it takes. A call that reads
-  there goes by `ModuleProject::read_in`, the same way with no receipt
-  (decision 4), to the
-  Projects `ModuleProject::neighbours` names: this machine's other open
-  ones of the same Person.
+  goes by `ModuleProject::read_everywhere`, the same way with no receipt
+  (decision 4), to every other open Project of this machine
+  (`ModuleProject::neighbours` names them) and, for an Agent, of the
+  Person's other machines.
 - **A command another machine brings** (ADR 0166, decision 6; ADR 0164,
   decision 6, amended). A machine of the Person's network, come to the
   door by its host key (`devices::Guest::network`), brings a command a
@@ -174,7 +174,7 @@ The kernel holds only what every module needs, and it names no module.
   says only the Project: where it lives is not its to know. The engine
   brings it to every other machine at once, and the one that has the
   Project answers; no machine keeps where a Project lives.
-  `ModuleProject::read_on_machines` reads every Project of the other
+  `ModuleProject::read_everywhere` reads every Project of the other
   machines the same way (`Machines::gather`): a carried call that names
   no Project and no command, which each machine answers for all of its
   Projects of the Person (`Kernel::carried_read`). A Person's word goes
