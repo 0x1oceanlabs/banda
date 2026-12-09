@@ -172,7 +172,7 @@ impl KernelBuilder {
         tokio::spawn(passes::renewing(Arc::downgrade(&passes)));
         let window = Arc::<Window>::default();
         let projects = Projects::default();
-        let members = Arc::new(crate::access::Members::of(self.owner));
+        let members = Arc::new(access::Members::of(self.owner));
         let machine = if of_machine.is_empty() {
             None
         } else {

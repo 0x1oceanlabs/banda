@@ -12,8 +12,9 @@ fn sources(dir: &Path, found: &mut Vec<PathBuf>) {
     };
     for entry in entries {
         let path = entry.unwrap().path();
-        // pnpm's packages hold no Rust of Banda's, and are most of the tree.
-        if path.ends_with("node_modules") {
+        // pnpm's packages hold no Rust of Banda's, and are most of the
+        // tree; what cargo builds is no source.
+        if path.ends_with("node_modules") || path == repository().join("target") {
             continue;
         }
         if path.is_dir() {
@@ -144,6 +145,14 @@ fn named(path: &Path) -> String {
     path.to_string_lossy().replace('\\', "/")
 }
 
+/// The lines of a file's code: comment lines are left out, and all from
+/// the file's first `#[cfg(test)]`, as the tests of a file end it.
+fn code_of(code: &str) -> impl Iterator<Item = &str> {
+    code.lines()
+        .take_while(|line| !(line.contains("#[cfg(") && line.contains("test")))
+        .filter(|line| !line.trim_start().starts_with("//"))
+}
+
 /// How often `code` names `app`: its id as a string of its own (`"git"`),
 /// the start of a method's, a fact's, a Pane kind's or a settings file's
 /// name (`"git.diff"`), its crate (`banda_git::`) and its folder
@@ -162,9 +171,7 @@ fn names(code: &str, app: &str, but: &[&str]) -> usize {
     .into_iter()
     .filter(|needle| !but.contains(&needle.as_str()))
     .collect::<Vec<_>>();
-    code.lines()
-        .take_while(|line| !(line.contains("#[cfg(") && line.contains("test")))
-        .filter(|line| !line.trim_start().starts_with("//"))
+    code_of(code)
         .map(|line| {
             needles
                 .iter()
@@ -174,10 +181,12 @@ fn names(code: &str, app: &str, but: &[&str]) -> usize {
         .sum()
 }
 
-/// Each file of `folders`, but those of a `tests/`, that names an App
-/// other than its folder's own, with how often.
-fn naming(folders: &[PathBuf]) -> BTreeMap<String, usize> {
-    let apps: Vec<String> = apps().iter().map(|app| id(app)).collect();
+/// Each file of `folders`, but those of a `tests/`, where `count` finds
+/// something, with how often.
+fn counted(
+    folders: &[PathBuf],
+    count: impl Fn(&str, &Path, &str) -> usize,
+) -> BTreeMap<String, usize> {
     let mut found = BTreeMap::new();
     for folder in folders {
         let mut files = Vec::new();
@@ -188,16 +197,7 @@ fn naming(folders: &[PathBuf]) -> BTreeMap<String, usize> {
                 continue;
             }
             let code = std::fs::read_to_string(&file).unwrap();
-            let but: Vec<&str> = NOT_AN_APP
-                .iter()
-                .filter(|(at, _)| *at == name)
-                .map(|(_, needle)| *needle)
-                .collect();
-            let count: usize = apps
-                .iter()
-                .filter(|app| **app != id(folder))
-                .map(|app| names(&code, app, &but))
-                .sum();
+            let count = count(&name, folder, &code);
             if count > 0 {
                 found.insert(name, count);
             }
@@ -206,15 +206,32 @@ fn naming(folders: &[PathBuf]) -> BTreeMap<String, usize> {
     found
 }
 
+/// Each file of `folders`, but those of a `tests/`, that names an App
+/// other than its folder's own, with how often.
+fn naming(folders: &[PathBuf]) -> BTreeMap<String, usize> {
+    let apps: Vec<String> = apps().iter().map(|app| id(app)).collect();
+    counted(folders, |name, folder, code| {
+        let but: Vec<&str> = NOT_AN_APP
+            .iter()
+            .filter(|(at, _)| *at == name)
+            .map(|(_, needle)| *needle)
+            .collect();
+        apps.iter()
+            .filter(|app| **app != id(folder))
+            .map(|app| names(code, app, &but))
+            .sum()
+    })
+}
+
 /// A list that only falls: a file that names one more takes it through
 /// the registry, a fact or an intent instead; one that names fewer lowers
 /// its count, and one that names none leaves.
-fn falls(found: BTreeMap<String, usize>, list: &[(&str, usize)]) {
+fn falls(found: BTreeMap<String, usize>, list: &[(&str, usize)], what: &str) {
     let list: BTreeMap<String, usize> = list
         .iter()
         .map(|(file, count)| ((*file).to_owned(), *count))
         .collect();
-    assert_eq!(found, list, "what names an App, and what the list holds");
+    assert_eq!(found, list, "{what}, and what the list holds");
 }
 
 /// Where the platform's or an App's Rust holds an App's name and means
@@ -246,7 +263,7 @@ const PLATFORM_NAMES: &[(&str, usize)] = &[
 
 #[test]
 fn the_platform_names_an_app_no_more_than_the_list_holds() {
-    falls(naming(&platform()), PLATFORM_NAMES);
+    falls(naming(&platform()), PLATFORM_NAMES, "what names an App");
 }
 
 /// No App's Rust names another App: what one hears of another, its
@@ -254,7 +271,7 @@ fn the_platform_names_an_app_no_more_than_the_list_holds() {
 /// listener it does not (`kernel/src/listens.rs`).
 #[test]
 fn no_app_names_another() {
-    falls(naming(&apps()), &[]);
+    falls(naming(&apps()), &[], "what names an App");
 }
 
 #[test]
@@ -282,10 +299,9 @@ fn the_count_sees_each_way_code_names_an_app_and_no_comment_nor_test() {
 /// network's log, the engine's reach) is no call, and is P3-9's.
 const OWNER_ASKED: &[(&str, usize)] = &[
     // The doors to the owner the members hold, for those below:
-    // `Kernel::owner`, `Project::owner` and `ModuleProject::owner`. And
-    // one owner's Projects reach each other (P3-9).
+    // `Kernel::owner`, `Project::owner` and `ModuleProject::owner`.
     ("kernel/src/kernel.rs", 1),
-    ("kernel/src/project.rs", 4),
+    ("kernel/src/project.rs", 2),
     // The machine mints its owner as it first starts (P3-9).
     ("engine/src/serve.rs", 1),
     // Banda's own work, signed as the owner, until it is a principal of
@@ -302,32 +318,12 @@ const OWNER_ASKED: &[(&str, usize)] = &[
 
 #[test]
 fn no_person_is_compared_with_the_owner_but_in_access() {
-    let mut files = Vec::new();
-    sources(&repository(), &mut files);
-    let mut found = BTreeMap::new();
-    for file in files {
-        let name = named(&file);
-        // What cargo builds, and every test, are no border.
-        if name.starts_with("target/") || name.contains("/tests/") || name == "kernel/src/access.rs"
-        {
-            continue;
-        }
-        let code = std::fs::read_to_string(&file).unwrap();
-        let count: usize = code
-            .lines()
-            .take_while(|line| line.trim() != "#[cfg(test)]")
-            .filter(|line| !line.trim_start().starts_with("//"))
+    let found = counted(&[repository()], |name, _, code| match name {
+        "kernel/src/access.rs" => 0,
+        _ => code_of(code)
             .map(|line| line.matches(".owner()").count())
-            .sum();
-        if count > 0 {
-            found.insert(name, count);
-        }
-    }
-    let list: BTreeMap<String, usize> = (OWNER_ASKED.iter())
-        .map(|(file, count)| ((*file).to_owned(), *count))
-        .collect();
-    assert_eq!(
-        found, list,
-        "who asks for the owner, and what the list holds: ask the members (`access::Members`) instead"
-    );
+            .sum(),
+    });
+    let what = "who asks for the owner (ask `access::Members` instead)";
+    falls(found, OWNER_ASKED, what);
 }

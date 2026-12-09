@@ -123,8 +123,8 @@ The kernel holds only what every module needs, and it names no module.
   which finds where the caller stands (`Standing`: their role on this
   machine, and whether the Project is trusted; ADR 0179). Every method and
   every subscription passes through it, before any module code runs. The
-  machine's owner is its one member, an admin, who may do everything; an Agent may read and change the work, and change the
-  Project itself (`Manage`) where its Person trusts the Project its pass
+  machine's owner is its one member, an admin, who may do everything; an
+  Agent may read and change the work, and change the Project itself (`Manage`) where its Person trusts the Project its pass
   keeps it in (ADR 0162): a Project's modules and `projects.*`, never the
   machine's or the window's. It never says what is trusted (`Trust`, nor
   `trusted: true` in `projects.create` or `add`: a Project it makes is not
@@ -648,10 +648,11 @@ command (with its ID)
   and why, that ask the host about itself or keep Banda's books and run
   nothing of a Project's (ADR 0084, decision 4); no code uses ACP's agent
   that starts its own. Each place that makes a `Program` is named there too,
-  with whose it makes and why (ADR 0083, decision 1). A third list holds who still asks for the machine's
-  owner, `owner()`, outside `access.rs`, where `Members` is the one caller
-  of `decide` (ADR 0179, decision 20); `decide` is private there, so the
-  compiler holds that it has no other.
+  with whose it makes and why (ADR 0083, decision 1). A third list
+  holds who still asks for the machine's owner, `owner()`, outside
+  `access.rs`, where `Members` is the one caller of `decide` (ADR 0179,
+  decision 20); `decide` is private there, so the compiler holds that it
+  has no other.
 - **The fence's tests** make real namespaces. Where the system refuses
   them, as devbox's CI containers do, each says why and skips;
   `scripts/check.sh` outside CI sets `BANDA_FENCE_TESTS=require`, so there
