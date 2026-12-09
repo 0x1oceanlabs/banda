@@ -387,20 +387,18 @@ impl Kernel {
     ) -> Result<Vec<Value>, Refusal> {
         self.method(method)?;
         // Not the Project it says it comes from, as a command is not.
-        let owned = crate::project::open_projects(&self.projects, Some(carried.from)).await;
-        let read = |(to, _): (ProjectId, String)| {
+        let others = crate::project::open_projects(&self.projects, Some(carried.from)).await;
+        let reads = others.into_iter().map(|(to, _)| {
             let params = params.clone();
-            async move {
+            let read = async move {
                 let from = (machine, carried);
                 let (arrival, rest) =
                     (self.carried_arrival(from, to, method, &params, None)).await?;
-                let read =
-                    tokio::time::timeout(crate::peers::EACH_READS, arrival.read(rest, params));
-                read.await.map_err(|_| Refusal::internal())?
-            }
-        };
-        let read = futures::future::join_all(owned.into_iter().map(read)).await;
-        Ok(read.into_iter().filter_map(Result::ok).collect())
+                arrival.read(rest, params).await
+            };
+            (to, read)
+        });
+        Ok(crate::project::read_each(reads).await)
     }
 
     /// The way of `method`, which the Project `carried.from` of `machine`

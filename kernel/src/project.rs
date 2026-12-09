@@ -1206,29 +1206,27 @@ impl ModuleProject {
     /// gave ([`Machines::gather`](crate::Machines::gather)), for an
     /// Agent's reading alone, as what goes between machines is never a
     /// Person's word. One that refuses, moves now, or does not answer in
-    /// time gives nothing, nor does a machine away.
+    /// time ([`read_each`]) gives nothing, nor does a machine away.
     pub async fn read_everywhere(
         &self,
         method: &str,
         author: Participant,
         params: Value,
-    ) -> (Vec<Value>, Vec<Value>) {
+    ) -> ReadEverywhere {
         let here = async {
             let Some(projects) = self.machine_projects() else {
                 return Vec::new();
             };
             let others = open_projects(&projects, Some(self.id())).await;
-            let read = others.into_iter().map(|(to, _)| {
+            let reads = others.into_iter().map(|(to, _)| {
                 let params = params.clone();
-                async move {
+                let read = async move {
                     let arrival = self.arrival(to, method, author, &params, None).await?;
-                    let read = arrival.read(method, params);
-                    let read = tokio::time::timeout(crate::peers::EACH_READS, read).await;
-                    read.map_err(|_| Refusal::internal())?
-                }
+                    arrival.read(method, params).await
+                };
+                (to, read)
             });
-            let read = futures::future::join_all(read).await;
-            read.into_iter().filter_map(Result::ok).collect()
+            read_each(reads).await
         };
         let elsewhere = async {
             let (Participant::Agent(author), Some(road)) = (author, self.road()) else {
@@ -1244,7 +1242,8 @@ impl ModuleProject {
             };
             road.gather(gather).await
         };
-        futures::join!(here, elsewhere)
+        let (here, elsewhere) = futures::join!(here, elsewhere);
+        ReadEverywhere { here, elsewhere }
     }
 
     /// The way [`ModuleProject::deliver`] and [`ModuleProject::read_everywhere`]
@@ -1714,6 +1713,36 @@ pub(crate) async fn open_projects(
         _ => None,
     });
     open.collect()
+}
+
+/// What [`ModuleProject::read_everywhere`] read: what this machine's
+/// other Projects answered, and those of the Person's other machines.
+#[derive(Debug, Default)]
+pub struct ReadEverywhere {
+    pub here: Vec<Value>,
+    pub elsewhere: Vec<Value>,
+}
+
+/// Runs each of `reads`, a Project's ID and its read, all at once, each
+/// within [`EACH_READS`](crate::peers::EACH_READS): what each answered.
+/// One that refuses, or does not answer in time, gives nothing, and the
+/// log says which and why.
+pub(crate) async fn read_each<F>(reads: impl IntoIterator<Item = (ProjectId, F)>) -> Vec<Value>
+where
+    F: std::future::Future<Output = Result<Value, Refusal>>,
+{
+    let late = || Refusal::app_unavailable("It did not answer in time.");
+    let reads = reads.into_iter().map(|(project, read)| async move {
+        let read = tokio::time::timeout(crate::peers::EACH_READS, read).await;
+        (read.unwrap_or_else(|_| Err(late())))
+            .inspect_err(|refusal| tracing::info!(%project, %refusal, "a Project gave no answer"))
+            .ok()
+    });
+    futures::future::join_all(reads)
+        .await
+        .into_iter()
+        .flatten()
+        .collect()
 }
 
 /// The way of what comes to the Project `reached` holds, of `projects`:
