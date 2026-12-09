@@ -953,13 +953,16 @@ export class Engine {
   }
 
   /**
-   * Connects again at once, open, as the road to its machine moved (from
-   * its relay to its door on the tailnet): what was on its way ends as on
-   * a lost connection, and what it hears goes on on the new one. Not
-   * open, it is on its way to the new road already.
+   * Connects again at once, by the address asked anew: open, as the road
+   * to its machine moved (from its relay to its door on the tailnet);
+   * refused, as the device it is was paired again there (a machine that
+   * joined a network knows it by another id). What was on its way ends as
+   * on a lost connection, and what it hears goes on on the new one. Else
+   * it is on its way to a new connection already.
    */
   anew(): void {
-    if (this.#closed || this.#status.state !== "open") return
+    const { state } = this.#status
+    if (this.#closed || (state !== "open" && state !== "refused")) return
     this.#cut()
     this.#wait = FIRST_WAIT
     void this.#connect()

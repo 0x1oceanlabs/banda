@@ -57,6 +57,7 @@ import {
   type Window,
   workspaceNames,
 } from "./window"
+import { newArc } from "./arc"
 
 let window: Window
 
@@ -637,6 +638,73 @@ test("the window comes in at its engine's door as a device this machine paired b
   const again = JSON.parse(window.banda("devices", "list")).ok
   expect(again.devices).toHaveLength(1)
   expect(again.devices[0].id).toBe(door.device)
+})
+
+test("this machine joins a network that knows its window by another id, and the window, paired anew, works on as that device (ADR 0164; #2775)", async () => {
+  window = await startWindow()
+  const { page } = window
+  const { thread, composer } = await firstThread(page)
+  const deviceNow = () =>
+    page.evaluate(() =>
+      (
+        globalThis as unknown as {
+          banda: { engine: () => Promise<{ door: { device: string } }> }
+        }
+      ).banda
+        .engine()
+        .then((at) => at.door.device)
+    )
+  const first = await deviceNow()
+  const here = JSON.parse(window.banda("devices", "list")).ok as {
+    host_key: string
+    devices: { key: string }[]
+  }
+  // Another machine paired this window first, by its key, as an Add by
+  // its invitation does, then admits this machine, which joins it.
+  const other = newArc()
+  let moved: string
+  try {
+    const on = (method: string, params: object) =>
+      JSON.parse(
+        other.banda("call", method, "--params", JSON.stringify(params))
+      ).ok
+    // Its engine starts as a start is asked for, as arc's does.
+    writeFileSync(join(other.bin, "start"), "")
+    const answers = () => {
+      try {
+        return Array.isArray(on("network.log", {}))
+      } catch {
+        return false
+      }
+    }
+    await expect.poll(answers, { timeout: 20_000 }).toBe(true)
+    moved = on("network.add", {
+      key: here.devices[0]!.key,
+      name: "This window",
+      kind: "desktop",
+      // From the window's page, as an Add at that machine's door pairs it.
+      origin: "app://banda",
+    }).id
+    expect(moved).not.toBe(first)
+    const entries = on("network.admit", {
+      host_key: here.host_key,
+      name: "laptop",
+    })
+    window.banda(
+      "call",
+      "network.join",
+      "--params",
+      JSON.stringify({ entries })
+    )
+  } finally {
+    other.close()
+  }
+  // This machine knows the window by the network's id now, and the window
+  // reaches it as that device: its Panes work on.
+  await expect.poll(deviceNow, { timeout: 15_000 }).toBe(moved)
+  await composer.fill("after the join")
+  await composer.press("Enter")
+  await expect(thread.getByText("You said: after the join")).toBeVisible()
 })
 
 test("no process of the window stays in the unit of what started it (ADR 0086, decision 7)", async () => {

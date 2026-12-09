@@ -114,7 +114,8 @@ export const device = {
           console.error(`banda: ${name || "the engine"} was not started`, error)
         }) ?? Promise.resolve(),
     /** Pairs this device on host `name` anew: its session there was
-     * ended as revoked while the host is live. */
+     * ended as revoked while the host is live. No name is this machine's
+     * own engine. */
     pair: (name: string): Promise<void> =>
       desktop()
         ?.hostPair(name)

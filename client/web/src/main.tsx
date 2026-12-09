@@ -110,7 +110,9 @@ function open(engine: Engine) {
   else show()
 }
 
-if (desktop) open(ownEngine(device.engine))
+if (desktop)
+  // No name is this machine's own engine, as `start`'s.
+  open(ownEngine(device.engine, () => device.hosts.pair("")))
 else
   void import("./door")
     .then(({ atDoor }) =>

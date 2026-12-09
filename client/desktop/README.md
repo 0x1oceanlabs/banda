@@ -12,7 +12,9 @@ page is one part of. A change to main changes this page in the same PR.
   it one thing: the engine's address, through `window.banda.engine()` in
   a sandboxed preload. That address is the engine's door (ADR 0124,
   decision 5): main pairs the window with its own machine each time the
-  engine starts, by this device's key, kept in `device.key` in Banda's
+  engine starts, and again once the page's session there ends as revoked,
+  as after the machine joined a network that knows this window by another
+  id (`hostPair("")`, once, ADR 0164), by this device's key, kept in `device.key` in Banda's
   state for its owner alone (`client/desktop/src/key.ts`), and hands the
   page the door, the device and the host key. It signs the page's `hello`
   to that door (`window.banda.sign`), and the `ask` this window makes at

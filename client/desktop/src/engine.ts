@@ -133,6 +133,11 @@ export class OwnEngine extends Context.Service<
     readonly reached: Effect.Effect<EngineAt, EngineStopped>
     /** Starts an engine that was stopped; running, it changes nothing. */
     readonly start: Effect.Effect<void>
+    /** Pairs this window with the running engine anew, and gives the page
+     * where it reaches it now: its session ended as revoked, as after
+     * this machine joined a network, which knows this device by another
+     * id (ADR 0164). Pairing by the same key answers that id. */
+    readonly pair: Effect.Effect<void>
     /** This device's signature of the page's `hello` to this engine's
      * door; anything else is refused. */
     readonly sign: (message: string) => Effect.Effect<string, Unexpected>
@@ -197,6 +202,9 @@ export const engineLayer = (
       const forPage = yield* SubscriptionRef.make(Option.none<EngineAt>())
       // The host key the running engine proves at its door.
       let hostKey: string | undefined
+      // What the running engine said as it started, which the page's
+      // address is made from.
+      let run: typeof Running.Type | undefined
       let client: Client | undefined
       const door = yield* Deferred.make<string>()
       // Whether it was stopped, not by Quit Banda, until it is started.
@@ -265,6 +273,7 @@ export const engineLayer = (
             ).pipe(
               // Beside the run, which reads on; it ends with the run's
               // scope, before what the run said is forgotten.
+              Effect.andThen(Effect.sync(() => (run = running))),
               Effect.andThen(Effect.forkScoped(forThePage(running)))
             )
           )
@@ -290,7 +299,14 @@ export const engineLayer = (
               Effect.andThen(
                 SubscriptionRef.set(address, Option.none()),
                 SubscriptionRef.set(forPage, Option.none())
-              ).pipe(Effect.andThen(Effect.sync(() => (hostKey = undefined))))
+              ).pipe(
+                Effect.andThen(
+                  Effect.sync(() => {
+                    hostKey = undefined
+                    run = undefined
+                  })
+                )
+              )
             )
           )
         },
@@ -333,6 +349,7 @@ export const engineLayer = (
         ),
         // No longer stopped at once, so the address asked next waits.
         start: SubscriptionRef.set(down, false),
+        pair: Effect.suspend(() => (run ? forThePage(run) : Effect.void)),
         sign: (message: string) =>
           key && hostKey !== undefined && helloTo(message, hostKey)
             ? Effect.succeed(key.sign(message))
