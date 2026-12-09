@@ -4,6 +4,7 @@
     ("agents", 48),
     ("files", 1),
     ("pulls", 2),
+    ("terminal", 2),
     ("harnesses", 4),
     ("problems", 1),
     ("sharing", 4),

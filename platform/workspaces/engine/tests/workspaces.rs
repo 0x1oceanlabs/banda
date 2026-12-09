@@ -103,6 +103,9 @@ impl Module for Devices {
     }
 }
 
+/// What the workspaces say of where each Pane stands (P1-8).
+const STOOD: [&str; 2] = ["pane.shown", "pane.left"];
+
 struct Machine {
     kernel: Arc<Kernel>,
     owner: PersonId,
@@ -329,7 +332,9 @@ impl Machine {
         let log = self.kernel.follow(person, machine).await.unwrap();
         let events = log.events_after(0, Default::default(), 100).await.unwrap();
         (events.into_iter())
-            .filter(|e| e.module == "workspaces")
+            // Where each Pane stands is said beside the changes, for what
+            // lets go of what a Pane shows (P1-8): no change of its own.
+            .filter(|e| e.module == "workspaces" && !STOOD.contains(&e.kind.as_str()))
             .map(|e| (e.kind, e.payload))
             .collect()
     }
@@ -402,8 +407,8 @@ async fn the_arrangement_is_kept_said_in_events_and_survives_a_restart() {
     let kinds: Vec<&str> = events.iter().map(|(kind, _)| kind.as_str()).collect();
     assert_eq!(kinds, ["opened", "updated", "sized"]);
     // A change is answered where its event stands, so a window draws it
-    // first.
-    assert_eq!(at, Some(1));
+    // first: the last of its command's, after the Pane's standing (P1-8).
+    assert_eq!(at, Some(2));
     assert_eq!(events[0].1["workspaces"], arranged["workspaces"]);
     assert_eq!(events[1].1, args);
     let now = machine.list().await;

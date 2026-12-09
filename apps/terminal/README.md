@@ -163,7 +163,13 @@ the same PR.
     one restored after Banda quit says so too, rather than start a shell
     by itself (#1477). A Pane kept from before it kept one starts its
     shell once more, as before.
-  - Closed, it stops its shell (`PaneKind.closed`). Closed while its
+  - Closed, it stops its shell, once no other Pane shows it, on any
+    device (#2447): the engine keeps which Panes show each terminal from
+    what the workspaces say (`pane.shown`, `pane.left`; `shown.rs`) and
+    stops the one the last leaves, with no window (P1-8). A terminal no
+    Pane ever showed, as one the CLI opened, it leaves alone. A Pane of
+    another machine's Project the window still closes there
+    (`PaneKind.closed`), until P1-8b (#2751); closed while that
     machine is away, it says "Closes on arc once it is back": the close
     waits on this device (`client/core/src/left.ts`), beside the messages
     that wait, counted in the pill's "· N waiting", across a restart of
