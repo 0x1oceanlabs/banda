@@ -14,6 +14,8 @@
 # - On Mondays, the lists raised on main in the week before, each by its
 #   commit's `List-Raise:` trailer (scripts/lists.mjs), in one issue for
 #   Roma, labelled `waits-roma`; none in a week, no issue.
+# - The relay's certificate under 20 days from its end has one open issue
+#   on track:cloud, as it should have renewed itself 30 days before.
 #
 #   ci/watch.sh            with GH_TOKEN and GH_REPO, as the workflow runs it
 #   ci/watch.sh --dry-run  says what it would do, and does nothing
@@ -93,6 +95,25 @@ Close this issue once read. It is written by \`ci/watch.sh\`."
 if [[ $(date -u +%u) == 1 ]]; then
   lists_raised || echo "watch: the lists raised last week are not told" >&2
 fi
+
+# The relay's certificate, read from outside: one open issue on
+# track:cloud once under 20 days are left (#2718). The relay renews it
+# itself and says a failure only in its own log (infra/relay/README.md).
+relay_certificate() {
+  local host=relay.banda.so end left title
+  title="The certificate of $host ends soon"
+  end=$(timeout 20 openssl s_client -connect "$host:443" -servername "$host" </dev/null 2>/dev/null |
+    openssl x509 -noout -enddate | cut -d= -f2)
+  [[ -n $end ]] || return 1
+  left=$((($(date -u -d "$end" +%s) - now) / 86400))
+  ((left < 20)) || return 0
+  [[ -z $(gh issue list --state open --search "\"$title\" in:title" --json title \
+    --jq "[.[] | select(.title == \"$title\")] | first | .title // empty") ]] || return 0
+  act gh issue create --title "$title" --label track:cloud --body "The Let's Encrypt certificate of \`$host\` ends on $end, in $left days: it should have renewed itself 30 days before. Read why in the relay's log on its server, \`docker compose logs relay | grep -i error\`, as \`infra/relay/README.md\` says.
+
+Close this issue once the certificate is renewed. It is written by \`ci/watch.sh\`."
+}
+relay_certificate || echo "watch: the relay's certificate was not read" >&2
 
 # A red main: one open issue that says which tests.
 title="main is red"
