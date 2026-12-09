@@ -1939,24 +1939,24 @@ banda_kernel::methods! {
     NetworkModule(Call) as "NetworkMethods" in "network/" {
         /// This machine's host key, and the devices it lets in at its
         /// door, the oldest first.
-        call list(Nothing) -> Listed, Manage, read;
+        call list(Nothing) -> Listed, Administer, read;
         /// Pairs a device by its public key, so it comes in at this
         /// machine's door as the Person. One whose key is paired already
         /// is answered as it is.
-        command add(Add) -> PairedDevice, Manage;
+        command add(Add) -> PairedDevice, Administer;
         /// Removes a device: its sessions end at once, and it opens none
         /// until it is paired again. Said in the machine's log, `removed`.
-        command remove(Remove) -> (), Manage;
+        command remove(Remove) -> (), Administer;
         /// The network's log as this machine has it (ADR 0164): the
         /// signed entries that say which machines and devices are the
         /// Person's. Hand it to another machine of the network with
         /// `network.take`.
-        call log(Nothing) -> Vec<Entry>, Manage, read;
+        call log(Nothing) -> Vec<Entry>, Administer, read;
         /// Admits another of the Person's machines to this machine's
         /// network, by its host key: it signs for the network from here
         /// on, and a device of the network is let in at its door. Answers
         /// the log: hand it to that machine with `network.join`.
-        command admit(Admit) -> Vec<Entry>, Manage;
+        command admit(Admit) -> Vec<Entry>, Administer;
         /// Joins the network whose log this is, which admitted this
         /// machine (`network.admit` there): this machine keeps that log
         /// from here on and adds the devices it had to it. Answers the
@@ -1965,12 +1965,12 @@ banda_kernel::methods! {
         /// this machine's devices end a moment later, and each comes in
         /// again as that device. A machine in a network with other
         /// machines joins no second one.
-        command join(Entries) -> Joining, Manage;
+        command join(Entries) -> Joining, Administer;
         /// Takes in the entries of the network's log this machine lacks,
         /// and answers the log it has then: handed back to where the
         /// entries came from, both have the same. A removal it learns of
         /// holds here at once.
-        command take(Entries) -> Vec<Entry>, Manage;
+        command take(Entries) -> Vec<Entry>, Administer;
         /// Said by another machine of this machine's network, come to
         /// its door by its host key (ADR 0164, decision 6): takes in the
         /// entries of the log this machine lacks, as `take` does, and
@@ -1979,7 +1979,7 @@ banda_kernel::methods! {
         /// machine expected for a move, are refused. A `call`, though it
         /// writes: said over and over, it keeps no receipt of each log
         /// it answered, and said twice it changes nothing more.
-        call meet(Entries) -> Vec<Entry>, Manage, guest;
+        call meet(Entries) -> Vec<Entry>, Administer, guest;
         /// Dials another machine by its host key, through a relay (ADR
         /// 0177, decision 4), for this machine's window, which speaks no
         /// iroh: answers a port of this machine's loopback that carries
@@ -1990,37 +1990,37 @@ banda_kernel::methods! {
         /// memory alone, never written or logged. Only a program on the
         /// machine dials, as main's own client does: a device is refused,
         /// and an Agent's pass is, by the machine's wall. A `call`, so no
-        /// receipt keeps what it was handed. Goes with the network's
-        /// methods to `Administer` in S2 (ADR 0179).
-        call dial(Dial) -> Dialled, Manage;
+        /// receipt keeps what it was handed. An admin's, with the
+        /// network's methods (ADR 0179, decision 14).
+        call dial(Dial) -> Dialled, Administer;
         /// Removes a machine from the network, by its host key: it signs
         /// for it no more, what it wrote apart counts for nothing, and
         /// its key is admitted no more. Called on another machine of the
         /// network, never on the one removed, which begins a network of
         /// its own once it learns of it. The last machine is not removed.
-        command remove_machine(RemoveMachine) -> (), Manage;
+        command remove_machine(RemoveMachine) -> (), Administer;
         /// The devices that ask at the door to be paired now, then again
         /// as one asks, is answered or runs out of time: each with the
         /// code its own screen shows.
-        stream asking(Nothing) -> Vec<Ask>, Manage, read;
+        stream asking(Nothing) -> Vec<Ask>, Administer, read;
         /// Pairs the device that asks with this code, so it comes in at
         /// this machine's door as the Person. Allow it only where its
         /// screen shows the same code.
-        command allow(Answer) -> PairedDevice, Manage;
+        command allow(Answer) -> PairedDevice, Administer;
         /// Sends the device that asks with this code away.
-        command refuse(Answer) -> (), Manage;
+        command refuse(Answer) -> (), Administer;
         /// How this machine's door on the tailnet stands, now and as it
         /// changes (ADR 0152, decision 4): whether its machine.toml asks
         /// for it, whether Banda asks Tailscale now, where it is served,
         /// and why not.
-        stream serving(Nothing) -> Serving, Manage, read;
+        stream serving(Nothing) -> Serving, Administer, read;
         /// The other computers of this machine's tailnet whose door
         /// answers as a Banda engine's now, on the port this Banda's
         /// doors are served on (ADR 0152, decision 5): each one's name and
         /// host key, as its door says them, and the door. A suggestion,
         /// never a trust: ask at that door to join it. None where
         /// Tailscale is not on this machine.
-        call nearby(Nothing) -> Vec<Near>, Manage, read;
+        call nearby(Nothing) -> Vec<Near>, Administer, read;
         /// Makes an invitation (ADR 0152, decision 3): a secret that lets
         /// one device in at this machine's door with no one asked, for
         /// five minutes, and a link that carries it for each place the
@@ -2028,18 +2028,18 @@ banda_kernel::methods! {
         /// this machine: no other device would reach it. Whoever holds
         /// the link joins as the Person: give it only to a device of
         /// theirs.
-        command invite(Nothing) -> Invitation, Manage;
+        command invite(Nothing) -> Invitation, Administer;
         /// Hands a device other machines it was let in on: a machine
         /// handed again is as handed now, those not handed now stay, and
         /// past 16 the oldest go. It reads them in its own record
         /// (`network.list`) and reaches each at its door, and the page
         /// this machine serves may connect there.
-        command hand(Hand) -> PairedDevice, Manage;
+        command hand(Hand) -> PairedDevice, Administer;
         /// Lets a device go of a machine it was handed (`network.hand`),
         /// by its host key: it reaches it no more, unless that machine is
         /// of this machine's network. One it was not handed is let go
         /// already.
-        command unhand(Unhand) -> PairedDevice, Manage;
+        command unhand(Unhand) -> PairedDevice, Administer;
         /// The other machines the device that asks reaches, then again as
         /// they change: those of this machine's network whose door is
         /// served (ADR 0164), where it is the device it is here, and
@@ -2047,7 +2047,7 @@ banda_kernel::methods! {
         /// each, and as which device. A program on the machine, as the
         /// window's own, names the device it asks for, and hears none
         /// where it names none; a device asks for itself alone.
-        stream machines(Reaching) -> Vec<Machine>, Manage, read;
+        stream machines(Reaching) -> Vec<Machine>, Read;
         /// The machines of this machine's network (ADR 0164), now and as
         /// the network changes: each by its host key, with the name it was
         /// admitted by and where it says its door is served, the first
@@ -2066,25 +2066,25 @@ banda_kernel::methods! {
         /// move needs there, and is expected for a day at most. Answers
         /// the device it is here, which its `hello` names, this machine's
         /// host key, and where its door is reached.
-        command expect(Expect) -> Expected, Manage;
+        command expect(Expect) -> Expected, Administer;
         /// Said by a guest as its move ended, whichever way: this machine
         /// expects it no more, and its session ends.
-        command leave(Nothing) -> (), Manage, guest;
+        command leave(Nothing) -> (), Administer, guest;
         /// Says where a push reaches the device that asks while it is
         /// not looking, as its browser's subscription has it; with none,
         /// this machine pushes to it no more.
-        command push_to(PushTo) -> (), Manage;
+        command push_to(PushTo) -> (), Read;
         /// Pushes a few words to the device that asks, so its Person
         /// sees that pushes from this machine reach it.
-        command push_try(Nothing) -> (), Manage;
+        command push_try(Nothing) -> (), Read;
         /// Held by the device that asks while its Person looks at Banda
         /// there: this machine pushes to no device while one holds it. It
         /// says `true` once, and ends as the device lets go of it.
-        stream front(Nothing) -> bool, Manage, read;
+        stream front(Nothing) -> bool, Read;
         /// Whether the Person looks at Banda on a device other than the
         /// one that asks, now and as it changes: a window they do not
         /// look at tells of nothing while they see it there.
-        stream elsewhere(Nothing) -> bool, Manage, read;
+        stream elsewhere(Nothing) -> bool, Read;
     }
 }
 

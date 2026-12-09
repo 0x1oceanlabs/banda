@@ -482,7 +482,7 @@ banda_kernel::methods! {
         /// file's count of lines. It reads the data whether the engine
         /// runs the App or not. The Person's alone: it is all the App
         /// holds.
-        stream export(Export) -> ExportPiece, Manage, read;
+        stream export(Export) -> ExportPiece, Administer, read;
     }
 }
 

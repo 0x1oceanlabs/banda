@@ -29,6 +29,11 @@ pub enum Right {
     /// Say whether a Project is trusted: what widens its Agents' rights is
     /// the Person's gesture alone (ADR 0162, decision 3).
     Trust,
+    /// Administer the machine itself: who is let in and as what, its
+    /// devices and invitations, its Harnesses' accounts and keys, its
+    /// updates (ADR 0179, decisions 4 and 14). An admin's alone, and never
+    /// an Agent's.
+    Administer,
 }
 
 /// A Person's role on this machine (ADR 0179, decision 3). The machine's
@@ -52,7 +57,8 @@ pub(crate) struct Standing {
 /// An admin may do everything; a Person with no role on this machine,
 /// nothing. Agents may read and write the Project's work, and manage it as
 /// the Person does where the Person trusts their Project (ADR 0162); they
-/// never decide for a Person, nor say what is trusted.
+/// never decide for a Person, nor say what is trusted, nor administer the
+/// machine.
 fn decide(participant: &Participant, right: Right, standing: Standing) -> Result<(), Refusal> {
     match (participant, right) {
         (Participant::Person(_), _) => match standing.role {
@@ -74,6 +80,9 @@ fn decide(participant: &Participant, right: Right, standing: Standing) -> Result
         )),
         (Participant::Agent(_), Right::Run) => Err(Refusal::forbidden(
             "An Agent runs programs through its Harness, not as the Person.",
+        )),
+        (Participant::Agent(_), Right::Administer) => Err(Refusal::forbidden(
+            "An Agent does not administer the machine: its Person does.",
         )),
     }
 }
@@ -288,6 +297,7 @@ mod tests {
             Right::Decide,
             Right::Run,
             Right::Trust,
+            Right::Administer,
         ] {
             for trusted in [true, false] {
                 let person = Participant::Person(owner);
@@ -317,7 +327,7 @@ mod tests {
         for trusted in [true, false] {
             assert_eq!(members.allows(&agent, Right::Read, trusted), Ok(()));
             assert_eq!(members.allows(&agent, Right::Write, trusted), Ok(()));
-            for right in [Right::Decide, Right::Run, Right::Trust] {
+            for right in [Right::Decide, Right::Run, Right::Trust, Right::Administer] {
                 let refusal = Members::of(owner)
                     .allows(&agent, right, trusted)
                     .unwrap_err();

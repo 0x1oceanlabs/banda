@@ -124,15 +124,19 @@ The kernel holds only what every module needs, and it names no module.
   machine, and whether the Project is trusted; ADR 0179). Every method and
   every subscription passes through it, before any module code runs. The
   machine's owner is its one member, an admin, who may do everything; an
-  Agent may read and change the work, and change the Project itself (`Manage`) where its Person trusts the Project its pass
-  keeps it in (ADR 0162): a Project's modules and `projects.*`, never the
-  machine's or the window's. It never says what is trusted (`Trust`, nor
+  Agent may read and change the work, and change the Project itself
+  (`Manage`) where its Person trusts the Project its pass keeps it in
+  (ADR 0162): a Project's modules and `projects.*`, never the machine's
+  or the window's. It never says what is trusted (`Trust`, nor
   `trusted: true` in `projects.create` or `add`: a Project it makes is not
   trusted), nor what its Project's Agents see (`sees_others`), and its pass
   names no other Project, by ID or by folder, until ADR 0162's step 2. It
   never decides what an Agent asked a Person, nor runs programs as the
   Person (`Run`: a terminal, git's acts with their hooks, the browser's
-  setup), which it runs through its Harness; nobody else may do anything. The
+  setup), which it runs through its Harness, nor administers the machine
+  (`Administer`: its devices and invitations, its Harnesses' accounts and
+  keys, its updates; ADR 0179, decision 14), which is an admin's alone;
+  nobody else may do anything. The
   members' table, with member and viewer, comes with P3-10; no file
   outside `access.rs` asks for the owner but those
   `kernel/tests/architecture.rs` lists, a list that only falls.

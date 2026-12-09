@@ -1002,6 +1002,104 @@ mod tests {
         written("does.ts", &does());
     }
 
+    /// The machine's own methods ADR 0179 moved from `Manage` (decision
+    /// 14), and who may call each before and after: nobody who could call
+    /// one before is refused after. The owner is the machine's admin, who
+    /// has every right, before and after. An Agent never reached one: each
+    /// is of a module of the machine, no tool, and no pass reaches it, so
+    /// the machine's wall refused an Agent before its right was asked, and
+    /// `Administer` refuses it too. A guest machine of the network is the
+    /// owner's, so an admin. Those that became `Read` say only where the
+    /// asking device is or where a push reaches it.
+    #[test]
+    fn the_machines_methods_moved_to_administer_refuse_nobody_who_could_call() {
+        use Right::{Administer, Manage, Read};
+        // The method, its right before ADR 0179 being `Manage`, and now.
+        let moved: &[(&str, Right)] = &[
+            ("harnesses.account", Administer),
+            ("harnesses.setup_start", Administer),
+            ("harnesses.setup_cancel", Administer),
+            ("harnesses.sign_in", Administer),
+            ("harnesses.sign_out", Administer),
+            ("harnesses.add_gateway", Administer),
+            ("harnesses.set_key", Administer),
+            ("harnesses.api_key", Administer),
+            ("network.list", Administer),
+            ("network.add", Administer),
+            ("network.remove", Administer),
+            ("network.log", Administer),
+            ("network.admit", Administer),
+            ("network.join", Administer),
+            ("network.take", Administer),
+            ("network.meet", Administer),
+            ("network.remove_machine", Administer),
+            ("network.asking", Administer),
+            ("network.allow", Administer),
+            ("network.refuse", Administer),
+            ("network.serving", Administer),
+            ("network.nearby", Administer),
+            ("network.invite", Administer),
+            ("network.hand", Administer),
+            ("network.unhand", Administer),
+            ("network.expect", Administer),
+            ("network.leave", Administer),
+            ("network.dial", Administer),
+            ("updates.restart", Administer),
+            ("updates.app", Administer),
+            ("updates.later", Administer),
+            ("updates.take", Administer),
+            ("apps.export", Administer),
+            ("network.machines", Read),
+            ("network.push_to", Read),
+            ("network.push_try", Read),
+            ("network.front", Read),
+            ("network.elsewhere", Read),
+        ];
+        let machines = ["harnesses", "network", "updates", "apps"];
+        let methods: BTreeMap<String, Method> = every_method().into_iter().collect();
+        for (name, now) in moved {
+            let method = &methods[*name];
+            assert_eq!(method.right, *now, "{name} needs {now:?}");
+            let module = name.split('.').next().unwrap();
+            assert!(
+                machines.contains(&module),
+                "{name} is of a module of the machine"
+            );
+            assert_eq!(method.tool, None, "{name} is no Agent's tool");
+            assert!(!method.pass, "{name} is reached by no pass");
+        }
+        // Only `meet` and `leave` a guest machine reaches: the owner's.
+        let guests: Vec<&str> = (moved.iter())
+            .filter(|(name, _)| methods[*name].guest)
+            .map(|(name, _)| *name)
+            .collect();
+        assert_eq!(guests, ["network.meet", "network.leave"]);
+        // And no other method needs `Administer`.
+        let administered: Vec<&String> = (methods.iter())
+            .filter(|(_, method)| method.right == Administer)
+            .map(|(name, _)| name)
+            .collect();
+        let listed: Vec<&str> = (moved.iter())
+            .filter(|(_, now)| *now == Administer)
+            .map(|(name, _)| *name)
+            .collect();
+        let mut listed = listed;
+        listed.sort();
+        assert_eq!(administered, listed, "the methods that need `Administer`");
+        // No method of these modules of the machine keeps `Manage`: a
+        // member has it, for a Project's work.
+        let kept: Vec<&String> = (methods.iter())
+            .filter(|(name, method)| {
+                machines.contains(&name.split('.').next().unwrap()) && method.right == Manage
+            })
+            .map(|(name, _)| name)
+            .collect();
+        assert!(
+            kept.is_empty(),
+            "the machine's methods left at `Manage`: {kept:?}"
+        );
+    }
+
     /// A method reads or acts by its kind and its right, and the mark
     /// `read` alone turns that (ADR 0106, law 4): a command acts, a call or
     /// a stream whose right is `Read` reads, and one with another right
@@ -1041,18 +1139,6 @@ mod tests {
             (
                 "network.nearby",
                 "it says which machines of the tailnet answer as Banda, for the Person alone",
-            ),
-            (
-                "network.machines",
-                "it says where a device is let in besides, for the Person alone",
-            ),
-            (
-                "network.front",
-                "it says a device's Person looks at Banda there, for the Person alone",
-            ),
-            (
-                "network.elsewhere",
-                "it says whether the Person looks at Banda on another device, for the Person alone",
             ),
         ];
         let mut read_by_mark = Vec::new();

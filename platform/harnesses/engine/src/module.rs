@@ -149,8 +149,8 @@ banda_kernel::methods! {
         command set_models(SetModels) -> (), Write;
         /// A Harness as it says: its program, who is signed in, how to sign
         /// in, at the machine's log's position it is current at.
-        // It needs Manage, and only asks the Harness who is signed in.
-        call account(OneHarness) -> Accounted, Manage, read;
+        // It needs Administer, and only asks the Harness who is signed in.
+        call account(OneHarness) -> Accounted, Administer, read;
         /// Who is signed in, as the Harness says. No sign-in program,
         /// environment or credentials are returned.
         // ADR 0104.
@@ -186,28 +186,28 @@ banda_kernel::methods! {
         /// Runs what is not done of a Harness's setup, in order, with its
         /// vendor's own installer, and answers at once; setup_watch says
         /// how it goes. The sign-in waits for the Person in their browser.
-        call setup_start(OneHarness) -> Setup, Manage;
+        call setup_start(OneHarness) -> Setup, Administer;
         /// A Harness's setup as it changes.
         stream setup_watch(OneHarness) -> Setup, Read;
         /// Stops a setup that runs.
-        call setup_cancel(OneHarness) -> (), Manage;
+        call setup_cancel(OneHarness) -> (), Administer;
         /// Signs in with one of the Harness's ways. A way in a terminal ran
         /// there already: the Person signed in in it.
-        command sign_in(SignIn) -> (), Manage;
+        command sign_in(SignIn) -> (), Administer;
         /// Asks the Harness to sign out.
-        command sign_out(OneHarness) -> (), Manage;
+        command sign_out(OneHarness) -> (), Administer;
         /// Adds an Account that reaches its models through a gateway, its
         /// key kept in the machine's keyring, never in a file the Harness
         /// reads (ADR 0078, decision 1).
-        command add_gateway(AddGateway) -> GatewayAdded, Manage;
+        command add_gateway(AddGateway) -> GatewayAdded, Administer;
         /// Keeps a new key for a gateway account.
-        command set_key(AccountKey) -> Kept, Manage;
+        command set_key(AccountKey) -> Kept, Administer;
         /// A gateway account's key, for the Person and for that account's
         /// own Harness process, as its `banda secret get` asks.
         call secret(OneHarness) -> String, Read, pass;
         /// Signs a Codex account in with an OpenAI API key, which Codex
         /// keeps.
-        command api_key(AccountKey) -> (), Manage;
+        command api_key(AccountKey) -> (), Administer;
         /// How much of each Harness account's usage limits is spent: a
         /// window for its session and its week, each with the share spent
         /// out of 100 and when it starts again, as last read. Before a long

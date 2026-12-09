@@ -78,7 +78,7 @@ PR.
   file names the new copy once it runs, as the engine rewrites the file
   as it starts, so a crash or a boot starts that. The window's child,
   and Windows, do not move: they restart with Banda.
-  `banda update --version <v>` (`updates.take`, Manage) puts that
+  `banda update --version <v>` (`updates.take`, Administer) puts that
   version in place, an older one too, keeps it in `<data>/engine/chosen`,
   and the engine moves onto it by the same rule; the looks take nothing
   above a version chosen, and `--version newest` drops the choice. A copy

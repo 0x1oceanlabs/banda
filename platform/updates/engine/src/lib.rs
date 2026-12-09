@@ -916,20 +916,20 @@ banda_kernel::methods! {
         /// warning, or `wait`, which holds it until none runs. With `ask`
         /// it does nothing, and answers what it would do and how many
         /// Turns it would end.
-        call restart(RestartNow) -> Moving, Manage;
+        call restart(RestartNow) -> Moving, Administer;
         /// What the app on this machine does with its own update, as its
         /// window's main says each change of it: the module keeps it in
         /// `updates.state`'s `app` (ADR 0137, decision 2), and answers
         /// the state.
-        call app(AppUpdate) -> UpdateState, Manage;
+        call app(AppUpdate) -> UpdateState, Administer;
         /// Drops an Update that waits for the Agents (`held`), and what
         /// it asked of the app; answers the state.
-        call later(Nothing) -> UpdateState, Manage;
+        call later(Nothing) -> UpdateState, Administer;
         /// Puts `version` in place, an older one too, and keeps it as
         /// chosen: the engine moves onto it as it moves onto any copy
         /// ready, and the looks take nothing above it. `newest` drops the
         /// choice and looks again.
-        call take(TakeVersion) -> UpdateState, Manage;
+        call take(TakeVersion) -> UpdateState, Administer;
     }
 }
 

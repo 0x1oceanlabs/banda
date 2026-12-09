@@ -100,8 +100,8 @@ meet: CallMethod<Entries, Array<Entry>>,
  * memory alone, never written or logged. Only a program on the
  * machine dials, as main's own client does: a device is refused,
  * and an Agent's pass is, by the machine's wall. A `call`, so no
- * receipt keeps what it was handed. Goes with the network's
- * methods to `Administer` in S2 (ADR 0179).
+ * receipt keeps what it was handed. An admin's, with the
+ * network's methods (ADR 0179, decision 14).
  */
 dial: CallMethod<Dial, Dialled>, 
 /**
