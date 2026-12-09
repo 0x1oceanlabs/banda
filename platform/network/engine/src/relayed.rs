@@ -81,6 +81,11 @@ impl Bounds {
 /// Panes' sockets with them.
 const STREAMS_MOST: u32 = 128;
 
+/// Streams a key not paired may open at once: enough to pair, and for
+/// the page an invitation opens. Every connection starts so, and a
+/// device's is raised to [`STREAMS_MOST`] once its key is known.
+const STRANGER_STREAMS: u32 = 16;
+
 /// How long a connection whose other side says nothing lives: iroh's
 /// keep-alives hold one that is there, idle or not.
 const IDLE_FOR: Duration = Duration::from_secs(30);
@@ -179,7 +184,7 @@ pub(crate) async fn endpoint(
     alpns: Vec<Vec<u8>>,
 ) -> Result<Endpoint, iroh::endpoint::BindError> {
     let transport = QuicTransportConfig::builder()
-        .max_concurrent_bidi_streams(VarInt::from_u32(STREAMS_MOST))
+        .max_concurrent_bidi_streams(VarInt::from_u32(STRANGER_STREAMS))
         .max_concurrent_uni_streams(VarInt::from_u32(0))
         .datagram_receive_buffer_size(None)
         .max_idle_timeout(Some(IdleTimeout::try_from(IDLE_FOR).expect("30 s fits")))
@@ -234,6 +239,11 @@ async fn answer(endpoint: &Endpoint, door: &Door) {
                 return;
             };
             tracing::debug!(from = %key.fmt_short(), device, "a connection by the host key");
+            let as_device =
+                || connection.set_max_concurrent_bi_streams(VarInt::from_u32(STREAMS_MOST));
+            if device {
+                as_device();
+            }
             let streams = streams(&connection, &pipes);
             tokio::pin!(streams);
             let mut changes = paired.changes();
@@ -250,6 +260,7 @@ async fn answer(endpoint: &Endpoint, door: &Door) {
                             connection.close(FULL, b"the door holds its most of these");
                             return;
                         }
+                        as_device();
                     }
                 }
             }
@@ -726,5 +737,30 @@ mod tests {
         assert!(asks(&connection).await.ends_with("the door"));
         paired.remove(id, None).unwrap();
         assert_eq!(closed_with(&connection).await, GONE);
+    }
+
+    /// A stranger opens few streams at once, a device many.
+    #[tokio::test]
+    async fn a_stranger_opens_few_streams_a_device_many() {
+        let (_dir, paired, at) = door(SMALL).await;
+        let opens = |connection: Connection, many: u32| async move {
+            let mut open = Vec::new();
+            for _ in 0..many {
+                let opening =
+                    tokio::time::timeout(Duration::from_millis(500), connection.open_bi());
+                let Ok(Ok((mut send, recv))) = opening.await else {
+                    return open.len();
+                };
+                send.write_all(b"G").await.unwrap();
+                open.push((send, recv));
+            }
+            open.len()
+        };
+        let (stranger, _) = device(10, &paired, false).await;
+        let stranger = stranger.connect(at.clone(), ALPN).await.unwrap();
+        assert_eq!(opens(stranger, 40).await, STRANGER_STREAMS as usize);
+        let (mac, _) = device(1, &paired, true).await;
+        let mac = mac.connect(at, ALPN).await.unwrap();
+        assert_eq!(opens(mac, 40).await, 40);
     }
 }

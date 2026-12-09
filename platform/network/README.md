@@ -111,7 +111,7 @@ key, so strangers who make keys at no cost do not lock it out; any other
 key from a pool of 16, one a key, for no longer than pairing takes
 (five minutes, and half a minute more), unless it pairs on it. Those in
 their handshake, whose key is not known yet, are held apart: 64 at
-once, 5 s each. A connection carries 128 streams at once and no others,
+once, 5 s each. A connection carries 16 streams at once, a device's 128 once its key is known, and no others,
 one whose other side is gone ends after 30 s, and a device the machine
 removes loses its connections at once. This crate is the
 one that names iroh, which `kernel/tests/architecture.rs` holds.
