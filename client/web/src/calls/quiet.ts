@@ -56,7 +56,8 @@ export function quietWords(quiet: Quiet, now: number): string {
     : "Quiet"
 }
 
-/** Quiet as the engine says it, at `now`: one past its end is off. */
+/** Quiet as the engine says it, at `now`: one past its end is off, as
+ * `Quiet::holds` has it in the engine (`platform/network/engine/src/log.rs`). */
 export function quietOf(said: SaidQuiet | null, now: number): Quiet {
   if (!said) return "off"
   if (said.until === null) return "on"
@@ -79,11 +80,10 @@ export type QuietRoot = Pick<Element, "toggleAttribute">
 /** The Person's one Quiet, as the engine says it. */
 export class Quieting implements Readable<Quiet> {
   readonly #held = new Store<Quiet>("off")
-  readonly #hereOnly = new Store<boolean>(false)
   #engine: QuietEngine | undefined
   /** What the engine said last, and how many turns it has yet to
    * answer: while one is on its way, what the stream says is older. */
-  #last: Quieted = { quiet: null, here_only: false }
+  readonly #last = new Store<Quieted>({ quiet: null, here_only: false })
   #turning = 0
   #root: QuietRoot | undefined
   #timer: ReturnType<typeof setTimeout> | undefined
@@ -91,9 +91,9 @@ export class Quieting implements Readable<Quiet> {
   readonly get = this.#held.get
   readonly subscribe = this.#held.subscribe
 
-  /** Whether it holds on this machine alone, as the network's log had no
-   * room for it (ADR 0181, decision 6). */
-  readonly hereOnly: Readable<boolean> = this.#hereOnly
+  /** What the engine said last: whether it holds on this machine alone,
+   * as the network's log had no room for it (ADR 0181, decision 6). */
+  readonly said: Readable<Quieted> = this.#last
 
   /** Whether it is on now. */
   readonly on = (): boolean => quietAt(this.get(), Date.now())
@@ -109,11 +109,11 @@ export class Quieting implements Readable<Quiet> {
     engine
       .command("network.quiet", { until: untilOf(quiet) })
       .then(
-        (said) => (this.#last = said),
+        (said) => this.#last.set(said),
         (error: unknown) => console.warn("Quiet was not set", error)
       )
       // Only the last turn's answer is taken: one before it is stale.
-      .finally(() => --this.#turning === 0 && this.#said(this.#last))
+      .finally(() => --this.#turning === 0 && this.#said(this.#last.get()))
   }
 
   /** Follows the Person's Quiet on `engine`, and says it on `root`, until
@@ -126,7 +126,7 @@ export class Quieting implements Readable<Quiet> {
       "network.quieted",
       {},
       (said) => {
-        this.#last = said
+        this.#last.set(said)
         if (this.#turning === 0) this.#said(said)
       },
       (refusal, error) =>
@@ -141,7 +141,6 @@ export class Quieting implements Readable<Quiet> {
   }
 
   #said(said: Quieted) {
-    this.#hereOnly.set(said.here_only)
     this.#take(quietOf(said.quiet, Date.now()))
   }
 
@@ -170,7 +169,8 @@ export class Quieting implements Readable<Quiet> {
 /** The window's Quiet, the Person's. */
 export const quiet = new Quieting()
 
-const same = <T>(value: T) => value
+const same = (value: Quiet) => value
+const hereOnly = (said: Quieted) => said.here_only
 
 /** This window's Quiet, drawn again as it changes. */
 export function useQuiet(): Quiet {
@@ -179,5 +179,5 @@ export function useQuiet(): Quiet {
 
 /** Whether the Person's Quiet holds on this machine alone. */
 export function useQuietHereOnly(): boolean {
-  return useStore(quiet.hereOnly, same)
+  return useStore(quiet.said, hereOnly)
 }
