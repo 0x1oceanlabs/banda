@@ -187,3 +187,32 @@ test("a tab that waits for the Person is always among the cards shown, first", (
   )
   expect([ids(all.shown), ids(all.more)]).toEqual([[2, 3, 4], [1]])
 })
+
+test("a Question asked on two tabs is one card, the first tab's; the other is a plain card (#2779)", () => {
+  const asked = {
+    ...drives(),
+    asks: "github.com",
+    question: { thread: "t1", ask: "q" },
+  }
+  const { shown, more } = cardsOf([tab(1, asked), tab(2, asked)], TASK)
+  expect(
+    [...shown, ...more].map((card) => [card.tab.id, card.standing])
+  ).toEqual([
+    [1, "asks"],
+    [2, "drives"],
+  ])
+})
+
+test("a Question one tab cannot draw, as one handed to the Person, is drawn by the next tab it was asked on", () => {
+  const asked = {
+    ...drives(),
+    asks: "github.com",
+    question: { thread: "t1", ask: "q" },
+  }
+  const handed = { ...asked, handed: { agent: "a1", why: "Sign in" } }
+  const { shown, more } = cardsOf([tab(1, handed), tab(2, asked)], TASK)
+  expect([...shown, ...more].map((card) => card.standing)).toEqual([
+    "handed",
+    "asks",
+  ])
+})

@@ -78,6 +78,13 @@
           "additionalProperties": {
             "$ref": "#/$defs/SiteRule"
           }
+        },
+        "idle-minutes": {
+          "title": "Close Agents' idle tabs after (minutes)",
+          "description": "The minutes after which a tab the Agents opened on this machine\ncloses, once no Pane shows it and no Agent called on it. 30 when\nleft out; a tab an Agent handed you stays until you close it.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 1
         }
       },
       "additionalProperties": false

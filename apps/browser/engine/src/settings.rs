@@ -62,10 +62,18 @@ pub struct AgentsSettings {
     /// github.com, which covers its subdomains. Your answers on a tab
     /// write them; localhost never asks.
     pub sites: Option<BTreeMap<String, SiteRule>>,
+    /// The minutes after which a tab the Agents opened on this machine
+    /// closes, once no Pane shows it and no Agent called on it. 30 when
+    /// left out; a tab an Agent handed you stays until you close it.
+    #[schemars(range(min = 1), title = "Close Agents' idle tabs after (minutes)")]
+    pub idle_minutes: Option<u32>,
 }
 
 /// The file as Banda writes it first, every default named.
 pub const TEMPLATE: &str = include_str!("../browser.toml");
+
+/// How many minutes an Agents' tab no one uses stays, by default.
+pub const IDLE_MINUTES: u32 = 30;
 
 /// Banda's search, for words that are not an address.
 pub const SEARCH: &str = "https://duckduckgo.com/?q=%s";
@@ -108,6 +116,9 @@ pub struct Browser {
     pub sites: BTreeMap<String, SiteRule>,
     pub tools: bool,
     pub screenshots: bool,
+    /// The minutes after which an Agents' tab no Pane shows and no Agent
+    /// called on closes.
+    pub idle_minutes: u32,
 }
 
 impl OneFile for BrowserSettings {
@@ -125,6 +136,7 @@ impl OneFile for BrowserSettings {
                 enabled: Some(true),
                 screenshots: Some(false),
                 sites: Some(BTreeMap::new()),
+                idle_minutes: Some(IDLE_MINUTES),
             }),
         }
     }
@@ -140,6 +152,7 @@ impl OneFile for BrowserSettings {
                     enabled: mine.enabled.or(base.enabled),
                     screenshots: mine.screenshots.or(base.screenshots),
                     sites: mine.sites.or(base.sites),
+                    idle_minutes: mine.idle_minutes.or(base.idle_minutes),
                 }),
                 (mine, base) => mine.or(base),
             },
@@ -158,6 +171,7 @@ impl OneFile for BrowserSettings {
             sites: agents.sites.unwrap_or_default(),
             tools: agents.enabled.unwrap_or(true),
             screenshots: agents.screenshots.unwrap_or(false),
+            idle_minutes: agents.idle_minutes.unwrap_or(IDLE_MINUTES).max(1),
         }
     }
 

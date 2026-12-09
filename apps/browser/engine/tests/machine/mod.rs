@@ -2398,6 +2398,84 @@ async fn a_site_s_question_is_taken_back_once_its_tabs_closed() {
     }
 }
 
+/// A Task deleted or archived closes the machine's tabs its Agent opened,
+/// and one it handed to the Person stays theirs; a turn that ends, and a
+/// new one that begins, close none, and the page stays where it was
+/// (#2764).
+#[tokio::test]
+async fn a_task_deleted_or_archived_closes_its_tabs_and_a_turn_s_end_closes_none() {
+    let machine = with_tasks().await;
+    let machine = &machine;
+    let person = Participant::Person(machine.owner);
+    let open = |by: AgentId, thread: uuid::Uuid| async move {
+        let caller = Caller::agent(by, machine.project).in_thread(thread);
+        let page = json!({ "url": "http://localhost:9/page" });
+        let said = (machine.kernel).call(caller, "browser.open", None, None, page);
+        let said = said.await.unwrap();
+        let id = said.as_str().unwrap().strip_prefix("Opened tab ").unwrap();
+        id.split_once('.').unwrap().0.parse::<u64>().unwrap()
+    };
+    let listed = || async move {
+        let list = (machine.kernel).call(
+            person,
+            "browser.tabs",
+            Some(machine.project),
+            None,
+            Value::Null,
+        );
+        let list = list.await.unwrap();
+        let ids = list
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|tab| tab["id"].as_u64().unwrap());
+        ids.collect::<Vec<_>>()
+    };
+    let until = |wanted: Vec<u64>| async move {
+        for _ in 0..500 {
+            if listed().await == wanted {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        panic!("the tabs were never {wanted:?}, but {:?}", listed().await);
+    };
+    let (one, two) = (
+        (AgentId::new(), uuid::Uuid::now_v7()),
+        (AgentId::new(), uuid::Uuid::now_v7()),
+    );
+    let first = open(one.0, one.1).await;
+    let (second, handed) = (open(two.0, two.1).await, open(two.0, two.1).await);
+    let caller = Caller::agent(two.0, machine.project).in_thread(two.1);
+    let hand = json!({ "tab": handed, "why": "Sign in" });
+    (machine.kernel)
+        .call(caller, "browser.handoff", None, None, hand)
+        .await
+        .unwrap();
+
+    // A turn ends and a new one begins: the tab and its page stay.
+    machine.says("turn.ended", one.1, &Value::Null, None).await;
+    machine
+        .says("turn.started", one.1, &Value::Null, None)
+        .await;
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert_eq!(listed().await, vec![first, second, handed]);
+    let page = machine.reads(one.0, one.1, first).await.unwrap();
+    assert!(
+        page.as_str().unwrap().contains("localhost:9/page"),
+        "{page}"
+    );
+
+    machine
+        .says("thread.deleted", one.1, &Value::Null, None)
+        .await;
+    until(vec![second, handed]).await;
+    machine
+        .says("thread.archived", two.1, &Value::Null, None)
+        .await;
+    until(vec![handed]).await;
+}
+
 /// The lists `following` says, until one is `wanted`, which it gives.
 async fn until_listed(following: &mut Stream, wanted: &Value) -> Value {
     let mut seen = Vec::new();

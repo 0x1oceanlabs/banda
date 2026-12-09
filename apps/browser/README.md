@@ -147,7 +147,17 @@ PR.
     Question is kept with the tabs it was asked on: once the last of them
     closes, by `browser_close`, the Person or a Task that left the
     machine, `browser.unasked` takes it back, and the Task asks no more
-    (#1949). Where the system
+    (#1949). A machine's tab ends with the Task that opened it: once
+    that Task is deleted or archived (`thread.deleted`,
+    `thread.archived`, heard as `task-ends`), the engine closes the
+    tabs its Agent opened there (`machine/life.rs`, #2764), but a tab
+    handed to the Person, which is theirs then; a turn's end closes
+    none. One idle closes too: with no Agent's call for the machine's
+    `agents.idle-minutes` (30 by default), and nothing that holds it, a
+    Pane here whose browser keeps it (`pane.shown`, `pane.left`, heard
+    as `panes`) or a watch from any device. A sweep each minute closes
+    them, and lets go of a driver left with no tab, its Chromium with
+    it (#1953). Where the system
     keeps Chromium's sandbox from the fetched Chromium (Ubuntu), the
     Person allows it once: the engine runs its setup in steps
     (`setup.rs`, `browser.setup` and its three; ADR 0140's sheet), Allow

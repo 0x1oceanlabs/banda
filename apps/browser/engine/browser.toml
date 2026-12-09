@@ -25,6 +25,9 @@ tabs = "top"
 # [agents]
 # enabled = true
 # screenshots = false
+# The minutes after which a tab the Agents opened closes, once no Pane
+# shows it and no Agent called on it. One an Agent handed you stays.
+# idle-minutes = 30
 
 # The sites Agents may use without asking, "allow", or never, "deny", by
 # site: github.com covers its subdomains. Your answers on a tab write

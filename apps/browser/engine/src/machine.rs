@@ -32,10 +32,13 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::sync::{mpsc, watch};
 
 mod gate;
+mod life;
+
+pub(crate) use life::{ENDS, PANES};
 
 /// The id of the first machine's tab: far above any the window gives its
 /// own, which are its pages' and count up from 1, so no id names both.
@@ -75,6 +78,9 @@ struct Kept {
     /// The Agent that opened it, if one did: its tab, which closes as
     /// its Task leaves the machine (ADR 0150, decision 6).
     opened: Option<AgentId>,
+    /// The Task whose Agent opened it, if one did: it closes as that Task
+    /// is deleted or archived (`life.rs`).
+    task: Option<uuid::Uuid>,
     /// The Agent whose call came to it last: the one the Person stops.
     last: Option<AgentId>,
     /// The Agent the Person stopped there, until they let it drive again.
@@ -86,6 +92,9 @@ struct Kept {
     /// since that Agent's last snapshot, until the Agent hears so (ADR
     /// 0029, decision 5).
     touched: HashMap<AgentId, bool>,
+    /// When it was used last: opened, called on, or held by a Pane or a
+    /// watch at the last sweep (`life.rs`).
+    used: Instant,
 }
 
 impl Kept {
@@ -93,16 +102,19 @@ impl Kept {
         Kept {
             project,
             opened: None,
+            task: None,
             last: None,
             stopped: None,
             handed: None,
             touched: HashMap::new(),
+            used: Instant::now(),
         }
     }
 
     /// A call of `agent` comes to it.
     fn called(&mut self, agent: AgentId) {
         self.last = Some(agent);
+        self.used = Instant::now();
         self.touched.entry(agent).or_insert(false);
     }
 }
@@ -119,7 +131,14 @@ struct State {
     /// so an engine that starts again counts on as well (#2066): a Pane
     /// that kept an old tab's id never meets a new tab by it.
     given: u32,
+    /// Whether the driver had a tab: one that has none since is let go of
+    /// (`life.rs`), but not one that never had any, as one that lays out
+    /// a Visual.
+    tabbed: bool,
 }
+
+/// Whose a tab is: the Agent that opened it, and that Agent's Task.
+type Owner = (AgentId, Option<uuid::Uuid>);
 
 /// The machine's tabs, which a watch reads the waits of
 /// (`watching.rs`), and which those who follow a Project's tabs list
@@ -208,8 +227,9 @@ impl Tabs {
         Some(changed)
     }
 
-    /// Keeps `tabs` as machine's tabs of `project`.
-    fn keep(&self, project: ProjectId, tabs: impl IntoIterator<Item = u32>) {
+    /// Keeps `tabs` as machine's tabs of `project`, each `owner`'s, an
+    /// Agent's and its Task's, when it has none yet.
+    fn keep(&self, project: ProjectId, owner: Option<Owner>, tabs: impl IntoIterator<Item = u32>) {
         let mut new = false;
         {
             let mut state = self.state();
@@ -219,10 +239,15 @@ impl Tabs {
             }
             let was = state.given;
             for tab in tabs {
-                state.tabs.entry(tab).or_insert_with(|| {
+                let kept = state.tabs.entry(tab).or_insert_with(|| {
                     new = true;
                     Kept::of(project)
                 });
+                if let Some((agent, task)) = owner {
+                    kept.opened.get_or_insert(agent);
+                    kept.task = kept.task.or(task);
+                }
+                state.tabbed = true;
                 state.given = state.given.max(tab.saturating_sub(FIRST_TAB) + 1);
             }
             // Written under the lock, so a count never goes back.
@@ -263,7 +288,7 @@ impl Tabs {
         };
         let params = json!({ "profile": profile.to_string_lossy() });
         let listed: Vec<Listed> = decoded(driver.ask("tabs", params, LISTING, false).await?)?;
-        self.keep(project, listed.iter().map(|tab| tab.id));
+        self.keep(project, None, listed.iter().map(|tab| tab.id));
         let seen = |tab: Listed| {
             let mut seen = SeenTab {
                 id: tab.id,
@@ -314,6 +339,8 @@ pub(crate) struct Machine {
     /// The Chromium's setup, from the first that asks for it.
     setups: OnceLock<Option<Arc<Setups>>>,
     tabs: Arc<Tabs>,
+    /// The tabs a Pane or a watch holds, which do not close idle.
+    held: Arc<life::Held>,
     /// Held while the driver starts: one starts at a time.
     starting: tokio::sync::Mutex<()>,
 }
@@ -511,7 +538,11 @@ impl Machine {
             ))
         })?;
         let driver = Arc::new(driver);
-        self.state().driver = Some(driver.clone());
+        {
+            let mut state = self.state();
+            state.driver = Some(driver.clone());
+            state.tabbed = false;
+        }
         self.tabs.relisted();
         Ok(driver)
     }
@@ -587,13 +618,9 @@ impl Machine {
             params["url"] = json!(url);
         }
         let answer = driver.ask("open", params, within, true).await?;
-        self.keep_named(call, &answer);
-        let opened = Named::deserialize(&answer).ok().and_then(|named| named.tab);
+        let opened = self.keep_named(call, &answer, true);
         if let (Some(agent), Some(tab)) = (by.agent(), opened) {
-            self.tabs.change(tab, false, |kept| {
-                kept.opened.get_or_insert(agent);
-                kept.called(agent);
-            });
+            self.tabs.change(tab, false, |kept| kept.called(agent));
         }
         if let Some((agent, site, url)) = unsaid {
             let tab = opened.ok_or_else(Refusal::internal)?;
@@ -607,12 +634,21 @@ impl Machine {
     }
 
     /// Keeps the tabs `answer` names as machine's tabs of `call`'s
-    /// Project: a page opens its tabs in its own profile.
-    fn keep_named(&self, call: &Call, answer: &Value) {
-        if let Ok(named) = Named::deserialize(answer) {
-            let opened = named.opened.iter().map(|tab| tab.id);
-            (self.tabs).keep(call.project().id(), named.tab.into_iter().chain(opened));
-        }
+    /// Project, and answers the tab it names: a page opens its tabs in
+    /// its own profile. One a page of an Agent's call opened is that
+    /// Agent's, and its Task's, as the tab it opened from is: it closes
+    /// with them. The tab named is theirs only where the call `opens` it.
+    fn keep_named(&self, call: &Call, answer: &Value, opens: bool) -> Option<u32> {
+        let named = Named::deserialize(answer).ok()?;
+        let project = call.project().id();
+        let owner = call
+            .participant()
+            .agent()
+            .map(|agent| (agent, call.thread()));
+        self.tabs.keep(project, owner.filter(|_| opens), named.tab);
+        self.tabs
+            .keep(project, owner, named.opened.iter().map(|tab| tab.id));
+        named.tab
     }
 
     /// Asks `driver` `what` of the machine's tab `tab` for `call`, once
@@ -708,7 +744,7 @@ impl Machine {
             self.gated(driver, call, tab, Some(at.unwrap_or_default()))
                 .await?;
         }
-        self.keep_named(call, &answer);
+        self.keep_named(call, &answer, false);
         decoded(answer)
     }
 
@@ -892,50 +928,6 @@ impl Machine {
         Ok(())
     }
 
-    /// Closes the machine's tabs `agent` opened in `call`'s Project, as
-    /// its Task left this machine: that browser is this machine's, and
-    /// its Agent works on another now (ADR 0150, decision 6). One it
-    /// handed to the Person stays, theirs until they close it. It answers
-    /// how many closed; a browser that does not run has none.
-    pub(crate) async fn left(&self, call: &Call, agent: AgentId) -> u32 {
-        let (driver, tabs) = {
-            let state = self.tabs.state();
-            let Some(driver) = state.driver.clone() else {
-                return 0;
-            };
-            let project = call.project().id();
-            let its = state.tabs.iter().filter(|(_, kept)| {
-                kept.project == project && kept.opened == Some(agent) && kept.handed.is_none()
-            });
-            let mut tabs: Vec<u32> = its.map(|(tab, _)| *tab).collect();
-            tabs.sort_unstable();
-            (driver, tabs)
-        };
-        let mut closed = 0;
-        for tab in tabs {
-            let params = json!({ "tab": tab });
-            match self
-                .asked::<()>(
-                    Some(call.project()),
-                    &driver,
-                    tab,
-                    "close",
-                    params,
-                    LISTING,
-                    true,
-                )
-                .await
-            {
-                Ok(()) => {
-                    self.gone(Some(call.project()), tab).await;
-                    closed += 1;
-                }
-                Err(refusal) => tracing::warn!(%refusal, tab, "a tab of a Task that left stays"),
-            }
-        }
-        closed
-    }
-
     /// What the machine's tab `watch` names shows from now on, for the
     /// Person's Pane: no switch of `browser.toml` and no site's rule is
     /// asked, which are for Agents.
@@ -954,13 +946,19 @@ impl Machine {
         params["watch"] = json!(id);
         let (hears, stream) = mpsc::channel(1);
         let (asks, tabs) = (self.asks.clone(), self.tabs.clone());
+        let held = self.held.clone();
         // In a task of its own: a call dropped while the driver begins
         // still has its watch followed, and so stopped.
         let began = tokio::spawn(async move {
             match driver.ask("watch", params, READING, false).await {
                 Ok(_) => {
                     let follow = watching::follow(id, tab, told, driver, asks, tabs, hears);
-                    tokio::spawn(follow);
+                    // The tab is held while it is watched, from any device.
+                    let watched = held.watched(tab);
+                    tokio::spawn(async move {
+                        let _watched = watched;
+                        follow.await;
+                    });
                     Ok(())
                 }
                 Err(refused) => {

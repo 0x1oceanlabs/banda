@@ -25,6 +25,17 @@ settings = ["browser.toml"]
 from = "agents"
 kinds = ["question.answered", "question.closed"]
 
+# A Task was deleted or archived: the machine's tabs its Agent opened
+# close (#2764). A turn that ends closes none.
+[needs.listens.task-ends]
+from = "agents"
+kinds = ["thread.deleted", "thread.archived"]
+
+# Which machine's tabs a Pane here keeps, so none of them closes idle.
+[needs.listens.panes]
+from = "workspaces"
+kinds = ["pane.shown", "pane.left"]
+
 # Paths it takes that a module from elsewhere would lack (ADR 0022,
 # decision 6), each with why. One that gets its place in the contract goes.
 [unstable]
