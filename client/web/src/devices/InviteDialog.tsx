@@ -136,10 +136,17 @@ export function InviteDialog({
     return () => clearInterval(timer)
   }, [engine, made])
 
-  const link = made?.invitation.links[0]
+  const links = made?.invitation.links ?? []
+  const link = links[0]
   // A link at a relay opens nothing in a browser yet (ADR 0177): Banda
   // on the device takes it.
-  const relayed = relay !== undefined && link?.startsWith(`${relay}/`) === true
+  const atRelay = (one: string) =>
+    relay !== undefined && one.startsWith(`${relay}/`)
+  const relayed = link !== undefined && atRelay(link)
+  // Until a browser reaches a machine through its relay (slice 5, #2569),
+  // the code a phone opens carries the door on the tailnet where it
+  // serves one: the same secret, another road.
+  const scanned = (relayed && links.find((one) => !atRelay(one))) || link
   return (
     <Dialog
       open
@@ -163,7 +170,7 @@ export function InviteDialog({
         {link && stands.state === "made" && (
           <div className="flex items-center gap-4">
             <QrCode
-              text={link}
+              text={scanned ?? link}
               label={`An invitation to ${at.name}, as a QR code`}
               className={
                 out ? "size-32 shrink-0 opacity-30" : "size-32 shrink-0"
@@ -174,6 +181,11 @@ export function InviteDialog({
                 {link}
               </span>
               <CopyButton text={link} label="Copy link" />
+              {scanned !== link && (
+                <span className="text-meta text-muted-foreground">
+                  The code is for a phone on your tailnet.
+                </span>
+              )}
             </div>
           </div>
         )}
