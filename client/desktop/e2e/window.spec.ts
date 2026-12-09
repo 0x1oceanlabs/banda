@@ -707,6 +707,28 @@ test("this machine joins a network that knows its window by another id, and the 
   await expect(thread.getByText("You said: after the join")).toBeVisible()
 })
 
+test("the window removed on its own machine stays out: it lets itself in again by nothing but Banda's next start (#2775)", async () => {
+  window = await startWindow()
+  const { page } = window
+  await firstThread(page)
+  const listed = () =>
+    JSON.parse(window.banda("devices", "list")).ok.devices as {
+      id: string
+    }[]
+  const [own] = listed()
+  window.banda(
+    "call",
+    "network.remove",
+    "--params",
+    JSON.stringify({ device: own!.id })
+  )
+  await expect(
+    page.getByText("This device was removed from this machine.").first()
+  ).toBeVisible()
+  await page.waitForTimeout(3_000)
+  expect(listed()).toEqual([])
+})
+
 test("no process of the window stays in the unit of what started it (ADR 0086, decision 7)", async () => {
   const systemd = spawnSync(
     "systemctl",

@@ -133,10 +133,12 @@ export class OwnEngine extends Context.Service<
     readonly reached: Effect.Effect<EngineAt, EngineStopped>
     /** Starts an engine that was stopped; running, it changes nothing. */
     readonly start: Effect.Effect<void>
-    /** Pairs this window with the running engine anew, and gives the page
-     * where it reaches it now: its session ended as revoked, as after
-     * this machine joined a network, which knows this device by another
-     * id (ADR 0164). Pairing by the same key answers that id. */
+    /** Pairs this window with the running engine anew, as at its start,
+     * and gives the page where it reaches it now: its session ended as
+     * revoked, as after this machine joined a network, which knows this
+     * window's key by another id and as another machine's device (ADR
+     * 0164). A window removed here is not let in again by this: it stays
+     * refused until Banda starts again. */
     readonly pair: Effect.Effect<void>
     /** This device's signature of the page's `hello` to this engine's
      * door; anything else is refused. */
@@ -349,7 +351,30 @@ export const engineLayer = (
         ),
         // No longer stopped at once, so the address asked next waits.
         start: SubscriptionRef.set(down, false),
-        pair: Effect.suspend(() => (run ? forThePage(run) : Effect.void)),
+        pair: Effect.suspend(() => {
+          const now = run
+          if (!key || now === undefined) return Effect.void
+          return Effect.tryPromise(() =>
+            clientNow().call("network.list", {})
+          ).pipe(
+            Effect.flatMap(({ devices }) =>
+              // Removed here, it is not let in again by itself: Banda's
+              // next start pairs it, as the Person starts it. Else it
+              // pairs as at the start, which says it is this machine's
+              // own window again, as the network had it as another's.
+              !devices.some((one) => one.key === key.public)
+                ? Console.error(
+                    "banda: this window was removed on this machine; it pairs again as Banda starts"
+                  )
+                : run === now
+                  ? forThePage(now)
+                  : Effect.void
+            ),
+            Effect.catch((error) =>
+              Console.error("banda: this window was not paired anew:", error)
+            )
+          )
+        }),
         sign: (message: string) =>
           key && hostKey !== undefined && helloTo(message, hostKey)
             ? Effect.succeed(key.sign(message))

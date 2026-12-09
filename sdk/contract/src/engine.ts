@@ -955,14 +955,16 @@ export class Engine {
   /**
    * Connects again at once, by the address asked anew: open, as the road
    * to its machine moved (from its relay to its door on the tailnet);
-   * refused, as the device it is was paired again there (a machine that
-   * joined a network knows it by another id). What was on its way ends as
+   * refused as revoked, as the device it is is known by another id there
+   * now (a machine that joined a network). What was on its way ends as
    * on a lost connection, and what it hears goes on on the new one. Else
    * it is on its way to a new connection already.
    */
   anew(): void {
-    const { state } = this.#status
-    if (this.#closed || (state !== "open" && state !== "refused")) return
+    const status = this.#status
+    const revoked =
+      status.state === "refused" && status.refusal.code === "revoked"
+    if (this.#closed || (status.state !== "open" && !revoked)) return
     this.#cut()
     this.#wait = FIRST_WAIT
     void this.#connect()
