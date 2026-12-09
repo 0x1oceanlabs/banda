@@ -39,6 +39,7 @@ interface Listed {
   cases: string[]
 }
 
+// list: look-listed
 const LISTED: Listed[] = [
   // Colours (design.4, decision 6).
   {

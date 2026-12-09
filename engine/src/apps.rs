@@ -674,6 +674,7 @@ mod tests {
     /// no border crossed, and the list only falls. The settings' tests and
     /// the keys' read each part's settings files, the Apps' with them
     /// (platform/settings/engine/tests/whole).
+    // list: engine-tests-take-an-app
     const TESTS_TAKE_AN_APP: [(&str, &str); 8] = [
         ("platform/keys/engine", "banda-agents"),
         ("platform/keys/engine", "banda-browser"),
