@@ -1174,6 +1174,13 @@ export class Hosts extends Context.Service<
                 )
               let at = door
               if (relayed) {
+                // Asked before the dial, which starts that machine's
+                // connection anew, as a go would.
+                const added = addedAs(door, invited)
+                if (added)
+                  return yield* refuse(
+                    `That machine is added already: it is ${added} in hosts.toml.`
+                  )
                 const dialled = yield* run.dial(invited, door)
                 if (dialled === undefined)
                   return yield* refuse(

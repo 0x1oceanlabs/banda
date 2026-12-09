@@ -3051,7 +3051,7 @@ it.live(
         expect(kept().arc.door).toBeUndefined()
         yield* hosts.learn("arc", at)
         expect(kept().arc.door).toBe(at)
-        yield* hosts.pair("arc")
+        // The go live through its relay moves to it, with no new go.
         const near = yield* reaches(
           (host) => host.state === "live" && host.route === "tailnet"
         )

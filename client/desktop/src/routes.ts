@@ -1251,21 +1251,46 @@ const atDoor = (
     // The relay refuses this device: no asking again changes that soon.
     if ("refused" in road)
       return { state: "refused", why: road.refused } satisfies Ended
-    const { url, route } = road
-    const where =
-      route === "tailnet" ? "at its door on the tailnet" : "through its relay"
-    yield* set(
-      { state: "live", build, version, own: yield* run.own, route },
-      { url, door: { device, hostKey } }
-    )
-    yield* Console.info(`banda: ${host.name} is live, ${where}`)
-    const end = yield* silent(
-      doorAnswers(url, hostKey, run.times.door),
-      run.times.door,
-      `${host.name}'s door stopped answering ${where}`
-    )
-    yield* set(linkOf(end))
-    return { ...end, live: true } satisfies Ended
+    let { url, route } = road
+    while (true) {
+      const where =
+        route === "tailnet" ? "at its door on the tailnet" : "through its relay"
+      yield* set(
+        { state: "live", build, version, own: yield* run.own, route },
+        { url, door: { device, hostKey } }
+      )
+      yield* Console.info(`banda: ${host.name} is live, ${where}`)
+      const ended = silent(
+        doorAnswers(url, hostKey, run.times.door),
+        run.times.door,
+        `${host.name}'s door stopped answering ${where}`
+      )
+      // Through its relay, its door on the tailnet is asked too, as kept
+      // now (one learned since counts), and the page moves there as soon
+      // as it answers.
+      const back =
+        route === "relay" ? answersAgain(host, hostKey, run) : Effect.never
+      const end = yield* Effect.raceFirst(ended, back)
+      if (typeof end !== "string") {
+        yield* set(linkOf(end))
+        return { ...end, live: true } satisfies Ended
+      }
+      url = end
+      route = "tailnet"
+    }
+  })
+
+/** The door on the tailnet `host` keeps, once it answers with
+ * `hostKey`: asked every `times.door` ms. */
+const answersAgain = (host: Listed, hostKey: string, run: Run) =>
+  Effect.gen(function* () {
+    const every = run.times.door
+    while (true) {
+      yield* Effect.sleep(every)
+      const door = doorKept(host, run)?.door
+      const socket = door === undefined ? undefined : doorSocket(door)
+      if (socket && (yield* doorAnswers(socket, hostKey, every))) return socket
+    }
   })
 
 /** The door of `host` through `relay`, once it answers there. */
