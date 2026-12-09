@@ -28,10 +28,18 @@ metrics_bind_addr = "127.0.0.1:9090"
 #   url = "https://hook.example.com/relay"
 [access]
 allowlist = [
-  # arc
+  # arc, host key of Banda Stable
   "619734014ab16ee2e53a1718745680e7d93247178b80459436756dead306720d",
-  # devbox
+  # arc, host key of Banda Dev
+  "e943c8d71205677bb6720a4364ac099a34c731b007f97d53915f5a1af0f29289",
+  # devbox, host key of Banda Stable
   "b07fe50da2ca566ecdcdd8497ea833694d182fba8a00de3a2776c4f1098492a0",
+  # devbox, host key of Banda Dev
+  "b4e5e93809eefda6da8f7ad2597d9bd0a3eafb3a51d317fc86ef2e1c13b42868",
+  # m1pro, device key of Banda Stable, as arc's Stable lists it
+  "bc53945ee1e5a809d13caac980996caa6b14d00752d6cef714bf7dcac0edfb8d",
+  # m1pro, device key of Banda Dev, as arc's Dev lists it
+  "c7d5f5c34d7bf6fb675b6e08a22088d6ae9882d0169a1e09184d5d383746f61d",
 ]
 
 [tls]
