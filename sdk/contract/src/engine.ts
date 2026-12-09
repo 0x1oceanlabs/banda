@@ -953,6 +953,23 @@ export class Engine {
   }
 
   /**
+   * Connects again at once, open, as the road to its machine moved (from
+   * its relay to its door on the tailnet): what was on its way ends as on
+   * a lost connection, and what it hears goes on on the new one. Not
+   * open, it is on its way to the new road already.
+   */
+  anew(): void {
+    if (this.#closed || this.#status.state !== "open") return
+    const socket = this.#socket
+    this.#socket = null
+    this.#helloed = false
+    socket?.close()
+    this.#lose()
+    this.#wait = FIRST_WAIT
+    void this.#connect()
+  }
+
+  /**
    * The machine the engine is on is out of reach now, `why`, as the
    * client that reaches it says (ADR 0082, decision 16). Each act on its
    * way fails with `why`, as one that may have run there, and goes no

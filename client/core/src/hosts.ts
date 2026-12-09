@@ -609,8 +609,13 @@ export class KeptHosts implements Readable<readonly Shown[]> {
     this.#hearPowers()
     for (const [name, engine] of this.#engines) {
       const told = hosts.find((host) => host.name === name)
+      const before = was.get(name)?.state
       if (told?.state !== "live") engine.away(this.#unreachable(name))
-      else if (was.get(name)?.state.state !== "live") engine.wake()
+      else if (before?.state !== "live") engine.wake()
+      // Live still, by another road (its relay to its door): the page
+      // goes there too, as main reaches it there now.
+      else if (before.route && told.route && before.route !== told.route)
+        engine.anew()
     }
     this.#sendWaiting()
   }
